@@ -1,5 +1,5 @@
-import { defineFeature, defineSubsystem, parseComponentTypeTag, type ActorId } from "../../core/index.ts";
-import { CameraServiceKey, type RuntimeCameraPose } from "../../engine/camera/worldCamera.ts";
+import { defineFeature, defineSubsystem, parseComponentTypeTag, type ActorId, type Transform } from "../../core/index.ts";
+import { CameraServiceKey, type RuntimeCameraPose, type ViewModelOptions } from "../../engine/camera/worldCamera.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { CharacterMovementKey, createCharacterMovement } from "../../gameplay/character/characterMovement.ts";
 import { createPlayerService, PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
@@ -33,7 +33,7 @@ export default defineFeature({
       world.services.provide(CharacterMovementKey, movement);
       let pose: RuntimeCameraPose | null = null;
       let follow: { actor: ActorId; camera: string; arm: string | undefined } | null = null;
-      let viewModel: { actor: ActorId; key: string } | null = null;
+      let viewModel: { actor: ActorId; key: string; local: Transform | undefined; visible: boolean | undefined } | null = null;
       world.services.provide(CameraServiceKey, {
         set(next) {
           if (next && (!next.position.every(Number.isFinite) || !next.quaternion.every(Number.isFinite) ||
@@ -66,11 +66,13 @@ export default defineFeature({
           return { position: add(p, scale(direction, hit ? Math.max(0, hit.distance - 0.015) : arm.length)),
             quaternion: r, fov: camera.fov as number };
         },
-        setViewModel(actor: ActorId | null, key?: string) {
+        setViewModel(actor: ActorId | null, key?: string, options?: ViewModelOptions) {
           if (actor === null) { viewModel = null; return true; }
           const component = key === undefined ? undefined : world.actor(actor)?.components[key];
           if (key === undefined || parseComponentTypeTag(component?.type)?.name !== ViewModel.name) return false;
-          viewModel = { actor, key };
+          const local = options?.local;
+          if (local && (!local.p.every(Number.isFinite) || !local.r.every(Number.isFinite) || !local.s.every(Number.isFinite))) return false;
+          viewModel = { actor, key, local: local && structuredClone(local), visible: options?.visible };
           return true;
         },
         currentViewModel() {
@@ -81,7 +83,8 @@ export default defineFeature({
           return {
             model: component.model,
             fov: component.fov,
-            local: component.local ?? { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] },
+            local: viewModel.local ?? component.local ?? { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] },
+            ...(viewModel.visible === undefined ? {} : { visible: viewModel.visible }),
           };
         },
       });

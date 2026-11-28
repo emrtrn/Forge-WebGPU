@@ -68,13 +68,14 @@ export function createViewModelLayer(resources: WorldResources): RenderOverlay &
         }
       }
       if (!view) return;
+      holder.visible = view.visible !== false;
       holder.position.fromArray(view.local.p);
       holder.quaternion.fromArray(view.local.r);
       holder.scale.fromArray(view.local.s);
       camera.fov = view.fov;
     },
     render({ renderer }) {
-      if (holder.children.length === 0) return;
+      if (!holder.visible || holder.children.length === 0) return;
       renderer.getDrawingBufferSize(size);
       if (size.x === 0 || size.y === 0) return;
       camera.aspect = size.x / size.y;

@@ -76,7 +76,7 @@ export type { ActorMotion, ActorTransformUpdate } from "../engine/world/actorMot
 export { defineBehavior } from "../engine/behavior/worldBehavior.ts";
 export type { BehaviorContext, BehaviorDefinition, BehaviorEvent, BehaviorMessage } from "../engine/behavior/worldBehavior.ts";
 export { CameraServiceKey } from "../engine/camera/worldCamera.ts";
-export type { CameraService, RuntimeCameraPose, RuntimeViewModel } from "../engine/camera/worldCamera.ts";
+export type { CameraService, RuntimeCameraPose, RuntimeViewModel, ViewModelOptions } from "../engine/camera/worldCamera.ts";
 export { PlayerServiceKey } from "../gameplay/player/playerSpawn.ts";
 export type { PlayerService, PlayerStartOptions } from "../gameplay/player/playerSpawn.ts";
 export { CharacterMovementKey } from "../gameplay/character/characterMovement.ts";

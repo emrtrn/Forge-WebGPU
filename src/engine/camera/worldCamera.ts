@@ -12,16 +12,24 @@ export interface CameraService {
   /** Possesses an authored camera, optionally offset by its spring arm. */
   follow(actor: ActorId, camera: string, springArm?: string): boolean;
   current(): RuntimeCameraPose | null;
-  /** Selects a camera-space model on an active actor. Null clears the selection. */
-  setViewModel(actor: ActorId, component: string): boolean;
+  /** Selects a camera-space model with optional runtime placement and visibility. */
+  setViewModel(actor: ActorId, component: string, options?: ViewModelOptions): boolean;
   setViewModel(actor: null): boolean;
   currentViewModel(): RuntimeViewModel | null;
+}
+
+export interface ViewModelOptions {
+  /** Replaces the component-local placement in camera space for this selection. */
+  readonly local?: Transform;
+  /** Hides the selected model without releasing it. Defaults to true. */
+  readonly visible?: boolean;
 }
 
 export interface RuntimeViewModel {
   readonly model: string;
   readonly fov: number;
   readonly local: Transform;
+  readonly visible?: boolean;
 }
 
 export const CameraServiceKey = createServiceKey<CameraService>("forge.camera");

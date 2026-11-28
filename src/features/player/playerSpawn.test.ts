@@ -73,7 +73,7 @@ check("createDefaultPlayerCharacter: null yaw keeps a zero facing, defaults scal
   expect(pawn.components.movement).toMatchObject({ walkSpeed: 3, maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45 });
 });
 
-check("camera view model selection uses component-local placement and follows actor lifetime", () => {
+check("camera view model supports runtime placement and visibility without changing the component", () => {
   const scene = openWorld();
   const camera = scene.services.require(CameraServiceKey);
   const model = `ast_${"b".repeat(32)}`;
@@ -81,6 +81,15 @@ check("camera view model selection uses component-local placement and follows ac
   const pawn = addPawn(scene, { camera: { type: "forge.camera@1" }, hands: { type: "forge.viewModel@1", model, local } });
   expect(camera.setViewModel(pawn.id, "hands")).toBe(true);
   expect(camera.setViewModel(pawn.id, "camera")).toBe(false);
+  expect(camera.currentViewModel()).toEqual({ model, local, fov: 60 });
+  const offset: Transform = { ...local, p: [0.31, -0.19, -0.5] };
+  expect(camera.setViewModel(pawn.id, "hands", { local: offset, visible: false })).toBe(true);
+  offset.p[0] = 99;
+  expect(camera.currentViewModel()).toEqual({ model, fov: 60, visible: false, local: { ...local, p: [0.31, -0.19, -0.5] } });
+  expect(pawn.components.hands?.local).toEqual(local);
+  expect(camera.setViewModel(pawn.id, "hands", { local: { ...local, p: [Infinity, 0, 0] } })).toBe(false);
+  expect(camera.currentViewModel()?.visible).toBe(false);
+  expect(camera.setViewModel(pawn.id, "hands")).toBe(true);
   expect(camera.currentViewModel()).toEqual({ model, local, fov: 60 });
   camera.setViewModel(null);
   expect(camera.currentViewModel()).toBeNull();

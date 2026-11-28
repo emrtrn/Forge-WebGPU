@@ -8,6 +8,14 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.23
+
+API: 0d67d040d393d27a
+
+`CameraService.setViewModel(actor, component, options)` can override the
+camera-space placement at runtime. `visible: false` suppresses the overlay
+while keeping the selected model loaded for immediate reuse.
+
 ## 0.1.22
 
 API: 11c5098566d88a9e

@@ -31,8 +31,12 @@ async function probeViewModel(forceWebGL: boolean) {
   hidden.position.z = -0.2;
   template.add(hidden);
   const cache = createResourceCache();
+  let modelLoads = 0;
   const resources = createWorldResources(cache, "probe", {
-    load: async () => ({ scene: template, slots: [front, back], slotMaterials: [] }),
+    load: async () => {
+      modelLoads++;
+      return { scene: template, slots: [front, back], slotMaterials: [] };
+    },
   });
   const layer = createViewModelLayer(resources);
   const local: Transform = { p: [0, 0, -1], r: [0, 0, 0, 1], s: [1, 1, 1] };
@@ -53,9 +57,15 @@ async function probeViewModel(forceWebGL: boolean) {
     const narrow = draw();
     layer.update({ model, local, fov: 120 });
     const wide = draw();
+    layer.update({ model, local: { ...local, p: [2, 0, -1] }, fov: 60 });
+    const moved = draw();
+    layer.update({ model, local, fov: 60, visible: false });
+    const hiddenPixels = draw();
+    layer.update({ model, local, fov: 60, visible: true });
+    const restored = draw();
     layer.update(null);
     const cleared = draw();
-    return { world, narrow, wide, cleared, webgpu: "isWebGPUBackend" in renderer.backend };
+    return { world, narrow, wide, moved, hidden: hiddenPixels, restored, cleared, modelLoads, webgpu: "isWebGPUBackend" in renderer.backend };
   } finally {
     layer.dispose();
     geometry.dispose();

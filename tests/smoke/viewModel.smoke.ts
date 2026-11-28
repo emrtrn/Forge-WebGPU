@@ -18,6 +18,10 @@ for (const forceWebGL of [false, true]) {
     expect(result.wide[1]).toEqual(result.narrow[1]);
     expect(result.narrow[2]).toEqual(result.narrow[1]);
     expect(result.wide[2]).toEqual(result.world[2]);
+    expect(result.moved).toEqual(result.world);
+    expect(result.hidden).toEqual(result.world);
+    expect(result.restored).toEqual(result.narrow);
+    expect(result.modelLoads).toBe(1);
     expect(result.cleared).toEqual(result.world);
     expect(errors).toEqual([]);
   });
