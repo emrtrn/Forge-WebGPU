@@ -1,4 +1,4 @@
-import { array, assetRef, bool, defineComponent, num, text, vec3 } from "../../core/index.ts";
+import { array, assetRef, bool, defineComponent, num, text, vec3, type ComponentData } from "../../core/index.ts";
 
 export const PlayerStart = defineComponent("forge.playerStart", 1, {
   tag: text({ hint: "Oyunun doğuş noktası seçerken kullanabildiği etiket." }),
@@ -15,6 +15,8 @@ export const CharacterMovement = defineComponent("forge.characterMovement", 1, {
   gravity: num({ default: 22, min: 0, hint: "Aşağı yönlü ivme, metre/saniye²." }),
   player: bool({ default: false, hint: "Oyun, bu karakteri oyuncu piyonu olarak seçebilir." }),
 }, { label: "Character Movement", hint: "Karakter kapsülü ve hareket değerleri.", persistTransform: true });
+
+export type CharacterMovementData = ComponentData<typeof CharacterMovement>;
 
 export const TargetPoint = defineComponent("forge.targetPoint", 1, {
   tag: text({ hint: "Oyunun hedef seçmek için kullandığı etiket." }),

@@ -20,6 +20,8 @@ import { NavigationServiceKey } from "../../engine/navigation/worldNavigation.ts
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import terrainFeature from "../terrain/feature.ts";
+import playerFeature from "../player/feature.ts";
+import { CharacterMovementKey } from "../../gameplay/character/characterMovement.ts";
 
 const check = test;
 const LEVEL = { schema: "forge.level/1", id: levelId("1") };
@@ -264,6 +266,42 @@ test("a single actor step uses World geometry and reports resolved motion", asyn
     const landing = solver.step({ ...still, feet: jump.feet }, 0.05);
     expect(landing).toMatchObject({ grounded: true, hitCeiling: false });
     expect(landing.feet[1]).toBe(0);
+  } finally {
+    game?.stop();
+  }
+});
+
+test("the character service falls from an airborne spawn and stops a jump at a ceiling", async () => {
+  const pawn = actorId("a");
+  const actors = [
+    { id: pawn, name: "Pawn", transform: { p: [0, 0.8, 0] },
+      components: { locomotion: { type: "forge.characterMovement@1" } } },
+    { id: actorId("c"), name: "Floor", transform: { p: [0, -0.5, 0] },
+      components: { body: { type: "forge.collider@1", size: [20, 1, 20] } } },
+    { id: actorId("d"), name: "Ceiling", transform: { p: [0, 2.55, 0] },
+      components: { body: { type: "forge.collider@1", size: [4, 0.1, 4] } } },
+  ];
+  const setup = harness({ features: [physicsFeature, playerFeature], loadLevel: async () => ({ level: { ...LEVEL, actors } }) });
+  const game = await bootGame(setup.options);
+  expect(game).not.toBeNull();
+  try {
+    const movement = game!.world.services.require(CharacterMovementKey);
+    const height = () => game!.world.context.actor(pawn)!.transform.p[1];
+    const dt = 1 / 60;
+    const still = { x: 0, z: 0 };
+    expect(movement.move(pawn, { ...still, jump: true }, dt)?.grounded).toBe(false);
+    expect(height()).toBeLessThan(0.8);
+    for (let frame = 0; frame < 60; frame++) movement.move(pawn, still, dt);
+    expect(movement.move(pawn, still, 0)?.grounded).toBe(true);
+
+    movement.move(pawn, { ...still, jump: true }, dt);
+    let peak = height();
+    for (let frame = 0; frame < 60; frame++) {
+      movement.move(pawn, still, dt);
+      peak = Math.max(peak, height());
+    }
+    expect(peak).toBeCloseTo(2.5 - 1.8 - 0.016);
+    expect(height()).toBe(0);
   } finally {
     game?.stop();
   }

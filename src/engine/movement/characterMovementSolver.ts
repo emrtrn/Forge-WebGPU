@@ -47,6 +47,7 @@ export interface SolverCharacter<Id extends string> {
   };
   capsule: { readonly radius: number };
   colliderHalfExtents: Readonly<Vec3> | null;
+  fallbackFloor: boolean;
 }
 
 interface CharacterGroundQuery<Id extends string> {
@@ -69,6 +70,8 @@ export interface CharacterStepInput<Id extends string = ActorId> {
   readonly maxStepHeight?: number;
   readonly maxStepDown?: number;
   readonly maxSlopeAngleDeg?: number;
+  readonly canOccupy?: (feet: Readonly<Vec3>) => boolean;
+  readonly isGroundedAtStart?: () => boolean;
   /** Returns permitted upward travel in metres, or null when the path is clear. */
   readonly limitRise?: (feet: Readonly<Vec3>, rise: number) => number | null;
 }
@@ -159,14 +162,30 @@ export class CharacterMovementSolver<Id extends string = ActorId> {
       },
       capsule,
       colliderHalfExtents: [radius, Math.max(radius, capsule.height / 2), radius],
+      fallbackFloor: false,
     };
     const distance = input.speed * this.uphillScale(runtime) * dt / Math.max(1, Math.hypot(x, z));
+    const planar = { dx: x * distance, dz: z * distance };
+    const proposed: Vec3 = [feet[0] + planar.dx, feet[1], feet[2] + planar.dz];
+    const stopped = (): CharacterStepResult => ({
+      feet: [...feet], grounded: input.isGroundedAtStart?.() ?? false, hitCeiling: false, velocity: [0, 0, 0],
+    });
+    if (input.canOccupy?.(proposed) === false) return stopped();
+    if (!this.vertical.has(actor) && input.isGroundedAtStart?.() === false) {
+      const vertical = freshVertical(feet[1]);
+      vertical.state = { ...vertical.state, grounded: false };
+      this.vertical.set(actor, vertical);
+    }
     const { locomotion, hitCeiling } = this.advance(runtime, dt, {
-      planar: { dx: x * distance, dz: z * distance },
+      planar,
       jump: input.jump === true,
       controlYaw: null,
     }, () => -input.gravity, input.limitRise);
     const next = runtime.transform.position;
+    if (input.canOccupy && (next[0] !== proposed[0] || next[2] !== proposed[2]) && !input.canOccupy(next)) {
+      this.forget(actor);
+      return stopped();
+    }
     return {
       feet: next,
       grounded: locomotion.grounded,
@@ -337,7 +356,7 @@ export class CharacterMovementSolver<Id extends string = ActorId> {
               movement.stepSmoothSpeed * deltaSeconds,
             );
         vertical.state = groundedAt(vertical.floorY);
-      } else if (!this.hasGroundProbe(runtime)) {
+      } else if (runtime.fallbackFloor && !this.hasGroundProbe(runtime)) {
         vertical.state = groundedAt(vertical.floorY);
       } else {
         vertical.floorY = previousY;
@@ -373,7 +392,7 @@ export class CharacterMovementSolver<Id extends string = ActorId> {
         vertical.floorY = landing.floorY;
         vertical.state = groundedAt(landing.floorY);
       } else if (
-        !this.hasGroundProbe(runtime) &&
+        runtime.fallbackFloor && !this.hasGroundProbe(runtime) &&
         previousY >= vertical.floorY &&
         vertical.state.y <= vertical.floorY
       ) {

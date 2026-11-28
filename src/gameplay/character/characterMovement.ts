@@ -1,6 +1,7 @@
-import { createServiceKey, type ActorId, type SubsystemContext, type Vec3 } from "../../core/index.ts";
-import { capsuleCanStand, capsuleGrounded, sweepCapsule } from "../../engine/movement/capsuleSweep.ts";
-import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
+import { createServiceKey, type ActorId, type SubsystemContext, type Vec3, type WorldActor } from "../../core/index.ts";
+import { capsuleGrounded, capsuleRiseLimit } from "../../engine/movement/characterClearance.ts";
+import { CharacterMovementSolver } from "../../engine/movement/characterMovementSolver.ts";
+import { MovementPhysicsKey, PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 
@@ -25,22 +26,26 @@ export interface CharacterMovementService {
 
 export const CharacterMovementKey = createServiceKey<CharacterMovementService>("forge.characterMovement");
 
+interface CharacterMovementConfig {
+  readonly radius: number;
+  readonly standingHeight: number;
+  readonly crouchedHeight: number;
+  readonly walkSpeed: number;
+  readonly sprintSpeed: number;
+  readonly crouchSpeed: number;
+  readonly jumpSpeed: number;
+  readonly gravity: number;
+}
+
 export function createCharacterMovement(
   world: SubsystemContext,
   nearbyCellsReady: (position: readonly [number, number], radius: number) => boolean,
+  readConfig: (actor: WorldActor) => CharacterMovementConfig | undefined,
 ) {
-  const vertical = new Map<ActorId, { speed: number; height: number }>();
-  const configs = new Map<ActorId, Record<string, unknown>>();
-  const get = (id: ActorId) => {
-    if (!configs.has(id)) {
-      const entry = world.componentsOf("forge.characterMovement").find(({ actor }) => actor.id === id);
-      if (entry) configs.set(id, entry.component);
-    }
-    return configs.get(id);
-  };
-  const number = (data: Record<string, unknown>, key: string, fallback: number) =>
-    typeof data[key] === "number" ? data[key] as number : fallback;
-  const ready = (feet: Vec3, radius: number): boolean => {
+  const heights = new Map<ActorId, number>();
+  const configs = new Map<ActorId, CharacterMovementConfig>();
+  let solver: CharacterMovementSolver | undefined;
+  const ready = (feet: Readonly<Vec3>, radius: number): boolean => {
     const area: readonly [number, number] = [feet[0], feet[2]];
     if (!nearbyCellsReady(area, radius)) return false;
     const terrain = world.services.get(TerrainResidencyKey);
@@ -51,43 +56,49 @@ export function createCharacterMovement(
   return {
     move(id: ActorId, input: CharacterMoveInput, dt: number): CharacterMotion | null {
       const actor = world.actor(id);
-      const data = get(id);
       const physics = world.services.get(PhysicsServiceKey);
-      if (!actor || actor.parent !== null || !data || !physics || !Number.isFinite(dt) || dt < 0 ||
+      const geometry = world.services.get(MovementPhysicsKey);
+      if (!actor || actor.parent !== null || !physics || !geometry || !Number.isFinite(dt) || dt < 0 ||
           !Number.isFinite(input.x) || !Number.isFinite(input.z)) return null;
-      const radius = number(data, "radius", 0.32);
-      const standing = Math.max(radius * 2, number(data, "standingHeight", 1.8));
-      const crouchedHeight = Math.max(radius * 2, Math.min(standing, number(data, "crouchedHeight", 1.2)));
+      const data = configs.get(id) ?? readConfig(actor);
+      if (!data) return null;
+      configs.set(id, data);
+      const radius = data.radius;
+      const standing = Math.max(radius * 2, data.standingHeight);
+      const crouchedHeight = Math.max(radius * 2, Math.min(standing, data.crouchedHeight));
       const feet = actor.transform.p;
-      let state = vertical.get(id);
-      if (!state) vertical.set(id, state = { speed: 0, height: standing });
+      let height = heights.get(id) ?? standing;
       const desired = input.crouch ? crouchedHeight : standing;
-      if (capsuleCanStand(physics, id, feet, radius, state.height, desired)) state.height = desired;
-      const crouched = state.height < standing;
-      const dimensions = { radius, height: state.height };
-      let grounded = capsuleGrounded(physics, id, feet, dimensions);
-      if (dt === 0 || !ready(feet, radius)) return { grounded, crouched, height: state.height };
-      const jumpSpeed = number(data, "jumpSpeed", 6.9);
-      let nextSpeed = grounded && state.speed <= 0 ? (input.jump ? jumpSpeed : 0) : state.speed;
-      const gravity = number(data, "gravity", 22);
-      const speed = crouched ? number(data, "crouchSpeed", 2.6) : input.sprint ? number(data, "sprintSpeed", 6.9) : number(data, "walkSpeed", 3);
-      const magnitude = Math.max(1, Math.hypot(input.x, input.z));
-      const dx = input.x / magnitude * speed * dt, dz = input.z / magnitude * speed * dt;
-      const future: Vec3 = [feet[0] + dx, feet[1], feet[2] + dz];
-      if (!ready(future, radius)) return { grounded, crouched, height: state.height };
-      const deltaY = nextSpeed * dt - 0.5 * gravity * dt * dt;
-      nextSpeed -= gravity * dt;
-      const move = sweepCapsule(physics, id, feet, dimensions, [dx, deltaY, dz]);
-      grounded = move.grounded;
-      state.speed = (grounded && nextSpeed < 0) || move.hitCeiling ? 0 : nextSpeed;
+      if (desired <= height || capsuleRiseLimit(physics, id, feet, { radius, height }, desired - height) === null) height = desired;
+      heights.set(id, height);
+      const crouched = height < standing;
+      const capsule = { radius, height };
+      const isGroundedAtStart = () => capsuleGrounded(physics, id, feet, capsule);
+      if (dt === 0 || !ready(feet, radius)) return { grounded: isGroundedAtStart(), crouched, height };
+      const speed = crouched ? data.crouchSpeed : input.sprint ? data.sprintSpeed : data.walkSpeed;
+      solver ??= new CharacterMovementSolver(geometry);
+      const move = solver.step({
+        actor: id,
+        feet,
+        direction: [input.x, input.z],
+        speed,
+        jump: input.jump === true,
+        jumpSpeed: data.jumpSpeed,
+        gravity: data.gravity,
+        capsule,
+        canOccupy: (next) => ready(next, radius),
+        isGroundedAtStart,
+        limitRise: (at, rise) => capsuleRiseLimit(physics, id, at, capsule, rise),
+      }, dt);
       world.services.require(ActorMotionKey).setTransforms([{
         actor: id, transform: { ...actor.transform, p: move.feet },
       }], "forge.player");
-      return { grounded, crouched, height: state.height };
+      return { grounded: move.grounded, crouched, height };
     },
-    forget(id: ActorId, resetMotion: boolean) {
+    forget(id: ActorId) {
       configs.delete(id);
-      if (resetMotion) vertical.delete(id);
+      heights.delete(id);
+      solver?.forget(id);
     },
   };
 }

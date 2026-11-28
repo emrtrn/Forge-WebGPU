@@ -7,7 +7,7 @@ import { CellStreamingKey } from "../../runtime/streaming/cellStreaming.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { add, decomposeMat4, rotate, scale } from "../../engine/math/affine.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
-import { Camera, CharacterMovement, GameplaySpline, Interaction, PlayerStart, SpringArm, TargetPoint, ViewModel } from "./schema.ts";
+import { Camera, CharacterMovement, GameplaySpline, Interaction, PlayerStart, SpringArm, TargetPoint, ViewModel, type CharacterMovementData } from "./schema.ts";
 
 export default defineFeature({
   id: "forge.player",
@@ -23,8 +23,13 @@ export default defineFeature({
           return pawn ? [{ position: [pawn.transform.p[0], pawn.transform.p[2]] }] : null;
         },
       });
-      const movement = createCharacterMovement(world, (position, radius) =>
-        world.services.get(CellStreamingKey)?.isAreaActive(position, radius) ?? true);
+      const movement = createCharacterMovement(
+        world,
+        (position, radius) => world.services.get(CellStreamingKey)?.isAreaActive(position, radius) ?? true,
+        (actor) => Object.values(actor.components).find(
+          (component) => parseComponentTypeTag(component.type)?.name === CharacterMovement.name,
+        ) as unknown as CharacterMovementData | undefined,
+      );
       world.services.provide(CharacterMovementKey, movement);
       let pose: RuntimeCameraPose | null = null;
       let follow: { actor: ActorId; camera: string; arm: string | undefined } | null = null;
@@ -81,10 +86,10 @@ export default defineFeature({
         },
       });
       return {
-        actorsRemoved: (actors) => { for (const actor of actors) movement.forget(actor.id, true); },
+        actorsRemoved: (actors) => { for (const actor of actors) movement.forget(actor.id); },
         actorsChanged(changes) {
           for (const { actor, transformOnly, source } of changes) {
-            if (!transformOnly || source !== "forge.player") movement.forget(actor.id, true);
+            if (!transformOnly || source !== "forge.player") movement.forget(actor.id);
           }
         },
       };

@@ -127,6 +127,7 @@ export class CharacterMovementSubsystem implements Subsystem {
       movement,
       capsule: resolveCharacterCapsule(entity),
       colliderHalfExtents: null,
+      fallbackFloor: true,
     });
   }
 
