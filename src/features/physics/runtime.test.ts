@@ -3,6 +3,7 @@ import { defineFeature, type SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
 import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { MovementPhysicsKey, PhysicsRuntimeKey, PhysicsServiceKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { CharacterMovementSolver, type CharacterStepInput } from "../../engine/movement/characterMovementSolver.ts";
 import { defineBehavior, type BehaviorEvent } from "../../engine/behavior/worldBehavior.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
@@ -223,6 +224,46 @@ test("movement queries ignore the pawn and non-blocking or disabled geometry", a
     physics.setCollisionEnabled(terrain, true);
     expect(movement.staticSurfaceTrianglesNear(pawn, 0, 0)).toEqual(surfaces);
     expect(movement.hasStaticGround(pawn)).toBe(true);
+  } finally {
+    game?.stop();
+  }
+});
+
+test("a single actor step uses World geometry and reports resolved motion", async () => {
+  const pawn = actorId("a"), other = actorId("b");
+  const actors = [
+    { id: actorId("c"), name: "Floor", transform: { p: [0, -0.5, 0] },
+      components: { body: { type: "forge.collider@1", size: [20, 1, 20] } } },
+    { id: actorId("d"), name: "Wall", transform: { p: [0.75, 1, 0] },
+      components: { body: { type: "forge.collider@1", size: [0.5, 2, 10] } } },
+  ];
+  const setup = harness({ features: [physicsFeature], loadLevel: async () => ({ level: { ...LEVEL, actors } }) });
+  const game = await bootGame(setup.options);
+  expect(game).not.toBeNull();
+  try {
+    const solver = new CharacterMovementSolver(game!.world.services.require(MovementPhysicsKey));
+    const input: CharacterStepInput = {
+      actor: pawn, feet: [0, 0, 0], direction: [1, -1], speed: 6.9, jumpSpeed: 6.9, gravity: 22,
+      capsule: { radius: 0.32, height: 1.8 },
+    };
+    const move = solver.step(input, 0.1);
+    expect(move.grounded).toBe(true);
+    expect(move.feet[0]).toBeCloseTo(0.18);
+    expect(move.feet[2]).toBeCloseTo(-0.49);
+    expect(move.velocity[0]).toBeCloseTo(1.8);
+    expect(input.feet).toEqual([0, 0, 0]);
+
+    const still = { ...input, feet: move.feet, direction: [0, 0] as const };
+    const jump = solver.step({ ...still, jump: true, limitRise: () => 0.05 }, 0.05);
+    expect(jump).toMatchObject({ grounded: false, hitCeiling: true });
+    expect(jump.feet[1]).toBeCloseTo(0.05);
+
+    const separate = solver.step({ ...still, actor: other, jump: true }, 0.05);
+    expect(separate.hitCeiling).toBe(false);
+    expect(separate.feet[1]).toBeCloseTo(0.29);
+    const landing = solver.step({ ...still, feet: jump.feet }, 0.05);
+    expect(landing).toMatchObject({ grounded: true, hitCeiling: false });
+    expect(landing.feet[1]).toBe(0);
   } finally {
     game?.stop();
   }
