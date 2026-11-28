@@ -67,9 +67,9 @@ export interface CharacterStepInput<Id extends string = ActorId> {
   readonly jumpSpeed: number;
   readonly gravity: number;
   readonly capsule: { readonly radius: number; readonly height: number };
-  readonly maxStepHeight?: number;
-  readonly maxStepDown?: number;
-  readonly maxSlopeAngleDeg?: number;
+  readonly maxStepHeight: number;
+  readonly maxStepDown: number;
+  readonly maxSlopeAngleDeg: number;
   readonly canOccupy?: (feet: Readonly<Vec3>) => boolean;
   readonly isGroundedAtStart?: () => boolean;
   /** Returns permitted upward travel in metres, or null when the path is clear. */
@@ -154,9 +154,9 @@ export class CharacterMovementSolver<Id extends string = ActorId> {
         orientRotationToMovement: false,
         orientRotationToControl: false,
         movementMode: "walking",
-        maxStepHeight: input.maxStepHeight ?? DEFAULT_MAX_STEP_HEIGHT,
-        maxStepDown: input.maxStepDown ?? DEFAULT_MAX_STEP_DOWN,
-        maxSlopeAngleDeg: input.maxSlopeAngleDeg ?? 45,
+        maxStepHeight: input.maxStepHeight,
+        maxStepDown: input.maxStepDown,
+        maxSlopeAngleDeg: input.maxSlopeAngleDeg,
         uphillSpeedScale: 0.65,
         stepSmoothSpeed: 6,
       },

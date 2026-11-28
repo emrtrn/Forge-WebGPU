@@ -35,6 +35,9 @@ interface CharacterMovementConfig {
   readonly crouchSpeed: number;
   readonly jumpSpeed: number;
   readonly gravity: number;
+  readonly maxStepHeight: number;
+  readonly maxStepDown: number;
+  readonly maxSlopeAngleDeg: number;
 }
 
 export function createCharacterMovement(
@@ -85,6 +88,9 @@ export function createCharacterMovement(
         jump: input.jump === true,
         jumpSpeed: data.jumpSpeed,
         gravity: data.gravity,
+        maxStepHeight: data.maxStepHeight,
+        maxStepDown: data.maxStepDown,
+        maxSlopeAngleDeg: data.maxSlopeAngleDeg,
         capsule,
         canOccupy: (next) => ready(next, radius),
         isGroundedAtStart,

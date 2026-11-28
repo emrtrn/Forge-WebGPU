@@ -13,6 +13,9 @@ export const CharacterMovement = defineComponent("forge.characterMovement", 1, {
   crouchSpeed: num({ default: 2.6, min: 0, hint: "Çömelerek yürüme hızı, metre/saniye." }),
   jumpSpeed: num({ default: 6.9, min: 0, hint: "Başlangıç zıplama hızı, metre/saniye." }),
   gravity: num({ default: 22, min: 0, hint: "Aşağı yönlü ivme, metre/saniye²." }),
+  maxStepHeight: num({ default: 0.45, min: 0, hint: "Yerdeyken çıkılabilen en yüksek basamak, metre." }),
+  maxStepDown: num({ default: 0.5, min: 0, hint: "Havalanmadan inilebilen en yüksek basamak, metre." }),
+  maxSlopeAngleDeg: num({ default: 45, min: 0, max: 89.9, hint: "Yürünebilir en dik eğim, derece." }),
   player: bool({ default: false, hint: "Oyun, bu karakteri oyuncu piyonu olarak seçebilir." }),
 }, { label: "Character Movement", hint: "Karakter kapsülü ve hareket değerleri.", persistTransform: true });
 

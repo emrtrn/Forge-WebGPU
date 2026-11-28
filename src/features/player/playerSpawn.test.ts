@@ -70,7 +70,7 @@ check("createDefaultPlayerCharacter: null yaw keeps a zero facing, defaults scal
   const scene = openWorld();
   const pawn = scene.services.require(PlayerServiceKey).spawn();
   expect(pawn.transform).toEqual({ p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] });
-  expect(pawn.components.movement).toMatchObject({ walkSpeed: 3 });
+  expect(pawn.components.movement).toMatchObject({ walkSpeed: 3, maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45 });
 });
 
 check("camera view model selection uses component-local placement and follows actor lifetime", () => {

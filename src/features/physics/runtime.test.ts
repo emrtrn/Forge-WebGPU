@@ -247,6 +247,7 @@ test("a single actor step uses World geometry and reports resolved motion", asyn
     const input: CharacterStepInput = {
       actor: pawn, feet: [0, 0, 0], direction: [1, -1], speed: 6.9, jumpSpeed: 6.9, gravity: 22,
       capsule: { radius: 0.32, height: 1.8 },
+      maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45,
     };
     const move = solver.step(input, 0.1);
     expect(move.grounded).toBe(true);
