@@ -33,9 +33,10 @@ kendini de sınar (rapor §4.2, A3).
 
 Faz 6'da `runtime/boot` Rapier'i hazırlayıp World'e verir. Fizik, Recast,
 girdi ve ses kendi World servislerinde çalışır. `engine/terrain/terrainResidency.ts`
-çizim ve fizik için aynı tile verisini tutar. `gameplay/` oyuncu doğuşu ve
-kapsül hareketini, `runtime/persistence/worldCheckpoint` kayıt ve yüklemeyi
-sağlar. Oyun, bu servisleri SDK üzerinden kullanır (rapor §4.7 ve §4.9).
+çizim ve fizik için aynı tile verisini tutar. `gameplay/` oyuncu doğuşunu ve
+`engine/movement` içindeki Forge çözücüsüne bağlı kapsül hareketini sağlar.
+`runtime/persistence/worldCheckpoint` kayıt ve yüklemeyi sağlar. Oyun bu
+servisleri SDK üzerinden kullanır (rapor §4.7 ve §4.9).
 
 R7 otomatik LOD: three'siz türev veri / üretici `engine/geometry`, Node cache ve
 build `tools/triangles`, seçilebilir GPU / WebGL2 bağı ve worker `render/triangles`.

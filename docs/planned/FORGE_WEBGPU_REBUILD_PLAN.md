@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.38 · 2026-11-28 — Faz 6b karakter hareketi planı: Play'in kapsül fırlatması yerine Forge'un taşınmış çözücüsü.
+**Güncelleme:** v2.39 · 2026-11-28 — Faz 6b karakter hareketi Forge çözücüsüne geçti. Hareket regresyonları, kayıtlı proje denetimi ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık.
+
+**Önceki güncelleme:** v2.38 · 2026-11-28 — Faz 6b karakter hareketi planı: Play'in kapsül fırlatması yerine Forge'un taşınmış çözücüsü.
 
 **Önceki güncelleme:** v2.37 · 2026-11-28 — Faz 6b Game Mode seçimi ve animasyonlu TPS pilotu, SDK 0.1.22.
 
@@ -1067,7 +1069,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | Alt faz | Uygulanan ve doğrulanan | Açık |
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
-| 6b | Kalıcı Player Start, kapsül hareketi, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı | TPS görsel kabulü, view model'in FPS Sandbox'ta görsel kabulü ve oynanış araçlarının kalan kabulü |
+| 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı | Kullanıcı hareket ve TPS görsel kabulü, view model'in FPS Sandbox'ta görsel kabulü ve oynanış araçlarının kalan kabulü |
 | 6c | World checkpoint ve Starter kayıt menüsü, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi, 3B ses, WES yağmur şiddetine bağlı ses, GLB klip oynatma, TSL billboard partikül. Starter üretim smoke'u kayıt, yükleme ve silmeyi doğruladı; RTS'de temalı Scout etiketi birimi izliyor | Animasyon blend space ve hız vektörü görsel kabulü, VFX editör/efekt kapsamı, seçilmiş yağmur klibiyle sesli sahne kabulü |
 | 6d | World araç bileşeni, sürüş girdisi, tekerlek çizimi ve motor sesi bağı. Node'da araç yüklenmiş gerçek terrain heightfield üzerinde yürüdü | Araç giriş/çıkış akışı, sözleşmenin kalan parametreleri, görsel ve sesli sürüş kabulü, W8 |
 | 6e | Collider tabanlı Recast/Detour, nav volume ve editör önizlemesi, algı servisi, `samples/rts` ve oyun projesi build'i. RTS birimi gerçek WebGPU'da duvarı dolaştı. FPS Sandbox build'i `verify:dist --strict` taraması ve `verify:build` doğrulamasından geçti | K4/K11 tarayıcı kapsamı ve fallback maliyeti, kalan nav/editör ve AI karakter kabulü |
@@ -1106,15 +1108,14 @@ Playwright Firefox 151 iki backend'de de canvas açtı ancak hazır sinyali
 ölçüm penceresinde gelmedi. Windows Playwright WebKit WebGL2 ile açıldı
 (17 / 20 ms). Safari macOS/iOS ve compute ağırlıklı sahnelerin maliyeti açık.
 
-#### 6b karakter hareketi: Forge çözücüsüne geçiş (plan, 2026-11-28)
+#### 6b karakter hareketi: Forge çözücüsüne geçiş (2026-11-28)
 
-**Sorun.** FPS Sandbox'ta karakter düz zeminde takılıyor. Play'in hareket
-servisi (`src/gameplay/character/characterMovement.ts`) 6b'de yazılan
-`src/engine/movement/capsuleSweep.ts`'i kullanıyor. Bu dosya Rapier'e tek bir
-kapsül fırlatıyor ve ilk temasta duruyor; yer çekimini yatay hareketle aynı
-fırlatmaya katıyor, basamağı ve yere yapışması yok. Muhtemel neden, kodu
-okuyarak çıkarıldı (oyunda yeniden üretilmedi): kapsül zemin parçalarının
-birleşim kenarına çarpıp duruyor. Forge WebGL'in karakter çözücüsü 2b'de
+**Başlangıç durumu.** FPS Sandbox'ta düz zeminde takılma bildirildi. Önceki
+`capsuleSweep.ts`, yatay ve dikey hareketi aynı Rapier kapsül sorgusunda
+işliyor ve temas boyunca en çok dört sorguyla kaymayı deniyordu. Basamak ve
+yere yapışma desteği yoktu. Zemin birleşimi olası neden olarak incelendi.
+Düz pilot rotasında gerçek WebGPU'da ve başsız iki collider denemesinde
+takılma yeniden üretilemedi. Forge WebGL'in karakter çözücüsü 2b'de
 taşındı (`characterMovementSubsystem.ts`, `characterCollision.ts`,
 `verticalMotion.ts`, `planarMovement.ts`, `uphillSlowdown.ts`, `slopeSurface.ts`;
 67 Forge kontrolü yeşil, PORT_LOG), ama World'e bağlanmadı. Forge'da FPS ve TPS
@@ -1140,12 +1141,11 @@ yürüyüşü bu çözücüyle sorunsuzdu.
   boyunca takılmadı; düz zeminde hız kaybı bildirimleri açık. Yedek olarak
   tutuluyor.
 
-**Karar önerisi.** Forge çözücüsü `CharacterMovementService`'in arkasına
-bağlanır, `capsuleSweep.ts` silinir. Servisin yüzü (`move(actor, input, dt)` →
-`CharacterMotion`) değişmez; FPS Sandbox'ın `player.ts`'i ve Starter'ın
-`tps.ts`'i dokunulmadan yeni çözücüyle yürür. Algoritmalar olduğu gibi kalır
-(§2.11); yalnız giriş ve çıkış World'e uyarlanır. FPS'e özgü kipler oyunda
-kalır (Faz 6 kararı 3).
+**Karar.** Forge çözücüsü `CharacterMovementService`'in arkasına bağlandı ve
+`capsuleSweep.ts` kaldırıldı. FPS Sandbox ve Starter TPS aynı
+`move(actor, input, dt)` sözleşmesini kullanıyor. FPS Sandbox, doğurduğu
+piyonun basamak değerini 0,42 m olarak veriyor. Hareket algoritmaları ortak
+çözücüde, FPS'e özgü kipler oyun tarafında (Faz 6 kararı 3).
 
 **Adımlar.**
 
@@ -1186,11 +1186,19 @@ kalır (Faz 6 kararı 3).
    kullanıcıda: FPS Sandbox ve TPS pilotunda kesintisiz düz yürüyüş, duvar
    boyunca kayma, basamak ve eğim, zıplama, alçak geçitte çömelme.
 
-**Bilinen sınır ve yedek.** Forge çözücüsü döndürülmüş statik nesneleri dünya
-AABB'leriyle engeller: çapraz bir duvar olduğundan geniş davranır (Forge'da da
-böyleydi). Kabulde çapraz duvar ya da rampada sorun görülürse servisin arkası
-Rapier'in `KinematicCharacterController`'ına çevrilir (aynı servis, oyun kodu
-değişmez); o zaman ayrı karar.
+**Uygulama kaydı.** Motor sorgusu `a14be60`, tek aktör adımı `dbba5ff`, Play
+bağlantısı `56e765e`, şema alanları `93c19ed`, FPS Sandbox 0,42 m ayarı
+(`FpsSandbox` deposu) `bd22512`, hareket regresyonları `96260de`. 107 odaklı
+test ve kayıtlı dört projenin `check:projects` denetimi geçti. Başlıklı
+Chrome'da gerçek WebGPU ile FPS Sandbox'ta düz yürüyüş, zıplama, alçak
+geçitte çömelme ve geçitten sonra ayağa kalkma görüldü. Starter TPS pilotunda
+yürüyüş, zıplama ve koşu geçti. Basamak sınırı, birleşim ve duvar kayması
+başsız World regresyonlarında doğrulandı. Kullanıcı oynanış kabulü açık.
+
+**Geometri ve yedek.** Forge çözücüsü statik engellerin AABB'lerini kullanır.
+Döndürülmüş kutular ve dikey mesh üçgenleri için mevcut X/Z izdüşümü de
+hesaba katılır. Karmaşık engellerde veya rampalarda kabul sorunu görülürse
+Rapier `KinematicCharacterController` aynı servis arkasında değerlendirilebilir.
 
 **Oyun tarafı.** Taktik koşu ve dayanıklılık, kayma, dalış, tırmanma
 (mantle), yüzüstü ve su FPS Sandbox M3'te bu servisin üstüne yazılır. Golden
@@ -1601,6 +1609,7 @@ silinebilir.
 | 2026-11-27 | v2.35 | 6a tamamlandı. Eski test döngüsü ve bağlama köprüsü kaldırıldı (`0bf38e7`). Hücre yeniden yükleme ve kalıcı durum (`073d703`, `cd514d9`), çözülmüş fizik gövdeleri (`4bd4e49`), debug zaman kontrolleri (`e9b5f30`). Odaklı kapanış 70 test, katman denetimi ve Chrome/WebGL2 duraklatma ölçümü. Faz 6 ortak kapısı açık. |
 | 2026-11-28 | v2.36 | 6b: `forge.viewModel@1` ve kamera servisiyle etkin model seçimi (SDK 0.1.21). Modelin ayrı görüş açısı, kendi derinliği ve dünya görüntüsünün korunması odaklı Chrome WebGPU ve WebGL2 testlerinde geçti. FPS Sandbox görsel kabulü açık. |
 | 2026-11-28 | v2.38 | 6b karakter hareketi planı (Faz 6, "6b karakter hareketi"): düz zeminde takılan `capsuleSweep` yerine Forge'un taşınmış çözücüsü `CharacterMovementService`'in arkasına; beş adım, regresyon testleri ve oynanış kabulü. Golden Hour ve açık kaynak araştırması; yedek Rapier `KinematicCharacterController`. Kod değişmedi. |
+| 2026-11-28 | v2.39 | 6b karakter hareketi Forge çözücüsüne geçti. 107 odaklı test, dört kayıtlı proje ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |

@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.102 · 2026-11-28 — §4.7 Faz 6b level Game Mode seçimi, iskelet klibi seçimi ve SDK 0.1.22.
+**Güncelleme:** v1.103 · 2026-11-28 — §4.7 Faz 6b, World'e bağlı Forge karakter çözücüsü ve şemalı basamak ve eğim ayarları.
+
+**Önceki güncelleme:** v1.102 · 2026-11-28 — §4.7 Faz 6b level Game Mode seçimi, iskelet klibi seçimi ve SDK 0.1.22.
 
 **Önceki güncelleme:** v1.101 · 2026-11-28 — §4.7 Faz 6b kamera uzayında view model ve SDK 0.1.21.
 
@@ -1656,6 +1658,14 @@ düşen alan uyarı değil, **hatadır**.
   projenin olağan açılışını çalıştırır. Mod, fizik öncesinde tick alır ve
   Play sonunda kaynaklarını bırakır. Starter TPS pilotu etkin klibi
   `SkeletalClipsKey` ile karakter hareketine göre seçer.
+- **Karakter hareketi (6b):** `CharacterMovementService`, tek aktörlük Forge
+  çözücüsüne `forge.characterMovement@1` alanlarını verir. Motor içi
+  `MovementPhysicsKey`, World'ün statik engellerini ve zemin üçgenlerini
+  karakterin çarpışma profiline göre süzer. World, hücre ve terrain hazır
+  olana kadar konumu tutar. Dikey kalkış ve çömelmeden kalkma Rapier ile
+  sınanır. Çözülen ayak konumu `ActorMotionKey` üzerinden yazılır. Bileşenin
+  basamak çıkma ve inme sınırları 0,45 ve 0,5 m, yürünebilir eğim sınırı
+  45° varsayılanıyla açılır. SDK hareket sözleşmesi aynı kalır.
 - **Render senkronu:** oynanış kodu three nesnelerine dokunmaz; render katmanı
   bileşenleri render bağlamalarıyla izler. "engine three'siz" kuralı böylece
   kalıcı olur.
