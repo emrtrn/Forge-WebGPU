@@ -98,6 +98,7 @@ export class HeightfieldStaticSource {
   private readonly origin: Vec3;
   private readonly field: ColliderHeightfield;
   private readonly navigationRole: NavigationRole | undefined;
+  private readonly bodyId: string;
   readonly bodyOrder: number;
   private readonly itemOffset: { blockers: number; surfaces: number };
   /**
@@ -108,12 +109,14 @@ export class HeightfieldStaticSource {
     origin: Vec3,
     field: ColliderHeightfield,
     navigationRole: NavigationRole | undefined,
+    bodyId: string,
     bodyOrder: number,
     itemOffset: { blockers: number; surfaces: number },
   ) {
     this.origin = origin;
     this.field = field;
     this.navigationRole = navigationRole;
+    this.bodyId = bodyId;
     this.bodyOrder = bodyOrder;
     this.itemOffset = itemOffset;
     const halfX = (field.quadsX * field.spacing) / 2;
@@ -221,14 +224,14 @@ export class HeightfieldStaticSource {
       if ("surface" in classified) {
         const { a, b, c } = classified.surface;
         emit({
-          value: classified.surface, bodyOrder: this.bodyOrder, itemOrder: this.itemOffset.surfaces + index,
+          value: classified.surface, bodyId: this.bodyId, bodyOrder: this.bodyOrder, itemOrder: this.itemOffset.surfaces + index,
           minX: Math.min(a[0], b[0], c[0]), maxX: Math.max(a[0], b[0], c[0]),
           minZ: Math.min(a[2], b[2], c[2]), maxZ: Math.max(a[2], b[2], c[2]),
         }, "surface");
       } else {
         const { min, max } = classified.blocker;
         emit({
-          value: classified.blocker, bodyOrder: this.bodyOrder, itemOrder: this.itemOffset.blockers + index,
+          value: classified.blocker, bodyId: this.bodyId, bodyOrder: this.bodyOrder, itemOrder: this.itemOffset.blockers + index,
           minX: min[0], maxX: max[0], minZ: min[2], maxZ: max[2],
         }, "blocker");
       }

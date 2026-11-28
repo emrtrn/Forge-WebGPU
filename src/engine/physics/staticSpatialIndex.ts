@@ -2,6 +2,7 @@
 /** Incremental X/Z broad phase shared by static blockers and mesh surfaces. */
 export interface StaticSpatialEntry<T> {
   readonly value: T;
+  readonly bodyId: string;
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -94,12 +95,7 @@ export class StaticSpatialIndex<T> {
   }
 
   /** Inclusive square overlap, in original body/primitive order, without duplicates. */
-  near(x: number, z: number, radius: number): T[] {
-    return this.nearEntries(x, z, radius).map((entry) => entry.value);
-  }
-
-  /** {@link near} as sorted entries, for merging with on-demand heightfield entries. */
-  nearEntries(x: number, z: number, radius: number): StaticSpatialEntry<T>[] {
+  nearEntries(x: number, z: number, radius: number, accept?: (body: string) => boolean): StaticSpatialEntry<T>[] {
     const r = Math.max(0, radius);
     const minX = x - r;
     const maxX = x + r;
@@ -123,7 +119,8 @@ export class StaticSpatialIndex<T> {
     }
     this.lastCandidateCount = candidates.size;
     return [...candidates]
-      .filter((entry) => entry.minX <= maxX && entry.maxX >= minX && entry.minZ <= maxZ && entry.maxZ >= minZ)
+      .filter((entry) => entry.minX <= maxX && entry.maxX >= minX && entry.minZ <= maxZ && entry.maxZ >= minZ &&
+        (!accept || accept(entry.bodyId)))
       .sort(compareStaticEntries);
   }
 

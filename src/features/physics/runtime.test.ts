@@ -1,7 +1,8 @@
 import { expect, test, test as checkAsync } from "vitest";
 import { defineFeature, type SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
-import { PhysicsRuntimeKey, PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
+import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
+import { MovementPhysicsKey, PhysicsRuntimeKey, PhysicsServiceKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { defineBehavior, type BehaviorEvent } from "../../engine/behavior/worldBehavior.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
@@ -172,6 +173,56 @@ test("a pawn sweep and a visibility trace select different profile responses", a
     expect(physics.castRay(query, { ignore: [actorId("a"), actorId("b")] })).toBeNull();
     const shape = { ...query, shape: { kind: "sphere", radius: 0.15 } } as const;
     expect(physics.castShape(shape, { physicalChannel: "pawn" })?.actor).toBe(actorId("c"));
+  } finally {
+    game?.stop();
+  }
+});
+
+test("movement queries ignore the pawn and non-blocking or disabled geometry", async () => {
+  const pawn = actorId("a"), overlapping = actorId("b"), wall = actorId("c"), terrain = actorId("d");
+  const actors = [
+    { id: pawn, name: "Pawn", components: { body: { type: "forge.collider@1", size: [1, 2, 1] } } },
+    { id: overlapping, name: "Overlap", components: { body: { type: "forge.collider@1",
+      profile: { preset: "custom", responses: { pawn: "overlap" } } } } },
+    { id: wall, name: "Wall", transform: { p: [3, 0, 0] },
+      components: { body: { type: "forge.collider@1", size: [1, 2, 1] } } },
+    { id: terrain, name: "Terrain" },
+  ];
+  const setup = harness({ features: [physicsFeature], loadLevel: async () => ({ level: { ...LEVEL, actors } }) });
+  const game = await bootGame(setup.options);
+  expect(game).not.toBeNull();
+  try {
+    const services = game!.world.services;
+    const movement = services.require(MovementPhysicsKey);
+    const physics = services.require(PhysicsServiceKey);
+    const geometry = services.require(StaticCollisionSourceKey);
+    const heightfield: ColliderPrimitive = {
+      shape: "heightfield", size: [2, 0, 2],
+      heightfield: { quadsX: 1, quadsZ: 1, spacing: 2, heights: new Float32Array(4) },
+    };
+    geometry.add("pawn-heightfield", pawn, "ground", [0, 1, 0], heightfield);
+    geometry.add("terrain-heightfield", terrain, "ground", [0, 0, 0], heightfield);
+    geometry.add("pawn-mesh", pawn, "mesh", [0, 2, 0], {
+      shape: "trimesh", size: [2, 0, 2], vertices: [[-1, 0, -1], [-1, 0, 1], [1, 0, -1]], indices: [0, 1, 2],
+    });
+
+    expect(movement.colliderHalfExtents(pawn, "body")).toEqual([0.5, 1, 0.5]);
+    expect(movement.colliderHalfExtents(pawn, "missing")).toBeNull();
+    expect(movement.staticBlockerAabbsNear(pawn, 0, 0, 4).map(({ min }) => min[0])).toEqual([2.5]);
+    const surfaces = movement.staticSurfaceTrianglesNear(pawn, 0, 0);
+    expect(surfaces).toHaveLength(2);
+    expect(surfaces.every(({ a, b, c }) => a[1] === 0 && b[1] === 0 && c[1] === 0)).toBe(true);
+
+    physics.setCollisionEnabled(wall, false);
+    physics.setCollisionEnabled(terrain, false);
+    expect(movement.staticBlockerAabbsNear(pawn, 0, 0, 4)).toEqual([]);
+    expect(movement.staticSurfaceTrianglesNear(pawn, 0, 0)).toEqual([]);
+    expect(movement.hasStaticGround(pawn)).toBe(false);
+    expect(movement.colliderHalfExtents(wall, "body")).toBeNull();
+
+    physics.setCollisionEnabled(terrain, true);
+    expect(movement.staticSurfaceTrianglesNear(pawn, 0, 0)).toEqual(surfaces);
+    expect(movement.hasStaticGround(pawn)).toBe(true);
   } finally {
     game?.stop();
   }

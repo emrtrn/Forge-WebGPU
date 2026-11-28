@@ -97,12 +97,12 @@ export class StaticWorld {
    * probe scan every triangle, which turns sprinting into long frame spikes and
    * can make the movement step skip its ground follow window.
    */
-  staticSurfaceTrianglesNear(x: number, z: number): readonly PhysicsSurfaceTriangle[] {
-    if (this.heightfieldRecords.size === 0) return this.staticSurfaceIndex.atCell(x, z);
+  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: EntityId) => boolean): readonly PhysicsSurfaceTriangle[] {
+    if (this.heightfieldRecords.size === 0 && !accept) return this.staticSurfaceIndex.atCell(x, z);
     const at = staticCellOf(x, z);
     const touched: HeightfieldCellEntries[] = [];
     for (const [id, record] of this.heightfieldRecords) {
-      if (this.collisionDisabled.has(id)) continue;
+      if (this.collisionDisabled.has(id) || (accept && !accept(id))) continue;
       for (const field of record.fields) {
         if (!field.touchesCell(at.x, at.z)) continue;
         const cell = field.cellEntries(at.x, at.z);
@@ -112,28 +112,25 @@ export class StaticWorld {
     const { cell, overflow } = this.staticSurfaceIndex.atCellEntries(x, z);
     // Inside one tile with nothing else nearby (the common case): already in order.
     if (touched.length === 1 && cell.length === 0 && overflow.length === 0) return touched[0]!.surfaceValues;
-    let merged = cell;
+    let merged = accept ? cell.filter(({ bodyId }) => accept(bodyId)) : cell;
     for (const extra of touched) merged = merged.concat(extra.surfaces);
     if (touched.length > 0) merged.sort(compareStaticEntries);
-    return merged.concat(overflow).map((entry) => entry.value);
+    const oversized = accept ? overflow.filter(({ bodyId }) => accept(bodyId)) : overflow;
+    return merged.concat(oversized).map((entry) => entry.value);
   }
 
   /** All blockers intersecting the inclusive X/Z square, in body/primitive order. */
-  staticBlockerAabbsNear(x: number, z: number, radius: number): readonly PhysicsAabb[] {
-    if (this.heightfieldRecords.size === 0) {
-      const blockers = this.staticBlockerIndex.near(x, z, radius);
-      this.blockerCandidatesInspected += this.staticBlockerIndex.lastCandidateCount;
-      return blockers;
-    }
-    const entries: StaticSpatialEntry<Aabb>[] = this.staticBlockerIndex.nearEntries(x, z, radius);
+  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: EntityId) => boolean): readonly PhysicsAabb[] {
+    const entries: StaticSpatialEntry<Aabb>[] = this.staticBlockerIndex.nearEntries(x, z, radius, accept);
     this.blockerCandidatesInspected += this.staticBlockerIndex.lastCandidateCount;
+    if (this.heightfieldRecords.size === 0) return entries.map((entry) => entry.value);
     const r = Math.max(0, radius);
     const from = staticCellOf(x - r, z - r);
     const to = staticCellOf(x + r, z + r);
     const multiCell = from.x !== to.x || from.z !== to.z;
     let added = false;
     for (const [id, record] of this.heightfieldRecords) {
-      if (this.collisionDisabled.has(id)) continue;
+      if (this.collisionDisabled.has(id) || (accept && !accept(id))) continue;
       for (const field of record.fields) {
         if (!field.overlapsSquare(x, z, r)) continue;
         // A triangle filed under several cells is one item: keep it once.
@@ -162,7 +159,14 @@ export class StaticWorld {
   }
 
   /** Global availability without materializing flat arrays (preserves void/fallback-floor semantics). */
-  hasStaticGround(): boolean {
+  hasStaticGround(accept?: (body: EntityId) => boolean): boolean {
+    if (accept) {
+      for (const [id, { blockers, surfaces, fields }] of this.staticRecords) {
+        if ((blockers.length > 0 || surfaces.length > 0 || fields.length > 0) &&
+          !this.collisionDisabled.has(id) && accept(id)) return true;
+      }
+      return false;
+    }
     if (this.staticBlockerIndex.size > 0 || this.staticSurfaceIndex.size > 0) return true;
     for (const id of this.heightfieldRecords.keys()) if (!this.collisionDisabled.has(id)) return true;
     return false;
@@ -201,7 +205,7 @@ export class StaticWorld {
       const field = primitive.shape === "heightfield" ? primitive.heightfield : undefined;
       if (!field) continue;
       if (heightfieldSupportsOnDemand(field, rotation)) {
-        fields.push(new HeightfieldStaticSource(origin, field, body.collider.navigationRole, order,
+        fields.push(new HeightfieldStaticSource(origin, field, body.collider.navigationRole, body.id, order,
           { blockers: blockers.length, surfaces: surfaces.length }));
         continue;
       }
@@ -221,11 +225,11 @@ export class StaticWorld {
       fields,
       navigationRole: body.collider.navigationRole,
       blockers: blockers.map((value, itemOrder) => ({
-        value, bodyOrder: order, itemOrder,
+        value, bodyId: body.id, bodyOrder: order, itemOrder,
         minX: value.min[0], maxX: value.max[0], minZ: value.min[2], maxZ: value.max[2],
       })),
       surfaces: surfaces.map((value, itemOrder) => ({
-        value, bodyOrder: order, itemOrder,
+        value, bodyId: body.id, bodyOrder: order, itemOrder,
         minX: Math.min(value.a[0], value.b[0], value.c[0]),
         maxX: Math.max(value.a[0], value.b[0], value.c[0]),
         minZ: Math.min(value.a[2], value.b[2], value.c[2]),

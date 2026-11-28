@@ -1213,18 +1213,18 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** See {@link StaticWorld.staticSurfaceTrianglesNear}. */
-  staticSurfaceTrianglesNear(x: number, z: number): readonly PhysicsSurfaceTriangle[] {
-    return this.staticWorld.staticSurfaceTrianglesNear(x, z);
+  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: EntityId) => boolean): readonly PhysicsSurfaceTriangle[] {
+    return this.staticWorld.staticSurfaceTrianglesNear(x, z, accept);
   }
 
   /** See {@link StaticWorld.staticBlockerAabbsNear}. */
-  staticBlockerAabbsNear(x: number, z: number, radius: number): readonly PhysicsAabb[] {
-    return this.staticWorld.staticBlockerAabbsNear(x, z, radius);
+  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: EntityId) => boolean): readonly PhysicsAabb[] {
+    return this.staticWorld.staticBlockerAabbsNear(x, z, radius, accept);
   }
 
   /** See {@link StaticWorld.hasStaticGround}. */
-  hasStaticGround(): boolean {
-    return this.staticWorld.hasStaticGround();
+  hasStaticGround(accept?: (body: EntityId) => boolean): boolean {
+    return this.staticWorld.hasStaticGround(accept);
   }
 
   /** See {@link StaticWorld.staticQueryDebug}. */

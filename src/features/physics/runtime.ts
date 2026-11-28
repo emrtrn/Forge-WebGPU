@@ -5,7 +5,7 @@ import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
 import type { ColliderComponent, ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { eulerDegreesFromQuaternion, quaternionFromEulerDegrees } from "../../engine/physics/physicsBodies.ts";
 import {
-  PhysicsRuntimeKey, PhysicsServiceKey, PreparedPhysicsKey, StaticCollisionSourceKey, WORLD_PHYSICS_ID,
+  MovementPhysicsKey, PhysicsRuntimeKey, PhysicsServiceKey, PreparedPhysicsKey, StaticCollisionSourceKey, WORLD_PHYSICS_ID,
   type CollisionTriangleMesh, type ModelCollisionSource, type PhysicsCastFilter, type PhysicsHit,
 } from "../../engine/physics/physicsService.ts";
 import { PhysicsSubsystem } from "../../engine/physics/physicsSubsystem.ts";
@@ -302,6 +302,13 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       if (filter.includeSensors) return true;
       return response === "block" && (!owner.sensor || owner.profile.collisionEnabled === "query");
     };
+    const blocksPawn = (actor: ActorId) => accepts({ ignore: [actor], physicalChannel: "pawn" });
+    world.services.provide(MovementPhysicsKey, {
+      staticBlockerAabbsNear: (actor, x, z, radius) => physics.staticBlockerAabbsNear(x, z, radius, blocksPawn(actor)),
+      staticSurfaceTrianglesNear: (actor, x, z) => physics.staticSurfaceTrianglesNear(x, z, blocksPawn(actor)),
+      hasStaticGround: (actor) => physics.hasStaticGround(blocksPawn(actor)),
+      colliderHalfExtents: (actor, component) => disabled.has(actor) ? null : physics.colliderHalfExtents(`${actor}/${component}`),
+    });
     world.services.provide(PhysicsRuntimeKey, {
       physics,
       owner: (body) => owners.get(body)?.actor,

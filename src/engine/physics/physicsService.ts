@@ -3,7 +3,7 @@ import type { ColliderPrimitive } from "./colliderTypes.ts";
 import type { CastFilter, CastHit, RayCast, ShapeCast } from "./physicsCasts.ts";
 import type { PhysicsSubsystem } from "./physicsSubsystem.ts";
 import type { RapierModule } from "./physicsTypes.ts";
-import type { PhysicsContact } from "./physicsQuery.ts";
+import type { PhysicsAabb, PhysicsContact, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import type { PhysicsImpact } from "./impactEvents.ts";
 import type { CollisionObjectChannel, CollisionTraceChannel } from "./collision.ts";
 
@@ -30,6 +30,16 @@ export interface PhysicsService {
 
 export const PhysicsServiceKey = createServiceKey<PhysicsService>("forge.physics");
 export const WORLD_PHYSICS_ID = "forge.physics";
+
+/** Internal World geometry queries for the character solver. */
+export interface MovementPhysicsQuery {
+  staticBlockerAabbsNear(actor: ActorId, x: number, z: number, radius: number): readonly PhysicsAabb[];
+  staticSurfaceTrianglesNear(actor: ActorId, x: number, z: number): readonly PhysicsSurfaceTriangle[];
+  hasStaticGround(actor: ActorId): boolean;
+  colliderHalfExtents(actor: ActorId, component: string): Readonly<Vec3> | null;
+}
+
+export const MovementPhysicsKey = createServiceKey<MovementPhysicsQuery>("forge.physics.movement");
 
 interface ModelCollision {
   readonly bounds: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> } | null;
