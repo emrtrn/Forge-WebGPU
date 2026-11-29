@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.51 · 2026-11-29 — S11 uygulandı: dört denetleyici bileşeni, `forge.gameMode` asset'i, starter paketinde hazır modlar; Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır. Kullanıcı kabulü ve FPS Sandbox göçü açık.
+**Güncelleme:** v2.52 · 2026-11-29 — FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`). S11'de yalnız kullanıcının gerçek WebGPU kabulü açık.
+
+**Önceki güncelleme:** v2.51 · 2026-11-29 — S11 uygulandı: dört denetleyici bileşeni, `forge.gameMode` asset'i, starter paketinde hazır modlar; Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır. Kullanıcı kabulü ve FPS Sandbox göçü açık.
 
 **Önceki güncelleme:** v2.50 · 2026-11-29 — S11 düzeltmesi: motor bakış açısını hazır verir; third-person, first-person ve araç denetleyicileri aynı turda, tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi.
 
@@ -1270,9 +1272,11 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
       TopDown; RTS kamera matematiği ve altı kontrolü Forge'dan birebir; SDK 0.1.26;
       kural `controllers-only-from-feature`. Editör Play'inde dört mod işlevsel
       denetimden geçti (`gameMode`, `vehiclePilot`, `rtsScout` ve geçici First
-      Person testi; WebGL2 smoke). **Açık:** kullanıcı görsel / oynanış kabulü
-      (gerçek WebGPU), FPS Sandbox'ın First Person moduna göçü (ayrı depo, kullanıcıya
-      sorulacak).
+      Person testi; WebGL2 smoke). FPS Sandbox'ın First Person moduna göçü
+      yapıldı (oyun deposunda `242a5e3`: level `settings.gameMode` = starter
+      paketinin FirstPerson'ı; `src/player.ts`'te yalnız silah sunumu, nişan
+      FOV'u ve hitscan kaldı). **Açık:** kullanıcı görsel / oynanış kabulü
+      (gerçek WebGPU).
 - [ ] **Oyuncu kontrolcüsü ve kamera devri (INV-F06).** Motorda oyuncu servisi,
       kamera servisi ve spring arm var; kontrolcü örnek projelerin kodunda. S11:
       devir piyon üzerinden (`possess`, `VehicleEntryKey`), INV-F05 işiyle birlikte.
@@ -1850,6 +1854,7 @@ silinebilir.
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-11-29 | v2.52 | FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`): level `settings.gameMode` starter paketinin FirstPerson'ı; oyunun `src/player.ts`'inde yalnız silah sunumu, nişan FOV'u (`PlayerViewKey.setFov`) ve hitscan kaldı. S11'de açık: kullanıcının gerçek WebGPU'da görsel / oynanış kabulü. Yalnız belge |
 | 2026-11-29 | v2.51 | S11 uygulandı: dört denetleyici bileşeni ve lokomotif animasyonu (`gameplay/controllers`, `features/controller`), `forge.gameMode/1` asset'i ve starter paketinde ThirdPerson / FirstPerson / TopDown (kullanıcı kararları: asset, paket + UAL1 modeli, ayrı animasyon bileşeni, FP sunumu oyunda). Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır; iskelet klip seçimi konum değişince silinmiyor. SDK 0.1.26, mimari v1.111. Odaklı testler, `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects` ve dört Play denetimi (WebGL2 smoke) geçti; tam gate koşulmadı. Kullanıcı kabulü ve FPS Sandbox göçü açık. |
 | 2026-11-29 | v2.50 | S11 düzeltmesi (kullanıcı): motor bakış açısını hazır verir, tür kuralları oyunda; third-person, first-person ve araç aynı turda (FPS Sandbox M1 pilot), tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi. Mimari v1.110 |
 | 2026-11-29 | v2.49 | Oyun modu sınırı S11 (kullanıcı, öneri): kontrol aktöre bağlı denetleyici bileşeninde, `gameplay`'de, SDK'dan; Game Mode veri; kit paketi ve manifest alanı yok; "türe özgü taksonomi" kuralı ve FPS kararı değişmedi. Mimari v1.109 |
