@@ -1,7 +1,9 @@
 {
   "schema": "forge.level/1",
   "id": "lvl_8ae085195b944328bfafe0de20c8ef59",
-  "settings": {},
+  "settings": {
+    "gameMode": "ast_fbb6d41638b6097c976904d5f24c258e"
+  },
   "actors": [
     {
       "id": "act_69d5595564524502bc5963d1ae566019",
@@ -44,7 +46,8 @@
           "model": "ast_3b1e856c5f584269b317b41add2dd753",
           "clip": "Idle_Loop",
           "local": { "r": [0, 1, 0, 0] }
-        }
+        },
+        "animation": { "type": "forge.locomotionAnimation@1", "walkSpeed": 3, "sprintClip": "", "airborneClip": "" }
       }
     },
     {

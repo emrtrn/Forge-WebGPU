@@ -46,14 +46,28 @@ export interface CreateProjectOptions {
   readonly register?: boolean;
 }
 
-/** The starter's TPS and vehicle pilots: they play through a game mode of the starter's own module, which a new project does not get. */
+/** The starter's TPS and vehicle pilots: the engine's test levels, not a new game's content. */
 const PILOT_PATHS = [
-  "content/characters",
   "content/vehicles",
   "content/levels/tps-pilot",
   "content/levels/vehicle-pilot",
-  "src/tps.ts",
 ];
+
+/** The starter pack's Third Person Game Mode (plan S11): a new project's start level plays without code. */
+export const NEW_PROJECT_GAME_MODE = "ast_e6d05b8d29f1a98eda5845b66230a3af";
+
+/** The start level gets the Game Mode and a floor to walk on (the TPS pilot's). */
+async function makeStartLevelPlayable(folder: string): Promise<void> {
+  const file = join(folder, "level.json");
+  const level = JSON.parse(await readFile(file, "utf8")) as { settings?: Record<string, unknown>; actors?: unknown[] };
+  level.settings = { ...level.settings, gameMode: NEW_PROJECT_GAME_MODE };
+  level.actors = [...(level.actors ?? []), {
+    id: createId("actor"), name: "Floor", class: null, parent: null, spatiallyLoaded: false,
+    transform: { p: [0, -0.25, 0], r: [0, 0, 0, 1], s: [52, 1, 50] },
+    components: { shape: { type: "forge.shape@2", primitive: "cube", color: "#697b83", castShadow: false } },
+  }];
+  await writeFile(file, `${JSON.stringify(level, null, 2)}\n`);
+}
 
 const gameModuleSource =(id: string, name: string): string => `// The ${name} game module. It imports nothing but @forge/sdk: a game adds its
 // features (components, subsystems) to \`features\` and reacts to the start and
@@ -156,6 +170,7 @@ export async function createProject(options: CreateProjectOptions): Promise<{ re
       "- It imports the engine through `@forge/sdk` only (architecture §4.8).\n",
   );
 
+  await makeStartLevelPlayable(join(target, manifest.startLevel));
   const registry = await loadEngineRegistry(engineRoot);
   const index = buildAssetIndex((await scanRoots(projectIndexRoots(engineRoot, target, manifest))).files, { strict: false, registry });
   for (const root of manifest.contentRoots) {

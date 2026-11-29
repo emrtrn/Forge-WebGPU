@@ -51,7 +51,7 @@ export default defineFeature({
           console.warn(`Game Mode ${id} cannot be read.`, error);
         }
         return null;
-      });
+      }, (actor) => findController(actor) !== undefined);
       world.services.provide(PlayerViewKey, controllers.view);
       return {
         actorsAdded: (actors) => locomotion.added(actors),

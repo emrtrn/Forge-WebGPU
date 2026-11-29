@@ -10,6 +10,15 @@ requires, never to another pack (`npm run verify:assets` checks). The
 worldbuilder pack requires this one.
 
 - `classes/exponential-height-fog.json`: a height fog actor class.
+- `game-modes/`: the engine's ready Game Modes (plan S11), chosen in World
+  Settings > Game Mode: `ThirdPerson`, `FirstPerson`, `TopDown`. Their pawns
+  are `classes/third-person-character.json` (the TPS pilot's character with
+  `forge.thirdPersonController` and `forge.locomotionAnimation`),
+  `classes/first-person-character.json` (FPS Sandbox M1's movement values,
+  `forge.firstPersonController`) and `classes/top-down-camera.json`
+  (`forge.topDownCamera`). A new project's start level uses `ThirdPerson`.
+- `characters/UAL1_TPS.glb`: the third-person pawn's model (Quaternius
+  Universal Animation Library, CC0; user decision 2026-11-29, plan S11).
 - `procgen/rocks/`: prosedürel kaya ön ayarları (vegetation plan PG1, PK6):
   `Stone.surfacetexturerecipe.json` (taş dokuları), `M_Rock.material.json`
   (triplanar + `variation`), `RockAngular` / `RockRounded.rockrecipe.json`;

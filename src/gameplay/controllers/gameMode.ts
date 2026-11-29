@@ -4,7 +4,7 @@
 // pawn does the rest. A code mode id (`defineGameModule({ gameModes })`) is not
 // an asset id and is left to the game module.
 
-import { isId, LevelSettingsKey, type AssetId, type SubsystemContext } from "../../core/index.ts";
+import { isId, LevelSettingsKey, type AssetId, type SubsystemContext, type WorldActor } from "../../core/index.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { PlayerServiceKey } from "../player/playerSpawn.ts";
 
@@ -17,10 +17,12 @@ export interface GameModeSettings {
 /** Reads a Game Mode asset; null (and a warning of its own) when it cannot. */
 export type GameModeLoader = (id: AssetId) => Promise<GameModeSettings | null>;
 
-export function startGameMode(world: SubsystemContext, mode: GameModeSettings): boolean {
+/** `controlled` tells whether an actor carries a controller: a placed player without one is not taken. */
+export function startGameMode(world: SubsystemContext, mode: GameModeSettings, controlled: (actor: WorldActor) => boolean): boolean {
   const players = world.services.get(PlayerServiceKey);
   if (!players) return false;
-  const placed = mode.usePlacedPawn ? players.existing() : undefined;
+  const existing = mode.usePlacedPawn ? players.existing() : undefined;
+  const placed = existing && controlled(existing) ? existing : undefined;
   const tag = mode.startTag ? { tag: mode.startTag } : {};
   if (placed) {
     if (world.componentsOf("forge.playerStart").length) {
@@ -38,7 +40,7 @@ export function startGameMode(world: SubsystemContext, mode: GameModeSettings): 
   return true;
 }
 
-export function createGameModeRunner(world: SubsystemContext, load: GameModeLoader) {
+export function createGameModeRunner(world: SubsystemContext, load: GameModeLoader, controlled: (actor: WorldActor) => boolean) {
   let generation = 0;
   let started = false;
   return {
@@ -48,7 +50,7 @@ export function createGameModeRunner(world: SubsystemContext, load: GameModeLoad
       const ticket = ++generation;
       void load(id).then((mode) => {
         if (ticket !== generation || !mode) return;
-        try { started = startGameMode(world, mode); }
+        try { started = startGameMode(world, mode, controlled); }
         catch (error) { console.warn(`Game Mode ${id} could not start.`, error); }
       });
     },

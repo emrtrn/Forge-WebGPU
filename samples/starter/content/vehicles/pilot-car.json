@@ -8,6 +8,9 @@
       "definition": "ast_a46f0a47f04a4856848ec4a6acd28102",
       "playerInput": true
     },
+    "controller": {
+      "type": "forge.vehicleController@1"
+    },
     "chassis": {
       "type": "forge.collider@1",
       "motion": "dynamic",

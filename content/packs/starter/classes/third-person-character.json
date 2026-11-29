@@ -1,0 +1,42 @@
+{
+  "schema": "forge.actorClass/1",
+  "id": "ast_51a0892922a0100f47b9531b44f4944c",
+  "name": "Third Person Character",
+  "components": {
+    "movement": {
+      "type": "forge.characterMovement@1",
+      "player": true,
+      "walkSpeed": 1.6,
+      "sprintSpeed": 5.5
+    },
+    "body": {
+      "type": "forge.skeletalMesh@1",
+      "model": "ast_6f235223d51f49b490a5c62d17b874ae",
+      "clip": "Idle_Loop",
+      "local": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "controller": {
+      "type": "forge.thirdPersonController@1"
+    },
+    "animation": {
+      "type": "forge.locomotionAnimation@1"
+    }
+  }
+}

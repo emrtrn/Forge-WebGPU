@@ -3,7 +3,7 @@
   "id": "lvl_a46f0a47f04a4856848ec4a6acd28400",
   "settings": {
     "cellSize": 128,
-    "gameMode": "starter.tps"
+    "gameMode": "ast_e6d05b8d29f1a98eda5845b66230a3af"
   },
   "actors": [
     {
@@ -70,7 +70,7 @@
     {
       "id": "act_a46f0a47f04a4856848ec4a6acd28203",
       "name": "TPS Character",
-      "class": null,
+      "class": "ast_51a0892922a0100f47b9531b44f4944c",
       "parent": null,
       "spatiallyLoaded": false,
       "transform": {
@@ -91,37 +91,7 @@
           1
         ]
       },
-      "components": {
-        "movement": {
-          "type": "forge.characterMovement@1",
-          "player": true,
-          "walkSpeed": 1.6,
-          "sprintSpeed": 5.5
-        },
-        "body": {
-          "type": "forge.skeletalMesh@1",
-          "model": "ast_6f235223d51f49b490a5c62d17b874ae",
-          "clip": "Idle_Loop",
-          "local": {
-            "p": [
-              0,
-              0,
-              0
-            ],
-            "r": [
-              0,
-              1,
-              0,
-              0
-            ],
-            "s": [
-              1,
-              1,
-              1
-            ]
-          }
-        }
-      }
+      "overrides": {}
     },
     {
       "id": "act_a46f0a47f04a4856848ec4a6acd28204",

@@ -8,7 +8,7 @@ import { loadEngineRegistry } from "../assets/engineRegistry.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
 import { scanRoots } from "../assets/scan.ts";
 import { checkProject } from "./check.ts";
-import { createProject } from "./create.ts";
+import { createProject, NEW_PROJECT_GAME_MODE } from "./create.ts";
 import { LOCAL_PROJECTS_FILE, projectsToCheck, registerLocalProject } from "./localProjects.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -36,10 +36,13 @@ describe("create-project", () => {
     const level = await json(join(target, "content/levels/main/level.json"));
     expect(level.id).not.toBe(starterLevel.id);
     expect((await json(join(target, "content/levels/main/cells/0_0.json"))).level).toBe(level.id);
+    // It plays without code: the starter pack's Third Person Game Mode and a floor (plan S11).
+    expect(level.settings).toMatchObject({ gameMode: NEW_PROJECT_GAME_MODE });
+    expect((level.actors as { name: string }[]).map(({ name }) => name)).toContain("Floor");
 
     // The pack is named, not copied: the project's index reads it from the engine (A9).
     expect(await readdir(join(target, "content"))).toEqual(["levels"]);
-    // The TPS and vehicle pilots stay in the starter: their game mode lives in the starter's module.
+    // The TPS and vehicle pilots are the engine's test levels and stay in the starter.
     expect(await readdir(join(target, "content/levels"))).toEqual(["main"]);
     expect(await readdir(join(target, "src"))).toEqual(["game.ts"]);
     const scan = await scanRoots(projectIndexRoots(engineRoot, target, { contentRoots: ["content"], contentPacks: ["starter"] }));

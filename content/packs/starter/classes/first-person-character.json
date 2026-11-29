@@ -1,0 +1,16 @@
+{
+  "schema": "forge.actorClass/1",
+  "id": "ast_36e614b0ac9bae1248294f42726a203c",
+  "name": "First Person Character",
+  "components": {
+    "movement": {
+      "type": "forge.characterMovement@1",
+      "player": true,
+      "walkSpeed": 4.7,
+      "maxStepHeight": 0.42
+    },
+    "controller": {
+      "type": "forge.firstPersonController@1"
+    }
+  }
+}
