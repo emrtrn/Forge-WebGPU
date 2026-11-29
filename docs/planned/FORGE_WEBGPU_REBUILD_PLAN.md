@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.42 · 2026-11-29 — Faz 6e'de Navigation Volume, animasyonlu Scout ve alt dizinden RTS üretim paketi doğrulandı. K4/K11 ölçümü ve kararı açık.
+**Güncelleme:** v2.43 · 2026-11-29 — Faz 6e K4/K11 için RTS üretim tarayıcı denemeleri ve WebGPU ile WebGL2 maliyet karşılaştırması kaydedildi. Üretim kapsamı kararı açık.
+
+**Önceki güncelleme:** v2.42 · 2026-11-29 — Faz 6e'de Navigation Volume, animasyonlu Scout ve alt dizinden RTS üretim paketi doğrulandı.
 
 **Önceki güncelleme:** v2.41 · 2026-11-29 — Faz 6d araç kapısı geçti. Starter Vehicle Pilot'ta araca binme, boyalı terrain üzerinde sürüş, tekerlekler, motor sesi ve güvenli iniş doğrulandı.
 
@@ -1114,6 +1116,48 @@ Playwright Firefox 151 iki backend'de de canvas açtı ancak hazır sinyali
 ölçüm penceresinde gelmedi. Windows Playwright WebKit WebGL2 ile açıldı
 (17 / 20 ms). Safari macOS/iOS ve compute ağırlıklı sahnelerin maliyeti açık.
 
+**K4/K11 Faz 6e ölçümü (2026-11-29).** R1'de (RTX 3060, sürücü 610.60)
+`/rts-6e/` üretim paketi başlıklı tarayıcılarda 1280×720, DPR 1, sabit
+`high` profille çalıştırıldı. Aşağıdaki kare aralıkları oyun açık ve Scout
+dururken üç saniye boyunca `requestAnimationFrame` üzerinden ölçüldü.
+Her koşuda oyun hazır sinyali verdi ve Scout'un dünya etiketi rota
+başlatılınca hareket etti. Recast worker'ı ve Scout modeli taban yolundan
+yüklendi. Kaynak ve tarayıcı hatası görülmedi.
+
+| Tarayıcı | Kip | Backend | Hazır (sn) | Kare medyan / p95 (ms) |
+|---|---|---|---:|---:|
+| Chrome 157.0.8103.81 | Varsayılan | WebGPU | 0,97 | 16,70 / 17,40 |
+| Chrome 157.0.8103.81 | Zorlanmış | WebGL2 | 1,12 | 16,70 / 17,40 |
+| Edge 158.0.4370.45 | Varsayılan | WebGPU | 2,10 | 16,70 / 17,00 |
+| Playwright Firefox 151.0 | Varsayılan | WebGPU | 2,66 | 16,66 / 16,68 |
+| Playwright Firefox 151.0 | Zorlanmış | WebGL2 | 2,32 | 16,66 / 16,68 |
+| Windows Playwright WebKit 26.5 | Varsayılan | WebGL2 | 1,94 | 19,00 / 27,00 |
+| Windows Playwright WebKit 26.5 | Zorlanmış | WebGL2 | 1,93 | 19,00 / 25,00 |
+
+Compute maliyeti ayrı bir deneyde ölçüldü. Chrome 157, 1920×1080, DPR 1,
+`high` ve aynı RTS kamerasıyla sabit tohumdan üretilen sekiz MeadowGrass
+batch'i kuruldu. İki arka uçta yerleşimler, gölgeler ve culling mesafeleri
+aynıydı. Her yükte 30 ısınma karesi ve 60 Hz adımlı 120 ölçüm karesi alındı.
+`cull` CPU süresi GPU komut hazırlığını veya WebGL2'de CPU ayıklamasını
+içerir. WebGL2 koşusunda GPU timestamp örneği yoktu.
+
+| İşlenen / ana görünümde çizilen örnek | WebGPU CPU kare p95 | WebGL2 CPU kare p95 | WebGPU / WebGL2 cull CPU p95 | WebGPU compute p95 |
+|---|---:|---:|---:|---:|
+| 0 / 0 | 2,70 ms | 2,30 ms | 0,20 / 0,20 ms | 0,00 ms |
+| 1.640 / 233 | 3,20 ms | 3,90 ms | 1,00 / 1,60 ms | 0,13 ms |
+| 32.800 / 4.167 | 5,30 ms | 22,20 ms | 1,70 / 17,70 ms | 0,20 ms |
+
+32.800 örnekte WebGL2'nin CPU kare p95'i tek başına 60 Hz bütçesini aştı.
+Önceki 20.000 şehir parça-örneği deneyinde de CPU ikizinin hazırlık p95'i
+16,50 ms idi. [Şehir ham ölçümü](../reference/measurements/2026-11-19T07-08-40-218Z-city-s12-webgl2-cpu.json).
+Yeni deneyde çalışma ağacındaki çizim değişiklikleri de yüklüydü ve iki
+arka uç aynı kaynakla ölçüldü. Ham kayıtlar yerelde
+`.forge-cache/phase6e/{browser-matrix,compute-pair}.json` altında.
+
+Firefox sonucu Playwright dağıtımı ve R1 ile sınırlı. macOS/iOS Safari ve
+hedef oyuncu kitlesinin cihaz dağılımı ölçülmedi. Üretimde desteklenecek
+tarayıcılar ve otomatik fallback K4/K11 kullanıcı kararını bekliyor.
+
 **6c alt faz kapısı (2026-11-29).**
 
 - **Animasyon.** Starter TPS, yatay yer değiştirmeden ölçülen ve yumuşatılan
@@ -1668,6 +1712,7 @@ silinebilir.
 | 2026-11-29 | v2.40 | Faz 6c tamamlandı. Starter TPS blend space ve WebGPU hız tamponu/TRAA, Particle Effect önizlemesi ve atlası, Starter yağmur klibi, HUD ve üretim checkpoint akışı doğrulandı. SDK 0.1.24, mimari v1.104. Sıradaki motor işi 6d araç giriş/çıkışı. |
 | 2026-11-29 | v2.41 | Faz 6d tamamlandı. Güvenli araç giriş/çıkışı, araç varlığı ve tekerlek editörü, spline AI ve Starter Vehicle Pilot. 99 odaklı test, WebGPU ve WebGL2 sürüş ve editör doğrulaması. SDK 0.1.25, mimari v1.105. |
 | 2026-11-29 | v2.42 | Faz 6e Navigation Volume ve Recast önizlemesi (`25dcd0f`), animasyonlu RTS Scout (`acc88a6`), `/rts-6e/` üretim paketi ve 48 odaklı test doğrulandı. K4/K11 açık. |
+| 2026-11-29 | v2.43 | K4/K11 tarayıcı matrisi ve WebGPU ile WebGL2 compute karşılaştırması R1'de ölçüldü. Yoğun örnekte WebGL2 CPU kare süresi p95 22,20 ms, WebGPU 5,30 ms. Üretim kapsamı kararı açık. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |
