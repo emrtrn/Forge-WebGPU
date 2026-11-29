@@ -147,6 +147,19 @@ export function fitCascadeShadows(lights: readonly { shadow?: DirectionalLightSh
 }
 
 /**
+ * True when two projections differ at most by where the image centre lies.
+ * TRAA moves it by a sub-pixel view offset while the scene draws, which is no
+ * reason to refit: the off-centre terms (elements 8 and 9; 12 and 13 of an
+ * orthographic projection) are left out, the rest compared up to the rounding
+ * the offset leaves behind.
+ */
+function sameLens(fitted: Matrix4, current: Matrix4): boolean {
+  const first = current.elements[15] === 0 ? 8 : 12;
+  return current.elements.every((value, index) =>
+    index === first || index === first + 1 || Math.abs(value - fitted.elements[index]!) <= 1e-9 * Math.max(1, Math.abs(value)));
+}
+
+/**
  * CSMShadowNode with Forge's per-cascade depth fit and biases, refitted when
  * the camera's projection changes (the node itself fits once, at setup).
  */
@@ -160,7 +173,7 @@ export class SunCascadeShadowNode extends CSMShadowNode {
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
-    if (this.camera && !this.camera.projectionMatrix.equals(this.fittedProjection)) this.updateFrustums();
+    if (this.camera && !sameLens(this.fittedProjection, this.camera.projectionMatrix)) this.updateFrustums();
     return super.updateBefore(frame);
   }
 }

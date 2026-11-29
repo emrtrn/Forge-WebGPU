@@ -25,6 +25,7 @@ import type { ResolvedWind } from "../../engine/environment/wind.ts";
 import type { PuddleWindSettings } from "../../engine/terrain/puddleWater.ts";
 import { createPuddleWind } from "./puddleWind.ts";
 import { createWaterRipples, type WaterRippleInput } from "./waterRipples.ts";
+import { offsetPosition } from "./displacement.ts";
 import { COVER_READ_LIFT } from "../../engine/environment/surfaceResponse.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -100,7 +101,7 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
   material.name = "puddle";
   material.colorNode = mix(uColor, uMudColor, mud.mul(0.85));
   material.opacityNode = mud.mul(smoothstep(0, 0.006, depth));
-  material.positionNode = TSL.positionLocal.sub(vec3(0, uDrop, 0));
+  material.positionNode = offsetPosition(TSL.positionLocal, vec3(0, uDrop.negate(), 0));
 
   const snowCover = new THREE.MeshBasicNodeMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false });
   snowCover.name = "puddle-snow-cover";

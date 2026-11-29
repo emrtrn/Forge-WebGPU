@@ -133,6 +133,24 @@ describe("sun cascades: Forge's per-cascade depth fit and biases", () => {
     }
   });
 
+  test("TRAA's sub-pixel view offset does not refit the cascades", () => {
+    const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+    const { node } = initCascades(camera);
+    let refits = 0;
+    const update = node.updateFrustums.bind(node);
+    node.updateFrustums = () => { refits += 1; update(); };
+    for (const [x, y] of [[0.25, -0.1], [-0.375, 0.2], [0, 0]] as const) {
+      camera.setViewOffset(1920, 1080, x, y, 1920, 1080);
+      node.updateBefore({} as NodeFrame);
+      camera.clearViewOffset();
+    }
+    assert.equal(refits, 0);
+    camera.fov = 45;
+    camera.updateProjectionMatrix();
+    node.updateBefore({} as NodeFrame);
+    assert.equal(refits, 1);
+  });
+
   test("a new camera projection refits the cascades before they are placed", () => {
     const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
     const { node } = initCascades(camera);

@@ -34,6 +34,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { InstancedBufferAttribute, Matrix4, Node, NodeMaterial } from "three/webgpu";
+import { offsetPosition } from "../materials/displacement.ts";
 
 export interface InstanceShadingNodes {
   readonly origin: Node<"vec3">;
@@ -78,7 +79,7 @@ export function applyGpuInstanceShading(
   const basis = mat3(nodes.world);
   const column = nodes.world.mul(vec4(1, 0, 0, 0)).xyz;
   const local = (material.positionNode as Node<"vec3"> | null) ?? positionLocal;
-  material.positionNode = local.add(transpose(basis).mul(result.worldOffset).div(dot(column, column).max(1e-8)));
+  material.positionNode = offsetPosition(local, transpose(basis).mul(result.worldOffset).div(dot(column, column).max(1e-8)) as unknown as Node<"vec3">);
 }
 
 /** The twin's per-instance attributes for a hook: origin + scale, the seed, the basis columns. */
@@ -109,5 +110,5 @@ export function applyCpuInstanceShading(
   }, role);
   if (!result?.worldOffset) return;
   const local = (material.positionNode as Node<"vec3"> | null) ?? positionLocal;
-  material.positionNode = local.add(mat3(modelWorldMatrixInverse).mul(result.worldOffset));
+  material.positionNode = offsetPosition(local, mat3(modelWorldMatrixInverse).mul(result.worldOffset) as unknown as Node<"vec3">);
 }

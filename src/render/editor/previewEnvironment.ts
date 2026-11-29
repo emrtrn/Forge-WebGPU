@@ -9,6 +9,7 @@ import { Vector3, type Camera, type Node, type NodeMaterial } from "three/webgpu
 import type { PlantResponseProfile, PlantSeason } from "../../engine/plant/plantResponse.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { offsetPosition } from "../materials/displacement.ts";
 import { plantWorld, type PlantWorld } from "../plant/plantDrawing.ts";
 import type { RenderWorldView } from "../sync/renderBinding.ts";
 
@@ -81,5 +82,5 @@ export function shadePreviewMesh(hook: InstanceShading, material: NodeMaterial, 
     template: positionGeometry, basis: mat3(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)) as unknown as Node<"mat3">,
   }, "main");
   if (!result?.worldOffset) return;
-  material.positionNode = ((material.positionNode as Node<"vec3"> | null) ?? positionLocal).add(result.worldOffset);
+  material.positionNode = offsetPosition((material.positionNode as Node<"vec3"> | null) ?? positionLocal, result.worldOffset);
 }

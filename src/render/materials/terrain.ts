@@ -42,6 +42,7 @@ import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
 import { terrainForestFloor } from "./terrainForestFloor.ts";
 import { applyContributions } from "./contributions.ts";
+import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 
@@ -533,7 +534,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     if (vHeight) vHeight.assign(height);
     return uOrigin.add(vec3(xz.x, height.add(rise), xz.y));
   })();
-  material.positionNode = position;
+  material.positionNode = placedPosition(position as unknown as THREE.Node<"vec3">);
   applyContributions(material, { wetness: surfaceCover }, base);
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   return {
