@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**29 Kasım 2026 · PG8.2 · Yonca, sarı kır çiçeği ve kuru başak tarifleri editörde doğrulandı.**
+**29 Kasım 2026 · PG8.3 · Çayır karışımı normal World Builder üretimine bağlandı.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -110,11 +110,15 @@ Aynı WebGPU pozlarında yürüyüşte 53 başak, orta mesafede 206 başak çizi
 
 ### PG8.3 · Karışımı World Builder üretimine bağlama
 
-- [ ] İlk üretim hedefi olarak Meadow örtüsünün açık çayır katmanını kullan. PG8.1'de seçilen ada dağılımını dünya tohumu ve arazi konumundan türet. Yonca kısa ot adalarının bir bölümünü paylaşsın. Sarı çiçekler bunların bir alt kümesinde yoğunlaşsın. Kuru cepler başaklara ayrılsın.
-- [ ] Çayır materyalinin ton dağılımını aynı ada alanından üret. Mevcut boya ağırlıklarını ve eğim bilgisini kullanarak orman, kaya ve kıyıya geçişi yumuşat. Yol, yapı tabanı ve su yatağında çayır oluşmasını önle. [World Builder örtü ve yerleşim kuralları](../../src/engine/worldbuilder/groundCover.ts)
-- [ ] Editörde World Builder ile bir dünya üret. Aynı brief ve tohumdan yeniden kurduğunda türlerin, kümelerin ve zemin deseninin aynı yerlere geldiğini doğrula. İkinci bir tohumda farklı bir dağılımın aynı bölge kurallarına uyduğunu kontrol et.
+- [x] İlk üretim hedefi olarak Meadow örtüsünün açık çayır katmanını kullan. PG8.1'de seçilen ada dağılımını dünya tohumu ve arazi konumundan türet. Yonca kısa ot adalarının bir bölümünü paylaşsın. Sarı çiçekler bunların bir alt kümesinde yoğunlaşsın. Kuru cepler başaklara ayrılsın.
+- [x] Çayır materyalinin ton dağılımını aynı ada alanından üret. Mevcut boya ağırlıklarını ve eğim bilgisini kullanarak orman, kaya ve kıyıya geçişi yumuşat. Yol, yapı tabanı ve su yatağında çayır oluşmasını önle. [World Builder örtü ve yerleşim kuralları](../../src/engine/worldbuilder/groundCover.ts)
+- [x] Editörde World Builder ile bir dünya üret. Aynı brief ve tohumdan yeniden kurduğunda türlerin, kümelerin ve zemin deseninin aynı yerlere geldiğini doğrula. İkinci bir tohumda farklı bir dağılımın aynı bölge kurallarına uyduğunu kontrol et.
 
 **Çıktı ve kabul.** Normal World Builder üretiminden açılan vadide çayır karışımı hazır gelir. Hücre sınırlarında adalar kesilmez. Kamera uzaklaşırken ot modelleri seyrelir ve kümelerin yerini zemindeki ton farkı göstermeye devam eder.
+
+`48bd58f` ile Meadow örtüsü açık çayır ağırlığını tohumlu koyu yeşil adalara, kuru ot tonuna ve yer yer açık toprağa bölüyor. Standart 2 m arazi örnek aralığında ada merkezlerinin arası yaklaşık 6,3 m. Kısa ot, yonca ve sarı çiçek için yeşil ağırlık eşikleri sırayla 0,12, 0,22 ve 0,39. Başak ayrı kuru boya ağırlığından besleniyor. Orman, eğim ve su ağırlığı çayırı azaltıyor. Yol ve yapı tabanı boyası bu ağırlıkları mevcut üretim sırasıyla örtüyor.
+
+Meadow, normal editör akışıyla tohum `37687` için gerçek WebGPU'da üretildi. `World_3` brief'i aynı tohumla iki kez kurulduğunda 94 dosyanın SHA-256 özetleri eşleşti. Tohum `37688` aynı bitki kurallarını kullandı ve örneklenen zemin deseni değişti. Yerel üretim kaydı `.forge-cache/pg8/integrated-build.json`. [Meadow örtüsü](../../content/packs/worldbuilder/covers/meadow.cover.json)
 
 ### PG8.4 · Görsel kabul ve WebGPU maliyeti
 
@@ -124,4 +128,4 @@ Aynı WebGPU pozlarında yürüyüşte 53 başak, orta mesafede 206 başak çizi
 
 **Kapanış.** Seçilen çayır karışımını, karşılaştırma görüntülerini, ölçülen maliyeti ve kullanıcı görsel kabulünü kaydet. Sonraki bölge bu sonuçla seçilir. Orman kenarı için ilk aday mevcut eğrelti ve döküntü kurallarıdır. Kıyı için ilk aday suya uzaklığa göre kümelenen sazlardır.
 
-**Sıradaki iş** PG8.3'te Meadow örtüsünün zemin tonlarını ve bitki yerleşimini aynı tohumlu ada desenine bağlamak.
+**Sıradaki iş** PG8.4'te aynı kameralarla önce/sonra WebGPU çekimlerini ve kare sürelerini kaydetmek.

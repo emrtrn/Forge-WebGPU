@@ -1691,6 +1691,8 @@ silinebilir.
 
 29 Kasım 2026'da PG8.2'de yonca, sarı kır çiçeği ve başak tarifleri ve editörün WebGPU doğrulaması tamamlandı (`2a4373e`). [PG8 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg82--yonca-sarı-kır-çiçeği-ve-başak-üretimi)
 
+29 Kasım 2026'da PG8.3 Meadow bitkilerini normal World Builder üretimine bağladı (`48bd58f`). Aynı brief ve tohumla 94 dosya eşleşti. İkinci tohum zemin desenini değiştirdi. [PG8 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg83--karışımı-world-builder-üretimine-bağlama)
+
 | Tarih | Sürüm | Ne oldu |
 |---|---|---|
 | 2026-11-10 | v0.4 | Plan ve mimari rapor Forge'dan bu depoya taşındı; A1–A9 karara bağlandı; Faz 1 ∥ 2a, cut-over 2b'ye kaydı (`137dbc3`) |
