@@ -51,7 +51,8 @@ const dev = (page: Page) => ({
 /** Draw calls in the `?debug` readout. */
 async function drawCalls(page: Page): Promise<number> {
   const text = (await page.locator("#debug-stats-readout").textContent()) ?? "";
-  const match = /([\d,.\s]+) draw calls/.exec(text);
+  // From the line start: the line above may end with a number.
+  const match = /^([\d,]+) draw calls$/m.exec(text);
   return match ? Number(match[1]!.replace(/[^\d]/g, "")) : NaN;
 }
 

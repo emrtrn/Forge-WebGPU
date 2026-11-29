@@ -68,14 +68,15 @@ async function steps(page: Page, count: number, ms = 1000 / 60): Promise<void> {
 /** Draw calls in the `?debug` readout. */
 async function readoutDraws(page: Page): Promise<number> {
   const text = (await page.locator("#debug-stats-readout").textContent()) ?? "";
-  const match = /([\d,.\s]+) draw calls/.exec(text);
+  // From the line start: the line above may end with a number.
+  const match = /^([\d,]+) draw calls$/m.exec(text);
   return match ? Number(match[1]!.replace(/[^\d]/g, "")) : NaN;
 }
 
 /** Triangles in the `?debug` readout. */
 async function readoutTriangles(page: Page): Promise<number> {
   const text = (await page.locator("#debug-stats-readout").textContent()) ?? "";
-  const match = /([\d,.\s]+) tris/.exec(text);
+  const match = /^([\d,]+) tris$/m.exec(text);
   return match ? Number(match[1]!.replace(/[^\d]/g, "")) : NaN;
 }
 
