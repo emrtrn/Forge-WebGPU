@@ -1,6 +1,6 @@
 import {
   ActorMotionKey, CameraServiceKey, CharacterMovementKey, InputServiceKey, PlayerServiceKey, SkeletalClipsKey,
-  createId, resolveBlendSpaceWeights, type AssetSkeletonBlendSpaceDef, type GameModeDef, type Vec4,
+  VehicleEntryKey, createId, resolveBlendSpaceWeights, type ActorId, type AssetSkeletonBlendSpaceDef, type GameModeDef, type Vec4,
 } from "@forge/sdk";
 
 const MODEL = "ast_6f235223d51f49b490a5c62d17b874ae";
@@ -27,6 +27,7 @@ export const thirdPerson: GameModeDef = {
     const motion = world.services.require(ActorMotionKey);
     const input = world.services.require(InputServiceKey);
     const clips = world.services.require(SkeletalClipsKey);
+    const vehicle = world.services.get(VehicleEntryKey);
     const existing = players.existing();
     const pawn = existing ?? players.spawn({
       name: "TPS Character",
@@ -42,6 +43,7 @@ export const thirdPerson: GameModeDef = {
     let yaw = 2 * Math.atan2(start.r[1], start.r[3]);
     let pitch = -0.22;
     let animatedSpeed = 0;
+    let lastCar: ActorId | null = null;
     const rig = createId("actor");
 
     const orbit = (): Vec4 => {
@@ -60,9 +62,27 @@ export const thirdPerson: GameModeDef = {
       tick(dt) {
         const actor = world.actor(pawn.id);
         if (!actor) return;
+        if (input.get("interact").pressed && vehicle) {
+          if (vehicle.mounted()) vehicle.exit();
+          else vehicle.enter();
+        }
+        const car = vehicle?.mounted();
+        const driving = car ? world.actor(car) : undefined;
+        if (driving && lastCar !== driving.id) {
+          const [x, y, z, w] = driving.transform.r;
+          yaw = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) + Math.PI;
+          pitch = -0.28;
+          animatedSpeed = 0;
+        }
+        lastCar = driving?.id ?? null;
         const [lookX, lookY] = input.pointerDelta();
         yaw -= lookX * 0.003;
         pitch = Math.max(-1.15, Math.min(0.65, pitch - lookY * 0.003));
+        if (driving) {
+          const [x, y, z] = driving.transform.p;
+          motion.setTransforms([{ actor: rig, transform: { p: [x, y + 1.6, z], r: orbit(), s: [1, 1, 1] } }], "forge.player");
+          return;
+        }
         const forward = Number(input.get("move-forward").held) - Number(input.get("move-back").held);
         const right = Number(input.get("move-right").held) - Number(input.get("move-left").held);
         const x = -Math.sin(yaw) * forward + Math.cos(yaw) * right;

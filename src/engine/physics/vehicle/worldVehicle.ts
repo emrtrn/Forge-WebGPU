@@ -8,3 +8,14 @@ export interface VehicleService {
 }
 
 export const VehicleServiceKey = createServiceKey<VehicleService>("forge.vehicle");
+
+export interface VehicleEntryService {
+  /** Transfers possession from the current character to the nearest player vehicle. */
+  enter(): ActorId | null;
+  /** Requests parking and dismount. A moving vehicle brakes before attempting the exit. */
+  exit(): void;
+  mounted(): ActorId | null;
+}
+
+export const VehicleEntryKey = createServiceKey<VehicleEntryService>("forge.vehicle.entry");
+export const VehicleDriverKey = createServiceKey<{ seated(actor: ActorId): boolean }>("forge.vehicle.driver");

@@ -2,6 +2,7 @@ import { createServiceKey, type ActorId, type SubsystemContext, type Vec3, type 
 import { capsuleGrounded, capsuleRiseLimit } from "../../engine/movement/characterClearance.ts";
 import { CharacterMovementSolver } from "../../engine/movement/characterMovementSolver.ts";
 import { MovementPhysicsKey, PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
+import { VehicleDriverKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 
@@ -61,7 +62,8 @@ export function createCharacterMovement(
       const actor = world.actor(id);
       const physics = world.services.get(PhysicsServiceKey);
       const geometry = world.services.get(MovementPhysicsKey);
-      if (!actor || actor.parent !== null || !physics || !geometry || !Number.isFinite(dt) || dt < 0 ||
+      if (!actor || actor.parent !== null || world.services.get(VehicleDriverKey)?.seated(id) ||
+          !physics || !geometry || !Number.isFinite(dt) || dt < 0 ||
           !Number.isFinite(input.x) || !Number.isFinite(input.z)) return null;
       const data = configs.get(id) ?? readConfig(actor);
       if (!data) return null;

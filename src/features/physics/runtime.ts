@@ -161,6 +161,11 @@ export const WorldPhysicsSubsystem = defineSubsystem({
     const checkpoint = world.services.get(CheckpointKey);
     const savedDisabled = new Set<ActorId>(checkpoint?.state(CollisionState).disabled.filter((id) => id !== null));
     const disabled = new Set(savedDisabled);
+    const suspended = new Map<ActorId, Set<symbol>>();
+    const isDisabled = (id: ActorId) => disabled.has(id) || suspended.has(id);
+    const refreshCollision = (actor: ActorId) => {
+      for (const id of byActor.get(actor) ?? []) physics.setEntityCollisionEnabled(id, !isDisabled(actor));
+    };
     const owners = new Map<string, Owner>();
     const byActor = new Map<ActorId, Set<string>>();
     const dynamic = new Map<ActorId, { id: string; scale: Vec3 }>();
@@ -186,7 +191,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       physics.addBodies(bodies);
       for (const { id } of bodies) {
         const actor = owners.get(id)?.actor;
-        if (actor !== undefined && disabled.has(actor)) physics.setEntityCollisionEnabled(id, false);
+        if (actor !== undefined && isDisabled(actor)) physics.setEntityCollisionEnabled(id, false);
       }
     };
     const remove = (ids: readonly string[]) => {
@@ -278,6 +283,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
     const removeActors = (actors: readonly WorldActor[]) => {
       remove(actors.flatMap((actor) => Array.from(byActor.get(actor.id) ?? [])));
       for (const { id } of actors) {
+        suspended.delete(id);
         if (savedDisabled.has(id)) disabled.add(id);
         else disabled.delete(id);
       }
@@ -307,7 +313,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       staticBlockerAabbsNear: (actor, x, z, radius) => physics.staticBlockerAabbsNear(x, z, radius, blocksPawn(actor)),
       staticSurfaceTrianglesNear: (actor, x, z) => physics.staticSurfaceTrianglesNear(x, z, blocksPawn(actor)),
       hasStaticGround: (actor) => physics.hasStaticGround(blocksPawn(actor)),
-      colliderHalfExtents: (actor, component) => disabled.has(actor) ? null : physics.colliderHalfExtents(`${actor}/${component}`),
+      colliderHalfExtents: (actor, component) => isDisabled(actor) ? null : physics.colliderHalfExtents(`${actor}/${component}`),
     });
     world.services.provide(PhysicsRuntimeKey, {
       physics,
@@ -317,6 +323,19 @@ export const WorldPhysicsSubsystem = defineSubsystem({
         left.a.localeCompare(right.a) || left.b.localeCompare(right.b)),
       impacts: () => physics.impacts(),
       async ready() { await Promise.all(pending.values()); },
+      suspendCollision(actor) {
+        let leases = suspended.get(actor);
+        if (!leases) suspended.set(actor, leases = new Set());
+        const lease = Symbol();
+        leases.add(lease);
+        refreshCollision(actor);
+        return () => {
+          const current = suspended.get(actor);
+          if (!current?.delete(lease)) return;
+          if (current.size === 0) suspended.delete(actor);
+          refreshCollision(actor);
+        };
+      },
     });
     world.services.provide(PhysicsServiceKey, {
       castRay: (query, filter = {}) => hit(physics.casts.ray(query, { ...filter, includeSensors: true }, accepts({ channel: "visibility", ...filter }))),
@@ -329,7 +348,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
         if (!world.actor(actor)) return false;
         if (enabled) disabled.delete(actor);
         else disabled.add(actor);
-        for (const id of byActor.get(actor) ?? []) physics.setEntityCollisionEnabled(id, enabled);
+        refreshCollision(actor);
         if (options?.persist) {
           if (enabled) savedDisabled.delete(actor);
           else savedDisabled.add(actor);

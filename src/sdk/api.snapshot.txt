@@ -309,7 +309,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.24"
+const SDK_VERSION: "0.1.25"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -445,6 +445,13 @@ interface VehicleDefinition
   readonly steerSpeed: number
   readonly steeringSpeedCurve: ReadonlyArray<VehicleSteeringPoint>
   readonly wheels: ReadonlyArray<VehicleWheelDefinition>
+
+const VehicleEntryKey: import("src/core/index").ServiceKey<VehicleEntryService>
+
+interface VehicleEntryService
+  enter: () => ActorId | null
+  exit: () => void
+  mounted: () => ActorId | null
 
 interface VehicleInput
   readonly brake: number
@@ -725,7 +732,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.24"
+const SDK_VERSION: "0.1.25"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

@@ -1,5 +1,5 @@
 import { expect, test, test as checkAsync } from "vitest";
-import { defineFeature, type SaveGameDoc } from "../../core/index.ts";
+import { defineFeature, type ActorId, type SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
 import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { MovementPhysicsKey, PhysicsRuntimeKey, PhysicsServiceKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
@@ -17,11 +17,12 @@ import behaviorFeature from "../behavior/feature.ts";
 import navigationFeature from "../navigation/feature.ts";
 import vehicleFeature from "../vehicle/feature.ts";
 import { NavigationServiceKey } from "../../engine/navigation/worldNavigation.ts";
-import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { VehicleDriverKey, VehicleEntryKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import terrainFeature from "../terrain/feature.ts";
 import playerFeature from "../player/feature.ts";
 import { CharacterMovementKey } from "../../gameplay/character/characterMovement.ts";
+import { PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 
 const check = test;
 const LEVEL = { schema: "forge.level/1", id: levelId("1") };
@@ -549,6 +550,77 @@ test("a runtime vehicle drives on the loaded terrain heightfield and Recast find
     const path = navigation.path([-5, 0, -4], [-3, 0, 6], { radius: 0.3, height: 1.8 });
     expect(path.status).toBe("success");
     expect(path.points.length).toBeGreaterThan(1);
+  } finally {
+    game?.stop();
+  }
+});
+
+test("boarding transfers possession and dismount rejects occupied ground", async () => {
+  const car = {
+    id: actorId("3"), name: "Car", transform: { p: [0, 0.8, 0] },
+    components: {
+      chassis: { type: "forge.collider@1", motion: "dynamic", size: [0.9, 0.3, 2.1] },
+      vehicle: { type: "forge.vehicle@1", playerInput: true },
+    },
+  };
+  const pawn = {
+    id: actorId("4"), name: "Pawn", transform: { p: [2.7, 0, 0] },
+    components: {
+      movement: { type: "forge.characterMovement@1", player: true },
+      collider: { type: "forge.collider@1", size: [0.2, 0.4, 0.2],
+        local: { p: [0, 0.7, 0], r: [0, 0, 0, 1], s: [1, 1, 1] } },
+    },
+  };
+  const floor = {
+    id: actorId("5"), name: "Floor", transform: { p: [0, -0.5, 0] },
+    components: { volume: { type: "forge.blockingVolume@1", size: [20, 0.5, 20] } },
+  };
+  const wall = (id: ActorId, p: number[]) => ({
+    id, name: "Wall", transform: { p },
+    components: { volume: { type: "forge.blockingVolume@1", size: [0.25, 1.2, 0.25] } },
+  });
+  const first = wall(actorId("6"), [1.7, 1.1, 0]);
+  const second = wall(actorId("7"), [-1.7, 1.1, 0]);
+  const third = wall(actorId("8"), [0, 1.1, -3.2]);
+  const { options, step } = harness({
+    features: [physicsFeature, playerFeature, vehicleFeature],
+    loadLevel: async () => ({ level: { ...LEVEL, actors: [floor, car, pawn] } }),
+  });
+  const game = await bootGame(options);
+  try {
+    const { world } = game!;
+    const players = world.services.require(PlayerServiceKey);
+    const entry = world.services.require(VehicleEntryKey);
+    const driver = world.services.require(VehicleDriverKey);
+    const physics = world.services.require(PhysicsServiceKey);
+    const ray = { origin: [2.7, 2, 0], direction: [0, -1, 0], distance: 1.8 } as const;
+    players.possess(pawn.id);
+    expect(entry.enter()).toBeNull();
+    for (let frame = 0; frame <= 60; frame += 1) step(frame * 1000 / 60);
+    expect(physics.castRay(ray)?.actor).toBe(pawn.id);
+    world.context.spawnActors([first]);
+    expect(entry.enter()).toBeNull();
+    world.context.destroyActors([first.id]);
+    expect(entry.enter()).toBe(car.id);
+    expect(players.possessed()?.id).toBe(car.id);
+    expect(driver.seated(pawn.id)).toBe(true);
+    expect(physics.castRay(ray)).toBeNull();
+    world.context.spawnActors([first, second, third]);
+    entry.exit();
+    step(61 * 1000 / 60);
+    expect(entry.mounted()).toBe(car.id);
+    world.context.destroyActors([second.id]);
+    entry.exit();
+    step(62 * 1000 / 60);
+    expect(players.possessed()?.id).toBe(pawn.id);
+    expect(driver.seated(pawn.id)).toBe(false);
+    expect(players.possessed()!.transform.p[0]).toBeCloseTo(-1.7, 1);
+    expect(physics.castRay({ ...ray, origin: [-1.7, 2, 0] })?.actor).toBe(pawn.id);
+    expect(entry.enter()).toBe(car.id);
+    world.context.destroyActors([car.id]);
+    step(63 * 1000 / 60);
+    expect(players.possessed()?.id).toBe(pawn.id);
+    expect(entry.mounted()).toBeNull();
   } finally {
     game?.stop();
   }

@@ -8,6 +8,13 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.25
+
+API: 9192ef42c942e798
+
+`VehicleEntryKey` lets game modes board a nearby player vehicle and request
+a stop followed by a clearance-checked exit back to their character.
+
 ## 0.1.24
 
 API: 2f3b3286a2f0b3a4

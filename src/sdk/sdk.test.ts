@@ -19,6 +19,7 @@ describe("@forge/sdk", () => {
       "TICK_GROUPS",
       "TimeControlKey",
       "UiServiceKey",
+      "VehicleEntryKey",
       "VehicleServiceKey",
       "WorldEnvironmentServiceKey",
       "actorRef",

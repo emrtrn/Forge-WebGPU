@@ -2,6 +2,7 @@ import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type An
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
+import { VehicleDriverKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
@@ -85,9 +86,11 @@ export default defineRenderBinding({
       isActorReady(actor) { return ![...entries.values()].some((entry) => entry.actor === actor && entry.waiting); },
       sync({ dt }) {
         const selection = ctx.world.services.get(SkeletalClipsKey);
+        const driver = ctx.world.services.get(VehicleDriverKey);
         for (const entry of entries.values()) {
           const actor = ctx.world.actor(entry.actor);
           if (!actor) continue;
+          entry.holder.visible = !driver?.seated(entry.actor);
           componentWorldMatrix(ctx.world, actor, entry.key, entry.holder.matrix);
           entry.holder.matrixWorldNeedsUpdate = true;
           const mixer = entry.mixer;

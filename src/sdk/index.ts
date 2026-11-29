@@ -99,8 +99,8 @@ export type { NavAgent } from "../engine/navigation/navigationTypes.ts";
 export type { RecastPlanResult } from "../engine/navigation/recastPlanner.ts";
 export { PerceptionServiceKey } from "../engine/perception/worldPerception.ts";
 export type { PerceptionEvaluationInput, PerceivedStimulus } from "../engine/perception/perception.ts";
-export { VehicleServiceKey } from "../engine/physics/vehicle/worldVehicle.ts";
-export type { VehicleService } from "../engine/physics/vehicle/worldVehicle.ts";
+export { VehicleEntryKey, VehicleServiceKey } from "../engine/physics/vehicle/worldVehicle.ts";
+export type { VehicleEntryService, VehicleService } from "../engine/physics/vehicle/worldVehicle.ts";
 export type { VehicleDefinition, VehicleInput, VehicleState, VehicleWheelState } from "../engine/physics/vehicle/vehicleTypes.ts";
 
 // The World Environment: hour, season, weather, what falls, the visible surface

@@ -6,11 +6,12 @@ import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { createPhysicalMaterialSurfaceProvider } from "../../engine/physics/surface/surfaceResponse.ts";
 import { vehicleEngineSoundLevels } from "../../engine/physics/vehicle/vehicleEngineSound.ts";
 import { createReferenceCarDefinition, resolveVehicleDefinition, type VehicleDefinition } from "../../engine/physics/vehicle/vehicleTypes.ts";
-import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { VehicleDriverKey, VehicleEntryKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { createTerrainSurfaceProvider } from "../../engine/terrain/terrainSurface.ts";
 import { WorldJsonAssetsKey } from "../../engine/world/worldAssets.ts";
 import { PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
+import { createVehicleEntry, PARKED_VEHICLE_INPUT } from "../../gameplay/player/vehicleEntry.ts";
 import { Vehicle, VehicleAsset } from "./schema.ts";
 
 interface RuntimeVehicle {
@@ -19,6 +20,7 @@ interface RuntimeVehicle {
   definition: VehicleDefinition | null;
   chassis: string | null;
   audio: AudioPlaybackHandle | null;
+  driven: boolean;
 }
 
 export default defineFeature({
@@ -63,7 +65,9 @@ export default defineFeature({
           const component = Object.values(actor.components).find((entry) => parseComponentTypeTag(entry.type)?.name === Vehicle.name);
           if (!component) continue;
           const id = component.definition;
-          const item: RuntimeVehicle = { actor, playerInput: component.playerInput === true, definition: null, chassis: null, audio: null };
+          const item: RuntimeVehicle = {
+            actor, playerInput: component.playerInput === true, definition: null, chassis: null, audio: null, driven: false,
+          };
           vehicles.set(actor.id, item);
           if (typeof id === "string") void load(id).then((definition) => { if (vehicles.get(actor.id) === item) item.definition = definition; });
           else item.definition = reference();
@@ -89,6 +93,15 @@ export default defineFeature({
           return item?.chassis ? physics?.physics.vehicleState(item.chassis) ?? null : null;
         },
       });
+      const entry = createVehicleEntry(world,
+        function* () { for (const item of vehicles.values()) if (item.playerInput) yield item.actor; },
+        (actor) => {
+          const chassis = vehicles.get(actor)?.chassis;
+          return chassis ? physics?.physics.vehicleMotion(chassis) ?? null : null;
+        },
+      );
+      world.services.provide(VehicleEntryKey, entry);
+      world.services.provide(VehicleDriverKey, entry);
       return {
         actorsAdded: add,
         actorsRemoved(actors) { for (const { id } of actors) remove(id); },
@@ -97,6 +110,7 @@ export default defineFeature({
         },
         tick(group) {
           if (!physics) return;
+          const stopping = group === "prePhysics" ? entry.update() : null;
           const driver = world.services.get(PlayerServiceKey)?.possessed();
           const input = world.services.get(InputServiceKey);
           for (const item of vehicles.values()) {
@@ -104,10 +118,18 @@ export default defineFeature({
             if (group === "prePhysics") {
               if (!item.chassis || !physics.physics.hasVehicle(item.chassis)) {
                 item.chassis = [...physics.ids(item.actor.id)].find((id) => physics.physics.createVehicle(id, item.definition!)) ?? null;
+                if (item.chassis && item.playerInput) physics.physics.setVehicleInput(item.chassis, PARKED_VEHICLE_INPUT);
               }
               if (!item.chassis || !item.playerInput || !input) continue;
               const driving = driver?.id === item.actor.id;
-              const held = (action: string) => driving && input.get(action).held;
+              if (stopping === item.actor.id) { item.driven = driving; continue; }
+              if (!driving) {
+                if (item.driven) physics.physics.setVehicleInput(item.chassis, PARKED_VEHICLE_INPUT);
+                item.driven = false;
+                continue;
+              }
+              item.driven = true;
+              const held = (action: string) => input.get(action).held;
               physics.physics.setVehicleInput(item.chassis, {
                 throttle: Number(held("move-forward")), brake: Number(held("move-back")),
                 steer: Number(held("move-right")) - Number(held("move-left")), handbrake: held("jump"),
@@ -126,6 +148,7 @@ export default defineFeature({
             }
           }
         },
+        endPlay: entry.release,
         dispose() { for (const id of vehicles.keys()) remove(id); },
       };
     },

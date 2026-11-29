@@ -77,4 +77,5 @@ export const PhysicsRuntimeKey = createServiceKey<{
   contacts(): readonly PhysicsContact[];
   impacts(): readonly PhysicsImpact[];
   ready(): Promise<void>;
+  suspendCollision(actor: ActorId): () => void;
 }>("forge.physics.runtime");
