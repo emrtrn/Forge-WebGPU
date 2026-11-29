@@ -1466,6 +1466,8 @@ düşen alan uyarı değil, **hatadır**.
     taşır. Worker önizlemesi ile GLB yayımlama aynı tohumlu ağları ve iki LOD'u üretir.
     PG8.3'te Meadow örtüsü aynı tohumlu alanı arazi boya ağırlıklarına yazar.
     Foliage kuralları bu ağırlıkları okur. Yol ve yapı tabanı boyası bunları örter.
+    PG8.4'te gerçek WebGPU ölçümü sabit üç görünümde GPU sürelerini, bitki
+    örneklerini, batch ve draw sayılarını kaydeder. [Meadow ölçüm kaydı](../research/pg8/webgpu-meadow.json)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;

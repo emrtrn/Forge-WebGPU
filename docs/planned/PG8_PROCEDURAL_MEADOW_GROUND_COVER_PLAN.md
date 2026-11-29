@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**29 Kasım 2026 · PG8.3 · Çayır karışımı normal World Builder üretimine bağlandı.**
+**29 Kasım 2026 · PG8.4 · WebGPU karşılaştırması kaydedildi. Kullanıcı görsel kabulü açık.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -122,10 +122,22 @@ Meadow, normal editör akışıyla tohum `37687` için gerçek WebGPU'da üretil
 
 ### PG8.4 · Görsel kabul ve WebGPU maliyeti
 
-- [ ] PG8.1'in kamera ve ışığını kullanarak başlangıç dünyasını ve bütünleşik adayı üç mesafede karşılaştır. Aynı kısa yürüyüşte çizim mesafesi geçişini de kaydet.
-- [ ] Aynı cihaz, çözünürlük ve kalite profilinde gerçek WebGPU ile ısınma sonrası GPU kare süresini (p50/p95), çizime alınan örnekleri, batch ve draw sayılarını önce/sonra raporla. En belirgin maliyet artışını hangi türün, LOD'un veya mesafe ayarının getirdiğini fark görülen pozda incele.
+- [x] PG8.1'in kamera ve ışığını kullanarak başlangıç dünyasını ve bütünleşik adayı üç mesafede karşılaştır. Aynı kısa yürüyüşte çizim mesafesi geçişini de kaydet.
+- [x] Aynı cihaz, çözünürlük ve kalite profilinde gerçek WebGPU ile ısınma sonrası GPU kare süresini (p50/p95), çizime alınan örnekleri, batch ve draw sayılarını önce/sonra raporla. Tür ve LOD yükünü fark görülen pozlarda incele.
 - [ ] Yakında yaprak ve sapların okunmasını, orta planda kümelerin ayrılmasını, uzakta çayır deseninin sürmesini ve yürürken belirgin geçiş çizgisi oluşmamasını kullanıcıyla görüntüler üzerinden değerlendir.
+
+`World_3` brief'i eski Meadow örtüsü (`1289e98`) ve PG8 Meadow ile ayrı çalışma kopyalarında üretildi. Tohum `37687`, PG8.1'deki kamera, ışık, pozlama ve rüzgâr kayıtları eşleşti. Başlıklı Chrome, NVIDIA Ampere, WebGPU zaman damgaları, 1200 × 800, DPR 1 ve High kullanıldı. Her pozda 45 kare ısınmadan sonra gerçek kare döngüsünden 120 GPU örneği kaydedildi. Çayır örnekleri ana görünümden okundu. Eski `MeadowGrass` batch'leri orman altı kuralıyla da paylaşılıyor. Çalılar tabloda çayır örneği sayısına dahil değil.
+
+| Poz | Eski GPU p50 / p95, ms | PG8 GPU p50 / p95, ms | Draw eski → PG8 | Foliage batch eski → PG8 | Çayır örneği eski → PG8 |
+|---|---:|---:|---:|---:|---:|
+| Yürüyüş | 3,801 / 3,867 | 3,736 / 3,801 | 179 → 197 | 25 → 34 | 877 → 10 |
+| Orta mesafe | 2,884 / 2,949 | 2,818 / 2,884 | 180 → 198 | 25 → 34 | 1.135 → 613 |
+| Vadi geneli | 2,425 / 2,490 | 2,425 / 2,556 | 180 → 198 | 25 → 34 | 0 → 0 |
+
+Orta pozda 497 kısa ot, 98 yonca, 3 sarı çiçek ve 15 başak çizildi. Yonca LOD0'ın 35.280 üçgeni bu dört tür arasında en büyük geometri payını taşıyor. Vadi p95'i 0,066 ms arttı. Vadi pozunda düşük çayır türleri ana görünümde çizilmiyor. Tür gruplarını tek tek kapatan 90 örnekli denemede GPU p50 yine 2,425–2,490 ms aralığında kaldı. Bu koşu artışı belirli bir türe bağlamadı. [Ölçüm ve tür başına çizim kaydı](../research/pg8/webgpu-meadow.json)
+
+Başlangıç yürüyüş kamerası Meadow üretiminde orman kenarına düştü. Aynı bakış noktasına doğru çevrili 63 m rotanın 36, 54 ve 63 m durakları, yakın çayır için ek görüntü sağlıyor. Kısa ot şeritlerinin yanında yonca yaprakları ve açık renk başaklar seçiliyor. Sarı çiçekler bu üretimde seyrek. Vadi pozunda çayır modelleri menzil dışındayken zemin deseni okunuyor. Yerel görseller `.forge-cache/pg8/integrated-captures/MeadowBeforeAfter.webp` ve `MeadowWalk.webp`. Ham sayaçlar aynı klasörde `report.json`. Çalışma kopyaları `node .forge-cache/pg8/build-integrated.mjs`, çekim ve ölçüm `node .forge-cache/pg8/measure-integrated.mjs`, karşılaştırmalar `python .forge-cache/pg8/compare-integrated.py` ile üretilir.
 
 **Kapanış.** Seçilen çayır karışımını, karşılaştırma görüntülerini, ölçülen maliyeti ve kullanıcı görsel kabulünü kaydet. Sonraki bölge bu sonuçla seçilir. Orman kenarı için ilk aday mevcut eğrelti ve döküntü kurallarıdır. Kıyı için ilk aday suya uzaklığa göre kümelenen sazlardır.
 
-**Sıradaki iş** PG8.4'te aynı kameralarla önce/sonra WebGPU çekimlerini ve kare sürelerini kaydetmek.
+**Sıradaki iş** PG8.4 görsellerinde çayır yoğunluğunu, kuru açıklıkları ve uzak deseni kullanıcıyla değerlendirmek.

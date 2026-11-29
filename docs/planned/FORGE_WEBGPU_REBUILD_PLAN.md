@@ -1693,6 +1693,8 @@ silinebilir.
 
 29 Kasım 2026'da PG8.3 Meadow bitkilerini normal World Builder üretimine bağladı (`48bd58f`). Aynı brief ve tohumla 94 dosya eşleşti. İkinci tohum zemin desenini değiştirdi. [PG8 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg83--karışımı-world-builder-üretimine-bağlama)
 
+29 Kasım 2026'da PG8.4'ün üç poz ve 63 m kamera rotası karşılaştırması gerçek WebGPU'da alındı. Kullanıcı görsel kabulü açık. [PG8 ölçüm kaydı](../research/pg8/webgpu-meadow.json)
+
 | Tarih | Sürüm | Ne oldu |
 |---|---|---|
 | 2026-11-10 | v0.4 | Plan ve mimari rapor Forge'dan bu depoya taşındı; A1–A9 karara bağlandı; Faz 1 ∥ 2a, cut-over 2b'ye kaydı (`137dbc3`) |

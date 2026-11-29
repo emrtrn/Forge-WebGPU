@@ -1,0 +1,500 @@
+{
+  "date": "2026-11-29",
+  "engineCommit": "8e21a7fcff9f9fff0df42a1179b520bee0a333fb",
+  "seed": 37687,
+  "backend": "webgpu",
+  "adapter": {
+    "vendor": "nvidia",
+    "architecture": "ampere",
+    "device": "",
+    "description": ""
+  },
+  "viewport": {
+    "width": 1200,
+    "height": 800
+  },
+  "quality": "high",
+  "warmFrames": 45,
+  "samplesPerPose": 120,
+  "mode": "continuous frames",
+  "cases": {
+    "reference": [
+      {
+        "pose": "near",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 3.801,
+          "p95": 3.867
+        },
+        "drawCalls": {
+          "p50": 179,
+          "p95": 179
+        },
+        "foliageBatches": 25,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 39,
+            "triangles": 32352
+          },
+          "meadow-grass": {
+            "instances": 877,
+            "triangles": 87066
+          }
+        }
+      },
+      {
+        "pose": "middle",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 2.884,
+          "p95": 2.949
+        },
+        "drawCalls": {
+          "p50": 180,
+          "p95": 180
+        },
+        "foliageBatches": 25,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 41,
+            "triangles": 12906
+          },
+          "meadow-grass": {
+            "instances": 1135,
+            "triangles": 107640
+          }
+        }
+      },
+      {
+        "pose": "valley",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 2.425,
+          "p95": 2.49
+        },
+        "drawCalls": {
+          "p50": 180,
+          "p95": 180
+        },
+        "foliageBatches": 25,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 6,
+            "triangles": 594
+          },
+          "meadow-grass": {
+            "instances": 0,
+            "triangles": 0
+          }
+        }
+      }
+    ],
+    "meadow": [
+      {
+        "pose": "near",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 3.736,
+          "p95": 3.801
+        },
+        "drawCalls": {
+          "p50": 197,
+          "p95": 197
+        },
+        "foliageBatches": 34,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 39,
+            "triangles": 32352
+          },
+          "meadow-grass": {
+            "instances": 10,
+            "triangles": 810
+          },
+          "meadow-clover": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-wildflower": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-seed-head": {
+            "instances": 0,
+            "triangles": 0
+          }
+        }
+      },
+      {
+        "pose": "middle",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 2.818,
+          "p95": 2.884
+        },
+        "drawCalls": {
+          "p50": 198,
+          "p95": 198
+        },
+        "foliageBatches": 34,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 40,
+            "triangles": 12402
+          },
+          "meadow-grass": {
+            "instances": 497,
+            "triangles": 14886
+          },
+          "meadow-clover": {
+            "instances": 98,
+            "triangles": 35280
+          },
+          "meadow-wildflower": {
+            "instances": 3,
+            "triangles": 1620
+          },
+          "meadow-seed-head": {
+            "instances": 15,
+            "triangles": 7560
+          }
+        }
+      },
+      {
+        "pose": "valley",
+        "samples": 120,
+        "gpuMs": {
+          "p50": 2.425,
+          "p95": 2.556
+        },
+        "drawCalls": {
+          "p50": 198,
+          "p95": 198
+        },
+        "foliageBatches": 34,
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 5,
+            "triangles": 495
+          },
+          "meadow-grass": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-clover": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-wildflower": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-seed-head": {
+            "instances": 0,
+            "triangles": 0
+          }
+        }
+      }
+    ]
+  },
+  "cameraRoute": {
+    "reference": [
+      {
+        "meters": 0,
+        "camera": [
+          572,
+          3.1516477823257447,
+          332
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 39,
+            "triangles": 32352
+          },
+          "meadow-grass": {
+            "instances": 877,
+            "triangles": 87066
+          }
+        }
+      },
+      {
+        "meters": 18,
+        "camera": [
+          588.7125804359347,
+          3.755755326178202,
+          338.6850321743739
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 45,
+            "triangles": 24678
+          },
+          "meadow-grass": {
+            "instances": 1621,
+            "triangles": 159498
+          }
+        }
+      },
+      {
+        "meters": 36,
+        "camera": [
+          605.4251608718694,
+          3.6315934217793897,
+          345.37006434874775
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 43,
+            "triangles": 13527
+          },
+          "meadow-grass": {
+            "instances": 1429,
+            "triangles": 136242
+          }
+        }
+      },
+      {
+        "meters": 54,
+        "camera": [
+          622.137741307804,
+          1.579123072931344,
+          352.0550965231216
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 47,
+            "triangles": 20018
+          },
+          "meadow-grass": {
+            "instances": 1727,
+            "triangles": 163296
+          }
+        }
+      },
+      {
+        "meters": 63,
+        "camera": [
+          630.4940315257713,
+          0.5660447394525894,
+          355.39761261030856
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 46,
+            "triangles": 11364
+          },
+          "meadow-grass": {
+            "instances": 1816,
+            "triangles": 165618
+          }
+        }
+      }
+    ],
+    "meadow": [
+      {
+        "meters": 0,
+        "camera": [
+          572,
+          3.1516477823257447,
+          332
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 39,
+            "triangles": 32352
+          },
+          "meadow-grass": {
+            "instances": 10,
+            "triangles": 810
+          },
+          "meadow-clover": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-wildflower": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-seed-head": {
+            "instances": 0,
+            "triangles": 0
+          }
+        }
+      },
+      {
+        "meters": 18,
+        "camera": [
+          588.7125804359347,
+          3.755755326178202,
+          338.6850321743739
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 44,
+            "triangles": 21359
+          },
+          "meadow-grass": {
+            "instances": 198,
+            "triangles": 17334
+          },
+          "meadow-clover": {
+            "instances": 32,
+            "triangles": 11520
+          },
+          "meadow-wildflower": {
+            "instances": 0,
+            "triangles": 0
+          },
+          "meadow-seed-head": {
+            "instances": 3,
+            "triangles": 1512
+          }
+        }
+      },
+      {
+        "meters": 36,
+        "camera": [
+          605.4251608718694,
+          3.6315934217793897,
+          345.37006434874775
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 42,
+            "triangles": 13023
+          },
+          "meadow-grass": {
+            "instances": 660,
+            "triangles": 36360
+          },
+          "meadow-clover": {
+            "instances": 130,
+            "triangles": 46536
+          },
+          "meadow-wildflower": {
+            "instances": 6,
+            "triangles": 2544
+          },
+          "meadow-seed-head": {
+            "instances": 17,
+            "triangles": 8568
+          }
+        }
+      },
+      {
+        "meters": 54,
+        "camera": [
+          622.137741307804,
+          1.579123072931344,
+          352.0550965231216
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 46,
+            "triangles": 19514
+          },
+          "meadow-grass": {
+            "instances": 847,
+            "triangles": 30636
+          },
+          "meadow-clover": {
+            "instances": 201,
+            "triangles": 71568
+          },
+          "meadow-wildflower": {
+            "instances": 9,
+            "triangles": 3816
+          },
+          "meadow-seed-head": {
+            "instances": 30,
+            "triangles": 14796
+          }
+        }
+      },
+      {
+        "meters": 63,
+        "camera": [
+          630.4940315257713,
+          0.5660447394525894,
+          355.39761261030856
+        ],
+        "meadowByFamily": {
+          "meadow-bush": {
+            "instances": 44,
+            "triangles": 10374
+          },
+          "meadow-grass": {
+            "instances": 826,
+            "triangles": 29448
+          },
+          "meadow-clover": {
+            "instances": 182,
+            "triangles": 64200
+          },
+          "meadow-wildflower": {
+            "instances": 9,
+            "triangles": 4164
+          },
+          "meadow-seed-head": {
+            "instances": 40,
+            "triangles": 19188
+          }
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "pose": "valley",
+    "samplesPerCase": 90,
+    "controlGpuMs": {
+      "p50": 2.425,
+      "p95": 2.49
+    },
+    "without": {
+      "meadow-grass": {
+        "hiddenBatches": 3,
+        "gpuMs": {
+          "p50": 2.425,
+          "p95": 2.556
+        },
+        "drawCalls": {
+          "p50": 192,
+          "p95": 192
+        }
+      },
+      "meadow-clover": {
+        "hiddenBatches": 2,
+        "gpuMs": {
+          "p50": 2.425,
+          "p95": 2.556
+        },
+        "drawCalls": {
+          "p50": 194,
+          "p95": 194
+        }
+      },
+      "meadow-wildflower": {
+        "hiddenBatches": 2,
+        "gpuMs": {
+          "p50": 2.49,
+          "p95": 2.49
+        },
+        "drawCalls": {
+          "p50": 194,
+          "p95": 194
+        }
+      },
+      "meadow-seed-head": {
+        "hiddenBatches": 2,
+        "gpuMs": {
+          "p50": 2.425,
+          "p95": 2.49
+        },
+        "drawCalls": {
+          "p50": 194,
+          "p95": 194
+        }
+      }
+    }
+  }
+}
