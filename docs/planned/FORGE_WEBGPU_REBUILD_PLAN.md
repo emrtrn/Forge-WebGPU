@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.41 · 2026-11-29 — Faz 6d araç kapısı geçti. Starter Vehicle Pilot'ta araca binme, boyalı terrain üzerinde sürüş, tekerlekler, motor sesi ve güvenli iniş doğrulandı. Sırada 6e'nin açık doğrulamaları.
+**Güncelleme:** v2.42 · 2026-11-29 — Faz 6e'de Navigation Volume, animasyonlu Scout ve alt dizinden RTS üretim paketi doğrulandı. K4/K11 ölçümü ve kararı açık.
+
+**Önceki güncelleme:** v2.41 · 2026-11-29 — Faz 6d araç kapısı geçti. Starter Vehicle Pilot'ta araca binme, boyalı terrain üzerinde sürüş, tekerlekler, motor sesi ve güvenli iniş doğrulandı.
 
 **Önceki güncelleme:** v2.40 · 2026-11-29 — Faz 6c sunum kapısı geçti. Starter TPS animasyonu, partikül önizlemesi, yağmur sesi ve HUD/checkpoint doğrulandı.
 
@@ -1076,7 +1078,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı | Kullanıcı hareket ve TPS görsel kabulü, view model'in FPS Sandbox'ta görsel kabulü ve oynanış araçlarının kalan kabulü |
 | **6c ✓** | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı | — |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
-| 6e | Collider tabanlı Recast/Detour, nav volume ve editör önizlemesi, algı servisi, `samples/rts` ve oyun projesi build'i. RTS birimi gerçek WebGPU'da duvarı dolaştı. FPS Sandbox build'i `verify:dist --strict` taraması ve `verify:build` doğrulamasından geçti | K4/K11 tarayıcı kapsamı ve fallback maliyeti, kalan nav/editör ve AI karakter kabulü |
+| 6e | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. Scout'un rotası, kemik hareketi ve dünya etiketi WebGPU ve WebGL2'de doğrulandı | K4/K11 tarayıcı kapsamı ve fallback kararı |
 
 Eski `EngineApp` ve `SubsystemRegistry` döngüsü kaldırıldı. Öz-testi World'de
 kurulum, grup içi sıra ve ters kapanış sırasını doğruluyor. Geçiş test
@@ -1144,7 +1146,22 @@ Playwright Firefox 151 iki backend'de de canvas açtı ancak hazır sinyali
 - Starter Vehicle Pilot, kalıcı Player Start, araç sınıfı, tekerlek süspansiyon rampası, sert ve düşük tutuşlu boyalı terrain ile Lumina SFX motor döngüsünü birlikte açar (`6f36250`). Başlıklı Chrome gerçek WebGPU ve Chrome WebGL2 sürüş, tekerlek hareketi, motor sesi ve inme testlerini geçti. Tekerlek çoğaltma, aynalama, geri alma ve kayıt iki backend'de doğrulandı. World testinde boyalı düşük tutuş patinajı artırdı ve ivmeyi düşürdü.
 - Analog direksiyon ve pedallar mevcut girdi eksenlerini kullanır. Starter sürüş kipi daha uzun bir spring arm ile aracın yönünü takip eder. Klavye, tarayıcıda simüle edilen analog direksiyon ve ayrı araç kamerası iki backend'de doğrulandı (`7069d7e`).
 
-Faz 6 ortak kapısı açık. 6e'de kalan nav/editör ve AI karakter kabulü ile K4/K11 tarayıcı kapsamı sırada. Canlı hava profili Faz W W8'de araç temasına bağlanacak.
+Faz 6 ortak kapısı açık. Canlı hava profili Faz W W8'de araç temasına bağlanacak.
+
+**6e navigasyon, animasyon ve dağıtım (2026-11-29).**
+
+- `navigation.spec.ts` Navigation Volume ekleme, boyutun kaydı, Recast
+  önizlemesinde zemin collider'ının kapatılması ve Geri Al akışını WebGPU
+  ve WebGL2'de piksel örneğiyle doğruladı (`25dcd0f`). Recast, algı ve
+  collider bağlantısı için 48 odaklı test geçti.
+- Scout, Recast rotasında hareket yönüne döner ve ölçülen hızıyla yürüme
+  ve bekleme kliplerini harmanlar. `rtsScout.spec.ts` gidiş ve dönüşü, duvar
+  açıklığını, kemik hareketini ve etiketi iki çizim yolunda doğruladı
+  (`acc88a6`).
+- `forge build --project samples/rts --base /rts-6e/` çıktısı
+  `verify:dist --strict` ve `verify:build` denetimlerinden geçti. Statik
+  paketten Scout modeli ve Recast worker'ı yüklendi, rota başladı ve istekler
+  yayın taban yolu içinde kaldı.
 
 #### 6b karakter hareketi: Forge çözücüsüne geçiş (2026-11-28)
 
@@ -1650,6 +1667,7 @@ silinebilir.
 | 2026-11-28 | v2.39 | 6b karakter hareketi Forge çözücüsüne geçti. 107 odaklı test, dört kayıtlı proje ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık. |
 | 2026-11-29 | v2.40 | Faz 6c tamamlandı. Starter TPS blend space ve WebGPU hız tamponu/TRAA, Particle Effect önizlemesi ve atlası, Starter yağmur klibi, HUD ve üretim checkpoint akışı doğrulandı. SDK 0.1.24, mimari v1.104. Sıradaki motor işi 6d araç giriş/çıkışı. |
 | 2026-11-29 | v2.41 | Faz 6d tamamlandı. Güvenli araç giriş/çıkışı, araç varlığı ve tekerlek editörü, spline AI ve Starter Vehicle Pilot. 99 odaklı test, WebGPU ve WebGL2 sürüş ve editör doğrulaması. SDK 0.1.25, mimari v1.105. |
+| 2026-11-29 | v2.42 | Faz 6e Navigation Volume ve Recast önizlemesi (`25dcd0f`), animasyonlu RTS Scout (`acc88a6`), `/rts-6e/` üretim paketi ve 48 odaklı test doğrulandı. K4/K11 açık. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |

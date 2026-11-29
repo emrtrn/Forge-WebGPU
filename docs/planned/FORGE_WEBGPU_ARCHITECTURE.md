@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.105 · 2026-11-29 — §4.7 Faz 6d araç girişi, sürüş denetimi ve şemalı araç varlığı.
+**Güncelleme:** v1.106 · 2026-11-29 — §4.7 Faz 6e navigasyon önizlemesi ve oyun kodundan AI karakter animasyonu.
+
+**Önceki güncelleme:** v1.105 · 2026-11-29 — §4.7 Faz 6d araç girişi, sürüş denetimi ve şemalı araç varlığı.
 
 **Önceki güncelleme:** v1.104 · 2026-11-29 — §4.7 Faz 6c ağırlıklı iskelet klipleri, ortak partikül çizimi ve WES yağmur sesi.
 
@@ -1830,6 +1832,13 @@ düşen alan uyarı değil, **hatadır**.
     oyun koduna sunar. `forge.vehicleAiDriver@1` spline rotasını aynı girdiyle
     izler ve oyuncu devralınca bırakır. Tekerlekler temas noktasındaki boyalı
     terrain profilini okur. Starter Vehicle Pilot bu bağlantıları sınar.
+  - *Faz 6e navigasyon ve animasyon:* `NavigationServiceKey`, World'ün
+    statik collider geometrisinden Recast tile'ları kurar. `forge.navigationVolume@1`
+    tile seçimini ve rota uçlarını sınırlar. Editörün **AI Navigation**
+    görünümü açık level'ın collider'larından önizleme üretir. RTS örneği
+    rota takibini ve animasyon seçimini oyun modülünde yapar.
+    `ActorMotionKey` hareketi, `SkeletalClipsKey` hız temelli klip
+    harmanlamasını, UI servisi karaktere bağlı etiketi uygular.
 
 ### 4.8 Oyun projesi modeli (Model 2, ikinci sürüm)
 
