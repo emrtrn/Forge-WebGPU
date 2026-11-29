@@ -6,6 +6,7 @@
     "type": "groundCover",
     "id": "forest",
     "name": "Forest",
+    "soilPattern": "natural",
     "layers": [
       {
         "id": "meadow",
@@ -94,9 +95,32 @@
         "patch": 6
       },
       {
+        "id": "clearing-flowers",
+        "seed": 1107,
+        "patch": 6,
+        "cluster": {
+          "spacing": 7,
+          "radius": 2.6
+        }
+      },
+      {
         "id": "clearing-herbs",
         "seed": 1106,
-        "patch": 8
+        "patch": 8,
+        "cluster": {
+          "spacing": 7,
+          "radius": 2.6
+        }
+      },
+      {
+        "id": "clump-tone",
+        "seed": 1104,
+        "patch": 6
+      },
+      {
+        "id": "sward-tone",
+        "seed": 1105,
+        "patch": 9
       }
     ],
     "plants": [
@@ -269,7 +293,7 @@
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
-        "density": 1.5,
+        "density": 0.8,
         "minWeight": 0.18,
         "fadeIn": 0.48,
         "edgeScale": 0.65,
@@ -307,6 +331,39 @@
         "fadeIn": 0.3,
         "edgeScale": 0.75,
         "stand": "clearing-herbs"
+      },
+      {
+        "id": "clearing-low-grass",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d211126da6a24780b326cca19deda603",
+        "density": 0.9,
+        "minWeight": 0.18,
+        "fadeIn": 0.43,
+        "edgeScale": 0.8,
+        "seed": 1108
+      },
+      {
+        "id": "clearing-rosette",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d183ad46ab3c4ef29dc31869fa1d99bb",
+        "density": 0.46,
+        "minWeight": 0.24,
+        "fadeIn": 0.36,
+        "edgeScale": 0.45,
+        "stand": "clearing-flowers"
+      },
+      {
+        "id": "clearing-bellflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_9f566e0872e2474aa5c5f2250335c8a1",
+        "density": 0.22,
+        "minWeight": 0.32,
+        "fadeIn": 0.32,
+        "edgeScale": 0.8,
+        "stand": "clearing-flowers"
       },
       {
         "id": "forest-fern-cluster",
@@ -399,6 +456,41 @@
         "maxWeight": 0.72,
         "fadeOut": 0.47,
         "stand": "litter"
+      },
+      {
+        "id": "clearing-clump",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_bebdedaaea24ad402c57edddf78d8a60",
+        "density": 0.8,
+        "minWeight": 0.25,
+        "fadeIn": 0.4,
+        "edgeScale": 0.45,
+        "stand": "clump-tone"
+      },
+      {
+        "id": "forest-edge-clump",
+        "groundVegetation": true,
+        "layer": "forest",
+        "recipe": "ast_bebdedaaea24ad402c57edddf78d8a60",
+        "density": 0.25,
+        "minWeight": 0.12,
+        "fadeIn": 0.2,
+        "maxWeight": 0.5,
+        "fadeOut": 0.3,
+        "edgeScale": 0.7,
+        "seed": 1109
+      },
+      {
+        "id": "clearing-sward",
+        "groundVegetation": "base",
+        "layer": "meadow",
+        "recipe": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
+        "density": 0.7,
+        "minWeight": 0.15,
+        "fadeIn": 0.4,
+        "edgeScale": 0.6,
+        "stand": "sward-tone"
       }
     ],
     "rocks": {

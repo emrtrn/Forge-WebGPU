@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { isId, type AssetId } from "../../../core/index.ts";
 import { plantAssetId } from "../../forgeImport/placements.ts";
 import { padWeight } from "../../terrain/terrainPads.ts";
+import { terrainTileLayerWeight } from "../../terrain/terrainTypes.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
 import { normalizeGroundCover } from "../groundCover.ts";
 import { randomWorldBrief } from "../randomWorld.ts";
@@ -72,6 +73,37 @@ describe("buildWorldFromBrief", () => {
     const roads = result.stages.find((run) => run.stageId === "roads")!;
     expect(roads.splines.length).toBeGreaterThan(0);
     expect(result.def.splines!.map((spline) => spline.id)).toEqual(expect.arrayContaining(roads.splines.map(({ spline }) => spline.id)));
+  });
+
+  test("natural Meadow soil trades only grass and dirt bytes in the baked world", () => {
+    const brief = smallBrief();
+    const cover = normalizeGroundCover(packData(brief.cover!.file)).cover!;
+    delete cover.soilPattern;
+    const before = buildWorldFromBrief({
+      brief,
+      profile: normalizeRegionProfile(packData(brief.regionProfile!)).profile,
+      cover,
+      assetIdForFile: () => null,
+    });
+    const after = build(brief);
+    expect(after.def.splines).toEqual(before.def.splines);
+    const grass = cover.layers.findIndex(({ id }) => id === cover.roles.open);
+    const soil = cover.layers.findIndex(({ id }) => id === cover.roles.pad);
+    const fixed = cover.layers.map((_, index) => index).filter((index) => index !== grass && index !== soil);
+    let changed = false;
+    for (const [key, tile] of after.tiles) {
+      const original = before.tiles.get(key)!;
+      expect(tile.heights).toEqual(original.heights);
+      for (let vertex = 0; vertex < tile.size ** 2; vertex++) {
+        for (const layer of fixed) {
+          if (terrainTileLayerWeight(tile, layer, vertex) !== terrainTileLayerWeight(original, layer, vertex)) {
+            throw new Error(`Unexpected change in ${cover.layers[layer]!.id} at tile ${key}, vertex ${vertex}`);
+          }
+        }
+        changed ||= terrainTileLayerWeight(tile, soil, vertex) !== terrainTileLayerWeight(original, soil, vertex);
+      }
+    }
+    expect(changed).toBe(true);
   });
 
   test("a generated row without output is a role-coloured placeholder; one with output shares its prototypes", () => {

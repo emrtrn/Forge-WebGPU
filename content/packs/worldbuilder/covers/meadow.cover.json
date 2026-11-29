@@ -6,6 +6,7 @@
     "type": "groundCover",
     "id": "meadow",
     "name": "Meadow and pasture",
+    "soilPattern": "natural",
     "layers": [
       {
         "id": "meadow",
@@ -51,13 +52,15 @@
       {
         "id": "meadow-islands",
         "name": "Meadow Islands",
-        "color": "#405d30",
+        "color": "#6f9a4a",
+        "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
         "physicalMaterial": "default"
       },
       {
         "id": "meadow-dry",
         "name": "Dry Meadow",
-        "color": "#89794f",
+        "color": "#6f9a4a",
+        "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
         "physicalMaterial": "default"
       }
     ],
@@ -98,6 +101,16 @@
       {
         "id": "thicket",
         "seed": 1203
+      },
+      {
+        "id": "clump-tone",
+        "seed": 1204,
+        "patch": 6
+      },
+      {
+        "id": "sward-tone",
+        "seed": 1205,
+        "patch": 9
       }
     ],
     "plants": [
@@ -219,11 +232,23 @@
         "groundVegetation": true,
         "layer": "meadow-islands",
         "recipe": "ast_9527069a0e4f377f8fa60f68b4207517",
-        "density": 3.8,
+        "density": 1.5,
         "minWeight": 0.12,
         "fadeIn": 0.25,
         "edgeScale": 0.75,
         "seed": 204
+      },
+      {
+        "id": "meadow-clump",
+        "groundVegetation": true,
+        "layer": "meadow-islands",
+        "recipe": "ast_bebdedaaea24ad402c57edddf78d8a60",
+        "density": 1.1,
+        "minWeight": 0.1,
+        "fadeIn": 0.45,
+        "edgeScale": 0.4,
+        "stand": "clump-tone",
+        "seed": 215
       },
       {
         "id": "meadow-clover",
@@ -234,7 +259,11 @@
         "minWeight": 0.22,
         "fadeIn": 0.28,
         "edgeScale": 0.8,
-        "seed": 207
+        "seed": 207,
+        "cluster": {
+          "spacing": 6,
+          "radius": 2.4
+        }
       },
       {
         "id": "meadow-wildflower",
@@ -245,7 +274,11 @@
         "minWeight": 0.39,
         "fadeIn": 0.23,
         "edgeScale": 0.82,
-        "seed": 208
+        "seed": 208,
+        "cluster": {
+          "spacing": 8,
+          "radius": 3
+        }
       },
       {
         "id": "meadow-seed-head",
@@ -256,14 +289,18 @@
         "minWeight": 0.28,
         "fadeIn": 0.24,
         "edgeScale": 0.75,
-        "seed": 209
+        "seed": 209,
+        "cluster": {
+          "spacing": 7,
+          "radius": 2.6
+        }
       },
       {
         "id": "meadow-base-grass",
         "groundVegetation": "base",
         "layer": "meadow",
         "recipe": "ast_d211126da6a24780b326cca19deda603",
-        "density": 6,
+        "density": 4,
         "minWeight": 0.13,
         "fadeIn": 0.45,
         "edgeScale": 0.82,
@@ -278,18 +315,26 @@
         "minWeight": 0.1,
         "fadeIn": 0.24,
         "edgeScale": 0.78,
-        "seed": 211
+        "seed": 211,
+        "cluster": {
+          "spacing": 5,
+          "radius": 2
+        }
       },
       {
         "id": "meadow-rosette",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_d183ad46ab3c4ef29dc31869fa1d99bb",
-        "density": 0.75,
+        "density": 0.5,
         "minWeight": 0.24,
         "fadeIn": 0.43,
-        "edgeScale": 0.8,
-        "seed": 212
+        "edgeScale": 0.45,
+        "seed": 212,
+        "cluster": {
+          "spacing": 6,
+          "radius": 2.2
+        }
       },
       {
         "id": "meadow-bellflower",
@@ -300,7 +345,11 @@
         "minWeight": 0.18,
         "fadeIn": 0.28,
         "edgeScale": 0.85,
-        "seed": 213
+        "seed": 213,
+        "cluster": {
+          "spacing": 8,
+          "radius": 3
+        }
       },
       {
         "id": "meadow-cream-umbel",
@@ -311,7 +360,11 @@
         "minWeight": 0.12,
         "fadeIn": 0.26,
         "edgeScale": 0.86,
-        "seed": 214
+        "seed": 214,
+        "cluster": {
+          "spacing": 7,
+          "radius": 2.6
+        }
       },
       {
         "id": "meadow-bush",
@@ -321,6 +374,17 @@
         "minWeight": 0.37,
         "fadeIn": 0.25,
         "seed": 205
+      },
+      {
+        "id": "meadow-sward",
+        "groundVegetation": "base",
+        "layer": "meadow",
+        "recipe": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
+        "density": 0.9,
+        "minWeight": 0.15,
+        "fadeIn": 0.4,
+        "edgeScale": 0.6,
+        "stand": "sward-tone"
       }
     ],
     "rocks": {

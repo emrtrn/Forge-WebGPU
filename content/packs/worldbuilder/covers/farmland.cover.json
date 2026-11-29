@@ -6,6 +6,7 @@
     "type": "groundCover",
     "id": "farmland",
     "name": "Farmland",
+    "soilPattern": "natural",
     "layers": [
       {
         "id": "meadow",
@@ -98,8 +99,27 @@
         "seed": 1302
       },
       {
+        "id": "field-margin-herbs",
+        "seed": 1304,
+        "patch": 7,
+        "cluster": {
+          "spacing": 7,
+          "radius": 2.6
+        }
+      },
+      {
         "id": "thicket",
         "seed": 1303
+      },
+      {
+        "id": "clump-tone",
+        "seed": 3104,
+        "patch": 7
+      },
+      {
+        "id": "sward-tone",
+        "seed": 3105,
+        "patch": 9
       }
     ],
     "plants": [
@@ -221,9 +241,53 @@
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
-        "density": 1.2,
+        "density": 0.6,
         "minWeight": 0.4,
         "seed": 304
+      },
+      {
+        "id": "field-margin-low-grass",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d211126da6a24780b326cca19deda603",
+        "density": 1.1,
+        "minWeight": 0.18,
+        "fadeIn": 0.44,
+        "edgeScale": 0.8,
+        "seed": 307
+      },
+      {
+        "id": "field-margin-clover",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_3b78a37a38e32f53ce066db3e119c70b",
+        "density": 0.52,
+        "minWeight": 0.2,
+        "fadeIn": 0.42,
+        "edgeScale": 0.8,
+        "stand": "field-margin-herbs"
+      },
+      {
+        "id": "field-margin-wildflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_c9d59d0ab07366a6511cb16545b6225a",
+        "density": 0.28,
+        "minWeight": 0.31,
+        "fadeIn": 0.38,
+        "edgeScale": 0.8,
+        "stand": "field-margin-herbs"
+      },
+      {
+        "id": "field-margin-umbel",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_9205f866caf64f31bef6fbfa82056a8a",
+        "density": 0.24,
+        "minWeight": 0.3,
+        "fadeIn": 0.4,
+        "edgeScale": 0.8,
+        "stand": "field-margin-herbs"
       },
       {
         "id": "meadow-bush",
@@ -232,6 +296,28 @@
         "density": 0.0008,
         "minWeight": 0.6,
         "seed": 305
+      },
+      {
+        "id": "field-margin-clump",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_bebdedaaea24ad402c57edddf78d8a60",
+        "density": 0.75,
+        "minWeight": 0.3,
+        "fadeIn": 0.42,
+        "edgeScale": 0.45,
+        "stand": "clump-tone"
+      },
+      {
+        "id": "field-margin-sward",
+        "groundVegetation": "base",
+        "layer": "meadow",
+        "recipe": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
+        "density": 0.8,
+        "minWeight": 0.15,
+        "fadeIn": 0.4,
+        "edgeScale": 0.6,
+        "stand": "sward-tone"
       }
     ],
     "rocks": {

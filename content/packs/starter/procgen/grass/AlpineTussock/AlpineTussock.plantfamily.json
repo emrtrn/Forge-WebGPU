@@ -1,0 +1,132 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_d00b2ca02b618c7fd18486c01e964091",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 113,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_1d841001609c203f958ccba30a19eb25",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_2889fccdb354b12e5ecf4c7749710f43",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.29734
+    },
+    {
+      "seed": 227,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_b1da43453a9b73dde6267dc99ea80439",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_cfb1e48a1a6cd770b2f736327c0375db",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.3266
+    },
+    {
+      "seed": 331,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_29268e30be80cd4cf893d5c0d8af56e1",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_00554c6e3b94bb91a873cca2b87cf354",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.29906
+    },
+    {
+      "seed": 449,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_dde6c877c37f18f323106817f97e66cf",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_a73a50ab132a8d91b8971e5c010327d0",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.29349
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.09,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#d98b3a"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}

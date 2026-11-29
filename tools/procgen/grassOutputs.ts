@@ -1,6 +1,7 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generateGrass, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
+import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
@@ -16,6 +17,12 @@ const REACH = {
   umbel: { lod: 0.012, start: 40, end: 58, spread: 6 },
 } as const;
 
+/** A clump's draw distances follow its height: a short sward fades sooner than a tall mound. */
+function clumpReach(height: number) {
+  const start = Math.round(Math.min(50, 25 + 70 * height));
+  return { lod: 0.035, start, end: Math.round(start * 1.5), spread: 20 };
+}
+
 export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: string, stem: string, stats: string[]): Output[] {
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.grass;
@@ -26,10 +33,10 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   if (seeds.length === 0) throw new Error("A grass recipe needs at least one seed.");
   if (!seeds.every(Number.isInteger)) throw new Error("Grass seeds must be whole numbers.");
   const form = data.form ?? "ribbon";
-  const reach = REACH[form];
+  const reach = form === "clump" ? clumpReach(data.height) : REACH[form];
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   for (const [prototype, seed] of seeds.entries()) {
-    const meshes = generateGrass(data, seed);
+    const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));
     const bounds = meshBounds(meshes[0].mesh);
     const height = round(bounds.max[1]);
     const lods = meshes.map(({ mesh, wind }, lod) => {
@@ -38,7 +45,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       const bytes = writeGlb({
         nodes: [{ name, primitives: [{ mesh, material: 0, attributes: { _WIND: { data: wind, size: 4 } } }],
           extras: { forgeGenerated: { recipe: recipeId, seed, lod } } }],
-        materials: [{ name: "Grass", baseColor: [1, 1, 1, 1], roughness: 0.88, doubleSided: true }],
+        // A clump draws both windings itself, so its dome normals are not flipped on back faces.
+        materials: [{ name: "Grass", baseColor: [1, 1, 1, 1], roughness: 0.88, doubleSided: form !== "clump" }],
         generator: `Forge procgen grass ${version}`,
       });
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, {
@@ -53,7 +61,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       family, prototype, mesh: lods[0]!.mesh, lods: lods.slice(1),
       radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
         : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
-      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: form === "ground-mat", castShadow: false, collision: false,
+      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: form === "ground-mat" || form === "clump", castShadow: false, collision: false,
       cullStart: reach.start, cullEnd: reach.end, fadeSpread: reach.spread,
       sway: { ...sway, enabled: true, source: "vertex", height },
     });

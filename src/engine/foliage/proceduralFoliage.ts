@@ -12,6 +12,7 @@ import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
+import { foliageClusterBoost, foliageClusterMask, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
 
 export interface FoliageSurface {
@@ -240,9 +241,11 @@ export function generateFoliageCell(
   const groundRadius = type.alignToNormal ? 0 : rule.groundRadius ?? 0;
   const noiseSeed = rule.seed | 0;
   const minX = cellX * cellSize, minZ = cellZ * cellSize;
-  const perSide = Math.max(1, Math.round(cellSize * Math.sqrt(rule.density)));
+  // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
+  const boost = rule.cluster ? foliageClusterBoost(rule.cluster) : 1;
+  const perSide = Math.max(1, Math.round(cellSize * Math.sqrt(rule.density * boost)));
   // A stand's slots vary a little from cell to cell round the share's count.
-  const candidates = rule.stand ? Math.ceil(foliageRuleDensity(rule) * cellSize * cellSize * 2) + 64 : perSide * perSide;
+  const candidates = rule.stand ? Math.ceil(foliageRuleDensity(rule) * boost * cellSize * cellSize * 2) + 64 : perSide * perSide;
   const limit = Math.min(candidates, maxInstances);
   const matrices = new Float32Array(limit * 16);
   let count = 0;
@@ -251,6 +254,7 @@ export function generateFoliageCell(
     const weight = surface.layerWeightAt(rule.layerId, x, z);
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
+    if (rule.cluster) mask *= foliageClusterMask(rule.cluster, noiseSeed, x, z);
     if (r >= keepFraction * mask) return;
     const y = surface.heightAt(x, z);
     const n = surface.normalAt(x, z);
@@ -259,7 +263,7 @@ export function generateFoliageCell(
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
       if (r >= keepFraction * mask) return;
     }
-    const edge = bands || ramped ? edgeScale + (1 - edgeScale) * mask : 1;
+    const edge = bands || ramped || rule.cluster ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT) * edge;
     const yaw = type.randomYaw ? yawT * 2 * Math.PI : 0;
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
@@ -272,7 +276,7 @@ export function generateFoliageCell(
     count += 1;
   };
   if (rule.stand) {
-    forEachStandSlot(rule.seed, rule.density, rule.stand, minX, minZ, minX + cellSize, minZ + cellSize, (slot) => {
+    forEachStandSlot(rule.seed, rule.density * boost, rule.stand, minX, minZ, minX + cellSize, minZ + cellSize, (slot) => {
       place(slot.x, slot.z, slot.r, slot.scaleT, slot.yawT, slot.offsetT);
       return count < limit;
     });
@@ -427,6 +431,8 @@ export interface FoliageRuleParams {
   fadeOut?: number;
   /** The rule is a share of a stand; `density` is then the whole stand's. */
   stand?: FoliageStandParams;
+  /** The rule grows in clusters; `density` stays its average (foliageCluster.ts). A stand's rules share one. */
+  cluster?: FoliageClusterParams;
 }
 
 /** Instances per m² the rule places at full paint. */

@@ -1,0 +1,16 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
+  "form": "clump",
+  "variants": [17, 83, 139, 271],
+  "height": 0.13,
+  "width": 0.014,
+  "bend": 0.75,
+  "bladeCount": 8,
+  "tufts": 14,
+  "footprint": 0.4,
+  "aspect": 1.4,
+  "dome": 0.3,
+  "dryBlades": 0.12,
+  "toneSpread": 0.6
+}

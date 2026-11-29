@@ -52,6 +52,7 @@ import {
   coverPlantRules,
   coverRockCounts,
   coverSnowLine,
+  openGroundSoilTransfer,
   type CoverDensities,
   type CoverPlantRule,
   type GroundCover,
@@ -223,6 +224,22 @@ function writeWeights(tile: TerrainTileData, index: number, weights: number[]): 
   });
 }
 
+/** Exchange grass and soil after road/pad painting so their blend and the plant masks stay coherent. */
+function applyNaturalSoil(tile: TerrainTileData, transfers: Float32Array, surface: NonNullable<ReturnType<typeof openGroundSoilTransfer>>): void {
+  const offset = (layer: number) => Math.floor(layer / 4) * tile.size * tile.size * 4 + layer % 4;
+  const open = offset(surface.open), soil = offset(surface.soil);
+  const grass = surface.grass.map(offset);
+  for (const [index, transfer] of transfers.entries()) {
+    if (transfer === 0) continue;
+    const vertex = index * 4;
+    const grassBytes = grass.reduce((sum, layer) => sum + tile.weights[layer + vertex]!, 0);
+    const oldGrass = tile.weights[open + vertex]!, oldSoil = tile.weights[soil + vertex]!;
+    const shift = Math.max(-oldSoil, Math.min(oldGrass, Math.round(grassBytes * transfer)));
+    tile.weights[open + vertex] = oldGrass - shift;
+    tile.weights[soil + vertex] = oldSoil + shift;
+  }
+}
+
 /**
  * Paints the settlement ground under every pad with `PILOT_TUNING.padPaint`
  * (inside the pad, easing out beyond it), blended over the paint already there.
@@ -311,8 +328,11 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   });
   // Paint once every height is known: the slope reads the neighbours, across tile edges too.
   progress("paint");
+  const soilSurface = cover ? openGroundSoilTransfer(cover, brief) : null;
+  const soilTransfers = new Map<string, Float32Array>();
   const weights = cover
     ? coverPaint(cover, brief, ground, densities, {
+      deferNaturalSoil: true,
       clearings: briefClearings(brief).map(([x, z]) => [x, z, PILOT_TUNING.clearingRadius] as const),
       snowLine: coverSnowLine(cover, tiles.flatMap((tile) => Array.from(tile.heights.filter((_, k) => k % 7 === 0)))),
     })
@@ -325,15 +345,25 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const tile = byKey.get(`${tx}_${tz}`)!;
     return tile.heights[(cj - tz * terrain.tileQuads) * size + (ci - tx * terrain.tileQuads)]!;
   };
-  for (const tile of tiles) {
+  for (const [key, tile] of byKey) {
+    const transfers = soilSurface ? new Float32Array(size * size) : null;
     for (let j = 0; j < size; j += 1) {
       for (let i = 0; i < size; i += 1) {
         const [gi, gj] = [tile.x * terrain.tileQuads + i, tile.z * terrain.tileQuads + j];
         const slope = Math.atan(Math.hypot(gridHeight(gi + 1, gj) - gridHeight(gi - 1, gj), gridHeight(gi, gj + 1) - gridHeight(gi, gj - 1))
           / (2 * terrain.spacing)) * 180 / Math.PI;
-        writeWeights(tile, j * size + i, weights(def.origin[0] + gi * terrain.spacing, def.origin[2] + gj * terrain.spacing, slope, tile.heights[j * size + i]!));
+        const x = def.origin[0] + gi * terrain.spacing, z = def.origin[2] + gj * terrain.spacing, vertex = j * size + i;
+        const paint = weights(x, z, slope, tile.heights[vertex]!);
+        if (soilSurface && transfers) {
+          // Road and pad painting attenuate the open ground. Store the transfer
+          // relative to its grass so it fades out along those painted edges.
+          const grass = soilSurface.grass.reduce((sum, layer) => sum + paint[layer]!, 0);
+          if (grass > 0) transfers[vertex] = soilSurface.at(x, z, slope, paint) / grass;
+        }
+        writeWeights(tile, vertex, paint);
       }
     }
+    if (transfers) soilTransfers.set(key, transfers);
   }
   const world = createTerrainEditWorld(def, tiles);
   const sampleHeight = (x: number, z: number): number | null => terrainHeightAt(def, world, x, z);
@@ -396,6 +426,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (buildingPads.length) {
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true }));
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
+  }
+  if (soilSurface) {
+    for (const [key, transfers] of soilTransfers) applyNaturalSoil(world.tiles.get(key)!, transfers, soilSurface);
   }
   progress("ground");
   runStages(WORLD_BRIEF_GROUND_STAGES);

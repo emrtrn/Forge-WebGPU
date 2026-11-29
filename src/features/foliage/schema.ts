@@ -178,6 +178,14 @@ const LandscapeFoliageRule = object(
       },
       { hint: "Meşcere: ortak ızgara, tür payı ve kendi erişimi." },
     ),
+    cluster: object(
+      {
+        enabled: bool({ default: false, hint: "Bitkiler boyaya eşit yayılmak yerine kümeler halinde büyür; ortalama yoğunluk aynı kalır." }),
+        spacing: num({ min: 0.5, max: 500, default: 8, slider: [1, 60], hint: "Küme merkezleri arası uzaklık, metre." }),
+        radius: num({ min: 0.1, max: 250, default: 2, slider: [0.2, 30], hint: "Ortalama küme yarıçapı, metre; en çok aralığın yarısı. Kenara doğru bitkiler seyrelir, Edge Scale ile küçülür." }),
+      },
+      { hint: "Küme: bitkileri öbek öbek toplar. Bir meşcerenin kuralları aynı kümeleri paylaşmalı." },
+    ),
   },
   { label: "Rule" },
 );

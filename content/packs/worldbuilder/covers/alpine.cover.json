@@ -6,6 +6,7 @@
     "type": "groundCover",
     "id": "alpine",
     "name": "Alpine",
+    "soilPattern": "natural",
     "layers": [
       {
         "id": "meadow",
@@ -94,8 +95,27 @@
         "seed": 1602
       },
       {
+        "id": "alpine-herbs",
+        "seed": 1604,
+        "patch": 6,
+        "cluster": {
+          "spacing": 6,
+          "radius": 2.4
+        }
+      },
+      {
         "id": "thicket",
         "seed": 1603
+      },
+      {
+        "id": "clump-tone",
+        "seed": 6104,
+        "patch": 5
+      },
+      {
+        "id": "sward-tone",
+        "seed": 6105,
+        "patch": 9
       }
     ],
     "plants": [
@@ -160,9 +180,68 @@
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
-        "density": 1.0,
+        "density": 0.5,
         "minWeight": 0.4,
         "seed": 604
+      },
+      {
+        "id": "alpine-low-grass",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d211126da6a24780b326cca19deda603",
+        "density": 0.7,
+        "minWeight": 0.2,
+        "fadeIn": 0.46,
+        "edgeScale": 0.8,
+        "seed": 606
+      },
+      {
+        "id": "alpine-fine-tuft",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_aae4219f2f6c4a20a03b3d789fb03814",
+        "density": 0.63,
+        "minWeight": 0.24,
+        "fadeIn": 0.42,
+        "edgeScale": 0.8,
+        "seed": 607,
+        "cluster": {
+          "spacing": 5,
+          "radius": 2
+        }
+      },
+      {
+        "id": "alpine-rosette",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d183ad46ab3c4ef29dc31869fa1d99bb",
+        "density": 0.37,
+        "minWeight": 0.25,
+        "fadeIn": 0.38,
+        "edgeScale": 0.45,
+        "stand": "alpine-herbs"
+      },
+      {
+        "id": "alpine-bellflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_9f566e0872e2474aa5c5f2250335c8a1",
+        "density": 0.24,
+        "minWeight": 0.33,
+        "fadeIn": 0.32,
+        "edgeScale": 0.8,
+        "stand": "alpine-herbs"
+      },
+      {
+        "id": "alpine-seed-head",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_f6b5fe618e08d2306ff73d72fb82039b",
+        "density": 0.18,
+        "minWeight": 0.27,
+        "fadeIn": 0.42,
+        "edgeScale": 0.8,
+        "stand": "alpine-herbs"
       },
       {
         "id": "alpine-bush-b",
@@ -171,6 +250,28 @@
         "density": 0.0006,
         "minWeight": 0.6,
         "seed": 605
+      },
+      {
+        "id": "alpine-tussock",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_c1ca382284edcd70f15745c8f8f19eb4",
+        "density": 0.9,
+        "minWeight": 0.3,
+        "fadeIn": 0.42,
+        "edgeScale": 0.5,
+        "stand": "clump-tone"
+      },
+      {
+        "id": "alpine-sward",
+        "groundVegetation": "base",
+        "layer": "meadow",
+        "recipe": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
+        "density": 0.6,
+        "minWeight": 0.15,
+        "fadeIn": 0.4,
+        "edgeScale": 0.6,
+        "stand": "sward-tone"
       }
     ],
     "rocks": {

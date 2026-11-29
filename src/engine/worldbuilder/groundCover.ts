@@ -21,8 +21,7 @@
  * by count. Densities (`low|medium|high`) scale the forest's share, the rock
  * counts and the fields' reach.
  *
- * The `forest` cover Forge ships paints exactly what the pilot's temporary
- * paint did on a world with relief, so a random world keeps its look.
+ * The `forest` cover builds on the pilot's forest, clearing and rock layout.
  * Plants name their foliage type by asset id (plan 5d step 8; Forge WebGL: a
  * file path), or a tree, shrub or grass recipe whose generated prototypes share
  * the rule (vegetation plan PG5); a missing one fails the asset gate like any
@@ -121,6 +120,14 @@ export interface CoverPlant {
   /** Instead of the stand's. */
   reach?: number;
   far?: number;
+  /** Grows in clusters (`foliageCluster.ts`); a stand's plants take the stand's instead. */
+  cluster?: CoverCluster;
+}
+
+/** Cluster centres `spacing` apart, `radius` across on average, metres. */
+export interface CoverCluster {
+  spacing: number;
+  radius: number;
 }
 
 /** Plants that share one grid, and how far they are drawn. */
@@ -136,6 +143,8 @@ export interface CoverStand {
   tint: number;
   /** LOD distances are multiplied by it. */
   detail: number;
+  /** Its plants grow in shared clusters. */
+  cluster?: CoverCluster;
 }
 
 export interface GroundCover {
@@ -157,8 +166,10 @@ export interface GroundCover {
   };
   /** A band beside rivers and lakes painted `roles.waterside`, with trees in it when `trees` > 0. */
   waterside?: { width: number; trees: number };
-  /** Open ground is split into green islands, dry cover and exposed soil using the brief seed. */
+  /** Seeded plant masks for a meadow's islands and dry pockets. */
   meadowPatches?: { island: string; dry: string };
+  /** Paint exposed soil in open ground, independently of plant masks. */
+  soilPattern?: "natural";
   /** Plots (`size`: width, length in metres) round each settlement, from inside its reach out to `reach` past it, on ground below `maxSlopeDeg`. */
   fields?: { reach: number; maxSlopeDeg: number; size: [number, number] };
   /** Snow above the `quantile` of the world's heights, at least `minAbove` over its lowest ground; `treeGap` below it the forest thins out. */
@@ -179,7 +190,7 @@ export interface CoverDensities {
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
 
-const COVER_KEYS = ["schema", "type", "id", "name", "layers", "roles", "rock", "forest", "waterside", "meadowPatches", "fields", "snow", "stands", "plants", "rocks"];
+const COVER_KEYS = ["schema", "type", "id", "name", "layers", "roles", "rock", "forest", "waterside", "meadowPatches", "soilPattern", "fields", "snow", "stands", "plants", "rocks"];
 
 function known(ctx: Ctx, value: Record<string, unknown>, path: string, keys: readonly string[]): void {
   for (const key of Object.keys(value)) if (!keys.includes(key)) issue(ctx, `${path}${path ? "." : ""}${key}`, "is not a ground cover field");
@@ -237,6 +248,11 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     : arrayOf(ctx, "roles.fields", rolesRaw.fields, (_c, p, entry) => layerRef(p, entry));
 
   let meadowPatches: GroundCover["meadowPatches"];
+  const soilPattern = value.soilPattern;
+  if (soilPattern !== undefined && soilPattern !== "natural") issue(ctx, "soilPattern", 'must be "natural"');
+  if (soilPattern === "natural" && [pad, forestLayer, rockLayer, bed, road, snowLayer, watersideLayer, ...(fieldLayers ?? [])].includes(open)) {
+    issue(ctx, "roles.open", "natural soil needs a dedicated open ground layer");
+  }
   if (value.meadowPatches !== undefined) {
     const raw = record(ctx, "meadowPatches", value.meadowPatches) ?? {};
     known(ctx, raw, "meadowPatches", ["island", "dry"]);
@@ -297,16 +313,27 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     raw[key] === undefined ? undefined : requireNumber(c, `${p}.${key}`, raw[key], min, max) ?? undefined;
   const wholeNumber = (c: Ctx, p: string, raw: unknown): number | null =>
     Number.isInteger(raw) && (raw as number) >= 0 ? raw as number : reject(c, p, "must be a whole number");
+  const clusterOf = (c: Ctx, p: string, raw: Record<string, unknown>): CoverCluster | undefined => {
+    if (raw.cluster === undefined) return undefined;
+    const entry = record(c, `${p}.cluster`, raw.cluster);
+    if (!entry) return undefined;
+    known(c, entry, `${p}.cluster`, ["spacing", "radius"]);
+    const spacing = requireNumber(c, `${p}.cluster.spacing`, entry.spacing, 0.5, 500), radius = requireNumber(c, `${p}.cluster.radius`, entry.radius, 0.1, 250);
+    if (spacing === null || radius === null) return undefined;
+    if (radius > spacing / 2) issue(c, `${p}.cluster.radius`, "must be at most half the spacing");
+    return { spacing, radius };
+  };
   const stands = value.stands === undefined ? [] : arrayOf(ctx, "stands", value.stands, (c, p, entry): CoverStand | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "seed", "patch", "reach", "far", "tint", "detail"]);
+    known(c, raw, p, ["id", "seed", "patch", "reach", "far", "tint", "detail", "cluster"]);
+    const cluster = clusterOf(c, p, raw);
     const standId = requireId(c, `${p}.id`, raw.id), seed = wholeNumber(c, `${p}.seed`, raw.seed);
     if (standId === null || seed === null) return null;
     return {
       id: standId, seed, patch: optionalNumber(c, p, raw, "patch", 0, 1000) ?? 0, reach: optionalNumber(c, p, raw, "reach", 0, 5000) ?? 0,
       far: optionalNumber(c, p, raw, "far", 0, 20000) ?? 0, tint: optionalNumber(c, p, raw, "tint", 0, 1) ?? 0,
-      detail: optionalNumber(c, p, raw, "detail", 0.1, 4) ?? 1,
+      detail: optionalNumber(c, p, raw, "detail", 0.1, 4) ?? 1, ...(cluster ? { cluster } : {}),
     };
   });
   const standIds = new Set(stands.map((stand) => stand.id));
@@ -316,7 +343,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const plants = arrayOf(ctx, "plants", value.plants, (c, p, entry): CoverPlant | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far"]);
+    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far", "cluster"]);
     if (raw.groundVegetation !== undefined && raw.groundVegetation !== true && raw.groundVegetation !== "base") {
       issue(c, `${p}.groundVegetation`, 'must be true or "base"');
     }
@@ -334,6 +361,8 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     if (age === "young" && !recipe) issue(c, p, "young plants need a recipe");
     const stand = raw.stand === undefined ? undefined : stands.find((candidate) => candidate.id === raw.stand);
     if (raw.stand !== undefined && !stand) issue(c, `${p}.stand`, "must name one of the cover's stands");
+    const cluster = clusterOf(c, p, raw);
+    if (cluster && raw.stand !== undefined) issue(c, `${p}.cluster`, "a stand's plants share the stand's clusters");
     const seed = stand && raw.seed === undefined ? stand.seed : wholeNumber(c, `${p}.seed`, raw.seed);
     const [fadeIn, maxWeight, fadeOut, edgeScale] = ["fadeIn", "maxWeight", "fadeOut", "edgeScale"].map((key) => optionalNumber(c, p, raw, key, 0, 1));
     const groundRadius = optionalNumber(c, p, raw, "groundRadius", 0, 5);
@@ -346,7 +375,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       ...(raw.groundVegetation === true || raw.groundVegetation === "base" ? { groundVegetation: raw.groundVegetation } : {}),
       ...(fadeIn !== undefined ? { fadeIn } : {}), ...(maxWeight !== undefined ? { maxWeight } : {}), ...(fadeOut !== undefined ? { fadeOut } : {}),
       ...(edgeScale !== undefined ? { edgeScale } : {}), ...(groundRadius ? { groundRadius } : {}), ...(stand ? { stand: stand.id } : {}),
-      ...(reach !== undefined ? { reach } : {}), ...(far !== undefined ? { far } : {}),
+      ...(reach !== undefined ? { reach } : {}), ...(far !== undefined ? { far } : {}), ...(cluster ? { cluster } : {}),
     };
   });
 
@@ -374,6 +403,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       forest: { from: forestFrom, share, patch },
       ...(waterside ? { waterside } : {}),
       ...(meadowPatches ? { meadowPatches } : {}),
+      ...(soilPattern === "natural" ? { soilPattern } : {}),
       ...(fields ? { fields } : {}),
       ...(snow ? { snow } : {}),
       stands,
@@ -435,6 +465,44 @@ function meadowWeights(seed: number, spacing: number) {
   };
 }
 
+/** Exposed soil across connected, irregular meadow patches in world space. */
+function naturalSoil(seed: number, spacing: number, x: number, z: number, slopeDeg: number): number {
+  const u = x * 0.85 + z * 0.5268, v = z * 0.85 - x * 0.5268;
+  const a = u + 26 * fbm(u / 57, v / 45, 2, seed + 1309);
+  const b = v + 24 * fbm(u / 47, v / 61, 2, seed + 1451);
+  const detail = Math.max(12, spacing * 6);
+  const exposed = fbm(a / 43, b / 32, 3, seed + 1597)
+    + 0.52 * fbm(a / detail, b / (detail * 0.81), 2, seed + 1741);
+  const dry = smoothstep((exposed + 0.11) / 0.31);
+  const bare = smoothstep((exposed - 0.035) / 0.15);
+  // Gentle soil pockets connect into stonier shoulders without replacing steep rock.
+  const shoulder = smoothstep((slopeDeg - 9) / 23);
+  return dry * (0.17 + 0.10 * shoulder) + bare * 0.36;
+}
+
+/** How much paint moves from grass to soil. Negative values return old exposed soil to grass. */
+export function openGroundSoilTransfer(cover: GroundCover, { seed, terrain }: WorldBrief) {
+  if (cover.soilPattern !== "natural") return null;
+  const at = (id: string) => cover.layers.findIndex((layer) => layer.id === id);
+  const open = at(cover.roles.open), soil = at(cover.roles.pad);
+  const patches = cover.meadowPatches;
+  const grass = patches ? [open, at(patches.island), at(patches.dry)] : [open];
+  // A meadow's old natural soil can return to grass. A fallow field can share
+  // the Dirt layer and must keep its own paint.
+  const replacesSoil = !!patches && !cover.roles.fields?.includes(cover.roles.pad);
+  return {
+    open, soil, grass,
+    at(x: number, z: number, slope: number, weights: readonly number[]): number {
+      const grassWeight = grass.reduce((sum, layer) => sum + weights[layer]!, 0);
+      if (grassWeight <= 0) return 0;
+      const oldSoil = replacesSoil ? weights[soil]! : 0;
+      const openGround = grassWeight + oldSoil;
+      const desired = Math.min(weights[open]! + oldSoil, openGround * smoothstep(openGround) * naturalSoil(seed, terrain.spacing, x, z, slope));
+      return desired - oldSoil;
+    },
+  };
+}
+
 /** Snow line in world height: the cover's quantile of `heights`, at least `minAbove` over the lowest. */
 export function coverSnowLine(cover: GroundCover, heights: ArrayLike<number>): number | null {
   if (!cover.snow || heights.length === 0) return null;
@@ -444,6 +512,8 @@ export function coverSnowLine(cover: GroundCover, heights: ArrayLike<number>): n
 }
 
 export interface CoverPaintContext {
+  /** The world bake preserves the original weights through road and pad painting, then transfers soil. */
+  deferNaturalSoil?: boolean;
   /** Points the ground stays open round (landmarks with level ground) and their radius. */
   clearings: ReadonlyArray<readonly [number, number, number]>;
   /** World height of the snow line (`coverSnowLine`), or null. */
@@ -468,6 +538,7 @@ export function coverPaint(
     island: at(cover.meadowPatches.island), dry: at(cover.meadowPatches.dry),
     sample: meadowWeights(brief.seed, brief.terrain.spacing),
   };
+  const surface = context.deferNaturalSoil ? null : openGroundSoilTransfer(cover, brief);
   const settlements = brief.settlements.map((settlement, i) => {
     const [x, z] = briefToWorld(brief, settlement.center);
     // Each settlement's plots lie on a grid of their own.
@@ -558,14 +629,19 @@ export function coverPaint(
     if (side > 0) weights[at(roles.waterside!)]! += openGround * side;
     const open = openGround * (1 - side);
     if (meadow && open > 0) {
-      const [island, dry, soil] = meadow.sample(x, z);
+      const [island, dry, legacySoil] = meadow.sample(x, z);
       const fade = smoothstep(open);
       weights[meadow.island]! += open * fade * island;
       weights[meadow.dry]! += open * fade * dry;
-      weights[at(roles.pad)]! += open * fade * soil;
-      weights[at(roles.open)]! += open * (1 - fade * (island + dry + soil));
+      weights[at(roles.pad)]! += open * fade * legacySoil;
+      weights[at(roles.open)]! += open * (1 - fade * (island + dry + legacySoil));
     } else {
       weights[at(roles.open)]! += open;
+    }
+    if (surface && open > 0) {
+      const transfer = surface.at(x, z, slopeDeg, weights);
+      weights[surface.open] = Math.max(0, weights[surface.open]! - transfer);
+      weights[surface.soil]! += transfer;
     }
     return weights;
   };
@@ -583,6 +659,7 @@ export interface CoverPlantRule {
   groundRadius?: number;
   edge?: { fadeIn: number; maxWeight: number; fadeOut: number };
   stand?: { from: number; to: number; patch: number; reach: number; far: number; tint: number; detail: number };
+  cluster?: CoverCluster;
 }
 
 /** Rule seeds of a recipe's prototypes: far apart, so their cells do not repeat each other's rolls. */
@@ -631,6 +708,7 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       seed: stand ? stand.seed : (plant.seed + index * PROTOTYPE_SEED_STEP) >>> 0,
       ...(edgeScale < 1 ? { edgeScale } : {}),
       ...(plant.groundRadius ? { groundRadius: plant.groundRadius } : {}),
+      ...((stand ? stand.cluster : plant.cluster) ? { cluster: { ...(stand ? stand.cluster : plant.cluster)! } } : {}),
       ...(fadeIn > 0 || maxWeight < 1 ? { edge: { fadeIn, maxWeight, fadeOut } } : {}),
       ...(stand ? { stand: { ...shareOf(stand.id, density / types.length), patch: stand.patch, reach: plant.reach ?? stand.reach, far, tint: far > 0 ? stand.tint : 0, detail: stand.detail } } : {}),
     };

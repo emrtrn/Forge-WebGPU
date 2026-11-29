@@ -1,10 +1,11 @@
 import { MeshBuilder } from "./mesh.ts";
+import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
 import { bellflowerMesh, cloverMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
-export interface GrassShape {
-  readonly form?: "ribbon" | "ground-mat" | keyof typeof HERBS;
+export interface GrassShape extends GrassClumpShape {
+  readonly form?: "ribbon" | "ground-mat" | "clump" | keyof typeof HERBS;
   readonly height: number;
   readonly width: number;
   readonly bend: number;
@@ -20,7 +21,7 @@ const HERBS = {
   rosette: rosetteMesh, bellflower: bellflowerMesh, umbel: umbelMesh,
 };
 const SWAY = {
-  ribbon: 0.38, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21,
+  ribbon: 0.38, clump: 0.3, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21,
   rosette: 0.13, bellflower: 0.22, umbel: 0.26,
 };
 
@@ -41,8 +42,12 @@ function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS)
   return [lod(0), lod(1)] as const;
 }
 
-/** Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette. */
-export function generateGrass(shape: GrassShape, seed: number) {
+/**
+ * Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette; a clump spreads many
+ * tufts over a footprint, `tone` (0..1, `clumpTone`) placing it in its recipe's colour range.
+ */
+export function generateGrass(shape: GrassShape, seed: number, tone = 0) {
+  if (shape.form === "clump") return generateGrassClump(shape, seed, tone);
   if (shape.form && shape.form !== "ribbon" && shape.form !== "ground-mat") return generateHerb(shape, seed, shape.form);
   const mat = shape.form === "ground-mat";
   const stream = createStream(seed, "grass");

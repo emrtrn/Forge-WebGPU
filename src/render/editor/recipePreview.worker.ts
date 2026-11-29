@@ -4,6 +4,7 @@
 
 import type { JsonObject } from "../../core/index.ts";
 import { generateGrass, type GrassShape } from "../../engine/procgen/grass.ts";
+import { clumpTone } from "../../engine/procgen/grassClump.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
 import { generateRock } from "../../engine/procgen/rock/rockGenerator.ts";
@@ -126,11 +127,13 @@ function buildTree(request: MeshRequest): RecipeMeshes {
 function buildGrass(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const shape = request.recipe as unknown as GrassShape;
-  const detail = !shape.form || shape.form === "ribbon"
-    ? counted(Math.round(shape.bladeCount), "blades") : counted(Math.round(shape.shoots ?? 3), "shoots");
-  const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
-    const lods = generateGrass(shape, seed).map(({ mesh, wind }, index): PreviewLod => ({
-      name: `LOD ${index}`, triangles: mesh.indices.length / 3, parts: [{ role: "body", mesh, wind }], doubleSided: true,
+  const clump = shape.form === "clump";
+  const detail = clump ? counted(Math.round(shape.tufts ?? 18), "tufts")
+    : !shape.form || shape.form === "ribbon" ? counted(Math.round(shape.bladeCount), "blades") : counted(Math.round(shape.shoots ?? 3), "shoots");
+  const spread = (request.recipe as { toneSpread?: number }).toneSpread ?? 0.6;
+  const prototypes = request.seeds.map(({ seed, key }, prototype): PreviewPrototype => {
+    const lods = generateGrass(shape, seed, clumpTone(prototype, request.seeds.length, spread)).map(({ mesh, wind }, index): PreviewLod => ({
+      name: `LOD ${index}`, triangles: mesh.indices.length / 3, parts: [{ role: "body", mesh, wind }], doubleSided: !clump,
     }));
     return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
   });

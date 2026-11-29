@@ -329,11 +329,11 @@ export const FamilySheetAssetType = defineJsonAssetType(
   { label: "Family Sheet", hint: "Üretilmiş ailelerin onay sayfası: tarif başına karar, önizlemesiyle." },
 );
 
-export const GRASS_FORMS = ["ribbon", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const;
+export const GRASS_FORMS = ["ribbon", "clump", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const;
 
 const GrassRecipeFields = {
   form: enumOf(GRASS_FORMS, { default: "ribbon", label: "Form", labels: {
-    ribbon: "Grass", "ground-mat": "Low Grass Cover", clover: "Clover", wildflower: "Yellow Wildflower", "seed-head": "Dry Seed Head",
+    ribbon: "Grass", clump: "Grass Clump", "ground-mat": "Low Grass Cover", clover: "Clover", wildflower: "Yellow Wildflower", "seed-head": "Dry Seed Head",
     rosette: "Broadleaf Rosette", bellflower: "Violet Bellflower", umbel: "Cream Umbel",
   } }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
@@ -342,6 +342,15 @@ const GrassRecipeFields = {
   bend: num({ min: 0, max: 1, default: 0.62, label: "Bend", hint: "Şerit ve sapların kökten dışa doğru kıvrımı." }),
   bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı." }),
   shoots: num({ min: 2, max: 8, default: 3, step: 1, label: "Shoots per Plant", hint: "Yonca, kır çiçeği ve başakta kökten çıkan sap sayısı." }),
+  footprint: num({ min: 0.1, max: 1.5, default: 0.45, label: "Clump Radius", hint: "Çimen öbeğinin ortalama taban yarıçapı, metre." }),
+  aspect: num({ min: 1, max: 3, default: 1.6, label: "Clump Stretch", hint: "Öbek tabanının uzun ekseninin kısa eksenine oranı; 1 yuvarlak." }),
+  tufts: num({ min: 4, max: 40, default: 18, step: 1, label: "Tufts per Clump", hint: "Öbekteki demet sayısı; her demet Blades per Tuft kadar şerit taşır." }),
+  dome: num({ min: 0, max: 1, default: 0.55, label: "Dome", hint: "Öbek kenarındaki demetlerin merkeze göre ne kadar kısa kaldığı." }),
+  dryBlades: num({ min: 0, max: 0.5, default: 0.1, label: "Dry Blades", hint: "Öbekte sararmış şeritlerin payı." }),
+  toneSpread: num({ min: 0, max: 1, default: 0.6, label: "Tone Spread", hint: "Tohumların Lush Color'dan Tone Color'a yayılan ton aralığı; 0 hepsi aynı ton." }),
+  lushColor: color({ default: "#7ca24b", label: "Lush Color", hint: "Öbek şerit uçlarının canlı ucu; dipler bunun gölgedeki tonu." }),
+  toneColor: color({ default: "#9ea459", label: "Tone Color", hint: "Ton aralığının öbür ucu; Tone Spread tohumları bu renge doğru kaydırır." }),
+  dryColor: color({ default: "#bcad7c", label: "Dry Color", hint: "Sararmış şeritlerin uç rengi." }),
 };
 
 export const GrassRecipeAssetType = defineJsonAssetType(

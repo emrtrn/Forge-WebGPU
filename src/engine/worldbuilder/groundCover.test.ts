@@ -86,6 +86,18 @@ test("a cover's stands: unknown stands, young plants without a recipe and unknow
 
 registerGroundCoverTests(test as unknown as Parameters<typeof registerGroundCoverTests>[0]);
 
+test("a stand's clusters reach every rule of the stand; its plants cannot name their own", () => {
+  const raw = structuredClone(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")) as { data: Record<string, unknown> }).data;
+  const cover = normalizeGroundCover(raw).cover!;
+  cover.plants = cover.plants.map(({ recipe: _recipe, ...plant }) => ({ ...plant, foliageType: "ast_11111111111111111111111111111111" }));
+  const herbs = coverPlantRules(cover, DEFAULT_COVER_DENSITIES).rules.filter(({ id }) => cover.plants.find((plant) => plant.id === id)?.stand === "clearing-herbs");
+  assert.ok(herbs.length >= 3 && herbs.every(({ cluster }) => cluster?.spacing === 7 && cluster.radius === 2.6));
+  const plant = { id: "x", layer: "meadow", foliageType: null, density: 1, minWeight: 0.5, seed: 1 };
+  const issues = normalizeGroundCover({ ...raw, plants: [{ ...plant, stand: "clearing-herbs", cluster: { spacing: 6, radius: 2 } }, { ...plant, id: "y", cluster: { spacing: 4, radius: 3 } }] }).issues.join();
+  assert.match(issues, /plants\[0\]\.cluster: a stand's plants share the stand's clusters/);
+  assert.match(issues, /plants\[1\]\.cluster\.radius: must be at most half the spacing/);
+});
+
 test("ground density scales the tagged plants independently of the forest and keeps the seeded rule masks", () => {
   const cover = loadCover(COVERS.meadow);
   cover.plants = cover.plants.map(({ recipe: _recipe, ...plant }) => ({ ...plant, foliageType: "ast_11111111111111111111111111111111" }));
@@ -93,7 +105,7 @@ test("ground density scales the tagged plants independently of the forest and ke
     coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest, groundVegetation }).rules;
   const ground = (rules: ReturnType<typeof build>) => rules.filter((rule) => cover.plants.find(({ id }) => id === rule.id)?.groundVegetation);
   const low = build("high", 0.6), high = build("high", 1.6);
-  assert.equal(ground(high).length, 10);
+  assert.equal(ground(high).length, 12);
   assert.deepEqual(ground(high), ground(build("low", 1.6)));
   assert.deepEqual(low.filter((rule) => !ground(low).includes(rule)), high.filter((rule) => !ground(high).includes(rule)));
   assert.deepEqual(ground(low).map(({ density: _density, ...rule }) => rule), ground(high).map(({ density: _density, ...rule }) => rule));
@@ -101,8 +113,11 @@ test("ground density scales the tagged plants independently of the forest and ke
   assert.ok(ground(build("high", 0)).every((rule) => rule.density === 0));
   assert.ok(build("high").find(({ id }) => id === "grove-grass")!.density > 0.5);
   const withBaseOff = coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest: "high", groundVegetation: 1.6, meadowBase: 0 }).rules;
-  assert.deepEqual(withBaseOff.filter(({ id }) => id !== "meadow-base-grass"), high.filter(({ id }) => id !== "meadow-base-grass"));
+  const base = new Set(cover.plants.filter((plant) => plant.groundVegetation === "base").map(({ id }) => id));
+  assert.deepEqual([...base].sort(), ["meadow-base-grass", "meadow-sward"]);
+  assert.deepEqual(withBaseOff.filter(({ id }) => !base.has(id)), high.filter(({ id }) => !base.has(id)));
   assert.equal(withBaseOff.find(({ id }) => id === "meadow-base-grass")!.density, 0);
+  assert.equal(withBaseOff.find(({ id }) => id === "meadow-sward"), undefined, "a stand's plant at no density grows no rule");
 });
 
 test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {
@@ -132,4 +147,72 @@ test("meadow seed changes connected plant paint without adding cover on rock or 
   assert.equal(bed[at(dry)], 0);
   const raw = packJson(COVERS.meadow);
   assert.match(normalizeGroundCover({ ...raw, meadowPatches: { island, dry: raw.roles.road } }).issues.join(), /distinct layers outside roles/);
+});
+
+test("natural meadow soil changes the surface without moving islands or dry plant pockets", () => {
+  const cover = loadCover(COVERS.meadow);
+  const { island, dry } = cover.meadowPatches!;
+  assert.equal(cover.soilPattern, "natural");
+  const at = (id: string) => cover.layers.findIndex((layer) => layer.id === id);
+  const [open, soil] = [at(cover.roles.open), at(cover.roles.pad)];
+  for (const id of [island, dry]) assert.equal(cover.layers[at(id)]!.material, cover.layers[open]!.material);
+  const { brief } = normalizeWorldBrief(randomWorldBrief({ ...OPTIONS, cover: "meadow" }).brief);
+  assert.ok(brief);
+  const terrain = createBriefTerrain(brief);
+  const context = { clearings: [], snowLine: null };
+  const before = coverPaint(cover, brief, terrain, DEFAULT_COVER_DENSITIES, { ...context, deferNaturalSoil: true });
+  const after = coverPaint(cover, brief, terrain, DEFAULT_COVER_DENSITIES, context);
+  const weights = Array.from({ length: 24 * 24 }, (_, i) => {
+    const point = [91 + 3 * (i % 24), 45 + 4 * Math.floor(i / 24), 12, 10] as const;
+    const original = before(...point), natural = after(...point);
+    for (const [layer, value] of natural.entries()) {
+      if (layer !== open && layer !== soil) assert.equal(value, original[layer]);
+      assert.ok(value >= 0 && value <= 1);
+    }
+    assert.ok(Math.abs(natural.reduce((sum, value) => sum + value, 0) - 1) < 1e-12);
+    return natural[soil]!;
+  });
+  assert.ok(weights.some((weight) => weight > 0.2));
+  assert.ok(weights.some((weight) => weight < 0.02));
+  assert.equal(after(104, 80, 50, 10)[soil], 0);
+  const river = terrain.courses[0]!.points[0]!;
+  assert.equal(after(river[0], river[1], 0, 0)[soil], 0);
+});
+
+test("natural soil and diverse ground plants extend to the temperate and alpine covers", () => {
+  for (const [name, file] of Object.entries(COVERS)) {
+    const cover = loadCover(file);
+    const natural = name !== "desert" && name !== "steppe";
+    assert.equal(cover.soilPattern === "natural", natural, name);
+    if (!natural) continue;
+    const recipes = new Set(cover.plants.filter(({ groundVegetation, layer }) =>
+      groundVegetation && (layer === cover.roles.open || layer === cover.meadowPatches?.island || layer === cover.meadowPatches?.dry))
+      .map(({ recipe }) => recipe).filter(Boolean));
+    assert.ok(recipes.size >= 4, name);
+  }
+  const cover = loadCover(COVERS.farmland);
+  const { brief } = normalizeWorldBrief(randomWorldBrief({ ...OPTIONS, cover: "farmland" }).brief);
+  assert.ok(brief);
+  const context = { clearings: [], snowLine: null };
+  const terrain = createBriefTerrain(brief);
+  const before = coverPaint(cover, brief, terrain, DEFAULT_COVER_DENSITIES, { ...context, deferNaturalSoil: true });
+  const after = coverPaint(cover, brief, terrain, DEFAULT_COVER_DENSITIES, context);
+  const open = cover.layers.findIndex(({ id }) => id === cover.roles.open);
+  const soil = cover.layers.findIndex(({ id }) => id === cover.roles.pad);
+  let mixed = 0, fallow = 0;
+  for (let z = -480; z <= 480; z += 8) {
+    for (let x = -480; x <= 480; x += 8) {
+      const plain = before(x, z, 4, 10), natural = after(x, z, 4, 10);
+      assert.ok(natural[soil]! >= plain[soil]!);
+      if (plain[soil] === 1) {
+        fallow++;
+        assert.deepEqual(plain, natural);
+      }
+      if (natural[soil]! > plain[soil]! && natural[open]! > 0) mixed++;
+      for (const layer of plain.keys()) {
+        if (layer !== open && layer !== soil) assert.equal(plain[layer], natural[layer]);
+      }
+    }
+  }
+  assert.ok(fallow > 0 && mixed > 0);
 });

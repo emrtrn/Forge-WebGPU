@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { generateGrass } from "./grass.ts";
+import { clumpTone } from "./grassClump.ts";
 import { meshBounds, validateMesh } from "./mesh.ts";
 
 const shape = { height: 0.42, width: 0.037, bend: 0.62, bladeCount: 13 };
@@ -54,4 +55,29 @@ test("meadow forms retain their stems, colour and valid wind data across seeded 
       assert.equal(wind[0], 0);
     }
   }
+});
+
+test("a grass clump spreads lit-as-one tufts over its footprint and its seeds' tones run from lush to olive", () => {
+  const recipe = { ...shape, form: "clump" as const, height: 0.36, width: 0.008, bend: 0.55, bladeCount: 12, tufts: 18, footprint: 0.45, aspect: 1.6 };
+  const lods = generateGrass(recipe, 5, 0.3);
+  assert.deepEqual(lods, generateGrass(recipe, 5, 0.3));
+  assert.equal(lods[0].mesh.indices.length / 3, 18 * 12 * 5 * 2);
+  assert.equal(lods[1].mesh.indices.length / 3, 18 * 2 * 3 * 2);
+  const bounds = meshBounds(lods[0].mesh);
+  assert.ok(Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) > 0.8);
+  assert.equal(bounds.min[1], 0);
+  for (const { mesh, wind } of lods) {
+    assert.deepEqual(validateMesh(mesh), []);
+    assert.equal(wind.length, mesh.positions.length / 3 * 4);
+    // Dome normals: every vertex faces up, never into the ground on a back face.
+    for (let vertex = 0; vertex < mesh.normals.length / 3; vertex++) assert.ok(mesh.normals[vertex * 3 + 1]! > 0.7);
+  }
+  const green = (tone: number) => {
+    const { colors } = generateGrass(recipe, 5, tone)[0].mesh;
+    let red = 0, g = 0;
+    for (let i = 0; i < colors!.length; i += 4) { red += colors![i]!; g += colors![i + 1]!; }
+    return red / g;
+  };
+  assert.ok(green(1) > green(0) * 1.3);
+  assert.deepEqual([0, 1, 2, 3].map((index) => Math.round(clumpTone(index, 4, 0.6) * 100) / 100), [0, 0.2, 0.4, 0.6]);
 });
