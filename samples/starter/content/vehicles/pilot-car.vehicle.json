@@ -1,0 +1,112 @@
+{
+  "schema": "forge.vehicle/1",
+  "id": "ast_a46f0a47f04a4856848ec4a6acd28102",
+  "sound": "ast_a46f0a47f04a4856848ec4a6acd28104",
+  "massKg": 1150,
+  "maxEngineForce": 6000,
+  "maxBrakeForce": 10500,
+  "handbrakeForce": 5000,
+  "drivetrain": {
+    "enabled": true
+  },
+  "soundMix": {
+    "idleVolume": 0.24,
+    "loadVolume": 0.75
+  },
+  "steeringSpeedCurve": [
+    {
+      "speedMps": 0,
+      "scale": 1
+    },
+    {
+      "speedMps": 18,
+      "scale": 0.6
+    }
+  ],
+  "wheels": [
+    {
+      "position": [
+        0.8,
+        -0.1,
+        1.35
+      ],
+      "axle": "front",
+      "radius": 0.35,
+      "suspensionRestLength": 0.35,
+      "suspensionMaxTravel": 0.25,
+      "suspensionStiffness": 30,
+      "suspensionCompression": 4.4,
+      "suspensionRelaxation": 5.5,
+      "maxSuspensionForce": 12000,
+      "frictionSlip": 2.5,
+      "sideFrictionStiffness": 1,
+      "steer": true,
+      "drive": false,
+      "brake": true,
+      "handbrake": false
+    },
+    {
+      "position": [
+        -0.8,
+        -0.1,
+        1.35
+      ],
+      "axle": "front",
+      "radius": 0.35,
+      "suspensionRestLength": 0.35,
+      "suspensionMaxTravel": 0.25,
+      "suspensionStiffness": 30,
+      "suspensionCompression": 4.4,
+      "suspensionRelaxation": 5.5,
+      "maxSuspensionForce": 12000,
+      "frictionSlip": 2.5,
+      "sideFrictionStiffness": 1,
+      "steer": true,
+      "drive": false,
+      "brake": true,
+      "handbrake": false
+    },
+    {
+      "position": [
+        0.8,
+        -0.1,
+        -1.3
+      ],
+      "axle": "rear",
+      "radius": 0.35,
+      "suspensionRestLength": 0.35,
+      "suspensionMaxTravel": 0.25,
+      "suspensionStiffness": 30,
+      "suspensionCompression": 4.4,
+      "suspensionRelaxation": 5.5,
+      "maxSuspensionForce": 12000,
+      "frictionSlip": 2.5,
+      "sideFrictionStiffness": 1,
+      "steer": false,
+      "drive": true,
+      "brake": true,
+      "handbrake": true
+    },
+    {
+      "position": [
+        -0.8,
+        -0.1,
+        -1.3
+      ],
+      "axle": "rear",
+      "radius": 0.35,
+      "suspensionRestLength": 0.35,
+      "suspensionMaxTravel": 0.25,
+      "suspensionStiffness": 30,
+      "suspensionCompression": 4.4,
+      "suspensionRelaxation": 5.5,
+      "maxSuspensionForce": 12000,
+      "frictionSlip": 2.5,
+      "sideFrictionStiffness": 1,
+      "steer": false,
+      "drive": true,
+      "brake": true,
+      "handbrake": true
+    }
+  ]
+}

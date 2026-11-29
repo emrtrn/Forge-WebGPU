@@ -1,0 +1,166 @@
+{
+  "schema": "forge.actorClass/1",
+  "id": "ast_a46f0a47f04a4856848ec4a6acd28103",
+  "name": "Pilot Car",
+  "components": {
+    "vehicle": {
+      "type": "forge.vehicle@1",
+      "definition": "ast_a46f0a47f04a4856848ec4a6acd28102",
+      "playerInput": true
+    },
+    "chassis": {
+      "type": "forge.collider@1",
+      "motion": "dynamic",
+      "size": [
+        0.69,
+        0.25,
+        1.95
+      ],
+      "mass": 1150
+    },
+    "body": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#c65536",
+      "local": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          2.76,
+          1,
+          7.8
+        ]
+      }
+    },
+    "cabin": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#242e35",
+      "local": {
+        "p": [
+          0,
+          0.38,
+          -0.25
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          2.42,
+          0.72,
+          3.4
+        ]
+      }
+    },
+    "frontLeft": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#eee5b0",
+      "local": {
+        "p": [
+          0.43,
+          0.06,
+          1.96
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          0.56,
+          0.28,
+          0.08
+        ]
+      }
+    },
+    "frontRight": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#eee5b0",
+      "local": {
+        "p": [
+          -0.43,
+          0.06,
+          1.96
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          0.56,
+          0.28,
+          0.08
+        ]
+      }
+    },
+    "tailLeft": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#75262f",
+      "local": {
+        "p": [
+          0.43,
+          0.06,
+          -1.96
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          0.56,
+          0.24,
+          0.08
+        ]
+      }
+    },
+    "tailRight": {
+      "type": "forge.shape@2",
+      "primitive": "cube",
+      "collision": false,
+      "color": "#75262f",
+      "local": {
+        "p": [
+          -0.43,
+          0.06,
+          -1.96
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          0.56,
+          0.24,
+          0.08
+        ]
+      }
+    }
+  }
+}

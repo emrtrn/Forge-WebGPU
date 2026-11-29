@@ -1,0 +1,53 @@
+{
+  "schema": "forge.terrain/1",
+  "id": "ast_a46f0a47f04a4856848ec4a6acd28101",
+  "data": {
+    "schema": 1,
+    "type": "worldTerrain",
+    "name": "Vehicle Track",
+    "tileQuads": 64,
+    "spacing": 1.5,
+    "tilesX": 1,
+    "tilesZ": 1,
+    "origin": [-48, 0, -48],
+    "heightMin": -1,
+    "heightMax": 4,
+    "layers": [
+      {
+        "id": "grass",
+        "name": "Firm ground",
+        "color": "#6e795d",
+        "physicalMaterial": "stone"
+      },
+      {
+        "id": "low-grip",
+        "name": "Low grip",
+        "color": "#c7cfcf",
+        "physicalMaterial": "snow",
+        "physicalMaterialOverrides": {
+          "maxDepth": 0,
+          "tractionCoefficient": 0.16,
+          "rollingResistance": 0.09
+        }
+      },
+      {
+        "id": "rock",
+        "name": "Rock",
+        "color": "#7f8485"
+      },
+      {
+        "id": "snow",
+        "name": "Snow",
+        "color": "#dce7ec"
+      }
+    ],
+    "tiles": [
+      {
+        "key": "0_0",
+        "minHeight": 0,
+        "maxHeight": 0.23999999463558197
+      }
+    ],
+    "collision": true
+  }
+}

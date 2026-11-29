@@ -1,0 +1,459 @@
+{
+  "schema": "forge.level/1",
+  "id": "lvl_a46f0a47f04a4856848ec4a6acd28400",
+  "settings": {
+    "cellSize": 128,
+    "gameMode": "starter.tps"
+  },
+  "actors": [
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28201",
+      "name": "Vehicle Track",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "terrain": {
+          "type": "forge.terrain@2",
+          "data": "ast_a46f0a47f04a4856848ec4a6acd28101"
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28202",
+      "name": "Player Start",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          5.1,
+          0.04,
+          -14
+        ],
+        "r": [
+          0,
+          -0.7071067811865476,
+          0,
+          0.7071067811865476
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "start": {
+          "type": "forge.playerStart@1"
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28203",
+      "name": "TPS Character",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          5.1,
+          0.04,
+          -14
+        ],
+        "r": [
+          0,
+          -0.7071067811865476,
+          0,
+          0.7071067811865476
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "movement": {
+          "type": "forge.characterMovement@1",
+          "player": true,
+          "walkSpeed": 1.6,
+          "sprintSpeed": 5.5
+        },
+        "body": {
+          "type": "forge.skeletalMesh@1",
+          "model": "ast_6f235223d51f49b490a5c62d17b874ae",
+          "clip": "Idle_Loop",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              1,
+              0,
+              0
+            ],
+            "s": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28204",
+      "name": "Pilot Car",
+      "class": "ast_a46f0a47f04a4856848ec4a6acd28103",
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          2.4,
+          0.73,
+          -14
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "overrides": {}
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28210",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          -14
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#e5d9c5",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28211",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          -6
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#e5d9c5",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28212",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          2
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#d5aa46",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28213",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          10
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#e5d9c5",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28214",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          18
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#e5d9c5",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_a46f0a47f04a4856848ec4a6acd28215",
+      "name": "Track Marker",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          -2,
+          0.55,
+          26
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "marker": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "collision": false,
+          "color": "#e5d9c5",
+          "local": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              0.36,
+              2.2,
+              0.36
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

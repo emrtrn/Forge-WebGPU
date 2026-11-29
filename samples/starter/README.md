@@ -51,3 +51,16 @@ The TPS mannequin uses Quaternius's [Universal Animation Library](https://quater
 (SHA-256 `be684571ed655a1b892c2c07e6e2aeca053b606c442d34004adaf1d944090d01`).
 It retains the idle, walk, sprint and airborne clips. Root translation is
 removed from those clips because the capsule drives the character's position.
+
+## Vehicle Pilot
+
+With the Starter dev server running, open
+`http://127.0.0.1:5192/?editor&level=content/levels/vehicle-pilot` and press
+**Play**. Click the game view and press **E** beside the orange car. **W** drives
+forward, **S** brakes and reverses, **A/D** steer, and **Space** applies the
+handbrake. Press **E** again to stop and step out when there is space.
+
+The ramp exercises suspension travel. The pale section beyond the yellow
+marker has lower painted traction. The engine loop follows the engine's RPM
+and load. Edit `content/vehicles/pilot-car.vehicle.json` in a writable Starter
+copy to tune the drivetrain, sound and wheels.

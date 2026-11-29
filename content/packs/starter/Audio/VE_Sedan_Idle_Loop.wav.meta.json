@@ -1,0 +1,12 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_a46f0a47f04a4856848ec4a6acd28104",
+  "type": "forge.audio@1",
+  "license": "LicenseRef-Lumina-Open-Game-Audio-1.0",
+  "source": {
+    "origin": "Lumina SFX v1.5.0, offline render, seed 104729. CC0-1.0 recording ‘Car Starting and Accelerating’ by jackthemurray (Freesound 433584).",
+    "author": "LuminaBench contributors; jackthemurray",
+    "url": "https://github.com/LuminaBench/lumina-sfx/blob/dbf1a1487fbbaa26e7335f5d3e2943219a0612c3/recipes/car-engine-idle-loop.ts"
+  },
+  "import": {}
+}

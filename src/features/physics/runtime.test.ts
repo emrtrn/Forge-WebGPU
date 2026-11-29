@@ -722,3 +722,50 @@ test("a spline AI drives through the chassis and releases control on player poss
     game?.stop();
   }
 });
+
+test("painted terrain grip reaches the wheels on World heightfield contacts", async () => {
+  const terrain = createFlatWorldTerrain({ name: "Grip", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
+  terrain.def.layers[0]!.physicalMaterial = "stone";
+  terrain.def.layers[1]!.physicalMaterial = "snow";
+  terrain.def.layers[1]!.physicalMaterialOverrides = { maxDepth: 0, tractionCoefficient: 0.07 };
+  const tile = terrain.tiles.get("0_0")!;
+  for (let z = 0; z < tile.size; z += 1) {
+    for (let x = 32; x < tile.size; x += 1) {
+      const i = (z * tile.size + x) * 4;
+      tile.weights[i] = 0;
+      tile.weights[i + 1] = 255;
+    }
+  }
+  const actors = [
+    { id: actorId("1"), name: "Grip", components: { terrain: { type: "forge.terrain@2", data: assetId("1") } } },
+    ...[-6, 6].map((x, index) => ({
+      id: actorId(String(index + 2)), name: `Car ${index}`, transform: { p: [x, 0.7, -10] },
+      components: {
+        vehicle: { type: "forge.vehicle@1" },
+        chassis: { type: "forge.collider@1", motion: "dynamic", size: [0.69, 0.25, 1.95] },
+      },
+    })),
+  ];
+  const { options, step } = harness({
+    features: [physicsFeature, terrainFeature, vehicleFeature],
+    loadLevel: async () => ({ level: { ...LEVEL, actors } }),
+    headlessTerrain: async () => terrain,
+  });
+  const game = await bootGame(options);
+  try {
+    const service = game!.world.services.require(VehicleServiceKey);
+    for (let frame = 0; frame < 60; frame += 1) step(frame * 1000 / 60);
+    for (const id of [actorId("2"), actorId("3")]) {
+      expect(service.input(id, { throttle: 1, steer: 0, brake: 0, handbrake: false })).toBe(true);
+    }
+    for (let frame = 60; frame < 180; frame += 1) step(frame * 1000 / 60);
+    const firm = service.state(actorId("2"))!;
+    const slippery = service.state(actorId("3"))!;
+    expect(firm.wheels.every((wheel) => wheel.inContact)).toBe(true);
+    expect(slippery.wheels.every((wheel) => wheel.inContact)).toBe(true);
+    expect(firm.forwardSpeed).toBeGreaterThan(slippery.forwardSpeed + 2);
+    expect(Math.max(...slippery.wheels.map((wheel) => wheel.tractionSlip ?? 0))).toBeGreaterThan(0.35);
+  } finally {
+    game?.stop();
+  }
+});
