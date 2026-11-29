@@ -1,19 +1,42 @@
 import { MeshBuilder } from "./mesh.ts";
+import { cloverMesh, strawHeadMesh, yellowFlowerMesh } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
 export interface GrassShape {
+  readonly form?: "ribbon" | "clover" | "wildflower" | "seed-head";
   readonly height: number;
   readonly width: number;
   readonly bend: number;
   readonly bladeCount: number;
+  readonly shoots?: number;
 }
 
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
 const COARSE_SECTIONS = [0, 0.57];
+const HERBS = { clover: cloverMesh, wildflower: yellowFlowerMesh, "seed-head": strawHeadMesh };
+const SWAY = { ribbon: 0.38, clover: 0.18, wildflower: 0.23, "seed-head": 0.21 };
 
-/** Curved, tapering ribbons sharing a root zone, with a nested low-poly silhouette. */
+export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number => height * SWAY[form ?? "ribbon"];
+
+function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS) {
+  const inputs = { ...shape, shoots: Math.round(shape.shoots ?? 3) };
+  const phase = createStream(seed, "herb/wind").next();
+  const lod = (index: number) => {
+    const mesh = HERBS[form](inputs, seed, index);
+    const wind = new Float32Array(mesh.positions.length / 3 * 4);
+    for (let vertex = 0; vertex < mesh.positions.length / 3; vertex++) {
+      const t = Math.min(1, Math.max(0, mesh.positions[3 * vertex + 1]! / shape.height));
+      wind.set([t * t, 0.32 * t * t, phase, 0.15 * t ** 3], vertex * 4);
+    }
+    return { mesh, wind };
+  };
+  return [lod(0), lod(1)] as const;
+}
+
+/** Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette. */
 export function generateGrass(shape: GrassShape, seed: number) {
+  if (shape.form && shape.form !== "ribbon") return generateHerb(shape, seed, shape.form);
   const stream = createStream(seed, "grass");
   const direction = stream.range(0, Math.PI * 2);
   const count = Math.round(shape.bladeCount);

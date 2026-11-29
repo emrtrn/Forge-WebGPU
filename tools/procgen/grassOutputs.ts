@@ -1,9 +1,16 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generateGrass } from "../../src/engine/procgen/grass.ts";
+import { generateGrass, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
+
+const REACH = {
+  ribbon: { lod: 0.023, start: 46, end: 70, spread: 30 },
+  clover: { lod: 0.009, start: 36, end: 54, spread: 6 },
+  wildflower: { lod: 0.012, start: 41, end: 60, spread: 6 },
+  "seed-head": { lod: 0.016, start: 44, end: 66, spread: 6 },
+} as const;
 
 export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: string, stem: string, stats: string[]): Output[] {
   const outputs: Output[] = [];
@@ -14,7 +21,9 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   const seeds = [...new Set(data.variants)];
   if (seeds.length === 0) throw new Error("A grass recipe needs at least one seed.");
   if (!seeds.every(Number.isInteger)) throw new Error("Grass seeds must be whole numbers.");
-  const sway = { amplitude: round(data.height * 0.38), frequency: 0.72 };
+  const form = data.form ?? "ribbon";
+  const reach = REACH[form];
+  const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed);
     const bounds = meshBounds(meshes[0].mesh);
@@ -32,15 +41,16 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
         optimize: GENERATED_MODEL_OPTIMIZE, collision: { convex: [] },
       }, generated);
       stats.push(`${name}.glb: ${mesh.positions.length / 3} vertices, ${mesh.indices.length / 3} triangles`);
-      return { mesh: id, screenSize: lod === 0 ? 1 : 0.023 };
+      return { mesh: id, screenSize: lod === 0 ? 1 : reach.lod };
     });
     prototypes.push({ seed, height, lods });
     documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
       schema: "forge.foliageType/1", id: outputId(recipeId, `grass/${seed}/foliageType`),
       family, prototype, mesh: lods[0]!.mesh, lods: lods.slice(1),
-      radius: round(Math.max(data.width, data.height * 0.37)),
+      radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
+        : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
       scaleMin: 0.8, scaleMax: 1.22, alignToNormal: false, castShadow: false, collision: false,
-      cullStart: 46, cullEnd: 70, fadeSpread: 30,
+      cullStart: reach.start, cullEnd: reach.end, fadeSpread: reach.spread,
       sway: { ...sway, enabled: true, source: "vertex", height },
     });
   }

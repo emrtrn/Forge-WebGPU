@@ -1,0 +1,11 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_3b78a37a38e32f53ce066db3e119c70b",
+  "form": "clover",
+  "variants": [17, 53],
+  "height": 0.14,
+  "width": 0.02,
+  "bend": 0.6,
+  "bladeCount": 12,
+  "shoots": 5
+}

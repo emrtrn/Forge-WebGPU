@@ -24,6 +24,7 @@ const write = (path: string, value: unknown) => writeFile(disk(path), JSON.strin
 const species = async (name: string) => JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen/trees", `${name}.treerecipe.json`), "utf8"));
 const SHEET = `ast_${"d".repeat(32)}`;
 const comparison = `${FOLDER}/comparison.treerecipe.json`, comparisonId = `ast_${"a".repeat(31)}6`;
+const MEADOW = [["MeadowClover", "clover", 53], ["MeadowWildflower", "wildflower", 71], ["MeadowSeedHeads", "seed-head", 61]] as const;
 
 test.beforeAll(async () => {
   temp = await mkdtemp(join(tmpdir(), "forge-asset-editors-smoke-")); project = join(temp, "game");
@@ -44,6 +45,11 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   await write(`${FOLDER}/boulder.rockrecipe.json`, { ...rock, id: `ast_${"a".repeat(31)}8`, variants: [4, 5], lods: [2, 1] });
   await write(`${FOLDER}/tree2.treerecipe.json`, { schema: "forge.treeRecipe/1", id: `ast_${"a".repeat(31)}7`, variants: [7] });
   await write(comparison, { ...await species("Oak"), id: comparisonId });
+  for (const [index, [name]] of MEADOW.entries()) {
+    const file = `${name}.grassrecipe.json`;
+    const recipe = JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen/grass", file), "utf8"));
+    await write(`${FOLDER}/${file}`, { ...recipe, id: `ast_${"e".repeat(31)}${index + 1}` });
+  }
   await write(`${FOLDER}/item.actor.json`, { schema: "forge.actorClass/1", id: CLASS, name: "Item", components: { shape: { type: "forge.shape@2", primitive: "cube", color: "#c8c8c8" } } });
   await write(`${FOLDER}/data.values.json`, { schema: "test.values/1", id: DATA, title: "Values", rows: Array.from({ length: 1000 }, (_, index) => ({ label: `Row ${index}`, value: index % 100 })) });
   await write(`${LEVEL}/level.json`, { schema: "forge.level/1", id: `lvl_${"c".repeat(32)}`, actors: [
@@ -105,6 +111,26 @@ async function previewShot(page: Page, name: string, info: TestInfo) {
   await page.screenshot({ path: join(REPO, ".forge-cache/asset-editor-visual", `${name}-window-${WEBGL_QUERY ? "webgl" : "webgpu"}.png`) });
   await info.attach(`${name}-preview`, { body: shot, contentType: "image/png" });
 }
+
+test("PG8 meadow recipes display both seeded variants and mesh LODs", async ({ page }, info) => {
+  testBudget(120000);
+  const errors = await open(page);
+  for (const [name, form, seed] of MEADOW) {
+    await asset(page, `${name}.grassrecipe.json`);
+    const preview = page.getByTestId("asset-editor-preview");
+    await expect(page.getByTestId("asset-field-form")).toHaveValue(form);
+    await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+    await preview.getByLabel("View").selectOption("seeds");
+    await expect(page.getByTestId("preview-labels").locator("span")).toHaveText([/^Seed \d+$/, `Seed ${seed}`]);
+    await preview.getByLabel("View").selectOption("single");
+    await preview.getByLabel("Seed").selectOption(String(seed));
+    await preview.getByLabel("View").selectOption("lods");
+    await expect(page.getByTestId("preview-labels").locator("span")).toHaveText([/^LOD 0 · \d+/, /^LOD 1 · \d+/]);
+    await previewShot(page, `pg8-${form}`, info);
+    await close(page);
+  }
+  expect(errors).toEqual([]);
+});
 
 test("tree recipe edits the live variant, publishes a family and reopens the saved draft", async ({ page }, info) => {
   const errors = await open(page);

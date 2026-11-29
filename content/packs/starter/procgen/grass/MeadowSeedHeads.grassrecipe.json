@@ -1,0 +1,11 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_f6b5fe618e08d2306ff73d72fb82039b",
+  "form": "seed-head",
+  "variants": [23, 61],
+  "height": 0.5,
+  "width": 0.0075,
+  "bend": 0.6,
+  "bladeCount": 12,
+  "shoots": 3
+}

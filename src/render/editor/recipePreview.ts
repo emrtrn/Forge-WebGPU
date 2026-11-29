@@ -13,6 +13,7 @@ import {
   type Material, type NodeMaterial, type Texture,
 } from "three/webgpu";
 import { normalizeJsonAsset, type AssetPreviewController, type JsonObject } from "../../core/index.ts";
+import { grassSwayAmplitude, type GrassShape } from "../../engine/procgen/grass.ts";
 import { generatedOutputId } from "../../engine/procgen/recipeOutput.ts";
 import { familyMemory, memoryText } from "../../engine/procgen/recipeMemory.ts";
 import { defaultTreeLeafMaterial, treePrototypes } from "../../engine/procgen/tree/treeRecipe.ts";
@@ -112,7 +113,8 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   };
   const response = (): PlantResponseProfile => kind === "tree" ? recipe.response as unknown as PlantResponseProfile : NEUTRAL_RESPONSE;
   const sway = (height: number) => {
-    const own = kind === "tree" ? recipe.sway as { amplitude: number; frequency: number } : { amplitude: Number(recipe.height) * 0.38, frequency: 0.72 };
+    const own = kind === "tree" ? recipe.sway as { amplitude: number; frequency: number }
+      : { amplitude: grassSwayAmplitude(recipe as unknown as GrassShape), frequency: 0.72 };
     return { amplitude: own.amplitude, frequency: own.frequency, height: Math.max(height, 0.01), source: "vertex" as const };
   };
   /** The slots' names are the GLB's, so the family draw matches by them. */

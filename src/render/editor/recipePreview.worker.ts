@@ -125,12 +125,14 @@ function buildTree(request: MeshRequest): RecipeMeshes {
 
 function buildGrass(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
-  const blades = Math.round(request.recipe.bladeCount as number);
+  const shape = request.recipe as unknown as GrassShape;
+  const detail = !shape.form || shape.form === "ribbon"
+    ? counted(Math.round(shape.bladeCount), "blades") : counted(Math.round(shape.shoots ?? 3), "shoots");
   const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
-    const lods = generateGrass(request.recipe as unknown as GrassShape, seed).map(({ mesh, wind }, index): PreviewLod => ({
+    const lods = generateGrass(shape, seed).map(({ mesh, wind }, index): PreviewLod => ({
       name: `LOD ${index}`, triangles: mesh.indices.length / 3, parts: [{ role: "body", mesh, wind }], doubleSided: true,
     }));
-    return { seed, key, source: null, lods, detail: counted(blades, "blades"), bytes: bytesOf(lods) };
+    return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
   });
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
 }

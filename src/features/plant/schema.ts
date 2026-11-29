@@ -329,18 +329,22 @@ export const FamilySheetAssetType = defineJsonAssetType(
   { label: "Family Sheet", hint: "Üretilmiş ailelerin onay sayfası: tarif başına karar, önizlemesiyle." },
 );
 
+export const GRASS_FORMS = ["ribbon", "clover", "wildflower", "seed-head"] as const;
+
 const GrassRecipeFields = {
-  variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir ot demeti üretir." }),
-  height: num({ min: 0.08, max: 2, default: 0.42, label: "Blade Height", hint: "Kıvrım öncesi şerit boyu, metre." }),
-  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Blade Width", hint: "Uca doğru incelen şeridin genişliği, metre." }),
-  bend: num({ min: 0, max: 1, default: 0.62, label: "Blade Bend", hint: "Şeritlerin kökten dışa doğru kıvrımı." }),
-  bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Bir kök çevresindeki şerit sayısı." }),
+  form: enumOf(GRASS_FORMS, { default: "ribbon", label: "Form", labels: { ribbon: "Grass", clover: "Clover", wildflower: "Yellow Wildflower", "seed-head": "Dry Seed Head" } }),
+  variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
+  height: num({ min: 0.08, max: 2, default: 0.42, label: "Height", hint: "Bitkinin nominal boyu, metre." }),
+  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Width", hint: "Ot şeridinin veya yaprak ve çiçek başı biçiminin nominal genişliği, metre." }),
+  bend: num({ min: 0, max: 1, default: 0.62, label: "Bend", hint: "Şerit ve sapların kökten dışa doğru kıvrımı." }),
+  bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı." }),
+  shoots: num({ min: 2, max: 8, default: 3, step: 1, label: "Shoots per Plant", hint: "Yonca, kır çiçeği ve başakta kökten çıkan sap sayısı." }),
 };
 
 export const GrassRecipeAssetType = defineJsonAssetType(
   "forge.grassRecipe", 1,
   { suffix: ".grassrecipe.json", fields: GrassRecipeFields },
-  { label: "Grass Recipe", hint: "Eğri şeritlerden ot demeti ve iki mesh LOD'u üretir." },
+  { label: "Grass Recipe", hint: "Ot, yonca, kır çiçeği ve başak prototiplerini iki mesh LOD'uyla üretir." },
 );
 
 export type GrassRecipeData = FieldValues<typeof GrassRecipeFields>;
