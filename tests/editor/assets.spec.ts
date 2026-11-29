@@ -60,6 +60,8 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   await write(`${FOLDER}/atlas.png.meta.json`, { schema: "forge.assetMeta/1", id: ATLAS, type: "forge.texture@1", license: "CC0-1.0", source: { origin: "authored" } });
   await write(`${FOLDER}/atlas.effect.json`, { schema: "forge.particleEffect/1", id: EFFECT, texture: ATLAS,
     atlasColumns: 2, atlasRows: 2, atlasFrames: 4, rate: 16, lifetime: 1.6, velocity: [0, 3, 0], spread: 0, size: 0.18, endSize: 0.18 });
+  await write(`${FOLDER}/layout.ui.json`, { schema: "forge.uiWidget/1", id: `ast_${"f".repeat(30)}03`, preview: [640, 360],
+    nodes: [{ id: "speed", kind: "Text", text: "Speed", anchor: "topRight", offset: [24, 32], size: [96, 36] }] });
   server = await createServer({ root: REPO, configFile: false, logLevel: "error", plugins: [forgeServerPlugin({ projectRoot: project })],
     resolve: { alias: { "@forge/sdk": join(REPO, "src/sdk/index.ts"), "@forge/editor-sdk": join(REPO, "src/editor-sdk/index.ts") } }, server: { host: "127.0.0.1", port: 0 },
   });
@@ -588,5 +590,31 @@ test("particle effect previews atlas frames and saves edits through the asset ed
   await page.getByTestId("asset-editor-undo").click();
   await expect(frames).toHaveValue("2");
   await close(page);
+  expect(errors).toEqual([]);
+});
+
+test("HUD preview moves a widget relative to its anchor and saves the offset", async ({ page }) => {
+  const errors = await open(page);
+  await asset(page, "layout.ui.json");
+  const preview = page.getByLabel("HUD layout preview");
+  const widget = preview.locator('[data-ui-id="speed"]');
+  await expect(widget).toBeVisible();
+  await widget.hover();
+  const initial = await widget.boundingBox();
+  const scale = await preview.evaluate((element) => new DOMMatrix((element.firstElementChild as HTMLElement).style.transform).a);
+  expect(initial).not.toBeNull();
+  const x = initial!.x + initial!.width / 2, y = initial!.y + initial!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 48 * scale, y + 24 * scale, { steps: 4 });
+  await page.mouse.up();
+  await expect(widget).toHaveCSS("right", "72px");
+  await expect(widget).toHaveCSS("top", "56px");
+  await page.getByTestId("asset-editor-undo").click();
+  await expect(widget).toHaveCSS("right", "24px");
+  await expect(widget).toHaveCSS("top", "32px");
+  await page.getByTestId("asset-editor-redo").click();
+  await save(page);
+  expect(await json(`${FOLDER}/layout.ui.json`)).toMatchObject({ nodes: [{ id: "speed", anchor: "topRight", offset: [72, 56] }] });
   expect(errors).toEqual([]);
 });
