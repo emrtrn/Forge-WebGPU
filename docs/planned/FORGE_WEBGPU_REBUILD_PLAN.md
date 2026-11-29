@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.48 · 2026-11-29 — Faz 6 kapsam kararları S1–S10: etkileşim, animasyon görünümü / soket / olay ve veri tabloları Faz 6'da; katmanlı klip ve root motion ertelendi; oyun kuralları, ses araçları ve ragdoll editörü taşınmaz.
+**Güncelleme:** v2.49 · 2026-11-29 — Faz 6 kapsam kararı S11: oyun modu sınırı; TPS ve araç denetleyicileri aktöre bağlı bileşen olarak `gameplay`'e, Game Mode veri, RTS ertelendi.
+
+**Önceki güncelleme:** v2.48 · 2026-11-29 — Faz 6 kapsam kararları S1–S10: etkileşim, animasyon görünümü / soket / olay ve veri tabloları Faz 6'da; katmanlı klip ve root motion ertelendi; oyun kuralları, ses araçları ve ragdoll editörü taşınmaz.
 
 **Önceki güncelleme:** v2.47 · 2026-11-29 — Faz 6 yeniden açıldı: v2.46 kapanışı hatalıydı ve geri alındı. Kalan işler kod araması ile denetlenip Faz 6 bölümüne yazıldı.
 
@@ -1238,6 +1240,7 @@ Faz 6 ortak kapısı açık. Canlı hava profili Faz W W8'de araç temasına ba�
 | S8 | Ses araçları (INV-H21) | Taşınmaz: manifest senkronu eski asset listesine bağlı; loudness raporu bir oyun isterse eklenir; codec yoklamasının faydası K4 ile azaldı |
 | S9 | Ragdoll gövde editörü (INV-C06) | Taşınmaz (K12) |
 | S10 | Veri tabloları (A13; INV-C12, E22) | Faz 6'da, aşağıdaki a–d. Excel / Sheets pano yapıştırması yok. "Eski değer" git'teki son commit'teki değerdir |
+| S11 | Oyun modu sınırı (INV-F05, F06) | Faz 6'da: kontrol aktöre bağlı denetleyici bileşeninde, `gameplay`'de, oyuna SDK'dan; Game Mode piyon + ayar verisi; ayrı kit paketi yok. Önce third-person ve araç; birinci şahıs FPS Sandbox hareketi oturunca; RTS ikinci RTS'e ertelendi. Ayrıntı mimari §4.7 |
 
 #### Kalan işler (denetim 2026-11-29, kararlar sonrası)
 
@@ -1247,13 +1250,18 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
 
 **Oyuncu ve oyun çatısı (6b)**
 
-- [ ] **Oyun modları (INV-F05).** `gameplay` katmanında hazır mod yok. TPS (araca
+- [ ] **Oyun modları (INV-F05, S11).** `gameplay` katmanında hazır mod yok. TPS (araca
       binme ve sürüş kamerasıyla) `samples/starter`'da, RTS kontrolü
       `samples/rts`'te proje kodu; `create-project` yeni projeye mod vermiyor.
-      Motorun oyun modu sınırı kararı bekliyor.
+      İş: Starter TPS'ten third-person denetleyici bileşeni ve araç denetleyicisi
+      (sürüş kamerası) `gameplay`'e; Game Mode verisi (piyon + ayar, biçimi iş
+      tasarımında) World Settings'ten seçilir; Starter ve `create-project` motorun
+      modunu kullanır; denetleyicileri motorun geri kalanının import etmediği
+      katman kuralı ve ihlal fixture'ı. Birinci şahıs FPS Sandbox'tan sonra, RTS
+      ertelendi.
 - [ ] **Oyuncu kontrolcüsü ve kamera devri (INV-F06).** Motorda oyuncu servisi,
-      kamera servisi ve spring arm var; kontrolcü örnek projelerin kodunda. Mod
-      sınırı kararına bağlı.
+      kamera servisi ve spring arm var; kontrolcü örnek projelerin kodunda. S11:
+      devir piyon üzerinden (`possess`, `VehicleEntryKey`), INV-F05 işiyle birlikte.
 - [ ] **Etkileşim (S1, INV-D47).** `forge.interaction` bugün yalnız şema; motorda
       onu okuyan kod bulunmadı.
 - [ ] **Oynanış spline'ı (INV-D27).** `forge.spline` şemasını araç AI okuyor.
@@ -1824,6 +1832,7 @@ silinebilir.
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-11-29 | v2.49 | Oyun modu sınırı S11 (kullanıcı, öneri): kontrol aktöre bağlı denetleyici bileşeninde, `gameplay`'de, SDK'dan; Game Mode veri; kit paketi ve manifest alanı yok; "türe özgü taksonomi" kuralı ve FPS kararı değişmedi. Mimari v1.109 |
 | 2026-11-29 | v2.48 | Faz 6 kapsam kararları S1–S10 (kullanıcı, öneriler). Veri tabloları denetiminde bulunan: oyun veri asset'ini SDK'dan okuyamıyor, tablo ThreeAges ihtiyacını karşılamıyor (S10). Excel / Sheets yapıştırması yok; eski değer git'teki son commit. Mimari v1.108, `PORT_LOG` §1. Yalnız belge; kod yok. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |

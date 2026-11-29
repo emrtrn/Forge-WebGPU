@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapsam kararları S1–S10; A13 veri tabloları ve oyunun veri asset'ini SDK'dan okuması.
+**Güncelleme:** v1.109 · 2026-11-29 — §4.7 oyun modu sınırı (S11): aktöre bağlı denetleyiciler `gameplay`'de, Game Mode veri, ayrı kit paketi yok.
+
+**Önceki güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapsam kararları S1–S10; A13 veri tabloları ve oyunun veri asset'ini SDK'dan okuması.
 
 **Önceki güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
 
@@ -379,7 +381,7 @@ kaydedebilmesi ve uyumluluk kapısı (§4.8).
 | `engine` | fizik (Rapier), terrain verisi, World Partition, nav, hareket, ses, kalıcılık, World Builder algoritmaları; DOM ve Web Audio yok, düz Node'da yüklenir (2b kararı 2026-11-11) | core | yok |
 | `render` | WebGPU renderer, render bağlamaları, materyaller, pipeline, teşhis | core, engine | **tek sahip** (`three/webgpu`, `three/tsl`) |
 | `runtime` | World, sahne kurucu, alt sistem ana makinesi, oyun modülü ana makinesi, boot; tarayıcı API'si gereken alt sistem kodu (ör. Web Audio, DOM UI) | core, engine, render | dolaylı |
-| `gameplay` | oyun çatısı: game mode tabanları, player controller, kamera yöneticisi, araç girişi, ragdoll (bugünkü `src/game`'in çoğu) | core, engine, runtime | yok |
+| `gameplay` | oyun çatısı: game mode tabanları, aktöre bağlı denetleyici bileşenleri (S11), kamera yöneticisi, araç girişi, ragdoll (bugünkü `src/game`'in çoğu); denetleyicileri motorun geri kalanı import etmez | core, engine, runtime | yok |
 | `editor` | editör uygulaması; yalnız dinamik import; oyun bundle'ına girmez | hepsi | dolaylı |
 | `sdk`, `editor-sdk` | oyun projelerinin import edebildiği tek yüzey (yeniden dışa aktarım) | ilgili katmanlar | — |
 | `tools` (Node) | dev server, kayıt uçları, build, World Builder CLI, içe aktarıcı | core, engine | yok |
@@ -1833,6 +1835,27 @@ düşen alan uyarı değil, **hatadır**.
     klip seçici, soket ve animasyon olay işareti alır. Katmanlı klip / gövde
     maskesi ve root motion ertelendi. Ses araçları ve ragdoll gövde editörü
     taşınmaz.
+  - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11):* modlar kalıtım ağacı değil,
+    birleştirilebilir parçalardır. Kontrol, kontrol edilen aktörde durur:
+    karakter ve araç kendi denetleyici bileşenini taşır (third-person, araç);
+    kamera mesafesi, hız ve bakış sınırları Details'ta düzenlenir. Yayadan araca
+    geçiş bugünkü kontrol devriyle olur (`PlayerServiceKey.possess`,
+    `VehicleEntryKey`); ayrı devretme sözleşmesi yoktur. Game Mode, doğacak
+    piyonu ve kuralların ayarlarını tutan veridir (biçimi iş tasarımında);
+    World Settings onu `level.settings.gameMode` ile seçer. Genel denetleyiciler
+    `src/gameplay`'dedir ve oyuna `@forge/sdk`'dan gelir: ayrı kit paketi ya da
+    manifest alanı yoktur, oyun kopyalamaz, düzeltme her oyuna ulaşır. Katman
+    kuralı: motorun geri kalanı denetleyicileri import etmez. Yer ölçütü: farklı
+    türlerin ortak ihtiyacı çekirdeğe; aynı türden ikinci bir oyunun ayar ya da
+    küçük bağlantıyla kullanabileceği kontrol kalıbı `gameplay` denetleyicisine;
+    oyun kavramını bilen kod (işçi, görev, belirli bir silah) oyuna. Denetleyiciye
+    yalnız bir oyunda ya da pilotta çalışmış kod girer. Kamera ve kontrol
+    kalıpları "türe özgü taksonomi" sayılmaz. Birinci şahıs denetleyicisi
+    (bakış, yürüme, çömelme, view model) Faz 6 kararının genel parçalarını
+    birleştirir, "FPS kipi" değildir; FPS Sandbox'ta hareket oturunca gelir.
+    Sıra: third-person ve araç (araç ayarları Ridgebound pilotunda sınanır),
+    sonra birinci şahıs. RTS denetleyicisi ikinci bir RTS başlayınca konuşulur;
+    o zamana kadar RTS kontrolü `samples/rts`'te proje kodudur.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü
