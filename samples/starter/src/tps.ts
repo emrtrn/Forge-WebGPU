@@ -44,6 +44,7 @@ export const thirdPerson: GameModeDef = {
     let pitch = -0.22;
     let animatedSpeed = 0;
     let lastCar: ActorId | null = null;
+    let lastHeading = 0;
     const rig = createId("actor");
 
     const orbit = (): Vec4 => {
@@ -54,7 +55,11 @@ export const thirdPerson: GameModeDef = {
     world.spawnActors([{
       id: rig, name: "TPS Camera", class: null, parent: null, spatiallyLoaded: false,
       transform: { p: [start.p[0], start.p[1] + 1.45, start.p[2]], r: orbit(), s: [1, 1, 1] },
-      components: { camera: { type: "forge.camera@1", fov: 60 }, arm: { type: "forge.springArm@1", length: 3.8 } },
+      components: {
+        camera: { type: "forge.camera@1", fov: 60 },
+        arm: { type: "forge.springArm@1", length: 3.8 },
+        drivingArm: { type: "forge.springArm@1", length: 6.4 },
+      },
     }]);
     camera.follow(rig, "camera", "arm");
     input.setPointerLock(true);
@@ -68,11 +73,23 @@ export const thirdPerson: GameModeDef = {
         }
         const car = vehicle?.mounted();
         const driving = car ? world.actor(car) : undefined;
-        if (driving && lastCar !== driving.id) {
+        if (driving) {
           const [x, y, z, w] = driving.transform.r;
-          yaw = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) + Math.PI;
-          pitch = -0.28;
-          animatedSpeed = 0;
+          const dx = 2 * (x * z + w * y), dz = 1 - 2 * (x * x + y * y);
+          const heading = Math.hypot(dx, dz) > 0.001 ? Math.atan2(dx, dz) + Math.PI : lastHeading;
+          if (lastCar !== driving.id) {
+            yaw = heading;
+            pitch = -0.34;
+            animatedSpeed = 0;
+            camera.follow(rig, "camera", "drivingArm");
+          } else {
+            const turn = heading - lastHeading;
+            yaw += Math.atan2(Math.sin(turn), Math.cos(turn));
+          }
+          lastHeading = heading;
+        } else if (lastCar) {
+          pitch = -0.22;
+          camera.follow(rig, "camera", "arm");
         }
         lastCar = driving?.id ?? null;
         const [lookX, lookY] = input.pointerDelta();
@@ -80,7 +97,7 @@ export const thirdPerson: GameModeDef = {
         pitch = Math.max(-1.15, Math.min(0.65, pitch - lookY * 0.003));
         if (driving) {
           const [x, y, z] = driving.transform.p;
-          motion.setTransforms([{ actor: rig, transform: { p: [x, y + 1.6, z], r: orbit(), s: [1, 1, 1] } }], "forge.player");
+          motion.setTransforms([{ actor: rig, transform: { p: [x, y + 1.2, z], r: orbit(), s: [1, 1, 1] } }], "forge.player");
           return;
         }
         const forward = Number(input.get("move-forward").held) - Number(input.get("move-back").held);

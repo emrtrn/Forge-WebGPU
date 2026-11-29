@@ -151,9 +151,16 @@ export default defineFeature({
               if (!item.playerInput || !input) continue;
               item.driven = true;
               const held = (action: string) => input.get(action).held;
+              const stickX = input.axis("move-x");
+              const stickY = input.axis("move-y");
+              const forward = stickY !== 0 ? Math.max(0, -stickY) : Number(held("move-forward"));
+              const back = stickY !== 0 ? Math.max(0, stickY) : Number(held("move-back"));
               physics.physics.setVehicleInput(item.chassis, {
-                throttle: Number(held("move-forward")), brake: Number(held("move-back")),
-                steer: Number(held("move-right")) - Number(held("move-left")), handbrake: held("jump"),
+                throttle: Math.max(forward, input.axis("trigger-right")),
+                brake: Math.max(back, input.axis("trigger-left")),
+                steer: stickX || Number(held("move-right")) - Number(held("move-left")),
+                ...(stickX === 0 ? {} : { steerAnalog: true }),
+                handbrake: held("jump"),
               });
             } else if (item.chassis && item.definition.engineSound) {
               const state = physics.physics.vehicleState(item.chassis);

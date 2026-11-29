@@ -59,6 +59,8 @@ With the Starter dev server running, open
 **Play**. Click the game view and press **E** beside the orange car. **W** drives
 forward, **S** brakes and reverses, **A/D** steer, and **Space** applies the
 handbrake. Press **E** again to stop and step out when there is space.
+On a gamepad, use **X** to enter and exit, the left stick to steer,
+**RT/LT** for the pedals and **A** for the handbrake.
 
 The ramp exercises suspension travel. The pale section beyond the yellow
 marker has lower painted traction. The engine loop follows the engine's RPM

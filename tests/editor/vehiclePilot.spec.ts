@@ -45,7 +45,9 @@ async function driveView(page: Page) {
 test("the Vehicle Pilot boards, drives on terrain with wheel motion and engine sound, and exits", async ({ page }, info) => {
   await page.addInitScript(() => {
     const engineLoops: AudioBufferSourceNode[] = [];
-    Object.assign(window, { engineLoops });
+    const gamepad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 8 }, () => ({ value: 0, pressed: false })) };
+    Object.assign(window, { engineLoops, pilotGamepad: gamepad });
+    Object.defineProperty(navigator, "getGamepads", { value: () => [gamepad] });
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
       start.apply(this, args);
@@ -78,7 +80,14 @@ test("the Vehicle Pilot boards, drives on terrain with wheel motion and engine s
     await page.keyboard.up("KeyD");
   }
   await expect.poll(async () => (await driveView(page)).steer).toBeLessThan(0.02);
-  await info.attach("Vehicle Pilot at rest", { body: await canvas.screenshot(), contentType: "image/png" });
+  await page.evaluate(() => { (window as unknown as { pilotGamepad: { axes: number[] } }).pilotGamepad.axes[0] = 0.42; });
+  await expect.poll(async () => (await driveView(page)).steer).toBeGreaterThan(0.06);
+  expect((await driveView(page)).steer).toBeLessThan(0.14);
+  await page.evaluate(() => { (window as unknown as { pilotGamepad: { axes: number[] } }).pilotGamepad.axes[0] = 0; });
+  await expect.poll(async () => (await driveView(page)).steer).toBeLessThan(0.02);
+  const photo = info.outputPath("vehicle-pilot.png");
+  await canvas.screenshot({ path: photo });
+  await info.attach("Vehicle Pilot at rest", { path: photo, contentType: "image/png" });
   await page.keyboard.down("KeyW");
   try {
     await expect.poll(async () => (await driveView(page)).car[2]).toBeGreaterThan(-8);
