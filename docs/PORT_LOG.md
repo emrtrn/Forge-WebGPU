@@ -363,6 +363,12 @@ Forge SHA: `forge-webgl-final` = `04b5fb23` (cut-over 2026-11-11; etiket
 nesnesi `253e01f0`, açıklamalı). Aksi yazılmadıkça her satır bu SHA'dan
 taşınır.
 
+**Faz 6d (2026-11-29).** World araç kontrolü ve spline sürücüsü, şemalı araç
+varlığı ile genel editör ve sınıf tabanlı araç yerleştirme doğrulandı
+(INV-C16, D28, D56, D57, E20, F07, F27). Starter Vehicle Pilot'ta araç
+boyalı heightfield üzerinde sürüldü. Tekerlek çizimi, RPM'e bağlı ses ve
+güvenli iniş Chrome WebGPU ve WebGL2 sürüş testlerinden geçti.
+
 **Faz 6c (2026-11-29).** Starter TPS ağırlıklı GLB kliplerini World servisiyle
 oynatır ve WebGPU hız tamponu hareketli kemiklerin hızını taşır (INV-D41,
 E07, E18, G23). Particle Effect önizlemesi sahneyle aynı örnekli billboard

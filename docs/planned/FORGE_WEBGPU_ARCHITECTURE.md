@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.104 · 2026-11-29 — §4.7 Faz 6c ağırlıklı iskelet klipleri, ortak partikül çizimi ve WES yağmur sesi.
+**Güncelleme:** v1.105 · 2026-11-29 — §4.7 Faz 6d araç girişi, sürüş denetimi ve şemalı araç varlığı.
+
+**Önceki güncelleme:** v1.104 · 2026-11-29 — §4.7 Faz 6c ağırlıklı iskelet klipleri, ortak partikül çizimi ve WES yağmur sesi.
 
 **Önceki güncelleme:** v1.103 · 2026-11-28 — §4.7 Faz 6b, World'e bağlı Forge karakter çözücüsü ve şemalı basamak ve eğim ayarları.
 
@@ -1817,6 +1819,17 @@ düşen alan uyarı değil, **hatadır**.
     JSON, genel veri editöründe önizleme + HUD yerleşimi (anchor / konum
     sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı). Karakter
     pilotu FPS Sandbox, araç pilotu Ridgebound (K8).
+  - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
+    ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
+    aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü
+    şemayı ve tekerlek çoğaltma/aynalama araçlarını kullanır. Oyun kipi,
+    `VehicleEntryKey` ile yaya piyonundan `playerInput` açık araca geçer.
+    Binili piyonun çarpışması geçici askıya alınır, iskelet çizimi gizlenir.
+    Çıkış için araç frenlenir, zemin ve karakter kapsülü sorgulanır, sonra
+    piyon yeniden ele alınır. `VehicleServiceKey` girdi ve tekerlek telemetrisini
+    oyun koduna sunar. `forge.vehicleAiDriver@1` spline rotasını aynı girdiyle
+    izler ve oyuncu devralınca bırakır. Tekerlekler temas noktasındaki boyalı
+    terrain profilini okur. Starter Vehicle Pilot bu bağlantıları sınar.
 
 ### 4.8 Oyun projesi modeli (Model 2, ikinci sürüm)
 
