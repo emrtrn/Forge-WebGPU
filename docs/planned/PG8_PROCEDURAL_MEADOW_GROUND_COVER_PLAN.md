@@ -206,3 +206,66 @@ node tests/smoke/pg8Density.mjs .forge-cache/pg8/density-trial .forge-cache/pg8/
 Çarpan dosyasında her düzey ayrı bir nesnedir. Örneğin `{"medium":{"groundVegetationFactor":1.2,"meadowBaseFactor":1.4}}` yalnız Medium değerlerini değiştirir. Ölçüm sunucusu 5283 portunu veya `FORGE_SMOKE_PORT` değerini kullanır.
 
 **Sıradaki iş** `World_3` sahnesinde çarpanları görsel olarak denemek ve nihai değerleri seçmek.
+
+### PG8 devamı · Meadow arazi boyası
+
+30 Kasım 2026. `World_3` sahnesinin tepeden WebGPU çekiminde bitkiler gizlendiğinde de kare düzeni göründü. Çayır öbeği ve kuru cep katmanları artık ana çayırla aynı malzemeyi kullanıyor. Görünür toprak dağılımı dünya tohumu, farklı ölçeklerde düzensiz yamalar ve eğimle belirleniyor. Toprak karışımı yol ve yapı boyasından sonra çimen ve toprak ağırlıkları arasında uygulanıyor.
+
+Tohum 37687 ile önceki ve yeni üretimin 64 parçasında yükseklikler, öbek ve kuru cep maskeleri, kaya, orman, su yatağı ve asfalt ağırlıkları eşleşti. 112 ortak parça kenarında boya ağırlıkları aynı. Açık çayır boyası değiştiği için taban otu ve rozetler yeni toprak ceplerinin kenarlarına uyum sağlıyor. İkinci deneme 37688 tohumu ile üretildi. Çekimler ve parça karşılaştırması `.forge-cache/pg8/meadow-surface/` altında.
+
+Yamalı toprak Meadow, Forest, Farmland ve Alpine örtülerinin açık zemininde etkin. Forest açıklıklarında kısa taban otu, rozet ve mor çan mevcut yonca, kır çiçeği ve başaklara ekleniyor. Farmland'da tarla dışı çimenliklerde taban otu, yonca ve iki çiçek formu yetişiyor. Alpine'in karsız açıklıklarında kısa ot, ince demet, rozet, mor çan ve kuru başak kullanılıyor. Yeni bitkiler **Ground Vegetation** seçimine bağlı. Desert ve Steppe kendi örtü kurallarını kullanıyor.
+
+Farmland'ın nadas alanları da Dirt katmanını kullanır. Doğal toprak yalnız açık çimen ağırlığından pay alır ve nadas boyasını korur. Aynı tohumla üretilen Forest, Farmland ve Alpine deneme sahneleri `.forge-cache/pg8/cover-variety/` altında.
+
+### PG8 devamı · Çimen öbekleri
+
+30 Kasım 2026. `forge.grassRecipe/1`'e **Grass Clump** (`clump`) biçimi eklendi. Tek mesh, elips bir tabana yayılmış çok sayıda demet taşır: demetler ortada sık, kenarda seyrek. Kenardaki demetler kısalır ve dışa eğilir. Her şerit kendi normali yerine öbeğin kubbe normalini taşır, öbek tek bir hacim gibi aydınlanır. Arka yüzde normal ters dönmesin diye iki sargı aynı köşeleri paylaşır ve materyal tek yüzlüdür. Tarif alanları **Clump Radius**, **Clump Stretch**, **Tufts per Clump**, **Dome**, **Dry Blades** ve **Tone Spread**. Tohumlar sırayla koyu yeşilden zeytin yeşiline yayılır; demetler ve sararmış şeritler bu tonun çevresinde değişir. [Öbek üreticisi](../../src/engine/procgen/grassClump.ts)
+
+Starter paketindeki `MeadowClump` altı tohum ve iki LOD taşır (LOD0 / LOD1 2.640 / 264 üçgen). Meadow örtüsünde öbek boyasında metrekareye 1,1 öbekle büyür. Tonlar `clump-tone` stand'i ile 6 m'lik yırtık yamalara dağılır: komşu öbekler ton listesinin yakın bölümünden seçer, böylece arazide asimetrik bir ton deseni oluşur. Öbekler tek demetlerin görevini üstlendiği için `meadow-grass` yoğunluğu 3,8'den 1,5'e indirildi.
+
+Tohum 37687 ile `World_3` deneme kopyası `.forge-cache/pg8/clump-trial` altında kuruldu. Başlıklı Chrome'da gerçek WebGPU (High, 1200 × 800) yürüyüş pozunda 171, orta pozda 145 öbek çizdi. Çekimler ve LOD başına sayılar `.forge-cache/pg8/clump-captures/`, yineleme `node .forge-cache/pg8/capture-clumps.mjs`. GPU süre ölçümü ve kullanıcı görsel kabulü açık.
+
+Forest, Farmland ve Alpine de öbek kullanıyor. Bu örtülerde ada boyası olmadığından öbekler açık zeminin daha otlu kısmında büyür: Forest açıklıkta 0,8 / m² ve orman kenarında 0,25 / m², Farmland tarla kenarında 0,75 / m². Alpine'de daha yuvarlak, kuru payı yüksek ve geniş ton aralıklı `AlpineTussock` (dört tohum, 2.400 / 240 üçgen) 0,9 / m² ile büyür. Her örtünün kendi `clump-tone` stand'i var; tek demet otların yoğunluğu yarıya indi. Tohum 37687'deki deneme sahnelerinde yürüyüş pozu Forest 714, Farmland 301, Alpine 763 öbek çizdi. Çekimler `.forge-cache/pg8/clump-covers/`, yineleme `node .forge-cache/pg8/capture-clump-covers.mjs`.
+
+### PG8 devamı · Kümeler, kısa halı ve öbek renkleri
+
+30 Kasım 2026. Landscape foliage kuralına **Cluster** alanı eklendi (`cluster.enabled`, `spacing`, `radius`). Etkin olduğunda bitkiler boyaya eşit yayılmak yerine kümeler halinde büyür. Küme merkezleri `spacing` aralıklı, jitter'lı bir ızgarada durur; ızgara hücrelerinin %85'inde bir küme olur. Her kümenin boyu, uzaması ve yönü farklıdır. Küme kenarına doğru bitkiler seyrelir ve kuralın Edge Scale değeriyle küçülür. Kuralın yoğunluğu boyadaki ortalama olarak kalır: adaylar kümelerin beklenen örtüsünün tersi oranında (en çok 16 kat) sıklaşır, böylece World Builder çarpanları anlamını korur. Bir stand'in kuralları aynı kümeleri paylaşır. Örtü dosyasında küme bir bitkiye ya da stand'e yazılır, stand'deki bitkiler kendi kümesini adlandıramaz. [Küme maskesi](../../src/engine/foliage/foliageCluster.ts)
+
+Meadow'da yonca, sarı çiçek, başak, rozet, mor çan, krem şemsiye ve ince ot kümelerle büyür. Forest, Farmland ve Alpine'de çiçek ve ot stand'leri kümelidir. Alpine'de ince ot da kümelidir. Rozet yoğunluğu 0,75'ten 0,5'e indi ve kenar ölçeği 0,45 oldu.
+
+Kısa halı için öbek biçiminden `MeadowSward` üretildi: 13 cm boy, 14 demet × 8 şerit, dört tohum, 1.120 / 112 üçgen. Taban örtüsü (**Base Cover**) çarpanına bağlıdır ve dört örtünün açık zemininde 0,6–0,9 / m² ile büyür. Tonlarını kendi `sward-tone` stand'i dağıtır. Taban otu yoğunlukları buna göre azaldı. Öbek tariflerinin çizim aralığı boydan türetilir (`25 + 70 × boy` m, en çok 50 m, bitiş 1,5 katı). Kısa halı 34–51 m'de, `MeadowClump` önceki gibi 50–75 m'de solar. Ada öbeklerinin kenar ölçeği 0,4–0,5'e indi: öbekler ada kenarına doğru kısalır.
+
+Öbeklerin gri-mavi görünümü için çimen materyalinin pürüzlülüğü gerçek WebGPU'da 0,88'den 1'e çekildi; ortalama piksel farkı 0,04 kaldı. Görünüm yansımadan değil, koyu ve az doygun köşe renklerinden geliyor. Öbek tariflerinde **Lush Color**, **Tone Color** ve **Dry Color** alanları şerit uç renklerini belirler; dipler bunların gölgedeki tonudur.
+
+Aynı vadide ve üç örtü sahnesinde, gerçek WebGPU'da hatasız çekim alındı. Çekimler `.forge-cache/pg8/clump-captures/` ve `.forge-cache/pg8/clump-covers/` altında. GPU süre ölçümü ve kullanıcı görsel kabulü açık.
+
+### PG8.5 · Bitki öbekleri, geniş desenler ve tarla ekinleri (plan)
+
+**Hedef.** Yerleşimdeki küme ayarı olduğu gibi kalır. Çimen dışındaki bitkiler de çimen öbeği gibi tek mesh içinde birkaç bitkiden oluşan öbekler olarak üretilir. Arazide en çok çimen öbeği görünür, diğer öbekler daha seyrektir. Yer yer tek bir türün öbekleri yan yana gelerek geniş bir alanı kaplar; örneğin başak öbekleri çayırda büyük, düzensiz bir desen oluşturur. Farmland seçiliyken tarlalar aynı türün ekin öbeklerinin sık tekrarıyla dolar.
+
+**Başlangıç durumu (30 Kasım 2026).** Öbek üretimi yalnız `clump` biçiminde, şeritlerden oluşur ([grassClump.ts](../../src/engine/procgen/grassClump.ts)). Yonca, sarı çiçek, başak, rozet, mor çan ve krem şemsiye modelleri tek bitkidir; **Shoots per Plant** yalnız aynı kökten çıkan sap sayısıdır ([grassHerbs.ts](../../src/engine/procgen/grassHerbs.ts)). Bu türlerin arazideki öbekleri yerleşimdeki `cluster` maskesinden gelir ([foliageCluster.ts](../../src/engine/foliage/foliageCluster.ts)). Farmland'in `field-gold` ve `field-green` katmanlarında bitki kuralı yok; tarlaları yalnız boya gösteriyor. Parseller yerleşim başına döndürülmüş bir ızgarada `fields.size` (35–90 m) boyunda; aralarında 1,2 m çimen şeridi kalır (`groundCover.ts`, `field`).
+
+#### Kararlar
+
+- **Tarif.** `forge.grassRecipe/1`'e çiçek biçimleri için **Plants per Patch** (`patchPlants`, 1–12, varsayılan 1) eklenir. 1'de mevcut tek bitki üretilir ve mevcut tariflerin GLB'leri aynı baytları verir. 1'den büyükse öbek biçimindeki **Clump Radius**, **Clump Stretch** ve **Dome** alanları kullanılır. Bitkiler elips tabana ortada sık, kenarda seyrek dağılır; kenardakiler kısalır ve dışa eğilir. Her bitki kendi tohumundan üretilir, boyu ve dönüşü değişir. Yeni biçim açılmaz; aynı tür tek bitki ya da öbek olarak üretilebilir.
+- **Normal ve materyal.** Çiçek öbeklerinde bitkiler kendi normallerini korur (yaprak ve taç yaprak biçimi okunmalı). Kubbe normali yalnız çimen öbeğinde kalır. Çift yüzlü materyal değişmez.
+- **Üçgen bütçesi.** Çiçek öbeğinde LOD0 ≤ 3.000, LOD1 ≤ 400 üçgen. Bitki başına LOD0 geometrisi bütçeyi aşarsa öbeğin kenarındaki bitkiler tek bitkinin LOD1 geometrisini kullanır. Ekin öbeğinde LOD0 ≤ 1.500, LOD1 ≤ 200.
+- **Yoğunluk sırası.** Çimen öbeği ve kısa halı en yoğun kalır. Çiçek öbeklerinin örnek yoğunluğu, aynı sayıda bitki için yaklaşık `yoğunluk / patchPlants` olur, sonra görsel denemeyle azaltılır. Mevcut `cluster` değerleri korunur.
+- **Geniş desen (drift).** Ayrı bir mekanizma açılmaz. Aynı türün ikinci bir kuralı büyük kümelerle yazılır (ör. `spacing` 50–70 m, `radius` 18–25 m). Kenarını düzensizleştirmek için kuralın mevcut `noise` maskesi eklenir (ör. `amount` 0,5, `scale` 12–20 m). Çayırdaki seyrek kümeli kural ile seyrek görülen geniş desen kuralı aynı tarifi paylaşır, tohumları farklıdır. Kümelerin yoğunluk artışı en çok 16 kat olduğundan `radius / spacing` ≥ 0,3 tutulur.
+- **Desen içinde çimenin seyrelmesi.** Geniş desenin içinde çimen öbekleri seyrelmeli, yoksa iki tür üst üste biner. Kurallar arası dışlama şu an yok. Öneri: `cluster`'a `invert` eklenir; çimen kuralı desen kuralının küme tohumunu ve değerlerini ters maske olarak okur. Bu karar PG8.5c'de ölçümle verilir; gerekmezse açılmaz.
+- **Tarla ekinleri.** `field-gold` olgun ekin (başak öbeği: sık saplı, 0,8–1 m boy, saman tonları), `field-green` genç yeşil ekin öbeğiyle dolar. Nadas (`dirt`) seyrek ot ve başak öbekleri alır. Parsel arası çimen şeritleri mevcut çayır kurallarında kalır. Ekin sıraları bu adımda yok: sıralar parsel ızgarasının açısının foliage kuralına taşınmasını ister ve PG8.5 sonrasına bırakılır.
+- **Uzak görünüm.** Ekin öbekleri yakın bantta çizilir (LOD0 yaklaşık 25 m, kesim 40–60 m). Ötesini tarla boyası taşır. Kesim çizgisi okunursa ekin kuralına stand `far` billboard'u ya da `tint` denenir.
+
+#### Adımlar
+
+- [ ] **PG8.5a · Çiçek öbeği üretimi.** `patchPlants` alanı, saf öbek kurucu fonksiyon ve testi: belirlenimlilik, `patchPlants = 1`'de mevcut tariflerin aynı baytları, iki LOD'un bütçesi, tabanın elips içinde kalması, köklerin `y = 0`'da durması. Procedural Vegetation önizlemesi öbeği gösterir. İyi tanımlı saf fonksiyon olduğundan Codex'e uygun.
+- [ ] **PG8.5b · Öbek tarifleri.** Starter paketinde `MeadowSeedHeadPatch`, `MeadowCloverPatch` ve `MeadowWildflowerPatch`, ardından gerekirse mor çan, krem şemsiye ve rozet öbekleri. Her biri iki ya da üç tohum, iki LOD.
+- [ ] **PG8.5c · Çayırda öbekler ve geniş desen.** Meadow, Forest, Farmland ve Alpine örtülerinde tek bitki kuralları öbek tarifleriyle değiştirilir ya da onlarla karıştırılır. Meadow'da başak için geniş desen kuralı eklenir. Desen içinde çimen yoğunluğu ölçülür ve `invert` kararı verilir. Kabul: yürüyüş pozunda çimen öbeği en sık tür; vadi ve orta pozda başak deseni birkaç yerde geniş alan kaplar ve her yerde tekrar etmez.
+- [ ] **PG8.5d · Tarla ekinleri.** `FieldWheat` (olgun) ve `FieldGreenCrop` (genç) ekin öbeği tarifleri. Farmland örtüsünde `field-gold`, `field-green` ve nadas kuralları. Kabul: tarlalar yürüyüş ve orta pozda dolu okunur; parsel kenarındaki çimen şeridi korunur; kesim mesafesinde sert bir çizgi görünmez.
+- [ ] **PG8.5e · Ölçüm ve görsel kabul.** Tohum 37687, `World_3` (Meadow) ve `PG8_farmland` sahnesi, High, 1200 × 800, başlıklı Chrome, gerçek WebGPU. Değişiklikten önce ve sonra GPU p50 / p95, tür ve LOD başına çizilen örnek, üçgen ve draw sayısı. Tarlalarda örnek sayısı ve GPU süresi ayrıca raporlanır. Kabul eşiği ve görsel kabul kullanıcıdadır.
+
+#### Yeniden kullanılacak düzenek
+
+- Deneme kopyaları: `.forge-cache/pg8/clump-trial` (`World_3`, Meadow) ve `.forge-cache/pg8/clump-covers/project` (`PG8_forest`, `PG8_farmland`, `PG8_alpine`). Tariften yeniden kurma: `npm.cmd run world:brief -- --project <kopya> --brief content/levels/<level>/<level>.worldbrief.json --force`.
+- Çekim: `node .forge-cache/pg8/capture-clumps.mjs` (`POSES=walk,mid,oblique,close`) ve `node .forge-cache/pg8/capture-clump-covers.mjs`.
+- Tarif üretimi: `npm.cmd run forge -- generate --pack starter --recipe content/packs/starter/procgen/grass/<ad>.grassrecipe.json --force`.
