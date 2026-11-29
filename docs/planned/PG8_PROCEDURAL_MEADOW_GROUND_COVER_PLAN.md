@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**29 Kasım 2026 · PG8.2 · Yonca, sarı kır çiçeği ve kuru başak prototipleri denendi.**
+**29 Kasım 2026 · PG8.2 · Yonca, sarı kır çiçeği ve kuru başak tarifleri editörde doğrulandı.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -87,7 +87,7 @@ Paylaşılan Valley kadrajında ön planda yaprak ve çiçekler dolu bir tabaka 
 
 - [x] İlk iki modeli yonca ve sarı kır çiçeği olarak üret. Yoncada toprağa yakın üç yapraklı yüzey, çiçekte ince sap üzerinde küçük sarı çiçek başı hedefle.
 - [x] Kuru yamaç karışımı için eğik saplı, saman renkli başak üret ve küçük ceplerde dene.
-- [ ] Boy, yön ve biçim çeşitliliğini tohumlu tariflerle üret. Mevcut şerit geometrisini sap ve ot için kullan. Yonca yaprağı, çiçek başı ve başak için gereken geometriyle genişlet. Türleri Procedural Vegetation editöründe tohum ve LOD görünümleriyle karşılaştır. [Mevcut ot üreticisi](../../src/engine/procgen/grass.ts)
+- [x] Boy, yön ve biçim çeşitliliğini tohumlu tariflerle üret. Yonca yaprağı, çiçek başı ve başak için gereken geometriyi üret. Türleri Procedural Vegetation editöründe tohum ve LOD görünümleriyle karşılaştır. [Ot üreticisi](../../src/engine/procgen/grass.ts)
 
 **D denemesi.** Yonca yaklaşık 14 cm boyda ve 20–21 cm genişlikte, her sapın ucunda üç yaprakçık taşıyor. Sarı kır çiçeği yaklaşık 31 cm boyda, ince saplarda beş taç yapraklı küçük başlar taşıyor. İki tür için ikişer tohum ve ikişer LOD üretildi. Yonca varyantları LOD0/LOD1'de 360/96, sarı çiçek varyantları 540/192 üçgen kullanıyor. Sekiz GLB tekrar üretimde aynı baytları verdi.
 
@@ -106,6 +106,8 @@ Aynı WebGPU pozlarında yürüyüşte 53 başak, orta mesafede 206 başak çizi
 
 **Çıktı ve kabul.** Tarifler ile üretilen modeller aynı dünya ölçeğinde bir deneme parselinde gösterilir. Yürüyüş yüksekliğinde yonca çimden yaprak biçimiyle ayrılır. Orta mesafede sarı çiçekler küçük renk kümeleri, başaklar daha uzun ve açık renkli bir silüet oluşturur.
 
+`2a4373e` ile `forge.grassRecipe/1` biçim seçimi üç yeni türü aynı tarife ekledi. Starter paketinde her tür için iki varyant ve iki LOD yayımlandı. Editörün WebGPU koşusunda üç tarifin Gallery ve Side by Side görünümleri açıldı. Eski `MeadowGrass` tarifinin altı GLB'si dry-run'da aynı baytları üretti. [Üç tarif ve çıktıları](../../content/packs/starter/procgen/grass/)
+
 ### PG8.3 · Karışımı World Builder üretimine bağlama
 
 - [ ] İlk üretim hedefi olarak Meadow örtüsünün açık çayır katmanını kullan. PG8.1'de seçilen ada dağılımını dünya tohumu ve arazi konumundan türet. Yonca kısa ot adalarının bir bölümünü paylaşsın. Sarı çiçekler bunların bir alt kümesinde yoğunlaşsın. Kuru cepler başaklara ayrılsın.
@@ -122,4 +124,4 @@ Aynı WebGPU pozlarında yürüyüşte 53 başak, orta mesafede 206 başak çizi
 
 **Kapanış.** Seçilen çayır karışımını, karşılaştırma görüntülerini, ölçülen maliyeti ve kullanıcı görsel kabulünü kaydet. Sonraki bölge bu sonuçla seçilir. Orman kenarı için ilk aday mevcut eğrelti ve döküntü kurallarıdır. Kıyı için ilk aday suya uzaklığa göre kümelenen sazlardır.
 
-**Sıradaki iş** PG8.2'de yonca, sarı kır çiçeği ve başağın tohumlu tariflerini Procedural Vegetation editöründe açıp varyant ve LOD görünümlerini karşılaştırabilmek.
+**Sıradaki iş** PG8.3'te Meadow örtüsünün zemin tonlarını ve bitki yerleşimini aynı tohumlu ada desenine bağlamak.

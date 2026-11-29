@@ -1462,6 +1462,8 @@ düşen alan uyarı değil, **hatadır**.
     `Generate & Save Family` geliştirme sunucusunda kayıt revizyonunu taşıyan taslağı
     ve aile çıktısını aynı işlemde yayımlar. Bu işlemi editör SDK'sındaki isteğe
     bağlı `AssetEditorPresentation.publish` sağlar (0.1.13).
+    PG8.2'de `forge.grassRecipe/1` ot şeridi, yonca, çiçek ve başak biçimleri
+    taşır. Worker önizlemesi ile GLB yayımlama aynı tohumlu ağları ve iki LOD'u üretir.
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
