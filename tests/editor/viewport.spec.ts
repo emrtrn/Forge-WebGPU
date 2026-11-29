@@ -45,7 +45,7 @@ test("the viewport draws the level; Camera (and keys 1-4), View Mode, Show and Q
   await page.locator('[data-viewmode-choice="lit"]').click();
   await expect(mode).toHaveText("Lit");
 
-  // Show: Grid is on and toggles; Stats opens the ?debug panel inside the viewport.
+  // Show: Grid is on and toggles; FPS and each Stats section open the ?debug panel inside the viewport.
   await page.getByTestId("show-button").hover();
   const grid = page.locator('[data-show-choice="grid"]');
   await expect(grid).toHaveAttribute("aria-pressed", "true");
@@ -59,11 +59,40 @@ test("the viewport draws the level; Camera (and keys 1-4), View Mode, Show and Q
     await overlay.click();
     await expect(overlay).toHaveAttribute("aria-pressed", "true");
   }
-  await page.locator('[data-show-choice="stats"]').click();
+  const fps = page.locator('[data-show-choice="fps"]');
+  const readout = page.locator("#debug-stats-readout");
+  const inspect = page.locator('[data-forge-debug-action="inspect-readout"]');
+  const sceneCost = page.locator('[data-forge-debug-action="scene-cost"]');
+  await fps.click();
   await expect(page.locator(".editor-viewport-host #debug-stats")).toBeVisible();
-  await expect(page.locator("#debug-stats-readout")).toContainText(/\S/);
-  await page.locator('[data-show-choice="stats"]').click();
+  await expect(readout).toHaveText(/^\d+ fps$/);
+  await expect(inspect).toBeHidden();
+  await expect(sceneCost).toBeHidden();
+  const rendering = page.locator('[data-show-choice="stats-rendering"]');
+  await rendering.click();
+  await expect(readout).toContainText("draw calls");
+  await expect(readout).not.toContainText("memory");
+  await expect(inspect).toBeVisible();
+  await expect(sceneCost).toBeHidden();
+  const scene = page.locator('[data-show-choice="stats-scene"]');
+  await scene.click();
+  await expect(sceneCost).toBeVisible();
+  await fps.click();
+  await expect(readout).not.toContainText(" fps");
+  await rendering.click();
+  await scene.click();
   await expect(page.locator("#debug-stats")).toHaveCount(0);
+
+  // Every Show choice survives a reload, on or off.
+  await page.getByTestId("show-button").hover();
+  await grid.click();
+  await fps.click();
+  await page.reload();
+  await expect(page.locator("#debug-stats-readout")).toHaveText(/^\d+ fps$/, { timeout: 30_000 });
+  await expect(grid).toHaveAttribute("aria-pressed", "false");
+  await expect(fps).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-show-choice="collision"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(rendering).toHaveAttribute("aria-pressed", "false");
 
   // Quality: a profile is the player's manual choice (the game page reads the same settings).
   const quality = page.getByTestId("quality-button");

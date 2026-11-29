@@ -58,8 +58,8 @@ const MENU_CHEVRON =
   '<svg class="menu-chevron" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5 9 4.5"/></svg>';
 
 
-/** One choice of a view menu: its id and its label. */
-export type MenuChoice = readonly [id: string, label: string];
+/** One choice of a view menu: its id and its label; neighbouring choices that share a `group` sit under its heading. */
+export type MenuChoice = readonly [id: string, label: string, group?: string];
 
 /** The viewport's view state as the shell's menus read and set it (three-free). */
 export interface ViewportMenus {
@@ -228,7 +228,13 @@ export function createShell(options: ShellOptions): EditorShell {
       option.addEventListener("click", () => pick(id));
       return option;
     });
-    popover.append(...options);
+    let group: string | undefined;
+    for (const [index, option] of options.entries()) {
+      const next = choices[index]![2];
+      if (next !== undefined && next !== group) popover.append(el("div", "topbar-popover-heading", next));
+      group = next;
+      popover.append(option);
+    }
     menu.append(button, popover);
     // Entering one menu closes the others at once (Forge's hover intent).
     menu.addEventListener("pointerenter", () => {

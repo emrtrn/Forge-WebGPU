@@ -6,11 +6,16 @@
 //
 // - Loaded only behind `?debug`, through a dynamic import from `main.ts`, so a
 //   page without it carries none of this (Forge's rule).
-// - The readout is rebuilt every 0.5 s (never per frame): frame time, stalls,
-//   GPU time (timestamp queries), draw calls and triangles, the drawing
-//   buffer, the scene cost walk, quality, the pipeline's passes and MRT, the
-//   Sky Light captures, memory, the budget and the World Environment. The
+// - The readout is rebuilt every 0.5 s (never per frame): the FPS line, then
+//   the sections of engine/perf/statsView.ts: Performance (frame time, stalls,
+//   GPU time from timestamp queries), Rendering (draw calls, triangles, the
+//   budget, the drawing buffer, quality, the pipeline's passes and MRT, the
+//   Sky Light captures), Scene & Shadows (the scene cost walk, the cascades),
+//   Memory, and World (the World Environment, terrain, zones, foliage). The
 //   lines are Forge's pure formatters (engine/perf/perfReadout.ts).
+// - `?debug` shows all of it; the editor's Show menu picks FPS and each
+//   section on its own. A section that is off is not computed, and a button
+//   shows only with its section.
 // - A streamed terrain adds Forge's streaming lines and its tile map (phase
 //   5a step 4): the streams are read from the scene's debug tags
 //   (render/sync/debugTags.ts); without one the map stays hidden.
@@ -23,6 +28,7 @@ import { withClipboardText, type DebugTableView } from "../../../engine/perf/deb
 import { buildFrameCapture, frameCaptureTableView, type FrameCaptureListener } from "../../../engine/perf/frameCapture.ts";
 import type { TimeControl } from "../../../engine/time/timeControl.ts";
 import { DEFAULT_PERF_BUDGET, evaluatePerfBudget } from "../../../engine/perf/perfBudget.ts";
+import { FULL_STATS_VIEW, type StatsSection, type StatsView } from "../../../engine/perf/statsView.ts";
 import {
   compactCount,
   formatAdaptiveQuality,
@@ -53,6 +59,8 @@ export interface DebugPanelAction {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
+  /** The button shows with this section; without one, with any section. */
+  readonly section?: StatsSection;
   readonly run: () => void;
 }
 
@@ -64,6 +72,8 @@ export interface DebugPanelSources {
   /** Delivers the next completed frame when the host supports profiling. */
   readonly armFrameCapture?: (listener: FrameCaptureListener) => void;
   readonly timeControl?: TimeControl;
+  /** What to show, read at every rebuild; everything without one. */
+  readonly view?: () => StatsView;
 }
 
 export interface DebugPanel {
@@ -150,41 +160,73 @@ export function formatFoliage(probe: FoliageProbe): string[] {
   return lines;
 }
 
-/** The readout text for the host as it is now. */
-export function debugReadout(host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null = null): string {
+function performanceLines(host: RenderHost): string[] {
   const metrics = host.perf.metrics();
-  const fps = metrics.averageFrameTimeMs > 0 ? 1000 / metrics.averageFrameTimeMs : 0;
+  const lines = metrics.sampleCount > 0 ? [...formatFrameMetrics(metrics), ...formatFrameSpikes(host.perf.spikes())] : [];
+  const gpu = host.perf.gpu();
+  if (gpu) lines.push(...formatGpuFrameStats(gpu));
+  return lines;
+}
+
+function rendererMemory(host: RenderHost): { geometries: number; textures: number; programs?: number } {
+  return host.renderer.info.memory as { geometries: number; textures: number; programs?: number };
+}
+
+function renderingLines(host: RenderHost): string[] {
   // three counts no indirect draw (phase 5c step 5): the GPU-driven batches' draws and
   // (read back from the GPU, at most twice a second) their triangles are added.
   const triangles = host.renderer.info.render.triangles + host.gpuDriven.uncountedTriangles();
   const drawCalls = host.renderer.info.render.drawCalls + host.gpuDriven.lastDraws;
-  const memory = host.renderer.info.memory as { geometries: number; textures: number; programs?: number };
   const extras = perfExtras(host.canvas);
-  const lines = [`${fps.toFixed(0)} fps`, `${groupThousands(drawCalls)} draw calls`, `${groupThousands(triangles)} tris`];
-  if (metrics.sampleCount > 0) lines.push(...formatFrameMetrics(metrics), ...formatFrameSpikes(host.perf.spikes()));
-  const gpu = host.perf.gpu();
-  if (gpu) lines.push(...formatGpuFrameStats(gpu));
+  const lines = [`${groupThousands(drawCalls)} draw calls`, `${groupThousands(triangles)} tris`];
+  lines.push(...formatPerfBudget(evaluatePerfBudget({ drawCalls, triangles, textures: rendererMemory(host).textures }, DEFAULT_PERF_BUDGET)));
   lines.push(...formatDrawingBuffer({ width: host.canvas.clientWidth, height: host.canvas.clientHeight, pixelRatio: host.renderer.getPixelRatio() }));
-  if (host.world) lines.push(...formatSceneCost(buildSceneCostSnapshot(host.world.scene as unknown as SceneCostObject)));
   lines.push(...formatAdaptiveQuality({ qualityLevel: host.quality.level, adaptiveEnabled: host.quality.adaptive, reductionDepth: host.quality.reductionDepth, lastChange: null }));
   lines.push(`backend ${String(extras.backend ?? host.proof.backend)}`);
   if (typeof extras.pipeline === "string") lines.push(`pipeline ${extras.pipeline}`);
   if (typeof extras.mrt === "string") lines.push(`mrt ${extras.mrt === "" ? "-" : extras.mrt} (${String(extras.mrtBytes ?? 0)} B)`);
   lines.push(`sky captures ${host.captures.count}`);
-  const { used, limit } = heap();
-  lines.push(...formatMemory({ render: { geometries: memory.geometries, textures: memory.textures, programs: memory.programs ?? 0 }, jsHeapBytes: used, jsHeapLimitBytes: limit }));
-  lines.push(...formatPerfBudget(evaluatePerfBudget({ drawCalls, triangles, textures: memory.textures }, DEFAULT_PERF_BUDGET)));
-  if (environment) lines.push(formatWorldEnvironment(environment));
+  return lines;
+}
+
+function sceneLines(host: RenderHost): string[] {
+  const lines = host.world ? formatSceneCost(buildSceneCostSnapshot(host.world.scene as unknown as SceneCostObject)) : [];
   const casters = host.gpuDriven.shadowCasterStats();
   for (let i = 0; i < Math.max(casters.instanced.length, casters.driven.length); i += 1) {
     const bound = casters.instanced[i], driven = casters.driven[i], foliage = casters.foliage[i];
     lines.push(`shadow cascade ${i + 1}: instanced eligible ${bound?.batches ?? 0} / ${groupThousands(bound?.instances ?? 0)}, driven visible ${driven?.batches ?? 0} / ${groupThousands(driven?.instances ?? 0)}, foliage ${foliage?.batches ?? 0} / ${groupThousands(foliage?.instances ?? 0)} (batches / instances)`);
   }
+  return lines;
+}
+
+function memoryLines(host: RenderHost): string[] {
+  const memory = rendererMemory(host);
+  const { used, limit } = heap();
+  return formatMemory({ render: { geometries: memory.geometries, textures: memory.textures, programs: memory.programs ?? 0 }, jsHeapBytes: used, jsHeapLimitBytes: limit });
+}
+
+function worldLines(host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null): string[] {
+  const lines = environment ? [formatWorldEnvironment(environment)] : [];
   if (terrain) lines.push(...formatTerrainStreaming(terrain));
   const zones = host.world?.zones?.stats();
   if (zones && zones.zones > 0) lines.push(...formatZones(zones));
   const foliage = host.world ? foliageProbe(host.world.scene) : null;
   if (foliage) lines.push(...formatFoliage(foliage));
+  return lines;
+}
+
+/** The readout text for the host as it is now: the FPS line and the sections `view` shows. */
+export function debugReadout(host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null = null, view: StatsView = FULL_STATS_VIEW): string {
+  const lines: string[] = [];
+  if (view.fps) {
+    const frameTime = host.perf.metrics().averageFrameTimeMs;
+    lines.push(`${(frameTime > 0 ? 1000 / frameTime : 0).toFixed(0)} fps`);
+  }
+  if (view.sections.has("performance")) lines.push(...performanceLines(host));
+  if (view.sections.has("rendering")) lines.push(...renderingLines(host));
+  if (view.sections.has("scene")) lines.push(...sceneLines(host));
+  if (view.sections.has("memory")) lines.push(...memoryLines(host));
+  if (view.sections.has("world")) lines.push(...worldLines(host, environment, terrain));
   return lines.join("\n");
 }
 
@@ -236,12 +278,24 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
   controls.appendChild(inspect);
 
   const modal = new DebugTableModal({ host: document.body });
+  const actionButtons: { readonly button: HTMLButtonElement; readonly section: StatsSection | undefined }[] = [];
+  const currentView = (): StatsView => sources.view?.() ?? FULL_STATS_VIEW;
+  // With only the FPS line on, the panel is that line: no control strip.
+  const showControls = (view: StatsView): void => {
+    const detailed = view.sections.size > 0;
+    if (!detailed) setInspecting(false);
+    inspect.hidden = !detailed;
+    for (const { button, section } of actionButtons) button.hidden = section ? !view.sections.has(section) : !detailed;
+    controls.hidden = !detailed && !speed;
+  };
   const refresh = (): void => {
     speed?.refresh();
+    const view = currentView();
+    showControls(view);
     const host = sources.host();
     if (!host) return;
-    const terrain = hostTerrainStreaming(host);
-    readout.textContent = debugReadout(host, sources.environment?.() ?? null, terrain);
+    const terrain = view.sections.has("world") ? hostTerrainStreaming(host) : null;
+    readout.textContent = debugReadout(host, sources.environment?.() ?? null, terrain, view);
     terrainMap.update(terrain);
   };
   const timer = (document.defaultView ?? window).setInterval(refresh, UPDATE_INTERVAL_MS);
@@ -258,6 +312,8 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
       button.title = action.hint;
       button.addEventListener("click", () => action.run());
       controls.appendChild(button);
+      actionButtons.push({ button, section: action.section });
+      showControls(currentView());
     },
     showTable: (view) => modal.show(view),
     refresh,
@@ -273,6 +329,7 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
     id: "scene-cost",
     label: "Scene cost",
     hint: "Shadow casters by scene source, drawn copies and triangles (one walk of the scene).",
+    section: "scene",
     run: () => {
       const world = sources.host()?.world;
       if (world) modal.show(sceneCostTable(buildSceneCostSnapshot(world.scene as unknown as SceneCostObject, { maxBuckets: 0 })));
@@ -282,6 +339,7 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
     id: "frame-cost",
     label: "Frame cost",
     hint: "Capture the next frame's CPU time, with rolling averages and peaks.",
+    section: "performance",
     run: () => sources.armFrameCapture?.((frame, context) => {
       if (root.isConnected) panel.showTable(frameCaptureTableView(buildFrameCapture(frame, context)));
     }),

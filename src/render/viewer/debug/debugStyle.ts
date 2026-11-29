@@ -40,6 +40,10 @@ export const DEBUG_PANEL_CSS = `
   pointer-events: none;
 }
 
+.forge-debug-panel-controls[hidden] {
+  display: none;
+}
+
 /* Reserved, and reserved even while empty: a persistent control (the speed
    picker) belongs leftmost, and an action added later must not take its place. */
 .forge-debug-panel-control-slot {

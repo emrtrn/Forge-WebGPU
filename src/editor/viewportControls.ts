@@ -7,10 +7,13 @@
 //   game page's `forge.userSettings`, same origin): a profile is a manual
 //   choice; Auto gives the choice back to Play's calibration, and the
 //   viewport then draws at Ultra (Forge's applyEditorQuality).
-// - Show: Grid (the drawing layer's), Stats (the `?debug` panel, inside the
-//   viewport). Forge's Collision and AI Navigation flags come with those
-//   systems (phase 6).
+// - Show: Grid (the drawing layer's), the Collision and AI Navigation
+//   overlays, and under Stats FPS and one flag per section of the `?debug`
+//   panel (inside the viewport). Every Show choice is saved in the page's
+//   storage as it is made and comes back with the next editor page: a choice of
+//   the person editing, never part of the level.
 
+import { isStatsViewVisible, STATS_SECTION_LABELS, STATS_SECTIONS, type StatsSection, type StatsView } from "../engine/perf/statsView.ts";
 import { QUALITY_LEVELS, resolveQualitySettings, type QualityLevel } from "../engine/perf/qualityProfiles.ts";
 import { UserSettingsStore } from "../engine/persistence/userSettingsStore.ts";
 import { CAMERA_VIEWS, type CameraView } from "../render/editor/editorCamera.ts";
@@ -24,12 +27,31 @@ const MODE_LABELS: Readonly<Record<ViewMode, string>> = { lit: "Lit", wireframe:
 const QUALITY_LABELS: Readonly<Record<string, string>> = { auto: "Auto", ultra: "Ultra", high: "High", medium: "Medium", low: "Low" };
 /** The profile the viewport draws with under Auto (Forge). */
 const AUTO_LEVEL: QualityLevel = "ultra";
+/** The Show choices made so far, by flag id; a flag never switched keeps its default. */
+const SHOW_STORAGE_KEY = "forge.editor.showFlags";
+const SECTION_FLAG_PREFIX = "stats-";
 const FLAGS: readonly MenuChoice[] = [
   ["grid", "Grid"],
-  ["stats", "Stats (FPS)"],
   ["collision", "Collision"],
   ["navigation", "AI Navigation"],
+  ["fps", "FPS", "Stats"],
+  ...STATS_SECTIONS.map((section) => [`${SECTION_FLAG_PREFIX}${section}`, STATS_SECTION_LABELS[section], "Stats"] as const),
 ];
+
+function sectionOfFlag(id: string): StatsSection | undefined {
+  return STATS_SECTIONS.find((section) => id === `${SECTION_FLAG_PREFIX}${section}`);
+}
+
+/** The saved choices; empty when there are none or they cannot be read. */
+function readShowChoices(storage: Storage | null): Record<string, boolean> {
+  try {
+    const stored: unknown = JSON.parse(storage?.getItem(SHOW_STORAGE_KEY) ?? "{}");
+    if (typeof stored !== "object" || stored === null) return {};
+    return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"));
+  } catch {
+    return {};
+  }
+}
 
 export interface ViewportControlsOptions {
   readonly document: Document;
@@ -60,25 +82,57 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
   applyQuality();
 
   let stats: DebugPanel | null = null;
-  let statsWanted = false;
+  let statsView: StatsView = { fps: false, sections: new Set() };
   let statsLoading = false;
-  const setStats = (on: boolean): void => {
-    statsWanted = on;
-    if (!on) {
+  /** Opens, rebuilds or closes the panel to match `statsView`. */
+  const syncStats = (): void => {
+    if (!isStatsViewVisible(statsView)) {
       stats?.dispose();
       stats = null;
       return;
     }
-    if (stats || statsLoading) return;
+    if (stats) {
+      stats.refresh();
+      return;
+    }
+    if (statsLoading) return;
     statsLoading = true;
     void import("../render/viewer/debug/debugPanel.ts").then(({ attachDebugPanel }) => {
       statsLoading = false;
       // Turned off again while the panel was loading.
-      if (!statsWanted || stats) return;
-      stats = attachDebugPanel(options.document, { host: () => viewport.host });
+      if (!isStatsViewVisible(statsView) || stats) return;
+      stats = attachDebugPanel(options.document, { host: () => viewport.host, view: () => statsView });
       options.statsContainer.append(stats.root);
     });
   };
+  const setStatsView = (next: StatsView): void => {
+    statsView = next;
+    syncStats();
+  };
+
+  const showFlag = (id: string): boolean => {
+    if (id === "grid") return viewport.gridVisible;
+    if (id === "fps") return statsView.fps;
+    const section = sectionOfFlag(id);
+    if (section) return statsView.sections.has(section);
+    return (id === "collision" || id === "navigation") && viewport.helperVisible(id);
+  };
+  const applyShowFlag = (id: string, on: boolean): void => {
+    const section = sectionOfFlag(id);
+    if (id === "grid") viewport.setGridVisible(on);
+    else if (id === "fps") setStatsView({ ...statsView, fps: on });
+    else if (section) {
+      const sections = new Set(statsView.sections);
+      if (on) sections.add(section);
+      else sections.delete(section);
+      setStatsView({ ...statsView, sections });
+    } else if (id === "collision" || id === "navigation") viewport.setHelperVisible(id, on);
+  };
+  const showChoices = readShowChoices(options.storage);
+  for (const [id] of FLAGS) {
+    const saved = showChoices[id];
+    if (saved !== undefined) applyShowFlag(id, saved);
+  }
 
   return {
     views: CAMERA_VIEWS.map((view) => [view, VIEW_LABELS[view]] as const),
@@ -104,12 +158,15 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
       options.status(`Graphics quality: ${next === "auto" ? "Auto (Play calibrates)" : next}.`);
     },
     flags: FLAGS,
-    flag: (id) => id === "grid" ? viewport.gridVisible : id === "stats" ? statsWanted
-      : (id === "collision" || id === "navigation") && viewport.helperVisible(id),
+    flag: showFlag,
     setFlag(id, on) {
-      if (id === "grid") viewport.setGridVisible(on);
-      else if (id === "stats") setStats(on);
-      else if (id === "collision" || id === "navigation") viewport.setHelperVisible(id, on);
+      applyShowFlag(id, on);
+      showChoices[id] = on;
+      try {
+        options.storage?.setItem(SHOW_STORAGE_KEY, JSON.stringify(showChoices));
+      } catch {
+        // A full or blocked store keeps the choice for this page only.
+      }
     },
   };
 }

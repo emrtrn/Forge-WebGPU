@@ -387,6 +387,15 @@ html, body {
   transition-delay: 0s;
 }
 
+.topbar-popover-heading {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--forge-border-mid);
+  font-size: 11px;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
 .editor-shell .topbar-popover button {
   width: 100%;
   min-height: 29px;
