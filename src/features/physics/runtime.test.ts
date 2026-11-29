@@ -29,7 +29,7 @@ const LEVEL = { schema: "forge.level/1", id: levelId("1") };
 
 const ShapeFeature = defineFeature({ id: "test.shape", components: [Shape] });
 
-function harness(overrides: Pick<BootOptions, "features" | "loadLevel" | "headlessTerrain" | "modelCollision">) {
+function harness(overrides: Pick<BootOptions, "features" | "loadLevel" | "headlessTerrain" | "modelCollision" | "loadJsonAsset">) {
   const shown: { kind: string; title: string }[] = [];
   let pending: ((time: number) => void) | undefined;
   const options = {
@@ -621,6 +621,47 @@ test("boarding transfers possession and dismount rejects occupied ground", async
     step(63 * 1000 / 60);
     expect(players.possessed()?.id).toBe(pawn.id);
     expect(entry.mounted()).toBeNull();
+  } finally {
+    game?.stop();
+  }
+});
+
+test("vehicle assets apply drive and sound tuning while old assets keep flat-force defaults", async () => {
+  const legacy = assetId("a");
+  const configured = assetId("b");
+  const sound = assetId("c");
+  const actors = [legacy, configured].map((definition, index) => ({
+    id: actorId(String(index + 1)), name: `Car ${index}`, transform: { p: [index * 5, 0.8, 0] },
+    components: {
+      chassis: { type: "forge.collider@1", motion: "dynamic" },
+      vehicle: { type: "forge.vehicle@1", definition },
+    },
+  }));
+  const { options, step } = harness({
+    features: [physicsFeature, vehicleFeature],
+    loadLevel: async () => ({ level: { ...LEVEL, actors } }),
+    loadJsonAsset: async (id) => id === legacy ? { schema: "forge.vehicle/1", id, sound } : {
+      schema: "forge.vehicle/1", id, sound, rollingResistanceForce: 540,
+      steerRateCurve: [{ speedMps: 10, scale: 0.6 }, { speedMps: 0, scale: 1 }],
+      aerodynamics: { dragCoefficient: 0.7 },
+      drivetrain: { enabled: true, engine: { idleRpm: 800 }, differential: { driveType: "AWD" } },
+      soundMix: { idlePitch: 0.8, refDistance: 9 },
+    },
+  });
+  const game = await bootGame(options);
+  try {
+    await Promise.resolve();
+    step(0);
+    const vehicle = game!.world.services.require(VehicleServiceKey);
+    expect(vehicle.definition(actors[0]!.id)).toMatchObject({
+      massKg: 1150, rollingResistanceForce: 300, drivetrain: null, engineSound: { sound, idlePitch: 1 },
+    });
+    expect(vehicle.definition(actors[1]!.id)).toMatchObject({
+      rollingResistanceForce: 540, aerodynamics: { dragCoefficient: 0.7, downforceCoefficient: 0 },
+      steerRateCurve: [{ speedMps: 0, scale: 1 }, { speedMps: 10, scale: 0.6 }],
+      drivetrain: { engine: { idleRpm: 800 }, differential: { driveType: "AWD" } },
+      engineSound: { sound, idlePitch: 0.8, maxPitch: 2.2, refDistance: 9 },
+    });
   } finally {
     game?.stop();
   }

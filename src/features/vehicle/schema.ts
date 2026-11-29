@@ -1,5 +1,10 @@
 import { array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3 } from "../../core/index.ts";
 
+const steeringPoint = (max: number) => object({
+  speedMps: num({ default: 0, min: 0 }),
+  scale: num({ default: 1, min: max === 1 ? 0 : 0.01, max }),
+});
+
 export const VehicleAsset = defineJsonAssetType("forge.vehicle", 1, {
   suffix: ".vehicle.json",
   fields: {
@@ -9,9 +14,54 @@ export const VehicleAsset = defineJsonAssetType("forge.vehicle", 1, {
     maxReverseForce: num({ default: 3800, min: 0 }),
     maxBrakeForce: num({ default: 8500, min: 0 }),
     handbrakeForce: num({ default: 3700, min: 0 }),
+    rollingResistanceForce: num({ default: 300, min: 0 }),
     maxSteerAngleDeg: num({ default: 32, min: 0, max: 85 }),
     steerSpeed: num({ default: 2.4, min: 0 }),
+    steeringSpeedCurve: array(steeringPoint(1), { hint: "Hıza göre direksiyon açısı çarpanı." }),
+    steerRateCurve: array(steeringPoint(4), { hint: "Hıza göre direksiyon çevirme hızı çarpanı." }),
+    steerReturnSpeed: num({ default: 0, min: 0, max: 50 }),
+    steerGamma: num({ default: 1, min: 0.25, max: 4 }),
+    reverseSpeedThreshold: num({ default: 0.5, min: 0 }),
+    handbrakeSideFrictionMultiplier: num({ default: 1, min: 0, max: 1 }),
+    aerodynamics: object({
+      dragCoefficient: num({ default: 0, min: 0 }),
+      downforceCoefficient: num({ default: 0, min: 0 }),
+    }),
+    drivetrain: object({
+      enabled: bool({ default: false, hint: "Tork eğrisi, otomatik vites ve diferansiyeli etkinleştirir." }),
+      engine: object({
+        idleRpm: num({ default: 900, min: 100, max: 20000 }),
+        maxRpm: num({ default: 6500, min: 200, max: 30000 }),
+        torqueCurve: array(object({
+          rpm: num({ default: 900, min: 0 }),
+          torqueNm: num({ default: 160, min: 0 }),
+        })),
+        engineBrakeTorqueNm: num({ default: 40, min: 0 }),
+      }),
+      transmission: object({
+        forwardRatios: array(num({ default: 1, min: 0.01, max: 20 }), { default: [3.4, 2.1, 1.4, 1, 0.8] }),
+        reverseRatio: num({ default: 3.2, min: 0.01, max: 20 }),
+        finalDriveRatio: num({ default: 3.42, min: 0.01, max: 20 }),
+        efficiency: num({ default: 0.9, min: 0, max: 1 }),
+        upshiftRpm: num({ default: 5500, min: 150, max: 30000 }),
+        downshiftRpm: num({ default: 1800, min: 100, max: 30000 }),
+        shiftDurationSeconds: num({ default: 0.2, min: 0, max: 5 }),
+      }),
+      differential: object({
+        driveType: enumOf(["FWD", "RWD", "AWD"], { default: "RWD" }),
+        frontTorqueShare: num({ default: 0.5, min: 0, max: 1 }),
+      }),
+    }),
     sound: assetRef({ assetType: "forge.audio", hint: "Motorun döngü ses kaydı." }),
+    soundMix: object({
+      idlePitch: num({ default: 1, min: 0.1, max: 4 }),
+      maxPitch: num({ default: 2.2, min: 0.1, max: 4 }),
+      idleVolume: num({ default: 0.35, min: 0, max: 1 }),
+      loadVolume: num({ default: 0.9, min: 0, max: 1 }),
+      speedForMaxPitch: num({ default: 30, min: 0.1, max: 200 }),
+      refDistance: num({ default: 6, min: 0.1, max: 1000 }),
+      maxDistance: num({ default: 80, min: 1.1, max: 5000 }),
+    }),
     wheels: array(object({
       visualNode: text(),
       position: vec3({ default: [0, 0, 0] }),

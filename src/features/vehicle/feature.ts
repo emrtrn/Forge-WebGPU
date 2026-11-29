@@ -47,10 +47,11 @@ export default defineFeature({
             if (!assetLoader) return reference();
             const doc = normalizeJsonAsset(VehicleAsset, await assetLoader(id), { strict: true });
             if (!doc.ok || !doc.value) throw new Error(`Invalid vehicle asset ${id}.`);
-            const { wheels, sound, ...data } = doc.value;
+            const { wheels, sound, soundMix, drivetrain, ...data } = doc.value;
             return resolveVehicleDefinition({
               ...data, wheels: wheels.length ? wheels : reference().wheels,
-              engineSound: sound ? { sound } : null,
+              drivetrain: drivetrain.enabled ? drivetrain : null,
+              engineSound: sound ? { sound, ...soundMix } : null,
             });
           })().catch((error: unknown) => {
             console.warn("forge vehicle: unable to load definition", error);
