@@ -92,6 +92,11 @@
         "id": "litter",
         "seed": 1105,
         "patch": 6
+      },
+      {
+        "id": "clearing-herbs",
+        "seed": 1106,
+        "patch": 8
       }
     ],
     "plants": [
@@ -269,6 +274,39 @@
         "fadeIn": 0.48,
         "edgeScale": 0.65,
         "seed": 105
+      },
+      {
+        "id": "clearing-clover",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_3b78a37a38e32f53ce066db3e119c70b",
+        "density": 0.33,
+        "minWeight": 0.3,
+        "fadeIn": 0.38,
+        "edgeScale": 0.8,
+        "stand": "clearing-herbs"
+      },
+      {
+        "id": "clearing-wildflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_c9d59d0ab07366a6511cb16545b6225a",
+        "density": 0.26,
+        "minWeight": 0.4,
+        "fadeIn": 0.35,
+        "edgeScale": 0.82,
+        "stand": "clearing-herbs"
+      },
+      {
+        "id": "clearing-seed-head",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_f6b5fe618e08d2306ff73d72fb82039b",
+        "density": 0.11,
+        "minWeight": 0.5,
+        "fadeIn": 0.3,
+        "edgeScale": 0.75,
+        "stand": "clearing-herbs"
       },
       {
         "id": "forest-fern-cluster",
