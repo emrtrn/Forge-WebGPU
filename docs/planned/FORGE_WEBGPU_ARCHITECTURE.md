@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.109 · 2026-11-29 — §4.7 oyun modu sınırı (S11): aktöre bağlı denetleyiciler `gameplay`'de, Game Mode veri, ayrı kit paketi yok.
+**Güncelleme:** v1.110 · 2026-11-29 — §4.7 S11 düzeltmesi: motor bakış açısını verir (third-person, first-person, araç, tepeden kamera), tür kuralları oyunda; üç denetleyici aynı turda.
+
+**Önceki güncelleme:** v1.109 · 2026-11-29 — §4.7 oyun modu sınırı (S11): aktöre bağlı denetleyiciler `gameplay`'de, Game Mode veri, ayrı kit paketi yok.
 
 **Önceki güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapsam kararları S1–S10; A13 veri tabloları ve oyunun veri asset'ini SDK'dan okuması.
 
@@ -1835,8 +1837,14 @@ düşen alan uyarı değil, **hatadır**.
     klip seçici, soket ve animasyon olay işareti alır. Katmanlı klip / gövde
     maskesi ve root motion ertelendi. Ses araçları ve ragdoll gövde editörü
     taşınmaz.
-  - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11):* modlar kalıtım ağacı değil,
-    birleştirilebilir parçalardır. Kontrol, kontrol edilen aktörde durur:
+  - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11, v1.110'da düzeltildi):* motor
+    level kurmanın yanında **bakış açısını ve kontrolü** hazır verir: oyuncunun
+    nasıl gördüğü ve hareket ettiği (third-person, first-person, araç sürme,
+    tepeden / RTS kamerası). Tür kuralları (silah davranışı, dövüş, envanter,
+    görev, ekonomi, birim seçimi ve komutlar) oyun projesindedir. Yeni proje kod
+    yazmadan World Settings'ten bir mod seçip oynanabilir açılır; hazır
+    denetleyici yetmeyen oyun kendi denetleyicisini yazar. Modlar kalıtım ağacı
+    değil, birleştirilebilir parçalardır. Kontrol, kontrol edilen aktörde durur:
     karakter ve araç kendi denetleyici bileşenini taşır (third-person, araç);
     kamera mesafesi, hız ve bakış sınırları Details'ta düzenlenir. Yayadan araca
     geçiş bugünkü kontrol devriyle olur (`PlayerServiceKey.possess`,
@@ -1851,11 +1859,13 @@ düşen alan uyarı değil, **hatadır**.
     oyun kavramını bilen kod (işçi, görev, belirli bir silah) oyuna. Denetleyiciye
     yalnız bir oyunda ya da pilotta çalışmış kod girer. Kamera ve kontrol
     kalıpları "türe özgü taksonomi" sayılmaz. Birinci şahıs denetleyicisi
-    (bakış, yürüme, çömelme, view model) Faz 6 kararının genel parçalarını
-    birleştirir, "FPS kipi" değildir; FPS Sandbox'ta hareket oturunca gelir.
-    Sıra: third-person ve araç (araç ayarları Ridgebound pilotunda sınanır),
-    sonra birinci şahıs. RTS denetleyicisi ikinci bir RTS başlayınca konuşulur;
-    o zamana kadar RTS kontrolü `samples/rts`'te proje kodudur.
+    (bakış, yürüme, zıplama, çömelme, view model) Faz 6 kararının genel
+    parçalarını birleştirir, "FPS kipi" değildir; pilotu FPS Sandbox M1'dir,
+    hitscan ve silah davranışı oyunda kalır. İlk tur: third-person, first-person
+    ve araç birlikte (araç ayarları Ridgebound pilotunda da sınanır); tepeden /
+    RTS kamerası (kaydırma, yakınlaştırma, ekran kenarı; pilotu `samples/rts`)
+    dördüncü denetleyicidir. Birim seçimi ve komutlar ikinci bir RTS başlayınca
+    konuşulur; o zamana kadar `samples/rts`'te proje kodudur.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü
