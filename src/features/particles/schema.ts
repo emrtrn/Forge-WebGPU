@@ -14,9 +14,9 @@ export const ParticleEffect = defineJsonAssetType("forge.particleEffect", 1, {
     gravity: num({ default: 0 }),
     seed: num({ default: 1, min: 1, max: 2147483647, step: 1 }),
     texture: assetRef({ assetType: "forge.texture" }),
-    atlasColumns: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlas?n?n s?tun say?s?." }),
-    atlasRows: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlas?n?n sat?r say?s?." }),
-    atlasFrames: num({ default: 1, min: 1, max: 4096, step: 1, hint: "?st soldan ba?layarak ?m?r boyunca oynat?lan kare say?s?." }),
+    atlasColumns: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlasının sütun sayısı." }),
+    atlasRows: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlasının satır sayısı." }),
+    atlasFrames: num({ default: 1, min: 1, max: 4096, step: 1, hint: "Üst soldan başlayarak ömür boyunca oynatılan kare sayısı." }),
   },
 }, { label: "Particle Effect", hint: "Sprite parçacıklarının doğuş, hareket ve görünüm değerleri." });
 
