@@ -1,0 +1,702 @@
+{
+  "engineCommit": "579fc3d71e49455239fbd76d2c3b19c716ba3d5a",
+  "seed": 37687,
+  "quality": "high",
+  "viewport": {
+    "width": 1200,
+    "height": 800
+  },
+  "devicePixelRatio": 1,
+  "warmFrames": 45,
+  "samplesPerPose": 120,
+  "poses": [
+    {
+      "id": "walk",
+      "label": "Yürüyüş",
+      "position": [
+        605.4251608718694,
+        3.6315934217793897,
+        345.37006434874775
+      ],
+      "target": [
+        562,
+        1.4811119985580445,
+        328
+      ]
+    },
+    {
+      "id": "middle",
+      "label": "Orta mesafe",
+      "position": [
+        602,
+        14.713521599769592,
+        352
+      ],
+      "target": [
+        567,
+        1.4320536851882935,
+        329
+      ]
+    },
+    {
+      "id": "valley",
+      "label": "Vadi",
+      "position": [
+        704,
+        74.26390981674194,
+        408
+      ],
+      "target": [
+        527,
+        1.0345844328403473,
+        306
+      ]
+    }
+  ],
+  "cases": {
+    "low": {
+      "factors": {
+        "groundVegetationFactor": 0.6,
+        "meadowBaseFactor": 0.6
+      },
+      "poses": {
+        "walk": {
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "low-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.604,
+            "p95": 5.374
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 1573,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 366,
+              "triangles": 20808
+            },
+            "meadow-clover": {
+              "instances": 84,
+              "triangles": 30240
+            },
+            "meadow-wildflower": {
+              "instances": 5,
+              "triangles": 2352
+            },
+            "meadow-seed-head": {
+              "instances": 9,
+              "triangles": 4536
+            },
+            "meadow-base-grass": {
+              "instances": 783,
+              "triangles": 39150
+            },
+            "meadow-fine-tuft": {
+              "instances": 116,
+              "triangles": 6543
+            },
+            "meadow-rosette": {
+              "instances": 165,
+              "triangles": 23100
+            },
+            "meadow-bellflower": {
+              "instances": 18,
+              "triangles": 8064
+            },
+            "meadow-cream-umbel": {
+              "instances": 27,
+              "triangles": 9882
+            }
+          }
+        },
+        "middle": {
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "low-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.08,
+            "p95": 4.325
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 783,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 294,
+              "triangles": 8712
+            },
+            "meadow-clover": {
+              "instances": 66,
+              "triangles": 23760
+            },
+            "meadow-wildflower": {
+              "instances": 4,
+              "triangles": 1812
+            },
+            "meadow-seed-head": {
+              "instances": 10,
+              "triangles": 5040
+            },
+            "meadow-base-grass": {
+              "instances": 163,
+              "triangles": 8150
+            },
+            "meadow-fine-tuft": {
+              "instances": 92,
+              "triangles": 4761
+            },
+            "meadow-rosette": {
+              "instances": 112,
+              "triangles": 15680
+            },
+            "meadow-bellflower": {
+              "instances": 14,
+              "triangles": 6272
+            },
+            "meadow-cream-umbel": {
+              "instances": 28,
+              "triangles": 10248
+            }
+          }
+        },
+        "valley": {
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "low-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.753,
+            "p95": 3.408
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 0,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-clover": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-wildflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-seed-head": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-base-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-fine-tuft": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-rosette": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-bellflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-cream-umbel": {
+              "instances": 0,
+              "triangles": 0
+            }
+          }
+        }
+      }
+    },
+    "medium": {
+      "factors": {
+        "groundVegetationFactor": 1,
+        "meadowBaseFactor": 1
+      },
+      "poses": {
+        "walk": {
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "medium-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.998,
+            "p95": 6.488
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 2613,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 633,
+              "triangles": 35874
+            },
+            "meadow-clover": {
+              "instances": 130,
+              "triangles": 46536
+            },
+            "meadow-wildflower": {
+              "instances": 5,
+              "triangles": 2352
+            },
+            "meadow-seed-head": {
+              "instances": 13,
+              "triangles": 6552
+            },
+            "meadow-base-grass": {
+              "instances": 1284,
+              "triangles": 64200
+            },
+            "meadow-fine-tuft": {
+              "instances": 190,
+              "triangles": 10845
+            },
+            "meadow-rosette": {
+              "instances": 287,
+              "triangles": 40180
+            },
+            "meadow-bellflower": {
+              "instances": 28,
+              "triangles": 12544
+            },
+            "meadow-cream-umbel": {
+              "instances": 43,
+              "triangles": 15738
+            }
+          }
+        },
+        "middle": {
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "medium-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.932,
+            "p95": 7.143
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 1286,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 497,
+              "triangles": 14886
+            },
+            "meadow-clover": {
+              "instances": 98,
+              "triangles": 35280
+            },
+            "meadow-wildflower": {
+              "instances": 3,
+              "triangles": 1620
+            },
+            "meadow-seed-head": {
+              "instances": 15,
+              "triangles": 7560
+            },
+            "meadow-base-grass": {
+              "instances": 264,
+              "triangles": 13200
+            },
+            "meadow-fine-tuft": {
+              "instances": 146,
+              "triangles": 8028
+            },
+            "meadow-rosette": {
+              "instances": 196,
+              "triangles": 27440
+            },
+            "meadow-bellflower": {
+              "instances": 21,
+              "triangles": 9408
+            },
+            "meadow-cream-umbel": {
+              "instances": 46,
+              "triangles": 16836
+            }
+          }
+        },
+        "valley": {
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "medium-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.604,
+            "p95": 5.898
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 0,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-clover": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-wildflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-seed-head": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-base-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-fine-tuft": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-rosette": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-bellflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-cream-umbel": {
+              "instances": 0,
+              "triangles": 0
+            }
+          }
+        }
+      }
+    },
+    "high": {
+      "factors": {
+        "groundVegetationFactor": 1.6,
+        "meadowBaseFactor": 1.6
+      },
+      "poses": {
+        "walk": {
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "high-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 4.588,
+            "p95": 8.323
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 4169,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 983,
+              "triangles": 55134
+            },
+            "meadow-clover": {
+              "instances": 229,
+              "triangles": 81648
+            },
+            "meadow-wildflower": {
+              "instances": 9,
+              "triangles": 4512
+            },
+            "meadow-seed-head": {
+              "instances": 16,
+              "triangles": 8064
+            },
+            "meadow-base-grass": {
+              "instances": 2061,
+              "triangles": 103050
+            },
+            "meadow-fine-tuft": {
+              "instances": 290,
+              "triangles": 16560
+            },
+            "meadow-rosette": {
+              "instances": 467,
+              "triangles": 65380
+            },
+            "meadow-bellflower": {
+              "instances": 42,
+              "triangles": 18816
+            },
+            "meadow-cream-umbel": {
+              "instances": 72,
+              "triangles": 26352
+            }
+          }
+        },
+        "middle": {
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "high-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.818,
+            "p95": 3.408
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 2040,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 796,
+              "triangles": 23508
+            },
+            "meadow-clover": {
+              "instances": 177,
+              "triangles": 63720
+            },
+            "meadow-wildflower": {
+              "instances": 7,
+              "triangles": 3432
+            },
+            "meadow-seed-head": {
+              "instances": 16,
+              "triangles": 8064
+            },
+            "meadow-base-grass": {
+              "instances": 406,
+              "triangles": 20300
+            },
+            "meadow-fine-tuft": {
+              "instances": 224,
+              "triangles": 12042
+            },
+            "meadow-rosette": {
+              "instances": 315,
+              "triangles": 44100
+            },
+            "meadow-bellflower": {
+              "instances": 34,
+              "triangles": 15232
+            },
+            "meadow-cream-umbel": {
+              "instances": 65,
+              "triangles": 23790
+            }
+          }
+        },
+        "valley": {
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "high-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.425,
+            "p95": 2.753
+          },
+          "drawCalls": {
+            "p50": 210,
+            "p95": 210
+          },
+          "meadowInstances": 0,
+          "byFamily": {
+            "meadow-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-clover": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-wildflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-seed-head": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-base-grass": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-fine-tuft": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-rosette": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-bellflower": {
+              "instances": 0,
+              "triangles": 0
+            },
+            "meadow-cream-umbel": {
+              "instances": 0,
+              "triangles": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "proof": {
+    "isWebGPUBackend": true,
+    "backend": "webgpu",
+    "compatibilityMode": false,
+    "adapter": {
+      "vendor": "nvidia",
+      "architecture": "ampere",
+      "device": "",
+      "description": ""
+    },
+    "timestampQuery": true,
+    "features": [
+      "bgra8unorm-storage",
+      "clip-distances",
+      "core-features-and-limits",
+      "depth-clip-control",
+      "depth32float-stencil8",
+      "dual-source-blending",
+      "float32-blendable",
+      "float32-filterable",
+      "indirect-first-instance",
+      "rg11b10ufloat-renderable",
+      "shader-f16",
+      "subgroups",
+      "texture-compression-bc",
+      "texture-compression-bc-sliced-3d",
+      "texture-formats-tier1",
+      "texture-formats-tier2",
+      "timestamp-query"
+    ],
+    "limits": {
+      "maxTextureDimension2D": 8192,
+      "maxTextureArrayLayers": 256,
+      "maxBindGroups": 4,
+      "maxStorageBufferBindingSize": 134217728,
+      "maxBufferSize": 268435456,
+      "maxComputeWorkgroupStorageSize": 16384,
+      "maxComputeInvocationsPerWorkgroup": 256,
+      "maxColorAttachments": 8,
+      "maxColorAttachmentBytesPerSample": 32
+    },
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+  },
+  "terrainMatchesAcrossPresets": true
+}

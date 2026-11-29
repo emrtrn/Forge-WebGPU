@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**29 Kasım 2026 · PG8.4 · WebGPU karşılaştırması kaydedildi. Kullanıcı görsel kabulü açık.**
+**29 Kasım 2026 · PG8 · Taban örtüsü ve dört yeni bitkiyle yoğunluk karşılaştırması kaydedildi. Kullanıcı görsel kabulü açık.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -150,7 +150,7 @@ Yerel deneme projesi `.forge-cache/pg8/density-trial` ve sahnesi `content/levels
 npm.cmd run forge -- dev --project .forge-cache/pg8/density-trial --port 5183
 ```
 
-Editör: `http://localhost:5183/?editor&level=content/levels/World_3`. Yeni dünya üretiminde **Add Actor → Terrain → World Builder** üzerinden çarpanları ayarla. Pencere, seçilen düzeyi ve o anda kullanılan çarpanı yeni dünya tarifine kaydeder. Mevcut PG8 vadisinin aynı haritası üzerinde yalnız yoğunluğu değiştirmek için `World_3.worldbrief.json` içindeki `data.cover.groundVegetation` (`low`, `medium`, `high`) ve `data.cover.groundVegetationFactor` alanlarını düzenle, ardından deneme kopyasını tariften yeniden üret:
+Editörü `http://127.0.0.1:5183/?editor&level=content/levels/World_3` adresinde aç. Yeni dünya üretiminde **Add Actor → Terrain → World Builder** üzerinden çarpanları ayarla. Pencere, seçilen düzeyi ve o anda kullanılan çarpanı yeni dünya tarifine kaydeder. Mevcut PG8 vadisinin aynı haritası üzerinde yalnız yoğunluğu değiştirmek için `World_3.worldbrief.json` içindeki `data.cover.groundVegetation` (`low`, `medium`, `high`) ve `data.cover.groundVegetationFactor` alanlarını düzenle, ardından deneme kopyasını tariften yeniden üret.
 
 ```powershell
 npm.cmd run world:brief -- --project .forge-cache/pg8/density-trial --brief content/levels/World_3/World_3.worldbrief.json --force
@@ -173,4 +173,36 @@ Yerel referans panosundaki 07, 11, 10 ve 01 numaralı örneklerden sırasıyla i
 
 Tohum 37687 ve Medium çarpanlarıyla iki yürüyüş durağı başlıklı Chrome'da gerçek WebGPU ile çekildi. 36 m durağında ana görünüm 190 ince ot, 287 rozet, 28 mor çan ve 43 krem şemsiye çizdi. Aynı karede 1.284 kısa taban otu çizildi. 54 m durağında açık renkli çiçekler ve kuru cepler daha belirgin. Yerel çekimler ve sayaçlar `.forge-cache/pg8/plant-mix/` altında.
 
-**Sıradaki iş** Aynı üç pozdan Low, Medium ve High WebGPU karşılaştırmasını kaydetmek.
+### PG8 devamı · Low, Medium ve High karşılaştırması
+
+Karşılaştırma `World_3` sahnesini, 37687 tohumunu, High grafik profilini ve 1200 × 800 çözünürlüğü kullanır. Yürüyüş pozu önceki rotanın 36 m durağında, orta ve vadi pozları PG8.1'deki konumlarında. Başlıklı Chrome her pozda 45 kare ısınır, ardından 120 kare kaydeder. Çayır örnekleri ana görünümden, draw sayısı tüm görünüm ve geçişlerden okunur.
+
+Dokuz poz NVIDIA Ampere üzerinde gerçek WebGPU ile ölçüldü. Arazi dosyalarının SHA-256 özetleri, her pozun kamera dönüşü, 44° dikey görüş açısı ve 0,2 pozlama üç seviyede eşleşti. [Ölçüm ve tür başına örnek/üçgen kaydı](../research/pg8/webgpu-density.json)
+
+| Poz | Yoğunluk | GPU p50 / p95 (ms) | Çayır örneği | Taban otu | Draw |
+|---|---|---:|---:|---:|---:|
+| Yürüyüş | Low | 3,604 / 5,374 | 1.573 | 783 | 210 |
+| Yürüyüş | Medium | 3,998 / 6,488 | 2.613 | 1.284 | 210 |
+| Yürüyüş | High | 4,588 / 8,323 | 4.169 | 2.061 | 210 |
+| Orta mesafe | Low | 3,080 / 4,325 | 783 | 163 | 210 |
+| Orta mesafe | Medium | 3,932 / 7,143 | 1.286 | 264 | 210 |
+| Orta mesafe | High | 2,818 / 3,408 | 2.040 | 406 | 210 |
+| Vadi | Low | 2,753 / 3,408 | 0 | 0 | 210 |
+| Vadi | Medium | 3,604 / 5,898 | 0 | 0 | 210 |
+| Vadi | High | 2,425 / 2,753 | 0 | 0 | 210 |
+
+Taban otu kadrajda yürüyüşe göre orta mesafede seyrekleşir. Vadi pozunda öbek desenini arazi malzemesi taşır. Aynı tohum ve aynı çarpanlar yerleşimi tekrar üretir. Çarpan değişince aday sayısı ve tekil demetlerin yeri değişebilir, öbeklerin boya deseni aynı kalır. GPU süreleri her pozun tek ölçüm koşusunu gösterir.
+
+```powershell
+node tests/smoke/pg8Density.mjs
+```
+
+Komut üç ayrı deneme projesini `.forge-cache/pg8/density-runs/compare-*/` altında oluşturur. Aynı klasörde dokuz tam boy PNG, `index.html` yan yana görünümü ve `report.json` yer alır. Kendi çarpanlarınla yeni bir karşılaştırma almak için kaynak projeyi ve çarpan dosyasını komuta ekle.
+
+```powershell
+node tests/smoke/pg8Density.mjs .forge-cache/pg8/density-trial .forge-cache/pg8/my-density.json
+```
+
+Çarpan dosyasında her düzey ayrı bir nesnedir. Örneğin `{"medium":{"groundVegetationFactor":1.2,"meadowBaseFactor":1.4}}` yalnız Medium değerlerini değiştirir. Ölçüm sunucusu 5283 portunu veya `FORGE_SMOKE_PORT` değerini kullanır.
+
+**Sıradaki iş** `World_3` sahnesinde çarpanları görsel olarak denemek ve nihai değerleri seçmek.
