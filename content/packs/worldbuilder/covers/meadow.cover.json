@@ -270,6 +270,50 @@
         "seed": 210
       },
       {
+        "id": "meadow-fine-tuft",
+        "groundVegetation": true,
+        "layer": "meadow-islands",
+        "recipe": "ast_aae4219f2f6c4a20a03b3d789fb03814",
+        "density": 0.95,
+        "minWeight": 0.1,
+        "fadeIn": 0.24,
+        "edgeScale": 0.78,
+        "seed": 211
+      },
+      {
+        "id": "meadow-rosette",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_d183ad46ab3c4ef29dc31869fa1d99bb",
+        "density": 0.75,
+        "minWeight": 0.24,
+        "fadeIn": 0.43,
+        "edgeScale": 0.8,
+        "seed": 212
+      },
+      {
+        "id": "meadow-bellflower",
+        "groundVegetation": true,
+        "layer": "meadow-islands",
+        "recipe": "ast_9f566e0872e2474aa5c5f2250335c8a1",
+        "density": 0.34,
+        "minWeight": 0.18,
+        "fadeIn": 0.28,
+        "edgeScale": 0.85,
+        "seed": 213
+      },
+      {
+        "id": "meadow-cream-umbel",
+        "groundVegetation": true,
+        "layer": "meadow-dry",
+        "recipe": "ast_9205f866caf64f31bef6fbfa82056a8a",
+        "density": 0.32,
+        "minWeight": 0.12,
+        "fadeIn": 0.26,
+        "edgeScale": 0.86,
+        "seed": 214
+      },
+      {
         "id": "meadow-bush",
         "layer": "meadow",
         "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",

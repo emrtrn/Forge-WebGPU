@@ -1,0 +1,14 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_9205f866caf64f31bef6fbfa82056a8a",
+  "form": "umbel",
+  "variants": [
+    17,
+    63
+  ],
+  "height": 0.45,
+  "width": 0.018,
+  "bend": 0.45,
+  "bladeCount": 8,
+  "shoots": 3
+}

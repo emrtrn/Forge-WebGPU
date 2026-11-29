@@ -93,7 +93,7 @@ test("ground density scales the tagged plants independently of the forest and ke
     coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest, groundVegetation }).rules;
   const ground = (rules: ReturnType<typeof build>) => rules.filter((rule) => cover.plants.find(({ id }) => id === rule.id)?.groundVegetation);
   const low = build("high", 0.6), high = build("high", 1.6);
-  assert.equal(ground(high).length, 6);
+  assert.equal(ground(high).length, 10);
   assert.deepEqual(ground(high), ground(build("low", 1.6)));
   assert.deepEqual(low.filter((rule) => !ground(low).includes(rule)), high.filter((rule) => !ground(high).includes(rule)));
   assert.deepEqual(ground(low).map(({ density: _density, ...rule }) => rule), ground(high).map(({ density: _density, ...rule }) => rule));

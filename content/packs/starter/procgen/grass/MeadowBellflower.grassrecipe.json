@@ -1,0 +1,14 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_9f566e0872e2474aa5c5f2250335c8a1",
+  "form": "bellflower",
+  "variants": [
+    23,
+    51
+  ],
+  "height": 0.37,
+  "width": 0.017,
+  "bend": 0.65,
+  "bladeCount": 8,
+  "shoots": 4
+}

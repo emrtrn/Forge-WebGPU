@@ -1,10 +1,10 @@
 import { MeshBuilder } from "./mesh.ts";
-import { cloverMesh, strawHeadMesh, yellowFlowerMesh } from "./grassHerbs.ts";
+import { bellflowerMesh, cloverMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
 export interface GrassShape {
-  readonly form?: "ribbon" | "ground-mat" | "clover" | "wildflower" | "seed-head";
+  readonly form?: "ribbon" | "ground-mat" | keyof typeof HERBS;
   readonly height: number;
   readonly width: number;
   readonly bend: number;
@@ -15,8 +15,14 @@ export interface GrassShape {
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
 const COARSE_SECTIONS = [0, 0.57];
 const MAT_SECTIONS = [0, 0.43, 0.77];
-const HERBS = { clover: cloverMesh, wildflower: yellowFlowerMesh, "seed-head": strawHeadMesh };
-const SWAY = { ribbon: 0.38, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21 };
+const HERBS = {
+  clover: cloverMesh, wildflower: yellowFlowerMesh, "seed-head": strawHeadMesh,
+  rosette: rosetteMesh, bellflower: bellflowerMesh, umbel: umbelMesh,
+};
+const SWAY = {
+  ribbon: 0.38, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21,
+  rosette: 0.13, bellflower: 0.22, umbel: 0.26,
+};
 
 export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number => height * SWAY[form ?? "ribbon"];
 

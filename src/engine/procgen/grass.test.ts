@@ -38,7 +38,7 @@ test("low meadow cover spreads its roots and cuts geometry in both LODs", () => 
 });
 
 test("meadow forms retain their stems, colour and valid wind data across seeded LODs", () => {
-  for (const form of ["clover", "wildflower", "seed-head"] as const) {
+  for (const form of ["clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const) {
     const recipe = { ...shape, form, height: 0.31, width: 0.014, shoots: 5 };
     const lods = generateGrass(recipe, 23);
     assert.deepEqual(lods, generateGrass(recipe, 23));

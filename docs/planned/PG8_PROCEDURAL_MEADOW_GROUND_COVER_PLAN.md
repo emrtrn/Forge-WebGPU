@@ -160,4 +160,17 @@ Meadow seçildiğinde **Ground Vegetation Multipliers** bölümünde **Ground Ve
 
 Taban otu açık çayır boyasında yetişir. Öbekler ve kuru cepler önceki tohumlu boya ağırlıklarını kullanır. 11 cm nominal boydaki taban otunun iki varyantı, varyant başına 50 / 15 üçgenli iki LOD taşır ve gölge çizmez. 16–30 m arasında mevcut foliage mesafe geçişiyle seyrelir. Sonrasında mevcut Meadow arazi malzemesi ve PG8'in zemin tonları görünümü taşır. Taban kuralı tam boya ağırlığında metrekare başına 6 adayla başlar.
 
-**Sıradaki iş** İnce ot, geniş yapraklı rozet ve farklı çiçek silüetleri için Forge tarifleri oluşturmak.
+### PG8 devamı · Yeni bitki silüetleri
+
+Yerel referans panosundaki 07, 11, 10 ve 01 numaralı örneklerden sırasıyla ince ot, geniş dip yaprağı, çan ve şemsiye biçimleri seçildi. Dört Forge tarifi, her biri iki tohum ve iki mesh LOD ile üretildi. İnce ot ile mor çan öbek boyasında, alçak rozet açık çayırda ve krem renkli şemsiye çiçeği kuru boya üzerinde büyür. Dördü de **Ground Vegetation** çarpanını kullanır. [Özgün tarifler ve çıktıları](../../content/packs/starter/procgen/grass/)
+
+| Tarif | Belirgin biçim | LOD0 / LOD1 üçgen |
+|---|---|---:|
+| MeadowFineTuft | Yedi ince, dışa kıvrılan şerit | 63 / 18 |
+| MeadowRosette | Tek kökten çıkan geniş mızrak yaprakları | 140 / 32 |
+| MeadowBellflower | Dışa ve aşağı bakan beş loblu mor çanlar | 448 / 224 |
+| MeadowCreamUmbel | İnce sap üstünde ayrık krem renkli şemsiyeler | 366 / 258 |
+
+Tohum 37687 ve Medium çarpanlarıyla iki yürüyüş durağı başlıklı Chrome'da gerçek WebGPU ile çekildi. 36 m durağında ana görünüm 190 ince ot, 287 rozet, 28 mor çan ve 43 krem şemsiye çizdi. Aynı karede 1.284 kısa taban otu çizildi. 54 m durağında açık renkli çiçekler ve kuru cepler daha belirgin. Yerel çekimler ve sayaçlar `.forge-cache/pg8/plant-mix/` altında.
+
+**Sıradaki iş** Aynı üç pozdan Low, Medium ve High WebGPU karşılaştırmasını kaydetmek.

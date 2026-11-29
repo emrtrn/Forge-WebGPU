@@ -1,0 +1,14 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_d183ad46ab3c4ef29dc31869fa1d99bb",
+  "form": "rosette",
+  "variants": [
+    43,
+    71
+  ],
+  "height": 0.16,
+  "width": 0.025,
+  "bend": 0.53,
+  "bladeCount": 8,
+  "shoots": 7
+}

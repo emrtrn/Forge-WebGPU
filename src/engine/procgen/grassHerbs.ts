@@ -190,3 +190,94 @@ export function strawHeadMesh(shape: HerbShape, seed: number, lod: number) {
   }
   return builder.build();
 }
+
+export function rosetteMesh(shape: HerbShape, seed: number, lod: number) {
+  const builder = new MeshBuilder();
+  const detailed = lod === 0;
+  const random = createStream(seed, "rosette");
+  const phase = random.range(0, TAU);
+  for (let index = 0; index < shape.shoots; index++) {
+    if (!detailed && index % 2 !== 0) continue;
+    const leaf = random.fork(String(index));
+    const heading = phase + index * TAU / shape.shoots + leaf.range(-0.25, 0.25);
+    const length = shape.height * leaf.range(0.95, 1.5);
+    const rise = shape.height * leaf.range(0.3, 0.72);
+    const width = shape.width * leaf.range(0.87, 1.24);
+    blade(builder, [0, 0, 0], heading, length * spread(shape.bend), width, rise, leaf.range(0.76, 1.33), "stem-leaf", detailed);
+  }
+  return builder.build();
+}
+
+function bell(builder: MeshBuilder, root: Vec3, heading: number, length: number, width: number, shade: number, detailed: boolean) {
+  // The tube tilts out and down. Its open mouth keeps five lobes in both LODs.
+  const sections: readonly (readonly [number, number])[] = detailed ? [[0, 0.18], [0.43, 0.63], [0.78, 0.87], [1, 1]]
+    : [[0, 0.18], [0.60, 0.72], [1, 1]];
+  const sides = 10;
+  const rings = sections.map(([t, flare]) => Array.from({ length: sides }, (_, index) => {
+    const theta = index * TAU / sides;
+    const lobe = index % 2 === 0 ? 1 : 0.72;
+    const at = t === 1 ? 0.79 + 0.21 * lobe : t;
+    const radius = width * flare * (t === 1 ? lobe : 1);
+    const axial = add(root, heading, length * at * 0.8 + Math.sin(theta) * radius * 0.6, -length * at * 0.6 + Math.sin(theta) * radius * 0.8);
+    return builder.addVertex(add(axial, heading + Math.PI / 2, Math.cos(theta) * radius), undefined,
+      color([0.18 + 0.29 * at, 0.125 + 0.18 * at, 0.52 + 0.23 * at], shade));
+  }));
+  for (let section = 1; section < rings.length; section++) {
+    const a = rings[section - 1]!, b = rings[section]!;
+    for (let side = 0; side < sides; side++) {
+      const next = (side + 1) % sides;
+      builder.addTriangle(a[side]!, b[side]!, a[next]!);
+      builder.addTriangle(a[next]!, b[side]!, b[next]!);
+    }
+  }
+}
+
+export function bellflowerMesh(shape: HerbShape, seed: number, lod: number) {
+  const builder = new MeshBuilder();
+  const detailed = lod === 0;
+  const random = createStream(seed, "bellflower");
+  const phase = random.range(0, TAU);
+  for (let index = 0; index < shape.shoots; index++) {
+    const shoot = random.fork(String(index));
+    const heading = phase + index * TAU / shape.shoots + shoot.range(-0.33, 0.33);
+    const height = shape.height * shoot.range(0.67, 1.13);
+    const reach = height * spread(shape.bend) * shoot.range(0.12, 0.26);
+    const top = stem(builder, [0, 0, 0], heading, reach, height, 0.00125, detailed);
+    const side = heading + shoot.range(0.55, 1.4);
+    const leaf = add([0, 0, 0], heading, reach * 0.32 ** 1.6, height * 0.32);
+    blade(builder, leaf, side, 0.076, 0.010, 0.022, 0.91, "stem-leaf", detailed);
+    if (detailed) blade(builder, [0, 0.008, 0], side - 2.6, 0.085, 0.013, 0.035, 0.81, "stem-leaf", true);
+    bell(builder, top, heading, shape.width * shoot.range(1.65, 2.1), shape.width * shoot.range(0.73, 1.04), shoot.range(0.85, 1.07), detailed);
+  }
+  return builder.build();
+}
+
+export function umbelMesh(shape: HerbShape, seed: number, lod: number) {
+  const builder = new MeshBuilder();
+  const detailed = lod === 0;
+  const random = createStream(seed, "umbel");
+  const phase = random.range(0, TAU);
+  for (let index = 0; index < shape.shoots; index++) {
+    const shoot = random.fork(String(index));
+    const heading = phase + index * TAU / shape.shoots + shoot.range(-0.25, 0.25);
+    const height = shape.height * shoot.range(0.72, 1.08);
+    const reach = height * spread(shape.bend) * 0.18;
+    const top = stem(builder, [0, 0, 0], heading, reach, height, 0.00155, detailed);
+    const fork = add([0, 0, 0], heading, reach * 0.25 ** 1.6, height * 0.25);
+    blade(builder, fork, heading + 1, 0.082, 0.013, 0.022, 0.9, "stem-leaf", detailed);
+    for (let ray = 0; ray < 5; ray++) {
+      const angle = heading + ray * TAU / 5;
+      const size = shape.width * shoot.range(0.81, 1.14);
+      const head = stem(builder, top, angle, size * 2.4, size * shoot.range(1.8, 2.5), 0.00065, false);
+      const cream: Vec3 = [0.76, 0.69, 0.44];
+      const center = builder.addVertex(add(head, angle, 0, size * 0.19), undefined, color(cream, 0.76));
+      const petals = detailed ? 10 : 6;
+      const rim = Array.from({ length: petals }, (_, petal) => {
+        const edge = petal % 2 === 0 ? 0.63 : 0.37;
+        return builder.addVertex(add(head, angle + petal * TAU / petals, size * edge), undefined, color(cream, 1.12));
+      });
+      for (let petal = 0; petal < petals; petal++) builder.addTriangle(center, rim[(petal + 1) % petals]!, rim[petal]!);
+    }
+  }
+  return builder.build();
+}

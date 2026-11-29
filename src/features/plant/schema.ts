@@ -329,11 +329,12 @@ export const FamilySheetAssetType = defineJsonAssetType(
   { label: "Family Sheet", hint: "Üretilmiş ailelerin onay sayfası: tarif başına karar, önizlemesiyle." },
 );
 
-export const GRASS_FORMS = ["ribbon", "ground-mat", "clover", "wildflower", "seed-head"] as const;
+export const GRASS_FORMS = ["ribbon", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const;
 
 const GrassRecipeFields = {
   form: enumOf(GRASS_FORMS, { default: "ribbon", label: "Form", labels: {
     ribbon: "Grass", "ground-mat": "Low Grass Cover", clover: "Clover", wildflower: "Yellow Wildflower", "seed-head": "Dry Seed Head",
+    rosette: "Broadleaf Rosette", bellflower: "Violet Bellflower", umbel: "Cream Umbel",
   } }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
   height: num({ min: 0.08, max: 2, default: 0.42, label: "Height", hint: "Bitkinin nominal boyu, metre." }),

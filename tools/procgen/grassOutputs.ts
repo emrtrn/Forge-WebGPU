@@ -11,6 +11,9 @@ const REACH = {
   clover: { lod: 0.009, start: 36, end: 54, spread: 6 },
   wildflower: { lod: 0.012, start: 41, end: 60, spread: 6 },
   "seed-head": { lod: 0.016, start: 44, end: 66, spread: 6 },
+  rosette: { lod: 0.016, start: 27, end: 43, spread: 6 },
+  bellflower: { lod: 0.012, start: 35, end: 52, spread: 6 },
+  umbel: { lod: 0.012, start: 40, end: 58, spread: 6 },
 } as const;
 
 export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: string, stem: string, stats: string[]): Output[] {
