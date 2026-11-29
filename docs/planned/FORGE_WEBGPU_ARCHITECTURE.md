@@ -1,8 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.110 · 2026-11-29 — §4.7 S11 düzeltmesi: motor bakış açısını verir (third-person, first-person, araç, tepeden kamera), tür kuralları oyunda; üç denetleyici aynı turda.
+**Güncelleme:** v1.111 · 2026-11-29 — §4.7 S11 uygulama tasarımı: denetleyici bileşenleri, Game Mode JSON asset'i, hazır modlar starter paketinde, lokomotif animasyonu bileşeni, `PlayerViewKey`.
 
-**Önceki güncelleme:** v1.109 · 2026-11-29 — §4.7 oyun modu sınırı (S11): aktöre bağlı denetleyiciler `gameplay`'de, Game Mode veri, ayrı kit paketi yok.
+**Önceki güncelleme:** v1.110 · 2026-11-29 — §4.7 S11 düzeltmesi: motor bakış açısını verir (third-person, first-person, araç, tepeden kamera), tür kuralları oyunda; üç denetleyici aynı turda.
 
 **Önceki güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapsam kararları S1–S10; A13 veri tabloları ve oyunun veri asset'ini SDK'dan okuması.
 
@@ -1866,6 +1866,26 @@ düşen alan uyarı değil, **hatadır**.
     RTS kamerası (kaydırma, yakınlaştırma, ekran kenarı; pilotu `samples/rts`)
     dördüncü denetleyicidir. Birim seçimi ve komutlar ikinci bir RTS başlayınca
     konuşulur; o zamana kadar `samples/rts`'te proje kodudur.
+  - *S11 uygulama tasarımı (kullanıcı, 2026-11-29):* denetleyiciler
+    `forge.thirdPersonController@1`, `forge.firstPersonController@1`,
+    `forge.vehicleController@1` ve `forge.topDownCamera@1` bileşenleridir;
+    varsayılanlar pilotların değerleri, tepeden kameranın yakınlaştırma / kenar
+    bandı / kaydırma hızları Forge'un. Şemalar `features/controller`, mantık
+    `gameplay/controllers`; tek `forge.controller` alt sistemi ele alınan aktörün
+    denetleyicisini çalıştırır (girdi ve hareket `prePhysics`, kamera
+    `postPhysics`). Rig aktörü yoktur: denetleyici pozu `camera.set` ile verir,
+    spring arm sorgusu `engine/camera/springArm.ts`'te ortaktır. Hız temelli
+    durma / yürüme / koşu / havada klibi ayrı bileşen `forge.locomotionAnimation@1`
+    (hareketi kim yaparsa yapsın ölçülen hızla). Game Mode bir JSON asset'idir
+    (`forge.gameMode/1`, `*.gamemode.json`: piyon sınıfı, Player Start etiketi,
+    yerleşik piyonu kullan); `level.settings.gameMode` asset kimliği ya da
+    `defineGameModule({ gameModes })` kod modu kimliği tutar, World Settings ikisini
+    birlikte listeler. Yerleşik oyuncu piyonu yalnız denetleyici taşıyorsa alınır.
+    Hazır ThirdPerson / FirstPerson / TopDown modları ve piyon sınıfları starter
+    paketindedir (üçüncü şahıs modeli UAL1, CC0). First-person bakış ve hareketi
+    verir; silahın view model pozu ve nişan oyundadır, oyun bakışı ve görüş
+    açısını `PlayerViewKey` ile okur / değiştirir. `InputService` imleç konumunu ve
+    tekerleği verir. `create-project` yeni start level'a ThirdPerson ve zemin yazar.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü

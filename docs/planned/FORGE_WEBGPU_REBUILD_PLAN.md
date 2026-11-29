@@ -1,8 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.50 · 2026-11-29 — S11 düzeltmesi: motor bakış açısını hazır verir; third-person, first-person ve araç denetleyicileri aynı turda, tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi.
+**Güncelleme:** v2.51 · 2026-11-29 — S11 uygulandı: dört denetleyici bileşeni, `forge.gameMode` asset'i, starter paketinde hazır modlar; Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır. Kullanıcı kabulü ve FPS Sandbox göçü açık.
 
-**Önceki güncelleme:** v2.49 · 2026-11-29 — Faz 6 kapsam kararı S11: oyun modu sınırı; TPS ve araç denetleyicileri aktöre bağlı bileşen olarak `gameplay`'e, Game Mode veri, RTS ertelendi.
+**Önceki güncelleme:** v2.50 · 2026-11-29 — S11 düzeltmesi: motor bakış açısını hazır verir; third-person, first-person ve araç denetleyicileri aynı turda, tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi.
 
 **Önceki güncelleme:** v2.48 · 2026-11-29 — Faz 6 kapsam kararları S1–S10: etkileşim, animasyon görünümü / soket / olay ve veri tabloları Faz 6'da; katmanlı klip ve root motion ertelendi; oyun kuralları, ses araçları ve ragdoll editörü taşınmaz.
 
@@ -1262,9 +1262,24 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
       ve `create-project` motorun modunu kullanır; denetleyicileri motorun geri
       kalanının import etmediği katman kuralı ve ihlal fixture'ı. Birim seçimi ve
       komutlar ertelendi.
+      **Uygulandı (2026-11-29, `a60c3d3`, `7b72428`, `e1e5bf2`, `fb31cc7`):**
+      `forge.{thirdPersonController,firstPersonController,vehicleController,topDownCamera}@1`
+      ve `forge.locomotionAnimation@1` (`features/controller`, mantık
+      `gameplay/controllers`), `forge.gameMode/1` asset'i (piyon sınıfı, Player
+      Start etiketi, yerleşik piyon), starter paketinde ThirdPerson / FirstPerson /
+      TopDown; RTS kamera matematiği ve altı kontrolü Forge'dan birebir; SDK 0.1.26;
+      kural `controllers-only-from-feature`. Editör Play'inde dört mod işlevsel
+      denetimden geçti (`gameMode`, `vehiclePilot`, `rtsScout` ve geçici First
+      Person testi; WebGL2 smoke). **Açık:** kullanıcı görsel / oynanış kabulü
+      (gerçek WebGPU), FPS Sandbox'ın First Person moduna göçü (ayrı depo, kullanıcıya
+      sorulacak).
 - [ ] **Oyuncu kontrolcüsü ve kamera devri (INV-F06).** Motorda oyuncu servisi,
       kamera servisi ve spring arm var; kontrolcü örnek projelerin kodunda. S11:
       devir piyon üzerinden (`possess`, `VehicleEntryKey`), INV-F05 işiyle birlikte.
+      **Uygulandı (2026-11-29):** ele alınan aktörün denetleyicisi çalışır; araca
+      binince araç denetleyicisi piyonun bakışıyla devralır, inince piyon geri
+      alınır. Rig aktörü yok: denetleyici pozu `camera.set` ile verir, spring arm
+      sorgusu `engine/camera/springArm.ts`. Açık: kullanıcı kabulü.
 - [ ] **Etkileşim (S1, INV-D47).** `forge.interaction` bugün yalnız şema; motorda
       onu okuyan kod bulunmadı.
 - [ ] **Oynanış spline'ı (INV-D27).** `forge.spline` şemasını araç AI okuyor.
@@ -1835,6 +1850,7 @@ silinebilir.
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-11-29 | v2.51 | S11 uygulandı: dört denetleyici bileşeni ve lokomotif animasyonu (`gameplay/controllers`, `features/controller`), `forge.gameMode/1` asset'i ve starter paketinde ThirdPerson / FirstPerson / TopDown (kullanıcı kararları: asset, paket + UAL1 modeli, ayrı animasyon bileşeni, FP sunumu oyunda). Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır; iskelet klip seçimi konum değişince silinmiyor. SDK 0.1.26, mimari v1.111. Odaklı testler, `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects` ve dört Play denetimi (WebGL2 smoke) geçti; tam gate koşulmadı. Kullanıcı kabulü ve FPS Sandbox göçü açık. |
 | 2026-11-29 | v2.50 | S11 düzeltmesi (kullanıcı): motor bakış açısını hazır verir, tür kuralları oyunda; third-person, first-person ve araç aynı turda (FPS Sandbox M1 pilot), tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi. Mimari v1.110 |
 | 2026-11-29 | v2.49 | Oyun modu sınırı S11 (kullanıcı, öneri): kontrol aktöre bağlı denetleyici bileşeninde, `gameplay`'de, SDK'dan; Game Mode veri; kit paketi ve manifest alanı yok; "türe özgü taksonomi" kuralı ve FPS kararı değişmedi. Mimari v1.109 |
 | 2026-11-29 | v2.48 | Faz 6 kapsam kararları S1–S10 (kullanıcı, öneriler). Veri tabloları denetiminde bulunan: oyun veri asset'ini SDK'dan okuyamıyor, tablo ThreeAges ihtiyacını karşılamıyor (S10). Excel / Sheets yapıştırması yok; eski değer git'teki son commit. Mimari v1.108, `PORT_LOG` §1. Yalnız belge; kod yok. |
