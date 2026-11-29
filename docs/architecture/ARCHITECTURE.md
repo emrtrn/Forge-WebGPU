@@ -215,7 +215,9 @@ tazelenir, kirliyse 409 şeridi açılır (`editor/session/liveRefresh.ts`; rapo
 World (yaşam döngüsü, tick grupları, bileşen dizini; modül düzeyinde
 değişebilir durum yok), editör / Play / oyunun ortak sahne kurucusu
 (`assembleLevel`), oyun modülü host'u ve renderer'dan bağımsız boot hata ekranı
-(rapor §4.7, A6). Boot'un `render` aşaması renderer host'u kurar; host World'e
+(rapor §4.7, A6). Editör ve oyunun desteklenen çalışma ortamı WebGPU'lu
+masaüstü Chrome ve Edge'dir (K4/K11). `?forceWebGL` WebGL2 test kipini seçer.
+Boot'un `render` aşaması renderer host'u kurar; host World'e
 `renderSync` grubunda tek bir `forge.render` alt sistemi ekler ve render
 bağlamalarını çalıştırır. Kaynak önbelleği host'undur, World'ün değil (A6;
 rapor §4.7, §4.9): `model:`, `texture:<guid>:<srgb|linear>`,

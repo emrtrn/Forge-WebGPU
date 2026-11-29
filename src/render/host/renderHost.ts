@@ -176,11 +176,16 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     reversedDepthBuffer: true,
     forceWebGL: options.forceWebGL === true,
   });
+  // Three r187 installs its own fallback callback in the constructor.
+  // K4 allows WebGL2 only when selected explicitly at construction.
+  (renderer as WebGPURenderer & { _getFallback: unknown })._getFallback = null;
   try {
     await renderer.init();
   } catch (error) {
     canvas.remove();
-    throw error;
+    if (options.forceWebGL) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`WebGPU is required. Use desktop Chrome or Microsoft Edge with hardware acceleration enabled. (${reason})`, { cause: error });
   }
   const proof = readBackendProof(renderer, document.defaultView?.navigator.userAgent ?? "");
   canvas.dataset.forgeBackend = proof.backend;

@@ -1,11 +1,10 @@
 // The backend badge (architecture §4.9): always on in development; in a
-// production build only when the renderer fell back to WebGL2, because such a
-// run is not a WebGPU run and must not pass for one. Plain DOM, text only.
+// production build only when the explicit WebGL2 test mode is active. Plain DOM, text only.
 
 import type { BackendProof } from "./backendProof.ts";
 
 export function badgeText(proof: BackendProof): string {
-  if (!proof.isWebGPUBackend) return "WebGL2 fallback: not a WebGPU run";
+  if (!proof.isWebGPUBackend) return "WebGL2 test mode";
   const adapter = proof.adapter ? [proof.adapter.vendor, proof.adapter.architecture].filter(Boolean).join(" ") : "";
   return adapter === "" ? "WebGPU" : `WebGPU · ${adapter}`;
 }

@@ -14,15 +14,15 @@ const proof = (webgpu: boolean): BackendProof => ({
 });
 
 describe("backend badge", () => {
-  test("always in development; in production only on the WebGL2 fallback", () => {
+  test("always in development; in production only in WebGL2 test mode", () => {
     expect(shouldShowBadge(proof(true), true)).toBe(true);
     expect(shouldShowBadge(proof(false), true)).toBe(true);
     expect(shouldShowBadge(proof(true), false)).toBe(false);
     expect(shouldShowBadge(proof(false), false)).toBe(true);
   });
 
-  test("names the real backend; a fallback says it is not a WebGPU run", () => {
+  test("names the real backend and labels WebGL2 as a test mode", () => {
     expect(badgeText(proof(true))).toBe("WebGPU · nvidia ampere");
-    expect(badgeText(proof(false))).toBe("WebGL2 fallback: not a WebGPU run");
+    expect(badgeText(proof(false))).toBe("WebGL2 test mode");
   });
 });

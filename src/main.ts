@@ -48,6 +48,7 @@ import { TerrainResidencyKey } from "./engine/terrain/terrainResidency.ts";
 import { CellStreamingKey } from "./runtime/streaming/cellStreaming.ts";
 import { bootErrorView, bootGame, type BootRender } from "./runtime/boot.ts";
 import { createBootScreen } from "./runtime/bootScreen.ts";
+import { supportsForgeBrowser } from "./runtime/browserSupport.ts";
 import { createBrowserInput } from "./runtime/input/browserInput.ts";
 import { createLocalStorageAdapter } from "./runtime/persistence/localStorageAdapter.ts";
 import { loadProjectLevel } from "./runtime/projectLevel.ts";
@@ -81,6 +82,7 @@ const pageClient: ContentClient = import.meta.env.DEV
   : createStaticContentClient({ fetch: pageFetch, baseUrl: import.meta.env.BASE_URL });
 const strict = import.meta.env.DEV;
 const params = new URLSearchParams(location.search);
+const forceWebGL = params.has("forceWebGL");
 
 async function assetUrls(): Promise<AssetUrls> {
   const fetchJson = async (url: string, headers: Record<string, string> = {}): Promise<unknown> => {
@@ -173,7 +175,7 @@ async function start(): Promise<void> {
     container: viewport,
     dev: import.meta.env.DEV,
     ...(import.meta.env.DEV && params.get("buildingStreaming") === "off" ? { buildingStreaming: false } : {}),
-    forceWebGL: params.has("forceWebGL"),
+    forceWebGL,
     // Development measurement (plan 5c R9.0): force the static batches' path.
     ...(import.meta.env.DEV && params.has("staticPath") ? { staticPath: parseStaticPath(params.get("staticPath")) } : {}),
     ...(import.meta.env.DEV && params.has("staticCell") ? { staticCellSize: Math.max(0, Number(params.get("staticCell")) || 0) } : {}),
@@ -481,6 +483,12 @@ async function start(): Promise<void> {
 // The condition is a build-time constant, so a production build drops the import and its chunk.
 if (import.meta.env.DEV && params.has("editor-kit")) {
   void import("./editor/ui/gallery.ts").then(({ showKitGallery }) => showKitGallery(document, features));
+} else if (!forceWebGL && !supportsForgeBrowser(navigator)) {
+  screen.error({
+    title: "Browser not supported",
+    message: "Open Forge in desktop Chrome or Microsoft Edge with WebGPU support.",
+    details: [],
+  });
 } else if (import.meta.env.DEV && params.has("editor")) {
   void openEditor();
 } else {
@@ -510,7 +518,7 @@ async function openEditor(): Promise<void> {
       client: createSaveClient({ fetch: pageFetch }),
       assetUrls: urls,
       materialType: materialType && isJsonAssetType(materialType) ? materialType : null,
-      forceWebGL: params.has("forceWebGL"),
+      forceWebGL,
       projectName: identity.project.name ?? identity.project.id ?? "Project",
       level,
       readOnly: identity.project.readOnly,
