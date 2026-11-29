@@ -222,6 +222,65 @@
           "color": "#4d7585"
         }
       }
+    },
+    {
+      "id": "act_f3966ba8df96422983486ffd5b36ee72",
+      "name": "Door",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          2,
+          0,
+          0.5
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#8a6a4a",
+          "local": {
+            "p": [
+              0.5,
+              1,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "s": [
+              2,
+              4,
+              0.16
+            ]
+          }
+        },
+        "use": {
+          "type": "forge.interaction@1",
+          "distance": 2.5,
+          "label": "Door"
+        },
+        "behavior": {
+          "type": "forge.behavior@1",
+          "script": "starter.door"
+        }
+      }
     }
   ]
 }

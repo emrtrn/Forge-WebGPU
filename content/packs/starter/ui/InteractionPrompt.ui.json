@@ -1,0 +1,8 @@
+{
+  "schema": "forge.uiWidget/1",
+  "id": "ast_5b824f0984a644b89e24f94e311211d2",
+  "name": "Interaction Prompt",
+  "nodes": [
+    { "id": "prompt", "kind": "Text", "bind": "interaction.prompt", "foregroundToken": "color.label", "backgroundToken": "color.surface", "padding": 5 }
+  ]
+}

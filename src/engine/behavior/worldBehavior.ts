@@ -11,7 +11,9 @@ export type BehaviorEvent =
   | { readonly kind: "beginPlay" }
   | { readonly kind: "endPlay"; readonly reason: EndPlayReason | "removed" }
   | { readonly kind: "hit" | "overlap"; readonly other: ActorId; readonly phase: "begin" | "end" }
-  | { readonly kind: "impact"; readonly other: ActorId; readonly point: Readonly<Vec3> | null; readonly normal: Readonly<Vec3>; readonly impulse: number };
+  | { readonly kind: "impact"; readonly other: ActorId; readonly point: Readonly<Vec3> | null; readonly normal: Readonly<Vec3>; readonly impulse: number }
+  /** The player used this actor (`forge.interaction`); `instigator` is the character. */
+  | { readonly kind: "interact"; readonly instigator: ActorId };
 
 export interface BehaviorContext {
   readonly actor: WorldActor;

@@ -8,6 +8,19 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.27
+
+API: 6dce096267cff04c
+
+Interaction (plan S1). `InteractionKey` tells the game which interactable
+(`forge.interaction`) the possessed character would use: within the actor's
+`distance` of the chest, inside 60° of the camera's horizontal forward, with a
+clear line of sight; smallest angle first. `focused()` gives it for the
+prompt; `interact()` uses it and `onInteract()` hears every use. The used
+actor's behaviors get a new `BehaviorEvent`, `{ kind: "interact", instigator }`.
+The third- and first-person controllers call `interact()` on the interact key
+before getting into a vehicle. The prompt text and the result are the game's.
+
 ## 0.1.26
 
 API: fc5c2e82b6c555e2

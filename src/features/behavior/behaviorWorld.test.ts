@@ -12,6 +12,7 @@ import { createMemoryStorageAdapter, SaveGameStore } from "../../engine/persiste
 import { PhysicsServiceKey, PreparedPhysicsKey } from "../../engine/physics/physicsService.ts";
 import { loadRapier } from "../../engine/physics/physicsSubsystem.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
+import { InteractionKey, type InteractionEvent } from "../../gameplay/interaction/interaction.ts";
 import { bootGame } from "../../runtime/boot.ts";
 import { defineGameModule } from "../../runtime/gameModule.ts";
 import { installWorldCheckpoint } from "../../runtime/persistence/worldCheckpoint.ts";
@@ -36,6 +37,7 @@ function openWorld(definitions: readonly BehaviorDefinition[], options: {
   store?: SaveGameStore<SaveGameDoc>;
   initialSlot?: string;
   rapier?: Awaited<ReturnType<typeof loadRapier>>;
+  provide?: (world: World) => void;
 } = {}) {
   const features = options.rapier ? [physicsFeature, behaviorFeature, TestFeature] : [behaviorFeature, TestFeature];
   const registry = createSchemaRegistry();
@@ -50,6 +52,7 @@ function openWorld(definitions: readonly BehaviorDefinition[], options: {
   worlds.push(world);
   world.services.provide(BehaviorDefinitionsKey, new Map(definitions.map((definition) => [definition.id, definition])));
   if (options.rapier) world.services.provide(PreparedPhysicsKey, { rapier: options.rapier });
+  options.provide?.(world);
   const checkpoint = options.store && installWorldCheckpoint(world, LEVEL, schema, {
     store: options.store, initialSlot: options.initialSlot,
   });
@@ -79,6 +82,47 @@ afterEach(() => {
   for (const world of worlds.splice(0)) world.dispose();
 });
 
+// Forge's event bindings are code behaviors here (INV-D48); the external
+// interact is the interaction service's use (plan S1), reaching only the used actor.
+check("behavior event bindings run beginPlay, tick, and externally emitted interact", () => {
+  const events: string[] = [];
+  const record = (kind: string) => ({ actor }: { actor: { id: string } }) => { events.push(`${actor.id}:${kind}`); };
+  const probe = defineBehavior({
+    id: "test.record",
+    tick: record("tick"),
+    events: {
+      beginPlay: record("beginPlay"),
+      interact: ({ actor }, event) => {
+        events.push(`${actor.id}:interact:${event.kind === "interact" ? event.instigator : ""}`);
+      },
+    },
+  });
+  const listeners = new Set<(event: InteractionEvent) => void>();
+  const used = (actor: ActorId, instigator: ActorId) => {
+    for (const listener of listeners) listener({ actor, instigator, label: "Use" });
+  };
+  const id = actorId("a"), other = actorId("b"), pawn = actorId("c");
+  const opened = openWorld([probe], {
+    provide: (world) => world.services.provide(InteractionKey, {
+      focused: () => null,
+      interact: () => null,
+      onInteract(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    }),
+  });
+  opened.play([behaviorActor(id, probe), behaviorActor(other, probe)]);
+  opened.world.tick(0.016);
+  used(id, pawn);
+  opened.world.context.destroyActors([other]);
+  used(other, pawn);
+  opened.world.endPlay();
+  assert.equal(listeners.size, 0);
+
+  assert.deepEqual(events, [
+    `${id}:beginPlay`, `${other}:beginPlay`,
+    `${id}:tick`, `${other}:tick`,
+    `${id}:interact:${pawn}`,
+  ]);
+});
 check("behavior persistent state snapshots only include opt-in keys and can restore", () => {
   const writer = defineBehavior({
     id: "test.writer",

@@ -2,6 +2,7 @@ import { defineFeature, defineSubsystem, parseComponentTypeTag, type ActorId, ty
 import { CameraServiceKey, type RuntimeCameraPose, type ViewModelOptions } from "../../engine/camera/worldCamera.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { CharacterMovementKey, createCharacterMovement } from "../../gameplay/character/characterMovement.ts";
+import { createInteraction, InteractionKey } from "../../gameplay/interaction/interaction.ts";
 import { createPlayerService, PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 import { CellStreamingKey } from "../../runtime/streaming/cellStreaming.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
@@ -93,6 +94,19 @@ export default defineFeature({
             if (!transformOnly || source !== "forge.player") movement.forget(actor.id);
           }
         },
+      };
+    },
+  }), defineSubsystem({
+    // After physics, so the focus shown this frame is what the interact key uses next frame.
+    id: "forge.interaction",
+    tickGroups: ["postPhysics"],
+    create(world) {
+      const interaction = createInteraction(world);
+      world.services.provide(InteractionKey, interaction);
+      return {
+        tick: () => interaction.update(),
+        endPlay: () => interaction.clear(),
+        dispose: () => interaction.clear(),
       };
     },
   })],

@@ -1,7 +1,8 @@
 // Third-person controller (plan S11; pilot: the Starter TPS game mode). The
 // camera orbits a pivot above the feet on a spring arm; WASD walks relative to
-// the camera and the character turns toward where it walks. Interact gets into
-// the nearest drivable vehicle (`VehicleEntryKey`); possession then moves to it.
+// the camera and the character turns toward where it walks. Interact uses the
+// focused interactable (`InteractionKey`), else gets into the nearest drivable
+// vehicle (`VehicleEntryKey`); possession then moves to it.
 
 import { clampPitch, lookQuaternion, planarMove } from "../../engine/camera/orbitCamera.ts";
 import { springArmPosition } from "../../engine/camera/springArm.ts";
@@ -10,6 +11,7 @@ import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { VehicleEntryKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { CharacterMovementKey } from "../character/characterMovement.ts";
+import { InteractionKey } from "../interaction/interaction.ts";
 import { DEG, type ControllerFactory, type ThirdPersonSettings } from "./controllerTypes.ts";
 
 export const thirdPersonController: ControllerFactory<ThirdPersonSettings> = (env, pawn, settings, previous) => {
@@ -25,7 +27,9 @@ export const thirdPersonController: ControllerFactory<ThirdPersonSettings> = (en
     update(dt) {
       const actor = world.actor(pawn);
       if (!actor) return;
-      if (settings.enterVehicles && input.get("interact").pressed && world.services.get(VehicleEntryKey)?.enter()) return;
+      // The prompted interactable comes first; with none, interact gets into a vehicle.
+      if (input.get("interact").pressed && !world.services.get(InteractionKey)?.interact() &&
+          settings.enterVehicles && world.services.get(VehicleEntryKey)?.enter()) return;
       const [lookX, lookY] = input.pointerDelta();
       yaw -= lookX * settings.lookSensitivity;
       pitch = clampPitch(pitch - lookY * settings.lookSensitivity, pitchMin, pitchMax);

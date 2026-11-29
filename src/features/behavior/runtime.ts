@@ -4,6 +4,7 @@ import {
   BehaviorDefinitionsKey, type BehaviorContext, type BehaviorDefinition, type BehaviorEvent,
 } from "../../engine/behavior/worldBehavior.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
+import { InteractionKey } from "../../gameplay/interaction/interaction.ts";
 import { TimeControlKey } from "../../engine/time/timeControl.ts";
 
 interface Instance {
@@ -42,6 +43,7 @@ export const BehaviorSubsystem = defineSubsystem({
     let frame = 0;
     let nextTimer = 1;
     let previousContacts = new Map<string, ContactPair>();
+    let stopInteraction: (() => void) | undefined;
     const context = (instance: Instance, elapsed = deltaSeconds): BehaviorContext => ({
       actor: instance.actor, world, deltaSeconds: elapsed,
       setTickEnabled(enabled) { instance.tickEnabled = enabled; },
@@ -165,6 +167,8 @@ export const BehaviorSubsystem = defineSubsystem({
       },
       beginPlay() {
         for (const group of [...instances.values()]) for (const instance of group) start(instance);
+        stopInteraction = world.services.get(InteractionKey)?.onInteract(({ actor, instigator }) =>
+          dispatchTo(actor, { kind: "interact", instigator }));
       },
       tick(_group, dt) {
         deltaSeconds = dt;
@@ -204,6 +208,8 @@ export const BehaviorSubsystem = defineSubsystem({
         bus.flush();
       },
       endPlay(reason) {
+        stopInteraction?.();
+        stopInteraction = undefined;
         for (const group of [...instances.values()]) for (const instance of group) {
           if (!instance.started) continue;
           instance.started = false;
@@ -211,6 +217,7 @@ export const BehaviorSubsystem = defineSubsystem({
         }
       },
       dispose() {
+        stopInteraction?.();
         bus.clear();
         instances.clear();
         lifeSpans.clear();

@@ -6,6 +6,7 @@
 import { clampPitch, lookQuaternion, planarMove } from "../../engine/camera/orbitCamera.ts";
 import { VehicleEntryKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { CharacterMovementKey } from "../character/characterMovement.ts";
+import { InteractionKey } from "../interaction/interaction.ts";
 import { DEG, type ControllerFactory, type FirstPersonSettings } from "./controllerTypes.ts";
 
 function approach(current: number, target: number, step: number): number {
@@ -31,7 +32,9 @@ export const firstPersonController: ControllerFactory<FirstPersonSettings> = (en
     touch: true,
     update(dt) {
       if (!world.actor(pawn)) return;
-      if (settings.enterVehicles && input.get("interact").pressed && world.services.get(VehicleEntryKey)?.enter()) return;
+      // The prompted interactable comes first; with none, interact gets into a vehicle.
+      if (input.get("interact").pressed && !world.services.get(InteractionKey)?.interact() &&
+          settings.enterVehicles && world.services.get(VehicleEntryKey)?.enter()) return;
       const [dx, dy] = input.pointerDelta();
       yaw -= dx * settings.lookSensitivity + input.axis("look-x") * settings.stickLookSpeed * dt;
       pitch = clampPitch(pitch - dy * settings.lookSensitivity - input.axis("look-y") * settings.stickLookSpeed * dt, -limit, limit);

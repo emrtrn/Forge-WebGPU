@@ -72,12 +72,12 @@ interface BehaviorContext
   setTickInterval: (seconds: number) => void
 
 interface BehaviorDefinition
-  readonly events?: Partial<Record<"overlap" | "beginPlay" | "endPlay" | "hit" | "impact", (context: BehaviorContext, event: BehaviorEvent) => void>> | undefined
+  readonly events?: Partial<Record<"overlap" | "beginPlay" | "endPlay" | "hit" | "impact" | "interact", (context: BehaviorContext, event: BehaviorEvent) => void>> | undefined
   readonly id: string
   readonly messages?: Readonly<Record<string, { readonly target: "self" | "any"; handle(context: BehaviorContext, message: BehaviorMessage): void; }>> | undefined
   readonly tick?: ((context: BehaviorContext) => void) | undefined
 
-type BehaviorEvent = { readonly kind: "beginPlay"; } | { readonly kind: "endPlay"; readonly reason: EndPlayReason | "removed"; } | { readonly kind: "hit" | "overlap"; readonly other: ActorId; readonly phase: "begin" | "end"; } | { readonly kind: "impact"; readonly other: ActorId; readonly point: Readonly<Vec3> | null; readonly normal: Readonly<Vec3>; readonly impulse: number; }
+type BehaviorEvent = { readonly kind: "beginPlay"; } | { readonly kind: "endPlay"; readonly reason: EndPlayReason | "removed"; } | { readonly kind: "hit" | "overlap"; readonly other: ActorId; readonly phase: "begin" | "end"; } | { readonly kind: "impact"; readonly other: ActorId; readonly point: Readonly<Vec3> | null; readonly normal: Readonly<Vec3>; readonly impulse: number; } | { readonly kind: "interact"; readonly instigator: ActorId; }
 
 interface BehaviorMessage
   readonly payload: Readonly<Record<string, unknown>>
@@ -208,6 +208,22 @@ interface InputService
 
 const InputServiceKey: import("src/core/index").ServiceKey<InputService>
 
+interface InteractionEvent
+  readonly actor: `act_${string}`
+  readonly instigator: `act_${string}`
+  readonly label: string
+
+interface InteractionFocus
+  readonly actor: `act_${string}`
+  readonly label: string
+
+const InteractionKey: import("src/core/index").ServiceKey<InteractionService>
+
+interface InteractionService
+  focused: () => InteractionFocus | null
+  interact: () => ActorId | null
+  onInteract: (listener: (event: InteractionEvent) => void) => () => void
+
 type JsonAssetDoc<M extends FieldMap = FieldMap> = { schema: string; id: AssetId; } & FieldValues<M>
 
 interface JsonAssetTypeDef<M>
@@ -322,7 +338,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.26"
+const SDK_VERSION: "0.1.27"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -745,7 +761,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.26"
+const SDK_VERSION: "0.1.27"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

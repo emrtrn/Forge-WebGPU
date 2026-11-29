@@ -1844,7 +1844,7 @@ tools/engine-tests.ts	5984	check	M			engine/scene	model:engine/scene		transform 
 tools/engine-tests.ts	5997	check	A	yes		engine/behavior,engine/input	boundary-model:engine/behavior	src/engine/behavior/behaviorSubsystem.checks.test.ts	behavior world exposes read-only transform snapshots, distance and direction vectors	
 tools/engine-tests.ts	6064	check	M			engine/behavior,engine/input,engine/scene	model:engine/scene		behavior subsystem exposes script debug warnings, trace, and actor inspect data	
 tools/engine-tests.ts	6169	check	M			engine/behavior,engine/input,engine/scene	model:engine/scene		behavior subsystem smoke: 1000 actors receive 1000 targeted script messages	
-tools/engine-tests.ts	6247	check	M			engine/behavior,engine/input,engine/scene	model:engine/scene		behavior event bindings run beginPlay, tick, and externally emitted interact	
+tools/engine-tests.ts	6247	check	M			engine/behavior,engine/input,engine/scene	model:engine/scene	src/features/behavior/behaviorWorld.test.ts	behavior event bindings run beginPlay, tick, and externally emitted interact	
 tools/engine-tests.ts	6291	check	M			engine/behavior,engine/core,engine/input,engine/scene	model:engine/scene		endPlay fires once on destroy with reason 'destroyed'	
 tools/engine-tests.ts	6326	check	M			engine/behavior,engine/core,engine/input,engine/scene	model:engine/scene		endPlay fires on teardown and re-arms across a scene reload	
 tools/engine-tests.ts	6361	check	M			engine/behavior,engine/core,engine/input,engine/physics,engine/scene	model:engine/scene		behavior event bindings allow beginPlay, tick, and overlap on the same actor	
