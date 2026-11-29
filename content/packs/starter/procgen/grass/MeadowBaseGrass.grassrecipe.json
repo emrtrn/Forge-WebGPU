@@ -1,0 +1,10 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_d211126da6a24780b326cca19deda603",
+  "form": "ground-mat",
+  "variants": [31, 57],
+  "height": 0.11,
+  "width": 0.018,
+  "bend": 0.84,
+  "bladeCount": 10
+}

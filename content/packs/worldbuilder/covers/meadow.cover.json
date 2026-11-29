@@ -259,6 +259,17 @@
         "seed": 209
       },
       {
+        "id": "meadow-base-grass",
+        "groundVegetation": "base",
+        "layer": "meadow",
+        "recipe": "ast_d211126da6a24780b326cca19deda603",
+        "density": 6,
+        "minWeight": 0.13,
+        "fadeIn": 0.45,
+        "edgeScale": 0.82,
+        "seed": 210
+      },
+      {
         "id": "meadow-bush",
         "layer": "meadow",
         "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",

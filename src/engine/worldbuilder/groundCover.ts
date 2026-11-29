@@ -105,7 +105,7 @@ export interface CoverPlant {
   /** Instances per m² at full paint. */
   density: number;
   /** Low vegetation controlled by the World Builder ground density. */
-  groundVegetation?: boolean;
+  groundVegetation?: true | "base";
   minWeight: number;
   /** The paint weight's ramps (`FoliageRuleParams`): full density this far over `minWeight`, thinning past `maxWeight`. */
   fadeIn?: number;
@@ -174,6 +174,7 @@ export interface CoverDensities {
   rocks: CoverDensity;
   fields: CoverDensity;
   groundVegetation?: number | undefined;
+  meadowBase?: number | undefined;
 }
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
@@ -316,7 +317,9 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     const raw = record(c, p, entry);
     if (!raw) return null;
     known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far"]);
-    if (raw.groundVegetation !== undefined && typeof raw.groundVegetation !== "boolean") issue(c, `${p}.groundVegetation`, "must be a boolean");
+    if (raw.groundVegetation !== undefined && raw.groundVegetation !== true && raw.groundVegetation !== "base") {
+      issue(c, `${p}.groundVegetation`, 'must be true or "base"');
+    }
     const plantId = requireId(c, `${p}.id`, raw.id);
     const layer = layerRef(`${p}.layer`, raw.layer);
     const foliageType = raw.foliageType === undefined || raw.foliageType === null ? null
@@ -340,7 +343,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     plantIds.add(plantId);
     return {
       id: plantId, layer, foliageType, ...(recipe ? { recipe } : {}), ...(age ? { age } : {}), ...(prototypes !== undefined ? { prototypes: Math.floor(prototypes) } : {}), density, minWeight, seed,
-      ...(raw.groundVegetation === true ? { groundVegetation: true } : {}),
+      ...(raw.groundVegetation === true || raw.groundVegetation === "base" ? { groundVegetation: raw.groundVegetation } : {}),
       ...(fadeIn !== undefined ? { fadeIn } : {}), ...(maxWeight !== undefined ? { maxWeight } : {}), ...(fadeOut !== undefined ? { fadeOut } : {}),
       ...(edgeScale !== undefined ? { edgeScale } : {}), ...(groundRadius ? { groundRadius } : {}), ...(stand ? { stand: stand.id } : {}),
       ...(reach !== undefined ? { reach } : {}), ...(far !== undefined ? { far } : {}),
@@ -603,7 +606,8 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       return [];
     }
     // Briefs without a ground setting keep the original forest rule.
-    const factor = (plant.groundVegetation ? densities.groundVegetation : undefined)
+    const factor = (plant.groundVegetation === "base" ? densities.meadowBase ?? densities.groundVegetation
+      : plant.groundVegetation ? densities.groundVegetation : undefined)
       ?? (plant.layer === cover.roles.forest ? forestFactor : 1);
     const density = plant.density * factor;
     if (density === 0 && plant.stand) return [];

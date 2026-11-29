@@ -271,6 +271,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields),
     groundVegetation: brief.cover?.groundVegetationFactor
       ?? (brief.cover?.groundVegetation ? GROUND_VEGETATION_FACTORS[brief.cover.groundVegetation] : undefined),
+    meadowBase: brief.cover?.meadowBaseFactor,
   };
   const waterIds = new Set(ground.courses.map((course) => course.id));
 

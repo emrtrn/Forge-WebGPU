@@ -328,6 +328,8 @@ export interface BriefCover extends Partial<Record<(typeof COVER_DENSITY_KEYS)[n
   file: string;
   /** Effective multiplier saved with the brief so editor tuning can be reproduced. */
   groundVegetationFactor?: number;
+  /** Meadow's low cover can override the selected ground vegetation multiplier. */
+  meadowBaseFactor?: number;
 }
 
 export interface WorldBriefNormalization {
@@ -652,7 +654,8 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     normalizeAssetPath(value.regionProfile, ".regionprofile.json") ?? reject(ctx, "regionProfile", "must be a public-root-relative *.regionprofile.json"));
   const cover = optional(value.cover, (): BriefCover | null => {
     if (!isRecord(value.cover)) return reject(ctx, "cover", "must be an object");
-    const keys = ["file", ...COVER_DENSITY_KEYS, "groundVegetationFactor"];
+    const factorKeys = ["groundVegetationFactor", "meadowBaseFactor"] as const;
+    const keys = ["file", ...COVER_DENSITY_KEYS, ...factorKeys];
     for (const key of Object.keys(value.cover)) if (!keys.includes(key)) issue(ctx, `cover.${key}`, "is not a cover field");
     const file = normalizeAssetPath(value.cover.file, ".cover.json") ?? reject(ctx, "cover.file", "must be a public-root-relative *.cover.json");
     const levels: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>> = {};
@@ -662,9 +665,13 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       if (isOneOf(COVER_DENSITY_LEVELS, level)) levels[key] = level;
       else issue(ctx, `cover.${key}`, `must be one of ${COVER_DENSITY_LEVELS.join(", ")}`);
     }
-    const factor = value.cover.groundVegetationFactor;
-    if (factor !== undefined && !isGroundVegetationFactor(factor)) issue(ctx, "cover.groundVegetationFactor", `must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
-    return file === null ? null : { file, ...levels, ...(isGroundVegetationFactor(factor) ? { groundVegetationFactor: factor } : {}) };
+    const factors: Partial<Record<(typeof factorKeys)[number], number>> = {};
+    for (const key of factorKeys) {
+      const factor = value.cover[key];
+      if (isGroundVegetationFactor(factor)) factors[key] = factor;
+      else if (factor !== undefined) issue(ctx, `cover.${key}`, `must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
+    }
+    return file === null ? null : { file, ...levels, ...factors };
   });
   const reference = optional(value.reference, () => {
     if (!isRecord(value.reference)) return reject(ctx, "reference", "must be an object");

@@ -93,13 +93,16 @@ test("ground density scales the tagged plants independently of the forest and ke
     coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest, groundVegetation }).rules;
   const ground = (rules: ReturnType<typeof build>) => rules.filter((rule) => cover.plants.find(({ id }) => id === rule.id)?.groundVegetation);
   const low = build("high", 0.6), high = build("high", 1.6);
-  assert.equal(ground(high).length, 5);
+  assert.equal(ground(high).length, 6);
   assert.deepEqual(ground(high), ground(build("low", 1.6)));
   assert.deepEqual(low.filter((rule) => !ground(low).includes(rule)), high.filter((rule) => !ground(high).includes(rule)));
   assert.deepEqual(ground(low).map(({ density: _density, ...rule }) => rule), ground(high).map(({ density: _density, ...rule }) => rule));
   assert.ok(ground(low).every((rule, index) => rule.density < ground(high)[index]!.density));
   assert.ok(ground(build("high", 0)).every((rule) => rule.density === 0));
   assert.ok(build("high").find(({ id }) => id === "grove-grass")!.density > 0.5);
+  const withBaseOff = coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest: "high", groundVegetation: 1.6, meadowBase: 0 }).rules;
+  assert.deepEqual(withBaseOff.filter(({ id }) => id !== "meadow-base-grass"), high.filter(({ id }) => id !== "meadow-base-grass"));
+  assert.equal(withBaseOff.find(({ id }) => id === "meadow-base-grass")!.density, 0);
 });
 
 test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {

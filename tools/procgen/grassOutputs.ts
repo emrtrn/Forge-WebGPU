@@ -7,6 +7,7 @@ import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VER
 
 const REACH = {
   ribbon: { lod: 0.023, start: 46, end: 70, spread: 30 },
+  "ground-mat": { lod: 0.025, start: 16, end: 30, spread: 7 },
   clover: { lod: 0.009, start: 36, end: 54, spread: 6 },
   wildflower: { lod: 0.012, start: 41, end: 60, spread: 6 },
   "seed-head": { lod: 0.016, start: 44, end: 66, spread: 6 },
@@ -49,7 +50,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       family, prototype, mesh: lods[0]!.mesh, lods: lods.slice(1),
       radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
         : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
-      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: false, castShadow: false, collision: false,
+      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: form === "ground-mat", castShadow: false, collision: false,
       cullStart: reach.start, cullEnd: reach.end, fadeSpread: reach.spread,
       sway: { ...sway, enabled: true, source: "vertex", height },
     });

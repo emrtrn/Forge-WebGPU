@@ -25,6 +25,7 @@ export const WORLD_BUILDER_PACK = "worldbuilder";
 export type RandomWorldRequestChoices = Omit<RandomWorldOptions, "id" | "name" | "regionProfile" | "models">;
 
 export const GROUND_FACTOR_FIELDS = { low: "groundLow", medium: "groundMedium", high: "groundHigh" } as const;
+export const MEADOW_BASE_FACTOR_FIELDS = { low: "baseLow", medium: "baseMedium", high: "baseHigh" } as const;
 
 export interface RandomWorldChoices {
   readonly seed: number;
@@ -42,6 +43,9 @@ export interface RandomWorldChoices {
   readonly groundLow: number;
   readonly groundMedium: number;
   readonly groundHigh: number;
+  readonly baseLow: number;
+  readonly baseMedium: number;
+  readonly baseHigh: number;
   readonly rocks: CoverDensityLevel;
   readonly fields: CoverDensityLevel;
 }
@@ -52,6 +56,7 @@ export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium",
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
+  baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
 };
 
 /** An island or a coast: the world meets the sea. */
@@ -76,7 +81,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     const value = given[key];
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : current;
   };
-  const factor = (key: (typeof GROUND_FACTOR_FIELDS)[CoverDensityLevel]): number => {
+  const factor = (key: (typeof GROUND_FACTOR_FIELDS | typeof MEADOW_BASE_FACTOR_FIELDS)[CoverDensityLevel]): number => {
     const value = given[key];
     return isGroundVegetationFactor(value) ? value : fallback[key];
   };
@@ -97,6 +102,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     forest: pick("forest", COVER_DENSITY_LEVELS, fallback.forest),
     groundVegetation: pick("groundVegetation", COVER_DENSITY_LEVELS, fallback.groundVegetation),
     groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
+    baseLow: factor("baseLow"), baseMedium: factor("baseMedium"), baseHigh: factor("baseHigh"),
     rocks: pick("rocks", COVER_DENSITY_LEVELS, fallback.rocks),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
   });
@@ -109,6 +115,7 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
+    ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
   };
 }
 

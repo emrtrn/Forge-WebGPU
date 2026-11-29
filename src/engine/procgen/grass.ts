@@ -4,7 +4,7 @@ import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
 export interface GrassShape {
-  readonly form?: "ribbon" | "clover" | "wildflower" | "seed-head";
+  readonly form?: "ribbon" | "ground-mat" | "clover" | "wildflower" | "seed-head";
   readonly height: number;
   readonly width: number;
   readonly bend: number;
@@ -14,8 +14,9 @@ export interface GrassShape {
 
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
 const COARSE_SECTIONS = [0, 0.57];
+const MAT_SECTIONS = [0, 0.43, 0.77];
 const HERBS = { clover: cloverMesh, wildflower: yellowFlowerMesh, "seed-head": strawHeadMesh };
-const SWAY = { ribbon: 0.38, clover: 0.18, wildflower: 0.23, "seed-head": 0.21 };
+const SWAY = { ribbon: 0.38, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21 };
 
 export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number => height * SWAY[form ?? "ribbon"];
 
@@ -36,7 +37,8 @@ function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS)
 
 /** Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette. */
 export function generateGrass(shape: GrassShape, seed: number) {
-  if (shape.form && shape.form !== "ribbon") return generateHerb(shape, seed, shape.form);
+  if (shape.form && shape.form !== "ribbon" && shape.form !== "ground-mat") return generateHerb(shape, seed, shape.form);
+  const mat = shape.form === "ground-mat";
   const stream = createStream(seed, "grass");
   const direction = stream.range(0, Math.PI * 2);
   const count = Math.round(shape.bladeCount);
@@ -47,13 +49,13 @@ export function generateGrass(shape: GrassShape, seed: number) {
     return {
       angle, height, width: shape.width * rng.range(0.69, 1.16),
       reach: shape.bend * height * rng.range(0.42, 1.35),
-      root: shape.width * rng.range(0.05, 0.75),
+      root: mat ? shape.height * rng.range(0.2, 1.85) : shape.width * rng.range(0.05, 0.75),
       droop: shape.bend * rng.range(0.12, 0.52),
       phase: rng.next(), shade: rng.range(0.70, 1.23),
     };
   });
 
-  const coarseCount = Math.min(count, 6);
+  const coarseCount = Math.min(count, mat ? 5 : 6);
   const coarse = Array.from({ length: coarseCount }, (_, i) => blades[Math.floor(i * count / coarseCount)]!);
   function build(selected: typeof blades, sections: number[]) {
     const builder = new MeshBuilder(), wind: number[] = [];
@@ -84,5 +86,5 @@ export function generateGrass(shape: GrassShape, seed: number) {
     }
     return { mesh: builder.build(), wind: new Float32Array(wind) };
   }
-  return [build(blades, FULL_SECTIONS), build(coarse, COARSE_SECTIONS)] as const;
+  return [build(blades, mat ? MAT_SECTIONS : FULL_SECTIONS), build(coarse, COARSE_SECTIONS)] as const;
 }

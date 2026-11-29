@@ -156,4 +156,8 @@ Editör: `http://localhost:5183/?editor&level=content/levels/World_3`. Yeni dün
 npm.cmd run world:brief -- --project .forge-cache/pg8/density-trial --brief content/levels/World_3/World_3.worldbrief.json --force
 ```
 
-**Sıradaki iş** Mevcut öbeklerin arasında alçak taban örtüsünü eklemek ve taban örtüsü yoğunluğunu ayrıca ayarlamak.
+Meadow seçildiğinde **Ground Vegetation Multipliers** bölümünde **Ground Vegetation** değerleri öbekleri, **Base Cover** değerleri kısa taban otunu ayrı ayrı ayarlar. Her grup için Low / Medium / High başlangıç çarpanı 0,60 / 1,00 / 1,60. Mevcut vadiyi tariften kurarken `data.cover.meadowBaseFactor` alanı taban otunun çarpanıdır. Bu alan boşsa seçilen zemin bitkisi çarpanı kullanılır.
+
+Taban otu açık çayır boyasında yetişir. Öbekler ve kuru cepler önceki tohumlu boya ağırlıklarını kullanır. 11 cm nominal boydaki taban otunun iki varyantı, varyant başına 50 / 15 üçgenli iki LOD taşır ve gölge çizmez. 16–30 m arasında mevcut foliage mesafe geçişiyle seyrelir. Sonrasında mevcut Meadow arazi malzemesi ve PG8'in zemin tonları görünümü taşır. Taban kuralı tam boya ağırlığında metrekare başına 6 adayla başlar.
+
+**Sıradaki iş** İnce ot, geniş yapraklı rozet ve farklı çiçek silüetleri için Forge tarifleri oluşturmak.

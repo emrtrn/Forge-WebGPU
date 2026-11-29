@@ -22,7 +22,7 @@ import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETW
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
   randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
 import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
@@ -209,12 +209,11 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     tuning.append(el("summary", "", "Ground Vegetation Multipliers"));
     const tuningHost = el("div");
     tuning.append(tuningHost);
-    const tuningFields = Object.fromEntries(COVER_DENSITY_LEVELS.map((level) => [
-      GROUND_FACTOR_FIELDS[level], num({
+    const multiplierFields = (keys: typeof GROUND_FACTOR_FIELDS | typeof MEADOW_BASE_FACTOR_FIELDS, coverLabel: string): FieldMap =>
+      Object.fromEntries(COVER_DENSITY_LEVELS.map((level) => [keys[level], num({
         default: GROUND_VEGETATION_FACTORS[level], min: 0, max: MAX_GROUND_VEGETATION_FACTOR, step: 0.05,
-        label: `${DENSITY_LABELS[level]} ×`, hint: "Örtü tarifindeki yoğunlukla çarpılır. 0 bitkiyi kapatır.",
-      }),
-    ]));
+        label: `${DENSITY_LABELS[level]}${coverLabel} ×`, hint: "Örtü tarifindeki yoğunlukla çarpılır. 0 bitkiyi kapatır.",
+      })]));
     const settlements = el("div", "detail-row");
     const settlementLabel = el("span", "", "Settlements");
     settlementLabel.title = "Yerleşimler ve türleri. Hamlet: mezra (~40 kişi), Village: köy (~180), Town: kasaba (~600). Yer kalmazsa yerleşim çıkarılır.";
@@ -353,6 +352,11 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       showForm(shapeHost, shape, only(shape), apply);
       const detail = detailFields(choices);
       showForm(detailHost, detail, only(detail), apply);
+      const meadow = choices.cover === "meadow";
+      const tuningFields = {
+        ...multiplierFields(GROUND_FACTOR_FIELDS, meadow ? " Ground Vegetation" : ""),
+        ...(meadow ? multiplierFields(MEADOW_BASE_FACTOR_FIELDS, " Base Cover") : {}),
+      };
       showForm(tuningHost, tuningFields, only(tuningFields), apply);
       chips.replaceChildren(...choices.settlements.map((type, index) => {
         const chip = el("span", "random-world-chip", SETTLEMENT_LABELS[type], "random-world-settlement");

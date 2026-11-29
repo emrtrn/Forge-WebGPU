@@ -217,7 +217,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   expect(errors).toEqual([]);
 });
 
-test("PG8 Meadow builds short grass, clover, wildflowers and dry seed heads from the normal editor entry point", async ({ page }) => {
+test("PG8 Meadow builds independently tuned base cover, short grass, clover, wildflowers and dry seed heads", async ({ page }) => {
   testBudget(240_000);
   const levelPath = "content/levels/Meadow";
   const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
@@ -230,6 +230,9 @@ test("PG8 Meadow builds short grass, clover, wildflowers and dry seed heads from
   await field(page, "size").selectOption("small");
   await field(page, "landform").selectOption("plain");
   await field(page, "cover").selectOption("meadow");
+  await page.getByText("Ground Vegetation Multipliers", { exact: true }).click();
+  await field(page, "baseMedium").fill("1.25");
+  await field(page, "baseMedium").press("Tab");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
@@ -238,6 +241,7 @@ test("PG8 Meadow builds short grass, clover, wildflowers and dry seed heads from
   const brief = JSON.parse(await text(`${levelPath}/Meadow.worldbrief.json`));
   expect(brief.data.seed).toBe(37687);
   expect(brief.data.cover.file).toContain("meadow.cover.json");
+  expect(brief.data.cover).toMatchObject({ groundVegetationFactor: 1, meadowBaseFactor: 1.25 });
   const level = JSON.parse(await text(`${levelPath}/level.json`));
   const rules = level.actors.find((actor: Actor) => actor.components?.terrain).components.foliage.rules;
   expect(rules).toEqual(expect.arrayContaining([
@@ -245,6 +249,8 @@ test("PG8 Meadow builds short grass, clover, wildflowers and dry seed heads from
     expect.objectContaining({ id: "meadow-clover-2", layer: "meadow-islands" }),
     expect.objectContaining({ id: "meadow-wildflower-2", layer: "meadow-islands" }),
     expect.objectContaining({ id: "meadow-seed-head-2", layer: "meadow-dry" }),
+    expect.objectContaining({ id: "meadow-base-grass", layer: "meadow", density: 3.75 }),
+    expect.objectContaining({ id: "meadow-base-grass-2", layer: "meadow", density: 3.75 }),
   ]));
   expect(errors).toEqual([]);
 });

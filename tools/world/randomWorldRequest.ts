@@ -32,7 +32,8 @@ export interface RandomWorldRequest {
   world: RandomWorldRequestChoices;
 }
 
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "groundVegetationFactor"];
+const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -92,8 +93,12 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
   });
   const densities = world.densities === undefined ? {} : record(world.densities, "world.densities");
   onlyKeys(densities, COVER_DENSITY_KEYS, "world.densities");
-  const factor = world.groundVegetationFactor;
-  if (factor !== undefined && !isGroundVegetationFactor(factor)) throw new Error(`world.groundVegetationFactor must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
+  const factors: Partial<Record<(typeof FACTOR_KEYS)[number], number>> = {};
+  for (const key of FACTOR_KEYS) {
+    const factor = world[key];
+    if (isGroundVegetationFactor(factor)) factors[key] = factor;
+    else if (factor !== undefined) throw new Error(`world.${key} must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
+  }
   return {
     out,
     force: input.force === true,
@@ -111,7 +116,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       densities: Object.fromEntries(
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),
       ),
-      ...(factor !== undefined ? { groundVegetationFactor: factor } : {}),
+      ...factors,
     },
   };
 }

@@ -24,6 +24,19 @@ test("grass seeds change the tuft, stay within both budgets and pin ribbons at t
   }
 });
 
+test("low meadow cover spreads its roots and cuts geometry in both LODs", () => {
+  const recipe = { ...shape, form: "ground-mat" as const, height: 0.11, width: 0.018, bend: 0.84, bladeCount: 10 };
+  const lods = generateGrass(recipe, 31);
+  assert.deepEqual(lods, generateGrass(recipe, 31));
+  assert.equal(lods[0].mesh.indices.length / 3, 50);
+  assert.equal(lods[1].mesh.indices.length / 3, 15);
+  const bounds = meshBounds(lods[0].mesh);
+  assert.ok(bounds.max[0] - bounds.min[0] > 0.28);
+  assert.ok(bounds.max[1] < 0.14);
+  assert.deepEqual(validateMesh(lods[0].mesh), []);
+  assert.deepEqual(validateMesh(lods[1].mesh), []);
+});
+
 test("meadow forms retain their stems, colour and valid wind data across seeded LODs", () => {
   for (const form of ["clover", "wildflower", "seed-head"] as const) {
     const recipe = { ...shape, form, height: 0.31, width: 0.014, shoots: 5 };
