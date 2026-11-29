@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.106 · 2026-11-29 — §4.7 Faz 6e navigasyon önizlemesi ve oyun kodundan AI karakter animasyonu.
+**Güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
+
+**Önceki güncelleme:** v1.106 · 2026-11-29 — §4.7 Faz 6e navigasyon önizlemesi ve oyun kodundan AI karakter animasyonu.
 
 **Önceki güncelleme:** v1.105 · 2026-11-29 — §4.7 Faz 6d araç girişi, sürüş denetimi ve şemalı araç varlığı.
 
@@ -1839,6 +1841,13 @@ düşen alan uyarı değil, **hatadır**.
     rota takibini ve animasyon seçimini oyun modülünde yapar.
     `ActorMotionKey` hareketi, `SkeletalClipsKey` hız temelli klip
     harmanlamasını, UI servisi karaktere bağlı etiketi uygular.
+  - *Tarayıcı ve backend (K4/K11, kullanıcı kararı 2026-11-29):* Normal
+    başlangıç masaüstü Chrome ve Edge'de WebGPU gerektirir. Giriş noktası
+    kapsam dışı tarayıcıları başlangıç ekranına yönlendirir. Renderer
+    host'u otomatik WebGL2 geçişini kapatır. WebGPU başlatılamazsa
+    başlangıç ekranı donanım hızlandırma gereksinimini gösterir.
+    `?forceWebGL`, CI ve yerel doğrulama için etiketli WebGL2 test kipini
+    açıkça seçer. Firefox destek adayıdır.
 
 ### 4.8 Oyun projesi modeli (Model 2, ikinci sürüm)
 

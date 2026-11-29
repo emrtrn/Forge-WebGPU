@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.43 · 2026-11-29 — Faz 6e K4/K11 için RTS üretim tarayıcı denemeleri ve WebGPU ile WebGL2 maliyet karşılaştırması kaydedildi. Üretim kapsamı kararı açık.
+**Güncelleme:** v2.44 · 2026-11-29 — Faz 6e kapandı. K4/K11 kullanıcı kararı uygulandı. Üretimde masaüstü Chrome ve Edge WebGPU ile açılır. WebGL2 açıkça seçilen test kipidir.
+
+**Önceki güncelleme:** v2.43 · 2026-11-29 — Faz 6e K4/K11 için RTS üretim tarayıcı denemeleri ve WebGPU ile WebGL2 maliyet karşılaştırması kaydedildi.
 
 **Önceki güncelleme:** v2.42 · 2026-11-29 — Faz 6e'de Navigation Volume, animasyonlu Scout ve alt dizinden RTS üretim paketi doğrulandı.
 
@@ -1080,7 +1082,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı | Kullanıcı hareket ve TPS görsel kabulü, view model'in FPS Sandbox'ta görsel kabulü ve oynanış araçlarının kalan kabulü |
 | **6c ✓** | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı | — |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
-| 6e | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. Scout'un rotası, kemik hareketi ve dünya etiketi WebGPU ve WebGL2'de doğrulandı | K4/K11 tarayıcı kapsamı ve fallback kararı |
+| **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
 Eski `EngineApp` ve `SubsystemRegistry` döngüsü kaldırıldı. Öz-testi World'de
 kurulum, grup içi sıra ve ters kapanış sırasını doğruluyor. Geçiş test
@@ -1117,8 +1119,8 @@ Playwright Firefox 151 iki backend'de de canvas açtı ancak hazır sinyali
 (17 / 20 ms). Safari macOS/iOS ve compute ağırlıklı sahnelerin maliyeti açık.
 
 **K4/K11 Faz 6e ölçümü (2026-11-29).** R1'de (RTX 3060, sürücü 610.60)
-`/rts-6e/` üretim paketi başlıklı tarayıcılarda 1280×720, DPR 1, sabit
-`high` profille çalıştırıldı. Aşağıdaki kare aralıkları oyun açık ve Scout
+`/rts-6e/` üretim paketi kapsam uygulanmadan önce başlıklı tarayıcılarda
+1280×720, DPR 1 ve sabit `high` profille çalıştırıldı. Kare aralıkları oyun açık ve Scout
 dururken üç saniye boyunca `requestAnimationFrame` üzerinden ölçüldü.
 Her koşuda oyun hazır sinyali verdi ve Scout'un dünya etiketi rota
 başlatılınca hareket etti. Recast worker'ı ve Scout modeli taban yolundan
@@ -1155,8 +1157,7 @@ arka uç aynı kaynakla ölçüldü. Ham kayıtlar yerelde
 `.forge-cache/phase6e/{browser-matrix,compute-pair}.json` altında.
 
 Firefox sonucu Playwright dağıtımı ve R1 ile sınırlı. macOS/iOS Safari ve
-hedef oyuncu kitlesinin cihaz dağılımı ölçülmedi. Üretimde desteklenecek
-tarayıcılar ve otomatik fallback K4/K11 kullanıcı kararını bekliyor.
+hedef oyuncu kitlesinin cihaz dağılımı ölçülmedi.
 
 **6c alt faz kapısı (2026-11-29).**
 
@@ -1206,6 +1207,14 @@ Faz 6 ortak kapısı açık. Canlı hava profili Faz W W8'de araç temasına ba�
   `verify:dist --strict` ve `verify:build` denetimlerinden geçti. Statik
   paketten Scout modeli ve Recast worker'ı yüklendi, rota başladı ve istekler
   yayın taban yolu içinde kaldı.
+- Kullanıcı K4/K11 kapsamında masaüstü Chrome ve Edge ile WebGPU'yu onayladı
+  (`46bd0f1`). WebGL2 `?forceWebGL` ile seçilen etiketli test kipidir.
+  Firefox aday olarak kalır. Güncel RTS paketi başlıklı Chrome ve Edge'de
+  WebGPU ile açılıp rota başlattı. Playwright Firefox destek ekranını
+  gösterdi. Üretim testleri adaptör bulunamadığında WebGL2 bağlamı
+  oluşturulmadığını ve açık test kipinin çalıştığını doğruladı.
+  Beş üretim testi, 19 boot/rozet testi ve gerçek WebGPU Navigation Volume
+  testi geçti.
 
 #### 6b karakter hareketi: Forge çözücüsüne geçiş (2026-11-28)
 
@@ -1350,8 +1359,9 @@ sonra.
    genel veri editöründe önizlemeyle düzenlenir; önizlemede HUD yerleşimi
    (anchor ve konum sürükleme) eklenir. Tam görsel tasarımcı yok. Oyun HUD'u ve
    menüleri `engine/ui` widget'larıyla (oyunun planında D3). 6c'de.
-6. *K4 / K11:* WebGL2 fallback ve oyunun tarayıcı kapsamı 6e'de ölçülür;
-   kullanıcı kararı faz sonunda.
+6. *K4 / K11:* 6e ölçümünden sonra kullanıcı masaüstü Chrome ve Edge'de
+   WebGPU'yu onayladı (2026-11-29). WebGL2 açıkça seçilen test kipidir.
+   Firefox aday olarak kalır.
 
 - [ ] Runtime alt sistemleri (bugünkü capability modülleri), oyun çatısı
       (`gameplay` katmanı: bugünkü `src/game`'in yeniden kullanılabilir kısmı —
@@ -1389,9 +1399,9 @@ sonra.
 - [x] Oyun projesi build'i: Forge'daki `game-project-build` / `build-record` /
       `verify:build` karşılığı; editörsüz üretim çıktısı, `verify:dist
       --strict`, alt dizin yayını. Pilot bunu kullanır; Faz 10'a bırakılmaz.
-- [ ] K4: oyunda WebGL2 fallback kararı — hedef kitlenin WebGPU kapsamı ve
-      compute'suz yolların maliyeti ölçülür; kullanıcı kararı. Oyunun tarayıcı
-      kapsamı (K11) aynı ölçümle kesinleşir.
+- [x] K4/K11 (6e): oyunda masaüstü Chrome ve Edge, WebGPU zorunlu.
+      WebGL2 için açık `?forceWebGL` test kipi. Destek dışı tarayıcıda
+      veya WebGPU açılamadığında başlangıç ekranı yol gösterir.
 - [ ] Kapı: runtime smoke'ları (boot, playflow, checkpoint); araç terrain
       üstünde sürülüyor (5a terrain'i gerekir). Ertelenen Forge A kontrolleri yeşil (`npm run port:forge-tests`, TSV `deferred`
       `6`: Player Start / varsayılan piyon 4, starter kayıt arayüzü 1).
@@ -1505,14 +1515,14 @@ modüle hata düzeltmesi yapılırsa buraya "port bekliyor" diye işlenir.
 | K1 | Yeni deponun adı ve yeri | `Forge-WebGPU` — yerel `C:\Users\emret\Desktop\Forge-WebGPU`, GitHub `emrtrn/Forge-WebGPU` | **Kapandı** 2026-11-10: ad "Forge WebGPU", depo `Forge-WebGPU` (private) |
 | K2 | Forge WebGL'in durumu | Bakım modu; GitHub arşivi değil; `Forge` deposu ve adı kalır | **Kapandı** 2026-11-10: bakım modu, depo ve ad kalır. Cut-over'a (2b başı) kadar three'siz sistemlerde geliştirme sürebilir; sonrasında yalnız hata düzeltmesi, taşınmış modüle gelen düzeltme `PORT_LOG.md`'ye "port bekliyor". Ad karışıklığı yeniden adlandırmayla değil README / `CLAUDE.md` notuyla çözülür. GitHub arşivi Model 1 fork'larını ve Ridgebound'u düzeltmesiz bıraktığı, yeniden adlandırma `upstream` / `FORGE_ROOT` / `../../Forge` yollarını kırdığı için reddedildi |
 | K3 | Veri formatları | Yeni tek tip format + tek yönlü içe aktarıcı (mimari A1; v0.2'deki "aynı şema" önerisi geri çekildi) | **Kapandı** 2026-11-10 mimari A1 kararıyla: tek tip aktör + bileşen (bileşen hiyerarşili) + tek yönlü içe aktarıcı |
-| K4 | WebGPU olmayan cihaz | Editör: WebGPU zorunlu. Oyun: başlangıçta zorunlu + açık mesaj; WebGL2 backend fallback'i Faz 6'da ölçümle karara bağlanır | **Kapandı** 2026-11-10: öneri olduğu gibi. "WebGPU yok" mesajı renderer'dan bağımsız boot hata ekranında (mimari §4.7). Faz 6 fallback kararının ölçütleri: hedef kitlenin WebGPU kapsamı ve compute'suz yolların maliyeti; o güne kadar özelliklere WebGL2 yolu yazılmaz. `forceWebGL` yalnız CI smoke'ları için, WebGPU kabulü sayılmaz. Baştan Compatibility fallback'i compute özelliklerine (foliage culling, FFT okyanus, partikül, deformasyon) ikinci yol yükü getirdiği için reddedildi |
+| K4 | WebGPU olmayan cihaz | Editör ve oyun başlangıcında WebGPU gerekir | **Kapandı** 2026-11-29 (kullanıcı, 6e ölçümü sonrası). "WebGPU is required" mesajı renderer'dan bağımsız başlangıç ekranında (mimari §4.7). `?forceWebGL` etiketli WebGL2 test kipini açıkça seçer |
 | K5 | three sürümü | 0.187.0 sabit (npm'deki en son); yükseltme ayrı adım | **Kapandı** 2026-11-10: tam sabit `0.187.0` (`^` yok, lock commit'li). Yükseltme faz sınırlarında değerlendirilir, faz ortasında yapılmaz; kontrol listesi: three geçiş notları, addon sarmalayıcıları, referans sahnelerde görsel karşılaştırma + ölçüm, sonuç plana / `PORT_LOG`'a. Kritik düzeltme gerekirse ara yükseltme ayrı commit'te aynı listeyle. Forge WebGL de 0.187.0'da; 2b taşımasında eşdeğerlik testlerini sürüm farkı bulandırmaz. `^` (r sürümü kırıcı) ve aylık takip (sürekli addon kayması) reddedildi |
 | K6 | Render-three yatırım durdurma | Hemen yürürlüğe girsin (§3) | **Kapandı** 2026-11-10: GO'ya kadar seçici, GO'dan sonra tam durdurma (§3). Faz 1 GO'ya kadar `render-three`'ye yeni iş yalnız şu üç koşulla girer: (a) oyunun şu anki bir kilometre taşı istiyor; (b) algoritma / parametre kısmı three'siz `engine/` modülünde, shader ince; (c) yeni `onBeforeCompile` yaması yok, WebGL görsel kabul cilası yok. GO'dan sonra yalnız hata düzeltmesi. Kural Forge oturumları için Forge'un Claude hafızasına (`forge-webgpu-rebuild-plan`) yazıldı. Hemen tam durdurma, `render-three` hâlâ aktifken (1 Ekim'den beri 146 commit) NO-GO ihtimalinde kayıp zaman yarattığı için reddedildi |
 | K7 | Editör UI | Mevcut paneller önce uyarlanarak taşınsın; redesign Faz 4 sonrası ayrı karar | **Kapandı** 2026-11-10: paneller vanilla DOM olarak uyarlanıp taşınır; framework yok, redesign yok (Temmuz 2026 redesign'ının bir kısmı panellerde zaten var; yenisi gerekirse Faz 4 sonrası ayrı karar). Faz 4'ün ilk işi UI kiti (token'lar + `paramFields` kuralları; şemadan üretilen Details de bunu kullanır); Outliner sanallaştırılmış (50.000 aktör); `data-testid` sözleşmesi korunur. UI framework'ü ~38.800 satırı yeniden yazıma çevirdiği, reaktiflik kazancı işlem / undo servisiyle zaten sağlandığı için reddedildi |
 | K8 | Ridgebound göç zamanı | Faz 8 kabulünden sonra (Faz 10) | **Kapandı** 2026-11-10: Faz 6 kapısından sonra pilot, Faz 10'da gerçek göç. Pilot: Ridgebound **kopyası** `check:projects`'e girer; M0 kodu `@forge/sdk`'ya, `TransportState` `defineSaveState`'e, içerik içe aktarıcıdan; deformasyon / hasar yok. SDK (A8) ve oyun verisi (A7) kararları Faz 7–8'den önce gerçek bir oyunla sınanır. Gerçek göç ve Forge WebGL bağının kesilmesi Faz 8 kabulünden sonra. Yalnız Faz 10 (SDK ilk kez geç sınanır) ve Faz 6'da tam göç (oyun Faz 7–8 boyunca hasarsız kalır) reddedildi |
 | K9 | Referans donanım | Kullanıcının GPU'su; performans hedefleri Faz 0 baseline'ından sonra konur | **Kapandı** 2026-11-10: referans **R1** = NVIDIA GeForce RTX 3060 12 GB (sürücü 610.60, 2026-11-10) / Intel i5-11400F / 16 GB RAM / 1920×1080 60 Hz ekran. 1440p ölçümleri render çözünürlüğüyle (ekran dışı hedef / DPR) alınır ve kayıtta öyle yazılır. Hedef sayılar Faz 0 baseline'ından sonra; biçim: profil × çözünürlük başına medyan / p95 kare süresi + GPU süresi, 60 Hz bütçe 16,6 ms. Sürücü değişikliği ölçüm kaydına yazılır. İkinci (düşük) referans gerekip gerekmediği K4'ün Faz 6 kararıyla birlikte. Dış hedef sınıf, ölçülemediği için reddedildi |
 | K10 | Faz 1 NO-GO çıkarsa bu depo ve 2a iskeleti | 2a kapısına kadar tamamlanır (three'siz, renderer'dan bağımsız). Sonra iskelet korunur ve `render` katmanı Forge `render-three`'den (klasik `WebGLRenderer`) uyarlanır; mimari kazançlar (veri modeli, şema, kayıt, SDK) renderer'a bağlı değil. Bedeli: 2b'ye ~23.300 satırlık render uyarlaması eklenir ve iki depo dönemi uzar | **Kapandı** 2026-11-10: öneri olduğu gibi — NO-GO'da yeni iskelet + klasik `WebGLRenderer` katmanı. Depoyu dondurup Forge WebGL'de devam etmek 2a'nın mimari kazançlarını (veri modeli, şema, kayıt, SDK) Forge'a parça parça geri taşımayı gerektirdiği, kararı NO-GO anına bırakmak 2a'yı belirsiz hedefle yürüttüğü için reddedildi. `WebGPURenderer`'ın WebGL2 backend'i seçenek değil: NO-GO nedeni renderer'ın CPU maliyetiyse aynı maliyeti taşır |
-| K11 | Tarayıcı kapsamı | Editör: yalnız masaüstü Chromium (Chrome / Edge), R1'de. Oyun: başlangıçta aynı; Firefox / Safari kapsamı Faz 6'da K4 fallback ölçümüyle birlikte karara bağlanır. Kapsam dışı tarayıcıda boot hata ekranı açık mesaj verir | **Kapandı** 2026-11-10: öneri olduğu gibi — editör yalnız masaüstü Chromium; oyunun Firefox / Safari kapsamı Faz 6'da K4 ölçümüyle. Oyun için Firefox + Safari'yi ilk günden hedeflemek her fazın kabulüne iki tarayıcı daha eklediği için reddedildi |
+| K11 | Tarayıcı kapsamı | Editör ve oyun için masaüstü Chrome ve Edge. Kapsam dışı tarayıcıda başlangıç ekranı desteklenen tarayıcıları gösterir | **Kapandı** 2026-11-29 (kullanıcı, 6e ölçümü sonrası). Firefox aday olarak kalır. Üretim akışı R1'de Chrome ve Edge ile doğrulandı |
 | K12 | Kapsam: hangi Forge özellikleri taşınmaz | Ürün tezinin ölçütüne göre (mimari §0.0); eski oyunların kullanımı ölçüt değil | **Kapandı** 2026-11-11 (kullanıcı, öneri olduğu gibi). **Taşınmaz:** diyalog (`engine/dialogue`, editör, asset'ler, rapor hattı); AI yazım yığını (`engine/ai`: controller, BT, State Tree, EQS, Blackboard, Smart Object ve editörleri; AI mantığı oyun kodunda); Actor Script'in betik yüzeyi (değişkenler, olay / mesaj bağlamaları, dispatcher, arayüz, referans, construction; sınıf parametreleri şemalı bileşen alanlarıyla); ragdoll ve kalkma karışımı, montage girişleri; Sound Cue editörü, ses bileşeni ve Ambient Sound; hareketli platform, spline takipçisi, level geçişi / portallar. **Taşınır:** ses ve UI kod kütüphaneleri, karakter hareketi, takip kamerası ve spring arm, Recast / Detour navigasyonu, algı, Player Start. **Yeni:** genel veri editörü (A13) ve ajan düzenleme komutları (A12), Faz 4. **UI widget editörü (kullanıcı kararı 2026-11-19, Faz 6 kararı 5):** şemalı JSON + genel veri editöründe önizleme ve HUD yerleşimi (anchor / konum sürükleme); tam görsel tasarımcı yok. Taşınmayan kod `forge-webgl-final` etiketinde durur; bir oyun isterse dikey özellik modülü olarak gelir. **Behavior (kullanıcı kararı 2026-11-12):** olay ve mesaj işleyicileri davranışın kod kaydında (`BehaviorDefinition`: `tick`, `events`, `messages`); aktör `Behavior` bileşeniyle (script + parametreler) davranışı seçer |
 
 ## 9. v0.1'den korunanlar
@@ -1713,6 +1723,7 @@ silinebilir.
 | 2026-11-29 | v2.41 | Faz 6d tamamlandı. Güvenli araç giriş/çıkışı, araç varlığı ve tekerlek editörü, spline AI ve Starter Vehicle Pilot. 99 odaklı test, WebGPU ve WebGL2 sürüş ve editör doğrulaması. SDK 0.1.25, mimari v1.105. |
 | 2026-11-29 | v2.42 | Faz 6e Navigation Volume ve Recast önizlemesi (`25dcd0f`), animasyonlu RTS Scout (`acc88a6`), `/rts-6e/` üretim paketi ve 48 odaklı test doğrulandı. K4/K11 açık. |
 | 2026-11-29 | v2.43 | K4/K11 tarayıcı matrisi ve WebGPU ile WebGL2 compute karşılaştırması R1'de ölçüldü. Yoğun örnekte WebGL2 CPU kare süresi p95 22,20 ms, WebGPU 5,30 ms. Üretim kapsamı kararı açık. |
+| 2026-11-29 | v2.44 | Faz 6e kapandı. Kullanıcının masaüstü Chrome ve Edge, WebGPU ve açık WebGL2 test kipi kararı uygulandı (`46bd0f1`). Faz 6 ortak kapısı açık. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |
