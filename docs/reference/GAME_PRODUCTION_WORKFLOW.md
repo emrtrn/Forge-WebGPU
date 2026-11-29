@@ -76,7 +76,7 @@ geçildiğinde aynı kayıt düzenini, ana plandaki Ridgebound pilot kopyasını
 oynanabilir kesitinde kullan. İlk adım sahne üretimini ve ölçümü, ikinci adım
 oyuncu akışını doğrular.
 
-Pilotun runtime önkoşulları [Forge yeniden inşa planında](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-6--oyun-runtimeı-ve-araçlar)
+Pilotun runtime önkoşulları [Forge yeniden inşa planında](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-6--oyun-runtimeı-ve-araçlar-kapandı-2026-11-29)
 yer alır. Bu akışın çıkış noktası yerel `docs/scenario-threejs-game-world`
 incelemesindeki `references/production-order.md` ve `references/testing.md`
 belgeleridir.
