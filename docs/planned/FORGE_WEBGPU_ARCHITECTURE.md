@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
+**Güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapsam kararları S1–S10; A13 veri tabloları ve oyunun veri asset'ini SDK'dan okuması.
+
+**Önceki güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
 
 **Önceki güncelleme:** v1.106 · 2026-11-29 — §4.7 Faz 6e navigasyon önizlemesi ve oyun kodundan AI karakter animasyonu.
 
@@ -1823,6 +1825,14 @@ düşen alan uyarı değil, **hatadır**.
     JSON, genel veri editöründe önizleme + HUD yerleşimi (anchor / konum
     sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı). Karakter
     pilotu FPS Sandbox, araç pilotu Ridgebound (K8).
+  - *Faz 6 kapsam kararları (kullanıcı, 2026-11-29; S1–S10, tablo planda):*
+    etkileşimde motor yakındaki etkileşilebilir aktörü bulur ve oyuna bildirir;
+    metin ve sonuç oyundadır. Skor / hedef / süre / kazanma kuralları için motor
+    sistemi yoktur: mantık oyun kodunda, ayarlanan değerler veri asset'inde.
+    Skeletal mesh için ayrı editör yazılmaz; model editörü animasyon görünümü,
+    klip seçici, soket ve animasyon olay işareti alır. Katmanlı klip / gövde
+    maskesi ve root motion ertelendi. Ses araçları ve ragdoll gövde editörü
+    taşınmaz.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü
@@ -2776,6 +2786,13 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   önizlemeyle: materyal (küre), static mesh (`forge.model` içe aktarma ayarları +
   model; çarpışma Faz 6), aktör sınıfı (bileşen ağacı, Add Component, sınıf
   varsayılanları). Elle yazılmış ayrı asset editörü yok.
+  *Veri tabloları (kullanıcı, 2026-11-29; S10, Faz 6):* oyun kendi veri
+  asset'ini SDK'dan şemadan doğrulanmış okur (kimliğe göre ya da türün
+  tamamı). Tablo iç içe alanları sütun yapar, arar, sıralar, filtreler ve aynı
+  türdeki bütün asset'leri tek tabloda gösterir; her satır kendi dosyasına
+  kaydedilir. Değişen değer git'teki son commit'teki değerine döndürülebilir.
+  Tablolar arası kayıt seçici ve oyunun tutarlılık doğrulayıcısı eklenir.
+  Oyuna özel editör yine yazılmaz; Excel / Sheets pano yapıştırması yoktur.
   *Uygulama (Faz 4 adım 7, 2026-11-14):* `editor/assets` ortak belge
   adaptörleri (JSON asset / model meta / aktör sınıfı), revizyonlu oturum,
   bağımsız undo / redo ve tek pencere. Content Browser çift tık / Open,

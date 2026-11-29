@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.47 · 2026-11-29 — Faz 6 yeniden açıldı: v2.46 kapanışı hatalıydı ve geri alındı. Kalan işler kod araması ile denetlenip Faz 6 bölümüne yazıldı.
+**Güncelleme:** v2.48 · 2026-11-29 — Faz 6 kapsam kararları S1–S10: etkileşim, animasyon görünümü / soket / olay ve veri tabloları Faz 6'da; katmanlı klip ve root motion ertelendi; oyun kuralları, ses araçları ve ragdoll editörü taşınmaz.
+
+**Önceki güncelleme:** v2.47 · 2026-11-29 — Faz 6 yeniden açıldı: v2.46 kapanışı hatalıydı ve geri alındı. Kalan işler kod araması ile denetlenip Faz 6 bölümüne yazıldı.
 
 **Önceki güncelleme:** v2.45 · 2026-11-29 — Kullanıcı Faz 6b görsel kabulünü onayladı. Kalan oynanış doğrulamaları açık.
 
@@ -1083,8 +1085,8 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | Alt faz | Uygulanan ve doğrulanan | Açık |
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
-| 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | Kalan işler: INV-F05, F06, F09, D47, D27 |
-| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı | Alt faz kapısı geçti; kalan işler: INV-C04, C05, G23, H21 (C06 için kapsam kararı) |
+| 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | Kalan işler: INV-F05, F06, D47 (S1), D27 |
+| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı | Alt faz kapısı geçti; kalan işler: animasyon (S3–S5) ve veri tabloları (S10) |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
 | **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
@@ -1220,7 +1222,24 @@ Faz 6 ortak kapısı açık. Canlı hava profili Faz W W8'de araç temasına ba�
   Beş üretim testi, 19 boot/rozet testi ve gerçek WebGPU Navigation Volume
   testi geçti.
 
-#### Kalan işler (denetim 2026-11-29)
+#### Kapsam kararları S1–S10 (kullanıcı, 2026-11-29; hepsi öneri olduğu gibi)
+
+Ölçüt mimari §0.0.
+
+| ID | Konu | Karar |
+|---|---|---|
+| S1 | Etkileşim (INV-D47) | Faz 6'da: motor yakındaki etkileşilebilir aktörü bulur, tuşa basılınca oyuna bildirir; ekrandaki yazı ve sonuç oyunda |
+| S2 | Oyun kuralları: skor, hedef, süre, kazanma (INV-F09) | Taşınmaz: kural mantığı oyun kodunda, ayarlanan değerler veri asset'inde |
+| S3 | Animasyon görünümü (INV-C04, C05) | Faz 6'da: Forge editörü taşınmaz; model editörüne klip listesi, oynatma, zaman çubuğu ve bileşen için klip seçici |
+| S4 | Soket (INV-G23) | Faz 6'da: kemiğe bağlantı noktası, görsel konumlama. Kemiğe bağlı isabet kutusunun kemik konumu ihtiyacı bu işte tasarlanır |
+| S5 | Animasyon olayları (INV-F09) | Faz 6'da: zaman çubuğunda olay işareti, oyuna bildirim |
+| S6 | Katmanlı klip ve gövde maskesi (INV-G23) | Ertelendi; koşul: FPS Sandbox M4 (botlar). Silahlı bir TPS daha önce başlarsa yeniden bakılır |
+| S7 | Root motion (INV-G23) | Ertelendi; koşul: bunu gerektiren bir klip |
+| S8 | Ses araçları (INV-H21) | Taşınmaz: manifest senkronu eski asset listesine bağlı; loudness raporu bir oyun isterse eklenir; codec yoklamasının faydası K4 ile azaldı |
+| S9 | Ragdoll gövde editörü (INV-C06) | Taşınmaz (K12) |
+| S10 | Veri tabloları (A13; INV-C12, E22) | Faz 6'da, aşağıdaki a–d. Excel / Sheets pano yapıştırması yok. "Eski değer" git'teki son commit'teki değerdir |
+
+#### Kalan işler (denetim 2026-11-29, kararlar sonrası)
 
 Denetim, açık kutuları ve `PORT_LOG` §1'deki Faz 6 satırlarından şüpheli
 olanları kod aramasıyla karşılaştırdı. Burada yazmayan satırlar davranış olarak
@@ -1235,22 +1254,38 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
 - [ ] **Oyuncu kontrolcüsü ve kamera devri (INV-F06).** Motorda oyuncu servisi,
       kamera servisi ve spring arm var; kontrolcü örnek projelerin kodunda. Mod
       sınırı kararına bağlı.
-- [ ] **Etkileşim ve oyun kuralları (INV-D47, F09).** `forge.interaction` yalnız
-      şema; motorda onu okuyan kod bulunmadı. Oyun kuralları ve animasyon
-      notify'larının karşılığı yok. Koddan kayıtlı davranışlar var.
+- [ ] **Etkileşim (S1, INV-D47).** `forge.interaction` bugün yalnız şema; motorda
+      onu okuyan kod bulunmadı.
 - [ ] **Oynanış spline'ı (INV-D27).** `forge.spline` şemasını araç AI okuyor.
       Add Actor girişi ve viewport'ta nokta düzenleme bulunmadı.
 
-**Sunum (6c)**
+**Animasyon (6c)**
 
-- [ ] **Skeletal Mesh editörü (INV-C04, C05).** İskelet, soket ve animasyon kipi
-      olan editör bulunmadı.
-- [ ] **Animasyon çizimi (INV-G23).** Tek klip ve ağırlıklı karışım çalışıyor.
-      Katmanlı klip, gövde maskesi, root motion ve soket bulunmadı.
-- [ ] **Ses araçları (INV-H21).** Manifest senkronu, loudness denetimi ve codec
-      yoklaması `tools/`'ta yok.
-- [ ] **Kapsam kararı (INV-C06).** Satır ragdoll gövdelerinin editörü; K12
-      ragdoll'u taşımıyor. "Taşınmaz" işaretlemek kullanıcı onayı ister.
+Sıra S3 → S4 → S5. Bugün `forge.skeletalMesh` klibi düz metin alanı; tek klip ve
+ağırlıklı karışım çalışıyor.
+
+- [ ] **S3** Animasyon görünümü ve klip seçici.
+- [ ] **S4** Soket.
+- [ ] **S5** Animasyon olayları.
+
+**Veri tabloları (S10)**
+
+Sıra a → b → c → d. Denetimde bulunan: `WorldJsonAssetsKey` SDK'da yok, bu
+yüzden oyun kendi veri asset'ini desteklenen yoldan okuyamıyor. Tablo yalnız tek
+asset içindeki dizileri gösteriyor ve iç içe alanları sütun yapmıyor.
+Kaydedilmemiş asset taslağı Play'e girmez (A6).
+
+- [ ] **S10a** SDK veri okuma: kimliğe göre tek asset ya da bir türün bütün
+      asset'leri, şemadan doğrulanmış.
+- [ ] **S10b** Tablo: hizalı sütunlar, iç içe alanlara sütun, arama, sıralama,
+      filtre.
+- [ ] **S10c** Aynı türdeki bütün asset'ler tek tabloda; her satır kendi
+      dosyasına kaydedilir. Tek dosyada liste de, dosya başına kayıt da
+      desteklenir.
+- [ ] **S10d** Değişen hücrenin vurgulanması ve git'teki son commit'teki değerine
+      döndürülmesi, tablolar arası kayıt seçici, oyunun tutarlılık
+      doğrulayıcısı. Git'i olmayan projede ve henüz commit'lenmemiş dosyada
+      davranış iş tasarımında belirlenir.
 
 **Faz kapısı**
 
@@ -1789,6 +1824,7 @@ silinebilir.
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-11-29 | v2.48 | Faz 6 kapsam kararları S1–S10 (kullanıcı, öneriler). Veri tabloları denetiminde bulunan: oyun veri asset'ini SDK'dan okuyamıyor, tablo ThreeAges ihtiyacını karşılamıyor (S10). Excel / Sheets yapıştırması yok; eski değer git'teki son commit. Mimari v1.108, `PORT_LOG` §1. Yalnız belge; kod yok. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |
