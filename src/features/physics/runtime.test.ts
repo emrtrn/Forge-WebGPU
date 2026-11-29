@@ -666,3 +666,59 @@ test("vehicle assets apply drive and sound tuning while old assets keep flat-for
     game?.stop();
   }
 });
+
+test("a spline AI drives through the chassis and releases control on player possession", async () => {
+  const route = {
+    id: actorId("3"), name: "Route", transform: { p: [3, 0, -5], s: [1, 1, 2] },
+    components: { route: { type: "forge.spline@1", points: [[0, 0, 0], [0, 0, 13]] } },
+  };
+  const car = {
+    id: actorId("4"), name: "AI Car", transform: { p: [3, 0.8, -5] },
+    components: {
+      chassis: { type: "forge.collider@1", motion: "dynamic", size: [0.69, 0.25, 1.95] },
+      vehicle: { type: "forge.vehicle@1" },
+      driver: { type: "forge.vehicleAiDriver@1", route: route.id, targetSpeed: 6 },
+    },
+  };
+  const floor = {
+    id: actorId("5"), name: "Floor", transform: { p: [0, -0.5, 0] },
+    components: { volume: { type: "forge.blockingVolume@1", size: [20, 0.5, 40] } },
+  };
+  const { options, step } = harness({
+    features: [physicsFeature, playerFeature, vehicleFeature],
+    loadLevel: async () => ({ level: { ...LEVEL, actors: [floor, car] } }),
+  });
+  const game = await bootGame(options);
+  try {
+    const { world } = game!;
+    const players = world.services.require(PlayerServiceKey);
+    const service = world.services.require(VehicleServiceKey);
+    let frame = 0;
+    const advance = (frames: number) => {
+      for (let index = 0; index < frames; index += 1) step(frame++ * 1000 / 60);
+    };
+    const position = () => world.context.actor(car.id)!.transform.p;
+    advance(60);
+    expect(position()[2]).toBeCloseTo(-5, 1);
+    world.context.spawnActors([route]);
+    advance(120);
+    expect(position()[2]).toBeGreaterThan(1);
+    expect(position()[0]).toBeCloseTo(3, 1);
+    expect(service.state(car.id)!.forwardSpeed).toBeGreaterThan(4);
+    advance(390);
+    expect(position()[2]).toBeGreaterThan(17);
+    expect(position()[2]).toBeLessThan(21.5);
+    expect(Math.abs(service.state(car.id)!.forwardSpeed)).toBeLessThan(0.5);
+    expect(service.state(car.id)!.telemetry?.input.handbrake).toBe(true);
+    players.possess(car.id);
+    advance(2);
+    players.possess(null);
+    const stopped = position()[2];
+    world.context.destroyActors([route.id]);
+    world.context.spawnActors([{ ...route, transform: { ...route.transform, p: [3, 0, stopped - 2] } }]);
+    advance(120);
+    expect(position()[2]).toBeCloseTo(stopped, 1);
+  } finally {
+    game?.stop();
+  }
+});

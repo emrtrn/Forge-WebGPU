@@ -1,4 +1,4 @@
-import { array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3 } from "../../core/index.ts";
+import { actorRef, array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3 } from "../../core/index.ts";
 
 const steeringPoint = (max: number) => object({
   speedMps: num({ default: 0, min: 0 }),
@@ -89,3 +89,12 @@ export const Vehicle = defineComponent("forge.vehicle", 1, {
   model: assetRef({ assetType: "forge.model", hint: "Şasi ve isteğe bağlı tekerlek node'larını taşıyan model." }),
   playerInput: bool({ default: false, hint: "Oyuncu bu aracı ele aldığında varsayılan araç girdisini kullanır." }),
 }, { label: "Vehicle", spatial: true, persistTransform: true });
+
+export const VehicleAiDriver = defineComponent("forge.vehicleAiDriver", 1, {
+  enabled: bool({ default: true }),
+  route: actorRef({ hint: "Güzergâhın Spline bileşenini taşıyan aktör." }),
+  entry: enumOf(["nearest", "start"], { default: "nearest" }),
+  wrapMode: enumOf(["spline", "loop", "stop"], { default: "spline" }),
+  targetSpeed: num({ default: 12, min: 0, hint: "Düz kesimde hedef hız, metre/saniye." }),
+  lookAheadDistance: num({ default: 5, min: 0.1, hint: "Dururken ileri bakış mesafesi, metre." }),
+}, { label: "Vehicle AI Driver" });

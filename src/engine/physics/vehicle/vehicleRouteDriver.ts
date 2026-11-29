@@ -119,16 +119,15 @@ export function stepVehicleRouteDriver(
   if (!route.loop) {
     speedLimit = Math.min(speedLimit, Math.sqrt(2 * settings.braking * Math.max(0, remaining - STOP_MARGIN)));
   }
-  const finished = !route.loop && remaining <= STOP_MARGIN + 0.5 && Math.abs(forwardSpeed) < STOPPED_SPEED;
-
   const steer = pursuitSteer(pose, targetPoint, forwardSpeed, definition);
-  if (finished) {
+  if (!route.loop && remaining <= STOP_MARGIN + 0.5) {
+    const rolling = forwardSpeed > definition.reverseSpeedThreshold + STOPPED_SPEED;
     return {
-      input: { throttle: 0, brake: 0, steer, handbrake: true },
+      input: { throttle: 0, brake: rolling ? 1 : 0, steer, handbrake: true },
       state: { distance },
       targetPoint,
       speedLimit: 0,
-      finished,
+      finished: Math.abs(forwardSpeed) < STOPPED_SPEED,
     };
   }
   return {
@@ -136,7 +135,7 @@ export function stepVehicleRouteDriver(
     state: { distance },
     targetPoint,
     speedLimit,
-    finished,
+    finished: false,
   };
 }
 

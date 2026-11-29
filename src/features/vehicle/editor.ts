@@ -3,7 +3,7 @@ import { defineFeatureEditor, type AssetEditorExtensionContext } from "../../edi
 import { createReferenceCarDefinition } from "../../engine/physics/vehicle/vehicleTypes.ts";
 import { Collider } from "../physics/schema.ts";
 import { Shape } from "../shape/schema.ts";
-import { Vehicle, VehicleAsset } from "./schema.ts";
+import { Vehicle, VehicleAiDriver, VehicleAsset } from "./schema.ts";
 
 type Wheel = FieldValues<typeof VehicleAsset.json.fields>["wheels"][number];
 
@@ -47,7 +47,10 @@ function wheelTools(ctx: AssetEditorExtensionContext) {
 
 export default defineFeatureEditor({
   feature: "forge.vehicle",
-  components: { "forge.vehicle": { icon: "gameplay", outliner: "gameplay" } },
+  components: {
+    [Vehicle.name]: { icon: "vehicle", outliner: "gameplay" },
+    [VehicleAiDriver.name]: { icon: "vehicle", outliner: "gameplay" },
+  },
   newAssets: [{
     type: VehicleAsset.name, label: "Vehicle",
     values: { wheels: createReferenceCarDefinition().wheels },
