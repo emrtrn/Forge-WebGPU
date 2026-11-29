@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { encodeRgbaPng } from "../../tools/procgen/png.ts";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { cubeGlb } from "./glb.ts";
 import { openEditor, testBudget, WEBGL_QUERY, SAVE_CONFLICT } from "./support.ts";
@@ -14,6 +15,7 @@ import { openEditor, testBudget, WEBGL_QUERY, SAVE_CONFLICT } from "./support.ts
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";
 const MODEL = `ast_${"a".repeat(31)}1`, MATERIAL = `ast_${"a".repeat(31)}2`, CLASS = `ast_${"a".repeat(31)}3`, DATA = `ast_${"a".repeat(31)}4`;
+const EFFECT = `ast_${"f".repeat(30)}01`, ATLAS = `ast_${"f".repeat(30)}02`;
 const MESH = `act_${"b".repeat(31)}1`, INSTANCE = `act_${"b".repeat(31)}2`, CHILD = `act_${"b".repeat(31)}3`;
 let temp: string, project: string, server: ViteDevServer | undefined, base: string;
 const disk = (path: string) => join(project, ...path.split("/"));
@@ -49,6 +51,15 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
     { id: INSTANCE, name: "Instance", class: CLASS, spatiallyLoaded: false, transform: { p: [2, 0, 0] }, overrides: { shape: { type: "forge.shape@2", castShadow: false } } },
     { id: CHILD, name: "Child", parent: MESH, spatiallyLoaded: false, transform: { p: [0, 1, 0] } },
   ] });
+  const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+  const pixels = Uint8Array.from({ length: 32 * 32 * 4 }, (_, i) => {
+    const pixel = i >>> 2, color = colors[(pixel % 32 >= 16 ? 1 : 0) + (pixel >= 16 * 32 ? 2 : 0)]!;
+    return i % 4 === 3 ? 255 : color[i % 4]!;
+  });
+  await writeFile(disk(`${FOLDER}/atlas.png`), encodeRgbaPng(32, 32, pixels));
+  await write(`${FOLDER}/atlas.png.meta.json`, { schema: "forge.assetMeta/1", id: ATLAS, type: "forge.texture@1", license: "CC0-1.0", source: { origin: "authored" } });
+  await write(`${FOLDER}/atlas.effect.json`, { schema: "forge.particleEffect/1", id: EFFECT, texture: ATLAS,
+    atlasColumns: 2, atlasRows: 2, atlasFrames: 4, rate: 16, lifetime: 1.6, velocity: [0, 3, 0], spread: 0, size: 0.18, endSize: 0.18 });
   server = await createServer({ root: REPO, configFile: false, logLevel: "error", plugins: [forgeServerPlugin({ projectRoot: project })],
     resolve: { alias: { "@forge/sdk": join(REPO, "src/sdk/index.ts"), "@forge/editor-sdk": join(REPO, "src/editor-sdk/index.ts") } }, server: { host: "127.0.0.1", port: 0 },
   });
@@ -537,5 +548,45 @@ test("repeated preview windows release their private GPU geometry and retain one
   }
   expect(samples.at(-1)!.geometries).toBeLessThanOrEqual(samples[0]!.geometries);
   expect(samples.at(-1)!.textures).toBeLessThanOrEqual(samples[0]!.textures);
+  expect(errors).toEqual([]);
+});
+
+test("particle effect previews atlas frames and saves edits through the asset editor", async ({ page }, info) => {
+  const errors = await open(page);
+  await asset(page, "atlas.effect.json");
+  const preview = page.getByTestId("asset-editor-preview");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1");
+  const canvas = preview.getByTestId("forge-canvas");
+  await expect(canvas).toBeVisible();
+  if (!WEBGL_QUERY) await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+
+  await expect.poll(async () => {
+    const shot = await preview.screenshot();
+    return page.evaluate(async (base64) => {
+      const image = new Image(); image.src = `data:image/png;base64,${base64}`; await image.decode();
+      const copy = document.createElement("canvas"); copy.width = image.width; copy.height = image.height;
+      const drawing = copy.getContext("2d")!; drawing.drawImage(image, 0, 0);
+      const data = drawing.getImageData(0, 0, copy.width, copy.height).data;
+      const hits = [false, false, false];
+      for (let i = 0; i < data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) {
+          if (data[i + channel]! > 80 && data[i + channel]! > Math.max(data[i + (channel + 1) % 3]!, data[i + (channel + 2) % 3]!) * 2) hits[channel] = true;
+        }
+      }
+      return hits;
+    }, shot.toString("base64"));
+  }, { timeout: 12_000 }).toEqual([true, true, true]);
+  await info.attach("Particle atlas", { body: await preview.screenshot(), contentType: "image/png" });
+
+  const frames = page.getByTestId("asset-field-atlasFrames");
+  await frames.fill("2"); await frames.press("Tab");
+  await save(page);
+  expect(await json(`${FOLDER}/atlas.effect.json`)).toMatchObject({ atlasFrames: 2, texture: ATLAS });
+  await page.getByTestId("asset-editor-preset").click();
+  await page.getByTestId("asset-preset-item").getByText("Embers").click();
+  await expect(page.getByTestId("asset-field-rate")).toHaveValue("20");
+  await page.getByTestId("asset-editor-undo").click();
+  await expect(frames).toHaveValue("2");
+  await close(page);
   expect(errors).toEqual([]);
 });

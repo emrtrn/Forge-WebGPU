@@ -1,4 +1,4 @@
-import { assetRef, bool, color, defineComponent, defineJsonAssetType, num, vec3 } from "../../core/index.ts";
+import { assetRef, bool, color, defineComponent, defineJsonAssetType, num, vec3, type FieldValues } from "../../core/index.ts";
 
 export const ParticleEffect = defineJsonAssetType("forge.particleEffect", 1, {
   suffix: ".effect.json",
@@ -14,8 +14,13 @@ export const ParticleEffect = defineJsonAssetType("forge.particleEffect", 1, {
     gravity: num({ default: 0 }),
     seed: num({ default: 1, min: 1, max: 2147483647, step: 1 }),
     texture: assetRef({ assetType: "forge.texture" }),
+    atlasColumns: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlas?n?n s?tun say?s?." }),
+    atlasRows: num({ default: 1, min: 1, max: 64, step: 1, hint: "Sprite atlas?n?n sat?r say?s?." }),
+    atlasFrames: num({ default: 1, min: 1, max: 4096, step: 1, hint: "?st soldan ba?layarak ?m?r boyunca oynat?lan kare say?s?." }),
   },
 }, { label: "Particle Effect", hint: "Sprite parçacıklarının doğuş, hareket ve görünüm değerleri." });
+
+export type ParticleEffectData = FieldValues<typeof ParticleEffect.json.fields>;
 
 export const ParticleEmitter = defineComponent("forge.particleEmitter", 1, {
   effect: assetRef({ assetType: ParticleEffect.name }),

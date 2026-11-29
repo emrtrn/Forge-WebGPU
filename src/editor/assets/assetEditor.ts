@@ -211,7 +211,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
       if (preview) button("Focus", "asset-editor-focus", () => preview?.focus());
       const presets = options.editors.flatMap((editor) => editor.newAssets).filter((template) => template.type === asset.type);
       if (presets.length) button("Preset…", "asset-editor-preset", () => {
-        void openPicker({ document: doc, host: fields, title: "Material Preset", testId: "asset-preset", items: presets.map((template, i) => ({ id: String(i), label: template.label })) }).then((index) => {
+        void openPicker({ document: doc, host: fields, title: "Asset Preset", testId: "asset-preset", items: presets.map((template, i) => ({ id: String(i), label: template.label })) }).then((index) => {
           if (index === null) return;
           const def = options.registry.getAssetType(asset.type);
           if (def && isJsonAssetType(def)) {
