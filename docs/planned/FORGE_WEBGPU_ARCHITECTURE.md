@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.103 · 2026-11-28 — §4.7 Faz 6b, World'e bağlı Forge karakter çözücüsü ve şemalı basamak ve eğim ayarları.
+**Güncelleme:** v1.104 · 2026-11-29 — §4.7 Faz 6c ağırlıklı iskelet klipleri, ortak partikül çizimi ve WES yağmur sesi.
+
+**Önceki güncelleme:** v1.103 · 2026-11-28 — §4.7 Faz 6b, World'e bağlı Forge karakter çözücüsü ve şemalı basamak ve eğim ayarları.
 
 **Önceki güncelleme:** v1.102 · 2026-11-28 — §4.7 Faz 6b level Game Mode seçimi, iskelet klibi seçimi ve SDK 0.1.22.
 
@@ -1656,8 +1658,7 @@ düşen alan uyarı değil, **hatadır**.
   World Settings seçim kimliğini `level.settings.gameMode` alanına yazar.
   Play, kalıcı aktörler yüklenince seçilen modu başlatır. `Project Default`
   projenin olağan açılışını çalıştırır. Mod, fizik öncesinde tick alır ve
-  Play sonunda kaynaklarını bırakır. Starter TPS pilotu etkin klibi
-  `SkeletalClipsKey` ile karakter hareketine göre seçer.
+  Play sonunda kaynaklarını bırakır. Starter TPS pilotu animasyonu 6c oynatma servisine verir.
 - **Karakter hareketi (6b):** `CharacterMovementService`, tek aktörlük Forge
   çözücüsüne `forge.characterMovement@1` alanlarını verir. Motor içi
   `MovementPhysicsKey`, World'ün statik engellerini ve zemin üçgenlerini
@@ -1666,6 +1667,16 @@ düşen alan uyarı değil, **hatadır**.
   sınanır. Çözülen ayak konumu `ActorMotionKey` üzerinden yazılır. Bileşenin
   basamak çıkma ve inme sınırları 0,45 ve 0,5 m, yürünebilir eğim sınırı
   45° varsayılanıyla açılır. SDK hareket sözleşmesi aynı kalır.
+- **Sunum (6c):** World'ün `SkeletalClipsKey` servisi tek klip ya da ağırlıklı
+  klipler seçer. `resolveBlendSpaceWeights` hız gibi oyun parametrelerini
+  ağırlıklara dönüştürür (SDK 0.1.24). Çizim bağlaması aynı klip etkin kaldığı
+  sürece oynatma zamanını korur. İskeletin önceki ve güncel kemik matrisleri
+  WebGPU MRT hız tamponunu besler. TRAA bu tamponu okur.
+  Partikül bağlaması ve Particle Effect taslak önizlemesi aynı örnekli
+  billboard simülasyonunu kullanır. `forge.particleEffect/1` atlas kareleri
+  parçacık ömrüne göre TSL'de örneklenir.
+  WES'te bir yağmur klibi seçildiğinde ses servisinin ambience kanalı
+  klibi döngüde çalar. Canlı yağış şiddeti ses düzeyini belirler.
 - **Render senkronu:** oynanış kodu three nesnelerine dokunmaz; render katmanı
   bileşenleri render bağlamalarıyla izler. "engine three'siz" kuralı böylece
   kalıcı olur.

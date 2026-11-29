@@ -363,6 +363,14 @@ Forge SHA: `forge-webgl-final` = `04b5fb23` (cut-over 2026-11-11; etiket
 nesnesi `253e01f0`, açıklamalı). Aksi yazılmadıkça her satır bu SHA'dan
 taşınır.
 
+**Faz 6c (2026-11-29).** Starter TPS ağırlıklı GLB kliplerini World servisiyle
+oynatır ve WebGPU hız tamponu hareketli kemiklerin hızını taşır (INV-D41,
+E07, E18, G23). Particle Effect önizlemesi sahneyle aynı örnekli billboard
+ve atlas çizimini kullanır (INV-C09, D45, E19, F30, G22). Starter WAV
+döngüsüyle WES şiddet kontrolü Web Audio'da doğrulandı (INV-E14, F17).
+HUD yerleşimi ve üretim checkpoint akışı tarayıcı testlerinden geçti
+(INV-F19, F20).
+
 **Faz 6 (2026-11-27).** Fizik ve terrain akışı World'e bağlandı (INV-F12,
 D43, D06, E13, A17); G8 üç sahnede canlı Rapier collider'ını ölçüyor. Player
 Start ve karakter yolu FPS Sandbox'ta (INV-F13, F05–F06), checkpoint ve UI

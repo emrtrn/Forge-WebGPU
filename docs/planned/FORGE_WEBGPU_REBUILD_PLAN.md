@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.39 · 2026-11-28 — Faz 6b karakter hareketi Forge çözücüsüne geçti. Hareket regresyonları, kayıtlı proje denetimi ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık.
+**Güncelleme:** v2.40 · 2026-11-29 — Faz 6c sunum kapısı geçti. Starter TPS animasyonu, partikül önizlemesi, yağmur sesi ve HUD/checkpoint doğrulandı. Sırada 6d araç giriş/çıkışı.
+
+**Önceki güncelleme:** v2.39 · 2026-11-28 — Faz 6b karakter hareketi Forge çözücüsüne geçti. Hareket regresyonları, kayıtlı proje denetimi ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık.
 
 **Önceki güncelleme:** v2.38 · 2026-11-28 — Faz 6b karakter hareketi planı: Play'in kapsül fırlatması yerine Forge'un taşınmış çözücüsü.
 
@@ -1062,7 +1064,7 @@ fiziği yağışla değişir (kapsam 9, tasarım 9).
 
 ### Faz 6 — Oyun runtime'ı ve araçlar
 
-**Uygulama durumu (2026-11-28).** Kullanıcı kararıyla 6a, W8–W9 sürerken
+**Uygulama durumu (2026-11-29).** Kullanıcı kararıyla 6a, W8–W9 sürerken
 başladı. Host Rapier WASM'i World kurulmadan önce hazırlar. W8 gelene kadar
 araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 
@@ -1070,7 +1072,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı | Kullanıcı hareket ve TPS görsel kabulü, view model'in FPS Sandbox'ta görsel kabulü ve oynanış araçlarının kalan kabulü |
-| 6c | World checkpoint ve Starter kayıt menüsü, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi, 3B ses, WES yağmur şiddetine bağlı ses, GLB klip oynatma, TSL billboard partikül. Starter üretim smoke'u kayıt, yükleme ve silmeyi doğruladı; RTS'de temalı Scout etiketi birimi izliyor | Animasyon blend space ve hız vektörü görsel kabulü, VFX editör/efekt kapsamı, seçilmiş yağmur klibiyle sesli sahne kabulü |
+| **6c ✓** | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı | — |
 | 6d | World araç bileşeni, sürüş girdisi, tekerlek çizimi ve motor sesi bağı. Node'da araç yüklenmiş gerçek terrain heightfield üzerinde yürüdü | Araç giriş/çıkış akışı, sözleşmenin kalan parametreleri, görsel ve sesli sürüş kabulü, W8 |
 | 6e | Collider tabanlı Recast/Detour, nav volume ve editör önizlemesi, algı servisi, `samples/rts` ve oyun projesi build'i. RTS birimi gerçek WebGPU'da duvarı dolaştı. FPS Sandbox build'i `verify:dist --strict` taraması ve `verify:build` doğrulamasından geçti | K4/K11 tarayıcı kapsamı ve fallback maliyeti, kalan nav/editör ve AI karakter kabulü |
 
@@ -1107,6 +1109,32 @@ aralığının medyanı / p95'i üç koşuda da yaklaşık 16,7 / 16,8 ms.
 Playwright Firefox 151 iki backend'de de canvas açtı ancak hazır sinyali
 ölçüm penceresinde gelmedi. Windows Playwright WebKit WebGL2 ile açıldı
 (17 / 20 ms). Safari macOS/iOS ve compute ağırlıklı sahnelerin maliyeti açık.
+
+**6c alt faz kapısı (2026-11-29).**
+
+- **Animasyon.** Starter TPS, yatay yer değiştirmeden ölçülen ve yumuşatılan
+  hızla durma, yürüme ve koşma kliplerini harmanlar. Havada zıplama klibi
+  kullanılır (SDK 0.1.24, `365194d`). WebGPU testi kemik hareketini
+  `RG16F` hız tamponundan okudu ve klip ağırlığı değişirken oynatma zamanının
+  korunduğunu doğruladı (`946c7af`). Starter TPS Play testinde TRAA ve hız
+  tamponu etkinken yürüyüş, koşu, zıplama ve iniş geçti. Oynanış WebGL2'de
+  de geçti (`7a834aa`).
+- **Partikül.** Particle Effect genel asset editöründe canlı önizlenir.
+  `.effect.json` isteğe bağlı sprite atlasını üst soldan satır sırasıyla
+  örnekler. Önizleme ile sahne aynı örnekli sprite çizimini kullanır.
+  WebGPU ve WebGL2 testinde atlas renkleri, kayıt ve hazır ayarı geri alma
+  doğrulandı (`677e019`, `2a77b77`).
+- **Ses.** Starter paketindeki `AM_Fine_Rain_Loop.wav`, Lumina SFX v1.5.0
+  `fine-drizzle-loop` tarifinden çevrimdışı üretildi. Kaynak ve ses lisansı
+  asset metadatasında. Chrome Web Audio dosyayı çözdü, yağmur başına bir
+  döngü başlattı ve hava açılınca durdurdu. World testi şiddetle ses düzeyi
+  değişimini doğruladı (`125d216`).
+- **UI ve checkpoint.** HUD önizlemesinde sağ üst çapaya göre sürükleme,
+  geri alma, yineleme ve kayıt WebGPU ve WebGL2'de geçti (`fc114fb`).
+  Starter üretim smoke'u alt dizinden açılışı ve checkpoint yazma, geri
+  yükleme ve silmeyi doğruladı. Katman, SDK, tip ve asset denetimleri geçti.
+
+Sıradaki motor işi 6d araç giriş/çıkış akışı. Faz 6'nın ortak kapısı açık.
 
 #### 6b karakter hareketi: Forge çözücüsüne geçiş (2026-11-28)
 
@@ -1271,17 +1299,16 @@ sonra.
       `engine-testing-is-test-only` kuralı silinir (2b iskele kararı).
       Alt sistemler şemalı bileşenlerden okur; `src/engine/legacy/` ve
       `engine-legacy-stays-in-engine` kuralı silinir (2b geçiş kararı).
-- [ ] **UI widget editörü (K12, karar 2026-11-19):** widget'lar şemalı JSON,
+- [x] **UI widget editörü (K12, karar 2026-11-19):** widget'lar şemalı JSON,
       genel veri editöründe önizlemeyle; önizlemede HUD yerleşimi (anchor ve
       konum sürükleme). Tam görsel tasarımcı yok (Faz 6 kararı 5, 6c).
-- [ ] Skeletal mesh ve animasyon: skinning'li mesh'in WebGPU'da çizimi (MRT /
+- [x] Skeletal mesh ve animasyon: skinning'li mesh'in WebGPU'da çizimi (MRT /
       hız vektörü sözleşmesine uygun), klip oynatma, blend space
       (`engine/animation`). Faz 3 yalnız statik mesh'i kapsar; karakter görseli
       burada gelir. Animasyon–ragdoll geçişi yok (K12).
-- [ ] VFX: partikül efektleri TSL'de. WebGPU'da nokta boyutu yok; büyük
-      noktalar `Sprite` + instancing ile `PointsNodeMaterial`'a çevrilir.
-      Mümkünse compute partikül. Yağış ayrı bir çizimdir (Faz W); yağmur sesi ses
-      dünyaya bağlanınca (6c) WES'in yağış şiddetini okur.
+- [x] VFX: örnekli billboard partikül, TSL sprite atlası ve canlı asset
+      önizlemesi. Partikül simülasyonu CPU'da çalışır. Yağış Faz W'nin ayrı
+      çizimidir. Yağmur sesi WES'in canlı yağış şiddetini okur.
 - [ ] Araçlar: Vehicle component, tekerlek görsel node'ları, motor sesi, yüzey
       tepkisi (Faz W W8'in canlı profiliyle; W8 gelmediyse bugünkü örnekleyici).
 - [x] `templates/game-starter` karşılığı. `samples/starter` örneği ve
@@ -1610,6 +1637,7 @@ silinebilir.
 | 2026-11-28 | v2.36 | 6b: `forge.viewModel@1` ve kamera servisiyle etkin model seçimi (SDK 0.1.21). Modelin ayrı görüş açısı, kendi derinliği ve dünya görüntüsünün korunması odaklı Chrome WebGPU ve WebGL2 testlerinde geçti. FPS Sandbox görsel kabulü açık. |
 | 2026-11-28 | v2.38 | 6b karakter hareketi planı (Faz 6, "6b karakter hareketi"): düz zeminde takılan `capsuleSweep` yerine Forge'un taşınmış çözücüsü `CharacterMovementService`'in arkasına; beş adım, regresyon testleri ve oynanış kabulü. Golden Hour ve açık kaynak araştırması; yedek Rapier `KinematicCharacterController`. Kod değişmedi. |
 | 2026-11-28 | v2.39 | 6b karakter hareketi Forge çözücüsüne geçti. 107 odaklı test, dört kayıtlı proje ve iki pilotun gerçek WebGPU oynanış denemesi geçti. Kullanıcı oynanış kabulü açık. |
+| 2026-11-29 | v2.40 | Faz 6c tamamlandı. Starter TPS blend space ve WebGPU hız tamponu/TRAA, Particle Effect önizlemesi ve atlası, Starter yağmur klibi, HUD ve üretim checkpoint akışı doğrulandı. SDK 0.1.24, mimari v1.104. Sıradaki motor işi 6d araç giriş/çıkışı. |
 | 2026-11-26 | v2.28 | Faz W W6 halkalar ve birikintide rüzgâr (`95e0ae5`): ortak halka düğümü (CPU ikizi `rainRipples.ts`), sıklık anlık yağmurla, uzakta / siper altında yok, simülasyon saati; materyal birikintisi, ıslak yama (hafif) ve `forge.puddle` suyu; materyal birikintisinde prosedürel rüzgâr tepeleri; WES `rippleStrength`, `rippleSize`, `rippleDensity`, `windRippleStrength`; `puddleAccept` çizilir. Smoke'lar pipeline +0. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.27 | Faz W W5 sonrası (kullanıcı kararları; `4522d2d`, `d56944d`, `4c56ffa`, `38a80f2`, `8acbf1c`, `3581aad`): SSR roughness + Fresnel ağırlığıyla ve ortam yansımasının yerine (MRT `specular`), Post Process SSR ayarları, alfa kesimli yüzey SSR almaz; ıslaklık üç kademe (koyulaşma, ıslak yama, ayna birikinti; yalnız düz zeminde); `forge.puddle` `followWeather`. W6 yeniden kapsamlandı, çukur haritası Faz 7 sonrasına. Kullanıcı görsel kabulü bekleniyor. |
 | 2026-11-26 | v2.24 | Faz W W4 kapandı (kullanıcı görsel kabulü). Sırada W5: yağışla ıslanma, karlanma, kuruma (yeni oturumda). |

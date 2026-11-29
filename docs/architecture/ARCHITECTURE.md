@@ -36,7 +36,9 @@ girdi ve ses kendi World servislerinde çalışır. `engine/terrain/terrainResid
 çizim ve fizik için aynı tile verisini tutar. `gameplay/` oyuncu doğuşunu ve
 `engine/movement` içindeki Forge çözücüsüne bağlı kapsül hareketini sağlar.
 `runtime/persistence/worldCheckpoint` kayıt ve yüklemeyi sağlar. Oyun bu
-servisleri SDK üzerinden kullanır (rapor §4.7 ve §4.9).
+servisleri SDK üzerinden kullanır (rapor §4.7 ve §4.9). Starter TPS, 6c'nin
+`SkeletalClipsKey` servisiyle ağırlıklı klip oynatır. Particle Effect taslağı
+ve level emitter'ı aynı örnekli sprite çizimini kullanır.
 
 R7 otomatik LOD: three'siz türev veri / üretici `engine/geometry`, Node cache ve
 build `tools/triangles`, seçilebilir GPU / WebGL2 bağı ve worker `render/triangles`.
