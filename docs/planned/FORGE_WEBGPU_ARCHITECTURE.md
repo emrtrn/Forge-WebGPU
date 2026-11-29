@@ -1,8 +1,6 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.108 · 2026-11-29 — §4.7 Faz 6 kapandı; `testing/` ve `legacy/` silinmesi faz kapısından sonraya devredildi.
-
-**Önceki güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
+**Güncelleme:** v1.107 · 2026-11-29 — §4.7 K4/K11 üretim tarayıcısı ve WebGPU başlangıç gereksinimi.
 
 **Önceki güncelleme:** v1.106 · 2026-11-29 — §4.7 Faz 6e navigasyon önizlemesi ve oyun kodundan AI karakter animasyonu.
 
@@ -1825,10 +1823,6 @@ düşen alan uyarı değil, **hatadır**.
     JSON, genel veri editöründe önizleme + HUD yerleşimi (anchor / konum
     sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı). Karakter
     pilotu FPS Sandbox, araç pilotu Ridgebound (K8).
-  - *Faz 6 kapanışı (kullanıcı, 2026-11-29):* faz oynanış kabulüyle kapandı.
-    `src/engine/testing/` ve `src/engine/legacy/` silinmedi; silme planda
-    devredilen iş. Oyun çatısı modları (TPS / araç / RTS) `gameplay`'e
-    taşınmadı; §4.8'deki "oyun çatısı motorda" ilkesinin mod sınırı açık soru.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü

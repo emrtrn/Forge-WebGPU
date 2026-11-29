@@ -144,9 +144,8 @@ Yeni nesnelerde gölge varsayılan açık; kalite profili ayrıca sınırlar.
   testler import eder. Faz 6'da eski döngü kaldırıldı. World'e geçişi süren alt
   sistemler `src/engine/subsystem.ts` biçimini kullanır. İlerleme `npm run port:forge-tests`.
 - `src/engine/legacy/` geçiş modelidir (Forge'un eski bileşen okuyucuları):
-  yalnız `src/engine` import eder; şemalı bileşenlerle silinir (Faz 6
-  kapanışında devredildi, `testing/` ile birlikte). Yeni koda okuyucu ekleme,
-  şemaya git.
+  yalnız `src/engine` import eder; Faz 6'da şemalı bileşenlerle silinir. Yeni
+  koda okuyucu ekleme, şemaya git.
 
 ## Çalışma kuralları
 
