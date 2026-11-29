@@ -46,6 +46,8 @@ export default defineFeature({
       });
       return {
         actorsRemoved(actors) { for (const { id } of actors) clips.delete(id); },
+        // A moved actor keeps its clips; an edited one goes back to its authored clip.
+        actorsChanged(changes) { for (const { actor, transformOnly } of changes) if (!transformOnly) clips.delete(actor.id); },
         dispose: () => clips.clear(),
       };
     },
