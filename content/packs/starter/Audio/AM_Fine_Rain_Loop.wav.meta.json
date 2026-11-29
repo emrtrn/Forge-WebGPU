@@ -1,0 +1,11 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_34e189daf4b0449fad0f66ac3ebfa04f",
+  "type": "forge.audio@1",
+  "license": "LicenseRef-Lumina-Open-Game-Audio-1.0",
+  "source": {
+    "origin": "Lumina SFX v1.5.0, offline render, seed 104729",
+    "author": "LuminaBench contributors",
+    "url": "https://github.com/LuminaBench/lumina-sfx/blob/dbf1a1487fbbaa26e7335f5d3e2943219a0612c3/recipes/fine-drizzle-loop.ts"
+  }
+}
