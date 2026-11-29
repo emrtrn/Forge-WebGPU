@@ -8,6 +8,13 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.24
+
+API: 2f3b3286a2f0b3a4
+
+`SkeletalClips` accepts weighted playback alongside single-clip selection.
+The SDK exports the blend-space resolver and its data types.
+
 ## 0.1.23
 
 API: 0d67d040d393d27a

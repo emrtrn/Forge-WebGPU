@@ -18,7 +18,7 @@ interface SkeletalView {
   clips: readonly AnimationClip[];
   authoredClip: string;
   loop: boolean;
-  active: AnimationAction | null;
+  readonly active: Map<AnimationClip, AnimationAction>;
   waiting: boolean;
 }
 
@@ -38,7 +38,7 @@ export default defineRenderBinding({
         const entry: SkeletalView = {
           actor: actor.id, key, guid, holder, skeletons: new Set(), mixer: null, clips: [],
           authoredClip: typeof component.clip === "string" ? component.clip : "",
-          loop: component.loop === true, active: null, waiting: true,
+          loop: component.loop === true, active: new Map(), waiting: true,
         };
         entries.set(id(actor.id, key), entry);
         ctx.root.add(holder);
@@ -93,15 +93,36 @@ export default defineRenderBinding({
           const mixer = entry.mixer;
           if (!mixer) continue;
           const requested = selection?.current(entry.actor, entry.key) ?? entry.authoredClip;
-          const clip = requested ? entry.clips.find(({ name }) => name === requested) : entry.clips[0];
-          if (clip !== entry.active?.getClip()) {
-            entry.active?.stop();
-            entry.active = clip ? mixer.clipAction(clip) : null;
-            if (entry.active) {
-              entry.active.reset().setLoop(entry.loop ? LoopRepeat : LoopOnce, entry.loop ? Infinity : 1);
-              entry.active.clampWhenFinished = !entry.loop;
-              entry.active.play();
+          const blend = selection?.currentBlend(entry.actor, entry.key);
+          const desired = new Map<AnimationClip, number>();
+          let totalWeight = 0;
+          for (const { clip, weight } of blend ?? []) {
+            const source = entry.clips.find(({ name }) => name === clip);
+            if (!source) continue;
+            desired.set(source, weight);
+            totalWeight += weight;
+          }
+          if (totalWeight === 0) {
+            const clip = requested ? entry.clips.find(({ name }) => name === requested) : entry.clips[0];
+            if (clip) {
+              desired.set(clip, 1);
+              totalWeight = 1;
             }
+          }
+          for (const [clip, action] of entry.active) {
+            if (desired.has(clip)) continue;
+            action.stop();
+            entry.active.delete(clip);
+          }
+          for (const [clip, weight] of desired) {
+            let action = entry.active.get(clip);
+            if (!action) {
+              action = mixer.clipAction(clip).reset().setLoop(entry.loop ? LoopRepeat : LoopOnce, entry.loop ? Infinity : 1);
+              action.clampWhenFinished = !entry.loop;
+              action.play();
+              entry.active.set(clip, action);
+            }
+            action.setEffectiveWeight(weight / totalWeight);
           }
           mixer.update(dt);
         }

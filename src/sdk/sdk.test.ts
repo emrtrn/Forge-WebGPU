@@ -40,6 +40,7 @@ describe("@forge/sdk", () => {
       "isId",
       "num",
       "object",
+      "resolveBlendSpaceWeights",
       "text",
       "transform",
       "vec2",

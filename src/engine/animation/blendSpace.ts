@@ -44,8 +44,8 @@ export interface AssetSkeletonBlendSpaceDef {
 
 /** A clip plus its resolved blend weight for a given parameter value. */
 export interface BlendSampleWeight {
-  clip: string;
-  weight: number;
+  readonly clip: string;
+  readonly weight: number;
 }
 
 export function defaultBlendSpaceAxis(name: string): BlendSpaceAxisDef {

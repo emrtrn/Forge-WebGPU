@@ -18,6 +18,13 @@ interface ActorTransformUpdate
 
 type AssetId = `ast_${string}`
 
+interface AssetSkeletonBlendSpaceDef
+  axisX: BlendSpaceAxisDef
+  axisY?: BlendSpaceAxisDef | undefined
+  name: string
+  samples: Array<BlendSpaceSampleDef>
+  type: "1d" | "2d"
+
 interface AudioBus
   play: (clipId: string, options?: AudioPlayOptions) => AudioPlaybackHandle
   playOneShot: (clipId: string, options?: AudioPlayOptions) => void
@@ -88,6 +95,10 @@ interface BinaryAssetTypeDef<M>
   readonly name: string
   readonly storage: "binary"
   readonly version: number
+
+interface BlendSampleWeight
+  readonly clip: string
+  readonly weight: number
 
 interface CameraService
   current: () => RuntimeCameraPose | null
@@ -298,7 +309,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.23"
+const SDK_VERSION: "0.1.24"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -331,7 +342,9 @@ interface ShapeCast
   readonly shape: CastShape
 
 interface SkeletalClips
+  blend: (actor: ActorId, component: string, clips: readonly BlendSampleWeight[]) => void
   current: (actor: ActorId, component: string) => string | undefined
+  currentBlend: (actor: ActorId, component: string) => readonly BlendSampleWeight[] | undefined
   play: (actor: ActorId, component: string, clip: string | null) => void
 
 const SkeletalClipsKey: import("src/core/index").ServiceKey<SkeletalClips>
@@ -582,6 +595,8 @@ function num(options: Omit<NumberField, "kind">): NumberField
 
 function object<M extends FieldMap>(fields: M, options?: FieldUi): ObjectField<M>
 
+function resolveBlendSpaceWeights(blendSpace: AssetSkeletonBlendSpaceDef, params: { x: number; y?: number; }): BlendSampleWeight[]
+
 function text(options?: Partial<Omit<TextField, "kind">>): TextField
 
 function transform(options?: FieldUi & { readonly default?: Partial<Readonly<Transform>>; }): TransformField
@@ -710,7 +725,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.23"
+const SDK_VERSION: "0.1.24"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 
@@ -797,6 +812,18 @@ interface AssetTypeOptions  // src/core/assets/assetType.ts
 type AudioBusId = "ui" | "master" | "music" | "sfx" | "ambience" | "voice" | "notifications"  // src/engine/audio/audioBus.ts
 
 type AudioVec3 = readonly [number, number, number]  // src/engine/audio/audioTypes.ts
+
+interface BlendSpaceAxisDef  // src/engine/animation/blendSpace.ts
+  max: number
+  min: number
+  name: string
+
+interface BlendSpaceSampleDef  // src/engine/animation/blendSpace.ts
+  clip: string
+  x: number
+  y?: number | undefined
+
+type BlendSpaceType = "1d" | "2d"  // src/engine/animation/blendSpace.ts
 
 interface BoolField  // src/core/schema/fields.ts
   readonly default: boolean
