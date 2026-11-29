@@ -721,12 +721,12 @@ tests/engine/roadProfile.test.ts	9	check	A			engine/worldbuilder		src/engine/wor
 tests/engine/roadProfile.test.ts	19	check	A			engine/worldbuilder		src/engine/worldbuilder/roadProfile.test.ts	road profile: steeper ground is cut and filled to the grade limit	
 tests/engine/roadProfile.test.ts	31	check	A			engine/worldbuilder		src/engine/worldbuilder/roadProfile.test.ts	road profile: fixed heights hold; an impossible pair spreads its grade evenly	
 tests/engine/roadProfile.test.ts	46	check	A			engine/worldbuilder		src/engine/worldbuilder/roadProfile.test.ts	road network: later roads take earlier heights at joins and crossings	
-tests/engine/rtsCameraGameMode.test.ts	137	check	M			src	model:src		rts camera: the screen-edge band ramps in, and an off-canvas pointer stops the pan	
-tests/engine/rtsCameraGameMode.test.ts	156	check	M			src	model:src		rts camera: keys and the edge band add up, but never past full speed	
-tests/engine/rtsCameraGameMode.test.ts	173	check	M			src	model:src		rts camera: panning follows the heading and diagonals are not faster	
-tests/engine/rtsCameraGameMode.test.ts	194	check	M			src	model:src		rts camera: zoom stays inside its range and drives the pan speed	
-tests/engine/rtsCameraGameMode.test.ts	218	check	M			src	model:src		rts camera: the camera sits behind and above its focus, and reads the ground back	
-tests/engine/rtsCameraGameMode.test.ts	246	check	M			src	model:src		rts camera: wheel deltas normalize to notches whatever the browser reports	
+tests/engine/rtsCameraGameMode.test.ts	137	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: the screen-edge band ramps in, and an off-canvas pointer stops the pan	
+tests/engine/rtsCameraGameMode.test.ts	156	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: keys and the edge band add up, but never past full speed	
+tests/engine/rtsCameraGameMode.test.ts	173	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: panning follows the heading and diagonals are not faster	
+tests/engine/rtsCameraGameMode.test.ts	194	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: zoom stays inside its range and drives the pan speed	
+tests/engine/rtsCameraGameMode.test.ts	218	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: the camera sits behind and above its focus, and reads the ground back	
+tests/engine/rtsCameraGameMode.test.ts	246	check	M			src	model:src	src/engine/camera/rtsCameraControl.test.ts	rts camera: wheel deltas normalize to notches whatever the browser reports	
 tests/engine/rtsCameraGameMode.test.ts	260	check	R			engine/input,src	three-via:src,three:three		rts mode: it is registered, and possesses nothing	
 tests/engine/rtsCameraGameMode.test.ts	281	check	R			engine/input,src	three-via:src,three:three		rts mode: it frames the ground the level booted looking at	
 tests/engine/rtsCameraGameMode.test.ts	300	check	R			engine/input,src	three-via:src,three:three		rts mode: the cursor at a screen edge pans the map, and leaving it stops	

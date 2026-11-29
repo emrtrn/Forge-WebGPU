@@ -5,7 +5,8 @@ import { CharacterMovementKey, createCharacterMovement } from "../../gameplay/ch
 import { createPlayerService, PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 import { CellStreamingKey } from "../../runtime/streaming/cellStreaming.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
-import { add, decomposeMat4, rotate, scale } from "../../engine/math/affine.ts";
+import { decomposeMat4, rotate } from "../../engine/math/affine.ts";
+import { springArmPosition } from "../../engine/camera/springArm.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import { Camera, CharacterMovement, GameplaySpline, Interaction, PlayerStart, SpringArm, TargetPoint, ViewModel, type CharacterMovementData } from "./schema.ts";
 
@@ -59,12 +60,9 @@ export default defineFeature({
           if (!arm || typeof arm.length !== "number" || typeof arm.probeRadius !== "number") {
             return { position: p, quaternion: r, fov: camera.fov as number };
           }
-          const direction = rotate(r, [0, 0, 1]);
-          const hit = world.services.get(PhysicsServiceKey)?.castShape({
-            origin: p, direction, distance: arm.length, shape: { kind: "sphere", radius: arm.probeRadius },
-          }, { ignore: [actor.id], channel: "camera" });
-          return { position: add(p, scale(direction, hit ? Math.max(0, hit.distance - 0.015) : arm.length)),
-            quaternion: r, fov: camera.fov as number };
+          const position = springArmPosition(world.services.get(PhysicsServiceKey), p, rotate(r, [0, 0, 1]),
+            arm.length, arm.probeRadius, [actor.id]);
+          return { position, quaternion: r, fov: camera.fov as number };
         },
         setViewModel(actor: ActorId | null, key?: string, options?: ViewModelOptions) {
           if (actor === null) { viewModel = null; return true; }
