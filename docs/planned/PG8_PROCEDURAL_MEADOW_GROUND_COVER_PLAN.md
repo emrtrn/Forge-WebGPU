@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**28 Kasım 2026 · Taslak · Uygulama başlamadı.**
+**29 Kasım 2026 · PG8.2 · Yonca, sarı kır çiçeği ve kuru başak prototipleri denendi.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -32,17 +32,77 @@ Kaynaklar · [Meadow örtüsü](../../content/packs/worldbuilder/covers/meadow.c
 
 ### PG8.1 · Aynı vadide üçlü karşılaştırma
 
-- [ ] Vadinin çalışma kopyasında tohum, örtü, kamera, ışık, pozlama, rüzgâr, çözünürlük ve kalite profilini kaydet. Yürüyüş yüksekliğinde bir poz, kümelerin okunacağı orta mesafe pozu ve vadi genelini gösteren bir poz seç.
-- [ ] **A — Mevcut çayır.** Üç pozu çek. Deneme alanındaki demet sayısını ve her pozda çizime alınan örnekleri kaydet.
-- [ ] **B — Kısa ot adaları.** Aynı alanda toplam demet sayısını koruyarak kısa otu sık merkezli, seyrek kenarlı adalara dağıt. Aynı üç pozu çek.
-- [ ] **C — Adalar ve zemin.** B'nin demetlerini aynı konumda tut. Ada içlerine koyu yeşil, aralarına yer yer soluk kuru ot ve açık toprak tonu ekle. Aynı pozları tekrar çek.
+- [x] Vadinin çalışma kopyasında tohum, örtü, kamera, ışık, pozlama, rüzgâr, çözünürlük ve kalite profilini kaydet. Yürüyüş yüksekliğinde bir poz, kümelerin okunacağı orta mesafe pozu ve vadi genelini gösteren bir poz seç.
+- [x] **A — Mevcut çayır.** Üç pozu çek. Deneme alanındaki demet sayısını ve her pozda çizime alınan örnekleri kaydet.
+- [x] **B — Kısa ot adaları.** Aynı alanda toplam demet sayısını koruyarak kısa otu sık merkezli, seyrek kenarlı adalara dağıt. Aynı üç pozu çek.
+- [x] **C — Adalar ve zemin.** B'nin demetlerini aynı konumda tut. Ada içlerine koyu yeşil, aralarına yer yer soluk kuru ot ve açık toprak tonu ekle. Aynı pozları tekrar çek.
 
-**Çıktı ve karar.** Üç poz × üç düzeni yan yana gösteren bir karşılaştırma hazırla. A–B farkı kısa ot ile ada yerleşiminin birlikte etkisini, B–C farkı yalnız zemin katkısını gösterir. Yürüyüş yüksekliğinde sürekli bir taban örtüsü ve aralarda seçilebilir toprak görülen düzeni sonraki adımın temeli olarak seç.
+29 Kasım 2026 çekimleri için §9.9.4'te kullanılan `World_3` vadisi seçildi. Tohum `37687`, bölge profili Neutral, örtü Forest (orman, kaya ve açıklık yoğunluğu High). Açıklıktaki üç `MeadowGrass` kuralı toplam 1,5 demet/m² tarif ediyor. `X ∈ [533, 622)`, `Z ∈ [270, 390)` parselinde High profilinin 0,8 yoğunluk çarpanı ile tam yakın bantta 12.140 demet üretildi. Bu sayım, kamera konumuna göre değişen halka seyrelmesinden önceki parsel bütçesidir.
+
+| Poz | Kamera konumu (m) | Bakış hedefi (m) | Ana görünümde çizime alınan MeadowGrass |
+|---|---|---|---:|
+| Yürüyüş, yerden 1,6 m | `[572, 3.152, 332]` | `[562, 1.481, 328]` | 1.275 |
+| Orta mesafe | `[602, 14.714, 352]` | `[567, 1.432, 329]` | 966 |
+| Vadi geneli | `[704, 74.264, 408]` | `[527, 1.035, 306]` | 0 |
+
+Çizim sayıları GPU'nun üç `MeadowGrass` çeşidi için LOD başına yazdığı sayaçlardan okundu. Aynı modelleri kullanan orman kenarı demetleri de ana görünüm sayısına dahil. Vadi pozunda çayır çizim menzilinin dışında kalıyor ve zemin görünümü tek başına okunuyor.
+
+Üç çekim de başlıklı Chrome'da gerçek WebGPU (`NVIDIA Ampere`), High, 1200 × 800, DPR 1, 44° dikey görüş açısı, ACES ve 0,2 pozlama ile alındı. Rüzgâr 45° yönlü ve sıfır kuvvetli, ani esinti sıfır. Güneş şiddeti 4,2, Sky Light 0,5 ve ortam ışığı 1,1. Her çekimde arazi ve bitki kuyrukları boştu. World Environment bileşeni bulunmadığı için sahnenin sabit ışığı ve kuru zemini kullanıldı. Ayrı kopyadaki 94 level dosyası, kaynak kopyayla SHA-256 düzeyinde eşleşti.
+
+Yerel çıktılar `.forge-cache/pg8/` altında duruyor. `baseline-world/` çalışma kopyası, `A/` üç tam boy çekim, `A.webp` üçlü görünüm ve `baseline.json` tam kamera, ışık, kalite ve çizim kaydıdır. `node .forge-cache/pg8/capture.mjs` aynı referans düzenini yeniden çeker.
+
+**B düzeni.** Üç model için önceki 17 cm nominal şerit boyu, 1,3 cm genişlik, 0,84 kıvrım ve 12 şeritli tarif kullanıldı. Eğik yerleştirilmiş demetler 9,5–18,8 cm yüksekliğinde. 12.140 demet, yaklaşık 4,6 m merkez aralıklı 549 adaya dağıtıldı. Eş alanlı merkez ve kenar bölgelerinde merkez 4,41 kat sık. Uygun çayır boyasında aday bulunamayan 233 demet kaynak konumunda kaldı. İkinci üretimde yerleşim baytları eşleşti.
+
+| Poz | B kısa ot | B mevcut MeadowGrass |
+|---|---:|---:|
+| Yürüyüş | 1.121 | 307 |
+| Orta mesafe | 1.299 | 1 |
+| Vadi geneli | 0 | 0 |
+
+Parseldeki kısa otlar B kopyasında 20 kayıtlı foliage hücresinden yükleniyor. Deneme sunucusu üç mevcut çayır kuralının parsel içine düşen demetlerini süzüyor. Parsel dışındaki çayır ve orman kenarı mevcut halka üzerinden geliyor. A ve B aynı parsel bütçesini paylaşıyor. B'nin kısa otları, kayıtlı hücrelerden geldiği için A'nın kamera etrafındaki halka seyrelmesini uygulamıyor. Bu nedenle çekim başına çizim sayıları değişiyor.
+
+Üç B çekimi A ile aynı kamera, ışık, rüzgâr, pozlama ve kaliteyle gerçek WebGPU'da alındı. Vadi görüntüsü piksel düzeyinde eşleşti. Adalar yürüyüş pozunda ayrışıyor. Orta mesafede kısa otların izi zayıf ve aralar mevcut yeşil zemin olarak okunuyor. B'nin `islands-world/` kopyası, `islands-layout.json` yerleşim kaydı, `islands-capture.json` çizim kaydı ve `AB.webp` karşılaştırması `.forge-cache/pg8/` altında. Üretim `node .forge-cache/pg8/build-islands.mjs`, B çekimi `node .forge-cache/pg8/capture.mjs B` ile yinelenebilir.
+
+**C düzeni.** B'nin çalışma kopyası ve yerleşim kaydı kullanıldı. Zemin deseninin 25 cm aralıklı maskesi aynı ada merkezlerinden türetildi. Ada içleri koyu yeşil, açıklıklar soluk kuru ot ve yer yer mevcut Dirt dokusundan alınan açık toprak tonlarıyla çizildi. Çayır boya ağırlığı ve parsel kenarındaki 16 m geçiş, etkinin araziye karışmasını sağlıyor. İlk vadi çekimindeki tekrarlı benek görünümünü azaltmak için bazı yeşil alanlar birbirine bağlandı ve ada boyutlarının zemindeki izi çeşitlendirildi. Maske ikinci üretimde aynı SHA-256 özetini verdi.
+
+B'nin 20 foliage hücresinin SHA-256 özetleri ve üç pozun B/C çizim sayıları eşleşti. Vadi pozunda her iki düzende de 0 ot demeti çizilirken C'de çayırın tonu ve kümelerin dağılımı seçiliyor. Kamera, ışık, kalite ve çekim çözünürlüğü üç düzende aynı. Karşılaştırma `.forge-cache/pg8/ABC.webp`, tam boy C çekimleri `C/`, teknik kayıtlar `ground-capture.json` ve `ground-comparison.json`. Çekim `node .forge-cache/pg8/capture.mjs C`, karşılaştırma `python .forge-cache/pg8/compare_ground.py` ile yinelenebilir. Zemin prototipi yerel çekim sunucusunda çalışıyor. World Builder entegrasyonu PG8.3, GPU kare süresi ve kullanıcı görsel kabulü PG8.4 kapsamında.
+
+**Önerilen düzen.** C, yürüyüş pozunda kısa ot kümelerinin arasındaki açık toprağı, orta mesafede kümelerin dağılımını, vadi pozunda ise zemin desenini gösterdiği için PG8.2'nin deneme parseline temel olabilir.
+
+#### Valley · Yakın örtü, kümeler ve uzak zemin
+
+Valley, Three.js r186 `WebGLRenderer` ile çalışan bir WebGL2 demosu. Kataloğunda Kusabana ile üretilmiş 28 türün ikişer varyantı bulunuyor. Beyaz ve kırmızı yonca, papatya ve sarı düğün çiçeği dahil 56 GLB bağlantısı var. İnceleme, kullanıcının paylaştığı görüntü ile yayımlanan istemci, yerleşim worker'ı ve bitki bildirimi üzerinden yapıldı. Canlı sahnede geçiş veya GPU maliyeti ölçülmedi. Açık geliştirme deposu ve model lisansı için bağlantı bulunamadı. [Demo](https://valley.kogus.dev/) · [Bitki kataloğu](https://valley.kogus.dev/catalog/) · [İstemci paketi](https://valley.kogus.dev/_astro/index.astro_astro_type_script_index_0_lang.BEHrCnNu.js)
+
+| Mesafe | Valley'de doğrulanan yöntem | PG8'de denenecek karşılığı |
+|---|---|---|
+| Yürüyüş | Bitki modellerinin ayrıntı düzeyi ekrandaki boyuta göre karışıyor. Yakın zemin gölgelendiricisi sap döküntüsü ve toprak ayrıntısı ekliyor. Varsayılan 32 m çizim sınırında genel seyrelme yaklaşık 27 m'de başlıyor. | C'nin kısa otları arasında yoncanın üç yapraklı, toprağa yakın silüetini ve sarı çiçeğin daha yüksek, ince sapını aynı pozda ayırt et. İlk model karşılaştırmasında kamera, rüzgâr ve pozlamayı sabit tut. |
+| Orta mesafe | Yerleşim worker'ı tür yoğunluğunu ışık, nem, toprak reaksiyonu ve besin göstergeleriyle ağırlıklandırıyor. Tür başına kümelenme, patika kenarı ve çıplak zemin de yerleşime etki ediyor. | Yonca bir grup kısa ot adasını paylaşsın. Sarı çiçek bu adaların bir alt kümesinde küçük renk odakları oluştursun. C'deki bazı toprak cepleri açık kalsın. |
+| Uzak | Worker, kabul edilen bitki örneklerinin örtü alanından ve ölçeğinden ağırlıklı renk ve örtü yüksekliği haritası çıkarıyor. Arazi bunu orta/uzak geçişte kullanıyor. En uzak arazi tonunu habitat ve geniş ölçekli desen belirliyor. | C, ada merkezlerine bağlı ton desenini vadi pozunda zaten gösteriyor. PG8.3'te yerleşim yoğunluğu ve bitki ayak izinin aynı desenin gücünü belirlemesini sınamak için mevcut `foliageFarTintMap` kullanılabilir. Bu yol harita örneği başına örtü ve arazi başına ortalama renk hesaplıyor. |
+
+[Yerleşim worker'ı](https://valley.kogus.dev/_astro/population.worker-D6wuD-f1.js) · [Bitki bildirimi](https://valley.kogus.dev/flora/index.json?flora=2) · [İstemci paketi ve arazi gölgelendiricisi](https://valley.kogus.dev/_astro/index.astro_astro_type_script_index_0_lang.BEHrCnNu.js) · [Forge uzak örtü renk hesabı](../../src/engine/foliage/proceduralFoliage.ts#L352)
+
+Paylaşılan Valley kadrajında ön planda yaprak ve çiçekler dolu bir tabaka oluşturuyor. Orta planda alçak örtü ve çalı silüetleri, patika ve açık zemin cepleriyle ayrışıyor. C'nin orta pozunda benzer bir ton ayrımı var ve 1.299 kısa ot çiziliyor, ancak zemine yakın bitki silüeti daha seyrek. İlk PG8.2 denemesinde C'yi referans alıp yalnız iki yeni türün katkısını karşılaştırmak, sonraki yerleşim ve zemin ayarına temel verir.
 
 ### PG8.2 · Yonca, sarı kır çiçeği ve başak üretimi
 
-- [ ] İlk iki modeli yonca ve sarı kır çiçeği olarak üret. Yoncada toprağa yakın üç yapraklı yüzey, çiçekte ince sap üzerinde küçük sarı çiçek başı hedefle. Kuru yamaç karışımına daha sonra eğik saplı, saman renkli başak ekle.
+- [x] İlk iki modeli yonca ve sarı kır çiçeği olarak üret. Yoncada toprağa yakın üç yapraklı yüzey, çiçekte ince sap üzerinde küçük sarı çiçek başı hedefle.
+- [x] Kuru yamaç karışımı için eğik saplı, saman renkli başak üret ve küçük ceplerde dene.
 - [ ] Boy, yön ve biçim çeşitliliğini tohumlu tariflerle üret. Mevcut şerit geometrisini sap ve ot için kullan. Yonca yaprağı, çiçek başı ve başak için gereken geometriyle genişlet. Türleri Procedural Vegetation editöründe tohum ve LOD görünümleriyle karşılaştır. [Mevcut ot üreticisi](../../src/engine/procgen/grass.ts)
+
+**D denemesi.** Yonca yaklaşık 14 cm boyda ve 20–21 cm genişlikte, her sapın ucunda üç yaprakçık taşıyor. Sarı kır çiçeği yaklaşık 31 cm boyda, ince saplarda beş taç yapraklı küçük başlar taşıyor. İki tür için ikişer tohum ve ikişer LOD üretildi. Yonca varyantları LOD0/LOD1'de 360/96, sarı çiçek varyantları 540/192 üçgen kullanıyor. Sekiz GLB tekrar üretimde aynı baytları verdi.
+
+Yerleşim 286 adada 6.113 yonca ve 87 adada 1.049 sarı çiçek örneği kullanıyor. Adaylar mevcut Meadow boya ağırlığından süzüldü. C'nin 12.140 kısa otunun konum, dönüş, ölçek ve tohumları ile 94 sahne ve arazi dosyası eşleşti. Zemin maskesinin SHA-256 özeti de aynı.
+
+| Aynı WebGPU pozu | Yonca LOD0 / LOD1 | Sarı çiçek LOD0 / LOD1 |
+|---|---:|---:|
+| Yürüyüş | 485 / 1 | 141 / 0 |
+| Orta mesafe | 775 / 30 | 105 / 140 |
+
+Yürüyüş pozunda yoncanın geniş yaprakları kısa ot şeritlerinden ayrılıyor. Orta mesafede çiçekler küçük renk odakları oluşturuyor ve C'nin toprak cepleri seçiliyor. Örtü Valley referansına göre hâlâ seyrek. Yerel karşılaştırma `.forge-cache/pg8/CD.webp`, tam boy çekimler `D/`, teknik kayıtlar `forbs-layout.json` ve `forbs-capture.json`. Yerel prototip `node .forge-cache/pg8/build-forbs.mjs` ile üretiliyor. Çekim `node .forge-cache/pg8/capture.mjs D`, karşılaştırma `python .forge-cache/pg8/compare_forbs.py` ile yinelenebilir. Procedural Vegetation editöründeki tarif yüzeyi ve GPU süre ölçümü açık.
+
+**E denemesi.** Eğik saplı başak 49–52 cm nominal boyda, iki tohumlu varyant ve iki LOD ile üretildi. Varyantlar LOD0/LOD1'de 504/180 üçgen kullanıyor. Yerleşim C'nin zemin maskesindeki kuru tonu örnekliyor. Meadow boya ağırlığı en az 0,68, kuru ton en az 0,49, yeşil ada tonu en çok 0,29 ve açık toprak tonu en çok 0,76. Kayıtlı 809 örneğin tamamı eşikleri sağladı. 132 kuru cepte yerleştirilen başaklar, D'deki 19.302 bitki örneğinin kayıtları korunarak eklendi.
+
+Aynı WebGPU pozlarında yürüyüşte 53 başak, orta mesafede 206 başak çizildi. Orta pozda 176 örnek LOD0, 30 örnek LOD1 kullandı. Başak yakında daha uzun ve eğik silüetiyle, orta mesafede açık saman tonuyla ayrılıyor. Yerel karşılaştırma `.forge-cache/pg8/DE.webp`, çekimler `E/`, teknik kayıtlar `straw-layout.json`, `straw-capture.json` ve `straw-comparison.json`. `node .forge-cache/pg8/build-forbs.mjs E` modeli ve yerleşimi, `node .forge-cache/pg8/capture.mjs E` çekimi, `python .forge-cache/pg8/compare_forbs.py E` karşılaştırmayı üretir.
 
 **Çıktı ve kabul.** Tarifler ile üretilen modeller aynı dünya ölçeğinde bir deneme parselinde gösterilir. Yürüyüş yüksekliğinde yonca çimden yaprak biçimiyle ayrılır. Orta mesafede sarı çiçekler küçük renk kümeleri, başaklar daha uzun ve açık renkli bir silüet oluşturur.
 
@@ -62,4 +122,4 @@ Kaynaklar · [Meadow örtüsü](../../content/packs/worldbuilder/covers/meadow.c
 
 **Kapanış.** Seçilen çayır karışımını, karşılaştırma görüntülerini, ölçülen maliyeti ve kullanıcı görsel kabulünü kaydet. Sonraki bölge bu sonuçla seçilir. Orman kenarı için ilk aday mevcut eğrelti ve döküntü kurallarıdır. Kıyı için ilk aday suya uzaklığa göre kümelenen sazlardır.
 
-**İlk iş:** PG8.1 için vadinin çalışma kopyasında mevcut çayırın üç referans pozunu ve kullanılan dünya ayarlarını kaydetmek.
+**Sıradaki iş** PG8.2'de yonca, sarı kır çiçeği ve başağın tohumlu tariflerini Procedural Vegetation editöründe açıp varyant ve LOD görünümlerini karşılaştırabilmek.
