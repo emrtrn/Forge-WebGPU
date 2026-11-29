@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.111 · 2026-11-29 — §4.7 S11 uygulama tasarımı: denetleyici bileşenleri, Game Mode JSON asset'i, hazır modlar starter paketinde, lokomotif animasyonu bileşeni, `PlayerViewKey`.
+**Güncelleme:** v1.112 · 2026-11-29 — §4.7 S1 etkileşim tasarımı: odak piyondan, mesafe + yatay görüş konisi + görüş hattı; `InteractionKey` ve davranışın `interact` olayı; tuşta önce etkileşim, sonra araç.
+
+**Önceki güncelleme:** v1.111 · 2026-11-29 — §4.7 S11 uygulama tasarımı: denetleyici bileşenleri, Game Mode JSON asset'i, hazır modlar starter paketinde, lokomotif animasyonu bileşeni, `PlayerViewKey`.
 
 **Önceki güncelleme:** v1.110 · 2026-11-29 — §4.7 S11 düzeltmesi: motor bakış açısını verir (third-person, first-person, araç, tepeden kamera), tür kuralları oyunda; üç denetleyici aynı turda.
 
@@ -1886,6 +1888,24 @@ düşen alan uyarı değil, **hatadır**.
     verir; silahın view model pozu ve nişan oyundadır, oyun bakışı ve görüş
     açısını `PlayerViewKey` ile okur / değiştirir. `InputService` imleç konumunu ve
     tekerleği verir. `create-project` yeni start level'a ThirdPerson ve zemin yazar.
+  - *S1 etkileşim tasarımı (kullanıcı, 2026-11-29; hepsi öneri):* odağı ele alınan
+    piyon seçer, yalnız `forge.characterMovement` taşıyorsa (sürülen araç ya da
+    kamera piyonu etkileşmez). Aktörün kendi `distance`'ı göğüsten (ayaklar +
+    0,85 m) ölçülür; aday kameranın yatay ileri yönüne göre ±60° içinde olmalı ve
+    görüş hattı araç binişindeki ışınla açık olmalı; en küçük açı, eşitlikte en
+    yakın kazanır. Forge'un sensöre girince tetiklemesi, `cooldown`, `requires`
+    ve `action` taşınmadı: tuşsuz tetikleme `overlap` olayıyla yapılır, geri
+    kalanı oyun kuralıdır. Odak `postPhysics`'te `forge.interaction` alt
+    sisteminde (`gameplay/interaction`, player özelliği) hesaplanır; tuş bir
+    sonraki karede ekranda gösterilen odağı kullanır. Oyuna `InteractionKey`:
+    `focused()` yazı için, `interact()` kullanım için, `onInteract()` her
+    kullanımı duymak için; kullanılan aktörün davranışlarına `{ kind: "interact",
+    instigator }` olayı gider. Tuşu denetleyiciler okur: third-person ve
+    first-person önce `interact()`'i, odak yoksa araç binişini dener ("ekranda
+    yazı varsa E onu yapar"); araç denetleyicisi ve tepeden kamera çağırmaz,
+    kendi denetleyicisini yazan oyun kendisi çağırır. Araç etkileşilebilir
+    değildir. Yazı (starter paketinde `InteractionPrompt` widget'ı) ve sonuç
+    oyundadır.
   - *Faz 6d araçlar:* `forge.vehicle@1`, dinamik Collider gövdesini
     ray-cast sürüşe bağlar. `forge.vehicle/1` gövde, tekerlekler, isteğe bağlı
     aktarma, direksiyon eğrileri ve motor sesini tanımlar. Genel asset editörü

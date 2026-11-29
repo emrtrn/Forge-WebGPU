@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.52 · 2026-11-29 — FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`). S11'de yalnız kullanıcının gerçek WebGPU kabulü açık.
+**Güncelleme:** v2.53 · 2026-11-29 — S1 etkileşim uygulandı: odak karakterden (mesafe, ±60° koni, görüş hattı), `InteractionKey` ve davranış `interact` olayı, tuşta önce etkileşim sonra araç; Starter TPS pilotunda kapı. Kullanıcı kabulü açık.
+
+**Önceki güncelleme:** v2.52 · 2026-11-29 — FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`). S11'de yalnız kullanıcının gerçek WebGPU kabulü açık.
 
 **Önceki güncelleme:** v2.51 · 2026-11-29 — S11 uygulandı: dört denetleyici bileşeni, `forge.gameMode` asset'i, starter paketinde hazır modlar; Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır. Kullanıcı kabulü ve FPS Sandbox göçü açık.
 
@@ -1286,6 +1288,18 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
       sorgusu `engine/camera/springArm.ts`. Açık: kullanıcı kabulü.
 - [ ] **Etkileşim (S1, INV-D47).** `forge.interaction` bugün yalnız şema; motorda
       onu okuyan kod bulunmadı.
+      **Uygulandı (2026-11-29, `148b41f`):** `forge.interaction` alt sistemi
+      (`gameplay/interaction`) odağı ele alınan karakterden seçer: aktörün
+      `distance`'ı, kameranın yatay yönüne göre ±60°, görüş hattı; en küçük açı
+      (kullanıcı kararları, mimari §4.7). `InteractionKey` (`focused`, `interact`,
+      `onInteract`) ve davranışın `interact` olayı; third / first-person
+      denetleyicileri tuşta önce etkileşimi, sonra araç binişini dener. SDK
+      0.1.27. Starter TPS pilotunda kapı ve starter paketinde `InteractionPrompt`
+      widget'ı. Saf seçim testleri, uyarlanan Forge davranış kontrolü,
+      `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects` ve
+      Play denetimleri (`interaction`, `vehiclePilot`, `gameMode`; WebGL2 smoke)
+      geçti. FPS Sandbox pilotu sonraki iş (kullanıcı kararı). **Açık:** kullanıcı
+      görsel / oynanış kabulü (gerçek WebGPU).
 - [ ] **Oynanış spline'ı (INV-D27).** `forge.spline` şemasını araç AI okuyor.
       Add Actor girişi ve viewport'ta nokta düzenleme bulunmadı.
 
@@ -1854,6 +1868,7 @@ silinebilir.
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-11-29 | v2.53 | S1 etkileşim uygulandı (`148b41f`; kullanıcı kararları: ±60° yatay koni, davranış olayı + servis, odak varsa önce etkileşim, pilot yalnız Starter): `gameplay/interaction`, `InteractionKey`, `BehaviorEvent` `interact`, third / first-person denetleyicilerinde öncelik; Starter TPS pilotunda kapı, starter paketinde `InteractionPrompt`. SDK 0.1.27, mimari v1.112. Forge'un sensör tetiklemesi ve kontrolleri taşınmadı, "externally emitted interact" uyarlandı (`forge-engine-tests.tsv`). Odaklı testler, `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects`, üç Play denetimi (WebGL2 smoke) geçti; tam gate koşulmadı. Kullanıcı kabulü ve FPS Sandbox pilotu açık. |
 | 2026-11-29 | v2.52 | FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`): level `settings.gameMode` starter paketinin FirstPerson'ı; oyunun `src/player.ts`'inde yalnız silah sunumu, nişan FOV'u (`PlayerViewKey.setFov`) ve hitscan kaldı. S11'de açık: kullanıcının gerçek WebGPU'da görsel / oynanış kabulü. Yalnız belge |
 | 2026-11-29 | v2.51 | S11 uygulandı: dört denetleyici bileşeni ve lokomotif animasyonu (`gameplay/controllers`, `features/controller`), `forge.gameMode/1` asset'i ve starter paketinde ThirdPerson / FirstPerson / TopDown (kullanıcı kararları: asset, paket + UAL1 modeli, ayrı animasyon bileşeni, FP sunumu oyunda). Starter pilotları, RTS örneği ve `create-project` motorun modunu kullanır; iskelet klip seçimi konum değişince silinmiyor. SDK 0.1.26, mimari v1.111. Odaklı testler, `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects` ve dört Play denetimi (WebGL2 smoke) geçti; tam gate koşulmadı. Kullanıcı kabulü ve FPS Sandbox göçü açık. |
 | 2026-11-29 | v2.50 | S11 düzeltmesi (kullanıcı): motor bakış açısını hazır verir, tür kuralları oyunda; third-person, first-person ve araç aynı turda (FPS Sandbox M1 pilot), tepeden / RTS kamerası dördüncü; birim seçimi ve komutlar ertelendi. Mimari v1.110 |
