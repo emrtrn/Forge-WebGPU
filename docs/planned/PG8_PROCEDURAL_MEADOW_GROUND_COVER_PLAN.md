@@ -140,4 +140,20 @@ Başlangıç yürüyüş kamerası Meadow üretiminde orman kenarına düştü. 
 
 **Kapanış.** Seçilen çayır karışımını, karşılaştırma görüntülerini, ölçülen maliyeti ve kullanıcı görsel kabulünü kaydet. Sonraki bölge bu sonuçla seçilir. Orman kenarı için ilk aday mevcut eğrelti ve döküntü kurallarıdır. Kıyı için ilk aday suya uzaklığa göre kümelenen sazlardır.
 
-**Sıradaki iş** PG8.4 görsellerinde çayır yoğunluğunu, kuru açıklıkları ve uzak deseni kullanıcıyla değerlendirmek.
+### PG8 devamı · Yoğunluk denemesi
+
+World Builder'da **Ground Vegetation Density** alanı Low, Medium ve High seçeneklerini sunar. **Ground Vegetation Multipliers** altında üçünün de çarpanı düzenlenebilir. Başlangıç değerleri geçici olarak 0,60 / 1,00 / 1,60. Aralık 0–3 ve 0 alçak örtüyü devre dışı bırakır. Ağaç, çalı, kaya ve arazi boyası kendi kurallarını kullanır. Orman ayarı ormanın kapladığı alanı değiştirebildiğinden, aynı vadiyi karşılaştırırken Forest ve Seed dahil diğer ayarları sabit tut.
+
+Yerel deneme projesi `.forge-cache/pg8/density-trial` ve sahnesi `content/levels/World_3` (tohum 37687). Depo kökünden editörü aç:
+
+```powershell
+npm.cmd run forge -- dev --project .forge-cache/pg8/density-trial --port 5183
+```
+
+Editör: `http://localhost:5183/?editor&level=content/levels/World_3`. Yeni dünya üretiminde **Add Actor → Terrain → World Builder** üzerinden çarpanları ayarla. Pencere, seçilen düzeyi ve o anda kullanılan çarpanı yeni dünya tarifine kaydeder. Mevcut PG8 vadisinin aynı haritası üzerinde yalnız yoğunluğu değiştirmek için `World_3.worldbrief.json` içindeki `data.cover.groundVegetation` (`low`, `medium`, `high`) ve `data.cover.groundVegetationFactor` alanlarını düzenle, ardından deneme kopyasını tariften yeniden üret:
+
+```powershell
+npm.cmd run world:brief -- --project .forge-cache/pg8/density-trial --brief content/levels/World_3/World_3.worldbrief.json --force
+```
+
+**Sıradaki iş** Mevcut öbeklerin arasında alçak taban örtüsünü eklemek ve taban örtüsü yoğunluğunu ayrıca ayarlamak.

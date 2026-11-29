@@ -104,6 +104,8 @@ export interface CoverPlant {
   prototypes?: number;
   /** Instances per m² at full paint. */
   density: number;
+  /** Low vegetation controlled by the World Builder ground density. */
+  groundVegetation?: boolean;
   minWeight: number;
   /** The paint weight's ramps (`FoliageRuleParams`): full density this far over `minWeight`, thinning past `maxWeight`. */
   fadeIn?: number;
@@ -171,6 +173,7 @@ export interface CoverDensities {
   forest: CoverDensity;
   rocks: CoverDensity;
   fields: CoverDensity;
+  groundVegetation?: number | undefined;
 }
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
@@ -312,7 +315,8 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const plants = arrayOf(ctx, "plants", value.plants, (c, p, entry): CoverPlant | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far"]);
+    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far"]);
+    if (raw.groundVegetation !== undefined && typeof raw.groundVegetation !== "boolean") issue(c, `${p}.groundVegetation`, "must be a boolean");
     const plantId = requireId(c, `${p}.id`, raw.id);
     const layer = layerRef(`${p}.layer`, raw.layer);
     const foliageType = raw.foliageType === undefined || raw.foliageType === null ? null
@@ -336,6 +340,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     plantIds.add(plantId);
     return {
       id: plantId, layer, foliageType, ...(recipe ? { recipe } : {}), ...(age ? { age } : {}), ...(prototypes !== undefined ? { prototypes: Math.floor(prototypes) } : {}), density, minWeight, seed,
+      ...(raw.groundVegetation === true ? { groundVegetation: true } : {}),
       ...(fadeIn !== undefined ? { fadeIn } : {}), ...(maxWeight !== undefined ? { maxWeight } : {}), ...(fadeOut !== undefined ? { fadeOut } : {}),
       ...(edgeScale !== undefined ? { edgeScale } : {}), ...(groundRadius ? { groundRadius } : {}), ...(stand ? { stand: stand.id } : {}),
       ...(reach !== undefined ? { reach } : {}), ...(far !== undefined ? { far } : {}),
@@ -588,7 +593,7 @@ const precise = (value: number): number => Number(value.toPrecision(6));
  * density, one rule each; a stand's density is its plants' together, shared out in order.
  */
 export function coverPlantRules(cover: GroundCover, densities: CoverDensities, generated: GeneratedSources = () => null): { rules: CoverPlantRule[]; missing: string[]; rejected: string[] } {
-  const factor = COVER_DENSITY_FACTOR[densities.forest];
+  const forestFactor = Math.sqrt(COVER_DENSITY_FACTOR[densities.forest]);
   const missing: string[] = [], rejected: string[] = [];
   const grown = cover.plants.flatMap((plant) => {
     const source = plant.recipe === undefined ? null : generated(plant.recipe);
@@ -597,8 +602,11 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       (source?.state === "rejected" ? rejected : missing).push(plant.id);
       return [];
     }
-    // The forest density thins or thickens the trees as well as the forest's area.
-    const density = plant.layer === cover.roles.forest && densities.forest !== "medium" ? plant.density * Math.sqrt(factor) : plant.density;
+    // Briefs without a ground setting keep the original forest rule.
+    const factor = (plant.groundVegetation ? densities.groundVegetation : undefined)
+      ?? (plant.layer === cover.roles.forest ? forestFactor : 1);
+    const density = plant.density * factor;
+    if (density === 0 && plant.stand) return [];
     return [{ plant, types, density }];
   });
   const totals = new Map<string, number>(), placed = new Map<string, number>();

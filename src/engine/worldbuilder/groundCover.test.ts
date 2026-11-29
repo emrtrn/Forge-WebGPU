@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COVERS, randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
-import { COVER_MAX_LAYERS, DEFAULT_COVER_DENSITIES, coverPaint, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
+import { COVER_MAX_LAYERS, DEFAULT_COVER_DENSITIES, coverPaint, coverPlantRules, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
 import { createBriefTerrain } from "./briefTerrain.ts";
 import { normalizeWorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
@@ -85,6 +85,22 @@ test("a cover's stands: unknown stands, young plants without a recipe and unknow
 });
 
 registerGroundCoverTests(test as unknown as Parameters<typeof registerGroundCoverTests>[0]);
+
+test("ground density scales the tagged plants independently of the forest and keeps the seeded rule masks", () => {
+  const cover = loadCover(COVERS.meadow);
+  cover.plants = cover.plants.map(({ recipe: _recipe, ...plant }) => ({ ...plant, foliageType: "ast_11111111111111111111111111111111" }));
+  const build = (forest: "low" | "high", groundVegetation?: number) =>
+    coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest, groundVegetation }).rules;
+  const ground = (rules: ReturnType<typeof build>) => rules.filter((rule) => cover.plants.find(({ id }) => id === rule.id)?.groundVegetation);
+  const low = build("high", 0.6), high = build("high", 1.6);
+  assert.equal(ground(high).length, 5);
+  assert.deepEqual(ground(high), ground(build("low", 1.6)));
+  assert.deepEqual(low.filter((rule) => !ground(low).includes(rule)), high.filter((rule) => !ground(high).includes(rule)));
+  assert.deepEqual(ground(low).map(({ density: _density, ...rule }) => rule), ground(high).map(({ density: _density, ...rule }) => rule));
+  assert.ok(ground(low).every((rule, index) => rule.density < ground(high)[index]!.density));
+  assert.ok(ground(build("high", 0)).every((rule) => rule.density === 0));
+  assert.ok(build("high").find(({ id }) => id === "grove-grass")!.density > 0.5);
+});
 
 test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {
   const cover = loadCover(COVERS.meadow);

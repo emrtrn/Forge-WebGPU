@@ -240,6 +240,7 @@
       },
       {
         "id": "forest-grass",
+        "groundVegetation": true,
         "layer": "forest",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
         "density": 0.5,
@@ -260,6 +261,7 @@
       },
       {
         "id": "meadow-grass",
+        "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
         "density": 1.5,
@@ -270,6 +272,7 @@
       },
       {
         "id": "forest-fern-cluster",
+        "groundVegetation": true,
         "layer": "forest",
         "foliageType": "ast_88f0f492e7e702fa930982f2da3dad62",
         "density": 0.017,
@@ -282,6 +285,7 @@
       },
       {
         "id": "forest-fern-pair",
+        "groundVegetation": true,
         "layer": "forest",
         "foliageType": "ast_dce627687efceb2b0b2b4fca4853e3b5",
         "density": 0.016,

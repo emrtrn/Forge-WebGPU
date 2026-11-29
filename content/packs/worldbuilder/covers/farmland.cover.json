@@ -209,6 +209,7 @@
       },
       {
         "id": "wood-grass",
+        "groundVegetation": true,
         "layer": "forest",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
         "density": 0.5,
@@ -217,6 +218,7 @@
       },
       {
         "id": "meadow-grass",
+        "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
         "density": 1.2,

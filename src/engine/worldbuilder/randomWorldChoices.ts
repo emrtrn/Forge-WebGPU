@@ -11,7 +11,10 @@ import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
   type CoverName, type Landform, type MountainHeight, type RandomWorldOptions, type RoadNetwork, type SettlementType, type WorldSize,
 } from "./randomWorld.ts";
-import { COVER_DENSITY_LEVELS, WORLD_BUILD_STEPS, type CoverDensityLevel, type WorldBuildStep } from "./worldBrief.ts";
+import {
+  COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, isGroundVegetationFactor, WORLD_BUILD_STEPS,
+  type CoverDensityLevel, type WorldBuildStep,
+} from "./worldBrief.ts";
 
 /** Most settlements the window may ask for. */
 export const MAX_RANDOM_SETTLEMENTS = 8;
@@ -21,8 +24,7 @@ export const WORLD_BUILDER_PACK = "worldbuilder";
 /** A request's world, without what the build adds (id, name, profile, models). */
 export type RandomWorldRequestChoices = Omit<RandomWorldOptions, "id" | "name" | "regionProfile" | "models">;
 
-export const DENSITIES = ["forest", "rocks", "fields"] as const;
-export type Density = (typeof DENSITIES)[number];
+export const GROUND_FACTOR_FIELDS = { low: "groundLow", medium: "groundMedium", high: "groundHigh" } as const;
 
 export interface RandomWorldChoices {
   readonly seed: number;
@@ -36,6 +38,10 @@ export interface RandomWorldChoices {
   readonly lakes: number;
   readonly cover: CoverName;
   readonly forest: CoverDensityLevel;
+  readonly groundVegetation: CoverDensityLevel;
+  readonly groundLow: number;
+  readonly groundMedium: number;
+  readonly groundHigh: number;
   readonly rocks: CoverDensityLevel;
   readonly fields: CoverDensityLevel;
 }
@@ -44,6 +50,8 @@ export interface RandomWorldChoices {
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   seed: 1, size: "medium", landform: "hills", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium",
+  groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
+  groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
 };
 
 /** An island or a coast: the world meets the sea. */
@@ -68,6 +76,10 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     const value = given[key];
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : current;
   };
+  const factor = (key: (typeof GROUND_FACTOR_FIELDS)[CoverDensityLevel]): number => {
+    const value = given[key];
+    return isGroundVegetationFactor(value) ? value : fallback[key];
+  };
   const settlements = Array.isArray(given.settlements)
     ? given.settlements.filter((type): type is SettlementType => typeof type === "string" && Object.hasOwn(SETTLEMENT_TYPES, type)).slice(0, MAX_RANDOM_SETTLEMENTS)
     : [];
@@ -83,6 +95,8 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
     forest: pick("forest", COVER_DENSITY_LEVELS, fallback.forest),
+    groundVegetation: pick("groundVegetation", COVER_DENSITY_LEVELS, fallback.groundVegetation),
+    groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
     rocks: pick("rocks", COVER_DENSITY_LEVELS, fallback.rocks),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
   });
@@ -93,7 +107,8 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
   return {
     seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
-    cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields },
+    cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
+    groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
   };
 }
 

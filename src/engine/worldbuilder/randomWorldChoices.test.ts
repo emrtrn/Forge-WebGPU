@@ -26,6 +26,13 @@ describe("random world choices", () => {
     });
   });
 
+  test("the active ground preset uses its edited multiplier, including zero", () => {
+    const choices = readRandomWorldChoices({ groundVegetation: "low", groundLow: 0, groundMedium: 2.4, groundHigh: -1 });
+    expect(choices).toMatchObject({ groundLow: 0, groundMedium: 2.4, groundHigh: DEFAULT_RANDOM_WORLD_CHOICES.groundHigh });
+    expect(randomWorldRequest(choices)).toMatchObject({ densities: { groundVegetation: "low" }, groundVegetationFactor: 0 });
+    expect(randomWorldRequest({ ...choices, groundVegetation: "medium" }).groundVegetationFactor).toBe(2.4);
+  });
+
   test("folder names, and the levels a world can be built into", () => {
     expect(["My World", "a-1_b.c"].every(plainFolderName)).toBe(true);
     expect(["", ".a", "a ", "a.", "a/b", "dünya"].some(plainFolderName)).toBe(false);

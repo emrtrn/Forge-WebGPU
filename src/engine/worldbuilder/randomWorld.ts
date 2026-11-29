@@ -16,7 +16,7 @@
  * builder's: this module only lays out where things go.
  */
 import type { AssetId } from "../../core/index.ts";
-import { DEFAULT_RELIEF_CLEAR, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
+import { DEFAULT_RELIEF_CLEAR, type BriefCover, type BriefModel, type BriefRelief } from "./worldBrief.ts";
 import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, type SeaSide } from "./island.ts";
 import type { RoadClass } from "./vocabulary.ts";
 import { randomWater } from "./randomWater.ts";
@@ -109,8 +109,9 @@ export interface RandomWorldOptions {
   roads: RoadNetwork;
   /** Ground cover; without one the brief names none and the pilot's paint is used (the same look as `forest`). */
   cover?: CoverName;
-  /** Forest, rock and field density of the cover; medium by default. */
-  densities?: Partial<Record<"forest" | "rocks" | "fields", CoverDensityLevel>>;
+  /** Density presets of the cover; medium by default. */
+  densities?: Omit<BriefCover, "file" | "groundVegetationFactor">;
+  groundVegetationFactor?: number;
   /** Rivers and lakes, 0–3 each (`randomWater.ts`); none by default. */
   rivers?: number;
   lakes?: number;
@@ -355,7 +356,8 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     ...(options.cover ? {
       cover: {
         file: COVERS[options.cover],
-        ...Object.fromEntries(Object.entries(options.densities ?? {}).filter(([, level]) => level && level !== "medium")),
+        ...Object.fromEntries(Object.entries(options.densities ?? {}).filter(([key, level]) => level && (key === "groundVegetation" || level !== "medium"))),
+        ...(options.groundVegetationFactor !== undefined ? { groundVegetationFactor: options.groundVegetationFactor } : {}),
       },
     } : {}),
     valleys: options.landform === "valley" ? [{

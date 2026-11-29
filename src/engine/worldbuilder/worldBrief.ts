@@ -315,13 +315,19 @@ export interface WorldBrief {
 /** Density levels of a ground cover (`groundCover.ts`). */
 export const COVER_DENSITY_LEVELS = ["low", "medium", "high"] as const;
 export type CoverDensityLevel = (typeof COVER_DENSITY_LEVELS)[number];
+export const COVER_DENSITY_KEYS = ["forest", "rocks", "fields", "groundVegetation"] as const;
+export const GROUND_VEGETATION_FACTORS: Readonly<Record<CoverDensityLevel, number>> = { low: 0.6, medium: 1, high: 1.6 };
+export const MAX_GROUND_VEGETATION_FACTOR = 3;
 
-export interface BriefCover {
+export function isGroundVegetationFactor(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_GROUND_VEGETATION_FACTOR;
+}
+
+export interface BriefCover extends Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>> {
   /** Public-root-relative `*.cover.json`. */
   file: string;
-  forest?: CoverDensityLevel;
-  rocks?: CoverDensityLevel;
-  fields?: CoverDensityLevel;
+  /** Effective multiplier saved with the brief so editor tuning can be reproduced. */
+  groundVegetationFactor?: number;
 }
 
 export interface WorldBriefNormalization {
@@ -646,16 +652,19 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     normalizeAssetPath(value.regionProfile, ".regionprofile.json") ?? reject(ctx, "regionProfile", "must be a public-root-relative *.regionprofile.json"));
   const cover = optional(value.cover, (): BriefCover | null => {
     if (!isRecord(value.cover)) return reject(ctx, "cover", "must be an object");
-    for (const key of Object.keys(value.cover)) if (!["file", "forest", "rocks", "fields"].includes(key)) issue(ctx, `cover.${key}`, "is not a cover field");
+    const keys = ["file", ...COVER_DENSITY_KEYS, "groundVegetationFactor"];
+    for (const key of Object.keys(value.cover)) if (!keys.includes(key)) issue(ctx, `cover.${key}`, "is not a cover field");
     const file = normalizeAssetPath(value.cover.file, ".cover.json") ?? reject(ctx, "cover.file", "must be a public-root-relative *.cover.json");
-    const levels: Partial<Record<"forest" | "rocks" | "fields", CoverDensityLevel>> = {};
-    for (const key of ["forest", "rocks", "fields"] as const) {
+    const levels: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>> = {};
+    for (const key of COVER_DENSITY_KEYS) {
       const level = value.cover[key];
       if (level === undefined) continue;
       if (isOneOf(COVER_DENSITY_LEVELS, level)) levels[key] = level;
       else issue(ctx, `cover.${key}`, `must be one of ${COVER_DENSITY_LEVELS.join(", ")}`);
     }
-    return file === null ? null : { file, ...levels };
+    const factor = value.cover.groundVegetationFactor;
+    if (factor !== undefined && !isGroundVegetationFactor(factor)) issue(ctx, "cover.groundVegetationFactor", `must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
+    return file === null ? null : { file, ...levels, ...(isGroundVegetationFactor(factor) ? { groundVegetationFactor: factor } : {}) };
   });
   const reference = optional(value.reference, () => {
     if (!isRecord(value.reference)) return reject(ctx, "reference", "must be an object");

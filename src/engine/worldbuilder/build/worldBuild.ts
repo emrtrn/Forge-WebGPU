@@ -73,6 +73,7 @@ import {
   briefElevationToWorld,
   briefToWorld,
   briefWorldBounds,
+  GROUND_VEGETATION_FACTORS,
   worldBriefRecipe,
   type BriefModel,
   type WorldBrief,
@@ -268,6 +269,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
     forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields),
+    groundVegetation: brief.cover?.groundVegetationFactor
+      ?? (brief.cover?.groundVegetation ? GROUND_VEGETATION_FACTORS[brief.cover.groundVegetation] : undefined),
   };
   const waterIds = new Set(ground.courses.map((course) => course.id));
 

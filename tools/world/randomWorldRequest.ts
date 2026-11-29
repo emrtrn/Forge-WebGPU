@@ -10,7 +10,7 @@
  *
  * Pure; the dev server and `npm run world:random` both run it.
  */
-import { COVER_DENSITY_LEVELS } from "../../src/engine/worldbuilder/worldBrief.ts";
+import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { MAX_RANDOM_WATER } from "../../src/engine/worldbuilder/randomWater.ts";
 import { SEA_SIDES } from "../../src/engine/worldbuilder/island.ts";
 import {
@@ -32,7 +32,7 @@ export interface RandomWorldRequest {
   world: RandomWorldRequestChoices;
 }
 
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide"];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "groundVegetationFactor"];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -91,7 +91,9 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     return { type: oneOf(settlement.type, Object.keys(SETTLEMENT_TYPES) as Array<keyof typeof SETTLEMENT_TYPES>, `world.settlements[${index}].type`) };
   });
   const densities = world.densities === undefined ? {} : record(world.densities, "world.densities");
-  onlyKeys(densities, ["forest", "rocks", "fields"], "world.densities");
+  onlyKeys(densities, COVER_DENSITY_KEYS, "world.densities");
+  const factor = world.groundVegetationFactor;
+  if (factor !== undefined && !isGroundVegetationFactor(factor)) throw new Error(`world.groundVegetationFactor must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
   return {
     out,
     force: input.force === true,
@@ -109,6 +111,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       densities: Object.fromEntries(
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),
       ),
+      ...(factor !== undefined ? { groundVegetationFactor: factor } : {}),
     },
   };
 }

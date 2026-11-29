@@ -22,10 +22,10 @@ import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETW
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, isOceanLandform, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
   randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
-import { COVER_DENSITY_LEVELS, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
+import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
 import { storeEditorCameraPose } from "../../render/editor/cameraPoseStore.ts";
 import { createFormView, type FormView } from "../ui/formView.ts";
 import { createForgeWindow } from "../ui/forgeWindow.ts";
@@ -88,6 +88,7 @@ function detailFields(choices: RandomWorldChoices): FieldMap {
     }),
     forest: density("Forest", "Ormanın yoğunluğu ve köylere ne kadar yaklaştığı."),
     rocks: density("Rocks", "Kaya sayısı."),
+    groundVegetation: density("Ground Vegetation", "Ot, çiçek ve dip örtüsü yoğunluğu."),
     // Only the farmland cover has fields.
     ...(choices.cover === "farmland" ? { fields: density("Fields", "Köy çevresindeki tarlaların ne kadar uzağa uzandığı.") } : {}),
     seed: num({ default: 1, min: 0, max: 999999, step: 1, label: "Seed", hint: "Aynı seçimler ve aynı tohum aynı dünyayı verir. Roll Dice başka bir dünya seçer." }),
@@ -204,6 +205,16 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const column = el("div", "random-world-options");
     const shapeHost = el("div");
     const detailHost = el("div");
+    const tuning = el("details");
+    tuning.append(el("summary", "", "Ground Vegetation Multipliers"));
+    const tuningHost = el("div");
+    tuning.append(tuningHost);
+    const tuningFields = Object.fromEntries(COVER_DENSITY_LEVELS.map((level) => [
+      GROUND_FACTOR_FIELDS[level], num({
+        default: GROUND_VEGETATION_FACTORS[level], min: 0, max: MAX_GROUND_VEGETATION_FACTOR, step: 0.05,
+        label: `${DENSITY_LABELS[level]} ×`, hint: "Örtü tarifindeki yoğunlukla çarpılır. 0 bitkiyi kapatır.",
+      }),
+    ]));
     const settlements = el("div", "detail-row");
     const settlementLabel = el("span", "", "Settlements");
     settlementLabel.title = "Yerleşimler ve türleri. Hamlet: mezra (~40 kişi), Village: köy (~180), Town: kasaba (~600). Yer kalmazsa yerleşim çıkarılır.";
@@ -221,7 +232,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       change({ seed });
     });
     const waterNote = el("div", "random-world-water", "Su Faz 7'de geliyor: şimdilik nehir ve göl yatakları ile kıyı araziye işlenir, su çizilmez. Dünya sonra aynı seçimlerle yeniden kurulabilir.", "world-builder-water-note");
-    column.append(shapeHost, settlements, detailHost, roll, waterNote);
+    column.append(shapeHost, settlements, detailHost, tuning, roll, waterNote);
 
     const preview = el("div", "random-world-preview");
     const canvas = el("canvas", "", undefined, "random-world-preview");
@@ -342,6 +353,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       showForm(shapeHost, shape, only(shape), apply);
       const detail = detailFields(choices);
       showForm(detailHost, detail, only(detail), apply);
+      showForm(tuningHost, tuningFields, only(tuningFields), apply);
       chips.replaceChildren(...choices.settlements.map((type, index) => {
         const chip = el("span", "random-world-chip", SETTLEMENT_LABELS[type], "random-world-settlement");
         const remove = button("×", "random-world-remove", "Yerleşimi çıkar", () => change({ settlements: choices.settlements.filter((_, at) => at !== index) }));

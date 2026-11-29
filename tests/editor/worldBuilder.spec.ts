@@ -111,6 +111,10 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await field(page, "size").selectOption("small");
   await field(page, "cover").selectOption("steppe");
   await field(page, "forest").selectOption("low");
+  await field(page, "groundVegetation").selectOption("high");
+  await page.getByText("Ground Vegetation Multipliers", { exact: true }).click();
+  await field(page, "groundHigh").fill("1.85");
+  await field(page, "groundHigh").press("Tab");
   await page.getByTestId("random-world-settlement").first().getByTestId("random-world-remove").click();
   await expect(page.getByTestId("random-world-settlement")).toHaveCount(1);
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready");
@@ -138,6 +142,9 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   expect(terrain.components.foliage).toMatchObject({ type: "forge.landscapeFoliage@1" });
   expect(terrain.components.foliage!.rules!.length).toBeGreaterThan(0);
   expect((JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")) as { data: { cover: { file: string } } }).data.cover.file).toContain("steppe");
+  expect(JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")).data.cover).toMatchObject({
+    forest: "low", groundVegetation: "high", groundVegetationFactor: 1.85,
+  });
   await expect(named(page, terrain.name)).toBeVisible();
 
   // The Content Browser lists it.

@@ -207,6 +207,7 @@
       },
       {
         "id": "grove-grass",
+        "groundVegetation": true,
         "layer": "forest",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
         "density": 0.5,
@@ -215,6 +216,7 @@
       },
       {
         "id": "meadow-grass",
+        "groundVegetation": true,
         "layer": "meadow-islands",
         "recipe": "ast_9527069a0e4f377f8fa60f68b4207517",
         "density": 3.8,
@@ -225,6 +227,7 @@
       },
       {
         "id": "meadow-clover",
+        "groundVegetation": true,
         "layer": "meadow-islands",
         "recipe": "ast_3b78a37a38e32f53ce066db3e119c70b",
         "density": 2.5,
@@ -235,6 +238,7 @@
       },
       {
         "id": "meadow-wildflower",
+        "groundVegetation": true,
         "layer": "meadow-islands",
         "recipe": "ast_c9d59d0ab07366a6511cb16545b6225a",
         "density": 0.65,
@@ -245,6 +249,7 @@
       },
       {
         "id": "meadow-seed-head",
+        "groundVegetation": true,
         "layer": "meadow-dry",
         "recipe": "ast_f6b5fe618e08d2306ff73d72fb82039b",
         "density": 0.34,
