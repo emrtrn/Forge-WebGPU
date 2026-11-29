@@ -54,6 +54,9 @@ removed from those clips because the capsule drives the character's position.
 
 ## Vehicle Pilot
 
+An engine pilot: `create-project` does not copy it or `content/vehicles` (it
+plays through the same game mode as the TPS pilot).
+
 With the Starter dev server running, open
 `http://127.0.0.1:5192/?editor&level=content/levels/vehicle-pilot` and press
 **Play**. Click the game view and press **E** beside the orange car. **W** drives

@@ -46,8 +46,14 @@ export interface CreateProjectOptions {
   readonly register?: boolean;
 }
 
-/** The starter's TPS pilot: it plays through a game mode of the starter's own module, which a new project does not get. */
-const PILOT_PATHS = ["content/characters", "content/levels/tps-pilot", "src/tps.ts"];
+/** The starter's TPS and vehicle pilots: they play through a game mode of the starter's own module, which a new project does not get. */
+const PILOT_PATHS = [
+  "content/characters",
+  "content/vehicles",
+  "content/levels/tps-pilot",
+  "content/levels/vehicle-pilot",
+  "src/tps.ts",
+];
 
 const gameModuleSource =(id: string, name: string): string => `// The ${name} game module. It imports nothing but @forge/sdk: a game adds its
 // features (components, subsystems) to \`features\` and reacts to the start and

@@ -39,7 +39,7 @@ describe("create-project", () => {
 
     // The pack is named, not copied: the project's index reads it from the engine (A9).
     expect(await readdir(join(target, "content"))).toEqual(["levels"]);
-    // The TPS pilot stays in the starter: its game mode lives in the starter's module.
+    // The TPS and vehicle pilots stay in the starter: their game mode lives in the starter's module.
     expect(await readdir(join(target, "content/levels"))).toEqual(["main"]);
     expect(await readdir(join(target, "src"))).toEqual(["game.ts"]);
     const scan = await scanRoots(projectIndexRoots(engineRoot, target, { contentRoots: ["content"], contentPacks: ["starter"] }));
