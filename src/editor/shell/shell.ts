@@ -95,7 +95,8 @@ export interface ShellOptions {
 /** What the panels need besides the session. */
 export interface ShellContext {
   readonly catalog: EditorCatalog;
-  readonly gameModes?: readonly { readonly id: string; readonly label: string }[];
+  /** Game Mode assets and the game module's modes, read when World Settings draws. */
+  readonly gameModes?: () => readonly { readonly id: string; readonly label: string }[];
   readonly registry: SchemaRegistry;
   readonly resolveClass: ClassResolver;
   readonly assets: AssetCatalog;
@@ -510,7 +511,7 @@ export function createShell(options: ShellOptions): EditorShell {
       saveNow = () => void runSave();
       const worldSettings = createWorldSettings({
         document: doc, host: root, editor, registry: context.registry, resolveClass: context.resolveClass,
-        gameModes: context.gameModes ?? [], placer: () => placerNow, modelBounds: () => modelBoundsNow,
+        gameModes: context.gameModes ?? (() => []), placer: () => placerNow, modelBounds: () => modelBoundsNow,
       });
       mainMenu.addEventListener("click", () => {
         const rect = mainMenu.getBoundingClientRect();

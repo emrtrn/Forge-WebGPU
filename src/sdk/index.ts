@@ -69,6 +69,10 @@ export type { PhysicsCastFilter, PhysicsHit, PhysicsService } from "../engine/ph
 export type { CastShape, RayCast, ShapeCast } from "../engine/physics/physicsCasts.ts";
 export { InputServiceKey } from "../engine/input/inputService.ts";
 export type { InputService } from "../engine/input/inputService.ts";
+// Player controllers (plan S11): the running controller's view; the controllers themselves are components
+export { PlayerViewKey } from "../gameplay/controllers/controllerTypes.ts";
+export type { PlayerView } from "../gameplay/controllers/controllerTypes.ts";
+export type { LookAngles } from "../engine/camera/cameraControl.ts";
 export type { ActionState, AxisModifiers } from "../engine/input/actionMap.ts";
 export { TimeControlKey } from "../engine/time/timeControl.ts";
 export { ActorMotionKey } from "../engine/world/actorMotion.ts";

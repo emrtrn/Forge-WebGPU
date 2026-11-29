@@ -9,6 +9,7 @@
   { "rule": "render-imports-core-engine", "from": "src/render/usesRuntime.ts" },
   { "rule": "runtime-imports-core-engine-render", "from": "src/runtime/usesGameplay.ts" },
   { "rule": "gameplay-imports-core-engine-runtime", "from": "src/gameplay/dynamicRender.ts" },
+  { "rule": "controllers-only-from-feature", "from": "src/gameplay/usesControllers.ts" },
   { "rule": "editor-only-dynamic", "from": "src/main.ts" },
   { "rule": "sdk-excludes-editor", "from": "src/sdk/index.ts" },
   { "rule": "editor-only-dynamic", "from": "src/sdk/index.ts" },

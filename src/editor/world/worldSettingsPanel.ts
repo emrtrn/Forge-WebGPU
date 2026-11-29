@@ -23,7 +23,7 @@ export interface WorldSettingsOptions {
   readonly host: HTMLElement;
   readonly editor: EditorSession;
   readonly registry: SchemaRegistry;
-  readonly gameModes: readonly { readonly id: string; readonly label: string }[];
+  readonly gameModes: () => readonly { readonly id: string; readonly label: string }[];
   readonly resolveClass: ClassResolver;
   /** Adds a missing actor; null before the viewport is up. */
   readonly placer: () => ActorPlacer | null;
@@ -116,7 +116,7 @@ export function createWorldSettings(options: WorldSettingsOptions): WorldSetting
     const gameMode = el("select");
     gameMode.setAttribute("aria-label", "Game Mode");
     gameMode.dataset.testid = "world-settings-game-mode";
-    const modeOptions = [{ id: "", label: "Project Default" }, ...options.gameModes];
+    const modeOptions = [{ id: "", label: "Project Default" }, ...options.gameModes()];
     const selectedMode = level.settings.gameMode ?? "";
     if (!modeOptions.some(({ id }) => id === selectedMode)) {
       modeOptions.push({ id: selectedMode, label: `${selectedMode} (Unavailable)` });

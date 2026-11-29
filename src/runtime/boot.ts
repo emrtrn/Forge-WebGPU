@@ -17,7 +17,9 @@ import {
   createSchemaRegistry,
   defineFeature,
   installFeatures,
+  isId,
   normalizeLevel,
+  parseDocumentSchemaTag,
   type ClassResolver,
   type FeatureDef,
   type Issue,
@@ -216,7 +218,12 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     }
     const warnings = level.issues.filter((issue) => issue.severity === "warning");
     const gameMode = level.value.settings.gameMode;
-    if (gameMode && !options.gameModule?.gameModes?.some(({ id }) => id === gameMode)) {
+    // A Game Mode asset (plan S11) or a mode of the game module.
+    const available = isId(gameMode, "asset")
+      ? !options.loadJsonAsset || await options.loadJsonAsset(gameMode).then(
+        (doc) => parseDocumentSchemaTag((doc as { schema?: unknown } | null)?.schema)?.name === "forge.gameMode", () => false)
+      : options.gameModule?.gameModes?.some(({ id }) => id === gameMode);
+    if (gameMode && !available) {
       warnings.push({ code: "invalid-value", severity: "warning", path: "settings.gameMode",
         message: `Game Mode "${gameMode}" is unavailable in this project. Using Project Default.` });
     }

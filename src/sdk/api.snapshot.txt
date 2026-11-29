@@ -126,6 +126,7 @@ interface CharacterMoveInput
 const CharacterMovementKey: import("src/core/index").ServiceKey<CharacterMovementService>
 
 interface CharacterMovementService
+  motion: (actor: ActorId) => CharacterMotion | null
   move: (actor: ActorId, input: CharacterMoveInput, dt: number) => CharacterMotion | null
 
 const CheckpointKey: import("src/core/index").ServiceKey<CheckpointService>
@@ -200,8 +201,10 @@ interface InputService
   bindAxis: (code: string, axis: string, modifiers?: AxisModifiers) => void
   get: (action: string) => ActionState
   pointerDelta: () => Readonly<Vec2>
+  pointerPosition: () => Readonly<Vec2> | null
   setPointerLock: (enabled: boolean) => void
   setTouchEnabled: (enabled: boolean) => void
+  wheel: () => number
 
 const InputServiceKey: import("src/core/index").ServiceKey<InputService>
 
@@ -219,6 +222,10 @@ interface JsonAssetTypeDef<M>
   readonly storage: "document"
 
 type LevelId = `lvl_${string}`
+
+interface LookAngles
+  readonly pitch: number
+  readonly yaw: number
 
 interface NavAgent
   readonly clearancePadding?: number | undefined
@@ -278,7 +285,7 @@ interface PlayerService
   existing: () => WorldActor | undefined
   possess: (actor: ActorId | null) => void
   possessed: () => WorldActor | undefined
-  spawn: (options?: PlayerStartOptions & { readonly components?: ComponentMap; readonly name?: string; readonly scale?: number; }) => WorldActor
+  spawn: (options?: PlayerStartOptions & { readonly class?: AssetId; readonly components?: ComponentMap; readonly name?: string; readonly scale?: number; }) => WorldActor
   start: (options?: PlayerStartOptions) => Transform
 
 const PlayerServiceKey: import("src/core/index").ServiceKey<PlayerService>
@@ -286,6 +293,12 @@ const PlayerServiceKey: import("src/core/index").ServiceKey<PlayerService>
 interface PlayerStartOptions
   readonly facing?: readonly [number, number, number, number] | undefined
   readonly tag?: string | undefined
+
+interface PlayerView
+  look: () => LookAngles | null
+  setFov: (fov: number | null) => void
+
+const PlayerViewKey: import("src/core/index").ServiceKey<PlayerView>
 
 interface Precipitation
   rain: number
@@ -309,7 +322,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.25"
+const SDK_VERSION: "0.1.26"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -732,7 +745,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.25"
+const SDK_VERSION: "0.1.26"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

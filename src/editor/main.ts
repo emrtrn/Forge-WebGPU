@@ -379,7 +379,11 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     let followDisk: (files: readonly ChangedFile[]) => Promise<void> = async () => undefined;
     shell.attach(session, {
       catalog,
-      gameModes: options.gameModes ?? [],
+      gameModes: () => [
+        ...content.index().assets.flatMap((asset) => asset.type === "forge.gameMode" && asset.id ? [{ id: asset.id, label: asset.name }] : [])
+          .sort((a, b) => a.label.localeCompare(b.label)),
+        ...(options.gameModes ?? []),
+      ],
       registry,
       resolveClass,
       assets,

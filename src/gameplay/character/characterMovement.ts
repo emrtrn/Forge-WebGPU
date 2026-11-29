@@ -23,6 +23,8 @@ export interface CharacterMotion {
 
 export interface CharacterMovementService {
   move(actor: ActorId, input: CharacterMoveInput, dt: number): CharacterMotion | null;
+  /** What the last `move` of this actor reported; null before one. */
+  motion(actor: ActorId): CharacterMotion | null;
 }
 
 export const CharacterMovementKey = createServiceKey<CharacterMovementService>("forge.characterMovement");
@@ -47,6 +49,7 @@ export function createCharacterMovement(
   readConfig: (actor: WorldActor) => CharacterMovementConfig | undefined,
 ) {
   const heights = new Map<ActorId, number>();
+  const motions = new Map<ActorId, CharacterMotion>();
   const configs = new Map<ActorId, CharacterMovementConfig>();
   let solver: CharacterMovementSolver | undefined;
   const ready = (feet: Readonly<Vec3>, radius: number): boolean => {
@@ -57,7 +60,12 @@ export function createCharacterMovement(
     return world.componentsOf("forge.terrain").every(({ actor, key, component }) =>
       typeof component.data !== "string" || terrain.has(actor.id, key)) && terrain.available(area, radius);
   };
+  const remember = (id: ActorId, motion: CharacterMotion): CharacterMotion => {
+    motions.set(id, motion);
+    return motion;
+  };
   return {
+    motion: (id: ActorId) => motions.get(id) ?? null,
     move(id: ActorId, input: CharacterMoveInput, dt: number): CharacterMotion | null {
       const actor = world.actor(id);
       const physics = world.services.get(PhysicsServiceKey);
@@ -79,7 +87,7 @@ export function createCharacterMovement(
       const crouched = height < standing;
       const capsule = { radius, height };
       const isGroundedAtStart = () => capsuleGrounded(physics, id, feet, capsule);
-      if (dt === 0 || !ready(feet, radius)) return { grounded: isGroundedAtStart(), crouched, height };
+      if (dt === 0 || !ready(feet, radius)) return remember(id, { grounded: isGroundedAtStart(), crouched, height });
       const speed = crouched ? data.crouchSpeed : input.sprint ? data.sprintSpeed : data.walkSpeed;
       solver ??= new CharacterMovementSolver(geometry);
       const move = solver.step({
@@ -101,11 +109,12 @@ export function createCharacterMovement(
       world.services.require(ActorMotionKey).setTransforms([{
         actor: id, transform: { ...actor.transform, p: move.feet },
       }], "forge.player");
-      return { grounded: move.grounded, crouched, height };
+      return remember(id, { grounded: move.grounded, crouched, height });
     },
     forget(id: ActorId) {
       configs.delete(id);
       heights.delete(id);
+      motions.delete(id);
       solver?.forget(id);
     },
   };

@@ -1,4 +1,4 @@
-import { createId, createServiceKey, type ActorId, type ComponentMap, type SubsystemContext, type Transform, type Vec4, type WorldActor } from "../../core/index.ts";
+import { createId, createServiceKey, type ActorId, type AssetId, type ComponentMap, type SubsystemContext, type Transform, type Vec4, type WorldActor } from "../../core/index.ts";
 import { decomposeMat4, rotate } from "../../engine/math/affine.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 
@@ -10,7 +10,10 @@ export interface PlayerStartOptions {
 export interface PlayerService {
   start(options?: PlayerStartOptions): Transform;
   existing(): WorldActor | undefined;
-  spawn(options?: PlayerStartOptions & { readonly components?: ComponentMap; readonly name?: string; readonly scale?: number }): WorldActor;
+  /** Spawns at the Player Start: an actor class (`class`) or plain `components`. */
+  spawn(options?: PlayerStartOptions & {
+    readonly class?: AssetId; readonly components?: ComponentMap; readonly name?: string; readonly scale?: number;
+  }): WorldActor;
   possess(actor: ActorId | null): void;
   possessed(): WorldActor | undefined;
 }
@@ -45,9 +48,9 @@ export function createPlayerService(world: SubsystemContext): PlayerService {
     spawn(options = {}) {
       const transform = computePlayerStartSpawn(world, options);
       if (options.scale !== undefined) transform.s = [options.scale, options.scale, options.scale];
-      const [actor] = world.spawnActors([{
-        id: createId("actor"), name: options.name ?? "Player",
-        class: null, parent: null, spatiallyLoaded: false, transform,
+      const base = { id: createId("actor"), name: options.name ?? "Player", parent: null, spatiallyLoaded: false, transform };
+      const [actor] = world.spawnActors([options.class ? { ...base, class: options.class, overrides: {} } : {
+        ...base, class: null,
         components: options.components ?? {
           movement: { type: "forge.characterMovement@1", player: true },
           behavior: { type: "forge.behavior@1", script: "input-move" },

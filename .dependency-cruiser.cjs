@@ -56,6 +56,14 @@ module.exports = {
       to: { path: "^src/(render|editor|features|sdk|editor-sdk)/" },
     },
     {
+      name: "controllers-only-from-feature",
+      comment:
+        "Plan S11: the player controllers reach a game through @forge/sdk and run through the controller feature; the rest of the engine does not import them.",
+      severity: "error",
+      from: { path: "^src/", pathNot: ["^src/gameplay/controllers/", "^src/features/controller/", "^src/sdk/", "\\.test\\.ts$"] },
+      to: { path: "^src/gameplay/controllers/" },
+    },
+    {
       name: "three-only-in-render",
       comment: "three/webgpu and three/tsl belong to src/render, features/*/render.ts and features/*/editorRender.ts (phase 4 decision 1).",
       severity: "error",

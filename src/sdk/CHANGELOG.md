@@ -8,6 +8,19 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.26
+
+API: fc5c2e82b6c555e2
+
+Player controllers (plan S11). The third-person, first-person, vehicle and
+top-down camera controllers are components (`forge.thirdPersonController@1`
+and the rest) that run on the possessed actor; a `forge.gameMode` asset
+selected in World Settings spawns and possesses the pawn. `PlayerViewKey`
+gives game code the running controller's look angles and a field-of-view
+override. `InputService` adds `pointerPosition()` and `wheel()`,
+`CharacterMovementService.motion(actor)` returns the last move's result, and
+`PlayerService.spawn` takes an actor `class`.
+
 ## 0.1.25
 
 API: 9192ef42c942e798
