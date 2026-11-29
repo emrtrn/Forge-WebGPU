@@ -11,7 +11,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COVERS, randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
-import { COVER_MAX_LAYERS, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
+import { COVER_MAX_LAYERS, DEFAULT_COVER_DENSITIES, coverPaint, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
+import { createBriefTerrain } from "./briefTerrain.ts";
 import { normalizeWorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
 
@@ -84,3 +85,32 @@ test("a cover's stands: unknown stands, young plants without a recipe and unknow
 });
 
 registerGroundCoverTests(test as unknown as Parameters<typeof registerGroundCoverTests>[0]);
+
+test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {
+  const cover = loadCover(COVERS.meadow);
+  const { island, dry } = cover.meadowPatches!;
+  const at = (layer: string) => cover.layers.findIndex(({ id }) => id === layer);
+  const build = (seed: number) => {
+    const { brief } = normalizeWorldBrief(randomWorldBrief({ ...OPTIONS, seed, cover: "meadow" }).brief);
+    assert.ok(brief);
+    const terrain = createBriefTerrain(brief);
+    const paint = coverPaint(cover, brief, terrain, DEFAULT_COVER_DENSITIES, { clearings: [], snowLine: null });
+    const samples = Array.from({ length: 81 }, (_, i) => paint((i % 9) * 3, Math.floor(i / 9) * 3, 4, 10));
+    return { samples, paint, terrain };
+  };
+  const first = build(21);
+  assert.deepEqual(first.samples, build(21).samples);
+  assert.notDeepEqual(first.samples, build(42).samples);
+  assert.ok(first.samples.some((weights) => weights[at(island)]! > 0.39));
+  assert.ok(first.samples.some((weights) => weights[at(dry)]! > 0.28));
+  assert.ok(first.samples.every((weights) => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 1) < 1e-12));
+  const rock = first.paint(0, 0, 90, 10);
+  assert.equal(rock[at(island)], 0);
+  assert.equal(rock[at(dry)], 0);
+  const riverPoint = first.terrain.courses[0]!.points[0]!;
+  const bed = first.paint(riverPoint[0], riverPoint[1], 0, 0);
+  assert.equal(bed[at(island)], 0);
+  assert.equal(bed[at(dry)], 0);
+  const raw = packJson(COVERS.meadow);
+  assert.match(normalizeGroundCover({ ...raw, meadowPatches: { island, dry: raw.roles.road } }).issues.join(), /distinct layers outside roles/);
+});

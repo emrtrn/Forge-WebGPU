@@ -1,0 +1,51 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_91477342677f5d835d1a569ae99f4820",
+  "mesh": "ast_cec94b76a55304c2a4c63b2f3de8e2f7",
+  "family": "ast_67e54e3113eab24af280073c1a16a05e",
+  "prototype": 1,
+  "radius": 0.0629,
+  "density": 1,
+  "scaleMin": 0.8,
+  "scaleMax": 1.22,
+  "randomYaw": true,
+  "alignToNormal": false,
+  "zOffsetMin": 0,
+  "zOffsetMax": 0,
+  "slopeMin": 0,
+  "slopeMax": 90,
+  "heightLimit": {
+    "enabled": false,
+    "min": -10000,
+    "max": 10000
+  },
+  "castShadow": false,
+  "collision": false,
+  "cullStart": 46,
+  "cullEnd": 70,
+  "sway": {
+    "enabled": true,
+    "source": "vertex",
+    "amplitude": 0.0646,
+    "height": 0.15776,
+    "frequency": 0.72
+  },
+  "fadeSpread": 30,
+  "far": {
+    "distance": 0,
+    "tint": 0
+  },
+  "lods": [
+    {
+      "mesh": "ast_69b3a9b42ba5e8b55926d85fccd065f1",
+      "screenSize": 0.023
+    }
+  ],
+  "impostor": {
+    "albedo": null,
+    "normal": null,
+    "views": 8,
+    "screenSize": 0.03,
+    "color": null
+  }
+}

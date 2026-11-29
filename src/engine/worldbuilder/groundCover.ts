@@ -155,6 +155,8 @@ export interface GroundCover {
   };
   /** A band beside rivers and lakes painted `roles.waterside`, with trees in it when `trees` > 0. */
   waterside?: { width: number; trees: number };
+  /** Open ground is split into green islands, dry cover and exposed soil using the brief seed. */
+  meadowPatches?: { island: string; dry: string };
   /** Plots (`size`: width, length in metres) round each settlement, from inside its reach out to `reach` past it, on ground below `maxSlopeDeg`. */
   fields?: { reach: number; maxSlopeDeg: number; size: [number, number] };
   /** Snow above the `quantile` of the world's heights, at least `minAbove` over its lowest ground; `treeGap` below it the forest thins out. */
@@ -173,7 +175,7 @@ export interface CoverDensities {
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
 
-const COVER_KEYS = ["schema", "type", "id", "name", "layers", "roles", "rock", "forest", "waterside", "fields", "snow", "stands", "plants", "rocks"];
+const COVER_KEYS = ["schema", "type", "id", "name", "layers", "roles", "rock", "forest", "waterside", "meadowPatches", "fields", "snow", "stands", "plants", "rocks"];
 
 function known(ctx: Ctx, value: Record<string, unknown>, path: string, keys: readonly string[]): void {
   for (const key of Object.keys(value)) if (!keys.includes(key)) issue(ctx, `${path}${path ? "." : ""}${key}`, "is not a ground cover field");
@@ -229,6 +231,22 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const watersideLayer = rolesRaw.waterside === undefined ? undefined : role("waterside") ?? undefined;
   const fieldLayers = rolesRaw.fields === undefined ? undefined
     : arrayOf(ctx, "roles.fields", rolesRaw.fields, (_c, p, entry) => layerRef(p, entry));
+
+  let meadowPatches: GroundCover["meadowPatches"];
+  if (value.meadowPatches !== undefined) {
+    const raw = record(ctx, "meadowPatches", value.meadowPatches) ?? {};
+    known(ctx, raw, "meadowPatches", ["island", "dry"]);
+    const island = layerRef("meadowPatches.island", raw.island);
+    const dry = layerRef("meadowPatches.dry", raw.dry);
+    const used = [open, forestLayer, rockLayer, bed, pad, road, snowLayer, watersideLayer, ...(fieldLayers ?? [])];
+    if (island && dry) {
+      if (island === dry || used.includes(island) || used.includes(dry)) {
+        issue(ctx, "meadowPatches", "island and dry must be distinct layers outside roles");
+      } else {
+        meadowPatches = { island, dry };
+      }
+    }
+  }
 
   const rockRaw = record(ctx, "rock", value.rock) ?? {};
   known(ctx, rockRaw, "rock", ["slope"]);
@@ -347,6 +365,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       rock: { slope: rockSlope },
       forest: { from: forestFrom, share, patch },
       ...(waterside ? { waterside } : {}),
+      ...(meadowPatches ? { meadowPatches } : {}),
       ...(fields ? { fields } : {}),
       ...(snow ? { snow } : {}),
       stands,
@@ -372,6 +391,40 @@ function hash(...values: number[]): number {
     state ^= state >>> 16;
   }
   return (state >>> 0) / 4294967296;
+}
+
+function meadowWeights(seed: number, spacing: number) {
+  // Give the islands enough paint samples to survive interpolation at the world's spacing.
+  const pitch = Math.max(4.6, spacing * 3.15);
+  const scale = pitch / 4.6;
+  return (x: number, z: number): readonly [island: number, dry: number, soil: number] => {
+    const ix = Math.floor(x / pitch), iz = Math.floor(z / pitch);
+    let nearest = Infinity;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const i = ix + dx, j = iz + dz;
+        const rx = (x - (i + 0.5) * pitch) / scale, rz = (z - (j + 0.5) * pitch) / scale;
+        // Beyond the largest island's fade plus its centre jitter, only gap contributes.
+        if (Math.abs(rx) > 4 || Math.abs(rz) > 4) continue;
+        const u = rx - 1.4 * (hash(seed, i, j, 103) - 0.5);
+        const v = rz - 1.4 * (hash(seed, i, j, 151) - 0.5);
+        const angle = hash(seed, i, j, 197) * 2 * Math.PI;
+        const c = Math.cos(angle), s = Math.sin(angle), breadth = hash(seed, i, j, 223);
+        nearest = Math.min(nearest, ((u * c + v * s) / (1.16 + 0.48 * breadth)) ** 2
+          + ((v * c - u * s) / (0.96 + 0.40 * breadth)) ** 2);
+      }
+    }
+    const broad = fbm(x / (24 * scale), z / (19 * scale), 3, seed + 981);
+    const pocket = fbm(x / (7 * scale), z / (5.7 * scale), 2, seed + 1021);
+    const distance = Math.sqrt(nearest) + pocket * 0.55;
+    const core = (1 - smoothstep((distance - 0.38) / 1.13)) * (0.58 + 0.42 * smoothstep((broad + pocket + 0.17) / 0.37));
+    const island = 0.75 * Math.max(core, 0.32 * smoothstep((broad + 0.25 * pocket) / 0.22));
+    const gap = smoothstep((distance - 0.76) / 0.94);
+    const dryness = -0.78 * broad + 1.06 * pocket;
+    const soil = (1 - island) * gap * 0.49 * smoothstep((dryness - 0.075) / 0.18);
+    const dry = (1 - island - soil) * gap * 0.66 * smoothstep((dryness + 0.15) / 0.32);
+    return [island, dry, soil];
+  };
 }
 
 /** Snow line in world height: the cover's quantile of `heights`, at least `minAbove` over the lowest. */
@@ -403,6 +456,10 @@ export function coverPaint(
   const index = new Map(cover.layers.map((layer, i) => [layer.id, i]));
   const at = (id: string): number => index.get(id)!;
   const { roles } = cover;
+  const meadow = cover.meadowPatches && {
+    island: at(cover.meadowPatches.island), dry: at(cover.meadowPatches.dry),
+    sample: meadowWeights(brief.seed, brief.terrain.spacing),
+  };
   const settlements = brief.settlements.map((settlement, i) => {
     const [x, z] = briefToWorld(brief, settlement.center);
     // Each settlement's plots lie on a grid of their own.
@@ -491,7 +548,17 @@ export function coverPaint(
     weights[at(roles.forest)]! += ground * rest * forest;
     const openGround = ground * rest * (1 - forest);
     if (side > 0) weights[at(roles.waterside!)]! += openGround * side;
-    weights[at(roles.open)]! += openGround * (1 - side);
+    const open = openGround * (1 - side);
+    if (meadow && open > 0) {
+      const [island, dry, soil] = meadow.sample(x, z);
+      const fade = smoothstep(open);
+      weights[meadow.island]! += open * fade * island;
+      weights[meadow.dry]! += open * fade * dry;
+      weights[at(roles.pad)]! += open * fade * soil;
+      weights[at(roles.open)]! += open * (1 - fade * (island + dry + soil));
+    } else {
+      weights[at(roles.open)]! += open;
+    }
     return weights;
   };
 }

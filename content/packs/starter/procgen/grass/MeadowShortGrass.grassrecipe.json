@@ -1,0 +1,11 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_9527069a0e4f377f8fa60f68b4207517",
+  "form": "ribbon",
+  "variants": [1, 2, 3],
+  "height": 0.17,
+  "width": 0.013,
+  "bend": 0.84,
+  "bladeCount": 12,
+  "shoots": 3
+}

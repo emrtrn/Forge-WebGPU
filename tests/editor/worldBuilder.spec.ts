@@ -37,6 +37,7 @@ test.beforeAll(async () => {
     id: ENVIRONMENT, name: "My Sky", class: null, parent: null, spatiallyLoaded: false, transform: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] },
     components: { sky: { type: "forge.skyAtmosphere@1", turbidity: 7 } },
   }], project);
+  writeLevel("content/levels/Meadow", `lvl_${"6".repeat(32)}`, [], project);
   server = await createServer({
     root: REPO, configFile: false, logLevel: "error", plugins: [forgeServerPlugin({ projectRoot: project })],
     resolve: { alias: { "@forge/sdk": join(REPO, "src/sdk/index.ts"), "@forge/editor-sdk": join(REPO, "src/editor-sdk/index.ts") } }, server: { host: "127.0.0.1", port: 0 },
@@ -206,5 +207,37 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   expect(again.id).toBe(LEVEL_ID);
   expect(again.actors.map((actor) => actor.name)).toContain("Kept Sky");
   expect((JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")) as { data: { cover: { file: string } } }).data.cover.file).toContain("desert");
+  expect(errors).toEqual([]);
+});
+
+test("PG8 Meadow builds short grass, clover, wildflowers and dry seed heads from the normal editor entry point", async ({ page }) => {
+  testBudget(240_000);
+  const levelPath = "content/levels/Meadow";
+  const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
+  await openWindow(page);
+  const addPack = page.getByTestId("world-builder-add-pack");
+  if (await addPack.isVisible()) {
+    await addPack.click();
+    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
+  }
+  await field(page, "size").selectOption("small");
+  await field(page, "landform").selectOption("plain");
+  await field(page, "cover").selectOption("meadow");
+  await field(page, "seed").fill("37687");
+  await field(page, "seed").press("Tab");
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await page.getByTestId("random-world-create").click();
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  const brief = JSON.parse(await text(`${levelPath}/Meadow.worldbrief.json`));
+  expect(brief.data.seed).toBe(37687);
+  expect(brief.data.cover.file).toContain("meadow.cover.json");
+  const level = JSON.parse(await text(`${levelPath}/level.json`));
+  const rules = level.actors.find((actor: Actor) => actor.components?.terrain).components.foliage.rules;
+  expect(rules).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: "meadow-grass-3", layer: "meadow-islands" }),
+    expect.objectContaining({ id: "meadow-clover-2", layer: "meadow-islands" }),
+    expect.objectContaining({ id: "meadow-wildflower-2", layer: "meadow-islands" }),
+    expect.objectContaining({ id: "meadow-seed-head-2", layer: "meadow-dry" }),
+  ]));
   expect(errors).toEqual([]);
 });
