@@ -32,12 +32,20 @@
     },
     {
       "id": "act_2699d8d7b1f2411583afea1d9138a71c",
-      "name": "Unit",
+      "name": "Scout",
       "class": null,
       "parent": null,
       "spatiallyLoaded": false,
-      "transform": { "p": [-6, 0.4, 4], "s": [1.6, 1.6, 1.6] },
-      "components": { "shape": { "type": "forge.shape@2", "parent": null, "collision": false, "color": "#e5ae59" } }
+      "transform": { "p": [-6, 0, 4] },
+      "components": {
+        "body": {
+          "type": "forge.skeletalMesh@1",
+          "parent": null,
+          "model": "ast_3b1e856c5f584269b317b41add2dd753",
+          "clip": "Idle_Loop",
+          "local": { "r": [0, 1, 0, 0] }
+        }
+      }
     },
     {
       "id": "act_5a324745ed0b4909882b8803816db20c",
