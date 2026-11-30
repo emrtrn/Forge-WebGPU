@@ -10,7 +10,8 @@ import { COVERS } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, isGroundVegetationFactor } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { runWorldBrief } from "../../tools/world/worldBriefRun.ts";
 import { REPO_ROOT, SMOKE_PORT } from "./renderPaths.ts";
-import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
+import { git } from "./smokePage.ts";
+import { capturePg8 } from "./pg8Capture.mjs";
 
 const LEVEL = "content/levels/World_3";
 const BRIEF = `${LEVEL}/World_3.worldbrief.json`;
@@ -27,117 +28,12 @@ const POSES = [
 
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const writeJson = (path, data) => writeFile(path, JSON.stringify(data, null, 2) + "\n");
-const summarize = (values) => {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (p) => Number(sorted[Math.ceil(sorted.length * p) - 1].toFixed(3));
-  return { p50: at(0.5), p95: at(0.95) };
-};
-
 async function terrainHashes(project) {
   const folder = join(project, LEVEL, "terrain");
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const files = entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name)).sort();
   assert.ok(files.length > 0, "expected generated terrain");
   return Promise.all(files.map(async (file) => createHash("sha256").update(await readFile(file)).digest("hex")));
-}
-
-async function capture(browser, url, pose, types, destination) {
-  const page = await browser.newPage({ baseURL: url, viewport: VIEWPORT, deviceScaleFactor: 1 });
-  try {
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("console", (message) => {
-      if ((message.type() === "error" && !isOptionalHlodMiss(message)) || message.text().includes("Foliage worker failed")) errors.push(message.text());
-    });
-    await openSmokeLevel(page, LEVEL, pose, "", QUALITY);
-    const canvas = page.locator("canvas[data-forge-ready='1']");
-    const backend = await canvas.getAttribute("data-forge-backend");
-    await page.evaluate(({ position, target }) => {
-      const dev = window.__forgeDev;
-      dev.moveCamera(...position, target);
-      dev.setWeather("clear");
-      dev.setSeason("summer");
-      dev.setSurface({ snowCoverage: 0, wetness: 0 });
-    }, pose);
-    const settled = async (webgpu) => {
-      const dev = window.__forgeDev, ring = webgpu ? await dev.gpuDriven.level() : null;
-      return (!webgpu || (ring && ring.cells > 0 && ring.pending === 0)) && dev.streaming().cache?.pending === 0;
-    };
-    await page.waitForFunction(settled, backend === "webgpu", { timeout: 90_000 });
-    // Let the render binding attach loaded models, then check the worker queue again.
-    await page.waitForTimeout(1250);
-    await page.waitForFunction(settled, backend === "webgpu", { timeout: 90_000 });
-
-    const record = await page.evaluate(async ({ warm, samples, types }) => {
-      const host = window.__forgeDev.host();
-      const info = host.renderer.info;
-      const oldAutoReset = info.autoReset, original = host.frame;
-      const timestamp = host.proof.backend === "webgpu" && host.proof.timestampQuery;
-      const frames = await new Promise((resolve, reject) => {
-        let count = 0, reading = false;
-        const rows = [];
-        const restore = () => {
-          clearTimeout(timeout);
-          host.frame = original;
-          info.autoReset = oldAutoReset;
-        };
-        const timeout = setTimeout(() => {
-          restore();
-          reject(new Error(`Only ${rows.length} frames recorded`));
-        }, 65_000);
-        info.autoReset = false;
-        host.frame = function (time) {
-          info.reset();
-          original.call(host, time);
-          if (++count <= warm || reading) return;
-          const draws = info.render.drawCalls + host.gpuDriven.lastDraws;
-          reading = true;
-          void (timestamp ? host.gpuTime() : Promise.resolve(null)).then((gpuMs) => {
-            reading = false;
-            rows.push({ gpuMs, draws });
-            if (rows.length === samples) {
-              restore();
-              resolve(rows);
-            }
-          }, (error) => {
-            restore();
-            reject(error);
-          });
-        };
-      });
-      const byFamily = {};
-      if (host.proof.backend === "webgpu") {
-        for (const family of Object.values(types)) byFamily[family] ??= { instances: 0, triangles: 0 };
-        const { foliageProbe } = await import("/src/render/sync/debugTags.ts");
-        for (const batch of foliageProbe(host.world.scene).batches()) {
-          const family = types[batch.name];
-          if (!family) continue;
-          const counts = await batch.readCounts(host.renderer);
-          for (const [index, count] of counts.entries()) {
-            byFamily[family].instances += count;
-            byFamily[family].triangles += count * batch.lodTriangles[index];
-          }
-        }
-      }
-      return {
-        frames, proof: host.proof, byFamily, position: host.camera.position.toArray(),
-        quaternion: host.camera.quaternion.toArray(), fov: host.camera.fov, exposure: host.world.output.exposure,
-      };
-    }, { warm: WARM_FRAMES, samples: SAMPLE_FRAMES, types });
-    await canvas.screenshot({ path: destination });
-    assert.deepEqual(errors, [], pose.id);
-    const { frames, byFamily, ...witness } = record;
-    const gpu = frames.map(({ gpuMs }) => gpuMs).filter((value) => Number.isFinite(value) && value > 0);
-    return {
-      ...witness, screenshot: basename(destination), timestampSamples: gpu.length, gpuMs: summarize(gpu),
-      drawCalls: summarize(frames.map(({ draws }) => draws)),
-      meadowInstances: backend === "webgpu" ? Object.values(byFamily).reduce((sum, row) => sum + row.instances, 0) : null,
-      byFamily,
-    };
-  } finally {
-    await page.close();
-  }
 }
 
 const source = resolve(process.argv[2] ?? join(REPO_ROOT, ".forge-cache/pg8/density-trial"));
@@ -193,7 +89,7 @@ try {
       await server.listen();
       const results = report.cases[level] = { factors: factors[level], poses: {} };
       for (const pose of POSES) {
-        const record = await capture(browser, server.resolvedUrls.local[0], pose, types, join(output, `${level}-${pose.id}.png`));
+        const record = await capturePg8(browser, server.resolvedUrls.local[0], { level: LEVEL, pose, types, destination: join(output, `${level}-${pose.id}.png`), viewport: VIEWPORT, quality: QUALITY, warmFrames: WARM_FRAMES, sampleFrames: SAMPLE_FRAMES });
         const reference = report.cases.low.poses[pose.id];
         if (reference) {
           for (const key of ["position", "quaternion", "fov", "exposure", "proof"]) assert.deepEqual(record[key], reference[key], `${pose.id}: ${key}`);

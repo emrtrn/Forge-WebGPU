@@ -1,0 +1,5663 @@
+{
+  "seed": 37687,
+  "quality": "high",
+  "viewport": {
+    "width": 1200,
+    "height": 800
+  },
+  "devicePixelRatio": 1,
+  "warmFrames": 45,
+  "sampleFrames": 120,
+  "poses": [
+    {
+      "id": "walk",
+      "position": [
+        605.4251608718694,
+        3.6315934217793897,
+        345.37006434874775
+      ],
+      "target": [
+        562,
+        1.4811119985580445,
+        328
+      ]
+    },
+    {
+      "id": "middle",
+      "position": [
+        602,
+        14.713521599769592,
+        352
+      ],
+      "target": [
+        567,
+        1.4320536851882935,
+        329
+      ]
+    },
+    {
+      "id": "valley",
+      "position": [
+        704,
+        74.26390981674194,
+        408
+      ],
+      "target": [
+        527,
+        1.0345844328403473,
+        306
+      ]
+    }
+  ],
+  "builds": {
+    "before": {
+      "engineCommit": "c80088ff62da0810328c6b9c1db91a3c087e438d",
+      "scenes": {
+        "meadow": {
+          "name": "World_3",
+          "level": "content/levels/World_3"
+        },
+        "farmland": {
+          "name": "PG8_farmland",
+          "level": "content/levels/PG8_farmland"
+        }
+      }
+    },
+    "after": {
+      "engineCommit": "74795add4d4b46675c592e0057d1537df1c6c594",
+      "scenes": {
+        "meadow": {
+          "name": "World_3",
+          "level": "content/levels/World_3"
+        },
+        "farmland": {
+          "name": "PG8_farmland",
+          "level": "content/levels/PG8_farmland"
+        }
+      }
+    }
+  },
+  "engineCommit": "0e2b0f1aedd24fd090eac0a532046e339702ec2b",
+  "meadowOverlap": {
+    "bounds": {
+      "minX": 460,
+      "maxX": 660,
+      "minZ": 245,
+      "maxZ": 430
+    },
+    "unit": "expected grass clumps per square metre",
+    "core": {
+      "areaM2": 758,
+      "unmasked": 1.066,
+      "masked": 0.323
+    },
+    "outside": {
+      "areaM2": 15376,
+      "unmasked": 0.768,
+      "masked": 0.768
+    }
+  },
+  "cases": {
+    "meadow": {
+      "terrainFiles": 66,
+      "before": {
+        "walk": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-before-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.473,
+            "p95": 3.539
+          },
+          "drawCalls": {
+            "p50": 230,
+            "p95": 230
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2581,
+              "triangles": 85042,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 50,
+                  "triangles": 40000,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2523,
+                  "triangles": 5046,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 32,
+              "triangles": 12872,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 4696,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 28,
+                  "triangles": 8176,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 1834,
+              "triangles": 178679,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 29,
+                  "triangles": 144971,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 40,
+                  "triangles": 30178,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1765,
+                  "triangles": 3530,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 35,
+              "triangles": 9240,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 35,
+                  "triangles": 9240,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1362,
+              "triangles": 223986,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 43,
+                  "triangles": 214970,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 8,
+                  "triangles": 6394,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1311,
+                  "triangles": 2622,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 7,
+              "triangles": 1904,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 1904,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 644,
+              "triangles": 179430,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 3,
+                  "triangles": 119985,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 54994,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 3199,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 626,
+                  "triangles": 1252,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 42,
+              "triangles": 13428,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 24,
+                  "triangles": 11646,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 18,
+                  "triangles": 1782,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 41,
+              "triangles": 2358,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 18,
+                  "triangles": 1944,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 23,
+                  "triangles": 414,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 255,
+              "triangles": 15390,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 120,
+                  "triangles": 12960,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 135,
+                  "triangles": 2430,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 100,
+              "triangles": 259248,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 98,
+                  "triangles": 258720,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 528,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 93,
+              "triangles": 33480,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 93,
+                  "triangles": 33480,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 3,
+              "triangles": 1620,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 3,
+                  "triangles": 1620,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 10,
+              "triangles": 5040,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 10,
+                  "triangles": 5040,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 866,
+              "triangles": 43300,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 866,
+                  "triangles": 43300,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 181,
+              "triangles": 10413,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 159,
+                  "triangles": 10017,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 22,
+                  "triangles": 396,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 179,
+              "triangles": 25060,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 179,
+                  "triangles": 25060,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 35,
+              "triangles": 15680,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 35,
+                  "triangles": 15680,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 51,
+              "triangles": 18666,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 51,
+                  "triangles": 18666,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 427,
+              "triangles": 475384,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 424,
+                  "triangles": 474880,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 3,
+                  "triangles": 504,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 8778
+        },
+        "middle": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-before-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.146,
+            "p95": 3.211
+          },
+          "drawCalls": {
+            "p50": 230,
+            "p95": 230
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2490,
+              "triangles": 84860,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 50,
+                  "triangles": 40000,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2432,
+                  "triangles": 4864,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 31,
+              "triangles": 12580,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 4696,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 27,
+                  "triangles": 7884,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 1847,
+              "triangles": 157945,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 25,
+                  "triangles": 124975,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 39,
+                  "triangles": 29404,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1783,
+                  "triangles": 3566,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 31,
+              "triangles": 8184,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 31,
+                  "triangles": 8184,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1484,
+              "triangles": 243439,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 39996,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 39,
+                  "triangles": 194974,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5595,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1437,
+                  "triangles": 2874,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 4,
+              "triangles": 1088,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 1088,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 683,
+              "triangles": 179508,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 3,
+                  "triangles": 119985,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 54994,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 3199,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 665,
+                  "triangles": 1330,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 40,
+              "triangles": 12807,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 23,
+                  "triangles": 11124,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 1683,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 39,
+              "triangles": 2232,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 17,
+                  "triangles": 1836,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 22,
+                  "triangles": 396,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 197,
+              "triangles": 6066,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 28,
+                  "triangles": 3024,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 169,
+                  "triangles": 3042,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 84,
+              "triangles": 207504,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 78,
+                  "triangles": 205920,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 6,
+                  "triangles": 1584,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 80,
+              "triangles": 28800,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 80,
+                  "triangles": 28800,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 2,
+              "triangles": 1080,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 2,
+                  "triangles": 1080,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 13,
+              "triangles": 6552,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 13,
+                  "triangles": 6552,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 182,
+              "triangles": 9100,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 182,
+                  "triangles": 9100,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 139,
+              "triangles": 7317,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 107,
+                  "triangles": 6741,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 32,
+                  "triangles": 576,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 114,
+              "triangles": 15960,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 114,
+                  "triangles": 15960,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 28,
+              "triangles": 12544,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 28,
+                  "triangles": 12544,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 52,
+              "triangles": 19032,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 52,
+                  "triangles": 19032,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 310,
+              "triangles": 336728,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 299,
+                  "triangles": 334880,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 1848,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 7850
+        },
+        "valley": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-before-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.621,
+            "p95": 2.687
+          },
+          "drawCalls": {
+            "p50": 230,
+            "p95": 230
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2936,
+              "triangles": 56944,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 64,
+                  "triangles": 51200,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2872,
+                  "triangles": 5744,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 11,
+              "triangles": 3212,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 11,
+                  "triangles": 3212,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 2166,
+              "triangles": 58168,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 72,
+                  "triangles": 53980,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2094,
+                  "triangles": 4188,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1753,
+              "triangles": 80744,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 34995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 53,
+                  "triangles": 42363,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1693,
+                  "triangles": 3386,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 3,
+              "triangles": 816,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 3,
+                  "triangles": 816,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 790,
+              "triangles": 52724,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 14,
+                  "triangles": 11192,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 768,
+                  "triangles": 1536,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 5,
+              "triangles": 495,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 495,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 7664
+        }
+      },
+      "after": {
+        "walk": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-after-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.539,
+            "p95": 4.129
+          },
+          "drawCalls": {
+            "p50": 231,
+            "p95": 231
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2581,
+              "triangles": 85042,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 50,
+                  "triangles": 40000,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2523,
+                  "triangles": 5046,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 32,
+              "triangles": 12872,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 4696,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 28,
+                  "triangles": 8176,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 1834,
+              "triangles": 178679,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 29,
+                  "triangles": 144971,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 40,
+                  "triangles": 30178,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1765,
+                  "triangles": 3530,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 35,
+              "triangles": 9240,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 35,
+                  "triangles": 9240,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1362,
+              "triangles": 223986,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 43,
+                  "triangles": 214970,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 8,
+                  "triangles": 6394,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1311,
+                  "triangles": 2622,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 7,
+              "triangles": 1904,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 1904,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 644,
+              "triangles": 179430,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 3,
+                  "triangles": 119985,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 54994,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 3199,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 626,
+                  "triangles": 1252,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 42,
+              "triangles": 13428,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 24,
+                  "triangles": 11646,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 18,
+                  "triangles": 1782,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 41,
+              "triangles": 2358,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 18,
+                  "triangles": 1944,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 23,
+                  "triangles": 414,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 147,
+              "triangles": 8316,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 63,
+                  "triangles": 6804,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 84,
+                  "triangles": 1512,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 164,
+              "triangles": 416328,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 157,
+                  "triangles": 414480,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 1848,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 22,
+              "triangles": 31680,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 22,
+                  "triangles": 31680,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 1,
+              "triangles": 1440,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 1440,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 2,
+              "triangles": 4032,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 2,
+                  "triangles": 4032,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head-drift": {
+              "instances": 1060,
+              "triangles": 202176,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 94,
+                  "triangles": 189504,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 30,
+                  "triangles": 10800,
+                  "draws": 2
+                },
+                "billboard": {
+                  "instances": 936,
+                  "triangles": 1872,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 343,
+              "triangles": 17150,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 343,
+                  "triangles": 17150,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 116,
+              "triangles": 6588,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 100,
+                  "triangles": 6300,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 16,
+                  "triangles": 288,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 52,
+              "triangles": 24960,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 52,
+                  "triangles": 24960,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 21,
+              "triangles": 14112,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 21,
+                  "triangles": 14112,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 17,
+              "triangles": 12444,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 17,
+                  "triangles": 12444,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 379,
+              "triangles": 421624,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 376,
+                  "triangles": 421120,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 3,
+                  "triangles": 504,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 8902
+        },
+        "middle": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-after-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 3.146,
+            "p95": 3.211
+          },
+          "drawCalls": {
+            "p50": 231,
+            "p95": 231
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2490,
+              "triangles": 84860,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 50,
+                  "triangles": 40000,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2432,
+                  "triangles": 4864,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 31,
+              "triangles": 12580,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 4696,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 27,
+                  "triangles": 7884,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 1847,
+              "triangles": 157945,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 25,
+                  "triangles": 124975,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 39,
+                  "triangles": 29404,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1783,
+                  "triangles": 3566,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 31,
+              "triangles": 8184,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 31,
+                  "triangles": 8184,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1484,
+              "triangles": 243439,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 39996,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 39,
+                  "triangles": 194974,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5595,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1437,
+                  "triangles": 2874,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 4,
+              "triangles": 1088,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 1088,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 683,
+              "triangles": 179508,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 3,
+                  "triangles": 119985,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 54994,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 3199,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 665,
+                  "triangles": 1330,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 40,
+              "triangles": 12807,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 23,
+                  "triangles": 11124,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 1683,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 39,
+              "triangles": 2232,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 17,
+                  "triangles": 1836,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 22,
+                  "triangles": 396,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 106,
+              "triangles": 2988,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 12,
+                  "triangles": 1296,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 94,
+                  "triangles": 1692,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 161,
+              "triangles": 403656,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 152,
+                  "triangles": 401280,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 9,
+                  "triangles": 2376,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 17,
+              "triangles": 24480,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 17,
+                  "triangles": 24480,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 1,
+              "triangles": 1440,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 1440,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 2,
+              "triangles": 4032,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 2,
+                  "triangles": 4032,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head-drift": {
+              "instances": 815,
+              "triangles": 31884,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 12,
+                  "triangles": 24192,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 17,
+                  "triangles": 6120,
+                  "draws": 2
+                },
+                "billboard": {
+                  "instances": 786,
+                  "triangles": 1572,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 74,
+              "triangles": 3700,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 74,
+                  "triangles": 3700,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 96,
+              "triangles": 4833,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 69,
+                  "triangles": 4347,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 27,
+                  "triangles": 486,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 31,
+              "triangles": 14880,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 31,
+                  "triangles": 14880,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 20,
+              "triangles": 13440,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 20,
+                  "triangles": 13440,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 16,
+              "triangles": 11712,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 16,
+                  "triangles": 11712,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 306,
+              "triangles": 332248,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 295,
+                  "triangles": 330400,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 11,
+                  "triangles": 1848,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 8294
+        },
+        "valley": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "meadow-after-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.621,
+            "p95": 2.687
+          },
+          "drawCalls": {
+            "p50": 231,
+            "p95": 231
+          },
+          "byFamily": {
+            "grove-broadleaf": {
+              "instances": 2936,
+              "triangles": 56944,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 64,
+                  "triangles": 51200,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2872,
+                  "triangles": 5744,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-broadleaf-young": {
+              "instances": 11,
+              "triangles": 3212,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 11,
+                  "triangles": 3212,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-birch": {
+              "instances": 2166,
+              "triangles": 58168,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 72,
+                  "triangles": 53980,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2094,
+                  "triangles": 4188,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-birch-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-oak": {
+              "instances": 1753,
+              "triangles": 80744,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 34995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 53,
+                  "triangles": 42363,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1693,
+                  "triangles": 3386,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-oak-young": {
+              "instances": 3,
+              "triangles": 816,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 3,
+                  "triangles": 816,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "grove-maple": {
+              "instances": 790,
+              "triangles": 52724,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 8,
+                  "triangles": 39996,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 14,
+                  "triangles": 11192,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 768,
+                  "triangles": 1536,
+                  "draws": 2
+                }
+              }
+            },
+            "grove-bush + grove-edge-bush + meadow-bush": {
+              "instances": 5,
+              "triangles": 495,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 495,
+                  "draws": 12
+                }
+              }
+            },
+            "grove-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "meadow-clump": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                }
+              }
+            },
+            "meadow-clover": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-wildflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-seed-head-drift": {
+              "instances": 526,
+              "triangles": 1052,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "billboard": {
+                  "instances": 526,
+                  "triangles": 1052,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-base-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-fine-tuft": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "meadow-rosette": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bellflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-cream-umbel": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-sward": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 8190
+        }
+      }
+    },
+    "farmland": {
+      "terrainFiles": 66,
+      "before": {
+        "walk": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-before-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 1.966,
+            "p95": 2.032
+          },
+          "drawCalls": {
+            "p50": 212,
+            "p95": 212
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2021,
+              "triangles": 17608,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 13600,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2004,
+                  "triangles": 4008,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 2,
+              "triangles": 584,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 2,
+                  "triangles": 584,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 966,
+              "triangles": 37499,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 6,
+                  "triangles": 29997,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5596,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 953,
+                  "triangles": 1906,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 2,
+              "triangles": 2343,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 2013,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 330,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1005,
+              "triangles": 36778,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 6,
+                  "triangles": 29995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 6,
+                  "triangles": 4797,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 993,
+                  "triangles": 1986,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1429,
+              "triangles": 18881,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 4413,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 24,
+                  "triangles": 11660,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1404,
+                  "triangles": 2808,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 1,
+              "triangles": 198,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 198,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 10,
+              "triangles": 4568,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 2915,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 960,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 693,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 207,
+              "triangles": 21456,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 197,
+                  "triangles": 21276,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 10,
+                  "triangles": 180,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 208,
+              "triangles": 10400,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 208,
+                  "triangles": 10400,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 201,
+              "triangles": 71568,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 198,
+                  "triangles": 71280,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 3,
+                  "triangles": 288,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 129,
+              "triangles": 67224,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 122,
+                  "triangles": 65880,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 1344,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 69,
+              "triangles": 25254,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 69,
+                  "triangles": 25254,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clump": {
+              "instances": 301,
+              "triangles": 770880,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 291,
+                  "triangles": 768240,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 10,
+                  "triangles": 2640,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 253,
+              "triangles": 282408,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 252,
+                  "triangles": 282240,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 168,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 6804,
+          "cropInstances": 0
+        },
+        "middle": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-before-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 1.901,
+            "p95": 1.966
+          },
+          "drawCalls": {
+            "p50": 212,
+            "p95": 212
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2330,
+              "triangles": 18226,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 13600,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2313,
+                  "triangles": 4626,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 1,
+              "triangles": 292,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 292,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 1075,
+              "triangles": 28518,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 19997,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 8,
+                  "triangles": 6395,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1063,
+                  "triangles": 2126,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 2,
+              "triangles": 2343,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 2013,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 330,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1190,
+              "triangles": 32150,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 5,
+                  "triangles": 24995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 6,
+                  "triangles": 4797,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1179,
+                  "triangles": 2358,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1719,
+              "triangles": 19943,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 4413,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 25,
+                  "triangles": 12144,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1693,
+                  "triangles": 3386,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 1,
+              "triangles": 198,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 198,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 7,
+              "triangles": 4271,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 2915,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 960,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 396,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 164,
+              "triangles": 17082,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 157,
+                  "triangles": 16956,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 126,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 55,
+              "triangles": 2750,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 55,
+                  "triangles": 2750,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 179,
+              "triangles": 63912,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 177,
+                  "triangles": 63720,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 192,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 102,
+              "triangles": 54036,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 99,
+                  "triangles": 53460,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 3,
+                  "triangles": 576,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 39,
+              "triangles": 14274,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 39,
+                  "triangles": 14274,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clump": {
+              "instances": 251,
+              "triangles": 660264,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 250,
+                  "triangles": 660000,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 264,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 201,
+              "triangles": 224168,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 200,
+                  "triangles": 224000,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 168,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 7316,
+          "cropInstances": 0
+        },
+        "valley": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-before-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 1.442,
+            "p95": 1.507
+          },
+          "drawCalls": {
+            "p50": 212,
+            "p95": 212
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2474,
+              "triangles": 7342,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 3,
+                  "triangles": 2400,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2471,
+                  "triangles": 4942,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 1164,
+              "triangles": 7910,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5596,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1157,
+                  "triangles": 2314,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1263,
+              "triangles": 6512,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 3996,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1258,
+                  "triangles": 2516,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1836,
+              "triangles": 6090,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 2428,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1831,
+                  "triangles": 3662,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 4,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clump": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                }
+              }
+            }
+          },
+          "foliageInstances": 6737,
+          "cropInstances": 0
+        }
+      },
+      "after": {
+        "walk": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            605.4251608718694,
+            3.6315934217793897,
+            345.37006434874775
+          ],
+          "quaternion": [
+            -0.019022031363545733,
+            0.5604808694086449,
+            0.012878542226416757,
+            0.827848718365775
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-after-walk.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.228,
+            "p95": 2.294
+          },
+          "drawCalls": {
+            "p50": 215,
+            "p95": 215
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2021,
+              "triangles": 17608,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 13600,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2004,
+                  "triangles": 4008,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 2,
+              "triangles": 584,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 2,
+                  "triangles": 584,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 966,
+              "triangles": 37499,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 6,
+                  "triangles": 29997,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5596,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 953,
+                  "triangles": 1906,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 2,
+              "triangles": 2343,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 2013,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 330,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1005,
+              "triangles": 36778,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 6,
+                  "triangles": 29995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 6,
+                  "triangles": 4797,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 993,
+                  "triangles": 1986,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1429,
+              "triangles": 18881,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 4413,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 24,
+                  "triangles": 11660,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1404,
+                  "triangles": 2808,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 1,
+              "triangles": 198,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 198,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 10,
+              "triangles": 4568,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 2915,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 960,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 693,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 207,
+              "triangles": 21456,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 197,
+                  "triangles": 21276,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 10,
+                  "triangles": 180,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 208,
+              "triangles": 10400,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 208,
+                  "triangles": 10400,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 45,
+              "triangles": 64800,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 45,
+                  "triangles": 64800,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 39,
+              "triangles": 56160,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 39,
+                  "triangles": 56160,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 24,
+              "triangles": 17568,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 24,
+                  "triangles": 17568,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-grass + field-margin-clump": {
+              "instances": 301,
+              "triangles": 770880,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 291,
+                  "triangles": 768240,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 10,
+                  "triangles": 2640,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 253,
+              "triangles": 282408,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 252,
+                  "triangles": 282240,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 168,
+                  "draws": 4
+                }
+              }
+            },
+            "field-wheat": {
+              "instances": 269,
+              "triangles": 309888,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 269,
+                  "triangles": 309888,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-green-crop": {
+              "instances": 89,
+              "triangles": 102528,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 89,
+                  "triangles": 102528,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-seed-head": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            }
+          },
+          "foliageInstances": 6871,
+          "cropInstances": 358
+        },
+        "middle": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            602,
+            14.713521599769592,
+            352
+          ],
+          "quaternion": [
+            -0.13460717258055357,
+            0.469188947531225,
+            0.07261396686673184,
+            0.8697527536146623
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-after-middle.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 2.097,
+            "p95": 2.163
+          },
+          "drawCalls": {
+            "p50": 215,
+            "p95": 215
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2330,
+              "triangles": 18226,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 17,
+                  "triangles": 13600,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2313,
+                  "triangles": 4626,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 1,
+              "triangles": 292,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 292,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 1075,
+              "triangles": 28518,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 4,
+                  "triangles": 19997,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 8,
+                  "triangles": 6395,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1063,
+                  "triangles": 2126,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 2,
+              "triangles": 2343,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 2013,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 330,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1190,
+              "triangles": 32150,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 5,
+                  "triangles": 24995,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 6,
+                  "triangles": 4797,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1179,
+                  "triangles": 2358,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1719,
+              "triangles": 19943,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 4413,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 25,
+                  "triangles": 12144,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1693,
+                  "triangles": 3386,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 1,
+              "triangles": 198,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 1,
+                  "triangles": 198,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 7,
+              "triangles": 4271,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 1,
+                  "triangles": 2915,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 2,
+                  "triangles": 960,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 4,
+                  "triangles": 396,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 164,
+              "triangles": 17082,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 157,
+                  "triangles": 16956,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 7,
+                  "triangles": 126,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 55,
+              "triangles": 2750,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 55,
+                  "triangles": 2750,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 38,
+              "triangles": 54720,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 38,
+                  "triangles": 54720,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 35,
+              "triangles": 50400,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 35,
+                  "triangles": 50400,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 15,
+              "triangles": 10980,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 15,
+                  "triangles": 10980,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-grass + field-margin-clump": {
+              "instances": 251,
+              "triangles": 660264,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 250,
+                  "triangles": 660000,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 264,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 201,
+              "triangles": 224168,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 200,
+                  "triangles": 224000,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 1,
+                  "triangles": 168,
+                  "draws": 4
+                }
+              }
+            },
+            "field-wheat": {
+              "instances": 227,
+              "triangles": 261504,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 227,
+                  "triangles": 261504,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-green-crop": {
+              "instances": 50,
+              "triangles": 57600,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 50,
+                  "triangles": 57600,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-seed-head": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            }
+          },
+          "foliageInstances": 7361,
+          "cropInstances": 277
+        },
+        "valley": {
+          "proof": {
+            "isWebGPUBackend": true,
+            "backend": "webgpu",
+            "compatibilityMode": false,
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "ampere",
+              "device": "",
+              "description": ""
+            },
+            "timestampQuery": true,
+            "features": [
+              "bgra8unorm-storage",
+              "clip-distances",
+              "core-features-and-limits",
+              "depth-clip-control",
+              "depth32float-stencil8",
+              "dual-source-blending",
+              "float32-blendable",
+              "float32-filterable",
+              "indirect-first-instance",
+              "rg11b10ufloat-renderable",
+              "shader-f16",
+              "subgroups",
+              "texture-compression-bc",
+              "texture-compression-bc-sliced-3d",
+              "texture-formats-tier1",
+              "texture-formats-tier2",
+              "timestamp-query"
+            ],
+            "limits": {
+              "maxTextureDimension2D": 8192,
+              "maxTextureArrayLayers": 256,
+              "maxBindGroups": 4,
+              "maxStorageBufferBindingSize": 134217728,
+              "maxBufferSize": 268435456,
+              "maxComputeWorkgroupStorageSize": 16384,
+              "maxComputeInvocationsPerWorkgroup": 256,
+              "maxColorAttachments": 8,
+              "maxColorAttachmentBytesPerSample": 32
+            },
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          "position": [
+            704,
+            74.26390981674194,
+            408
+          ],
+          "quaternion": [
+            -0.14827147688249787,
+            0.49295925991557143,
+            0.08568463178368865,
+            0.8530327549881473
+          ],
+          "fov": 44,
+          "exposure": 0.2,
+          "screenshot": "farmland-after-valley.png",
+          "timestampSamples": 120,
+          "gpuMs": {
+            "p50": 1.442,
+            "p95": 1.507
+          },
+          "drawCalls": {
+            "p50": 215,
+            "p95": 215
+          },
+          "byFamily": {
+            "wood-broadleaf": {
+              "instances": 2474,
+              "triangles": 7342,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 3,
+                  "triangles": 2400,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 2471,
+                  "triangles": 4942,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-broadleaf-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-maple": {
+              "instances": 1164,
+              "triangles": 7910,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 7,
+                  "triangles": 5596,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1157,
+                  "triangles": 2314,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-maple-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "wood-oak": {
+              "instances": 1263,
+              "triangles": 6512,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 3996,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1258,
+                  "triangles": 2516,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar": {
+              "instances": 1836,
+              "triangles": 6090,
+              "draws": 22,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 8
+                },
+                "lod2": {
+                  "instances": 5,
+                  "triangles": 2428,
+                  "draws": 8
+                },
+                "billboard": {
+                  "instances": 1831,
+                  "triangles": 3662,
+                  "draws": 2
+                }
+              }
+            },
+            "wood-poplar-young": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 10,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod3": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "meadow-bush + wood-bush + wood-edge-bush": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 36,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                },
+                "lod2": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 12
+                }
+              }
+            },
+            "meadow-grass + wood-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 6,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                }
+              }
+            },
+            "field-margin-low-grass": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-clover": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-wildflower": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-margin-umbel": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-grass + field-margin-clump": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 12,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 6
+                }
+              }
+            },
+            "field-margin-sward": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 8,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 4
+                }
+              }
+            },
+            "field-wheat": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-green-crop": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 2,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 2
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            },
+            "field-fallow-seed-head": {
+              "instances": 0,
+              "triangles": 0,
+              "draws": 3,
+              "lods": {
+                "lod0": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 3
+                },
+                "lod1": {
+                  "instances": 0,
+                  "triangles": 0,
+                  "draws": 0
+                }
+              }
+            }
+          },
+          "foliageInstances": 6737,
+          "cropInstances": 0
+        }
+      }
+    }
+  }
+}
