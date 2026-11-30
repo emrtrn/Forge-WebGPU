@@ -59,6 +59,8 @@ export interface ImpostorAtlasDraw {
    * drawn as leaves that never shed (an imported model baked at run time, plan 5c F3).
    */
   readonly layers?: 1 | 2;
+  /** Lower alpha cutoff for sparse, thin silhouettes that otherwise disappear in the atlas mips. */
+  readonly coverageCutoff?: number;
 }
 
 /** A plant's live appearance (plantDrawing.ts uniforms). */
@@ -197,7 +199,7 @@ export function applyImpostor(
     woodLight = woodLight.add(wood.normal.z.mul(cw));
   });
   // Thin twigs bake to partial coverage: the wood keeps a lower cut than the leaves.
-  const isLeaf = leafCover.greaterThan(0.3);
+  const isLeaf = leafCover.greaterThan(atlas.coverageCutoff ?? 0.3);
   const shown = isLeaf.or(woodCover.greaterThan(0.2));
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(shown) : shown;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(shown) : shown;

@@ -257,8 +257,13 @@ export async function bakeModelImpostor(parts: readonly ImpostorSourcePart[]): P
   if (!color) return null;
   const albedo = atlasTexture(layer.albedo, atlas.size, true);
   const normal = atlasTexture(layer.normal, atlas.size, false);
+  // Wind-weighted ribbon geometry leaves much less subpixel coverage than a tree crown.
+  const ribbons = parts.every(({ geometry }) => geometry.hasAttribute("_wind") && geometry.hasAttribute("color"));
   return {
-    draw: { albedo, normal, views: atlas.views, center: new Vector3(...atlas.center), radius: atlas.radius, layers: 1 },
+    draw: {
+      albedo, normal, views: atlas.views, center: new Vector3(...atlas.center), radius: atlas.radius, layers: 1,
+      ...(ribbons ? { coverageCutoff: 0.07 } : {}),
+    },
     color,
     radius,
     dispose() { albedo.dispose(); normal.dispose(); },
