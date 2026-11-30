@@ -1,5 +1,6 @@
 import { MeshBuilder } from "./mesh.ts";
 import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
+import { generateHerbPatch, herbWind } from "./grassHerbPatch.ts";
 import { bellflowerMesh, cloverMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
@@ -11,6 +12,7 @@ export interface GrassShape extends GrassClumpShape {
   readonly bend: number;
   readonly bladeCount: number;
   readonly shoots?: number;
+  readonly patchPlants?: number;
 }
 
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
@@ -29,13 +31,14 @@ export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "
 
 function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS) {
   const inputs = { ...shape, shoots: Math.round(shape.shoots ?? 3) };
+  const count = Math.min(12, Math.round(shape.patchPlants ?? 1));
+  if (count > 1) return generateHerbPatch(inputs, seed, count, HERBS[form]);
   const phase = createStream(seed, "herb/wind").next();
   const lod = (index: number) => {
     const mesh = HERBS[form](inputs, seed, index);
     const wind = new Float32Array(mesh.positions.length / 3 * 4);
     for (let vertex = 0; vertex < mesh.positions.length / 3; vertex++) {
-      const t = Math.min(1, Math.max(0, mesh.positions[3 * vertex + 1]! / shape.height));
-      wind.set([t * t, 0.32 * t * t, phase, 0.15 * t ** 3], vertex * 4);
+      wind.set(herbWind(mesh.positions[3 * vertex + 1]!, shape.height, phase), vertex * 4);
     }
     return { mesh, wind };
   };

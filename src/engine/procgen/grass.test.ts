@@ -3,6 +3,7 @@ import { test } from "vitest";
 import { generateGrass } from "./grass.ts";
 import { clumpTone } from "./grassClump.ts";
 import { meshBounds, validateMesh } from "./mesh.ts";
+import { createStream } from "./random.ts";
 
 const shape = { height: 0.42, width: 0.037, bend: 0.62, bladeCount: 13 };
 
@@ -43,6 +44,7 @@ test("meadow forms retain their stems, colour and valid wind data across seeded 
     const recipe = { ...shape, form, height: 0.31, width: 0.014, shoots: 5 };
     const lods = generateGrass(recipe, 23);
     assert.deepEqual(lods, generateGrass(recipe, 23));
+    assert.deepEqual(lods, generateGrass({ ...recipe, patchPlants: 1 }, 23));
     assert.notDeepEqual(lods[0].mesh.positions, generateGrass(recipe, 61)[0].mesh.positions);
     assert.ok(lods[0].mesh.indices.length > lods[1].mesh.indices.length);
     const height = meshBounds(lods[0].mesh).max[1];
@@ -54,6 +56,40 @@ test("meadow forms retain their stems, colour and valid wind data across seeded 
       assert.equal(meshBounds(mesh).min[1], 0);
       assert.equal(wind[0], 0);
     }
+  }
+});
+
+test("herb patches retain their roots, wind and triangle budgets at the largest plant and shoot counts", () => {
+  const seed = 71, footprint = 0.1, aspect = 3;
+  const turn = createStream(seed, "herb-patch").range(0, 2 * Math.PI);
+  const rx = footprint * Math.sqrt(aspect), rz = footprint / Math.sqrt(aspect);
+  for (const form of ["clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const) {
+    const recipe = { ...shape, form, shoots: 8, patchPlants: 12, footprint, aspect, dome: 1 };
+    const lods = generateGrass(recipe, seed);
+    assert.deepEqual(lods, generateGrass(recipe, seed));
+    assert.notDeepEqual(lods[0].mesh.positions, generateGrass(recipe, seed + 1)[0].mesh.positions);
+    const rootPhases = [];
+    for (const [lod, { mesh, wind }] of lods.entries()) {
+      assert.deepEqual(validateMesh(mesh), []);
+      assert.ok(mesh.indices.length > 0 && mesh.indices.length / 3 <= (lod === 0 ? 3000 : 400));
+      assert.equal(wind.length, mesh.positions.length / 3 * 4);
+      const phases = new Set<number>(), roots = new Set<number>();
+      for (let vertex = 0; vertex < mesh.positions.length / 3; vertex++) {
+        const phase = wind[4 * vertex + 2]!;
+        phases.add(phase);
+        const [x, y, z] = mesh.positions.subarray(3 * vertex, 3 * vertex + 3);
+        if (y !== 0) continue;
+        roots.add(phase);
+        assert.equal(wind[4 * vertex], 0);
+        const localX = x! * Math.cos(turn) + z! * Math.sin(turn);
+        const localZ = z! * Math.cos(turn) - x! * Math.sin(turn);
+        assert.ok(Math.hypot(localX / rx, localZ / rz) <= 1 + 1e-6);
+      }
+      assert.deepEqual(roots, phases);
+      rootPhases.push(roots);
+    }
+    assert.equal(rootPhases[0]!.size, 12);
+    assert.ok(rootPhases[1]!.size > 1 && [...rootPhases[1]!].every((phase) => rootPhases[0]!.has(phase)));
   }
 });
 

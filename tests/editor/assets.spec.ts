@@ -120,6 +120,15 @@ test("PG8 meadow recipes display both seeded variants and mesh LODs", async ({ p
     const preview = page.getByTestId("asset-editor-preview");
     await expect(page.getByTestId("asset-field-form")).toHaveValue(form);
     await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+    if (form === "seed-head") {
+      const plants = page.getByTestId("asset-field-patchPlants");
+      await expect(plants).toHaveValue("1");
+      await plants.fill("6");
+      await plants.press("Tab");
+      await expect(preview).toContainText("6 plants");
+      await save(page);
+      expect((await json(`${FOLDER}/${name}.grassrecipe.json`)).patchPlants).toBe(6);
+    }
     await preview.getByLabel("View").selectOption("seeds");
     await expect(page.getByTestId("preview-labels").locator("span")).toHaveText([/^Seed \d+$/, `Seed ${seed}`]);
     await preview.getByLabel("View").selectOption("single");

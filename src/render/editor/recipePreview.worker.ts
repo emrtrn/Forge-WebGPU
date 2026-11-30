@@ -128,8 +128,11 @@ function buildGrass(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const shape = request.recipe as unknown as GrassShape;
   const clump = shape.form === "clump";
+  const ribbon = !shape.form || shape.form === "ribbon" || shape.form === "ground-mat";
+  const plants = Math.round(shape.patchPlants ?? 1);
   const detail = clump ? counted(Math.round(shape.tufts ?? 18), "tufts")
-    : !shape.form || shape.form === "ribbon" ? counted(Math.round(shape.bladeCount), "blades") : counted(Math.round(shape.shoots ?? 3), "shoots");
+    : ribbon ? counted(Math.round(shape.bladeCount), "blades")
+    : plants > 1 ? counted(plants, "plants") : counted(Math.round(shape.shoots ?? 3), "shoots");
   const spread = (request.recipe as { toneSpread?: number }).toneSpread ?? 0.6;
   const prototypes = request.seeds.map(({ seed, key }, prototype): PreviewPrototype => {
     const lods = generateGrass(shape, seed, clumpTone(prototype, request.seeds.length, spread)).map(({ mesh, wind }, index): PreviewLod => ({
