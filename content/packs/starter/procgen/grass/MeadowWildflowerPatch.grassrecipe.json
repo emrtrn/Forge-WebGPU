@@ -1,0 +1,18 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_18b90941fc8456200d8c91c3db0f62da",
+  "form": "wildflower",
+  "variants": [
+    31,
+    71
+  ],
+  "height": 0.32,
+  "width": 0.009,
+  "bend": 0.6,
+  "bladeCount": 12,
+  "shoots": 2,
+  "patchPlants": 4,
+  "footprint": 0.33,
+  "aspect": 1.55,
+  "dome": 0.48
+}

@@ -1,0 +1,18 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_784d5a6dd9d7759e19edf5fafb647199",
+  "form": "rosette",
+  "variants": [
+    43,
+    71
+  ],
+  "height": 0.16,
+  "width": 0.025,
+  "bend": 0.53,
+  "bladeCount": 8,
+  "shoots": 6,
+  "patchPlants": 4,
+  "footprint": 0.28,
+  "aspect": 1.38,
+  "dome": 0.42
+}

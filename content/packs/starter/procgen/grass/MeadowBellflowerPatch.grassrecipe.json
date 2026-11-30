@@ -1,0 +1,18 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_c546db9afd5f91a1ae472b4c36534bc9",
+  "form": "bellflower",
+  "variants": [
+    23,
+    51
+  ],
+  "height": 0.37,
+  "width": 0.017,
+  "bend": 0.65,
+  "bladeCount": 8,
+  "shoots": 2,
+  "patchPlants": 3,
+  "footprint": 0.28,
+  "aspect": 1.45,
+  "dome": 0.45
+}
