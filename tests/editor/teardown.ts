@@ -8,5 +8,7 @@ export default function teardown(): void {
   if (!project) return;
   const folder = dirname(project);
   // Only the folder this run made (mkdtemp's prefix), never anything else.
-  if (basename(folder).startsWith("forge-editor-smoke-")) rmSync(folder, { recursive: true, force: true });
+  // The web server is still up here and may be writing its cache into the
+  // copy, so the delete retries instead of failing the run with ENOTEMPTY.
+  if (basename(folder).startsWith("forge-editor-smoke-")) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
