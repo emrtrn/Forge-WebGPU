@@ -338,7 +338,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.27"
+const SDK_VERSION: "0.1.28"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -659,6 +659,7 @@ interface AddActorEntry
   readonly restOnSurface?: boolean | undefined
   readonly rotation?: readonly [number, number, number] | undefined
   readonly spatiallyLoaded?: boolean | undefined
+  readonly terrainLink?: string | undefined
 
 interface AssetDropRule
   readonly assetType: string
@@ -761,7 +762,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.27"
+const SDK_VERSION: "0.1.28"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

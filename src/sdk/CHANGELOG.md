@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.28
+
+API: 4d08a74c8770cef5
+
+Water authoring (plan phase 7). An editor placement entry (`AddActorEntry`)
+may name a component in `terrainLink`: an actor placed on a terrain becomes its
+child and that component's `terrain` field points at it, so moving the terrain
+moves the actor. Lake, River and Ocean use it.
+
 ## 0.1.27
 
 API: 6dce096267cff04c
