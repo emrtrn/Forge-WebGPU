@@ -239,7 +239,7 @@ Kısa halı için öbek biçiminden `MeadowSward` üretildi: 13 cm boy, 14 demet
 
 Aynı vadide ve üç örtü sahnesinde, gerçek WebGPU'da hatasız çekim alındı. Çekimler `.forge-cache/pg8/clump-captures/` ve `.forge-cache/pg8/clump-covers/` altında. GPU süre ölçümü ve kullanıcı görsel kabulü açık.
 
-### PG8.5 · Bitki öbekleri, geniş desenler ve tarla ekinleri (plan)
+### PG8.5 · Bitki öbekleri, geniş desenler ve tarla ekinleri
 
 **Hedef.** Yerleşimdeki küme ayarı olduğu gibi kalır. Çimen dışındaki bitkiler de çimen öbeği gibi tek mesh içinde birkaç bitkiden oluşan öbekler olarak üretilir. Arazide en çok çimen öbeği görünür, diğer öbekler daha seyrektir. Yer yer tek bir türün öbekleri yan yana gelerek geniş bir alanı kaplar; örneğin başak öbekleri çayırda büyük, düzensiz bir desen oluşturur. Farmland seçiliyken tarlalar aynı türün ekin öbeklerinin sık tekrarıyla dolar.
 
@@ -258,14 +258,38 @@ Aynı vadide ve üç örtü sahnesinde, gerçek WebGPU'da hatasız çekim alınd
 
 #### Adımlar
 
-- [ ] **PG8.5a · Çiçek öbeği üretimi.** `patchPlants` alanı, saf öbek kurucu fonksiyon ve testi: belirlenimlilik, `patchPlants = 1`'de mevcut tariflerin aynı baytları, iki LOD'un bütçesi, tabanın elips içinde kalması, köklerin `y = 0`'da durması. Procedural Vegetation önizlemesi öbeği gösterir. İyi tanımlı saf fonksiyon olduğundan Codex'e uygun.
-- [ ] **PG8.5b · Öbek tarifleri.** Starter paketinde `MeadowSeedHeadPatch`, `MeadowCloverPatch` ve `MeadowWildflowerPatch`, ardından gerekirse mor çan, krem şemsiye ve rozet öbekleri. Her biri iki ya da üç tohum, iki LOD.
-- [ ] **PG8.5c · Çayırda öbekler ve geniş desen.** Meadow, Forest, Farmland ve Alpine örtülerinde tek bitki kuralları öbek tarifleriyle değiştirilir ya da onlarla karıştırılır. Meadow'da başak için geniş desen kuralı eklenir. Desen içinde çimen yoğunluğu ölçülür ve `invert` kararı verilir. Kabul: yürüyüş pozunda çimen öbeği en sık tür; vadi ve orta pozda başak deseni birkaç yerde geniş alan kaplar ve her yerde tekrar etmez.
-- [ ] **PG8.5d · Tarla ekinleri.** `FieldWheat` (olgun) ve `FieldGreenCrop` (genç) ekin öbeği tarifleri. Farmland örtüsünde `field-gold`, `field-green` ve nadas kuralları. Kabul: tarlalar yürüyüş ve orta pozda dolu okunur; parsel kenarındaki çimen şeridi korunur; kesim mesafesinde sert bir çizgi görünmez.
-- [ ] **PG8.5e · Ölçüm ve görsel kabul.** Tohum 37687, `World_3` (Meadow) ve `PG8_farmland` sahnesi, High, 1200 × 800, başlıklı Chrome, gerçek WebGPU. Değişiklikten önce ve sonra GPU p50 / p95, tür ve LOD başına çizilen örnek, üçgen ve draw sayısı. Tarlalarda örnek sayısı ve GPU süresi ayrıca raporlanır. Kabul eşiği ve görsel kabul kullanıcıdadır.
+- [x] **PG8.5a · Çiçek öbeği üretimi.** `patchPlants` aynı mesh'te ayrı kökler üretir. Testler köklerin y = 0'da ve elips içinde kaldığını, iki LOD'un bütçelerini ve tohumun tekrarını doğruladı. Tek bitkili altı tarifin 24 GLB'si bayt düzeyinde eşleşti. Procedural Vegetation önizlemesinde öbek düzenleme ve kaydetme, başlıklı Chrome'da gerçek WebGPU ile geçti. (`fdf595f`)
+- [x] **PG8.5b · Öbek tarifleri.** Starter paketinde başak, yonca, sarı kır çiçeği, mor çan, krem şemsiye ve rozet aileleri üretildi. Başak üç, diğer aileler ikişer tohum alıyor. Varyantlar LOD0'da 480–2.016, LOD1'de 96–360 üçgen taşıyor. (`1889a47`)
+- [x] **PG8.5c · Çayırda öbekler ve geniş desen.** Meadow, Forest, Farmland ve Alpine çiçek öbeklerini kullanıyor. Meadow'da geniş başak deseni 63 m küme aralığı, 21 m ortalama yarıçap ve 16 m gürültü ölçeği kullanıyor. Çimen öbekleri ve kısa halı `cluster.invert` ile aynı çekirdekte seyrelir. Uzak billboard'lar modelin köşe renklerini ve ince sapların düşük piksel örtüsünü koruyor. (`4616b42`, `0e2b0f1`)
+- [x] **PG8.5d · Tarla ekinleri.** `FieldWheat` ve `FieldGreenCrop` iki tohumda 1.152 / 168 üçgen kullanıyor. Farmland olgun ve genç ekinleri kendi boya katmanlarına, seyrek çimen ve başağı nadasın paylaştığı Dirt katmanına yerleştiriyor. Ekinler 34–57 m arasında kademeli seyrelir. (`74795ad`)
+- [ ] **PG8.5e · Ölçüm ve görsel kabul.** İki sahnenin önce ve sonra 12 çekimi ile WebGPU ölçümleri alındı (`05a075c`). Performans eşiği ve görsel kabul kullanıcıda.
 
 #### Yeniden kullanılacak düzenek
 
 - Deneme kopyaları: `.forge-cache/pg8/clump-trial` (`World_3`, Meadow) ve `.forge-cache/pg8/clump-covers/project` (`PG8_forest`, `PG8_farmland`, `PG8_alpine`). Tariften yeniden kurma: `npm.cmd run world:brief -- --project <kopya> --brief content/levels/<level>/<level>.worldbrief.json --force`.
 - Çekim: `node .forge-cache/pg8/capture-clumps.mjs` (`POSES=walk,mid,oblique,close`) ve `node .forge-cache/pg8/capture-clump-covers.mjs`.
 - Tarif üretimi: `npm.cmd run forge -- generate --pack starter --recipe content/packs/starter/procgen/grass/<ad>.grassrecipe.json --force`.
+
+#### PG8.5e ölçüm düzeni
+
+`World_3` ve `PG8_farmland`, tohum 37687 ile PG8.5 öncesi ve sonrası örtülerden kuruldu. Her iki sürümün arazi dosyalarının SHA-256 özetleri sahne başına eşleşti. Aynı kamera, pozlama ve görüş açısıyla başlıklı Chrome'da, NVIDIA Ampere gerçek WebGPU, High, 1200 × 800 ve DPR 1 kullanıldı. Her poz 45 kare ısındı ve 120 GPU zaman örneği verdi. Tür ve LOD başına örnek ve üçgen sayıları ana görünümden, draw sayıları bütün geçişlerden kaydedildi. [WebGPU ölçüm kaydı](../research/pg8/webgpu-pg85.json)
+
+200 × 185 m vadi tabanında ters küme maskesi, başak deseninin 758 m² çekirdeğinde beklenen çimen ve kısa halı yoğunluğunu 1,066'dan 0,323 öbek/m²'ye indirdi. Seçilen çekirdek dışı açık alanda yoğunluk 0,768 öbek/m² kaldı. Meadow yürüyüş pozunda 543 çimen ve kısa halı öbeği ile geniş desenden 124 başak mesh'i çizildi. Orta ve vadi pozlarında bazı açıklıklarda başak grupları seçiliyor.
+
+| Sahne | Poz | Önce GPU p50 / p95 (ms) | Sonra GPU p50 / p95 (ms) | Draw | Çizilen başak deseni veya ekin öbeği |
+|---|---|---:|---:|---:|---:|
+| Meadow | Yürüyüş | 3,473 / 3,539 | 3,539 / 4,129 | 230 → 231 | 1.060 |
+| Meadow | Orta mesafe | 3,146 / 3,211 | 3,146 / 3,211 | 230 → 231 | 815 |
+| Meadow | Vadi | 2,621 / 2,687 | 2,621 / 2,687 | 230 → 231 | 526 |
+| Farmland | Yürüyüş | 1,966 / 2,032 | 2,228 / 2,294 | 212 → 215 | 358 |
+| Farmland | Orta mesafe | 1,901 / 1,966 | 2,097 / 2,163 | 212 → 215 | 277 |
+| Farmland | Vadi | 1,442 / 1,507 | 1,442 / 1,507 | 212 → 215 | 0 |
+
+Meadow satırlarındaki başak toplamı billboard'ları içerir. Farmland satırları olgun ve genç ekinleri toplar. Yürüyüşte 269 olgun ve 89 genç, orta mesafede 227 olgun ve 50 genç ekin öbeği çizildi. Tarlaların arasındaki çimen şeridi yürüyüş pozunda görünür. Orta pozda ekinler arazi boyasına kademeli karışıyor. Vadi pozunda tarla rengini boya taşıyor. Tablodaki GPU süreleri bir karşılaştırma koşusuna ait.
+
+Deneme kopyaları ve ekran görüntüleri yerel `.forge-cache/pg8/` altında. Aynı iki brief'ten yeni bir ölçüm üretmek için ilk komutu her örtü sürümünde ayrı çıktı klasörüyle çalıştır. İkinci komut sahne kopyalarını karşılaştırır ve `index.html` ile `report.json` üretir.
+
+```powershell
+node tests/smoke/pg85.mjs prepare .forge-cache/pg8/pg85-after-review
+node tests/smoke/pg85.mjs compare .forge-cache/pg8/pg85-before-11bNO5 .forge-cache/pg8/pg85-after-review .forge-cache/pg8/pg85-review
+```

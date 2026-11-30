@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme:** v2.53 · 2026-11-29 — S1 etkileşim uygulandı: odak karakterden (mesafe, ±60° koni, görüş hattı), `InteractionKey` ve davranış `interact` olayı, tuşta önce etkileşim sonra araç; Starter TPS pilotunda kapı. Kullanıcı kabulü açık.
+**Güncelleme** v2.54 · 2026-11-30 — PG8.5 çiçek öbekleri, geniş başak deseni ve Farmland ekinleri.
+
+**Önceki güncelleme:** v2.53 · 2026-11-29 — S1 etkileşim uygulandı: odak karakterden (mesafe, ±60° koni, görüş hattı), `InteractionKey` ve davranış `interact` olayı, tuşta önce etkileşim sonra araç; Starter TPS pilotunda kapı. Kullanıcı kabulü açık.
 
 **Önceki güncelleme:** v2.52 · 2026-11-29 — FPS Sandbox First Person moduna göçtü (oyun deposu `242a5e3`). S11'de yalnız kullanıcının gerçek WebGPU kabulü açık.
 
@@ -1694,6 +1696,10 @@ silinebilir.
 29 Kasım 2026'da PG8.3 Meadow bitkilerini normal World Builder üretimine bağladı (`48bd58f`). Aynı brief ve tohumla 94 dosya eşleşti. İkinci tohum zemin desenini değiştirdi. [PG8 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg83--karışımı-world-builder-üretimine-bağlama)
 
 29 Kasım 2026'da PG8.4'ün üç poz ve 63 m kamera rotası karşılaştırması gerçek WebGPU'da alındı. Kullanıcı görsel kabulü açık. [PG8 ölçüm kaydı](../research/pg8/webgpu-meadow.json)
+
+30 Kasım 2026'da PG8.5a–d altı çiçek öbeği ailesini dört örtüye bağladı. Meadow geniş başak kümelerinde çimeni seyreltiyor. Farmland olgun ve genç ekinleri tarla boyasından üretiyor. [PG8.5 adımları](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
+
+PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu gerçek WebGPU'da ölçtü (`05a075c`). İki sürümde arazi dosyaları eşleşti. Performans eşiği ve görsel kabul açık. [PG8.5 ölçüm kaydı](../research/pg8/webgpu-pg85.json)
 
 | Tarih | Sürüm | Ne oldu |
 |---|---|---|

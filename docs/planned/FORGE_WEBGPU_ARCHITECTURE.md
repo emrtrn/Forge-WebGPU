@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme:** v1.112 · 2026-11-29 — §4.7 S1 etkileşim tasarımı: odak piyondan, mesafe + yatay görüş konisi + görüş hattı; `InteractionKey` ve davranışın `interact` olayı; tuşta önce etkileşim, sonra araç.
+**Güncelleme** v1.113 · 2026-11-30 — PG8.5 çiçek ve ekin öbekleri, çayırda ters küme maskesi ve uzak billboard köşe renkleri.
+
+**Önceki güncelleme:** v1.112 · 2026-11-29 — §4.7 S1 etkileşim tasarımı: odak piyondan, mesafe + yatay görüş konisi + görüş hattı; `InteractionKey` ve davranışın `interact` olayı; tuşta önce etkileşim, sonra araç.
 
 **Önceki güncelleme:** v1.111 · 2026-11-29 — §4.7 S11 uygulama tasarımı: denetleyici bileşenleri, Game Mode JSON asset'i, hazır modlar starter paketinde, lokomotif animasyonu bileşeni, `PlayerViewKey`.
 
@@ -1468,6 +1470,14 @@ düşen alan uyarı değil, **hatadır**.
     Foliage kuralları bu ağırlıkları okur. Yol ve yapı tabanı boyası bunları örter.
     PG8.4'te gerçek WebGPU ölçümü sabit üç görünümde GPU sürelerini, bitki
     örneklerini, batch ve draw sayılarını kaydeder. [Meadow ölçüm kaydı](../research/pg8/webgpu-meadow.json)
+    PG8.5'te `patchPlants`, mevcut bitki biçimlerini elips tabanda ayrı
+    tohumlu köklerle bir mesh'te toplar. `cropStage` başak biçiminin olgun ve
+    genç tarla geometrisini seçer. Öbekler kendi köşe normallerini korur ve
+    iki LOD bütçesinde kalır. Örtü kuralının `avoidCluster` alanı, adı
+    verilen stand'in küme maskesini çevirmek için `invert` ile `maskSeed`
+    alanlarını level kuralına yazar. Uzak billboard üreticisi glTF köşe
+    renklerini atlasına işler. Rüzgâr ağırlıklı, köşe renkli ince modellerin
+    billboard kesimi düşük piksel örtüsünü korur. [PG8.5 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
