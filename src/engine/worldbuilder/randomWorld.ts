@@ -21,7 +21,7 @@ import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, type SeaSi
 import type { RoadClass } from "./vocabulary.ts";
 import { randomWater } from "./randomWater.ts";
 import { OCEAN_LIMITS } from "../water/oceanBudget.ts";
-import { generateIslandRadii } from "./islandShape.ts";
+import { generateIslandRadii, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 
 /** Tile resolution per size; every size has 8 × 8 tiles 2 m apart (1, 2, 4 km). */
 export const WORLD_SIZES = { small: 64, medium: 128, large: 256 } as const;
@@ -116,6 +116,8 @@ export interface RandomWorldOptions {
   /** Rivers and lakes, 0–3 each (`randomWater.ts`); none by default. */
   rivers?: number;
   lakes?: number;
+  /** Shoreline family for an Island world. Omitted keeps the varied radial forms. */
+  islandForm?: IslandForm;
   /** Which side of a Coast world faces the open sea. */
   seaSide?: SeaSide;
   regionProfile?: string;
@@ -164,8 +166,9 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const next = random(options.seed);
   const extent = worldExtent(options.size);
   const half = extent / 2;
-  const island = options.landform === "island" ? { center: [0, 0] as Point, radius: round(extent * .37), shoreWidth: 60, landHeight: 12,
-    radii: generateIslandRadii(round(extent * .37), extent, options.seed) } : undefined;
+  const bay = options.landform === "island" && options.islandForm === "shelteredBay" ? generateShelteredBay(extent, options.seed) : undefined;
+  const island = bay ?? (options.landform === "island" ? { center: [0, 0] as Point, radius: round(extent * .37), shoreWidth: 60, landHeight: 12,
+    radii: generateIslandRadii(round(extent * .37), extent, options.seed) } : undefined);
   const coastal = options.landform === "coast" ? { center: [0, 0] as Point, seaSide: options.seaSide ?? "west", shoreWidth: 60, landHeight: 12, beachWidth: 62.5 } : undefined;
   const ocean = island || coastal ? { id: "ocean", surfaceElevation: 0, offshoreDepth: 40, shoreProfile: { ...DEFAULT_OCEAN_SHORE_PROFILE } } : undefined;
   if (coastal) {
@@ -244,9 +247,14 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   if (island && placed.length === 1) {
     // A lone island village still needs a street to grow from, without an off-map exit.
     const settlement = placed[0]!;
-    const length = Math.hypot(...settlement.at);
-    const heading: Point = length > 1 ? [-settlement.at[0] / length, -settlement.at[1] / length] : [1, 0];
-    const at: Point = [round(settlement.at[0] + heading[0] * 120), round(settlement.at[1] + heading[1] * 120)];
+    const [east, north] = island.center;
+    const dx = east - settlement.at[0], dy = north - settlement.at[1];
+    const length = Math.hypot(dx, dy);
+    const heading: Point = length > 1 ? [dx / length, dy / length] : [1, 0];
+    // The settlement is at least 90 m from the shoreline. A 60 m stub
+    // leaves clearance even if it points towards the concave side of a bay.
+    const reach = bay ? 60 : 120;
+    const at: Point = [round(settlement.at[0] + heading[0] * reach), round(settlement.at[1] + heading[1] * reach)];
     nodes.push({ id: "island-access", at, kind: "end" });
     edges.push({ id: `${settlement.id}-island-access`, from: settlement.id, to: "island-access", roadClass: "local" });
   }
@@ -319,8 +327,9 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   if (options.landform === "plain") relief.hills = { height: 3, wavelength: 260 };
   if (options.landform === "hills") relief.hills = { height: hillHeight, wavelength: 320 };
   if (island || coastal) {
-    relief.hills = { height: hillHeight * .5, wavelength: 260 };
-    relief.mountains = { ...mountains, height: round(mountains.height * .55), lift: round(mountains.lift * .55) };
+    relief.hills = { height: hillHeight * (bay ? .3 : .5), wavelength: 260 };
+    const massif = bay ? .28 : .55;
+    relief.mountains = { ...mountains, height: round(mountains.height * massif), lift: round(mountains.lift * massif) };
   }
   if (options.landform === "mountains") {
     relief.hills = { height: 8, wavelength: 300 };
@@ -348,7 +357,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       name: options.name,
       tileQuads: WORLD_SIZES[options.size],
       spacing: WORLD_SPACING,
-      heightRange: [-60, Math.ceil(peak + 60)],
+      heightRange: [-60, Math.ceil(peak + 60 + (bay?.headland?.height ?? 0))],
       relief,
       ...(island ? { island } : {}),
       ...(coastal ? { coast: coastal } : {}),

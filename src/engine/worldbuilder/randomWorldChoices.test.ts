@@ -26,6 +26,13 @@ describe("random world choices", () => {
     });
   });
 
+  test("the island form survives stored choices and is only sent for an island", () => {
+    const bay = readRandomWorldChoices({ landform: "island", islandForm: "shelteredBay" });
+    expect(randomWorldRequest(bay).islandForm).toBe("shelteredBay");
+    expect(randomWorldRequest({ ...bay, landform: "coast" }).islandForm).toBeUndefined();
+    expect(readRandomWorldChoices({ landform: "island", islandForm: "obsolete" }).islandForm).toBe("varied");
+  });
+
   test("the active ground preset uses its edited multiplier, including zero", () => {
     const choices = readRandomWorldChoices({ groundVegetation: "low", groundLow: 0, groundMedium: 2.4, groundHigh: -1 });
     expect(choices).toMatchObject({ groundLow: 0, groundMedium: 2.4, groundHigh: DEFAULT_RANDOM_WORLD_CHOICES.groundHigh });

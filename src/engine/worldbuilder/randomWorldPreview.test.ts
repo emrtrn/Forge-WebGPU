@@ -76,6 +76,20 @@ export function registerRandomWorldPreviewTests(check: Check): void {
     }
     assert.ok(wet > 1200 && dry > 1200, `${wet} sea pixels, ${dry} land pixels`);
   });
+  check("random world preview: a sheltered bay matches the shoreline of the saved brief", () => {
+    const options = { ...OPTIONS, landform: "island" as const, islandForm: "shelteredBay" as const, seed: 5 };
+    const n = 64, picture = preview(options, n);
+    const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(randomWorldBrief(options).brief)));
+    assert.deepEqual(issues, []);
+    assert.ok(brief?.terrain.island?.outline?.length);
+    const terrain = createBriefTerrain(brief!);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const water = PREVIEW_WATER_COLOR.every((v, channel) => picture.pixels[(j * n + i) * 4 + channel] === v);
+      const x = (i + .5) * picture.extent / n - picture.extent / 2;
+      const z = (j + .5) * picture.extent / n - picture.extent / 2;
+      assert.equal(water, terrain.ground(x, z) < terrain.ocean!.surfaceLevel, `${x},${z}`);
+    }
+  });
   check("random world preview: same choices, same picture", () => {
     const a = preview({});
     const b = preview({});

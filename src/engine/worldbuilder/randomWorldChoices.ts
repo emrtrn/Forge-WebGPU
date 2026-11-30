@@ -6,6 +6,7 @@
 
 import type { JsonObject } from "../../core/index.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
+import { ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { MAX_RANDOM_WATER } from "./randomWater.ts";
 import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
@@ -31,6 +32,7 @@ export interface RandomWorldChoices {
   readonly seed: number;
   readonly size: WorldSize;
   readonly landform: Landform;
+  readonly islandForm: IslandForm;
   readonly seaSide: SeaSide;
   readonly mountainHeight: MountainHeight;
   readonly settlements: readonly SettlementType[];
@@ -52,7 +54,7 @@ export interface RandomWorldChoices {
 
 /** Forge's defaults, with no river: water actors come in Faz 7 (user decision 2026-11-25). */
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
-  seed: 1, size: "medium", landform: "hills", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
+  seed: 1, size: "medium", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium",
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
@@ -92,6 +94,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     seed: whole("seed", 0xffffffff, fallback.seed),
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
     landform: pick("landform", LANDFORMS, fallback.landform),
+    islandForm: pick("islandForm", ISLAND_FORMS, fallback.islandForm),
     seaSide: pick("seaSide", SEA_SIDES, fallback.seaSide),
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
     settlements: settlements.length > 0 ? settlements : fallback.settlements,
@@ -112,6 +115,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
 export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequestChoices {
   return {
     seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
+    ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],

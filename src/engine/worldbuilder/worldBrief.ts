@@ -17,6 +17,7 @@
 import { isId, type AssetId } from "../../core/index.ts";
 import { metricElevationToWorld, metricToWorld, type MetricFrame } from "./metricFrame.ts";
 import { ISLAND_RADIAL_SAMPLES } from "./islandShape.ts";
+import { validIslandOutline } from "./islandOutline.ts";
 import {
   arrayOf,
   type Ctx,
@@ -105,8 +106,9 @@ export interface BriefTerrain {
   heightRange: [number, number];
   /** Hills and mountains over the valleys (`engine/worldbuilder/briefTerrain.ts`); absent: none. */
   relief?: BriefRelief;
-  /** Star-shaped island; the coast is shared by all generators. */
-  island?: { center: BriefPoint; radius: number; shoreWidth: number; landHeight: number; radii?: number[] };
+  /** Shared shoreline. An authored outline uses absolute east/north metres. */
+  island?: { center: BriefPoint; radius: number; shoreWidth: number; landHeight: number; radii?: number[]; outline?: BriefPoint[];
+    headland?: { center: BriefPoint; radius: number; height: number } };
   coast?: { center: BriefPoint; seaSide: "west" | "east" | "north" | "south"; shoreWidth: number; landHeight: number; beachWidth?: number };
 }
 
@@ -446,7 +448,7 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
   if (value.island !== undefined) {
     if (!isRecord(value.island)) return reject(ctx, "terrain.island", "must be an object");
     const raw = value.island;
-    for (const key of Object.keys(raw)) if (!["center", "radius", "shoreWidth", "landHeight", "radii"].includes(key)) issue(ctx, `terrain.island.${key}`, "is not an island field");
+    for (const key of Object.keys(raw)) if (!["center", "radius", "shoreWidth", "landHeight", "radii", "outline", "headland"].includes(key)) issue(ctx, `terrain.island.${key}`, "is not an island field");
     const center = requirePoint(ctx, "terrain.island.center", raw.center);
     const radius = positive(ctx, "terrain.island.radius", raw.radius, 10000);
     const shoreWidth = positive(ctx, "terrain.island.shoreWidth", raw.shoreWidth, 1000);
@@ -462,6 +464,23 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
       }
     }
     island = { center, radius, shoreWidth, landHeight, ...(radii ? { radii } : {}) };
+    if (raw.outline !== undefined) {
+      if (raw.radii !== undefined) issue(ctx, "terrain.island", "choose radii or outline");
+      if (!Array.isArray(raw.outline) || raw.outline.length > 512) issue(ctx, "terrain.island.outline", "expected a ring of 3 to 512 points");
+      else {
+        const ring = pointList(ctx, "terrain.island.outline", raw.outline, 3);
+        if (ring && validIslandOutline(ring, center)) island.outline = ring;
+        else if (ring) issue(ctx, "terrain.island.outline", "requires a simple ring with the center in its interior");
+      }
+    }
+    if (raw.headland !== undefined) {
+      const path = "terrain.island.headland", h = raw.headland;
+      if (!isRecord(h)) return reject(ctx, path, "must be an object");
+      for (const key of Object.keys(h)) if (!["center", "radius", "height"].includes(key)) issue(ctx, `${path}.${key}`, "is not a headland field");
+      const at = requirePoint(ctx, `${path}.center`, h.center);
+      const reach = positive(ctx, `${path}.radius`, h.radius, 10000), height = positive(ctx, `${path}.height`, h.height, 1000);
+      if (at && reach !== null && height !== null) island.headland = { center: at, radius: reach, height };
+    }
   }
   let coast: BriefTerrain["coast"];
   if (value.coast !== undefined) {
@@ -640,9 +659,10 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   }
   if (Boolean(terrain?.island || terrain?.coast) !== Boolean(ocean)) issue(ctx, "ocean", "requires ocean together with terrain.island or terrain.coast");
   if (terrain?.island && area) {
-    const { center, radius, radii } = terrain.island;
+    const { center, radius, radii, outline } = terrain.island;
     const margin = terrain.spacing * 2;
-    const outside = radii ? radii.some((r, i) => {
+    const outside = outline ? outline.some(([x, north]) => x - margin <= area.west || x + margin >= area.east
+      || north - margin <= area.south || north + margin >= area.north) : radii ? radii.some((r, i) => {
       const a = i * 2 * Math.PI / radii.length, x = center[0] + r * Math.cos(a), north = center[1] + r * Math.sin(a);
       return x - margin <= area.west || x + margin >= area.east || north - margin <= area.south || north + margin >= area.north;
     }) : center[0] - radius * 1.11 - margin <= area.west || center[0] + radius * 1.11 + margin >= area.east

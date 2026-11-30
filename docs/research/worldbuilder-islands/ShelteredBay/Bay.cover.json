@@ -1,0 +1,95 @@
+{
+  "schema": "forge.groundCover/1",
+  "id": "ast_98c91f31e13d5f60884e49c7224621e5",
+  "data": {
+    "schema": 1,
+    "type": "groundCover",
+    "id": "sheltered-bay",
+    "name": "Sheltered Bay",
+    "layers": [
+      {
+        "id": "grass",
+        "name": "Coastal Grass",
+        "color": "#84935f",
+        "physicalMaterial": "default",
+        "material": "ast_23112d5005133ab41ee14b6af7c2cf41"
+      },
+      {
+        "id": "forest",
+        "name": "Forest Floor",
+        "color": "#3f4f2c",
+        "material": "ast_2b965fe6c9e2c168ee0a2cf0ee81633b",
+        "physicalMaterial": "default"
+      },
+      {
+        "id": "rock",
+        "name": "Rock",
+        "color": "#8b8a84",
+        "material": "ast_a0f2761841bb4a2c535ab90e138a4d06",
+        "physicalMaterial": "default"
+      },
+      {
+        "id": "dirt",
+        "name": "Dirt",
+        "color": "#8a6441",
+        "material": "ast_a44f386e641435b2260732fd15a1f5df",
+        "physicalMaterial": "default"
+      },
+      {
+        "id": "sand",
+        "name": "Sand",
+        "color": "#d8c08a",
+        "material": "ast_6a568eb7744bd026ed95c740af8767c5",
+        "physicalMaterial": "sand"
+      },
+      {
+        "id": "asphalt",
+        "name": "Asphalt",
+        "color": "#3d3d3f",
+        "physicalMaterial": "stone"
+      },
+      {
+        "id": "meadow",
+        "name": "Meadow",
+        "color": "#6f9a4a",
+        "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
+        "physicalMaterial": "default"
+      }
+    ],
+    "roles": {
+      "open": "grass",
+      "forest": "forest",
+      "rock": "rock",
+      "bed": "sand",
+      "pad": "dirt",
+      "road": "asphalt",
+      "waterside": "meadow"
+    },
+    "rock": {
+      "slope": [
+        26,
+        38
+      ]
+    },
+    "forest": {
+      "from": [
+        50,
+        170
+      ],
+      "share": 0,
+      "patch": 300
+    },
+    "waterside": {
+      "width": 25,
+      "trees": 0.6
+    },
+    "stands": [],
+    "plants": [],
+    "rocks": {
+      "high": 0,
+      "slopes": 0,
+      "water": 0,
+      "outcrops": 0
+    }
+  }
+}

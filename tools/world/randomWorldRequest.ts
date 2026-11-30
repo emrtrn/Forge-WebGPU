@@ -13,6 +13,7 @@
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { MAX_RANDOM_WATER } from "../../src/engine/worldbuilder/randomWater.ts";
 import { SEA_SIDES } from "../../src/engine/worldbuilder/island.ts";
+import { ISLAND_FORMS } from "../../src/engine/worldbuilder/islandShape.ts";
 import {
   COVERS,
   LANDFORMS,
@@ -33,7 +34,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -106,6 +107,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       seed,
       size: oneOf(world.size, Object.keys(WORLD_SIZES) as Array<keyof typeof WORLD_SIZES>, "world.size"),
       landform: oneOf(world.landform, LANDFORMS, "world.landform"),
+      ...(world.islandForm !== undefined ? { islandForm: oneOf(world.islandForm, ISLAND_FORMS, "world.islandForm") } : {}),
       ...(world.seaSide !== undefined ? { seaSide: oneOf(world.seaSide, SEA_SIDES, "world.seaSide") } : {}),
       mountainHeight: oneOf(world.mountainHeight, MOUNTAIN_HEIGHTS, "world.mountainHeight"),
       settlements,

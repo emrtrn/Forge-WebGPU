@@ -1,4 +1,10 @@
 // Ported from Forge WebGL engine/worldbuilder/islandShape.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { gradientNoise } from "./noise.ts";
+import type { BriefTerrain } from "./worldBrief.ts";
+
+export const ISLAND_FORMS = ["varied", "shelteredBay"] as const;
+export type IslandForm = (typeof ISLAND_FORMS)[number];
+
 /** A3 radial polygon: bounded, area-balanced main forms and exact metre distances.
  * Stored radii are metric angles east -> north; no renderer dependencies. */
 export const ISLAND_RADIAL_SAMPLES = 128;
@@ -69,6 +75,79 @@ export function generateIslandRadii(radius: number, extent: number, seed: number
   return atScale((lo + hi) / 2).map(r => Math.round(r * 1000) / 1000);
 }
 
+type ShorePoint = [number, number];
+
+function shoreCurve(a: number, b: number, c: number, d: number, t: number): number {
+  return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
+/** A broad mainland, a low inner shore, and one long arm curling around the inlet.
+ * The ring and the rocky face are stored in the brief as metric coordinates. */
+export function generateShelteredBay(extent: number, seed: number): NonNullable<BriefTerrain["island"]> {
+  const next = random(seed ^ 0x622acd43);
+  const pick = (low: number, high: number) => low + next() * (high - low);
+  const angle = pick(0, TAU), mirror = next() < .5 ? -1 : 1;
+  const reach = pick(.28, .39), hook = pick(-.055, .055);
+  const mouth = pick(-.035, .07), depth = pick(-.065, .055), bend = pick(-.034, .055);
+  const arm = pick(-.02, .045), shoulder = pick(-.045, .07), breadth = pick(-.035, .045);
+  const rough = pick(.014, .027), calm = pick(.003, .011);
+  // Keep the return from the tip moving inland even when hook and bend oppose.
+  const tipReturn = Math.max(.135 + bend, .079 + hook);
+  // In local east/north coordinates: outer shore, tip, inner shore, then the mainland.
+  const anchors: ShorePoint[] = [
+    [-.10, -.38], [.055, -.37], [.16, -.29], [.20 + breadth, -.17],
+    [.295 + breadth, -.073], [.30 + arm, .047], [.268 + arm, .166],
+    [.235 + arm + hook * .5, reach * .76], [.205 + hook, reach - .015],
+    [.153 + hook, reach], [.084 + hook - mouth * .25, reach - .012],
+    [.042 + hook - mouth * .35, reach - .052], [.065 + hook, reach - .093],
+    [tipReturn, reach - .115], [.171 + bend, .124],
+    [.146 + bend, .049], [.094 + bend * .55, depth + .022],
+    [-.015, depth - .009], [-.103 + mouth * .45, depth + .009],
+    [-.178 - mouth + shoulder * .25, .027 + shoulder], [-.221 - mouth, .008 + shoulder],
+    [-.249 - breadth, -.098], [-.232 - breadth, -.23], [-.181, -.331],
+  ];
+  const samples: ShorePoint[] = [];
+  const count = anchors.length;
+  for (const [i, b] of anchors.entries()) {
+    const a = anchors[(i + count - 1) % count]!, c = anchors[(i + 1) % count]!, d = anchors[(i + 2) % count]!;
+    for (let j = 0; j < 6; j++) {
+      const t = j / 6;
+      const x = shoreCurve(a[0], b[0], c[0], d[0], t), y = shoreCurve(a[1], b[1], c[1], d[1], t);
+      const sheltered = Math.max(0, Math.min(1, (i + t - 12) / 3, (21 - i - t) / 2));
+      const warp = (offset: number) => {
+        const coarse = gradientNoise(x / .124, y / .124, seed + offset);
+        const fine = gradientNoise(x / .047, y / .047, seed + offset + 19);
+        return (rough + (calm - rough) * sheltered) * (coarse + .48 * fine);
+      };
+      samples.push([x + warp(81), y + warp(193)]);
+    }
+  }
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const rotate = ([x, y]: ShorePoint): ShorePoint => [mirror * x * cos - y * sin, mirror * x * sin + y * cos];
+  const rotated = samples.map(rotate);
+  const inset = .5 - .048;
+  const scale = extent * Math.min(1, inset / Math.max(...rotated.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)])));
+  const metres = (value: number) => Math.round(value * 1000) / 1000;
+  const point = ([x, y]: ShorePoint): ShorePoint => [metres(x * scale), metres(y * scale)];
+  const outline = rotated.map(point);
+  const area = Math.abs(outline.reduce((sum, [x, y], i) => {
+    const [nextX, nextY] = outline[(i + 1) % outline.length]!;
+    return sum + x * nextY - y * nextX;
+  }, 0)) / 2;
+  return {
+    center: point(rotate([-.075, -.217])),
+    radius: metres(Math.sqrt(area / Math.PI)),
+    outline,
+    shoreWidth: metres(pick(.041, .054) * extent),
+    landHeight: metres(pick(9, 13)),
+    headland: {
+      center: point(rotate([.202 + hook + arm * .2, reach - .028])),
+      radius: metres(pick(.115, .168) * extent),
+      height: metres(pick(49, 66) * Math.sqrt(extent / 2048)),
+    },
+  };
+}
+
 interface Edge { ax: number; az: number; bx: number; bz: number; minX: number; minZ: number; maxX: number; maxZ: number }
 function segmentSquared(edge: Edge, x: number, z: number): number {
   const dx = edge.bx - edge.ax, dz = edge.bz - edge.az;
@@ -80,28 +159,36 @@ function segmentSquared(edge: Edge, x: number, z: number): number {
  * impossible nearest edges; they never approximate the shore or depth profile. */
 export function radialIslandDistance(cx: number, cz: number, radii: readonly number[]): (x: number, z: number) => number {
   const points = radii.map((r, i) => [cx + r * Math.cos(i * TAU / radii.length), cz - r * Math.sin(i * TAU / radii.length)] as const);
+  return outlineDistance(points, cx, cz, Math.max(...radii) / 12, (x, z) =>
+    Math.hypot(x - cx, z - cz) <= radialIslandRadius(radii, Math.atan2(cz - z, x - cx)));
+}
+
+export function outlineDistance(points: readonly (readonly [number, number])[], cx: number, cz: number, cell: number,
+  contains: (x: number, z: number) => boolean): (x: number, z: number) => number {
   const edges: Edge[] = points.map(([ax, az], i) => {
     const [bx, bz] = points[(i + 1) % points.length]!;
     return { ax, az, bx, bz, minX: Math.min(ax, bx), minZ: Math.min(az, bz), maxX: Math.max(ax, bx), maxZ: Math.max(az, bz) };
   });
-  const cell = Math.max(...radii) / 12, candidates = new Map<string, readonly Edge[]>();
+  const candidates = new Map<string, { edges: readonly Edge[]; inside?: boolean }>();
   return (x, z) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return NaN;
     const gx = Math.floor((x - cx) / cell), gz = Math.floor((z - cz) / cell), key = `${gx}_${gz}`;
     let nearby = candidates.get(key);
     if (!nearby) {
       const minX = cx + gx * cell, minZ = cz + gz * cell, mx = minX + cell / 2, mz = minZ + cell / 2;
-      const upper = Math.sqrt(Math.min(...edges.map(edge => segmentSquared(edge, mx, mz)))) + cell * Math.SQRT1_2;
-      nearby = edges.filter(edge => {
+      const nearest = Math.sqrt(Math.min(...edges.map(edge => segmentSquared(edge, mx, mz))));
+      const upper = nearest + cell * Math.SQRT1_2;
+      const possible = edges.filter(edge => {
         const dx = Math.max(0, minX - edge.maxX, edge.minX - minX - cell);
         const dz = Math.max(0, minZ - edge.maxZ, edge.minZ - minZ - cell);
         return dx * dx + dz * dz <= upper * upper;
       });
+      nearby = { edges: possible, ...(nearest > cell * Math.SQRT1_2 ? { inside: contains(mx, mz) } : {}) };
       if (candidates.size < 4096) candidates.set(key, nearby);
     }
     let squared = Infinity;
-    for (const edge of nearby) squared = Math.min(squared, segmentSquared(edge, x, z));
-    const dx = x - cx, dz = z - cz, inside = Math.hypot(dx, dz) <= radialIslandRadius(radii, Math.atan2(-dz, dx));
+    for (const edge of nearby.edges) squared = Math.min(squared, segmentSquared(edge, x, z));
+    const inside = nearby.inside ?? contains(x, z);
     return Math.sqrt(squared) * (inside ? 1 : -1);
   };
 }
