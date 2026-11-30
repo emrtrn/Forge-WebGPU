@@ -13,7 +13,7 @@ function buildWith(groups: WorldBuild["groups"], playerStart: WorldBuild["player
   const recipe = createWorldRecipe("valley", 3);
   recipe.generatedBy.placements = { "house-1": { stage: "buildings" }, "lamp-1": { stage: "furniture" } };
   recipe.generatedBy.splines = { "road-1": { stage: "roads", edge: "e1" } };
-  return { def, recipe, groups, playerStart, foliage: [] } as unknown as WorldBuild;
+  return { def, recipe, groups, playerStart, foliage: [], ground: { lakes: [], courses: [] } } as unknown as WorldBuild;
 }
 
 const house: LayoutPlacement = {

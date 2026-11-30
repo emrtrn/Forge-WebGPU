@@ -326,18 +326,20 @@ async function start(): Promise<void> {
         });
       },
       /** One frame `ms` after the last: its CPU time, GPU time, Sky Light captures and hour. */
-      async step(ms: number) {
+      async step(ms: number, sampleCompute = false) {
         const before = viewer.host?.captures ?? { count: 0, cpuMs: 0 };
         const counted = { count: before.count, cpuMs: before.cpuMs };
         const started = performance.now();
         const ran = scheduler.step(ms);
         const cpuMs = performance.now() - started;
         const gpuMs = ran ? ((await viewer.host?.gpuTime()) ?? null) : null;
+        const computeMs = ran && sampleCompute ? ((await viewer.host?.gpuTime("compute")) ?? null) : null;
         const after = viewer.host?.captures ?? counted;
         return {
           ran,
           cpuMs,
           gpuMs,
+          computeMs,
           submitMs: viewer.host?.renderSubmitMs ?? null,
           captures: after.count - counted.count,
           captureCpuMs: after.cpuMs - counted.cpuMs,
@@ -419,6 +421,15 @@ async function start(): Promise<void> {
         const { PuddleStatusKey } = await import("./features/puddle/schema.ts");
         return booted.world.services.get(PuddleStatusKey)?.result(actor as Parameters<typeof booted.world.context.actor>[0], key);
       },
+      async waterResult(actor: string, key = "water") {
+        const { WaterStatusKey } = await import("./features/water/schema.ts");
+        return booted.world.services.get(WaterStatusKey)?.get(actor as Parameters<typeof booted.world.context.actor>[0], key);
+      },
+      async waterPreview(enabled: boolean) {
+        const { WaterStatusKey } = await import("./features/water/schema.ts");
+        booted.world.services.get(WaterStatusKey)?.preview?.(enabled);
+      },
+      planarCaptures: () => viewer.host?.world?.planarCaptureCount?.() ?? 0,
       /** G8 (plan phase 5a step 5): the drawn terrain read back from the GPU against its collider and its CPU twin; null without a terrain. */
       async terrainColliderMatch(options?: { size?: number }) {
         const host = viewer.host;

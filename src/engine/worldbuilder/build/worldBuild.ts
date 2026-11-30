@@ -13,8 +13,8 @@
  * Boundary (plan 2b, user decisions 2026-11-12): the stages run through
  * `stageRun.ts` (Forge's Stage Runner is not ported); the level and its files
  * are written by `worldLevel.ts` and `tools/world`, not by Forge's save
- * validators. Not built here, reported in `deferred`: Lake / River / Ocean
- * actors (Faz 7; the beds are carved), cover plants without a foliage type
+ * validators. The terrain carries water beds and splines, and `worldLevel.ts`
+ * places Lake / River / Ocean actors. `deferred` lists cover plants without a foliage type
  * (5d step 8: the others become the terrain's `forge.landscapeFoliage` rules;
  * the pilot's plants name Forge assets and wait). The greybox light
  * and sky are written by `worldLevel.ts` (Forge's look, the user's to set). A
@@ -148,6 +148,7 @@ export interface WorldBuild {
   stages: StageRun[];
   /** Valley ground and water courses (`briefTerrain.ts`). */
   ground: BriefTerrain;
+  ocean?: { readonly openEdges: readonly string[]; readonly offshoreDepth: number; readonly seed: number };
   /** Height of each landmark's level ground, by id. */
   padHeights: Record<string, number>;
   sampleHeight: (x: number, z: number) => number | null;
@@ -501,9 +502,6 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (start && startHeight === null) throw new Error("playerStart is off the terrain");
 
   if (models.missing.length) warnings.push(`model rows with no project asset, placed as placeholders: ${models.missing.join("; ")}`);
-  if (ground.courses.length) deferred.push(`rivers: ${ground.courses.length} bed(s) carved and their splines kept on the terrain; River actors wait for Faz 7`);
-  if (ground.lakes.length) deferred.push(`lakes: ${ground.lakes.length} bed(s) carved; Lake actors wait for Faz 7`);
-  if (brief.ocean) deferred.push("ocean: the coast is shaped; the Ocean actor waits for Faz 7");
   if (models.unbuilt.length) deferred.push(`generated models with no output, placed as placeholders: ${models.unbuilt.join("; ")}`);
   if (models.rejected.length) deferred.push(`generated models rejected on a family sheet, placed as placeholders: ${models.rejected.join("; ")}`);
   const plants = cover ? coverPlantRules(cover, densities, generated) : { rules: [], missing: [], rejected: [] };
@@ -526,6 +524,10 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     recipe,
     stages,
     ground,
+    ...(brief.ocean ? { ocean: {
+      openEdges: brief.terrain.coast ? [brief.terrain.coast.seaSide] : ["west", "east", "north", "south"],
+      offshoreDepth: brief.ocean.offshoreDepth, seed: brief.seed >>> 0,
+    } } : {}),
     padHeights,
     sampleHeight,
     warnings,

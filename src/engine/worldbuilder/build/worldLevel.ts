@@ -33,6 +33,9 @@ import { convertLandscapeFoliageRule, LANDSCAPE_FOLIAGE_TAG } from "../../forgeI
 import { stableHex } from "../../forgeImport/ids.ts";
 import { forgeLightSources, lightActors } from "../../forgeImport/lights.ts";
 import { placementGroupActors, playerStartActor, terrainActor } from "../../forgeImport/placements.ts";
+import { lakeBedDistance } from "../../terrain/lakeBed.ts";
+import { LAKE_LIMITS } from "../../water/lakePlacement.ts";
+import { waterActor } from "../../water/waterActor.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { WorldBuild } from "./worldBuild.ts";
 
@@ -105,6 +108,7 @@ export interface WorldLevel {
   terrainFile: string;
   /** The recipe without its `generatedBy` ledger. */
   recipe: DataDocument;
+  waterWarnings?: string[];
   counts: { placements: number; placeholders: number; meshes: number };
 }
 
@@ -126,6 +130,38 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
     terrain.components = { ...terrain.components, foliage: { type: LANDSCAPE_FOLIAGE_TAG, rules } };
   }
   const actors: ActorDoc[] = [terrain];
+  const waterWarnings: string[] = [];
+  const owner = { id: terrain.id, position: terrain.transform.p };
+  for (const course of build.ground.courses) {
+    const first = course.points[0]!;
+    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id }));
+  }
+  for (const lake of build.ground.lakes.slice(0, LAKE_LIMITS.bodies)) {
+    const [minX, minZ] = lake.min, [maxX, maxZ] = lake.max;
+    let seed: [number, number] | null = null;
+    let lowest = lake.surface;
+    for (let z = 1; z < 16; z++) for (let x = 1; x < 16; x++) {
+      const wx = minX + (maxX - minX) * x / 16, wz = minZ + (maxZ - minZ) * z / 16;
+      if (lakeBedDistance(lake.polygon, wx, wz) <= 0) continue;
+      const bed = build.sampleHeight(wx, wz);
+      if (bed !== null && bed < lowest) { lowest = bed; seed = [wx, wz]; }
+    }
+    if (!seed) {
+      waterWarnings.push(`Lake ${lake.id}: there is no terrain below the generated water level.`);
+      continue;
+    }
+    const radius = Math.max(seed[0] - minX, maxX - seed[0], seed[1] - minZ, maxZ - seed[1]);
+    const size = Math.min(256, Math.max(1, 2 * (radius + build.def.spacing * 4)));
+    actors.push(waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size }));
+  }
+  if (build.ocean && build.ground.ocean) {
+    const { openEdges, offshoreDepth, seed } = build.ocean;
+    const inlets = build.ground.courses.filter((course) => course.water.outlet === "ocean").map((course) => course.id).slice(0, 3);
+    const [x, , z] = owner.position;
+    actors.push(waterActor("ocean", actorId("water/ocean"), "Ocean", [x, build.ground.ocean.surfaceLevel, z], owner, {
+      openEdges, offshoreDepth, offshorePolicy: openEdges.length === 4 ? "all" : "connectedBoundary", inlets, waves: { seed },
+    }));
+  }
   if (build.playerStart) {
     actors.push(playerStartActor(actorId("playerStart"), { p: [...build.playerStart], r: [0, 0, 0, 1], s: [1, 1, 1] }));
   }
@@ -142,6 +178,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
 
   const recipe: WorldRecipe = { ...structuredClone(build.recipe), generatedBy: { placements: {}, splines: {} } };
   return {
+    ...(waterWarnings.length ? { waterWarnings } : {}),
     level: {
       schema: LEVEL_SCHEMA,
       id: levelId,

@@ -16,7 +16,7 @@
 // A headless boot (Node, check:projects) installs no such subsystem, so the
 // world runs without render.
 
-import { Group, Scene, Vector3, type Camera, type Object3D } from "three/webgpu";
+import { Group, Scene, Vector3, type Camera, type Object3D, type WebGPURenderer } from "three/webgpu";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { defineFeature, defineSubsystem, LevelSettingsKey, type FeatureDef, type LevelSettings, type SubsystemContext } from "../../core/index.ts";
 import { createLateLayer, type LateLayer } from "../pipeline/lateLayer.ts";
@@ -44,6 +44,9 @@ import { createOutputState } from "./output.ts";
 import { sceneShadowQuality, sceneShadowsEnabled } from "./sceneShadows.ts";
 import type { EnvironmentCapture, RenderBindingDef, RenderBindingInstance, RenderOutput, RenderWorldView } from "./renderBinding.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
+import { PuddleReflections } from "./puddleReflections.ts";
+import { createUnderwaterView, type UnderwaterView } from "../water/underwaterView.ts";
+import { createTerrainWaterEffects } from "../water/terrainWaterEffects.ts";
 
 export const RENDER_FEATURE_ID = "forge.render";
 
@@ -67,9 +70,12 @@ export interface RenderWorld {
   readonly cover?: PrecipitationCover;
   /** Wetness and snow on its static surfaces (plan phase W4). */
   readonly surfaceWeather?: SurfaceWeather;
+  readonly underwater?: UnderwaterView;
+  readonly planarCaptureCount?: () => number;
 }
 
 export interface RenderFeatureOptions {
+  readonly computeRenderer?: WebGPURenderer;
   readonly buildingStreaming?: boolean;
   /** The renderer keeps a reversed (float) depth buffer: the late layer reads the scene's depth. */
   readonly reversedDepth?: boolean;
@@ -128,6 +134,9 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       const root = new Group();
       root.name = "actors";
       scene.add(root);
+      const planarReflections = new PuddleReflections(root, undefined, options.cameraViews);
+      const underwater = installed.has("forge.water") ? createUnderwaterView() : undefined;
+      const terrainWaterEffects = installed.has("forge.water") ? createTerrainWaterEffects() : undefined;
       const late = createLateLayer(options.reversedDepth === true);
       // Plan phase W3: drawn only while rain or snow falls or the surface is wet or snowy.
       const cover = createPrecipitationCover({
@@ -163,7 +172,10 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       const invalidateReadiness = () => { readinessRevision += 1; };
       const instances: RenderBindingInstance[] = bindings.map((binding) =>
         binding.create({
-          world: view, scene, root, late, resources, lighting, environment: environment.environment, output,
+          world: view, scene, root, late, resources, lighting, environment: environment.environment, output, planarReflections,
+          ...(options.computeRenderer ? { computeRenderer: options.computeRenderer } : {}),
+          ...(underwater ? { underwater } : {}),
+          ...(terrainWaterEffects ? { terrainWaterEffects } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
           ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(options.prepare!(objects, scene, signal)) } : {}),
           ...(options.triangles ? { triangles: options.triangles } : {}),
@@ -182,6 +194,8 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       });
       const world: RenderWorld = {
         name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
+        planarCaptureCount: () => planarReflections.sourceCount,
+        ...(underwater ? { underwater } : {}),
         get shadowsEnabled() { return sceneShadowsEnabled(view); },
         levelSettings: () => ctx.services.get(LevelSettingsKey)?.current,
         zones,
@@ -242,6 +256,9 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           lighting.sync(frame.camera, effectiveQuality(), environment.environment.override);
           outputState.update(environment.environment.override, options.quality());
           for (const instance of instances) instance.sync?.(frame);
+          const waterQuality = effectiveQuality().terrainWaterQuality;
+          planarReflections.setCeiling(waterQuality === "low" ? "off" : waterQuality);
+          if (frame.camera) planarReflections.update(frame.camera);
           const source = ctx.services.get(HlodSourceKey);
           if (hlod !== null && source?.revision !== hlodRevision) { hlod.dispose(); hlod = null; cover.invalidate(); }
           if (hlod === null) {
@@ -254,6 +271,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           hlod?.dispose();
           hlod = null;
           for (const instance of [...instances].reverse()) instance.dispose?.();
+          planarReflections.dispose();
           instances.length = 0;
           readiness.length = 0;
           lighting.dispose();

@@ -99,6 +99,7 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
 
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, ior: IOR, transparent: true, depthWrite: false });
   material.name = "puddle";
+  material.userData.forgePlanarReflection = true;
   material.colorNode = mix(uColor, uMudColor, mud.mul(0.85));
   material.opacityNode = mud.mul(smoothstep(0, 0.006, depth));
   material.positionNode = offsetPosition(TSL.positionLocal, vec3(0, uDrop.negate(), 0));

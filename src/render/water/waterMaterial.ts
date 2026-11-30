@@ -1,0 +1,198 @@
+import { Color, DoubleSide, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, RepeatWrapping, TextureLoader, Vector4, type Node, type Texture } from "three/webgpu";
+import * as TSL from "three/tsl";
+import { createWaterRipples, hash12Node, type WaterRippleInput } from "../materials/waterRipples.ts";
+import type { PuddleReflection } from "../materials/puddle.ts";
+import type { OceanCascadeTexture } from "./oceanSimulation.ts";
+import type { createOceanDepth } from "./oceanDepth.ts";
+import type { LakeRipple } from "../../engine/water/lakeInteraction.ts";
+import foamUrl from "./water-foam.png?url";
+
+/** Forge WebGL's procedural, repeating foam texture (tools/bake-water-foam.mjs). */
+export function loadWaterFoamTexture(): Texture {
+  const foam = new TextureLoader().load(foamUrl);
+  foam.name = "water foam material";
+  foam.wrapS = foam.wrapT = RepeatWrapping;
+  foam.minFilter = LinearMipmapLinearFilter;
+  return foam;
+}
+
+// TSL does not retain the overloaded result types of mixed vector/scalar expressions.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ShaderNode = any;
+const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, length, max, mix,
+  modelWorldMatrix, normalView, normalize, positionGeometry, positionViewDirection, positionWorld, pow,
+  screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying, viewportSharedTexture } = TSL;
+
+interface WaterMaterialOptions {
+  readonly appearance: {
+    readonly shallowColor: string;
+    readonly deepColor: string;
+    readonly absorptionDistance: number;
+    readonly foamStrength: number;
+    readonly roughness: number;
+    readonly reflectionMode: "off" | "environment" | "planar";
+    readonly reflectionStrength: number;
+  };
+  readonly ocean?: ReturnType<typeof createOceanDepth>;
+  readonly cascades?: readonly OceanCascadeTexture[];
+  readonly waveHeight: number;
+  readonly flowSpeed: number;
+  readonly river: boolean;
+  readonly foamTexture: Texture;
+  readonly sheltered?: (position: Node<"vec3">) => Node<"float">;
+}
+
+export function createWaterMaterial(options: WaterMaterialOptions) {
+  const { appearance, ocean, sheltered } = options;
+  const cascades = options.cascades ?? [];
+  const shallow = uniform(new Color(appearance.shallowColor));
+  const deep = uniform(new Color(appearance.deepColor));
+  const absorption = uniform(appearance.absorptionDistance);
+  const foamStrength = uniform(appearance.foamStrength);
+  const roughness = uniform(appearance.roughness);
+  const reflectionStrength = uniform(appearance.reflectionStrength);
+  const time = uniform(0);
+  const ripple = createWaterRipples();
+  const tracks = Array.from({ length: 12 }, () => new Vector4());
+  const trackArray = TSL.uniformArray(tracks, "vec4");
+  const trackCount = uniform(0, "uint");
+  const wheelEffect = Fn(() => {
+    const result = vec3(0).toVar();
+    if (!ocean) TSL.Loop({ start: TSL.uint(0), end: trackCount, type: "uint", condition: "<" }, ({ i }) => {
+      const mark: ShaderNode = trackArray.element(i);
+      const delta = meanPosition.xz.sub(mark.xy).toVar();
+      const radius = length(delta).toVar();
+      const distanceToRing = radius.sub(mark.z.mul(1.2)).toVar();
+      const profile: ShaderNode = exp(distanceToRing.mul(distanceToRing).mul(-8)).mul(exp(mark.z.mul(-1.8))).mul(mark.w);
+      const slope = delta.div(max(radius, 0.001)).mul(sin(distanceToRing.mul(16))).mul(profile.mul(0.16));
+      result.addAssign(vec3(slope.x, slope.y, profile.mul(0.55)));
+    });
+    return result;
+  })();
+
+  const world = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
+  const meanPosition = varying(world, "waterMeanPosition");
+  const depthOf = (at: ShaderNode): ShaderNode => ocean ? ocean.depthAndWet(at.xz) : vec2(attribute("waterDepth", "float"), 1);
+  const wavePhase = (at: ShaderNode, rate: number) => (options.river
+    ? attribute("waterCourse", "float").mul(rate).sub(time.mul(options.flowSpeed * rate))
+    : at.x.mul(rate).add(at.z.mul(rate * 0.67)).sub(time.mul(1.5)));
+  const analyticHeight = (at: ShaderNode) => sin(wavePhase(at, 2.3)).add(sin(wavePhase(at.zxy, 1.1).add(1.7)).mul(0.43)).mul(options.waveHeight);
+
+  // Sample the same world-space phase at every LOD. On ring seams, the fine
+  // edge interpolates exactly the adjoining coarse ring's displaced vertices.
+  const wave = (xz: ShaderNode, step: ShaderNode): ShaderNode => {
+    let displacement: ShaderNode = vec3(0);
+    for (const cascade of cascades) {
+      const scale = float(1).sub(smoothstep(cascade.length / 70, cascade.length / 16, step));
+      displacement = displacement.add(texture(cascade.displacement, xz.div(cascade.length)).level(float(0)).xyz.mul(scale));
+    }
+    return displacement;
+  };
+  const oceanWave = (at: ShaderNode, cell: ShaderNode) => {
+    const depth = depthOf(at).x;
+    const taper = smoothstep(0, 4, depth);
+    const nearShore = smoothstep(0, 0.65, depth).mul(float(1).sub(smoothstep(2, 6, depth)));
+    const travel = ocean!.shoreTravel(at.xz);
+    const shoreWave = sin(travel.add(time).mul(2)).mul(nearShore).mul(float(1).sub(smoothstep(18, 24, travel))).mul(0.075);
+    const main = cascades.length ? wave(at.xz, cell) : vec3(0, analyticHeight(at), 0);
+    return main.mul(taper).add(vec3(0, shoreWave, 0)).mul(ocean!.mouthFade(at.xz));
+  };
+
+  const material = new MeshPhysicalNodeMaterial({ metalness: 0, ior: 1.333, transparent: true, depthWrite: false, side: DoubleSide });
+  material.name = ocean ? "ocean" : options.river ? "river" : "lake";
+  material.userData.forgePlanarReflection = true;
+  material.positionNode = ocean ? Fn(() => {
+    const cell = attribute("gridStep", "float");
+    const blend = attribute("edgeBlend", "float");
+    const displaced = oceanWave(world, cell).toVar();
+    TSL.If(blend.greaterThan(0), () => {
+      const coarseStep = cell.mul(2);
+      const coarse = positionGeometry.xz.div(coarseStep);
+      const origin = world.xz.sub(positionGeometry.xz).add(floor(coarse).mul(coarseStep)).toVar();
+      const f = TSL.fract(coarse);
+      const corner = (x: number, z: number) => {
+        const at = origin.add(vec2(x, z).mul(coarseStep));
+        return oceanWave(vec3(at.x, world.y, at.y), coarseStep);
+      };
+      const next = mix(mix(corner(0, 0), corner(1, 0), f.x), mix(corner(0, 1), corner(1, 1), f.x), f.y);
+      displaced.assign(mix(displaced, next, blend));
+    });
+    return positionGeometry.add(displaced);
+  })() : positionGeometry.add(vec3(0, analyticHeight(world).mul(smoothstep(0, 0.24, depthOf(world).x)), 0));
+
+  const sample = depthOf(meanPosition);
+  const depth: ShaderNode = sample.x.toVar();
+  const normalSlope: ShaderNode = Fn(() => {
+    let slope: ShaderNode = vec2(0);
+    if (cascades.length) {
+      for (const cascade of cascades) {
+        const fade = float(1).sub(smoothstep(cascade.length * 5, cascade.length * 11, length(positionWorld.sub(cameraPosition))));
+        slope = slope.add(texture(cascade.slopes, meanPosition.xz.div(cascade.length)).xy.mul(fade));
+      }
+      slope = slope.mul(smoothstep(0, 4, depth)).mul(ocean!.mouthFade(meanPosition.xz));
+    } else {
+      const phase = wavePhase(meanPosition, 2.3);
+      slope = vec2(cos(phase), cos(phase.add(1.3)).mul(0.55)).mul(options.waveHeight * 2.3);
+    }
+    const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
+    return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
+  })();
+  const crest: ShaderNode = Fn(() => {
+    if (!cascades.length) return options.river ? attribute("waterFoam", "float") : float(0);
+    let white: ShaderNode = float(0);
+    for (const cascade of cascades) white = max(white, texture(cascade.displacement, meanPosition.xz.div(cascade.length)).w);
+    return white.mul(smoothstep(0.45, 3, depth)).mul(ocean!.mouthFade(meanPosition.xz));
+  })();
+  const drift = vec2(time.mul(0.07), time.mul(-0.04));
+  const grain = mix(texture(options.foamTexture, meanPosition.xz.mul(0.31).add(drift)).r,
+    texture(options.foamTexture, meanPosition.xz.mul(1.13).sub(drift)).r, 0.36).mul(0.85).add(0.15);
+  const shore = float(1).sub(smoothstep(0.06, ocean ? 0.9 : 0.45, depth)).mul(smoothstep(0.005, 0.09, depth));
+  const travel = ocean ? ocean.shoreTravel(meanPosition.xz) : depth.mul(4.5);
+  const shorePhase = sin(travel.add(time).mul(2).add(grain.mul(3))).mul(0.3).add(0.7);
+  const ambient = ocean ? smoothstep(0.65, 0.9, grain.mul(hash12Node(floor(meanPosition.xz.mul(0.23))).mul(0.4).add(0.6)))
+    .mul(smoothstep(0.1, 0.6, crest)).mul(0.12) : float(0);
+  const foam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength).add(wheelEffect.z), 0, 1);
+  // Beer–Lambert optical thickness grows for grazing views and deeper beds.
+  const opticalPath = max(depth, 0).div(max(abs(dot(normalView, positionViewDirection)), 0.22));
+  const transmittance = exp(opticalPath.div(absorption).negate());
+  const slope = vec3(normalSlope.x.negate(), 0, normalSlope.y.negate());
+  material.normalNode = normalize(normalView.add(cameraViewMatrix.mul(vec4(slope, 0)).xyz));
+  material.maskNode = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
+  material.colorNode = mix(mix(deep, shallow, transmittance), vec3(0.86, 0.94, 0.93), foam);
+  material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+  material.roughnessNode = mix(roughness, 0.68, foam);
+  const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);
+  const backdrop = viewportSharedTexture(refractedUv);
+  material.backdropNode = backdrop.rgb;
+  material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.4);
+  material.envMapIntensity = appearance.reflectionMode === "off" ? 0 : appearance.reflectionStrength;
+  let reflection: PuddleReflection | null = null;
+
+  return {
+    material,
+    get reflection() { return reflection; },
+    setReflection(next: PuddleReflection | null) {
+      if (reflection === next) return;
+      reflection = next;
+      material.envMapIntensity = appearance.reflectionMode === "off" || next ? 0 : appearance.reflectionStrength;
+      const fresnel = float(0.02).add(pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 5).mul(0.98));
+      material.emissiveNode = next
+        ? next.node.sample((next.node.uvNode ?? screenUV.flipX()).add(normalSlope.mul(0.009))).rgb.mul(fresnel).mul(reflectionStrength)
+        : null;
+      material.needsUpdate = true;
+    },
+    update(seconds: number, input: WaterRippleInput | null) {
+      time.value = seconds % (2 * Math.PI * 1000);
+      ripple.update(input);
+    },
+    setTracks(puffs: readonly LakeRipple[]) {
+      const count = Math.min(puffs.length, tracks.length);
+      trackCount.value = count;
+      for (let i = 0; i < count; i++) {
+        const mark = puffs[puffs.length - count + i]!;
+        tracks[i]!.set(mark.x, mark.z, mark.age, mark.strength);
+      }
+    },
+    dispose() { material.dispose(); },
+  };
+}

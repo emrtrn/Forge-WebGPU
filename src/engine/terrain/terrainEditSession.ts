@@ -117,6 +117,7 @@ export class TerrainEditSession {
   /** Tiles changed (a dab, an undo): they become dirty and pinned. */
   markTiles(keys: Iterable<string>): void {
     for (const key of keys) {
+      this.geometryRevision += 1;
       this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
       const tile = this.world.tiles.get(key);
       if (tile) this.edited.set(key, tile);
@@ -125,7 +126,13 @@ export class TerrainEditSession {
 
   markDefinitionDirty(): void {
     this.definitionRevision += 1;
+    this.geometryRevision += 1;
   }
+
+  private geometryRevision = 0;
+
+  /** The live bed and spline generation, including undo and unsaved edits. */
+  get waterRevision(): number { return this.geometryRevision; }
 
   /** Edited tiles not saved since, among those the definition lists. */
   dirtyKeys(): string[] {

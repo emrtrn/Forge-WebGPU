@@ -104,6 +104,8 @@ export interface AddActorEntry {
   readonly restOnSurface?: boolean;
   /** False places the actor in the persistent layer. */
   readonly spatiallyLoaded?: boolean;
+  /** Bind the named component's terrain reference and parent to the terrain at the drop. */
+  readonly terrainLink?: string;
 }
 
 /** What a component's Details extension works with. */

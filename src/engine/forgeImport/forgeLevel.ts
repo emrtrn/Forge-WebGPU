@@ -58,6 +58,7 @@ import {
 import { environmentActors, forgeLevelWind } from "./environment.ts";
 import { convertForgeFoliage, LANDSCAPE_FOLIAGE_TAG, type ForgeFoliageConversion, type ForgeFoliageInput, type ForgeFoliageReport } from "./foliage.ts";
 import { puddleActors } from "./puddles.ts";
+import { importPlanarActors, importWaterActors, type ImportWaterTerrain } from "./waters.ts";
 import { forgeLevelId, stableHex } from "./ids.ts";
 import { forgeLightSources, LIGHT_FIELD_PHASES, lightActors } from "./lights.ts";
 import {
@@ -341,6 +342,7 @@ export function importForgeLevel(input: ForgeLevelInput, options: ForgeLevelOpti
 
   // Terrain first, as World Builder writes it: the persistent layer leads.
   const terrains: ImportedTerrain[] = [];
+  const waterTerrain = new Map<string, ImportWaterTerrain>();
   const terrainFiles = new Set<string>();
   for (const [index, landscape] of arrayOf(layout.landscapes).entries()) {
     if (!isJsonObject(landscape) || typeof landscape.id !== "string" || typeof landscape.dataRef !== "string") {
@@ -360,6 +362,7 @@ export function importForgeLevel(input: ForgeLevelInput, options: ForgeLevelOpti
       if (material === null) note(`landscapes[].material=${landscape.material}`, 1, "- (materyal hedefte yok)");
     }
     const terrain = terrainActor(actorId(`terrain/${landscape.id}`), name, def, data, material);
+    waterTerrain.set(landscape.id, { id: terrain.id, position: terrain.transform.p, def });
     const rules = foliage?.rulesByLandscape.get(landscape.id);
     actors.push(rules?.length && "components" in terrain
       ? { ...terrain, components: { ...terrain.components, foliage: { type: LANDSCAPE_FOLIAGE_TAG, rules: structuredClone(rules) } as unknown as ComponentMap[string] } }
@@ -409,11 +412,15 @@ export function importForgeLevel(input: ForgeLevelInput, options: ForgeLevelOpti
   const puddles = puddleActors(arrayOf(layout.puddleWaters), actorId, options.textureAsset);
   actors.push(...puddles.actors);
   for (const entry of puddles.notes) note(entry.field, entry.count, entry.phase);
+  actors.push(...importWaterActors(layout, waterTerrain, actorId, note));
+  actors.push(...importPlanarActors(layout, actorId, options.materialAsset, note));
 
   noteLevelFields(layout);
   place(placementGroups(layout.instances, input.path), "");
   for (const cell of input.cells) {
     if (!isJsonObject(cell.doc) || cell.doc.type !== "worldCell") throw new Error(`${input.path}: cell ${cell.key} is not a world cell`);
+    actors.push(...importWaterActors(cell.doc, waterTerrain, (key) => actorId(`cells/${cell.key}/${key}`), note));
+    actors.push(...importPlanarActors(cell.doc, (key) => actorId(`cells/${cell.key}/${key}`), options.materialAsset, note));
     noteLevelFields(cell.doc);
     place(placementGroups(cell.doc.instances, `${input.path} cell ${cell.key}`), `cells/${cell.key}/`);
   }

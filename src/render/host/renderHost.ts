@@ -155,7 +155,7 @@ export interface RenderHost {
    * when several frames are pending; null without timestamp queries. Shares
    * three's pending resolve with the perf witness.
    */
-  gpuTime(): Promise<number | null>;
+  gpuTime(type?: "render" | "compute"): Promise<number | null>;
   /** Called once if the GPU device is lost. */
   onDeviceLost(listener: (message: string) => void): void;
   readonly lost: boolean;
@@ -414,6 +414,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
         cameraViews: gpuDriven,
         coverViews: gpuDriven,
         webgpu: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true,
+        ...((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true ? { computeRenderer: renderer } : {}),
         gpuDriven,
         staticCellSize: () => staticCellSize,
         buildingStreaming: featureOptions?.buildingStreaming === true,
@@ -473,7 +474,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels);
       // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
       world.cover?.render(renderer, world.scene, camera);
-      pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null);
+      pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
       overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
       // CPU wall time for render traversal / encoding / submission; never GPU execution time.
       renderSubmitMs = performance.now() - submitted;
@@ -487,9 +488,9 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     get renderSubmitMs() { return renderSubmitMs; },
     captures,
     capture,
-    async gpuTime() {
+    async gpuTime(type = TimestampQuery.RENDER) {
       if (!proof.timestampQuery || lost) return null;
-      const ms = await renderer.resolveTimestampsAsync(TimestampQuery.RENDER);
+      const ms = await renderer.resolveTimestampsAsync(type);
       return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
     },
     onDeviceLost(listener) {

@@ -1,0 +1,448 @@
+import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Texture } from "three/webgpu";
+import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
+import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
+import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
+import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
+import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
+import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts";
+import { LakeSurfaceQuery } from "../../engine/water/lakeInteraction.ts";
+import { waterWheelContact, WaterWheelFoamState, type WheelWaterSample } from "../../engine/water/waterWheelInteraction.ts";
+import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
+import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
+import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
+import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
+import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
+import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
+import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
+import { tagActorObject } from "../../render/sync/pickTags.ts";
+import type { PuddleReflectionSettings } from "../../render/sync/puddleReflections.ts";
+import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
+import { componentWorldMatrix } from "../../render/sync/transforms.ts";
+import { createOceanDepth } from "../../render/water/oceanDepth.ts";
+import { prepareOceanGrid } from "../../render/water/oceanGrid.ts";
+import { prepareOceanSimulation } from "../../render/water/oceanSimulation.ts";
+import { createReflectiveSurfaces } from "../../render/water/reflectiveSurfaces.ts";
+import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../../render/water/terrainWaterSource.ts";
+import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
+import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/waterMaterial.ts";
+import type { UnderwaterSample } from "../../render/water/underwaterView.ts";
+import { Lake, MirrorPlane, Ocean, ReflectiveSurface, River, WaterStatusKey, type LakeData, type OceanData, type RiverData } from "./schema.ts";
+
+type AuthoredWater =
+  | { readonly kind: "ocean"; readonly data: OceanData }
+  | { readonly kind: "lake"; readonly data: LakeData }
+  | { readonly kind: "river"; readonly data: RiverData };
+
+interface OceanView {
+  readonly coverage: OceanCoverage;
+  readonly depth: ReturnType<typeof createOceanDepth>;
+  simulation: Awaited<ReturnType<typeof prepareOceanSimulation>> | null;
+  simulatedAt: number;
+  quality: "low" | "medium" | "high" | null;
+  next: { readonly quality: "low" | "medium" | "high"; readonly controller: AbortController } | null;
+}
+
+interface Surface {
+  readonly mesh: Mesh<BufferGeometry, ReturnType<typeof createWaterMaterial>["material"]>;
+  readonly terrain: ActorId;
+  readonly authored: AuthoredWater;
+  readonly ocean?: OceanView;
+  readonly inlet?: { spline: string; reach: OceanInlet; endY: number };
+  readonly sample: (x: number, z: number) => (WheelWaterSample & { depth: number }) | null;
+  readonly wheels: WaterWheelFoamState | null;
+  readonly effect?: TerrainWaterEffect & { dispose?: () => void };
+  readonly planar?: Pick<PuddleReflectionSettings, "level" | "normal">;
+  material: ReturnType<typeof createWaterMaterial>;
+}
+
+interface Entry {
+  readonly key: string;
+  actor: WorldActor;
+  authored: AuthoredWater;
+  status: string;
+  pending: AbortController | null;
+  surface: Surface | null;
+  revision: number | null;
+  signature: string;
+}
+
+function waterComponents(actor: WorldActor): [string, AuthoredWater][] {
+  const result: [string, AuthoredWater][] = [];
+  for (const [key, component] of Object.entries(actor.components)) {
+    switch (parseComponentTypeTag(component.type)?.name) {
+      case Ocean.name: result.push([key, { kind: "ocean", data: component as unknown as OceanData }]); break;
+      case Lake.name: result.push([key, { kind: "lake", data: component as unknown as LakeData }]); break;
+      case River.name: result.push([key, { kind: "river", data: component as unknown as RiverData }]); break;
+    }
+  }
+  return result;
+}
+
+function surfaceGeometry(positions: ArrayLike<number>, depths: ArrayLike<number>, indices: ArrayLike<number>) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("waterDepth", new Float32BufferAttribute(depths, 1));
+  geometry.setIndex(Array.from(indices));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+const NO_INLET = { start: [0, 0], end: [1, 0], width: 1, active: false } satisfies OceanInlet;
+const LIMIT_REACHED = "Bu su türü sahne sınırına ulaştı.";
+
+export default defineRenderBinding({
+  feature: "forge.water",
+  create(ctx) {
+    const entries = new Map<string, Entry>();
+    let seconds = 0;
+    let preview = true;
+    let foamTexture: Texture | null = null;
+    const editing = () => ctx.world.services.get(TerrainEditingKey);
+    const position = (entry: Entry) => new Vector3().setFromMatrixPosition(componentWorldMatrix(ctx.world, entry.actor, entry.key));
+    const keyOf = (actor: ActorId, key: string) => `${actor}/${key}`;
+    const reflections = ctx.planarReflections;
+    const mirrors = createReflectiveSurfaces(ctx, MirrorPlane.name, ReflectiveSurface.name);
+    ctx.world.services.provide(WaterStatusKey, {
+      get: (actor, key) => entries.get(keyOf(actor, key))?.status,
+      ...(import.meta.env.DEV ? { preview(enabled: boolean) {
+        preview = enabled;
+        if (ctx.terrainWaterEffects) ctx.terrainWaterEffects.enabled.value = enabled;
+      } } : {}),
+    });
+
+    function makeMaterial(authored: AuthoredWater, ocean?: OceanView) {
+      return createWaterMaterial({
+        appearance: authored.data,
+        ...(ocean ? { ocean: ocean.depth, cascades: ocean.simulation?.textures ?? [] } : {}),
+        waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
+        flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,
+        river: authored.kind === "river",
+        foamTexture: foamTexture ??= loadWaterFoamTexture(),
+        ...(ctx.precipitationCover ? { sheltered: (point) => ctx.precipitationCover!.coverAt(point) } : {}),
+      });
+    }
+
+    function registerReflection(surface: Surface) {
+      const { data } = surface.authored;
+      reflections?.set(surface.mesh, surface.material, {
+        level: surface.mesh.position.y, mode: data.reflectionMode === "planar" ? "planar" : "environment",
+        quality: data.reflectionQuality, planarStrength: data.reflectionStrength,
+        ...surface.planar,
+      });
+    }
+
+    function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
+      anchor: readonly [number, number, number], sample: Surface["sample"], extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar"> = {}): Surface {
+      const material = makeMaterial(authored, extra.ocean);
+      const mesh = new Mesh(geometry, material.material);
+      mesh.name = `${authored.kind}/${entry.actor.name}`;
+      mesh.position.set(...anchor);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = !extra.ocean;
+      tagActorObject(mesh, entry.actor.id);
+      return { terrain, authored, mesh, material, sample, wheels: authored.kind === "ocean" ? null : new WaterWheelFoamState(), ...extra };
+    }
+
+    function releaseSurface(surface: Surface) {
+      reflections?.remove(surface.mesh);
+      surface.mesh.removeFromParent();
+      surface.mesh.geometry.dispose();
+      surface.material.dispose();
+      surface.effect?.dispose?.();
+      surface.ocean?.next?.controller.abort();
+      surface.ocean?.simulation?.dispose();
+      surface.ocean?.depth.dispose();
+    }
+
+    function updateInlets() {
+      for (const { surface } of entries.values()) {
+        if (!surface?.ocean || surface.authored.kind !== "ocean") continue;
+        const { ocean, terrain } = surface;
+        const inlets = surface.authored.data.inlets.map((spline) => {
+          for (const river of entries.values()) {
+            const inlet = river.surface?.inlet;
+            if (river.surface?.terrain === terrain && inlet?.spline === spline
+              && Math.abs(inlet.endY - ocean.coverage.body.surfaceLevel) <= 0.002) return inlet.reach;
+          }
+          return NO_INLET;
+        });
+        ocean.depth.setInlets(inlets);
+      }
+    }
+
+    async function build(entry: Entry, authored: AuthoredWater, at: Vector3, signal: AbortSignal): Promise<Surface | null> {
+      const terrain = await findWaterTerrain(ctx, authored.data.terrain, [at.x, at.z], authored.kind === "river" ? authored.data.spline : null, signal);
+      const work = new CooperativeWork({ signal });
+      const { def } = terrain;
+      try {
+        if (authored.kind === "lake") {
+          const lake = lakePlacement(def, [at.x, at.z], authored.data.size, at.y);
+          const snapshot = await prepareLakeSnapshot({ def, tiles: terrain.resident }, lake, terrain.read, signal);
+          const shape = await buildLakeGeometry(snapshot, signal, undefined, work);
+          if (shape.status === "dry-seed") return null;
+          if (shape.status !== "ready") throw new Error(shape.message);
+          const query = await LakeSurfaceQuery.create(shape, work);
+          const sample: Surface["sample"] = (x, z) => {
+            const depth = query.depthAt(x, z);
+            return depth === null ? null : { depth, level: at.y, normal: [0, 1, 0] };
+          };
+          const effect = await prepareLocalWaterEffect([...lake.bounds.min, ...lake.bounds.max], Math.min(0.75, def.spacing), sample, authored.data.caustics, work);
+          const geometry = surfaceGeometry(shape.positions, shape.depths, shape.indices);
+          return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect });
+        }
+
+        if (authored.kind === "river") {
+          const worldSpline = sourceSplines(def).find((spline) => spline.id === authored.data.spline)!;
+          const spline = terrainSplineInLocalFrame(def, worldSpline);
+          const anchor = worldTerrainActorPosition(def);
+          const heightAt = await readWaterBed(terrain, riverTiles(def, worldSpline, authored.data.widthScale), signal);
+          const first = spline.points[0];
+          if (!first) return null;
+          const ribbon = buildRiverWaterRibbon(spline, {
+            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, sampleSpacing: Math.min(def.spacing, 1.25),
+            heightAt: (x, z) => {
+              const height = heightAt(x + anchor[0], z + anchor[2]);
+              return height === null ? null : height - anchor[1];
+            },
+          });
+          if (!ribbon.indices.length || !ribbon.bedDepths.some((depth) => depth > 0)) return null;
+          const query = new RiverSurfaceQuery(ribbon, anchor);
+          const sample = (x: number, z: number) => query.sampleAt(x, z);
+          const effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
+            Math.min(0.75, def.spacing), sample, authored.data.caustics, work);
+          const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
+          geometry.setAttribute("waterCourse", new Float32BufferAttribute(ribbon.uvs.filter((_, index) => index % 2 === 0).map((u) => u * 3), 1));
+          geometry.setAttribute("waterFoam", new Float32BufferAttribute(ribbon.foamMasks, 1));
+          const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
+          const start = worldSpline.points[0]?.position;
+          const end = b?.position;
+          const slope = start && end ? new Vector3(...end).sub(new Vector3(...start)) : null;
+          const run = slope ? slope.x * slope.x + slope.z * slope.z : 0;
+          let planar: Surface["planar"];
+          if (slope && start && run > 0.01) {
+            const plane = new Vector3(-slope.x * slope.y / run, 1, -slope.z * slope.y / run).normalize();
+            planar = { level: plane.dot(new Vector3(start[0], start[1] + authored.data.surfaceOffset, start[2])), normal: [plane.x, plane.y, plane.z] };
+          }
+          const extra = !worldSpline.smooth && a && b && a.width === b.width ? { inlet: {
+            spline: worldSpline.id, endY: b.position[1] + authored.data.surfaceOffset, reach: {
+              start: [a.position[0], a.position[2]], end: [b.position[0], b.position[2]], width: b.width * authored.data.widthScale,
+            } satisfies OceanInlet,
+          } } : {};
+          const sampleWithFlow: Surface["sample"] = (x, z) => {
+            const hit = sample(x, z);
+            if (!hit) return null;
+            const speed = authored.data.flowSpeed * hit.multiplier;
+            return { ...hit, flowX: hit.flowX * speed, flowZ: hit.flowZ * speed };
+          };
+          return createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow, { ...extra, effect, ...(planar ? { planar } : {}) });
+        }
+
+        const { data } = authored;
+        const nx = def.tilesX * def.tileQuads, nz = def.tilesZ * def.tileQuads;
+        if (!data.openEdges.length || new Set(data.openEdges).size !== data.openEdges.length) throw new Error("Ocean requires unique open edges.");
+        if (data.inlets.length > 3 || new Set(data.inlets).size !== data.inlets.length) throw new Error("Ocean supports up to three unique River mouths.");
+        if (nx * nz > OCEAN_LIMITS.cells || Math.max(nx, nz) > OCEAN_LIMITS.axisCells) throw new Error("Ocean terrain exceeds the native coverage grid limit.");
+        const coverage = await prepareOceanCoverage({
+          bounds: { min: [def.origin[0], def.origin[2]], max: [def.origin[0] + nx * def.spacing, def.origin[2] + nz * def.spacing] },
+          surfaceLevel: at.y, openEdges: data.openEdges, offshoreDepth: data.offshoreDepth, offshorePolicy: data.offshorePolicy, inlets: data.inlets,
+        }, def.spacing, await readWaterBed(terrain, def.tiles.map(({ key }) => key), signal), work, data.inlets.map(() => NO_INLET));
+        if (coverage.status !== "ready") throw new Error("Ocean için terrain verisi eksik.");
+        const shore = await work.run("ocean-shore", oceanShoreSteps(coverage));
+        const quality = ctx.computeRenderer ? ctx.quality().terrainWaterQuality : null;
+        const geometry = await prepareOceanGrid(work, 64, 9, 0.75);
+        const simulation = quality ? await prepareOceanSimulation(quality, data.waves, work).catch((error: unknown) => {
+          geometry.dispose(); throw error;
+        }) : null;
+        const depth = createOceanDepth(coverage, shore);
+        const ocean: OceanView = { coverage, depth, simulation, simulatedAt: -1, quality, next: null };
+        return createSurface(entry, terrain.actor, authored, geometry, [at.x, at.y, at.z], (x, z) => {
+          const hit = sampleOceanCoverage(coverage, x, z);
+          return hit.status === "wet" ? { depth: hit.depth, level: at.y, normal: [0, 1, 0] } : null;
+        }, { ocean, effect: { caustics: data.caustics, sample: (at) => depth.depthAndWet(at) } });
+      } finally { terrain.release(); }
+    }
+
+    function rebuild(entry: Entry) {
+      entry.pending?.abort();
+      if (!entry.authored.data.enabled) {
+        entry.pending = null;
+        if (entry.surface) {
+          ctx.terrainWaterEffects?.set(entry.surface.terrain, keyOf(entry.actor.id, entry.key), null);
+          releaseSurface(entry.surface);
+        }
+        entry.surface = null;
+        entry.status = "Kapalı.";
+        updateInlets();
+        return;
+      }
+      const sameKind = [...entries.values()].filter((value) => value.authored.kind === entry.authored.kind && value.authored.data.enabled);
+      const limit = entry.authored.kind === "ocean" ? OCEAN_LIMITS.bodies : entry.authored.kind === "lake" ? LAKE_LIMITS.bodies : Infinity;
+      if (sameKind.indexOf(entry) >= limit) { entry.status = LIMIT_REACHED; return; }
+      const controller = new AbortController();
+      entry.pending = controller;
+      entry.status = "Su hazırlanıyor…";
+      const done = ctx.resources.busy();
+      void build(entry, entry.authored, position(entry), controller.signal).then((surface) => {
+        if (controller.signal.aborted) {
+          if (surface) releaseSurface(surface);
+          return;
+        }
+        const id = keyOf(entry.actor.id, entry.key);
+        if (entry.surface) {
+          if (entry.surface.terrain !== surface?.terrain) ctx.terrainWaterEffects?.set(entry.surface.terrain, id, null);
+          releaseSurface(entry.surface);
+        }
+        entry.surface = surface;
+        entry.status = surface ? "Hazır." : "Su seviyesi kuru.";
+        if (surface) {
+          ctx.root.add(surface.mesh);
+          registerReflection(surface);
+          ctx.terrainWaterEffects?.set(surface.terrain, id, surface.effect ?? null);
+        }
+        updateInlets();
+      }).catch((error: unknown) => {
+        if (!controller.signal.aborted) entry.status = error instanceof Error ? error.message : String(error);
+      }).finally(() => {
+        if (entry.pending === controller) entry.pending = null;
+        done();
+      });
+    }
+
+    function remove(id: string, refill = true) {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entry.pending?.abort();
+      if (entry.surface) {
+        ctx.terrainWaterEffects?.set(entry.surface.terrain, id, null);
+        releaseSurface(entry.surface);
+      }
+      entries.delete(id);
+      updateInlets();
+      if (refill) for (const waiting of entries.values()) if (waiting.status === LIMIT_REACHED && waiting.authored.kind === entry.authored.kind) rebuild(waiting);
+    }
+
+    function reconcile(actor: WorldActor, key: string, authored: AuthoredWater) {
+      const id = keyOf(actor.id, key);
+      const entry = entries.get(id) ?? { key, actor, authored, status: "", pending: null, surface: null, revision: null, signature: "" };
+      entries.set(id, entry);
+      entry.actor = actor;
+      entry.authored = authored;
+      const at = position(entry);
+      const signature = JSON.stringify([at.toArray(), authored]);
+      if (entry.signature === signature) return;
+      entry.signature = signature;
+      rebuild(entry);
+    }
+
+    return {
+      actorsAdded(actors) {
+        for (const actor of actors) {
+          mirrors.set(actor);
+          for (const [key, data] of waterComponents(actor)) reconcile(actor, key, data);
+        }
+      },
+      actorsRemoved(actors) {
+        for (const actor of actors) {
+          mirrors.remove(actor);
+          for (const [key] of waterComponents(actor)) remove(keyOf(actor.id, key));
+        }
+      },
+      actorsChanged(changes) {
+        for (const { actor, previous } of changes) {
+          mirrors.set(actor, previous);
+          const current = new Map(waterComponents(actor));
+          for (const [key] of waterComponents(previous)) if (!current.has(key)) remove(keyOf(actor.id, key));
+          for (const [key, data] of current) reconcile(actor, key, data);
+        }
+      },
+      isActorReady(actor) { return [...entries.values()].every((entry) => entry.actor.id !== actor || !entry.pending); },
+      sync({ camera, dt }) {
+        seconds += Math.max(0, dt);
+        if (ctx.terrainWaterEffects) {
+          ctx.terrainWaterEffects.time.value = seconds % 628;
+          ctx.terrainWaterEffects.sun.value = Math.max(0, ctx.lighting.sunDirection.y);
+        }
+        const weather = ctx.surfaceWeather?.input;
+        const rain = weather ? { rain: weather.rain ?? 0, seconds: weather.seconds ?? 0, settings: weather.settings } : null;
+        const quality = ctx.quality().terrainWaterQuality;
+        const vehicleService = ctx.world.services.get(VehicleServiceKey);
+        const vehicles = vehicleService && dt > 0 && [...entries.values()].some((entry) => entry.surface?.wheels)
+          ? ctx.world.componentsOf("forge.vehicle").flatMap(({ actor }) => {
+            const state = vehicleService.state(actor.id), definition = vehicleService.definition(actor.id);
+            return state && definition ? [{ id: actor.id, state, definition }] : [];
+          }) : [];
+        let underwater: UnderwaterSample | null = null;
+        const eye = camera?.getWorldPosition(new Vector3());
+        for (const entry of entries.values()) {
+          const owner = entry.authored.data.terrain ?? entry.surface?.terrain;
+          const revision = owner ? editing()?.find(owner)?.session.waterRevision ?? null : null;
+          if (entry.revision !== revision) { entry.revision = revision; rebuild(entry); }
+          const surface = entry.surface;
+          if (!surface) continue;
+          const { mesh, ocean } = surface;
+          mesh.visible = preview;
+          if (!preview) continue;
+          if (ocean && surface.authored.kind === "ocean") {
+            if (camera) {
+              mesh.position.x = Math.round(camera.position.x / 0.75) * 0.75;
+              mesh.position.z = Math.round(camera.position.z / 0.75) * 0.75;
+            }
+            if (ocean.next && ocean.next.quality !== quality) {
+              ocean.next.controller.abort();
+              ocean.next = null;
+            }
+            if (ctx.computeRenderer && ocean.quality !== quality && !ocean.next) {
+              const controller = new AbortController();
+              ocean.next = { quality, controller };
+              void prepareOceanSimulation(quality, surface.authored.data.waves, new CooperativeWork({ signal: controller.signal })).then((simulation) => {
+                if (controller.signal.aborted) { simulation.dispose(); return; }
+                const previousMaterial = surface.material;
+                const previousSimulation = ocean.simulation;
+                ocean.simulation = simulation;
+                ocean.quality = quality;
+                ocean.simulatedAt = -1;
+                surface.material = makeMaterial(surface.authored, ocean);
+                mesh.material = surface.material.material;
+                registerReflection(surface);
+                previousMaterial.dispose();
+                previousSimulation?.dispose();
+              }).catch((error: unknown) => {
+                if (!controller.signal.aborted) {
+                  entry.status = error instanceof Error ? error.message : String(error);
+                  ocean.quality = quality;
+                }
+              }).finally(() => { if (ocean.next?.controller === controller) ocean.next = null; });
+            }
+            if (ctx.computeRenderer && ocean.simulatedAt !== seconds) {
+              ocean.simulation?.run(ctx.computeRenderer, seconds, dt);
+              ocean.simulatedAt = seconds;
+            }
+          }
+          surface.material.update(seconds, rain);
+          if (surface.wheels && dt > 0) {
+            surface.wheels.setLimit(quality === "low" ? 4 : quality === "medium" ? 8 : 12);
+            const contacts = vehicles.flatMap(({ id, state, definition }) => state.wheels.flatMap((wheel, index) => {
+              const definitionWheel = definition.wheels[index];
+              const contact = definitionWheel && waterWheelContact(`${id}/${index}`, wheel, vehicleWheelWidth(definitionWheel), surface.sample);
+              return contact ? [contact] : [];
+            }));
+            surface.wheels.advance(dt, contacts);
+            surface.material.setTracks(surface.wheels.puffs);
+          }
+          if (eye) {
+            const hit = surface.sample(eye.x, eye.z);
+            const immersion = hit && hit.level - eye.y;
+            if (hit && immersion && immersion > 0 && immersion < hit.depth && (!underwater || immersion < underwater.immersion)) {
+              underwater = { immersion, absorptionDistance: surface.authored.data.absorptionDistance, color: surface.authored.data.deepColor };
+            }
+          }
+        }
+        ctx.underwater?.set(underwater);
+      },
+      dispose() { mirrors.dispose(); for (const id of [...entries.keys()]) remove(id, false); foamTexture?.dispose(); },
+    };
+  },
+});

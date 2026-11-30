@@ -21,6 +21,20 @@ export interface CountRow {
   readonly note: string;
 }
 
+const waterAndPlanar = {
+  oceanWaters: "forge.ocean",
+  waterBodies: "forge.lake",
+  riverWaters: "forge.river",
+  reflectionPlanes: "forge.mirrorPlane",
+  reflectiveSurfaces: "forge.reflectiveSurface",
+} as const;
+
+type WaterOrPlanar = keyof typeof waterAndPlanar;
+
+function waterAndPlanarCounts(): Record<WaterOrPlanar, number> {
+  return { oceanWaters: 0, waterBodies: 0, riverWaters: 0, reflectionPlanes: 0, reflectiveSurfaces: 0 };
+}
+
 interface SourceCounts {
   shapes: number;
   models: number;
@@ -38,6 +52,7 @@ interface SourceCounts {
   postProcess: number;
   /** `puddleWaters` bodies. */
   puddles: number;
+  waterAndPlanar: ReturnType<typeof waterAndPlanarCounts>;
   cells: number;
   cellKeys: string[];
   foliageInstances: number;
@@ -93,6 +108,7 @@ async function sourceCounts(source: ForgeSource, path: string, missing: Readonly
     worldEnvironment: isJsonObject(layout.worldEnvironment) ? 1 : 0,
     postProcess: isJsonObject(layout.postProcess) ? 1 : 0,
     puddles: Array.isArray(layout.puddleWaters) ? layout.puddleWaters.length : 0,
+    waterAndPlanar: waterAndPlanarCounts(),
     cells: level.input.cells.length,
     cellKeys: level.input.cells.map((cell) => cell.key),
     foliageInstances: 0,
@@ -103,6 +119,10 @@ async function sourceCounts(source: ForgeSource, path: string, missing: Readonly
     landscapeMaterials: (Array.isArray(layout.landscapes) ? layout.landscapes : [])
       .filter((landscape) => isJsonObject(landscape) && typeof landscape.material === "string" && landscape.material !== "").length,
   };
+  for (const field of Object.keys(waterAndPlanar) as WaterOrPlanar[]) {
+    const items = layout[field];
+    if (Array.isArray(items)) counts.waterAndPlanar[field] = items.length;
+  }
   // Forge's static shadow switch, off when a level does not say (SceneRuntimeCore).
   const settings = isJsonObject(layout.worldSettings) ? layout.worldSettings : {};
   const staticCastShadow = settings.staticObjectsCastShadow === true;
@@ -140,6 +160,7 @@ interface TargetCounts {
   worldEnvironment: number;
   postProcess: number;
   puddles: number;
+  waterAndPlanar: ReturnType<typeof waterAndPlanarCounts>;
   playerStarts: number;
   cells: number;
   persistent: number;
@@ -159,6 +180,7 @@ async function targetCounts(projectRoot: string, folder: string): Promise<Target
   const counts: TargetCounts = {
     actors: 0, shapes: 0, meshes: 0, roles: 0, terrains: 0, heightFog: 0, lights: 0, playerStarts: 0,
     skyAtmosphere: 0, skyLight: 0, cloudLayer: 0, worldEnvironment: 0, postProcess: 0, puddles: 0, cells: 0, persistent: 0, cellActors: new Map(),
+    waterAndPlanar: waterAndPlanarCounts(),
     tintedMeshes: 0, shadowless: 0, materialOverrides: 0, terrainMaterials: 0, foliageRules: 0, foliageInstances: 0,
   };
   const count = (doc: unknown, persistent: boolean): void => {
@@ -194,6 +216,10 @@ async function targetCounts(projectRoot: string, folder: string): Promise<Target
         else if (type === "forge.worldEnvironment") counts.worldEnvironment += 1;
         else if (type === "forge.postProcess") counts.postProcess += 1;
         else if (type === "forge.puddle") counts.puddles += 1;
+        else {
+          const field = (Object.keys(waterAndPlanar) as WaterOrPlanar[]).find((key) => waterAndPlanar[key] === type);
+          if (field) counts.waterAndPlanar[field] += 1;
+        }
       }
     }
   };
@@ -241,6 +267,18 @@ export async function compareImport(projectRoot: string, source: ForgeSource, re
       ({ what, source: sourceCount, target: targetCount, note: sourceCount === targetCount ? "" : note });
     const environment = s.skyAtmosphere + s.skyLight + s.cloudLayer + s.worldEnvironment + s.postProcess;
     const missingNote = report.missingAssets.map((entry) => `${entry.assetId} ${entry.placements}`).join(", ");
+    const waterRows = (Object.keys(waterAndPlanar) as WaterOrPlanar[]).map((field) => {
+      const skipped = report.notConverted.filter((entry) => entry.field.startsWith(`${field}[`) && entry.field.endsWith("]"))
+        .reduce((total, entry) => total + entry.count, 0);
+      return row(`${field} → ${waterAndPlanar[field]}`, s.waterAndPlanar[field], t.waterAndPlanar[field],
+        s.waterAndPlanar[field] - t.waterAndPlanar[field] === skipped ? `${skipped} actors skipped (see import report)` : "?");
+    });
+    const sourceActors = s.shapes + s.models + s.playerStarts + s.landscapes + s.heightFog + s.lights + environment + s.puddles
+      + waterRows.reduce((total, entry) => total + entry.source, 0);
+    const waterSkipped = waterRows.reduce((total, entry) => total + entry.source - entry.target, 0);
+    const knownActorDifference = waterRows.every((entry) => entry.note !== "?") && t.actors === sourceActors - missing - waterSkipped;
+    const actorDifference = [missing ? `placements without a model: ${missing}` : "", waterSkipped ? `water and planar actors skipped: ${waterSkipped}` : ""]
+      .filter(Boolean).join(", ");
     tables.set(`${report.source} → ${folder}`, [
       ...await compareEnvironment(source, report.source, projectRoot, folder),
       row("shape placements → forge.shape", s.shapes, t.shapes, "?"),
@@ -257,14 +295,14 @@ export async function compareImport(projectRoot: string, source: ForgeSource, re
       row("worldEnvironment → forge.worldEnvironment", s.worldEnvironment, t.worldEnvironment, "?"),
       row("postProcess → forge.postProcess", s.postProcess, t.postProcess, "?"),
       row("puddleWaters → forge.puddle", s.puddles, t.puddles, "?"),
+      ...waterRows,
       row("model placement colours → forge.staticMesh color", s.tintedModels, t.tintedMeshes, "?"),
       row("placements casting no shadow → castShadow false", s.shadowless, t.shadowless, "?"),
       row("model materialSlot → forge.staticMesh materials", s.materialOverrides, t.materialOverrides,
         report.notConverted.some((entry) => entry.field.startsWith("instances[].materialSlot=")) ? "material or model slots not in the target (report)" : "?"),
       row("landscape materials → forge.terrain material", s.landscapeMaterials, t.terrainMaterials,
         report.notConverted.some((entry) => entry.field.startsWith("landscapes[].material=")) ? "material not in the target (report)" : "?"),
-      row("actors (placements + terrain + fog + lights + environment + puddles)", s.shapes + s.models + s.playerStarts + s.landscapes + s.heightFog + s.lights + environment + s.puddles, t.actors,
-        t.actors === s.shapes + s.models - missing + s.playerStarts + s.landscapes + s.heightFog + s.lights + environment + s.puddles ? `placements without a model: ${missing}` : "?"),
+      row("actors (placements + terrain + fog + lights + environment + water + planar)", sourceActors, t.actors, knownActorDifference ? actorDifference : "?"),
       row("cells", s.cells, t.cells, s.cells === 0
         ? "the source level is not partitioned; every level has a grid now and actors are assigned by position (A11)"
         : cellDifference(s.cellKeys, t.cellActors)),

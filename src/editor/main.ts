@@ -106,6 +106,8 @@ import { createViewportControls } from "./viewportControls.ts";
 import { createTerrainEditing, TerrainEditingKey } from "../engine/terrain/terrainEditing.ts";
 import { createLandscapeLayers, LandscapeLayersKey } from "./landscape/landscapeLayers.ts";
 import { createLandscapeTerrain, LandscapeTerrainKey } from "./landscape/landscapeTerrain.ts";
+import { createLakeBedAuthoring } from "./landscape/lakeBedAuthoring.ts";
+import { LakeBedAuthoringKey } from "../features/water/schema.ts";
 import { resourceKey } from "../render/resources/resourceCache.ts";
 import { createLandscapeSplines, LandscapeSplinesKey } from "./landscape/landscapeSplines.ts";
 import { createLandscapeSplineTool, type LandscapeSplineTool } from "./landscape/landscapeSplineTool.ts";
@@ -486,6 +488,9 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       document: doc, dialogHost: shell.root,
     });
     world.services.provide(LandscapeTerrainKey, landscapeTerrain);
+    const lakeBeds = createLakeBedAuthoring(session, terrainEditing);
+    world.services.provide(LakeBedAuthoringKey, lakeBeds);
+    doc.defaultView?.addEventListener("pagehide", () => lakeBeds.dispose(), { once: true });
     tools = createTransformTools({ editor: session, viewport, storage: pageStorage(doc), status: (message, tone) => shell.status(message, tone), duplicate: (coalesce) => editCommands.duplicateForDrag(coalesce) });
     // Landscape splines (plan 5d step 5): the Details' actions and the viewport tool.
     const landscapeSplines = createLandscapeSplines({

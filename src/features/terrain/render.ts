@@ -61,6 +61,7 @@
 // the host reports it.
 
 import { Box3, Vector3 } from "three/webgpu";
+import { positionWorld } from "three/tsl";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import { raycastTerrain, terrainFaceNormalAt, terrainSmoothNormalAt } from "../../engine/terrain/terrainHeightQuery.ts";
@@ -83,6 +84,7 @@ import { createRoadMeshes, type RoadMeshes } from "../../render/sync/roadMeshes.
 import { tagActorObject, tagPickSurface, type PickSurface } from "../../render/sync/pickTags.ts";
 import { TerrainView, terrainShadowCasters } from "../../render/sync/terrainView.ts";
 import { publishTerrainSurface, terrainSurface, withdrawTerrainSurface } from "../../render/sync/terrainSurfaces.ts";
+import { terrainWaterLighting } from "../../render/water/terrainWaterEffects.ts";
 import { Terrain, type TerrainData } from "./schema.ts";
 
 /** A drawn terrain as a pick surface: its live height field, in world space (placed by its definition's origin). */
@@ -420,6 +422,11 @@ export default defineRenderBinding({
           view.setSelfShadow(quality.terrainSelfShadow);
           view.setFarTiling(quality.terrainFarTiling);
           view.setSurfaceCover(cover);
+          const waterEffects = ctx.terrainWaterEffects;
+          if (waterEffects) {
+            const sources = waterEffects.sources(entry.actor);
+            view.setWaterLighting(sources, () => terrainWaterLighting(sources, waterEffects, positionWorld));
+          }
           if (entry.session && landscape) {
             const layers = entry.session.world.def.layers;
             view.setEditorView(landscape.viewMode, Math.max(0, layers.findIndex((layer) => layer.id === landscape.activeLayerId)));

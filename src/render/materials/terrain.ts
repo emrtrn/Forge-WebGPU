@@ -238,6 +238,7 @@ export interface TerrainFarTint {
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
+  setWaterLighting(lighting: THREE.Node<"vec2"> | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
   setFarTint(tint: TerrainFarTint | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;
@@ -536,10 +537,19 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   })();
   material.positionNode = placedPosition(position as unknown as THREE.Node<"vec3">);
   applyContributions(material, { wetness: surfaceCover }, base);
+  const baseColor = material.colorNode;
+  const baseRoughness = material.roughnessNode;
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   return {
     material,
     setSurfaceCover: (input) => surfaceCover.update(input),
+    setWaterLighting(lighting) {
+      const live = lighting && vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
+      material.colorNode = live ? vec4((baseColor as AnyNode).rgb.mul(float(1).sub(live.x.mul(0.3))), 1) : baseColor;
+      material.roughnessNode = live ? mix(baseRoughness as AnyNode, 0.38, live.x.mul(0.55)) : baseRoughness;
+      material.emissiveNode = live ? vec3(0.19, 0.31, 0.24).mul(live.y) : null;
+      material.needsUpdate = true;
+    },
     setFarTint(tint) {
       (uFarTint.value as THREE.Vector2).set(tint?.start ?? 0, tint ? Math.max(tint.end, tint.start + 1) : 0);
       (uFarTintColor.value as THREE.Color).setRGB(...(tint?.color ?? [0, 0, 0]), THREE.LinearSRGBColorSpace);

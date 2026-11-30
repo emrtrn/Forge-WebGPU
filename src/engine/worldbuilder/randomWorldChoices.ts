@@ -52,7 +52,7 @@ export interface RandomWorldChoices {
   readonly fields: CoverDensityLevel;
 }
 
-/** Forge's defaults, with no river: water actors come in Faz 7 (user decision 2026-11-25). */
+/** Forge's default selection starts with no river. */
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   seed: 1, size: "medium", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium",
@@ -64,7 +64,7 @@ export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
 /** An island or a coast: the world meets the sea. */
 export const isOceanLandform = (landform: Landform): boolean => landform === "island" || landform === "coast";
 
-/** Whether the choices ask for water that is only shaped until Faz 7. */
+/** Whether the generated world contains Lake, River or Ocean actors. */
 export const asksForWater = (choices: RandomWorldChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
 
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */

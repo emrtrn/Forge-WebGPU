@@ -65,6 +65,11 @@ function modelIds(doc: JsonObject): string[] {
   return ids;
 }
 
+function planarMaterialIds(doc: JsonObject): string[] {
+  return (Array.isArray(doc.reflectiveSurfaces) ? doc.reflectiveSurfaces : []).flatMap((surface) =>
+    isJsonObject(surface) && typeof surface.material === "string" && surface.material ? [surface.material] : []);
+}
+
 /**
  * Asset ids a region profile names, with where (World Builder's
  * `regionProfileAssetIds`, read on the raw profile): the importer turns them
@@ -102,7 +107,7 @@ export async function readForgeLevel(source: ForgeSource, path: string): Promise
   if (!isJsonObject(layout)) throw new Error(`${path}: not a JSON object`);
   const base = path.slice(0, -LEVEL_SUFFIX.length);
   const stem = base.slice(base.lastIndexOf("/") + 1);
-  const seeds: string[] = [...modelIds(layout)];
+  const seeds: string[] = [...modelIds(layout), ...planarMaterialIds(layout)];
   // Forge's puddles all read its water normal (the component's Wind Normal).
   if (Array.isArray(layout.puddleWaters) && layout.puddleWaters.length > 0) seeds.push(PUDDLE_WIND_NORMAL);
 
@@ -111,7 +116,7 @@ export async function readForgeLevel(source: ForgeSource, path: string): Promise
     if (typeof key !== "string") continue;
     const doc = await source.readJson(`${base}.cells/main/${key}.cell.json`);
     cells.push({ key, doc });
-    if (isJsonObject(doc)) seeds.push(...modelIds(doc));
+    if (isJsonObject(doc)) seeds.push(...modelIds(doc), ...planarMaterialIds(doc));
   }
 
   const terrains = new Map<string, unknown>();

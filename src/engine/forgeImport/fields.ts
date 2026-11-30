@@ -18,7 +18,7 @@
 /** Level (and cell) fields the importer converts. */
 export const CONVERTED_LEVEL_FIELDS: ReadonlySet<string> = new Set([
   "schema", "name", "type", "grid", "key", "instances", "worldCells", "landscapes", "heightFog", "lights",
-  "skyAtmosphere", "reflection", "cloudLayer", "worldEnvironment", "postProcess", "puddleWaters",
+  "skyAtmosphere", "reflection", "cloudLayer", "worldEnvironment", "postProcess", "puddleWaters", "oceanWaters", "riverWaters", "waterBodies", "reflectionPlanes", "reflectiveSurfaces",
 ]);
 
 export const LEVEL_FIELD_PHASES: Readonly<Record<string, string>> = {
@@ -29,11 +29,6 @@ export const LEVEL_FIELD_PHASES: Readonly<Record<string, string>> = {
   actors: "6",
   characters: "6",
   worldWidgets: "6",
-  reflectionPlanes: "7",
-  reflectiveSurfaces: "7",
-  riverWaters: "7",
-  waterBodies: "7",
-  oceanWaters: "7",
   reflectionCaptures: "- (sphere reflection capture taşınmaz, INV-D12)",
   loadGroups: "- (asset ön yükleme grupları; başvurular GUID)",
 };

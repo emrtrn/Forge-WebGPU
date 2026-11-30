@@ -10,6 +10,7 @@ import { randomWorldBrief } from "../randomWorld.ts";
 import { normalizeRegionProfile } from "../regionProfile.ts";
 import { normalizeWorldBrief, type WorldBrief, type WorldBuildStep } from "../worldBrief.ts";
 import { buildWorldFromBrief, PLACEHOLDER_ASSET_ID, WORLD_BRIEF_GROUND_STAGES, WORLD_BRIEF_STAGES, type WorldBuild } from "./worldBuild.ts";
+import { worldLevel } from "./worldLevel.ts";
 
 /** A pack file by its asset index label; the data document's content. */
 function packData(label: string): unknown {
@@ -176,12 +177,17 @@ describe("buildWorldFromBrief", () => {
     expect(without.deferred).toContain(`foliage: no foliage type yet for ${cover.plants.map((plant) => plant.id).join(", ")}`);
   });
 
-  test("what is not built yet is reported, not dropped", () => {
+  test("the river becomes a terrain-linked actor while missing foliage is reported", () => {
     const result = build(smallBrief());
-    expect(result.deferred).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^rivers: 1 bed\(s\) carved/),
-      expect.stringMatching(/^foliage: /),
-    ]));
+    expect(result.ground.courses).toHaveLength(1);
+    const { level } = worldLevel(result, { levelId: "lvl_0123456789abcdef0123456789abcdef", terrainId: "trial" });
+    const terrain = level.actors[0]!;
+    expect(level.actors).toContainEqual(expect.objectContaining({
+      parent: terrain.id,
+      spatiallyLoaded: false,
+      components: { water: { type: "forge.river@1", terrain: terrain.id, spline: result.ground.courses[0]!.id } },
+    }));
+    expect(result.deferred).toContainEqual(expect.stringMatching(/^foliage: /));
     expect(result.deferred.some((line) => line.startsWith("light and sky"))).toBe(false);
   });
 });

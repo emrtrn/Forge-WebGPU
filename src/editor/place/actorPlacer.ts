@@ -34,6 +34,9 @@ import type { Box } from "../../engine/gizmo/surfaceSnap.ts";
 import { snapValue, type SnapSettings } from "../../engine/gizmo/snap.ts";
 import type { Ray } from "../../engine/gizmo/transformDrag.ts";
 import { newActorDoc } from "../../engine/edit/newActor.ts";
+import { transformUnder, worldMatrixOf } from "../../engine/edit/hierarchy.ts";
+import { terrainContainsSeed } from "../../engine/terrain/puddleBed.ts";
+import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import type { EditorCatalog } from "../host/editorCatalog.ts";
 import type { AddActorEntry } from "../host/featureEditor.ts";
 import type { EditorSession } from "../session/editorSession.ts";
@@ -182,15 +185,28 @@ export function createActorPlacer(options: ActorPlacerOptions): ActorPlacer {
 
   const place = (entry: PlacerEntry, position: Vec3, baseY: number | null): ActorId | null => {
     const id = options.newId?.() ?? createId("actor");
-    const doc = build(entry, id, dropPosition(position, entry, options.snap(), baseY));
+    let doc = build(entry, id, dropPosition(position, entry, options.snap(), baseY));
     if (!doc) return null;
-    const result = editor.edit(`Add ${doc.name}`, (tx) => tx.setActor(doc));
+    if (entry.terrainLink && doc.class === null) {
+      const editing = editor.world.services.get(TerrainEditingKey);
+      const terrain = editing?.list().find(({ session }) => terrainContainsSeed(session.world.def, [position[0], position[2]]));
+      const component = doc.components[entry.terrainLink];
+      if (terrain && component) {
+        const lookup = (id: ActorId) => editor.level.actor(id);
+        const local = transformUnder(lookup, worldMatrixOf(lookup, doc), terrain.actor);
+        if (local) doc = { ...doc, parent: terrain.actor, transform: local, components: {
+          ...doc.components, [entry.terrainLink]: { ...component, terrain: terrain.actor },
+        } };
+      }
+    }
+    const placed = doc;
+    const result = editor.edit(`Add ${placed.name}`, (tx) => tx.setActor(placed));
     if (!result.ok) {
       status(result.issues.map((issue) => issue.message).join("; "), "error");
       return null;
     }
     editor.selection.set([id]);
-    status(`Added ${doc.name}`);
+    status(`Added ${placed.name}`);
     return id;
   };
 

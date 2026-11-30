@@ -1,11 +1,15 @@
 // Ported from Forge WebGL tests/engine/worldTerrainMove.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
-// Vitest; 3 check(s) left out: they move lakes and River Waters, phase 7 (plan 5d step 4, user decision 2026-11-19).
-// The spline and round-trip parts of those checks without water are below them, marked as this repo's.
+// Vitest. The water move checks exercise the new persistent actor hierarchy.
 import assert from "node:assert/strict";
 import type { TerrainSpline } from "./terrainTypes.ts";
 import { worldTerrainActorPosition } from "./worldTerrainActor.ts";
 import { isZeroMove, moveWorldTerrain, worldTerrainMoveDelta } from "./worldTerrainMove.ts";
 import { test } from "vitest";
+import type { ActorDoc, ActorId, Vec3 } from "../../core/index.ts";
+import { worldMatrixOf } from "../edit/hierarchy.ts";
+import { transformPoint } from "../math/affine.ts";
+import { waterActor } from "../water/waterActor.ts";
+import { terrainActor } from "../forgeImport/placements.ts";
 
 type Check = (label: string, fn: () => void) => void;
 
@@ -53,3 +57,49 @@ export function registerWorldTerrainMoveTests(check: Check): void {
 }
 
 registerWorldTerrainMoveTests((label, fn) => test(label, fn));
+
+const TERRAIN = "act_a0000000000000000000000000000001";
+const DATA = "ast_a0000000000000000000000000000001";
+const LAKE = "act_a0000000000000000000000000000002";
+const RIVER = "act_a0000000000000000000000000000003";
+const check = test;
+
+function worldPoint(actor: ActorDoc, owner: ActorDoc): Vec3 {
+  const lookup = (id: ActorId) => id === owner.id ? owner : undefined;
+  return transformPoint(worldMatrixOf(lookup, actor), [0, 0, 0]);
+}
+
+check("world terrain move: origin, world-frame splines and this terrain's lakes shift; nothing else does", () => {
+  const terrain = terrainActor(TERRAIN, "Terrain", DEF, DATA);
+  const position = terrain.transform.p;
+  const lake = waterActor("lake", LAKE, "Lake", [-2, 3, 4], { id: TERRAIN, position }, {});
+  const other = { ...lake, parent: null, transform: { ...lake.transform, p: [7, 8, 9] as Vec3 } };
+  const moved = moveWorldTerrain({ ...DEF, splines: [spline("road", true, [2, 3, 4])] }, [10, -1, 5]);
+  const after = terrainActor(TERRAIN, "Terrain", { ...DEF, origin: moved.origin }, DATA);
+  assert.deepEqual(worldPoint(lake, after), [8, 2, 9]);
+  assert.deepEqual(moved.splines![0]!.points[0]!.position, [12, 2, 9]);
+  assert.deepEqual(worldPoint(other, after), [7, 8, 9]);
+  assert.deepEqual(worldPoint(lake, terrain), [-2, 3, 4]);
+});
+
+check("world terrain move: this terrain's world-frame River Waters shift surface height; local ones follow by themselves", () => {
+  const terrain = terrainActor(TERRAIN, "Terrain", DEF, DATA);
+  const river = waterActor("river", RIVER, "River", [5, 7, 9], { id: TERRAIN, position: terrain.transform.p }, { spline: "river", surfaceOffset: 1 });
+  const moved = moveWorldTerrain({ ...DEF, splines: [spline("river", true, [5, 6, 9]), spline("local", false, [5, 6, 9])] }, [5, 3, 2]);
+  const after = terrainActor(TERRAIN, "Terrain", { ...DEF, origin: moved.origin }, DATA);
+  assert.deepEqual(worldPoint(river, after), [10, 10, 11]);
+  assert.equal(moved.splines![0]!.points[0]!.position[1] + 1, worldPoint(river, after)[1]);
+  assert.deepEqual(moved.splines![1]!.points[0]!.position, [5, 6, 9]);
+});
+
+check("world terrain move: moving back restores the exact values without float noise", () => {
+  const terrain = terrainActor(TERRAIN, "Terrain", DEF, DATA);
+  const lake = waterActor("lake", LAKE, "Lake", [0.1, 3.2, 2.8], { id: TERRAIN, position: terrain.transform.p }, {});
+  const before = structuredClone(lake);
+  const moved = moveWorldTerrain(DEF, [0.2, -0.1, 0.7]);
+  const undo = moveWorldTerrain(moved, [-0.2, 0.1, -0.7]);
+  const restored = terrainActor(TERRAIN, "Terrain", { ...DEF, origin: undo.origin }, DATA);
+  assert.deepEqual(undo.origin, DEF.origin);
+  assert.deepEqual(worldPoint(lake, restored), worldPoint(before, terrain));
+  assert.deepEqual(lake, before);
+});

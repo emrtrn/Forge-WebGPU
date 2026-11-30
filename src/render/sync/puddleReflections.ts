@@ -1,16 +1,14 @@
-// Planar reflections of the Puddles (plan phase 5a step 6): Forge WebGL's
-// PuddlePlanarReflections (engine/render-three/puddlePlanarReflections.ts @
-// forge-webgl-final), its rules unchanged, on three's `reflector()` (phase 7's
-// decision for flat surfaces):
-// - a puddle asks for one when its mode is planar, its quality is not low and
+// The shared planar pool (phase 7), extended from Forge's puddle reflections
+// (phase 5a step 6). The surface chooses between planar and environment light.
+// - a surface asks for one when its mode is planar, its quality is not low and
 //   its planar strength is above 0; the quality profile's terrain water tier
 //   is the ceiling (low: off; high only where both are high);
-// - puddles at the same level and quality share one capture; the visible
+// - surfaces on the same oriented plane and at the same quality share a capture; the visible
 //   groups covering at least 1 % of the screen (0.75 % for one already held)
 //   get a capture, at most 2 (Forge's puddle allowance), those already held
 //   first; chosen again every 0.1 s and on any change;
-// - a capture's plane is the water level (its target, facing +Y); it renders
-//   once a frame (`bounces: false`), hiding the material that draws it.
+// - a capture renders once a frame (`bounces: false`), hiding all the pool's
+//   visible reflection consumers while that render target is being written.
 // Forge's fixed 256 / 512 px targets become a share of the drawing buffer
 // (medium 1/4, high 1/2); its footprint keeps Forge's texel size.
 // Each capture's virtual camera is a GPU-driven camera view (plan 5c R9a
@@ -29,7 +27,9 @@ export type PuddleReflectionQuality = "medium" | "high";
 export type PuddleReflectionCeiling = "off" | PuddleReflectionQuality;
 
 export interface PuddleReflectionSettings {
+  /** Signed plane coordinate along its unit normal (+Y when omitted). */
   readonly level: number;
+  readonly normal?: readonly [number, number, number];
   readonly mode: "environment" | "planar";
   readonly quality: "low" | "medium" | "high";
   readonly planarStrength: number;
@@ -37,7 +37,7 @@ export interface PuddleReflectionSettings {
 
 interface Entry {
   readonly mesh: THREE.Mesh;
-  readonly material: PuddleMaterial;
+  material: Pick<PuddleMaterial, "setReflection">;
   settings: PuddleReflectionSettings;
   /** How far the weather lowered the water below `settings.level` (m); the capture plane follows. */
   drop: number;
@@ -46,6 +46,7 @@ interface Entry {
 interface Source {
   readonly reflection: PuddleReflection;
   readonly target: THREE.Object3D;
+  exclude?(consumers: readonly THREE.Object3D[]): void;
 }
 
 /** Forge's capture limit for puddles, and its selection interval. */
@@ -84,20 +85,32 @@ export function puddleScreenCoverage(bounds: THREE.Box3, viewProjection: THREE.M
  * `views` its virtual camera is a GPU-driven camera view (R9a step 1): it culls the GPU-driven
  * batches as the main view mirrored through the water and never draws the main camera's lists.
  */
-export type PuddleSourceFactory = (level: number, quality: PuddleReflectionQuality, root: THREE.Object3D, views?: CameraViews) => Source & { dispose(): void };
+export type PuddleSourceFactory = (level: number, quality: PuddleReflectionQuality, root: THREE.Object3D, views?: CameraViews,
+  planeNormal?: readonly [number, number, number]) => Source & { dispose(): void };
 
 const eye = new THREE.Vector3();
 const point = new THREE.Vector3();
 const normal = new THREE.Vector3();
 const rotation = new THREE.Matrix4();
 
-export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views) => {
+export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views, planeNormal = [0, 1, 0]) => {
   const node = TSL.reflector({ resolutionScale: SCALE[quality], bounces: false });
   const target = node.target as THREE.Object3D;
-  target.position.set(0, level, 0);
+  const direction = new THREE.Vector3(...planeNormal);
+  target.position.copy(direction).multiplyScalar(level);
   // The reflector's plane faces its target's +Z: turned to +Y.
-  target.rotation.x = -Math.PI / 2;
+  target.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
   root.add(target);
+  let consumers: readonly THREE.Object3D[] = [];
+  // r187 hides only the initiating material. With a shared target, every
+  // receiver must be hidden while writing that texture, including its peers.
+  const capture = node.reflector.updateBefore.bind(node.reflector);
+  node.reflector.updateBefore = (frame: THREE.NodeFrame) => {
+    const shown = consumers.filter((object) => object.visible);
+    for (const object of shown) object.visible = false;
+    try { return capture(frame); }
+    finally { for (const object of shown) object.visible = true; }
+  };
   const unregister = views?.add({
     view(main) {
       const camera = node.reflector.getVirtualCamera(main) as THREE.Camera;
@@ -117,6 +130,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   return {
     reflection: { node, texel: TEXEL[quality], projection },
     target,
+    exclude(next) { consumers = next; },
     dispose() {
       unregister?.();
       target.removeFromParent();
@@ -149,9 +163,13 @@ export class PuddleReflections {
     return this.sources.size;
   }
 
-  set(mesh: THREE.Mesh, material: PuddleMaterial, settings: PuddleReflectionSettings): void {
+  set(mesh: THREE.Mesh, material: Pick<PuddleMaterial, "setReflection">, settings: PuddleReflectionSettings): void {
     const entry = this.entries.get(mesh);
-    if (entry) entry.settings = settings;
+    if (entry) {
+      if (entry.material !== material) entry.material.setReflection(null);
+      entry.material = material;
+      entry.settings = settings;
+    }
     else this.entries.set(mesh, { mesh, material, settings, drop: 0 });
     this.invalidate();
   }
@@ -203,7 +221,9 @@ export class PuddleReflections {
   }
 
   private key(settings: PuddleReflectionSettings, quality: PuddleReflectionQuality): string {
-    return `${settings.level}:${quality}`;
+    const normal = settings.normal ?? [0, 1, 0];
+    const components = normal.map((value) => Number(value.toFixed(6)));
+    return `${Number(settings.level.toFixed(6))}:${quality}:${components.join(",")}`;
   }
 
   /** Drops captures nobody can use at once (delete, mode or quality edits), even without a frame. */
@@ -226,7 +246,7 @@ export class PuddleReflections {
     camera.updateMatrixWorld();
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.viewProjection, camera.coordinateSystem, camera.reversedDepth);
-    const groups = new Map<string, { level: number; quality: PuddleReflectionQuality; bounds: THREE.Box3 }>();
+    const groups = new Map<string, { settings: PuddleReflectionSettings; quality: PuddleReflectionQuality; bounds: THREE.Box3 }>();
     for (const { mesh, settings } of this.entries.values()) {
       const quality = this.effective(settings);
       if (!quality || !mesh.parent) continue;
@@ -236,7 +256,7 @@ export class PuddleReflections {
       const bounds = new THREE.Box3().setFromObject(mesh);
       if (bounds.isEmpty() || !this.frustum.intersectsBox(bounds)) continue;
       const key = this.key(settings, quality);
-      const group = groups.get(key) ?? { level: settings.level, quality, bounds: new THREE.Box3() };
+      const group = groups.get(key) ?? { settings, quality, bounds: new THREE.Box3() };
       group.bounds.union(bounds);
       groups.set(key, group);
     }
@@ -255,7 +275,7 @@ export class PuddleReflections {
       this.sources.delete(key);
     }
     for (const [key, group] of visible) {
-      if (!this.sources.has(key)) this.sources.set(key, this.create(group.level, group.quality, this.root, this.views));
+      if (!this.sources.has(key)) this.sources.set(key, this.create(group.settings.level, group.quality, this.root, this.views, group.settings.normal));
     }
     this.placeSources();
     this.assign(wanted);
@@ -266,21 +286,27 @@ export class PuddleReflections {
     for (const [key, source] of this.sources) {
       let sum = 0;
       let count = 0;
+      let direction: PuddleReflectionSettings["normal"];
       for (const { settings, drop } of this.entries.values()) {
         const quality = this.effective(settings);
         if (!quality || this.key(settings, quality) !== key) continue;
         sum += settings.level - drop;
         count += 1;
+        direction = settings.normal;
       }
-      if (count > 0) source.target.position.y = sum / count;
+      if (count > 0) source.target.position.set(...(direction ?? [0, 1, 0])).multiplyScalar(sum / count);
     }
   }
 
   private assign(wanted: ReadonlySet<string>): void {
-    for (const { material, settings } of this.entries.values()) {
+    const consumers: THREE.Object3D[] = [];
+    for (const { mesh, material, settings } of this.entries.values()) {
       const quality = this.effective(settings);
       const key = quality ? this.key(settings, quality) : "";
-      material.setReflection(wanted.has(key) ? (this.sources.get(key)?.reflection ?? null) : null);
+      const reflection = wanted.has(key) ? (this.sources.get(key)?.reflection ?? null) : null;
+      material.setReflection(reflection);
+      if (reflection) consumers.push(mesh);
     }
+    for (const source of this.sources.values()) source.exclude?.(consumers);
   }
 }

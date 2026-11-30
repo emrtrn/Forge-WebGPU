@@ -112,7 +112,7 @@ export default defineRenderBinding({
   create(ctx) {
     let simulationSeconds = 0;
     const placed = new Map<string, Placed>();
-    const reflections = new PuddleReflections(ctx.root, undefined, ctx.cameraViews);
+    const reflections = ctx.planarReflections ?? new PuddleReflections(ctx.root, undefined, ctx.cameraViews);
     ctx.world.services.provide(PuddleStatusKey, {
       result: (actor: ActorId, key: string) => placed.get(`${actor}/${key}`)?.result,
     });
@@ -361,12 +361,14 @@ export default defineRenderBinding({
           }
           if (performance.now() - started >= SLICE_MS) break;
         }
-        reflections.setCeiling(ceilingOf(ctx.quality().terrainWaterQuality));
-        if (frame.camera) reflections.update(frame.camera);
+        if (!ctx.planarReflections) {
+          reflections.setCeiling(ceilingOf(ctx.quality().terrainWaterQuality));
+          if (frame.camera) reflections.update(frame.camera);
+        }
       },
       dispose() {
         for (const id of [...placed.keys()]) remove(id);
-        reflections.dispose();
+        if (!ctx.planarReflections) reflections.dispose();
       },
     };
   },

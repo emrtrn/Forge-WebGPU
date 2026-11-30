@@ -45,6 +45,7 @@ import {
 } from "three/webgpu";
 import {
   EnvironmentBRDF,
+  Fn,
   diffuseColor,
   dot,
   float,
@@ -88,6 +89,7 @@ import type { LateLayer } from "./lateLayer.ts";
 import type { FrameOutput, OutputToneMapping, PostProcessSettings } from "./output.ts";
 import { planPipeline, type PipelinePlan } from "./pipelinePlan.ts";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
+import type { UnderwaterView } from "../water/underwaterView.ts";
 
 /** Forge's `BLOOM_INTENSITY_SCALE`: the authored 1 is UnrealBloom strength 0.001 (the sun disc's HDR radiance). */
 export const BLOOM_INTENSITY_SCALE = 0.001;
@@ -120,12 +122,15 @@ const SSR_MIN_GRAZING = 0.05;
  * user decision 2026-11-26), which keep their environment reflection.
  */
 function ssrWeight(maxRoughness: Node<"float">): F {
-  const nDotV = dot(normalView, positionViewDirection).clamp(1e-4, 1);
-  const reflectance = luminance(EnvironmentBRDF({ dotNV: nDotV, specularColor: specularColorBlended, specularF90, roughness }));
-  const grazing = max(float(1).sub(nDotV.mul(nDotV)), SSR_MIN_GRAZING);
-  const fade = float(1).sub(smoothstep(maxRoughness.mul(SSR_ROUGHNESS_FADE), maxRoughness, roughness));
-  const solid = float(1).sub(materialAlphaTest.greaterThan(0).select(float(1), float(0)));
-  return reflectance.div(grazing).min(1).mul(fade).mul(solid) as F;
+  return Fn((_args: unknown[], builder: { material?: { userData?: Record<string, unknown> } }) => {
+    if (builder.material?.userData?.forgePlanarReflection) return float(0);
+    const nDotV = dot(normalView, positionViewDirection).clamp(1e-4, 1);
+    const reflectance = luminance(EnvironmentBRDF({ dotNV: nDotV, specularColor: specularColorBlended, specularF90, roughness }));
+    const grazing = max(float(1).sub(nDotV.mul(nDotV)), SSR_MIN_GRAZING);
+    const fade = float(1).sub(smoothstep(maxRoughness.mul(SSR_ROUGHNESS_FADE), maxRoughness, roughness));
+    const solid = float(1).sub(materialAlphaTest.greaterThan(0).select(float(1), float(0)));
+    return reflectance.div(grazing).min(1).mul(fade).mul(solid);
+  })() as F;
 }
 /** SSGI's medium preset of the phase 1 measurement (spike S3). */
 const SSGI_SETTINGS = { sliceCount: 2, stepCount: 8 } as const;
@@ -168,6 +173,7 @@ interface Built {
   readonly scene: Scene;
   readonly camera: Camera;
   readonly late: LateLayer | null;
+  readonly underwater: UnderwaterView | null;
   readonly latePass: ReturnType<typeof pass> | null;
   readonly pipeline: RenderPipeline;
   readonly plan: PipelinePlan;
@@ -213,7 +219,7 @@ function createLatePass(late: LateLayer, camera: Camera): ReturnType<typeof pass
   return latePass;
 }
 
-function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: PipelinePlan, late: LateLayer | null): Built {
+function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: PipelinePlan, late: LateLayer | null, underwater: UnderwaterView | null): Built {
   const disposables: { dispose(): void }[] = [];
   const has = (name: string): boolean => plan.passes.includes(name as PipelinePlan["passes"][number]);
   const u: Uniforms = {
@@ -343,6 +349,8 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
     node = vec4(node.rgb.mul(float(1).sub(over.a)).add(over.rgb), node.a) as V4;
   }
 
+  if (underwater) node = underwater.compose(node, scenePass.getViewZNode());
+
   if (has("dof")) {
     const blurred = dof(node, scenePass.getViewZNode(), u.focus, u.focalLength, u.bokehScale);
     disposables.push(blurred);
@@ -372,6 +380,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
     scene,
     camera,
     late,
+    underwater,
     latePass,
     pipeline,
     plan,
@@ -418,7 +427,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
 export interface FramePipeline {
   compile(objects: Object3D, scene: Scene, camera: Camera): Promise<void>;
   /** Draws a frame: the plan from the gated Post Process and the quality; rebuilt only when it changes. */
-  render(scene: Scene, camera: Camera, output: FrameOutput, quality: QualitySettings, late?: LateLayer | null): void;
+  render(scene: Scene, camera: Camera, output: FrameOutput, quality: QualitySettings, late?: LateLayer | null, underwater?: UnderwaterView | null): void;
   /** The plan of the last frame. */
   readonly plan: PipelinePlan;
   /** Pipelines built so far (a rebuild counts). */
@@ -479,12 +488,12 @@ export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
         });
       } finally { renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt); }
     },
-    render(scene, camera, frame, quality, late = null) {
+    render(scene, camera, frame, quality, late = null, underwater = null) {
       plan = planPipeline(frame.postProcess, quality);
       const toneMapping = TONE_MAPPINGS[frame.toneMapping];
       if (renderer.toneMapping !== toneMapping) renderer.toneMapping = toneMapping;
       renderer.toneMappingExposure = frame.exposure;
-      if (plan.direct || !frame.postProcess) {
+      if ((plan.direct || !frame.postProcess) && !underwater?.active) {
         release();
         direct = true;
         if (late) {
@@ -496,10 +505,10 @@ export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
         return;
       }
       direct = false;
-      if (!built || built.key !== plan.key || built.scene !== scene || built.camera !== camera || built.late !== late
+      if (!built || built.key !== plan.key || built.scene !== scene || built.camera !== camera || built.late !== late || built.underwater !== underwater
         || (plan.passes.includes("ssr") && built.environment !== scene.environment)) {
         release();
-        built = build(renderer, scene, camera, plan, late);
+        built = build(renderer, scene, camera, plan, late, underwater);
         builds += 1;
       }
       if (late) {
@@ -507,7 +516,7 @@ export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
         late.scene.fogNode = scene.fogNode;
         late.setSceneDepth(built.depth);
       }
-      built.update(frame.postProcess);
+      if (frame.postProcess) built.update(frame.postProcess);
       built.pipeline.render();
       // Once the pass has set its target up (its formats are the renderer's only then).
       if (late) prepareLate(late, late.scene, camera);

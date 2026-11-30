@@ -188,5 +188,5 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     globalBytes: build.globalBytes,
     texts: [{ path: `${name}.worldrecipe.json`, text: stringifyDocument(level.recipe) }],
   });
-  return { folder, levelId, build, level, written, removed };
+  return { folder, levelId, build: level.waterWarnings ? { ...build, warnings: [...build.warnings, ...level.waterWarnings] } : build, level, written, removed };
 }

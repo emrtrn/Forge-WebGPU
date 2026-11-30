@@ -16,7 +16,7 @@
 // actor (pickTags.ts: an object's actor, an instanced batch's table, a pick
 // surface), so the editor can pick it and outline it.
 
-import type { Camera, Group, Object3D, Scene, Texture, Vector3 } from "three/webgpu";
+import type { Camera, Group, Object3D, Scene, Texture, Vector3, WebGPURenderer } from "three/webgpu";
 import type { ResolvedEnvironment } from "../../engine/environment/environmentResolve.ts";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { COMPONENT_NAME_PATTERN, SchemaDefinitionError, type ActorId, type ComponentEntry, type Services, type WorldActor, type WorldActorChange } from "../../core/index.ts";
@@ -30,6 +30,9 @@ import type { StaticPath } from "../triangles/staticPath.ts";
 import type { TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import type { ZoneDrawing } from "./zoneDrawing.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
+import type { PuddleReflections } from "./puddleReflections.ts";
+import type { UnderwaterView } from "../water/underwaterView.ts";
+import type { TerrainWaterEffects } from "../water/terrainWaterEffects.ts";
 
 /** What a binding sees of its world: read only. */
 export interface RenderWorldView {
@@ -85,6 +88,12 @@ export interface EnvironmentCapture {
 }
 
 export interface RenderBindingContext {
+  /** Native WebGPU renderer for feature compute. Absent in forceWebGL and headless hosts. */
+  readonly computeRenderer?: WebGPURenderer;
+  /** The world's bounded planar capture pool. */
+  readonly planarReflections?: PuddleReflections;
+  readonly underwater?: UnderwaterView;
+  readonly terrainWaterEffects?: TerrainWaterEffects;
   readonly modelBounds?: (guid: string) => ZoneBox | null;
   /** Prepares detached batch parts against this world's actual scene / pass. */
   readonly prepare?: (objects: readonly Object3D[], signal?: AbortSignal) => Promise<void>;

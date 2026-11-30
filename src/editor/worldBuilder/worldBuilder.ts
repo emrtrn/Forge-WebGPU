@@ -9,7 +9,7 @@
 //   Unsaved edits are saved first, so an unsaved sky stays too. It asks only
 //   when the level holds something the world replaces.
 // - Rivers, lakes, island and coast can be chosen: the beds and the coast are
-//   shaped now, water is drawn from Faz 7 on; the window says so.
+//   shaped together with the water actors.
 // - A project without the `worldbuilder` content pack gets an Add Pack button:
 //   the manifest is written and the dev server restarts.
 //
@@ -232,7 +232,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       while (seed === choices.seed) seed = newSeed();
       change({ seed });
     });
-    const waterNote = el("div", "random-world-water", "Su Faz 7'de geliyor: şimdilik nehir ve göl yatakları ile kıyı araziye işlenir, su çizilmez. Dünya sonra aynı seçimlerle yeniden kurulabilir.", "world-builder-water-note");
+    const waterNote = el("div", "random-world-water", "Su aktörleri, terrain yatakları ve kıyıyla birlikte oluşturulur.", "world-builder-water-note");
     column.append(shapeHost, settlements, detailHost, tuning, roll, waterNote);
 
     const preview = el("div", "random-world-preview");

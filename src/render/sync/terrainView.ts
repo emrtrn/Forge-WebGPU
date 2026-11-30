@@ -39,6 +39,7 @@
 // Left for later steps: track detail (8).
 
 import * as THREE from "three/webgpu";
+import type { Node } from "three/webgpu";
 import {
   TerrainWorldHeightBounds,
   computeTileNormals,
@@ -69,6 +70,7 @@ import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowOffset } from "./terrainSnow.ts";
+import type { TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
 
 /** Forge's defaults (terrainRenderer.ts). */
 export const TERRAIN_SLOT_CAPACITY = 64;
@@ -180,6 +182,15 @@ export interface TerrainSelection {
 
 export class TerrainView {
   private cover: SurfaceCoverInput | null = null;
+  private waterLighting: Node<"vec2"> | null = null;
+  private waterSources: readonly TerrainWaterEffect[] | null = null;
+
+  setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec2">): void {
+    if (sources === this.waterSources) return;
+    this.waterSources = sources;
+    this.waterLighting = sources.length > 0 ? create() : null;
+    this.terrainMaterial.setWaterLighting(this.waterLighting);
+  }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
   private editorView: { mode: TerrainEditorView["mode"]; layer: number } = { mode: "lit", layer: -1 };
@@ -421,6 +432,7 @@ export class TerrainView {
     this.terrainMaterial = material;
     material.setSurfaceCover(this.cover);
     material.setFarTint(this.farTint);
+    if (this.waterLighting) material.setWaterLighting(this.waterLighting);
     this.applyEditorView();
     this.mesh.material = material.material;
     previous.dispose();
