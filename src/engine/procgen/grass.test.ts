@@ -68,7 +68,7 @@ test("herb patches retain their roots, wind and triangle budgets at the largest 
     const lods = generateGrass(recipe, seed);
     assert.deepEqual(lods, generateGrass(recipe, seed));
     assert.notDeepEqual(lods[0].mesh.positions, generateGrass(recipe, seed + 1)[0].mesh.positions);
-    const rootPhases = [];
+    const rootPhases: Set<number>[] = [];
     for (const [lod, { mesh, wind }] of lods.entries()) {
       assert.deepEqual(validateMesh(mesh), []);
       assert.ok(mesh.indices.length > 0 && mesh.indices.length / 3 <= (lod === 0 ? 3000 : 400));
