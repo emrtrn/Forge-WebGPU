@@ -1,12 +1,15 @@
-import { MeshBuilder } from "./mesh.ts";
+import { MeshBuilder, type ProcMesh } from "./mesh.ts";
 import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
 import { generateHerbPatch, herbWind } from "./grassHerbPatch.ts";
 import { bellflowerMesh, cloverMesh, cropSeedHeadMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh, type CropStage } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
+type HerbForm = keyof typeof HERBS;
+type HerbClumpForm = `${HerbForm}-clump`;
+
 export interface GrassShape extends GrassClumpShape {
-  readonly form?: "ribbon" | "ground-mat" | "clump" | keyof typeof HERBS;
+  readonly form?: "ribbon" | "ground-mat" | "clump" | HerbForm | HerbClumpForm;
   readonly height: number;
   readonly width: number;
   readonly bend: number;
@@ -14,6 +17,15 @@ export interface GrassShape extends GrassClumpShape {
   readonly shoots?: number;
   readonly patchPlants?: number;
   readonly cropStage?: "none" | CropStage;
+  /** A herb clump's leafy base: its height as a share of `height`. */
+  readonly baseHeight?: number;
+}
+
+/** One LOD: the plants, and under a herb clump its leafy base (one-sided, both windings, as a grass clump). */
+export interface GrassLod {
+  readonly mesh: ProcMesh;
+  readonly wind: Float32Array;
+  readonly base?: { readonly mesh: ProcMesh; readonly wind: Float32Array };
 }
 
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
@@ -28,16 +40,38 @@ const SWAY = {
   rosette: 0.13, bellflower: 0.22, umbel: 0.26,
 };
 
-export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number => height * SWAY[form ?? "ribbon"];
-
-export function grassCropStage({ form, cropStage }: Pick<GrassShape, "form" | "cropStage">): CropStage | undefined {
-  return form === "seed-head" && cropStage !== "none" ? cropStage : undefined;
+/** The herb a form grows, and whether it grows it as a clump (PG8.5f); null for grass forms. */
+export function grassHerbForm(form: GrassShape["form"]): { herb: HerbForm; clump: boolean } | null {
+  if (form === undefined || form === "ribbon" || form === "ground-mat" || form === "clump") return null;
+  const clump = form.endsWith("-clump");
+  return { herb: (clump ? form.slice(0, -"-clump".length) : form) as HerbForm, clump };
 }
 
-function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS) {
+export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number =>
+  height * SWAY[grassHerbForm(form)?.herb ?? (form as "ribbon" | "ground-mat" | "clump" | undefined) ?? "ribbon"];
+
+export function grassCropStage({ form, cropStage }: Pick<GrassShape, "form" | "cropStage">): CropStage | undefined {
+  return grassHerbForm(form)?.herb === "seed-head" && cropStage !== undefined && cropStage !== "none" ? cropStage : undefined;
+}
+
+/** Plants of a herb clump, and the salt of its base's seed. */
+const HERB_CLUMP_PLANTS = { min: 2, max: 40, default: 16 };
+const HERB_CLUMP_BASE_SALT = 0x3c6ef372;
+const HERB_CLUMP_BASE_WIDTH = 0.018;
+
+function generateHerb(shape: GrassShape, seed: number, form: HerbForm, clump: boolean, tone: number): readonly [GrassLod, GrassLod] {
   const inputs = { ...shape, shoots: Math.round(shape.shoots ?? 3) };
   const stage = grassCropStage(shape);
   const makeMesh: typeof HERBS[typeof form] = stage ? (inputs, seed, lod) => cropSeedHeadMesh(inputs, seed, lod, stage) : HERBS[form];
+  if (clump) {
+    // A clump: many plants rising from a leafy base that hides the ground (a grass clump at Base Height).
+    const plants = Math.min(HERB_CLUMP_PLANTS.max, Math.max(HERB_CLUMP_PLANTS.min, Math.round(shape.patchPlants ?? HERB_CLUMP_PLANTS.default)));
+    const herbs = generateHerbPatch(inputs, seed, plants, makeMesh, stage ? [1500, 200] : undefined);
+    // A thin stem's width would leave the base open: its blades are at least a grass clump's.
+    const base = generateGrassClump({ ...shape, height: shape.height * (shape.baseHeight ?? 0.45), width: Math.max(shape.width, HERB_CLUMP_BASE_WIDTH) },
+      (seed ^ HERB_CLUMP_BASE_SALT) >>> 0, tone);
+    return [{ ...herbs[0], base: base[0] }, { ...herbs[1], base: base[1] }];
+  }
   const count = Math.min(12, Math.round(shape.patchPlants ?? 1));
   if (count > 1) return generateHerbPatch(inputs, seed, count, makeMesh, stage ? [1500, 200] : undefined);
   const phase = createStream(seed, "herb/wind").next();
@@ -56,9 +90,10 @@ function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS)
  * Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette; a clump spreads many
  * tufts over a footprint, `tone` (0..1, `clumpTone`) placing it in its recipe's colour range.
  */
-export function generateGrass(shape: GrassShape, seed: number, tone = 0) {
+export function generateGrass(shape: GrassShape, seed: number, tone = 0): readonly [GrassLod, GrassLod] {
   if (shape.form === "clump") return generateGrassClump(shape, seed, tone);
-  if (shape.form && shape.form !== "ribbon" && shape.form !== "ground-mat") return generateHerb(shape, seed, shape.form);
+  const herb = grassHerbForm(shape.form);
+  if (herb) return generateHerb(shape, seed, herb.herb, herb.clump, Math.min(1, Math.max(0, tone)));
   const mat = shape.form === "ground-mat";
   const stream = createStream(seed, "grass");
   const direction = stream.range(0, Math.PI * 2);

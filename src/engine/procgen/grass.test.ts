@@ -136,3 +136,24 @@ test("field crop patches keep their geometry budget and distinct grain and young
   assert.ok(ripe[0].mesh.colors!.some((c, i) => i % 4 === 0 && c > 0.47));
   assert.ok(green[0].mesh.colors!.every((c, i) => i % 4 !== 0 || c < 0.47));
 });
+
+test("herb clumps grow many plants over a leafy base that covers their footprint; single herbs have no base", () => {
+  const footprint = 0.42, aspect = 1.5, rx = footprint * Math.sqrt(aspect);
+  for (const herb of ["clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel"] as const) {
+    const recipe = { ...shape, form: `${herb}-clump` as const, width: 0.009, shoots: 2, patchPlants: 40, tufts: 12, footprint, aspect, baseHeight: 0.45 };
+    const lods = generateGrass(recipe, 31, 0.5);
+    assert.deepEqual(lods, generateGrass(recipe, 31, 0.5));
+    for (const [lod, { mesh, base }] of lods.entries()) {
+      assert.ok(base, `${herb}: a clump has a base`);
+      assert.deepEqual(validateMesh(mesh), []);
+      assert.deepEqual(validateMesh(base.mesh), []);
+      assert.ok(mesh.indices.length / 3 <= (lod === 0 ? 3000 : 400));
+      const bounds = meshBounds(base.mesh);
+      assert.equal(bounds.min[1], 0);
+      assert.ok(bounds.max[1] < recipe.height * 0.45 * 1.3, `${herb}: the base stays under the plants`);
+      // The base spreads over the footprint rather than one tuft.
+      assert.ok(Math.max(bounds.max[0]! - bounds.min[0]!, bounds.max[2]! - bounds.min[2]!) > rx);
+    }
+    assert.equal(generateGrass({ ...recipe, form: herb, patchPlants: 4 }, 31)[0].base, undefined);
+  }
+});

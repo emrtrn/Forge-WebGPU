@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generateGrass, grassCropStage, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
+import { generateGrass, grassCropStage, grassHerbForm, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
@@ -37,26 +37,43 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   if (seeds.length === 0) throw new Error("A grass recipe needs at least one seed.");
   if (!seeds.every(Number.isInteger)) throw new Error("Grass seeds must be whole numbers.");
   const form = data.form ?? "ribbon";
-  const reach = form === "clump" ? clumpReach(data.height) : grassCropStage(data) ? CROP_REACH : REACH[form];
+  const herb = grassHerbForm(form);
+  // A herb clump is as wide as a grass clump and switches LOD like one.
+  const herbReach = herb ? REACH[herb.herb] : null;
+  const reach = form === "clump" ? clumpReach(data.height)
+    : grassCropStage(data) ? CROP_REACH
+      : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat"];
+  const grounded = form === "ground-mat" || form === "clump" || herb?.clump === true;
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));
-    const bounds = meshBounds(meshes[0].mesh);
+    const bounds = meshBounds(meshes[0].mesh), baseBounds = meshes[0].base ? meshBounds(meshes[0].base.mesh) : null;
+    if (baseBounds) for (let axis = 0; axis < 3; axis++) {
+      bounds.min[axis] = Math.min(bounds.min[axis]!, baseBounds.min[axis]!);
+      bounds.max[axis] = Math.max(bounds.max[axis]!, baseBounds.max[axis]!);
+    }
     const height = round(bounds.max[1]);
-    const lods = meshes.map(({ mesh, wind }, lod) => {
+    const lods = meshes.map(({ mesh, wind, base }, lod) => {
       const id = outputId(recipeId, `grass/${seed}/lod${lod}`);
       const name = `${stem}_${seed}_lod${lod}`;
       const bytes = writeGlb({
-        nodes: [{ name, primitives: [{ mesh, material: 0, attributes: { _WIND: { data: wind, size: 4 } } }],
-          extras: { forgeGenerated: { recipe: recipeId, seed, lod } } }],
-        // A clump draws both windings itself, so its dome normals are not flipped on back faces.
-        materials: [{ name: "Grass", baseColor: [1, 1, 1, 1], roughness: 0.88, doubleSided: form !== "clump" }],
+        nodes: [{ name, primitives: [
+          { mesh, material: 0, attributes: { _WIND: { data: wind, size: 4 } } },
+          ...(base ? [{ mesh: base.mesh, material: 1, attributes: { _WIND: { data: base.wind, size: 4 as const } } }] : []),
+        ], extras: { forgeGenerated: { recipe: recipeId, seed, lod } } }],
+        // A clump draws both windings itself, so its dome normals are not flipped on back faces; a herb clump's base is one.
+        materials: [
+          { name: "Grass", baseColor: [1, 1, 1, 1], roughness: 0.88, doubleSided: form !== "clump" },
+          ...(base ? [{ name: "GrassBase", baseColor: [1, 1, 1, 1] as [number, number, number, number], roughness: 0.88, doubleSided: false }] : []),
+        ],
         generator: `Forge procgen grass ${version}`,
       });
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, {
         optimize: GENERATED_MODEL_OPTIMIZE, collision: { convex: [] },
       }, generated);
-      stats.push(`${name}.glb: ${mesh.positions.length / 3} vertices, ${mesh.indices.length / 3} triangles`);
+      const vertices = mesh.positions.length / 3 + (base ? base.mesh.positions.length / 3 : 0);
+      const triangles = mesh.indices.length / 3 + (base ? base.mesh.indices.length / 3 : 0);
+      stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles`);
       return { mesh: id, screenSize: lod === 0 ? 1 : reach.lod };
     });
     prototypes.push({ seed, height, lods });
@@ -65,7 +82,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       family, prototype, mesh: lods[0]!.mesh, lods: lods.slice(1),
       radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
         : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
-      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: form === "ground-mat" || form === "clump", castShadow: false, collision: false,
+      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: false, collision: false,
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
       sway: { ...sway, enabled: true, source: "vertex", height },
     });

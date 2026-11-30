@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_863f9f25ece637f881357c6a4a43335b",
+  "form": "clover-clump",
+  "variants": [
+    17,
+    53
+  ],
+  "height": 0.15,
+  "width": 0.02,
+  "bend": 0.6,
+  "bladeCount": 6,
+  "shoots": 4,
+  "patchPlants": 14,
+  "footprint": 0.38,
+  "aspect": 1.4,
+  "tufts": 8,
+  "baseHeight": 0.7,
+  "dome": 0.35
+}

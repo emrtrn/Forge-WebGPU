@@ -108,20 +108,21 @@
         "patch": 6
       },
       {
-        "id": "seed-head-drift",
-        "seed": 1217,
-        "reach": 92,
-        "far": 265,
-        "detail": 0.65,
-        "cluster": {
-          "spacing": 63,
-          "radius": 21
-        }
-      },
-      {
         "id": "sward-tone",
         "seed": 1205,
         "patch": 9
+      },
+      {
+        "id": "flower-drift",
+        "seed": 1217,
+        "reach": 184,
+        "far": 265,
+        "detail": 0.65,
+        "cluster": {
+          "spacing": 36,
+          "radius": 11,
+          "oneSpecies": true
+        }
       }
     ],
     "plants": [
@@ -240,6 +241,7 @@
       },
       {
         "id": "meadow-grass",
+        "avoidCluster": "flower-drift",
         "groundVegetation": true,
         "layer": "meadow-islands",
         "recipe": "ast_9527069a0e4f377f8fa60f68b4207517",
@@ -259,7 +261,7 @@
         "fadeIn": 0.45,
         "edgeScale": 0.4,
         "stand": "clump-tone",
-        "avoidCluster": "seed-head-drift",
+        "avoidCluster": "flower-drift",
         "seed": 215
       },
       {
@@ -308,25 +310,12 @@
         }
       },
       {
-        "id": "meadow-seed-head-drift",
-        "groundVegetation": true,
-        "layer": "meadow",
-        "recipe": "ast_0d661e52666b3f915c5f983355367ac5",
-        "density": 0.115,
-        "minWeight": 0.38,
-        "fadeIn": 0.35,
-        "edgeScale": 0.65,
-        "stand": "seed-head-drift",
-        "noise": { "amount": 0.5, "scale": 16 },
-        "prototypes": 2
-      },
-      {
         "id": "meadow-base-grass",
         "groundVegetation": "base",
         "layer": "meadow",
         "recipe": "ast_d211126da6a24780b326cca19deda603",
         "density": 2,
-        "avoidCluster": "seed-head-drift",
+        "avoidCluster": "flower-drift",
         "minWeight": 0.13,
         "fadeIn": 0.45,
         "edgeScale": 0.82,
@@ -410,8 +399,73 @@
         "minWeight": 0.15,
         "fadeIn": 0.4,
         "edgeScale": 0.6,
-        "avoidCluster": "seed-head-drift",
+        "avoidCluster": "flower-drift",
         "stand": "sward-tone"
+      },
+      {
+        "id": "meadow-drift-seed-head",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_f3ddcd96b1dafcb4d602ae2d0a15d833",
+        "density": 0.035,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "meadow-drift-bellflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_b45ea62e015c8b9a4047b2e3b2d2c1bd",
+        "density": 0.035,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "meadow-drift-cream-umbel",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_f42dce67bdc55c8238f662d34c8b0e0e",
+        "density": 0.035,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "meadow-drift-wildflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_b8b94aaa3a994e392982527f790294d3",
+        "density": 0.035,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "meadow-drift-clover",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_863f9f25ece637f881357c6a4a43335b",
+        "density": 0.035,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
       }
     ],
     "rocks": {

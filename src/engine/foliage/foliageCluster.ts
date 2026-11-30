@@ -23,6 +23,8 @@ export interface FoliageClusterParams {
   invert?: boolean;
   /** Reuse another rule's cluster grid without also reusing its scatter seed. */
   maskSeed?: number;
+  /** A stand's rules: each cluster grows one species of the stand (PG8.5f), instead of the stand's patches. */
+  oneSpecies?: boolean;
 }
 
 const CLUSTER_SALT = 0x2c1b3c6d;
@@ -58,6 +60,27 @@ export function foliageClusterWeight(cluster: FoliageClusterParams, ruleSeed: nu
 
 /** 0..1: how far inside a cluster the point is (the strongest of the clusters it falls in). */
 export function foliageClusterMask(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
+  return strongestCluster(cluster, seed, x, z);
+}
+
+const SPECIES_SALT = 0x6a09e667;
+
+/**
+ * 0..1, fixed per cluster: the pick of the strongest cluster the point falls in, or -1 outside every cluster
+ * (and for a cluster without a size). A stand's slots inside one cluster share it, so the cluster grows one
+ * species (`oneSpecies`).
+ */
+export function foliageClusterPick(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
+  if (!(strongestCluster(cluster, seed, x, z) > 0) || strongestCell === null) return -1;
+  return makeFoliageRng(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, strongestCell[0], strongestCell[1]))();
+}
+
+/** The grid cell of the last `strongestCluster` call's cluster; null when it found none. Reused, not allocated. */
+let strongestCell: [number, number] | null = null;
+const cellScratch: [number, number] = [0, 0];
+
+function strongestCluster(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
+  strongestCell = null;
   const spacing = cluster.spacing, radius = foliageClusterRadius(cluster);
   if (!(radius > 0) || !(spacing > 0)) return 1;
   const gx = Math.floor(x / spacing), gz = Math.floor(z / spacing);
@@ -75,7 +98,12 @@ export function foliageClusterMask(cluster: FoliageClusterParams, seed: number, 
       const t = Math.sqrt(u * u + v * v) / size;
       if (t >= 1) continue;
       const mask = 1 - t * t * (3 - 2 * t);
-      if (mask > best) best = mask;
+      if (mask > best) {
+        best = mask;
+        cellScratch[0] = gx + dx;
+        cellScratch[1] = gz + dz;
+        strongestCell = cellScratch;
+      }
     }
   }
   return best;

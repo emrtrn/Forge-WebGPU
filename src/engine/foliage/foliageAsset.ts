@@ -34,7 +34,7 @@ export interface LandscapeFoliageRuleFields {
   readonly edge: { readonly fadeIn: number; readonly maxWeight: number; readonly fadeOut: number };
   readonly stand: FoliageStandFields;
   /** Absent in rules written before clusters (PG8). */
-  readonly cluster?: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly invert?: boolean; readonly maskSeed?: number };
+  readonly cluster?: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly invert?: boolean; readonly maskSeed?: number; readonly oneSpecies?: boolean };
 }
 
 export interface FoliageStandFields {
@@ -117,6 +117,7 @@ export function foliageRuleParamsOf(rule: LandscapeFoliageRuleFields): FoliageRu
     ...(rule.cluster?.enabled && rule.cluster.radius > 0 && rule.cluster.spacing > 0 ? { cluster: {
       spacing: rule.cluster.spacing, radius: rule.cluster.radius,
       ...(rule.cluster.invert ? { invert: true } : {}),
+      ...(rule.cluster.oneSpecies ? { oneSpecies: true } : {}),
       ...(rule.cluster.maskSeed !== undefined && rule.cluster.maskSeed >= 0 ? { maskSeed: Math.floor(rule.cluster.maskSeed) >>> 0 } : {}),
     } } : {}),
   };

@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_16b8141cdbe4a520b3d3ea69f22c56c0",
+  "form": "rosette-clump",
+  "variants": [
+    43,
+    71
+  ],
+  "height": 0.16,
+  "width": 0.025,
+  "bend": 0.53,
+  "bladeCount": 6,
+  "shoots": 6,
+  "patchPlants": 10,
+  "footprint": 0.4,
+  "aspect": 1.4,
+  "tufts": 8,
+  "baseHeight": 0.7,
+  "dome": 0.4
+}

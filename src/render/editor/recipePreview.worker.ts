@@ -3,7 +3,7 @@
 // Newer requests are told apart by their ticket.
 
 import type { JsonObject } from "../../core/index.ts";
-import { generateGrass, type GrassShape } from "../../engine/procgen/grass.ts";
+import { generateGrass, grassHerbForm, type GrassShape } from "../../engine/procgen/grass.ts";
 import { clumpTone } from "../../engine/procgen/grassClump.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
@@ -44,6 +44,8 @@ export type RecipePreviewRequest = MeshRequest | ImpostorRequest;
 
 export interface PreviewPart {
   readonly role: "wood" | "leaf" | "body";
+  /** Instead of the LOD's: a herb clump's base draws both windings itself. */
+  readonly doubleSided?: boolean;
   readonly mesh: ProcMesh;
   readonly uvs?: Float32Array | undefined;
   /** `_WIND`, vec4. */
@@ -53,7 +55,7 @@ export interface PreviewPart {
 }
 
 export interface PreviewLod {
-  /** `Source`, `LOD 0`… */
+  /** `Source`, `LOD 0`â€¦ */
   readonly name: string;
   readonly triangles: number;
   readonly parts: readonly PreviewPart[];
@@ -66,7 +68,7 @@ export interface PreviewPrototype {
   readonly key: string;
   readonly source: PreviewLod | null;
   readonly lods: readonly PreviewLod[];
-  /** What the generator counts: `295 stems · 2,840 sprays`. */
+  /** What the generator counts: `295 stems Â· 2,840 sprays`. */
   readonly detail: string;
   /** Vertex and index bytes of the LODs. */
   readonly bytes: number;
@@ -119,7 +121,7 @@ function buildTree(request: MeshRequest): RecipeMeshes {
       const full = lodsOf({ ...own, lods: [{ ...settings[0], minRadius: 0, leafFraction: 1 }, ...settings.slice(1)] }, [200000]).lods[0]!;
       source = { ...full, name: "Source" };
     }
-    return { seed: prototype.seed, key: prototype.key, source, lods, detail: `${counted(tree.stems, "stems")} · ${counted(tree.sprays, "sprays")} · leaf area index ${(tree.crown.leafArea[0]! / tree.crown.referenceArea).toFixed(1)}`, bytes: bytesOf(lods) };
+    return { seed: prototype.seed, key: prototype.key, source, lods, detail: `${counted(tree.stems, "stems")} Â· ${counted(tree.sprays, "sprays")} Â· leaf area index ${(tree.crown.leafArea[0]! / tree.crown.referenceArea).toFixed(1)}`, bytes: bytesOf(lods) };
   });
   return { prototypes, atlas: { size: atlas.size, rgba: atlas.rgba.slice(), normal: atlas.normal.slice() }, milliseconds: Math.round(performance.now() - started) };
 }
@@ -128,15 +130,19 @@ function buildGrass(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const shape = request.recipe as unknown as GrassShape;
   const clump = shape.form === "clump";
+  const herbClump = grassHerbForm(shape.form)?.clump === true;
   const ribbon = !shape.form || shape.form === "ribbon" || shape.form === "ground-mat";
   const plants = Math.round(shape.patchPlants ?? 1);
   const detail = clump ? counted(Math.round(shape.tufts ?? 18), "tufts")
+    : herbClump ? `${counted(Math.min(40, Math.max(2, plants)), "plants")} Â· ${counted(Math.round(shape.tufts ?? 18), "base tufts")}`
     : ribbon ? counted(Math.round(shape.bladeCount), "blades")
     : plants > 1 ? counted(plants, "plants") : counted(Math.round(shape.shoots ?? 3), "shoots");
   const spread = (request.recipe as { toneSpread?: number }).toneSpread ?? 0.6;
   const prototypes = request.seeds.map(({ seed, key }, prototype): PreviewPrototype => {
-    const lods = generateGrass(shape, seed, clumpTone(prototype, request.seeds.length, spread)).map(({ mesh, wind }, index): PreviewLod => ({
-      name: `LOD ${index}`, triangles: mesh.indices.length / 3, parts: [{ role: "body", mesh, wind }], doubleSided: !clump,
+    const lods = generateGrass(shape, seed, clumpTone(prototype, request.seeds.length, spread)).map(({ mesh, wind, base }, index): PreviewLod => ({
+      name: `LOD ${index}`, triangles: (mesh.indices.length + (base?.mesh.indices.length ?? 0)) / 3,
+      parts: [{ role: "body", mesh, wind }, ...(base ? [{ role: "body" as const, mesh: base.mesh, wind: base.wind, doubleSided: false }] : [])],
+      doubleSided: !clump,
     }));
     return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
   });

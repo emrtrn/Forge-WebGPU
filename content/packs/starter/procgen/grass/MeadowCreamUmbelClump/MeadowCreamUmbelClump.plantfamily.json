@@ -1,0 +1,88 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_e9d256c5ea971a010bc1922f48508040",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 17,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_fbc57a67234447c33d80d9e481426aec",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_6213e688853a28a0f3eb344b8ac25177",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.61032
+    },
+    {
+      "seed": 63,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_190de1fccc530fc3d5cc7baaf4f03916",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_ee40221495fb9fa4da4805a1d52ca581",
+          "screenSize": 0.035
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.58232
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.13,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#d98b3a"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}

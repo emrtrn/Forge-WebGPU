@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_b8b94aaa3a994e392982527f790294d3",
+  "form": "wildflower-clump",
+  "variants": [
+    31,
+    71
+  ],
+  "height": 0.34,
+  "width": 0.009,
+  "bend": 0.6,
+  "bladeCount": 8,
+  "shoots": 2,
+  "patchPlants": 16,
+  "footprint": 0.42,
+  "aspect": 1.5,
+  "tufts": 12,
+  "baseHeight": 0.5,
+  "dome": 0.45
+}

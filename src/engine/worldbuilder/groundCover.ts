@@ -131,6 +131,8 @@ export interface CoverPlant {
 export interface CoverCluster {
   spacing: number;
   radius: number;
+  /** A stand's: each cluster grows one of the stand's species (PG8.5f). */
+  oneSpecies?: boolean;
 }
 
 /** Plants that share one grid, and how far they are drawn. */
@@ -316,21 +318,22 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     raw[key] === undefined ? undefined : requireNumber(c, `${p}.${key}`, raw[key], min, max) ?? undefined;
   const wholeNumber = (c: Ctx, p: string, raw: unknown): number | null =>
     Number.isInteger(raw) && (raw as number) >= 0 ? raw as number : reject(c, p, "must be a whole number");
-  const clusterOf = (c: Ctx, p: string, raw: Record<string, unknown>): CoverCluster | undefined => {
+  const clusterOf = (c: Ctx, p: string, raw: Record<string, unknown>, ofStand = false): CoverCluster | undefined => {
     if (raw.cluster === undefined) return undefined;
     const entry = record(c, `${p}.cluster`, raw.cluster);
     if (!entry) return undefined;
-    known(c, entry, `${p}.cluster`, ["spacing", "radius"]);
+    known(c, entry, `${p}.cluster`, ofStand ? ["spacing", "radius", "oneSpecies"] : ["spacing", "radius"]);
+    if (entry.oneSpecies !== undefined && typeof entry.oneSpecies !== "boolean") issue(c, `${p}.cluster.oneSpecies`, "must be a boolean");
     const spacing = requireNumber(c, `${p}.cluster.spacing`, entry.spacing, 0.5, 500), radius = requireNumber(c, `${p}.cluster.radius`, entry.radius, 0.1, 250);
     if (spacing === null || radius === null) return undefined;
     if (radius > spacing / 2) issue(c, `${p}.cluster.radius`, "must be at most half the spacing");
-    return { spacing, radius };
+    return { spacing, radius, ...(entry.oneSpecies === true ? { oneSpecies: true } : {}) };
   };
   const stands = value.stands === undefined ? [] : arrayOf(ctx, "stands", value.stands, (c, p, entry): CoverStand | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
     known(c, raw, p, ["id", "seed", "patch", "reach", "far", "tint", "detail", "cluster"]);
-    const cluster = clusterOf(c, p, raw);
+    const cluster = clusterOf(c, p, raw, true);
     const standId = requireId(c, `${p}.id`, raw.id), seed = wholeNumber(c, `${p}.seed`, raw.seed);
     if (standId === null || seed === null) return null;
     return {
@@ -718,7 +721,7 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
   const rules = grown.flatMap(({ plant, types, density }) => types.map((foliageTypeId, index): CoverPlantRule => {
     const { fadeIn = 0, maxWeight = 1, fadeOut = 0, edgeScale = 1 } = plant, stand = cover.stands.find((entry) => entry.id === plant.stand);
     const avoided = cover.stands.find((entry) => entry.id === plant.avoidCluster && totals.has(entry.id));
-    const cluster = avoided?.cluster ? { ...avoided.cluster, invert: true, maskSeed: avoided.seed } : stand ? stand.cluster : plant.cluster;
+    const cluster = avoided?.cluster ? { spacing: avoided.cluster.spacing, radius: avoided.cluster.radius, invert: true, maskSeed: avoided.seed } : stand ? stand.cluster : plant.cluster;
     // The tint stands in for billboards: a plant without them leaves the ground as it is.
     const far = plant.far ?? stand?.far ?? 0;
     return {

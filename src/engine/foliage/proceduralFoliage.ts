@@ -279,7 +279,7 @@ export function generateFoliageCell(
     forEachStandSlot(rule.seed, rule.density * boost, rule.stand, minX, minZ, minX + cellSize, minZ + cellSize, (slot) => {
       place(slot.x, slot.z, slot.r, slot.scaleT, slot.yawT, slot.offsetT);
       return count < limit;
-    });
+    }, rule.cluster?.oneSpecies && !rule.cluster.invert ? { cluster: rule.cluster, seed: rule.cluster.maskSeed ?? noiseSeed } : undefined);
     return { count, matrices: matrices.slice(0, count * 16) };
   }
   const rng = makeFoliageRng(foliageCellSeed(rule.seed, cellX, cellZ));

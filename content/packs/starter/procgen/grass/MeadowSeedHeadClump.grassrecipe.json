@@ -1,0 +1,23 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_f3ddcd96b1dafcb4d602ae2d0a15d833",
+  "form": "seed-head-clump",
+  "variants": [
+    23,
+    61
+  ],
+  "height": 0.6,
+  "width": 0.0075,
+  "bend": 0.6,
+  "bladeCount": 8,
+  "shoots": 2,
+  "patchPlants": 18,
+  "footprint": 0.5,
+  "aspect": 1.4,
+  "tufts": 14,
+  "baseHeight": 0.4,
+  "dome": 0.3,
+  "dryBlades": 0.22,
+  "lushColor": "#8a9a4e",
+  "toneColor": "#a7a35d"
+}

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { FOLIAGE_FULL_BANDS, planFoliageRing } from "../world/foliageRing.ts";
 import { foliageStandReach, type FoliageStandFields } from "./foliageAsset.ts";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
+import { foliageClusterPick } from "./foliageCluster.ts";
 import { foliageRuleDensity, generateFoliageBlock, generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "./proceduralFoliage.ts";
 
 const SIZE = 512;
@@ -78,4 +79,29 @@ test("a stand's reach: no thinning, its density the rule's share", () => {
   const plan = planFoliageRing({ center: [0, 0], radius: 400, density: 1, bounds: { minX: -600, maxX: 600, minZ: -600, maxZ: 600 }, built: new Map(), cellSize: 64, bands: FOLIAGE_FULL_BANDS });
   expect(plan.build.length).toBeGreaterThan(50);
   expect(plan.build.every((cell) => cell.keepFraction === 1)).toBe(true);
+});
+
+test("a clustered stand with oneSpecies grows each cluster as one species, and every species somewhere", () => {
+  const cluster = { spacing: 36, radius: 11, oneSpecies: true };
+  const species = 4, density = 0.12;
+  const drift = Array.from({ length: species }, (_, index): FoliageRuleParams => ({
+    layerId: "meadow", density, minWeight: 0, seed: 1217, cluster,
+    stand: { from: index / species, to: index === species - 1 ? 1 : (index + 1) / species, patch: 0 },
+  }));
+  const byCluster = new Map<number, number[]>();
+  drift.forEach((rule, index) => {
+    for (const plant of grow(rule, 32)) {
+      const key = foliageClusterPick(cluster, 1217, plant.x, plant.z);
+      expect(key).toBeGreaterThanOrEqual(0);
+      const counts = byCluster.get(key) ?? Array.from({ length: species }, () => 0);
+      counts[index]! += 1;
+      byCluster.set(key, counts);
+    }
+  });
+  const groups = [...byCluster.values()].filter((counts) => counts.reduce((sum, value) => sum + value, 0) >= 20);
+  expect(groups.length).toBeGreaterThan(40);
+  const dominant = groups.map((counts) => Math.max(...counts) / counts.reduce((sum, value) => sum + value, 0));
+  expect(Math.min(...dominant)).toBeGreaterThanOrEqual(0.5);
+  expect(dominant.reduce((sum, value) => sum + value, 0) / dominant.length).toBeGreaterThan(0.9);
+  expect(new Set(groups.map((counts) => counts.indexOf(Math.max(...counts)))).size).toBe(species);
 });

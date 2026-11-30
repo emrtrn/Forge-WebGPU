@@ -82,7 +82,7 @@ async function meadowOverlap(project) {
   }
   const surface = worldTerrainFoliageSurface(data, tiles);
   const rules = await json(join(project, "pg85-foliage.json"));
-  const drift = rules.find(({ id }) => id === "meadow-seed-head-drift");
+  const drift = rules.find(({ id }) => id === "meadow-drift-seed-head");
   const grass = rules.filter(({ id }) => /^meadow-(clump|sward)(-\d+)?$/.test(id));
   const bounds = { minX: 460, maxX: 660, minZ: 245, maxZ: 430 };
   const rows = { core: { areaM2: 0, unmasked: 0, masked: 0 }, outside: { areaM2: 0, unmasked: 0, masked: 0 } };

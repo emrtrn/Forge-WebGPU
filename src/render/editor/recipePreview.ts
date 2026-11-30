@@ -147,7 +147,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     const material = (isLeaf && look.leaf ? look.leaf : look.body).clone() as NodeMaterial;
     if (isLeaf && look.leafSideByLod) material.side = lod.doubleSided ? DoubleSide : FrontSide;
     // A grass clump draws both windings itself, as its published GLB does.
-    if (kind === "grass" && !lod.doubleSided) material.side = FrontSide;
+    if (kind === "grass" && !(part.doubleSided ?? lod.doubleSided)) material.side = FrontSide;
     shade(material, isLeaf ? "Leaf" : part.role === "wood" ? "Wood" : "Grass", origin, seed, height);
     const geometry = geometryOf(part);
     drawn.push(geometry, material);

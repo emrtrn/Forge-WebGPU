@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_f42dce67bdc55c8238f662d34c8b0e0e",
+  "form": "umbel-clump",
+  "variants": [
+    17,
+    63
+  ],
+  "height": 0.5,
+  "width": 0.018,
+  "bend": 0.45,
+  "bladeCount": 8,
+  "shoots": 2,
+  "patchPlants": 12,
+  "footprint": 0.45,
+  "aspect": 1.6,
+  "tufts": 12,
+  "baseHeight": 0.4,
+  "dome": 0.5
+}

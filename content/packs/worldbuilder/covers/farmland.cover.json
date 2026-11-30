@@ -120,6 +120,18 @@
         "id": "sward-tone",
         "seed": 3105,
         "patch": 9
+      },
+      {
+        "id": "flower-drift",
+        "seed": 1317,
+        "reach": 184,
+        "far": 265,
+        "detail": 0.65,
+        "cluster": {
+          "spacing": 30,
+          "radius": 9,
+          "oneSpecies": true
+        }
       }
     ],
     "plants": [
@@ -238,6 +250,7 @@
       },
       {
         "id": "meadow-grass",
+        "avoidCluster": "flower-drift",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
@@ -247,6 +260,7 @@
       },
       {
         "id": "field-margin-low-grass",
+        "avoidCluster": "flower-drift",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_d211126da6a24780b326cca19deda603",
@@ -299,6 +313,7 @@
       },
       {
         "id": "field-margin-clump",
+        "avoidCluster": "flower-drift",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_bebdedaaea24ad402c57edddf78d8a60",
@@ -310,6 +325,7 @@
       },
       {
         "id": "field-margin-sward",
+        "avoidCluster": "flower-drift",
         "groundVegetation": "base",
         "layer": "meadow",
         "recipe": "ast_cc373d8f9b8f3dd4f65c07a24a59f317",
@@ -362,6 +378,45 @@
         "fadeIn": 0.30,
         "edgeScale": 0.65,
         "seed": 316
+      },
+      {
+        "id": "field-margin-drift-cream-umbel",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_f42dce67bdc55c8238f662d34c8b0e0e",
+        "density": 0.03,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "field-margin-drift-wildflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_b8b94aaa3a994e392982527f790294d3",
+        "density": 0.03,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
+      },
+      {
+        "id": "field-margin-drift-bellflower",
+        "groundVegetation": true,
+        "layer": "meadow",
+        "recipe": "ast_b45ea62e015c8b9a4047b2e3b2d2c1bd",
+        "density": 0.03,
+        "minWeight": 0.3,
+        "fadeIn": 0.15,
+        "edgeScale": 0.65,
+        "stand": "flower-drift",
+        "noise": { "amount": 0.35, "scale": 8 },
+        "prototypes": 2
       }
     ],
     "rocks": {

@@ -10,9 +10,13 @@
 // - `patch` groups species: a slot's pick leans on its patch's (a torn square
 //   of that size), so neighbours in the list of shares grow together. Over the
 //   world the shares stay.
+// - A clustered stand with `oneSpecies` (PG8.5f) picks by cluster instead: every
+//   slot in one cluster leans on that cluster's pick, so each cluster is a drift
+//   of one species (its prototypes, and now and then a neighbour in the list).
 
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng } from "./foliageRoll.ts";
+import { foliageClusterPick, type FoliageClusterParams } from "./foliageCluster.ts";
 
 export interface FoliageStandParams {
   /** The rule's slots: those whose pick is in [from, to), 0..1. */
@@ -29,6 +33,8 @@ const PATCH_SPREAD = 0.5;
 /** How far a patch's edge is torn, in patches. */
 const PATCH_TEAR = 0.6;
 const PATCH_SALT = 0x5bd1e995;
+/** How much of the list of shares one cluster mixes: mostly its own species' prototypes. */
+const CLUSTER_SPREAD = 0.05;
 
 export interface StandSlot {
   x: number;
@@ -40,11 +46,15 @@ export interface StandSlot {
   offsetT: number;
 }
 
-/** The rule's slots that end inside [minX, maxX) × [minZ, maxZ), in row order; `visit` gets one reused object and stops the walk with false. */
+/**
+ * The rule's slots that end inside [minX, maxX) × [minZ, maxZ), in row order; `visit` gets one reused object and
+ * stops the walk with false. With `species`, a slot's pick is its cluster's (slots outside every cluster are skipped).
+ */
 export function forEachStandSlot(
   seed: number, density: number, stand: FoliageStandParams,
   minX: number, minZ: number, maxX: number, maxZ: number,
   visit: (slot: StandSlot) => boolean,
+  species?: { cluster: FoliageClusterParams; seed: number },
 ): void {
   const step = Math.sqrt(2 / (Math.sqrt(3) * density)), rowStep = step * Math.sqrt(3) / 2;
   const reach = JITTER / 2;
@@ -57,7 +67,12 @@ export function forEachStandSlot(
       slot.z = (j + 0.5 + (rng() - 0.5) * JITTER) * rowStep;
       if (slot.x < minX || slot.x >= maxX || slot.z < minZ || slot.z >= maxZ) continue;
       let pick = rng();
-      if (stand.patch > 0) {
+      if (species) {
+        const clusterPick = foliageClusterPick(species.cluster, species.seed, slot.x, slot.z);
+        if (clusterPick < 0) continue;
+        pick = clusterPick + (pick - 0.5) * CLUSTER_SPREAD;
+        pick -= Math.floor(pick);
+      } else if (stand.patch > 0) {
         const px = Math.floor(slot.x / stand.patch + (rng() - 0.5) * PATCH_TEAR), pz = Math.floor(slot.z / stand.patch + (rng() - 0.5) * PATCH_TEAR);
         pick = makeFoliageRng(foliageCellSeed(seed ^ PATCH_SALT, px, pz))() + (pick - 0.5) * PATCH_SPREAD;
         pick -= Math.floor(pick);

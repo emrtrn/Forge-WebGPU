@@ -4,7 +4,7 @@
  * pilot's paint built, and each cover paints and plants what it says.
  */
 // Ported from Forge WebGL tests/engine/groundCover.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
-// Vitest; 3 check(s) of the old world:brief level output left out. docs/PORT_LOG.md §2.
+// Vitest; 3 check(s) of the old world:brief level output left out. docs/PORT_LOG.md Â§2.
 // Boundary (plan 2b): the shipped covers are data documents of the `worldbuilder`
 // content pack; `packJson` reads one by its label and gives its content, where
 // Forge read `public/<path>`.
@@ -106,7 +106,7 @@ test("ground density scales the tagged plants independently of the forest and ke
     coverPlantRules(cover, { ...DEFAULT_COVER_DENSITIES, forest, groundVegetation }).rules;
   const ground = (rules: ReturnType<typeof build>) => rules.filter((rule) => cover.plants.find(({ id }) => id === rule.id)?.groundVegetation);
   const low = build("high", 0.6), high = build("high", 1.6);
-  assert.equal(ground(high).length, 13);
+  assert.equal(ground(high).length, 17);
   assert.deepEqual(ground(high), ground(build("low", 1.6)));
   assert.deepEqual(low.filter((rule) => !ground(low).includes(rule)), high.filter((rule) => !ground(high).includes(rule)));
   assert.deepEqual(ground(low).map(({ density: _density, ...rule }) => rule), ground(high).map(({ density: _density, ...rule }) => rule));
@@ -121,20 +121,23 @@ test("ground density scales the tagged plants independently of the forest and ke
   assert.equal(withBaseOff.find(({ id }) => id === "meadow-sward"), undefined, "a stand's plant at no density grows no rule");
 });
 
-test("meadow's broad seed heads share their clustered stand and keep their noise in the level rule", () => {
+test("meadow's flower drift: one clustered stand, one species per cluster, grass thinned inside it", () => {
   const cover = loadCover(COVERS.meadow);
-  const patch = cover.plants.find(({ id }) => id === "meadow-seed-head")!;
-  const drift = cover.plants.find(({ id }) => id === "meadow-seed-head-drift")!;
-  assert.equal(drift.recipe, patch.recipe);
-  assert.notEqual(drift.seed, patch.seed);
-  const foliageTypeId = "ast_11111111111111111111111111111111";
+  const members = cover.plants.filter(({ stand }) => stand === "flower-drift");
+  assert.ok(members.length >= 3);
+  assert.equal(new Set(members.map(({ recipe }) => recipe)).size, members.length);
+  const foliageTypeId = "ast_11111111111111111111111111111111" as const;
   const clump = cover.plants.find(({ id }) => id === "meadow-clump")!;
-  cover.plants = [{ ...drift, foliageType: foliageTypeId }, { ...clump, foliageType: foliageTypeId }];
-  const [rule, grass] = coverPlantRules(cover, DEFAULT_COVER_DENSITIES).rules;
-  assert.ok(rule && rule.cluster && rule.cluster.radius / rule.cluster.spacing >= 0.3);
-  assert.ok(rule.stand && rule.stand.far > rule.stand.reach);
-  assert.deepEqual(convertLandscapeFoliageRule({ ...rule }, foliageTypeId).noise, drift.noise);
-  assert.deepEqual(grass?.cluster, { ...rule.cluster, invert: true, maskSeed: rule.seed });
+  cover.plants = [...members.map((plant) => ({ ...plant, foliageType: foliageTypeId })), { ...clump, foliageType: foliageTypeId }];
+  const rules = coverPlantRules(cover, DEFAULT_COVER_DENSITIES).rules;
+  const drift = rules.slice(0, members.length), grass = rules[members.length]!;
+  for (const rule of drift) {
+    assert.ok(rule.cluster && rule.cluster.oneSpecies && rule.cluster.radius / rule.cluster.spacing >= 0.3);
+    assert.ok(rule.stand && rule.stand.far > rule.stand.reach);
+  }
+  assert.deepEqual(convertLandscapeFoliageRule({ ...drift[0]! }, foliageTypeId).noise, members[0]!.noise);
+  const { spacing, radius } = drift[0]!.cluster!;
+  assert.deepEqual(grass.cluster, { spacing, radius, invert: true, maskSeed: drift[0]!.seed });
 });
 
 test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {
