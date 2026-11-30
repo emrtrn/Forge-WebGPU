@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generateGrass, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
+import { generateGrass, grassCropStage, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
@@ -16,6 +16,7 @@ const REACH = {
   bellflower: { lod: 0.012, start: 35, end: 52, spread: 6 },
   umbel: { lod: 0.012, start: 40, end: 58, spread: 6 },
 } as const;
+const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
 
 /** A clump's draw distances follow its height: a short sward fades sooner than a tall mound. */
 function clumpReach(height: number) {
@@ -33,7 +34,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   if (seeds.length === 0) throw new Error("A grass recipe needs at least one seed.");
   if (!seeds.every(Number.isInteger)) throw new Error("Grass seeds must be whole numbers.");
   const form = data.form ?? "ribbon";
-  const reach = form === "clump" ? clumpReach(data.height) : REACH[form];
+  const reach = form === "clump" ? clumpReach(data.height) : grassCropStage(data) ? CROP_REACH : REACH[form];
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));

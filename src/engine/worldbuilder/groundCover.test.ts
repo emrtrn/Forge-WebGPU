@@ -233,3 +233,17 @@ test("natural soil and diverse ground plants extend to the temperate and alpine 
   }
   assert.ok(fallow > 0 && mixed > 0);
 });
+
+test("Farmland grows the two crop stages only inside their field paint and keeps fallow cover sparse", () => {
+  const cover = loadCover(COVERS.farmland);
+  for (const [id, layer] of [["field-wheat", "field-gold"], ["field-green-crop", "field-green"]]) {
+    const crop = cover.plants.find((plant) => plant.id === id);
+    assert.ok(crop?.recipe && crop.layer === layer && crop.groundVegetation);
+    assert.ok(crop.minWeight > 0.5 && crop.fadeIn && crop.density > 1);
+  }
+  const margins = cover.plants.filter(({ id }) => id.startsWith("field-margin-"));
+  assert.ok(margins.length > 0 && margins.every(({ layer }) => layer === "meadow"));
+  const fallow = cover.plants.filter(({ id }) => id.startsWith("field-fallow-"));
+  assert.equal(fallow.length, 2);
+  assert.ok(fallow.every(({ layer, density }) => layer === "dirt" && density < 0.05));
+});

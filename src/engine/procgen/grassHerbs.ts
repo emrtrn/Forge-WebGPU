@@ -10,6 +10,8 @@ export interface HerbShape {
   readonly shoots: number;
 }
 
+export type CropStage = "ripe" | "green";
+
 const TAU = 2 * Math.PI;
 const spread = (bend: number) => 0.52 + bend * 0.8;
 const green: Vec3 = [0.126, 0.251, 0.032];
@@ -185,6 +187,52 @@ export function strawHeadMesh(shape: HerbShape, seed: number, lod: number) {
         if (detailed && tier >= 2) {
           grain(builder, tip, bearing - side * 0.13, 0.016, 0.012, 0.0006, [0.446, 0.289, 0.112], false);
         }
+      }
+    }
+  }
+  return builder.build();
+}
+
+/** Near-vertical field shoots with long blades and a continuous head silhouette in both LODs. */
+export function cropSeedHeadMesh(shape: HerbShape, seed: number, lod: number, stage: CropStage) {
+  const builder = new MeshBuilder(), detailed = lod === 0;
+  const ripe = stage === "ripe";
+  const stalk: Vec3 = ripe ? [0.48, 0.32, 0.10] : [0.17, 0.34, 0.040];
+  const leaf: Vec3 = ripe ? [0.46, 0.35, 0.125] : [0.16, 0.36, 0.046];
+  const kernel: Vec3 = ripe ? [0.69, 0.48, 0.19] : [0.26, 0.43, 0.081];
+  const rng = createStream(seed, "field-crop");
+  const origin = rng.range(0, TAU);
+  for (let index = 0; index < shape.shoots; index++) {
+    const shoot = rng.fork(String(index));
+    const heading = origin + index * TAU / shape.shoots + shoot.range(-0.3, 0.3);
+    const root = add([0, 0, 0], heading, shoot.range(0.009, 0.029));
+    const height = shape.height * shoot.range(0.86, 1.10);
+    const reach = height * (0.025 + shape.bend * 0.19);
+    const top = stem(builder, root, heading, reach, height * 0.82, shape.width * 0.18, detailed, stalk);
+    for (let bladeIndex = 0; bladeIndex < (detailed ? 2 : 1); bladeIndex++) {
+      const t = 0.29 + 0.18 * bladeIndex, axis = heading + (bladeIndex === 0 ? 1.45 : -1.8);
+      const base = add(root, heading, reach * t ** 1.6, top[1] * t);
+      const rim = add(base, axis, height * (ripe ? 0.13 : 0.18), height * 0.095);
+      const vertices = [
+        builder.addVertex(base, undefined, color(leaf, 0.51)),
+        builder.addVertex(add(rim, axis + Math.PI / 2, -shape.width), undefined, color(leaf, 1.05)),
+        builder.addVertex(add(rim, axis + Math.PI / 2, shape.width), undefined, color(leaf, 0.8)),
+        builder.addVertex(add(rim, axis, height * 0.13, height * (ripe ? 0.035 : 0.09)), undefined, color(leaf, 0.89)),
+      ];
+      builder.addTriangle(vertices[0]!, vertices[1]!, vertices[2]!);
+      builder.addTriangle(vertices[1]!, vertices[3]!, vertices[2]!);
+    }
+    const headWidth = shape.width * (ripe ? 1.35 : 0.75);
+    const headHeight = height * (ripe ? 0.19 : 0.14);
+    if (!detailed) {
+      grain(builder, top, heading, headWidth * 1.5, headHeight, headWidth, kernel, false);
+      continue;
+    }
+    for (let tier = 0; tier < 4; tier++) {
+      const base = add(top, heading, reach * tier / 18, headHeight * tier / 5);
+      const width = headWidth * (1 - 0.12 * tier);
+      for (const side of [-1, 1]) {
+        grain(builder, base, heading + side * 0.88, width * 1.45, headHeight * 0.36, width * 0.72, kernel, false);
       }
     }
   }

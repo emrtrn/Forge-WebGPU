@@ -1,7 +1,7 @@
 import { MeshBuilder } from "./mesh.ts";
 import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
 import { generateHerbPatch, herbWind } from "./grassHerbPatch.ts";
-import { bellflowerMesh, cloverMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh } from "./grassHerbs.ts";
+import { bellflowerMesh, cloverMesh, cropSeedHeadMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh, type CropStage } from "./grassHerbs.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
 
@@ -13,6 +13,7 @@ export interface GrassShape extends GrassClumpShape {
   readonly bladeCount: number;
   readonly shoots?: number;
   readonly patchPlants?: number;
+  readonly cropStage?: "none" | CropStage;
 }
 
 const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
@@ -29,13 +30,19 @@ const SWAY = {
 
 export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number => height * SWAY[form ?? "ribbon"];
 
+export function grassCropStage({ form, cropStage }: Pick<GrassShape, "form" | "cropStage">): CropStage | undefined {
+  return form === "seed-head" && cropStage !== "none" ? cropStage : undefined;
+}
+
 function generateHerb(shape: GrassShape, seed: number, form: keyof typeof HERBS) {
   const inputs = { ...shape, shoots: Math.round(shape.shoots ?? 3) };
+  const stage = grassCropStage(shape);
+  const makeMesh: typeof HERBS[typeof form] = stage ? (inputs, seed, lod) => cropSeedHeadMesh(inputs, seed, lod, stage) : HERBS[form];
   const count = Math.min(12, Math.round(shape.patchPlants ?? 1));
-  if (count > 1) return generateHerbPatch(inputs, seed, count, HERBS[form]);
+  if (count > 1) return generateHerbPatch(inputs, seed, count, makeMesh, stage ? [1500, 200] : undefined);
   const phase = createStream(seed, "herb/wind").next();
   const lod = (index: number) => {
-    const mesh = HERBS[form](inputs, seed, index);
+    const mesh = makeMesh(inputs, seed, index);
     const wind = new Float32Array(mesh.positions.length / 3 * 4);
     for (let vertex = 0; vertex < mesh.positions.length / 3; vertex++) {
       wind.set(herbWind(mesh.positions[3 * vertex + 1]!, shape.height, phase), vertex * 4);

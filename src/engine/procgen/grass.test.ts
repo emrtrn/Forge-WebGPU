@@ -117,3 +117,22 @@ test("a grass clump spreads lit-as-one tufts over its footprint and its seeds' t
   assert.ok(green(1) > green(0) * 1.3);
   assert.deepEqual([0, 1, 2, 3].map((index) => Math.round(clumpTone(index, 4, 0.6) * 100) / 100), [0, 0.2, 0.4, 0.6]);
 });
+
+test("field crop patches keep their geometry budget and distinct grain and young foliage colors", () => {
+  const crop = { ...shape, form: "seed-head" as const, patchPlants: 12, shoots: 8, width: 0.014 };
+  const ripe = generateGrass({ ...crop, cropStage: "ripe", height: 0.94 }, 43);
+  const green = generateGrass({ ...crop, cropStage: "green", height: 0.71 }, 43);
+  for (const lods of [ripe, green]) {
+    for (const [index, { mesh, wind }] of lods.entries()) {
+      assert.ok(mesh.indices.length / 3 <= (index === 0 ? 1500 : 200));
+      assert.deepEqual(validateMesh(mesh), []);
+      assert.equal(meshBounds(mesh).min[1], 0);
+      assert.equal(new Set(wind.filter((_, i) => i % 4 === 2)).size, 12);
+    }
+  }
+  const ripeHeight = meshBounds(ripe[0].mesh).max[1];
+  assert.ok(ripeHeight >= 0.8 && ripeHeight <= 1.1);
+  assert.ok(meshBounds(green[0].mesh).max[1] < ripeHeight);
+  assert.ok(ripe[0].mesh.colors!.some((c, i) => i % 4 === 0 && c > 0.47));
+  assert.ok(green[0].mesh.colors!.every((c, i) => i % 4 !== 0 || c < 0.47));
+});

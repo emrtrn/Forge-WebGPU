@@ -343,6 +343,8 @@ const GrassRecipeFields = {
   bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı." }),
   shoots: num({ min: 2, max: 8, default: 3, step: 1, label: "Shoots per Plant", hint: "Yonca, kır çiçeği ve başakta kökten çıkan sap sayısı." }),
   patchPlants: num({ min: 1, max: 12, default: 1, step: 1, label: "Plants per Patch", hint: "Çiçek ve başak biçimlerinde bir mesh içindeki ayrı köklü bitki sayısı." }),
+  cropStage: enumOf(["none", "ripe", "green"], { default: "none", label: "Crop Stage",
+    labels: { none: "Wild Seed Head", ripe: "Ripe Grain", green: "Young Green Crop" }, hint: "Yalnız Dry Seed Head biçiminde tarla ekinini seçer." }),
   footprint: num({ min: 0.1, max: 1.5, default: 0.45, label: "Clump Radius", hint: "Öbeğin ortalama taban yarıçapı, metre." }),
   aspect: num({ min: 1, max: 3, default: 1.6, label: "Clump Stretch", hint: "Öbek tabanının uzun ekseninin kısa eksenine oranı; 1 yuvarlak." }),
   tufts: num({ min: 4, max: 40, default: 18, step: 1, label: "Tufts per Clump", hint: "Öbekteki demet sayısı; her demet Blades per Tuft kadar şerit taşır." }),
