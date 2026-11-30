@@ -89,6 +89,7 @@ export function impostorSurfaces(parts: readonly ImpostorSourcePart[]): BakeSurf
     if (!position) continue;
     const normal = geometry.getAttribute("normal");
     const uvAttribute = geometry.getAttribute("uv");
+    const colorAttribute = geometry.getAttribute("color");
     const count = position.count;
     const positions = new Float32Array(count * 3);
     const normals = new Float32Array(count * 3);
@@ -130,9 +131,18 @@ export function impostorSurfaces(parts: readonly ImpostorSourcePart[]): BakeSurf
         }
       }
       const color = material.color ? material.color.clone().convertLinearToSRGB() : new Color(1, 1, 1);
+      let vertexColors: Float32Array | undefined;
+      if (material.vertexColors && colorAttribute) {
+        vertexColors = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+          vertexColors.set([colorAttribute.getX(i), colorAttribute.getY(i), colorAttribute.getZ(i),
+            colorAttribute.itemSize === 4 ? colorAttribute.getW(i) : 1], i * 4);
+        }
+      }
       const alphaTest = (material.alphaTest ?? 0) > 0 ? material.alphaTest! : (material.transparent ? 0.5 : (texture ? 0.5 : 0));
       surfaces.push({
         mesh: { positions, normals, indices },
+        ...(vertexColors ? { vertexColors } : {}),
         ...(texture && uvs ? { texture, uvs } : {}),
         color: [color.r, color.g, color.b],
         alphaTest,

@@ -50,3 +50,13 @@ test("the cluster mask is 0..1, stays in its neighbourhood and boosts at most si
   assert.equal(foliageClusterBoost({ spacing: 100, radius: 0.5 }), 16);
   assert.ok(foliageClusterBoost({ spacing: 6, radius: 2.4 }) > 1);
 });
+
+test("an inverted cluster does not move the remaining plants or thin them outside the shared mask", () => {
+  const base = { layerId: "meadow", density: 0.6, minWeight: 0.1, seed: 47 };
+  const cluster = { spacing: 63, radius: 21, maskSeed: 1217, invert: true };
+  const outside = ({ x, z }: { x: number; z: number }) => foliageClusterMask(cluster, cluster.maskSeed, x, z) === 0;
+  const core = ({ x, z }: { x: number; z: number }) => foliageClusterMask(cluster, cluster.maskSeed, x, z) > 0.5;
+  const even = grow(base, 16), thinned = grow({ ...base, cluster }, 16);
+  assert.deepEqual(even.filter(outside), thinned.filter(outside));
+  assert.ok(thinned.filter(core).length < even.filter(core).length / 2);
+});

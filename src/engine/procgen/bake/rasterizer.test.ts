@@ -39,6 +39,14 @@ test("the alpha test discards a texture's transparent half", () => {
   assert.equal(alphaAt(layer!.albedo, 16, 14, 1), 0);
 });
 
+test("model impostors retain the linear vertex pigment and alpha test", () => {
+  const mesh = quad(-1, 1, -1, 1);
+  const vertexColors = new Float32Array([1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0]);
+  const [layer] = rasterize([{ mesh, vertexColors, alphaTest: 0.5, layer: 0 }], CAMERA, { width: 8, height: 2, layers: 1, supersample: 1 });
+  assert.equal(alphaAt(layer!.albedo, 8, 1, 0), 0);
+  assert.deepEqual([...layer!.albedo.subarray(24, 28)], [255, 0, 0, 255]);
+});
+
 test("layers keep their own depth; extra is the min of front and hidden fragments", () => {
   const wood = quad(-1, 1, -1, 1, -0.5);
   const front = quad(-1, 1, -1, 1, 0.5), behind = quad(-1, 1, -1, 1, 0);

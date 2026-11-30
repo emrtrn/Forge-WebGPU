@@ -183,6 +183,8 @@ const LandscapeFoliageRule = object(
         enabled: bool({ default: false, hint: "Bitkiler boyaya eşit yayılmak yerine kümeler halinde büyür; ortalama yoğunluk aynı kalır." }),
         spacing: num({ min: 0.5, max: 500, default: 8, slider: [1, 60], hint: "Küme merkezleri arası uzaklık, metre." }),
         radius: num({ min: 0.1, max: 250, default: 2, slider: [0.2, 30], hint: "Ortalama küme yarıçapı, metre; en çok aralığın yarısı. Kenara doğru bitkiler seyrelir, Edge Scale ile küçülür." }),
+        invert: bool({ default: false, hint: "Bitkiler kümenin içine doğru seyrelir. Dışarıdaki yoğunluk korunur." }),
+        maskSeed: num({ min: -1, max: 4294967295, default: -1, step: 1, hint: "Ortak küme maskesinin tohumu. -1, kuralın kendi tohumunu kullanır." }),
       },
       { hint: "Küme: bitkileri öbek öbek toplar. Bir meşcerenin kuralları aynı kümeleri paylaşmalı." },
     ),

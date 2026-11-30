@@ -34,7 +34,7 @@ export interface LandscapeFoliageRuleFields {
   readonly edge: { readonly fadeIn: number; readonly maxWeight: number; readonly fadeOut: number };
   readonly stand: FoliageStandFields;
   /** Absent in rules written before clusters (PG8). */
-  readonly cluster?: { readonly enabled: boolean; readonly spacing: number; readonly radius: number };
+  readonly cluster?: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly invert?: boolean; readonly maskSeed?: number };
 }
 
 export interface FoliageStandFields {
@@ -114,6 +114,10 @@ export function foliageRuleParamsOf(rule: LandscapeFoliageRuleFields): FoliageRu
     ...(rule.edge.fadeIn > 0 ? { fadeIn: rule.edge.fadeIn } : {}),
     ...(rule.edge.maxWeight < 1 ? { maxWeight: rule.edge.maxWeight, fadeOut: rule.edge.fadeOut } : {}),
     ...(rule.stand.enabled ? { stand: { from: rule.stand.from, to: rule.stand.to, patch: rule.stand.patch } } : {}),
-    ...(rule.cluster?.enabled && rule.cluster.radius > 0 && rule.cluster.spacing > 0 ? { cluster: { spacing: rule.cluster.spacing, radius: rule.cluster.radius } } : {}),
+    ...(rule.cluster?.enabled && rule.cluster.radius > 0 && rule.cluster.spacing > 0 ? { cluster: {
+      spacing: rule.cluster.spacing, radius: rule.cluster.radius,
+      ...(rule.cluster.invert ? { invert: true } : {}),
+      ...(rule.cluster.maskSeed !== undefined && rule.cluster.maskSeed >= 0 ? { maskSeed: Math.floor(rule.cluster.maskSeed) >>> 0 } : {}),
+    } } : {}),
   };
 }

@@ -20,6 +20,8 @@ export interface BakeTexture { width: number; height: number; /** RGBA8, colour 
 export interface BakeSurface {
   /** Object space; normals go to the output, nothing is lit. */
   mesh: ProcMesh;
+  /** Linear RGBA as stored by glTF, four components per vertex. */
+  vertexColors?: Float32Array;
   /** Two per vertex; needed with `texture`. */
   uvs?: Float32Array;
   /** Sampled bilinear, wrap repeat, v = 0 the first row of `rgba`. */
@@ -71,6 +73,7 @@ export interface RasterLayer {
 }
 
 const byte = (value: number): number => Math.max(0, Math.min(255, Math.round(value)));
+const linearToSrgb = (value: number): number => value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
 
 /** Full-sphere octahedral encoding, each component 0..1. */
 export function octEncode(n: Vec3): [number, number] {
@@ -156,7 +159,7 @@ export function rasterize(surfaces: readonly BakeSurface[], camera: BakeCamera, 
     const alphaTest = (surface.alphaTest ?? (texture ? 0.5 : 0)) * 255;
     const tint = surface.color ?? [1, 1, 1];
     const doubleSided = surface.doubleSided ?? true;
-    const uvs = surface.uvs, threshold = surface.threshold, shade = surface.shade, blend = surface.blend;
+    const { uvs, threshold, shade, blend, vertexColors } = surface;
 
     for (let t = 0; t + 2 < indices.length; t += 3) {
       let a = indices[t]!, b = indices[t + 1]!, c = indices[t + 2]!;
@@ -202,7 +205,12 @@ export function rasterize(surfaces: readonly BakeSurface[], camera: BakeCamera, 
             sampleTexture(texture, u, v, texel);
             r = texel[0]!; g = texel[1]!; bl = texel[2]!; alpha = texel[3]!;
           }
-          if (alpha < alphaTest) continue;
+          if (vertexColors) {
+            const channel = (offset: number) => vertexColors[a * 4 + offset]! * l0 + vertexColors[b * 4 + offset]! * l1 + vertexColors[c * 4 + offset]! * l2;
+            r *= linearToSrgb(channel(0)); g *= linearToSrgb(channel(1)); bl *= linearToSrgb(channel(2));
+            alpha *= channel(3);
+          }
+          if (alpha < alphaTest || alpha <= 0) continue;
           if (value < target.extra[index]!) target.extra[index] = value;
           if (!nearest) continue;
           target.depth[index] = depth;

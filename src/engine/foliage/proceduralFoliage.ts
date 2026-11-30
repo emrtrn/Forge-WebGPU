@@ -12,7 +12,7 @@ import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
-import { foliageClusterBoost, foliageClusterMask, type FoliageClusterParams } from "./foliageCluster.ts";
+import { foliageClusterBoost, foliageClusterWeight, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
 
 export interface FoliageSurface {
@@ -254,7 +254,7 @@ export function generateFoliageCell(
     const weight = surface.layerWeightAt(rule.layerId, x, z);
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
-    if (rule.cluster) mask *= foliageClusterMask(rule.cluster, noiseSeed, x, z);
+    if (rule.cluster && r < keepFraction * mask) mask *= foliageClusterWeight(rule.cluster, noiseSeed, x, z);
     if (r >= keepFraction * mask) return;
     const y = surface.heightAt(x, z);
     const n = surface.normalAt(x, z);

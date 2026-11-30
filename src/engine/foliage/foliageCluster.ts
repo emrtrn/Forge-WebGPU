@@ -19,6 +19,10 @@ export interface FoliageClusterParams {
   spacing: number;
   /** Mean cluster radius, metres; at most half the spacing. */
   radius: number;
+  /** Thin plants inside these clusters. Keep the usual density outside. */
+  invert?: boolean;
+  /** Reuse another rule's cluster grid without also reusing its scatter seed. */
+  maskSeed?: number;
 }
 
 const CLUSTER_SALT = 0x2c1b3c6d;
@@ -40,10 +44,16 @@ export function foliageClusterRadius(cluster: FoliageClusterParams): number {
 
 /** How much denser the candidates are than the rule's average density (≥ 1). */
 export function foliageClusterBoost(cluster: FoliageClusterParams): number {
+  if (cluster.invert) return 1;
   const radius = foliageClusterRadius(cluster);
   if (!(radius > 0) || !(cluster.spacing > 0)) return 1;
   const cover = PRESENT * FALLOFF_MEAN * SIZE_SQUARED_MEAN * Math.PI * radius * radius / (cluster.spacing * cluster.spacing);
   return Math.min(MAX_BOOST, Math.max(1, 1 / cover));
+}
+
+export function foliageClusterWeight(cluster: FoliageClusterParams, ruleSeed: number, x: number, z: number): number {
+  const mask = foliageClusterMask(cluster, cluster.maskSeed ?? ruleSeed, x, z);
+  return cluster.invert ? 1 - mask : mask;
 }
 
 /** 0..1: how far inside a cluster the point is (the strongest of the clusters it falls in). */

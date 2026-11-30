@@ -122,6 +122,9 @@ export interface CoverPlant {
   far?: number;
   /** Grows in clusters (`foliageCluster.ts`); a stand's plants take the stand's instead. */
   cluster?: CoverCluster;
+  /** Thin this plant inside a clustered stand's footprints. */
+  avoidCluster?: string;
+  noise?: { amount: number; scale: number };
 }
 
 /** Cluster centres `spacing` apart, `radius` across on average, metres. */
@@ -343,7 +346,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const plants = arrayOf(ctx, "plants", value.plants, (c, p, entry): CoverPlant | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far", "cluster"]);
+    known(c, raw, p, ["id", "layer", "foliageType", "recipe", "age", "prototypes", "density", "groundVegetation", "minWeight", "fadeIn", "maxWeight", "fadeOut", "edgeScale", "groundRadius", "stand", "seed", "reach", "far", "cluster", "avoidCluster", "noise"]);
     if (raw.groundVegetation !== undefined && raw.groundVegetation !== true && raw.groundVegetation !== "base") {
       issue(c, `${p}.groundVegetation`, 'must be true or "base"');
     }
@@ -363,6 +366,17 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     if (raw.stand !== undefined && !stand) issue(c, `${p}.stand`, "must name one of the cover's stands");
     const cluster = clusterOf(c, p, raw);
     if (cluster && raw.stand !== undefined) issue(c, `${p}.cluster`, "a stand's plants share the stand's clusters");
+    const avoided = stands.find((candidate) => candidate.id === raw.avoidCluster && candidate.cluster);
+    if (raw.avoidCluster !== undefined && !avoided) issue(c, `${p}.avoidCluster`, "must name a clustered stand");
+    if (avoided && (cluster || stand?.cluster)) issue(c, `${p}.avoidCluster`, "cannot be combined with another cluster");
+    const noiseRaw = raw.noise === undefined ? null : record(c, `${p}.noise`, raw.noise);
+    let noise: CoverPlant["noise"];
+    if (noiseRaw) {
+      known(c, noiseRaw, `${p}.noise`, ["amount", "scale"]);
+      const amount = requireNumber(c, `${p}.noise.amount`, noiseRaw.amount, 0, 1);
+      const scale = requireNumber(c, `${p}.noise.scale`, noiseRaw.scale, 1, 500);
+      if (amount !== null && scale !== null) noise = { amount, scale };
+    }
     const seed = stand && raw.seed === undefined ? stand.seed : wholeNumber(c, `${p}.seed`, raw.seed);
     const [fadeIn, maxWeight, fadeOut, edgeScale] = ["fadeIn", "maxWeight", "fadeOut", "edgeScale"].map((key) => optionalNumber(c, p, raw, key, 0, 1));
     const groundRadius = optionalNumber(c, p, raw, "groundRadius", 0, 5);
@@ -376,6 +390,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       ...(fadeIn !== undefined ? { fadeIn } : {}), ...(maxWeight !== undefined ? { maxWeight } : {}), ...(fadeOut !== undefined ? { fadeOut } : {}),
       ...(edgeScale !== undefined ? { edgeScale } : {}), ...(groundRadius ? { groundRadius } : {}), ...(stand ? { stand: stand.id } : {}),
       ...(reach !== undefined ? { reach } : {}), ...(far !== undefined ? { far } : {}), ...(cluster ? { cluster } : {}),
+      ...(avoided ? { avoidCluster: avoided.id } : {}), ...(noise ? { noise } : {}),
     };
   });
 
@@ -657,9 +672,11 @@ export interface CoverPlantRule {
   seed: number;
   edgeScale?: number;
   groundRadius?: number;
+  noiseAmount?: number;
+  noiseScale?: number;
   edge?: { fadeIn: number; maxWeight: number; fadeOut: number };
   stand?: { from: number; to: number; patch: number; reach: number; far: number; tint: number; detail: number };
-  cluster?: CoverCluster;
+  cluster?: CoverCluster & { invert?: boolean; maskSeed?: number };
 }
 
 /** Rule seeds of a recipe's prototypes: far apart, so their cells do not repeat each other's rolls. */
@@ -700,6 +717,8 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
   };
   const rules = grown.flatMap(({ plant, types, density }) => types.map((foliageTypeId, index): CoverPlantRule => {
     const { fadeIn = 0, maxWeight = 1, fadeOut = 0, edgeScale = 1 } = plant, stand = cover.stands.find((entry) => entry.id === plant.stand);
+    const avoided = cover.stands.find((entry) => entry.id === plant.avoidCluster && totals.has(entry.id));
+    const cluster = avoided?.cluster ? { ...avoided.cluster, invert: true, maskSeed: avoided.seed } : stand ? stand.cluster : plant.cluster;
     // The tint stands in for billboards: a plant without them leaves the ground as it is.
     const far = plant.far ?? stand?.far ?? 0;
     return {
@@ -708,7 +727,8 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       seed: stand ? stand.seed : (plant.seed + index * PROTOTYPE_SEED_STEP) >>> 0,
       ...(edgeScale < 1 ? { edgeScale } : {}),
       ...(plant.groundRadius ? { groundRadius: plant.groundRadius } : {}),
-      ...((stand ? stand.cluster : plant.cluster) ? { cluster: { ...(stand ? stand.cluster : plant.cluster)! } } : {}),
+      ...(plant.noise ? { noiseAmount: plant.noise.amount, noiseScale: plant.noise.scale } : {}),
+      ...(cluster ? { cluster: { ...cluster } } : {}),
       ...(fadeIn > 0 || maxWeight < 1 ? { edge: { fadeIn, maxWeight, fadeOut } } : {}),
       ...(stand ? { stand: { ...shareOf(stand.id, density / types.length), patch: stand.patch, reach: plant.reach ?? stand.reach, far, tint: far > 0 ? stand.tint : 0, detail: stand.detail } } : {}),
     };
