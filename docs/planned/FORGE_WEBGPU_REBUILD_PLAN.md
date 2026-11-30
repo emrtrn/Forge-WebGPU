@@ -1556,18 +1556,48 @@ sonra.
 
 ### Faz 7 — Su ve yansımalar
 
-- [ ] Okyanus: FFT compute shader'a (bugün `RawShaderMaterial` ping-pong'u);
-      yüzey, köpük, ada girintileri (inlet), kostik, kıyı.
-- [ ] Yağmur halkaları (Faz W'nin ortak düğümü) göl, nehir ve okyanus yüzeyinde.
-- [ ] Göl ve nehir (TSL), sualtı, su–terrain bağlantıları; terrain kıyı
-      ıslaklığı ve kostiği (INV-G14'ün su kısmı, 5a'dan; kullanıcı kararı
-      2026-11-15).
-- [ ] Yansımalar (kullanıcı kararı 2026-11-11): düz yüzeyler (su, mirror
-      plane, reflective surface, su birikintisi) `reflector()` ile planar;
-      genel yansıma Post Process'teki SSR (Faz 3). Suda SSR kullanılmaz;
-      sphere reflection capture yok. Planar'ın maliyet ilk okuması S4'te.
-- [ ] Kapı: su görsel kabulü ve ölçüm. Ertelenen Forge A kontrolleri yeşil (`npm run port:forge-tests`, TSV `deferred`
-      `7`: göl / okyanus / nehir 20).
+- [x] **7.0 FFT deneyi.** Gerçek WebGPU'da aşamalı Stockham ve workgroup
+      IFFT, 8² CPU DFT ile `1e-5` tolerans içinde. RTX 3060'da 256² iki karmaşık
+      alanın 150 eşleştirilmiş ölçümünde GPU p95 0,197 / 0,131 ms. 50 çerçevelik
+      üç grupta da workgroup daha düşük. Ürün yolu workgroup compute.
+- [x] **7.1 Yazım ve terrain.** `forge.lake`, `forge.river`, `forge.ocean`
+      kalıcı aktörleri. Lake tohum ve kot ile bağlı havzayı doldurur. İsteğe
+      bağlı kapalı spline yatağı tek Undo ile bake edilir. River yerel veya
+      dünya çerçeveli terrain spline'ından şerit üretir. Unloaded tile'lar
+      geçici okunur. Yeni ve içe alınan su aktörleri terrain hiyerarşisiyle taşınır.
+      WebGL içe aktarıcısı ve World Builder aktörleri aynı modele yazar.
+- [x] **7.2 Okyanus.** `terrainWaterQuality` High üç `256²`, Medium iki
+      `128²`, Low bir `128²` kademe. JONSWAP başlangıç spektrumu, düzlemsel
+      deplasman ve Jacobian köpüğü, dünya fazında kameralı LOD halkaları.
+      Yerel terrain atlası açık deniz bağlantısını ve kuru çukurları belirler.
+      Ayrı kıyı dalgası seyahat alanı, canlı nehir ağzı genişliği ve optik
+      geçiş. `forceWebGL` test kipinde analitik dalga.
+- [x] **7.3 Ortak render.** TSL soğurulma, kırılma, Faz W yağmur halkaları,
+      ıslak kıyı ve maskeli terrain kostiği. Göl ve nehirde tekerlek halkası
+      ve köpüğü, su altında derinlik sisine geçiş. Mirror Plane, Reflective
+      Surface, su ve Puddle ortak `reflector()` havuzunu kullanır. Özdeş
+      düzlem ve kalite yakalamayı paylaşır. Planar yüzeylerin SSR ağırlığı sıfır.
+- [x] **Taşıma kontrolleri.** Faz 7'ye ait 23 A artık TSV'de taşınmış.
+      Sayı 20 su kontrolü ve 5d'den gelen 3 World Terrain taşıma kontrolü.
+- [x] **Island P3 ölçümü.** RTX 3060, Chrome WebGPU, 1080p High, DPR 1,
+      planar açık. 300 dönüşümlü eşleştirilmiş karede ek GPU p95 **1,31 ms**,
+      ek kalıcı kaynak **53,42 MiB**, tepe **53,42 MiB**. Hedefler 4 ms,
+      64 MiB ve 96 MiB. Su altı görüntüsü ayrı render smoke ile sınandı.
+- [ ] **Kapı.** Faz 7'nin kullanıcı görsel kabulü. `Island` kıyı, açık deniz
+      ve su altı, `Coast` canlı nehir ağzı, `WbPilotValley` göl/nehir ve
+      `Derekavak` planar yansıma. Ölçüm `npm run measure:ocean` ile `render-refs/runs/` altında.
+      Island çekimleri `render-refs/candidates/phase7-island-*.png` altında.
+      Geçici Coast sahnesi seed 19 ile üretildi. WebGPU'da nehir ağzı
+      genişliği iki katına çıkarıldı ve akışın denize birleşimi görüntülendi
+      (`render-refs/candidates/phase7-coast-mouth*.png`).
+      `WbPilotValley` kaynağındaki nehir `--compare` (1 → 1) ve WebGPU ile
+      doğrulandı. Göl ayrı editör ve üretim sahnesinde doğrulandı.
+
+Water Pro su görünümü hedefidir. Aşamalı FFT için Poseidon, workgroup FFT
+için `iodiot/webgpu-ocean`, kıyıda Ultra-Water araştırması ve yansımada
+Three.js r187 WaterMesh incelendi. Motorun mevcut su ve terrain algoritmaları
+`forge-webgl-final` etiketinden taşındı. Yüzdürme, tekne izi ve tekne/mağara içi
+su maskeleri bir sonraki dilimde.
 
 ### Faz 8 — Terrain deformasyonu ve araç hasarı
 
@@ -1690,6 +1720,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+30 Kasım 2026'da Faz 7'nin su ve planar yansımaları uygulandı. 23 Forge A kontrolü taşındı. Kaydet, yeniden aç ve Play akışı WebGPU ile açık WebGL2 test kipinde geçti. Chrome ve Edge üretim paketinde üç su türünü WebGPU ile çizdi. Island P3'te ek GPU p95 1,31 ms ölçüldü. [Faz 7 görsel kabulü](#faz-7--su-ve-yansımalar) açık.
 
 29 Kasım 2026'da PG8.2'de yonca, sarı kır çiçeği ve başak tarifleri ve editörün WebGPU doğrulaması tamamlandı (`2a4373e`). [PG8 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg82--yonca-sarı-kır-çiçeği-ve-başak-üretimi)
 
