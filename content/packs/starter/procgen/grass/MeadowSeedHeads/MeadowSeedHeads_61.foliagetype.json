@@ -21,8 +21,8 @@
   },
   "castShadow": false,
   "collision": false,
-  "cullStart": 44,
-  "cullEnd": 66,
+  "cullStart": 88,
+  "cullEnd": 132,
   "sway": {
     "enabled": true,
     "source": "vertex",
@@ -30,7 +30,7 @@
     "height": 0.49154,
     "frequency": 0.72
   },
-  "fadeSpread": 6,
+  "fadeSpread": 12,
   "far": {
     "distance": 0,
     "tint": 0

@@ -6,6 +6,9 @@ import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
 
+/** Scales the draw distances of all grass and ground cover; the LOD switch stays. */
+const GROUND_REACH_SCALE = 2;
+
 const REACH = {
   ribbon: { lod: 0.023, start: 46, end: 70, spread: 30 },
   "ground-mat": { lod: 0.025, start: 16, end: 30, spread: 7 },
@@ -63,7 +66,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
         : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
       scaleMin: 0.8, scaleMax: 1.22, alignToNormal: form === "ground-mat" || form === "clump", castShadow: false, collision: false,
-      cullStart: reach.start, cullEnd: reach.end, fadeSpread: reach.spread,
+      cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
       sway: { ...sway, enabled: true, source: "vertex", height },
     });
   }
