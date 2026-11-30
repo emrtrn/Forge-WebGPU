@@ -93,17 +93,30 @@ export function generateShelteredBay(extent: number, seed: number): NonNullable<
   const rough = pick(.014, .027), calm = pick(.003, .011);
   // Keep the return from the tip moving inland even when hook and bend oppose.
   const tipReturn = Math.max(.135 + bend, .079 + hook);
+  const returnNorth = reach - .115;
+  const flankNorth = .124;
+  const innerFlank = .171 + bend;
+  const outerFlank = .268 + arm;
+  // Longer arms have room to taper and bow inwards, subject to the width of the neck.
+  const flankRoom = outerFlank - innerFlank;
+  const tipTaper = Math.min(reach - .28, flankRoom);
+  const flankInset = Math.min((returnNorth - flankNorth) * (.30 + breadth), flankRoom * .32);
   // In local east/north coordinates: outer shore, tip, inner shore, then the mainland.
   const anchors: ShorePoint[] = [
     [-.10, -.38], [.055, -.37], [.16, -.29], [.20 + breadth, -.17],
-    [.295 + breadth, -.073], [.30 + arm, .047], [.268 + arm, .166],
-    [.235 + arm + hook * .5, reach * .76], [.205 + hook, reach - .015],
-    [.153 + hook, reach], [.084 + hook - mouth * .25, reach - .012],
-    [.042 + hook - mouth * .35, reach - .052], [.065 + hook, reach - .093],
-    [tipReturn, reach - .115], [.171 + bend, .124],
+    [.295 + breadth, -.073], [.30 + arm, .047], [outerFlank, .166],
+    // The outer face leads into a rounded apex before the tip turns back into the inlet.
+    [.235 + arm + hook * .5 - .10 * tipTaper, reach * .76],
+    [.199 + hook - .27 * tipTaper, reach - .028],
+    [.160 + hook, reach + .013], [.101 + hook - mouth * .22, reach - .004],
+    [.060 + hook - mouth * .30, reach - .056], [.077 + hook, reach - .093],
+    [tipReturn, returnNorth], [(tipReturn + innerFlank) / 2 + flankInset, (returnNorth + flankNorth) / 2],
+    [innerFlank, flankNorth],
     [.146 + bend, .049], [.094 + bend * .55, depth + .022],
-    [-.015, depth - .009], [-.103 + mouth * .45, depth + .009],
-    [-.178 - mouth + shoulder * .25, .027 + shoulder], [-.221 - mouth, .008 + shoulder],
+    [-.015, depth - .009], [-.103 + mouth * .36, depth + .005 + shoulder * .42],
+    // Spread the mainland's turn into the inlet across the shoulder and the outer bank.
+    [-.174 - mouth * .65 + shoulder * .25, .015 + shoulder * .8],
+    [-.215 - mouth * .55, -.021 + shoulder * .68],
     [-.249 - breadth, -.098], [-.232 - breadth, -.23], [-.181, -.331],
   ];
   const samples: ShorePoint[] = [];
@@ -113,11 +126,15 @@ export function generateShelteredBay(extent: number, seed: number): NonNullable<
     for (let j = 0; j < 6; j++) {
       const t = j / 6;
       const x = shoreCurve(a[0], b[0], c[0], d[0], t), y = shoreCurve(a[1], b[1], c[1], d[1], t);
-      const sheltered = Math.max(0, Math.min(1, (i + t - 12) / 3, (21 - i - t) / 2));
+      const along = i + t;
+      const sheltered = Math.max(0, Math.min(1, (along - 12) / 4, (22 - along) / 2));
+      // Fade the warp over the apex so it keeps the broad curve of the tip.
+      const tip = Math.max(0, 1 - Math.abs(along - 9.5) / 2.5);
+      const amplitude = (rough + (calm - rough) * sheltered) * (1 - .45 * tip * tip * (3 - 2 * tip));
       const warp = (offset: number) => {
         const coarse = gradientNoise(x / .124, y / .124, seed + offset);
         const fine = gradientNoise(x / .047, y / .047, seed + offset + 19);
-        return (rough + (calm - rough) * sheltered) * (coarse + .48 * fine);
+        return amplitude * (coarse + .48 * fine);
       };
       samples.push([x + warp(81), y + warp(193)]);
     }
@@ -141,7 +158,7 @@ export function generateShelteredBay(extent: number, seed: number): NonNullable<
     shoreWidth: metres(pick(.041, .054) * extent),
     landHeight: metres(pick(9, 13)),
     headland: {
-      center: point(rotate([.202 + hook + arm * .2, reach - .028])),
+      center: point(rotate([.177 + hook + arm * .15 - .17 * tipTaper, reach - .052])),
       radius: metres(pick(.115, .168) * extent),
       height: metres(pick(49, 66) * Math.sqrt(extent / 2048)),
     },

@@ -58,8 +58,25 @@ test("generated bays save distinct outlines and keep a lone settlement's access 
   expect(areas.size).toBe(14);
 });
 
-test.each([1579602081, 3475202098, 3570016981])("a tight hook still saves a simple ring at seed %i", seed => {
+test.each([127958118, 1579602081, 3475202098, 3570016981, 3935982941])("a tight hook still saves a simple ring at seed %i", seed => {
   const { brief } = randomWorldBrief({ id: "bay", name: "Bay", seed, size: "medium", landform: "island",
     islandForm: "shelteredBay", mountainHeight: "medium", settlements: [], roads: "between" });
   expect(normalizeWorldBrief(brief).issues).toEqual([]);
+});
+
+test.each([
+  // Across the mouth, the shoulder rounds back while the adjoining banks stay dry.
+  { seed: 1, wet: [[-100, 520]], dry: [[-110, 408], [-275, 514]] },
+  // The inner flank bows into the arm and the tip tapers towards the outer shore.
+  { seed: 6, wet: [[425, -320], [342, -646]], dry: [[425, -170], [425, -470], [585, -670]] },
+] as const)("the revised coast retains its characteristic bends at seed $seed", ({ seed, wet, dry }) => {
+  const { brief: raw } = randomWorldBrief({ id: "bay", name: "Bay", seed, size: "medium", landform: "island",
+    islandForm: "shelteredBay", mountainHeight: "medium", settlements: [{ type: "village" }, { type: "hamlet" }], roads: "between" });
+  const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(raw)));
+  expect(issues).toEqual([]);
+  const ocean = islandOcean(brief!)!;
+  for (const [east, north] of wet) expect(ocean.distance(east, -north)).toBeLessThan(-10);
+  for (const [east, north] of dry) expect(ocean.distance(east, -north)).toBeGreaterThan(10);
+  const [east, north] = brief!.terrain.island!.headland!.center;
+  expect(ocean.distance(east, -north)).toBeGreaterThan(10);
 });

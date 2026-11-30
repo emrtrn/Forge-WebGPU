@@ -31,3 +31,5 @@ Yol uzunluğu, kaydedilen eğrinin yatay uzunluğu. Yolun en düşük kotu, merk
 | 6 | 0,943 | 947 | 2,77 | 39,0 / 4,5 |
 
 Tohum 1’in karşı kıyısı düz bitiyor ve köşesi keskin. Tohum 6’nın uzun iç kıyısı cetvelle çizilmiş gibi, burnu da küt. Tohum 2 ve 3’ün genel kanca biçimi birbirine yakın. Önizlemede Tohum 6’nın düz yerleşim çizgisi suya taşıyor. Üretilen yol koyu karadan dolaşıyor ve merkez hattı kıyıya en çok 26,8 m yaklaşıyor.
+
+[Kıyı biçimi düzeltmesi · Önce ve sonra](shoreline/README.md)
