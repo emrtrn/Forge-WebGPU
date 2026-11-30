@@ -1477,7 +1477,10 @@ düşen alan uyarı değil, **hatadır**.
     verilen stand'in küme maskesini çevirmek için `invert` ile `maskSeed`
     alanlarını level kuralına yazar. Uzak billboard üreticisi glTF köşe
     renklerini atlasına işler. Rüzgâr ağırlıklı, köşe renkli ince modellerin
-    billboard kesimi düşük piksel örtüsünü korur. [PG8.5 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
+    billboard kesimi düşük piksel örtüsünü korur. PG8.5f'te çiçek biçimlerinin
+    `*-clump` sürümleri, bitkileri yapraklı bir tabanla (ikinci, tek yüzlü
+    primitive) tek mesh'te üretir. Kümenin `oneSpecies` alanı, kümeli bir
+    stand'in her kümesinin tek türle dolmasını sağlar. [PG8.5 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
