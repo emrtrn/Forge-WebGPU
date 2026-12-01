@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
+**Sürüm:** v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
+Önceki: v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
 Önceki: v0.5 · 2026-12-01 · PLE-00: el gölü, dip yüzeyi deneyi, taban ölçümü; yalnız ekosistemsiz su referansı açık.
 Önceki: v0.4 · 2026-12-01 · World Builder göllerine sığ kıyı rafı (kullanıcı kararı).
@@ -393,6 +394,17 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
 - [ ] Katman başına yeniden üretim, boyama / silme ve yasak alan fırçası, tek Undo, kalite profili.
 - [ ] World Builder: örtüden varsayılan profil (orman → Temperate Forest, alpin → Alpine,
       çayır → Meadow Pond, bozkır / çöl → Mediterranean); World Builder penceresinde seçilebilir.
+  - [x] Bağlantı öne alındı (kullanıcı, 2026-12-01; `68bd1a9`). Örtü dosyası göllerinin profilini
+        adlandırır (`lakeEcosystem.profile`, isteğe bağlı `shoreWidth`, varsayılan 8 m); orman örtüsü
+        Temperate Forest Lake'i. Brief'in `cover.lakeEcosystem` alanı başka bir profil ya da `"none"`
+        seçer; alan yoksa örtününki geçer. `worldLevel` her göl aktörüne `forge.lakeEcosystem` yazar,
+        tohumu dünya tohumu ve gölün kimliğinden. Pencerede **Lake Ecosystem** (göl varken görünür,
+        varsayılan açık); kapalıyken brief'e `"none"` yazılır. Profil kayıtta normalleşir, Details'te
+        bileşen olarak düzenlenir. Kapı: birim testi (iki göl, ayrı ve kararlı tohum; profilsiz build'de
+        bileşen yok), World Builder testleri ve pencere spec'i, test projesinde `world:random` (orman, iki
+        göl, tohum 1042): iki gölde 2,8 k / 3,2 k örnek, gerçek WebGPU kontrol çekimi 0 hata.
+  - [ ] Öbür örtülerin profilleri (Alpine, Meadow Pond, Mediterranean) ve pencerede profil seçimi:
+        profiller yazılınca; o güne kadar bu örtülerde göl ekosistemi yok.
 - [ ] Ajan: `forge edit set` ile bileşen alanları; `forge stats` göl ekosistemi örnek sayılarını
       katman başına raporlar.
 - *Kapı:* düzenle → kaydet → yeniden aç → Play aynı sonuç; profil değişimi yalnız kirlenen
@@ -467,3 +479,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | PLE-00: elle konan spline yataklı göl (editörün bake koduyla, rafla), üç gölde ekosistem tanığı, göl dibi yüzeyi deneyi (z-fighting ve LOD sorunu yok; kenar dikişi ve su ışığı PLE-06a işi), taban ölçümü (planar yansıma ekosistem maliyetinin yarısından fazlası). Açık: ekosistemsiz su referansı (Faz 7 kabulünden sonra). |
 | 2026-12-01 | Kullanıcı Faz 7 göl görünümünü kabul etti (K-PLE-5 koşulu sağlandı). Ekosistemsiz su referansı üç gölde çekildi (`ple-00-water-*`, 0 hata); PLE-00 kapandı. Sırada PLE-02. |
 | 2026-12-01 | PLE-02 (`8f7b606`): altı kıyı biçimi (mesh çekirdeği ve testleri Codex), Head Color / Young Shoots, yedi `Lake*` tarifi, profil katmanında Stand, foliage type `sway.instancePhase`, Temperate Forest Lake'in kıyı katmanları. Testler, tür denetimi, asset / katman / SDK / Node yükleme / dosya bütçesi kapıları geçti. Kapı: üç göl × üç poz 0 hata, sazlar dik, kırılmada bozulma yok, açık su gürültü düzeyinde, ek GPU 0,26–0,79 ms (yarısı ya da fazlası planar yansımada). Görsel kabul kullanıcıda. |
+| 2026-12-01 | Kullanıcı PLE-02'yi World Builder sahnesinde elle bağlayarak denedi ("gayet iyi") ve PLE-08'in World Builder kısmını öne aldı. `68bd1a9`: örtünün göl ekosistemi profili, brief'te geçersiz kılma ya da `"none"`, göl aktörüne bileşen, pencerede Lake Ecosystem. Testler, pencere spec'i ve WebGPU kontrol çekimi geçti. |
