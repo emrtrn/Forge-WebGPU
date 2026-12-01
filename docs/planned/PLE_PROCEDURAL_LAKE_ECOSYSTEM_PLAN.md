@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
+**Sürüm:** v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
+Önceki: v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
 Önceki: v0.5 · 2026-12-01 · PLE-00: el gölü, dip yüzeyi deneyi, taban ölçümü; yalnız ekosistemsiz su referansı açık.
 Önceki: v0.4 · 2026-12-01 · World Builder göllerine sığ kıyı rafı (kullanıcı kararı).
 Önceki: v0.3 · 2026-12-01 · PLE-01 kodu ve kapısının Node / test maddeleri tamam; PLE-00 başladı.
@@ -246,18 +247,68 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
 
 ### PLE-02 · Kamış, saz ve nemli kıyı bitkileri
 
-- [ ] Üreticiler: **Phragmites** (ince gövde, şerit yaprak, açık kahverengi püskül; ot
-      üreticisinin uzun gövde varyantı), **Typha** (dik şerit yapraklar, silindirik başak; başak
-      biçimi yeni), **Carex / Juncus** (kavisli yaprak; Juncus yuvarlak gövde), **Iris / Caltha**
-      (kıyı çiçeği; otsu üreticisi). Her ailede yaş, renk, boy, yoğunluk, eğim ve kuruma çeşidi.
-- [ ] Z1 ve Z2 kuralları: sazlar Z2'de dipte köklü, kıyıya doğru seyrelir; nemli ot Z1'de;
-      kıyı çiçeği nemli kıyıda küçük koloniler. Yoğun topluluklar ve boşluklar (PG8.5 kümesi,
-      tek türlü öbekler); gölün tamamı tek tip sazla çevrilmez.
-- [ ] Rüzgâr mevcut `_WIND` ağırlıklarıyla; sazlarda örnek başına faz farkı.
-- [ ] İlk profil: Temperate Forest Lake'in kıyı katmanları.
+- [x] Üreticiler (`8f7b606`; mesh çekirdeği ve testleri Codex, [grassWetland.ts](../../src/engine/procgen/grassWetland.ts)):
+      `forge.grassRecipe/1`'e altı biçim: `reed` **Phragmites** (ince gövde, iki sıralı sarkık şerit
+      yaprak, eğik tüylü püskül), `cattail` **Typha** (dik şerit yapraklar, kapalı silindirik dişi
+      başak ve üstünde ince erkek uç), `sedge` **Carex** (omurgalı, çeşme gibi kavisli yapraklar,
+      koyu başakçıklı saplar), `rush` **Juncus** (yuvarlak, ucu kahverengileşen gövdeler, yandan
+      çiçek kümesi), `iris` **Iris pseudacorus** (yelpaze kılıç yapraklar, sarı çiçek),
+      `marsh-marigold` **Caltha** (böbrek yapraklar, sarı çanak çiçek). Biçim tek bir rizom
+      düğümüdür; tarif onu Plants per Patch ile bir mesh'te küçük bir topluluk olarak üretir.
+      Çeşitlilik: yaş (**Young Shoots**: kısa, yeşil, başsız), renk (Lush / Tone / Dry ve yeni
+      **Head Color**, tohum başına ton), boy, yoğunluk (bitki, sap ve yaprak sayısı), eğim (Bend,
+      sap başına sapma) ve kuruma (Dry Blades). Kökler zeminin 5 cm altında başlar; kamış ve hasır
+      otu gövdeleri en çok ~12° eğilir. Tarif boyu en çok 4 m. Starter paketinde yedi `Lake*` tarifi
+      `forge generate` ile üretildi; LOD0 / LOD1 üçgen: kamış 2,3 m (~2.000 / ~330), hasır otu 1,7 m
+      (608–960 / 136–264), saz (1.134–1.236 / 276–304), kofa (1.752–1.848 / ~310), iris (938 / 206),
+      bataklık nergisi (1.311–1.422 / 210–328), nemli ot öbeği (`clump`, 960 / 192). İkinci koşu
+      aynı baytları yazar; mevcut 30 çayır tarifinin GLB'leri bayt düzeyinde aynı.
+- [x] Z1 ve Z2 kuralları: profil katmanına **Stand** alanı. Aynı stand'i adlandıran katmanlar tek
+      yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır, her katman yoğunluğunun stand
+      toplamındaki payını alır, kümeli stand'de her küme tek türdür (PG8.5f `oneSpecies`). Kamış ve
+      hasır otu `reedbed` stand'inde (24 m aralık, 8 m yarıçap, yırtık kenar gürültüsü): kamış
+      0,25–1,1 m, hasır otu 0,1–0,6 m derinlik bandında; bandın geçişi kıyıya doğru seyreltir, kenar
+      ölçeği kısaltır. Saz ve kofa `wetshore` stand'inde su çizgisinin iki yanında; nemli ot Z1
+      boyunca gürültülü yamalarda (`clump`, eğime hizalı); iris ve bataklık nergisi küçük
+      kolonilerde.
+- [x] Rüzgâr mevcut `_WIND` ağırlıklarıyla. `forge.foliageType` `sway.instancePhase` (0..1):
+      örneğin dal ve yaprak fazı ile titreşimi kökeninin karmasıyla kayar, esinti dalgası ortak
+      kalır. Kıyı türleri 1 yazar; 0 shader'ın sayılarını değiştirmez. Alan aile belgesine
+      konmadı: aile belgesi onay özetine girer, eklenseydi yeniden üretimde ağaç ve çayır onayları
+      "Changed" olurdu. Eski bir tarif yeniden üretilince foliage type'ına yalnız
+      `"instancePhase": 0` eklenir.
+- [x] İlk profil: `content/packs/starter/ecosystems/TemperateForestLake.lakeecosystem.json`, kıyı ve
+      sığ su katmanları (15 katman, 5 stand).
 - *Kapı:* referans göllerde üç poz; sazların su çizgisinde dik ve sudan çıkışı doğru; kırılmada
   sazın üst kısmı belirgin bozulma yapmıyor (yapıyorsa Faz 7'ye kayıt); su referansı çekimiyle
   açık su piksellerinde fark yok; bütçe (§6) içinde. Görsel kabul kullanıcıda.
+  - [x] Üç göl × üç poz; profil koşu boyunca bütün göllere verildi; gerçek WebGPU (NVIDIA Ampere),
+        High, 1280 × 800, 0 hata: `render-refs/candidates/ple-02-*`. Node tanığı: 15 katmanın
+        örnekleri yalnız kendi gölünün alanında; kamış 0–1,37 m, hasır otu 0–0,77 m derinlikte;
+        kıyı bitkileri suyun içinde en çok 1,4 m; dik türlerin hiçbir örneği eğik değil.
+  - [x] Su çizgisi ve kırılma: kamışlar dik, gövdeler sudan kesintisiz çıkıyor, su altındaki
+        gövdeler kırılmada devam ediyor. Kırılmada kamışın üst kısmında kayma ya da hayalet görüntü
+        yok; Faz 7'ye kayıt gerekmedi.
+  - [x] Açık su: ekosistemsiz koşu yeniden çekildi; `ple-00-water-*` ile tonda kayma yok (işaretli
+        ortalama ≈ 0), farklar rüzgârdaki ağaçlardan ve dalga animasyonundan. Su maskesi, suyu
+        gizleyen duraklatılmış kareden; ekosistemin değiştirdiği pikseller (bitki ve yansıması)
+        24 px genişletilip çıkarıldı. Kalan açık suda ekosistemli fark ortalaması 0,5–2,4 / 255,
+        aynı piksellerde koşudan koşuya gürültü 0,2–1,1 / 255; değişim yalnız sazlıkta ve
+        yansımasında (fark haritaları `ple-02-openwater-*`).
+  - [x] Bütçe (PLE-00 yöntemi, 1920 × 1080 High; kayıt `render-refs/runs/2026-12-01T16-37-15Z-ple-02-gate.json`):
+
+        | Poz | Kare GPU medyanı / p95 (ms) | Su kapalı | Su + planar payı | Draw (su açık / kapalı) |
+        |---|---|---|---|---|
+        | lake-1 ekosistemsiz (PLE-00) | 5,83 / 7,34 | 3,67 | 2,16 | 842 / 342 |
+        | lake-1 PLE-02 | 6,62 / 6,75 | 3,93 | 2,69 | 914 / 366 |
+        | lake-2 ekosistemsiz (PLE-00) | 3,41 / 3,87 | 2,43 | 0,98 | 595 / 346 |
+        | lake-2 PLE-02 | 3,67 / 3,80 | 2,56 | 1,11 | 643 / 370 |
+
+        Ekosistemin ek GPU medyanı lake-1'de 0,79 ms, lake-2'de 0,26 ms; PLE-00'ın vekil
+        türlerinden (lake-1 1,90 ms) düşük. **Planar yansımadaki ikinci çizim (PLE-09 için):**
+        ekosistem payının yarısı ya da fazlası yansımada: lake-1'de doğrudan +0,26 ms, yansıma
+        +0,53 ms; lake-2'de +0,13 / +0,13 ms. Draw: doğrudan +24, yansımayla birlikte +48–72.
+  - [ ] Görsel kabul (kullanıcı).
 
 ### PLE-03 · Kayalar, taşlar ve doğal kümelenme
 
@@ -415,3 +466,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | Kullanıcı kararı: World Builder göllerine sığ kıyı rafı. `lakeBedTarget` rafı, brief `shelf`, örtüye göre `LAKE_SHELVES`, editör gölünde `shelfWidth` / `shelfDepth`, göl çalışma alanı kıyı halkasını kapsıyor. Testler ve kapılar geçti. |
 | 2026-12-01 | PLE-00: elle konan spline yataklı göl (editörün bake koduyla, rafla), üç gölde ekosistem tanığı, göl dibi yüzeyi deneyi (z-fighting ve LOD sorunu yok; kenar dikişi ve su ışığı PLE-06a işi), taban ölçümü (planar yansıma ekosistem maliyetinin yarısından fazlası). Açık: ekosistemsiz su referansı (Faz 7 kabulünden sonra). |
 | 2026-12-01 | Kullanıcı Faz 7 göl görünümünü kabul etti (K-PLE-5 koşulu sağlandı). Ekosistemsiz su referansı üç gölde çekildi (`ple-00-water-*`, 0 hata); PLE-00 kapandı. Sırada PLE-02. |
+| 2026-12-01 | PLE-02 (`8f7b606`): altı kıyı biçimi (mesh çekirdeği ve testleri Codex), Head Color / Young Shoots, yedi `Lake*` tarifi, profil katmanında Stand, foliage type `sway.instancePhase`, Temperate Forest Lake'in kıyı katmanları. Testler, tür denetimi, asset / katman / SDK / Node yükleme / dosya bütçesi kapıları geçti. Kapı: üç göl × üç poz 0 hata, sazlar dik, kırılmada bozulma yok, açık su gürültü düzeyinde, ek GPU 0,26–0,79 ms (yarısı ya da fazlası planar yansımada). Görsel kabul kullanıcıda. |

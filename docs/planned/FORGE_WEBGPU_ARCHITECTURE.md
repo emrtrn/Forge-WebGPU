@@ -1481,6 +1481,11 @@ düşen alan uyarı değil, **hatadır**.
     `*-clump` sürümleri, bitkileri yapraklı bir tabanla (ikinci, tek yüzlü
     primitive) tek mesh'te üretir. Kümenin `oneSpecies` alanı, kümeli bir
     stand'in her kümesinin tek türle dolmasını sağlar. [PG8.5 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
+    PLE-02'de altı kıyı biçimi (`reed`, `cattail`, `sedge`, `rush`, `iris`, `marsh-marigold`)
+    tek rizom düğümü üretir; tarif onu Plants per Patch ile topluluk yapar. Göl ekosistemi
+    profilinin katmanları `stand` adıyla tek ızgarayı ve kümeleri paylaşır. Foliage type'ın
+    `sway.instancePhase` alanı örneğin rüzgâr fazını kökeninin karmasıyla kaydırır; alan aile
+    belgesinde değildir, çünkü aile belgesi onay özetine girer. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-02--kamış-saz-ve-nemli-kıyı-bitkileri)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;

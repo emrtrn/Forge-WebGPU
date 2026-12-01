@@ -1752,6 +1752,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+1 Aralık 2026'da PLE-02 commit'lendi (`8f7b606`): göl kıyısı ve sığ su için altı bitki üreticisi, Temperate Forest Lake profilinin kıyı katmanları ve örnek başına rüzgâr fazı. Teknik kapı geçti; görsel kabul kullanıcıda. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)
+
 1 Aralık 2026'da kullanıcı Faz 7'nin göl görünümünü kabul etti (`a927691`); göl kutusu kapandı. Faz 7 kapısının diğer kalemleri açık. Aynı gün göller için prosedürel ekosistem planı açıldı ve ilk dilimleri commit'lendi: su alanı, su bantlı foliage kuralları, `forge.lakeEcosystem` (`81f96c7`) ve World Builder göllerine sığ kıyı rafı (`322729d`). [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)
 
 30 Kasım 2026'da kullanıcı üç su türünün görsel kalitesini yetersiz buldu ve Forge gölünü referans seçti. [Göl analizi ve uygulama sırası](#göl-görünümü--forge-referansı-ve-çalışma-planı) kaydedildi. İlk iş eşlenmiş referans çekimi.
