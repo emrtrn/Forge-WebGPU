@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
+**Sürüm:** v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
+Önceki: v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
 Önceki: v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
 Önceki: v0.5 · 2026-12-01 · PLE-00: el gölü, dip yüzeyi deneyi, taban ölçümü; yalnız ekosistemsiz su referansı açık.
@@ -309,7 +310,7 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
         türlerinden (lake-1 1,90 ms) düşük. **Planar yansımadaki ikinci çizim (PLE-09 için):**
         ekosistem payının yarısı ya da fazlası yansımada: lake-1'de doğrudan +0,26 ms, yansıma
         +0,53 ms; lake-2'de +0,13 / +0,13 ms. Draw: doğrudan +24, yansımayla birlikte +48–72.
-  - [ ] Görsel kabul (kullanıcı).
+  - [x] Görsel kabul (kullanıcı, 2026-12-01). **Kapandı.**
 
 ### PLE-03 · Kayalar, taşlar ve doğal kümelenme
 
@@ -480,3 +481,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | Kullanıcı Faz 7 göl görünümünü kabul etti (K-PLE-5 koşulu sağlandı). Ekosistemsiz su referansı üç gölde çekildi (`ple-00-water-*`, 0 hata); PLE-00 kapandı. Sırada PLE-02. |
 | 2026-12-01 | PLE-02 (`8f7b606`): altı kıyı biçimi (mesh çekirdeği ve testleri Codex), Head Color / Young Shoots, yedi `Lake*` tarifi, profil katmanında Stand, foliage type `sway.instancePhase`, Temperate Forest Lake'in kıyı katmanları. Testler, tür denetimi, asset / katman / SDK / Node yükleme / dosya bütçesi kapıları geçti. Kapı: üç göl × üç poz 0 hata, sazlar dik, kırılmada bozulma yok, açık su gürültü düzeyinde, ek GPU 0,26–0,79 ms (yarısı ya da fazlası planar yansımada). Görsel kabul kullanıcıda. |
 | 2026-12-01 | Kullanıcı PLE-02'yi World Builder sahnesinde elle bağlayarak denedi ("gayet iyi") ve PLE-08'in World Builder kısmını öne aldı. `68bd1a9`: örtünün göl ekosistemi profili, brief'te geçersiz kılma ya da `"none"`, göl aktörüne bileşen, pencerede Lake Ecosystem. Testler, pencere spec'i ve WebGPU kontrol çekimi geçti. |
+| 2026-12-01 | Kullanıcı PLE-02'yi görsel olarak kabul etti (World Builder sahnesinde ve test projesinin üç gölünde Temperate Forest Lake ile); PLE-02 kapandı. Sırada PLE-03 (yeni oturum). |
