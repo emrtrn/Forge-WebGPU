@@ -6,6 +6,8 @@ export interface LakeBedRecipe {
   maxDepth: number;
   shoreSlopeDegrees: number;
   transitionWidth: number;
+  /** Shallow shore shelf (`lakeBedTarget`); absent: the bed falls from the shore at its slope. */
+  shelf?: { width: number; depth: number };
   shorePaint?: { layerId: string; strength: number };
 }
 import { splineToPolyline, type ForgeLandscapeSpline } from "../terrain/landscape.ts";
@@ -41,6 +43,13 @@ export function validateLakeBed(value: unknown): LakeBedRecipe {
   if (typeof b.smooth !== "boolean") throw new Error("Invalid Lake bed smooth flag");
   const out: LakeBedRecipe = { points, smooth: b.smooth, smoothness: number("smoothness", 0, 1),
     maxDepth: number("maxDepth", 1e-4, 1e6), shoreSlopeDegrees: number("shoreSlopeDegrees", 1, 80), transitionWidth: number("transitionWidth", 1e-4, 1e6) };
+  if (b.shelf !== undefined) {
+    const shelf = b.shelf as Record<string, unknown>;
+    if (!shelf || typeof shelf !== "object" || typeof shelf.width !== "number" || typeof shelf.depth !== "number"
+      || !Number.isFinite(shelf.width) || !Number.isFinite(shelf.depth) || shelf.width < 0 || shelf.width > 1e4
+      || shelf.depth <= 0 || shelf.depth > 1e4) throw new Error("Invalid Lake bed shelf");
+    if (shelf.width > 0) out.shelf = { width: shelf.width, depth: shelf.depth };
+  }
   if (b.shorePaint !== undefined) {
     const paint = b.shorePaint as Record<string, unknown>;
     if (!paint || typeof paint !== "object" || typeof paint.layerId !== "string" || !paint.layerId || paint.layerId.length > 256

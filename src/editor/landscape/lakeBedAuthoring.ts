@@ -46,6 +46,7 @@ export function createLakeBedAuthoring(editor: EditorSession, editing: TerrainEd
       const lake = { ...lakePlacement(world.def, seed, data.size, y), seed, bed: {
         points: ring, smooth: spline.smooth === true, smoothness: spline.smoothness ?? 0.5,
         maxDepth: bed.depth, shoreSlopeDegrees: bed.shoreSlope, transitionWidth: bed.transition,
+        ...(bed.shelfWidth > 0 ? { shelf: { width: bed.shelfWidth, depth: bed.shelfDepth } } : {}),
         ...(bed.shoreLayer ? { shorePaint: { layerId: bed.shoreLayer, strength: bed.shorePaint } } : {}),
       } };
       const plan = preflightLakeBed(world.def, lake);

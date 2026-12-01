@@ -67,6 +67,21 @@ export const COVERS = {
 export type CoverName = keyof typeof COVERS;
 
 /**
+ * A random lake's shallow shore shelf by ground cover (docs/planned/PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md,
+ * user 2026-12-01): `width` metres in from the shore to `depth` metres, where reeds and water lilies grow.
+ * Lowland lakes get a wide littoral, an alpine lake a narrow rocky margin. Written into the brief, so a
+ * lake's own entry can change it.
+ */
+export const LAKE_SHELVES: Readonly<Record<CoverName, { readonly width: number; readonly depth: number }>> = {
+  forest: { width: 12, depth: 1 },
+  meadow: { width: 16, depth: 0.9 },
+  farmland: { width: 14, depth: 1 },
+  steppe: { width: 10, depth: 0.8 },
+  desert: { width: 6, depth: 0.7 },
+  alpine: { width: 4, depth: 0.8 },
+};
+
+/**
  * Region profile a random world uses unless told otherwise: the neutral profile
  * of the `worldbuilder` content pack (Forge WebGL used its pilot game's profile;
  * a profile is game data, plan 2b).
@@ -389,7 +404,10 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   };
   // Water last, on its own random stream: the same seed with water is the same world plus water.
   if ((options.rivers ?? 0) > 0 || (options.lakes ?? 0) > 0) {
-    brief.water = randomWater(brief, { rivers: options.rivers ?? 0, lakes: options.lakes ?? 0, seed: options.seed, size: options.size }, notes);
+    brief.water = randomWater(brief, {
+      rivers: options.rivers ?? 0, lakes: options.lakes ?? 0, seed: options.seed, size: options.size,
+      shelf: LAKE_SHELVES[options.cover ?? "forest"],
+    }, notes);
   }
   return { brief, notes };
 }

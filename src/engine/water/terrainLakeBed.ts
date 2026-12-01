@@ -145,7 +145,7 @@ export async function prepareLakeBed(document: WorldTerrainDocument, value: Lake
       const i = z * width + x, d = lakeBedDistance(plan.poly, wx, wz); distances[i] = d;
       if (d < -bed.transitionWidth) continue;
       if (!Number.isFinite(before.heights[i])) throw new Error("Lake bed footprint touches a terrain hole");
-      const target = lakeBedTarget(lake.surfaceLevel, bed.maxDepth, bed.shoreSlopeDegrees, bed.transitionWidth, d) - origin[1];
+      const target = lakeBedTarget(lake.surfaceLevel, bed.maxDepth, bed.shoreSlopeDegrees, bed.transitionWidth, d, bed.shelf) - origin[1];
       const h = Math.fround(Math.min(before.heights[i]!, target));
       if (h < def.heightMin || h > def.heightMax) throw new Error("Lake bed exceeds terrain height encoding range; change depth or level");
       snapshot.heights[i] = h;

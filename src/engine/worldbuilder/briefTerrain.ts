@@ -41,7 +41,7 @@ import type { WorldPoint } from "./normalize.ts";
 import type { DistanceSource } from "./field.ts";
 import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
-import { lakeBedDistance, lakeBedTarget } from "../terrain/lakeBed.ts";
+import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import {
   briefElevationToWorld,
@@ -138,6 +138,8 @@ export interface WaterLake {
   depth: number;
   shoreSlopeDeg: number;
   transition: number;
+  /** Shallow shore shelf, from the brief. */
+  shelf?: LakeShelf;
   /** World XZ bounds of the shore. */
   min: WorldPoint;
   max: WorldPoint;
@@ -457,7 +459,7 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   const height = (x: number, z: number): number => {
     let result = riverCarved(x, z);
     for (const { lake, inside } of lakeHits(x, z)) {
-      result = Math.min(result, lakeBedTarget(lake.surface, lake.depth, lake.shoreSlopeDeg, lake.transition, inside));
+      result = Math.min(result, lakeBedTarget(lake.surface, lake.depth, lake.shoreSlopeDeg, lake.transition, inside, lake.shelf));
     }
     return result;
   };
@@ -497,6 +499,7 @@ function waterLake(water: BriefWater, polygon: WorldPoint[], ground: (x: number,
     depth: water.bedDepth ?? LAKE_DEPTH,
     shoreSlopeDeg: LAKE_SHORE_SLOPE_DEG,
     transition: LAKE_TRANSITION,
+    ...(water.shelf && water.shelf.width > 0 ? { shelf: water.shelf } : {}),
     min,
     max,
   };

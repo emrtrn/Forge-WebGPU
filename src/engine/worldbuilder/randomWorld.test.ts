@@ -18,7 +18,7 @@ import { oceanMask } from "./masks.ts";
 import { paintWeights } from "./build/temporarySteps.ts";
 import { radialIslandArea } from "./islandShape.ts";
 import { RIVER_SIZES, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
-import { DEFAULT_REGION_PROFILE, LANDFORMS, randomWorldBrief, type RandomWorldOptions, worldExtent } from "./randomWorld.ts";
+import { DEFAULT_REGION_PROFILE, LAKE_SHELVES, LANDFORMS, randomWorldBrief, type RandomWorldOptions, worldExtent } from "./randomWorld.ts";
 import { briefToWorld, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
 
@@ -272,6 +272,32 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     const valleyWet = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "medium", rivers: 1 }).brief;
     assert.deepEqual(valleyWet.terrain, valleyDry.terrain);
     assert.deepEqual(valleyWet.valleys, valleyDry.valleys);
+  });
+
+  check("random world water: a lake takes its cover's shore shelf, the bed under it is shallow", () => {
+    const { brief: raw } = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "small", seed: 1042, rivers: 0, lakes: 2, cover: "meadow" });
+    const normalized = normalizeWorldBrief(raw);
+    assert.ok(normalized.brief, normalized.issues.join("; "));
+    const lakes = normalized.brief!.water.filter(water => water.polygon);
+    assert.ok(lakes.length > 0);
+    for (const lake of lakes) assert.deepEqual(lake.shelf, LAKE_SHELVES.meadow);
+    const terrain = createBriefTerrain(normalized.brief!);
+    let checked = 0;
+    for (const lake of terrain.lakes) {
+      // Half way across the shelf, the bed is about half the shelf deep wherever the carve reaches the ground.
+      for (let i = 0; i < lake.polygon.length; i += Math.max(1, Math.floor(lake.polygon.length / 8))) {
+        const [x, z] = lake.polygon[i]!;
+        const cx = (lake.min[0] + lake.max[0]) / 2, cz = (lake.min[1] + lake.max[1]) / 2, out = Math.hypot(x - cx, z - cz) || 1;
+        const px = x - (x - cx) / out * 8, pz = z - (z - cz) / out * 8;
+        const hit = terrain.lake(px, pz);
+        if (!hit || Math.abs(hit.inside - 8) > 1) continue;
+        assert.ok(lake.surface - terrain.height(px, pz) <= LAKE_SHELVES.meadow.depth / 2 + 0.05, `bed at ${px}, ${pz}`);
+        checked += 1;
+      }
+    }
+    assert.ok(checked >= 4, `shelf points checked: ${checked}`);
+    assert.equal(normalizeWorldBrief({ ...raw, water: [{ id: "r", kind: "river", line: [[0, 0], [10, 10]], width: 4, bedDepth: 2, surfaceDepth: 1, shelf: { width: 4, depth: 1 } }] }).brief, null,
+      "only a lake has a shelf");
   });
 
   check("random world water: rivers run downhill to the edge, a lake or another river; water keeps off the settlements", () => {

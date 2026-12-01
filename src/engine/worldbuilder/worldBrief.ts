@@ -218,6 +218,8 @@ export interface BriefWater extends BriefProvenance {
   bedDepth?: number;
   /** Water surface below the ground beside it, metres. */
   surfaceDepth?: number;
+  /** A lake's shallow shore shelf (`lakeBedTarget`): `width` metres in from the shore to `depth` metres. */
+  shelf?: { width: number; depth: number };
 }
 
 export interface BriefRoadNode extends BriefProvenance {
@@ -719,6 +721,13 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     const bedDepth = optional(entry.bedDepth, () => positive(c, `${p}.bedDepth`, entry.bedDepth, 1_000));
     const surfaceDepth = optional(entry.surfaceDepth, () => requireNumber(c, `${p}.surfaceDepth`, entry.surfaceDepth, 0, 1_000));
     const outlet = entry.outlet === undefined ? undefined : entry.outlet === "ocean" ? "ocean" as const : reject(c, `${p}.outlet`, "must be ocean");
+    const shelf = optional(entry.shelf, () => {
+      if (!isRecord(entry.shelf)) return reject(c, `${p}.shelf`, "must be an object");
+      if (entry.line !== undefined) return reject(c, `${p}.shelf`, "only a lake has a shelf");
+      const shelfWidth = requireNumber(c, `${p}.shelf.width`, entry.shelf.width, 0, 1_000);
+      const shelfDepth = positive(c, `${p}.shelf.depth`, entry.shelf.depth, 1_000);
+      return shelfWidth === null || shelfDepth === null ? null : { width: shelfWidth, depth: shelfDepth };
+    });
     if (bedDepth !== undefined && surfaceDepth !== undefined && surfaceDepth >= bedDepth) {
       issue(c, `${p}.surfaceDepth`, "must be less than bedDepth");
     }
@@ -726,7 +735,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     return {
       id: waterId, kind, ...(line ? { line } : {}), ...(polygon ? { polygon } : {}),
       ...(width === undefined ? {} : { width }), ...(bedDepth === undefined ? {} : { bedDepth }),
-      ...(surfaceDepth === undefined ? {} : { surfaceDepth }), ...provenance(c, p, entry),
+      ...(surfaceDepth === undefined ? {} : { surfaceDepth }), ...(shelf ? { shelf } : {}), ...provenance(c, p, entry),
       ...(outlet ? { outlet } : {}),
     };
   });

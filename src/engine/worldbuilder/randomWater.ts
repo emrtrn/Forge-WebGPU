@@ -65,6 +65,8 @@ export interface RandomWaterOptions {
   lakes: number;
   seed: number;
   size: RandomWaterSize;
+  /** Every lake's shallow shore shelf (the ground cover's, `randomWorld.ts`); none: the bed falls from the shore. */
+  shelf?: { width: number; depth: number };
 }
 
 /** Cells along each side of the drainage grid. */
@@ -455,7 +457,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     if (line.length >= 2) water.push({ id: `river-${index + 1}`, kind: "river", line, width, bedDepth, surfaceDepth, ...(course.endsIn === "ocean" ? { outlet: "ocean" } : {}) });
   });
   for (const lake of lakes) {
-    water.push({ id: lake.id, kind: "lake", polygon: lake.polygon.map(toBrief), bedDepth: RANDOM_LAKE_DEPTH });
+    water.push({ id: lake.id, kind: "lake", polygon: lake.polygon.map(toBrief), bedDepth: RANDOM_LAKE_DEPTH, ...(options.shelf ? { shelf: { ...options.shelf } } : {}) });
   }
   return water;
 }

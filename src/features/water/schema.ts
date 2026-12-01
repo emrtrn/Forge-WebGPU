@@ -50,6 +50,8 @@ export const Lake = defineComponent("forge.lake", 1, {
     depth: num({ min: 0.1, max: 40, default: 3, label: "Bed Depth (m)" }),
     shoreSlope: num({ min: 1, max: 80, default: 30, label: "Shore Slope (°)" }),
     transition: num({ min: 0.1, max: 64, default: 4, label: "Transition (m)" }),
+    shelfWidth: num({ min: 0, max: 200, default: 0, slider: [0, 40], label: "Shelf Width (m)", hint: "Kıyıdan içeri sığ kıyı rafının genişliği; 0 kapalı (yatak kıyıdan eğimiyle iner). Sazlık ve nilüfer bu rafta büyür." }),
+    shelfDepth: num({ min: 0.1, max: 10, default: 1, slider: [0.2, 3], label: "Shelf Depth (m)", hint: "Rafın dış kenarındaki derinlik; ardından yatak eğimiyle dibe iner." }),
     shoreLayer: text({ label: "Shore Paint Layer" }),
     shorePaint: num({ min: 0, max: 1, default: 0.7, label: "Shore Paint Strength" }),
   }, { label: "Lake Bed" }),

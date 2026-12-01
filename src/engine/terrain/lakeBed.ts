@@ -17,14 +17,31 @@ export function lakeBedDistance(poly: readonly BedPoint[], x: number, z: number)
 }
 
 /**
- * Bed height at `distance` from the shore (positive inside): falls at
- * `slopeDegrees` to `depth` below `level`; outside, rises from `level` and
- * reaches infinity (no change) `width` out.
+ * A shallow shore shelf (littoral, docs/planned/PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md): from the shore the
+ * bed falls gently to `depth` metres over `width` metres, then at the lake's own slope to its depth. The
+ * bank outside rises at the shelf's slope too, so the shore is a low wet margin rather than a cut bank.
  */
-export function lakeBedTarget(level: number, depth: number, slopeDegrees: number, width: number, distance: number): number {
+export interface LakeShelf {
+  readonly width: number;
+  readonly depth: number;
+}
+
+/**
+ * Bed height at `distance` from the shore (positive inside): falls at
+ * `slopeDegrees` to `depth` below `level` (after the `shelf`, when given); outside, rises from `level`
+ * (at the shelf's slope with one) and reaches infinity (no change) `width` out.
+ */
+export function lakeBedTarget(level: number, depth: number, slopeDegrees: number, width: number, distance: number, shelf?: LakeShelf): number {
   const m = Math.tan(slopeDegrees * Math.PI / 180);
-  if (distance >= 0) return level - Math.min(depth, distance * m);
+  const shelfDepth = shelf && shelf.width > 0 ? Math.min(Math.max(0, shelf.depth), depth) : 0;
+  const shelfSlope = shelfDepth > 0 ? shelfDepth / shelf!.width : 0;
+  if (distance >= 0) {
+    if (shelfSlope <= 0) return level - Math.min(depth, distance * m);
+    const fall = distance <= shelf!.width ? distance * shelfSlope : shelfDepth + (distance - shelf!.width) * m;
+    return level - Math.min(depth, fall);
+  }
+  const bank = shelfSlope > 0 ? Math.min(m, shelfSlope) : m;
   const r = -distance; if (r >= width) return Infinity;
   const t = r / width, blend = t * t * (3 - 2 * t);
-  return level + m * r / (1 - blend);
+  return level + bank * r / (1 - blend);
 }
