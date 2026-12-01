@@ -1,0 +1,362 @@
+# PLE · Prosedürel göl ekosistemi çalışma planı
+
+**Sürüm:** v0.3 · 2026-12-01 · PLE-01 kodu ve kapısının Node / test maddeleri tamam; PLE-00 başladı (World Builder referans gölü, su altı görünürlüğü, dik kıyı bulgusu).
+Önceki: v0.2 · 2026-12-01 · K-PLE-3 göl dibi yüzeyiyle kapandı (kullanıcı), PLE-06 ikiye ayrıldı.
+Önceki: v0.1 · 2026-12-01 · Plan açıldı.
+
+**Kaynak:** [Procedural Lake Ecosystem araştırma raporu (PDF, 01.12.2026)](ForgeWebGPU_Procedural_Lake_Ecosystem.pdf).
+Rapor konsept tasarımdır, depo incelemesi değildir. Bu plan, raporun "uygulamadan
+önce doğrulanmalı" dediği dört noktayı kodla karşılaştırır (§2) ve rapordaki yol
+haritasını (PLE-01…PLE-10) motorun dikey dilim düzenine çevirir (§5).
+
+**İlgili belgeler:** [Prosedürel bitki ve çevre prop'u planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md)
+(üreticiler, bitki ailesi, WES tepkisi, PG6 ölü odun), [PG8 çayır planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md)
+(küme, tek türlü öbek, stand), [yeniden inşa planı Faz 7](FORGE_WEBGPU_REBUILD_PLAN.md)
+(su ve "Göl görünümü" çalışması), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md). Çelişkide
+yeniden inşa planı ve mimari rapor geçerlidir.
+
+> **Hedef:** Bir göle tek bileşen ve bir ekosistem profili verildiğinde kıyı, sığ su,
+> su yüzeyi ve dip; bitki toplulukları, kayalar, odun ve zemin geçişleriyle kendiliğinden
+> dolsun. Aynı seed aynı sonucu versin, farklı seed çeşitlilik getirsin. Su materyali,
+> shader'ı, yansıması ve dalgası değişmesin.
+
+---
+
+## 1. Amaç, sınır ve ürün tezindeki yeri
+
+- **Ne:** Göl çevresinde beş ekolojik bölgeye (Z1 nemli kıyı, Z2 sığ su, Z3 yüzey,
+  Z4 su altı, Z5 açık su) göre bitki, doğal nesne ve zemin üretimi. Bölgeler keskin
+  bant değil, örtüşen uygunluk alanlarıdır. Biyolojik simülasyon değil, görsel olarak
+  tutarlı sahne üretimidir.
+- **Sınır:** Su görünümünü belirleyen kod (`src/render/water/**`) değişmez; su bağlamasına yalnız göl şeklini yayımlayan, çizimi etkilemeyen ekleme girer.
+  PLE mevcut üreticileri (`engine/procgen`), foliage yolunu (`engine/foliage`, GPU güdümlü
+  batch, rüzgâr kancası) ve World Builder örtüsünü kullanır. Yeni bir render yolu açılmaz.
+- **Ürün tezi:** İnsan için gölün Details panelinde tek bölüm (profil, seed, katman
+  yoğunlukları, boyama / silme). Ajan için tek bileşen alanı ve `forge edit set`.
+  World Builder göl ürettiğinde örtüye uygun profil kendiliğinden bağlanır.
+- **Genelleme:** PLE, ileride nehir, dere ve bataklıkta kullanılacak bir "aquatic
+  ecosystem" altyapısının ilk uygulamasıdır. Maske ve kural sözleşmesi su gövdesinin
+  türünü bilmez. Nehir uygulaması bu planın kapsamı dışında, §5'in sonunda ayrı adım.
+
+## 2. Koddaki başlangıç durumu (rapordaki doğrulama sınırı)
+
+| Raporun sorusu | Kodda bulunan | PLE için anlamı |
+|---|---|---|
+| Su shader'ı su altı geometrisini gösteriyor mu? | Göl materyali kırılmayı `viewportSharedTexture` ve sahne derinliğinden okur ([lakeMaterial.ts](../../src/render/water/lakeMaterial.ts)). Soğurma görünen dip ile yüzey arasındaki mesafeden hesaplanır. Opak geçişte çizilen her şey (foliage, kaya) kırılmada görünür. Varsayılan `opacity` 0,35, `bedVisibility` 0,9. | Su altı bitkileri yeni bir su yolu gerektirmez. Kırılmanın bağlı havza kontrolü yok (Faz 7 "Göl görünümü" adım 4). Sudan çıkan uzun sazların üst kısmı kırılmada kayık görünebilir; PLE-02'de denetlenir, düzeltmesi Faz 7'nin işidir. |
+| Terrain derinlik verisi var mı? | World Builder'da `briefTerrain.lake(x, z)` kıyıya imzalı mesafe (`inside`, içeride pozitif) ve göl kotunu verir. Çalışma anında `forge.lake` için `buildLakeGeometry` ([terrainLakeWater.ts](../../src/engine/water/terrainLakeWater.ts)) köşe başına derinlik, kıyı parçaları (adalar dahil) ve bağlı yüz kapsamını üretir. İkisi de `src/engine`'de, Node'da yüklenir. | Derinlik = göl kotu − zemin yüksekliği, kıyı mesafesi gerçek kıyı parçalarından hesaplanabilir. Editörde elle konan göl de aynı veriye sahip. |
+| Dalga yüksekliğine erişim var mı? | `lakeWaveOffset(x, z, depth, t, p)` CPU'da ([lakeWaves.ts](../../src/engine/water/lakeWaves.ts)). GPU karşılığı göl materyalinde. Varsayılan dalga 2 cm, kıyıda söner. Faz 7 "Göl görünümü" adım 2 dalga ve normal yolunu yeniden düzenliyor. | Yüzen yapraklar aynı fonksiyonla tepe noktasında kaldırılabilir. Fonksiyonun son biçimi Faz 7'den sonra belli olur; PLE yalnız okur. |
+| Vegetation / Props üreticileri yeniden kullanılabilir mi? | Kaya tarifi (`RockAngular`, `RockRounded`), ağaç üreticisi v6 (akçaağaç, huş, meşe, kavak, çam, ladin, fındık), şerit / demet ot ve otsu üreticiler (rozet, şemsiye, çiçek başı, PG8.5), orman zemini ayrıntıları (dal, eğrelti, taş, yüzey kökleri). Bitki ailesi ve WES tepkisi ortak. | Saz, nemli alan otu ve kıyı çiçeği ot / otsu üreticisinin genişlemesi. Hasır otunun silindirik başağı, nilüfer yaprağı, su mercimeği yaması, su altı bitkisi ve söğüdün sarkık dalı yeni biçim ister. Kızılağaç mevcut ağaç üreticisinde ön ayardır. Ölü odun PG6'ya bağlı. |
+
+**Yerleşimde eksik olanlar:**
+
+- Foliage kuralları ([proceduralFoliage.ts](../../src/engine/foliage/proceduralFoliage.ts) `FoliageRuleParams`)
+  boya katmanı ağırlığı, dünya yüksekliği bandı, eğim bandı, gürültü, küme ve stand bilir.
+  Su derinliği, kıyı mesafesi ve "su yüzeyine çapalı" yerleşim yok. Yükseklik bandı tek göl
+  için derinliğe yaklaşır, farklı kottaki iki gölde çalışmaz.
+- World Builder örtüsünde göl yatağı ve kıyısı tek `bed` rolüdür (bütün örtülerde
+  `riverbed`). `waterside` bandı yalnız çöl ve bozkırda var. Su kenarında `rocks.water`
+  sayısı kadar kaya saçılır ([temporarySteps.ts](../../src/engine/worldbuilder/build/temporarySteps.ts) `scatterRocks`).
+- **Terrain'de en fazla 8 boya katmanı var** (`TERRAIN_MAX_LAYERS`). Hazır örtüler 6–8
+  katman kullanıyor. Rapordaki altı kıyı zemin katmanı (ıslak toprak, kum, çakıl, yosun,
+  aşınmış kıyı, dip tortusu) yeni boya katmanı olarak eklenemez (K-PLE-3).
+- Kıyı ıslaklığı su render'ında zaten var (`shoreWetness`, [shoreWetness.ts](../../src/render/water/shoreWetness.ts)).
+  "Islak toprak" görünümünün bir kısmını karşılar; PLE onu kopyalamaz.
+
+## 3. Tasarım özeti
+
+Rapordaki mimari şeması motorda şöyle karşılanır:
+
+| Rapordaki kutu | Motordaki karşılığı (öneri, K-PLE kararlarına bağlı) |
+|---|---|
+| World Builder / Lake | `forge.lake` aktörü (kot, seed, çalışma alanı, yatak). World Builder göl ürettiğinde ekosistem bileşenini de yazar. |
+| Lake Ecosystem Generator | `forge.lakeEcosystem@1` bileşeni (gölün aktöründe): profil referansı, seed, kıyı genişliği, katman başına yoğunluk çarpanı ve açık / kapalı, kullanıcı yasak / boya maskesi. Profil bir JSON asset'idir (`*.lakeecosystem.json`), hazır profiller paket içeriğidir. |
+| Ecological Mask Generator | `src/engine/water/ecosystem/` saf modülü: göl geometrisi + terrain'den derinlik, imzalı kıyı mesafesi, eğim, korunaklılık, nem, zemin türü ve yasak alan kanalları; bölge uygunlukları (Z1–Z5). Deterministik, Node'da yüklenir, testlidir. |
+| Vegetation / Environment Props | Profil katmanları foliage kurallarına derlenir. Kurala isteğe bağlı **su bandı** eklenir: derinlik aralığı, kıyı mesafesi aralığı, geçiş payı ve çapa (`ground` / `waterSurface`). Kümeler PG8.5'in `cluster` / `oneSpecies` / stand düzeniyle. |
+| Landscape | **Göl dibi yüzeyi** (K-PLE-3): gölün kapsadığı terrain yüzlerinden üretilen, terrain'in birkaç cm üstünde duran, kendi materyal karışımını (cobble, dalgalı kum, tortu, çakıl) köşe ağırlıklarıyla taşıyan örgü. Su çizgisinin hemen altında biter. Su çizgisi ve üstü terrain'in mevcut yatak katmanı, kıyı ıslaklığı ve çakıl / taş ayrıntı örnekleriyle kalır. |
+| WebGPU scene | Mevcut foliage halkası, GPU güdümlü batch, LOD / billboard, rüzgâr kancası, bitki ailesi WES tepkisi. Yeni olanlar yalnız örnek başına iki kanca: su altı salınımı ve yüzey dalgasını izleme. |
+
+**Üretim sırası** (rapordaki beş adım): göl alanını ve zemin yüksekliğini örnekle → derinlik
+ve kıyı maskeleri → uygunluk ve kümelenme alanları → büyük nesneler, bitki grupları, ince
+ayrıntı sırayla (büyük olan küçüğü dışlar) → çakışma temizliği ve instance paketleri.
+
+**Seed:** göl aktörünün kimliği + bileşen seed'i + katman kimliğinden türer. Bir katmanın
+yoğunluğu değişince yalnız o katmanın ve ondan sonra yerleşen katmanların hücreleri yeniden
+üretilir ("kirlenen katmanlar").
+
+**Yaşam döngüsü:** Göl silinince bileşen ve ondan türeyen kurallar gider, foliage halkası
+hücreleri boşaltır. Undo / redo, seed ve profil kayıtta korunur.
+
+## 4. Açık kararlar (K-PLE)
+
+K-PLE-1…4 kapandı (kullanıcı, 2026-12-01).
+
+| No | Soru | Öneri | Alternatif |
+|---|---|---|---|
+| K-PLE-1 | Üretilen örnekler kaydedilir mi? | **Kapandı (kullanıcı, 2026-12-01): kaydedilmez.** Level yalnız bileşeni tutar. Örnekler World Builder örtüsünün kuralları gibi foliage halkasında, çalışma anında, worker'da üretilir. | "Generate" ile boyalı foliage örneklerine bake (reddedildi). |
+| K-PLE-2 | Ekolojik maske nerede hesaplanır? | **Kapandı (kullanıcı, 2026-12-01): çalışma anında, önbellekli.** Gölün geometrisi kurulduğunda bir kez, ızgara olarak (0,5–1 m), bellekte; terrain düzenlenince tazelenir. | Maske dokusunu asset olarak pişirmek (reddedildi). |
+| K-PLE-3 | Kıyı zemin katmanları (8 katman sınırı) | **Kapandı (kullanıcı, 2026-12-01): göl dibi yüzeyi.** Göl başına, gölün kapsadığı terrain yüzlerinden üretilen ayrı örgü; terrain'in birkaç cm üstünde, kendi materyal karışımıyla (köşe ağırlıkları PLE-01 maskesinden). Terrain delinmez, katman almaz, kaydedilmez (göl geometrisi gibi yeniden üretilir), çarpışması yok. Kenarı su çizgisinin hemen altında biter; dikiş suyun, sığ su geçişinin ve köpüğün altında kalır. Kostik ve kıyı ıslaklığı aynı `terrainWaterLighting` düğümünden okunur (su kodu değişmez). Belirli bir mesafeden sonra çizilmez, dip orada terrain'e kalır. Su çizgisi ve üstü (Z1) terrain'in yatak katmanı, kıyı ıslaklığı ve saçılan çakıl / taşla kalır. Kıyı eteği (yüzeyin su çizgisi üstüne dither'lı uzantısı) yalnız PLE-06a görüldükten sonra denenir. | Katman sınırını artırmak, kıyı decal'ları ya da bed katmanında materyal içi maske (reddedildi). |
+| K-PLE-4 | Büyük kaya ve suya uzanan kütükler | **Kapandı (kullanıcı, 2026-12-01): `collision` açık foliage örneği.** | Üretilmiş statik mesh aktörleri (reddedildi). |
+| K-PLE-5 | Zamanlama | **PLE-00 ve PLE-01 başladı (kullanıcı, 2026-12-01).** Görsel kabulü olan PLE-02 ve sonrası Faz 7 "Göl görünümü" kabulünden sonra (öneri); böylece "su görünümü değişmedi" karşılaştırması sabit bir referansa dayanır. | Faz 7'yle paralel. |
+
+## 5. Fazlar
+
+Her faz dikey bir dilimdir ve kendi kapısıyla biter. Görsel beğeni kullanıcı kabulüdür;
+kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün çekirdeği
+(bileşen, profil, seed, katman yoğunluğu) PLE-01'de gelir, PLE-08 onu tamamlar. Bütçe
+ölçümü her bitki diliminde kısa tutulur, PLE-09 toplu ölçümdür.
+
+**Dilim grupları ve sıra:**
+
+| Grup | Fazlar | Öncelik (rapor) |
+|---|---|---|
+| A · Temel | PLE-00, PLE-01 | Çok yüksek |
+| B · Kıyı | PLE-02, PLE-03, PLE-06a, PLE-06b | Çok yüksek / yüksek |
+| C · Yüzey ve su altı | PLE-04, PLE-05 | Yüksek |
+| D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
+| E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
+| F · Sonraki | PLE-10, nehir / dere | Sonraki |
+
+### PLE-00 · Doğrulama ve referans sahneler
+
+- [x] K-PLE-1…4 kararları (2026-12-01).
+- [ ] İki referans göl. **World Builder gölü hazır (2026-12-01):** `samples/starter`'dan geçici proje
+      (`%TEMP%/forge-ple/ple-lakes`, paketler starter + worldbuilder), `npm run world:random -- --size small
+      --landform valley --lakes 2 --rivers 0 --cover forest --seed 1042` → `content/levels/PleForestLakes`:
+      iki göl, kotlar 6,29 m ve 8,02 m, terrain aralığı 2 m, ~9 k hücre. Elle konan spline yataklı göl açık.
+- [ ] Her göl için üç poz. Pozlar gölün gerçek kıyısından hesaplanır (doğu kıyısında yakın, eğik genel,
+      batı kıyısından alçak açı; `.forge-cache/ple/capture.mts`, yerel, commit'lenmez). İlk çekimler
+      vekil türlerle, ekosistem açık (aşağıda). Ekosistemsiz "su referansı" çekimi Faz 7 "Göl görünümü"
+      kabulünden sonra alınır (K-PLE-5), yoksa göl görünümü değişince bayatlar.
+- [x] Kısa deney (su altı görünürlüğü): su altı katmanının örnekleri kırılmada görünüyor ve derine
+      doğru kayboluyor; su yolunda değişiklik gerekmedi. Sudan çıkan sazın kırılmadaki görüntüsü
+      gerçek saz üreticisiyle PLE-02 kapısında.
+- [ ] Göl dibi yüzeyi deneyi (K-PLE-3): göl kapsamından tek düz renkli örgü, terrain'in birkaç
+      cm üstünde. Yakın ve uzak pozlarda terrain LOD'u ile içe geçme / havada kalma, su
+      çizgisindeki kenar dikişi, z-fighting; mesafe sınırının nerede gerektiği.
+- [ ] Taban ölçümü: iki gölde GPU kare süresi (p95), draw sayısı, planar yakalama maliyeti.
+- *Kapı:* kararlar plana yazıldı; referans kayıt ve çekimler `render-refs/candidates/ple-00-*`;
+  su altı görünürlüğü ve kırılma sınırı belgelendi.
+
+**Bulgu (2026-12-01): World Builder göllerinin kıyısı dik.** Göl yatağı kıyıdan 30° eğimle iniyor
+(`forge.lake.bed.shoreSlope`, World Builder'ın `briefTerrain` göl yatağı). 0–1,2 m'lik sığ su bandı
+kıyıdan yalnız ~2 m, nilüfer bandı (0,5–2,5 m) ~3,5 m içeri uzanıyor: sazlık ve nilüfer gölün çevresinde
+ince bir halka olur, rapordaki geniş sığ kıyı (littoral) oluşmaz. İlk denemede lake-1'de 1.989 saz,
+1.167 yüzen yaprak ve 4.444 su altı örneği bu ince bantlarda kaldı; genel görünümde göl neredeyse boş
+okunuyor. Seçenekler: World Builder göl yatağına profil başına sığ kıyı rafı (yatak biçimi değişir,
+terrain'e yazılır) ya da bölgeleri derinlik yerine kıyı mesafesiyle genişletmek (dik kıyıda derin suda
+saz). Karar kullanıcıda (PLE-02 öncesi).
+
+**İlk kontrol çekimi (2026-12-01, PLE-01 ile).** Başlıklı Chrome, gerçek WebGPU (NVIDIA Ampere), High,
+1280 × 800, DPR 1, yaz ve açık hava. Deneme profili starter türleriyle vekil: kıyı AlpineTussock, saz
+FieldWheat, yüzen yaprak MeadowClover (`surface` çapası), su altı MeadowSeedHeads, kıyı çizgisi kaya
+RockRounded. Göl başına dört katman ve kayalar; iki gölün ringi ve ana terrain ringi birlikte
+(3 ring, ~3,9 k hücre, 22–38 k örnek), konsol hatası yok. Kıyı kayaları su çizgisinde, kıyı otu kıyı
+bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake Ecosystem iki gölün bölgelerini
+çiziyor. Çekimler yerelde `.forge-cache/ple/shots/`; vekil türlerle olduğu için görsel kabul konusu değil.
+
+### PLE-01 · Ekolojik maskeler, derinlik ve kıyı mesafesi
+
+- [x] **Su alanı** (`src/engine/water/ecosystem/lakeWaterField.ts`, Codex): gölün bağlı ıslak üçgenleri,
+      dünya kıyı parçaları ve köşe yükseklikleri → köşe başına imzalı kıyı mesafesi (kesin segment
+      uzaklığı, kovalı arama, ±64 m) ve korunaklılık (16 ışında açık su uzunluğu, 160 m'de doyar; 4
+      köşede bir hesaplanıp bilinear doldurulur). Derinlik alanda tutulmaz: kural göl kotu − zemin
+      yüksekliğini kendisi hesaplar. Eğim foliage üreticisinde zaten var. Nem ve zemin türü PLE-06a ile
+      birlikte (o güne kadar derinlik + mesafe yetiyor); yasak alan PLE-08'in fırçasıyla.
+- [x] **Bölgeler** (`lakeZones.ts`): Z1–Z5 varsayılan bantları (kıyı genişliğine bağlı), bant başına
+      `terrainMaskBand` geçişi, bölge ağırlıkları.
+- [x] **Kuralda su bandı** (`proceduralFoliage.ts`): `FoliageRuleParams.water` (göl kimliği, derinlik /
+      mesafe / korunaklılık bantları, `ground` / `surface` çapası); su bandı olan kural boya kapısı
+      olmadan çalışabilir (`layerId: ""`). Bant yalnız örnek siler, kalanları oynatmaz. `surface` çapalı
+      örnek göl kotunda, dik durur. Su alanları göl kimliğiyle depoda ve worker'larda (`setWater`).
+- [x] **Bileşen ve profil** (`features/water/schema.ts`): `forge.lakeEcosystem@1` (etkin, profil,
+      seed, kıyı genişliği, sekiz kategori çarpanı) ve `forge.lakeEcosystemProfile@1`
+      (`*.lakeecosystem.json`: katman = kategori, bölge, foliage türü, yoğunluk, çapa, bant
+      geçersiz kılmaları, eğim, küme, gürültü, kenar ölçeği). Derleme `lakeEcosystemRules.ts`:
+      katman başına kural, seed = bileşen seed'i + göl + katman kimliği (başka katman değişince
+      korunur). SDK yüzeyi değişmedi.
+- [x] **Çalışma anı yolu:** su bağlaması göl kurulunca şeklini (`lakeShapes.ts` kayıt defteri)
+      yayımlar; alan şekil sürümü başına bir kez, iş birlikli kurulur ve tüketiciler arasında paylaşılır.
+      Foliage bağlaması ekosistemli gölü yerleşim kaynağı sayar: profil → kurallar → türler, alan
+      hazır olunca ring başlar. Göl ringi terrain'in kendi ringiyle çakışmasın diye üreticide ayrı
+      kimlik taşır. Göl kalkınca ya da kuruyunca alan ve ring bırakılır.
+- [x] **Editör:** Show > Lake Ecosystem gölün alanı üzerinde bölge ağırlıklarından karışan renkli
+      ızgara çizer (kıyı hardal, sığ yeşil, yüzey camgöbeği, su altı mavi, açık su soluk); seçimde
+      tıklama almaz.
+- *Kapı:*
+  - [x] Aynı göl + seed iki koşuda aynı alan baytları (test).
+  - [x] Farklı kotta iki gölün bantları karışmıyor (depo testi; World Builder dünyasında 6,29 m ve
+        8,02 m'deki iki gölde her katmanın örnekleri yalnız kendi gölünün alanında, Node tanığı).
+  - [x] Adalı gölde ada kıyı dışında sayılıyor, kıyı mesafesi adanın çevresinde de doğru (test).
+  - [x] En büyük göl (512 × 512 hücre, 1 m): alan 0,69–0,80 s toplam, en uzun dilim 3,8 ms
+        (ışın ve mesafe partileri ayrı sınırlı), 2,0 MiB. 2 m aralıkta 0,30 s. World Builder
+        göllerinde (2 m, ~9 k hücre) 18–24 ms.
+  - [ ] Gerçek WebGPU kontrol çekimi: PLE-00 çekimleriyle birlikte (aşağıda).
+
+### PLE-02 · Kamış, saz ve nemli kıyı bitkileri
+
+- [ ] Üreticiler: **Phragmites** (ince gövde, şerit yaprak, açık kahverengi püskül; ot
+      üreticisinin uzun gövde varyantı), **Typha** (dik şerit yapraklar, silindirik başak; başak
+      biçimi yeni), **Carex / Juncus** (kavisli yaprak; Juncus yuvarlak gövde), **Iris / Caltha**
+      (kıyı çiçeği; otsu üreticisi). Her ailede yaş, renk, boy, yoğunluk, eğim ve kuruma çeşidi.
+- [ ] Z1 ve Z2 kuralları: sazlar Z2'de dipte köklü, kıyıya doğru seyrelir; nemli ot Z1'de;
+      kıyı çiçeği nemli kıyıda küçük koloniler. Yoğun topluluklar ve boşluklar (PG8.5 kümesi,
+      tek türlü öbekler); gölün tamamı tek tip sazla çevrilmez.
+- [ ] Rüzgâr mevcut `_WIND` ağırlıklarıyla; sazlarda örnek başına faz farkı.
+- [ ] İlk profil: Temperate Forest Lake'in kıyı katmanları.
+- *Kapı:* referans göllerde üç poz; sazların su çizgisinde dik ve sudan çıkışı doğru; kırılmada
+  sazın üst kısmı belirgin bozulma yapmıyor (yapıyorsa Faz 7'ye kayıt); su referansı çekimiyle
+  açık su piksellerinde fark yok; bütçe (§6) içinde. Görsel kabul kullanıcıda.
+
+### PLE-03 · Kayalar, taşlar ve doğal kümelenme
+
+- [ ] Kıyı kayası ön ayarları (mevcut kaya tarifinden: yassı, yuvarlak, kısmen gömülü) ve
+      çakıl / küçük taş (orman zemini taşlarından).
+- [ ] Kompozisyon kuralı: büyük kaya → çevresinde ikincil parçalar → yosun ve nemli ot.
+      Büyük örnekler önce yerleşir, küçükler onların etrafında yoğunlaşır ve içlerine girmez.
+- [ ] Kısmen su altındaki kayada yosun / nem izi: kaya materyalinin `variation` yolu içinde,
+      su çizgisine göre bant (su materyaline dokunmadan). Su çizgisi bilgisinin örneğe nasıl
+      taşınacağı bu fazda belirlenir.
+- [ ] World Builder'ın `rocks.water` saçılımı, ekosistemi olan gölde PLE'ye bırakılır (çift kaya yok).
+- *Kapı:* kaya kümeleri gölün sınırına ve kotuna uyuyor; collision (K-PLE-4) Play'de çalışıyor;
+  aynı seed aynı yerleşim; görsel kabul kullanıcıda.
+
+### PLE-04 · Nilüfer ve serbest yüzen bitkiler
+
+- [ ] **Nymphaea** üreticisi: çentikli yüzen yaprak (birkaç çap), çiçek; yaprak kümesi.
+      **Lemna**: minik yaprak yaması (tek kartta çok yaprak), uzakta birleşik yama tonu.
+- [ ] Su yüzeyine çapa: örnek göl kotuna oturur; tepe noktasında `lakeWaveOffset` ile aynı
+      dalga (Faz 7'nin son dalga fonksiyonu, yalnız okunur). Yüzeyle z-fighting ve planar
+      yansımanın kırpma düzlemi denetlenir.
+- [ ] Z3 kuralları: nilüfer dipte köklü (derinlik bandı), su mercimeği korunaklı koylarda
+      (korunaklılık kanalı) yamalar halinde.
+- *Kapı:* dalgalı ve durgun suda yapraklar yüzeyde kalıyor (batma, yüzme, titreme yok); sabit
+  ve hareketli kamerada uzak yamalar titremiyor; açık su payı profilin değerinde kalıyor;
+  görsel kabul kullanıcıda.
+
+### PLE-05 · Su altı bitkileri ve dip detayları
+
+- [ ] **Ceratophyllum / Myriophyllum** üreticisi: ince dallı, tüylü su altı siluetleri (kart).
+      Dip tortusu ve dipte küçük taş.
+- [ ] Su altı salınımı: rüzgârdan bağımsız, düşük genlikli, yavaş; örnek başına kanca.
+- [ ] Z4 kuralları: ışığa bağlı derinlik bandı (gölün `bedVisibility` ve soğurma değerinden
+      türeyen görünür derinliğin içinde); Z5 açık su korunur.
+- [ ] Kamera su altındayken (`underwaterView`) görünüm ve maliyet.
+- *Kapı:* bitkiler kırılmada görünür, derine doğru kayboluyor; görünmeyecek derinlikte örnek
+  üretilmiyor (bütçe boşa gitmiyor); su altı kamerasında hata yok; görsel kabul kullanıcıda.
+
+### PLE-06a · Göl dibi yüzeyi
+
+- [ ] Örgü üretimi (saf, `src/engine/water/ecosystem/`): göl kapsamının terrain yüzlerinden,
+      su çizgisinin hemen altında biten kenarla; köşe başına materyal ağırlıkları PLE-01
+      maskesinden (derinlik, eğim, kıyı mesafesi, gürültü). Terrain düzenlenince göl
+      geometrisiyle birlikte yeniden üretilir; kaydedilmez.
+- [ ] Doku tarifleri (`forge.surfaceTextureRecipe`): cobble (hücresel), dalgalı kum (sırtlı;
+      yön kıyıya göre çevrilebilir), tortu, çakıl. Profil karışımı seçer (Alpine çakıl ve cobble,
+      Marsh tortu, Meadow Pond kum ve tortu, ...).
+- [ ] Materyal: en çok dört materyalin köşe ağırlıklı karışımı; kostik ve kıyı ıslaklığı
+      `terrainWaterLighting` düğümünden; su altında hep ıslak; mesafe sınırı ve LOD. WebGL2 ikizi işlevsel.
+- *Kapı:* su referansı çekiminde açık su ve kıyı değişmedi; terrain LOD'unda içe geçme ve su
+  çizgisinde dikiş yok; kostik yüzeyde kesilmiyor; gölün ek GPU süresi ve draw sayısı ölçüldü;
+  görsel kabul kullanıcıda.
+
+### PLE-06b · Kıyı geçişi (Z1)
+
+- [ ] Su çizgisi ve üstü: terrain'in yatak katmanı + kıyı ıslaklığı + saçılan çakıl, küçük taş
+      ve yosunlu taş; sığ suda iri cobble parçaları ayrı örnek olarak dibe oturur.
+- [ ] İsteğe bağlı kıyı eteği: dip yüzeyinin su çizgisi üstüne dither'lı kenarla uzantısı;
+      yalnız 06a görüldükten sonra ve kuru kıyıda dikiş görünmüyorsa.
+- *Kapı:* kuru kıyı suya çekilmiyor, su çizgisinde sert bant yok; görsel kabul kullanıcıda.
+
+### PLE-07 · Kök, dal ve kuru ağaç gövdesi
+
+- **Bağımlılık:** PG6 (ölü odun, döküntü) üreticisi.
+- [ ] Suya uzanan gövdeler, kırık dallar, sürüklenmiş odun: PG6 tariflerinden; kıyı eğimine
+      ve suya yönelik yerleşim.
+- [ ] Açıkta kalan kökler: orman zemini yüzey kökü üreticisi; erozyonlu (dik) kıyıda, kıyı
+      ağacının konumuna bağlı.
+- [ ] Kıyı ağaçları: **Alnus** (mevcut ağaç üreticisinde ön ayar), **Salix** (sarkık dal biçimi
+      ağaç üreticisine eklenir). Z1'de, mevcut orman ve `waterside` kurallarıyla çakışmadan.
+- *Kapı:* kök ve kütükler ilişkili ağaç / eğimle tutarlı; Salix ve Alnus için LOD, impostor ve
+  WES tepkisi PV-WES matrisinden geçiyor; görsel kabul kullanıcıda.
+
+### PLE-08 · Profiller, editör ve katman kontrolü
+
+- [ ] Beş hazır profil: **Temperate Forest Lake**, **Alpine Lake**, **Marsh & Wetland**,
+      **Mediterranean Lake**, **Meadow Pond**. Biyom ön ayarıdır, oyun taksonomisi değildir.
+- [ ] Gölün Details paneli > Ecosystem: Enable, Profile, Seed, Shore Width, katman başına
+      yoğunluk (kıyı bitkileri, sazlık, nilüfer, su altı, su mercimeği, kaya ve taş, kuru gövde,
+      kıyı ağaçları). Kaydırıcı + kutu, Türkçe ipucu, İngilizce ad (editör parametre kuralları).
+      Yüzdeler yoğunluk çarpanıdır, alan örtüsü değildir.
+- [ ] Katman başına yeniden üretim, boyama / silme ve yasak alan fırçası, tek Undo, kalite profili.
+- [ ] World Builder: örtüden varsayılan profil (orman → Temperate Forest, alpin → Alpine,
+      çayır → Meadow Pond, bozkır / çöl → Mediterranean); World Builder penceresinde seçilebilir.
+- [ ] Ajan: `forge edit set` ile bileşen alanları; `forge stats` göl ekosistemi örnek sayılarını
+      katman başına raporlar.
+- *Kapı:* düzenle → kaydet → yeniden aç → Play aynı sonuç; profil değişimi yalnız kirlenen
+  katmanları yeniden üretiyor; göl silme / geri alma kaynak bırakmıyor; editör smoke'u.
+
+### PLE-09 · Animasyon, LOD, culling ve bütçe
+
+- [ ] Uzak temsil: sazlık ve nilüfer yamaları uzakta billboard / birleşik yama tonu; küçük
+      yapraklar binlerce ayrı nesne yerine instance paketleri.
+- [ ] Gölge ve planar yansıma payı: yoğun sazlığın yansıma ve gölge geçitlerindeki maliyeti,
+      gerekirse yansımada daha düşük LOD.
+- [ ] Toplu ölçüm (`measure:lake-ecosystem` önerisi): iki referans göl × ekosistemsiz / profil
+      başına, 1080p High, 60 Hz adımlı: gönderim, kare CPU, GPU p95, draw, bellek; hücre döngüsünde
+      kaynak sızıntısı yok.
+- *Kapı:* §6 bütçeleri tutuyor; ölçüm kaydı `render-refs/runs/*-lake-ecosystem.json`.
+
+### PLE-10 · Mevsimsel çeşitlilik (sonraki)
+
+- [ ] Bitki ailesi tepki profilleri: sazlar sonbaharda saman rengine döner, kışın kuru saplar
+      ayakta kalır; nilüfer ve su mercimeği kışın yok; kar sazların üstünde. Buz su
+      materyalini değiştireceği için kapsam dışı.
+- *Kapı:* PV-WES-01 / 03 / 05 / 08 göl bitkileriyle; mevsim geçişinde pipeline +0.
+
+### Sonraki · Nehir ve dere
+
+PLE'nin maske ve kural sözleşmesi nehir şeridine (spline'a imzalı mesafe, akış yönü) uygulanır.
+PLE-09 kapandıktan sonra ayrı adım olarak açılır.
+
+## 6. Ortak kabul ölçütleri
+
+- **Su görünümü değişmez:** su görünümünü belirleyen kod (`src/render/water/**`: materyal, dalga,
+  yansıma, kırılma, kostik) PLE commit'lerinde değişmez. `features/water/render.ts`'e yalnız çizimi
+  etkilemeyen eklemeler girer (göl şeklini ekosisteme yayımlamak gibi). Dalga fonksiyonunu okumak için
+  bir paylaşım çıkarması gerekirse ekosistemsiz su çekimi önceki çekimle aynı kalır. Ekosistem kapalıyken
+  referans çekimleri değişmez.
+- **Determinizm:** aynı göl, seed ve profil iki koşuda aynı yerleşim; farklı seed farklı küme deseni.
+- **Uyum:** hiçbir örnek bandının dışında (kıyı bitkisi derin suda, yüzen yaprak karada değil);
+  yollar, yapı alanları ve yasak maske boş kalır.
+- **Kalıcılık:** profil, seed ve katman ayarları kaydet / yükle ve Undo / Redo ile korunur.
+- **Bütçe (öneri, PLE-00 ölçümüyle kesinleşir):** referans gölde tam profilin ek GPU p95'i ve
+  draw sayısı sınırlı; G6 (gönderim ≤ 3 ms, ana iş parçacığı ≤ 6 ms) korunur; bitki başına script
+  veya materyal yok, tür başına batch.
+- **Render kabulü** yerelde, başlıklı tarayıcıda, gerçek WebGPU'da. WebGL2 ikizi yalnız işlevsel.
+
+## 7. Riskler
+
+| Risk | Etki | Önlem |
+|---|---|---|
+| Faz 7 "Göl görünümü" çalışması dalga, soğurma ve kırılmayı değiştiriyor | PLE'nin su altı ve yüzen bitki ayarları bayatlar | K-PLE-5: görsel kabullü dilimler göl kabulünden sonra |
+| Kırılmada bağlı havza kontrolü yok | Sudan çıkan sazların üstü su altında kayık görünür | PLE-02 kapısında denetim; düzeltme Faz 7 adım 4 |
+| 8 boya katmanı sınırı | Kıyı zemin çeşitliliği boya katmanıyla yapılamaz | K-PLE-3: göl dibi yüzeyi + kıyıda ayrıntı örnekleri |
+| Göl dibi yüzeyi ile terrain LOD'u | Uzakta yüzey terrain'in içine geçer ya da havada kalır | PLE-00 deneyi; mesafe sınırı, uzakta dip terrain'e kalır |
+| Yoğun, alfa testli sazlık | Overdraw, gölge ve planar yansımada iki kat maliyet | Küme + boşluk düzeni, yansımada düşük LOD, PLE-09 ölçümü |
+| Yüzen yaprak ile su yüzeyi | Z-fighting, dalgada batma, planar kırpma düzleminde kesilme | PLE-04'te dalga izleme ve küçük kot payı |
+| Maske kurulumu büyük gölde yavaş | Açılışta veya düzenlemede takılma | Worker / işbirlikli iş (`CooperativeWork`), PLE-01 ölçümü |
+| PG6 henüz açılmadı | PLE-07 bekler | PLE-07 sırada sona yakın; diğer fazlar bağımsız |
+
+## 8. İş bölümü
+
+Saf ve iyi tanımlı parçalar (maske kanalları, bölge uygunlukları, kıyı mesafesi, yeni üreticilerin
+mesh çekirdeği ve testleri) imza ve kabul ölçütüyle Codex'e verilebilir. Tasarım, TSL kancaları,
+editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
+
+## İlerleme kaydı
+
+| Tarih | Kayıt |
+|---|---|
+| 2026-12-01 | Plan açıldı. Rapor `docs/planned/` altına alındı, doğrulama sınırı kodla karşılaştırıldı (§2), K-PLE-1…5 kullanıcıya soruldu. |
+| 2026-12-01 | K-PLE-3 kapandı: göl dibi yüzeyi (kullanıcı). PLE-06, 06a dip yüzeyi ve 06b kıyı geçişi olarak ayrıldı; PLE-00'a dip yüzeyi deneyi eklendi. K-PLE-1, 2, 4 öneriler olduğu gibi kapandı. Kullanıcı PLE-00 ve PLE-01'i başlattı. |
+| 2026-12-01 | PLE-01: su alanı ve bölgeler (Codex), kuralda su bandı ve yüzey çapası, `forge.lakeEcosystem` + profil asset türü, göl şekli kayıt defteri, foliage bağlaması, editörde Show > Lake Ecosystem. Testler, tür denetimi, katman / Node yükleme / SDK / dosya bütçesi kapıları geçti. PLE-00: World Builder referans dünyası, ilk WebGPU kontrol çekimi (0 hata), dik kıyı bulgusu kullanıcıya soruldu. |
