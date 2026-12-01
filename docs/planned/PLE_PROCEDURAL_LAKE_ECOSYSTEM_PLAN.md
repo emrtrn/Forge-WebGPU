@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.3 · 2026-12-01 · PLE-01 kodu ve kapısının Node / test maddeleri tamam; PLE-00 başladı (World Builder referans gölü, su altı görünürlüğü, dik kıyı bulgusu).
+**Sürüm:** v0.4 · 2026-12-01 · World Builder göllerine sığ kıyı rafı (kullanıcı kararı).
+Önceki: v0.3 · 2026-12-01 · PLE-01 kodu ve kapısının Node / test maddeleri tamam; PLE-00 başladı.
 Önceki: v0.2 · 2026-12-01 · K-PLE-3 göl dibi yüzeyiyle kapandı (kullanıcı), PLE-06 ikiye ayrıldı.
 Önceki: v0.1 · 2026-12-01 · Plan açıldı.
 
@@ -137,14 +138,25 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 - *Kapı:* kararlar plana yazıldı; referans kayıt ve çekimler `render-refs/candidates/ple-00-*`;
   su altı görünürlüğü ve kırılma sınırı belgelendi.
 
-**Bulgu (2026-12-01): World Builder göllerinin kıyısı dik.** Göl yatağı kıyıdan 30° eğimle iniyor
-(`forge.lake.bed.shoreSlope`, World Builder'ın `briefTerrain` göl yatağı). 0–1,2 m'lik sığ su bandı
-kıyıdan yalnız ~2 m, nilüfer bandı (0,5–2,5 m) ~3,5 m içeri uzanıyor: sazlık ve nilüfer gölün çevresinde
-ince bir halka olur, rapordaki geniş sığ kıyı (littoral) oluşmaz. İlk denemede lake-1'de 1.989 saz,
-1.167 yüzen yaprak ve 4.444 su altı örneği bu ince bantlarda kaldı; genel görünümde göl neredeyse boş
-okunuyor. Seçenekler: World Builder göl yatağına profil başına sığ kıyı rafı (yatak biçimi değişir,
-terrain'e yazılır) ya da bölgeleri derinlik yerine kıyı mesafesiyle genişletmek (dik kıyıda derin suda
-saz). Karar kullanıcıda (PLE-02 öncesi).
+**Bulgu ve karar (2026-12-01): World Builder göllerine sığ kıyı rafı.** Göl yatağı kıyıdan 14° eğimle
+iniyordu (`LAKE_SHORE_SLOPE_DEG`); 0–1,2 m'lik sığ su bandı kıyıdan ~5 m, nilüfer bandı ~10 m içeri
+uzanıyor, terrain'in 2 m aralığıyla sazlık ve nilüfer ince bir halka oluyordu. **Kullanıcı kararı: World
+Builder'a sığ kıyı rafı** (bölgeleri kıyı mesafesiyle genişletmek reddedildi).
+
+- [x] `lakeBedTarget` isteğe bağlı raf alır: kıyıdan `width` metrede `depth` metreye yumuşak iniş,
+      sonra gölün kendi eğimiyle dibe. Kıyının kara tarafı da rafın eğimiyle yükselir (alçak, ıslak
+      kenar); halka dışında değişiklik yok. Rafsız ve sıfır genişlikli raf eski profille aynı.
+- [x] Brief'te göl başına `shelf: { width, depth }` (yalnız göl; nehirde hata). Rastgele dünya rafı
+      örtüye göre yazar (`LAKE_SHELVES`, `randomWorld.ts`): orman 12 m / 1 m, çayır 16 / 0,9,
+      tarla 14 / 1, bozkır 10 / 0,8, çöl 6 / 0,7, alpin 4 / 0,8. Değerler başlangıç; brief'te göl
+      başına değiştirilebilir. Rafsız eski brief'ler aynı terrain'i üretir.
+- [x] Editördeki spline yataklı göl: `forge.lake.bed.shelfWidth` (0 kapalı, varsayılan) ve `shelfDepth`;
+      mevcut göller değişmez.
+- [x] World Builder göl aktörünün çalışma alanı kıyı halkasını (16 m) kapsar; kıyı bandı alanın dışında
+      kesilmez.
+- Etki (aynı dünya, seed 1042, orman): lake-1'de saz 1.989 → 5.242 (kıyıdan 6 m yerine 13,8 m'ye
+  kadar), yüzen yaprak 1.167 → 1.789 (19,8 m'ye kadar); lake-2'de saz 2.514 → 6.782. Su altı katmanı
+  aynı kaldı.
 
 **İlk kontrol çekimi (2026-12-01, PLE-01 ile).** Başlıklı Chrome, gerçek WebGPU (NVIDIA Ampere), High,
 1280 × 800, DPR 1, yaz ve açık hava. Deneme profili starter türleriyle vekil: kıyı AlpineTussock, saz
@@ -360,3 +372,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | Plan açıldı. Rapor `docs/planned/` altına alındı, doğrulama sınırı kodla karşılaştırıldı (§2), K-PLE-1…5 kullanıcıya soruldu. |
 | 2026-12-01 | K-PLE-3 kapandı: göl dibi yüzeyi (kullanıcı). PLE-06, 06a dip yüzeyi ve 06b kıyı geçişi olarak ayrıldı; PLE-00'a dip yüzeyi deneyi eklendi. K-PLE-1, 2, 4 öneriler olduğu gibi kapandı. Kullanıcı PLE-00 ve PLE-01'i başlattı. |
 | 2026-12-01 | PLE-01: su alanı ve bölgeler (Codex), kuralda su bandı ve yüzey çapası, `forge.lakeEcosystem` + profil asset türü, göl şekli kayıt defteri, foliage bağlaması, editörde Show > Lake Ecosystem. Testler, tür denetimi, katman / Node yükleme / SDK / dosya bütçesi kapıları geçti. PLE-00: World Builder referans dünyası, ilk WebGPU kontrol çekimi (0 hata), dik kıyı bulgusu kullanıcıya soruldu. |
+| 2026-12-01 | Kullanıcı kararı: World Builder göllerine sığ kıyı rafı. `lakeBedTarget` rafı, brief `shelf`, örtüye göre `LAKE_SHELVES`, editör gölünde `shelfWidth` / `shelfDepth`, göl çalışma alanı kıyı halkasını kapsıyor. Testler ve kapılar geçti. |
