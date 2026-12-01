@@ -1,7 +1,7 @@
 // Ported from Forge WebGL src/scene/proceduralFoliageRing.ts @ forge-webgl-final (04b5fb23); the model ring only — far billboards and far tint are phase 5c F3; drawing goes through a sink instead of Forge's FoliageRenderBinding.
 import type { TerrainTileLookup } from "../terrain/terrainHeightQuery.ts";
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
-import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds } from "../world/foliageRing.ts";
+import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
 import type { FoliageCellGenerator, FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import { foliageRuleDensity, type FoliageRuleParams } from "./proceduralFoliage.ts";
@@ -88,6 +88,10 @@ export class FoliageRing {
   private readonly synced = new Map<string, Map<string, TerrainTileData>>();
   private readonly ready: ReadyCell[] = [];
   private readonly inFlight = new Set<Promise<void>>();
+  /** The last plan's cells not asked for yet, in plan order (rule by rule, nearest first). */
+  private queue: { rule: number; cell: FoliageRingCell }[] = [];
+  /** Cells the last pump passed over because their tiles were not resident yet. */
+  private waiting = 0;
   private readonly warn: (message: string) => void;
   private nextToken = 1;
   private disposed = false;
@@ -112,22 +116,38 @@ export class FoliageRing {
   }
 
   /**
-   * Plans the rings, requests new cells and builds `budget` finished ones, then more while `more` says so
-   * (the caller's time budget: a slow frame must not slow the ring down to a few cells a second, and cells
-   * built in one frame grow a batch once instead of once a frame).
+   * Plans the rings (when `replan`), requests queued cells while fewer than `maxInFlight` are in flight and
+   * builds `budget` finished ones, then more while `more` says so (the caller's time budget: a slow frame
+   * must not slow the ring down to a few cells a second, and cells built in one frame grow a batch once
+   * instead of once a frame). Planning every rule is the costly part: a caller skips it while the camera
+   * stands still, and the queue keeps feeding the generator in between.
    */
-  update(center: readonly [number, number], cullScale: number, density: number, budget = 1, more?: () => boolean): void {
+  update(center: readonly [number, number], cullScale: number, density: number, budget = 1, more?: () => boolean, replan = true): void {
     if (this.disposed) return;
     this.syncTiles();
-    this.plan(center, cullScale, density, this.options.maxInFlight ?? 8);
+    if (replan) this.plan(center, cullScale, density);
+    this.pump(this.options.maxInFlight ?? 8);
     this.apply(budget, more);
+  }
+
+  /** Cells asked for and not built yet. */
+  get pending(): number {
+    let pending = 0;
+    for (const state of this.rules) pending += state.pending.size;
+    return pending;
+  }
+
+  /** Cells of the last plan still waiting for their tiles: planning again picks them up once the tiles are in. */
+  get waitingForTiles(): number {
+    return this.waiting;
   }
 
   /** Generates and builds every cell in range with resident tiles at once. */
   async prepare(center: readonly [number, number], cullScale: number, density: number): Promise<void> {
     if (this.disposed) return;
     this.syncTiles();
-    this.plan(center, cullScale, density, Infinity);
+    this.plan(center, cullScale, density);
+    this.pump(Infinity);
     while (this.inFlight.size > 0) await Promise.all([...this.inFlight]);
     if (!this.disposed) this.apply(Infinity);
   }
@@ -146,6 +166,7 @@ export class FoliageRing {
       // In-flight answers read the old tiles; their tokens no longer match.
       state.pending.clear();
     }
+    this.queue = [];
   }
 
   snapshot(): FoliageRingSnapshot {
@@ -169,13 +190,14 @@ export class FoliageRing {
       state.pending.clear();
     }
     this.ready.length = 0;
+    this.queue = [];
     for (const id of this.terrains.keys()) this.options.generator.removeTerrain(id);
   }
 
-  private plan(center: readonly [number, number], cullScale: number, density: number, maxInFlight: number): void {
+  private plan(center: readonly [number, number], cullScale: number, density: number): void {
+    const queue: { rule: number; cell: FoliageRingCell }[] = [];
     for (const [index, state] of this.rules.entries()) {
-      const { id, typeId, rule, type, cullEnd } = state.source;
-      const terrain = this.terrains.get(state.source.terrain.id)!;
+      const { id, typeId, cullEnd } = state.source;
       const { radius, capped } = foliageRingRadius(cullEnd, cullScale, state.bounds);
       if (capped && !state.warnedCap) {
         state.warnedCap = true;
@@ -192,31 +214,52 @@ export class FoliageRing {
         state.pending.delete(key);
         if (state.built.delete(key)) this.options.sink.remove(foliageRingOwner(id, key));
       }
-      for (const cell of plan.build) {
-        if (this.inFlight.size >= maxInFlight) return;
-        if (!this.cellTilesReady(terrain, cell.cellX, cell.cellZ, state.cellSize)) continue;
-        const token = this.nextToken++;
-        state.pending.set(cell.key, { keep: cell.keepFraction, token });
-        const job = this.options.generator.generate({
-          terrainId: terrain.id,
-          rule,
-          type,
-          request: { cellX: cell.cellX, cellZ: cell.cellZ, cellSize: state.cellSize, keepFraction: cell.keepFraction },
-        }).then(
-          ({ count, matrices }) => {
-            if (this.disposed) return;
-            this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices, count });
-          },
-          (error: unknown) => {
-            if (this.disposed) return;
-            this.warn(`[foliage] rule ${id} cell ${cell.key}: ${error instanceof Error ? error.message : String(error)}`);
-            // Built empty, so a failing cell is not retried every frame.
-            this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices: new Float32Array(0), count: 0 });
-          },
-        ).finally(() => this.inFlight.delete(job));
-        this.inFlight.add(job);
-      }
+      for (const cell of plan.build) queue.push({ rule: index, cell });
     }
+    this.queue = queue;
+  }
+
+  /** Asks the generator for queued cells while fewer than `maxInFlight` jobs are in flight. */
+  private pump(maxInFlight: number): void {
+    let waiting = 0;
+    let next = 0;
+    const kept: { rule: number; cell: FoliageRingCell }[] = [];
+    for (; next < this.queue.length && this.inFlight.size < maxInFlight; next += 1) {
+      const entry = this.queue[next]!;
+      const state = this.rules[entry.rule]!;
+      const { cell } = entry;
+      // Asked for (or rebuilt at this keep) since the plan: nothing to do.
+      if (state.pending.get(cell.key)?.keep === cell.keepFraction) continue;
+      const terrain = this.terrains.get(state.source.terrain.id)!;
+      if (!this.cellTilesReady(terrain, cell.cellX, cell.cellZ, state.cellSize)) { waiting += 1; kept.push(entry); continue; }
+      this.request(entry.rule, state, terrain, cell);
+    }
+    this.queue = kept.concat(this.queue.slice(next));
+    this.waiting = waiting;
+  }
+
+  private request(index: number, state: RuleState, terrain: FoliageRingTerrain, cell: FoliageRingCell): void {
+    const { id, rule, type } = state.source;
+    const token = this.nextToken++;
+    state.pending.set(cell.key, { keep: cell.keepFraction, token });
+    const job = this.options.generator.generate({
+      terrainId: terrain.id,
+      rule,
+      type,
+      request: { cellX: cell.cellX, cellZ: cell.cellZ, cellSize: state.cellSize, keepFraction: cell.keepFraction },
+    }).then(
+      ({ count, matrices }) => {
+        if (this.disposed) return;
+        this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices, count });
+      },
+      (error: unknown) => {
+        if (this.disposed) return;
+        this.warn(`[foliage] rule ${id} cell ${cell.key}: ${error instanceof Error ? error.message : String(error)}`);
+        // Built empty, so a failing cell is not retried every frame.
+        this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices: new Float32Array(0), count: 0 });
+      },
+    ).finally(() => this.inFlight.delete(job));
+    this.inFlight.add(job);
   }
 
   private apply(budget: number, more?: () => boolean): void {

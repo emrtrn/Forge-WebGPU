@@ -163,6 +163,11 @@ export class FoliageFar {
     this.sendTints(cullScale);
   }
 
+  /** Draws the blocks whose answers arrived, without planning (frames between plans). */
+  flush(): void {
+    if (!this.disposed) this.apply();
+  }
+
   /** Resolves once no block job is in flight (their answers are drawn by the next `update`). */
   async whenIdle(): Promise<void> {
     while (this.inFlight.size > 0) await Promise.all([...this.inFlight]);

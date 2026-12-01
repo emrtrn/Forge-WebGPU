@@ -62,11 +62,13 @@ const CELLS_PER_FRAME = 2;
 /** Main-thread time per frame for building more finished ring cells than CELLS_PER_FRAME, ms. */
 const CELLS_FRAME_MS = 3;
 /**
- * The ring is planned again when the camera moved this far (m), when cells are pending or the quality
- * changed, and at least every REPLAN_FRAMES frames (tiles that streamed in). Forge planned every frame; the
- * plan is the same for a still camera, and it was a third of the frame's main thread (plan 5c F7 profile).
+ * The ring is planned again when the camera moved this far (m) or the quality changed, and at least every
+ * REPLAN_FRAMES frames. Forge planned every frame; planning every rule is costly (74 rules on a World
+ * Builder forest: 8 % of a flight's main thread when it ran while cells were pending), and the plan barely
+ * changes within a quarter of the smallest (32 m) cell. Between plans the ring keeps asking for the cells
+ * the last plan queued and builds the finished ones.
  */
-const REPLAN_DISTANCE = 1;
+const REPLAN_DISTANCE = 8;
 /** Far billboard blocks generated per rule per plan once ready (Forge: one per frame, on the main thread). */
 const FAR_BLOCKS_PER_PLAN = 1;
 const REPLAN_FRAMES = 30;
@@ -422,16 +424,17 @@ export default defineRenderBinding({
           }
           const plan = entry.planned;
           const qualityKey = `${quality.foliageCullDistanceScale}|${quality.grassDensity}`;
-          const due = !plan || entry.filling || entry.ring.snapshot().pending > 0 || (entry.far?.pending ?? 0) > 0 || plan.quality !== qualityKey
+          const due = !plan || plan.quality !== qualityKey
             || plan.frames >= REPLAN_FRAMES || Math.hypot(center[0] - plan.x, center[1] - plan.z) >= REPLAN_DISTANCE;
+          entry.ring.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : CELLS_PER_FRAME, moreCells, due);
           if (due) {
-            entry.ring.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : CELLS_PER_FRAME, moreCells);
             entry.far?.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : FAR_BLOCKS_PER_PLAN);
             entry.planned = { x: center[0], z: center[1], quality: qualityKey, frames: 0 };
           } else {
+            entry.far?.flush();
             plan.frames += 1;
           }
-          const settled = surface.settled() && entry.ring.snapshot().pending === 0 && (entry.far?.pending ?? 0) === 0;
+          const settled = surface.settled() && entry.ring.pending === 0 && (entry.far?.pending ?? 0) === 0;
           if (settled && entry.busy) {
             // The batches' models: readiness waits for them too.
             const release = entry.busy;
