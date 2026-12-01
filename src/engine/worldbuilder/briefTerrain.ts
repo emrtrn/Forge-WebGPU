@@ -22,7 +22,8 @@
  * below it. Carving only lowers the ground.
  *
  * Lakes (`water[].polygon`) carve the editor's Lake bed shape
- * (`lakeBedTarget`): the surface sits `surfaceDepth` (default
+ * (`lakeBedTarget`) along the polygon rounded into a closed Catmull-Rom curve
+ * (`lakeOutline`), so the shore has no corners: the surface sits `surfaceDepth` (default
  * `LAKE_SURFACE_DEPTH`) below the lowest ground on a ring `LAKE_TRANSITION`
  * wide outside the shore, so the ring holds the water in; the bed falls at
  * `LAKE_SHORE_SLOPE_DEG` from the shore to `bedDepth` (default `LAKE_DEPTH`)
@@ -175,6 +176,28 @@ function catmullRom(a: number, b: number, c: number, d: number, t: number): numb
   return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 }
 
+/** Most points a lake outline gains between two brief points. */
+const LAKE_OUTLINE_STEPS = 6;
+/** Spacing a lake outline aims for between its points, metres. */
+const LAKE_OUTLINE_SAMPLE = 10;
+
+/** A lake polygon rounded into a closed Catmull-Rom curve through its points. */
+export function lakeOutline(polygon: readonly WorldPoint[]): WorldPoint[] {
+  const count = polygon.length;
+  if (count < 3) return [...polygon];
+  const at = (index: number): WorldPoint => polygon[(index + count) % count]!;
+  const points: WorldPoint[] = [];
+  for (let segment = 0; segment < count; segment += 1) {
+    const [a, b, c, d] = [at(segment - 1), at(segment), at(segment + 1), at(segment + 2)];
+    const steps = Math.min(LAKE_OUTLINE_STEPS, Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / LAKE_OUTLINE_SAMPLE)));
+    for (let step = 0; step < steps; step += 1) {
+      const t = step / steps;
+      points.push([catmullRom(a[0], b[0], c[0], d[0], t), catmullRom(a[1], b[1], c[1], d[1], t)]);
+    }
+  }
+  return points;
+}
+
 function valleyShape(brief: WorldBrief, valley: BriefValley): ValleyShape {
   const rows = valley.sections
     .map((section): ValleyRow => {
@@ -291,7 +314,7 @@ function reliefOffset(brief: WorldBrief, shapes: readonly ValleyShape[]): ((x: n
   }));
   protect("water", brief.water.map((water): DistanceSource => (water.line
     ? { kind: "polyline", points: water.line.map(world) }
-    : { kind: "polygon", polygon: water.polygon!.map(world) })));
+    : { kind: "polygon", polygon: lakeOutline(water.polygon!.map(world)) })));
   protect("valleyFloors", shapes.map((shape): DistanceSource => ({
     kind: "polygon",
     polygon: [...shape.rows.map((row): WorldPoint => [row.floorW, row.z]), ...[...shape.rows].reverse().map((row): WorldPoint => [row.floorE, row.z])],
@@ -425,7 +448,7 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   // A lake's ring is read on the carved ground: a river bed through it is where the water would leave.
   const lakes: WaterLake[] = brief.water
     .filter((water) => !water.line)
-    .map((water) => waterLake(water, water.polygon!.map((point) => briefToWorld(brief, point)), riverCarved));
+    .map((water) => waterLake(water, lakeOutline(water.polygon!.map((point) => briefToWorld(brief, point))), riverCarved));
   const lakeHits = (x: number, z: number): LakeHit[] => lakes
     .filter((lake) => x > lake.min[0] - lake.transition && x < lake.max[0] + lake.transition
       && z > lake.min[1] - lake.transition && z < lake.max[1] + lake.transition)

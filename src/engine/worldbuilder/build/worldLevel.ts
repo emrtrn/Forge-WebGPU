@@ -151,7 +151,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
       continue;
     }
     const radius = Math.max(seed[0] - minX, maxX - seed[0], seed[1] - minZ, maxZ - seed[1]);
-    const size = Math.min(256, Math.max(1, 2 * (radius + build.def.spacing * 4)));
+    const size = Math.min(LAKE_LIMITS.size, Math.max(1, 2 * (radius + build.def.spacing * 4)));
     actors.push(waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size }));
   }
   if (build.ocean && build.ground.ocean) {

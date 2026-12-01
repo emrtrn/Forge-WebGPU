@@ -1,6 +1,6 @@
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
 
-export const LAKE_LIMITS = { bodies: 8, cells: 65_536, tiles: 16, decodeBytes: 32 * 1024 ** 2, geometryBytes: 16 * 1024 ** 2 } as const;
+export const LAKE_LIMITS = { bodies: 8, cells: 262_144, size: 1024, tiles: 16, decodeBytes: 32 * 1024 ** 2, geometryBytes: 32 * 1024 ** 2 } as const;
 export const LAKE_WHEEL_RIPPLE_DEFAULTS = {
   wheelRipplesEnabled: true, wheelRippleStrength: 2, wheelRippleSpeed: 1.8,
   wheelRippleWidth: 0.45, wheelRippleWavelength: 0.35, wheelRippleLifetime: 1.6, wheelRippleInterval: 0.12,
@@ -23,7 +23,7 @@ export function lakePlacement(def: WorldTerrainDef, seed: readonly [number, numb
     const cells = tiles * def.tileQuads;
     const middle = (coordinate - origin) / def.spacing;
     if (middle < 0 || middle >= cells) throw new Error("Lake seed is outside the terrain.");
-    const half = Math.min(127, size / (2 * def.spacing));
+    const half = Math.min(Math.sqrt(LAKE_LIMITS.cells) / 2 - 1, size / (2 * def.spacing));
     return [origin + Math.max(0, Math.floor(middle - half)) * def.spacing,
       origin + Math.min(cells, Math.ceil(middle + half)) * def.spacing] as const;
   };

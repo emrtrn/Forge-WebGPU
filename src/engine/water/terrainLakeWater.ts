@@ -231,7 +231,7 @@ function* lakeGeometrySteps(snapshot: LakeSnapshot, connected?: (triangles: Uint
   out.coverage = { min: [...lake.bounds.min], nx, nz, spacing: def.spacing, triangles: wet };
   out.bytes = out.positions.byteLength + out.depths.byteLength + out.uvs.byteLength + out.indices.byteLength + out.shore.byteLength + out.cuts.byteLength + wet.byteLength;
   out.bytes += vc * 2 * Float32Array.BYTES_PER_ELEMENT;
-  if (out.bytes > LAKE_LIMITS.geometryBytes) return { ...emptyLake(lake, "over-budget", "Lake geometry exceeds 16 MiB"), cells: out.cells };
+  if (out.bytes > LAKE_LIMITS.geometryBytes) return { ...emptyLake(lake, "over-budget", `Lake geometry exceeds ${LAKE_LIMITS.geometryBytes / 1024 ** 2} MiB`), cells: out.cells };
   const slopes = new Float32Array(vc * 2), weights = new Float32Array(vc);
   for (let k = 0; k < ic; k += 3) {
     const a = out.indices[k]!, b = out.indices[k + 1]!, c = out.indices[k + 2]!;

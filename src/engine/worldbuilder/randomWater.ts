@@ -35,7 +35,9 @@ export const RIVER_SIZES = {
   large: { width: 10, bedDepth: 2.5, surfaceDepth: 1.1 },
 } as const;
 /** Lake shore radius range by world size, metres. */
-export const LAKE_RADII = { small: [40, 70], medium: [55, 110], large: [75, 160] } as const;
+export const LAKE_RADII = { small: [80, 140], medium: [110, 220], large: [150, 320] } as const;
+/** Shares of the wanted radius a lake tries, largest first, where the full one does not fit; 0 is the smallest lake. */
+const FIT_SCALES = [1, 0.8, 0.65, 0.5, 0.35, 0] as const;
 /** Lake bed depth below its surface, metres. */
 export const RANDOM_LAKE_DEPTH = 4;
 /**
@@ -221,22 +223,22 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
 
   const [minRadius, maxRadius] = LAKE_RADII[options.size];
   const lakes: Lake[] = [];
-  /** How much the ground rises round a shore of `radius` (its irregular outline reaches 1.2 × radius). */
+  /** How much the ground rises round a shore of `radius` (its irregular outline reaches 1.25 × radius). */
   const ringRise = ([cx, cz]: WorldPoint, radius: number): number => {
     let [low, high] = [Infinity, -Infinity];
     for (let k = 0; k < 24; k += 1) {
       const angle = (k / 24) * Math.PI * 2;
-      for (const reach of [0.85 * radius, 1.2 * radius + LAKE_TRANSITION]) {
+      for (const reach of [0.85 * radius, 1.25 * radius + LAKE_TRANSITION]) {
         const value = terrain.ground(cx + reach * Math.cos(angle), cz + reach * Math.sin(angle));
         [low, high] = [Math.min(low, value), Math.max(high, value)];
       }
     }
     return high - low;
   };
-  /** The largest radius from `radius` down that fits here, or null. */
-  const fitRadius = (centre: WorldPoint, radius: number): number | null => {
-    for (const scale of [1, 0.8, 0.65]) {
-      const r = Math.max(0.7 * minRadius, radius * scale);
+  /** The largest radius from `radius` down (by `scales`) that fits here, or null. */
+  const fitRadius = (centre: WorldPoint, radius: number, scales: readonly number[] = FIT_SCALES): number | null => {
+    for (const scale of scales) {
+      const r = Math.max(0.35 * minRadius, radius * scale);
       if (lakeFits(centre, r) && ringRise(centre, r) <= LAKE_RING_RISE) return r;
     }
     return null;
@@ -251,11 +253,14 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
       return Math.hypot(x - centre[0], z - centre[1]) >= radius + 60;
     });
   const addLake = (centre: WorldPoint, radius: number): void => {
+    // Two lobe waves and a little noise; the terrain rounds the points into a curve (`lakeOutline`).
     const phase = next() * Math.PI * 2;
     const lobes = 2 + Math.floor(next() * 3);
+    const detailPhase = next() * Math.PI * 2;
+    const detail = lobes + 2 + Math.floor(next() * 2);
     const polygon = Array.from({ length: 16 }, (_, k): WorldPoint => {
       const angle = (k / 16) * Math.PI * 2;
-      const r = radius * (1 + 0.16 * Math.sin(lobes * angle + phase) + 0.12 * (next() - 0.5));
+      const r = radius * (1 + 0.14 * Math.sin(lobes * angle + phase) + 0.06 * Math.sin(detail * angle + detailPhase) + 0.08 * (next() - 0.5));
       return [centre[0] + r * Math.cos(angle), centre[1] + r * Math.sin(angle)];
     });
     lakes.push({ id: `lake-${lakes.length + 1}`, centre, radius, polygon });
@@ -296,7 +301,8 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     pits.sort((a, b) => b.depth * Math.sqrt(b.area) - a.depth * Math.sqrt(a.area));
     for (const pit of pits) {
       if (lakes.length >= lakeCount) break;
-      if (pit.area < 0.4 * Math.PI * minRadius * minRadius) continue;
+      // A pit a quarter of the smallest lake's area still takes one: the lake is carved larger than the pit.
+      if (pit.area < 0.1 * Math.PI * minRadius * minRadius) continue;
       const radius = fitRadius(pit.centre, Math.min(maxRadius, Math.max(minRadius, Math.sqrt(pit.area / Math.PI))));
       if (radius !== null) addLake(pit.centre, radius);
     }
@@ -356,30 +362,38 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     if (lakes.length >= lakeCount || course.endsIn !== "edge") return;
     // A river another one flows into keeps its whole course.
     if (courses.some((other) => other.joins === courseIndex)) return;
-    for (const share of [0.6, 0.5, 0.7, 0.4]) {
+    const wanted = minRadius + next() * (maxRadius - minRadius) * 0.6;
+    FIT_SCALES.some((scale) => [0.6, 0.5, 0.7, 0.4].some((share) => {
       const index = Math.floor(share * course.cells.length);
       const centre = at(course.cells[index]!);
-      const radius = fitRadius(centre, minRadius + next() * (maxRadius - minRadius) * 0.6);
-      if (radius === null) continue;
+      const radius = fitRadius(centre, wanted, [scale]);
+      if (radius === null) return false;
       addLake(centre, radius);
       const lake = lakes[lakes.length - 1]!;
       const shore = course.cells.findIndex((cellIndex) => insideLake(at(cellIndex)) === lake);
       course.cells.length = Math.max(2, shore < 0 ? index + 1 : shore);
       course.endsIn = "lake";
-      break;
-    }
+      return true;
+    }));
   });
   if (lakes.length < lakeCount) {
     const gentle = order
       .filter((index) => !blocked[index] && !riverCells.has(index))
       .sort((a, b) => height[a]! - height[b]! || a - b);
-    for (let attempt = 0; attempt < gentle.length && lakes.length < lakeCount; attempt += 1) {
-      const centre = at(gentle[attempt]!);
-      const radius = fitRadius(centre, minRadius + next() * (maxRadius - minRadius) * 0.5);
-      if (radius !== null && courses.every((course) => course.cells.every((index) => {
-        const [x, z] = at(index);
-        return Math.hypot(x - centre[0], z - centre[1]) >= radius + 30;
-      }))) addLake(centre, radius);
+    // Every spot is tried at full size before any at a smaller one, so a lake shrinks only where none fits.
+    while (lakes.length < lakeCount) {
+      const wanted = minRadius + next() * (maxRadius - minRadius) * 0.5;
+      const placed = FIT_SCALES.some((scale) => gentle.some((cell) => {
+        const centre = at(cell);
+        const radius = fitRadius(centre, wanted, [scale]);
+        if (radius === null || !courses.every((course) => course.cells.every((index) => {
+          const [x, z] = at(index);
+          return Math.hypot(x - centre[0], z - centre[1]) >= radius + 30;
+        }))) return false;
+        addLake(centre, radius);
+        return true;
+      }));
+      if (!placed) break;
     }
   }
   if (lakes.length < lakeCount) notes.push(`lakes: room for ${lakes.length} of ${lakeCount}`);

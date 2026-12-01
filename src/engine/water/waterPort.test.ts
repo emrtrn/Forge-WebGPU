@@ -176,7 +176,7 @@ check("terrain lake: local geometry at million-metre origin, immutable snapshot 
   assert.ok(result.positions.every((v) => Math.abs(v) <= 48));
   const def: WorldTerrainDef = { ...large.def, tilesX: 100, tilesZ: 100 };
   const lake = { ...large.lake, seed: [def.origin[0] + 10, def.origin[2] + 10] as [number, number],
-    bounds: { min: [def.origin[0], def.origin[2]] as [number, number], max: [def.origin[0] + 512, def.origin[2] + 512] as [number, number] } };
+    bounds: { min: [def.origin[0], def.origin[2]] as [number, number], max: [def.origin[0] + 1024, def.origin[2] + 1024] as [number, number] } };
   await assert.rejects(prepareLakeSnapshot({ def, tiles: new Map() }, lake), /over-budget/);
   const single = { ...doc.def, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number], tiles: [{ key: "0_0", minHeight: 0, maxHeight: 8 }] };
   const tile = createFlatTerrainTile(single, 0, 0); tile.heights.fill(8);

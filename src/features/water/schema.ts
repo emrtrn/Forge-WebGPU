@@ -39,7 +39,7 @@ export const Ocean = defineComponent("forge.ocean", 1, {
 
 export const Lake = defineComponent("forge.lake", 1, {
   terrain: actorRef({ label: "Terrain" }),
-  size: num({ min: 1, max: 256, default: 64, label: "Working Area (m)" }),
+  size: num({ min: 1, max: 1024, default: 64, label: "Working Area (m)" }),
   waveHeight: num({ min: 0, max: 0.3, default: 0.02, label: "Wave Height (m)" }),
   waveLength: num({ min: 6, max: 40, default: 12, label: "Wave Length (m)" }),
   wavePeriod: num({ min: 2, max: 12, default: 5, label: "Wave Period (s)" }),
