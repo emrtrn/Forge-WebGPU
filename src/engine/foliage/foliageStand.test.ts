@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { FOLIAGE_FULL_BANDS, planFoliageRing } from "../world/foliageRing.ts";
 import { foliageStandReach, type FoliageStandFields } from "./foliageAsset.ts";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
-import { foliageClusterPick } from "./foliageCluster.ts";
+import { foliageClusterBoost, foliageClusterPick } from "./foliageCluster.ts";
+import { forEachStandSlot, type StandSlot } from "./foliageStand.ts";
 import { foliageRuleDensity, generateFoliageBlock, generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "./proceduralFoliage.ts";
 
 const SIZE = 512;
@@ -104,4 +105,23 @@ test("a clustered stand with oneSpecies grows each cluster as one species, and e
   expect(Math.min(...dominant)).toBeGreaterThanOrEqual(0.5);
   expect(dominant.reduce((sum, value) => sum + value, 0) / dominant.length).toBeGreaterThan(0.9);
   expect(new Set(groups.map((counts) => counts.indexOf(Math.max(...counts)))).size).toBe(species);
+});
+
+test("oneSpecies visits the same ordered slots on either side of a cluster grid border", () => {
+  const seed = 1101, cluster = { spacing: 7, radius: 3.5, oneSpecies: true };
+  const density = 0.09 * foliageClusterBoost(cluster);
+  const stand = { from: 0, to: 1, patch: 0 };
+  const collect = (minX: number, maxX: number): StandSlot[] => {
+    const slots: StandSlot[] = [];
+    forEachStandSlot(seed, density, stand, minX, -42, maxX, 35, (slot) => {
+      slots.push({ ...slot });
+      return true;
+    }, { cluster, seed });
+    return slots;
+  };
+  const border = -7, all = collect(-42, 35);
+  expect(all.length).toBeGreaterThan(100);
+  expect(new Set(all.map(({ x, z }) => `${x} ${z}`)).size).toBe(all.length);
+  expect(collect(-42, border)).toEqual(all.filter(({ x }) => x < border));
+  expect(collect(border, 35)).toEqual(all.filter(({ x }) => x >= border));
 });

@@ -12,7 +12,7 @@ import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
-import { foliageClusterBoost, foliageClusterWeight, type FoliageClusterParams } from "./foliageCluster.ts";
+import { createFoliageClusterField, foliageClusterBoost, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
 
 export interface FoliageSurface {
@@ -263,6 +263,8 @@ export function generateFoliageCell(
   const minX = cellX * cellSize, minZ = cellZ * cellSize;
   // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
   const boost = rule.cluster ? foliageClusterBoost(rule.cluster) : 1;
+  const clusterSeed = rule.cluster?.maskSeed ?? noiseSeed;
+  const clusterField = rule.cluster && createFoliageClusterField(rule.cluster, clusterSeed, minX, minZ, minX + cellSize, minZ + cellSize);
   const perSide = Math.max(1, Math.round(cellSize * Math.sqrt(rule.density * boost)));
   // A stand's slots vary a little from cell to cell round the share's count.
   const candidates = rule.stand ? Math.ceil(foliageRuleDensity(rule) * boost * cellSize * cellSize * 2) + 64 : perSide * perSide;
@@ -274,7 +276,7 @@ export function generateFoliageCell(
     const weight = surface.layerWeightAt(rule.layerId, x, z);
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
-    if (rule.cluster && r < keepFraction * mask) mask *= foliageClusterWeight(rule.cluster, noiseSeed, x, z);
+    if (clusterField && r < keepFraction * mask) mask *= clusterField.weight(x, z);
     if (r >= keepFraction * mask) return;
     const y = surface.heightAt(x, z);
     const n = surface.normalAt(x, z);
@@ -299,7 +301,7 @@ export function generateFoliageCell(
     forEachStandSlot(rule.seed, rule.density * boost, rule.stand, minX, minZ, minX + cellSize, minZ + cellSize, (slot) => {
       place(slot.x, slot.z, slot.r, slot.scaleT, slot.yawT, slot.offsetT);
       return count < limit;
-    }, rule.cluster?.oneSpecies && !rule.cluster.invert ? { cluster: rule.cluster, seed: rule.cluster.maskSeed ?? noiseSeed } : undefined);
+    }, clusterField && rule.cluster?.oneSpecies && !rule.cluster.invert ? { cluster: rule.cluster, seed: clusterSeed, field: clusterField } : undefined);
     return { count, matrices: matrices.slice(0, count * 16) };
   }
   const rng = makeFoliageRng(foliageCellSeed(rule.seed, cellX, cellZ));

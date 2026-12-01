@@ -12,7 +12,6 @@
 //   blocks meet without a seam, and the stand's rules share their clusters.
 
 import { foliageCellSeed } from "./foliageHash.ts";
-import { makeFoliageRng } from "./foliageRoll.ts";
 
 export interface FoliageClusterParams {
   /** Distance between cluster centres, metres. */
@@ -38,6 +37,8 @@ const FALLOFF_MEAN = 0.3;
 const SIZE_SQUARED_MEAN = (SIZE_MAX ** 3 - SIZE_MIN ** 3) / (3 * (SIZE_MAX - SIZE_MIN));
 /** Candidates never grow past this many times the rule's density. */
 const MAX_BOOST = 16;
+const SPECIES_SALT = 0x6a09e667;
+const MAX_CACHED_CELLS = 262144;
 
 /** The radius a cluster may have: under half its spacing, so a point only meets the clusters of its own and the eight neighbouring cells. */
 export function foliageClusterRadius(cluster: FoliageClusterParams): number {
@@ -60,10 +61,8 @@ export function foliageClusterWeight(cluster: FoliageClusterParams, ruleSeed: nu
 
 /** 0..1: how far inside a cluster the point is (the strongest of the clusters it falls in). */
 export function foliageClusterMask(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
-  return strongestCluster(cluster, seed, x, z);
+  return uncached.strongest(cluster.spacing, foliageClusterRadius(cluster), seed, x, z);
 }
-
-const SPECIES_SALT = 0x6a09e667;
 
 /**
  * 0..1, fixed per cluster: the pick of the strongest cluster the point falls in, or -1 outside every cluster
@@ -71,40 +70,146 @@ const SPECIES_SALT = 0x6a09e667;
  * species (`oneSpecies`).
  */
 export function foliageClusterPick(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
-  if (!(strongestCluster(cluster, seed, x, z) > 0) || strongestCell === null) return -1;
-  return makeFoliageRng(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, strongestCell[0], strongestCell[1]))();
+  foliageClusterMask(cluster, seed, x, z);
+  return uncached.winningPick;
 }
 
-/** The grid cell of the last `strongestCluster` call's cluster; null when it found none. Reused, not allocated. */
-let strongestCell: [number, number] | null = null;
-const cellScratch: [number, number] = [0, 0];
+type ClusterVisitor = (gx: number, gz: number, cx: number, cz: number, extentX: number, extentZ: number, pick: number) => void;
 
-function strongestCluster(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
-  strongestCell = null;
-  const spacing = cluster.spacing, radius = foliageClusterRadius(cluster);
-  if (!(radius > 0) || !(spacing > 0)) return 1;
-  const gx = Math.floor(x / spacing), gz = Math.floor(z / spacing);
-  let best = 0;
-  for (let dz = -1; dz <= 1; dz += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      const rng = makeFoliageRng(foliageCellSeed((seed ^ CLUSTER_SALT) >>> 0, gx + dx, gz + dz));
-      const cx = (gx + dx + 0.15 + 0.7 * rng()) * spacing, cz = (gz + dz + 0.15 + 0.7 * rng()) * spacing;
-      const present = rng() < PRESENT;
-      const size = radius * (SIZE_MIN + (SIZE_MAX - SIZE_MIN) * rng());
-      const stretch = Math.sqrt(1 + (STRETCH_MAX - 1) * rng()), turn = rng() * Math.PI;
-      if (!present) continue;
-      const ox = x - cx, oz = z - cz, cos = Math.cos(turn), sin = Math.sin(turn);
-      const u = (ox * cos + oz * sin) / stretch, v = (oz * cos - ox * sin) * stretch;
-      const t = Math.sqrt(u * u + v * v) / size;
-      if (t >= 1) continue;
-      const mask = 1 - t * t * (3 - 2 * t);
-      if (mask > best) {
-        best = mask;
-        cellScratch[0] = gx + dx;
-        cellScratch[1] = gz + dz;
-        strongestCell = cellScratch;
+// Indexed mulberry32 draws, matching makeFoliageRng without allocating a closure.
+function clusterRoll(seed: number, draw: number): number {
+  let t = (seed + draw * 0x6d2b79f5) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function createClusterGrid(minGX = 0, minGZ = 0, width = 0, height = 0) {
+  // The last entry is scratch space for queries outside the grid.
+  const scratch = width * height;
+  const present = new Uint8Array(scratch + 1);
+  const cx = new Float64Array(scratch + 1), cz = new Float64Array(scratch + 1);
+  const size = new Float64Array(scratch + 1), stretch = new Float64Array(scratch + 1);
+  const cos = new Float64Array(scratch + 1), sin = new Float64Array(scratch + 1);
+  const picks = new Float64Array(scratch + 1);
+  let winningX = 0, winningZ = 0, winningPick = -1;
+
+  function fill(at: number, spacing: number, radius: number, seed: number, gx: number, gz: number): void {
+    const cellSeed = foliageCellSeed((seed ^ CLUSTER_SALT) >>> 0, gx, gz);
+    cx[at] = (gx + 0.15 + 0.7 * clusterRoll(cellSeed, 1)) * spacing;
+    cz[at] = (gz + 0.15 + 0.7 * clusterRoll(cellSeed, 2)) * spacing;
+    present[at] = Number(clusterRoll(cellSeed, 3) < PRESENT);
+    size[at] = radius * (SIZE_MIN + (SIZE_MAX - SIZE_MIN) * clusterRoll(cellSeed, 4));
+    stretch[at] = Math.sqrt(1 + (STRETCH_MAX - 1) * clusterRoll(cellSeed, 5));
+    const turn = clusterRoll(cellSeed, 6) * Math.PI;
+    cos[at] = Math.cos(turn);
+    sin[at] = Math.sin(turn);
+    picks[at] = clusterRoll(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, gx, gz), 1);
+  }
+
+  function strongest(spacing: number, radius: number, seed: number, x: number, z: number): number {
+    winningPick = -1;
+    if (!(radius > 0) || !(spacing > 0)) return 1;
+    const gx = Math.floor(x / spacing), gz = Math.floor(z / spacing);
+    let best = 0;
+    for (let dz = -1; dz <= 1; dz += 1) {
+      const cellZ = gz + dz, row = cellZ - minGZ;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        const cellX = gx + dx, col = cellX - minGX;
+        let at = scratch;
+        if (row >= 0 && row < height && col >= 0 && col < width) at = row * width + col;
+        else fill(at, spacing, radius, seed, cellX, cellZ);
+        if (!present[at]) continue;
+        const ox = x - cx[at]!, oz = z - cz[at]!;
+        const u = (ox * cos[at]! + oz * sin[at]!) / stretch[at]!, v = (oz * cos[at]! - ox * sin[at]!) * stretch[at]!;
+        const t = Math.sqrt(u * u + v * v) / size[at]!;
+        if (t >= 1) continue;
+        const mask = 1 - t * t * (3 - 2 * t);
+        if (mask > best) {
+          best = mask;
+          winningX = cellX;
+          winningZ = cellZ;
+          winningPick = picks[at]!;
+        }
       }
     }
+    return best;
   }
-  return best;
+
+  return {
+    fill,
+    strongest,
+    get winningPick() { return winningPick; },
+    isStrongestCell: (gx: number, gz: number) => winningPick >= 0 && gx === winningX && gz === winningZ,
+    forEachCluster(visit: ClusterVisitor): void {
+      for (let row = 0; row < height; row += 1) {
+        for (let col = 0; col < width; col += 1) {
+          const at = row * width + col;
+          if (!present[at]) continue;
+          // Project the ellipse onto each axis and leave room for rounding.
+          const a = size[at]! * stretch[at]!, b = size[at]! / stretch[at]!;
+          const c = cos[at]!, s = sin[at]!, x = cx[at]!, z = cz[at]!;
+          const projectedX = Math.hypot(a * c, b * s), projectedZ = Math.hypot(a * s, b * c);
+          const extentX = projectedX + 8 * Number.EPSILON * (Math.abs(x) + projectedX);
+          const extentZ = projectedZ + 8 * Number.EPSILON * (Math.abs(z) + projectedZ);
+          visit(minGX + col, minGZ + row, x, z, extentX, extentZ, picks[at]!);
+        }
+      }
+    },
+  };
+}
+
+const uncached = createClusterGrid();
+
+export interface FoliageClusterField {
+  strongest(x: number, z: number): number;
+  pick(x: number, z: number): number;
+  weight(x: number, z: number): number;
+  /** Whether the last strongest query found this grid cell. */
+  isStrongestCell(gx: number, gz: number): boolean;
+  /** False when the region is too large to cache. */
+  canEnumerate: boolean;
+  forEachCluster(visit: ClusterVisitor): void;
+}
+
+/** Cache a region and its one-cell margin. Points outside it still use the same grid. */
+export function createFoliageClusterField(
+  cluster: FoliageClusterParams, seed: number, minX: number, minZ: number, maxX: number, maxZ: number,
+): FoliageClusterField {
+  const spacing = cluster.spacing, radius = foliageClusterRadius(cluster);
+  const active = radius > 0 && spacing > 0;
+  const minGX = Math.floor(minX / spacing) - 1, minGZ = Math.floor(minZ / spacing) - 1;
+  const endGX = Math.floor(maxX / spacing) + 2, endGZ = Math.floor(maxZ / spacing) + 2;
+  const width = endGX - minGX, height = endGZ - minGZ;
+  const canCache = width > 0 && height > 0 && width * height <= MAX_CACHED_CELLS
+    && Number.isSafeInteger(minGX) && Number.isSafeInteger(endGX)
+    && Number.isSafeInteger(minGZ) && Number.isSafeInteger(endGZ);
+  const build = (gridSeed: number) => {
+    if (!active || !canCache) return createClusterGrid();
+    const grid = createClusterGrid(minGX, minGZ, width, height);
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        grid.fill(row * width + col, spacing, radius, gridSeed, minGX + col, minGZ + row);
+      }
+    }
+    return grid;
+  };
+  const grid = build(seed);
+  const weightSeed = cluster.maskSeed ?? seed;
+  const weightGrid = weightSeed === seed ? grid : build(weightSeed);
+  const strongest = (x: number, z: number) => grid.strongest(spacing, radius, seed, x, z);
+  return {
+    strongest,
+    pick(x, z) {
+      strongest(x, z);
+      return grid.winningPick;
+    },
+    weight(x, z) {
+      const mask = weightGrid.strongest(spacing, radius, weightSeed, x, z);
+      return cluster.invert ? 1 - mask : mask;
+    },
+    isStrongestCell: grid.isStrongestCell,
+    canEnumerate: !active || canCache,
+    forEachCluster: grid.forEachCluster,
+  };
 }

@@ -16,7 +16,7 @@
 
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng } from "./foliageRoll.ts";
-import { foliageClusterPick, type FoliageClusterParams } from "./foliageCluster.ts";
+import { createFoliageClusterField, type FoliageClusterField, type FoliageClusterParams } from "./foliageCluster.ts";
 
 export interface FoliageStandParams {
   /** The rule's slots: those whose pick is in [from, to), 0..1. */
@@ -46,6 +46,53 @@ export interface StandSlot {
   offsetT: number;
 }
 
+function clusterSharesPick(pick: number, from: number, to: number): boolean {
+  const low = pick - CLUSTER_SPREAD / 2, high = pick + CLUSTER_SPREAD / 2;
+  const lowTurn = Math.floor(low), highTurn = Math.floor(high);
+  const start = low - lowTurn, end = high - highTurn;
+  if (lowTurn === highTurn) return !(end < from || start >= to);
+  return !(start >= to || from >= 1) || !(end < from || to <= 0);
+}
+
+function forEachClusterStandSlot(
+  field: FoliageClusterField, seed: number, stand: FoliageStandParams, step: number, rowStep: number,
+  minX: number, minZ: number, maxX: number, maxZ: number, visit: (slot: StandSlot) => boolean,
+): void {
+  const reach = JITTER / 2;
+  const accepted: (StandSlot & { i: number; j: number })[] = [];
+  field.forEachCluster((gx, gz, cx, cz, extentX, extentZ, clusterPick) => {
+    if (!clusterSharesPick(clusterPick, stand.from, stand.to)) return;
+    const left = Math.max(minX, cx - extentX), right = Math.min(maxX, cx + extentX);
+    const bottom = Math.max(minZ, cz - extentZ), top = Math.min(maxZ, cz + extentZ);
+    if (left > right || bottom > top) return;
+    const firstRow = Math.floor(bottom / rowStep - 0.5 - reach);
+    const lastRow = Math.ceil(top / rowStep - 0.5 + reach);
+    for (let j = firstRow; j <= lastRow; j += 1) {
+      const shift = (j & 1) * 0.5;
+      const firstCol = Math.floor(left / step - shift - 0.5 - reach);
+      const lastCol = Math.ceil(right / step - shift - 0.5 + reach);
+      for (let i = firstCol; i <= lastCol; i += 1) {
+        const rng = makeFoliageRng(foliageCellSeed(seed, i, j));
+        const x = (i + shift + 0.5 + (rng() - 0.5) * JITTER) * step;
+        const z = (j + 0.5 + (rng() - 0.5) * JITTER) * rowStep;
+        if (x < left || x > right || z < bottom || z > top || x >= maxX || z >= maxZ) continue;
+        let pick = clusterPick + (rng() - 0.5) * CLUSTER_SPREAD;
+        pick -= Math.floor(pick);
+        if (pick < stand.from || pick >= stand.to) continue;
+        if (!(field.strongest(x, z) > 0) || !field.isStrongestCell(gx, gz)) continue;
+        accepted.push({ i, j, x, z, r: rng(), scaleT: rng(), yawT: rng(), offsetT: rng() });
+      }
+    }
+  });
+
+  accepted.sort((a, b) => a.j - b.j || a.i - b.i);
+  const slot: StandSlot = { x: 0, z: 0, r: 0, scaleT: 0, yawT: 0, offsetT: 0 };
+  for (const { x, z, r, scaleT, yawT, offsetT } of accepted) {
+    slot.x = x; slot.z = z; slot.r = r; slot.scaleT = scaleT; slot.yawT = yawT; slot.offsetT = offsetT;
+    if (!visit(slot)) return;
+  }
+}
+
 /**
  * The rule's slots that end inside [minX, maxX) × [minZ, maxZ), in row order; `visit` gets one reused object and
  * stops the walk with false. With `species`, a slot's pick is its cluster's (slots outside every cluster are skipped).
@@ -54,9 +101,14 @@ export function forEachStandSlot(
   seed: number, density: number, stand: FoliageStandParams,
   minX: number, minZ: number, maxX: number, maxZ: number,
   visit: (slot: StandSlot) => boolean,
-  species?: { cluster: FoliageClusterParams; seed: number },
+  species?: { cluster: FoliageClusterParams; seed: number; field?: FoliageClusterField },
 ): void {
   const step = Math.sqrt(2 / (Math.sqrt(3) * density)), rowStep = step * Math.sqrt(3) / 2;
+  const field = species && (species.field ?? createFoliageClusterField(species.cluster, species.seed, minX, minZ, maxX, maxZ));
+  if (field?.canEnumerate) {
+    forEachClusterStandSlot(field, seed, stand, step, rowStep, minX, minZ, maxX, maxZ, visit);
+    return;
+  }
   const reach = JITTER / 2;
   const slot: StandSlot = { x: 0, z: 0, r: 0, scaleT: 0, yawT: 0, offsetT: 0 };
   for (let j = Math.floor(minZ / rowStep - reach - 1); j <= Math.ceil(maxZ / rowStep + reach); j += 1) {
@@ -67,8 +119,8 @@ export function forEachStandSlot(
       slot.z = (j + 0.5 + (rng() - 0.5) * JITTER) * rowStep;
       if (slot.x < minX || slot.x >= maxX || slot.z < minZ || slot.z >= maxZ) continue;
       let pick = rng();
-      if (species) {
-        const clusterPick = foliageClusterPick(species.cluster, species.seed, slot.x, slot.z);
+      if (field) {
+        const clusterPick = field.pick(slot.x, slot.z);
         if (clusterPick < 0) continue;
         pick = clusterPick + (pick - 0.5) * CLUSTER_SPREAD;
         pick -= Math.floor(pick);
