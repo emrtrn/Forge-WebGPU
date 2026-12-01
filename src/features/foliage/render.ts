@@ -35,6 +35,11 @@
 //   LOD chain replaces `mesh` / `lods`) shaded by the family's response to
 //   WES, through the world's shared plant drawing (render/plant/), the same
 //   as a single `forge.plant` actor of that family.
+// - Collision (K-PLE-4, PLE-03): a type with `collision` whose model has a convex hull blocks like a static
+//   mesh of that model, for the ring's cells near the possessed pawn (the camera without one) and only where
+//   the world has physics (engine/foliage/foliageCollision.ts). Painted foliage does not collide yet.
+// - Water lines (PLE-03): the binding keeps the materials' lake level table (render/materials/waterLine.ts)
+//   in step with the world's lakes, whatever draws the rock.
 
 import { Group, PerspectiveCamera, Vector3, type Camera, type Object3D } from "three/webgpu";
 import { LevelSettingsKey, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
@@ -57,8 +62,12 @@ import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
 import { LakeEcosystem, LakeEcosystemProfileAssetType, type LakeEcosystemData, type LakeEcosystemProfileData } from "../water/schema.ts";
-import { lakeEcosystemRules, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import { FoliageCollision } from "../../engine/foliage/foliageCollision.ts";
+import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
+import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
@@ -164,6 +173,26 @@ export default defineRenderBinding({
     let farBillboards: FarBillboards | null = null;
     let lastQuality = "";
     let painted: Painted | null = null;
+    // Materials with a water line (PLE-03) read this world's lake levels.
+    const untrackWaterLines = trackWaterLines(lakeShapes(ctx.world.services));
+    // Model-space convex hulls of the colliding types, by type GUID (filled as types are read).
+    const hullsByType = new Map<string, readonly ArrayLike<number>[]>();
+    let collision: FoliageCollision | null = null;
+    const collisionHost = (): FoliageCollision | null => {
+      if (collision) return collision;
+      const source = ctx.world.services.get(StaticCollisionSourceKey);
+      if (!source) return null;
+      return collision = new FoliageCollision({
+        source, hulls: (typeId) => hullsByType.get(typeId.split("@")[0]!) ?? [],
+        warn: (message) => console.warn(`forge render: ${message}`),
+      });
+    };
+    /** The model's convex hulls from its import settings (the rock generator writes one); none when collision is off. */
+    const modelHulls = (mesh: string): readonly ArrayLike<number>[] => {
+      const settings = ctx.world.services.get(PreparedPhysicsKey)?.model?.(mesh)?.settings as { enabled?: boolean; convex?: { points?: number[] }[] } | undefined;
+      if (!settings || settings.enabled === false) return [];
+      return (settings.convex ?? []).flatMap(({ points }) => (Array.isArray(points) && points.length >= 12 ? [points] : []));
+    };
     // Development measurements stop the per-frame work for a baseline (`FoliageProbe.setActive`).
     let active = true;
     // One worker pool per world: rings come and go (an edit restarts one), their terrains with them.
@@ -287,6 +316,7 @@ export default defineRenderBinding({
             ? await readFamilyPrototype(ctx.resources, data.family, data.prototype, keys, readFamily) : null;
           const draw = foliageTypeDraw(guid, data, family);
           if (!draw) { types.set(guid, null); return; }
+          if (data.collision && typeof data.mesh === "string" && data.mesh) hullsByType.set(guid, modelHulls(data.mesh));
           const far: FarBillboardType | null = foliageRuleHasFarBillboards({ cullEnd: data.cullEnd, farDistance: data.far.distance })
             ? { id: guid, mesh: draw.mesh, impostor: draw.impostor ?? null, plant: draw.plant ?? null, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: data.far.distance } : null;
           types.set(guid, { data, far, draw: far ? { ...draw, fadeSpread: 0 } : draw });
@@ -309,9 +339,14 @@ export default defineRenderBinding({
         const compiled = profile ? lakeEcosystemRules(entry.actor, lake.data, profile.layers.map((layer) => ({
           ...layer, foliageType: typeof layer.foliageType === "string" && layer.foliageType ? layer.foliageType : null,
         }))) : { rules: [], skipped: [] };
-        for (const { layer, reason } of compiled.skipped) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
-        lake.rules = compiled.rules;
         const types = await readTypes(compiled.rules.map((rule) => rule.foliageType), entry.keys);
+        // Layers round a large rock (PLE-03) work its instances out from its rule and type.
+        const resolved = resolveLakeEcosystemAround(compiled.rules, (guid) => {
+          const type = types.get(guid);
+          return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
+        });
+        for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
+        lake.rules = resolved.rules;
         if (!entry.removed) entry.types = types;
         return;
       }
@@ -362,7 +397,10 @@ export default defineRenderBinding({
       const type = types.get(rule.foliageType);
       if (!type) return [];
       const { data } = type, params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
-      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: type.draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: type.far?.farDistance ?? 0 }, draw: type.draw, far: type.far }];
+      // A colliding layer is not thinned with distance or quality: its collision does not change with them
+      // (a One per Cluster layer never thins).
+      const full = data.collision && !rule.rule.cluster?.centre;
+      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: type.draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: type.far?.farDistance ?? 0, ...(full ? { full: true } : {}) }, draw: type.draw, far: type.far }];
     });
 
     const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.lake ? lakeRuleDraws(entry.lake.rules ?? [], terrain, types) : entry.rules.flatMap((rule): RuleDraw[] => {
@@ -421,10 +459,13 @@ export default defineRenderBinding({
             const draw = types.get(typeId);
             if (!draw) return 0;
             target.set(draw, prefix + owner, matrices.subarray(0, count * 16));
+            const host = collisionHost();
+            if (host?.collides(typeId)) host.set(entry.actor, prefix + owner, typeId, matrices, count);
             return count;
           },
           remove(owner) {
             target.remove(prefix + owner);
+            collision?.remove(prefix + owner);
           },
         },
         warn: (message) => console.warn(`forge render: foliage: ${message}`),
@@ -575,11 +616,18 @@ export default defineRenderBinding({
             entry.busy = ctx.resources.busy();
           }
         }
+        if (collision) {
+          const focus = ctx.world.services.get(TerrainPhysicsFocusKey)?.sources();
+          collision.update(focus?.length ? focus.map(({ position }) => position) : [center]);
+        }
       },
       dispose() {
         overrideListeners.delete(regrow);
+        untrackWaterLines();
         for (const id of [...placed.keys()]) remove(id);
         dropPainted();
+        collision?.dispose();
+        collision = null;
         batches?.dispose();
         farBillboards?.dispose();
         farBillboards = null;

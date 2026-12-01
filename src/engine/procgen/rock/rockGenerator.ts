@@ -65,7 +65,7 @@ function surface(params: RockParams): (direction: Vec3) => Vec3 {
  * neighbour Laplacian projected onto the area-weighted vertex normal;
  * convex regions are zero, inward dents are positive.
  */
-function colorize(mesh: ProcMesh): void {
+export function colorize(mesh: ProcMesh): void {
   const vertices = mesh.positions.length / 3;
   const neighbours = Array.from({ length: vertices }, () => new Set<number>());
   for (let i = 0; i < mesh.indices.length; i += 3) {

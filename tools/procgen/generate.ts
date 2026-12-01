@@ -28,6 +28,7 @@ import {
   type SchemaRegistry,
 } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
+import { generatePebblePatch } from "../../src/engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../src/engine/procgen/rock/rockGenerator.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
@@ -115,20 +116,36 @@ async function openTarget(options: GenerateOptions): Promise<Target> {
   return { root: project.root, writableRoots: project.manifest.contentRoots, registry: project.registry, index: project.index };
 }
 
+/** The recipe's foliage placement fields that differ from the type's defaults (so older recipes write the same type). */
+function rockFoliageFields(raw: unknown): JsonObject {
+  const foliage = (raw ?? {}) as JsonObject, out: JsonObject = {};
+  for (const [key, fallback] of [["scaleMin", 1], ["scaleMax", 1], ["cullStart", 0], ["cullEnd", 0]] as const) {
+    const value = foliage[key];
+    if (typeof value === "number" && Number.isFinite(value) && value !== fallback) out[key] = round(value);
+  }
+  return out;
+}
+
 function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[]): Output[] {
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.rock;
   const generated = { recipe: recipeId, generator: "rock", generatorVersion: version };
   const noise = (data.noise ?? {}) as JsonObject;
+  const patch = data.patch as JsonObject | undefined;
   const material = typeof data.material === "string" ? data.material : null;
   const seeds = [...new Set((data.variants as number[] | undefined) ?? [1])];
   for (const seed of seeds) {
-    const result = generateRock({
+    const result = typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
+      seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,
+      flatness: patch.flatness, embed: patch.embed,
+      noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves, lods: data.lods,
+    }) : generateRock({
       seed, size: data.size, shape: data.shape, cuts: data.cuts,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
       flattenBottom: data.flattenBottom, embedDepth: data.embedDepth, lods: data.lods,
     });
     if (!result.ok) throw new Error(`seed ${seed}: ${result.report.message}`);
+    const collider = "collider" in result ? result.collider : undefined;
     const lodIds: string[] = [];
     result.lods.forEach((mesh, lod) => {
       const name = `${stem}_${seed}_lod${lod}`;
@@ -139,8 +156,8 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       });
       const id = outputId(recipeId, `rock/${seed}/lod${lod}`);
       lodIds.push(id);
-      const collision = lod === 0 && data.collision === "hull"
-        ? { convex: [{ points: Array.from(result.collider.points, round) }] }
+      const collision = lod === 0 && collider && data.collision === "hull"
+        ? { convex: [{ points: Array.from(collider.points, round) }] }
         : { convex: [] };
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, {
         materials: [material],
@@ -148,18 +165,19 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
         collision,
       }, generated);
       const { vertices, triangles } = result.stats[lod]!;
-      stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles${lod === 0 ? `, collider ${result.collider.points.length / 3} points` : ""}`);
+      stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles${lod === 0 && collider ? `, collider ${collider.points.length / 3} points` : ""}`);
       const budget = ROCK_TRIANGLE_BUDGET[lod];
       if (budget !== undefined && triangles > budget) warnings.push(`${name}: ${triangles} triangles is over the LOD${lod} budget ${budget}`);
     });
-    // The prototype as a foliage type: the 5c LOD contract (LOD0 + lods), scattered with collision.
+    // The prototype as a foliage type: the 5c LOD contract (LOD0 + lods), with collision for rock hulls.
     const typeId = outputId(recipeId, `rock/${seed}/foliageType`);
     const foliageType = {
       schema: "forge.foliageType/1",
       id: typeId,
       mesh: lodIds[0]!,
-      collision: data.collision === "hull",
+      collision: collider !== undefined && data.collision === "hull",
       lods: lodIds.slice(1).map((mesh, index) => ({ mesh, screenSize: round(0.3 / 2.5 ** index) })),
+      ...rockFoliageFields(data.foliage),
     };
     outputs.push({ path: `${folder}/${stem}_${seed}.foliagetype.json`, id: typeId, text: stringifyDocument(foliageType) });
   }

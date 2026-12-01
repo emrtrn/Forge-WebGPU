@@ -24,6 +24,26 @@ export interface FoliageClusterParams {
   maskSeed?: number;
   /** A stand's rules: each cluster grows one species of the stand (PG8.5f), instead of the stand's patches. */
   oneSpecies?: boolean;
+  /**
+   * One instance per cluster, at its centre (PLE-03: a large shore rock), instead of plants over the cluster.
+   * The rule's density is not used; a larger cluster gets a larger instance. Other rules grow round these
+   * centres with `FoliageRuleParams.around`.
+   */
+  centre?: boolean;
+}
+
+/** A cluster's centre (`centre` rules): where its one instance stands. */
+export interface FoliageClusterCentre {
+  readonly x: number;
+  readonly z: number;
+  /** 0..1 across the clusters' size range: a larger cluster has a larger instance. */
+  readonly size: number;
+  /** 0..1, fixed per cluster: the instance's turn. */
+  readonly turn: number;
+  /** 0..1, fixed per cluster: the instance's height offset. */
+  readonly lift: number;
+  /** 0..1, fixed per cluster: the stand member it grows (the grid's `oneSpecies` pick). */
+  readonly pick: number;
 }
 
 const CLUSTER_SALT = 0x2c1b3c6d;
@@ -72,6 +92,38 @@ export function foliageClusterMask(cluster: FoliageClusterParams, seed: number, 
 export function foliageClusterPick(cluster: FoliageClusterParams, seed: number, x: number, z: number): number {
   foliageClusterMask(cluster, seed, x, z);
   return uncached.winningPick;
+}
+
+const CENTRE_SALT = 0x3c6ef372;
+
+/**
+ * Visits the present clusters whose centres fall in [minX, maxX) × [minZ, maxZ), in grid order. The centre,
+ * presence and size are the grid's own (the same rolls as `fill`), so a rule's centres sit in the clusters its
+ * neighbours read; the turn and lift come from a stream of their own.
+ */
+export function forEachFoliageClusterCentre(
+  cluster: FoliageClusterParams, seed: number, minX: number, minZ: number, maxX: number, maxZ: number,
+  visit: (centre: FoliageClusterCentre) => void,
+): void {
+  const spacing = cluster.spacing, radius = foliageClusterRadius(cluster);
+  if (!(radius > 0) || !(spacing > 0) || !(maxX > minX) || !(maxZ > minZ)) return;
+  const fromX = Math.floor(minX / spacing), toX = Math.floor(maxX / spacing);
+  const fromZ = Math.floor(minZ / spacing), toZ = Math.floor(maxZ / spacing);
+  if ((toX - fromX + 1) * (toZ - fromZ + 1) > MAX_CACHED_CELLS) return;
+  for (let gz = fromZ; gz <= toZ; gz += 1) {
+    for (let gx = fromX; gx <= toX; gx += 1) {
+      const cellSeed = foliageCellSeed((seed ^ CLUSTER_SALT) >>> 0, gx, gz);
+      if (!(clusterRoll(cellSeed, 3) < PRESENT)) continue;
+      const x = (gx + 0.15 + 0.7 * clusterRoll(cellSeed, 1)) * spacing;
+      const z = (gz + 0.15 + 0.7 * clusterRoll(cellSeed, 2)) * spacing;
+      if (x < minX || x >= maxX || z < minZ || z >= maxZ) continue;
+      const centreSeed = foliageCellSeed((seed ^ CENTRE_SALT) >>> 0, gx, gz);
+      visit({
+        x, z, size: clusterRoll(cellSeed, 4), turn: clusterRoll(centreSeed, 1), lift: clusterRoll(centreSeed, 2),
+        pick: clusterRoll(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, gx, gz), 1),
+      });
+    }
+  }
 }
 
 type ClusterVisitor = (gx: number, gz: number, cx: number, cz: number, extentX: number, extentZ: number, pick: number) => void;

@@ -24,7 +24,8 @@
 // - `variation`: the shader's share of the hybrid path: a low-frequency world
 //   noise colour shift, a cavity tint from vertex colour R and an up-facing
 //   cover tint (moss, dust) from the world normal. Detail stays in the baked
-//   tile textures.
+//   tile textures. `variation.waterline` (PLE-03, off by default) adds a wet,
+//   mossy band at a lake's level (render/materials/waterLine.ts).
 //
 // Plan phase W4, added with neutral defaults (old files read as they are):
 // - `weather`: how the surface takes the World Environment's wetness and snow
@@ -222,8 +223,15 @@ export const MaterialFields = {
       topColor: color({ default: "#5b6b3c", hint: "Yukarı bakan yüzlerin örtü rengi (yosun, toz)." }),
       top: unit(0, "Üst yüz örtüsünün gücü."),
       topSharpness: num({ min: 0.5, max: 16, default: 4, hint: "Üst yüz örtüsünün eğime göre sertliği (büyük değer yalnız düz üstler)." }),
+      waterline: object({
+        strength: unit(0, "Göl su çizgisi bandının gücü (0 kapalı): gölde ya da kıyısında duran yüzey, gölün kotunda ıslak ve yosunlu bir bant alır."),
+        color: color({ default: "#3b4226", hint: "Su çizgisindeki yosun ve nem lekesinin rengi." }),
+        above: num({ min: 0, max: 5, default: 0.18, slider: [0, 1], hint: "Bandın su çizgisinin üstüne uzandığı yükseklik, metre." }),
+        below: num({ min: 0, max: 10, default: 0.6, slider: [0, 3], hint: "Bandın su altına indiği derinlik, metre." }),
+        wet: unit(0.4, "Su altında kalan yüzeyin koyulaşması."),
+      }, { label: "Water Line", hint: "Göl su çizgisi (PLE-03): kısmen su altındaki kayada yosun ve nem izi; göl yoksa etkisiz." }),
     },
-    { hint: "Karma yolun gölgelendirici payı: dünya gürültüsüyle renk kayması, oyuk kiri, üst yüz örtüsü." },
+    { hint: "Karma yolun gölgelendirici payı: dünya gürültüsüyle renk kayması, oyuk kiri, üst yüz örtüsü, göl su çizgisi." },
   ),
   sway: object(
     {

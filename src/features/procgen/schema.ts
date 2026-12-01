@@ -42,6 +42,20 @@ export const RockRecipeFields = {
   ),
   flattenBottom: num({ min: 0, max: 1, default: 0.5, hint: "Alt yüzün düzlenme oranı (0 hiç, 1 tam)." }),
   embedDepth: num({ min: 0, max: 1000, default: 0.05, slider: [0, 2], hint: "Zemine gömülme derinliği, metre." }),
+  patch: object({
+    count: num({ min: 0, max: 64, default: 0, step: 1, label: "Pebbles per Patch", hint: "0: tek kaya. 1 ve üstü: bu kadar çakıl tek mesh'te (çakıl öbeği); boyutu Size değil aşağıdaki aralık belirler." }),
+    radius: num({ min: 0.02, max: 10, default: 0.35, slider: [0.05, 2], hint: "Çakılların dağıldığı daire yarıçapı, metre." }),
+    sizeMin: num({ min: 0.005, max: 2, default: 0.04, slider: [0.01, 0.5], hint: "En küçük çakıl çapı, metre." }),
+    sizeMax: num({ min: 0.005, max: 2, default: 0.12, slider: [0.01, 0.5], hint: "En büyük çakıl çapı, metre." }),
+    flatness: num({ min: 0, max: 0.85, default: 0.45, hint: "Yassılık: çakıl yüksekliği = çap × (1 − yassılık)." }),
+    embed: num({ min: 0, max: 0.9, default: 0.3, hint: "Her çakılın yüksekliğinin zemine gömülen payı." }),
+  }, { hint: "Çakıl öbeği (kıyı çakılı): Pebbles per Patch 0 iken kapalı." }),
+  foliage: object({
+    scaleMin: num({ min: 0.001, max: 100, default: 1, slider: [0.1, 4], hint: "Üretilen foliage türünde örnek ölçeğinin alt sınırı (One per Cluster katmanında büyük küme büyük örnek)." }),
+    scaleMax: num({ min: 0.001, max: 100, default: 1, slider: [0.1, 4], hint: "Örnek ölçeğinin üst sınırı." }),
+    cullStart: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
+    cullEnd: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz; küçük taş ve çakılda kısa tutun)." }),
+  }, { hint: "Üretilen foliage türünün yerleşim ayarları; varsayılanlar türe yazılmaz." }),
   lods: array(num({ min: 0, max: 16, default: 3, step: 1, hint: "Alt bölünme düzeyi." }), {
     default: [3, 2, 1],
     hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk).",

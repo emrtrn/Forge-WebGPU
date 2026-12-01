@@ -12,11 +12,18 @@
  * (PG8.5f `oneSpecies`): reed beds of one kind with gaps, not one mixed ring round the lake. Changing one
  * layer of a stand re-deals the stand's slots.
  *
+ * Composition (PLE-03): a One per Cluster layer (`cluster.centre`) puts one instance at each cluster's centre
+ * (a large rock); in a stand the members deal the clusters by their density shares (one rock per cluster, its
+ * kind by the cluster). A layer with `around` grows round those instances and never inside them; the rule
+ * works them out itself ({@link resolveLakeEcosystemAround} hands it the anchors' rules and types), so no rule
+ * waits for another.
+ *
  * The inputs are the shapes of `forge.lakeEcosystem` and `forge.lakeEcosystemProfile`
  * (features/water/schema.ts); this module does not import the feature. Pure and deterministic.
  */
 import type { FoliageClusterParams } from "../../foliage/foliageCluster.ts";
 import type { FoliageRuleParams, FoliageWaterBand } from "../../foliage/proceduralFoliage.ts";
+import type { FoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
 import { defaultLakeZones, type LakeBand, type LakeZoneBands, type LakeZoneId } from "./lakeZones.ts";
 
 export interface LakeEcosystemBandInput {
@@ -37,11 +44,13 @@ export interface LakeEcosystemLayerInput {
   readonly distance: LakeEcosystemBandInput;
   readonly shelter: LakeEcosystemBandInput;
   readonly slope: { readonly min: number; readonly max: number; readonly falloff: number };
-  readonly cluster: { readonly enabled: boolean; readonly spacing: number; readonly radius: number };
+  readonly cluster: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly centre?: boolean };
   readonly noise: { readonly amount: number; readonly scale: number };
   readonly edgeScale: number;
   /** Stand name; layers with the same one share a grid and clusters. Empty or absent: on its own. */
   readonly stand?: string;
+  /** PLE-03: the layer grows round a `centre` layer's instances (its id) and never inside them. */
+  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
 }
 
 export interface LakeEcosystemInput {
@@ -60,6 +69,8 @@ export interface LakeEcosystemRule {
   /** The `forge.foliageType` the rule places. */
   readonly foliageType: string;
   readonly rule: FoliageRuleParams;
+  /** The `centre` layer the rule grows round; {@link resolveLakeEcosystemAround} sets `rule.around` once the types are read. */
+  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
 }
 
 export interface LakeEcosystemCompiled {
@@ -152,12 +163,49 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
       ...(noise.amount > 0 ? { noiseAmount: noise.amount, noiseScale: noise.scale } : {}),
       ...(layer.edgeScale < 1 ? { edgeScale: layer.edgeScale } : {}),
     };
-    rules.push({ id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, foliageType, rule });
+    const around = layer.around?.layer.trim();
+    rules.push({
+      id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, foliageType, rule,
+      ...(around ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
+    });
   }
   return { rules, skipped };
 }
 
+/**
+ * Gives each rule that grows round a `centre` layer (PLE-03) its anchor: that layer's rule and the type it
+ * places, so the rule can work the anchors out for itself. A rule whose anchor layer is missing, places
+ * nothing or is not one per cluster is dropped (it would otherwise grow everywhere).
+ */
+export function resolveLakeEcosystemAround(
+  rules: readonly LakeEcosystemRule[], typeOf: (foliageType: string) => FoliageTypeParams | null,
+): LakeEcosystemCompiled {
+  const resolved: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
+  for (const rule of rules) {
+    if (!rule.around) { resolved.push(rule); continue; }
+    const anchor = rules.find((other) => other.layer === rule.around!.layer);
+    // A stand's One per Cluster members share its clusters: the layer grows round all of them.
+    const members = !anchor?.rule.cluster?.centre ? [] : anchor.rule.stand
+      ? rules.filter((other) => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
+      : [anchor];
+    const anchors = members.flatMap((member) => {
+      const type = typeOf(member.foliageType);
+      return type ? [{ rule: member.rule, type }] : [];
+    });
+    const { inner, outer } = rule.around;
+    if (anchors.length === 0) {
+      // Nothing to keep out of: a layer that only keeps out grows as it is; one that grows round the rocks does not.
+      const { around: _around, ...plain } = rule;
+      if (!(outer > inner)) resolved.push(plain);
+      else skipped.push({ layer: rule.layer, reason: `around layer ${rule.around.layer} is not a placed One per Cluster layer` });
+      continue;
+    }
+    resolved.push({ ...rule, rule: { ...rule.rule, around: { anchors, inner, outer: outer > inner ? outer : 0 } } });
+  }
+  return { rules: resolved, skipped };
+}
+
 function layerCluster({ cluster }: LakeEcosystemLayerInput): FoliageClusterParams | undefined {
   return cluster.enabled && cluster.spacing > 0 && cluster.radius > 0
-    ? { spacing: cluster.spacing, radius: Math.min(cluster.radius, cluster.spacing / 2) } : undefined;
+    ? { spacing: cluster.spacing, radius: Math.min(cluster.radius, cluster.spacing / 2), ...(cluster.centre ? { centre: true } : {}) } : undefined;
 }

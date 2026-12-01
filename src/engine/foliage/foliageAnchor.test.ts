@@ -1,0 +1,116 @@
+// PLE-03: one instance per cluster centre, rules round it, and foliage collision.
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "./proceduralFoliage.ts";
+import type { FoliageTypeParams } from "./foliageTypeParams.ts";
+import { FoliageCollision, foliageInstanceHull } from "./foliageCollision.ts";
+import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../water/ecosystem/lakeEcosystemRules.ts";
+import type { ColliderPrimitive } from "../physics/colliderTypes.ts";
+
+const flat: FoliageSurface = {
+  heightAt: () => 2, normalAt: () => [0, 1, 0], layerWeightAt: () => 1,
+  bounds: { minX: -1000, maxX: 1000, minZ: -1000, maxZ: 1000 },
+};
+const type = (lo: number, hi: number): FoliageTypeParams => ({
+  scaleMin: [lo, lo, lo], scaleMax: [hi, hi, hi], randomYaw: true, alignToNormal: false,
+  zOffsetMin: 0, zOffsetMax: 0, slopeMin: 0, slopeMax: 90,
+});
+const anchorRule: FoliageRuleParams = { layerId: "", density: 0.01, minWeight: 0, seed: 91, cluster: { spacing: 12, radius: 4, centre: true } };
+const anchorType = type(1.2, 2.4);
+
+function instances(rule: FoliageRuleParams, t: FoliageTypeParams, keepFraction = 1, cells = 4, size = 16) {
+  const out: { x: number; z: number; scale: number }[] = [];
+  for (let cz = -cells / 2; cz < cells / 2; cz += 1) for (let cx = -cells / 2; cx < cells / 2; cx += 1) {
+    const cell = generateFoliageCell(rule, t, flat, { cellX: cx, cellZ: cz, cellSize: size, keepFraction });
+    for (let i = 0; i < cell.count; i += 1) {
+      const m = cell.matrices.subarray(i * 16, i * 16 + 16);
+      out.push({ x: m[12]!, z: m[14]!, scale: Math.hypot(m[0]!, m[1]!, m[2]!) });
+    }
+  }
+  return out;
+}
+
+test("a centre rule places one instance per cluster, unthinned and the same on every run", () => {
+  const all = instances(anchorRule, anchorType);
+  assert.ok(all.length > 4);
+  assert.deepEqual(instances(anchorRule, anchorType, 0.25), all, "neither distance bands nor quality thin it");
+  assert.deepEqual(instances(anchorRule, anchorType), all);
+  const cells = new Set(all.map(({ x, z }) => `${Math.floor(x / 12)},${Math.floor(z / 12)}`));
+  assert.equal(cells.size, all.length, "one per cluster cell");
+  for (const { scale } of all) assert.ok(scale >= 1.2 - 1e-5 && scale <= 2.4 + 1e-5);
+  assert.notDeepEqual(instances({ ...anchorRule, seed: 92 }, anchorType), all);
+});
+
+test("a rule round the anchors never grows inside one and, with a reach, not past it (across cell edges)", () => {
+  // The anchors of a wider area: a satellite on the edge may grow round one outside its cells.
+  const anchors = instances(anchorRule, anchorType, 1, 8);
+  const satellite = (outer: number): FoliageRuleParams => ({
+    layerId: "", density: 2, minWeight: 0, seed: 7, around: { anchors: [{ rule: anchorRule, type: anchorType }], inner: 1, outer },
+  });
+  const ring = instances(satellite(3), type(0.2, 0.4));
+  const keepOut = instances(satellite(0), type(0.2, 0.4));
+  assert.ok(ring.length > 50 && keepOut.length > ring.length);
+  for (const rock of [ring, keepOut]) for (const p of rock) {
+    for (const a of anchors) assert.ok(Math.hypot(p.x - a.x, p.z - a.z) >= a.scale * 1 - 1e-4, "inside an anchor");
+  }
+  for (const p of ring) assert.ok(anchors.some((a) => Math.hypot(p.x - a.x, p.z - a.z) < a.scale * 3), "past every anchor's reach");
+});
+
+test("a rule round a missing or not one-per-cluster layer is dropped; one that only keeps out stays", () => {
+  const rule = (layer: string, extra: Partial<FoliageRuleParams> = {}, around?: LakeEcosystemRule["around"]): LakeEcosystemRule => ({
+    id: `lake:a/${layer}`, layer, category: "rocks", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: 1, ...extra }, ...(around ? { around } : {}),
+  });
+  const { rules, skipped } = resolveLakeEcosystemAround([
+    rule("boulder", { cluster: { spacing: 10, radius: 3, centre: true } }),
+    rule("plain"),
+    rule("stones", {}, { layer: "boulder", inner: 1, outer: 3 }),
+    rule("moss", {}, { layer: "plain", inner: 1, outer: 3 }),
+    rule("sedge", {}, { layer: "gone", inner: 1, outer: 0 }),
+  ], () => anchorType);
+  assert.deepEqual(rules.map((one) => one.layer), ["boulder", "plain", "stones", "sedge"]);
+  assert.deepEqual(skipped.map((one) => one.layer), ["moss"]);
+  assert.equal(rules[3]!.rule.around, undefined);
+  assert.equal(rules[2]!.rule.around?.anchors[0]!.rule.seed, 1);
+});
+
+test("foliage collision bakes the instance's turn and scale into the hull and follows the focus", () => {
+  // Yaw 90° (x → -z), scale 2, at (10, 1, 20).
+  const matrix = [0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 10, 1, 20, 1];
+  const hull = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const body = foliageInstanceHull(matrix, 0, hull)!;
+  assert.deepEqual(body.position, [10, 1, 20]);
+  assert.deepEqual(body.primitive.points![0], [0, 0, -2]);
+  assert.deepEqual(body.primitive.points![3], [2, 0, 0]);
+
+  const added = new Map<string, ColliderPrimitive>();
+  const collision = new FoliageCollision({
+    source: { add: (id, _actor, _component, _position, primitive) => { added.set(id, primitive); }, remove: (ids) => { for (const id of ids) added.delete(id); }, ray: () => null },
+    hulls: (typeId) => (typeId === "rock" ? [hull] : []), radius: 30,
+  });
+  const two = new Float32Array(32);
+  two.set(matrix, 0); two.set(matrix, 16); two[28] = 100;
+  collision.update([[0, 0]]);
+  collision.set("lake" as never, "ring:a:0_0", "rock", two, 2);
+  collision.set("lake" as never, "ring:a:0_0", "grass", two, 2);
+  assert.equal(collision.bodies, 2, "a cell within reach registers every rock, no grass");
+  collision.update([[500, 500]]);
+  assert.equal(added.size, 0, "far from the focus the cell lets its bodies go");
+  collision.update([[10, 20]]);
+  assert.equal(added.size, 2);
+  collision.remove("ring:a:0_0");
+  assert.equal(added.size, 0);
+});
+
+test("a stand's one-per-cluster members deal its clusters, and a rule round the stand keeps out of all of them", () => {
+  const member = (from: number, to: number): FoliageRuleParams => ({ ...anchorRule, stand: { from, to, patch: 0 } });
+  const a = instances(member(0, 0.4), anchorType, 1, 8), b = instances(member(0.4, 1), anchorType, 1, 8);
+  const whole = instances(anchorRule, anchorType, 1, 8);
+  assert.ok(a.length > 0 && b.length > 0);
+  const key = ({ x, z }: { x: number; z: number }) => `${x},${z}`;
+  assert.deepEqual([...a, ...b].map(key).sort(), whole.map(key).sort(), "one rock per cluster, its member by the cluster");
+  const around = instances({
+    layerId: "", density: 2, minWeight: 0, seed: 7,
+    around: { anchors: [{ rule: member(0, 0.4), type: anchorType }, { rule: member(0.4, 1), type: anchorType }], inner: 1, outer: 0 },
+  }, type(0.2, 0.4));
+  for (const p of around) for (const rock of whole) assert.ok(Math.hypot(p.x - rock.x, p.z - rock.z) >= rock.scale - 1e-4);
+});

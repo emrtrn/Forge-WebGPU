@@ -3,6 +3,726 @@
   "id": "ast_af28e102746830f0d2ced1e61df8ecab",
   "layers": [
     {
+      "id": "boulder-a",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_0b20f2e1a4618cf210cc2def60975c0b",
+      "density": 0.3,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.4,
+        "max": 0.7,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4,
+        "max": 5,
+        "falloff": 1
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 5,
+        "centre": true
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "boulders",
+      "around": {
+        "layer": "",
+        "inner": 1,
+        "outer": 0
+      }
+    },
+    {
+      "id": "boulder-b",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_f6c553e38782b9039deb7f51fd45a168",
+      "density": 0.3,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.4,
+        "max": 0.7,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4,
+        "max": 5,
+        "falloff": 1
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 5,
+        "centre": true
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "boulders",
+      "around": {
+        "layer": "",
+        "inner": 1,
+        "outer": 0
+      }
+    },
+    {
+      "id": "boulder-c",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_6846970e341a5854229bbc4a21a04020",
+      "density": 0.2,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.4,
+        "max": 0.7,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4,
+        "max": 5,
+        "falloff": 1
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 5,
+        "centre": true
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "boulders",
+      "around": {
+        "layer": "",
+        "inner": 1,
+        "outer": 0
+      }
+    },
+    {
+      "id": "slab-a",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_eb2c0cc9bb299f1cf7ac027579e5403f",
+      "density": 0.1,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.3,
+        "max": 0.4,
+        "falloff": 0.2
+      },
+      "distance": {
+        "enabled": true,
+        "min": -3,
+        "max": 2,
+        "falloff": 1
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 18,
+        "falloff": 6
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 5,
+        "centre": true
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "boulders",
+      "around": {
+        "layer": "",
+        "inner": 1,
+        "outer": 0
+      }
+    },
+    {
+      "id": "slab-b",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_c60a4297edc73b9325012a5a34fadc41",
+      "density": 0.1,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.3,
+        "max": 0.4,
+        "falloff": 0.2
+      },
+      "distance": {
+        "enabled": true,
+        "min": -3,
+        "max": 2,
+        "falloff": 1
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 18,
+        "falloff": 6
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 5,
+        "centre": true
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "boulders",
+      "around": {
+        "layer": "",
+        "inner": 1,
+        "outer": 0
+      }
+    },
+    {
+      "id": "stones-a",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_68cbe689352e616bbf56816f081ce6c4",
+      "density": 0.5,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "stones",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.12,
+        "outer": 3.4
+      }
+    },
+    {
+      "id": "stones-b",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_ecccc2ca07457c8baa20b085c83d63f0",
+      "density": 0.5,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "stones",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.12,
+        "outer": 3.4
+      }
+    },
+    {
+      "id": "stones-c",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_0727752d061da64d20942261a2b47d11",
+      "density": 0.4,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "stones",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.12,
+        "outer": 3.4
+      }
+    },
+    {
+      "id": "stones-d",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_d5bac307c2c1fa47649a52d76f20d190",
+      "density": 0.4,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "stones",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.12,
+        "outer": 3.4
+      }
+    },
+    {
+      "id": "pebbles-a",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_39c1532e248e274323d9a932c60b93e8",
+      "density": 0.5,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "pebbles",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.05,
+        "outer": 2.6
+      }
+    },
+    {
+      "id": "pebbles-b",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_a92e229dfaaf87f0df9f636b623777ad",
+      "density": 0.5,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "pebbles",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.05,
+        "outer": 2.6
+      }
+    },
+    {
+      "id": "pebbles-c",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_9f6727875550df0529e401c84ab76dfc",
+      "density": 0.4,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.9,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "pebbles",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.05,
+        "outer": 2.6
+      }
+    },
+    {
+      "id": "rock-wet-grass",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_83df33cba32ac205f4d7f3f02c8c35ac",
+      "density": 0.35,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.5,
+        "max": 0.1,
+        "falloff": 0.15
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 0.55,
+      "stand": "",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.08,
+        "outer": 2.4
+      }
+    },
+    {
+      "id": "pebbles-beach-a",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_a92e229dfaaf87f0df9f636b623777ad",
+      "density": 0.06,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.4,
+        "max": 0.3,
+        "falloff": 0.2
+      },
+      "distance": {
+        "enabled": true,
+        "min": -1.8,
+        "max": 1.8,
+        "falloff": 0.8
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 20,
+        "falloff": 6
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 16,
+        "radius": 4.5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.4,
+        "scale": 6
+      },
+      "edgeScale": 1,
+      "stand": "beach",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.05,
+        "outer": 0
+      }
+    },
+    {
+      "id": "pebbles-beach-b",
+      "category": "rocks",
+      "zone": "shore",
+      "foliageType": "ast_9f6727875550df0529e401c84ab76dfc",
+      "density": 0.05,
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -0.4,
+        "max": 0.3,
+        "falloff": 0.2
+      },
+      "distance": {
+        "enabled": true,
+        "min": -1.8,
+        "max": 1.8,
+        "falloff": 0.8
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 20,
+        "falloff": 6
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 16,
+        "radius": 4.5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.4,
+        "scale": 6
+      },
+      "edgeScale": 1,
+      "stand": "beach",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.05,
+        "outer": 0
+      }
+    },
+    {
       "id": "phragmites-a",
       "category": "reeds",
       "zone": "shallow",
@@ -35,14 +755,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 24,
-        "radius": 8
+        "radius": 8,
+        "centre": false
       },
       "noise": {
         "amount": 0.35,
         "scale": 12
       },
       "edgeScale": 0.55,
-      "stand": "reedbed"
+      "stand": "reedbed",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "phragmites-b",
@@ -77,14 +803,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 24,
-        "radius": 8
+        "radius": 8,
+        "centre": false
       },
       "noise": {
         "amount": 0.35,
         "scale": 12
       },
       "edgeScale": 0.55,
-      "stand": "reedbed"
+      "stand": "reedbed",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "typha-a",
@@ -119,14 +851,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 24,
-        "radius": 8
+        "radius": 8,
+        "centre": false
       },
       "noise": {
         "amount": 0.35,
         "scale": 12
       },
       "edgeScale": 0.6,
-      "stand": "reedbed"
+      "stand": "reedbed",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "typha-b",
@@ -161,14 +899,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 24,
-        "radius": 8
+        "radius": 8,
+        "centre": false
       },
       "noise": {
         "amount": 0.35,
         "scale": 12
       },
       "edgeScale": 0.6,
-      "stand": "reedbed"
+      "stand": "reedbed",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "carex-a",
@@ -203,14 +947,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 10,
-        "radius": 3.5
+        "radius": 3.5,
+        "centre": false
       },
       "noise": {
         "amount": 0.3,
         "scale": 8
       },
       "edgeScale": 0.7,
-      "stand": "wetshore"
+      "stand": "wetshore",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "carex-b",
@@ -245,14 +995,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 10,
-        "radius": 3.5
+        "radius": 3.5,
+        "centre": false
       },
       "noise": {
         "amount": 0.3,
         "scale": 8
       },
       "edgeScale": 0.7,
-      "stand": "wetshore"
+      "stand": "wetshore",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "juncus-a",
@@ -287,14 +1043,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 10,
-        "radius": 3.5
+        "radius": 3.5,
+        "centre": false
       },
       "noise": {
         "amount": 0.3,
         "scale": 8
       },
       "edgeScale": 0.7,
-      "stand": "wetshore"
+      "stand": "wetshore",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "juncus-b",
@@ -329,14 +1091,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 10,
-        "radius": 3.5
+        "radius": 3.5,
+        "centre": false
       },
       "noise": {
         "amount": 0.3,
         "scale": 8
       },
       "edgeScale": 0.7,
-      "stand": "wetshore"
+      "stand": "wetshore",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "wet-grass-a",
@@ -371,14 +1139,20 @@
       "cluster": {
         "enabled": false,
         "spacing": 10,
-        "radius": 3
+        "radius": 3,
+        "centre": false
       },
       "noise": {
         "amount": 0.55,
         "scale": 9
       },
       "edgeScale": 0.6,
-      "stand": "wetgrass"
+      "stand": "wetgrass",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "wet-grass-b",
@@ -413,14 +1187,20 @@
       "cluster": {
         "enabled": false,
         "spacing": 10,
-        "radius": 3
+        "radius": 3,
+        "centre": false
       },
       "noise": {
         "amount": 0.55,
         "scale": 9
       },
       "edgeScale": 0.6,
-      "stand": "wetgrass"
+      "stand": "wetgrass",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "wet-grass-c",
@@ -455,14 +1235,20 @@
       "cluster": {
         "enabled": false,
         "spacing": 10,
-        "radius": 3
+        "radius": 3,
+        "centre": false
       },
       "noise": {
         "amount": 0.55,
         "scale": 9
       },
       "edgeScale": 0.6,
-      "stand": "wetgrass"
+      "stand": "wetgrass",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "iris-a",
@@ -497,14 +1283,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 16,
-        "radius": 2.5
+        "radius": 2.5,
+        "centre": false
       },
       "noise": {
         "amount": 0,
         "scale": 20
       },
       "edgeScale": 0.8,
-      "stand": "iris"
+      "stand": "iris",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "iris-b",
@@ -539,14 +1331,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 16,
-        "radius": 2.5
+        "radius": 2.5,
+        "centre": false
       },
       "noise": {
         "amount": 0,
         "scale": 20
       },
       "edgeScale": 0.8,
-      "stand": "iris"
+      "stand": "iris",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "caltha-a",
@@ -581,14 +1379,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 13,
-        "radius": 2
+        "radius": 2,
+        "centre": false
       },
       "noise": {
         "amount": 0,
         "scale": 20
       },
       "edgeScale": 0.8,
-      "stand": "caltha"
+      "stand": "caltha",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     },
     {
       "id": "caltha-b",
@@ -623,14 +1427,20 @@
       "cluster": {
         "enabled": true,
         "spacing": 13,
-        "radius": 2
+        "radius": 2,
+        "centre": false
       },
       "noise": {
         "amount": 0,
         "scale": 20
       },
       "edgeScale": 0.8,
-      "stand": "caltha"
+      "stand": "caltha",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.02,
+        "outer": 0
+      }
     }
   ]
 }

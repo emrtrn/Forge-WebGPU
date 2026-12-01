@@ -152,7 +152,13 @@ const LakeEcosystemLayer = object({
     enabled: bool({ default: true, hint: "Bitkiler kümeler halinde büyür, aralarında boşluk kalır; ortalama yoğunluk aynı." }),
     spacing: num({ min: 0.5, max: 500, default: 10, slider: [1, 60], hint: "Küme merkezleri arası uzaklık, metre." }),
     radius: num({ min: 0.1, max: 250, default: 3, slider: [0.2, 30], hint: "Ortalama küme yarıçapı, metre." }),
+    centre: bool({ default: false, label: "One per Cluster", hint: "Her kümenin merkezine tek örnek (büyük kaya): büyük küme büyük örnek alır, yoğunluk kullanılmaz; mesafe ve kaliteyle seyrelmez. Başka katmanlar Around ile çevresinde büyür." }),
   }, { hint: "Doğal kümelenme." }),
+  around: object({
+    layer: text({ default: "", label: "Around Layer", hint: "One per Cluster açık bir katmanın kimliği: bu katman onun örneklerinin çevresinde büyür, içine girmez. Boş: kapalı." }),
+    inner: num({ min: 0, max: 50, default: 1, slider: [0, 5], label: "Keep Out (m)", hint: "Çapa örneğinin merkezinden boş kalan yarıçap, ölçeği 1 iken metre (kaya yarıçapı + boşluk); örneğin ölçeğiyle büyür." }),
+    outer: num({ min: 0, max: 100, default: 0, slider: [0, 12], label: "Reach (m)", hint: "Yoğunluk Keep Out'ta en yüksek, burada sıfır; ölçeği 1 iken metre, örneğin ölçeğiyle büyür. 0: her yerde büyür, yalnız çapanın içine girmez." }),
+  }, { hint: "Kompozisyon: büyük örneğin çevresi (taş, çakıl, yosun, nemli ot)." }),
   noise: object({
     amount: num({ min: 0, max: 1, default: 0, hint: "Yoğunluğu yamalara bölen gürültü (0 kapalı)." }),
     scale: num({ min: 1, max: 500, default: 20, hint: "Gürültü yamalarının boyu, metre." }),

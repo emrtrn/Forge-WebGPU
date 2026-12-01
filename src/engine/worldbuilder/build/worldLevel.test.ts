@@ -33,7 +33,7 @@ describe("worldLevel", () => {
     const [first, second] = ecosystems(withProfile);
     expect(first).toMatchObject({ type: "forge.lakeEcosystem@1", profile, shoreWidth: 8 });
     expect(second).toMatchObject({ profile });
-    expect((first as { seed: number }).seed).not.toBe((second as { seed: number }).seed);
+    expect((first as unknown as { seed: number }).seed).not.toBe((second as unknown as { seed: number }).seed);
     expect(ecosystems(withProfile)).toEqual([first, second]);
     expect(ecosystems(build)).toEqual([undefined, undefined]);
   });

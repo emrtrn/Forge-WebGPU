@@ -79,6 +79,7 @@ import {
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { triplanarProjection } from "./triplanar.ts";
+import { lakeWaterLevel } from "./waterLine.ts";
 
 /** Authored emissive 1 -> 1000 (Forge WebGL's scale, matched by its bloom). */
 export const EMISSIVE_INTENSITY_SCALE = 1000;
@@ -146,6 +147,8 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
     readonly topColor: string;
     readonly top: number;
     readonly topSharpness: number;
+    /** Absent in older data: off. */
+    readonly waterline?: { readonly strength: number; readonly color: string; readonly above: number; readonly below: number; readonly wet: number };
   };
   /** Absent in older data: the defaults. How the surface takes wetness and snow (plan phase W4, surfaceWeather.ts). */
   readonly weather?: { readonly wetting: number; readonly porosity: number; readonly snowAccept: number; readonly puddleAccept: number };
@@ -208,6 +211,16 @@ function applyVariation(colorRgb: Vec3Node, variation: NonNullable<SurfaceMateri
   if (variation.top > 0) {
     const up = pow(max(normalWorldGeometry.y, 0), variation.topSharpness);
     out = mix(out, linear(variation.topColor), clamp(up.mul(noise.mul(0.6).add(0.7)).mul(variation.top), 0, 1));
+  }
+  const line = variation.waterline;
+  if (line && line.strength > 0) {
+    // Height over the lake's level (render/materials/waterLine.ts), the line made ragged by the noise.
+    const above = Math.max(1e-3, line.above), below = Math.max(1e-3, line.below);
+    const height = positionWorld.y.sub(lakeWaterLevel(positionWorld.x, positionWorld.z)).add(noise.sub(0.5).mul(above * 0.4 + 0.02));
+    const band = smoothstep(-below, 0, height).mul(float(1).sub(smoothstep(0, above, height)));
+    const submerged = float(1).sub(smoothstep(-0.03, 0.03, height));
+    out = out.mul(float(1).sub(submerged.mul(line.wet)));
+    out = mix(out, linear(line.color), band.mul(line.strength));
   }
   return out;
 }

@@ -430,6 +430,19 @@ async function start(): Promise<void> {
         booted.world.services.get(WaterStatusKey)?.preview?.(enabled);
       },
       planarCaptures: () => viewer.host?.world?.planarCaptureCount?.() ?? 0,
+      /** PLE-03: the world's physics as gameplay reads it (foliage collision checks). */
+      async physics() {
+        const { PhysicsServiceKey, MovementPhysicsKey } = await import("./engine/physics/physicsService.ts");
+        const physics = booted.world.services.get(PhysicsServiceKey);
+        const movement = booted.world.services.get(MovementPhysicsKey);
+        const hit = (found: ReturnType<NonNullable<typeof physics>["castRay"]>) => found ? { actor: found.actor, component: found.component, point: [...found.point], distance: found.distance } : null;
+        return {
+          ray: (origin: [number, number, number], direction: [number, number, number], distance: number) => hit(physics?.castRay({ origin, direction, distance }) ?? null),
+          capsule: (origin: [number, number, number], direction: [number, number, number], distance: number, radius: number, halfHeight: number) =>
+            hit(physics?.castShape({ origin, direction, distance, shape: { kind: "capsule", radius, halfHeight } }) ?? null),
+          blockersNear: (x: number, z: number, radius: number) => movement?.staticBlockerAabbsNear("" as never, x, z, radius).length ?? null,
+        };
+      },
       /** G8 (plan phase 5a step 5): the drawn terrain read back from the GPU against its collider and its CPU twin; null without a terrain. */
       async terrainColliderMatch(options?: { size?: number }) {
         const host = viewer.host;

@@ -12,7 +12,7 @@ import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
-import { createFoliageClusterField, foliageClusterBoost, type FoliageClusterParams } from "./foliageCluster.ts";
+import { createFoliageClusterField, foliageClusterBoost, forEachFoliageClusterCentre, type FoliageClusterCentre, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
 import { sampleLakeWaterField, type LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
 import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
@@ -301,6 +301,8 @@ export function generateFoliageCell(
   const water = rule.water;
   const noiseSeed = rule.seed | 0;
   const minX = cellX * cellSize, minZ = cellZ * cellSize;
+  if (rule.cluster?.centre) return generateCentredCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
+  const anchors = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, minX + cellSize, minZ + cellSize) : null;
   // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
   const boost = rule.cluster ? foliageClusterBoost(rule.cluster) : 1;
   const clusterSeed = rule.cluster?.maskSeed ?? noiseSeed;
@@ -318,6 +320,7 @@ export function generateFoliageCell(
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
     if (clusterField && r < keepFraction * mask) mask *= clusterField.weight(x, z);
+    if (anchors && r < keepFraction * mask) mask *= foliageAroundWeight(anchors, rule.around!.outer > 0, x, z);
     if (r >= keepFraction * mask) return;
     const ground = surface.heightAt(x, z);
     const groundNormal = surface.normalAt(x, z);
@@ -336,7 +339,7 @@ export function generateFoliageCell(
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
       if (r >= keepFraction * mask) return;
     }
-    const edge = bands || ramped || rule.cluster || water ? edgeScale + (1 - edgeScale) * mask : 1;
+    const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT) * edge;
     const yaw = type.randomYaw ? yawT * 2 * Math.PI : 0;
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
@@ -364,6 +367,106 @@ export function generateFoliageCell(
     }
   }
   return { count, matrices: matrices.slice(0, count * 16) };
+}
+
+/** A centre needs at least this much of its rule's masks (paint ramps, water and height / slope / noise bands). */
+const CENTRE_MIN_MASK = 0.5;
+
+/** Where a `centre` rule's instance stands in a cluster, or null when the spot does not take it. */
+interface FoliageCentre {
+  x: number; y: number; z: number;
+  normal: Vec3;
+  scale: number;
+  yaw: number;
+  offset: number;
+}
+
+/**
+ * Whether a cluster's centre takes the `centre` rule's instance, decided without a random draw (the rule's
+ * mask is at least {@link CENTRE_MIN_MASK}) and without the ring's keep fraction: a large rock is neither
+ * thinned with distance nor by the quality's density, so its collision does not change with them, and a rule
+ * growing round it can repeat the decision.
+ */
+function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre): FoliageCentre | null {
+  const { x, z } = centre;
+  const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
+  if (weight === null || weight + 1e-6 < rule.minWeight) return null;
+  let mask = foliageRuleHasWeightRamps(rule) ? foliageRuleWeightMask(rule, weight) : 1;
+  const ground = surface.heightAt(x, z), groundNormal = surface.normalAt(x, z);
+  if (ground === null || groundNormal === null) return null;
+  let y = ground, normal = groundNormal;
+  if (rule.water) {
+    const sample = surface.water?.(rule.water.body, x, z) ?? null;
+    if (!sample) return null;
+    mask *= foliageWaterMask(rule.water, sample, ground);
+    if (rule.water.anchor === "surface") { y = sample.level; normal = UP; }
+  }
+  if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
+  if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
+  if (!(mask >= CENTRE_MIN_MASK)) return null;
+  return {
+    x, y, z, normal,
+    scale: type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size,
+    yaw: type.randomYaw ? centre.turn * 2 * Math.PI : 0,
+    offset: type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * centre.lift,
+  };
+}
+
+/** A `centre` rule's instances whose centres fall in the rectangle: a stand member's share of the clusters only. */
+function forEachCentre(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number,
+  visit: (at: FoliageCentre) => void,
+): void {
+  const cluster = rule.cluster;
+  if (!cluster?.centre) return;
+  const stand = rule.stand;
+  forEachFoliageClusterCentre(cluster, cluster.maskSeed ?? rule.seed | 0, minX, minZ, maxX, maxZ, (centre) => {
+    if (stand && (centre.pick < stand.from || centre.pick >= stand.to)) return;
+    const at = foliageCentreAt(rule, type, surface, centre);
+    if (at) visit(at);
+  });
+}
+
+/** A `centre` rule's cell: one instance at each centre in the cell that takes it. */
+function generateCentredCell(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, cellSize: number, maxInstances: number,
+): GeneratedFoliageCell {
+  const placed: FoliageCentre[] = [];
+  forEachCentre(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
+    if (placed.length < maxInstances) placed.push(at);
+  });
+  const matrices = new Float32Array(placed.length * 16);
+  placed.forEach((at, index) => writeMatrix(matrices, index * 16, at.x, at.y, at.z, at.normal, type.alignToNormal, at.yaw, at.scale, at.offset));
+  return { count: placed.length, matrices };
+}
+
+/** The anchors whose reach touches the rectangle: x, z, inner and outer radius (metres, at each anchor's scale) per anchor. */
+function foliageAnchorsNear(around: FoliageAroundParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number): Float64Array {
+  const anchors: number[] = [];
+  for (const { rule, type } of around.anchors) {
+    const reach = Math.max(around.inner, around.outer) * Math.max(type.scaleMin[0], type.scaleMax[0]);
+    forEachCentre(rule, type, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach, (at) => {
+      anchors.push(at.x, at.z, around.inner * at.scale, around.outer * at.scale);
+    });
+  }
+  return Float64Array.from(anchors);
+}
+
+/**
+ * 0 inside any anchor's inner radius. Outside: with a reach (`ring`), densest at an anchor's inner radius and
+ * gone at its outer one (the strongest anchor counts); without one, 1.
+ */
+export function foliageAroundWeight(anchors: Float64Array, ring: boolean, x: number, z: number): number {
+  let best = ring ? 0 : 1;
+  for (let at = 0; at < anchors.length; at += 4) {
+    const distance = Math.hypot(x - anchors[at]!, z - anchors[at + 1]!);
+    const inner = anchors[at + 2]!, outer = anchors[at + 3]!;
+    if (distance < inner) return 0;
+    if (!ring || distance >= outer) continue;
+    const t = (distance - inner) / Math.max(1e-6, outer - inner);
+    best = Math.max(best, 1 - t * t * (3 - 2 * t));
+  }
+  return best;
 }
 
 /** A generated far block and whether only exact tiles answered its queries. */
@@ -513,6 +616,25 @@ export interface FoliageRuleParams {
   cluster?: FoliageClusterParams;
   /** The rule grows by a water body only (lake ecosystem, PLE-01); with it `layerId` may be empty (no paint gate). */
   water?: FoliageWaterBand;
+  /** The rule grows round another rule's cluster centres and never inside them (PLE-03). */
+  around?: FoliageAroundParams;
+}
+
+/**
+ * Round a `centre` rule's instances (PLE-03: stones and moss round a large rock). The anchor's instances are
+ * worked out again here from its rule and type, so the rules need not wait for each other and cells stay
+ * independent. Distances are metres at the anchor's scale 1 and grow with each anchor's own scale.
+ */
+export interface FoliageAroundParams {
+  /**
+   * The anchors: `centre` rules and the types they place. The members of one stand share its clusters (each
+   * cluster's centre grows the member its pick falls to), so a rule round a stand surrounds all of them.
+   */
+  anchors: { rule: FoliageRuleParams; type: FoliageTypeParams }[];
+  /** Nothing of this rule grows closer than this to an anchor (its footprint plus a gap). */
+  inner: number;
+  /** The rule is densest at `inner` and gone at `outer`; 0: everywhere outside `inner` (it only keeps out). */
+  outer: number;
 }
 
 /** A rule's water band: one lake's depth, signed shore distance and shelter, each a band with a smooth falloff. */

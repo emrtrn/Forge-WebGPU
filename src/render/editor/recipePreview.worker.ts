@@ -7,6 +7,7 @@ import { generateGrass, grassHerbForm, type GrassShape } from "../../engine/proc
 import { clumpTone } from "../../engine/procgen/grassClump.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
+import { generatePebblePatch } from "../../engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../engine/procgen/rock/rockGenerator.ts";
 import { bakeSurfaceRecipe } from "../../engine/procgen/texture/surfaceRecipe.ts";
 import { generateTree } from "../../engine/procgen/tree/treeGenerator.ts";
@@ -153,14 +154,21 @@ function buildRock(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const { recipe } = request;
   const noise = (recipe.noise ?? {}) as JsonObject;
+  const patch = recipe.patch as JsonObject | undefined;
   const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
-    const rock = generateRock({
+    const rock = typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
+      seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,
+      flatness: patch.flatness, embed: patch.embed,
+      noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves, lods: recipe.lods,
+    }) : generateRock({
       seed, size: recipe.size, shape: recipe.shape, cuts: recipe.cuts, noiseAmplitude: noise.amplitude, noiseScale: noise.scale,
       noiseOctaves: noise.octaves, flattenBottom: recipe.flattenBottom, embedDepth: recipe.embedDepth, lods: recipe.lods,
     });
     if (!rock.ok) throw new Error(rock.report.message);
     const lods = rock.lods.map((mesh, index): PreviewLod => ({ name: `LOD ${index}`, triangles: rock.stats[index]!.triangles, parts: [{ role: "body", mesh }], doubleSided: false }));
-    return { seed, key, source: null, lods, detail: `${recipe.collision === "hull" ? rock.collider.points.length / 3 : 0} collider points`, bytes: bytesOf(lods) };
+    const detail = "pebbles" in rock ? `${rock.pebbles} pebbles`
+      : `${recipe.collision === "hull" ? rock.collider.points.length / 3 : 0} collider points`;
+    return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
   });
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
 }

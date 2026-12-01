@@ -232,6 +232,7 @@ export function scatterRocks(
     const position = terrain.valleyAt(at[0], at[1]);
     if (position && position.slopeDistance > 40 && position.rockEdge < 0 && offRoad(at)) rock(`rock-slope-${index++}`, at, "slope");
   }
+  // Rivers only: a lake is not a course, its shore rocks are its ecosystem's (PLE-03), so it never gets both.
   const { courses } = terrain;
   for (let index = 0, tries = 0; courses.length && index < counts.water && tries < 5000; tries += 1) {
     const course = courses[Math.floor(random() * courses.length)]!;
