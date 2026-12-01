@@ -50,12 +50,14 @@ export interface RandomWorldChoices {
   readonly baseHigh: number;
   readonly rocks: CoverDensityLevel;
   readonly fields: CoverDensityLevel;
+  /** The lakes get the cover's ecosystem profile (PLE-08). */
+  readonly lakeEcosystem: boolean;
 }
 
 /** Forge's default selection starts with no river. */
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   seed: 1, size: "medium", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
-  rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium",
+  rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium", lakeEcosystem: true,
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
   baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
@@ -108,6 +110,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     baseLow: factor("baseLow"), baseMedium: factor("baseMedium"), baseHigh: factor("baseHigh"),
     rocks: pick("rocks", COVER_DENSITY_LEVELS, fallback.rocks),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
+    lakeEcosystem: typeof given.lakeEcosystem === "boolean" ? given.lakeEcosystem : fallback.lakeEcosystem,
   });
 }
 
@@ -120,6 +123,7 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
     ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
+    ...(choices.lakeEcosystem ? {} : { lakeEcosystem: false }),
   };
 }
 

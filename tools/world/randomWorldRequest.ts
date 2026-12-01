@@ -34,7 +34,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -49,6 +49,11 @@ function onlyKeys(value: Record<string, unknown>, keys: readonly string[], label
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], label: string): T {
   if (typeof value !== "string" || !allowed.includes(value as T)) throw new Error(`${label} must be one of ${allowed.join(", ")}`);
   return value as T;
+}
+
+function flag(value: unknown, label: string): boolean {
+  if (typeof value !== "boolean") throw new Error(`${label} must be true or false`);
+  return value;
 }
 
 function count(value: unknown, max: number, label: string): number {
@@ -119,6 +124,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),
       ),
       ...factors,
+      ...(world.lakeEcosystem === undefined ? {} : { lakeEcosystem: flag(world.lakeEcosystem, "world.lakeEcosystem") }),
     },
   };
 }

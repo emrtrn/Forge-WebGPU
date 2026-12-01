@@ -334,6 +334,8 @@ export interface BriefCover extends Partial<Record<(typeof COVER_DENSITY_KEYS)[n
   groundVegetationFactor?: number;
   /** Meadow's low cover can override the selected ground vegetation multiplier. */
   meadowBaseFactor?: number;
+  /** The lakes' ecosystem profile (PLE-08): absent, the cover's; `"none"`, no ecosystem. */
+  lakeEcosystem?: AssetId | "none";
 }
 
 export interface WorldBriefNormalization {
@@ -677,7 +679,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   const cover = optional(value.cover, (): BriefCover | null => {
     if (!isRecord(value.cover)) return reject(ctx, "cover", "must be an object");
     const factorKeys = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-    const keys = ["file", ...COVER_DENSITY_KEYS, ...factorKeys];
+    const keys = ["file", ...COVER_DENSITY_KEYS, ...factorKeys, "lakeEcosystem"];
     for (const key of Object.keys(value.cover)) if (!keys.includes(key)) issue(ctx, `cover.${key}`, "is not a cover field");
     const file = normalizeAssetPath(value.cover.file, ".cover.json") ?? reject(ctx, "cover.file", "must be a public-root-relative *.cover.json");
     const levels: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>> = {};
@@ -693,7 +695,10 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       if (isGroundVegetationFactor(factor)) factors[key] = factor;
       else if (factor !== undefined) issue(ctx, `cover.${key}`, `must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
     }
-    return file === null ? null : { file, ...levels, ...factors };
+    const lake = value.cover.lakeEcosystem;
+    const lakeEcosystem = lake === undefined ? undefined : lake === "none" || isId(lake, "asset") ? lake
+      : reject(ctx, "cover.lakeEcosystem", 'must be a lake ecosystem profile asset id or "none"') ?? undefined;
+    return file === null ? null : { file, ...levels, ...factors, ...(lakeEcosystem ? { lakeEcosystem } : {}) };
   });
   const reference = optional(value.reference, () => {
     if (!isRecord(value.reference)) return reject(ctx, "reference", "must be an object");

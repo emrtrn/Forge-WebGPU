@@ -112,6 +112,9 @@ export interface WorldLevel {
   counts: { placements: number; placeholders: number; meshes: number };
 }
 
+/** `forge.lakeEcosystem` (features/water/schema.ts; the engine does not import features). */
+const LAKE_ECOSYSTEM_TAG = "forge.lakeEcosystem@1";
+
 export function worldLevel(build: WorldBuild, options: WorldLevelOptions): WorldLevel {
   const { levelId, terrainId, keep } = options;
   const actorId = (key: string): ActorId => `act_${stableHex(`${levelId}/actor/${key}`)}`;
@@ -153,7 +156,14 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
     const radius = Math.max(seed[0] - minX, maxX - seed[0], seed[1] - minZ, maxZ - seed[1]);
     // The working area reaches past the shore over the bank ring: a lake ecosystem's wet shore grows there.
     const size = Math.min(LAKE_LIMITS.size, Math.max(1, 2 * (radius + Math.max(build.def.spacing * 4, lake.transition))));
-    actors.push(waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size }));
+    const actor = waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size });
+    // PLE-08: the cover's (or the brief's) lake ecosystem, a seed of its own per lake.
+    if (build.lakeEcosystem && "components" in actor) {
+      const { profile, shoreWidth } = build.lakeEcosystem;
+      const lakeSeed = parseInt(stableHex(`${build.lakeEcosystem.seed}/lake/${lake.id}`).slice(0, 8), 16) >>> 0;
+      actor.components = { ...actor.components, ecosystem: { type: LAKE_ECOSYSTEM_TAG, profile, seed: lakeSeed, shoreWidth } as (typeof actor.components)[string] };
+    }
+    actors.push(actor);
   }
   if (build.ocean && build.ground.ocean) {
     const { openEdges, offshoreDepth, seed } = build.ocean;

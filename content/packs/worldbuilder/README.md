@@ -16,7 +16,10 @@ that does not, and the editor's World Builder window adds them.
   which are the starter pack's material GUIDs (phase 3 step 8, user decision
   2026-11-13), and their plants: a tree names a starter foliage type by GUID
   (`plants[].foliageType`; Conifer and Broadleaf prototypes, 5d step 8), a
-  bush or grass has none until the pack grows one and is reported.
+  bush or grass has none until the pack grows one and is reported. A cover's
+  `lakeEcosystem.profile` is the starter lake ecosystem profile World Builder
+  gives every lake it makes (PLE-08; forest: `TemperateForestLake`); a brief's
+  `cover.lakeEcosystem` names another or `"none"`.
 - `profiles/neutral.regionprofile.json`: a culture-neutral region profile,
   the random world's default. Region profiles of a game live in the game's
   repository.

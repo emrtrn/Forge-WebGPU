@@ -16,7 +16,7 @@
 // The choices are a per-viewer convenience kept in the page's storage, never
 // in the project; the built level keeps its own brief beside it.
 
-import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
+import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
@@ -84,6 +84,7 @@ function detailFields(choices: RandomWorldChoices): FieldMap {
     roads: enumOf(networks, { default: "between", labels: of(ROAD_LABELS, networks), label: "Roads", hint: "Between: yollar yalnız yerleşimleri bağlar. Exits: ayrıca iki yol harita kenarına çıkar." }),
     ...(island ? {} : { rivers: water("Rivers", "Nehir sayısı. Nehirler yüksekten başlar, yokuş aşağı akar; yol nehri köprüyle geçer.") }),
     lakes: water("Lakes", "Göl sayısı. Göller önce çanaklara, yoksa nehrin aşağı kısmına konur."),
+    ...(choices.lakes > 0 ? { lakeEcosystem: bool({ default: true, label: "Lake Ecosystem", hint: "Göllere örtünün ekosistem profili verilir: kıyıda saz ve kıyı bitkileri. Gölün Details'inde Lake Ecosystem bölümünden sonra değiştirilir. Profili olmayan örtüde etkisi yok." }) } : {}),
     cover: enumOf(Object.keys(COVERS) as (keyof typeof COVERS)[], {
       default: "forest", labels: { forest: "Forest", meadow: "Meadow", farmland: "Farmland", steppe: "Steppe", desert: "Desert", alpine: "Alpine" }, label: "Cover",
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",

@@ -56,6 +56,7 @@ import {
   type CoverDensities,
   type CoverPlantRule,
   type GroundCover,
+  LAKE_ECOSYSTEM_SHORE_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -157,6 +158,8 @@ export interface WorldBuild {
   deferred: string[];
   /** Generated families in this world the user has not approved: `Broadleaf (changed)`. */
   review: string[];
+  /** The ecosystem every lake gets (PLE-08): the brief's or the cover's profile, the world seed; null for none. */
+  lakeEcosystem?: { profile: AssetId; shoreWidth: number; seed: number } | null;
 }
 
 /** Millimetres, as the editor saves positions. */
@@ -533,5 +536,15 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     warnings,
     deferred,
     review: reviewOf(brief, cover, generated),
+    lakeEcosystem: briefLakeEcosystem(brief, cover),
   };
+}
+
+/** The brief's profile over the cover's; `"none"` turns it off. */
+function briefLakeEcosystem(brief: WorldBrief, cover: GroundCover | null): NonNullable<WorldBuild["lakeEcosystem"]> | null {
+  const chosen = brief.cover?.lakeEcosystem;
+  if (chosen === "none") return null;
+  const profile = chosen ?? cover?.lakeEcosystem?.profile;
+  if (!profile) return null;
+  return { profile, shoreWidth: cover?.lakeEcosystem?.shoreWidth ?? LAKE_ECOSYSTEM_SHORE_WIDTH, seed: brief.seed >>> 0 };
 }

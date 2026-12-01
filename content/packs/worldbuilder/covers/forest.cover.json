@@ -7,6 +7,9 @@
     "id": "forest",
     "name": "Forest",
     "soilPattern": "natural",
+    "lakeEcosystem": {
+      "profile": "ast_af28e102746830f0d2ced1e61df8ecab"
+    },
     "layers": [
       {
         "id": "meadow",
