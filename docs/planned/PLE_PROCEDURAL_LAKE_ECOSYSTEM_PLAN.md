@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.5 · 2026-12-01 · PLE-00: el gölü, dip yüzeyi deneyi, taban ölçümü; yalnız ekosistemsiz su referansı açık.
+**Sürüm:** v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
+Önceki: v0.5 · 2026-12-01 · PLE-00: el gölü, dip yüzeyi deneyi, taban ölçümü; yalnız ekosistemsiz su referansı açık.
 Önceki: v0.4 · 2026-12-01 · World Builder göllerine sığ kıyı rafı (kullanıcı kararı).
 Önceki: v0.3 · 2026-12-01 · PLE-01 kodu ve kapısının Node / test maddeleri tamam; PLE-00 başladı.
 Önceki: v0.2 · 2026-12-01 · K-PLE-3 göl dibi yüzeyiyle kapandı (kullanıcı), PLE-06 ikiye ayrıldı.
@@ -98,7 +99,7 @@ K-PLE-1…4 kapandı (kullanıcı, 2026-12-01).
 | K-PLE-2 | Ekolojik maske nerede hesaplanır? | **Kapandı (kullanıcı, 2026-12-01): çalışma anında, önbellekli.** Gölün geometrisi kurulduğunda bir kez, ızgara olarak (0,5–1 m), bellekte; terrain düzenlenince tazelenir. | Maske dokusunu asset olarak pişirmek (reddedildi). |
 | K-PLE-3 | Kıyı zemin katmanları (8 katman sınırı) | **Kapandı (kullanıcı, 2026-12-01): göl dibi yüzeyi.** Göl başına, gölün kapsadığı terrain yüzlerinden üretilen ayrı örgü; terrain'in birkaç cm üstünde, kendi materyal karışımıyla (köşe ağırlıkları PLE-01 maskesinden). Terrain delinmez, katman almaz, kaydedilmez (göl geometrisi gibi yeniden üretilir), çarpışması yok. Kenarı su çizgisinin hemen altında biter; dikiş suyun, sığ su geçişinin ve köpüğün altında kalır. Kostik ve kıyı ıslaklığı aynı `terrainWaterLighting` düğümünden okunur (su kodu değişmez). Belirli bir mesafeden sonra çizilmez, dip orada terrain'e kalır. Su çizgisi ve üstü (Z1) terrain'in yatak katmanı, kıyı ıslaklığı ve saçılan çakıl / taşla kalır. Kıyı eteği (yüzeyin su çizgisi üstüne dither'lı uzantısı) yalnız PLE-06a görüldükten sonra denenir. | Katman sınırını artırmak, kıyı decal'ları ya da bed katmanında materyal içi maske (reddedildi). |
 | K-PLE-4 | Büyük kaya ve suya uzanan kütükler | **Kapandı (kullanıcı, 2026-12-01): `collision` açık foliage örneği.** | Üretilmiş statik mesh aktörleri (reddedildi). |
-| K-PLE-5 | Zamanlama | **PLE-00 ve PLE-01 başladı (kullanıcı, 2026-12-01).** Görsel kabulü olan PLE-02 ve sonrası Faz 7 "Göl görünümü" kabulünden sonra (öneri); böylece "su görünümü değişmedi" karşılaştırması sabit bir referansa dayanır. | Faz 7'yle paralel. |
+| K-PLE-5 | Zamanlama | **PLE-00 ve PLE-01 başladı (kullanıcı, 2026-12-01).** Görsel kabulü olan PLE-02 ve sonrası Faz 7 "Göl görünümü" kabulünden sonra; böylece "su görünümü değişmedi" karşılaştırması sabit bir referansa dayanır. **Göl görünümü kabul edildi (kullanıcı, 2026-12-01, `a927691`); görsel dilimler açılabilir.** | Faz 7'yle paralel. |
 
 ## 5. Fazlar
 
@@ -132,8 +133,11 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 - [x] Her göl için üç poz (2026-12-01): gölün gerçek kıyısından (doğu kıyısında yakın, eğik genel, batı
       kıyısından alçak açı; `.forge-cache/ple/capture.mts`, yerel). lake-1 ve hand-1 çekildi, ekosistem
       açık, vekil türlerle, gerçek WebGPU, 0 hata: `render-refs/candidates/ple-00-*`.
-- [ ] Ekosistemsiz "su referansı" çekimi: Faz 7 "Göl görünümü" kabulünden sonra (K-PLE-5); önce alınırsa
-      göl görünümü değişince bayatlar. PLE-02'nin ilk görsel kapısından önce alınır.
+- [x] Ekosistemsiz "su referansı" çekimi (2026-12-01, Faz 7 göl kabulünden sonra, K-PLE-5): üç göl
+      (lake-1, lake-2, hand-1) × üç poz, aynı pozlar, level'ın `forge.lakeEcosystem` bileşenleri koşu
+      boyunca çıkarılıp geri yazıldı (`PLE_BARE=1 capture.mts`), gerçek WebGPU, 0 hata:
+      `render-refs/candidates/ple-00-water-*.png`. Sonraki dilimlerin "açık su ve kıyı değişmedi"
+      karşılaştırması bu çekimlere yapılır.
 - [x] Kısa deney (su altı görünürlüğü): su altı katmanının örnekleri kırılmada görünüyor ve derine
       doğru kayboluyor; su yolunda değişiklik gerekmedi. Sudan çıkan sazın kırılmadaki görüntüsü
       gerçek saz üreticisiyle PLE-02 kapısında.
@@ -171,8 +175,8 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
       LOD vermek önceliklidir. İlk koşuda kare kare açıp kapatmak eksi medyan verdi (görünürlük değişimi
       kare başı yeniden kayıt yaratıyor); blok düzeni bu yüzden.
 - *Kapı:* kararlar plana yazıldı; referans kayıt ve çekimler `render-refs/candidates/ple-00-*`;
-  su altı görünürlüğü ve kırılma sınırı belgelendi. **Durum (2026-12-01):** ekosistemsiz su referansı
-  dışında tamam; o madde Faz 7 göl kabulünü bekliyor. Sudan çıkan sazın kırılması PLE-02 kapısında.
+  su altı görünürlüğü ve kırılma sınırı belgelendi. **Kapandı (2026-12-01).** Sudan çıkan sazın
+  kırılması PLE-02 kapısında.
 
 **Bulgu ve karar (2026-12-01): World Builder göllerine sığ kıyı rafı.** Göl yatağı kıyıdan 14° eğimle
 iniyordu (`LAKE_SHORE_SLOPE_DEG`); 0–1,2 m'lik sığ su bandı kıyıdan ~5 m, nilüfer bandı ~10 m içeri
@@ -238,7 +242,7 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
   - [x] En büyük göl (512 × 512 hücre, 1 m): alan 0,69–0,80 s toplam, en uzun dilim 3,8 ms
         (ışın ve mesafe partileri ayrı sınırlı), 2,0 MiB. 2 m aralıkta 0,30 s. World Builder
         göllerinde (2 m, ~9 k hücre) 18–24 ms.
-  - [ ] Gerçek WebGPU kontrol çekimi: PLE-00 çekimleriyle birlikte (aşağıda).
+  - [x] Gerçek WebGPU kontrol çekimi: PLE-00 çekimleriyle birlikte, 0 hata (`ple-00-*`).
 
 ### PLE-02 · Kamış, saz ve nemli kıyı bitkileri
 
@@ -410,3 +414,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | PLE-01: su alanı ve bölgeler (Codex), kuralda su bandı ve yüzey çapası, `forge.lakeEcosystem` + profil asset türü, göl şekli kayıt defteri, foliage bağlaması, editörde Show > Lake Ecosystem. Testler, tür denetimi, katman / Node yükleme / SDK / dosya bütçesi kapıları geçti. PLE-00: World Builder referans dünyası, ilk WebGPU kontrol çekimi (0 hata), dik kıyı bulgusu kullanıcıya soruldu. |
 | 2026-12-01 | Kullanıcı kararı: World Builder göllerine sığ kıyı rafı. `lakeBedTarget` rafı, brief `shelf`, örtüye göre `LAKE_SHELVES`, editör gölünde `shelfWidth` / `shelfDepth`, göl çalışma alanı kıyı halkasını kapsıyor. Testler ve kapılar geçti. |
 | 2026-12-01 | PLE-00: elle konan spline yataklı göl (editörün bake koduyla, rafla), üç gölde ekosistem tanığı, göl dibi yüzeyi deneyi (z-fighting ve LOD sorunu yok; kenar dikişi ve su ışığı PLE-06a işi), taban ölçümü (planar yansıma ekosistem maliyetinin yarısından fazlası). Açık: ekosistemsiz su referansı (Faz 7 kabulünden sonra). |
+| 2026-12-01 | Kullanıcı Faz 7 göl görünümünü kabul etti (K-PLE-5 koşulu sağlandı). Ekosistemsiz su referansı üç gölde çekildi (`ple-00-water-*`, 0 hata); PLE-00 kapandı. Sırada PLE-02. |

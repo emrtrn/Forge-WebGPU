@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.55 · 2026-11-30 — Kullanıcı Faz 7'de göl, nehir ve okyanusun mevcut görünümünü yetersiz buldu. İlk çalışma [gölün Forge referansına göre iyileştirilmesi](#göl-görünümü--forge-referansı-ve-çalışma-planı).
+**Güncelleme** v2.56 · 2026-12-01 — Kullanıcı Faz 7'nin göl görünümünü kabul etti (`a927691`); [göl kutusu](#göl-görünümü--forge-referansı-ve-çalışma-planı) kapandı. Faz 7 kapısının Island, Coast, WbPilotValley ve Derekavak kalemleri açık. Göllere prosedürel ekosistem: [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md) (PLE-00 / 01 ve World Builder göllerine sığ kıyı rafı commit'li).
+
+**Önceki güncelleme** v2.55 · 2026-11-30 — Kullanıcı Faz 7'de göl, nehir ve okyanusun mevcut görünümünü yetersiz buldu. İlk çalışma [gölün Forge referansına göre iyileştirilmesi](#göl-görünümü--forge-referansı-ve-çalışma-planı).
 
 **Önceki güncelleme** v2.54 · 2026-11-30 — PG8.5 çiçek öbekleri, geniş başak deseni ve Farmland ekinleri.
 
@@ -1626,6 +1628,8 @@ WebGPU kaynakları: [mevcut malzeme grafiği](../../src/render/water/waterMateri
 4. **Yansıma, kırılma ve kıyı bileşimi.** Mevcut planar havuzu kullan. Son yüzey normali, pürüzlülük ve görüş açısıyla yansımayı su gövdesine karıştır. Ekran rengi ve derinliğinden görünen dibi çöz, kırılmayı mevcut `shape.coverage` ile aynı havzaya sınırla. Geçersiz örnekte kaydırılmamış dibe dön. Yüzey ayrıntısını, parlamayı ve köpüğü kıyıda birlikte söndür. Alçak açıda ağaç silueti yumuşak okunmalı. Yakın çekimde kuru kıyı suya çekilmemeli, kıyıda sürekli beyaz bir çizgi veya kuru adada kostik oluşmamalı.
 5. **Gölün görsel kabulü.** Üç poz için Forge, önceki WebGPU ve aday WebGPU karelerini yan yana sun. Sabit kamerada ve kısa kamera hareketinde dalga ritmini göster. Aynı donanım ve ayarlarda gölün önce/sonra GPU kare süresini (p95), planar yakalama sayısını ve ek GPU belleğini kaydet. Island okyanus ölçümü göl maliyetini vermiyor. Ortak kod değişirse nehir ve okyanusu kısa bir regresyon kontrolünden geçir. Göl kutusu kullanıcının bu karşılaştırmayı kabul etmesiyle kapanır.
 
+- [x] **Göl görünümü kabulü (kullanıcı, 1 Aralık 2026).** Adım 2–4 `a927691`'de uygulandı: gölün kendi malzeme yolu (analitik dalga, mikro normal, su sütunu, planar yansıma, bağlı havzaya sınırlı kırılma), göl dalga / optik / köpük ayarları ve içe aktarımda Forge göl varsayılanları, göl ve nehir kıyı ıslaklığı, ters derinlikte doğru yansıma kırpması. Nehir ve okyanusun ayrı görsel incelemesi Faz 7 kapısında açık.
+
 ### Faz 8 — Terrain deformasyonu ve araç hasarı
 
 - [ ] Karda iz ve batma (Faz W tasarım 9): deformasyon yağan karı en çok tabana kadar
@@ -1747,6 +1751,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+1 Aralık 2026'da kullanıcı Faz 7'nin göl görünümünü kabul etti (`a927691`); göl kutusu kapandı. Faz 7 kapısının diğer kalemleri açık. Aynı gün göller için prosedürel ekosistem planı açıldı ve ilk dilimleri commit'lendi: su alanı, su bantlı foliage kuralları, `forge.lakeEcosystem` (`81f96c7`) ve World Builder göllerine sığ kıyı rafı (`322729d`). [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)
 
 30 Kasım 2026'da kullanıcı üç su türünün görsel kalitesini yetersiz buldu ve Forge gölünü referans seçti. [Göl analizi ve uygulama sırası](#göl-görünümü--forge-referansı-ve-çalışma-planı) kaydedildi. İlk iş eşlenmiş referans çekimi.
 
