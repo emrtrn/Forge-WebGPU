@@ -156,8 +156,8 @@ const LakeEcosystemLayer = object({
   }, { hint: "Doğal kümelenme." }),
   around: object({
     layer: text({ default: "", label: "Around Layer", hint: "One per Cluster açık bir katmanın kimliği: bu katman onun örneklerinin çevresinde büyür, içine girmez. Boş: kapalı." }),
-    inner: num({ min: 0, max: 50, default: 1, slider: [0, 5], label: "Keep Out (m)", hint: "Çapa örneğinin merkezinden boş kalan yarıçap, ölçeği 1 iken metre (kaya yarıçapı + boşluk); örneğin ölçeğiyle büyür." }),
-    outer: num({ min: 0, max: 100, default: 0, slider: [0, 12], label: "Reach (m)", hint: "Yoğunluk Keep Out'ta en yüksek, burada sıfır; ölçeği 1 iken metre, örneğin ölçeğiyle büyür. 0: her yerde büyür, yalnız çapanın içine girmez." }),
+    inner: num({ min: 0, max: 50, default: 0.1, slider: [0, 3], label: "Keep Out (m)", hint: "Çapa örneğinin taban ana hattının dışında boş kalan pay, ölçeği 1 iken metre; örneğin ölçeğiyle büyür. Türün ana hattı yoksa merkezden ölçülür." }),
+    outer: num({ min: 0, max: 100, default: 0, slider: [0, 12], label: "Reach (m)", hint: "Yoğunluk Keep Out'ta en yüksek, ana hattın bu kadar dışında sıfır; ölçeği 1 iken metre. 0: her yerde büyür, yalnız çapanın içine girmez." }),
   }, { hint: "Kompozisyon: büyük örneğin çevresi (taş, çakıl, yosun, nemli ot)." }),
   noise: object({
     amount: num({ min: 0, max: 1, default: 0, hint: "Yoğunluğu yamalara bölen gürültü (0 kapalı)." }),

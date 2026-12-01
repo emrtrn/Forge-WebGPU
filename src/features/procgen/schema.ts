@@ -20,7 +20,7 @@
 
 import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, vec2, vec3, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
 
-export const ROCK_SHAPES = ["rounded", "angular"] as const;
+export const ROCK_SHAPES = ["rounded", "angular", "chunks"] as const;
 export const RECIPE_COLLISIONS = ["none", "hull"] as const;
 
 export const RockRecipeFields = {
@@ -30,8 +30,22 @@ export const RockRecipeFields = {
     hint: "Tohum listesi: her tohum ayrı bir kaya prototipi.",
   }),
   size: vec3({ default: [2, 2, 2], min: 0.01, max: 1000, step: 0.01, label: "Size (m)", hint: "Yaklaşık çaplar, metre (alt düzlemeden önce)." }),
-  shape: enumOf(ROCK_SHAPES, { default: "rounded", labels: { rounded: "Rounded", angular: "Angular" }, hint: "Yuvarlak (alt bölünmüş küre) ya da köşeli (düzlem kesikleri belirgin)." }),
+  shape: enumOf(ROCK_SHAPES, {
+    default: "rounded",
+    labels: { rounded: "Rounded", angular: "Angular", chunks: "Chunks" },
+    hint: "Yuvarlak (alt bölünmüş küre), köşeli (düzlem kesikleri belirgin) ya da bloklar (Chunks: birkaç bloğun birleşimi, düz yüzler).",
+  }),
   cuts: num({ min: 0, max: 64, default: 8, step: 1, hint: "Düzlem kesiği sayısı; köşeli yüzeyler." }),
+  variance: num({ min: 0, max: 0.6, default: 0, hint: "Her tohumun eksen oranlarını bu payla değiştirir (0 hepsi aynı oranda)." }),
+  chunks: object({
+    countMin: num({ min: 1, max: 6, default: 1, step: 1, label: "Blocks Min", hint: "En az blok sayısı." }),
+    countMax: num({ min: 1, max: 6, default: 3, step: 1, label: "Blocks Max", hint: "En çok blok sayısı." }),
+    boxiness: num({ min: 0, max: 1, default: 0.7, label: "Boxiness", hint: "0 yuvarlak, 1 kutuya yakın." }),
+    spread: num({ min: 0, max: 1, default: 0.6, label: "Spread", hint: "Yan blokların ana bloktan ne kadar uzaklaştığı." }),
+    points: num({ min: 8, max: 96, default: 28, step: 1, label: "Points per Block", hint: "LOD0'da blok başına örnek nokta sayısı." }),
+    jitter: num({ min: 0, max: 0.35, default: 0.08, label: "Jitter", hint: "Noktaların yarıçap boyunca kayma payı." }),
+    creaseAngle: num({ min: 0, max: 180, default: 35, label: "Crease Angle", hint: "Bu açıyı aşan kenarlar keskin kalır (derece)." }),
+  }, { hint: "Chunks biçiminin ayarları; başka biçimlerde kullanılmaz." }),
   noise: object(
     {
       amplitude: num({ min: 0, max: 0.35, default: 0.12, hint: "Yüzey gürültüsünün genliği (birim küre yarıçapına göre)." }),
@@ -58,7 +72,7 @@ export const RockRecipeFields = {
   }, { hint: "Üretilen foliage türünün yerleşim ayarları; varsayılanlar türe yazılmaz." }),
   lods: array(num({ min: 0, max: 16, default: 3, step: 1, hint: "Alt bölünme düzeyi." }), {
     default: [3, 2, 1],
-    hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk).",
+    hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk). Chunks yalnızca listedeki öğe sayısını kullanır.",
   }),
   material: assetRef({ assetType: "forge.material", hint: "Kayanın yüzey materyali (boşsa motorun varsayılanı)." }),
   collision: enumOf(RECIPE_COLLISIONS, { default: "hull", labels: { none: "None", hull: "Convex Hull" }, hint: "Çarpışma: yok ya da LOD0'ı saran dışbükey kabuk." }),

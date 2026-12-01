@@ -30,6 +30,7 @@ import {
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generatePebblePatch } from "../../src/engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../src/engine/procgen/rock/rockGenerator.ts";
+import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
 import { treePrototypeKey } from "../../src/engine/procgen/tree/treeRecipe.ts";
@@ -132,17 +133,20 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
   const generated = { recipe: recipeId, generator: "rock", generatorVersion: version };
   const noise = (data.noise ?? {}) as JsonObject;
   const patch = data.patch as JsonObject | undefined;
+  const chunks = data.shape === "chunks";
   const material = typeof data.material === "string" ? data.material : null;
   const seeds = [...new Set((data.variants as number[] | undefined) ?? [1])];
   for (const seed of seeds) {
-    const result = typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
+    const result = !chunks && typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
       seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,
       flatness: patch.flatness, embed: patch.embed,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves, lods: data.lods,
     }) : generateRock({
-      seed, size: data.size, shape: data.shape, cuts: data.cuts,
+      ...(chunks ? data.chunks as JsonObject | undefined : undefined),
+      seed, size: data.size, shape: data.shape, cuts: data.cuts, variance: data.variance,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
-      flattenBottom: data.flattenBottom, embedDepth: data.embedDepth, lods: data.lods,
+      flattenBottom: data.flattenBottom, embedDepth: data.embedDepth,
+      lods: chunks && Array.isArray(data.lods) ? data.lods.length : data.lods,
     });
     if (!result.ok) throw new Error(`seed ${seed}: ${result.report.message}`);
     const collider = "collider" in result ? result.collider : undefined;
@@ -178,6 +182,8 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       collision: collider !== undefined && data.collision === "hull",
       lods: lodIds.slice(1).map((mesh, index) => ({ mesh, screenSize: round(0.3 / 2.5 ** index) })),
       ...rockFoliageFields(data.foliage),
+      // Chunk rocks are irregular: the lake ecosystem's Around layers keep out of their outline (older shapes write none).
+      ...(data.shape === "chunks" ? { footprint: rockFootprint(result.lods[0]!.positions) } : {}),
     };
     outputs.push({ path: `${folder}/${stem}_${seed}.foliagetype.json`, id: typeId, text: stringifyDocument(foliageType) });
   }

@@ -14,6 +14,8 @@ export interface FoliageTypeParams {
   heightMin?: number;
   heightMax?: number;
   farTint?: number;
+  /** The base outline: model-space distance from the origin to the edge at 16 even azimuths from +X (PLE-03 `around`). */
+  footprint?: number[];
 }
 
 function finiteNumber(value: unknown, fallback: number): number {

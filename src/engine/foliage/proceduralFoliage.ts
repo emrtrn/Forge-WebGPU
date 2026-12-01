@@ -440,27 +440,54 @@ function generateCentredCell(
   return { count: placed.length, matrices };
 }
 
-/** The anchors whose reach touches the rectangle: x, z, inner and outer radius (metres, at each anchor's scale) per anchor. */
-function foliageAnchorsNear(around: FoliageAroundParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number): Float64Array {
-  const anchors: number[] = [];
+/** An anchor instance a rule grows round: where it stands, its turn and scale, and its type's base outline. */
+export interface FoliageAnchor {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly scale: number;
+  /** Model-space edge distance at 16 azimuths from +X; null: the anchor is a point (distances from its centre). */
+  readonly footprint: readonly number[] | null;
+  readonly inner: number;
+  readonly outer: number;
+}
+
+/** The anchors whose reach touches the rectangle. */
+function foliageAnchorsNear(around: FoliageAroundParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number): FoliageAnchor[] {
+  const anchors: FoliageAnchor[] = [];
   for (const { rule, type } of around.anchors) {
-    const reach = Math.max(around.inner, around.outer) * Math.max(type.scaleMin[0], type.scaleMax[0]);
+    const footprint = type.footprint?.length ? type.footprint : null;
+    const edge = footprint ? Math.max(...footprint) : 0;
+    const reach = (edge + Math.max(around.inner, around.outer)) * Math.max(type.scaleMin[0], type.scaleMax[0]);
     forEachCentre(rule, type, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach, (at) => {
-      anchors.push(at.x, at.z, around.inner * at.scale, around.outer * at.scale);
+      anchors.push({ x: at.x, z: at.z, yaw: at.yaw, scale: at.scale, footprint, inner: around.inner, outer: around.outer });
     });
   }
-  return Float64Array.from(anchors);
+  return anchors;
+}
+
+/** The anchor's edge toward world X/Z, metres from its centre: its outline turned and scaled (0 without one). */
+export function foliageAnchorEdge(anchor: Pick<FoliageAnchor, "x" | "z" | "yaw" | "scale" | "footprint">, x: number, z: number): number {
+  const outline = anchor.footprint;
+  if (!outline) return 0;
+  // The instance turns its model by `yaw` about +Y: a model azimuth φ faces world azimuth φ − yaw.
+  const turns = (Math.atan2(z - anchor.z, x - anchor.x) + anchor.yaw) / (2 * Math.PI);
+  const at = (turns - Math.floor(turns)) * outline.length;
+  const i = Math.floor(at) % outline.length, t = at - Math.floor(at);
+  return (outline[i]! * (1 - t) + outline[(i + 1) % outline.length]! * t) * anchor.scale;
 }
 
 /**
- * 0 inside any anchor's inner radius. Outside: with a reach (`ring`), densest at an anchor's inner radius and
- * gone at its outer one (the strongest anchor counts); without one, 1.
+ * 0 inside any anchor's keep-out: its outline (turned and scaled) plus `inner` × its scale. Outside: with a reach
+ * (`ring`), densest at the keep-out and gone at the outline plus `outer` × scale (the strongest anchor counts);
+ * without one, 1.
  */
-export function foliageAroundWeight(anchors: Float64Array, ring: boolean, x: number, z: number): number {
+export function foliageAroundWeight(anchors: readonly FoliageAnchor[], ring: boolean, x: number, z: number): number {
   let best = ring ? 0 : 1;
-  for (let at = 0; at < anchors.length; at += 4) {
-    const distance = Math.hypot(x - anchors[at]!, z - anchors[at + 1]!);
-    const inner = anchors[at + 2]!, outer = anchors[at + 3]!;
+  for (const anchor of anchors) {
+    const distance = Math.hypot(x - anchor.x, z - anchor.z);
+    const edge = foliageAnchorEdge(anchor, x, z);
+    const inner = edge + anchor.inner * anchor.scale, outer = edge + anchor.outer * anchor.scale;
     if (distance < inner) return 0;
     if (!ring || distance >= outer) continue;
     const t = (distance - inner) / Math.max(1e-6, outer - inner);
@@ -631,9 +658,12 @@ export interface FoliageAroundParams {
    * cluster's centre grows the member its pick falls to), so a rule round a stand surrounds all of them.
    */
   anchors: { rule: FoliageRuleParams; type: FoliageTypeParams }[];
-  /** Nothing of this rule grows closer than this to an anchor (its footprint plus a gap). */
+  /**
+   * Nothing of this rule grows closer than this beyond an anchor's base outline (its type's `footprint`, turned
+   * with the instance; without one, from its centre). Metres at the anchor's scale 1.
+   */
   inner: number;
-  /** The rule is densest at `inner` and gone at `outer`; 0: everywhere outside `inner` (it only keeps out). */
+  /** The rule is densest at `inner` and gone at `outer` beyond the outline; 0: everywhere outside `inner` (it only keeps out). */
   outer: number;
 }
 

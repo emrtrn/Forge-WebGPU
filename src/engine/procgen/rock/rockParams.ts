@@ -6,6 +6,7 @@ export interface RockParams {
   size: Vec3;
   shape: "angular" | "rounded";
   cuts: number;
+  variance: number;
   /** Displacement relative to the unit sphere radius (then scaled by size). */
   noiseAmplitude: number;
   noiseScale: number;
@@ -33,6 +34,7 @@ export function normalizeRockParams(input: Readonly<Record<string, unknown>> = {
     size: [finite(size[0], 2, 0.01, 1000), finite(size[1], 2, 0.01, 1000), finite(size[2], 2, 0.01, 1000)],
     shape: input.shape === "angular" ? "angular" : "rounded",
     cuts: Math.floor(finite(input.cuts, 8, 0, 64)),
+    variance: finite(input.variance, 0, 0, 0.6),
     noiseAmplitude: finite(input.noiseAmplitude, 0.12, 0, 0.35),
     noiseScale: finite(input.noiseScale, 2.5, 0.01, 32),
     noiseOctaves: Math.floor(finite(input.noiseOctaves, 3, 1, 8)),

@@ -1,7 +1,7 @@
 // PLE-03: one instance per cluster centre, rules round it, and foliage collision.
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "./proceduralFoliage.ts";
+import { foliageAnchorEdge, generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "./proceduralFoliage.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import { FoliageCollision, foliageInstanceHull } from "./foliageCollision.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../water/ecosystem/lakeEcosystemRules.ts";
@@ -19,12 +19,12 @@ const anchorRule: FoliageRuleParams = { layerId: "", density: 0.01, minWeight: 0
 const anchorType = type(1.2, 2.4);
 
 function instances(rule: FoliageRuleParams, t: FoliageTypeParams, keepFraction = 1, cells = 4, size = 16) {
-  const out: { x: number; z: number; scale: number }[] = [];
+  const out: { x: number; z: number; scale: number; yaw: number }[] = [];
   for (let cz = -cells / 2; cz < cells / 2; cz += 1) for (let cx = -cells / 2; cx < cells / 2; cx += 1) {
     const cell = generateFoliageCell(rule, t, flat, { cellX: cx, cellZ: cz, cellSize: size, keepFraction });
     for (let i = 0; i < cell.count; i += 1) {
       const m = cell.matrices.subarray(i * 16, i * 16 + 16);
-      out.push({ x: m[12]!, z: m[14]!, scale: Math.hypot(m[0]!, m[1]!, m[2]!) });
+      out.push({ x: m[12]!, z: m[14]!, scale: Math.hypot(m[0]!, m[1]!, m[2]!), yaw: Math.atan2(m[8]!, m[0]!) });
     }
   }
   return out;
@@ -113,4 +113,33 @@ test("a stand's one-per-cluster members deal its clusters, and a rule round the 
     around: { anchors: [{ rule: member(0, 0.4), type: anchorType }, { rule: member(0.4, 1), type: anchorType }], inner: 1, outer: 0 },
   }, type(0.2, 0.4));
   for (const p of around) for (const rock of whole) assert.ok(Math.hypot(p.x - rock.x, p.z - rock.z) >= rock.scale - 1e-4);
+});
+
+test("a rule round anchors with a base outline keeps out of the outline as each instance turns it", () => {
+  // A long lobe toward model +X (2 m), 0.5 m elsewhere.
+  const footprint = Array.from({ length: 16 }, (_, k) => (k === 0 ? 2 : k === 1 || k === 15 ? 1.25 : 0.5));
+  const lobed = { ...anchorType, footprint };
+  const rule: FoliageRuleParams = { ...anchorRule, seed: 93 };
+  const cell = generateFoliageCell(rule, lobed, flat, { cellX: -2, cellZ: -2, cellSize: 64, keepFraction: 1 });
+  assert.ok(cell.count > 3);
+  for (let i = 0; i < cell.count; i += 1) {
+    const m = cell.matrices.subarray(i * 16, i * 16 + 16);
+    const scale = Math.hypot(m[0]!, m[1]!, m[2]!);
+    const yaw = Math.atan2(m[8]!, m[0]!);
+    // The lobe's tip in the world: model (2, 0, 0) through the instance's matrix.
+    const tip = [m[12]! + 2 * m[0]!, m[14]! + 2 * m[2]!] as const;
+    const anchor = { x: m[12]!, z: m[14]!, yaw, scale, footprint };
+    assert.ok(Math.abs(foliageAnchorEdge(anchor, tip[0], tip[1]) - 2 * scale) < 1e-3, "the outline turns with the instance");
+  }
+  const around = instances({
+    layerId: "", density: 3, minWeight: 0, seed: 7, around: { anchors: [{ rule, type: lobed }], inner: 0.05, outer: 0 },
+  }, type(0.2, 0.4));
+  const rocks = instances(rule, lobed, 1, 8);
+  for (const p of around) {
+    for (const r of rocks) {
+      const d = Math.hypot(p.x - r.x, p.z - r.z);
+      const edge = foliageAnchorEdge({ ...r, footprint }, p.x, p.z);
+      assert.ok(d >= edge + 0.05 * r.scale - 1e-4, "inside a rock's turned outline");
+    }
+  }
 });

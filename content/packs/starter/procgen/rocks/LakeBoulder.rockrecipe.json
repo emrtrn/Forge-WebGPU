@@ -3,35 +3,45 @@
   "id": "ast_19b3160385b364a60e79591db7ae0488",
   "generatorVersion": 1,
   "variants": [
-    1,
     2,
-    3
+    4,
+    5
   ],
   "size": [
-    2.0,
-    1.25,
-    1.7
+    2.2,
+    1.6,
+    1.9
   ],
-  "shape": "rounded",
+  "shape": "chunks",
   "cuts": 0,
+  "variance": 0.25,
+  "chunks": {
+    "countMin": 2,
+    "countMax": 4,
+    "boxiness": 1,
+    "spread": 1,
+    "points": 56,
+    "jitter": 0.05,
+    "creaseAngle": 30
+  },
   "noise": {
     "amplitude": 0.05,
     "scale": 1.6,
     "octaves": 3
   },
   "flattenBottom": 0.5,
-  "embedDepth": 0.25,
+  "embedDepth": 0.1,
   "lods": [
     3,
     2,
     1
   ],
+  "material": "ast_d0c42deb03b1f1a655764510f6ebb627",
   "collision": "hull",
   "foliage": {
     "scaleMin": 0.7,
     "scaleMax": 1.5,
     "cullStart": 240,
     "cullEnd": 300
-  },
-  "material": "ast_d0c42deb03b1f1a655764510f6ebb627"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "schema": "forge.assetMeta/1",
-  "id": "ast_d73e17b252d1a144ab61d0422aea4c1d",
+  "id": "ast_cd9f1251d129344ed2ff2cfff35fa150",
   "type": "forge.model@2",
   "license": "LicenseRef-forge-project",
   "source": {
@@ -48,9 +48,9 @@
     }
   },
   "generated": {
-    "recipe": "ast_1a84604b7f32f5870669e57cfb950014",
+    "recipe": "ast_19b3160385b364a60e79591db7ae0488",
     "generator": "rock",
     "generatorVersion": 1,
-    "contentHash": "bdaaf1604f9cc865ad05fb7a650134aba8f22f6c9a672a8cfb245609bcb3a7fc"
+    "contentHash": "e24a0e92534351753cc6a359c1b0fae4d1515a3683278bfbfb8c1fe26bbe9961"
   }
 }

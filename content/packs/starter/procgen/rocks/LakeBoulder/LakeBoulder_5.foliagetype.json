@@ -1,7 +1,7 @@
 {
   "schema": "forge.foliageType/1",
-  "id": "ast_0b20f2e1a4618cf210cc2def60975c0b",
-  "mesh": "ast_be4cf85fb20de28628860eb48f48f150",
+  "id": "ast_f29140710dc8faf6f06c87522d3af0a8",
+  "mesh": "ast_59ef021697e62e3bb5f2e0965970aa08",
   "family": null,
   "prototype": 0,
   "radius": 0.5,
@@ -21,6 +21,7 @@
   },
   "castShadow": true,
   "collision": true,
+  "footprint": [1.366, 1.443, 1.302, 1.356, 1.507, 1.597, 1.58, 1.388, 1.286, 1.391, 1.764, 1.83, 1.359, 1.166, 1.179, 1.295],
   "cullStart": 240,
   "cullEnd": 300,
   "sway": {
@@ -38,11 +39,11 @@
   },
   "lods": [
     {
-      "mesh": "ast_ce6da305d3e4dc7fbd7925bc48f2d9b6",
+      "mesh": "ast_4795da32beec2a0929281962ad2ff9e2",
       "screenSize": 0.3
     },
     {
-      "mesh": "ast_4e3418c3f41c7a7be88e1e7766936c32",
+      "mesh": "ast_cd9f1251d129344ed2ff2cfff35fa150",
       "screenSize": 0.12
     }
   ],

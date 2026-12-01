@@ -18,6 +18,8 @@ export interface FoliageTypeAssetFields {
   readonly slopeMax: number;
   readonly heightLimit: { readonly enabled: boolean; readonly min: number; readonly max: number };
   readonly far: { readonly distance: number; readonly tint: number };
+  /** Absent in older data. */
+  readonly footprint?: readonly number[];
 }
 
 /** The fields of one `forge.landscapeFoliage` rule generation reads. */
@@ -93,8 +95,12 @@ export function foliageTypeParamsOf(data: FoliageTypeAssetFields): FoliageTypePa
     slopeMax,
     ...(data.heightLimit.enabled ? { heightMin: data.heightLimit.min, heightMax: data.heightLimit.max } : {}),
     ...(farTint > 0 ? { farTint } : {}),
+    ...(data.footprint?.length === FOLIAGE_FOOTPRINT_DIRECTIONS && data.footprint.every((r) => Number.isFinite(r) && r >= 0) ? { footprint: [...data.footprint] } : {}),
   };
 }
+
+/** Azimuths a foliage type's `footprint` outline has. */
+export const FOLIAGE_FOOTPRINT_DIRECTIONS = 16;
 
 /** Bands at Forge's defaults stay absent, so an unbanded rule stays unbanded. */
 export function foliageRuleParamsOf(rule: LandscapeFoliageRuleFields): FoliageRuleParams {

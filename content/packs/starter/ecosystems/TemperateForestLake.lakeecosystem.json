@@ -6,7 +6,7 @@
       "id": "boulder-a",
       "category": "rocks",
       "zone": "shore",
-      "foliageType": "ast_0b20f2e1a4618cf210cc2def60975c0b",
+      "foliageType": "ast_65cf0798e77f23ebaa6de03d9ce46201",
       "density": 0.3,
       "anchor": "ground",
       "depth": {
@@ -102,7 +102,7 @@
       "id": "boulder-c",
       "category": "rocks",
       "zone": "shore",
-      "foliageType": "ast_6846970e341a5854229bbc4a21a04020",
+      "foliageType": "ast_f29140710dc8faf6f06c87522d3af0a8",
       "density": 0.2,
       "anchor": "ground",
       "depth": {
@@ -286,8 +286,8 @@
       "stand": "stones",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.12,
-        "outer": 3.4
+        "inner": 0.08,
+        "outer": 2.3
       }
     },
     {
@@ -334,8 +334,8 @@
       "stand": "stones",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.12,
-        "outer": 3.4
+        "inner": 0.08,
+        "outer": 2.3
       }
     },
     {
@@ -382,8 +382,8 @@
       "stand": "stones",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.12,
-        "outer": 3.4
+        "inner": 0.08,
+        "outer": 2.3
       }
     },
     {
@@ -430,8 +430,8 @@
       "stand": "stones",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.12,
-        "outer": 3.4
+        "inner": 0.08,
+        "outer": 2.3
       }
     },
     {
@@ -478,8 +478,8 @@
       "stand": "pebbles",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.05,
-        "outer": 2.6
+        "inner": 0.03,
+        "outer": 1.6
       }
     },
     {
@@ -526,8 +526,8 @@
       "stand": "pebbles",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.05,
-        "outer": 2.6
+        "inner": 0.03,
+        "outer": 1.6
       }
     },
     {
@@ -574,8 +574,8 @@
       "stand": "pebbles",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.05,
-        "outer": 2.6
+        "inner": 0.03,
+        "outer": 1.6
       }
     },
     {
@@ -622,8 +622,8 @@
       "stand": "",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.08,
-        "outer": 2.4
+        "inner": 0.05,
+        "outer": 1.4
       }
     },
     {
@@ -670,7 +670,7 @@
       "stand": "beach",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.05,
+        "inner": 0.03,
         "outer": 0
       }
     },
@@ -718,7 +718,7 @@
       "stand": "beach",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.05,
+        "inner": 0.03,
         "outer": 0
       }
     },
@@ -766,7 +766,7 @@
       "stand": "reedbed",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -814,7 +814,7 @@
       "stand": "reedbed",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -862,7 +862,7 @@
       "stand": "reedbed",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -910,7 +910,7 @@
       "stand": "reedbed",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -958,7 +958,7 @@
       "stand": "wetshore",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1006,7 +1006,7 @@
       "stand": "wetshore",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1054,7 +1054,7 @@
       "stand": "wetshore",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1102,7 +1102,7 @@
       "stand": "wetshore",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1150,7 +1150,7 @@
       "stand": "wetgrass",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1198,7 +1198,7 @@
       "stand": "wetgrass",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1246,7 +1246,7 @@
       "stand": "wetgrass",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1294,7 +1294,7 @@
       "stand": "iris",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1342,7 +1342,7 @@
       "stand": "iris",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1390,7 +1390,7 @@
       "stand": "caltha",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     },
@@ -1438,7 +1438,7 @@
       "stand": "caltha",
       "around": {
         "layer": "boulder-a",
-        "inner": 1.02,
+        "inner": 0.02,
         "outer": 0
       }
     }

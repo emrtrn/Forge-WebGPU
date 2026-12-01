@@ -9,12 +9,13 @@ import type { Vec3 } from "../vector.ts";
 import { normalizeRockParams } from "./rockParams.ts";
 import type { RockParams } from "./rockParams.ts";
 import { icosphere } from "./icosphere.ts";
+import { generateRockChunks } from "./rockChunks.ts";
 import { rockCollider } from "./rockCollider.ts";
 import type { RockCollider } from "./rockCollider.ts";
 
 export interface RockOptions { vertexCap?: number }
 export interface RockReport {
-  code: "vertex-budget" | "collider-failed";
+  code: "vertex-budget" | "collider-failed" | "hull-failed";
   message: string;
   lod?: number;
   requestedVertices?: number;
@@ -25,6 +26,7 @@ export type RockResult = {
   lods: ProcMesh[];
   collider: RockCollider;
   stats: MeshStats[];
+  blocks?: number;
 } | { ok: false; report: RockReport };
 
 interface Cut { normal: Vec3; distance: number }
@@ -41,6 +43,11 @@ function surface(params: RockParams): (direction: Vec3) => Vec3 {
     cuts.push({ normal: random.unitVector(), distance: random.range(0.72, 0.92) });
   }
   const seed = streamSeed(params.seed, "shape/displacement");
+  let size = params.size;
+  if (params.variance > 0) {
+    const random = createStream(params.seed, "shape/variance");
+    size = size.map(axis => axis * (1 + params.variance * random.range(-1, 1))) as Vec3;
+  }
   return direction => {
     let radius = 1, normal = direction;
     for (const cut of cuts) {
@@ -56,7 +63,7 @@ function surface(params: RockParams): (direction: Vec3) => Vec3 {
     );
     for (let axis = 0; axis < 3; axis++) p[axis] = p[axis]! + normal[axis]! * displacement;
     p[1] += (Math.max(-0.65, p[1]) - p[1]) * params.flattenBottom;
-    return [p[0] * params.size[0] / 2, (p[1] + 0.65) * params.size[1] / 2 - params.embedDepth, p[2] * params.size[2] / 2];
+    return [p[0] * size[0] / 2, (p[1] + 0.65) * size[1] / 2 - params.embedDepth, p[2] * size[2] / 2];
   };
 }
 
@@ -93,6 +100,7 @@ export function colorize(mesh: ProcMesh): void {
  * have a hard ceiling of 200,000 to keep memory/termination bounded.
  */
 export function generateRock(input: Readonly<Partial<RockParams>> | Readonly<Record<string, unknown>> = {}, options: RockOptions = {}): RockResult {
+  if (input.shape === "chunks") return generateRockChunks({ ...input });
   const params = normalizeRockParams({ ...input });
   const vertexCap = Number.isFinite(options.vertexCap)
     ? Math.max(0, Math.min(200000, Math.floor(options.vertexCap!))) : 20000;

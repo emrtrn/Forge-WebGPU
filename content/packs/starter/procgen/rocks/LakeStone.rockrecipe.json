@@ -10,29 +10,39 @@
   ],
   "size": [
     0.5,
-    0.3,
+    0.32,
     0.42
   ],
-  "shape": "rounded",
+  "shape": "chunks",
   "cuts": 0,
+  "variance": 0.3,
+  "chunks": {
+    "countMin": 1,
+    "countMax": 2,
+    "boxiness": 0.6,
+    "spread": 0.8,
+    "points": 20,
+    "jitter": 0.08,
+    "creaseAngle": 35
+  },
   "noise": {
     "amplitude": 0.06,
     "scale": 2,
     "octaves": 2
   },
   "flattenBottom": 0.5,
-  "embedDepth": 0.06,
+  "embedDepth": 0.04,
   "lods": [
+    3,
     2,
-    1,
-    0
+    1
   ],
+  "material": "ast_d0c42deb03b1f1a655764510f6ebb627",
   "collision": "none",
   "foliage": {
     "scaleMin": 0.5,
     "scaleMax": 1.3,
     "cullStart": 45,
     "cullEnd": 70
-  },
-  "material": "ast_d0c42deb03b1f1a655764510f6ebb627"
+  }
 }

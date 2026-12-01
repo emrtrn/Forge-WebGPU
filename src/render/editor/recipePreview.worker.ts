@@ -155,19 +155,23 @@ function buildRock(request: MeshRequest): RecipeMeshes {
   const { recipe } = request;
   const noise = (recipe.noise ?? {}) as JsonObject;
   const patch = recipe.patch as JsonObject | undefined;
+  const chunks = recipe.shape === "chunks";
   const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
-    const rock = typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
+    const rock = !chunks && typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
       seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,
       flatness: patch.flatness, embed: patch.embed,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves, lods: recipe.lods,
     }) : generateRock({
-      seed, size: recipe.size, shape: recipe.shape, cuts: recipe.cuts, noiseAmplitude: noise.amplitude, noiseScale: noise.scale,
-      noiseOctaves: noise.octaves, flattenBottom: recipe.flattenBottom, embedDepth: recipe.embedDepth, lods: recipe.lods,
+      ...(chunks ? recipe.chunks as JsonObject | undefined : undefined),
+      seed, size: recipe.size, shape: recipe.shape, cuts: recipe.cuts, variance: recipe.variance,
+      noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
+      flattenBottom: recipe.flattenBottom, embedDepth: recipe.embedDepth,
+      lods: chunks && Array.isArray(recipe.lods) ? recipe.lods.length : recipe.lods,
     });
     if (!rock.ok) throw new Error(rock.report.message);
     const lods = rock.lods.map((mesh, index): PreviewLod => ({ name: `LOD ${index}`, triangles: rock.stats[index]!.triangles, parts: [{ role: "body", mesh }], doubleSided: false }));
     const detail = "pebbles" in rock ? `${rock.pebbles} pebbles`
-      : `${recipe.collision === "hull" ? rock.collider.points.length / 3 : 0} collider points`;
+      : `${rock.blocks === undefined ? "" : `${rock.blocks} blocks, `}${recipe.collision === "hull" ? rock.collider.points.length / 3 : 0} collider points`;
     return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
   });
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };

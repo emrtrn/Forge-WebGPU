@@ -1,4 +1,4 @@
-import { cross, pointAt, sub, unit } from "./vector.ts";
+import { cross, dot, pointAt, sub, unit } from "./vector.ts";
 import type { Vec3 } from "./vector.ts";
 
 export interface ProcMesh {
@@ -135,4 +135,79 @@ export function validateMesh(mesh: ProcMesh): string[] {
   if (degenerate) problems.push(`degenerate triangles: ${degenerate}`);
   if (nonUnit) problems.push(`non-unit normals: ${nonUnit}`);
   return problems;
+}
+
+/** Split indexed vertices at hard edges. Only triangles sharing an edge can
+ * join a smoothing group, and their unnormalized cross products weight normals by area.
+ */
+export function splitNormalsByAngle(mesh: ProcMesh, degrees: number): ProcMesh {
+  if (degrees >= 180) {
+    const result = { ...mesh };
+    computeVertexNormals(result);
+    return result;
+  }
+
+  const { indices } = mesh;
+  const threshold = Math.cos(Math.max(0, degrees) * Math.PI / 180);
+  const parent = Uint32Array.from(indices, (_, corner) => corner);
+  const root = (corner: number): number => {
+    while (parent[corner] !== corner) {
+      parent[corner] = parent[parent[corner]!]!;
+      corner = parent[corner]!;
+    }
+    return corner;
+  };
+  const areas: Vec3[] = [], faceNormals: Vec3[] = [];
+  const edges = new Map<string, [number, number][]>();
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = pointAt(mesh.positions, indices[i]!);
+    const area = cross(sub(pointAt(mesh.positions, indices[i + 1]!), a), sub(pointAt(mesh.positions, indices[i + 2]!), a));
+    const normal = unit(area);
+    areas.push(area);
+    faceNormals.push(normal);
+    for (let j = 0; j < 3; j++) {
+      let from = i + j, to = i + (j + 1) % 3;
+      if (indices[from]! > indices[to]!) [from, to] = [to, from];
+      const key = `${indices[from]},${indices[to]}`;
+      const adjacent = edges.get(key) ?? [];
+      for (const [otherFrom, otherTo] of adjacent) {
+        if (dot(normal, faceNormals[Math.floor(otherFrom / 3)]!) >= threshold - 1e-12) {
+          parent[root(from)] = root(otherFrom);
+          parent[root(to)] = root(otherTo);
+        }
+      }
+      adjacent.push([from, to]);
+      edges.set(key, adjacent);
+    }
+  }
+
+  const positions = Array.from(mesh.positions);
+  const colors = mesh.colors && Array.from(mesh.colors);
+  const sums: Vec3[] = Array.from({ length: positions.length / 3 }, () => [0, 0, 0]);
+  const used = new Set<number>(), groups = new Map<number, number>();
+  const split = indices.map((original, corner) => {
+    const group = root(corner);
+    let vertex = groups.get(group);
+    if (vertex === undefined) {
+      vertex = original;
+      if (used.has(original)) {
+        vertex = sums.length;
+        positions.push(...pointAt(mesh.positions, original));
+        if (mesh.colors && colors) colors.push(...mesh.colors.subarray(original * 4, original * 4 + 4));
+        sums.push([0, 0, 0]);
+      }
+      used.add(original);
+      groups.set(group, vertex);
+    }
+    const sum = sums[vertex]!, area = areas[Math.floor(corner / 3)]!;
+    for (let axis = 0; axis < 3; axis++) sum[axis] = sum[axis]! + area[axis]!;
+    return vertex;
+  });
+  const result: ProcMesh = {
+    positions: Float32Array.from(positions),
+    normals: Float32Array.from(sums.flatMap(unit)),
+    indices: split,
+  };
+  if (colors) result.colors = Float32Array.from(colors);
+  return result;
 }
