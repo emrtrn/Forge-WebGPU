@@ -1,6 +1,7 @@
 import { isJsonObject, type ActorDoc, type ActorId, type JsonObject, type Vec3 } from "../../core/index.ts";
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
+import { LAKE_SURFACE_WAVE_DEFAULTS } from "../water/lakePlacement.ts";
 import { waterActor } from "../water/waterActor.ts";
 import { eulerXyzQuaternion } from "./placements.ts";
 
@@ -15,6 +16,24 @@ const APPEARANCE: Readonly<Record<string, string>> = {
   roughness: "roughness", surfaceRoughness: "roughness", foamStrength: "foamStrength", foamOpacity: "foamStrength",
   reflectionMode: "reflectionMode", reflectionQuality: "reflectionQuality", reflectionStrength: "reflectionStrength",
   causticsEnabled: "caustics",
+};
+// Forge resolves older lake records differently from the editor's new-lake profile.
+const LAKE_APPEARANCE_DEFAULTS: JsonObject = {
+  deepColor: "#234f4b", shallowColor: "#779a82", opacity: 0.35, bedVisibility: 0.9, absorptionDistance: 4,
+  normalScale: 1, rippleSpeed: 0.15, surfaceStrength: 1, surfaceRoughness: 0.22, refractionStrength: 0.65,
+  reflectionMode: "off", reflectionQuality: "medium", reflectionStrength: 0.34,
+  shoreWetnessEnabled: false, shoreWetnessWidth: 1, shoreWetnessStrength: 0.65,
+  shoreBlendDepth: 0.25, causticsEnabled: false,
+  foamEnabled: false, foamOpacity: 0.7, foamWidth: 1, foamScale: 0.8, foamSpeed: 0.3,
+  ...LAKE_SURFACE_WAVE_DEFAULTS,
+};
+const LAKE_FIELDS: Readonly<Record<string, string>> = {
+  opacity: "opacity", bedVisibility: "bedVisibility", normalScale: "normalScale", rippleSpeed: "rippleSpeed",
+  surfaceStrength: "surfaceStrength", refractionStrength: "refractionStrength", shoreBlendDepth: "shoreBlendDepth",
+  shoreWetnessEnabled: "shoreWetness", shoreWetnessWidth: "shoreWetnessWidth", shoreWetnessStrength: "shoreWetnessStrength",
+  foamWidth: "foamWidth", foamScale: "foamScale", foamSpeed: "foamSpeed",
+  surfaceWaveHeight: "waveHeight", surfaceWaveLength: "waveLength", surfaceWavePeriod: "wavePeriod",
+  surfaceWaveDirection: "waveDirection", surfaceWaveShoreDepth: "waveShoreDepth",
 };
 const CORE_FIELDS = ["schema", "kind", "mode", "coordinateSpace", "id", "name", "hidden", "locked", "terrainRef", "landscapeRef",
   "bounds", "seed", "surfaceLevel", "offshoreDepth", "offshorePolicy", "inlets", "openEdges", "waves", "appearance", "splineRef", "widthScale", "flowSpeed", "waveAmplitude"];
@@ -36,9 +55,14 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
       const owner = terrain.get(String(kind === "river" ? raw.landscapeRef : raw.terrainRef));
       if (!owner) { note(`${field}[${raw.id}]`, 1, "7 (terrain reference not resolved)"); continue; }
       const from = isJsonObject(raw.appearance) ? raw.appearance : raw;
+      const appearance = kind === "lake" ? { ...LAKE_APPEARANCE_DEFAULTS, ...from } : from;
       const data: Record<string, unknown> = { enabled: raw.hidden !== true };
+      if (kind === "lake") {
+        for (const [legacy, target] of Object.entries(LAKE_FIELDS)) data[target] = appearance[legacy];
+        if (appearance.surfaceWavesEnabled === false) data.waveHeight = 0;
+      }
       for (const [legacy, target] of Object.entries(APPEARANCE)) {
-        const value = from[legacy];
+        const value = appearance[legacy];
         if (value !== undefined) data[target] = legacy === "reflectionMode" && value === "sharedPlanar" ? "planar" : value;
       }
       let [x, y, z] = owner.position;
@@ -59,9 +83,8 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
           const radius = Math.max(x - raw.bounds.min[0], raw.bounds.max[0] - x, z - raw.bounds.min[1], raw.bounds.max[1] - z);
           data.size = Math.min(256, Math.max(1, 2 * radius));
         }
-        const wave = number(from, "surfaceWaveHeight");
-        if (from.surfaceWavesEnabled === false) data.waveHeight = 0;
-        else if (wave !== undefined) data.waveHeight = wave;
+        data.roughness = from.surfaceRoughness ?? from.roughness ?? appearance.surfaceRoughness;
+        data.foamStrength = appearance.foamEnabled === true ? from.foamOpacity ?? from.foamStrength ?? appearance.foamOpacity : 0;
       } else {
         const original = owner.def.splines?.find((spline) => spline.id === raw.splineRef);
         const spline = original && (original.coordinateSpace === "world" ? original : terrainSplineToWorld(owner.def, original));
@@ -75,13 +98,18 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
           y = surfaceY;
         }
         data.spline = raw.splineRef;
+        const shore = isJsonObject(raw.shoreWetness) ? raw.shoreWetness : {};
+        data.shoreWetness = shore.enabled === true;
+        data.shoreWetnessWidth = number(shore, "width") ?? 1;
+        data.shoreWetnessStrength = number(shore, "strength") ?? 0.65;
         for (const key of ["widthScale", "flowSpeed"]) if (number(raw, key) !== undefined) data[key] = raw[key];
         if (number(raw, "waveAmplitude") !== undefined) data.waveHeight = raw.waveAmplitude;
       }
 
-      for (const key of Object.keys(raw)) if (!CORE_FIELDS.includes(key) && !(key in APPEARANCE)) note(`${field}[].${key}`, 1, "7 (water field pending)");
+      const isLakeField = (key: string) => kind === "lake" && (key in LAKE_FIELDS || key === "surfaceWavesEnabled" || key === "foamEnabled");
+      for (const key of Object.keys(raw)) if (!CORE_FIELDS.includes(key) && !(key in APPEARANCE) && !isLakeField(key) && !(kind === "river" && key === "shoreWetness")) note(`${field}[].${key}`, 1, "7 (water field pending)");
       if (from !== raw) for (const key of Object.keys(from)) {
-        if (!(key in APPEARANCE) && key !== "surfaceWaveHeight" && key !== "surfaceWavesEnabled") note(`${field}[].appearance.${key}`, 1, "7 (water appearance pending)");
+        if (!(key in APPEARANCE) && !isLakeField(key)) note(`${field}[].appearance.${key}`, 1, "7 (water appearance pending)");
       }
       actors.push(waterActor(kind, actorId(`${kind}/${raw.id}`), typeof raw.name === "string" ? raw.name : raw.id, [x, y, z], owner, data, raw.locked === true));
     }

@@ -182,10 +182,10 @@ export interface TerrainSelection {
 
 export class TerrainView {
   private cover: SurfaceCoverInput | null = null;
-  private waterLighting: Node<"vec2"> | null = null;
+  private waterLighting: Node<"vec3"> | null = null;
   private waterSources: readonly TerrainWaterEffect[] | null = null;
 
-  setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec2">): void {
+  setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec3">): void {
     if (sources === this.waterSources) return;
     this.waterSources = sources;
     this.waterLighting = sources.length > 0 ? create() : null;

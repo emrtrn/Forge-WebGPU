@@ -238,7 +238,7 @@ export interface TerrainFarTint {
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
-  setWaterLighting(lighting: THREE.Node<"vec2"> | null): void;
+  setWaterLighting(lighting: THREE.Node<"vec3"> | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
   setFarTint(tint: TerrainFarTint | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;
@@ -545,8 +545,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     setSurfaceCover: (input) => surfaceCover.update(input),
     setWaterLighting(lighting) {
       const live = lighting && vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
-      material.colorNode = live ? vec4((baseColor as AnyNode).rgb.mul(float(1).sub(live.x.mul(0.3))), 1) : baseColor;
-      material.roughnessNode = live ? mix(baseRoughness as AnyNode, 0.38, live.x.mul(0.55)) : baseRoughness;
+      material.colorNode = live ? vec4((baseColor as AnyNode).rgb.mul(float(1).sub(max(live.x.mul(0.3), live.z.mul(0.38)))), 1) : baseColor;
+      const roughness = live ? mix(baseRoughness as AnyNode, 0.38, live.x.mul(0.55)) : baseRoughness;
+      material.roughnessNode = live ? mix(roughness as AnyNode, min(roughness as AnyNode, 0.32), live.z) : roughness;
       material.emissiveNode = live ? vec3(0.19, 0.31, 0.24).mul(live.y) : null;
       material.needsUpdate = true;
     },

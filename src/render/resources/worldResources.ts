@@ -57,6 +57,7 @@ export interface WorldResources {
   busy(): () => void;
   /** A `forge.texture` asset; key `texture:<guid>:<colour space>` (the editor's thumbnails). */
   texture(guid: string, colorSpace: "srgb" | "linear"): Promise<Texture>;
+  hasTexture?(guid: string): boolean;
   /** A JSON asset's stored document (a `forge.foliageType`); key `json:<guid>`, evicted when the editor saves it. */
   json(guid: string): Promise<unknown>;
   /** Gives back one use of a key. */
@@ -92,6 +93,7 @@ export function createWorldResources(
       owner.acquire(resourceKey.texture(guid, colorSpace), () =>
         textures ? textures.load(guid, colorSpace) : Promise.reject(new Error(`forge render: no texture source for ${guid}`)),
       ),
+    hasTexture: (guid) => textures !== null && (textures.has?.(guid) ?? true),
     json: (guid) =>
       owner.acquire(resourceKey.json(guid), () =>
         jsonAssets ? jsonAssets.load(guid) : Promise.reject(new Error(`forge render: no JSON asset source for ${guid}`)),

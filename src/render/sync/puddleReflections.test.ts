@@ -103,4 +103,28 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     reflections.update(camera(), 0);
     expect(reflections.sourceCount).toBe(0);
   });
+
+  test("a lake capture hides other screen-refraction water even when it has no planar source", () => {
+    const root = new Group();
+    const lake = surface(root, 0, 0.5);
+    const river = surface(root, 2, 1);
+    let excluded: readonly unknown[] = [];
+    const create: PuddleSourceFactory = (_level, _quality, _root, _views, _normal, isLake) => ({
+      reflection: { node: {}, texel: 1, ...(isLake ? { depth: {} } : {}) },
+      target: new Group(),
+      exclude: (objects) => { excluded = objects; },
+      dispose() {},
+    });
+    const reflections = new PuddleReflections(root, create);
+    const view = camera();
+    reflections.set(river.mesh, river.material, { ...planar(1), mode: "environment", screenRefraction: true });
+    reflections.set(lake.mesh, lake.material, { ...planar(0.5), lake: true });
+    reflections.update(view, 0);
+    expect(reflections.sourceCount).toBe(1);
+    expect(excluded).toEqual([lake.mesh, river.mesh]);
+
+    reflections.set(lake.mesh, lake.material, planar(0.5));
+    reflections.update(view, 1);
+    expect(excluded).toEqual([lake.mesh]);
+  });
 });

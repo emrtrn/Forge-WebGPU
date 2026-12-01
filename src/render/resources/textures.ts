@@ -33,6 +33,7 @@ export class TextureNotFoundError extends Error {
 }
 
 export interface TextureSource {
+  has?(guid: string): boolean;
   load(guid: string, colorSpace: "srgb" | "linear"): Promise<Texture>;
 }
 
@@ -48,6 +49,7 @@ export function createTextureSource(urls: AssetUrls, ktx2: KTX2Loader, maxAnisot
   images.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
   images.setRequestHeader({ ...urls.headers });
   return {
+    has: (guid) => urls.type(guid) === "forge.texture",
     async load(guid, colorSpace): Promise<Texture> {
       const url = urls.url(guid);
       if (url === null) throw new TextureNotFoundError(guid);

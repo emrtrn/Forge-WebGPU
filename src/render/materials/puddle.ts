@@ -52,6 +52,8 @@ export interface PuddleAppearance {
 export interface PuddleReflection {
   readonly node: AnyNode;
   readonly texel: number;
+  /** Optional depth of the reflected view, used by lakes for sky coverage. */
+  readonly depth?: AnyNode;
   /** Reflection camera world -> clip, updated for the current render camera. */
   readonly projection?: AnyNode;
 }
