@@ -384,6 +384,15 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
         varyantları azaltmak (ör. yassı taş 1, taş 2, çakıl 2 → 8 tür) ya da tür başına sabit maliyeti PLE-09'da
         çözmek (aynı modelden varyantları tek batch'te).
   - [ ] Görsel kabul (kullanıcı).
+- [x] **Kaya çeşitliliği** (kullanıcı geri bildirimi 2026-12-01: "kayalar hep birbirine benziyor, elips";
+      örnek LT_Boulder_A / B). Kaya tarifine `chunks` biçimi (`314bb5d`; çekirdek ve testleri Codex,
+      [rockChunks.ts](../../src/engine/procgen/rock/rockChunks.ts)): tohum başına 1–6 kaynaşmış dışbükey blok
+      (ana blok, yanında alçak basamak ve kuyruk), elipsoitten kutuya (`boxiness`), kırışma açısıyla keskin
+      kenar; `variance` her biçimin oranlarını tohumla değiştirir (0'da eski çıktılar aynı). LakeBoulder
+      (tohum 2, 4, 5; 2–4 blok, 322–338 üçgen), LakeSlab ve LakeStone bu biçimde; tür sayısı değişmedi.
+      Foliage type'a **Footprint** (taban ana hattı, 16 yön, XZ dışbükey zarf; kaya üreticisi yazar): Around
+      katmanları çapanın ana hattına (örnekle dönüp ölçeklenen) girmez, Keep Out / Reach ana hattın dışına
+      boşluktur. Node tanığı: 25 katmanda ana hattın içinde örnek 0; collision yeni kabuklarla çalışıyor.
 
 ### PLE-04 · Nilüfer ve serbest yüzen bitkiler
 
@@ -544,3 +553,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | Kullanıcı PLE-02'yi görsel olarak kabul etti (World Builder sahnesinde ve test projesinin üç gölünde Temperate Forest Lake ile); PLE-02 kapandı. Sırada PLE-03 (yeni oturum). |
 | 2026-12-01 | PLE-03 başladı. Kodda iki boşluk doğrulandı: foliage `collision` alanını okuyan kod yok; küme araçlarıyla küçük taşların %63'ü büyük kayanın içinde. Kullanıcı K-PLE-6 (çizilen ring'den collision), K-PLE-7 (küme çapası), K-PLE-8 (dünya göl kotu tablosu) önerilerini onayladı. World Builder'ın `rocks.water`'ı yalnız nehirleri izliyor, gölde çift kaya oluşmuyordu. |
 | 2026-12-01 | PLE-03 (`8f8a4a2`): çakıl öbeği (Codex) ve tarifin `foliage` grubu, dört Lake kaya tarifi ve M_RockShore, One per Cluster / Around, foliage çarpışması, `variation.waterline`, Temperate Forest Lake'in 15 kaya katmanı. Testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kapı: sınır ve kot, determinizm, Play'de collision, açık su, World Builder çift kaya yok; GPU payı gürültü düzeyinde, kare CPU'su +5 / +3 ms (13 yeni türün batch'leri, karar kullanıcıda). Görsel kabul kullanıcıda. |
+| 2026-12-01 | Kullanıcı çalışmayı kabul edilebilir buldu, kayaların elips ve birbirine benzer olduğunu söyledi. `314bb5d`: `chunks` kaya biçimi (Codex çekirdeği), foliage type `footprint` ve ana hatta göre Around; Lake kayaları yeni biçimde. Testler, tür denetimi, varlık / katman / Node yükleme / SDK / dosya bütçesi kapıları geçti; `material.test.ts`'in başarısızlığı paralel oturumun izlenmeyen `M_SeabedSand` materyalinden. Görsel kabul kullanıcıda. |
