@@ -36,7 +36,7 @@
 //   WES, through the world's shared plant drawing (render/plant/), the same
 //   as a single `forge.plant` actor of that family.
 
-import { Group, PerspectiveCamera, Vector3, type Camera } from "three/webgpu";
+import { Group, PerspectiveCamera, Vector3, type Camera, type Object3D } from "three/webgpu";
 import { LevelSettingsKey, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { foliageRuleParamsOf, foliageStandReach, foliageTypeParamsOf, type FoliageTypeAssetFields } from "../../engine/foliage/foliageAsset.ts";
 import type { FoliageCellGenerator } from "../../engine/foliage/foliageCellGenerator.ts";
@@ -184,14 +184,20 @@ export default defineRenderBinding({
       return null;
     };
 
+    // New batches compile in the host's warmup queue before they draw (render/gpu/prewarmBatch.ts).
+    const prepare = ctx.prepare ? (objects: readonly Object3D[]) => ctx.prepare!(objects) : null;
     const ensureBatches = (camera: Camera): FoliageBatches | null => {
       if (batches || !ctx.gpuDriven) return batches;
       batches = createFoliageBatches({
         gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group,
         quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: fovOf(camera) }, wind: plants.wind, plants,
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
+        ...(prepare ? { prepare } : {}),
       });
-      farBillboards = createFarBillboards({ gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group, cullScale: ctx.quality().foliageCullDistanceScale, plants });
+      farBillboards = createFarBillboards({
+        gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group, cullScale: ctx.quality().foliageCullDistanceScale, plants,
+        ...(prepare ? { prepare } : {}),
+      });
       // An atlas came in: the tints use its colour (sent at the next plan).
       farBillboards.onLook(() => {
         for (const entry of placed.values()) {

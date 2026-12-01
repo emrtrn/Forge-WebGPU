@@ -19,6 +19,7 @@ import type { GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
 import type { GpuBatchPart, GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
 import { MATRIX_FLOATS } from "../gpu/gpuInstances.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { prewarmGpuBatch } from "../gpu/prewarmBatch.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
@@ -69,6 +70,8 @@ export interface FarBillboardsOptions {
   readonly cullScale: number;
   /** The world's plant drawing (a family's appearance); without it a family type draws the summer look. */
   readonly plants?: PlantWorld;
+  /** Compiles a new batch's meshes before it draws (the host's warmup queue); absent: it compiles on its first frame. */
+  readonly prepare?: (objects: readonly Object3D[]) => Promise<void>;
 }
 
 interface TypeEntry {
@@ -156,6 +159,7 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) owned.handles = entry.batch.instances.addMany(owned.matrices, owned.matrices.length / MATRIX_FLOATS);
+      if (options.prepare) await prewarmGpuBatch(entry.batch, false, options.prepare);
       if (entry.look) notify();
     } catch (error) {
       console.warn(`foliage type ${entry.type.id}: far billboards not drawn: ${String(error)}`);

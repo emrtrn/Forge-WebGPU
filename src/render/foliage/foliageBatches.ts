@@ -31,6 +31,7 @@ import type { ImpostorRef } from "../plant/plantFamilies.ts";
 import { applyImpostor, impostorPart, isImpostor } from "../plant/impostorMaterial.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { prewarmGpuBatch } from "../gpu/prewarmBatch.ts";
 
 /** Near LODs first, all before the ground (the sky is -1): what a near crown covers is not shaded again. */
 const LOD_ORDER = [-0.9, -0.8, -0.7, -0.6];
@@ -96,6 +97,8 @@ export interface FoliageBatchesOptions {
   readonly plants?: PlantWorld;
   /** The world's wetness and snow (plan phase W4): a type without a plant family (a rock) takes it; a family keeps its own response. */
   readonly weather?: SurfaceWeather;
+  /** Compiles a new batch's meshes before it draws (the host's warmup queue); absent: it compiles on its first frame. */
+  readonly prepare?: (objects: readonly Object3D[]) => Promise<void>;
 }
 
 interface Owned {
@@ -234,6 +237,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) addTo(entry.batch, owned);
+      if (options.prepare) await prewarmGpuBatch(entry.batch, entry.type.castShadow, options.prepare);
     } catch (error) {
       console.warn(`foliage type ${entry.type.id}: ${String(error)}; not drawn`);
     }

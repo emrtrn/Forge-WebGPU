@@ -11,7 +11,7 @@
 // A moved or edited plant is set again under its owner (`<actor>/<key>`); a
 // family that cannot be read is left out with a warning.
 
-import { Group, Matrix4, PerspectiveCamera, Vector3, type Camera } from "three/webgpu";
+import { Group, Matrix4, PerspectiveCamera, Vector3, type Camera, type Object3D } from "three/webgpu";
 import { normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { createFoliageBatches, type FoliageBatches } from "../../render/foliage/foliageBatches.ts";
 import { plantWorld } from "../../render/plant/plantDrawing.ts";
@@ -52,6 +52,8 @@ export default defineRenderBinding({
       batches = createFoliageBatches({
         gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group, source: "plants",
         quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: 60 }, wind: plants.wind, plants,
+        // New batches compile in the host's warmup queue before they draw (render/gpu/prewarmBatch.ts).
+        ...(ctx.prepare ? { prepare: (objects: readonly Object3D[]) => ctx.prepare!(objects) } : {}),
       });
       return batches;
     };
