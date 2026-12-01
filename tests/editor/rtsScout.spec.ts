@@ -13,7 +13,8 @@ test.beforeAll(async () => {
   try {
     server = await createServer({
       cacheDir: projectPath(".forge/rts-vite-cache"),
-      server: { host: "127.0.0.1", port: 0 },
+      // Vite reads port 0 as unset (5173); the project config's strictPort would fail when it is taken.
+      server: { host: "127.0.0.1", port: 0, strictPort: false },
     });
     await server.listen();
   } finally {
