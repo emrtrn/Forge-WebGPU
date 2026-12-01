@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/world/workers/foliageWorker.ts @ forge-webgl-final (04b5fb23); plan 5c F2.
 // The job carries the pure generation params (Forge sent its rule / type defs).
-import type { FoliageCellJob, FoliageGeneratorTerrainDef } from "../../foliage/foliageCellGenerator.ts";
-import { FoliageTerrainStore } from "../../foliage/proceduralFoliage.ts";
+import type { FoliageBlockJob, FoliageCellJob, FoliageGeneratorTerrainDef } from "../../foliage/foliageCellGenerator.ts";
+import { FoliageTerrainStore, type FoliageGlobalMap } from "../../foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../terrain/terrainTypes.ts";
 
 /** Terrain updates are ordered before jobs that read their resident tiles. */
@@ -10,11 +10,13 @@ export type FoliageWorkerRequest =
   | { type: "tile"; terrainId: string; tile: TerrainTileData }
   | { type: "removeTile"; terrainId: string; x: number; z: number }
   | { type: "removeTerrain"; terrainId: string }
-  | { type: "generate"; id: number; job: FoliageCellJob };
+  | { type: "global"; terrainId: string; global: FoliageGlobalMap | null }
+  | { type: "generate"; id: number; job: FoliageCellJob }
+  | { type: "generateBlock"; id: number; job: FoliageBlockJob };
 
 /** Generated matrices are transferred back; an unscoped error disables the worker. */
 export type FoliageWorkerResponse =
-  | { type: "generated"; id: number; count: number; matrices: Float32Array }
+  | { type: "generated"; id: number; count: number; matrices: Float32Array; exact?: boolean }
   | { type: "error"; id: number | null; message: string };
 
 // A local scope type: `src/engine` type-checks without the DOM / WebWorker libraries.
@@ -34,10 +36,18 @@ scope.addEventListener?.("message", ({ data }) => {
       case "tile": store.setTile(data.terrainId, data.tile); break;
       case "removeTile": store.removeTile(data.terrainId, data.x, data.z); break;
       case "removeTerrain": store.removeTerrain(data.terrainId); break;
+      case "global": store.setGlobal(data.terrainId, data.global); break;
       case "generate": {
         id = data.id;
         const { terrainId, rule, type, request } = data.job;
         const result = store.generate(terrainId, rule, type, request);
+        scope.postMessage({ type: "generated", id, ...result }, [result.matrices.buffer as ArrayBuffer]);
+        break;
+      }
+      case "generateBlock": {
+        id = data.id;
+        const { terrainId, rule, type, request } = data.job;
+        const result = store.generateBlock(terrainId, rule, type, request);
         scope.postMessage({ type: "generated", id, ...result }, [result.matrices.buffer as ArrayBuffer]);
         break;
       }

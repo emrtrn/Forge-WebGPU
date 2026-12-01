@@ -11,19 +11,17 @@
 // same-thread generator runs instead.
 
 import {
-  LocalFoliageCellGenerator, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
+  LocalFoliageCellGenerator, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
 } from "../../engine/foliage/foliageCellGenerator.ts";
-import type { GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
+import type { FoliageGlobalMap, GeneratedFoliageBlock, GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import type { FoliageWorkerRequest, FoliageWorkerResponse } from "../../engine/world/workers/foliageWorker.ts";
 
 const DISPOSED_MESSAGE = "Foliage cell generator disposed";
 
-interface PendingJob {
-  job: FoliageCellJob;
-  resolve(result: GeneratedFoliageCell): void;
-  reject(error: unknown): void;
-}
+type PendingJob =
+  | { kind: "cell"; job: FoliageCellJob; resolve(result: GeneratedFoliageCell): void; reject(error: unknown): void }
+  | { kind: "block"; job: FoliageBlockJob; resolve(result: GeneratedFoliageBlock): void; reject(error: unknown): void };
 
 /** One ordered worker, with mirrored local state and transparent fallback after a failure. */
 export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
@@ -48,8 +46,9 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
         const pending = this.pending.get(data.id);
         if (!pending) return;
         this.pending.delete(data.id);
-        if (data.type === "generated") pending.resolve({ count: data.count, matrices: data.matrices });
-        else pending.reject(new Error(data.message));
+        if (data.type !== "generated") pending.reject(new Error(data.message));
+        else if (pending.kind === "block") pending.resolve({ count: data.count, matrices: data.matrices, exact: data.exact === true });
+        else pending.resolve({ count: data.count, matrices: data.matrices });
       };
       worker.onerror = (event) => {
         event.preventDefault?.();
@@ -87,13 +86,29 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
     this.post({ type: "removeTerrain", terrainId });
   }
 
+  setGlobal(terrainId: string, global: FoliageGlobalMap | null): void {
+    if (this.disposed) return;
+    this.local.setGlobal(terrainId, global);
+    this.post({ type: "global", terrainId, global });
+  }
+
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {
     if (this.disposed) return Promise.reject(new Error(DISPOSED_MESSAGE));
     if (!this.worker) return this.local.generate(job);
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { job, resolve, reject });
+      this.pending.set(id, { kind: "cell", job, resolve, reject });
       this.post({ type: "generate", id, job });
+    });
+  }
+
+  generateBlock(job: FoliageBlockJob): Promise<GeneratedFoliageBlock> {
+    if (this.disposed) return Promise.reject(new Error(DISPOSED_MESSAGE));
+    if (!this.worker) return this.local.generateBlock(job);
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, { kind: "block", job, resolve, reject });
+      this.post({ type: "generateBlock", id, job });
     });
   }
 
@@ -129,11 +144,12 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
       console.warn("Foliage worker failed; using local foliage generation", error);
     }
     for (const [id, pending] of this.pending) {
-      this.local.generate(pending.job).then((result) => {
-        if (this.pending.delete(id)) pending.resolve(result);
-      }, (failure: unknown) => {
-        if (this.pending.delete(id)) pending.reject(failure);
-      });
+      const fail = (failure: unknown): void => { if (this.pending.delete(id)) pending.reject(failure); };
+      if (pending.kind === "block") {
+        this.local.generateBlock(pending.job).then((result) => { if (this.pending.delete(id)) pending.resolve(result); }, fail);
+      } else {
+        this.local.generate(pending.job).then((result) => { if (this.pending.delete(id)) pending.resolve(result); }, fail);
+      }
     }
   }
 }

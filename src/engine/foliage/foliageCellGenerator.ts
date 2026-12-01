@@ -3,7 +3,8 @@ import type { TerrainQueryDef } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import {
-  FoliageTerrainStore, type FoliageCellRequest, type FoliageRuleParams, type GeneratedFoliageCell,
+  FoliageTerrainStore, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
+  type GeneratedFoliageBlock, type GeneratedFoliageCell,
 } from "./proceduralFoliage.ts";
 
 /** A terrain the generator knows by id. */
@@ -17,6 +18,14 @@ export interface FoliageCellJob {
   request: FoliageCellRequest;
 }
 
+/** One far billboard block over the terrain's global map and its mirrored tiles (foliageFarHost.ts). */
+export interface FoliageBlockJob {
+  terrainId: string;
+  rule: FoliageRuleParams;
+  type: FoliageTypeParams;
+  request: FoliageBlockRequest;
+}
+
 export interface FoliageCellGenerator {
   /** Registers or replaces a terrain's definition and clears its tiles. */
   setTerrain(id: string, def: FoliageGeneratorTerrainDef): void;
@@ -24,8 +33,12 @@ export interface FoliageCellGenerator {
   setTile(id: string, tile: TerrainTileData): void;
   removeTile(id: string, x: number, z: number): void;
   removeTerrain(id: string): void;
+  /** Sets the terrain's global map (far blocks); the terrain must be known. */
+  setGlobal(id: string, global: FoliageGlobalMap | null): void;
   /** Rejects when the terrain is unknown or the generator was disposed. */
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell>;
+  /** Rejects when the terrain is unknown, has no global map, or the generator was disposed. */
+  generateBlock(job: FoliageBlockJob): Promise<GeneratedFoliageBlock>;
   dispose(): void;
 }
 
@@ -49,9 +62,18 @@ export class LocalFoliageCellGenerator implements FoliageCellGenerator {
     if (!this.disposed) this.store.removeTerrain(id);
   }
 
+  setGlobal(id: string, global: FoliageGlobalMap | null): void {
+    if (!this.disposed) this.store.setGlobal(id, global);
+  }
+
   async generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {
     if (this.disposed) throw new Error("Foliage cell generator disposed");
     return this.store.generate(job.terrainId, job.rule, job.type, job.request);
+  }
+
+  async generateBlock(job: FoliageBlockJob): Promise<GeneratedFoliageBlock> {
+    if (this.disposed) throw new Error("Foliage cell generator disposed");
+    return this.store.generateBlock(job.terrainId, job.rule, job.type, job.request);
   }
 
   dispose(): void {

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
 import { FoliageFar, foliageFarOwner, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain, type FoliageFarTint } from "./foliageFarHost.ts";
 import { generateFoliageCell, worldTerrainFoliageSurface, type FoliageGlobalMap, type FoliageRuleParams } from "./proceduralFoliage.ts";
+import { LocalFoliageCellGenerator } from "./foliageCellGenerator.ts";
 import { TerrainTileMap } from "../terrain/terrainHeightQuery.ts";
 import { buildTerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
@@ -53,35 +54,45 @@ function recordingSink() {
 const translations = (matrices: Float32Array): string[] =>
   Array.from({ length: matrices.length / 16 }, (_, i) => Array.from(matrices.slice(i * 16 + 12, i * 16 + 15), (v) => v.toFixed(4)).join(","));
 
+/** Asks for blocks, waits for the generator, then draws the answers without asking for more. */
+async function settle(far: FoliageFar, center: readonly [number, number], cullScale: number, budget = Infinity): Promise<void> {
+  far.update(center, cullScale, 1, budget);
+  await far.whenIdle();
+  far.update(center, cullScale, 1, 0);
+}
+
 function farRule(terrain: FoliageFarTerrain): FoliageFarRule {
   return { id: "trees", typeId: "type-trees", rule: RULE, type: TYPE, cullStart: 150, cullEnd: 200, farDistance: 900, terrain };
 }
 
-test("far foliage: a block built from the global map is rebuilt from the tiles at the hand-off, where the ring's models stand", () => {
+test("far foliage: a block built from the global map is rebuilt from the tiles at the hand-off, where the ring's models stand", async () => {
   const resident = new TerrainTileMap();
   const full = allTiles();
   const global = worldGlobalMap(relativeGlobal(full), DATUM);
   const existing = new Set(Array.from({ length: TILES * TILES }, (_, i) => `${i % TILES}_${Math.floor(i / TILES)}`));
   const terrain: FoliageFarTerrain = { id: "ground", def, tiles: resident, existingTiles: existing, global };
   const { drawn, sink, sets } = recordingSink();
-  const far = new FoliageFar({ rules: [farRule(terrain)], sink });
+  const far = new FoliageFar({ rules: [farRule(terrain)], sink, generator: new LocalFoliageCellGenerator() });
   const center: [number, number] = [100, 100];
-  far.update(center, 1, 1, Infinity);
+  await settle(far, center, 1);
   const owner = foliageFarOwner("trees", "0_0");
   const fromGlobal = drawn.get(owner);
   assert.ok(fromGlobal && fromGlobal.length > 0, "block 0_0 built from the global map");
   const before = sets();
 
   // No tiles yet: the block stays as it is.
-  far.update(center, 1, 1, Infinity);
+  await settle(far, center, 1);
   assert.equal(sets(), before);
 
   // The tiles stream in: the block near the hand-off is rebuilt from them, once.
   for (let z = 0; z < TILES; z += 1) for (let x = 0; x < TILES; x += 1) resident.set(full.tile(x, z)!);
   far.update(center, 1, 1, Infinity);
+  assert.equal(sets(), before, "the old billboards draw until the rebuild arrives");
+  await far.whenIdle();
+  far.update(center, 1, 1, 0);
   assert.ok(sets() > before, "rebuilt from the tiles");
   const rebuilt = sets();
-  far.update(center, 1, 1, Infinity);
+  await settle(far, center, 1);
   assert.equal(sets(), rebuilt, "an exact block is not rebuilt again");
 
   // Every model the ring's outermost band grows in the block's cells has its billboard at the same place.
@@ -101,18 +112,35 @@ test("far foliage: a block built from the global map is rebuilt from the tiles a
   assert.equal(drawn.size, 0);
 });
 
-test("far foliage: blocks build within the budget, nearest first, and unload past the far distance", () => {
+test("far foliage: blocks build within the budget, nearest first, and unload past the far distance", async () => {
   const tiles = allTiles();
   const terrain: FoliageFarTerrain = { id: "ground", def, tiles, existingTiles: null, global: worldGlobalMap(relativeGlobal(tiles), DATUM) };
   const { drawn, sink } = recordingSink();
-  const far = new FoliageFar({ rules: [{ ...farRule(terrain), farDistance: 600 }], sink });
-  far.update([10, 10], 1, 1, 1);
+  const far = new FoliageFar({ rules: [{ ...farRule(terrain), farDistance: 600 }], sink, generator: new LocalFoliageCellGenerator() });
+  await settle(far, [10, 10], 1, 1);
   assert.deepEqual([...drawn.keys()], [foliageFarOwner("trees", "0_0")]);
-  far.update([10, 10], 1, 1, Infinity);
+  await settle(far, [10, 10], 1);
   assert.equal(far.snapshot().blocks, 3, "the fourth block lies past the far distance");
+  assert.equal(far.pending, 0);
   // The far distance scales with the quality: a third of it reaches no block beyond the first.
-  far.update([10, 10], 0.3, 1, Infinity);
+  await settle(far, [10, 10], 0.3);
   assert.deepEqual([...drawn.keys()], [foliageFarOwner("trees", "0_0")]);
+  far.dispose();
+});
+
+test("far foliage: an answer for a block unloaded while it was generated is dropped", async () => {
+  const tiles = allTiles();
+  const terrain: FoliageFarTerrain = { id: "ground", def, tiles, existingTiles: null, global: worldGlobalMap(relativeGlobal(tiles), DATUM) };
+  const { drawn, sink } = recordingSink();
+  const far = new FoliageFar({ rules: [{ ...farRule(terrain), farDistance: 600 }], sink, generator: new LocalFoliageCellGenerator() });
+  far.update([10, 10], 1, 1, Infinity);
+  assert.equal(far.pending, 3);
+  // Out of range before the answers arrive: they are never drawn.
+  far.update([5000, 5000], 1, 1, Infinity);
+  await far.whenIdle();
+  far.update([5000, 5000], 1, 1, 0);
+  assert.equal(drawn.size, 0);
+  assert.equal(far.pending, 0);
   far.dispose();
 });
 
@@ -123,7 +151,7 @@ test("far foliage: no billboards without a far distance past the cull end; the t
   const { drawn, sink } = recordingSink();
   const tints: (FoliageFarTint | null)[] = [];
   const far = new FoliageFar({
-    rules: [{ ...farRule(terrain), farDistance: 150 }], sink,
+    rules: [{ ...farRule(terrain), farDistance: 150 }], sink, generator: new LocalFoliageCellGenerator(),
     look: () => ({ color: [0.1, 0.3, 0.1], radius: 3 }),
     tint: (_id, tint) => tints.push(tint),
   });

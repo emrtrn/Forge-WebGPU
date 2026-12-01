@@ -146,12 +146,21 @@ export class FoliageTerrainStore {
   private readonly terrains = new Map<string, {
     def: TerrainQueryDef & { layers: readonly { id: string }[] };
     tiles: TerrainTileMap;
+    /** The far surface's always-resident map (far billboard blocks); null until set. */
+    global: FoliageGlobalMap | null;
   }>();
 
   setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[] }): void {
     this.terrains.set(terrainId, { def: {
       ...def, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })),
-    }, tiles: new TerrainTileMap() });
+    }, tiles: new TerrainTileMap(), global: null });
+  }
+
+  /** The terrain's global map, heights in world space (far blocks read it where tiles are missing). */
+  setGlobal(terrainId: string, global: FoliageGlobalMap | null): void {
+    const terrain = this.terrains.get(terrainId);
+    if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
+    terrain.global = global;
   }
 
   setTile(terrainId: string, tile: TerrainTileData): void {
@@ -171,6 +180,17 @@ export class FoliageTerrainStore {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     return generateFoliageCell(rule, type, worldTerrainFoliageSurface(terrain.def, terrain.tiles), request);
+  }
+
+  /** A far block over the global map, exact tiles where mirrored; `exact`: every query was answered from tiles. */
+  generateBlock(terrainId: string, rule: FoliageRuleParams, type: FoliageTypeParams,
+    request: FoliageBlockRequest): GeneratedFoliageBlock {
+    const terrain = this.terrains.get(terrainId);
+    if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
+    if (!terrain.global) throw new Error(`Foliage terrain ${terrainId} has no global map`);
+    const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles);
+    const generated = generateFoliageBlock(rule, type, surface, request);
+    return { ...generated, exact: surface.exact };
   }
 
   clear(): void { this.terrains.clear(); }
@@ -291,6 +311,11 @@ export function generateFoliageCell(
     }
   }
   return { count, matrices: matrices.slice(0, count * 16) };
+}
+
+/** A generated far block and whether only exact tiles answered its queries. */
+export interface GeneratedFoliageBlock extends GeneratedFoliageCell {
+  exact: boolean;
 }
 
 export interface FoliageBlockRequest {

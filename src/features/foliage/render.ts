@@ -147,6 +147,9 @@ export default defineRenderBinding({
     // One worker per world: rings come and go (an edit restarts one), their terrains with them.
     let cellGenerator: FoliageCellGenerator | null = null;
     const generator = (): FoliageCellGenerator => (cellGenerator ??= createFoliageCellGenerator());
+    // Far billboard blocks have their own worker: a block takes far longer than a ring cell.
+    let farGenerator: FoliageCellGenerator | null = null;
+    const blockGenerator = (): FoliageCellGenerator => (farGenerator ??= createFoliageCellGenerator());
     tagFoliage(group, {
       ring() {
         let rings = 0, cells = 0, instances = 0, pending = 0;
@@ -293,6 +296,8 @@ export default defineRenderBinding({
       const types = new Map(draws.map(({ source, far }) => [source.typeId, far]));
       return new FoliageFar({
         rules: rules.map(({ source }) => source),
+        generator: blockGenerator(),
+        warn: (message) => console.warn(`forge render: foliage: ${message}`),
         sink: {
           set(owner, typeId, matrices, count) {
             const far = types.get(typeId);
@@ -417,7 +422,7 @@ export default defineRenderBinding({
           }
           const plan = entry.planned;
           const qualityKey = `${quality.foliageCullDistanceScale}|${quality.grassDensity}`;
-          const due = !plan || entry.filling || entry.ring.snapshot().pending > 0 || plan.quality !== qualityKey
+          const due = !plan || entry.filling || entry.ring.snapshot().pending > 0 || (entry.far?.pending ?? 0) > 0 || plan.quality !== qualityKey
             || plan.frames >= REPLAN_FRAMES || Math.hypot(center[0] - plan.x, center[1] - plan.z) >= REPLAN_DISTANCE;
           if (due) {
             entry.ring.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : CELLS_PER_FRAME, moreCells);
@@ -426,7 +431,7 @@ export default defineRenderBinding({
           } else {
             plan.frames += 1;
           }
-          const settled = surface.settled() && entry.ring.snapshot().pending === 0;
+          const settled = surface.settled() && entry.ring.snapshot().pending === 0 && (entry.far?.pending ?? 0) === 0;
           if (settled && entry.busy) {
             // The batches' models: readiness waits for them too.
             const release = entry.busy;
@@ -449,6 +454,8 @@ export default defineRenderBinding({
         farBillboards = null;
         cellGenerator?.dispose();
         cellGenerator = null;
+        farGenerator?.dispose();
+        farGenerator = null;
         batches = null;
         group.removeFromParent();
       },
