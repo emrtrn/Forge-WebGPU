@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.10 · 2026-12-01 · PLE-03: kıyı kayaları, küme çapası, foliage çarpışması, su çizgisi bandı; teknik kapı geçti, görsel kabul ve CPU payı kararı kullanıcıda.
+**Sürüm:** v0.11 · 2026-12-01 · PLE-03 revizyonu planlandı (kullanıcı geri bildirimi ve referans görseller): kaya toplulukları, gömme, aşınmış biçim; sıradaki ilk iş.
+Önceki: v0.10 · 2026-12-01 · PLE-03: kıyı kayaları, küme çapası, foliage çarpışması, su çizgisi bandı; teknik kapı geçti, görsel kabul ve CPU payı kararı kullanıcıda.
 Önceki: v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
 Önceki: v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
 Önceki: v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
@@ -383,7 +384,7 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
         kodunda değil, 13 yeni foliage türünün batch'lerinde (tür başına ~0,35 ms bu adımlı ölçümde). Seçenek:
         varyantları azaltmak (ör. yassı taş 1, taş 2, çakıl 2 → 8 tür) ya da tür başına sabit maliyeti PLE-09'da
         çözmek (aynı modelden varyantları tek batch'te).
-  - [ ] Görsel kabul (kullanıcı).
+  - [ ] Görsel kabul (kullanıcı): revizyondan sonra (aşağıda).
 - [x] **Kaya çeşitliliği** (kullanıcı geri bildirimi 2026-12-01: "kayalar hep birbirine benziyor, elips";
       örnek LT_Boulder_A / B). Kaya tarifine `chunks` biçimi (`314bb5d`; çekirdek ve testleri Codex,
       [rockChunks.ts](../../src/engine/procgen/rock/rockChunks.ts)): tohum başına 1–6 kaynaşmış dışbükey blok
@@ -393,6 +394,62 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
       Foliage type'a **Footprint** (taban ana hattı, 16 yön, XZ dışbükey zarf; kaya üreticisi yazar): Around
       katmanları çapanın ana hattına (örnekle dönüp ölçeklenen) girmez, Keep Out / Reach ana hattın dışına
       boşluktur. Node tanığı: 25 katmanda ana hattın içinde örnek 0; collision yeni kabuklarla çalışıyor.
+
+#### PLE-03 revizyonu: kaya toplulukları (sıradaki ilk iş)
+
+**Kullanıcı geri bildirimi (2026-12-01, görsel inceleme):** gölün çevresindeki kayalar sentetik, "el ele tutuşmuş
+çocuklar halka yapmış gibi". Kayalar bir iki noktada toplanmalı; zeminin üstünde duruyorlar, gömülmeli; "bir büyük
+kaya ve çevresinde çok küçük taş" olmaz: irili ufaklı çok sayıda büyük kaya bir arada, küçük taşlar onların
+çevresinde. Temperate Forest, Alpine ve Mediterranean göl için referans fotoğraflar verildi.
+
+**Neden (kodda):**
+
+- *Halka:* büyük kayalar 12 m'lik küme ızgarasında kümede bir tane, kıyı bandının iki yanında (−4…+5 m); kıyı
+  her yerde banda girdiği için gölün çevresine eşit aralıkla diziliyor. Kayaları belli yerlerde toplayan büyük
+  ölçekli bir seçim yok.
+- *Tek kaya + taş halkası:* Around her büyük kayayı ayrı merkez sayıyor, küçük taşları onun çevresinde
+  yoğunlaştırıyor; kaya kaya ile değil, taşlarla çevrili.
+- *Havada:* taban yalnız 5–10 cm gömülü; eğimde ve kıyının içbükey yüzeyinde kenarlar havada. Bloklu kayanın ek
+  blokları eğik, tabanları yere tam değmiyor.
+- *Biçim:* LakeBoulder bloklu (kutuluk 1, LT_Boulder tarzı); göl kıyısındaki kayalar suyla aşınmış ve yassı.
+
+**Referanslardan çıkanlar:**
+
+| | Alpine | Temperate Forest | Mediterranean |
+|---|---|---|---|
+| Yerleşim | Bir kıyıda suya uzanan yoğun kaya tarlası; öbür kıyılar çimen ve yamaç molozu | Tek noktada kıyıdan suya uzanan kaya yığını (iskele gibi); çevresi kamış ve saz | Kıyının bir kesiminde sürekli kaya basamağı (ana kaya çıkıntısı), yanında sığ suda kamış |
+| Biçim | Yuvarlak, yassı, aşınmış granit; 0,5–3 m karışık; liken | Orta boy (0,5–1,5 m), köşeleri yuvarlanmış, üst üste yığılmış | Oyuklu, katmanlı kireçtaşı kütlesi |
+| Gömülme | Çoğu yarı suda, tabanı görünmüyor | Yığının altı zeminde kayboluyor | Kıyının kendisi |
+| Su altı | Dipte çakıl ve iri taş belirgin | Görünmüyor | Açık renk dip |
+
+Ortak: kayalar gölün her yerinde değil, **bir iki yerde yoğun**.
+
+**Plan:**
+
+- [ ] **A · Kaya toplulukları.** One per Cluster genişler. Kümeler büyük ve seyrek (göl başına 1–3; ör. 70 m
+      aralık, 12–20 m yarıçap). Kümenin içinde sık bir alt ızgarada çok sayıda büyük kaya: yeni **Packing**
+      aralığı (ör. 2,5–3,5 m; 0 = bugünkü kümede bir). Komşu kayalar birbirine yaslanabilir, hafif iç içe
+      geçebilir. Boyut kümenin maskesinden: ortada en büyükler, kenara doğru küçülen irili ufaklı kayalar, artı
+      rastgele pay. Stand üyeleri alt ızgaranın yuvalarını bölüşür. Around katmanları topluluğun bütün kayalarını
+      bilir: küçük taş ve çakıl topluluğun kenarında ve kayaların arasında. Topluluğun yerini kıyı bandı ve eğim
+      seçer (istenirse korunaklılık). Kurallar yine birbirini beklemez, hücreler bağımsız.
+- [ ] **B · Gömme.** Üretici tabanı kaya yüksekliğinin bir payı kadar gömer (ör. %25). Örnek başına ölçekle
+      büyüyen rastgele batma. Kaya ana hattının kenarındaki zemine göre en alçak noktaya oturur (ağaç gövdesindeki
+      `groundRadius` yöntemi). Kapıya ölçü: ana hattın kenarında zemin ile kaya tabanı arasında boşluk yok.
+- [ ] **C · Biçim.** LakeBoulder suyla aşınmış ve yassı (kutuluk ~0,4, yükseklik / en ~0,55, farklı tohumlar);
+      bloklu biçim yamaç molozu ve kayalık için kalır. Tür sayısı artmaz.
+- [ ] Temperate Forest Lake: göl başına 1–2 orta boy kaya yığını; yeni çekimler (yakın çekim dahil), Node
+      tanığında topluluk sayısı, kaya başına gömülme ve çevre katmanlarının kaya içinde örneği 0; Play'de
+      collision; bütçe PLE-03 ölçümüne göre.
+- [ ] Görsel kabul (kullanıcı).
+
+**PLE-08'e (profiller) bırakılanlar, aynı altyapıyla:** Alpine Lake: bir kıyıda geniş, yarı batık granit
+tarlası, liken tonu (materyal), az kamış. Mediterranean Lake: kıyı boyunca kireçtaşı basamağı; kayaların kıyıya
+paralel dönmesi gerekir (kıyı yönüne hizalama adımı). Su altında dipte çakıl ve iri taş (Alpine'de belirgin)
+PLE-06a / 06b'nin işi.
+
+**Not:** Kullanıcı diğer oturumda World Builder göllerinin yatağına `M_Sand_Dry` verdirdi (terrain boya katmanı).
+PLE-06a'nın göl dibi yüzeyi bunun üstüne ayrı örgü olarak gelir; çakışmaz, 06a o terrain'i taban kabul eder.
 
 ### PLE-04 · Nilüfer ve serbest yüzen bitkiler
 
@@ -554,3 +611,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | PLE-03 başladı. Kodda iki boşluk doğrulandı: foliage `collision` alanını okuyan kod yok; küme araçlarıyla küçük taşların %63'ü büyük kayanın içinde. Kullanıcı K-PLE-6 (çizilen ring'den collision), K-PLE-7 (küme çapası), K-PLE-8 (dünya göl kotu tablosu) önerilerini onayladı. World Builder'ın `rocks.water`'ı yalnız nehirleri izliyor, gölde çift kaya oluşmuyordu. |
 | 2026-12-01 | PLE-03 (`8f8a4a2`): çakıl öbeği (Codex) ve tarifin `foliage` grubu, dört Lake kaya tarifi ve M_RockShore, One per Cluster / Around, foliage çarpışması, `variation.waterline`, Temperate Forest Lake'in 15 kaya katmanı. Testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kapı: sınır ve kot, determinizm, Play'de collision, açık su, World Builder çift kaya yok; GPU payı gürültü düzeyinde, kare CPU'su +5 / +3 ms (13 yeni türün batch'leri, karar kullanıcıda). Görsel kabul kullanıcıda. |
 | 2026-12-01 | Kullanıcı çalışmayı kabul edilebilir buldu, kayaların elips ve birbirine benzer olduğunu söyledi. `314bb5d`: `chunks` kaya biçimi (Codex çekirdeği), foliage type `footprint` ve ana hatta göre Around; Lake kayaları yeni biçimde. Testler, tür denetimi, varlık / katman / Node yükleme / SDK / dosya bütçesi kapıları geçti; `material.test.ts`'in başarısızlığı paralel oturumun izlenmeyen `M_SeabedSand` materyalinden. Görsel kabul kullanıcıda. |
+| 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
