@@ -4,7 +4,8 @@
 // to RGBA (at most 256 px a side: far billboards never need more), the material's colour, alpha test and
 // sidedness. The CPU rasterizer (engine/procgen/bake) draws the hemi-octahedral atlas in one layer, in a
 // worker (the same thread where `Worker` is missing or fails), so the billboard is drawn by the same
-// impostor material as a generated plant's (render/plant/impostorMaterial.ts, `layers: 1`).
+// impostor material as a generated plant's (render/plant/impostorMaterial.ts, `layers: 1`). A bake is kept
+// in a machine-local cache (impostorCache.ts) keyed by its inputs: the next page reads it back.
 //
 // Besides the textures: the alpha-weighted mean colour (linear) and the crown radius (farthest vertex from
 // the up axis), which the far terrain tint reads (engine/foliage/foliageFarHost.ts).
@@ -17,6 +18,7 @@ import { bakeImpostorAtlas, type ImpostorAtlas, type ImpostorBakeOptions } from 
 import type { BakeSurface, BakeTexture } from "../../engine/procgen/bake/rasterizer.ts";
 import type { ImpostorBakeRequest, ImpostorBakeResponse } from "../../engine/world/workers/impostorBakeWorker.ts";
 import { surfaceBakeSource } from "../materials/surfaceMaterial.ts";
+import { impostorBakeKey, readCachedImpostor, writeCachedImpostor } from "./impostorCache.ts";
 import type { ImpostorAtlasDraw } from "./impostorMaterial.ts";
 
 /** The bake of an imported model's far billboard: the PG3 defaults (8 × 8 views, 128 px frames), one layer. */
@@ -187,7 +189,17 @@ function bakeWorker(): Worker | null {
   return worker;
 }
 
+/** The atlas from the machine-local cache (impostorCache.ts), else baked and kept there. */
 async function bake(surfaces: BakeSurface[]): Promise<ImpostorAtlas> {
+  const key = impostorBakeKey(surfaces, MODEL_IMPOSTOR_BAKE);
+  const cached = await readCachedImpostor(key);
+  if (cached) return cached;
+  const atlas = await bakeFresh(surfaces);
+  void writeCachedImpostor(key, atlas);
+  return atlas;
+}
+
+async function bakeFresh(surfaces: BakeSurface[]): Promise<ImpostorAtlas> {
   const target = bakeWorker();
   if (target) {
     try {

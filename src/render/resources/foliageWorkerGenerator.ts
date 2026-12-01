@@ -1,14 +1,16 @@
-// Foliage ring cells generated off the main thread (plan 5c F2): Forge WebGL's
-// WorkerFoliageCellGenerator (src/scene/foliageCellGenerator.ts @
-// forge-webgl-final), unchanged but for its home and the worker's URL. One
-// ordered worker runs engine/world/workers/foliageWorker.ts (pure,
-// three-free); terrain tiles are copied in, matrices transferred back. The
-// same-thread generator mirrors every terrain and tile, so a worker that fails
-// hands its pending jobs to it with one warning and the ring never notices.
+// Foliage ring cells and far blocks generated off the main thread (plan 5c F2): Forge WebGL's
+// WorkerFoliageCellGenerator (src/scene/foliageCellGenerator.ts @ forge-webgl-final), grown into a small
+// pool. Each worker runs engine/world/workers/foliageWorker.ts (pure, three-free) and holds its own copy of
+// every terrain, tile and global map: updates go to all of them before any later job, so whichever worker
+// takes a job reads the same tiles. A job goes to the worker with the fewest jobs in flight; matrices are
+// transferred back. A level's first fill asks for hundreds of cells at once: one worker generated them one
+// after another while the page waited (the 2 km World Builder forest: seconds of an idle main thread).
 //
-// Lives in the render layer, beside the terrain worker pool (a browser API;
-// `src/engine` stays DOM-free). Where `Worker` is missing (Node tests) the
-// same-thread generator runs instead.
+// The same-thread generator mirrors every terrain and tile, so a worker that fails hands the pending jobs
+// to it with one warning and the ring never notices.
+//
+// Lives in the render layer, beside the terrain worker pool (a browser API; `src/engine` stays DOM-free).
+// Where `Worker` is missing (Node tests) the same-thread generator runs instead.
 
 import {
   LocalFoliageCellGenerator, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
@@ -19,42 +21,40 @@ import type { FoliageWorkerRequest, FoliageWorkerResponse } from "../../engine/w
 
 const DISPOSED_MESSAGE = "Foliage cell generator disposed";
 
-type PendingJob =
+type PendingJob = { worker: number } & (
   | { kind: "cell"; job: FoliageCellJob; resolve(result: GeneratedFoliageCell): void; reject(error: unknown): void }
-  | { kind: "block"; job: FoliageBlockJob; resolve(result: GeneratedFoliageBlock): void; reject(error: unknown): void };
+  | { kind: "block"; job: FoliageBlockJob; resolve(result: GeneratedFoliageBlock): void; reject(error: unknown): void });
 
-/** One ordered worker, with mirrored local state and transparent fallback after a failure. */
+/** Workers for ring cells: a few, leaving cores to the page, the terrain workers and the GPU process. */
+export function foliageWorkerCount(): number {
+  const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency ?? 2 : 2;
+  return Math.max(1, Math.min(3, cores - 3));
+}
+
+/** A pool of workers with mirrored local state and transparent fallback after a failure. */
 export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
   private readonly local = new LocalFoliageCellGenerator();
   private readonly pending = new Map<number, PendingJob>();
-  private worker: Worker | null = null;
+  private workers: Worker[] = [];
+  /** Jobs in flight per worker. */
+  private load: number[] = [];
   private nextId = 0;
   private disposed = false;
   private warned = false;
 
-  constructor() {
+  constructor(count = 1) {
     try {
-      const worker = new Worker(new URL("../../engine/world/workers/foliageWorker.ts", import.meta.url), { type: "module" });
-      this.worker = worker;
-      worker.onmessage = ({ data }: MessageEvent<FoliageWorkerResponse>) => {
-        if (this.worker !== worker || this.disposed) return;
-        if (data.type === "error" && data.id === null) {
-          this.fallback(new Error(data.message));
-          return;
-        }
-        if (data.id === null) return;
-        const pending = this.pending.get(data.id);
-        if (!pending) return;
-        this.pending.delete(data.id);
-        if (data.type !== "generated") pending.reject(new Error(data.message));
-        else if (pending.kind === "block") pending.resolve({ count: data.count, matrices: data.matrices, exact: data.exact === true });
-        else pending.resolve({ count: data.count, matrices: data.matrices });
-      };
-      worker.onerror = (event) => {
-        event.preventDefault?.();
-        this.fallback(new Error(event.message || "Foliage worker failed"));
-      };
-      worker.onmessageerror = () => this.fallback(new Error("Foliage worker message could not be decoded"));
+      for (let index = 0; index < Math.max(1, count); index += 1) {
+        const worker = new Worker(new URL("../../engine/world/workers/foliageWorker.ts", import.meta.url), { type: "module" });
+        this.workers.push(worker);
+        this.load.push(0);
+        worker.onmessage = ({ data }: MessageEvent<FoliageWorkerResponse>) => this.answer(worker, data);
+        worker.onerror = (event) => {
+          event.preventDefault?.();
+          this.fallback(new Error(event.message || "Foliage worker failed"));
+        };
+        worker.onmessageerror = () => this.fallback(new Error("Foliage worker message could not be decoded"));
+      }
     } catch (error) { this.fallback(error); }
   }
 
@@ -63,82 +63,121 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
     this.local.setTerrain(terrainId, def);
     // Only what generation reads: the definition may carry more (splines, tile summaries).
     const { tileQuads, spacing, tilesX, tilesZ, origin, layers } = def;
-    this.post({ type: "terrain", terrainId, def: { tileQuads, spacing, tilesX, tilesZ, origin: [...origin], layers: layers.map((layer) => ({ id: layer.id })) } });
+    this.broadcast(() => ({ type: "terrain", terrainId, def: { tileQuads, spacing, tilesX, tilesZ, origin: [...origin], layers: layers.map((layer) => ({ id: layer.id })) } }));
   }
 
   setTile(terrainId: string, tile: TerrainTileData): void {
     if (this.disposed) return;
     this.local.setTile(terrainId, tile);
-    if (!this.worker) return;
-    const copy = { ...tile, heights: tile.heights.slice(), weights: tile.weights.slice() };
-    this.post({ type: "tile", terrainId, tile: copy }, [copy.heights.buffer as ArrayBuffer, copy.weights.buffer as ArrayBuffer]);
+    // Each worker gets its own copy, transferred.
+    this.broadcast(() => {
+      const copy = { ...tile, heights: tile.heights.slice(), weights: tile.weights.slice() };
+      return [{ type: "tile", terrainId, tile: copy }, [copy.heights.buffer as ArrayBuffer, copy.weights.buffer as ArrayBuffer]];
+    });
   }
 
   removeTile(terrainId: string, x: number, z: number): void {
     if (this.disposed) return;
     this.local.removeTile(terrainId, x, z);
-    this.post({ type: "removeTile", terrainId, x, z });
+    this.broadcast(() => ({ type: "removeTile", terrainId, x, z }));
   }
 
   removeTerrain(terrainId: string): void {
     if (this.disposed) return;
     this.local.removeTerrain(terrainId);
-    this.post({ type: "removeTerrain", terrainId });
+    this.broadcast(() => ({ type: "removeTerrain", terrainId }));
   }
 
   setGlobal(terrainId: string, global: FoliageGlobalMap | null): void {
     if (this.disposed) return;
     this.local.setGlobal(terrainId, global);
-    this.post({ type: "global", terrainId, global });
+    this.broadcast(() => ({ type: "global", terrainId, global }));
   }
 
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {
     if (this.disposed) return Promise.reject(new Error(DISPOSED_MESSAGE));
-    if (!this.worker) return this.local.generate(job);
+    if (this.workers.length === 0) return this.local.generate(job);
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { kind: "cell", job, resolve, reject });
-      this.post({ type: "generate", id, job });
+      const worker = this.leastLoaded();
+      this.pending.set(id, { worker, kind: "cell", job, resolve, reject });
+      this.send(worker, { type: "generate", id, job });
     });
   }
 
   generateBlock(job: FoliageBlockJob): Promise<GeneratedFoliageBlock> {
     if (this.disposed) return Promise.reject(new Error(DISPOSED_MESSAGE));
-    if (!this.worker) return this.local.generateBlock(job);
+    if (this.workers.length === 0) return this.local.generateBlock(job);
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { kind: "block", job, resolve, reject });
-      this.post({ type: "generateBlock", id, job });
+      const worker = this.leastLoaded();
+      this.pending.set(id, { worker, kind: "block", job, resolve, reject });
+      this.send(worker, { type: "generateBlock", id, job });
     });
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.stopWorker();
+    this.stopWorkers();
     this.local.dispose();
     for (const pending of this.pending.values()) pending.reject(new Error(DISPOSED_MESSAGE));
     this.pending.clear();
   }
 
-  private post(message: FoliageWorkerRequest, transfer: ArrayBuffer[] = []): void {
-    try { this.worker?.postMessage(message, transfer); }
+  private answer(worker: Worker, data: FoliageWorkerResponse): void {
+    if (this.disposed || !this.workers.includes(worker)) return;
+    if (data.type === "error" && data.id === null) {
+      this.fallback(new Error(data.message));
+      return;
+    }
+    if (data.id === null) return;
+    const pending = this.pending.get(data.id);
+    if (!pending) return;
+    this.pending.delete(data.id);
+    this.load[pending.worker] = Math.max(0, (this.load[pending.worker] ?? 1) - 1);
+    if (data.type !== "generated") pending.reject(new Error(data.message));
+    else if (pending.kind === "block") pending.resolve({ count: data.count, matrices: data.matrices, exact: data.exact === true });
+    else pending.resolve({ count: data.count, matrices: data.matrices });
+  }
+
+  private leastLoaded(): number {
+    let best = 0;
+    for (let index = 1; index < this.load.length; index += 1) if (this.load[index]! < this.load[best]!) best = index;
+    return best;
+  }
+
+  private send(worker: number, message: FoliageWorkerRequest): void {
+    this.load[worker] = (this.load[worker] ?? 0) + 1;
+    try { this.workers[worker]!.postMessage(message); }
     catch (error) { this.fallback(error); }
   }
 
-  private stopWorker(): void {
-    const worker = this.worker;
-    this.worker = null;
-    if (!worker) return;
-    worker.onmessage = null;
-    worker.onerror = null;
-    worker.onmessageerror = null;
-    worker.terminate();
+  /** The same update to every worker, in order; `make` gives each its own message (a tile's copy). */
+  private broadcast(make: () => FoliageWorkerRequest | [FoliageWorkerRequest, ArrayBuffer[]]): void {
+    for (const worker of this.workers) {
+      const made = make();
+      const [message, transfer] = Array.isArray(made) ? made : [made, []];
+      try { worker.postMessage(message, transfer); }
+      catch (error) { this.fallback(error); return; }
+    }
+  }
+
+  private stopWorkers(): void {
+    const workers = this.workers;
+    this.workers = [];
+    this.load = [];
+    for (const worker of workers) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      worker.terminate();
+    }
   }
 
   private fallback(error: unknown): void {
     if (this.disposed) return;
-    this.stopWorker();
+    this.stopWorkers();
     if (!this.warned) {
       this.warned = true;
       console.warn("Foliage worker failed; using local foliage generation", error);
@@ -154,7 +193,7 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
   }
 }
 
-/** Uses one worker when available, otherwise the same-thread generator. */
-export function createFoliageCellGenerator(): FoliageCellGenerator {
-  return typeof Worker !== "undefined" ? new WorkerFoliageCellGenerator() : new LocalFoliageCellGenerator();
+/** A pool of `workers` workers when available, otherwise the same-thread generator. */
+export function createFoliageCellGenerator(workers = 1): FoliageCellGenerator {
+  return typeof Worker !== "undefined" ? new WorkerFoliageCellGenerator(workers) : new LocalFoliageCellGenerator();
 }

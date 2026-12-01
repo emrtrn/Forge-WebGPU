@@ -50,7 +50,7 @@ import { createFarBillboards, type FarBillboards, type FarBillboardType } from "
 import { createFoliageBatches, type FoliageBatches, type FoliageTypeDraw } from "../../render/foliage/foliageBatches.ts";
 import { foliageTypeDraw } from "../../render/foliage/foliageTypeDraw.ts";
 import { PaintedFoliageView } from "../../render/foliage/paintedFoliageView.ts";
-import { createFoliageCellGenerator } from "../../render/resources/foliageWorkerGenerator.ts";
+import { createFoliageCellGenerator, foliageWorkerCount } from "../../render/resources/foliageWorkerGenerator.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { tagFoliage } from "../../render/sync/debugTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
@@ -148,9 +148,9 @@ export default defineRenderBinding({
     let painted: Painted | null = null;
     // Development measurements stop the per-frame work for a baseline (`FoliageProbe.setActive`).
     let active = true;
-    // One worker per world: rings come and go (an edit restarts one), their terrains with them.
+    // One worker pool per world: rings come and go (an edit restarts one), their terrains with them.
     let cellGenerator: FoliageCellGenerator | null = null;
-    const generator = (): FoliageCellGenerator => (cellGenerator ??= createFoliageCellGenerator());
+    const generator = (): FoliageCellGenerator => (cellGenerator ??= createFoliageCellGenerator(foliageWorkerCount()));
     // Far billboard blocks have their own worker: a block takes far longer than a ring cell.
     let farGenerator: FoliageCellGenerator | null = null;
     const blockGenerator = (): FoliageCellGenerator => (farGenerator ??= createFoliageCellGenerator());

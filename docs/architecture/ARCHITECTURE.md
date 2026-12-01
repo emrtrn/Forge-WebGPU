@@ -150,8 +150,10 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
   Landscape foliage kuralları `features/foliage/render.ts`'te kameranın çevresinde
   halka olarak büyür (`engine/foliage/foliageRingHost.ts`), uzak billboard blokları ve
   terrain'e uzak ton `engine/foliage/foliageFarHost.ts` + `render/foliage/farBillboards.ts`
-  (halka hücreleri ve uzak bloklar ayrı birer worker'da üretilir, ana iş parçacığında değil)
-  (PG3 impostor'u; GLB türü çalışma anında bake); terrain'in yerleşik
+  (halka hücreleri küçük bir worker havuzunda, uzak bloklar ayrı bir worker'da üretilir,
+  ana iş parçacığında değil; `render/resources/foliageWorkerGenerator.ts`)
+  (PG3 impostor'u; GLB türü çalışma anında bake, makineye yerel önbellek
+  `render/plant/impostorCache.ts`); terrain'in yerleşik
   tile'ları `render/sync/terrainSurfaces.ts`'ten, foliage türü `WorldResources.json`'dan.
 - Terrain düzenleme (5d): editör World'üne `TerrainEditingKey` verir
   (`engine/terrain/terrainEditing.ts`); terrain bağlaması onu bulunca asset başına
