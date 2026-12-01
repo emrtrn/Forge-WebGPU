@@ -1486,6 +1486,13 @@ düşen alan uyarı değil, **hatadır**.
     profilinin katmanları `stand` adıyla tek ızgarayı ve kümeleri paylaşır. Foliage type'ın
     `sway.instancePhase` alanı örneğin rüzgâr fazını kökeninin karmasıyla kaydırır; alan aile
     belgesinde değildir, çünkü aile belgesi onay özetine girer. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-02--kamış-saz-ve-nemli-kıyı-bitkileri)
+    PLE-03'te kümenin `centre` alanı her küme merkezine tek örnek koyar (büyük kaya; stand üyeleri
+    kümeleri paylaşır), kuralın `around` alanı bu örnekleri kendisi hesaplayıp çevrelerinde büyür ve
+    içlerine girmez. `collision` açık ve modelinde convex kabuk olan foliage türünün ring örnekleri fizik
+    odağının yakınında statik gövde olur (`engine/foliage/foliageCollision.ts`, `StaticCollisionSource`).
+    Materyalin `variation.waterline` grubu göl kotunu render tarafındaki göl tablosundan okur
+    (`render/materials/waterLine.ts`); su materyali değişmez. Kaya tarifinin `patch` grubu çakıl öbeği
+    üretir. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03--kayalar-taşlar-ve-doğal-kümelenme)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;

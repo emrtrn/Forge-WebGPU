@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
+**Sürüm:** v0.10 · 2026-12-01 · PLE-03: kıyı kayaları, küme çapası, foliage çarpışması, su çizgisi bandı; teknik kapı geçti, görsel kabul ve CPU payı kararı kullanıcıda.
+Önceki: v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
 Önceki: v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
 Önceki: v0.7 · 2026-12-01 · PLE-02: kıyı üreticileri, stand'li katmanlar, örnek başına rüzgâr fazı ve Temperate Forest Lake'in kıyı katmanları; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.6 · 2026-12-01 · Faz 7 göl görünümü kabul edildi; ekosistemsiz su referansı çekildi, PLE-00 kapandı.
@@ -94,7 +95,7 @@ hücreleri boşaltır. Undo / redo, seed ve profil kayıtta korunur.
 
 ## 4. Açık kararlar (K-PLE)
 
-K-PLE-1…4 kapandı (kullanıcı, 2026-12-01).
+K-PLE-1…4 ve 6…8 kapandı (kullanıcı, 2026-12-01).
 
 | No | Soru | Öneri | Alternatif |
 |---|---|---|---|
@@ -102,6 +103,9 @@ K-PLE-1…4 kapandı (kullanıcı, 2026-12-01).
 | K-PLE-2 | Ekolojik maske nerede hesaplanır? | **Kapandı (kullanıcı, 2026-12-01): çalışma anında, önbellekli.** Gölün geometrisi kurulduğunda bir kez, ızgara olarak (0,5–1 m), bellekte; terrain düzenlenince tazelenir. | Maske dokusunu asset olarak pişirmek (reddedildi). |
 | K-PLE-3 | Kıyı zemin katmanları (8 katman sınırı) | **Kapandı (kullanıcı, 2026-12-01): göl dibi yüzeyi.** Göl başına, gölün kapsadığı terrain yüzlerinden üretilen ayrı örgü; terrain'in birkaç cm üstünde, kendi materyal karışımıyla (köşe ağırlıkları PLE-01 maskesinden). Terrain delinmez, katman almaz, kaydedilmez (göl geometrisi gibi yeniden üretilir), çarpışması yok. Kenarı su çizgisinin hemen altında biter; dikiş suyun, sığ su geçişinin ve köpüğün altında kalır. Kostik ve kıyı ıslaklığı aynı `terrainWaterLighting` düğümünden okunur (su kodu değişmez). Belirli bir mesafeden sonra çizilmez, dip orada terrain'e kalır. Su çizgisi ve üstü (Z1) terrain'in yatak katmanı, kıyı ıslaklığı ve saçılan çakıl / taşla kalır. Kıyı eteği (yüzeyin su çizgisi üstüne dither'lı uzantısı) yalnız PLE-06a görüldükten sonra denenir. | Katman sınırını artırmak, kıyı decal'ları ya da bed katmanında materyal içi maske (reddedildi). |
 | K-PLE-4 | Büyük kaya ve suya uzanan kütükler | **Kapandı (kullanıcı, 2026-12-01): `collision` açık foliage örneği.** | Üretilmiş statik mesh aktörleri (reddedildi). |
+| K-PLE-6 | Foliage çarpışması nasıl kurulur (K-PLE-4 kodda yoktu: `collision` alanını okuyan kod yok, Forge WebGL'de de "decorative-only")? | **Kapandı (kullanıcı, 2026-12-01): çizilen ring'den.** Ring bir hücreyi teslim edince `collision` açık ve modelinde convex kabuk olan türün örnekleri, fizik odağının (piyon, yoksa kamera) 64 m'sinde örnek başına statik gövde olur (`StaticCollisionSource`, terrain tile'larıyla aynı yol); kabuk örneğin matrisiyle döner ve ölçeklenir. Kabuğu olmayan tür (ağaç) çarpışmaz. Çarpışan göl katmanı mesafe ve kaliteyle seyrelmez. | Fizik tarafında ayrı üretici; kapsül / küre (reddedildi). |
+| K-PLE-7 | "Büyük kaya önce, küçükler çevresinde, içine girmez" için mevcut küme araçları yetiyor mu? | **Kapandı (kullanıcı, 2026-12-01): küme çapası.** Ölçüm: aynı ızgarayı (`maskSeed`) paylaşan küçük taşların %63'ü büyük kayanın içinde, `invert` ile %6 içeride ve çevrede yoğunlaşma yok (×0,88). Katmanın `cluster.centre`'ı (One per Cluster) her kümenin merkezine tek örnek koyar; `around` katmanı bu örnekleri kendi hesaplar, ayak izini dışlar ve dışında yoğunlaşır. Kurallar birbirini beklemez. | Sıralı üretim + reddetme (reddedildi). |
+| K-PLE-8 | Su çizgisi bilgisi kaya örneğine nasıl taşınır? | **Kapandı (kullanıcı, 2026-12-01): dünya göl kotu tablosu.** Göl şekli kayıt defterinden render tarafında uniform tablo (göl başına kıyı payıyla sınır + kot); materyalin `variation.waterline` grubu dünya Y'sini tabloyla karşılaştırır. Örnek verisine dokunmaz; elle konan statik kaya da bandı alır. | Örnek seed'ine kodlamak (reddedildi). |
 | K-PLE-5 | Zamanlama | **PLE-00 ve PLE-01 başladı (kullanıcı, 2026-12-01).** Görsel kabulü olan PLE-02 ve sonrası Faz 7 "Göl görünümü" kabulünden sonra; böylece "su görünümü değişmedi" karşılaştırması sabit bir referansa dayanır. **Göl görünümü kabul edildi (kullanıcı, 2026-12-01, `a927691`); görsel dilimler açılabilir.** | Faz 7'yle paralel. |
 
 ## 5. Fazlar
@@ -314,16 +318,72 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
 
 ### PLE-03 · Kayalar, taşlar ve doğal kümelenme
 
-- [ ] Kıyı kayası ön ayarları (mevcut kaya tarifinden: yassı, yuvarlak, kısmen gömülü) ve
-      çakıl / küçük taş (orman zemini taşlarından).
-- [ ] Kompozisyon kuralı: büyük kaya → çevresinde ikincil parçalar → yosun ve nemli ot.
-      Büyük örnekler önce yerleşir, küçükler onların etrafında yoğunlaşır ve içlerine girmez.
-- [ ] Kısmen su altındaki kayada yosun / nem izi: kaya materyalinin `variation` yolu içinde,
-      su çizgisine göre bant (su materyaline dokunmadan). Su çizgisi bilgisinin örneğe nasıl
-      taşınacağı bu fazda belirlenir.
-- [ ] World Builder'ın `rocks.water` saçılımı, ekosistemi olan gölde PLE'ye bırakılır (çift kaya yok).
+- [x] Kıyı kayası ön ayarları (starter paketi, `forge generate`; çakıl öbeğinin mesh çekirdeği ve testleri
+      Codex, [pebblePatch.ts](../../src/engine/procgen/rock/pebblePatch.ts)): **LakeBoulder** (yuvarlak, suda
+      aşınmış, 25 cm gömülü; 1.280 / 320 / 80 üçgen, convex kabuk), **LakeSlab** (yassı, köşeli, 12 cm gömülü;
+      kabuklu), **LakeStone** (küçük yuvarlak taş, 320 / 80 / 20, çarpışmaz, 45–70 m'de solar), **LakePebbles**
+      (yeni çakıl öbeği: tarifin `patch` grubu, bir mesh'te 14'e kadar yassı, yarı gömülü çakıl, üst üste
+      binmeden; 1.120 / 280 üçgen, çarpışmaz, 30–45 m'de solar). Tarifin `foliage` grubu üretilen türe ölçek
+      aralığı ve solma uzaklığı yazar (varsayılanlar yazılmaz). İkinci koşu aynı baytları yazar; RockAngular ve
+      RockRounded GLB'leri bayt düzeyinde aynı (yeniden üretim yalnız eski JSON'lara yeni şema varsayılanlarını
+      ekler, geri alındı).
+- [x] Kompozisyon (K-PLE-7): profil katmanında **One per Cluster** (`cluster.centre`): her küme merkezine tek
+      örnek, büyük küme büyük örnek; mesafe ve kaliteyle seyrelmez. Stand'deki One per Cluster katmanları
+      kümeleri yoğunluk paylarıyla bölüşür (kümede tek kaya, türünü küme seçer). **Around** (`around.layer`,
+      `inner`, `outer`): katman çapa örneklerinin ayak izine (`inner` × örneğin ölçeği) girmez, `inner`'da en
+      yoğun, `outer`'da sıfır; `outer` 0 yalnız kaçınır. Çapa örneklerini kural kendi hesaplar (aynı küme
+      zarları ve kabul), kurallar birbirini beklemez, hücreler bağımsız. Çapası yerleşmeyen kaçınan katman
+      olduğu gibi kalır, halka katmanı düşer.
+- [x] Su çizgisinde yosun / nem izi (K-PLE-8): materyalin `variation.waterline` grubu (Strength, Color,
+      Above, Below, Wet; varsayılan kapalı), su çizgisinde gürültüyle yırtık bant, su altında koyulaşma. Kot,
+      göl şekli kayıt defterinden render tarafındaki tablodan ([waterLine.ts](../../src/render/materials/waterLine.ts),
+      en çok 16 göl, kıyı sınırı + 4 m). Yeni `M_RockShore` materyalinde açık (Lake kayaları); `M_Rock` ve var
+      olan kayalar değişmedi. Su materyaline dokunulmadı.
+- [x] World Builder'ın `rocks.water` saçılımı yalnız nehir yollarını izliyor; göl `courses`'a girmediği için
+      ekosistemli gölde World Builder kıyı kayası zaten yok. Koruma testi eklendi.
+- [x] Collision (K-PLE-6): [foliageCollision.ts](../../src/engine/foliage/foliageCollision.ts). Ring hücresi
+      teslim edilince `collision` açık ve modelinde convex kabuk olan türün örnekleri fizik odağının 64 m'sinde
+      statik gövde olur, 80 m'den sonra bırakılır, en çok 4.096 gövde. Ağaç türlerinin modelinde kabuk yok,
+      çarpışmazlar (gövde collider'ı ayrı iş). Boyalı foliage henüz çarpışmaz.
+- [x] Temperate Forest Lake profiline 15 kaya katmanı (30 katman): `boulders` stand'i (üç LakeBoulder, iki
+      LakeSlab; One per Cluster, 12 m aralık, kıyının iki yanında −0,4…0,7 m derinlik), çevresinde `stones`
+      (dört LakeStone), `pebbles` (üç çakıl öbeği) ve nemli ot (`rock-wet-grass`), su çizgisinde çakıl
+      kumsalları (`beach`). PLE-02'nin kıyı bitkileri kayalardan kaçınır (yalnız kayanın altındaki örnekler
+      gider). Büyük kaya 240–300 m, yassı taş 170–220 m'de solar (solmasaydı beş kural ring'i bütün yüzeye
+      yayıp hücre sayısını ikiye katlıyordu). Değerler başlangıç; görsel ayar kullanıcıda.
 - *Kapı:* kaya kümeleri gölün sınırına ve kotuna uyuyor; collision (K-PLE-4) Play'de çalışıyor;
   aynı seed aynı yerleşim; görsel kabul kullanıcıda.
+  - [x] Sınır ve kot (Node tanığı, test projesinin üç gölü ve World Builder sahnesi PleWbEco): göl başına
+        9–21 büyük kaya, −0,42…0,45 m derinlikte (kıyının iki yanında, yarısı suda), kıyıya −4,2…5,4 m; taş,
+        çakıl ve nemli ot kayanın 7 m'sinde. 25 çevre / kaçınan katmanın hiçbir örneği kayanın ayak izinde
+        değil. PLE-02 katmanları yalnız azalıyor (katman başına 1–16 örnek, kayanın altındakiler); hiçbiri
+        artmıyor, kaya dışındaki bitkiler aynı. Ölçüm: aynı ızgarayı paylaşan eski yolla küçük taşların %63'ü
+        kayanın içindeydi, çapayla %0 ve %84'ü kayanın 2,5 m'sinde.
+  - [x] Aynı seed aynı yerleşim: iki koşuda üç gölün yerleşim karması aynı; testte farklı seed farklı desen.
+  - [x] Collision Play'de (gerçek WebGPU, oyun görünümü, `__forgeDev.physics`): iki gölde 10 kayanın hepsinde
+        yukarıdan ışın ve düşen kapsül kayanın tepesinde durur (`foliage`, zeminin 0,3–1,2 m üstü), dört
+        yönden süpürülen kapsül kayaya çarpar, karakter çözücüsü engel görür; odaktan ~250 m'deki kayada gövde
+        yok. 0 hata.
+  - [x] World Builder'ın göl kıyısı kayası yok: PleWbEco'da `rock-river` aktörü 0; koruma testi.
+  - [x] Açık su (PLE-02 yöntemi): ekosistemsiz yeniden çekim referansla PLE-02'deki düzeyde (rüzgârdaki ağaçlar
+        ve dalga); ekosistemli açık su farkı 0,6–4,0 / 255, değişim yalnız sazlık, kıyıdaki kayalar ve
+        yansımalarında (`ple-03-openwater-*`). Üç göl × üç poz gerçek WebGPU, 0 hata: `render-refs/candidates/ple-03-*`.
+  - [x] Bütçe (PLE-00 yöntemi, 1920 × 1080 High; kayıt `render-refs/runs/2026-12-01T18-41-32Z-ple-03-gate.json`):
+
+        | Poz | Kare GPU medyanı / p95 (ms) | Su + planar payı | Draw (su açık / kapalı) | Kare CPU medyanı (ms) |
+        |---|---|---|---|---|
+        | lake-1 PLE-02 | 6,62 / 6,75 | 2,69 | 914 / 366 | 23,3 |
+        | lake-1 PLE-03 | 6,69 / 6,82 | 2,75 | 1.046 / 432 | 28,2 |
+        | lake-2 PLE-02 | 3,67 / 3,80 | 1,11 | 643 / 370 | 17,0 |
+        | lake-2 PLE-03 | 3,74 / 3,80 | 1,18 | 742 / 436 | 20,2 |
+
+        GPU payı ölçüm gürültüsü düzeyinde (+0,07 ms; planar yansıma +0,07 ms). **Kare CPU'su +5 / +3 ms
+        (açık):** A/B'de collision kapalıyken aynı (29,9 ms), kaya katmanları çıkınca PLE-02 düzeyine dönüyor
+        (23,5 / 17,2 ms); küçük taş ve çakılın gölgesi kapalıyken yalnız −0,6 ms. Maliyet yeni yerleşim
+        kodunda değil, 13 yeni foliage türünün batch'lerinde (tür başına ~0,35 ms bu adımlı ölçümde). Seçenek:
+        varyantları azaltmak (ör. yassı taş 1, taş 2, çakıl 2 → 8 tür) ya da tür başına sabit maliyeti PLE-09'da
+        çözmek (aynı modelden varyantları tek batch'te).
+  - [ ] Görsel kabul (kullanıcı).
 
 ### PLE-04 · Nilüfer ve serbest yüzen bitkiler
 
@@ -482,3 +542,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | PLE-02 (`8f7b606`): altı kıyı biçimi (mesh çekirdeği ve testleri Codex), Head Color / Young Shoots, yedi `Lake*` tarifi, profil katmanında Stand, foliage type `sway.instancePhase`, Temperate Forest Lake'in kıyı katmanları. Testler, tür denetimi, asset / katman / SDK / Node yükleme / dosya bütçesi kapıları geçti. Kapı: üç göl × üç poz 0 hata, sazlar dik, kırılmada bozulma yok, açık su gürültü düzeyinde, ek GPU 0,26–0,79 ms (yarısı ya da fazlası planar yansımada). Görsel kabul kullanıcıda. |
 | 2026-12-01 | Kullanıcı PLE-02'yi World Builder sahnesinde elle bağlayarak denedi ("gayet iyi") ve PLE-08'in World Builder kısmını öne aldı. `68bd1a9`: örtünün göl ekosistemi profili, brief'te geçersiz kılma ya da `"none"`, göl aktörüne bileşen, pencerede Lake Ecosystem. Testler, pencere spec'i ve WebGPU kontrol çekimi geçti. |
 | 2026-12-01 | Kullanıcı PLE-02'yi görsel olarak kabul etti (World Builder sahnesinde ve test projesinin üç gölünde Temperate Forest Lake ile); PLE-02 kapandı. Sırada PLE-03 (yeni oturum). |
+| 2026-12-01 | PLE-03 başladı. Kodda iki boşluk doğrulandı: foliage `collision` alanını okuyan kod yok; küme araçlarıyla küçük taşların %63'ü büyük kayanın içinde. Kullanıcı K-PLE-6 (çizilen ring'den collision), K-PLE-7 (küme çapası), K-PLE-8 (dünya göl kotu tablosu) önerilerini onayladı. World Builder'ın `rocks.water`'ı yalnız nehirleri izliyor, gölde çift kaya oluşmuyordu. |
+| 2026-12-01 | PLE-03 (`8f8a4a2`): çakıl öbeği (Codex) ve tarifin `foliage` grubu, dört Lake kaya tarifi ve M_RockShore, One per Cluster / Around, foliage çarpışması, `variation.waterline`, Temperate Forest Lake'in 15 kaya katmanı. Testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kapı: sınır ve kot, determinizm, Play'de collision, açık su, World Builder çift kaya yok; GPU payı gürültü düzeyinde, kare CPU'su +5 / +3 ms (13 yeni türün batch'leri, karar kullanıcıda). Görsel kabul kullanıcıda. |
