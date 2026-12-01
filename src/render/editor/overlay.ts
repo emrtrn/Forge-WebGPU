@@ -14,7 +14,10 @@
 //    buffer and WebGPU cannot resolve depth. The layer then draws the scene's
 //    depth once more into its own target (depth prepass: every visible
 //    object that writes depth, with one unlit material; no lights, so no
-//    shadow pass). Only the editor pays for it.
+//    shadow pass). Only the editor pays for it. Vegetation stays out of it
+//    (`userData.editorOccluder = false` on its group): thousands of thin
+//    instances that cost the prepass most of its time hide little, and a
+//    helper behind a tree may show through it.
 // 2. The layer's scene into its own target (cleared transparent, its own
 //    depth, MSAA): an overlay material hides the fragments the scene's depth
 //    covers (`sceneVisibility`), so the test is against the scene and
@@ -92,6 +95,9 @@ function depthTarget(type: typeof FloatType | typeof UnsignedIntType): RenderTar
   return target;
 }
 
+/** A group the depth prepass leaves out (vegetation): its overlay helpers show through it. */
+export const EDITOR_OCCLUDER_KEY = "editorOccluder";
+
 function writesDepth(material: Material | Material[]): boolean {
   const all = Array.isArray(material) ? material : [material];
   return all.some((one) => one.depthWrite && one.visible && !one.transparent);
@@ -141,11 +147,17 @@ export function createEditorOverlay(renderer: WebGPURenderer): EditorOverlay {
   const hidden: Object3D[] = [];
   const drawPrepass = (worldScene: Scene, camera: Camera): void => {
     prepass.setSize(size.x, size.y);
-    worldScene.traverseVisible((object) => {
-      const material = (object as Mesh).material as Material | Material[] | undefined;
-      if (material === undefined || object === worldScene) return;
-      if (!writesDepth(material)) hidden.push(object);
-    });
+    // A group left out is hidden whole: its children are never visited.
+    const visit = (object: Object3D): void => {
+      for (const child of object.children) {
+        if (!child.visible) continue;
+        if (child.userData[EDITOR_OCCLUDER_KEY] === false) { hidden.push(child); continue; }
+        const material = (child as Mesh).material as Material | Material[] | undefined;
+        if (material !== undefined && !writesDepth(material)) hidden.push(child);
+        visit(child);
+      }
+    };
+    visit(worldScene);
     for (const object of hidden) object.visible = false;
     const override = worldScene.overrideMaterial;
     const background = worldScene.background;

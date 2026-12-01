@@ -36,6 +36,8 @@ export default defineRenderBinding({
     group.name = "plants";
     // GPU-driven meshes sit in template space: never frame a level by them.
     group.userData.framing = false;
+    // Not an occluder in the editor's depth prepass (render/editor/overlay.ts EDITOR_OCCLUDER_KEY).
+    group.userData.editorOccluder = false;
     ctx.root.add(group);
     const plants = plantWorld(ctx.world);
     const placed = new Map<ActorId, Placed>();
