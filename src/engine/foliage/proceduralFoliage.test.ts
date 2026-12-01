@@ -332,3 +332,72 @@ check("far foliage: existing global map keeps world heights and height filters w
   const rejected = foliageFarTintMap(def, global, [{ ...source, type: { ...source.type, heightMin: 14 } }])!;
   assert.ok(rejected.coverage.every((value) => value === 0));
 });
+
+// PLE-01: a lake ecosystem rule's water band.
+test("a water band keeps plants in its depth and shore bands and never moves the others", () => {
+  // Ground falls 0.25 m per metre along X from 2 m; the lake's level is 0, its shore at x = 8.
+  const lake: FoliageSurface = {
+    ...FLAT,
+    heightAt: (x) => 2 - x * 0.25,
+    water: (body, x) => body === "lake" ? { level: 0, distance: x - 8, shelter: 0.5 } : null,
+  };
+  const free = generateFoliageCell({ ...RULE, layerId: "", water: { body: "lake" } }, TYPE, lake, REQUEST);
+  const shallow = generateFoliageCell({ ...RULE, layerId: "", water: { body: "lake", depth: { min: 0, max: 1, falloff: 0 } } }, TYPE, lake, REQUEST);
+  assert.ok(shallow.count > 0 && shallow.count < free.count);
+  const kept = new Set(translations(free));
+  for (const t of translations(shallow)) assert.ok(kept.has(t), "a band only removes plants");
+  for (let i = 0; i < shallow.count; i += 1) {
+    const x = shallow.matrices[i * 16 + 12]!, y = shallow.matrices[i * 16 + 13]!;
+    assert.ok(-y >= -1e-6 && -y <= 1 + 1e-6, `depth ${-y} at x ${x}`);
+  }
+  // Another body, or a surface without water, grows nothing.
+  assert.equal(generateFoliageCell({ ...RULE, layerId: "", water: { body: "pond" } }, TYPE, lake, REQUEST).count, 0);
+  assert.equal(generateFoliageCell({ ...RULE, layerId: "", water: { body: "lake" } }, TYPE, FLAT, REQUEST).count, 0);
+  // A shelter band outside the field's value removes everything.
+  assert.equal(generateFoliageCell({ ...RULE, layerId: "", water: { body: "lake", shelter: { min: 0.8, max: 1, falloff: 0 } } }, TYPE, lake, REQUEST).count, 0);
+});
+
+test("a surface-anchored water rule floats its plants on the level, upright", () => {
+  const lake: FoliageSurface = {
+    ...FLAT,
+    heightAt: () => -2, normalAt: () => [Math.SQRT1_2, Math.SQRT1_2, 0],
+    water: () => ({ level: 0.5, distance: 10, shelter: 1 }),
+  };
+  const cell = generateFoliageCell({ ...RULE, layerId: "", water: { body: "lake", anchor: "surface" } }, { ...TYPE, alignToNormal: true }, lake, REQUEST);
+  assert.ok(cell.count > 0);
+  for (let i = 0; i < cell.count; i += 1) {
+    const m = cell.matrices.subarray(i * 16, i * 16 + 16);
+    assert.ok(m[13]! >= 0.5 + TYPE.zOffsetMin - 1e-6 && m[13]! <= 0.5 + TYPE.zOffsetMax + 1e-6);
+    // Upright: the model's up axis is world up.
+    assert.ok(Math.abs(m[4]!) < 1e-6 && Math.abs(m[6]!) < 1e-6 && m[5]! > 0);
+  }
+});
+
+check("foliage terrain store: two lakes at different levels keep their water bands apart", () => {
+  // Ground rises 0.25 m per metre along X from -2 m; lake A (level 0) covers x 0..8, lake B (level 1.5) x 8..16.
+  const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number], layers: [{ id: "grass" }] };
+  const size = 17;
+  const tile: TerrainTileData = { x: 0, z: 0, size, layerCount: 1, heights: new Float32Array(size * size), weights: new Uint8Array(size * size * 4) };
+  for (let z = 0; z < size; z += 1) for (let x = 0; x < size; x += 1) tile.heights[z * size + x] = x * 0.25 - 2;
+  const field = (minX: number, level: number) => ({
+    min: [minX, 0] as const, nx: 8, nz: 16, spacing: 1, level, maxDistance: 64,
+    distance: new Float32Array(9 * 17).fill(5), shelter: new Float32Array(9 * 17).fill(0.5),
+  });
+  const store = new FoliageTerrainStore();
+  store.setTerrain("ground", def);
+  store.setTile("ground", tile);
+  store.setWater("lakeA", field(0, 0));
+  store.setWater("lakeB", field(8, 1.5));
+  const band = { min: 0.5, max: 1.5, falloff: 0 };
+  const xs = (body: string) => {
+    const cell = store.generate("ground", { ...RULE, layerId: "", density: 4, water: { body, depth: band } }, TYPE, { ...REQUEST, cellSize: 16 });
+    assert.ok(cell.count > 0, body);
+    return Array.from({ length: cell.count }, (_, i) => cell.matrices[i * 16 + 12]!);
+  };
+  // Depth 0.5..1.5 below each level: ground -1.5..-0.5 (x 2..6) for A, 0..1 (x 8..12) for B.
+  for (const x of xs("lakeA")) assert.ok(x >= 2 - 1e-6 && x <= 6 + 1e-6, `A at ${x}`);
+  for (const x of xs("lakeB")) assert.ok(x >= 8 - 1e-6 && x <= 12 + 1e-6, `B at ${x}`);
+  // A removed: its rule grows nothing, B's is unchanged.
+  store.setWater("lakeA", null);
+  assert.equal(store.generate("ground", { ...RULE, layerId: "", water: { body: "lakeA", depth: band } }, TYPE, { ...REQUEST, cellSize: 16 }).count, 0);
+});

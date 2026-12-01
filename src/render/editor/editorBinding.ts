@@ -24,7 +24,7 @@ import type { ActorIcons } from "./actorIcon.ts";
 import type { ModelCollisionSource } from "../../engine/physics/physicsService.ts";
 
 export const EDITOR_HELPERS_FEATURE_ID = "forge.editorHelpers";
-export type EditorHelperFlag = "collision" | "navigation";
+export type EditorHelperFlag = "collision" | "navigation" | "lakeEcosystem";
 
 export interface EditorHelperContext {
   readonly world: RenderWorldView;

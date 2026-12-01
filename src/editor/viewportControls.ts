@@ -7,8 +7,8 @@
 //   game page's `forge.userSettings`, same origin): a profile is a manual
 //   choice; Auto gives the choice back to Play's calibration, and the
 //   viewport then draws at Ultra (Forge's applyEditorQuality).
-// - Show: Grid (the drawing layer's), the Collision and AI Navigation
-//   overlays, and under Stats FPS and one flag per section of the `?debug`
+// - Show: Grid (the drawing layer's), the Collision, AI Navigation and Lake
+//   Ecosystem overlays, and under Stats FPS and one flag per section of the `?debug`
 //   panel (inside the viewport). Every Show choice is saved in the page's
 //   storage as it is made and comes back with the next editor page: a choice of
 //   the person editing, never part of the level.
@@ -17,6 +17,7 @@ import { isStatsViewVisible, STATS_SECTION_LABELS, STATS_SECTIONS, type StatsSec
 import { QUALITY_LEVELS, resolveQualitySettings, type QualityLevel } from "../engine/perf/qualityProfiles.ts";
 import { UserSettingsStore } from "../engine/persistence/userSettingsStore.ts";
 import { CAMERA_VIEWS, type CameraView } from "../render/editor/editorCamera.ts";
+import type { EditorHelperFlag } from "../render/editor/editorBinding.ts";
 import { VIEW_MODES, type EditorViewport, type ViewMode } from "../render/editor/editorViewport.ts";
 import type { DebugPanel } from "../render/viewer/debug/debugPanel.ts";
 import { createLocalStorageAdapter } from "../runtime/persistence/localStorageAdapter.ts";
@@ -34,9 +35,13 @@ const FLAGS: readonly MenuChoice[] = [
   ["grid", "Grid"],
   ["collision", "Collision"],
   ["navigation", "AI Navigation"],
+  ["lakeEcosystem", "Lake Ecosystem"],
   ["fps", "FPS", "Stats"],
   ...STATS_SECTIONS.map((section) => [`${SECTION_FLAG_PREFIX}${section}`, STATS_SECTION_LABELS[section], "Stats"] as const),
 ];
+
+const HELPER_FLAGS: readonly EditorHelperFlag[] = ["collision", "navigation", "lakeEcosystem"];
+const isHelperFlag = (id: string): id is EditorHelperFlag => (HELPER_FLAGS as readonly string[]).includes(id);
 
 function sectionOfFlag(id: string): StatsSection | undefined {
   return STATS_SECTIONS.find((section) => id === `${SECTION_FLAG_PREFIX}${section}`);
@@ -115,7 +120,7 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
     if (id === "fps") return statsView.fps;
     const section = sectionOfFlag(id);
     if (section) return statsView.sections.has(section);
-    return (id === "collision" || id === "navigation") && viewport.helperVisible(id);
+    return isHelperFlag(id) && viewport.helperVisible(id);
   };
   const applyShowFlag = (id: string, on: boolean): void => {
     const section = sectionOfFlag(id);
@@ -126,7 +131,7 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
       if (on) sections.add(section);
       else sections.delete(section);
       setStatsView({ ...statsView, sections });
-    } else if (id === "collision" || id === "navigation") viewport.setHelperVisible(id, on);
+    } else if (isHelperFlag(id)) viewport.setHelperVisible(id, on);
   };
   const showChoices = readShowChoices(options.storage);
   for (const [id] of FLAGS) {

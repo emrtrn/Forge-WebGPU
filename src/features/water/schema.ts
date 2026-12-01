@@ -1,4 +1,4 @@
-import { actorRef, array, assetRef, bool, color, createServiceKey, defineComponent, enumOf, num, object, text, type ActorId, type ComponentData } from "../../core/index.ts";
+import { actorRef, array, assetRef, bool, color, createServiceKey, defineComponent, defineJsonAssetType, enumOf, num, object, text, type ActorId, type ComponentData, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
 
 const appearance = {
   enabled: bool({ default: true }),
@@ -112,3 +112,77 @@ export const WaterStatusKey = createServiceKey<{
 export const LakeBedAuthoringKey = createServiceKey<{
   bake(actor: ActorId, component: string): Promise<string>;
 }>("forge.water.bakeLakeBed");
+
+// Procedural lake ecosystem (docs/planned/PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md, PLE-01; K-PLE-1 / 2, user
+// 2026-12-01). A profile (`*.lakeecosystem.json`) lists the layers: what grows, in which ecological zone and how
+// dense. `forge.lakeEcosystem` on the lake's actor picks a profile, a seed, the shore band and a density per
+// category. Nothing generated is saved: the layers compile to foliage rules with a water band
+// (engine/water/ecosystem/lakeEcosystemRules.ts) and grow round the camera like the terrain's rules.
+
+/** The density categories of the lake's Details (the plan's §5 PLE-08 controls). */
+export const LAKE_ECOSYSTEM_CATEGORIES = ["shorePlants", "reeds", "waterLilies", "submerged", "duckweed", "rocks", "deadwood", "shoreTrees"] as const;
+/** Ecological zones (plan §1): Z1 wet shore .. Z5 open water. */
+export const LAKE_ECOSYSTEM_ZONES = ["shore", "shallow", "surface", "submerged", "open"] as const;
+
+const band = (unit: string, slider: [number, number], defaults: { min: number; max: number; falloff: number }, hint: string) => object({
+  enabled: bool({ default: false, hint: "Açıkken bölgenin bandı yerine bu band kullanılır." }),
+  min: num({ min: -10_000, max: 10_000, default: defaults.min, slider, hint: `Alt sınır, ${unit}.` }),
+  max: num({ min: -10_000, max: 10_000, default: defaults.max, slider, hint: `Üst sınır, ${unit}.` }),
+  falloff: num({ min: 0, max: 100, default: defaults.falloff, slider: [0, Math.max(1, (slider[1] - slider[0]) / 4)], hint: `Band dışında sıfıra inen geçiş, ${unit}.` }),
+}, { hint });
+
+const LakeEcosystemLayer = object({
+  id: text({ hint: "Katmanın kararlı kimliği: tohum ve yeniden üretim bununla izlenir." }),
+  category: enumOf(LAKE_ECOSYSTEM_CATEGORIES, { default: "shorePlants", hint: "Gölün Details panelindeki hangi yoğunluk kaydırıcısına bağlı." }),
+  zone: enumOf(LAKE_ECOSYSTEM_ZONES, { default: "shore", hint: "Ekolojik bölge: derinlik ve kıyı mesafesi bandı buradan gelir." }),
+  foliageType: assetRef({ assetType: "forge.foliageType", hint: "Bu katmanın yerleştirdiği foliage türü." }),
+  density: num({ min: 0, max: 10, default: 0.5, slider: [0, 2], hint: "Bölgenin tam uygun yerinde metrekare başına örnek." }),
+  anchor: enumOf(["ground", "surface"], { default: "ground", hint: "Ground: dipte / zeminde köklü. Surface: su yüzeyinde yüzer (nilüfer yaprağı, su mercimeği)." }),
+  depth: band("metre", [-5, 10], { min: 0, max: 1, falloff: 0.3 }, "Su yüzeyinin altındaki derinlik bandı (eksi: suyun üstü)."),
+  distance: band("metre", [-30, 60], { min: -8, max: 0, falloff: 1.5 }, "Kıyıya imzalı uzaklık bandı (artı: suyun içi)."),
+  shelter: band("0..1", [0, 1], { min: 0, max: 1, falloff: 0.1 }, "Korunaklılık bandı (0 açık su, 1 korunaklı koy)."),
+  slope: object({
+    min: num({ min: 0, max: 90, default: 0, hint: "En küçük eğim, derece." }),
+    max: num({ min: 0, max: 90, default: 90, hint: "En büyük eğim, derece." }),
+    falloff: num({ min: 0, max: 45, default: 0, hint: "Band dışında sıfıra inen geçiş, derece." }),
+  }, { hint: "Zemin eğimi bandı." }),
+  cluster: object({
+    enabled: bool({ default: true, hint: "Bitkiler kümeler halinde büyür, aralarında boşluk kalır; ortalama yoğunluk aynı." }),
+    spacing: num({ min: 0.5, max: 500, default: 10, slider: [1, 60], hint: "Küme merkezleri arası uzaklık, metre." }),
+    radius: num({ min: 0.1, max: 250, default: 3, slider: [0.2, 30], hint: "Ortalama küme yarıçapı, metre." }),
+  }, { hint: "Doğal kümelenme." }),
+  noise: object({
+    amount: num({ min: 0, max: 1, default: 0, hint: "Yoğunluğu yamalara bölen gürültü (0 kapalı)." }),
+    scale: num({ min: 1, max: 500, default: 20, hint: "Gürültü yamalarının boyu, metre." }),
+  }, { hint: "Yoğunluk gürültüsü." }),
+  edgeScale: num({ min: 0, max: 1, default: 1, hint: "Bandın kenarında ölçek çarpanı (1 değişmez)." }),
+}, { label: "Layer" });
+
+export const LakeEcosystemProfileFields = {
+  layers: array(LakeEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
+};
+
+export const LakeEcosystemProfileAssetType = defineJsonAssetType(
+  "forge.lakeEcosystemProfile",
+  1,
+  { suffix: ".lakeecosystem.json", fields: LakeEcosystemProfileFields },
+  { label: "Lake Ecosystem Profile", hint: "Göl ekosistemi profili: bölgelere göre bitki, kaya ve odun katmanları." },
+);
+
+export type LakeEcosystemProfileData = FieldValues<typeof LakeEcosystemProfileFields>;
+export type LakeEcosystemProfileDoc = JsonAssetDoc<typeof LakeEcosystemProfileFields>;
+export type LakeEcosystemLayerData = LakeEcosystemProfileData["layers"][number];
+
+const categoryDensity = Object.fromEntries(LAKE_ECOSYSTEM_CATEGORIES.map((category) => [category,
+  num({ min: 0, max: 2, default: 1, slider: [0, 2], hint: "Bu kategorideki katmanların yoğunluk çarpanı (1 profilin değeri; alan örtüsü değil)." })])) as
+  Record<(typeof LAKE_ECOSYSTEM_CATEGORIES)[number], ReturnType<typeof num>>;
+
+export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 1, {
+  enabled: bool({ default: true, hint: "Gölün çevresinde prosedürel ekosistem üretilir." }),
+  profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
+  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
+  shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
+  density: object(categoryDensity, { hint: "Kategori başına yoğunluk çarpanı." }),
+}, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne." });
+
+export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;

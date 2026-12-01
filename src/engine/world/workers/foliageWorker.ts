@@ -3,6 +3,7 @@
 import type { FoliageBlockJob, FoliageCellJob, FoliageGeneratorTerrainDef } from "../../foliage/foliageCellGenerator.ts";
 import { FoliageTerrainStore, type FoliageGlobalMap } from "../../foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../terrain/terrainTypes.ts";
+import type { LakeWaterField } from "../../water/ecosystem/lakeWaterField.ts";
 
 /** Terrain updates are ordered before jobs that read their resident tiles. */
 export type FoliageWorkerRequest =
@@ -11,6 +12,7 @@ export type FoliageWorkerRequest =
   | { type: "removeTile"; terrainId: string; x: number; z: number }
   | { type: "removeTerrain"; terrainId: string }
   | { type: "global"; terrainId: string; global: FoliageGlobalMap | null }
+  | { type: "water"; body: string; field: LakeWaterField | null }
   | { type: "generate"; id: number; job: FoliageCellJob }
   | { type: "generateBlock"; id: number; job: FoliageBlockJob };
 
@@ -37,6 +39,7 @@ scope.addEventListener?.("message", ({ data }) => {
       case "removeTile": store.removeTile(data.terrainId, data.x, data.z); break;
       case "removeTerrain": store.removeTerrain(data.terrainId); break;
       case "global": store.setGlobal(data.terrainId, data.global); break;
+      case "water": store.setWater(data.body, data.field); break;
       case "generate": {
         id = data.id;
         const { terrainId, rule, type, request } = data.job;

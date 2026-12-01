@@ -15,6 +15,7 @@ import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
 import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
+import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
@@ -60,6 +61,10 @@ interface Surface {
   readonly effect?: TerrainWaterEffect & { dispose?: () => void };
   readonly planar?: Pick<PuddleReflectionSettings, "level" | "normal">;
   readonly disposeLake?: () => void;
+  /** A lake's shape for its ecosystem (PLE-01); published when the surface goes live. */
+  readonly lakeShape?: Omit<LakeShape, "version">;
+  /** The shape version this surface published; released surfaces remove only their own. */
+  published?: number;
   material: ReturnType<typeof createWaterMaterial>;
 }
 
@@ -115,6 +120,7 @@ export default defineRenderBinding({
     const keyOf = (actor: ActorId, key: string) => `${actor}/${key}`;
     const reflections = ctx.planarReflections;
     const mirrors = createReflectiveSurfaces(ctx, MirrorPlane.name, ReflectiveSurface.name);
+    const shapes = lakeShapes(ctx.world.services);
     ctx.world.services.provide(WaterStatusKey, {
       get: (actor, key) => entries.get(keyOf(actor, key))?.status,
       ...(import.meta.env.DEV ? { preview(enabled: boolean) {
@@ -148,7 +154,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake"> = {}, lake?: LakeMaterialOptions): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape"> = {}, lake?: LakeMaterialOptions): Surface {
       const material = makeMaterial(authored, extra.ocean, lake);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -160,6 +166,8 @@ export default defineRenderBinding({
     }
 
     function releaseSurface(surface: Surface) {
+      const lake = surface.lakeShape?.lake;
+      if (lake && surface.published !== undefined && shapes.get(lake)?.version === surface.published) shapes.remove(lake);
       reflections?.remove(surface.mesh);
       surface.mesh.removeFromParent();
       surface.mesh.geometry.dispose();
@@ -230,7 +238,19 @@ export default defineRenderBinding({
               surfaceWavePeriod: data.wavePeriod, surfaceWaveDirection: data.waveDirection, surfaceWaveShoreDepth: data.waveShoreDepth,
             }, shape.position[0], shape.position[2]);
             lakeDepth ??= createLakeSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
-            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake },
+            // World frame for the ecosystem's field: snapshot heights sit on the terrain origin, shore on the lake centre.
+            const heights = new Float32Array(snapshot.heights.length);
+            for (let i = 0; i < heights.length; i += 1) heights[i] = snapshot.heights[i]! + def.origin[1];
+            const worldShore = new Float32Array(shape.shore.length);
+            for (let i = 0; i < worldShore.length; i += 2) {
+              worldShore[i] = shape.shore[i]! + shape.position[0];
+              worldShore[i + 1] = shape.shore[i + 1]! + shape.position[2];
+            }
+            const lakeShape: Omit<LakeShape, "version"> = {
+              lake: entry.actor.id, terrain: terrain.actor,
+              input: { min: connected.min, nx: connected.nx, nz: connected.nz, spacing: connected.spacing, heights, level: at.y, wet: connected.triangles, shore: worldShore },
+            };
+            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape },
               { ...data, waves, normal, coverage, sceneDepth: lakeDepth });
           } catch (error) {
             effect?.dispose();
@@ -353,6 +373,7 @@ export default defineRenderBinding({
         entry.surface = surface;
         entry.status = surface ? "Hazır." : "Su seviyesi kuru.";
         if (surface) {
+          if (surface.lakeShape) surface.published = shapes.set(surface.lakeShape).version;
           ctx.root.add(surface.mesh);
           registerReflection(surface);
           ctx.terrainWaterEffects?.set(surface.terrain, id, surface.effect ?? null);

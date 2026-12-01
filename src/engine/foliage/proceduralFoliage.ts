@@ -5,7 +5,7 @@ import {
   type TerrainQueryDef, type TerrainTileLookup,
 } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
-import { terrainMaskAt } from "../terrain/terrainMask.ts";
+import { terrainMaskAt, terrainMaskBand } from "../terrain/terrainMask.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
 import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
@@ -14,6 +14,8 @@ import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./fol
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
 import { createFoliageClusterField, foliageClusterBoost, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
+import { sampleLakeWaterField, type LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
+import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
 
 export interface FoliageSurface {
   /** Exact collider height at world X/Z, or null off-surface / not resident. */
@@ -24,14 +26,41 @@ export interface FoliageSurface {
   layerWeightAt(layerId: string, x: number, z: number): number | null;
   /** World X/Z bounds of the surface. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** A water body's field at world X/Z (lake ecosystem rules, `FoliageRuleParams.water`); null off the field or unknown. */
+  water?(body: string, x: number, z: number): FoliageWaterSample | null;
+}
+
+/** What a water band reads at a point. */
+export interface FoliageWaterSample {
+  /** The body's surface level, world metres. */
+  level: number;
+  /** Signed shore distance, metres (> 0 in the water). */
+  distance: number;
+  /** 0 exposed .. 1 sheltered. */
+  shelter: number;
+}
+
+/** Water fields by body (lake actor id), shared by every terrain's surface. */
+export type FoliageWaterFields = ReadonlyMap<string, LakeWaterField>;
+
+function waterLookup(waters: FoliageWaterFields | undefined): FoliageSurface["water"] {
+  if (!waters) return undefined;
+  return (body, x, z) => {
+    const field = waters.get(body);
+    const sample = field ? sampleLakeWaterField(field, x, z) : null;
+    return field && sample ? { level: field.level, distance: sample.distance, shelter: sample.shelter } : null;
+  };
 }
 
 /** World Terrain surface over the resident tiles. */
 export function worldTerrainFoliageSurface(
   def: TerrainQueryDef & { layers: readonly { id: string }[] },
   tiles: TerrainTileLookup,
+  waters?: FoliageWaterFields,
 ): FoliageSurface {
+  const water = waterLookup(waters);
   return {
+    ...(water ? { water } : {}),
     heightAt: (x, z) => terrainHeightAt(def, tiles, x, z),
     normalAt: (x, z) => terrainSmoothNormalAt(def, tiles, x, z),
     layerWeightAt: (layerId, x, z) => {
@@ -68,8 +97,9 @@ export function globalFoliageSurface(
   def: TerrainQueryDef & { layers: readonly { id: string }[] },
   global: FoliageGlobalMap,
   tiles: TerrainTileLookup,
+  waters?: FoliageWaterFields,
 ): FoliageSurface & { exact: boolean } {
-  const exactSurface = worldTerrainFoliageSurface(def, tiles);
+  const exactSurface = worldTerrainFoliageSurface(def, tiles, waters);
   const { width, height, stride, heights } = global.map;
   const step = stride * def.spacing;
   const texels = width * height;
@@ -117,6 +147,7 @@ export function globalFoliageSurface(
       return weight;
     },
     bounds: exactSurface.bounds,
+    ...(exactSurface.water ? { water: exactSurface.water } : {}),
   };
   return surface;
 }
@@ -149,6 +180,14 @@ export class FoliageTerrainStore {
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
+  /** Water fields by body; they outlive a terrain's re-registration (a ring restart). */
+  private readonly waters = new Map<string, LakeWaterField>();
+
+  /** Sets or (null) removes a water body's field. */
+  setWater(body: string, field: LakeWaterField | null): void {
+    if (field) this.waters.set(body, field);
+    else this.waters.delete(body);
+  }
 
   setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[] }): void {
     this.terrains.set(terrainId, { def: {
@@ -179,7 +218,7 @@ export class FoliageTerrainStore {
     request: FoliageCellRequest): GeneratedFoliageCell {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
-    return generateFoliageCell(rule, type, worldTerrainFoliageSurface(terrain.def, terrain.tiles), request);
+    return generateFoliageCell(rule, type, worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters), request);
   }
 
   /** A far block over the global map, exact tiles where mirrored; `exact`: every query was answered from tiles. */
@@ -188,12 +227,12 @@ export class FoliageTerrainStore {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     if (!terrain.global) throw new Error(`Foliage terrain ${terrainId} has no global map`);
-    const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles);
+    const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles, this.waters);
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
   }
 
-  clear(): void { this.terrains.clear(); }
+  clear(): void { this.terrains.clear(); this.waters.clear(); }
 }
 
 function writeMatrix(matrices: Float32Array, at: number, x: number, y: number, z: number,
@@ -259,6 +298,7 @@ export function generateFoliageCell(
   const ramped = foliageRuleHasWeightRamps(rule);
   const edgeScale = rule.edgeScale ?? LANDSCAPE_FOLIAGE_RULE_BAND_DEFAULTS.edgeScale;
   const groundRadius = type.alignToNormal ? 0 : rule.groundRadius ?? 0;
+  const water = rule.water;
   const noiseSeed = rule.seed | 0;
   const minX = cellX * cellSize, minZ = cellZ * cellSize;
   // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
@@ -273,19 +313,30 @@ export function generateFoliageCell(
   let count = 0;
   const place = (x: number, z: number, r: number, scaleT: number, yawT: number, offsetT: number): void => {
     if (r >= keepFraction) return;
-    const weight = surface.layerWeightAt(rule.layerId, x, z);
+    // A lake ecosystem rule may have no paint gate.
+    const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
     if (clusterField && r < keepFraction * mask) mask *= clusterField.weight(x, z);
     if (r >= keepFraction * mask) return;
-    const y = surface.heightAt(x, z);
-    const n = surface.normalAt(x, z);
-    if (y === null || n === null || !passesFoliageFilters(type, { position: [x, y, z], normal: n })) return;
+    const ground = surface.heightAt(x, z);
+    const groundNormal = surface.normalAt(x, z);
+    if (ground === null || groundNormal === null) return;
+    let y = ground, n = groundNormal;
+    if (water) {
+      const sample = surface.water?.(water.body, x, z) ?? null;
+      if (!sample) return;
+      mask *= foliageWaterMask(water, sample, ground);
+      if (r >= keepFraction * mask) return;
+      // Floating plants sit on the level, upright; the type's filters and the bands read that.
+      if (water.anchor === "surface") { y = sample.level; n = UP; }
+    }
+    if (!passesFoliageFilters(type, { position: [x, y, z], normal: n })) return;
     if (bands) {
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
       if (r >= keepFraction * mask) return;
     }
-    const edge = bands || ramped || rule.cluster ? edgeScale + (1 - edgeScale) * mask : 1;
+    const edge = bands || ramped || rule.cluster || water ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT) * edge;
     const yaw = type.randomYaw ? yawT * 2 * Math.PI : 0;
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
@@ -460,6 +511,30 @@ export interface FoliageRuleParams {
   stand?: FoliageStandParams;
   /** The rule grows in clusters; `density` stays its average (foliageCluster.ts). A stand's rules share one. */
   cluster?: FoliageClusterParams;
+  /** The rule grows by a water body only (lake ecosystem, PLE-01); with it `layerId` may be empty (no paint gate). */
+  water?: FoliageWaterBand;
+}
+
+/** A rule's water band: one lake's depth, signed shore distance and shelter, each a band with a smooth falloff. */
+export interface FoliageWaterBand {
+  /** The water body (lake actor id) whose field the rule reads. */
+  body: string;
+  /** Metres below the body's surface (negative: above the water). */
+  depth?: LakeBand;
+  /** Signed shore distance, metres (> 0 in the water). */
+  distance?: LakeBand;
+  /** 0 exposed .. 1 sheltered. */
+  shelter?: LakeBand;
+  /** "surface": the plant floats on the level, upright (floating leaves). Default "ground". */
+  anchor?: "ground" | "surface";
+}
+
+const UP: Vec3 = [0, 1, 0];
+
+/** 0..1: how well a point with ground height `ground` fits the band. */
+export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {
+  const at = (value: number, b: LakeBand | undefined): number => b ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1;
+  return at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.shelter, band.shelter);
 }
 
 /** Instances per m² the rule places at full paint. */
