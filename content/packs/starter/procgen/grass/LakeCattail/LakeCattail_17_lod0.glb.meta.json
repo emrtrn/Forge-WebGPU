@@ -1,0 +1,56 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_f1bc3714b4194b98da0084d62d975f07",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "materials": [],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
+      "convex": []
+    }
+  },
+  "generated": {
+    "recipe": "ast_65f93e4197e54edb8d3c51087eee9f92",
+    "generator": "grass",
+    "generatorVersion": 1,
+    "contentHash": "81b21cfc9ceec416c7d053fc41fdca26eebf49ee77c67191b59aba46aec50776"
+  }
+}

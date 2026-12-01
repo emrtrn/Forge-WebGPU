@@ -17,7 +17,7 @@
 // never rebuilds a program. A type's sway and fade end are uniforms too, so
 // types of one material share their programs (three keys them by WGSL text).
 
-import { attribute, cos, distance, dot, float, Fn, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
+import { attribute, cos, distance, dot, float, Fn, fract, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 import { Vector2, Vector3, type Node } from "three/webgpu";
 import type { ResolvedWind } from "../../engine/environment/wind.ts";
 import type { InstanceShading, InstanceShadingNodes } from "../gpu/instanceShading.ts";
@@ -27,6 +27,11 @@ export interface FoliageSway {
   readonly height: number;
   readonly frequency: number;
   readonly source: "height" | "vertex";
+  /**
+   * 0..1: how much of a full cycle an instance's sway phase is shifted by a hash of its origin (PLE-02: reeds
+   * of one stand do not swing in step). Absent or 0: the phase follows the origin smoothly, as before.
+   */
+  readonly instancePhase?: number;
 }
 
 export interface FoliageWind {
@@ -43,6 +48,8 @@ interface SwayNodes {
   readonly amplitude: Node<"float">;
   readonly height: Node<"float">;
   readonly frequency: Node<"float">;
+  /** Share of a cycle the origin's hash shifts the phase by (a uniform: 0 keeps the program's numbers). */
+  readonly instancePhase: Node<"float">;
   /** Null: never fades. */
   readonly fadeEnd: Node<"float"> | null;
 }
@@ -56,12 +63,14 @@ export function createFoliageWind(): FoliageWind {
 
   const common = (instance: InstanceShadingNodes, sway: SwayNodes) => {
     const fade = sway.fadeEnd ? float(1).sub(smoothstep(sway.fadeEnd.mul(0.75), sway.fadeEnd, distance(instance.origin, viewOrigin))) : float(1);
-    const phase = dot(instance.origin.xz, vec2(0.37, 0.23));
+    // A hash of the origin (0..1) shifts each instance's own phases; the gust wave stays coherent.
+    const jitter = fract(sin(dot(instance.origin.xz, vec2(12.9898, 78.233))).mul(43758.5453)).mul(sway.instancePhase).mul(TAU);
+    const phase = dot(instance.origin.xz, vec2(0.37, 0.23)).add(jitter);
     const wave = float(0.5).add(sin(dot(instance.origin.xz, direction).mul(0.08).sub(time.mul(1.3))).mul(0.5));
     const gusting = gust.mul(wave).mul(wave);
     const flutter = sin(time.mul(sway.frequency.mul(TAU)).add(phase));
     const downwind = vec3(direction.x, 0, direction.y);
-    return { fade, phase, gusting, flutter, downwind };
+    return { fade, phase, jitter, gusting, flutter, downwind };
   };
 
   const heightOffset = (instance: InstanceShadingNodes, sway: SwayNodes): Node<"vec3"> => {
@@ -72,14 +81,14 @@ export function createFoliageWind(): FoliageWind {
   };
 
   const vertexOffset = (instance: InstanceShadingNodes, sway: SwayNodes): Node<"vec3"> => {
-    const { fade, gusting, flutter, downwind } = common(instance, sway);
+    const { fade, jitter, gusting, flutter, downwind } = common(instance, sway);
     const weights = attribute("_wind", "vec4");
     const scale = sway.amplitude.mul(strength).mul(fade);
     const lean = weights.x.mul(float(0.6).add(flutter.mul(0.4)).add(gusting));
-    const branchPhase = time.mul(sway.frequency.mul(TAU * 1.7)).add(weights.z.mul(TAU));
+    const branchPhase = time.mul(sway.frequency.mul(TAU * 1.7)).add(weights.z.mul(TAU)).add(jitter);
     const branch = weights.y.mul(sin(branchPhase)).mul(float(0.5).add(gusting));
     // Leaves: a small fast flutter, partly vertical, its own phase.
-    const leafPhase = time.mul(sway.frequency.mul(TAU * 4.3)).add(weights.z.mul(TAU * 3));
+    const leafPhase = time.mul(sway.frequency.mul(TAU * 4.3)).add(weights.z.mul(TAU * 3)).add(jitter);
     const leaf = weights.w.mul(0.08).mul(strength).mul(fade);
     return downwind.mul(scale.mul(lean.add(branch))).add(vec3(cos(leafPhase), sin(leafPhase.mul(1.3)), sin(leafPhase)).mul(leaf));
   };
@@ -95,6 +104,7 @@ export function createFoliageWind(): FoliageWind {
     shading(sway, fadeEnd, scale) {
       const nodes: SwayNodes = {
         amplitude: uniform(sway.amplitude), height: uniform(Math.max(sway.height, 1e-4)), frequency: uniform(sway.frequency),
+        instancePhase: uniform(Math.min(1, Math.max(0, sway.instancePhase ?? 0))),
         fadeEnd: fadeEnd > 0 ? uniform(fadeEnd) : null,
       };
       return (_material, instance) => {

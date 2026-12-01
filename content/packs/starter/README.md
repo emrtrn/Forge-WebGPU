@@ -29,7 +29,11 @@ worldbuilder pack requires this one.
   `Hazel` (çalı) `.treerecipe.json`; kabuklar `Bark`, `BarkBirch`, `BarkPine`,
   `BarkSmooth.surfacetexturerecipe.json` ve `M_Bark*.material.json`. Yeni beş tür
   2, ötekiler 3 prototip; LOD GLB'leri meshopt'lu (kullanıcı kararı 2026-11-25).
-- `procgen/grass/`: `MeadowGrass.grassrecipe.json`.
+- `procgen/grass/`: `MeadowGrass.grassrecipe.json` ve çayır tarifleri; göl
+  kıyısı tarifleri `Lake*.grassrecipe.json` (PLE-02: kamış, hasır otu, saz,
+  kofa, sarı iris, bataklık nergisi, nemli ot).
+- `ecosystems/`: göl ekosistemi profilleri (`*.lakeecosystem.json`, PLE):
+  `TemperateForestLake` (PLE-02'de kıyı ve sığ su katmanları).
 - `starter-content/`, `DevelopmentContent/`: Forge WebGL assets the engine's
   ported code names by id (World Builder's temporary materials and their
   textures, particle flipbooks, water normal, noise, UI / footstep / impact /

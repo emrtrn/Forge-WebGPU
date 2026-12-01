@@ -1,0 +1,24 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_3d10f4c1c1d6929ba8b5052d3ac9c9fe",
+  "form": "marsh-marigold",
+  "variants": [
+    4,
+    22
+  ],
+  "height": 0.3,
+  "width": 0.026,
+  "bend": 0.5,
+  "shoots": 3,
+  "patchPlants": 6,
+  "footprint": 0.35,
+  "aspect": 1.3,
+  "dome": 0.35,
+  "dryBlades": 0.05,
+  "youngShoots": 0.2,
+  "toneSpread": 0.5,
+  "lushColor": "#3f6a2a",
+  "toneColor": "#557634",
+  "dryColor": "#9c8a55",
+  "headColor": "#f0c419"
+}

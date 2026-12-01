@@ -1,0 +1,25 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_27a547518f92959af3f34ab427bb9a59",
+  "form": "rush",
+  "variants": [
+    7,
+    13
+  ],
+  "height": 0.85,
+  "width": 0.005,
+  "bend": 0.4,
+  "bladeCount": 12,
+  "shoots": 3,
+  "patchPlants": 4,
+  "footprint": 0.3,
+  "aspect": 1.3,
+  "dome": 0.3,
+  "dryBlades": 0.1,
+  "youngShoots": 0.2,
+  "toneSpread": 0.5,
+  "lushColor": "#4f7034",
+  "toneColor": "#6b7d3e",
+  "dryColor": "#a8905e",
+  "headColor": "#7a5a34"
+}

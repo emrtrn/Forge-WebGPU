@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generateGrass, grassCropStage, grassHerbForm, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
+import { generateGrass, grassCropStage, grassHerbForm, grassIsWetland, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
@@ -18,6 +18,13 @@ const REACH = {
   rosette: { lod: 0.016, start: 27, end: 43, spread: 6 },
   bellflower: { lod: 0.012, start: 35, end: 52, spread: 6 },
   umbel: { lod: 0.012, start: 40, end: 58, spread: 6 },
+  // Lake shore stands (PLE-02): tall reeds read from across a lake; planar reflection draws them again (PLE-09).
+  reed: { lod: 0.05, start: 50, end: 75, spread: 10 },
+  cattail: { lod: 0.045, start: 45, end: 68, spread: 10 },
+  sedge: { lod: 0.025, start: 35, end: 52, spread: 8 },
+  rush: { lod: 0.025, start: 35, end: 52, spread: 8 },
+  iris: { lod: 0.02, start: 35, end: 52, spread: 8 },
+  "marsh-marigold": { lod: 0.015, start: 28, end: 43, spread: 6 },
 } as const;
 const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
 
@@ -45,6 +52,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat"];
   const grounded = form === "ground-mat" || form === "clump" || herb?.clump === true;
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
+  // Wetland stands sway each at their own phase (a foliage type field: the family document stays as it was).
+  const instancePhase = grassIsWetland(form) ? 1 : 0;
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));
     const bounds = meshBounds(meshes[0].mesh), baseBounds = meshes[0].base ? meshBounds(meshes[0].base.mesh) : null;
@@ -84,7 +93,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
         : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
       scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: false, collision: false,
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
-      sway: { ...sway, enabled: true, source: "vertex", height },
+      sway: { ...sway, enabled: true, source: "vertex", height, instancePhase },
     });
   }
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {

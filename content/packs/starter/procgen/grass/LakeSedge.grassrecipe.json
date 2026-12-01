@@ -1,0 +1,25 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_b9b51ff9cea273067db4148bcdfc5150",
+  "form": "sedge",
+  "variants": [
+    3,
+    41
+  ],
+  "height": 0.55,
+  "width": 0.007,
+  "bend": 0.75,
+  "bladeCount": 12,
+  "shoots": 3,
+  "patchPlants": 4,
+  "footprint": 0.35,
+  "aspect": 1.4,
+  "dome": 0.4,
+  "dryBlades": 0.25,
+  "youngShoots": 0.3,
+  "toneSpread": 0.6,
+  "lushColor": "#5d7a3c",
+  "toneColor": "#7b8a4c",
+  "dryColor": "#a98f62",
+  "headColor": "#4e3d2a"
+}

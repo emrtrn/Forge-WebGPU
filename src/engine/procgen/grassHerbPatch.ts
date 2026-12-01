@@ -4,16 +4,14 @@ import { MeshBuilder, type ProcMesh } from "./mesh.ts";
 import { createStream } from "./random.ts";
 import { pointAt, unit } from "./vector.ts";
 
-type HerbMesh = (shape: HerbShape, seed: number, lod: number) => ProcMesh;
-type PatchShape = HerbShape & Pick<GrassClumpShape, "footprint" | "aspect" | "dome">;
-
 export function herbWind(height: number, plantHeight: number, phase: number) {
   const t = Math.min(1, Math.max(0, height / plantHeight));
   return [t * t, 0.32 * t * t, phase, 0.15 * t ** 3];
 }
 
 /** Assemble independent plants in centre-to-rim order, with the same root positions in both LODs. */
-export function generateHerbPatch(shape: PatchShape, seed: number, count: number, makeMesh: HerbMesh,
+export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClumpShape, "footprint" | "aspect" | "dome">,
+  seed: number, count: number, makeMesh: (shape: S, seed: number, lod: number) => ProcMesh,
   [nearBudget, farBudget]: readonly [number, number] = [3000, 400]) {
   const stream = createStream(seed, "herb-patch");
   const turn = stream.range(0, 2 * Math.PI);

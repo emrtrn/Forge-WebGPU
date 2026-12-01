@@ -16,7 +16,7 @@ export interface FoliageTypeFieldsRead {
   readonly cullStart: number;
   readonly cullEnd: number;
   readonly fadeSpread: number;
-  readonly sway: { readonly enabled: boolean; readonly amplitude: number; readonly height: number; readonly frequency: number; readonly source: "height" | "vertex" };
+  readonly sway: { readonly enabled: boolean; readonly amplitude: number; readonly height: number; readonly frequency: number; readonly source: "height" | "vertex"; readonly instancePhase?: number };
   readonly impostor: ImpostorSlot;
 }
 
@@ -25,9 +25,10 @@ export function foliageTypeDraw(guid: string, data: FoliageTypeFieldsRead, famil
   const mesh = family?.mesh ?? data.mesh;
   if (typeof mesh !== "string" || mesh.length === 0) return null;
   const lods = family ? [...family.lods] : data.lods.flatMap((lod) => (typeof lod.mesh === "string" && lod.mesh.length > 0 ? [{ mesh: lod.mesh, screenSize: lod.screenSize }] : []));
-  // A family's instances sway as its single plants do.
-  const sway = family ? family.sway : data.sway.enabled
-    ? { amplitude: data.sway.amplitude, height: data.sway.height, frequency: data.sway.frequency, source: data.sway.source }
+  // A family's instances sway as its single plants do; the type may still shift each instance's phase (PLE-02).
+  const sway = family ? { ...family.sway, ...(data.sway.instancePhase ? { instancePhase: data.sway.instancePhase } : {}) } : data.sway.enabled
+    ? { amplitude: data.sway.amplitude, height: data.sway.height, frequency: data.sway.frequency, source: data.sway.source,
+      ...(data.sway.instancePhase ? { instancePhase: data.sway.instancePhase } : {}) }
     : null;
   return {
     id: guid, mesh, lods, castShadow: data.castShadow, cullStart: data.cullStart, cullEnd: data.cullEnd, fadeSpread: data.fadeSpread,

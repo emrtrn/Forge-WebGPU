@@ -158,6 +158,7 @@ const LakeEcosystemLayer = object({
     scale: num({ min: 1, max: 500, default: 20, hint: "Gürültü yamalarının boyu, metre." }),
   }, { hint: "Yoğunluk gürültüsü." }),
   edgeScale: num({ min: 0, max: 1, default: 1, hint: "Bandın kenarında ölçek çarpanı (1 değişmez)." }),
+  stand: text({ default: "", label: "Stand", hint: "Aynı stand adını taşıyan katmanlar tek yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır; kümeli standda her küme tek türü taşır (tek türlü öbekler). Boş: bağımsız katman." }),
 }, { label: "Layer" });
 
 export const LakeEcosystemProfileFields = {

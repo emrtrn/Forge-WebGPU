@@ -80,6 +80,7 @@ export const FoliageTypeFields = {
       amplitude: num({ min: 0, max: 5, default: 0.15, hint: "Rüzgâr gücü 1'de uç yer değiştirmesi, metre." }),
       height: num({ min: 0.01, max: 100, default: 1, hint: "Salınımın tama ulaştığı yükseklik (pivotun üstü), metre." }),
       frequency: num({ min: 0, max: 10, default: 0.6, hint: "Titreşim sıklığı, Hz." }),
+      instancePhase: num({ min: 0, max: 1, default: 0, label: "Instance Phase", hint: "Her örneğin salınım fazının konumundan kayan payı (0 komşular birlikte salınır, 1 her örnek kendi fazında; sazlık)." }),
     },
     { hint: "Rüzgâr salınımı." },
   ),

@@ -1,0 +1,25 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_61ab270e1839ae9a20df33f4a4321c85",
+  "form": "reed",
+  "variants": [
+    11,
+    29
+  ],
+  "height": 2.3,
+  "width": 0.022,
+  "bend": 0.35,
+  "bladeCount": 8,
+  "shoots": 3,
+  "patchPlants": 10,
+  "footprint": 0.55,
+  "aspect": 1.5,
+  "dome": 0.3,
+  "dryBlades": 0.12,
+  "youngShoots": 0.25,
+  "toneSpread": 0.7,
+  "lushColor": "#5f7d3a",
+  "toneColor": "#7f8a48",
+  "dryColor": "#bba57a",
+  "headColor": "#8b7257"
+}

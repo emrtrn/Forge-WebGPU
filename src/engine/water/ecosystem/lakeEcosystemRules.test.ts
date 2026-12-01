@@ -50,3 +50,25 @@ check("lake ecosystem: a layer's seed depends on the lake, the layer and the see
   assert.notEqual(seedOf("act_lake", 1043, [layer({})]), base);
   assert.notEqual(seedOf("act_other", 1042, [layer({})]), base);
 });
+
+check("lake ecosystem: layers of one stand share a grid and one-species clusters, by density shares", () => {
+  const { rules } = lakeEcosystemRules("act_lake", ECOSYSTEM, [
+    layer({ id: "phragmites", stand: "reedbed", density: 1.2, cluster: { enabled: true, spacing: 20, radius: 6 } }),
+    layer({ id: "sedge", category: "shorePlants", zone: "shore" }),
+    layer({ id: "typha", stand: "reedbed", density: 0.4, cluster: { enabled: false, spacing: 5, radius: 1 } }),
+  ]);
+  const [phragmites, sedge, typha] = rules.map((entry) => entry.rule);
+  // reeds × 0.5: 0.6 + 0.2.
+  assert.ok(Math.abs(phragmites!.density - 0.8) < 1e-9);
+  assert.equal(typha!.density, phragmites!.density);
+  assert.equal(phragmites!.seed, typha!.seed);
+  assert.equal(phragmites!.stand?.from, 0);
+  assert.ok(Math.abs(phragmites!.stand!.to - 0.75) < 1e-9);
+  assert.equal(typha!.stand?.from, phragmites!.stand!.to);
+  assert.equal(typha!.stand?.to, 1);
+  assert.deepEqual(phragmites!.cluster, { spacing: 20, radius: 6, oneSpecies: true });
+  assert.deepEqual(typha!.cluster, phragmites!.cluster);
+  assert.equal(sedge!.stand, undefined);
+  assert.equal(sedge!.density, 0.8);
+  assert.notEqual(sedge!.seed, phragmites!.seed);
+});

@@ -1,0 +1,25 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_65f93e4197e54edb8d3c51087eee9f92",
+  "form": "cattail",
+  "variants": [
+    5,
+    17
+  ],
+  "height": 1.7,
+  "width": 0.016,
+  "bend": 0.35,
+  "bladeCount": 8,
+  "shoots": 2,
+  "patchPlants": 6,
+  "footprint": 0.45,
+  "aspect": 1.3,
+  "dome": 0.25,
+  "dryBlades": 0.15,
+  "youngShoots": 0.35,
+  "toneSpread": 0.6,
+  "lushColor": "#5a7a38",
+  "toneColor": "#7a8645",
+  "dryColor": "#b49c6c",
+  "headColor": "#4a301c"
+}

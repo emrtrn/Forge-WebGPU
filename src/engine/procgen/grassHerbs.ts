@@ -17,15 +17,15 @@ const spread = (bend: number) => 0.52 + bend * 0.8;
 const green: Vec3 = [0.126, 0.251, 0.032];
 const stemGreen: Vec3 = [0.118, 0.205, 0.025];
 
-const add = (point: Vec3, angle: number, reach: number, rise = 0): Vec3 => [
+export const add = (point: Vec3, angle: number, reach: number, rise = 0): Vec3 => [
   point[0] + Math.cos(angle) * reach,
   point[1] + rise,
   point[2] + Math.sin(angle) * reach,
 ];
 
-const color = (rgb: Vec3, shade: number) => [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1] as const;
+export const color = (rgb: Vec3, shade: number) => [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1] as const;
 
-function strip(builder: MeshBuilder, rows: number[][]) {
+export function strip(builder: MeshBuilder, rows: number[][]) {
   let previous = rows[0]!;
   for (const row of rows.slice(1)) {
     for (let side = 0; side + 1 < Math.max(previous.length, row.length); side++) {
@@ -40,7 +40,7 @@ function strip(builder: MeshBuilder, rows: number[][]) {
   }
 }
 
-function stem(builder: MeshBuilder, root: Vec3, angle: number, reach: number, height: number, halfWidth: number, detailed: boolean, pigment = stemGreen) {
+export function stem(builder: MeshBuilder, root: Vec3, angle: number, reach: number, height: number, halfWidth: number, detailed: boolean, pigment = stemGreen) {
   const sections = detailed ? [0, 0.35, 0.72, 1] : [0, 0.60, 1];
   // Crossed ribbons keep a narrow stem visible when viewed from the side.
   for (const axis of [angle + Math.PI / 2, angle]) {
@@ -54,7 +54,7 @@ function stem(builder: MeshBuilder, root: Vec3, angle: number, reach: number, he
   return add(root, angle, reach, height);
 }
 
-function blade(builder: MeshBuilder, root: Vec3, angle: number, length: number, width: number, rise: number, shade: number, shape: "leaflet" | "petal" | "stem-leaf", detailed: boolean) {
+export function blade(builder: MeshBuilder, root: Vec3, angle: number, length: number, width: number, rise: number, shade: number, shape: "leaflet" | "petal" | "stem-leaf", detailed: boolean) {
   const sections = detailed ? [0, 0.23, 0.44, 0.58, 0.74, 0.88, 1] : [0, 0.48, 0.79, 1];
   const lateral = angle + Math.PI / 2;
   strip(builder, sections.map((t) => {
