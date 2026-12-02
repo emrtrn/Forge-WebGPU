@@ -39,6 +39,7 @@ import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
 import { SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
+import { waterLitSurface } from "./waterLighting.ts";
 import { terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
 import { terrainForestFloor } from "./terrainForestFloor.ts";
 import { applyContributions } from "./contributions.ts";
@@ -545,10 +546,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     setSurfaceCover: (input) => surfaceCover.update(input),
     setWaterLighting(lighting) {
       const live = lighting && vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
-      material.colorNode = live ? vec4((baseColor as AnyNode).rgb.mul(float(1).sub(max(live.x.mul(0.3), live.z.mul(0.38)))), 1) : baseColor;
-      const roughness = live ? mix(baseRoughness as AnyNode, 0.38, live.x.mul(0.55)) : baseRoughness;
-      material.roughnessNode = live ? mix(roughness as AnyNode, min(roughness as AnyNode, 0.32), live.z) : roughness;
-      material.emissiveNode = live ? vec3(0.19, 0.31, 0.24).mul(live.y) : null;
+      const lit = live ? waterLitSurface((baseColor as AnyNode).rgb, baseRoughness, live) : null;
+      material.colorNode = lit ? vec4(lit.color, 1) : baseColor;
+      material.roughnessNode = lit ? lit.roughness : baseRoughness;
+      material.emissiveNode = lit ? lit.emissive : null;
       material.needsUpdate = true;
     },
     setFarTint(tint) {

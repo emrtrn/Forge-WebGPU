@@ -45,7 +45,7 @@ import { createSaveService, type SaveDelete, type SaveWrite, type SaveResult } f
 import { createWritePolicy } from "../server/projectPaths.ts";
 import { openWorldProject } from "../world/worldProject.ts";
 import { binaryWithMeta, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type GeneratorName, type Output } from "./outputs.ts";
-import { decodePng } from "./png.ts";
+import { decodePng, encodeRgbaPng } from "./png.ts";
 import { encodeRgbaKtx2 } from "./ktx2.ts";
 import { treeOutputs } from "./treeOutputs.ts";
 import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecipe.ts";
@@ -212,8 +212,10 @@ async function surfaceTextureOutputs(recipeId: string, data: JsonObject, folder:
   const baked = bakeSurfaceRecipe(data);
   const bakeMs = performance.now() - started;
   for (const [slot, pixels] of [["basecolor", baked.baseColor], ["normal", baked.normal], ["orm", baked.orm]] as const) {
-    const bytes = await encodeRgbaKtx2(baked.size, baked.size, pixels, { srgb: slot === "basecolor" });
-    const name = `${stem}_${slot}.ktx2`;
+    // PNG for materials read as terrain layers (the lake bed, PLE-06a): the layer array cannot read KTX2.
+    const png = data.format === "png";
+    const bytes = png ? encodeRgbaPng(baked.size, baked.size, pixels) : await encodeRgbaKtx2(baked.size, baked.size, pixels, { srgb: slot === "basecolor" });
+    const name = `${stem}_${slot}.${png ? "png" : "ktx2"}`;
     binaryWithMeta(outputs, `${folder}/${name}`, outputId(recipeId, `surface/${slot}`), "forge.texture@2", bytes, { anisotropy: 8, mipmaps: true }, generated);
     stats.push(`${name}: ${baked.size} × ${baked.size}, ${bytes.length} bytes`);
   }

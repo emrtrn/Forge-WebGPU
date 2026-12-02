@@ -40,6 +40,8 @@
 //   the world has physics (engine/foliage/foliageCollision.ts). Painted foliage does not collide yet.
 // - Water lines (PLE-03): the binding keeps the materials' lake level table (render/materials/waterLine.ts)
 //   in step with the world's lakes, whatever draws the rock.
+// - Lake beds (PLE-06a): an ecosystem whose profile has a bed (and whose component leaves `bed` on) gets the
+//   bed surface over its lake (render/sync/lakeBeds.ts), from the same field as its plants.
 
 import { Group, PerspectiveCamera, Vector3, type Camera, type Object3D } from "three/webgpu";
 import { LevelSettingsKey, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
@@ -69,6 +71,8 @@ import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
+import { createLakeBeds, type LakeBedMaterialFields, type LakeBedProfile } from "../../render/sync/lakeBeds.ts";
+import { MaterialAssetType } from "../material/schema.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
 const CELLS_PER_FRAME = 2;
@@ -131,6 +135,10 @@ interface LakePlacement {
   /** The field being built for this shape version. */
   building: number;
   abort: AbortController | null;
+  /** The profile's bed (PLE-06a) once read; null: none, or the component turns it off. */
+  bed: LakeBedProfile | null;
+  /** The field version the bed was last asked for. */
+  bedVersion: number;
 }
 
 interface Painted {
@@ -175,6 +183,17 @@ export default defineRenderBinding({
     let painted: Painted | null = null;
     // Materials with a water line (PLE-03) read this world's lake levels.
     const untrackWaterLines = trackWaterLines(lakeShapes(ctx.world.services));
+    // Lake bed surfaces (PLE-06a); the slot materials are read here (render cannot see the material feature).
+    const beds = createLakeBeds({
+      parent: ctx.root, resources: ctx.resources,
+      ...(ctx.terrainWaterEffects ? { waterEffects: ctx.terrainWaterEffects } : {}),
+      readMaterial: async (guid, keys) => {
+        keys.push(resourceKey.json(guid));
+        const result = normalizeJsonAsset(MaterialAssetType, await ctx.resources.json(guid), { strict: false });
+        if (!result.value) throw new Error(result.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ") || "unreadable");
+        return result.value as unknown as LakeBedMaterialFields;
+      },
+    });
     // Model-space convex hulls of the colliding types, by type GUID (filled as types are read).
     const hullsByType = new Map<string, readonly ArrayLike<number>[]>();
     let collision: FoliageCollision | null = null;
@@ -347,6 +366,7 @@ export default defineRenderBinding({
         });
         for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
         lake.rules = resolved.rules;
+        lake.bed = lake.data.bed !== false && profile?.bed?.enabled ? profile.bed as unknown as LakeBedProfile : null;
         if (!entry.removed) entry.types = types;
         return;
       }
@@ -484,7 +504,7 @@ export default defineRenderBinding({
       if (ecosystem?.enabled && typeof ecosystem.profile === "string" && ecosystem.profile) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], lake: { data: ecosystem, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null },
+          actor: actor.id, rules: [], lake: { data: ecosystem, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0 },
           types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -512,6 +532,7 @@ export default defineRenderBinding({
       if (entry.lake) {
         entry.lake.abort?.abort();
         setLakeField(id, null);
+        beds.set(id, null);
       }
       entry.ring?.dispose();
       entry.ring = null;
@@ -554,6 +575,7 @@ export default defineRenderBinding({
           target.setQuality({ cullScale: quality.foliageCullDistanceScale, verticalFov: fov });
           farBillboards?.setQuality(quality.foliageCullDistanceScale);
         }
+        beds.sync(cameraPosition, quality.lakeBedDistance);
         const center: [number, number] = [cameraPosition.x, cameraPosition.z];
         const cellsUntil = performance.now() + CELLS_FRAME_MS;
         const moreCells = (): boolean => performance.now() < cellsUntil;
@@ -563,7 +585,9 @@ export default defineRenderBinding({
           if (lake && lake.fieldVersion && !shapes.get(entry.actor)) {
             // The lake went dry, off or away: its plants go with its field.
             setLakeField(entry.actor, null);
+            beds.set(entry.actor, null);
             lake.fieldVersion = 0;
+            lake.bedVersion = 0;
             lake.terrain = null;
             entry.ring?.dispose();
             entry.ring = null;
@@ -574,6 +598,14 @@ export default defineRenderBinding({
           const terrainId = lake ? lake.terrain : entry.actor;
           const surface = terrainId ? terrainSurface(ctx.scene, terrainId) : undefined;
           if (!entry.types || !surface) continue;
+          if (lake && lake.fieldVersion && lake.bedVersion !== lake.fieldVersion) {
+            const shape = shapes.get(entry.actor), field = lakeFields.get(entry.actor);
+            lake.bedVersion = lake.fieldVersion;
+            beds.set(entry.actor, shape && field && lake.bed && shape.version === lake.fieldVersion ? {
+              terrain: shape.terrain, version: shape.version, input: shape.input, field, profile: lake.bed, seed: lake.data.seed,
+              gridOrigin: [surface.def.origin[0], surface.def.origin[2]],
+            } : null);
+          }
           // A lake ring restarts with a new field too (the shape's version: moved, re-levelled, terrain edited).
           const version = lake ? surface.version * 1_000_003 + lake.fieldVersion : surface.version;
           if (!entry.ring || entry.surfaceVersion !== version) {
@@ -624,6 +656,7 @@ export default defineRenderBinding({
       dispose() {
         overrideListeners.delete(regrow);
         untrackWaterLines();
+        beds.dispose();
         for (const id of [...placed.keys()]) remove(id);
         dropPainted();
         collision?.dispose();

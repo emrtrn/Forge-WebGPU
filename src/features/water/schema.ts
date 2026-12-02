@@ -168,8 +168,39 @@ const LakeEcosystemLayer = object({
   stand: text({ default: "", label: "Stand", hint: "Aynı stand adını taşıyan katmanlar tek yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır; kümeli standda her küme tek türü taşır (tek türlü öbekler). Boş: bağımsız katman." }),
 }, { label: "Layer" });
 
+// The lake bed surface (PLE-06a, K-PLE-3): a mesh over the terrain the lake covers, a few centimetres above it,
+// mixing up to four materials by vertex weights from the lake's field (engine/water/ecosystem/lakeBedMesh.ts).
+// It ends just under the water line; past the quality profile's distance the terrain's own bed shows.
+const LakeBedSlot = object({
+  material: assetRef({ assetType: "forge.material", hint: "Dip materyali (terrain katmanı gibi okunur: renk, normal, pürüzlülük dokusu; sıkıştırılmamış doku)." }),
+  weight: num({ min: 0, max: 4, default: 1, slider: [0, 2], hint: "Bu materyalin ağırlık çarpanı; bantlarla çarpılır, sonra dört materyal toplamı 1'e bölünür." }),
+  depth: band("metre", [-1, 20], { min: 0, max: 100, falloff: 0.3 }, "Derinlik bandı (açık değilse her derinlikte)."),
+  distance: band("metre", [0, 60], { min: 0, max: 1000, falloff: 1 }, "Kıyıya uzaklık bandı, suyun içinde artı (açık değilse her yerde)."),
+  shelter: band("0..1", [0, 1], { min: 0, max: 1, falloff: 0.1 }, "Korunaklılık bandı (0 açık su, 1 korunaklı koy)."),
+  slope: object({
+    min: num({ min: 0, max: 90, default: 0, hint: "En küçük eğim, derece." }),
+    max: num({ min: 0, max: 90, default: 90, hint: "En büyük eğim, derece." }),
+    falloff: num({ min: 0, max: 45, default: 0, hint: "Band dışında sıfıra inen geçiş, derece." }),
+  }, { hint: "Dip eğimi bandı." }),
+  noise: object({
+    amount: num({ min: 0, max: 1, default: 0, hint: "Ağırlığı yamalara bölen gürültü (0 kapalı)." }),
+    scale: num({ min: 0.5, max: 200, default: 8, slider: [1, 40], hint: "Gürültü yamalarının boyu, metre." }),
+  }, { hint: "Materyal yamaları." }),
+  rotation: num({ min: 0, max: 360, default: 0, slider: [0, 180], label: "Rotation (°)", hint: "Dokunun dünya üzerindeki yönü, derece (dalgalı kumun sırtları)." }),
+}, { label: "Material" });
+
+const LakeBed = object({
+  enabled: bool({ default: false, hint: "Gölün dibine ayrı yüzey: terrain'in birkaç cm üstünde, aşağıdaki materyallerin karışımı." }),
+  edgeStart: num({ min: 0, max: 1, default: 0.03, slider: [0, 0.3], label: "Edge Start (m)", hint: "Yüzeyin en sığ bittiği derinlik, metre: su çizgisinin hemen altı." }),
+  edgeEnd: num({ min: 0, max: 2, default: 0.2, slider: [0, 0.6], label: "Edge End (m)", hint: "Kenarın düzensiz bandının derin ucu, metre: kenar bu iki derinlik arasında gürültüyle biter." }),
+  edgeNoiseScale: num({ min: 0.05, max: 20, default: 0.8, slider: [0.1, 4], label: "Edge Noise Scale (m)", hint: "Kenar düzensizliğinin boyu, metre." }),
+  sharpness: num({ min: 0.25, max: 8, default: 1, slider: [0.5, 4], hint: "Materyal geçişlerinin keskinliği (1 doğrusal karışım)." }),
+  materials: array(LakeBedSlot, { hint: "En çok dört dip materyali; ilki hiçbir bandın tutmadığı yerde kullanılır." }),
+}, { label: "Lake Bed", hint: "Göl dibi yüzeyi (cobble, dalgalı kum, tortu, çakıl)." });
+
 export const LakeEcosystemProfileFields = {
   layers: array(LakeEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
+  bed: LakeBed,
 };
 
 export const LakeEcosystemProfileAssetType = defineJsonAssetType(
@@ -192,6 +223,7 @@ export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 1, {
   profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
+  bed: bool({ default: true, label: "Lake Bed", hint: "Profilin göl dibi yüzeyi çizilir (profilde açıksa)." }),
   density: object(categoryDensity, { hint: "Kategori başına yoğunluk çarpanı." }),
 }, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne." });
 

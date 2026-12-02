@@ -1,0 +1,55 @@
+{
+  "schema": "forge.surfaceTextureRecipe/1",
+  "id": "ast_c4f300e7a89be47f55ba7c7d38ef66a6",
+  "generatorVersion": 1,
+  "seed": 33,
+  "size": "512",
+  "layers": [
+    {
+      "kind": "gradient",
+      "scale": 6,
+      "stretch": 1,
+      "octaves": 5,
+      "gain": 0.55,
+      "weight": 1,
+      "blend": "add",
+      "threshold": 0.5,
+      "softness": 1,
+      "invert": false
+    },
+    {
+      "kind": "cellular",
+      "scale": 20,
+      "stretch": 1,
+      "octaves": 1,
+      "gain": 0.5,
+      "weight": 0.12,
+      "blend": "add",
+      "threshold": 0.5,
+      "softness": 1,
+      "invert": false
+    }
+  ],
+  "colorRamp": [
+    {
+      "at": 0,
+      "color": "#3a3426"
+    },
+    {
+      "at": 0.6,
+      "color": "#544b36"
+    },
+    {
+      "at": 1,
+      "color": "#6a604a"
+    }
+  ],
+  "normalStrength": 1.5,
+  "roughness": [
+    0.97,
+    0.93
+  ],
+  "aoStrength": 0.3,
+  "metalness": 0,
+  "format": "png"
+}

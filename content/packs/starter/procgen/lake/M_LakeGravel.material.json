@@ -1,0 +1,17 @@
+{
+  "schema": "forge.material/1",
+  "id": "ast_39ed770cfd75f9da784a1213f2d2a216",
+  "materialType": "standard",
+  "baseColor": "#ffffff",
+  "baseColorTexture": "ast_5d965ad17faad7be9fb1458fab00ffb5",
+  "normalTexture": "ast_2b754613439a46150a0cfab7051acfa2",
+  "roughnessTexture": "ast_457e1a6cc2914f2ecd7c15d525d3b350",
+  "terrainMetersPerRepeat": 1.2,
+  "uvTiling": [
+    1,
+    1
+  ],
+  "flipY": false,
+  "roughness": 0.88,
+  "metalness": 0
+}

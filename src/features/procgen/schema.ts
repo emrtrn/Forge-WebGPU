@@ -139,6 +139,11 @@ export const SurfaceTextureRecipeFields = {
   roughness: vec2({ default: [0.95, 0.75], min: 0, max: 1, hint: "Çukurda ve tepede pürüzlülük." }),
   aoStrength: num({ min: 0, max: 1, default: 0.6, label: "AO Strength", hint: "Oyuklarda ortam kapanmasının gücü." }),
   metalness: num({ min: 0, max: 1, default: 0, hint: "Metaliklik (taşta 0)." }),
+  format: enumOf(["ktx2", "png"], {
+    default: "ktx2",
+    labels: { ktx2: "KTX2", png: "PNG" },
+    hint: "Çıktı biçimi. KTX2 sıkıştırılmış (model ve kaya materyalleri); PNG terrain katmanı gibi okunan materyaller için (göl dibi), çünkü katman dizisi sıkıştırılmış dokuyu okuyamaz.",
+  }),
 };
 
 export const SurfaceTextureRecipeAssetType = defineJsonAssetType(
