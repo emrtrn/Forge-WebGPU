@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.21 · 2026-12-02 · PLE-04 (nilüfer ve su mercimeği) commit'lendi ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05.
+**Sürüm:** v0.22 · 2026-12-02 · PLE-05 (su altı bitkileri ve dip taşları) commit'lendi, teknik kapı geçti; görsel kabul kullanıcıda.
+Önceki: v0.21 · 2026-12-02 · PLE-04 (nilüfer ve su mercimeği) commit'lendi ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05.
 Önceki: v0.20 · 2026-12-02 · Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek.
 Önceki: v0.19 · 2026-12-02 · PLE-11 uygulandı (`e7749e4`): kıyı dalgası, kıyıya akan köpük, dalgayla salınan kostik; göl ve okyanus ortak. Teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.18 · 2026-12-02 · Kullanıcı PLE-06b'yi (kıyı cobble ve çakıl öbekleri) kabul etti; PLE-06b ve B · Kıyı grubu kapandı.
@@ -132,7 +133,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 |---|---|---|
 | A · Temel | PLE-00, PLE-01 | Çok yüksek |
 | B · Kıyı | PLE-02, PLE-03, PLE-06a, PLE-06b | Çok yüksek / yüksek |
-| C · Yüzey ve su altı | PLE-04 (kapandı 2026-12-02), PLE-05 | Yüksek |
+| C · Yüzey ve su altı | PLE-04 (kapandı 2026-12-02), PLE-05 (kabul bekliyor) | Yüksek |
 | D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
 | E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
 | F · Sonraki | PLE-10; nehir / dere (göl bitince, ayrı plan) | Sonraki |
@@ -534,14 +535,46 @@ PLE-06a'nın göl dibi yüzeyi bunun üstüne ayrı örgü olarak gelir; çakı�
 
 ### PLE-05 · Su altı bitkileri ve dip detayları
 
-- [ ] **Ceratophyllum / Myriophyllum** üreticisi: ince dallı, tüylü su altı siluetleri (kart).
-      Dip tortusu ve dipte küçük taş.
-- [ ] Su altı salınımı: rüzgârdan bağımsız, düşük genlikli, yavaş; örnek başına kanca.
-- [ ] Z4 kuralları: ışığa bağlı derinlik bandı (gölün `bedVisibility` ve soğurma değerinden
-      türeyen görünür derinliğin içinde); Z5 açık su korunur.
-- [ ] Kamera su altındayken (`underwaterView`) görünüm ve maliyet.
-- *Kapı:* bitkiler kırılmada görünür, derine doğru kayboluyor; görünmeyecek derinlikte örnek
-  üretilmiyor (bütçe boşa gitmiyor); su altı kamerasında hata yok; görsel kabul kullanıcıda.
+**Durum:** uygulandı (`11ae71f`, `0d240e3`), teknik kapı geçti; görsel kabul kullanıcıda. Bu hafta Codex'e iş
+verilmedi (kullanıcı); üretici ve testleri Claude'da.
+
+- [x] **Ceratophyllum / Myriophyllum** üreticisi (`engine/procgen/grassSubmerged.ts`): çim tarifine iki biçim,
+      `hornwort` (gövde başına uca doğru sıklaşan halkalarda çatallı iğne yapraklar, uçta fırça) ve `milfoil`
+      (dört tüysü yapraklı halkalar, üst halkalar Head Color'a döner). Kart değil geometri, köşe rengi, doku yok.
+      LOD1 halkaların üçte biri ve daha geniş yapraklar (uzakta piksel genişliğinde yaprak titremesin). Gölge yok,
+      32–50 m'de solar. Starter: `LakeHornwort`, `LakeMilfoil` (dörder varyant). Dip tortusu yeni doku olmadan:
+      dibin `M_Gravel` yüzeyi ve suyun soğurması; dipte küçük taş starter'ın `LakePebbles` ve `ShoreGravel`'ı.
+- [x] Su altı salınımı (`render/foliage/submergedFoliage.ts`): foliage type'ın yeni **Underwater Sway** alanı
+      (Amplitude, Period, Height; tarif varsayılanı uç yolu boyun %8'i, 7 s). Rüzgâr salınımı 0; iki yavaş sinüs,
+      yön ve faz örneğin konumundan; kameradan 30–50 m ötede durur (PLE-04'teki gibi). Su yüzeyinden yüksek bitki
+      yüzeyin 5 cm altına bastırılır ve o kadar yana yatar: derinlik örneğin seed'inde
+      (`engine/water/ecosystem/lakeSubmerged.ts`; seed'siz örnek, ör. boyanmış, boyunu korur).
+- [x] Z4 kuralları: **görünür derinlik** = absorption × ln(bedVisibility / c), dibin dikey bakışta c payından az
+      göründüğü derinlik (göl materyalinin denklemi, su kodu yalnız okundu); her bakış daha uzun yol görür, yani
+      ötesi hiçbir yerden görünmez. Submerged bölgesinin katmanlarında derinlik bandı orada sıfıra iner, tümü daha
+      derinde kalan katman örnek üretmez. c profilde **Submerged Visibility** (varsayılan 0,05; varsayılan gölde
+      5,8 m, absorption 1'de 2,9 m). Göl şekli suyun berraklığını taşır. Z4'ün varsayılan bandı 0,6–3 m, falloff
+      0,4: köklerin üstünde en az 20 cm su, Z5 (≥ 3,5 m) açık kalır (önceki 0,4–4 / 1 dibin tamamını, su çizgisini
+      de kaplıyordu). Temperate Forest Lake'e altı katman: dört bitki (`submerged` standı, kümeli, büyük kayadan uzak)
+      ve iki dip taşı.
+- [x] Kamera su altındayken: `underwaterView` sisi bitkileri de örtüyor; bitkilerin GPU payı yakın su altı pozunda
+      +0,26 ms, geniş pozda ölçülemez. Ek bir su altı kesmesi gerekmedi.
+- *Kapı (2026-12-02; `.forge-cache/ple/capture05.mts`, çekimler `.forge-cache/ple/shots-ple05/`,
+  `shots-ple05-webgl/`):*
+  - [x] Node tanığı (üç göl): göl başına 3.000–5.000 bitki ve 100–300 taş, derinlik 0,22–3,35 m, kıyıya
+        2,3–22 m; hiçbiri başka gölde değil, hiçbiri görünür derinlikte ya da altında değil. Absorption 1'de (görünür
+        derinlik 2,89 m) bant 2,49 m + 0,4'te biter, en derin örnek 2,88 m; sınırsız banda göre örneklerin
+        %8–35'i üretilmiyor.
+  - [x] Başlıklı Chrome, gerçek WebGPU (NVIDIA Ampere), High, lake-1 × yedi poz (yakın, tepeden, alçak, derine
+        bakış, 32 m sabit dizi, iki su altı): 0 hata; bitkiler kırılmada görünür, derine doğru kayboluyor.
+        GPU 1,7–4,3 ms. WebGL2 ikizi aynı yedi poz 0 hata.
+  - [x] Titreme: 32 m'de sabit kamera, 16 kare, salınım açık / kapalı kareler arası fark aynı (ortalama 1,78 /
+        1,78; geniş aralığı su yüzeyinin kendi hareketi yapıyor).
+  - [x] Testler (`grassSubmerged`, `lakeSubmerged`: görünür derinlik materyal denklemiyle, bant sınırı, Z5 açık,
+        seed, bastırma), tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti.
+  - [ ] Görsel kabul kullanıcıda. Ayar noktaları: tariflerde Height, Width (yaprak boyu), Shoots, Plants per
+        Patch, renkler; foliage type'ta Underwater Sway; profilde katman yoğunlukları, küme aralığı / yarıçapı,
+        Submerged Visibility; katmanın Depth bandı.
 
 ### PLE-06a · Göl dibi yüzeyi
 
@@ -808,5 +841,6 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | Okyanus yüklenince arazinin kaybolması (kullanıcı): göl + nehir + okyanus yanındaki arazi 18 doku örnekliyordu (varsayılan sınır 16; okyanusun derinlik dokusuyla PLE-11 öncesinde de 17). Düzeltmeler: editörün ilk çerçevelemesi okyanus ızgarasını saymıyor (`d009ccb`), renderer adaptörün doku sınırını istiyor ve okyanusun planar yakalaması kırılan suları gizliyor (`b7ea417`), bütün su verisi dünya başına tek dokuda (`5eef7aa`, `WaterDataPool`: L05 arazisi varsayılan sınırda 15 doku). Kontrol: L05 editör ve oyun görünümü, nehirli kıyı, göl sahnesi; sınır 16 gösterilerek 0 hata, kıyı GPU'su +0,13 ms. |
 | 2026-12-02 | Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek. Push öncesinde `smoke:render` ve ekosistemsiz su referanslarının yeniden çekimi. |
 | 2026-12-02 | PLE-04 (`6b0e84d`, `af08427`): yüzen nilüfer ve su mercimeği biçimleri ve tarifleri, gölün dalgasını izleyen örnek kancası (uzakta dalga tepesinde durur), profilde Open Water, Temperate Forest Lake'e yedi yüzen katman. Kapı: üç göl × üç dalga durumu WebGPU ve WebGL2 0 hata, uzak yamalar titremiyor, açık su ≥ 0,93; testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05 (yeni oturum). |
+| 2026-12-02 | PLE-05 (`11ae71f`, `0d240e3`): su altı hornwort ve milfoil biçimleri ve tarifleri, suyun salınımı ve yüzeyin altına bastırma (örnek kancası, derinlik seed'de), Z4 gölün görünür derinliğinde biter (profilde Submerged Visibility), Z4 varsayılanı 0,6–3 m (Z5 açık), Temperate Forest Lake'e dört bitki ve iki dip taşı katmanı. Kapı: Node tanığı üç göl (görünür derinlikte örnek yok), lake-1 yedi poz WebGPU ve WebGL2 0 hata, 32 m'de salınım titreme eklemiyor, su altı payı +0,26 ms; testler ve kapılar geçti. Görsel kabul kullanıcıda. Şema değişti: dev sunucusu tam yeniden başlatılmalı. |
 | 2026-12-02 | Nehir ekosistemi kaynağı not edildi (`ForgeWebGPU_Procedural_River_Ecosystem.pdf`): göl bitince, ayrı fazlı planla. Sıra: PLE-04 sonra PLE-05; PLE-11 için yeni oturum istemi yazıldı. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
