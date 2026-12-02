@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.17 · 2026-12-02 · Kullanıcı PLE-06a'yı kabul etti. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indirildi (kıyı ıslaklığı ve etek gerekmedi); teknik kapı geçti, görsel kabul kullanıcıda. Kostik, köpük ve kıyı dalgası hareketi PLE-11'e.
+**Sürüm:** v0.18 · 2026-12-02 · Kullanıcı PLE-06b'yi (kıyı cobble ve çakıl öbekleri) kabul etti; PLE-06b ve B · Kıyı grubu kapandı.
+Önceki: v0.17 · 2026-12-02 · Kullanıcı PLE-06a'yı kabul etti. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indirildi (kıyı ıslaklığı ve etek gerekmedi); teknik kapı geçti, görsel kabul kullanıcıda. Kostik, köpük ve kıyı dalgası hareketi PLE-11'e.
 Önceki: v0.16 · 2026-12-02 · PLE-06a sadeleşti (kullanıcı): dipte tek materyal (M_Gravel), kenar varsayılanları 0,4 / 1 / 1, dip AO'ya kenar üretmiyor.
 Önceki: v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
@@ -627,8 +628,9 @@ gerekmedi (çıkarıldı). Kostik, köpük ve kıyı dalgasının hareketi PLE-1
         −2,5…3,5 m. Cobble, çakıl ve çakıl taşlarının hiçbiri büyük kayanın ana hattı içinde değil; iki gölün
         örnekleri karışmıyor.
   - [x] Kontrol çekimi: lake-1 × dört poz, başlıklı Chrome, gerçek WebGPU, High, 0 hata.
-  - [ ] Görsel kabul kullanıcıda. Ayar noktaları (profil ve tariflerde): öbek aralığı / yarıçapı ve Packing,
-        derinlik ve kıyı bantları, Reach, katman yoğunlukları, ShoreCobble / ShoreGravel ölçek ve solma uzaklığı.
+  - [x] Görsel kabul (kullanıcı, 2026-12-02). **Kapandı.** Ayar noktaları (profil ve tariflerde): öbek aralığı /
+        yarıçapı ve Packing, derinlik ve kıyı bantları, Reach, katman yoğunlukları, ShoreCobble / ShoreGravel ölçek ve
+        solma uzaklığı.
 
 ### PLE-07 · Kök, dal ve kuru ağaç gövdesi
 
@@ -764,4 +766,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | PLE-06a (`7e54670`): göl dibi yüzeyi. Saf örgü (LOD kiriş kaldırması, bant ağırlıkları, parçalar) ve testleri, dip materyali (terrain katman dizileri, gürültülü kenar, mesafe erimesi, terrain'le ortak su ışığı), foliage bağlamasında gövde, kalite profilinde `lakeBedDistance`, profilde `bed` ve bileşende anahtar, tarifte PNG çıktısı, dört dip tarifi ve materyali. Kapı: üç göl × yedi poz 0 hata, terrain LOD'u dibi delmiyor, kıyı ve açık su değişmedi, GPU +0,33–0,39 ms, kare CPU'su değişmedi, draw +2–6, WebGL2 ikizi işlevsel. Görsel kabul kullanıcıda. Kullanıcı: bu hafta Codex'e iş yok. |
 | 2026-12-02 | Kullanıcı dibi L01'de denedi: tek materyal istedi (M_Gravel, kenar 0,4 / 1 / 1), üretilen dip materyallerini beğenmedi, AO'nun kenarda dibi havada gösterdiğini söyledi. `90cd875`: profil ve bileşen sürüm 2 (göçlü), tek materyal, dip derinlik yazmıyor ve terrain'den sonra çiziliyor. Materyal MRT'siyle AO muafiyeti planar yansımayı kırdığı için bırakıldı. Kontrol: AO açık lake-1 × yedi poz 0 hata, L01'in kaydı göçle okunuyor. |
 | 2026-12-02 | Kullanıcı PLE-06a'yı kabul etti; PLE-06a kapandı. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indi (ıslaklık ve etek gerekmedi). ShoreCobble ve ShoreGravel tarifleri, One per Cluster katmanında Around ile kaçınma, Temperate Forest Lake'e 11 katman. Kapı: foliage / ekosistem testleri, Node tanığı (kaya içinde örnek 0), lake-1 × dört poz WebGPU 0 hata. Görsel kabul kullanıcıda. Kostik ve köpük hareketi ile kıyı dalgası PLE-11 olarak eklendi (su kodu sınırı bu dilim için kalkar; okyanusla ortak). |
+| 2026-12-02 | Kullanıcı kıyı taşlarını kabul etti; PLE-06b kapandı. B · Kıyı grubu (PLE-02, 03, 06a, 06b) tamam. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
