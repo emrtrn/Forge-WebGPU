@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.11 · 2026-12-01 · PLE-03 revizyonu planlandı (kullanıcı geri bildirimi ve referans görseller): kaya toplulukları, gömme, aşınmış biçim; sıradaki ilk iş.
+**Sürüm:** v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
+Önceki: v0.11 · 2026-12-01 · PLE-03 revizyonu planlandı (kullanıcı geri bildirimi ve referans görseller): kaya toplulukları, gömme, aşınmış biçim; sıradaki ilk iş.
 Önceki: v0.10 · 2026-12-01 · PLE-03: kıyı kayaları, küme çapası, foliage çarpışması, su çizgisi bandı; teknik kapı geçti, görsel kabul ve CPU payı kararı kullanıcıda.
 Önceki: v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
 Önceki: v0.8 · 2026-12-01 · PLE-08'in World Builder bağlantısı öne alındı (kullanıcı): örtünün profili göllere kendiliğinden yazılır.
@@ -384,7 +385,7 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
         kodunda değil, 13 yeni foliage türünün batch'lerinde (tür başına ~0,35 ms bu adımlı ölçümde). Seçenek:
         varyantları azaltmak (ör. yassı taş 1, taş 2, çakıl 2 → 8 tür) ya da tür başına sabit maliyeti PLE-09'da
         çözmek (aynı modelden varyantları tek batch'te).
-  - [ ] Görsel kabul (kullanıcı): revizyondan sonra (aşağıda).
+  - [ ] Görsel kabul (kullanıcı): revizyondan sonra (aşağıda, v0.12'de teknik kapı geçti).
 - [x] **Kaya çeşitliliği** (kullanıcı geri bildirimi 2026-12-01: "kayalar hep birbirine benziyor, elips";
       örnek LT_Boulder_A / B). Kaya tarifine `chunks` biçimi (`314bb5d`; çekirdek ve testleri Codex,
       [rockChunks.ts](../../src/engine/procgen/rock/rockChunks.ts)): tohum başına 1–6 kaynaşmış dışbükey blok
@@ -395,7 +396,7 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
       katmanları çapanın ana hattına (örnekle dönüp ölçeklenen) girmez, Keep Out / Reach ana hattın dışına
       boşluktur. Node tanığı: 25 katmanda ana hattın içinde örnek 0; collision yeni kabuklarla çalışıyor.
 
-#### PLE-03 revizyonu: kaya toplulukları (sıradaki ilk iş)
+#### PLE-03 revizyonu: kaya toplulukları
 
 **Kullanıcı geri bildirimi (2026-12-01, görsel inceleme):** gölün çevresindeki kayalar sentetik, "el ele tutuşmuş
 çocuklar halka yapmış gibi". Kayalar bir iki noktada toplanmalı; zeminin üstünde duruyorlar, gömülmeli; "bir büyük
@@ -426,22 +427,42 @@ Ortak: kayalar gölün her yerinde değil, **bir iki yerde yoğun**.
 
 **Plan:**
 
-- [ ] **A · Kaya toplulukları.** One per Cluster genişler. Kümeler büyük ve seyrek (göl başına 1–3; ör. 70 m
-      aralık, 12–20 m yarıçap). Kümenin içinde sık bir alt ızgarada çok sayıda büyük kaya: yeni **Packing**
-      aralığı (ör. 2,5–3,5 m; 0 = bugünkü kümede bir). Komşu kayalar birbirine yaslanabilir, hafif iç içe
-      geçebilir. Boyut kümenin maskesinden: ortada en büyükler, kenara doğru küçülen irili ufaklı kayalar, artı
-      rastgele pay. Stand üyeleri alt ızgaranın yuvalarını bölüşür. Around katmanları topluluğun bütün kayalarını
-      bilir: küçük taş ve çakıl topluluğun kenarında ve kayaların arasında. Topluluğun yerini kıyı bandı ve eğim
-      seçer (istenirse korunaklılık). Kurallar yine birbirini beklemez, hücreler bağımsız.
-- [ ] **B · Gömme.** Üretici tabanı kaya yüksekliğinin bir payı kadar gömer (ör. %25). Örnek başına ölçekle
-      büyüyen rastgele batma. Kaya ana hattının kenarındaki zemine göre en alçak noktaya oturur (ağaç gövdesindeki
-      `groundRadius` yöntemi). Kapıya ölçü: ana hattın kenarında zemin ile kaya tabanı arasında boşluk yok.
-- [ ] **C · Biçim.** LakeBoulder suyla aşınmış ve yassı (kutuluk ~0,4, yükseklik / en ~0,55, farklı tohumlar);
-      bloklu biçim yamaç molozu ve kayalık için kalır. Tür sayısı artmaz.
-- [ ] Temperate Forest Lake: göl başına 1–2 orta boy kaya yığını; yeni çekimler (yakın çekim dahil), Node
-      tanığında topluluk sayısı, kaya başına gömülme ve çevre katmanlarının kaya içinde örneği 0; Play'de
-      collision; bütçe PLE-03 ölçümüne göre.
-- [ ] Görsel kabul (kullanıcı).
+- [x] **A · Kaya toplulukları.** Kümenin yeni **Packing** alanı (`cluster.packing`, metre; One per Cluster ile,
+      0 = kümede bir): kümede tek kaya yerine dünyaya hizalı, `packing` aralıklı, yuvanın %60'ı kadar oynatılmış bir
+      alt ızgara ([foliageCluster.ts](../../src/engine/foliage/foliageCluster.ts) `forEachPackedSlot`). Küme
+      içindeki yuva, rastgele değeri `2,5 × maske`nin altındaysa kaya alır (ortada dolu, kenarda seyrek); boyutu
+      maske × rastgele 0,5–1,2 (1'e kırpılır): ortada büyükler, kenarda küçükler. Yuva kendi ızgara konumundan
+      karılır; hangi hücre ya da hangi çevre kuralı sorarsa sorsun aynı. Stand üyeleri yuvaları yoğunluk
+      paylarıyla bölüşür (yuva başına tür). Around katmanları topluluğun bütün kayalarını bilir: taş ve çakıl
+      kayaların arasında ve topluluğun kenarında. Topluluğun yerini kıyı bandı, derinlik ve eğim seçer (her yuva
+      kuralın maskesinden geçer). Mesafe ve kaliteyle seyrelmez.
+- [x] **B · Gömme.** Kaya tarifinin **Embed Share** alanı (`embedShare`, chunks): taban Embed Depth'e ek olarak
+      kaya yüksekliğinin bu payı kadar gömülür. Tarifin `foliage.sink` payı türe **Sink** (metre, prototipin kendi
+      yüksekliğinden) olarak yazılır: her örnek 0…Sink × ölçek kadar daha batar. Ana hattı olan tür (kaya) ana
+      hattının kenarında zeminin en alçak noktasına oturur ([proceduralFoliage.ts](../../src/engine/foliage/proceduralFoliage.ts)
+      `foliageSeatDrop`: ana hat örnekle dönüp ölçeklenir, normale hizalı türde eğik taban düzlemine göre;
+      düşüş ana hattın en geniş yarıçapının yarısıyla sınırlı). Çapalar oturtmayı beklemez (yalnız X/Z okurlar).
+- [x] **C · Biçim.** LakeBoulder suyla aşınmış ve yassı: tohum 1, 2, 3; 2,2 × 1,15 × 1,9 m, 1–3 blok, kutuluk 0,4,
+      kırışma 55°, 64 nokta (122–360 üçgen); yükseklik / en 0,45–0,65; Embed Share 0,2, Sink 0,1; ölçek 0,35–1,1.
+      LakeSlab ve LakeStone bloklu kalır, Embed Share 0,15 / 0,2 ve Sink 0,1 aldı. Tür sayısı değişmedi (13).
+- [x] Temperate Forest Lake: `boulders` stand'i 70 m aralık, 13 m yarıçap, 2,6 m Packing; büyük kayalar
+      −0,5…1,0 m derinlikte, kıyıya −4…7 m (suya uzanan yığın). Değerler başlangıç; görsel ayar kullanıcıda.
+  - [x] Node tanığı (test projesinin üç gölü): göl başına 1–2 topluluk (lake-1: 16 + 14, lake-2: 16 + 11,
+        hand-1: 19 kaya; 6 m'den yakın kayalar bir topluluk sayıldı). Ana hattın kenarında zemin ile kaya tabanı
+        arasındaki en büyük boşluk 0 (−0,05…0 m); merkezde gömülme 0…0,29 m (Embed Share ayrıca modelde). 25
+        çevre / kaçınan katmanın kaya ana hattı içinde örneği 0. Testler: paketli yuvalar hücre boyundan
+        bağımsız, mesafe ve kaliteyle seyrelmez, kayaların %90'ından fazlasının 6 m'de komşusu var; eğimde taban
+        en alçak kenara oturur, Sink yalnız aşağı iter.
+  - [x] Çekimler (gerçek WebGPU, üç göl × dört poz, yeni poz: en büyük topluluğa yakın çekim; 0 hata):
+        `render-refs/candidates/ple-03r-*`.
+  - [x] Collision Play'de (`collision.mts`, lake-1): topluluğun 10 kayasında yukarıdan ışın, düşen kapsül ve
+        yandan süpürme kayaya çarpar (`foliage`), uzak gölün kayasında gövde yok; 0 hata.
+  - [x] Bütçe (PLE-00 yöntemi, 1920 × 1080 High): lake-1 GPU 6,62 / 6,82 ms, draw 1.046 / 432, kare CPU 27,6 ms;
+        lake-2 3,67 / 3,80 ms, 742 / 436, 19,4 ms. PLE-03 ölçümüyle aynı düzeyde (tür sayısı değişmedi); kare
+        CPU payı kararı yine açık.
+- [ ] Görsel kabul (kullanıcı). Ayar noktaları: Packing (kayaların birbirine yaslanması; şimdi aralarında
+      boşluk var), küme yarıçapı ve aralığı (topluluk boyu ve sayısı), LakeBoulder'ın ölçek aralığı, Embed Share
+      ve Sink.
 
 **PLE-08'e (profiller) bırakılanlar, aynı altyapıyla:** Alpine Lake: bir kıyıda geniş, yarı batık granit
 tarlası, liken tonu (materyal), az kamış. Mediterranean Lake: kıyı boyunca kireçtaşı basamağı; kayaların kıyıya

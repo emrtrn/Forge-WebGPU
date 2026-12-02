@@ -1752,6 +1752,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+2 Aralık 2026'da PLE-03 revizyonu commit'lendi: kayalar göl başına bir iki noktada irili ufaklı topluluklar halinde (küme `packing`), ana hatlarının en alçak zeminine oturup gömülüyor, LakeBoulder suyla aşınmış ve yassı. Teknik kapı geçti, bütçe PLE-03 düzeyinde; görsel kabul kullanıcıda. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
+
 1 Aralık 2026'da PLE-02 commit'lendi (`8f7b606`): göl kıyısı ve sığ su için altı bitki üreticisi, Temperate Forest Lake profilinin kıyı katmanları ve örnek başına rüzgâr fazı. Teknik kapı geçti; kullanıcı aynı gün görsel olarak kabul etti, PLE-02 kapandı. World Builder gölleri örtünün profilini kendiliğinden alır (`68bd1a9`). [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)
 
 1 Aralık 2026'da PLE-03 commit'lendi (`8f8a4a2`): kıyı kayaları ve çakıl öbekleri, küme çapası (büyük kaya önce, küçükler çevresinde ve dışında), foliage çarpışması (K-PLE-4) ve su çizgisinde yosun bandı. Teknik kapı geçti; GPU payı gürültü düzeyinde, kare CPU'su 13 yeni türle +5 / +3 ms. Görsel kabul kullanıcıda. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03--kayalar-taşlar-ve-doğal-kümelenme)

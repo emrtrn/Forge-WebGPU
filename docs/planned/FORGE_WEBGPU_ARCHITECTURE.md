@@ -1492,7 +1492,10 @@ düşen alan uyarı değil, **hatadır**.
     odağının yakınında statik gövde olur (`engine/foliage/foliageCollision.ts`, `StaticCollisionSource`).
     Materyalin `variation.waterline` grubu göl kotunu render tarafındaki göl tablosundan okur
     (`render/materials/waterLine.ts`); su materyali değişmez. Kaya tarifinin `patch` grubu çakıl öbeği
-    üretir. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03--kayalar-taşlar-ve-doğal-kümelenme)
+    üretir. Kümenin `packing` alanı kümeyi kaya topluluğuna çevirir (alt ızgarada çok kaya, ortada büyük);
+    ana hattı (`footprint`) olan tür ana hattın en alçak zeminine oturur, türün `sink` alanı örnek başına
+    rastgele batırır, kaya tarifinin `embedShare` alanı tabanı yüksekliğin payı kadar gömer.
+    [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
