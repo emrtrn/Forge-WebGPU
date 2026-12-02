@@ -53,7 +53,7 @@
     "components": {
       "skyLight": {
         "type": "forge.skyLight@1",
-        "intensity": 1,
+        "intensity": 0.8,
         "ambientColor": "#ffffff",
         "ambientIntensity": 0,
         "backgroundColor": "#d7d7c7"
@@ -386,7 +386,7 @@
           ]
         },
         "color": "#ffffff",
-        "intensity": 2,
+        "intensity": 8,
         "castShadow": true,
         "cascadedShadows": true,
         "atmosphereSun": true

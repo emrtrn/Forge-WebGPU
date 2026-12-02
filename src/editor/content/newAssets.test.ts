@@ -47,7 +47,7 @@ test("a new level is Forge's default from the Add Actor entries; a missing entry
     () => `act_${++n}`,
   ) as { id: string; name: string; transform: { p: number[]; s: number[]; r: number[] }; components: Record<string, Record<string, unknown>> }[];
   expect(actors.map((actor) => actor.name)).toEqual(["Sun", "Cube"]);
-  expect(actors[0]!.components.light).toEqual({ type: "forge.directionalLight@1", atmosphereSun: true, castShadow: true, cascadedShadows: true });
+  expect(actors[0]!.components.light).toEqual({ type: "forge.directionalLight@1", atmosphereSun: true, castShadow: true, cascadedShadows: true, intensity: 8 });
   expect(actors[0]!.transform.r[3]).not.toBe(1);
   expect(actors[1]!.transform).toMatchObject({ p: [0, 0.5, 0], s: [2, 2, 2] });
   expect(NEW_LEVEL_TEMPLATE).toHaveLength(9);
