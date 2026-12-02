@@ -23,10 +23,19 @@ import { randomWater } from "./randomWater.ts";
 import { OCEAN_LIMITS } from "../water/oceanBudget.ts";
 import { generateIslandRadii, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 
-/** Tile resolution per size; every size has 8 × 8 tiles 2 m apart (1, 2, 4 km). */
-export const WORLD_SIZES = { small: 64, medium: 128, large: 256 } as const;
+/**
+ * World sizes by edge length in km, every one 2 m between vertices: tiles per side and quads per tile.
+ * 1 and 2 km narrow the tile (64, 128 quads), 4 km is 8 × 8 tiles of 256, and 8 and 16 km add tiles
+ * (16 × 16, 32 × 32: the schema's whole grid). One build holds every tile (`WORLD_TERRAIN_BUILD_MAX_VERTICES`).
+ */
+export const WORLD_SIZES = {
+  "1km": { tiles: 8, quads: 64 },
+  "2km": { tiles: 8, quads: 128 },
+  "4km": { tiles: 8, quads: 256 },
+  "8km": { tiles: 16, quads: 256 },
+  "16km": { tiles: 32, quads: 256 },
+} as const;
 export type WorldSize = keyof typeof WORLD_SIZES;
-export const WORLD_TILES = 8;
 export const WORLD_SPACING = 2;
 
 export const LANDFORMS = ["plain", "hills", "mountains", "valley", "island", "coast"] as const;
@@ -166,18 +175,18 @@ const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - 
 
 /** World extent of a size, metres. */
 export function worldExtent(size: WorldSize): number {
-  return WORLD_TILES * WORLD_SIZES[size] * WORLD_SPACING;
+  return WORLD_SIZES[size].tiles * WORLD_SIZES[size].quads * WORLD_SPACING;
 }
 
 /** The UI, request boundary and generator share the native Ocean cell cap. */
 export function oceanWorldSizeSupported(size: unknown): size is WorldSize {
   if (typeof size !== "string" || !Object.hasOwn(WORLD_SIZES, size)) return false;
-  const axis = WORLD_TILES * WORLD_SIZES[size as WorldSize];
+  const axis = WORLD_SIZES[size as WorldSize].tiles * WORLD_SIZES[size as WorldSize].quads;
   return axis <= OCEAN_LIMITS.axisCells && axis * axis <= OCEAN_LIMITS.cells;
 }
 
 export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
-  if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size)) throw new Error("Island/Coast supports Small/Medium worlds only (Ocean terrain budget)");
+  if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size)) throw new Error("Island/Coast supports 1 km and 2 km worlds only (Ocean terrain budget)");
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
   const notes: string[] = [];
   const next = random(options.seed);
@@ -372,7 +381,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     terrain: {
       id: "terrain",
       name: options.name,
-      tileQuads: WORLD_SIZES[options.size],
+      tileQuads: WORLD_SIZES[options.size].quads,
       spacing: WORLD_SPACING,
       heightRange: [-60, Math.ceil(peak + 60 + (bay?.headland?.height ?? 0))],
       relief,

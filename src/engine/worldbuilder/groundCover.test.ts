@@ -23,7 +23,7 @@ const OPTIONS: RandomWorldOptions = {
   id: "cover_test",
   name: "Cover Test",
   seed: 21,
-  size: "small",
+  size: "1km",
   landform: "hills",
   mountainHeight: "medium",
   settlements: [{ type: "village" }, { type: "hamlet" }],

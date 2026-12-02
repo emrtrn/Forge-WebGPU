@@ -19,7 +19,7 @@ function packData(label: string): unknown {
 
 function smallBrief(): WorldBrief {
   const { brief: raw } = randomWorldBrief({
-    id: "trial", name: "Trial", seed: 11, size: "small", landform: "hills", mountainHeight: "low",
+    id: "trial", name: "Trial", seed: 11, size: "1km", landform: "hills", mountainHeight: "low",
     settlements: [{ type: "hamlet" }], roads: "exits", rivers: 1, lakes: 0, cover: "meadow", densities: {},
   });
   const { brief, issues } = normalizeWorldBrief(raw);

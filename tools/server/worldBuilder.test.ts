@@ -12,7 +12,7 @@ import { createForgeServer, type ForgeServer } from "./forgeServer.ts";
 import { withContentPacks, type WorldBuild } from "./worldBuilder.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const WORLD = { seed: 1, size: "small", landform: "plain", mountainHeight: "low", settlements: [], roads: "between", rivers: 0, lakes: 0, cover: "steppe" };
+const WORLD = { seed: 1, size: "1km", landform: "plain", mountainHeight: "low", settlements: [], roads: "between", rivers: 0, lakes: 0, cover: "steppe" };
 const DONE: RandomWorldEvent = { type: "done", level: "content/levels/A", brief: "content/levels/A/A.worldbrief.json", buildings: 1, bridges: 0, rivers: 0, lakes: 0, actors: 4, placeholders: 0, files: 5, seconds: 1, notes: [], deferred: [] };
 
 let root: string;

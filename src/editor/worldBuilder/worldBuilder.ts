@@ -55,7 +55,7 @@ const STEP_LABELS: Readonly<Record<WorldBuildStep, string>> = {
 };
 
 const DENSITY_LABELS = { low: "Low", medium: "Medium", high: "High" } as const;
-const SIZE_LABELS = { small: "Small (1 km)", medium: "Medium (2 km)", large: "Large (4 km)" } as const;
+const SIZE_LABELS = { "1km": "1 km", "2km": "2 km", "4km": "4 km", "8km": "8 km", "16km": "16 km" } as const;
 const ROAD_LABELS = { between: "Between", exits: "Exits" } as const;
 /** The labels of the values offered (an enum field takes no others). */
 const of = <T extends string>(labels: Readonly<Record<T, string>>, values: readonly T[]): Record<string, string> => Object.fromEntries(values.map((value) => [value, labels[value]]));
@@ -66,7 +66,7 @@ const water = (label: string, hint: string) => num({ default: 0, min: 0, max: MA
 function shapeFields(choices: RandomWorldChoices): FieldMap {
   const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => !isOceanLandform(choices.landform) || oceanWorldSizeSupported(size));
   return {
-    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu. Island ve Coast en çok 2 km." }),
+    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu; her boyutta tepe aralığı 2 m. Island ve Coast en çok 2 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
     landform: enumOf(LANDFORMS, {
       default: "hills", labels: { plain: "Plain", hills: "Hills", mountains: "Mountains", valley: "Valley", island: "Island", coast: "Coast" }, label: "Landform",
       hint: "Arazinin genel şekli. Plain: düze yakın; Hills: tepeler; Mountains: sırtlı dağlar; Valley: haritayı kuzeyden güneye geçen vadi; Island: denizle çevrili ada; Coast: bir yanı deniz.",

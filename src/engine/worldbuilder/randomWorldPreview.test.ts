@@ -20,7 +20,7 @@ const OPTIONS: RandomWorldOptions = {
   id: "preview_test",
   name: "Preview Test",
   seed: 7,
-  size: "small",
+  size: "1km",
   landform: "hills",
   mountainHeight: "medium",
   settlements: [{ type: "village" }, { type: "hamlet" }],
@@ -50,7 +50,7 @@ function meanColor(world: RandomWorldPreview): [number, number, number] {
 export function registerRandomWorldPreviewTests(check: Check): void {
   check("random world preview: Coast sea direction changes the visible water side", () => {
     for (const seaSide of ["west", "east", "north", "south"] as const) {
-      const a = preview({ landform: "coast", seaSide, size: "small", rivers: 0 }, 64);
+      const a = preview({ landform: "coast", seaSide, size: "1km", rivers: 0 }, 64);
       const waterAt = (i: number, j: number) => PREVIEW_WATER_COLOR.every((v, channel) => a.pixels[(j * 64 + i) * 4 + channel] === v);
       const sides = { west: [0, 32], east: [63, 32], north: [32, 0], south: [32, 63] } as const;
       const opposite = { west: "east", east: "west", north: "south", south: "north" } as const;
@@ -97,7 +97,7 @@ export function registerRandomWorldPreviewTests(check: Check): void {
     assert.deepEqual(a.pixels, b.pixels);
     assert.deepEqual(a.settlements, b.settlements);
     assert.notDeepEqual(preview({ seed: 8 }).pixels, a.pixels);
-    assert.equal(a.extent, worldExtent("small"));
+    assert.equal(a.extent, worldExtent("1km"));
   });
 
   check("random world preview: settlements and roads sit where the brief puts them", () => {

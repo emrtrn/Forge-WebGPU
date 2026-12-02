@@ -18,7 +18,7 @@ const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const BROADLEAF = "ast_1cc830feab66656728f8bf965079b68a", OAK = "ast_93f1a5bbde4c4435a2080582620faf3d", MAPLE = "ast_5322d2eb85d37fe9fdcff8321a57b180", BIRCH = "ast_a839e8dd91327f16890b5cff658bfeed", ROCK_ANGULAR = "ast_49952fa42490dda70383d99c0f04f762";
 const SHEET = "content/nature.familysheet.json";
 const WORLD: RandomWorldRunOptions["world"] = {
-  seed: 5, size: "small", landform: "mountains", mountainHeight: "medium",
+  seed: 5, size: "1km", landform: "mountains", mountainHeight: "medium",
   settlements: [{ type: "hamlet" }, { type: "hamlet" }], roads: "between", rivers: 0, lakes: 0, cover: "meadow", densities: {},
 };
 let base: string, project: string;

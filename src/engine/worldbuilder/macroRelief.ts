@@ -61,6 +61,8 @@ export interface MacroReliefOptions {
   maskCellSize?: number;
 }
 
+/** Cells along a mask axis at most: 2000² stays under the field budget (`MAX_FIELD_CELLS`, 2048²) with room for the margin. */
+const MAX_MASK_AXIS_CELLS = 2000;
 const smooth = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
@@ -111,7 +113,7 @@ export function createMacroRelief(options: MacroReliefOptions) {
   const gain = config.gain ?? 0.42;
   const stretch = config.spurStretch ?? 1;
   const warp = config.warp ?? config.wavelength / 4;
-  const cellSize = config.maskCellSize ?? 8;
+  const requestedCell = config.maskCellSize ?? 8;
   if (!Number.isInteger(config.seed) || config.seed < -2147483648 || config.seed > 2147483647
     || !finite(config.amplitude) || config.amplitude < 0 || config.amplitude > 10000
     || !finite(lift) || lift < 0 || lift > 10000
@@ -122,7 +124,7 @@ export function createMacroRelief(options: MacroReliefOptions) {
     || !finite(warp) || warp < 0
     || !finite(config.directionDegrees)
     || !finite(config.edgeFade) || config.edgeFade <= 0
-    || !finite(cellSize) || cellSize <= 0
+    || !finite(requestedCell) || requestedCell <= 0
     || !isPoint(config.bounds.min) || !isPoint(config.bounds.max)
     || config.bounds.max.some((v, axis) => v <= config.bounds.min[axis]!)
     || config.protections.length > 256) throw new Error("Invalid macro relief parameters");
@@ -137,6 +139,9 @@ export function createMacroRelief(options: MacroReliefOptions) {
 
   // One weight grid for all protections: the minimum of each band. Each band also holds a
   // sharp guard on the unblurred distance, so blurring never lifts protected ground.
+  // A world beyond ~16 km gets coarser cells, to stay within the field budget; a smaller one keeps its own.
+  const span = Math.max(config.bounds.max[0] - config.bounds.min[0], config.bounds.max[1] - config.bounds.min[1]);
+  const cellSize = Math.max(requestedCell, span / MAX_MASK_AXIS_CELLS);
   const spec: GridSpec = gridSpecForBounds(config.bounds, cellSize);
   const mask = { ...spec, values: new Float32Array(spec.width * spec.depth).fill(1) } as Field;
   for (const protection of config.protections) {

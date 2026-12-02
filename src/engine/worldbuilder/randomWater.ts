@@ -28,14 +28,13 @@ import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } 
 import { worldToMetric } from "./metricFrame.ts";
 import { oceanLandDistance } from "./island.ts";
 
-/** River width, bed and water depth by world size (1 / 2 / 4 km), metres. */
-export const RIVER_SIZES = {
-  small: { width: 6, bedDepth: 2, surfaceDepth: 0.9 },
-  medium: { width: 8, bedDepth: 2.2, surfaceDepth: 1 },
-  large: { width: 10, bedDepth: 2.5, surfaceDepth: 1.1 },
-} as const;
-/** Lake shore radius range by world size, metres. */
-export const LAKE_RADII = { small: [80, 140], medium: [110, 220], large: [150, 320] } as const;
+const SMALL_RIVER = { width: 6, bedDepth: 2, surfaceDepth: 0.9 } as const;
+const MEDIUM_RIVER = { width: 8, bedDepth: 2.2, surfaceDepth: 1 } as const;
+const LARGE_RIVER = { width: 10, bedDepth: 2.5, surfaceDepth: 1.1 } as const;
+/** River width, bed and water depth by world size, metres; 4 km and larger share the largest river. */
+export const RIVER_SIZES = { "1km": SMALL_RIVER, "2km": MEDIUM_RIVER, "4km": LARGE_RIVER, "8km": LARGE_RIVER, "16km": LARGE_RIVER } as const;
+/** Lake shore radius range by world size, metres; 4 km and larger share the largest. */
+export const LAKE_RADII = { "1km": [80, 140], "2km": [110, 220], "4km": [150, 320], "8km": [150, 320], "16km": [150, 320] } as const;
 /** Shares of the wanted radius a lake tries, largest first, where the full one does not fit; 0 is the smallest lake. */
 const FIT_SCALES = [1, 0.8, 0.65, 0.5, 0.35, 0] as const;
 /** Lake bed depth below its surface, metres. */

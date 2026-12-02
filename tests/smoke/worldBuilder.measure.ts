@@ -146,7 +146,7 @@ test("World Builder world: editor open, a low flight and Play", async ({ browser
 
   const record = {
     schema: 1, date: new Date().toISOString(), commit: git(["rev-parse", "HEAD"]), dirty: git(["status", "--porcelain"]) !== "",
-    level: WORLD_BUILDER_LEVEL, size: process.env.FORGE_WB_SIZE ?? "medium", flightSeconds: FLIGHT_S, open, flight, play,
+    level: WORLD_BUILDER_LEVEL, size: process.env.FORGE_WB_SIZE ?? "2km", flightSeconds: FLIGHT_S, open, flight, play,
   };
   console.log(JSON.stringify(record, null, 2));
   mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });

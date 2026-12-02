@@ -5,10 +5,10 @@ import {
 } from "./randomWorldChoices.ts";
 
 describe("random world choices", () => {
-  test("an island keeps its roads and has no rivers; an ocean world is Small or Medium", () => {
-    const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "large", rivers: 2, roads: "exits" });
-    expect(island).toMatchObject({ size: "small", rivers: 0, roads: "between" });
-    expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "medium", rivers: 2, roads: "exits" });
+  test("an island keeps its roads and has no rivers; an ocean world is 1 km or 2 km", () => {
+    const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2, roads: "exits" });
+    expect(island).toMatchObject({ size: "1km", rivers: 0, roads: "between" });
+    expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "2km", rivers: 2, roads: "exits" });
     expect(asksForWater(DEFAULT_RANDOM_WORLD_CHOICES)).toBe(false);
     expect(asksForWater(island)).toBe(true);
   });

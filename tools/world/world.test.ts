@@ -18,7 +18,7 @@ let base: string;
 let project: string;
 
 const WORLD: RandomWorldRunOptions["world"] = {
-  seed: 5, size: "small", landform: "plain", mountainHeight: "low",
+  seed: 5, size: "1km", landform: "plain", mountainHeight: "low",
   settlements: [{ type: "hamlet" }], roads: "between", rivers: 0, lakes: 0, cover: "steppe", densities: {},
 };
 const run = (out: string, extra: Partial<RandomWorldRunOptions> = {}) =>
@@ -173,7 +173,7 @@ describe("random world request", () => {
   const VALID = {
     out: "content/levels/My World",
     world: {
-      seed: 48213, size: "medium", landform: "valley", mountainHeight: "high",
+      seed: 48213, size: "2km", landform: "valley", mountainHeight: "high",
       settlements: [{ type: "village" }, { type: "town" }], roads: "exits", rivers: 2, lakes: 1,
       cover: "alpine", densities: { forest: "low", rocks: "high" },
     },
@@ -185,11 +185,11 @@ describe("random world request", () => {
   };
 
   test("Coast and island budgets and the river-mouth limit reject before writing", () => {
-    const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "small", seaSide: "east" } };
+    const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "1km", seaSide: "east" } };
     expect(validateRandomWorldRequest(coast).world.seaSide).toBe("east");
     expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, seaSide: "up" } })).toThrow(/seaSide/);
-    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, size: "large" } })).toThrow(/Ocean terrain budget/);
-    const island = { ...VALID, world: { ...VALID.world, landform: "island", size: "small", rivers: 0 } };
+    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, size: "4km" } })).toThrow(/Ocean terrain budget/);
+    const island = { ...VALID, world: { ...VALID.world, landform: "island", size: "1km", rivers: 0 } };
     expect(validateRandomWorldRequest(island).world.landform).toBe("island");
     expect(validateRandomWorldRequest(island).world.islandForm).toBeUndefined();
     expect(validateRandomWorldRequest({ ...island, world: { ...island.world, islandForm: "shelteredBay" } }).world.islandForm).toBe("shelteredBay");

@@ -42,7 +42,7 @@ import {
   type WorldTerrainDef,
   type WorldTerrainSpline,
 } from "../../terrain/terrainTypes.ts";
-import { createFlatWorldTerrain } from "../../terrain/worldTerrainCreate.ts";
+import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
 import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
@@ -305,7 +305,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (brief.ocean && (tilesX * tilesZ * terrain.tileQuads ** 2 > OCEAN_LIMITS.cells
     || Math.max(tilesX, tilesZ) * terrain.tileQuads > OCEAN_LIMITS.axisCells)) throw new Error("Ocean terrain exceeds the preparation grid limit");
   const created = createFlatWorldTerrain({
-    name: terrain.name, tilesX, tilesZ, tileQuads: terrain.tileQuads, spacing: terrain.spacing, baseHeight: 0,
+    name: terrain.name, tilesX, tilesZ, tileQuads: terrain.tileQuads, spacing: terrain.spacing, baseHeight: 0, maxVertices: WORLD_TERRAIN_BUILD_MAX_VERTICES,
     heightMin: briefElevationToWorld(brief, terrain.heightRange[0]), heightMax: briefElevationToWorld(brief, terrain.heightRange[1]),
   });
   const def = created.def;

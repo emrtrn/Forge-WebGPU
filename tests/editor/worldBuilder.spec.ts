@@ -108,7 +108,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(field(page, "rivers")).toHaveCount(0);
   await expect(field(page, "size").locator("option")).toHaveCount(2);
   await field(page, "landform").selectOption("plain");
-  await field(page, "size").selectOption("small");
+  await field(page, "size").selectOption("1km");
   await field(page, "cover").selectOption("steppe");
   await field(page, "forest").selectOption("low");
   await field(page, "groundVegetation").selectOption("high");
@@ -227,7 +227,7 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
     await addPack.click();
     await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
   }
-  await field(page, "size").selectOption("small");
+  await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("plain");
   await field(page, "cover").selectOption("meadow");
   await page.getByText("Ground Vegetation Multipliers", { exact: true }).click();

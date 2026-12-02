@@ -31,6 +31,13 @@ export async function registerMacroReliefTests(check: (label: string, fn: () => 
     assert.equal(first.displacementAt(800, 600), at, "factory snapshots caller-owned data");
   });
 
+  await check("macro relief: a world past 16 km coarsens its mask cells instead of exceeding the field budget", async () => {
+    const huge = createMacroRelief({ ...base(), bounds: { min: [-12000, -12000], max: [12000, 12000] } });
+    assert.equal(huge.displacementAt(25000, 0), 0, "outside the bounds");
+    assert.ok(Number.isFinite(huge.displacementAt(8000, 8000)));
+    assert.equal(huge.weightAt(-300, 0), 0, "the river's protection still holds on the coarser grid");
+  });
+
   await check("macro relief: protections hold their ground, bounds and range", async () => {
     const relief = createMacroRelief(base());
     for (let z = -1000; z <= 1000; z += 13) {

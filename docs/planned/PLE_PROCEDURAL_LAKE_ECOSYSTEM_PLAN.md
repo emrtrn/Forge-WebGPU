@@ -144,7 +144,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 
 - [x] K-PLE-1…4 kararları (2026-12-01).
 - [x] İki referans göl (2026-12-01). **World Builder gölleri:** `samples/starter`'dan geçici proje
-      (`%TEMP%/forge-ple/ple-lakes`, paketler starter + worldbuilder), `npm run world:random -- --size small
+      (`%TEMP%/forge-ple/ple-lakes`, paketler starter + worldbuilder), `npm run world:random -- --size 1km
       --landform valley --lakes 2 --rivers 0 --cover forest --seed 1042` → `content/levels/PleForestLakes`:
       iki göl, kotlar 6,29 m ve 8,02 m, terrain aralığı 2 m, ~9 k hücre, orman rafı 12 m / 1 m.
       **Elle konan göl (`Lake hand-1`):** aynı dünyada (64, 128), kot 6,34 m, on noktalı kapalı terrain

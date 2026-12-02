@@ -13,7 +13,7 @@ import { type WorldTerrainDocument, validateTerrainTile } from "./terrainLoader.
 import { encodeTerrainTile } from "./terrainTileCodec.ts";
 import { createFlatTerrainTile, terrainTileHeightRange, terrainTileLayerWeight, tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainActorPosition, worldTerrainColliderEntities, worldTerrainExtent, worldTerrainPlacementIssues } from "./worldTerrainActor.ts";
-import { WORLD_TERRAIN_CREATE_DEFAULTS, createFlatWorldTerrain, createWorldTerrainFromHeightmap, estimateWorldTerrain, worldTerrainCreateProblems, worldTerrainGridForHeightmap, worldTerrainHeightStep, worldTerrainHeightmapProblems } from "./worldTerrainCreate.ts";
+import { WORLD_TERRAIN_BUILD_MAX_VERTICES, WORLD_TERRAIN_CREATE_DEFAULTS, createFlatWorldTerrain, createWorldTerrainFromHeightmap, estimateWorldTerrain, worldTerrainCreateProblems, worldTerrainGridForHeightmap, worldTerrainHeightStep, worldTerrainHeightmapProblems } from "./worldTerrainCreate.ts";
 import { captureWorldTerrainSave } from "./worldTerrainSave.ts";
 import { test } from "vitest";
 
@@ -212,6 +212,11 @@ export function registerWorldTerrainCreateTests(check: Check): void {
     assert.match(worldTerrainCreateProblems({ ...base, tilesX: 13, tilesZ: 5 }).join(" "), /Too large/);
     assert.deepEqual(worldTerrainCreateProblems({ ...base, tilesX: 16, tilesZ: 16, tileQuads: 64 }), []);
     assert.throws(() => createFlatWorldTerrain({ ...base, spacing: 0.1 }), /spacing/);
+    // The World Builder builds in Node with the schema's whole grid (16 km at 2 m); the editor's budget stays.
+    const full = { ...base, tilesX: 32, tilesZ: 32, spacing: 2 };
+    assert.match(worldTerrainCreateProblems(full).join(" "), /Too large/);
+    assert.deepEqual(worldTerrainCreateProblems({ ...full, maxVertices: WORLD_TERRAIN_BUILD_MAX_VERTICES }), []);
+    assert.match(worldTerrainCreateProblems({ ...full, maxVertices: WORLD_TERRAIN_BUILD_MAX_VERTICES, tilesX: 33 }).join(" "), /Tiles X/);
   });
 
   check("world terrain create: a chosen height range is written to the definition and must hold the flat start", () => {

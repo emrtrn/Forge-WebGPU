@@ -56,7 +56,7 @@ export interface RandomWorldChoices {
 
 /** Forge's default selection starts with no river. */
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
-  seed: 1, size: "medium", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
+  seed: 1, size: "2km", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium", lakeEcosystem: true,
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
@@ -72,7 +72,7 @@ export const asksForWater = (choices: RandomWorldChoices): boolean => choices.ri
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */
 export function settleRandomWorldChoices(choices: RandomWorldChoices): RandomWorldChoices {
   const island = choices.landform === "island";
-  const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size) ? "small" : choices.size;
+  const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size) ? "1km" : choices.size;
   return { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
 }
 

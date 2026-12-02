@@ -25,6 +25,12 @@ export type WorldTerrainCreateTileQuads = (typeof WORLD_TERRAIN_CREATE_TILE_QUAD
  * the schema's 32 × 32 grid is not offered yet.
  */
 export const WORLD_TERRAIN_CREATE_MAX_VERTICES = 64 * 257 * 257;
+/**
+ * The World Builder's budget: the schema's whole 32 × 32 grid of 257² tiles (16 km at 2 m). It builds in
+ * Node (the dev server or the CLI), not in the editor tab, and the level it writes streams in the editor and
+ * at runtime. One process holds every tile (~12 B a vertex, twice while encoding): ~4 GB at the full grid.
+ */
+export const WORLD_TERRAIN_BUILD_MAX_VERTICES = 32 * 32 * 257 * 257;
 export const WORLD_TERRAIN_CREATE_MIN_SPACING = 0.25;
 export const WORLD_TERRAIN_CREATE_MAX_SPACING = 8;
 export const WORLD_TERRAIN_CREATE_MAX_BASE_HEIGHT = 1000;
@@ -46,6 +52,8 @@ export interface WorldTerrainCreateOptions {
    */
   heightMin?: number;
   heightMax?: number;
+  /** Vertex budget; the editor's Add Landscape budget unless the caller builds in Node (`WORLD_TERRAIN_BUILD_MAX_VERTICES`). */
+  maxVertices?: number;
 }
 
 /** One 128-quad tile at 1 m: the 129 × 129 grid Add Landscape has always made. */
@@ -100,8 +108,9 @@ export function worldTerrainCreateProblems(options: WorldTerrainCreateOptions): 
     || !(heightMax >= 0 && heightMax <= WORLD_TERRAIN_CREATE_MAX_HEIGHT_RANGE) || !(heightMax > heightMin)) {
     problems.push(`Height range must hold the flat start: min from -${WORLD_TERRAIN_CREATE_MAX_HEIGHT_RANGE} to 0 m, max from 0 to ${WORLD_TERRAIN_CREATE_MAX_HEIGHT_RANGE} m, max above min.`);
   }
-  if (problems.length === 0 && estimateWorldTerrain(options).vertices > WORLD_TERRAIN_CREATE_MAX_VERTICES) {
-    problems.push("Too large for this build: at most 64 tiles of 256 quads (or the same vertex count) until tile streaming lands.");
+  const budget = options.maxVertices ?? WORLD_TERRAIN_CREATE_MAX_VERTICES;
+  if (problems.length === 0 && estimateWorldTerrain(options).vertices > budget) {
+    problems.push(`Too large for this build: at most ${Math.round(budget / (257 * 257))} tiles of 256 quads (or the same vertex count).`);
   }
   return problems;
 }
