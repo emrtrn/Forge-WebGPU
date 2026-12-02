@@ -71,7 +71,7 @@ import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
-import { createLakeBeds, type LakeBedMaterialFields, type LakeBedProfile } from "../../render/sync/lakeBeds.ts";
+import { createLakeBeds, withLakeBedOverrides, type LakeBedMaterialFields, type LakeBedProfile } from "../../render/sync/lakeBeds.ts";
 import { MaterialAssetType } from "../material/schema.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
@@ -126,7 +126,10 @@ interface Placed {
 }
 
 interface LakePlacement {
-  readonly data: LakeEcosystemData;
+  /** The component; a change of its bed fields alone replaces it in place (the plants keep growing). */
+  data: LakeEcosystemData;
+  /** The profile's own bed once read; null: none or unreadable. */
+  profileBed: LakeBedProfile | null;
   /** Compiled from the profile; null until read (or unreadable: nothing grows). */
   rules: LakeEcosystemRule[] | null;
   /** The terrain the lake fills and the shape version whose field the generator holds; null until built. */
@@ -135,7 +138,7 @@ interface LakePlacement {
   /** The field being built for this shape version. */
   building: number;
   abort: AbortController | null;
-  /** The profile's bed (PLE-06a) once read; null: none, or the component turns it off. */
+  /** The bed drawn (PLE-06a): the profile's with the lake's overrides; null: none, or the component turns it off. */
   bed: LakeBedProfile | null;
   /** The field version the bed was last asked for. */
   bedVersion: number;
@@ -268,6 +271,22 @@ export default defineRenderBinding({
       }
       return null;
     };
+    /** The bed a lake draws: its profile's, with the lake's own edge and materials (PLE-06a). */
+    const lakeBedOf = (lake: LakePlacement): LakeBedProfile | null => {
+      const { data } = lake;
+      if (!lake.profileBed || data.bed === false) return null;
+      const edge = data.bedEdge, materials = data.bedMaterials;
+      return withLakeBedOverrides(lake.profileBed, {
+        edge: edge ?? { override: false, start: 0, end: 0, noiseScale: 1 },
+        materials: [materials?.material1, materials?.material2, materials?.material3, materials?.material4] as (string | null | undefined)[],
+      });
+    };
+    /** The component without its bed fields: a change outside them grows the ecosystem again. */
+    const ecosystemKey = (data: LakeEcosystemData | null): string => {
+      if (!data) return "null";
+      const { bed: _bed, bedEdge: _edge, bedMaterials: _materials, ...rest } = data;
+      return JSON.stringify(rest);
+    };
     const readProfile = (raw: unknown): LakeEcosystemProfileData | null =>
       (normalizeJsonAsset(LakeEcosystemProfileAssetType, raw, { strict: false }).value as unknown as LakeEcosystemProfileData | null) ?? null;
     // Lake shapes come from the water binding; a new shape rebuilds its ecosystem's field.
@@ -366,7 +385,8 @@ export default defineRenderBinding({
         });
         for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
         lake.rules = resolved.rules;
-        lake.bed = lake.data.bed !== false && profile?.bed?.enabled ? profile.bed as unknown as LakeBedProfile : null;
+        lake.profileBed = profile?.bed?.enabled ? profile.bed as unknown as LakeBedProfile : null;
+        lake.bed = lakeBedOf(lake);
         if (!entry.removed) entry.types = types;
         return;
       }
@@ -504,7 +524,7 @@ export default defineRenderBinding({
       if (ecosystem?.enabled && typeof ecosystem.profile === "string" && ecosystem.profile) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], lake: { data: ecosystem, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0 },
+          actor: actor.id, rules: [], lake: { data: ecosystem, profileBed: null, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0 },
           types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -554,8 +574,19 @@ export default defineRenderBinding({
       // a moved or renamed terrain actor keeps it.
       actorsChanged(changes) {
         for (const { actor, previous } of changes) {
+          const ecosystem = ecosystemOf(actor);
           if (JSON.stringify(foliageOf(previous)) === JSON.stringify(foliageOf(actor))
-            && JSON.stringify(ecosystemOf(previous)) === JSON.stringify(ecosystemOf(actor))) continue;
+            && JSON.stringify(ecosystemOf(previous)) === JSON.stringify(ecosystem)) continue;
+          // Only the lake's bed fields changed (PLE-06a): the bed is built again, the plants keep growing.
+          const lake = placed.get(actor.id)?.lake;
+          if (lake && ecosystem && JSON.stringify(foliageOf(previous)) === JSON.stringify(foliageOf(actor))
+            && ecosystemKey(ecosystemOf(previous)) === ecosystemKey(ecosystem)) {
+            lake.data = ecosystem;
+            lake.bed = lakeBedOf(lake);
+            lake.bedVersion = 0;
+            actors.set(actor.id, actor);
+            continue;
+          }
           remove(actor.id);
           add(actor);
         }

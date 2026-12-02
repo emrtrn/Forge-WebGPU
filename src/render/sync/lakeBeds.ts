@@ -40,6 +40,26 @@ export interface LakeBedProfile {
   })[];
 }
 
+/** A lake's own bed settings over its profile's (`forge.lakeEcosystem` `bedEdge` / `bedMaterials`). */
+export interface LakeBedOverrides {
+  readonly edge: { readonly override: boolean; readonly start: number; readonly end: number; readonly noiseScale: number };
+  /** Per profile slot; null or empty keeps the profile's. A slot the profile does not have is ignored. */
+  readonly materials: readonly (string | null | undefined)[];
+}
+
+/** The profile's bed with a lake's overrides laid over it. */
+export function withLakeBedOverrides(profile: LakeBedProfile, overrides: LakeBedOverrides): LakeBedProfile {
+  const { edge } = overrides;
+  return {
+    ...profile,
+    ...(edge.override ? { edgeStart: edge.start, edgeEnd: Math.max(edge.start, edge.end), edgeNoiseScale: edge.noiseScale } : {}),
+    materials: profile.materials.map((slot, i) => {
+      const material = overrides.materials[i];
+      return typeof material === "string" && material ? { ...slot, material } : slot;
+    }),
+  };
+}
+
 /** A `forge.material`'s fields the bed reads (features/material/schema.ts). */
 export interface LakeBedMaterialFields {
   readonly baseColor: string;

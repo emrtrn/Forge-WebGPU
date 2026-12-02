@@ -224,6 +224,19 @@ export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 1, {
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
   bed: bool({ default: true, label: "Lake Bed", hint: "Profilin göl dibi yüzeyi çizilir (profilde açıksa)." }),
+  // Per-lake bed overrides (PLE-06a): the profile's edge and slot materials for this lake only.
+  bedEdge: object({
+    override: bool({ default: false, label: "Override Edge", hint: "Açıkken profilin kenar ayarları yerine aşağıdakiler kullanılır (yalnız bu göl)." }),
+    start: num({ min: 0, max: 2, default: 0.03, slider: [0, 1], label: "Edge Start (m)", hint: "Dibin en sığ bittiği derinlik, metre. Büyüdükçe dip kıyıdan daha içeride biter; arada terrain'in yatak katmanı görünür." }),
+    end: num({ min: 0, max: 3, default: 0.2, slider: [0, 1.5], label: "Edge End (m)", hint: "Düzensiz kenar bandının derin ucu, metre: kenar Edge Start ile bu derinlik arasında gürültüyle biter." }),
+    noiseScale: num({ min: 0.05, max: 20, default: 0.8, slider: [0.1, 4], label: "Edge Noise Scale (m)", hint: "Kenar düzensizliğinin boyu, metre." }),
+  }, { label: "Lake Bed Edge", hint: "Dibin kıyıya doğru nerede bittiği." }),
+  bedMaterials: object({
+    material1: assetRef({ assetType: "forge.material", label: "Material 1", hint: "Profilin 1. dip materyalinin yerine (Temperate Forest Lake'te dalgalı kum: sığ su). Boş: profilinki. Dokular PNG / WebP olmalı." }),
+    material2: assetRef({ assetType: "forge.material", label: "Material 2", hint: "Profilin 2. dip materyalinin yerine (Temperate Forest Lake'te çakıl: eğimli dip). Boş: profilinki." }),
+    material3: assetRef({ assetType: "forge.material", label: "Material 3", hint: "Profilin 3. dip materyalinin yerine (Temperate Forest Lake'te cobble: açık, sığ kıyı). Boş: profilinki." }),
+    material4: assetRef({ assetType: "forge.material", label: "Material 4", hint: "Profilin 4. dip materyalinin yerine (Temperate Forest Lake'te tortu: derin dip). Boş: profilinki." }),
+  }, { label: "Lake Bed Materials", hint: "Dip materyallerini bu göl için değiştirir; nerede çıktıklarını profilin bantları belirler." }),
   density: object(categoryDensity, { hint: "Kategori başına yoğunluk çarpanı." }),
 }, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne." });
 
