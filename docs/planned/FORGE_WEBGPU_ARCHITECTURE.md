@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.114 · 2026-12-02 — §4.4 GPU güdümlü batch'lerde örnek karoları: görünüm başına örnek alamayacak LOD'ların çizimleri atlanır.
+**Güncelleme** v1.115 · 2026-12-02 — Zemin örtüsünün `beach` katmanı (okyanuslu dünyada kumsal ve deniz tabanı; `beach.material` başvuru yolu); okyanus yağış siperi dokusunu almaz (WebGPU'nun 16 doku sınırı).
+
+**Önceki güncelleme:** v1.114 · 2026-12-02 — §4.4 GPU güdümlü batch'lerde örnek karoları: görünüm başına örnek alamayacak LOD'ların çizimleri atlanır.
 
 **Önceki güncelleme:** v1.113 · 2026-11-30 — PG8.5 çiçek ve ekin öbekleri, çayırda ters küme maskesi ve uzak billboard köşe renkleri.
 
@@ -1542,6 +1544,10 @@ düşen alan uyarı değil, **hatadır**.
     Forge'un normalize fonksiyonları ve kontrolleri yol kuralını sınıyor;
     girdi başvuruları yol etiketi kalır, asset başvuruları GUID'dir (kullanıcı kararı
     2026-11-25: örtünün `plants[].foliageType` / `recipe`'i, brief'in `models[].file` / `recipe`'i; dizin toplar).
+    Örtünün isteğe bağlı `beach` katmanı (`beach.material`) okyanuslu dünyada kumsalı ve deniz tabanını
+    boyar (`groundCoverForTerrain`: katman yeri varsa eklenir, örtü 8 katmanda ise yatak kanalının yerine
+    geçer; rolü `seabed`). Okyanusun fragment aşaması WebGPU'nun aşama başına 16 dokuluk sınırında: okyanus
+    yağış siperini almaz (çatı altındaki deniz yüzeyinde de yağmur halkası görünür).
   - *Dizin:* `src/core/assets` saftır: içerik köklerinin dosya listesini (JSON
     içerikleri ayrıştırılmış) alır, diski `tools/assets` okur. Kurulum: kimlik
     (meta'sız ikili, ikilisiz meta, aynı GUID iki dosyada → yol sırasında ilki
