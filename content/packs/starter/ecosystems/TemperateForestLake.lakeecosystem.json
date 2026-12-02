@@ -2314,6 +2314,294 @@
         "inner": 0.2,
         "outer": 0
       }
+    },
+    {
+      "id": "hornwort-a",
+      "category": "submerged",
+      "zone": "submerged",
+      "foliageType": "ast_8ed93392654d3b3273c30906a78eafa5",
+      "density": 0.4,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 14,
+        "radius": 5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 10
+      },
+      "edgeScale": 0.6,
+      "stand": "submerged",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.02,
+        "outer": 0
+      }
+    },
+    {
+      "id": "hornwort-b",
+      "category": "submerged",
+      "zone": "submerged",
+      "foliageType": "ast_35cb22e7d9aa28dd6011a4ae9062a331",
+      "density": 0.3,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 14,
+        "radius": 5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 10
+      },
+      "edgeScale": 0.6,
+      "stand": "submerged",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.02,
+        "outer": 0
+      }
+    },
+    {
+      "id": "milfoil-a",
+      "category": "submerged",
+      "zone": "submerged",
+      "foliageType": "ast_4597d7a114430b691215cc596aee9f2c",
+      "density": 0.3,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 14,
+        "radius": 5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 10
+      },
+      "edgeScale": 0.6,
+      "stand": "submerged",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.02,
+        "outer": 0
+      }
+    },
+    {
+      "id": "milfoil-b",
+      "category": "submerged",
+      "zone": "submerged",
+      "foliageType": "ast_eafb265472012c6137bacda161b1d9ff",
+      "density": 0.2,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 14,
+        "radius": 5,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 10
+      },
+      "edgeScale": 0.6,
+      "stand": "submerged",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.02,
+        "outer": 0
+      }
+    },
+    {
+      "id": "bed-pebbles",
+      "category": "rocks",
+      "zone": "submerged",
+      "foliageType": "ast_39c1532e248e274323d9a932c60b93e8",
+      "density": 0.08,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 8
+      },
+      "edgeScale": 0.6,
+      "stand": "",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.03,
+        "outer": 0
+      }
+    },
+    {
+      "id": "bed-gravel",
+      "category": "rocks",
+      "zone": "submerged",
+      "foliageType": "ast_ad8af36798cb2bf477132aea435fef0e",
+      "density": 0.03,
+      "anchor": "ground",
+      "depth": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "distance": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 90,
+        "falloff": 0
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 16,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 8
+      },
+      "edgeScale": 0.6,
+      "stand": "",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.03,
+        "outer": 0
+      }
     }
   ],
   "bed": {

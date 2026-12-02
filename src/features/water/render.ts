@@ -276,6 +276,8 @@ export default defineRenderBinding({
               input: { min: connected.min, nx: connected.nx, nz: connected.nz, spacing: connected.spacing, heights, level: at.y, wet: connected.triangles, shore: worldShore },
               // Floating plants (PLE-04) ride the same waves, anchored where the surface mesh is.
               ...(waves.height > 0 ? { waves: { parameters: waves, origin: [shape.position[0], shape.position[2]] as const } } : {}),
+              // Submerged plants (PLE-05) grow no deeper than the bed shows through this water.
+              clarity: { absorptionDistance: data.absorptionDistance, bedVisibility: data.bedVisibility },
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape, shore: motion },
               { ...data, waves, normal, coverage, sceneDepth: lakeDepth });

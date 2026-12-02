@@ -72,6 +72,8 @@ import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
 import { isFloatingRule, lakeFloatingCover, lakeOpenWaterScale, scaleFloatingRules } from "../../engine/water/ecosystem/lakeSurfaceCover.ts";
 import { createFloatingWaves } from "../../render/foliage/floatingFoliage.ts";
+import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts";
+import { capSubmergedRules, lakeVisibleDepth, SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import { createLakeBeds, withLakeBedOverrides, type LakeBedMaterialFields, type LakeBedProfile } from "../../render/sync/lakeBeds.ts";
@@ -145,6 +147,8 @@ interface LakePlacement {
   bed: LakeBedProfile | null;
   /** The profile's Open Water (PLE-04): the share of the surface its floating layers leave free. */
   openWater: number;
+  /** The profile's Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
+  submergedVisibility: number;
   /** The field version the bed was last asked for. */
   bedVersion: number;
 }
@@ -297,6 +301,8 @@ export default defineRenderBinding({
     const shapes = lakeShapes(ctx.world.services);
     // Floating plants (PLE-04) ride the lakes' waves: one table for every floating batch.
     const floatingWaves = createFloatingWaves(shapes);
+    // Submerged plants (PLE-05) sway in the water on the same clock.
+    const submergedFoliage = createSubmergedFoliage();
 
     /** Asks for the lake's shared field (built off the frame) and hands it to the generators; the ring restarts in `sync`. */
     const buildField = (entry: Placed, lake: LakePlacement): void => {
@@ -327,7 +333,7 @@ export default defineRenderBinding({
       batches = createFoliageBatches({
         gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group,
         quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: fovOf(camera) }, wind: plants.wind, plants,
-        floating: floatingWaves.shading,
+        floating: floatingWaves.shading, submerged: submergedFoliage,
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
         ...(prepare ? { prepare } : {}),
       });
@@ -393,6 +399,7 @@ export default defineRenderBinding({
         for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
         lake.rules = resolved.rules;
         lake.openWater = profile?.openWater ?? 1;
+        lake.submergedVisibility = profile?.submergedVisibility ?? SUBMERGED_VISIBILITY;
         lake.profileBed = profile?.bed?.enabled ? profile.bed as unknown as LakeBedProfile : null;
         lake.bed = lakeBedOf(lake);
         if (!entry.removed) entry.types = types;
@@ -451,13 +458,21 @@ export default defineRenderBinding({
       // A floating layer's instances ride the lake's waves (PLE-04): a draw of their own, no far billboards.
       const floating = rule.rule.water?.anchor === "surface";
       const draw: FoliageTypeDraw = floating ? { ...type.draw, id: `${type.draw.id}#floating`, floating: true } : type.draw;
-      const far = floating ? null : type.far;
+      // A submerged type (PLE-05) has no far billboards: the water hides it long before.
+      const far = floating || type.draw.underwater ? null : type.far;
       return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}) }, draw, far }];
     });
 
     /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field. */
     const openWaterRules = (entry: Placed, lake: LakePlacement, types: Map<string, LoadedType | null>): LakeEcosystemRule[] => {
-      const rules = lake.rules ?? [], field = lakeFields.get(entry.actor), shape = shapes.get(entry.actor);
+      const field = lakeFields.get(entry.actor), shape = shapes.get(entry.actor);
+      let rules = lake.rules ?? [];
+      // The submerged zone grows no deeper than the bed can be seen (PLE-05).
+      if (shape?.clarity) {
+        const capped = capSubmergedRules(rules, lakeVisibleDepth(shape.clarity, lake.submergedVisibility));
+        for (const layer of capped.dropped) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: deeper than the water shows`);
+        rules = capped.rules;
+      }
       if (!field || !shape || !rules.some(({ rule }) => isFloatingRule(rule))) return rules;
       const cover = lakeFloatingCover(field, shape.input.heights, rules.flatMap(({ rule, foliageType }) => {
         const type = types.get(foliageType);
@@ -523,9 +538,11 @@ export default defineRenderBinding({
           set(owner, typeId, matrices, count) {
             const draw = types.get(typeId);
             if (!draw) return 0;
-            // A floating instance carries the water's depth under it in its seed (the waves fade in the shallows).
-            const shape = draw.floating ? shapes.get(entry.actor) : null;
-            target.set(draw, prefix + owner, matrices.subarray(0, count * 16), shape ? floatingSeeds(shape.input, matrices, count) : undefined);
+            // A floating instance carries the water's depth under it in its seed (the waves fade in the shallows);
+            // a submerged one the water over it (PLE-05: a plant taller than that is pressed under the surface).
+            const shape = draw.floating || draw.underwater ? shapes.get(entry.actor) : null;
+            const seeds = !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
+            target.set(draw, prefix + owner, matrices.subarray(0, count * 16), seeds);
             const host = collisionHost();
             if (host?.collides(typeId)) host.set(entry.actor, prefix + owner, typeId, matrices, count);
             return count;
@@ -551,7 +568,7 @@ export default defineRenderBinding({
       if (ecosystem?.enabled && typeof ecosystem.profile === "string" && ecosystem.profile) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], lake: { data: ecosystem, profileBed: null, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0, openWater: 1 },
+          actor: actor.id, rules: [], lake: { data: ecosystem, profileBed: null, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0, openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY },
           types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -621,7 +638,9 @@ export default defineRenderBinding({
       sync(frame) {
         if (frame.camera) frame.camera.getWorldPosition(cameraPosition);
         plants.sync(frame, frame.dt, frame.camera ? cameraPosition : null);
-        floatingWaves.update(shapes.seconds(frame, frame.dt), frame.camera ? cameraPosition : null);
+        const waterSeconds = shapes.seconds(frame, frame.dt);
+        floatingWaves.update(waterSeconds, frame.camera ? cameraPosition : null);
+        submergedFoliage.update(waterSeconds, frame.camera ? cameraPosition : null);
         if (!frame.camera || !active) return;
         if (placed.size === 0 && !painted && !paintable(ctx.world.services.get(LevelFoliageSourceKey))) return;
         const target = ensureBatches(frame.camera);

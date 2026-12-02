@@ -32,6 +32,7 @@ import { applyImpostor, impostorPart, isImpostor } from "../plant/impostorMateri
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
 import { prewarmGpuBatch } from "../gpu/prewarmBatch.ts";
+import type { SubmergedFoliage, UnderwaterSway } from "./submergedFoliage.ts";
 
 /** Near LODs first, all before the ground (the sky is -1): what a near crown covers is not shaded again. */
 const LOD_ORDER = [-0.9, -0.8, -0.7, -0.6];
@@ -62,6 +63,8 @@ export interface FoliageTypeDraw {
   readonly forcedLod?: number;
   /** Floats on a lake (PLE-04): its vertices ride the lake's waves (`FoliageBatchesOptions.floating`). */
   readonly floating?: boolean;
+  /** Grows under water (PLE-05): sways in the water, pressed under the surface (`FoliageBatchesOptions.submerged`). */
+  readonly underwater?: UnderwaterSway | null;
 }
 
 export interface FoliageQuality {
@@ -103,6 +106,8 @@ export interface FoliageBatchesOptions {
   readonly prepare?: (objects: readonly Object3D[]) => Promise<void>;
   /** The lakes' waves a floating type rides (render/foliage/floatingFoliage.ts); without them it stays on the level. */
   readonly floating?: InstanceShading;
+  /** The water's sway of submerged types (render/foliage/submergedFoliage.ts); without it they stand still. */
+  readonly submerged?: SubmergedFoliage;
 }
 
 interface Owned {
@@ -130,7 +135,8 @@ const sameSway = (a: FoliageSway | null | undefined, b: FoliageSway | null | und
 
 const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   sameSway(a.sway, b.sway) && JSON.stringify(a.plant ?? null) === JSON.stringify(b.plant ?? null) && JSON.stringify(a.impostor ?? null) === JSON.stringify(b.impostor ?? null) && a.mesh === b.mesh && a.castShadow === b.castShadow && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd
-  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && !a.floating === !b.floating && a.lods.length === b.lods.length
+  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && !a.floating === !b.floating
+  && JSON.stringify(a.underwater ?? null) === JSON.stringify(b.underwater ?? null) && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
 
 /**
@@ -192,11 +198,13 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
   };
 
   const shadingOf = (type: FoliageTypeDraw): InstanceShading | null => {
-    const own = ownShadingOf(type), floating = type.floating ? options.floating : undefined;
-    if (!floating) return own;
+    const own = ownShadingOf(type);
+    const water = type.floating ? options.floating
+      : type.underwater && options.submerged ? options.submerged.shading(type.underwater) : undefined;
+    if (!water) return own;
     // Both hooks shade the material; their offsets add up.
     return (material, instance, role) => {
-      const sway = own?.(material, instance, role)?.worldOffset, wave = floating(material, instance, role)?.worldOffset;
+      const sway = own?.(material, instance, role)?.worldOffset, wave = water(material, instance, role)?.worldOffset;
       return { ...(sway && wave ? { worldOffset: sway.add(wave) } : sway || wave ? { worldOffset: (sway ?? wave)! } : {}) };
     };
   };
@@ -241,6 +249,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       }
       entry.radius = sphere.radius;
       const capacity = [...entry.owners.values()].reduce((sum, owned) => sum + owned.matrices.length / MATRIX_FLOATS, 0);
+      const instanceShading = shadingOf(entry.type);
       entry.batch = options.gpuDriven.createBatch({
         name: `foliage/${entry.type.id}`, parent: options.parent, lods: lods.map((lod) => lod.parts),
         bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius },
@@ -248,7 +257,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
         ...(entry.type.fadeSpread ? { staggeredFade: true } : {}),
         ...(options.bundle !== undefined ? { bundle: options.bundle } : {}),
         ...(capacity > 0 ? { capacity } : {}),
-        ...(shadingOf(entry.type) ? { instanceShading: shadingOf(entry.type)! } : {}),
+        ...(instanceShading ? { instanceShading } : {}),
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) addTo(entry.batch, owned);

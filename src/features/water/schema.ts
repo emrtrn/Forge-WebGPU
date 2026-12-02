@@ -207,6 +207,7 @@ export const LakeEcosystemProfileFields = {
   layers: array(LakeEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
   bed: LakeBed,
   openWater: num({ min: 0, max: 1, default: 0.7, slider: [0, 1], label: "Open Water", hint: "Göl yüzeyinin yüzen bitkilerden (nilüfer, su mercimeği) boş kalan en az payı. Yüzen katmanların beklenen örtüsü bunu aşarsa yoğunlukları birlikte düşürülür." }),
+  submergedVisibility: num({ min: 0.005, max: 0.5, default: 0.05, slider: [0.01, 0.3], label: "Submerged Visibility", hint: "Submerged bölgesinin bittiği görünürlük: dibin yukarıdan bu paydan az göründüğü derinlikte (gölün Absorption Distance ve Bed Visibility değerinden) su altı katmanları biter, daha derine örnek üretilmez. Büyüdükçe bitkiler daha sığda kalır." }),
 };
 
 /** Version 1's bed mixed up to four materials by bands; version 2 keeps the first material and the edge. */

@@ -34,7 +34,7 @@ test("open water scales the floating rules down to its share, a stand together, 
   assert.equal(lakeOpenWaterScale(0.1, 0.7), 1);
   assert.ok(Math.abs(lakeOpenWaterScale(0.6, 0.7) - 0.5) < 1e-9);
   assert.equal(lakeOpenWaterScale(0.6, 1), 0);
-  const entry = (id: string, rule: FoliageRuleParams): LakeEcosystemRule => ({ id, layer: id, category: "x", foliageType: id, rule });
+  const entry = (id: string, rule: FoliageRuleParams): LakeEcosystemRule => ({ id, layer: id, category: "x", zone: "surface", foliageType: id, rule });
   const rules = [
     entry("lily", floating(0.4, { seed: 7, stand: { from: 0, to: 0.5, patch: 0 } })),
     entry("stand-mate", { layerId: "", minWeight: 0, density: 0.4, seed: 7, stand: { from: 0.5, to: 1, patch: 0 }, water: { body: "lake" } }),

@@ -79,7 +79,7 @@ test("a centre rule keeps out of another centre rule's anchors, and rules round 
 
 test("a rule round a missing or not one-per-cluster layer is dropped; one that only keeps out stays", () => {
   const rule = (layer: string, extra: Partial<FoliageRuleParams> = {}, around?: LakeEcosystemRule["around"]): LakeEcosystemRule => ({
-    id: `lake:a/${layer}`, layer, category: "rocks", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: 1, ...extra }, ...(around ? { around } : {}),
+    id: `lake:a/${layer}`, layer, category: "rocks", zone: "shore", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: 1, ...extra }, ...(around ? { around } : {}),
   });
   const { rules, skipped } = resolveLakeEcosystemAround([
     rule("boulder", { cluster: { spacing: 10, radius: 3, centre: true } }),
@@ -96,7 +96,7 @@ test("a rule round a missing or not one-per-cluster layer is dropped; one that o
 
 test("a layer round a One per Cluster layer that keeps out of another grows round the kept instances", () => {
   const rule = (layer: string, extra: Partial<FoliageRuleParams> = {}, around?: LakeEcosystemRule["around"]): LakeEcosystemRule => ({
-    id: `lake:a/${layer}`, layer, category: "rocks", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: layer.length, ...extra }, ...(around ? { around } : {}),
+    id: `lake:a/${layer}`, layer, category: "rocks", zone: "shore", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: layer.length, ...extra }, ...(around ? { around } : {}),
   });
   const { rules, skipped } = resolveLakeEcosystemAround([
     rule("gravel", {}, { layer: "cobble", inner: 0, outer: 1 }),

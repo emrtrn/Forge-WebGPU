@@ -7,6 +7,7 @@ import { createServiceKey, type ActorId, type Services } from "../../../core/ind
 import { CooperativeWork } from "../../work/cooperativeWork.ts";
 import { lakeWaterFieldSteps, type LakeWaterField, type LakeWaterFieldInput } from "./lakeWaterField.ts";
 import type { LakeFloatingWaves } from "./lakeFloating.ts";
+import type { LakeClarity } from "./lakeSubmerged.ts";
 
 export interface LakeShape {
   readonly lake: ActorId;
@@ -18,6 +19,8 @@ export interface LakeShape {
   readonly input: LakeWaterFieldInput;
   /** The lake's surface waves (PLE-04: floating plants ride them); absent: still water. */
   readonly waves?: LakeFloatingWaves;
+  /** How clearly the bed shows through the water (PLE-05: submerged plants grow no deeper than it shows). */
+  readonly clarity?: LakeClarity;
 }
 
 export interface LakeShapeRegistry {

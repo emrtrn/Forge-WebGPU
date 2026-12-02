@@ -67,6 +67,8 @@ export interface LakeEcosystemRule {
   readonly id: string;
   readonly layer: string;
   readonly category: string;
+  /** The layer's ecological zone (PLE-05: the submerged zone's depth ends at the lake's visible depth). */
+  readonly zone: LakeZoneId;
   /** The `forge.foliageType` the rule places. */
   readonly foliageType: string;
   readonly rule: FoliageRuleParams;
@@ -166,7 +168,7 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
     };
     const around = layer.around?.layer.trim();
     rules.push({
-      id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, foliageType, rule,
+      id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
       ...(around ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
     });
   }

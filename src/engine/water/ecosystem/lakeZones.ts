@@ -32,7 +32,9 @@ export function defaultLakeZones(shoreWidth: number): LakeZones {
     shore: { distance: { min: -shoreWidth, max: 0, falloff: 1.5 }, depth: { min: -Infinity, max: 0.15, falloff: 0.15 } },
     shallow: { depth: { min: 0, max: 1.2, falloff: 0.3 }, distance: { min: 0, max: Infinity, falloff: 0 } },
     surface: { depth: { min: 0.5, max: 2.5, falloff: 0.5 }, distance: { min: 0.5, max: Infinity, falloff: 0 } },
-    submerged: { depth: { min: 0.4, max: 4, falloff: 1 }, distance: { min: 0, max: Infinity, falloff: 0 } },
+    // PLE-05: submerged plants keep 20 cm of water over their roots and end before the open water starts (3.4 m);
+    // the lake's visible depth may end them sooner (lakeSubmerged.ts).
+    submerged: { depth: { min: 0.6, max: 3, falloff: 0.4 }, distance: { min: 0, max: Infinity, falloff: 0 } },
     open: { depth: { min: 3.5, max: Infinity, falloff: 1 }, distance: { min: 0, max: Infinity, falloff: 0 } },
   };
 }
