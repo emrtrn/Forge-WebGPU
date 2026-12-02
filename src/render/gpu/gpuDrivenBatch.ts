@@ -132,6 +132,7 @@ import {
 import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
 import { createGpuInstances, type GpuInstances } from "./gpuInstances.ts";
+import { occupiedLods } from "./instanceTiles.ts";
 import { applyGpuInstanceShading, type InstanceShading } from "./instanceShading.ts";
 
 /** Most shadow views a batch draws into (cascades and other directional maps together). */
@@ -677,9 +678,14 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         // A zone that only casts draws its shadow views (R9b).
         const shown = zoneMode !== "shadow" || depthOnlyView(view.role);
         const starts = depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts;
+        // The LODs this view can draw at all (instanceTiles.ts): the others' draws are empty, three skips them.
+        const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount) : 0;
         view.meshes.forEach((mesh, at) => {
           const { lod, material } = draws[at]!;
-          mesh.visible = shown && lodHasRange(starts, lod, distances.cullEnd);
+          const visible = shown && ((occupied >> lod) & 1) === 1 && lodHasRange(starts, lod, distances.cullEnd);
+          // A recorded bundle does not see its meshes come and go (5.3).
+          if (bundle && visible !== mesh.visible && mesh.parent === bundle) bundleDirty = true;
+          mesh.visible = visible;
           if (mesh.visible) lastDraws += drawPasses(material);
         });
         dispatches.push(...view.dispatches);

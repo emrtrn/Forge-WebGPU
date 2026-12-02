@@ -16,8 +16,11 @@
 //   (wind phase, tint variation), z the instance's zone slot as a float value
 //   (plan 5c R9b: 0 in no zone, always drawn; `gpuDriven.ts` zone masks; a
 //   value, not bits: small integers' bits are denormal floats), w the distance-fade rank (when used).
+// - `tiles`: where the instances are, coarsely (instanceTiles.ts), kept as they come, move and go; a view's
+//   draws of LODs no instance can reach are skipped without the GPU.
 
 import { StorageBufferAttribute } from "three/webgpu";
+import { addToTile, removeFromTile, type InstanceTile, type InstanceTiles } from "./instanceTiles.ts";
 
 export const MATRIX_FLOATS = 16;
 export const EXTRA_FLOATS = 4;
@@ -30,6 +33,8 @@ export interface GpuInstances {
   readonly generation: number;
   readonly matrixBuffer: StorageBufferAttribute;
   readonly extraBuffer: StorageBufferAttribute;
+  /** The instances' tiles (instanceTiles.ts): each holds the origins and scales of its instances. */
+  tiles(): Iterable<InstanceTile>;
   /** Distance-fade rank of a packed slot, in [0, 1). */
   fadeRank(slot: number): number;
   /** Adds an instance from 16 column-major floats at `offset`; returns its handle. */
@@ -73,6 +78,7 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
   let nextHandle = 0;
   let dirtyLow = Infinity, dirtyHigh = -1;
   let replaced = false;
+  const tiles: InstanceTiles = new Map();
 
   const touch = (slot: number): void => {
     if (slot < dirtyLow) dirtyLow = slot;
@@ -109,6 +115,7 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     get generation() { return generation; },
     get matrixBuffer() { return matrixBuffer; },
     get extraBuffer() { return extraBuffer; },
+    tiles() { return tiles.values(); },
     fadeRank(slot) { return extraArray[slot * EXTRA_FLOATS + 3]!; },
     add(matrix, offset = 0, seed = 0) {
       // Handles index slotOf, which grows with the capacity: a handle never outnumbers it.
@@ -117,6 +124,7 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
       const slot = count++;
       slotOf[handle] = slot; handleOf[slot] = handle;
       writeMatrix(slot, matrix, offset);
+      addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
       extraArray[slot * EXTRA_FLOATS] = 1;
       seedView[slot * EXTRA_FLOATS + 1] = seed >>> 0;
       extraArray[slot * EXTRA_FLOATS + 2] = 0;
@@ -139,7 +147,10 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
       return handles;
     },
     move(handle, matrix, offset = 0) {
-      writeMatrix(slotFor(handle), matrix, offset);
+      const slot = slotFor(handle);
+      removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
+      writeMatrix(slot, matrix, offset);
+      addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
     },
     setFade(handle, fade) {
       const slot = slotFor(handle);
@@ -154,6 +165,7 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     },
     remove(handle) {
       const slot = slotFor(handle);
+      removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
       const last = count - 1;
       if (slot !== last) {
         matrixArray.copyWithin(slot * MATRIX_FLOATS, last * MATRIX_FLOATS, (last + 1) * MATRIX_FLOATS);
@@ -171,6 +183,7 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     },
     clear() {
       slotOf.fill(-1); handleOf.fill(-1); freeHandles.length = 0; nextHandle = 0; count = 0;
+      tiles.clear();
     },
     matrices() {
       return matrixArray.subarray(0, count * MATRIX_FLOATS);

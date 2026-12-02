@@ -142,9 +142,12 @@ for (const backend of ["webgpu", "webgl"] as const) test(`gpu culling (${backend
   const stats = await dev(page).stats();
   // Derekavak's sun casts cascades at `high`: every cascade is a shadow view (5.2).
   expect(stats?.views ?? 0, "the cascades are shadow views").toBeGreaterThan(1);
-  // The GPU path issues every indirect draw; three skips the CPU twin's empty instanced meshes.
-  if (webgl) expect(stats!.draws).toBeLessThanOrEqual(installed.draws * stats!.views);
-  else expect(stats?.draws).toBe(installed.draws * stats!.views);
+  // Neither path draws a LOD no instance can reach: three skips the CPU twin's empty instanced meshes, the GPU
+  // path hides the draws its instance tiles rule out (instanceTiles.ts). Every view and LOD with instances draws.
+  expect(stats!.draws).toBeLessThanOrEqual(installed.draws * stats!.views);
+  const filled = atP2.reduce((sum, check) => sum + [check, ...check.shadows, ...check.cameras]
+    .reduce((views, view) => views + view.gpu.filter((count) => count > 0).length, 0), 0);
+  expect(stats!.draws).toBeGreaterThanOrEqual(filled);
   await expect.poll(() => readoutDraws(page), { timeout: 20_000, message: "the readout counts every draw of the batches in every view, indirect or not" })
     .toBe(drawsBefore + stats!.draws);
   const drawsAfter = await readoutDraws(page);

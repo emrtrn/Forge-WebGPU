@@ -1,0 +1,115 @@
+// Where a GPU-driven batch's instances are, coarsely (PLE-03 follow-up: the per-type frame cost). The GPU
+// culls each instance, but three still processes every LOD mesh of every view on the CPU, also when the
+// GPU will draw nothing in it (an indirect draw of 0 instances, ~16 µs each). Most of them are empty: a
+// type's far LOD where all its instances are near, a shadow cascade or a reflection that sees none of them.
+//
+// - Tiles: the instances' origins by `INSTANCE_TILE` m squares of X/Z, each with the box of its origins and
+//   the range of their scales. They only grow while instances come and go (a move or removal never shrinks
+//   them) until the tile's last instance leaves, so a tile always contains its instances.
+// - `occupiedLods`: the LODs one view can draw, a superset of what the GPU's cull keeps (the same frustum
+//   test on a box that holds every instance's bounding sphere, the same distance bands on the range of
+//   distances the box allows). A LOD outside the mask has no instance in that view: its draw is hidden
+//   without waiting for the GPU, and nothing that the GPU would draw is ever hidden.
+
+export const INSTANCE_TILE = 16;
+
+export interface InstanceTile {
+  count: number;
+  minX: number; minY: number; minZ: number;
+  maxX: number; maxY: number; maxZ: number;
+  minScale: number;
+  maxScale: number;
+}
+
+/** Tiles by a numeric key of their X/Z indices. */
+export type InstanceTiles = Map<number, InstanceTile>;
+
+const KEY_SPAN = 2 ** 22;
+
+export function instanceTileKey(x: number, z: number): number {
+  const ix = Math.floor(x / INSTANCE_TILE), iz = Math.floor(z / INSTANCE_TILE);
+  return (ix + KEY_SPAN) * 2 * KEY_SPAN + (iz + KEY_SPAN);
+}
+
+/** The instance's scale as the cull measures it: its matrix's longest column. */
+export function matrixScale(m: ArrayLike<number>, at: number): number {
+  return Math.max(Math.hypot(m[at]!, m[at + 1]!, m[at + 2]!), Math.hypot(m[at + 4]!, m[at + 5]!, m[at + 6]!), Math.hypot(m[at + 8]!, m[at + 9]!, m[at + 10]!));
+}
+
+/** Counts the instance whose matrix starts at `at` into its tile, growing the tile's box and scale range. */
+export function addToTile(tiles: InstanceTiles, m: ArrayLike<number>, at: number): void {
+  const x = m[at + 12]!, y = m[at + 13]!, z = m[at + 14]!, scale = matrixScale(m, at);
+  const key = instanceTileKey(x, z);
+  const tile = tiles.get(key);
+  if (!tile) {
+    tiles.set(key, { count: 1, minX: x, minY: y, minZ: z, maxX: x, maxY: y, maxZ: z, minScale: scale, maxScale: scale });
+    return;
+  }
+  tile.count += 1;
+  if (x < tile.minX) tile.minX = x; if (x > tile.maxX) tile.maxX = x;
+  if (y < tile.minY) tile.minY = y; if (y > tile.maxY) tile.maxY = y;
+  if (z < tile.minZ) tile.minZ = z; if (z > tile.maxZ) tile.maxZ = z;
+  if (scale < tile.minScale) tile.minScale = scale; if (scale > tile.maxScale) tile.maxScale = scale;
+}
+
+/** Uncounts the instance whose matrix starts at `at`; its tile goes with its last instance. */
+export function removeFromTile(tiles: InstanceTiles, m: ArrayLike<number>, at: number): void {
+  const key = instanceTileKey(m[at + 12]!, m[at + 14]!);
+  const tile = tiles.get(key);
+  if (!tile) return;
+  tile.count -= 1;
+  if (tile.count <= 0) tiles.delete(key);
+}
+
+/** Slack against the GPU's float32 arithmetic, metres. */
+const SLACK = 0.05;
+
+/**
+ * Bit k set: LOD k may have instances in the view (planes: six normalized `n·p + w ≥ 0` planes, 24 floats;
+ * `origin`: where the view measures distances from). The batch's `bounds` (model-space sphere), its distance
+ * mode, the view's LOD starts (ascending, `lodCount - 1`) and its cull end are the cull pass's own.
+ */
+export function occupiedLods(
+  tiles: Iterable<InstanceTile>, planes: ArrayLike<number>, origin: readonly [number, number, number],
+  bounds: { readonly center: readonly [number, number, number]; readonly radius: number }, scaled: boolean,
+  starts: readonly number[], end: number, lodCount: number,
+): number {
+  // The LODs a band can give at all (not empty, not past the end): once these are all found, the rest is moot.
+  let full = 0;
+  for (let lod = 0; lod < lodCount; lod += 1) {
+    const from = lod === 0 ? 0 : starts[lod - 1]!, to = lod < lodCount - 1 ? starts[lod]! : Infinity;
+    if (to > from && from < end + SLACK) full |= 1 << lod;
+  }
+  if (full === 0) return 0;
+  const reach = Math.hypot(bounds.center[0], bounds.center[1], bounds.center[2]) + bounds.radius;
+  const [ox, oy, oz] = origin;
+  let mask = 0;
+  for (const tile of tiles) {
+    // The box holds every instance's bounding sphere: its origin box grown by the sphere's reach at the largest scale.
+    const grow = reach * tile.maxScale + SLACK;
+    let inside = true;
+    for (let p = 0; p < 6 && inside; p += 1) {
+      const nx = planes[p * 4]!, ny = planes[p * 4 + 1]!, nz = planes[p * 4 + 2]!, w = planes[p * 4 + 3]!;
+      const x = nx >= 0 ? tile.maxX + grow : tile.minX - grow;
+      const y = ny >= 0 ? tile.maxY + grow : tile.minY - grow;
+      const z = nz >= 0 ? tile.maxZ + grow : tile.minZ - grow;
+      inside = nx * x + ny * y + nz * z + w >= 0;
+    }
+    if (!inside) continue;
+    // The distances of the origins from the view's origin lie in [near, far].
+    let near = Math.hypot(Math.max(tile.minX - ox, 0, ox - tile.maxX), Math.max(tile.minY - oy, 0, oy - tile.maxY), Math.max(tile.minZ - oz, 0, oz - tile.maxZ));
+    let far = Math.hypot(Math.max(ox - tile.minX, tile.maxX - ox), Math.max(oy - tile.minY, tile.maxY - oy), Math.max(oz - tile.minZ, tile.maxZ - oz));
+    if (scaled) {
+      near /= Math.max(tile.maxScale, 1e-6);
+      far /= Math.max(tile.minScale, 1e-6);
+    }
+    near = Math.max(0, near - SLACK); far += SLACK;
+    if (near >= end) continue;
+    for (let lod = 0; lod < lodCount; lod += 1) {
+      const from = lod === 0 ? 0 : starts[lod - 1]!, to = lod < lodCount - 1 ? starts[lod]! : Infinity;
+      if (far >= from && near < to) mask |= 1 << lod;
+    }
+    if ((mask & full) === full) break;
+  }
+  return mask & full;
+}
