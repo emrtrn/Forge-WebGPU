@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.20 · 2026-12-02 · Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek.
+**Sürüm:** v0.21 · 2026-12-02 · PLE-04 (nilüfer ve su mercimeği) commit'lendi ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05.
+Önceki: v0.20 · 2026-12-02 · Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek.
 Önceki: v0.19 · 2026-12-02 · PLE-11 uygulandı (`e7749e4`): kıyı dalgası, kıyıya akan köpük, dalgayla salınan kostik; göl ve okyanus ortak. Teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.18 · 2026-12-02 · Kullanıcı PLE-06b'yi (kıyı cobble ve çakıl öbekleri) kabul etti; PLE-06b ve B · Kıyı grubu kapandı.
 Önceki: v0.17 · 2026-12-02 · Kullanıcı PLE-06a'yı kabul etti. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indirildi (kıyı ıslaklığı ve etek gerekmedi); teknik kapı geçti, görsel kabul kullanıcıda. Kostik, köpük ve kıyı dalgası hareketi PLE-11'e.
@@ -131,7 +132,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 |---|---|---|
 | A · Temel | PLE-00, PLE-01 | Çok yüksek |
 | B · Kıyı | PLE-02, PLE-03, PLE-06a, PLE-06b | Çok yüksek / yüksek |
-| C · Yüzey ve su altı | PLE-04, PLE-05 | Yüksek |
+| C · Yüzey ve su altı | PLE-04 (kapandı 2026-12-02), PLE-05 | Yüksek |
 | D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
 | E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
 | F · Sonraki | PLE-10; nehir / dere (göl bitince, ayrı plan) | Sonraki |
@@ -500,13 +501,33 @@ PLE-06a'nın göl dibi yüzeyi bunun üstüne ayrı örgü olarak gelir; çakı�
 
 ### PLE-04 · Nilüfer ve serbest yüzen bitkiler
 
-- [ ] **Nymphaea** üreticisi: çentikli yüzen yaprak (birkaç çap), çiçek; yaprak kümesi.
+**Durum:** kapandı (kullanıcı görsel kabulü, 2026-12-02; `6b0e84d`, `af08427`). Bu hafta Codex'e iş verilmedi
+(kullanıcı); üreticiler ve testleri Claude'da.
+
+- [x] **Nymphaea** üreticisi: çentikli yüzen yaprak (birkaç çap), çiçek; yaprak kümesi.
       **Lemna**: minik yaprak yaması (tek kartta çok yaprak), uzakta birleşik yama tonu.
-- [ ] Su yüzeyine çapa: örnek göl kotuna oturur; tepe noktasında `lakeWaveOffset` ile aynı
+- [x] Su yüzeyine çapa: örnek göl kotuna oturur; tepe noktasında `lakeWaveOffset` ile aynı
       dalga (Faz 7'nin son dalga fonksiyonu, yalnız okunur). Yüzeyle z-fighting ve planar
       yansımanın kırpma düzlemi denetlenir.
-- [ ] Z3 kuralları: nilüfer dipte köklü (derinlik bandı), su mercimeği korunaklı koylarda
+- [x] Z3 kuralları: nilüfer dipte köklü (derinlik bandı), su mercimeği korunaklı koylarda
       (korunaklılık kanalı) yamalar halinde.
+- *Tasarım (kullanıcı onayı, 2026-12-02):* çim üreticisine iki yüzen biçim (`water-lily`, `duckweed`;
+  `engine/procgen/grassFloating.ts`): nilüferde köksap başına basamaklı kotta çentikli yapraklar, kıvrık kenar,
+  genç olmayan bitkide çiçek; su mercimeği geometri yapraklar ve altında koyu yama, LOD1 birleşik tonlu yama
+  (doku yok). Starter'da `LakeWaterLily` (4 varyant) ve `LakeDuckweed` (3 varyant) tarifleri; foliage type'ın
+  yarıçapı yaprakların izdüşüm alanından, örnekler arası 0–6 mm z kaydırma. Dalga takibi foliage batch'ine
+  örnek gölgelendirme kancası (`render/foliage/floatingFoliage.ts`): göl şekli kayıt defterinden en çok 16 göllük
+  dalga tablosu, suyun bileşenleri, kıyı sönümü ve saati; suyun derinliği ve eğimi örneğin seed'inde
+  (`engine/water/ecosystem/lakeFloating.ts`), kot payı 3 mm + dalga yüksekliğinin %10'u. Kameradan 30–50 m
+  ötede yaprak dalga tepesine oturur (TRAA'nın alt piksel hareketi parıltı gibi göstermesin; hiçbir uzaklıkta
+  suyun altına girmez). Profilde **Open Water** (varsayılan 0,7): yüzen katmanların göl alanından beklenen
+  örtüsü bunu aşarsa yoğunlukları, stand'leriyle birlikte, düşürülür (`lakeSurfaceCover.ts`). Temperate Forest
+  Lake'e dört nilüfer ve üç su mercimeği katmanı. Su çizim kodu değişmedi.
+- *Kapı sonucu:* PleForestLakes üç göl, durgun / 2 cm / 10 cm dalga, başlıklı WebGPU ve WebGL2 ikizi 0 hata;
+  yapraklar yüzeyde ve suyla aynı fazda; uzak yamaların sabit kamerada kareler arası piksel aralığı dalgalı suda
+  8–14 (durgun suyla aynı; düzeltmeden önce 131–201); açık su 0,93 / 0,94 / 0,93 (profil 0,7); GPU 1,4–5 ms.
+  Ayar noktaları kullanıcıya söylendi: test göllerinde korunaklılık her yerde 0,7–0,88 (Shelter bandı az
+  kısıtlıyor); su mercimeğinin Depth bandı kenarı (Falloff 0,1) yakından ızgara boyunca düz çizgi.
 - *Kapı:* dalgalı ve durgun suda yapraklar yüzeyde kalıyor (batma, yüzme, titreme yok); sabit
   ve hareketli kamerada uzak yamalar titremiyor; açık su payı profilin değerinde kalıyor;
   görsel kabul kullanıcıda.
@@ -786,5 +807,6 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | PLE-11 (`e7749e4`): kıyı dalgası, kıyıya akan köpük, dalgayla salınan kostik (tasarım PLE-11 bölümünde, kullanıcı onaylı). Yüzey dalgası ve nilüfer kancası değişmedi. Kapı: `shoreSwash` testleri, su / World Builder / malzeme testleri, tür denetimi, katman / SDK / Node yükleme / dosya bütçesi; başlıklı WebGPU 0 hata: lake-1 üç poz ve 16 karelik dalga dizisi, Island (dev kancasıyla okyanus) ve Faz 7 Coast'ta nehir ve nehir ağzı. GPU payı lake-1'de kıyı dalgası ve salınım açık / kapalı: medyan +0,20 ms (su çizgisi), +0,13 ms (sığ), +0,07 ms (genel bakış). Düz kumsalda okyanus köpüğünün yayılması 4 m bantla sınırlandı. `smoke:render` push öncesinde; ekosistemsiz su referansları görsel kabulden sonra yeniden çekilir. Görsel kabul kullanıcıda. |
 | 2026-12-02 | Okyanus yüklenince arazinin kaybolması (kullanıcı): göl + nehir + okyanus yanındaki arazi 18 doku örnekliyordu (varsayılan sınır 16; okyanusun derinlik dokusuyla PLE-11 öncesinde de 17). Düzeltmeler: editörün ilk çerçevelemesi okyanus ızgarasını saymıyor (`d009ccb`), renderer adaptörün doku sınırını istiyor ve okyanusun planar yakalaması kırılan suları gizliyor (`b7ea417`), bütün su verisi dünya başına tek dokuda (`5eef7aa`, `WaterDataPool`: L05 arazisi varsayılan sınırda 15 doku). Kontrol: L05 editör ve oyun görünümü, nehirli kıyı, göl sahnesi; sınır 16 gösterilerek 0 hata, kıyı GPU'su +0,13 ms. |
 | 2026-12-02 | Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek. Push öncesinde `smoke:render` ve ekosistemsiz su referanslarının yeniden çekimi. |
+| 2026-12-02 | PLE-04 (`6b0e84d`, `af08427`): yüzen nilüfer ve su mercimeği biçimleri ve tarifleri, gölün dalgasını izleyen örnek kancası (uzakta dalga tepesinde durur), profilde Open Water, Temperate Forest Lake'e yedi yüzen katman. Kapı: üç göl × üç dalga durumu WebGPU ve WebGL2 0 hata, uzak yamalar titremiyor, açık su ≥ 0,93; testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05 (yeni oturum). |
 | 2026-12-02 | Nehir ekosistemi kaynağı not edildi (`ForgeWebGPU_Procedural_River_Ecosystem.pdf`): göl bitince, ayrı fazlı planla. Sıra: PLE-04 sonra PLE-05; PLE-11 için yeni oturum istemi yazıldı. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
