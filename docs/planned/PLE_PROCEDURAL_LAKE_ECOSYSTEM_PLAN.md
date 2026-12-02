@@ -1,6 +1,6 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar); teknik kapı geçti, görsel kabul kullanıcıda.
+**Sürüm:** v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
 Önceki: v0.13 · 2026-12-02 · Tür başına kare CPU'su çözüldü: GPU güdümlü batch'ler boş çizimleri atlıyor (örnek karoları); kaya türlerinin payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi.
 Önceki: v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
@@ -548,6 +548,12 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
       medium 80, low 0 = yalnız terrain), son çeyrekte gürültüyle erir, sınırın ötesindeki parça gizlenir.
       Gürültü yalnız kenar bandında ve erime mesafesinde çalışır (dallı; GPU payını yarıya indirdi).
       Gölge atmaz, seçilmez, opak (kırılmada görünür). Bileşenin `bed` anahtarı (Lake Bed, varsayılan açık).
+- [x] Göl başına ayar (kullanıcı isteği 2026-12-02, `c9a4273`): gölün Details > Lake Ecosystem'inde **Lake Bed Edge**
+      (Override Edge, Edge Start / End, Edge Noise Scale: profilin kenarı yerine) ve **Lake Bed Materials** (Material
+      1–4: profilin yuva materyali yerine, boş olan profilinkini kullanır; nerede çıktıklarını profilin bantları
+      belirler). Yalnız dip alanları değişince dip yerinde yeniden kurulur, bitkiler yeniden büyümez. Profilin
+      kendisi (bantlar, Sharpness, Rotation) profil düzenleyicisinde; starter profili projede salt okunur, kopyalanıp
+      gölün Profile alanına verilir.
 - *Kapı (2026-12-02; `.forge-cache/ple/capture.mts` `PLE_BED=1`, `baseline.mts` `PLE_TOGGLE=bed`,
   `compare_ple06a.py`; kayıt `render-refs/runs/2026-12-02T09-59-59Z-ple-06a-gate.json`, çekimler
   `render-refs/candidates/ple-06a-*`):*

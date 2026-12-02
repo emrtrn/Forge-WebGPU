@@ -1516,7 +1516,8 @@ düşen alan uyarı değil, **hatadır**.
     dizilerine koyar, sığ pikselleri dünyaya sabit gürültülü bir derinlik eşiğinde keser, kalite profilinin
     `lakeBedDistance`'ında erir. Kostik ve ıslaklık terrain'le aynı yoldan gelir (`terrainWaterLighting` →
     `render/materials/waterLighting.ts`); su kodu değişmez. Katman dizisi sıkıştırılmış doku okuyamadığı için
-    yüzey doku tarifinin `format: png` çıktısı vardır. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
+    yüzey doku tarifinin `format: png` çıktısı vardır. Göl bileşeninin `bedEdge` ve `bedMaterials` grupları profilin
+    kenarını ve yuva materyallerini o göl için geçersiz kılar; yalnız bunlar değişince dip yerinde yeniden kurulur. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
