@@ -114,6 +114,8 @@ export interface WorldLevel {
 
 /** `forge.lakeEcosystem` (features/water/schema.ts; the engine does not import features). */
 const LAKE_ECOSYSTEM_TAG = "forge.lakeEcosystem@1";
+/** Generated lakes, rivers and oceans reflect planar at the medium tier (the quality profile still caps it). */
+const PLANAR_WATER = { reflectionMode: "planar", reflectionQuality: "medium" } as const;
 
 export function worldLevel(build: WorldBuild, options: WorldLevelOptions): WorldLevel {
   const { levelId, terrainId, keep } = options;
@@ -137,7 +139,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   const owner = { id: terrain.id, position: terrain.transform.p };
   for (const course of build.ground.courses) {
     const first = course.points[0]!;
-    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id }));
+    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id, ...PLANAR_WATER }));
   }
   for (const lake of build.ground.lakes.slice(0, LAKE_LIMITS.bodies)) {
     const [minX, minZ] = lake.min, [maxX, maxZ] = lake.max;
@@ -156,7 +158,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
     const radius = Math.max(seed[0] - minX, maxX - seed[0], seed[1] - minZ, maxZ - seed[1]);
     // The working area reaches past the shore over the bank ring: a lake ecosystem's wet shore grows there.
     const size = Math.min(LAKE_LIMITS.size, Math.max(1, 2 * (radius + Math.max(build.def.spacing * 4, lake.transition))));
-    const actor = waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size });
+    const actor = waterActor("lake", actorId(`water/lake/${lake.id}`), `Lake ${lake.id}`, [seed[0], lake.surface, seed[1]], owner, { size, ...PLANAR_WATER });
     // PLE-08: the cover's (or the brief's) lake ecosystem, a seed of its own per lake.
     if (build.lakeEcosystem && "components" in actor) {
       const { profile, shoreWidth } = build.lakeEcosystem;
@@ -173,7 +175,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
       openEdges, offshoreDepth, offshorePolicy: openEdges.length === 4 ? "all" : "connectedBoundary", inlets,
       waves: { seed, windSpeed: 3, fetchKm: 12, swellStrength: 0.12, choppiness: 0.35 },
       shallowColor: "#32c7b6", deepColor: "#075268", absorptionDistance: 7,
-      foamStrength: 0.22, reflectionStrength: 0.32,
+      foamStrength: 0.22, reflectionStrength: 0.32, ...PLANAR_WATER,
     }));
   }
   if (build.playerStart) {

@@ -185,7 +185,7 @@ describe("buildWorldFromBrief", () => {
     expect(level.actors).toContainEqual(expect.objectContaining({
       parent: terrain.id,
       spatiallyLoaded: false,
-      components: { water: { type: "forge.river@1", terrain: terrain.id, spline: result.ground.courses[0]!.id } },
+      components: { water: { type: "forge.river@1", terrain: terrain.id, spline: result.ground.courses[0]!.id, reflectionMode: "planar", reflectionQuality: "medium" } },
     }));
     expect(result.deferred).toContainEqual(expect.stringMatching(/^foliage: /));
     expect(result.deferred.some((line) => line.startsWith("light and sky"))).toBe(false);
