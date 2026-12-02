@@ -1,0 +1,24 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_83973d3cb9ba6a7b7bb6289253cbfec8",
+  "form": "milfoil",
+  "variants": [
+    7,
+    17,
+    31,
+    43
+  ],
+  "height": 0.85,
+  "width": 0.034,
+  "bend": 0.3,
+  "shoots": 3,
+  "patchPlants": 1,
+  "footprint": 0.15,
+  "youngShoots": 0.2,
+  "dryBlades": 0.05,
+  "toneSpread": 0.5,
+  "lushColor": "#3a5422",
+  "toneColor": "#56662e",
+  "dryColor": "#6b5a32",
+  "headColor": "#7a3424"
+}

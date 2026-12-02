@@ -89,6 +89,15 @@ export const FoliageTypeFields = {
     },
     { hint: "Rüzgâr salınımı." },
   ),
+  underwaterSway: object(
+    {
+      enabled: bool({ default: false, hint: "Su altı bitkisi: örnekler rüzgârdan bağımsız, suyun içinde yavaşça salınır; su yüzeyinden yüksek bitki yüzeyin altına bastırılır." }),
+      amplitude: num({ min: 0, max: 1, default: 0.05, slider: [0, 0.3], label: "Amplitude (m)", hint: "Bitkinin tepesinin salınımda gittiği yol, metre (örnek ölçeği 1 iken)." }),
+      period: num({ min: 1, max: 30, default: 7, slider: [2, 15], label: "Period (s)", hint: "Bir salınımın süresi, saniye. Büyüdükçe hareket yavaşlar." }),
+      height: num({ min: 0.01, max: 20, default: 0.6, slider: [0.05, 3], label: "Height (m)", hint: "Salınımın tama ulaştığı yükseklik (pivotun üstü), metre; bitkinin boyu." }),
+    },
+    { label: "Underwater Sway", hint: "Su altı salınımı (göl ekosisteminin Submerged katmanları). Kameradan 30–50 m ötede durur." },
+  ),
   fadeSpread: num({ min: 0, default: 0, slider: [0, 100], hint: "Seyrelme aralığı, metre. Her örneğin solma penceresi bu aralıkta daha yakına kayar. Uzak kart kullanıldığında uygulanmaz." }),
   far: object(
     {

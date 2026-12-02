@@ -1,0 +1,23 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_1bf755147194815f12f3088224e60e7f",
+  "form": "hornwort",
+  "variants": [
+    5,
+    13,
+    23,
+    37
+  ],
+  "height": 0.55,
+  "width": 0.024,
+  "bend": 0.35,
+  "shoots": 5,
+  "patchPlants": 1,
+  "footprint": 0.15,
+  "youngShoots": 0.25,
+  "dryBlades": 0.06,
+  "toneSpread": 0.5,
+  "lushColor": "#2c4a1c",
+  "toneColor": "#46602a",
+  "dryColor": "#5e5230"
+}
