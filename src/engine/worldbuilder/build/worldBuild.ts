@@ -49,6 +49,7 @@ import { PAD_FALLOFF } from "../buildings.ts";
 import {
   coverDensity,
   coverPaint,
+  groundCoverForTerrain,
   coverPlantRules,
   coverRockCounts,
   coverSnowLine,
@@ -286,7 +287,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
   const bounds = briefWorldBounds(brief);
   const ground = createBriefTerrain(brief);
-  const cover = input.cover ?? null;
+  const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
     forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields),
@@ -316,7 +317,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => ({
     ...layer,
     ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
-  })) ?? structuredClone(PILOT_TUNING.layers);
+  })) ?? structuredClone(ground.ocean ? [...PILOT_TUNING.layers, PILOT_TUNING.beach] : PILOT_TUNING.layers);
   const size = terrain.tileQuads + 1;
   const tiles = def.tiles.map(({ key }) => {
     const { x, z } = created.tiles.get(key)!;

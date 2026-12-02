@@ -85,6 +85,8 @@ export interface CoverRoles {
   road: string;
   snow?: string;
   waterside?: string;
+  /** Ocean floor and exposed beach, from the resolved coastal palette. */
+  seabed?: string;
   /** Plot kinds, chosen per plot; a plot can also lie fallow (open ground). */
   fields?: string[];
 }
@@ -158,6 +160,8 @@ export interface GroundCover {
   id: string;
   name: string;
   layers: CoverLayer[];
+  /** Surface used on ocean worlds, from the dry beach into the sea. */
+  beach?: CoverLayer;
   roles: CoverRoles;
   /** Rock from the first slope to full at the second, degrees. */
   rock: { slope: [number, number] };
@@ -203,7 +207,7 @@ export interface CoverDensities {
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
 
-const COVER_KEYS = ["schema", "type", "id", "name", "layers", "roles", "rock", "forest", "waterside", "meadowPatches", "soilPattern", "fields", "snow", "stands", "plants", "rocks", "lakeEcosystem"];
+const COVER_KEYS = ["schema", "type", "id", "name", "layers", "beach", "roles", "rock", "forest", "waterside", "meadowPatches", "soilPattern", "fields", "snow", "stands", "plants", "rocks", "lakeEcosystem"];
 
 function known(ctx: Ctx, value: Record<string, unknown>, path: string, keys: readonly string[]): void {
   for (const key of Object.keys(value)) if (!keys.includes(key)) issue(ctx, `${path}${path ? "." : ""}${key}`, "is not a ground cover field");
@@ -227,7 +231,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const id = requireId(ctx, "id", value.id);
   const name = text(ctx, "name", value.name);
 
-  const layers = arrayOf(ctx, "layers", value.layers, (c, p, entry): CoverLayer | null => {
+  const readLayer = (c: Ctx, p: string, entry: unknown): CoverLayer | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
     known(c, raw, p, ["id", "name", "color", "material", "physicalMaterial", "forestFloorPatches"]);
@@ -244,7 +248,10 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       id: layerId, name: layerName, color, ...(material ? { material } : {}), ...(physicalMaterial ? { physicalMaterial } : {}),
       ...(raw.forestFloorPatches === true ? { forestFloorPatches: true } : {}),
     };
-  });
+  };
+  const layers = arrayOf(ctx, "layers", value.layers, readLayer);
+  const beach = value.beach === undefined ? null : readLayer(ctx, "beach", value.beach);
+  if (beach && layers.some(layer => layer.id === beach.id)) issue(ctx, "beach.id", "must be distinct from the base layers");
   if (layers.length === 0 || layers.length > COVER_MAX_LAYERS) issue(ctx, "layers", `must list 1..${COVER_MAX_LAYERS} layers`);
   const layerIds = new Set(layers.map((layer) => layer.id));
   if (layerIds.size !== layers.length) issue(ctx, "layers", "repeats a layer id");
@@ -427,7 +434,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   }
   return {
     cover: {
-      schema: GROUND_COVER_SCHEMA, type: "groundCover", id, name, layers,
+      schema: GROUND_COVER_SCHEMA, type: "groundCover", id, name, layers, ...(beach ? { beach } : {}),
       roles: {
         open, forest: forestLayer, rock: rockLayer, bed, pad, road,
         ...(snowLayer ? { snow: snowLayer } : {}), ...(watersideLayer ? { waterside: watersideLayer } : {}),
@@ -447,6 +454,19 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     },
     issues: [],
   };
+}
+
+/** Resolve the palette once before painting or previewing. A full eight-channel terrain
+ * shares its water-bed channel on ocean worlds, keeping every vegetation and road mask. */
+export function groundCoverForTerrain(cover: GroundCover, ocean: boolean): GroundCover {
+  if (!ocean || !cover.beach) return cover;
+  const beach = cover.beach;
+  const shared = cover.layers.length >= COVER_MAX_LAYERS;
+  const seabed = shared ? cover.roles.bed : beach.id;
+  const layers = shared
+    ? cover.layers.map(layer => layer.id === seabed ? { ...beach, id: seabed } : layer)
+    : [...cover.layers, beach];
+  return { ...cover, layers, roles: { ...cover.roles, seabed } };
 }
 
 function smoothstep(value: number): number {
@@ -569,6 +589,7 @@ export function coverPaint(
   const index = new Map(cover.layers.map((layer, i) => [layer.id, i]));
   const at = (id: string): number => index.get(id)!;
   const { roles } = cover;
+  const beachLayer = at(roles.seabed ?? roles.bed);
   const meadow = cover.meadowPatches && {
     island: at(cover.meadowPatches.island), dry: at(cover.meadowPatches.dry),
     sample: meadowWeights(brief.seed, brief.terrain.spacing),
@@ -636,7 +657,8 @@ export function coverPaint(
       ? smoothstep((height - context.snowLine + 12 * fbm(x / 70, z / 70, 3, brief.seed + 41)) / cover.snow.fade)
       : 0;
     const rock = smoothstep((slopeDeg - rock0) / (rock1 - rock0));
-    weights[at(roles.bed)]! += bed;
+    weights[beachLayer]! += coast;
+    weights[at(roles.bed)]! += bed - coast;
     if (roles.snow) weights[at(roles.snow)]! += (1 - bed) * snow;
     weights[at(roles.rock)]! += rock * (1 - bed) * (1 - snow);
     const ground = (1 - rock) * (1 - bed) * (1 - snow);

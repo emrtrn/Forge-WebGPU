@@ -138,7 +138,9 @@ export default defineRenderBinding({
         flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,
         river: authored.kind === "river",
         foamTexture: foamTexture ??= loadWaterFoamTexture(),
-        ...(ctx.precipitationCover ? { sheltered: (point) => ctx.precipitationCover!.coverAt(point) } : {}),
+        // Not on the ocean: its fragment stage is at WebGPU's 16 sampled-texture limit, and the cover's two
+        // depth cascades (rain ripples under roofs) would push it past and fail the pipeline.
+        ...(ctx.precipitationCover && authored.kind !== "ocean" ? { sheltered: (point) => ctx.precipitationCover!.coverAt(point) } : {}),
       });
     }
 

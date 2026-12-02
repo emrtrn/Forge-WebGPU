@@ -14,7 +14,7 @@
  * Pure and deterministic; dependency-free.
  */
 import { createBriefTerrain } from "./briefTerrain.ts";
-import { coverPaint, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
+import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
@@ -64,7 +64,7 @@ function hexColor(value: string): [number, number, number] {
  */
 export function randomWorldPreview(
   options: RandomWorldOptions,
-  cover: GroundCover,
+  sourceCover: GroundCover,
   resolution = RANDOM_PREVIEW_RESOLUTION,
 ): RandomWorldPreview {
   const { brief: raw, notes } = randomWorldBrief(options);
@@ -72,6 +72,7 @@ export function randomWorldPreview(
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
   const terrain = createBriefTerrain(brief);
+  const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
   const { min, max } = briefWorldBounds(brief);
   const [width, depth] = [max[0] - min[0], max[1] - min[1]];
   const n = resolution;

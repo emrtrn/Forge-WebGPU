@@ -64,6 +64,13 @@
         "physicalMaterial": "default"
       }
     ],
+    "beach": {
+      "id": "seabed",
+      "name": "Beach Sand",
+      "color": "#e6e1d2",
+      "material": "ast_3f2071fb8ece3a2900bf21772782927d",
+      "physicalMaterial": "default"
+    },
     "roles": {
       "open": "meadow",
       "forest": "forest",

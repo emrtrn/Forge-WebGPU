@@ -185,6 +185,25 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     material.colorNode = vec3(0);
     material.emissiveNode = lakeFoam(lakeBody);
     material.opacityNode = smoothstep(0, 0.065, edgeDepth);
+  } else {
+    material.colorNode = mix(mix(deep, shallow, transmittance), vec3(0.86, 0.94, 0.93), foam);
+    const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);
+    if (ocean) {
+      // The sea floor's light passes the water column: red goes first, so a pale bed under shallows reads
+      // turquoise instead of a milky film. Opaque enough that the shelf is seen as water.
+      const columnTint = exp(opticalPath.mul(vec3(0.34, 0.09, 0.055)).negate());
+      material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+      material.backdropNode = viewportSharedTexture(refractedUv).rgb.mul(columnTint);
+      material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.85);
+    } else {
+      material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+      material.backdropNode = viewportSharedTexture(refractedUv).rgb;
+      material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.4);
+    }
+  }
+  // Three uses scene.environmentIntensity for the scene-owned PMREM.
+  // Apply the body's own reflection control to that radiance as well.
+  if (lakeBody || ocean) {
     const setupEnvironment = material.setupEnvironment.bind(material);
     material.setupEnvironment = (builder) => {
       const environment = setupEnvironment(builder);
@@ -194,15 +213,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
       return environment;
     };
-    // With a scene-owned PMREM Three uses scene.environmentIntensity, even
-    // when envMapIntensity is zero. Give planar/off an explicit zero node.
     material.envNode = appearance.reflectionMode === "off" ? vec3(0) : null;
-  } else {
-    material.colorNode = mix(mix(deep, shallow, transmittance), vec3(0.86, 0.94, 0.93), foam);
-    material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
-    const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);
-    material.backdropNode = viewportSharedTexture(refractedUv).rgb;
-    material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.4);
   }
   material.envMapIntensity = appearance.reflectionMode === "off" ? 0 : appearance.reflectionStrength;
   let reflection: PuddleReflection | null = null;
@@ -214,8 +225,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       if (reflection === next) return;
       reflection = next;
       material.envMapIntensity = appearance.reflectionMode === "off" || next ? 0 : appearance.reflectionStrength;
-      if (lakeBody) {
+      if (lakeBody || ocean) {
         material.envNode = next || appearance.reflectionMode === "off" ? vec3(0) : null;
+      }
+      if (lakeBody) {
         material.emissiveNode = lakeFoam(next
           ? lakePlanarColor(lakeBody, next, normalSlope, finalNormal, finalRoughness, edgeDepth, reflectionStrength)
           : lakeBody);

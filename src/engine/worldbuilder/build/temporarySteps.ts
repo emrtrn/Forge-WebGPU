@@ -38,6 +38,7 @@ export const PILOT_TUNING = {
   rockFreeBoxes: [{ min: [-240, -240] as WorldPoint, max: [-30, -90] as WorldPoint }],
   /** A yard fence on the north and west of every `building.cabin` landmark. */
   fence: { role: "building.cabin", module: 3 },
+  beach: { id: "seabed", name: "Beach Sand", color: "#e6e1d2", material: "ast_3f2071fb8ece3a2900bf21772782927d", physicalMaterial: "default" } satisfies WorldTerrainLayerDef,
   layers: [
     { id: "meadow", name: "Meadow", color: "#6f9a4a", material: "ast_23112d5005133ab41ee14b6af7c2cf41" /* starter: lt-meadow */, physicalMaterial: "default" },
     { id: "forest", name: "Forest Floor", color: "#3f4f2c", material: "ast_2b965fe6c9e2c168ee0a2cf0ee81633b" /* starter: starter-mat-grass */, physicalMaterial: "default" },
@@ -76,8 +77,7 @@ function wetGround(terrain: BriefTerrain, x: number, z: number): number {
   const lake = terrain.lake(x, z);
   const [reach, fade] = PILOT_TUNING.lakeShore;
   const shore = lake ? 1 - smoothstep((-lake.inside - reach) / fade) : 0;
-  const coast = terrain.ocean ? oceanBeachWeight(terrain.ocean, x, z) : 0;
-  return Math.max(river, shore, coast);
+  return Math.max(river, shore);
 }
 
 /** Landmarks with level ground, world XZ. */
@@ -93,6 +93,14 @@ export function briefClearings(brief: WorldBrief): WorldPoint[] {
 export function paintWeights(brief: WorldBrief, terrain: BriefTerrain): (x: number, z: number, slopeDeg: number) => number[] {
   const tuning = PILOT_TUNING;
   const clearings = briefClearings(brief);
+  const surfaceWeights = (x: number, z: number, forest: number, rock: number) => {
+    const coast = terrain.ocean ? oceanBeachWeight(terrain.ocean, x, z) : 0;
+    const bed = Math.max(wetGround(terrain, x, z), coast);
+    const open = (1 - rock) * (1 - bed);
+    const weights = [open * (1 - forest), open * forest, rock * (1 - bed), 0, bed - coast, 0];
+    if (terrain.ocean) weights.push(coast);
+    return weights;
+  };
   if (brief.terrain.relief) {
     const reach = [
       ...brief.settlements.map((settlement) => [...briefToWorld(brief, settlement.center), settlement.radius ?? 150] as const),
@@ -104,9 +112,7 @@ export function paintWeights(brief: WorldBrief, terrain: BriefTerrain): (x: numb
       const rock = smoothstep((slopeDeg - rock0) / (rock1 - rock0));
       const wild = reach.reduce((nearest, [cx, cz, radius]) => Math.min(nearest, Math.hypot(x - cx, z - cz) - radius), Infinity);
       const forest = smoothstep((wild + 40 * fbm(x / 90, z / 90, 3, brief.seed + 29) - forest0) / (forest1 - forest0));
-      const riverbed = wetGround(terrain, x, z);
-      const open = (1 - rock) * (1 - riverbed);
-      return [open * (1 - forest), open * forest, rock * (1 - riverbed), 0, riverbed, 0];
+      return surfaceWeights(x, z, forest, rock);
     };
   }
   return (x, z) => {
@@ -117,9 +123,7 @@ export function paintWeights(brief: WorldBrief, terrain: BriefTerrain): (x: numb
     const clearing = clearings.reduce((most, [cx, cz]) =>
       Math.max(most, 1 - smoothstep((Math.hypot(x - cx, z - cz) + wobble - tuning.clearingRadius) / 12)), 0);
     const forest = smoothstep((out - tuning.meadowFade[0]) / (tuning.meadowFade[1] - tuning.meadowFade[0])) * (1 - clearing);
-    const riverbed = wetGround(terrain, x, z);
-    const open = (1 - rock) * (1 - riverbed);
-    return [open * (1 - forest), open * forest, rock * (1 - riverbed), 0, riverbed, 0];
+    return surfaceWeights(x, z, forest, rock);
   };
 }
 

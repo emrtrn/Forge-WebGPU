@@ -120,7 +120,8 @@ export const GroundCoverAssetType = dataDocumentType(
   "Zemin örtüsü ön ayarı: boya katmanları, eğim / yükseklik kuralları, kaya ve bitki yoğunlukları.",
   ".cover.json",
   [],
-  [{ path: "layers[].material", assetType: "forge.material" }, { path: "plants[].foliageType", assetType: "forge.foliageType" }, { path: "plants[].recipe", assetType: null }],
+  [{ path: "layers[].material", assetType: "forge.material" }, { path: "beach.material", assetType: "forge.material" },
+    { path: "plants[].foliageType", assetType: "forge.foliageType" }, { path: "plants[].recipe", assetType: null }],
 );
 
 export const DATA_DOCUMENT_TYPES: readonly DocumentAssetTypeDef[] = [

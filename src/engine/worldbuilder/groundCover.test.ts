@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COVERS, randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
-import { COVER_MAX_LAYERS, DEFAULT_COVER_DENSITIES, coverPaint, coverPlantRules, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
+import { COVER_MAX_LAYERS, DEFAULT_COVER_DENSITIES, coverPaint, coverPlantRules, groundCoverForTerrain, normalizeGroundCover, type GroundCover } from "./groundCover.ts";
 import { convertLandscapeFoliageRule } from "../forgeImport/foliage.ts";
 import { createBriefTerrain } from "./briefTerrain.ts";
 import { normalizeWorldBrief } from "./worldBrief.ts";
@@ -48,6 +48,11 @@ export function registerGroundCoverTests(check: Check): void {
       const cover = loadCover(file);
       assert.ok(cover.layers.length <= COVER_MAX_LAYERS);
       assert.ok(cover.layers.some((layer) => layer.id === cover.roles.road), `${file}: the road layer`);
+      const coastal = groundCoverForTerrain(cover, true);
+      assert.ok(coastal.layers.length <= COVER_MAX_LAYERS);
+      assert.ok(cover.beach?.material);
+      assert.equal(coastal.layers.find(layer => layer.id === coastal.roles.seabed)?.material, cover.beach.material);
+      assert.equal(groundCoverForTerrain(cover, false), cover);
     }
     const forest = packJson(COVERS.forest);
     const issues = (patch: Record<string, unknown>): string => normalizeGroundCover({ ...structuredClone(forest), ...patch }).issues.join();

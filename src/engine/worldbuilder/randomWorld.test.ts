@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { createBriefTerrain } from "./briefTerrain.ts";
 import { insidePolygon, sourceDistance } from "./field.ts";
 import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeight, oceanBedDepth, oceanLandDistance } from "./island.ts";
-import { coverPaint, normalizeGroundCover } from "./groundCover.ts";
+import { groundCoverForTerrain, coverPaint, normalizeGroundCover } from "./groundCover.ts";
 import { oceanMask } from "./masks.ts";
 import { paintWeights } from "./build/temporarySteps.ts";
 import { radialIslandArea } from "./islandShape.ts";
@@ -136,9 +136,9 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     }
   });
   check("random world coast A1: 70% interior and 2–3x measured painted beach across sizes, directions and seeds", () => {
-    const cover = // Boundary (plan 2b): the forest cover is a data document of the worldbuilder pack.
-    normalizeGroundCover(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")).data).cover!;
-    const bed = cover.layers.findIndex(layer => layer.id === cover.roles.bed);
+    const forest = normalizeGroundCover(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")).data).cover!;
+    const cover = groundCoverForTerrain(forest, true);
+    const sand = cover.layers.findIndex(layer => layer.id === cover.roles.seabed);
     for (const size of ["small", "medium"] as const) for (const seaSide of SEA_SIDES) for (const seed of [4, 11, 29]) {
       const world = brief({ size, seaSide, seed, landform: "coast", settlements: [], roads: "between" });
       const terrain = createBriefTerrain(world), ocean = terrain.ocean!, extent = worldExtent(size), half = extent / 2;
@@ -148,9 +148,9 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
         const x = -half + (i + .5) * extent / 128, z = -half + (j + .5) * extent / 128;
         const weights = paint(x, z, 0, terrain.height(x, z));
-        const sand = weights[bed]! / weights.reduce((a, b) => a + b, 0);
-        assert.equal(sand, pilot(x, z, 0)[4], "preview/cover and fallback paint agree");
-        if (ocean.distance(x, z) >= 0 && sand < .5) interior++;
+        const beach = weights[sand]!;
+        assert.equal(beach, pilot(x, z, 0)[6], "preview/cover and fallback paint agree");
+        if (ocean.distance(x, z) >= 0 && beach < .5) interior++;
       }
       assert.ok(Math.abs(interior / 128 ** 2 - .7) < .02, `${size}/${seaSide}/${seed}: interior ratio`);
       // Cross the actual paint, rather than equating shoreWidth with visible sand.
@@ -160,7 +160,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         const origin = [cx - axis[1]! * along, cz + axis[0]! * along] as const;
         const d = ocean.distance(...origin), shore = [origin[0] - axis[0]! * d, origin[1] - axis[1]! * d];
         let width = 0;
-        while (paint(shore[0]! + axis[0]! * (width + .25), shore[1]! + axis[1]! * (width + .25), 0, 0)[bed]! >= .5) width += .25;
+        while (paint(shore[0]! + axis[0]! * (width + .25), shore[1]! + axis[1]! * (width + .25), 0, 0)[sand]! >= .5) width += .25;
         assert.ok(width / 25 >= 2 && width / 25 <= 3);
         const sea = [shore[0]! - axis[0]! * 10, shore[1]! - axis[1]! * 10] as const;
         const oldProfile = structuredClone(world); delete oldProfile.ocean!.shoreProfile;
