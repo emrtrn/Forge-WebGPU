@@ -1752,6 +1752,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+2 Aralık 2026'da kullanıcı PLE-03'ü (kayalar, taşlar ve doğal kümelenme) görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a, göl dibi yüzeyi. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)
+
 2 Aralık 2026'da GPU güdümlü batch'ler boş çizimleri atlamaya başladı (örnek karoları, `render/gpu/instanceTiles.ts`): örnek alamayacak LOD'un çizimi CPU'da elenir. Göl sahnesinde kare CPU'su 28 → 18 ms, draw 1.046 → 552; PLE-03'ün 13 kaya türünün payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi. Render smoke'u geçti. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03--kayalar-taşlar-ve-doğal-kümelenme)
 
 2 Aralık 2026'da PLE-03 revizyonu commit'lendi: kayalar göl başına bir iki noktada irili ufaklı topluluklar halinde (küme `packing`), ana hatlarının en alçak zeminine oturup gömülüyor, LakeBoulder suyla aşınmış ve yassı. Teknik kapı geçti, bütçe PLE-03 düzeyinde; görsel kabul kullanıcıda. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
