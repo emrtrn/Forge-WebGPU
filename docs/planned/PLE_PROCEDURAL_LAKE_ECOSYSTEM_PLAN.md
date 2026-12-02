@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.16 · 2026-12-02 · PLE-06a sadeleşti (kullanıcı): dipte tek materyal (M_Gravel), kenar varsayılanları 0,4 / 1 / 1, dip AO'ya kenar üretmiyor.
+**Sürüm:** v0.17 · 2026-12-02 · Kullanıcı PLE-06a'yı kabul etti. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indirildi (kıyı ıslaklığı ve etek gerekmedi); teknik kapı geçti, görsel kabul kullanıcıda. Kostik, köpük ve kıyı dalgası hareketi PLE-11'e.
+Önceki: v0.16 · 2026-12-02 · PLE-06a sadeleşti (kullanıcı): dipte tek materyal (M_Gravel), kenar varsayılanları 0,4 / 1 / 1, dip AO'ya kenar üretmiyor.
 Önceki: v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
 Önceki: v0.13 · 2026-12-02 · Tür başına kare CPU'su çözüldü: GPU güdümlü batch'ler boş çizimleri atlıyor (örnek karoları); kaya türlerinin payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi.
@@ -131,6 +132,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 | D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
 | E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
 | F · Sonraki | PLE-10, nehir / dere | Sonraki |
+| G · Su hareketi | PLE-11 (kostik, köpük, kıyı dalgası; okyanusla ortak) | Kullanıcı isteği (2026-12-02); sırası kullanıcıda |
 
 ### PLE-00 · Doğrulama ve referans sahneler
 
@@ -595,17 +597,38 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
         yansımada da gönderiliyor (dip kırpma düzleminin altında; yansımadan çıkarmak ayrı bir katman
         sözleşmesi ister, PLE-09'a).
   - [x] WebGL2 ikizi (`forceWebGL`, lake-1 × yedi poz): dip kuruluyor ve çiziliyor, 0 hata.
-  - [ ] Görsel kabul kullanıcıda. Ayar noktaları: Lake Bed Material, Edge Start / End ve Edge Noise Scale
-        (dikiş), `lakeBedDistance`. (Maliyet ölçümü dört materyalli sürümle; tek materyalle doku okuması dörtte
-        bire indi, pay en çok o kadar.)
+  - [x] Görsel kabul (kullanıcı, 2026-12-02): gravel materyalli dip ve onunla kıyının `M_Sand_Dry`'ı arasındaki
+        geçiş yeterli. (Maliyet ölçümü dört materyalli sürümle; tek materyalle doku okuması dörtte bire indi, pay
+        en çok o kadar.) **Kapandı.**
 
 ### PLE-06b · Kıyı geçişi (Z1)
 
-- [ ] Su çizgisi ve üstü: terrain'in yatak katmanı + kıyı ıslaklığı + saçılan çakıl, küçük taş
-      ve yosunlu taş; sığ suda iri cobble parçaları ayrı örnek olarak dibe oturur.
-- [ ] İsteğe bağlı kıyı eteği: dip yüzeyinin su çizgisi üstüne dither'lı kenarla uzantısı;
-      yalnız 06a görüldükten sonra ve kuru kıyıda dikiş görünmüyorsa.
-- *Kapı:* kuru kıyı suya çekilmiyor, su çizgisinde sert bant yok; görsel kabul kullanıcıda.
+**Kapsam (kullanıcı, 2026-12-02):** 06a'yı gördükten sonra kullanıcı dip ile kıyının `M_Sand_Dry`'ı arasındaki
+geçişi yeterli buldu. Kıyı boyunca öbek öbek çakıl ve cobble yetiyor; ayrı kıyı ıslaklığı ve kıyı eteği
+gerekmedi (çıkarıldı). Kostik, köpük ve kıyı dalgasının hareketi PLE-11'e.
+
+- [x] Tarifler (starter `procgen/rocks/`, `forge generate`): **ShoreCobble** (suyla aşınmış tek cobble, `chunks`
+      tek blok, kutuluk 0,15, kırışma 70°; 0,26 × 0,13 × 0,2 m, ölçek 0,45–1,2: 12–31 cm; dört tohum, 320 / 80 / 20
+      üçgen, çarpışmaz, 35–55 m'de solar, Embed Share 0,25, Sink 0,1) ve **ShoreGravel** (çakıl öbeği: 1,1 m'de 30
+      taş, 1,5–5 cm; üç tohum, 2.400 / 600 üçgen, 22–35 m'de solar). Materyal `M_RockShore` (su çizgisi bandı).
+- [x] One per Cluster katmanı Around ile başka bir One per Cluster katmanının dışında kalır (yalnız Keep Out; Reach
+      merkezlere uygulanmaz). Hem kendi hücresinde hem çevresinde büyüyen katmanların çapa hesabında
+      ([proceduralFoliage.ts](../../src/engine/foliage/proceduralFoliage.ts) `forEachCentre`); `resolveLakeEcosystemAround`
+      önce merkez katmanları çözer, çevre katmanları çözülmüş merkezlerin çevresinde büyür (kayanın içinde kalan
+      cobble'ın çevresinde çakıl yok). Testler: cobble kayanın içine girmez, yalnız silinir, çakıl kalan
+      cobble'ların çevresinde; çözüm sırası.
+- [x] Temperate Forest Lake'e 11 katman (41 katman): `cobbles` stand'i (dört ShoreCobble; One per Cluster, Packing
+      0,3 m, 18 m aralık, 3 m yarıçap; −0,3…0,45 m derinlik, kıyıya −2…3 m; büyük kayalardan 0,3 m uzak), çevresinde
+      `cobblegravel` (üç ShoreGravel ve LakePebbles; Reach 3 m) ve kıyı boyunca tek başına çakıl öbekleri `gravel`
+      (14 m aralık, 2,5 m yarıçap, gürültülü). Değerler başlangıç; görsel ayar kullanıcıda.
+- *Kapı (2026-12-02; `.forge-cache/ple/capture06b.mts`, çekimler `.forge-cache/ple/shots-ple06b/`):*
+  - [x] Node tanığı (test projesinin üç gölü): göl başına 8–10 cobble öbeği (öbek başına 25–250 cobble, göl başına
+        590–850), çevre çakılı 150–210, tek başına çakıl öbeği 50–100 örnek; cobble −0,34…0,36 m derinlikte, kıyıya
+        −2,5…3,5 m. Cobble, çakıl ve çakıl taşlarının hiçbiri büyük kayanın ana hattı içinde değil; iki gölün
+        örnekleri karışmıyor.
+  - [x] Kontrol çekimi: lake-1 × dört poz, başlıklı Chrome, gerçek WebGPU, High, 0 hata.
+  - [ ] Görsel kabul kullanıcıda. Ayar noktaları (profil ve tariflerde): öbek aralığı / yarıçapı ve Packing,
+        derinlik ve kıyı bantları, Reach, katman yoğunlukları, ShoreCobble / ShoreGravel ölçek ve solma uzaklığı.
 
 ### PLE-07 · Kök, dal ve kuru ağaç gövdesi
 
@@ -664,6 +687,22 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
       ayakta kalır; nilüfer ve su mercimeği kışın yok; kar sazların üstünde. Buz su
       materyalini değiştireceği için kapsam dışı.
 - *Kapı:* PV-WES-01 / 03 / 05 / 08 göl bitkileriyle; mevsim geçişinde pipeline +0.
+
+### PLE-11 · Kıyı suyu hareketi: kostik, köpük ve kıyı dalgası
+
+**Kullanıcı isteği (2026-12-02, PLE-06a kabulünde):** kostik ve köpük şimdi tek yönde kayıyor. Bu dilim su
+görünümünü değiştirir; §1 ve §6'daki "su kodu değişmez" sınırı yalnız bu dilim için kalkar (kullanıcı isteği).
+Kıyı dalgası okyanusta da kullanılacak: göl ve okyanus ortak bir kıyı dalgası düğümünü paylaşmalı
+(okyanusun mevcut kıyı dalgası seyahat alanı, Faz 7.2, incelenip birleştirilir).
+
+- [ ] **Kostik:** yüzey dalgasının dipteki izi. Tek yönlü kayma yerine yüzeyin dalga hareketiyle git gel yapar
+      (dalga fazından türeyen salınım).
+- [ ] **Köpük:** açık sudan kıyıya doğru hareket eder (kıyı mesafesinin gradyanı yönünde).
+- [ ] **Kıyı dalgası (swash):** su periyodik olarak çekilir, kıyı ıslaklık bandının üst sınırına kadar yükselir;
+      çekilirken köpük bırakır, köpük kendiliğinden söner; her dalgada tekrar eder. Islaklık bandı dalgayla uyumlu.
+- *Kapı:* sabit kamerada dalga ritmi (kısa video ya da kare dizisi); kuru kıyı suya çekilmiyor; okyanus ve nehirde
+  regresyon yok; GPU payı ölçülür; görsel kabul kullanıcıda. Ekosistemsiz su referansları bu dilimden sonra
+  yeniden çekilir.
 
 ### Sonraki · Nehir ve dere
 
@@ -724,4 +763,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | PLE-03 revizyonu (`ccde25c`): küme Packing'i ile kaya toplulukları, ana hatta oturtma ve Sink, tarifin Embed Share'i, aşınmış LakeBoulder; göl başına 1–2 topluluk, taban boşluğu 0, Play'de collision, 0 hata. Kare CPU'su kararı (kullanıcı: tür başı maliyet motorda): GPU güdümlü batch'ler örnek alamayacak LOD'ların çizimlerini atlıyor (`92bfd6c`, örnek karoları); lake-1 kare CPU'su 27,6 → 18,3 ms, kaya payı +1,6 ms; render smoke'u 67/67. Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (yeni oturum). |
 | 2026-12-02 | PLE-06a (`7e54670`): göl dibi yüzeyi. Saf örgü (LOD kiriş kaldırması, bant ağırlıkları, parçalar) ve testleri, dip materyali (terrain katman dizileri, gürültülü kenar, mesafe erimesi, terrain'le ortak su ışığı), foliage bağlamasında gövde, kalite profilinde `lakeBedDistance`, profilde `bed` ve bileşende anahtar, tarifte PNG çıktısı, dört dip tarifi ve materyali. Kapı: üç göl × yedi poz 0 hata, terrain LOD'u dibi delmiyor, kıyı ve açık su değişmedi, GPU +0,33–0,39 ms, kare CPU'su değişmedi, draw +2–6, WebGL2 ikizi işlevsel. Görsel kabul kullanıcıda. Kullanıcı: bu hafta Codex'e iş yok. |
 | 2026-12-02 | Kullanıcı dibi L01'de denedi: tek materyal istedi (M_Gravel, kenar 0,4 / 1 / 1), üretilen dip materyallerini beğenmedi, AO'nun kenarda dibi havada gösterdiğini söyledi. `90cd875`: profil ve bileşen sürüm 2 (göçlü), tek materyal, dip derinlik yazmıyor ve terrain'den sonra çiziliyor. Materyal MRT'siyle AO muafiyeti planar yansımayı kırdığı için bırakıldı. Kontrol: AO açık lake-1 × yedi poz 0 hata, L01'in kaydı göçle okunuyor. |
+| 2026-12-02 | Kullanıcı PLE-06a'yı kabul etti; PLE-06a kapandı. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indi (ıslaklık ve etek gerekmedi). ShoreCobble ve ShoreGravel tarifleri, One per Cluster katmanında Around ile kaçınma, Temperate Forest Lake'e 11 katman. Kapı: foliage / ekosistem testleri, Node tanığı (kaya içinde örnek 0), lake-1 × dört poz WebGPU 0 hata. Görsel kabul kullanıcıda. Kostik ve köpük hareketi ile kıyı dalgası PLE-11 olarak eklendi (su kodu sınırı bu dilim için kalkar; okyanusla ortak). |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
