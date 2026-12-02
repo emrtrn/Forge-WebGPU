@@ -8,6 +8,7 @@ import type { createOceanDepth } from "./oceanDepth.ts";
 import type { LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
+import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
 import foamUrl from "./water-foam.png?url";
 
 /** Forge WebGL's procedural, repeating foam texture (tools/bake-water-foam.mjs). */
@@ -22,7 +23,7 @@ export function loadWaterFoamTexture(): Texture {
 // TSL does not retain the overloaded result types of mixed vector/scalar expressions.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
-const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, length, max, mix,
+const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, fract, length, max, mix,
   modelWorldMatrix, normalView, normalize, positionGeometry, positionViewDirection, positionWorld, pow,
   screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying, viewportSharedTexture } = TSL;
 
@@ -44,10 +45,12 @@ interface WaterMaterialOptions {
   readonly river: boolean;
   readonly foamTexture: Texture;
   readonly sheltered?: (position: Node<"vec3">) => Node<"float">;
+  /** The lake's or ocean's shore motion (PLE-11): its clock, the shore wave and the foam's open-water direction. */
+  readonly shore?: ShoreMotion;
 }
 
 export function createWaterMaterial(options: WaterMaterialOptions) {
-  const { appearance, lake, ocean, sheltered } = options;
+  const { appearance, lake, ocean, sheltered, shore: motion } = options;
   const cascades = options.cascades ?? [];
   const shallow = uniform(new Color(appearance.shallowColor));
   const deep = uniform(new Color(appearance.deepColor));
@@ -56,7 +59,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const roughness = uniform(appearance.roughness);
   const reflectionStrength = uniform(appearance.reflectionStrength);
   const time = uniform(0);
-  const waveTime = lake ? uniform(0) : null;
+  const waveTime = lake ? motion?.time ?? uniform(0) : null;
+  const shoreClock = motion?.time ?? time;
   const ripple = createWaterRipples();
   const tracks = Array.from({ length: 12 }, () => new Vector4());
   const trackArray = TSL.uniformArray(tracks, "vec4");
@@ -99,7 +103,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const taper = smoothstep(0, 4, depth);
     const nearShore = smoothstep(0, 0.65, depth).mul(float(1).sub(smoothstep(2, 6, depth)));
     const travel = ocean!.shoreTravel(at.xz);
-    const shoreWave = sin(travel.add(time).mul(2)).mul(nearShore).mul(float(1).sub(smoothstep(18, 24, travel))).mul(0.075);
+    const shoreWave = sin(travel.add(shoreClock).mul(2)).mul(nearShore).mul(float(1).sub(smoothstep(18, 24, travel))).mul(0.075);
     const main = cascades.length ? wave(at.xz, cell) : vec3(0, analyticHeight(at), 0);
     return main.mul(taper).add(vec3(0, shoreWave, 0)).mul(ocean!.mouthFade(at.xz));
   };
@@ -154,15 +158,53 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     for (const cascade of cascades) white = max(white, texture(cascade.displacement, meanPosition.xz.div(cascade.length)).w);
     return white.mul(smoothstep(0.45, 3, depth)).mul(ocean!.mouthFade(meanPosition.xz));
   })();
-  const drift = vec2(time.mul(0.07), time.mul(-0.04)).mul(lake?.foamSpeed ?? 1);
-  const grain = mix(texture(options.foamTexture, meanPosition.xz.mul(0.31 * (lake?.foamScale ?? 1)).add(drift)).r,
-    texture(options.foamTexture, meanPosition.xz.mul(1.13 * (lake?.foamScale ?? 1)).sub(drift)).r, 0.36).mul(0.85).add(0.15);
+  const foamScale = lake?.foamScale ?? 1, foamSpeed = lake?.foamSpeed ?? 1;
+  const grain: ShaderNode = (motion ? Fn(() => {
+    // PLE-11: the foam flows from open water to the shore along the shore's gradient: the lake's falling depth, the
+    // ocean's falling travel time; out at sea, or where the gradient vanishes, with the waves (or the wind).
+    const open = vec2(...motion.openDirection);
+    let toShore: ShaderNode;
+    let weight: ShaderNode;
+    if (ocean) {
+      const at = meanPosition.xz, step = 2;
+      const gradient = vec2(ocean.shoreTravel(at.add(vec2(step, 0))).sub(ocean.shoreTravel(at.sub(vec2(step, 0)))),
+        ocean.shoreTravel(at.add(vec2(0, step))).sub(ocean.shoreTravel(at.sub(vec2(0, step))))).negate().toVar();
+      toShore = gradient.div(max(length(gradient), 1e-6));
+      weight = smoothstep(0.004, 0.04, length(gradient).div(step * 2)).mul(float(1).sub(smoothstep(16, 22, ocean.shoreTravel(at))));
+    } else {
+      const slope = attribute("waterDepthSlope", "vec2").negate().toVar();
+      toShore = slope.div(max(length(slope), 1e-6));
+      weight = smoothstep(0.01, 0.05, length(slope));
+    }
+    const mixed = mix(open, toShore, weight).toVar();
+    const direction = mixed.div(max(length(mixed), 1e-4)).toVar();
+    // Two-phase flow map: each layer resets while its twin is fully shown, so the texture flows without a seam.
+    const layer = (scale: number, seconds: number, shift: number, offset: readonly [number, number]) => {
+      const p = meanPosition.xz.mul(scale * foamScale).toVar();
+      const reach = 0.08 * foamSpeed * seconds;
+      const a = fract(time.div(seconds).add(shift)).toVar(), b = fract(a.add(0.5));
+      const first = texture(options.foamTexture, p.sub(direction.mul(a.mul(reach)))).r;
+      const second = texture(options.foamTexture, p.sub(direction.mul(b.mul(reach))).add(vec2(...offset))).r;
+      return mix(first, second, abs(a.mul(2).sub(1)));
+    };
+    return mix(layer(0.31, 3, 0, [0.37, 0.61]), layer(1.13, 2.3, 0.25, [0.53, 0.19]), 0.36);
+  })() : Fn(() => {
+    const drift = vec2(time.mul(0.07), time.mul(-0.04)).mul(foamSpeed);
+    return mix(texture(options.foamTexture, meanPosition.xz.mul(0.31 * foamScale).add(drift)).r,
+      texture(options.foamTexture, meanPosition.xz.mul(1.13 * foamScale).sub(drift)).r, 0.36);
+  })()).mul(0.85).add(0.15).toVar();
+  // The shore wave: the backwash uncovers the shallows, the uprush brightens the foam at the moving edge.
+  const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz) : null;
+  const retreat: ShaderNode = swash ? swash.retreat.toVar() : float(0);
+  const shoreEdge: ShaderNode = edgeDepth.sub(retreat);
+  const shoreDepth: ShaderNode = depth.sub(retreat);
   const shore = lake
-    ? float(1).sub(smoothstep(0.045, lake.foamWidth * 0.23, edgeDepth)).mul(smoothstep(0.008, 0.11, edgeDepth))
+    ? float(1).sub(smoothstep(0.045, lake.foamWidth * 0.23, shoreEdge)).mul(smoothstep(0.008, 0.11, shoreEdge))
       .mul(smoothstep(0.44, 0.77, grain)).mul(0.45)
-    : float(1).sub(smoothstep(0.06, ocean ? 0.9 : 0.45, depth)).mul(smoothstep(0.005, 0.09, depth));
-  const travel = ocean ? ocean.shoreTravel(meanPosition.xz) : depth.mul(4.5);
-  const shorePhase = sin(travel.add(time).mul(2).add(grain.mul(3))).mul(0.3).add(0.7);
+    : float(1).sub(smoothstep(0.06, ocean ? 0.9 : 0.45, shoreDepth)).mul(smoothstep(0.005, 0.09, shoreDepth));
+  // The river keeps its depth-paced pulse; the lake and the ocean brighten with the uprush (0.7 is the old mean).
+  const shorePhase = swash ? mix(0.5, 1, swash.uprush) : motion ? float(0.7)
+    : sin(depth.mul(4.5).add(time).mul(2).add(grain.mul(3))).mul(0.3).add(0.7);
   const ambient = ocean ? smoothstep(0.65, 0.9, grain.mul(hash12Node(floor(meanPosition.xz.mul(0.23))).mul(0.4).add(0.6)))
     .mul(smoothstep(0.1, 0.6, crest)).mul(0.12) : float(0);
   const foam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength).add(wheelEffect.z), 0, 1);
@@ -185,7 +227,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     // with the volume and reflection entering once as scene-linear radiance.
     material.colorNode = vec3(0);
     material.emissiveNode = lakeFoam(lakeBody);
-    material.opacityNode = smoothstep(0, 0.065, edgeDepth);
+    material.opacityNode = smoothstep(0, 0.065, shoreEdge);
   } else {
     material.colorNode = mix(mix(deep, shallow, transmittance), vec3(0.86, 0.94, 0.93), foam);
     const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);
@@ -193,7 +235,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       // The sea floor's light passes the water column: red goes first, so a pale bed under shallows reads
       // turquoise instead of a milky film. Opaque enough that the shelf is seen as water.
       const columnTint = exp(opticalPath.mul(vec3(0.34, 0.09, 0.055)).negate());
-      material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+      material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam).mul(smoothstep(0, 0.025, shoreDepth));
       material.backdropNode = viewportSharedTexture(refractedUv).rgb.mul(columnTint);
       material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.85);
     } else {
@@ -243,7 +285,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     },
     update(seconds: number, input: WaterRippleInput | null) {
       time.value = seconds % (2 * Math.PI * 1000);
-      if (lake && waveTime) waveTime.value = lakeWaveTime(seconds, lake.waves);
+      if (motion) motion.update(seconds);
+      else if (lake && waveTime) waveTime.value = lakeWaveTime(seconds, lake.waves);
       ripple.update(input);
     },
     setTracks(puffs: readonly LakeRipple[]) {

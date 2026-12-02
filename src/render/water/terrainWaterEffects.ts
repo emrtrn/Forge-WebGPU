@@ -2,14 +2,21 @@ import type { Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import type { ActorId } from "../../core/index.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
+import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
+import { causticRidge } from "./shoreSwash.ts";
 import { packedWaterScalars, TerrainWaterAtlas, waterScalar } from "./terrainWaterAtlas.ts";
 
 export interface TerrainWaterEffect {
   readonly caustics: boolean;
   readonly ocean?: boolean;
-  readonly shoreWetness?: (point: Node<"vec3">) => Node<"float">;
+  /** Shore field at a point: x wetness, y the swash band coordinate (engine/water/shoreSwash.ts). */
+  readonly shore?: (point: Node<"vec3">) => Node<"vec2">;
   /** Depth and valid connected water coverage at world XZ. */
   sample?(xz: Node<"vec2">): Node<"vec2">;
+  /** The shore wave on the ground at a band coordinate: x wetness, y foam (render/water/shoreSwash.ts). */
+  readonly swash?: (point: Node<"vec3">, band: Node<"float">) => Node<"vec2">;
+  /** The caustics' sway with the surface waves; without it the caustics flow (the river). */
+  readonly sway?: (xz: Node<"vec2">) => Node<"vec4">;
 }
 
 const EMPTY: readonly TerrainWaterEffect[] = [];
@@ -72,44 +79,57 @@ async function prepareCausticMask(bounds: readonly [number, number, number, numb
 
 export async function prepareLocalWaterEffect(bounds: readonly [number, number, number, number], spacing: number,
   sample: (x: number, z: number) => { depth: number } | null, caustics: boolean, work: CooperativeWork,
-  prepareShore?: (atlas: TerrainWaterAtlas) => Promise<NonNullable<TerrainWaterEffect["shoreWetness"]>>,
+  prepareShore?: (atlas: TerrainWaterAtlas) => Promise<NonNullable<TerrainWaterEffect["shore"]>>,
 ): Promise<TerrainWaterEffect & { dispose(): void }> {
   const atlas = new TerrainWaterAtlas();
   const mask = caustics ? await prepareCausticMask(bounds, spacing, sample, atlas, work) : null;
   const shore = await prepareShore?.(atlas);
   await atlas.prepare(work);
-  return { caustics, ...(mask ? { sample: mask } : {}), ...(shore ? { shoreWetness: shore } : {}), dispose: () => atlas.dispose() };
+  return { caustics, ...(mask ? { sample: mask } : {}), ...(shore ? { shore } : {}), dispose: () => atlas.dispose() };
 }
 
+/** x ocean wetness, y caustics, z shore wetness, w shore wave foam (render/materials/waterLighting.ts). */
 export function terrainWaterLighting(sources: readonly TerrainWaterEffect[], effects: TerrainWaterEffects, point: Node<"vec3">) {
   return TSL.Fn(() => {
     const oceanWetness = TSL.float(0).toVar();
     const shoreWetness = TSL.float(0).toVar();
     const caustics = TSL.float(0).toVar();
+    const foam = TSL.float(0).toVar();
     TSL.If(effects.enabled, () => {
       for (const source of sources) {
-        if (source.shoreWetness) shoreWetness.assign(TSL.max(shoreWetness, source.shoreWetness(point)));
+        const band = TSL.float(SWASH_OUTSIDE).toVar();
+        if (source.shore) {
+          const shore = source.shore(point).toVar();
+          shoreWetness.assign(TSL.max(shoreWetness, shore.x));
+          band.assign(shore.y);
+        }
         if (source.sample) {
           const sample = source.sample;
           const hit = sample(point.xz).toVar();
           const underWater = TSL.If(hit.y.greaterThan(0.5), () => {
             if (source.ocean) oceanWetness.assign(TSL.max(oceanWetness, TSL.float(1).sub(TSL.smoothstep(0.05, 1.45, hit.x))));
             if (source.caustics) caustics.assign(TSL.max(caustics, TSL.smoothstep(0.035, 0.22, hit.x)
-              .mul(TSL.exp(hit.x.mul(-0.48)))));
+              .mul(TSL.exp(hit.x.mul(-0.48))).mul(causticRidge(point, effects.time, source.sway?.(point.xz) ?? null))));
+            if (source.ocean) band.assign(hit.x.negate());
           });
           if (source.ocean) underWater.ElseIf(hit.x.greaterThan(-1.4), () => {
             const adjacent = TSL.max(TSL.max(sample(point.xz.add(TSL.vec2(0.6, 0))).y, sample(point.xz.sub(TSL.vec2(0.6, 0))).y),
               TSL.max(sample(point.xz.add(TSL.vec2(0, 0.6))).y, sample(point.xz.sub(TSL.vec2(0, 0.6))).y));
             oceanWetness.assign(TSL.max(oceanWetness, adjacent.mul(0.44)));
+            // Above the sea the band climbs in height; a dry pit below sea level stays outside it.
+            TSL.If(hit.x.lessThanEqual(0), () => { band.assign(hit.x.negate().div(SWASH_BAND_HEIGHT)); });
+          });
+        }
+        if (source.swash) {
+          const swash = source.swash;
+          TSL.If(band.lessThan(1.5), () => {
+            const ground = swash(point, band).toVar();
+            shoreWetness.assign(TSL.max(shoreWetness, ground.x));
+            foam.assign(TSL.max(foam, ground.y));
           });
         }
       }
     });
-    const x = point.x.mul(3.6), z = point.z.mul(3.6);
-    const time = effects.time;
-    const first = TSL.sin(x.add(TSL.sin(z.mul(1.37).sub(time))).add(time.mul(0.52)));
-    const second = TSL.sin(z.mul(0.9).add(TSL.sin(x.mul(1.1).add(time.mul(0.7)))).sub(time.mul(0.64)));
-    const ridge = TSL.pow(TSL.float(1).sub(TSL.abs(first.add(second)).mul(0.5)), 13);
-    return TSL.vec3(oceanWetness, caustics.mul(ridge).mul(effects.sun), shoreWetness);
+    return TSL.vec4(oceanWetness, caustics.mul(effects.sun), shoreWetness, foam);
   })();
 }

@@ -1,4 +1,5 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Texture } from "three/webgpu";
+import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
+import { max, select } from "three/tsl";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -33,6 +34,8 @@ import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../..
 import type { TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
 import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/waterMaterial.ts";
+import { OCEAN_SWASH_WIDTH } from "../../engine/water/shoreSwash.ts";
+import { createLakeShoreMotion, createOceanShoreMotion, swashGround, type ShoreMotion } from "../../render/water/shoreSwash.ts";
 import type { UnderwaterSample } from "../../render/water/underwaterView.ts";
 import { Lake, MirrorPlane, Ocean, ReflectiveSurface, River, WaterStatusKey, type LakeData, type OceanData, type RiverData } from "./schema.ts";
 
@@ -63,6 +66,8 @@ interface Surface {
   readonly disposeLake?: () => void;
   /** A lake's shape for its ecosystem (PLE-01); published when the surface goes live. */
   readonly lakeShape?: Omit<LakeShape, "version">;
+  /** The lake's or ocean's shore motion (PLE-11), shared by its material and its terrain effect. */
+  readonly shore?: ShoreMotion;
   /** The shape version this surface published; released surfaces remove only their own. */
   published?: number;
   material: ReturnType<typeof createWaterMaterial>;
@@ -129,8 +134,9 @@ export default defineRenderBinding({
       } } : {}),
     });
 
-    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions) {
+    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions, shore?: ShoreMotion) {
       return createWaterMaterial({
+        ...(shore ? { shore } : {}),
         appearance: authored.data,
         ...(ocean ? { ocean: ocean.depth, cascades: ocean.simulation?.textures ?? [] } : {}),
         ...(lake ? { lake } : {}),
@@ -159,8 +165,8 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape"> = {}, lake?: LakeMaterialOptions): Surface {
-      const material = makeMaterial(authored, extra.ocean, lake);
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "shore"> = {}, lake?: LakeMaterialOptions): Surface {
+      const material = makeMaterial(authored, extra.ocean, lake, extra.shore);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
       mesh.position.set(...anchor);
@@ -232,8 +238,11 @@ export default defineRenderBinding({
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             signal.throwIfAborted();
-            const shore = data.shoreWetness && data.shoreWetnessStrength > 0 ? (atlas: TerrainWaterAtlas) =>
-              prepareLakeShoreWetness({ ...shape, coverage: connected }, (x, z) => query.depthAt(x, z), data, atlas, work) : undefined;
+            // The shore wave reads the same field as the wetness band it climbs.
+            const wetness = data.shoreWetness && data.shoreWetnessStrength > 0;
+            const shore = wetness || data.shoreWaves.enabled ? (atlas: TerrainWaterAtlas) =>
+              prepareLakeShoreWetness({ ...shape, coverage: connected }, (x, z) => query.depthAt(x, z),
+                { ...data, shoreWetnessStrength: wetness ? data.shoreWetnessStrength : 0 }, atlas, work) : undefined;
             effect = await prepareLocalWaterEffect([...lake.bounds.min, ...lake.bounds.max],
               Math.min(0.75, def.spacing), sample, data.caustics, work, shore);
             const geometry = surfaceGeometry(shape.positions, shape.depths, shape.indices);
@@ -242,6 +251,12 @@ export default defineRenderBinding({
               surfaceWavesEnabled: data.waveHeight > 0, surfaceWaveHeight: data.waveHeight, surfaceWaveLength: data.waveLength,
               surfaceWavePeriod: data.wavePeriod, surfaceWaveDirection: data.waveDirection, surfaceWaveShoreDepth: data.waveShoreDepth,
             }, shape.position[0], shape.position[2]);
+            const motion = createLakeShoreMotion(waves, [shape.position[0], shape.position[2]], data.shoreWaves, data.causticSway);
+            effect = {
+              ...effect,
+              ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
+              ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz, band) } : {}),
+            };
             lakeDepth ??= createLakeSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
             // World frame for the ecosystem's field: snapshot heights sit on the terrain origin, shore on the lake centre.
             const heights = new Float32Array(snapshot.heights.length);
@@ -255,7 +270,7 @@ export default defineRenderBinding({
               lake: entry.actor.id, terrain: terrain.actor,
               input: { min: connected.min, nx: connected.nx, nz: connected.nz, spacing: connected.spacing, heights, level: at.y, wet: connected.triangles, shore: worldShore },
             };
-            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape },
+            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape, shore: motion },
               { ...data, waves, normal, coverage, sceneDepth: lakeDepth });
           } catch (error) {
             effect?.dispose();
@@ -338,10 +353,17 @@ export default defineRenderBinding({
         }) : null;
         const depth = createOceanDepth(coverage, shore);
         const ocean: OceanView = { coverage, depth, simulation, simulatedAt: -1, quality, next: null };
+        const motion = createOceanShoreMotion(depth.shoreTravel, data.waves, data.shoreWaves, data.causticSway);
         return createSurface(entry, terrain.actor, authored, geometry, [at.x, at.y, at.z], (x, z) => {
           const hit = sampleOceanCoverage(coverage, x, z);
           return hit.status === "wet" ? { depth: hit.depth, level: at.y, normal: [0, 1, 0] } : null;
-        }, { ocean, effect: { ocean: true, caustics: data.caustics, sample: (at) => depth.depthAndWet(at) } });
+        }, { ocean, shore: motion, effect: {
+          ocean: true, caustics: data.caustics, sample: (at) => depth.depthAndWet(at),
+          ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
+          // On the beach the band ends at its height or its width from the water line, as a lake's wetness band.
+          ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz,
+            select(band.lessThan(0), band, max(band, depth.shoreReach(point.xz).div(OCEAN_SWASH_WIDTH)))) } : {}),
+        } });
       } finally { terrain.release(); }
     }
 
@@ -485,7 +507,7 @@ export default defineRenderBinding({
                 ocean.simulation = simulation;
                 ocean.quality = quality;
                 ocean.simulatedAt = -1;
-                surface.material = makeMaterial(surface.authored, ocean);
+                surface.material = makeMaterial(surface.authored, ocean, undefined, surface.shore);
                 mesh.material = surface.material.material;
                 registerReflection(surface);
                 previousMaterial.dispose();

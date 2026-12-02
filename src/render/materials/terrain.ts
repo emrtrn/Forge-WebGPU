@@ -239,7 +239,7 @@ export interface TerrainFarTint {
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
-  setWaterLighting(lighting: THREE.Node<"vec3"> | null): void;
+  setWaterLighting(lighting: THREE.Node<"vec4"> | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
   setFarTint(tint: TerrainFarTint | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;

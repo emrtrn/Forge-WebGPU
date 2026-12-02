@@ -21,6 +21,18 @@ const shoreWetness = {
   shoreWetnessStrength: num({ min: 0, max: 1, default: 0.65, label: "Shore Wetness Strength" }),
 };
 
+// PLE-11: the shore wave (swash) and the caustics' sway, shared by the lake and the ocean (engine/water/shoreSwash.ts).
+const shoreMotion = {
+  causticSway: num({ min: 0, max: 1, default: 0.15, label: "Caustic Sway (m)", hint: "Dipteki kostik deseninin yüzey dalgasıyla git gel genliği. 0 deseni sabit tutar." }),
+  shoreWaves: object({
+    enabled: bool({ default: true, label: "Shore Waves", hint: "Su periyodik olarak çekilir, kıyı ıslaklık bandına doğru yükselir ve çekilirken köpük bırakır." }),
+    runup: num({ min: 0, max: 1, default: 1, label: "Run-up", hint: "Dalganın kıyı ıslaklık bandının ne kadarına tırmandığı; 1 bandın üst sınırı." }),
+    retreat: num({ min: 0.005, max: 0.5, default: 0.06, slider: [0.005, 0.3], label: "Retreat Depth (m)", hint: "Dalga çekilirken su çizgisinin açığa çıkardığı su derinliği." }),
+    foam: num({ min: 0, max: 2, default: 1, label: "Left Foam", hint: "Çekilen suyun kıyıda bıraktığı köpüğün gücü." }),
+    foamFade: num({ min: 0.2, max: 10, default: 2.5, label: "Foam Fade (s)", hint: "Bırakılan köpüğün sönme süresi." }),
+  }, { label: "Shore Waves" }),
+};
+
 export const Ocean = defineComponent("forge.ocean", 1, {
   terrain: actorRef({ label: "Terrain" }),
   openEdges: array(enumOf(["west", "east", "north", "south"], { default: "west" }), { default: ["west", "east", "north", "south"] }),
@@ -37,6 +49,7 @@ export const Ocean = defineComponent("forge.ocean", 1, {
     seed: num({ min: 0, max: 4_294_967_295, default: 1337, step: 1 }),
   }),
   ...appearance,
+  ...shoreMotion,
 }, { label: "Ocean", hint: "Y konumu deniz kotudur. Açık kenarlar denizle bağlantıyı belirler.", spatial: true });
 
 export const Lake = defineComponent("forge.lake", 1, {
@@ -75,7 +88,8 @@ export const Lake = defineComponent("forge.lake", 1, {
   foamStrength: num({ min: 0, max: 2, default: 0.7 }),
   foamWidth: num({ min: 0.2, max: 4, default: 1 }),
   foamScale: num({ min: 0.1, max: 10, default: 2 }),
-  foamSpeed: num({ min: 0, max: 3, default: 2 }),
+  foamSpeed: num({ min: 0, max: 3, default: 2, hint: "Köpüğün açık sudan kıyıya doğru akış hızı." }),
+  ...shoreMotion,
 }, { label: "Lake", hint: "XZ konumu havza tohumu, Y konumu su kotudur.", spatial: true });
 
 export const River = defineComponent("forge.river", 1, {

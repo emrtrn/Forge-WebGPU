@@ -3,11 +3,13 @@ import * as TSL from "three/tsl";
 import type { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
 import type { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
+import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
 import { packedWaterScalars, waterScalar, type TerrainWaterAtlas } from "./terrainWaterAtlas.ts";
 
 type Bounds = readonly [number, number, number, number];
 type Segment = readonly [number, number, number, number, number, number];
-type ShoreSample = (position: Node<"vec3">) => Node<"float">;
+/** x wetness, y the swash band coordinate (engine/water/shoreSwash.ts). */
+type ShoreSample = (position: Node<"vec3">) => Node<"vec2">;
 
 export interface ShoreWetnessOptions {
   readonly shoreWetness: boolean;
@@ -116,8 +118,10 @@ async function prepareShoreField(bounds: Bounds, options: ShoreWetnessOptions, s
   return TSL.Fn(([point]: [Node<"vec3">]) => {
     const uv = point.xz.sub(TSL.vec2(origin[0] + minX, origin[2] + minZ)).div(TSL.vec2(spanX, spanZ)).toVar();
     const wet = TSL.float(0).toVar();
+    const band = TSL.float(SWASH_OUTSIDE).toVar();
     TSL.If(submerged(point), () => {
       wet.assign(options.shoreWetnessStrength);
+      band.assign(point.y.sub(origin[1] + levels[0]));
     }).ElseIf(uv.x.greaterThanEqual(0).and(uv.x.lessThanEqual(1)).and(uv.y.greaterThanEqual(0)).and(uv.y.lessThanEqual(1)), () => {
       const at = uv.mul(TSL.vec2(nx, nz)).sub(0.5).clamp(TSL.vec2(0), TSL.vec2(nx - 1, nz - 1)).toVar();
       const lo = TSL.ivec2(TSL.floor(at)).toVar();
@@ -130,10 +134,12 @@ async function prepareShoreField(bounds: Bounds, options: ShoreWetnessOptions, s
       const above = point.y.sub(level).toVar();
       TSL.If(above.greaterThanEqual(0), () => {
         wet.assign(TSL.float(1).sub(TSL.smoothstep(0, 1, bank.x.mul(2).sub(1)))
-          .mul(TSL.float(1).sub(TSL.smoothstep(0.08, 0.35, above))).mul(options.shoreWetnessStrength));
+          .mul(TSL.float(1).sub(TSL.smoothstep(0.08, SWASH_BAND_HEIGHT, above))).mul(options.shoreWetnessStrength));
+        // The band ends where the wetness does: at its width from the water line or its height above it.
+        band.assign(TSL.max(TSL.max(bank.x.mul(2).sub(1), 0), above.div(SWASH_BAND_HEIGHT)));
       });
     });
-    return wet;
+    return TSL.vec2(wet, band);
   });
 }
 

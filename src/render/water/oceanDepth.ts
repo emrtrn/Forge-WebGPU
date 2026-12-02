@@ -1,4 +1,4 @@
-import { DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, RedFormat, Vector4, type Node } from "three/webgpu";
+import { DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, RedFormat, RGFormat, Vector4, type Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { OCEAN_OFFSHORE_TRANSITION, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import type { OceanShoreField } from "../../engine/water/oceanShore.ts";
@@ -9,7 +9,13 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
   const atlas = new DataTexture(storage.data, storage.width, storage.height, RedFormat, FloatType);
   atlas.name = "ocean native terrain coverage";
   atlas.needsUpdate = true;
-  const coastal = new DataTexture(Uint16Array.from(shore.travel, (value) => DataUtils.toHalfFloat(value)), shore.width, shore.height, RedFormat, HalfFloatType);
+  // R: shallow wave travel time; G: metres from the water line (PLE-11, the shore wave's run-up on the beach).
+  const packed = new Uint16Array(shore.travel.length * 2);
+  for (let i = 0; i < shore.travel.length; i++) {
+    packed[i * 2] = DataUtils.toHalfFloat(shore.travel[i]!);
+    packed[i * 2 + 1] = DataUtils.toHalfFloat(shore.reach[i]!);
+  }
+  const coastal = new DataTexture(packed, shore.width, shore.height, RGFormat, HalfFloatType);
   coastal.magFilter = coastal.minFilter = LinearFilter;
   coastal.name = "ocean shallow wave travel time";
   coastal.needsUpdate = true;
@@ -27,8 +33,10 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
   }
   setInlets(coverage.inlets ?? []);
 
-  const shoreTravel = (point: Node<"vec2">) => TSL.texture(coastal, point.sub(TSL.vec2(...body.bounds.min))
-    .div(TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]))).level(TSL.float(0)).r;
+  const coastalAt = (point: Node<"vec2">) => TSL.texture(coastal, point.sub(TSL.vec2(...body.bounds.min))
+    .div(TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]))).level(TSL.float(0));
+  const shoreTravel = (point: Node<"vec2">) => coastalAt(point).r;
+  const shoreReach = (point: Node<"vec2">) => coastalAt(point).g;
 
   const mouthFade = TSL.Fn(([world]: [Node<"vec2">]) => {
     const fade = TSL.float(1).toVar();
@@ -80,5 +88,5 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     return TSL.vec2(TSL.select(outside, offshore, depth), TSL.float(wet));
   });
 
-  return { depthAndWet, mouthFade, shoreTravel, setInlets, dispose() { atlas.dispose(); coastal.dispose(); } };
+  return { depthAndWet, mouthFade, shoreTravel, shoreReach, setInlets, dispose() { atlas.dispose(); coastal.dispose(); } };
 }

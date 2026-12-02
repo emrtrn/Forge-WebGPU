@@ -47,7 +47,7 @@ export interface LakeBedMaterialInput {
 
 export interface LakeBedMaterial {
   readonly material: THREE.MeshStandardNodeMaterial;
-  setWaterLighting(lighting: THREE.Node<"vec3"> | null): void;
+  setWaterLighting(lighting: THREE.Node<"vec4"> | null): void;
   /** Distance the bed starts to dissolve and is gone by, metres. */
   setFade(start: number, end: number): void;
   dispose(): void;
@@ -110,16 +110,16 @@ export function createLakeBedMaterial(input: LakeBedMaterialInput): LakeBedMater
   material.normalNode = transformNormalToView(worldNormal);
   material.maskNode = keep.and(positionWorld.y.lessThan(uLevel));
   const apply = (lighting: AnyNode): void => {
-    const lit = waterLitSurface(albedo, rough, vec3(lighting.x, lighting.y, max(lighting.z, UNDERWATER_WETNESS)));
+    const lit = waterLitSurface(albedo, rough, vec4(lighting.x, lighting.y, max(lighting.z, UNDERWATER_WETNESS), lighting.w));
     material.colorNode = vec4(lit.color, 1);
     material.roughnessNode = lit.roughness;
     material.emissiveNode = lit.emissive;
     material.needsUpdate = true;
   };
-  apply(vec3(0, 0, 0));
+  apply(vec4(0, 0, 0, 0));
   return {
     material,
-    setWaterLighting(lighting) { apply(lighting ?? vec3(0, 0, 0)); },
+    setWaterLighting(lighting) { apply(lighting ?? vec4(0, 0, 0, 0)); },
     setFade(start, end) { (uFade.value as THREE.Vector2).set(start, Math.max(end, start + 0.001)); },
     dispose() {
       material.dispose();
