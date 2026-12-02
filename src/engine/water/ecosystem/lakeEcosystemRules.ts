@@ -14,7 +14,8 @@
  *
  * Composition (PLE-03): a One per Cluster layer (`cluster.centre`) puts one instance at each cluster's centre
  * (a large rock); in a stand the members deal the clusters by their density shares (one rock per cluster, its
- * kind by the cluster). A layer with `around` grows round those instances and never inside them; the rule
+ * kind by the cluster). With `packing` a cluster holds a rock group instead: many rocks on a sub-grid, the
+ * largest in its middle, and a stand's members deal the slots. A layer with `around` grows round those instances and never inside them; the rule
  * works them out itself ({@link resolveLakeEcosystemAround} hands it the anchors' rules and types), so no rule
  * waits for another.
  *
@@ -44,7 +45,7 @@ export interface LakeEcosystemLayerInput {
   readonly distance: LakeEcosystemBandInput;
   readonly shelter: LakeEcosystemBandInput;
   readonly slope: { readonly min: number; readonly max: number; readonly falloff: number };
-  readonly cluster: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly centre?: boolean };
+  readonly cluster: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly centre?: boolean; readonly packing?: number };
   readonly noise: { readonly amount: number; readonly scale: number };
   readonly edgeScale: number;
   /** Stand name; layers with the same one share a grid and clusters. Empty or absent: on its own. */
@@ -206,6 +207,10 @@ export function resolveLakeEcosystemAround(
 }
 
 function layerCluster({ cluster }: LakeEcosystemLayerInput): FoliageClusterParams | undefined {
-  return cluster.enabled && cluster.spacing > 0 && cluster.radius > 0
-    ? { spacing: cluster.spacing, radius: Math.min(cluster.radius, cluster.spacing / 2), ...(cluster.centre ? { centre: true } : {}) } : undefined;
+  if (!(cluster.enabled && cluster.spacing > 0 && cluster.radius > 0)) return undefined;
+  const packing = cluster.centre && (cluster.packing ?? 0) > 0 ? cluster.packing! : 0;
+  return {
+    spacing: cluster.spacing, radius: Math.min(cluster.radius, cluster.spacing / 2),
+    ...(cluster.centre ? { centre: true } : {}), ...(packing > 0 ? { packing } : {}),
+  };
 }

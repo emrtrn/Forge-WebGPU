@@ -31,6 +31,7 @@ import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generatePebblePatch } from "../../src/engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../src/engine/procgen/rock/rockGenerator.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
+import { meshBounds, type ProcMesh } from "../../src/engine/procgen/mesh.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
 import { treePrototypeKey } from "../../src/engine/procgen/tree/treeRecipe.ts";
@@ -127,6 +128,14 @@ function rockFoliageFields(raw: unknown): JsonObject {
   return out;
 }
 
+/** The recipe's sink share as the type's `sink`: metres of this prototype's own height (absent at 0). */
+function rockSink(raw: unknown, mesh: ProcMesh): JsonObject {
+  const share = ((raw ?? {}) as JsonObject).sink;
+  if (typeof share !== "number" || !(share > 0)) return {};
+  const { min, max } = meshBounds(mesh);
+  return { sink: round(share * (max[1] - min[1])) };
+}
+
 function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[]): Output[] {
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.rock;
@@ -145,7 +154,7 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       ...(chunks ? data.chunks as JsonObject | undefined : undefined),
       seed, size: data.size, shape: data.shape, cuts: data.cuts, variance: data.variance,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
-      flattenBottom: data.flattenBottom, embedDepth: data.embedDepth,
+      flattenBottom: data.flattenBottom, embedDepth: data.embedDepth, embedShare: data.embedShare,
       lods: chunks && Array.isArray(data.lods) ? data.lods.length : data.lods,
     });
     if (!result.ok) throw new Error(`seed ${seed}: ${result.report.message}`);
@@ -184,6 +193,7 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       ...rockFoliageFields(data.foliage),
       // Chunk rocks are irregular: the lake ecosystem's Around layers keep out of their outline (older shapes write none).
       ...(data.shape === "chunks" ? { footprint: rockFootprint(result.lods[0]!.positions) } : {}),
+      ...rockSink(data.foliage, result.lods[0]!),
     };
     outputs.push({ path: `${folder}/${stem}_${seed}.foliagetype.json`, id: typeId, text: stringifyDocument(foliageType) });
   }

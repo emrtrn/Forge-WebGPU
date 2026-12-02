@@ -32,6 +32,7 @@
   },
   "flattenBottom": 0.5,
   "embedDepth": 0.04,
+  "embedShare": 0.2,
   "lods": [
     3,
     2,
@@ -43,6 +44,7 @@
     "scaleMin": 0.5,
     "scaleMax": 1.3,
     "cullStart": 45,
-    "cullEnd": 70
+    "cullEnd": 70,
+    "sink": 0.1
   }
 }

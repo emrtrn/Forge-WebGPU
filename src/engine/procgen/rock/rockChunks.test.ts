@@ -44,14 +44,14 @@ function assertColliderContains(result: ReturnType<typeof chunks>): void {
 test("chunk params use finite defaults and normalize the block and detail ranges", () => {
   assert.deepEqual(normalizeRockChunkParams(), {
     seed: 1, size: [2, 1.4, 1.7], variance: 0.25, countMin: 1, countMax: 3,
-    boxiness: 0.7, spread: 0.6, points: 28, jitter: 0.08, creaseAngle: 35, embedDepth: 0.1, lods: 3,
+    boxiness: 0.7, spread: 0.6, points: 28, jitter: 0.08, creaseAngle: 35, embedDepth: 0.1, embedShare: 0, lods: 3,
   });
   assert.deepEqual(normalizeRockChunkParams({
     seed: -1.5, size: [0, NaN, 2000], variance: 1, countMin: 4.9, countMax: 2,
-    boxiness: -1, spread: Infinity, points: 96.9, jitter: -1, creaseAngle: 200, embedDepth: -1, lods: 3.5,
+    boxiness: -1, spread: Infinity, points: 96.9, jitter: -1, creaseAngle: 200, embedDepth: -1, embedShare: 2, lods: 3.5,
   }), {
     seed: 0xffffffff, size: [0.01, 1.4, 1000], variance: 0.6, countMin: 4, countMax: 4,
-    boxiness: 0, spread: 0.6, points: 96, jitter: 0, creaseAngle: 180, embedDepth: 0, lods: 3,
+    boxiness: 0, spread: 0.6, points: 96, jitter: 0, creaseAngle: 180, embedDepth: 0, embedShare: 0.9, lods: 3,
   });
 });
 

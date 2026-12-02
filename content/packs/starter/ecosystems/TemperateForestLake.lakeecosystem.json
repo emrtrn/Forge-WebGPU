@@ -6,19 +6,19 @@
       "id": "boulder-a",
       "category": "rocks",
       "zone": "shore",
-      "foliageType": "ast_65cf0798e77f23ebaa6de03d9ce46201",
+      "foliageType": "ast_0b20f2e1a4618cf210cc2def60975c0b",
       "density": 0.3,
       "anchor": "ground",
       "depth": {
         "enabled": true,
-        "min": -0.4,
-        "max": 0.7,
+        "min": -0.5,
+        "max": 1,
         "falloff": 0.25
       },
       "distance": {
         "enabled": true,
         "min": -4,
-        "max": 5,
+        "max": 7,
         "falloff": 1
       },
       "shelter": {
@@ -34,9 +34,10 @@
       },
       "cluster": {
         "enabled": true,
-        "spacing": 12,
-        "radius": 5,
-        "centre": true
+        "spacing": 70,
+        "radius": 13,
+        "centre": true,
+        "packing": 2.6
       },
       "noise": {
         "amount": 0,
@@ -59,14 +60,14 @@
       "anchor": "ground",
       "depth": {
         "enabled": true,
-        "min": -0.4,
-        "max": 0.7,
+        "min": -0.5,
+        "max": 1,
         "falloff": 0.25
       },
       "distance": {
         "enabled": true,
         "min": -4,
-        "max": 5,
+        "max": 7,
         "falloff": 1
       },
       "shelter": {
@@ -82,9 +83,10 @@
       },
       "cluster": {
         "enabled": true,
-        "spacing": 12,
-        "radius": 5,
-        "centre": true
+        "spacing": 70,
+        "radius": 13,
+        "centre": true,
+        "packing": 2.6
       },
       "noise": {
         "amount": 0,
@@ -102,19 +104,19 @@
       "id": "boulder-c",
       "category": "rocks",
       "zone": "shore",
-      "foliageType": "ast_f29140710dc8faf6f06c87522d3af0a8",
+      "foliageType": "ast_6846970e341a5854229bbc4a21a04020",
       "density": 0.2,
       "anchor": "ground",
       "depth": {
         "enabled": true,
-        "min": -0.4,
-        "max": 0.7,
+        "min": -0.5,
+        "max": 1,
         "falloff": 0.25
       },
       "distance": {
         "enabled": true,
         "min": -4,
-        "max": 5,
+        "max": 7,
         "falloff": 1
       },
       "shelter": {
@@ -130,9 +132,10 @@
       },
       "cluster": {
         "enabled": true,
-        "spacing": 12,
-        "radius": 5,
-        "centre": true
+        "spacing": 70,
+        "radius": 13,
+        "centre": true,
+        "packing": 2.6
       },
       "noise": {
         "amount": 0,
@@ -178,9 +181,10 @@
       },
       "cluster": {
         "enabled": true,
-        "spacing": 12,
-        "radius": 5,
-        "centre": true
+        "spacing": 70,
+        "radius": 13,
+        "centre": true,
+        "packing": 2.6
       },
       "noise": {
         "amount": 0,
@@ -226,9 +230,10 @@
       },
       "cluster": {
         "enabled": true,
-        "spacing": 12,
-        "radius": 5,
-        "centre": true
+        "spacing": 70,
+        "radius": 13,
+        "centre": true,
+        "packing": 2.6
       },
       "noise": {
         "amount": 0,

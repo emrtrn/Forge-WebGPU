@@ -16,6 +16,8 @@ export interface FoliageTypeParams {
   farTint?: number;
   /** The base outline: model-space distance from the origin to the edge at 16 even azimuths from +X (PLE-03 `around`). */
   footprint?: number[];
+  /** Model-space metres: each instance sinks a random 0..sink further into the ground, times its scale (PLE-03 rocks). */
+  sink?: number;
 }
 
 function finiteNumber(value: unknown, fallback: number): number {

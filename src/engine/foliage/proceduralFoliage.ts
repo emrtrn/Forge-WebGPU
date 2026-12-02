@@ -348,7 +348,11 @@ export function generateFoliageCell(
     const groundDrop = groundRadius > 0
       ? scale * groundRadius * Math.hypot(n[0], n[2]) / Math.max(n[1], 0.5)
       : 0;
-    writeMatrix(matrices, count * 16, x, y - groundDrop, z, n, type.alignToNormal, yaw, scale, offset);
+    // A type with a base outline (rocks) sits on its rim's lowest ground; `sink` rolls from the yaw's draw
+    // (four turns of it), so the stream of draws stays as it was.
+    const seat = type.footprint && water?.anchor !== "surface" ? foliageSeatDrop(type, surface, x, y, z, n, yaw, scale) : 0;
+    const sink = type.sink ? type.sink * ((yawT * 4) % 1) * scale : 0;
+    writeMatrix(matrices, count * 16, x, y - groundDrop - seat - sink, z, n, type.alignToNormal, yaw, scale, offset);
     count += 1;
   };
   if (rule.stand) {
@@ -379,6 +383,39 @@ interface FoliageCentre {
   scale: number;
   yaw: number;
   offset: number;
+  /** Metres the instance sinks below its seat (the type's `sink` × its roll × scale). */
+  sink: number;
+  /** On the ground (not floating on a water surface): it is seated on its outline. */
+  grounded: boolean;
+}
+
+/** The seat drop never exceeds this share of the instance's widest outline radius (a rock on a crest stays visible). */
+const SEAT_MAX_DROP = 0.5;
+
+/**
+ * How far an instance with a base outline (`type.footprint`) drops so its rim meets the ground (PLE-03
+ * revision B): the outline, turned and scaled with the instance, is laid round its seat on the base plane
+ * (tilted with the normal when the type aligns to it), and the instance drops by the most the ground falls below
+ * that plane at the outline — the trunk `groundRadius` idea along a whole outline. 0 without an outline.
+ */
+export function foliageSeatDrop(
+  type: Pick<FoliageTypeParams, "footprint" | "alignToNormal">, surface: Pick<FoliageSurface, "heightAt">,
+  x: number, y: number, z: number, normal: Vec3, yaw: number, scale: number,
+): number {
+  const outline = type.footprint;
+  if (!outline?.length) return 0;
+  const n = type.alignToNormal ? normal : UP, ny = Math.max(n[1], 0.2);
+  let drop = 0, widest = 0;
+  for (let k = 0; k < outline.length; k += 1) {
+    // A model azimuth φ faces world azimuth φ − yaw (foliageAnchorEdge).
+    const angle = k / outline.length * 2 * Math.PI - yaw, radius = outline[k]! * scale;
+    widest = Math.max(widest, radius);
+    const dx = Math.cos(angle) * radius, dz = Math.sin(angle) * radius;
+    const ground = surface.heightAt(x + dx, z + dz);
+    if (ground === null) continue;
+    drop = Math.max(drop, y - (n[0] * dx + n[2] * dz) / ny - ground);
+  }
+  return Math.min(drop, SEAT_MAX_DROP * widest);
 }
 
 /**
@@ -404,11 +441,13 @@ function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surfa
   if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
   if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
   if (!(mask >= CENTRE_MIN_MASK)) return null;
+  const scale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size;
   return {
-    x, y, z, normal,
-    scale: type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size,
+    x, y, z, normal, scale,
     yaw: type.randomYaw ? centre.turn * 2 * Math.PI : 0,
     offset: type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * centre.lift,
+    sink: (type.sink ?? 0) * centre.sink * scale,
+    grounded: rule.water?.anchor !== "surface",
   };
 }
 
@@ -436,7 +475,11 @@ function generateCentredCell(
     if (placed.length < maxInstances) placed.push(at);
   });
   const matrices = new Float32Array(placed.length * 16);
-  placed.forEach((at, index) => writeMatrix(matrices, index * 16, at.x, at.y, at.z, at.normal, type.alignToNormal, at.yaw, at.scale, at.offset));
+  placed.forEach((at, index) => {
+    // Seated here, not in foliageCentreAt: the rules growing round the instances need only where they stand.
+    const seat = at.grounded ? foliageSeatDrop(type, surface, at.x, at.y, at.z, at.normal, at.yaw, at.scale) : 0;
+    writeMatrix(matrices, index * 16, at.x, at.y - seat - at.sink, at.z, at.normal, type.alignToNormal, at.yaw, at.scale, at.offset);
+  });
   return { count: placed.length, matrices };
 }
 

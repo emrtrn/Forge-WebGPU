@@ -56,6 +56,7 @@ export const RockRecipeFields = {
   ),
   flattenBottom: num({ min: 0, max: 1, default: 0.5, hint: "Alt yüzün düzlenme oranı (0 hiç, 1 tam)." }),
   embedDepth: num({ min: 0, max: 1000, default: 0.05, slider: [0, 2], hint: "Zemine gömülme derinliği, metre." }),
+  embedShare: num({ min: 0, max: 0.9, default: 0, label: "Embed Share", hint: "Chunks: kaya yüksekliğinin Embed Depth'e ek olarak zemine gömülen payı (suyla aşınmış kıyı kayasında tabanı görünmez). 0 kapalı." }),
   patch: object({
     count: num({ min: 0, max: 64, default: 0, step: 1, label: "Pebbles per Patch", hint: "0: tek kaya. 1 ve üstü: bu kadar çakıl tek mesh'te (çakıl öbeği); boyutu Size değil aşağıdaki aralık belirler." }),
     radius: num({ min: 0.02, max: 10, default: 0.35, slider: [0.05, 2], hint: "Çakılların dağıldığı daire yarıçapı, metre." }),
@@ -69,6 +70,7 @@ export const RockRecipeFields = {
     scaleMax: num({ min: 0.001, max: 100, default: 1, slider: [0.1, 4], hint: "Örnek ölçeğinin üst sınırı." }),
     cullStart: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
     cullEnd: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz; küçük taş ve çakılda kısa tutun)." }),
+    sink: num({ min: 0, max: 0.9, default: 0, label: "Sink Share", hint: "Örnek başına rastgele ek gömülme: en çok kaya yüksekliğinin bu payı, örneğin ölçeğiyle büyür. Türe metre olarak yazılır. 0 kapalı." }),
   }, { hint: "Üretilen foliage türünün yerleşim ayarları; varsayılanlar türe yazılmaz." }),
   lods: array(num({ min: 0, max: 16, default: 3, step: 1, hint: "Alt bölünme düzeyi." }), {
     default: [3, 2, 1],

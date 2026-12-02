@@ -153,6 +153,7 @@ const LakeEcosystemLayer = object({
     spacing: num({ min: 0.5, max: 500, default: 10, slider: [1, 60], hint: "Küme merkezleri arası uzaklık, metre." }),
     radius: num({ min: 0.1, max: 250, default: 3, slider: [0.2, 30], hint: "Ortalama küme yarıçapı, metre." }),
     centre: bool({ default: false, label: "One per Cluster", hint: "Her kümenin merkezine tek örnek (büyük kaya): büyük küme büyük örnek alır, yoğunluk kullanılmaz; mesafe ve kaliteyle seyrelmez. Başka katmanlar Around ile çevresinde büyür." }),
+    packing: num({ min: 0, max: 50, default: 0, slider: [0, 8], label: "Packing (m)", hint: "One per Cluster ile: kümede tek örnek yerine bu aralıkta sık bir alt ızgarada çok sayıda örnek (kaya topluluğu); ortada en büyükler, kenara doğru küçülür ve seyrelir. Stand üyeleri yuvaları paylaşır. 0: kümede bir." }),
   }, { hint: "Doğal kümelenme." }),
   around: object({
     layer: text({ default: "", label: "Around Layer", hint: "One per Cluster açık bir katmanın kimliği: bu katman onun örneklerinin çevresinde büyür, içine girmez. Boş: kapalı." }),

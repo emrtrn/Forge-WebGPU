@@ -30,20 +30,28 @@ export interface FoliageClusterParams {
    * centres with `FoliageRuleParams.around`.
    */
   centre?: boolean;
+  /**
+   * With `centre`: a rock group instead of one instance (PLE-03 revision). Slots on a jittered sub-grid this many
+   * metres apart, each inside a cluster, hold one instance: the largest near the cluster's middle, smaller and
+   * sparser toward its rim, with a random share on top. 0 or absent: one instance per cluster.
+   */
+  packing?: number;
 }
 
-/** A cluster's centre (`centre` rules): where its one instance stands. */
+/** A cluster's centre (`centre` rules): where its one instance stands, or one slot of a packed group. */
 export interface FoliageClusterCentre {
   readonly x: number;
   readonly z: number;
-  /** 0..1 across the clusters' size range: a larger cluster has a larger instance. */
+  /** 0..1 across the clusters' size range: a larger cluster has a larger instance (packed: larger near the middle). */
   readonly size: number;
   /** 0..1, fixed per cluster: the instance's turn. */
   readonly turn: number;
   /** 0..1, fixed per cluster: the instance's height offset. */
   readonly lift: number;
-  /** 0..1, fixed per cluster: the stand member it grows (the grid's `oneSpecies` pick). */
+  /** 0..1, fixed per cluster: the stand member it grows (the grid's `oneSpecies` pick; packed: per slot). */
   readonly pick: number;
+  /** 0..1, fixed per instance: how far it sinks into the ground (the type's `sink`). */
+  readonly sink: number;
 }
 
 const CLUSTER_SALT = 0x2c1b3c6d;
@@ -95,11 +103,17 @@ export function foliageClusterPick(cluster: FoliageClusterParams, seed: number, 
 }
 
 const CENTRE_SALT = 0x3c6ef372;
+const PACK_SALT = 0x510e527f;
+/** A packed slot's jitter: its share of the sub-grid step, so neighbours stay at least the rest apart. */
+const PACK_JITTER = 0.6;
+/** A packed slot is always taken where the cluster's mask is at least 1 / PACK_FILL; sparser toward the rim. */
+const PACK_FILL = 2.5;
 
 /**
  * Visits the present clusters whose centres fall in [minX, maxX) × [minZ, maxZ), in grid order. The centre,
  * presence and size are the grid's own (the same rolls as `fill`), so a rule's centres sit in the clusters its
- * neighbours read; the turn and lift come from a stream of their own.
+ * neighbours read; the turn and lift come from a stream of their own. With `packing`, the slots of the clusters'
+ * rock groups that fall in the rectangle instead ({@link forEachPackedSlot}).
  */
 export function forEachFoliageClusterCentre(
   cluster: FoliageClusterParams, seed: number, minX: number, minZ: number, maxX: number, maxZ: number,
@@ -107,6 +121,7 @@ export function forEachFoliageClusterCentre(
 ): void {
   const spacing = cluster.spacing, radius = foliageClusterRadius(cluster);
   if (!(radius > 0) || !(spacing > 0) || !(maxX > minX) || !(maxZ > minZ)) return;
+  if ((cluster.packing ?? 0) > 0) { forEachPackedSlot(cluster, seed, minX, minZ, maxX, maxZ, visit); return; }
   const fromX = Math.floor(minX / spacing), toX = Math.floor(maxX / spacing);
   const fromZ = Math.floor(minZ / spacing), toZ = Math.floor(maxZ / spacing);
   if ((toX - fromX + 1) * (toZ - fromZ + 1) > MAX_CACHED_CELLS) return;
@@ -120,7 +135,42 @@ export function forEachFoliageClusterCentre(
       const centreSeed = foliageCellSeed((seed ^ CENTRE_SALT) >>> 0, gx, gz);
       visit({
         x, z, size: clusterRoll(cellSeed, 4), turn: clusterRoll(centreSeed, 1), lift: clusterRoll(centreSeed, 2),
-        pick: clusterRoll(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, gx, gz), 1),
+        pick: clusterRoll(foliageCellSeed((seed ^ SPECIES_SALT) >>> 0, gx, gz), 1), sink: clusterRoll(centreSeed, 3),
+      });
+    }
+  }
+}
+
+/**
+ * A packed cluster's slots (PLE-03 revision: many large rocks together, not one rock in a ring of pebbles).
+ * The slots sit on a world-aligned sub-grid `packing` apart, jittered by {@link PACK_JITTER} of a step, and
+ * hash from their own grid position: a slot is the same whichever rectangle asks for it, so cells and the rules
+ * growing round the group agree. A slot inside a cluster is taken while its roll is under `PACK_FILL × mask`
+ * (full in the middle, sparse at the rim); its size is the mask times a random 0.5..1.2 (clamped to 1).
+ */
+function forEachPackedSlot(
+  cluster: FoliageClusterParams, seed: number, minX: number, minZ: number, maxX: number, maxZ: number,
+  visit: (centre: FoliageClusterCentre) => void,
+): void {
+  const step = Math.max(0.25, cluster.packing!);
+  const fromX = Math.floor(minX / step), toX = Math.floor(maxX / step);
+  const fromZ = Math.floor(minZ / step), toZ = Math.floor(maxZ / step);
+  if ((toX - fromX + 1) * (toZ - fromZ + 1) > MAX_CACHED_CELLS) return;
+  // Only the grid seed: a `maskSeed` reuses another rule's weights, not its centres.
+  const field = createFoliageClusterField({ spacing: cluster.spacing, radius: cluster.radius }, seed, minX, minZ, maxX, maxZ);
+  const salt = (seed ^ PACK_SALT) >>> 0;
+  const margin = (1 - PACK_JITTER) / 2;
+  for (let sz = fromZ; sz <= toZ; sz += 1) {
+    for (let sx = fromX; sx <= toX; sx += 1) {
+      const slot = foliageCellSeed(salt, sx, sz);
+      const x = (sx + margin + PACK_JITTER * clusterRoll(slot, 1)) * step;
+      const z = (sz + margin + PACK_JITTER * clusterRoll(slot, 2)) * step;
+      if (x < minX || x >= maxX || z < minZ || z >= maxZ) continue;
+      const mask = field.strongest(x, z);
+      if (!(mask > 0) || !(clusterRoll(slot, 3) < PACK_FILL * mask)) continue;
+      visit({
+        x, z, size: Math.min(1, mask * (0.5 + 0.7 * clusterRoll(slot, 4))),
+        turn: clusterRoll(slot, 5), lift: clusterRoll(slot, 6), pick: clusterRoll(slot, 7), sink: clusterRoll(slot, 8),
       });
     }
   }

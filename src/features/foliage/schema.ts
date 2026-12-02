@@ -71,6 +71,7 @@ export const FoliageTypeFields = {
     label: "Footprint",
     hint: "Tabanın ana hattı: model uzayında +X'ten başlayıp 16 eşit yönde merkezden kenara uzaklık, metre (kaya üreticisi yazar). Göl ekosisteminin Around katmanları bu hattın içine girmez; boşsa merkezden ölçülür.",
   }),
+  sink: num({ min: 0, max: 100, default: 0, slider: [0, 1], label: "Sink (m)", hint: "Her örnek zemine 0 ile bu değer arasında rastgele biraz daha gömülür; ölçeği 1 iken metre, örneğin ölçeğiyle büyür (kaya üreticisi yazar). 0 kapalı." }),
   cullStart: num({ min: 0, default: 0, slider: [0, 2000], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
   cullEnd: num({ min: 0, default: 0, slider: [0, 2000], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz). Kalite profili ölçekler." }),
   sway: object(

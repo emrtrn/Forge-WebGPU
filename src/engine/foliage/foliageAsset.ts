@@ -20,6 +20,8 @@ export interface FoliageTypeAssetFields {
   readonly far: { readonly distance: number; readonly tint: number };
   /** Absent in older data. */
   readonly footprint?: readonly number[];
+  /** Absent in older data. */
+  readonly sink?: number;
 }
 
 /** The fields of one `forge.landscapeFoliage` rule generation reads. */
@@ -96,6 +98,7 @@ export function foliageTypeParamsOf(data: FoliageTypeAssetFields): FoliageTypePa
     ...(data.heightLimit.enabled ? { heightMin: data.heightLimit.min, heightMax: data.heightLimit.max } : {}),
     ...(farTint > 0 ? { farTint } : {}),
     ...(data.footprint?.length === FOLIAGE_FOOTPRINT_DIRECTIONS && data.footprint.every((r) => Number.isFinite(r) && r >= 0) ? { footprint: [...data.footprint] } : {}),
+    ...(typeof data.sink === "number" && data.sink > 0 ? { sink: data.sink } : {}),
   };
 }
 

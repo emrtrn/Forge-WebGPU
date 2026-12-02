@@ -165,7 +165,7 @@ function buildRock(request: MeshRequest): RecipeMeshes {
       ...(chunks ? recipe.chunks as JsonObject | undefined : undefined),
       seed, size: recipe.size, shape: recipe.shape, cuts: recipe.cuts, variance: recipe.variance,
       noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
-      flattenBottom: recipe.flattenBottom, embedDepth: recipe.embedDepth,
+      flattenBottom: recipe.flattenBottom, embedDepth: recipe.embedDepth, embedShare: recipe.embedShare,
       lods: chunks && Array.isArray(recipe.lods) ? recipe.lods.length : recipe.lods,
     });
     if (!rock.ok) throw new Error(rock.report.message);

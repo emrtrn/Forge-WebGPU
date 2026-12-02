@@ -143,3 +143,32 @@ test("a rule round anchors with a base outline keeps out of the outline as each 
     }
   }
 });
+
+test("a packed centre rule fills its clusters with rock groups: the same slots across cell edges, larger in the middle", () => {
+  const group: FoliageRuleParams = { layerId: "", density: 1, minWeight: 0, seed: 17, cluster: { spacing: 40, radius: 12, centre: true, packing: 3 } };
+  const small = instances(group, anchorType, 1, 8, 16), large = instances(group, anchorType, 1, 2, 64);
+  const key = (p: { x: number; z: number; scale: number }) => `${p.x.toFixed(4)},${p.z.toFixed(4)},${p.scale.toFixed(4)}`;
+  assert.deepEqual(small.map(key).sort(), large.map(key).sort(), "cell size changes nothing");
+  assert.ok(small.length > 20, `${small.length} rocks`);
+  assert.deepEqual(instances(group, anchorType, 0.25, 8, 16), small, "neither distance nor quality thins a group");
+  // Rocks stand in groups: most have a neighbour within two sub-grid steps.
+  const crowded = small.filter((p) => small.some((q) => q !== p && Math.hypot(p.x - q.x, p.z - q.z) < 6));
+  assert.ok(crowded.length > 0.9 * small.length);
+  // Irili ufaklı: the scales spread over most of the type's range.
+  const scales = small.map((p) => p.scale);
+  assert.ok(Math.max(...scales) - Math.min(...scales) > 0.6 * (2.4 - 1.2));
+});
+
+test("an instance with a base outline is seated on its lowest rim and sinks by its type's sink", () => {
+  const slope: FoliageSurface = { ...flat, heightAt: (x) => 2 + 0.3 * x, normalAt: () => [0, 1, 0] };
+  const rock: FoliageTypeParams = { ...type(1, 1), randomYaw: false, footprint: Array(16).fill(1) };
+  const rule: FoliageRuleParams = { layerId: "", density: 1, minWeight: 0, seed: 5, cluster: { spacing: 10, radius: 3, centre: true } };
+  const cell = generateFoliageCell(rule, rock, slope, { cellX: 0, cellZ: 0, cellSize: 10, keepFraction: 1 });
+  assert.ok(cell.count > 0);
+  const x = cell.matrices[12]!, y = cell.matrices[13]!;
+  // Upright on a 0.3 slope: the downhill rim is 1 m away, so the base drops 0.3 m below the centre's ground.
+  assert.ok(Math.abs(y - (2 + 0.3 * x - 0.3)) < 1e-4, `${y}`);
+  const sunk = generateFoliageCell(rule, { ...rock, sink: 0.5 }, slope, { cellX: 0, cellZ: 0, cellSize: 10, keepFraction: 1 });
+  const drop = y - sunk.matrices[13]!;
+  assert.ok(drop >= 0 && drop <= 0.5 + 1e-6);
+});

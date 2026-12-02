@@ -24,6 +24,8 @@ export interface RockChunkParams {
   jitter: number;
   creaseAngle: number;
   embedDepth: number;
+  /** Share of the rock's height sunk into the ground on top of `embedDepth` (worn shore rocks show no base). */
+  embedShare: number;
   lods: number;
 }
 
@@ -50,6 +52,7 @@ export function normalizeRockChunkParams(input: Readonly<Record<string, unknown>
     jitter: finite(input.jitter, 0.08, 0, 0.35),
     creaseAngle: finite(input.creaseAngle, 35, 0, 180),
     embedDepth: finite(input.embedDepth, 0.1, 0, 1000),
+    embedShare: finite(input.embedShare, 0, 0, 0.9),
     lods: Math.floor(finite(input.lods, 3, 1, 4)),
   };
 }
@@ -168,9 +171,10 @@ export function generateRockChunks(input: Readonly<Record<string, unknown>> = {}
   const params = normalizeRockChunkParams(input);
   const random = createStream(params.seed, "chunks/block");
   const blocks = layoutBlocks(params).map((block, i) => sampleBlock(block, params, random.fork(String(i))));
-  const lowest = Math.min(...blocks.flatMap(points => points.map(p => p[1])));
+  const heights = blocks.flatMap(points => points.map(p => p[1]));
+  const lowest = Math.min(...heights), embed = params.embedDepth + params.embedShare * (Math.max(...heights) - lowest);
   for (const points of blocks) for (const point of points) {
-    point[1] = Math.max(point[1] - lowest - params.embedDepth, -params.embedDepth);
+    point[1] = Math.max(point[1] - lowest - embed, -embed);
   }
 
   const lods: ProcMesh[] = [];
