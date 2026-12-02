@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.18 · 2026-12-02 · Kullanıcı PLE-06b'yi (kıyı cobble ve çakıl öbekleri) kabul etti; PLE-06b ve B · Kıyı grubu kapandı.
+**Sürüm:** v0.19 · 2026-12-02 · PLE-11 uygulandı (`e7749e4`): kıyı dalgası, kıyıya akan köpük, dalgayla salınan kostik; göl ve okyanus ortak. Teknik kapı geçti, görsel kabul kullanıcıda.
+Önceki: v0.18 · 2026-12-02 · Kullanıcı PLE-06b'yi (kıyı cobble ve çakıl öbekleri) kabul etti; PLE-06b ve B · Kıyı grubu kapandı.
 Önceki: v0.17 · 2026-12-02 · Kullanıcı PLE-06a'yı kabul etti. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indirildi (kıyı ıslaklığı ve etek gerekmedi); teknik kapı geçti, görsel kabul kullanıcıda. Kostik, köpük ve kıyı dalgası hareketi PLE-11'e.
 Önceki: v0.16 · 2026-12-02 · PLE-06a sadeleşti (kullanıcı): dipte tek materyal (M_Gravel), kenar varsayılanları 0,4 / 1 / 1, dip AO'ya kenar üretmiyor.
 Önceki: v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
@@ -705,6 +706,14 @@ Kıyı dalgası okyanusta da kullanılacak: göl ve okyanus ortak bir kıyı dal
 - *Kapı:* sabit kamerada dalga ritmi (kısa video ya da kare dizisi); kuru kıyı suya çekilmiyor; okyanus ve nehirde
   regresyon yok; GPU payı ölçülür; görsel kabul kullanıcıda. Ekosistemsiz su referansları bu dilimden sonra
   yeniden çekilir.
+- *Tasarım (kullanıcı onayı, 2026-12-02):* her göl / okyanus bir kıyı hareketi taşır (saat, faz, kostik salınımı);
+  su malzemesi ve terrain / göl dibi aynı fazı okur. CPU ikizi ve testleri `engine/water/shoreSwash.ts`, TSL ikizi
+  `render/water/shoreSwash.ts`. Çekilme gerçek: su, derinliği geri çekilme derinliğinden az olan yerde söner.
+  Yükselme terrain'de: ıslaklık bandının içinde film, köpük cephesi, geride sönen köpük. Bant gölde kıyı ıslaklığı
+  alanından (genişlik / 0,35 m), okyanusta kot ve su çizgisinden 4 m (seyahat alanının kuru kumsala genişletilmiş
+  RG kanalı). Gölün fazı ana yüzey dalgasından, okyanusunki seyahat alanından. Köpük iki fazlı akış haritasıyla
+  kıyıya akar (göl −∇derinlik, okyanus −∇seyahat süresi; açıkta dalga / rüzgâr yönü). Kostik dalga fazıyla git gel
+  yapar; nehir değişmedi. Editör: Caustic Sway, Shore Waves (Run-up, Retreat Depth, Left Foam, Foam Fade).
 
 ### Sonraki · Nehir ve dere
 
@@ -770,5 +779,6 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | Kullanıcı PLE-06a'yı kabul etti; PLE-06a kapandı. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indi (ıslaklık ve etek gerekmedi). ShoreCobble ve ShoreGravel tarifleri, One per Cluster katmanında Around ile kaçınma, Temperate Forest Lake'e 11 katman. Kapı: foliage / ekosistem testleri, Node tanığı (kaya içinde örnek 0), lake-1 × dört poz WebGPU 0 hata. Görsel kabul kullanıcıda. Kostik ve köpük hareketi ile kıyı dalgası PLE-11 olarak eklendi (su kodu sınırı bu dilim için kalkar; okyanusla ortak). |
 | 2026-12-02 | Kullanıcı kıyı taşlarını kabul etti; PLE-06b kapandı. B · Kıyı grubu (PLE-02, 03, 06a, 06b) tamam. |
 | 2026-12-02 | Kullanıcı PLE-06b sonrası göl ve su görünümünü onayladı. Kapsam: planar yansıma varsayılanı ve 50 ms yakalama aralığı (`8dadcda`, `72c7945`), okyanus planar yansımasının su düzleminde kırpılması (`630e0c1`), World Builder göl / nehir / okyanus yansıması (`6ffc0af`), yuvarlak ada kıyısı ve yumuşak okyanus sahanlığı (`2f709d8`). Kapı ve koşullu smoke'lar (`smoke:render` 67, `smoke:editor:webgpu` 114) geçti. |
+| 2026-12-02 | PLE-11 (`e7749e4`): kıyı dalgası, kıyıya akan köpük, dalgayla salınan kostik (tasarım PLE-11 bölümünde, kullanıcı onaylı). Yüzey dalgası ve nilüfer kancası değişmedi. Kapı: `shoreSwash` testleri, su / World Builder / malzeme testleri, tür denetimi, katman / SDK / Node yükleme / dosya bütçesi; başlıklı WebGPU 0 hata: lake-1 üç poz ve 16 karelik dalga dizisi, Island (dev kancasıyla okyanus) ve Faz 7 Coast'ta nehir ve nehir ağzı. GPU payı lake-1'de kıyı dalgası ve salınım açık / kapalı: medyan +0,20 ms (su çizgisi), +0,13 ms (sığ), +0,07 ms (genel bakış). Düz kumsalda okyanus köpüğünün yayılması 4 m bantla sınırlandı. `smoke:render` push öncesinde; ekosistemsiz su referansları görsel kabulden sonra yeniden çekilir. Görsel kabul kullanıcıda. |
 | 2026-12-02 | Nehir ekosistemi kaynağı not edildi (`ForgeWebGPU_Procedural_River_Ecosystem.pdf`): göl bitince, ayrı fazlı planla. Sıra: PLE-04 sonra PLE-05; PLE-11 için yeni oturum istemi yazıldı. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
