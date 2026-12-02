@@ -3,7 +3,7 @@
  * Positive distance is land; the terrain's relief fades out before this shore. */
 import type { BriefOcean, WorldBrief } from "./worldBrief.ts";
 import { metricToWorld } from "./metricFrame.ts";
-import { outlineDistance, radialIslandDistance, radialIslandRadius } from "./islandShape.ts";
+import { outlineDistance, radialIslandRing, smoothShoreRing } from "./islandShape.ts";
 import { insidePolygon } from "./field.ts";
 import { firstShoreRadius } from "./islandOutline.ts";
 import { fbm } from "./noise.ts";
@@ -40,17 +40,28 @@ function shorePhase(seed: number): number {
   return ((mixed ^ (mixed >>> 16)) >>> 0) / 4294967296 * Math.PI * 2;
 }
 
-/** The exact saved polygon's ray intersection, or the legacy seeded shoreline. */
+/** The world-space shore ring of a saved outline or radii, corners rounded (`smoothShoreRing`);
+ * the one shape distance, shore point and beach all read. Absent for the legacy seeded shoreline. */
+function islandShoreRing(brief: IslandBrief, cx: number, cz: number): [number, number][] | undefined {
+  const island = brief.terrain.island;
+  if (island?.outline) return smoothShoreRing(island.outline.map(p => metricToWorld(p, brief.frame)));
+  if (island?.radii) return radialIslandRing(cx, cz, island.radii);
+  return undefined;
+}
+
+/** The rounded saved shore's ray intersection, or the legacy seeded shoreline. */
 export function islandShorePoint(brief: IslandBrief, worldAngle: number): [number, number] {
   const island = brief.terrain.island!, [cx, cz] = metricToWorld(island.center, brief.frame), phase = shorePhase(brief.seed);
-  const r = island.outline ? firstShoreRadius(island.outline, island.center, -worldAngle)
-    : island.radii ? radialIslandRadius(island.radii, -worldAngle)
+  const ring = islandShoreRing(brief, cx, cz);
+  const r = ring ? firstShoreRadius(ring, [cx, cz], worldAngle)
     : island.radius * (1 + .07 * Math.sin(3 * worldAngle + phase) + .04 * Math.sin(5 * worldAngle - phase * 2));
   return [cx + Math.cos(worldAngle) * r, cz + Math.sin(worldAngle) * r];
 }
 
-/** A2 defaults are explicit in new briefs; existing terrain/briefs do not migrate. */
-export const DEFAULT_OCEAN_SHORE_PROFILE = { shallowDistance: 35, shallowDepth: 2, deepDistance: 150 } as const;
+/** A2 defaults are explicit in new briefs; existing terrain/briefs do not migrate. The shelf
+ * is 2 m deep at 35 m, then falls to the offshore depth over 465 m more (steepest ~7 degrees;
+ * the first version took 115 m, ~27 degrees, which read as a sudden drop). */
+export const DEFAULT_OCEAN_SHORE_PROFILE = { shallowDistance: 35, shallowDepth: 2, deepDistance: 500 } as const;
 
 /** C1 joins at the waterline, shelf and deep floor; independent of the dry ramp. */
 export function oceanBedDepth(ocean: BriefOcean, shoreWidth: number, offshoreDistance: number): number {
@@ -69,9 +80,9 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
   const [cx, cz] = metricToWorld(shape.center, brief.frame);
   // Mix adjacent small seeds too: 11 and 12 should visibly change the coast.
   const phase = shorePhase(brief.seed);
-  const ring = island?.outline?.map(p => metricToWorld(p, brief.frame));
-  const polygonDistance = ring ? outlineDistance(ring, cx, cz, Math.max(...ring.map(([x, z]) => Math.hypot(x - cx, z - cz))) / 12,
-    (x, z) => insidePolygon(x, z, ring)) : island?.radii ? radialIslandDistance(cx, cz, island.radii) : undefined;
+  const ring = islandShoreRing(brief, cx, cz);
+  const polygonDistance = ring ? outlineDistance(ring, cx, cz, Math.max(...ring.map(([x, z]) => Math.hypot(x - cx, z - cz))) / 16,
+    (x, z) => insidePolygon(x, z, ring)) : undefined;
   const headland = island?.headland;
   const head = headland && metricToWorld(headland.center, brief.frame);
   return {

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import { islandHeight, islandOcean, islandShorePoint, oceanBeachWeight } from "./island.ts";
+import { generateIslandRadii, generateShelteredBay, radialIslandRing, smoothShoreRing } from "./islandShape.ts";
+import { validIslandOutline } from "./islandOutline.ts";
 import { randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
 import { normalizeWorldBrief, type BriefPoint } from "./worldBrief.ts";
 
@@ -46,7 +48,8 @@ test("generated bays save distinct outlines and keep a lone settlement's access 
     expect(island.headland).toBeDefined();
     areas.add(island.radius);
     const ocean = islandOcean(brief!)!;
-    for (const [east, north] of island.outline!) expect(ocean.distance(east, -north)).toBeCloseTo(0, 6);
+    // Corners are rounded, so a saved point sits a few metres off the shore, never far.
+    for (const [east, north] of island.outline!) expect(Math.abs(ocean.distance(east, -north))).toBeLessThan(16);
     const [start, end] = brief!.roads.nodes;
     expect(end?.id).toBe("island-access");
     for (let i = 0; i <= 12; i++) {
@@ -56,6 +59,29 @@ test("generated bays save distinct outlines and keep a lone settlement's access 
     }
   }
   expect(areas.size).toBe(14);
+});
+
+test("rounded shores stay simple and turn gently, for both island forms", () => {
+  const turns = (ring: readonly (readonly [number, number])[]) => ring.map((b, i) => {
+    const a = ring[(i + ring.length - 1) % ring.length]!, c = ring[(i + 1) % ring.length]!;
+    return Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]),
+      (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))) * 180 / Math.PI;
+  });
+  for (const seed of [1, 7, 12, 42, 127958118, 3935982941]) {
+    const { outline, center } = generateShelteredBay(2048, seed);
+    const bayRing = smoothShoreRing(outline!);
+    expect(validIslandOutline(bayRing, center)).toBe(true);
+    expect(Math.max(...turns(bayRing))).toBeLessThan(Math.max(...turns(outline!)) * .6);
+    const radii = generateIslandRadii(757, 2048, seed);
+    const raw = radii.map((r, i) => [r * Math.cos(i * Math.PI / 64), -r * Math.sin(i * Math.PI / 64)] as [number, number]);
+    const ring = radialIslandRing(0, 0, radii);
+    expect(validIslandOutline(ring, [0, 0])).toBe(true);
+    expect(Math.max(...turns(ring))).toBeLessThan(Math.max(...turns(raw)) * .6);
+  }
+  // Long straight runs of an authored ring are kept; only the corners round.
+  const square = smoothShoreRing([[-300, -300], [300, -300], [300, 300], [-300, 300]]);
+  expect(Math.min(...square.map(([x]) => Math.abs(x - 300)))).toBe(0);
+  expect(square.some(([x, z]) => x === 300 && z === -300)).toBe(false);
 });
 
 test.each([127958118, 1579602081, 3475202098, 3570016981, 3935982941])("a tight hook still saves a simple ring at seed %i", seed => {

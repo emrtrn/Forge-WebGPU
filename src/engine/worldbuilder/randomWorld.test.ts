@@ -16,7 +16,7 @@ import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeigh
 import { groundCoverForTerrain, coverPaint, normalizeGroundCover } from "./groundCover.ts";
 import { oceanMask } from "./masks.ts";
 import { paintWeights } from "./build/temporarySteps.ts";
-import { radialIslandArea } from "./islandShape.ts";
+import { radialIslandArea, radialIslandRing } from "./islandShape.ts";
 import { RIVER_SIZES, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_REGION_PROFILE, LAKE_SHELVES, LANDFORMS, randomWorldBrief, type RandomWorldOptions, worldExtent } from "./randomWorld.ts";
 import { briefToWorld, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
@@ -70,15 +70,22 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         assert.ok(half - Math.max(Math.abs(x), Math.abs(z)) >= Math.max(32, worldExtent(size) * .03) - .01);
         assert.ok(Math.abs(ocean.distance(x, z)) < 1e-8);
       }
-      const closed = [...points, points[0]!];
+      // The shore is the saved radii with every corner rounded (`smoothShoreRing`); its distance is exact.
+      const [cx, cz] = briefToWorld(world, shape.center), ring = radialIslandRing(cx, cz, shape.radii!);
+      const closed = [...ring, ring[0]!];
       // Generic all-edge geometry is independent of the accelerated query's cache.
       for (let j = 0; j < 33; j++) for (let i = 0; i < 33; i++) {
         const x = -half + (i + .17) * worldExtent(size) / 33, z = -half + (j + .31) * worldExtent(size) / 33;
         const reference = sourceDistance([x, z], { kind: "polyline", points: closed });
         const actual = ocean.distance(x, z);
         assert.ok(Math.abs(Math.abs(actual) - reference) < 1e-7, "cell pruning preserves exact distances");
-        assert.equal(actual >= 0, insidePolygon(x, z, points));
+        assert.equal(actual >= 0, insidePolygon(x, z, ring));
       }
+      // Rounding only pulls a corner in a little: the saved radii stay within a few metres of the shore.
+      shape.radii!.forEach((r, i) => {
+        const [x, z] = [cx + r * Math.cos(i * 2 * Math.PI / 128), cz - r * Math.sin(i * 2 * Math.PI / 128)];
+        assert.ok(Math.abs(ocean.distance(x, z)) < 16, "the rounded shore stays close to the saved radius");
+      });
       const legacy = structuredClone(world); delete legacy.terrain.island!.radii;
       assert.deepEqual(normalizeWorldBrief(legacy).brief, legacy, "old briefs are not given new radii");
       const retained = structuredClone(world); retained.seed = (seed + 1) >>> 0;
@@ -99,15 +106,19 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     const spec = brief({ landform: "island" }).ocean!;
     assert.equal(oceanBedDepth(spec, 60, 0), 0);
     assert.equal(oceanBedDepth(spec, 60, 35), 2);
-    assert.equal(oceanBedDepth(spec, 60, 150), 40);
-    assert.equal(oceanBedDepth(spec, 60, 300), 40);
-    let previous = 0;
-    for (let s = .25; s <= 250; s += .25) {
+    const deep = spec.shoreProfile!.deepDistance;
+    assert.equal(deep, 500, "the fall to the offshore depth is gradual");
+    assert.equal(oceanBedDepth(spec, 60, deep), 40);
+    assert.equal(oceanBedDepth(spec, 60, deep + 150), 40);
+    let previous = 0, steepest = 0;
+    for (let s = .25; s <= deep + 50; s += .25) {
       const depth = oceanBedDepth(spec, 60, s);
       assert.ok(Number.isFinite(depth) && depth >= previous && depth <= 40);
+      steepest = Math.max(steepest, (depth - previous) / .25);
       previous = depth;
     }
-    for (const join of [0, 35, 150]) {
+    assert.ok(steepest < .13, `the seabed never falls steeper than ~7 degrees (${steepest})`);
+    for (const join of [0, 35, deep]) {
       const h = .001;
       const left = (oceanBedDepth(spec, 60, join) - oceanBedDepth(spec, 60, join - h)) / h;
       const right = (oceanBedDepth(spec, 60, join + h) - oceanBedDepth(spec, 60, join)) / h;

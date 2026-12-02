@@ -1,4 +1,5 @@
 // Ported from Forge WebGL engine/worldbuilder/islandShape.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { insidePolygon } from "./field.ts";
 import { gradientNoise } from "./noise.ts";
 import type { BriefTerrain } from "./worldBrief.ts";
 
@@ -165,6 +166,50 @@ export function generateShelteredBay(extent: number, seed: number): NonNullable<
   };
 }
 
+/** Most of each side a shore corner is rounded over, metres. A side shorter than twice this is
+ * rounded over its half, so a dense saved ring becomes one smooth curve while a few long sides
+ * of an authored ring keep their straight runs. */
+export const SHORE_ROUNDING = 32;
+/** Spacing the rounded corners are sampled at, metres. */
+const SHORE_ROUNDING_SAMPLE = 8;
+
+/** The saved shore ring with every corner replaced by a quadratic curve (the corner as its
+ * control point), so the shore turns without a kink. Shore distance, the shore ray and the
+ * beach all read this ring, so they agree. The curve stays inside each corner's triangle: it
+ * pulls a corner in by half `rounding` times the sine of half its turn, and a simple ring stays simple. */
+export function smoothShoreRing(points: readonly (readonly [number, number])[], rounding = SHORE_ROUNDING): [number, number][] {
+  const count = points.length, ring: [number, number][] = [];
+  const push = (x: number, z: number): void => {
+    const last = ring[ring.length - 1];
+    if (!last || Math.hypot(x - last[0], z - last[1]) > 1e-9) ring.push([x, z]);
+  };
+  for (let i = 0; i < count; i++) {
+    const before = points[(i + count - 1) % count]!, corner = points[i]!, after = points[(i + 1) % count]!;
+    const lengthIn = Math.hypot(before[0] - corner[0], before[1] - corner[1]);
+    const lengthOut = Math.hypot(after[0] - corner[0], after[1] - corner[1]);
+    const cut = Math.min(rounding, lengthIn / 2, lengthOut / 2);
+    const inX = (before[0] - corner[0]) / lengthIn, inZ = (before[1] - corner[1]) / lengthIn;
+    const outX = (after[0] - corner[0]) / lengthOut, outZ = (after[1] - corner[1]) / lengthOut;
+    // A straight run or a doubled point has nothing to round.
+    if (!(cut > 1e-9) || Math.abs(inX * outZ - inZ * outX) < 1e-9 && inX * outX + inZ * outZ < 0) { push(corner[0], corner[1]); continue; }
+    const steps = Math.max(2, Math.min(8, Math.ceil(2 * cut / SHORE_ROUNDING_SAMPLE)));
+    const startX = corner[0] + inX * cut, startZ = corner[1] + inZ * cut;
+    const endX = corner[0] + outX * cut, endZ = corner[1] + outZ * cut;
+    for (let step = 0; step <= steps; step++) {
+      const t = step / steps, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+      push(a * startX + b * corner[0] + c * endX, a * startZ + b * corner[1] + c * endZ);
+    }
+  }
+  const first = ring[0], last = ring[ring.length - 1];
+  if (ring.length > 1 && first && last && Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-9) ring.pop();
+  return ring;
+}
+
+/** The rounded shore ring of saved radii around a world centre (east -> north, north is -z). */
+export function radialIslandRing(cx: number, cz: number, radii: readonly number[]): [number, number][] {
+  return smoothShoreRing(radii.map((r, i) => [cx + r * Math.cos(i * TAU / radii.length), cz - r * Math.sin(i * TAU / radii.length)] as [number, number]));
+}
+
 interface Edge { ax: number; az: number; bx: number; bz: number; minX: number; minZ: number; maxX: number; maxZ: number }
 function segmentSquared(edge: Edge, x: number, z: number): number {
   const dx = edge.bx - edge.ax, dz = edge.bz - edge.az;
@@ -172,13 +217,17 @@ function segmentSquared(edge: Edge, x: number, z: number): number {
   return (x - edge.ax - t * dx) ** 2 + (z - edge.az - t * dz) ** 2;
 }
 
-/** Exact signed distance to the saved polygon. Cell candidate bounds only prune
+/** Exact signed distance to the ring (the rounded shore). Cell candidate bounds only prune
  * impossible nearest edges; they never approximate the shore or depth profile. */
 export function radialIslandDistance(cx: number, cz: number, radii: readonly number[]): (x: number, z: number) => number {
-  const points = radii.map((r, i) => [cx + r * Math.cos(i * TAU / radii.length), cz - r * Math.sin(i * TAU / radii.length)] as const);
-  return outlineDistance(points, cx, cz, Math.max(...radii) / 12, (x, z) =>
-    Math.hypot(x - cx, z - cz) <= radialIslandRadius(radii, Math.atan2(cz - z, x - cx)));
+  const ring = radialIslandRing(cx, cz, radii);
+  return outlineDistance(ring, cx, cz, Math.max(...radii) / 16, (x, z) => insidePolygon(x, z, ring));
 }
+
+/** Most cells whose candidate edges are kept; a ring this dense wants a fine grid. */
+const OUTLINE_CELL_CACHE = 32768;
+/** Neighbouring edges that share one bounding box when a cell's candidates are searched. */
+const OUTLINE_RUN = 8;
 
 export function outlineDistance(points: readonly (readonly [number, number])[], cx: number, cz: number, cell: number,
   contains: (x: number, z: number) => boolean): (x: number, z: number) => number {
@@ -186,10 +235,19 @@ export function outlineDistance(points: readonly (readonly [number, number])[], 
     const [bx, bz] = points[(i + 1) % points.length]!;
     return { ax, az, bx, bz, minX: Math.min(ax, bx), minZ: Math.min(az, bz), maxX: Math.max(ax, bx), maxZ: Math.max(az, bz) };
   });
-  const candidates = new Map<string, { edges: readonly Edge[]; inside?: boolean }>();
+  // Which side of its nearest edge a point lies on decides inside / outside without a scan of the whole ring
+  // (exact for a simple ring); only a point whose nearest spot is a corner falls back to `contains`.
+  const winding = points.reduce((sum, [ax, az], i) => {
+    const [bx, bz] = points[(i + 1) % points.length]!;
+    return sum + ax * bz - az * bx;
+  }, 0) >= 0 ? 1 : -1;
+  // A cell's candidates come in runs of neighbouring edges with one box each, nearest the cell first,
+  // so a point far from the shore skips whole runs whose box is already farther than its best edge.
+  interface Run { edges: readonly Edge[]; minX: number; minZ: number; maxX: number; maxZ: number }
+  const candidates = new Map<number, { runs: readonly Run[]; inside?: boolean }>();
   return (x, z) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return NaN;
-    const gx = Math.floor((x - cx) / cell), gz = Math.floor((z - cz) / cell), key = `${gx}_${gz}`;
+    const gx = Math.floor((x - cx) / cell), gz = Math.floor((z - cz) / cell), key = (gx + 32768) * 65536 + (gz + 32768);
     let nearby = candidates.get(key);
     if (!nearby) {
       const minX = cx + gx * cell, minZ = cz + gz * cell, mx = minX + cell / 2, mz = minZ + cell / 2;
@@ -200,12 +258,36 @@ export function outlineDistance(points: readonly (readonly [number, number])[], 
         const dz = Math.max(0, minZ - edge.maxZ, edge.minZ - minZ - cell);
         return dx * dx + dz * dz <= upper * upper;
       });
-      nearby = { edges: possible, ...(nearest > cell * Math.SQRT1_2 ? { inside: contains(mx, mz) } : {}) };
-      if (candidates.size < 4096) candidates.set(key, nearby);
+      const runs: Run[] = [];
+      for (let start = 0; start < possible.length; start += OUTLINE_RUN) {
+        const part = possible.slice(start, start + OUTLINE_RUN);
+        runs.push({ edges: part, minX: Math.min(...part.map(e => e.minX)), minZ: Math.min(...part.map(e => e.minZ)),
+          maxX: Math.max(...part.map(e => e.maxX)), maxZ: Math.max(...part.map(e => e.maxZ)) });
+      }
+      const gap = (run: Run): number => Math.hypot(Math.max(0, run.minX - mx, mx - run.maxX), Math.max(0, run.minZ - mz, mz - run.maxZ));
+      runs.sort((a, b) => gap(a) - gap(b));
+      nearby = { runs, ...(nearest > cell * Math.SQRT1_2 ? { inside: contains(mx, mz) } : {}) };
+      if (candidates.size < OUTLINE_CELL_CACHE) candidates.set(key, nearby);
     }
-    let squared = Infinity;
-    for (const edge of nearby.edges) squared = Math.min(squared, segmentSquared(edge, x, z));
-    const inside = nearby.inside ?? contains(x, z);
-    return Math.sqrt(squared) * (inside ? 1 : -1);
+    let squared = Infinity, nearest: Edge | undefined;
+    for (const run of nearby.runs) {
+      const gapX = Math.max(0, run.minX - x, x - run.maxX), gapZ = Math.max(0, run.minZ - z, z - run.maxZ);
+      if (gapX * gapX + gapZ * gapZ >= squared) continue;
+      for (const edge of run.edges) {
+        const edgeSquared = segmentSquared(edge, x, z);
+        if (edgeSquared < squared) { squared = edgeSquared; nearest = edge; }
+      }
+    }
+    let inside = nearby.inside;
+    if (inside === undefined && nearest) {
+      const dx = nearest.bx - nearest.ax, dz = nearest.bz - nearest.az;
+      const along = ((x - nearest.ax) * dx + (z - nearest.az) * dz) / (dx * dx + dz * dz);
+      // The interior is to the left of a counter-clockwise ring's edges (right of a clockwise one's).
+      if (along > 1e-9 && along < 1 - 1e-9) {
+        const side = dx * (z - nearest.az) - dz * (x - nearest.ax);
+        if (Math.abs(side) > 1e-9) inside = side * winding > 0;
+      }
+    }
+    return Math.sqrt(squared) * ((inside ?? contains(x, z)) ? 1 : -1);
   };
 }
