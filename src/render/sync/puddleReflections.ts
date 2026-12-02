@@ -39,6 +39,12 @@ export interface PuddleReflectionSettings {
   readonly quality: "low" | "medium" | "high";
   readonly planarStrength: number;
   readonly lake?: boolean;
+  /**
+   * Clip the capture at the water plane in a reversed depth buffer (r187's reflector clips at the ordinary
+   * near plane there, so geometry under the water, such as a terrain skirt, leaks into the image). A lake
+   * always clips; the ocean asks for this alone, without the depth texture a lake takes.
+   */
+  readonly clip?: boolean;
   readonly screenRefraction?: boolean;
   /**
    * Least time between redraws of this surface's capture, ms; 0 or none: every frame. A capture
@@ -59,6 +65,8 @@ interface Entry {
 interface Source {
   readonly reflection: PuddleReflection;
   readonly target: THREE.Object3D;
+  /** The `clip` this capture was made with. */
+  readonly clip?: boolean;
   exclude?(consumers: readonly THREE.Object3D[]): void;
   /** Least time between redraws, ms (0: every frame). */
   setCaptureInterval?(ms: number): void;
@@ -103,7 +111,7 @@ export function puddleScreenCoverage(bounds: THREE.Box3, viewProjection: THREE.M
  * batches as the main view mirrored through the water and never draws the main camera's lists.
  */
 export type PuddleSourceFactory = (level: number, quality: PuddleReflectionQuality, root: THREE.Object3D, views?: CameraViews,
-  planeNormal?: readonly [number, number, number], lake?: boolean) => Source & { dispose(): void };
+  planeNormal?: readonly [number, number, number], lake?: boolean, clip?: boolean) => Source & { dispose(): void };
 
 const eye = new THREE.Vector3();
 const point = new THREE.Vector3();
@@ -111,7 +119,7 @@ const normal = new THREE.Vector3();
 const rotation = new THREE.Matrix4();
 const place = new THREE.Vector3();
 
-export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views, planeNormal = [0, 1, 0], lake = false) => {
+export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views, planeNormal = [0, 1, 0], lake = false, clip = false) => {
   const node = TSL.reflector({ resolutionScale: SCALE[quality], bounces: false, depth: lake });
   const target = node.target as THREE.Object3D;
   const direction = new THREE.Vector3(...planeNormal);
@@ -129,7 +137,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   let drawnWidth = 0;
   let drawnHeight = 0;
   const waterPlane = new THREE.Plane();
-  const clip = new THREE.Vector4();
+  const clipPlane = new THREE.Vector4();
   const farCorner = new THREE.Vector4();
   const inverseProjection = new THREE.Matrix4();
   // r187 hides only the initiating material. With a shared target, every
@@ -154,25 +162,25 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     const shown = consumers.filter((object) => object.visible);
     for (const object of shown) object.visible = false;
     const render = renderer?.render;
-    if (lake && renderer?.reversedDepthBuffer && camera && render) {
+    if ((lake || clip) && renderer?.reversedDepthBuffer && camera && render) {
       const reflected = node.reflector.getVirtualCamera(camera) as THREE.Camera;
       renderer.render = (drawn, view) => {
         if (drawn === scene && view === reflected) {
           // r187's reflector clips at the ordinary near plane. In reversed
-          // depth the lake plane must map to z=w, and the far corner to z=0.
+          // depth the water plane must map to z=w, and the far corner to z=0.
           const projection = view.projectionMatrix.copy(camera.projectionMatrix);
           const e = projection.elements;
           e[8] = -e[8]!;
           e[12] = -e[12]!;
           waterPlane.setFromNormalAndCoplanarPoint(direction, target.position).applyMatrix4(view.matrixWorldInverse);
-          clip.set(waterPlane.normal.x, waterPlane.normal.y, waterPlane.normal.z, waterPlane.constant);
-          farCorner.set(Math.sign(clip.x), Math.sign(clip.y), 0, 1).applyMatrix4(inverseProjection.copy(projection).invert());
-          const denominator = clip.dot(farCorner);
+          clipPlane.set(waterPlane.normal.x, waterPlane.normal.y, waterPlane.normal.z, waterPlane.constant);
+          farCorner.set(Math.sign(clipPlane.x), Math.sign(clipPlane.y), 0, 1).applyMatrix4(inverseProjection.copy(projection).invert());
+          const denominator = clipPlane.dot(farCorner);
           if (denominator > 1e-6) {
-            e[2] = e[3]! - clip.x / denominator;
-            e[6] = e[7]! - clip.y / denominator;
-            e[10] = e[11]! - clip.z / denominator;
-            e[14] = e[15]! - clip.w / denominator;
+            e[2] = e[3]! - clipPlane.x / denominator;
+            e[6] = e[7]! - clipPlane.y / denominator;
+            e[10] = e[11]! - clipPlane.z / denominator;
+            e[14] = e[15]! - clipPlane.w / denominator;
           }
           (view as THREE.Camera & { _reversedDepth: boolean })._reversedDepth = true;
           view.projectionMatrixInverse.copy(projection).invert();
@@ -208,6 +216,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   return {
     reflection: { node, texel: TEXEL[quality], projection, ...(lake ? { depth: node.getDepthNode() } : {}) },
     target,
+    clip,
     exclude(next) { consumers = next; },
     setCaptureInterval(ms) { throttle.intervalMs = ms; },
     refresh() { throttle.refresh(); },
@@ -328,7 +337,7 @@ export class PuddleReflections {
     camera.updateMatrixWorld();
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.viewProjection, camera.coordinateSystem, camera.reversedDepth);
-    const groups = new Map<string, { settings: PuddleReflectionSettings; quality: PuddleReflectionQuality; bounds: THREE.Box3; lake: boolean }>();
+    const groups = new Map<string, { settings: PuddleReflectionSettings; quality: PuddleReflectionQuality; bounds: THREE.Box3; lake: boolean; clip: boolean }>();
     for (const { mesh, settings } of this.entries.values()) {
       const quality = this.effective(settings);
       if (!quality || !mesh.parent) continue;
@@ -338,9 +347,10 @@ export class PuddleReflections {
       const bounds = new THREE.Box3().setFromObject(mesh);
       if (bounds.isEmpty() || !this.frustum.intersectsBox(bounds)) continue;
       const key = this.key(settings, quality);
-      const group = groups.get(key) ?? { settings, quality, bounds: new THREE.Box3(), lake: false };
+      const group = groups.get(key) ?? { settings, quality, bounds: new THREE.Box3(), lake: false, clip: false };
       group.bounds.union(bounds);
       group.lake ||= settings.lake === true;
+      group.clip ||= settings.clip === true;
       groups.set(key, group);
     }
     const visible = [...groups]
@@ -359,9 +369,9 @@ export class PuddleReflections {
     }
     for (const [key, group] of visible) {
       const source = this.sources.get(key);
-      if (source && Boolean(source.reflection.depth) === group.lake) continue;
+      if (source && Boolean(source.reflection.depth) === group.lake && Boolean(source.clip) === group.clip) continue;
       source?.dispose();
-      this.sources.set(key, this.create(group.settings.level, group.quality, this.root, this.views, group.settings.normal, group.lake));
+      this.sources.set(key, this.create(group.settings.level, group.quality, this.root, this.views, group.settings.normal, group.lake, group.clip));
     }
     this.placeSources();
     this.assign(wanted);

@@ -161,4 +161,24 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     reflections.update(view, 1);
     expect(excluded).toEqual([lake.mesh]);
   });
+
+  test("an ocean clips its capture without a lake's depth texture, and the capture is remade when `clip` changes", () => {
+    const root = new Group();
+    const ocean = surface(root, 0, 0.5);
+    const calls: { lake: boolean | undefined; clip: boolean | undefined }[] = [];
+    const create: PuddleSourceFactory = (_level, _quality, _root, _views, _normal, lake, clip) => {
+      calls.push({ lake, clip });
+      return { reflection: { node: {}, texel: 1, ...(lake ? { depth: {} } : {}) }, target: new Group(), clip, dispose() {} };
+    };
+    const reflections = new PuddleReflections(root, create);
+    const view = camera();
+    reflections.set(ocean.mesh, ocean.material, { ...planar(0.5), clip: true });
+    reflections.update(view, 0);
+    expect(calls).toEqual([{ lake: false, clip: true }]);
+    expect(ocean.reflected()!.depth).toBeUndefined();
+
+    reflections.set(ocean.mesh, ocean.material, planar(0.5));
+    reflections.update(view, 1);
+    expect(calls.at(-1)).toEqual({ lake: false, clip: false });
+  });
 });

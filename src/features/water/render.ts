@@ -151,6 +151,8 @@ export default defineRenderBinding({
         quality: data.reflectionQuality, planarStrength: data.reflectionStrength, screenRefraction: true,
         captureIntervalMs: data.reflectionRealtime ? 0 : data.reflectionInterval,
         ...(surface.authored.kind === "lake" ? { lake: true } : {}),
+        // The ocean spans terrain tiles whose skirts hang below it: clip the capture at the water plane.
+        ...(surface.authored.kind === "ocean" ?{ clip: true } : {}),
         ...surface.planar,
       });
     }
