@@ -564,8 +564,8 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
       Edge End 1, Edge Noise Scale 1 (şema varsayılanları da bunlar). Bileşende (sürüm 2) tek **Lake Bed Material**
       ve Lake Bed Edge; v1'in `bedMaterials`'ı göçle ilk materyale iner, override'sız kenar yeni varsayılanları alır
       (L01'in kayıtlı gölü göçle okunuyor). Örgü ağırlık, alan ve tohum taşımaz; materyal tek terrain katmanı okur.
-      Bantlar, Sharpness ve Rotation kalktı. `procgen/lake/` tarifleri ve `M_Lake*` materyalleri kullanılmıyor
-      (silinmesi kullanıcıya soruldu); materyal yenilemesi şimdilik yok (kullanıcı).
+      Bantlar, Sharpness ve Rotation kalktı. Kullanılmayan `procgen/lake/` tarifleri ve `M_Lake*` materyalleri
+      silindi (kullanıcı); materyal yenilemesi şimdilik yok, yeniden ölçüm istenmedi (kullanıcı).
 - [x] **AO (kullanıcı 2026-12-02):** dibin kenarı ekran uzayı AO'sunda koyu kontur bırakıyor, dibi havada
       gösteriyordu. Dip artık derinlik yazmaz ve terrain'den sonra çizilir (`LAKE_BED_RENDER_ORDER`): AO yalnız
       altındaki terrain'i görür, dibin kenarı AO üretmez, dip pikselleri dipsiz terrain'in AO'sunu alır. Materyal
