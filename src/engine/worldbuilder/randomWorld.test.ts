@@ -251,8 +251,9 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.equal(normalizeWorldBrief({ ...raw, terrain: { ...(raw.terrain as object), island: { center: [0, 0], radius: 500, shoreWidth: 50, landHeight: 10 } } }).brief, null);
   });
 
-  check("random world island: random lakes stay inland or report that no lake fits", () => {
-    for (const size of ["small", "medium"] as const) {
+  // One test per size: each takes seconds alone, and the gate runs the files in parallel, where one combined test timed out.
+  for (const size of ["small", "medium"] as const) {
+    check(`random world island: random ${size} lakes stay inland or report that no lake fits`, () => {
       let found = 0;
       for (const seed of [3, 11, 27, 91, 0, 12]) {
         const result = randomWorldBrief({ ...OPTIONS, size, landform: "island", seed, lakes: 1, rivers: 0, settlements: [] });
@@ -267,8 +268,8 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         if (!terrain.lakes.length) assert.ok(result.notes.some(note => note.includes("lakes: room for 0")));
       }
       assert.ok(found > 0, `${size}: at least one generated island has room for an inland lake`);
-    }
-  });
+    });
+  }
   check("random world water: none by default; asking for it leaves the rest of the world as it was", () => {
     for (const landform of ["mountains", "hills", "plain"] as const) {
       const dry = randomWorldBrief({ ...OPTIONS, landform, size: "medium" }).brief;
