@@ -2396,8 +2396,11 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   traa | smaa`. **Doku sınırı (kullanıcı kararı 2026-12-02):** renderer
   adaptörün `maxSampledTexturesPerShaderStage` değerini ister (yalnız bu
   sınır); göl + nehir + okyanus yanındaki arazi 18 doku örnekliyordu,
-  varsayılan 16'da pipeline kurulmuyor, arazi çizilmiyordu. Sonraki adım
-  arazinin su verisini tek atlasta toplayıp varsayılan 16'ya dönmek.
+  varsayılan 16'da pipeline kurulmuyor, arazi çizilmiyordu. Ardından bütün
+  su gövdelerinin araziye / göl tabanına / su materyaline verdiği veri dünya
+  başına tek dokuda (`WaterDataPool`, `render/water/terrainWaterAtlas.ts`):
+  gövde başına bir aralık, başı uniform; arazi kaç göl, nehir, okyanus olursa
+  olsun tek bağlama kullanır (L05: 15 doku), varsayılan 16'da da çalışır.
 - *SSR (kullanıcı kararları, 2026-11-26):* three'nin ayna SSR'ı (`stochastic: false`)
   isabeti MRT'nin R kanalıyla ve 1 − (N·V)² terimiyle ağırlıklandırır. `specular`
   hedefinin R'si (eski `metalrough`) metalness değil, materyalin kendi speküler
