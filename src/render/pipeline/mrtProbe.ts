@@ -3,7 +3,7 @@
 // WebGPU: a render pipeline with every MRT target (MRT_TARGETS, the Cinematic
 // set) is created inside a validation error scope. The device accepts it only
 // if the targets' bytes per sample fit its `maxColorAttachmentBytesPerSample`,
-// which the renderer never raises (no `requiredLimits`). The result goes into
+// which the renderer never raises (its `requiredLimits` asks only for sampled textures). The result goes into
 // the perf witness and the smoke record.
 
 import { MRT_TARGETS, mrtBytesPerSample, type MrtTarget } from "./pipelinePlan.ts";

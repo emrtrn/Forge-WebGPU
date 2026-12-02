@@ -17,7 +17,7 @@
 // MRT (phase 3 decision 4): a target is attached only for the passes that read
 // it, in a fixed order; the format packing keeps the full set at 30 bytes per
 // sample, under WebGPU's default `maxColorAttachmentBytesPerSample` (32), so
-// no `requiredLimits`.
+// no `requiredLimits` for it.
 
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import type { PostProcessSettings } from "./output.ts";

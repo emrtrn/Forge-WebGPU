@@ -162,6 +162,19 @@ export interface RenderHost {
   dispose(): void;
 }
 
+/**
+ * WebGPU's default of 16 sampled textures per shader stage is too few for a terrain beside a lake, a river and the
+ * ocean (its layers, four shadow cascades, the environment and each water body's data: 18): without more, its
+ * pipeline fails and the terrain is not drawn. Ask for what the adapter offers (three requests the same default
+ * adapter); a device with only 16 keeps the default.
+ */
+async function sampledTextureLimit(navigator: Navigator | undefined): Promise<Record<string, number>> {
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<{ limits: Record<string, number> } | null> } } | undefined)?.gpu;
+  const adapter = await gpu?.requestAdapter().catch(() => null);
+  const limit = adapter?.limits.maxSampledTexturesPerShaderStage;
+  return typeof limit === "number" && limit > 16 ? { maxSampledTexturesPerShaderStage: limit } : {};
+}
+
 export async function createRenderHost(options: RenderHostOptions): Promise<RenderHost> {
   const { document, container } = options;
   const canvas = document.createElement("canvas");
@@ -175,6 +188,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     trackTimestamp: true,
     reversedDepthBuffer: true,
     forceWebGL: options.forceWebGL === true,
+    requiredLimits: options.forceWebGL ? {} : await sampledTextureLimit(document.defaultView?.navigator),
   });
   // Three r187 installs its own fallback callback in the constructor.
   // K4 allows WebGL2 only when selected explicitly at construction.

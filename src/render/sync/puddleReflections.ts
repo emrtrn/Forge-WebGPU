@@ -415,9 +415,10 @@ export class PuddleReflections {
       else if (settings.screenRefraction) refractors.push(mesh);
     }
     for (const source of this.sources.values()) {
-      // A lake capture records opaque scenery. Other waters could resize the
-      // shared viewport snapshot inside this nested, lower-resolution pass.
-      source.exclude?.(source.reflection.depth ? [...consumers, ...refractors] : consumers);
+      // A lake or ocean capture records opaque scenery. Other waters could resize the
+      // shared viewport snapshot inside this nested, lower-resolution pass (a river
+      // drawn in the ocean's capture destroyed the main pass's snapshot).
+      source.exclude?.(source.reflection.depth || source.clip ? [...consumers, ...refractors] : consumers);
     }
   }
 }
