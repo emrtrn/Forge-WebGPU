@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_29db5c8dc644ee545275d95624591303",
+  "form": "duckweed",
+  "variants": [
+    5,
+    13,
+    21
+  ],
+  "height": 0.08,
+  "width": 0.012,
+  "bend": 0,
+  "footprint": 0.55,
+  "aspect": 1.5,
+  "dryBlades": 0.06,
+  "toneSpread": 0.4,
+  "lushColor": "#6f9a2e",
+  "toneColor": "#86a338",
+  "dryColor": "#b4a453"
+}

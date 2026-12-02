@@ -1,0 +1,25 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5e5d311df66659554073a6fa73d37670",
+  "form": "water-lily",
+  "variants": [
+    3,
+    11,
+    29,
+    41
+  ],
+  "height": 0.08,
+  "width": 0.11,
+  "bend": 0.35,
+  "bladeCount": 7,
+  "patchPlants": 3,
+  "footprint": 0.6,
+  "aspect": 1,
+  "dryBlades": 0.08,
+  "youngShoots": 0.65,
+  "toneSpread": 0.5,
+  "lushColor": "#3f6b26",
+  "toneColor": "#5a7a2e",
+  "dryColor": "#a08a4a",
+  "headColor": "#f3f0e6"
+}

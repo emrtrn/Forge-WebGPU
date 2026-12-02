@@ -332,7 +332,7 @@ export const FamilySheetAssetType = defineJsonAssetType(
 export const GRASS_FORMS = [
   "ribbon", "clump", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel",
   "clover-clump", "wildflower-clump", "seed-head-clump", "rosette-clump", "bellflower-clump", "umbel-clump",
-  "reed", "cattail", "sedge", "rush", "iris", "marsh-marigold",
+  "reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "water-lily", "duckweed",
 ] as const;
 
 const GrassRecipeFields = {
@@ -342,28 +342,29 @@ const GrassRecipeFields = {
     "clover-clump": "Clover Clump", "wildflower-clump": "Yellow Wildflower Clump", "seed-head-clump": "Dry Seed Head Clump",
     "rosette-clump": "Broadleaf Rosette Clump", "bellflower-clump": "Violet Bellflower Clump", "umbel-clump": "Cream Umbel Clump",
     reed: "Common Reed", cattail: "Cattail", sedge: "Sedge", rush: "Soft Rush", iris: "Yellow Iris", "marsh-marigold": "Marsh Marigold",
-  }, hint: "Clump biçimleri, Grass Clump gibi tek mesh'te sık bir öbek üretir: bitkiler yapraklı bir tabandan yükselir, zemin görünmez. Kıyı biçimleri (kamış, hasır otu, saz, kofa, iris, bataklık nergisi) dik durur; Plants per Patch ile bir mesh'te küçük bir topluluk olur." }),
+    "water-lily": "Water Lily", duckweed: "Duckweed",
+  }, hint: "Clump biçimleri, Grass Clump gibi tek mesh'te sık bir öbek üretir: bitkiler yapraklı bir tabandan yükselir, zemin görünmez. Kıyı biçimleri (kamış, hasır otu, saz, kofa, iris, bataklık nergisi) dik durur; Plants per Patch ile bir mesh'te küçük bir topluluk olur. Yüzen biçimler (nilüfer, su mercimeği) su yüzeyinde yatar; göl ekosisteminde Surface çapalı katmanla kullanılır, gölün dalgasıyla iner çıkar." }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
   height: num({ min: 0.08, max: 4, default: 0.42, label: "Height", hint: "Bitkinin nominal boyu, metre." }),
-  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Width", hint: "Ot şeridinin veya yaprak ve çiçek başı biçiminin nominal genişliği, metre." }),
-  bend: num({ min: 0, max: 1, default: 0.62, label: "Bend", hint: "Şerit ve sapların kökten dışa doğru kıvrımı." }),
-  bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı." }),
+  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Width", hint: "Ot şeridinin veya yaprak ve çiçek başı biçiminin nominal genişliği, metre. Nilüferde yaprağın yarıçapı, su mercimeğinde tek yaprağın boyu." }),
+  bend: num({ min: 0, max: 1, default: 0.62, label: "Bend", hint: "Şerit ve sapların kökten dışa doğru kıvrımı. Nilüferde yaprak kenarının kalkıklığı ve çiçeğin çanaklığı." }),
+  bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı; nilüferde bir köksaptaki yaprak sayısı." }),
   shoots: num({ min: 2, max: 8, default: 3, step: 1, label: "Shoots per Plant", hint: "Yonca, kır çiçeği ve başakta kökten çıkan sap sayısı." }),
-  patchPlants: num({ min: 1, max: 40, default: 1, step: 1, label: "Plants per Patch", hint: "Çiçek ve başak biçimlerinde bir mesh içindeki ayrı köklü bitki sayısı (tek bitki biçiminde en çok 12)." }),
+  patchPlants: num({ min: 1, max: 40, default: 1, step: 1, label: "Plants per Patch", hint: "Çiçek ve başak biçimlerinde bir mesh içindeki ayrı köklü bitki sayısı (tek bitki biçiminde en çok 12); nilüferde köksap sayısı." }),
   cropStage: enumOf(["none", "ripe", "green"], { default: "none", label: "Crop Stage",
     labels: { none: "Wild Seed Head", ripe: "Ripe Grain", green: "Young Green Crop" }, hint: "Yalnız Dry Seed Head biçiminde tarla ekinini seçer." }),
-  footprint: num({ min: 0.1, max: 1.5, default: 0.45, label: "Clump Radius", hint: "Öbeğin ortalama taban yarıçapı, metre." }),
-  aspect: num({ min: 1, max: 3, default: 1.6, label: "Clump Stretch", hint: "Öbek tabanının uzun ekseninin kısa eksenine oranı; 1 yuvarlak." }),
+  footprint: num({ min: 0.1, max: 1.5, default: 0.45, label: "Clump Radius", hint: "Öbeğin ortalama taban yarıçapı, metre. Nilüferde köksapların yayıldığı yarıçap, su mercimeğinde yamanın yarıçapı." }),
+  aspect: num({ min: 1, max: 3, default: 1.6, label: "Clump Stretch", hint: "Öbek (su mercimeğinde yama) tabanının uzun ekseninin kısa eksenine oranı; 1 yuvarlak." }),
   tufts: num({ min: 4, max: 40, default: 18, step: 1, label: "Tufts per Clump", hint: "Öbekteki demet sayısı; her demet Blades per Tuft kadar şerit taşır." }),
   baseHeight: num({ min: 0.15, max: 1, default: 0.45, label: "Base Height", hint: "Çiçek Clump biçimlerinde yapraklı tabanın boyu, bitki boyuna oranı. Tabanın demet sayısı Tufts per Clump'tır." }),
   dome: num({ min: 0, max: 1, default: 0.55, label: "Dome", hint: "Öbek kenarındaki bitkilerin merkeze göre ne kadar kısa kaldığı." }),
-  dryBlades: num({ min: 0, max: 0.5, default: 0.1, label: "Dry Blades", hint: "Öbekte sararmış şeritlerin payı; kıyı biçimlerinde kurumuş sürgün ve yaprakların payı." }),
+  dryBlades: num({ min: 0, max: 0.5, default: 0.1, label: "Dry Blades", hint: "Öbekte sararmış şeritlerin payı; kıyı ve yüzen biçimlerde kurumuş sürgün ve yaprakların payı." }),
   toneSpread: num({ min: 0, max: 1, default: 0.6, label: "Tone Spread", hint: "Tohumların Lush Color'dan Tone Color'a yayılan ton aralığı; 0 hepsi aynı ton." }),
   lushColor: color({ default: "#7ca24b", label: "Lush Color", hint: "Öbek şerit uçlarının canlı ucu; dipler bunun gölgedeki tonu." }),
   toneColor: color({ default: "#9ea459", label: "Tone Color", hint: "Ton aralığının öbür ucu; Tone Spread tohumları bu renge doğru kaydırır." }),
   dryColor: color({ default: "#bcad7c", label: "Dry Color", hint: "Sararmış şeritlerin uç rengi." }),
-  headColor: color({ default: "#8c7458", label: "Head Color", hint: "Kıyı biçimlerinde başın rengi: kamış püskülü, hasır otu başağı, saz başakçığı, kofa çiçek kümesi, iris ve bataklık nergisi çiçeği." }),
-  youngShoots: num({ min: 0, max: 1, default: 0, label: "Young Shoots", hint: "Kıyı biçimlerinde genç sürgünlerin payı: daha kısa, daha yeşil, başsız / çiçeksiz." }),
+  headColor: color({ default: "#8c7458", label: "Head Color", hint: "Kıyı biçimlerinde başın rengi: kamış püskülü, hasır otu başağı, saz başakçığı, kofa çiçek kümesi, iris ve bataklık nergisi çiçeği, nilüfer taç yaprakları." }),
+  youngShoots: num({ min: 0, max: 1, default: 0, label: "Young Shoots", hint: "Kıyı biçimlerinde genç sürgünlerin payı: daha kısa, daha yeşil, başsız / çiçeksiz. Nilüferde çiçeksiz köksapların payı." }),
 };
 
 export const GrassRecipeAssetType = defineJsonAssetType(

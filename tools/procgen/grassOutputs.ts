@@ -2,6 +2,7 @@ import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generateGrass, grassCropStage, grassHerbForm, grassIsWetland, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
+import { isFloatingForm, projectedCover } from "../../src/engine/procgen/grassFloating.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
@@ -25,6 +26,10 @@ const REACH = {
   rush: { lod: 0.025, start: 35, end: 52, spread: 8 },
   iris: { lod: 0.02, start: 35, end: 52, spread: 8 },
   "marsh-marigold": { lod: 0.015, start: 28, end: 43, spread: 6 },
+  // Floating plants (PLE-04): lily pads read from across a lake; a duckweed patch drops its fronds for the
+  // blended mat (LOD 1) within a few metres, so the far patches never shimmer.
+  "water-lily": { lod: 0.03, start: 60, end: 90, spread: 10 },
+  duckweed: { lod: 0.12, start: 50, end: 75, spread: 8 },
 } as const;
 const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
 
@@ -47,9 +52,10 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   const herb = grassHerbForm(form);
   // A herb clump is as wide as a grass clump and switches LOD like one.
   const herbReach = herb ? REACH[herb.herb] : null;
+  const floating = isFloatingForm(form);
   const reach = form === "clump" ? clumpReach(data.height)
     : grassCropStage(data) ? CROP_REACH
-      : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat"];
+      : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat" | "water-lily" | "duckweed"];
   const grounded = form === "ground-mat" || form === "clump" || herb?.clump === true;
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   // Wetland stands sway each at their own phase (a foliage type field: the family document stays as it was).
@@ -89,9 +95,12 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
     documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
       schema: "forge.foliageType/1", id: outputId(recipeId, `grass/${seed}/foliageType`),
       family, prototype, mesh: lods[0]!.mesh, lods: lods.slice(1),
-      radius: round(form === "ribbon" ? Math.max(data.width, data.height * 0.37)
-        : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
-      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: false, collision: false,
+      // A floating type's radius is the circle of the area its pads cover (the lake's open water share reads it).
+      radius: round(floating ? Math.sqrt(projectedCover(meshes[0].mesh) / Math.PI)
+        : form === "ribbon" ? Math.max(data.width, data.height * 0.37)
+          : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
+      // Lily pads shade the shallow bed under them; duckweed's thin mat does not.
+      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: form === "water-lily", collision: false,
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
       sway: { ...sway, enabled: true, source: "vertex", height, instancePhase },
     });

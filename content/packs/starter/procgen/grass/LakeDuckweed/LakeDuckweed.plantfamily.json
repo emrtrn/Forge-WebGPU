@@ -1,0 +1,110 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_439a1f642664ecc5563b4f316829ca43",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 5,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_3f1b49db5afec1aae00012b587165a47",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_2f4e8c14267d2c475ef64555ef859dd4",
+          "screenSize": 0.12
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.005
+    },
+    {
+      "seed": 13,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_7b2c79d21f4e4195368341455dfd03eb",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_76b99a52b6e91596223a7b21fa5d932a",
+          "screenSize": 0.12
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.005
+    },
+    {
+      "seed": 21,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_efa26219f5a5f9a6e2967c0bddd3f063",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_4c4b2fa5fbb7d1e532b84deb2b0c4ad1",
+          "screenSize": 0.12
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null
+      },
+      "height": 0.005
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "collider": "none",
+  "sway": {
+    "amplitude": 0,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#d98b3a"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}
