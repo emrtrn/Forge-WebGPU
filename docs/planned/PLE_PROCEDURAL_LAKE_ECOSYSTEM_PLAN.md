@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
+**Sürüm:** v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar); teknik kapı geçti, görsel kabul kullanıcıda.
+Önceki: v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
 Önceki: v0.13 · 2026-12-02 · Tür başına kare CPU'su çözüldü: GPU güdümlü batch'ler boş çizimleri atlıyor (örnek karoları); kaya türlerinin payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi.
 Önceki: v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.11 · 2026-12-01 · PLE-03 revizyonu planlandı (kullanıcı geri bildirimi ve referans görseller): kaya toplulukları, gömme, aşınmış biçim; sıradaki ilk iş.
@@ -517,18 +518,64 @@ PLE-06a'nın göl dibi yüzeyi bunun üstüne ayrı örgü olarak gelir; çakı�
 
 ### PLE-06a · Göl dibi yüzeyi
 
-- [ ] Örgü üretimi (saf, `src/engine/water/ecosystem/`): göl kapsamının terrain yüzlerinden,
-      su çizgisinin hemen altında biten kenarla; köşe başına materyal ağırlıkları PLE-01
-      maskesinden (derinlik, eğim, kıyı mesafesi, gürültü). Terrain düzenlenince göl
-      geometrisiyle birlikte yeniden üretilir; kaydedilmez.
-- [ ] Doku tarifleri (`forge.surfaceTextureRecipe`): cobble (hücresel), dalgalı kum (sırtlı;
-      yön kıyıya göre çevrilebilir), tortu, çakıl. Profil karışımı seçer (Alpine çakıl ve cobble,
-      Marsh tortu, Meadow Pond kum ve tortu, ...).
-- [ ] Materyal: en çok dört materyalin köşe ağırlıklı karışımı; kostik ve kıyı ıslaklığı
-      `terrainWaterLighting` düğümünden; su altında hep ıslak; mesafe sınırı ve LOD. WebGL2 ikizi işlevsel.
-- *Kapı:* su referansı çekiminde açık su ve kıyı değişmedi; terrain LOD'unda içe geçme ve su
-  çizgisinde dikiş yok; kostik yüzeyde kesilmiyor; gölün ek GPU süresi ve draw sayısı ölçüldü;
-  görsel kabul kullanıcıda.
+Tasarım (kullanıcı onayı 2026-12-02): örgüyü foliage bağlaması ekosistemin yanında barındırır (dibi yalnız
+ekosistemli göl alır); dip dokuları PNG (terrain katman dizisi KTX2 okuyamıyor); bileşende `bed` anahtarı.
+Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de Claude'da.
+
+- [x] Örgü üretimi (`engine/water/ecosystem/lakeBedMesh.ts`, `7e54670`): gölün bağlı ıslak terrain
+      üçgenlerinden, en az bir köşesi Edge Start'tan derin olanlar. Yükseklik terrain + 3 cm, artı terrain'in
+      kaba LOD ızgaralarının (adım 2 ve 4) ince yüzeyin üstünden geçtiği fark (en çok 25 cm ve derinliğin
+      yarısı: dip sudan çıkmaz). Köşe başına derinlik (kot − zemin) ve dört yuvanın ağırlığı: yuva başına
+      derinlik, kıyı mesafesi, korunaklılık ve eğim bandı çarpı değer gürültüsü, toplam 1 (hiçbiri tutmazsa
+      ilk yuva). 128 × 128 hücrelik parçalar (World Builder gölü tek parça). Şekil sürümü (taşındı, kot
+      değişti, terrain düzenlendi) ya da profil değişince yeniden kurulur, eskisi yenisi hazır olana kadar
+      çizilir; kaydedilmez. Testler: determinizm, tam olarak beklenen yüzler (ada ve kopuk kuru havza yok),
+      bantlar ve toplam 1, kaba ızgara kenarlarının altında köşe yok, parçalar her yüzü bir kez taşıyor.
+- [x] Doku tarifleri (starter `procgen/lake/`): LakeCobble (ters hücresel: kubbeli taşlar), LakeRippleSand
+      (`ridged`, `stretch` 0,2), LakeSilt (yumuşak gradyan), LakeGravel (küçük ters hücresel); tarifin yeni
+      `format: png` alanıyla PNG, dört `M_Lake*` materyali (`terrainMetersPerRepeat` 2,4 / 3 / 4 / 1,2 m).
+      Profilin `bed` grubu karışımı seçer: Edge Start / End, Edge Noise Scale, Sharpness ve en çok dört
+      materyal (bantlar, gürültü, Rotation: dalgalı kumun sırt yönü). Temperate Forest Lake: sığda dalgalı
+      kum, eğimde çakıl, açık ve korunaksız sığda cobble, 1,6 m'den derinde tortu (başlangıç değerleri).
+      Kıyıya göre kendiliğinden sırt yönü yok (yuva başına sabit Rotation); gerekirse dip görüldükten sonra.
+      Alpine / Marsh / Meadow Pond karışımları PLE-08'in profilleriyle.
+- [x] Materyal (`render/materials/lakeBed.ts`): yuvalar terrain katmanı gibi iki diziye (albedo +
+      pürüzlülük, normal), dünya düzleminde UV, yuva başına dönüş; ağırlıklar Sharpness üssüyle. Kenar:
+      Edge Start ile End arasında dünyaya sabit gürültülü derinlikten sığ piksel kesilir (düzensiz kenar,
+      ötesinde terrain'in yatak katmanı). Kostik ve ıslaklık terrain'in `terrainWaterLighting` düğümünden,
+      terrain ile ortak `waterLitSurface` üzerinden (terrain'de yalnız yeniden düzenleme, aynı düğümler);
+      su altında ıslaklık en az 0,65. Mesafe: kalite profilinin `lakeBedDistance`'ı (ultra 250, high 150,
+      medium 80, low 0 = yalnız terrain), son çeyrekte gürültüyle erir, sınırın ötesindeki parça gizlenir.
+      Gürültü yalnız kenar bandında ve erime mesafesinde çalışır (dallı; GPU payını yarıya indirdi).
+      Gölge atmaz, seçilmez, opak (kırılmada görünür). Bileşenin `bed` anahtarı (Lake Bed, varsayılan açık).
+- *Kapı (2026-12-02; `.forge-cache/ple/capture.mts` `PLE_BED=1`, `baseline.mts` `PLE_TOGGLE=bed`,
+  `compare_ple06a.py`; kayıt `render-refs/runs/2026-12-02T09-59-59Z-ple-06a-gate.json`, çekimler
+  `render-refs/candidates/ple-06a-*`):*
+  - [x] Üç göl (lake-1, lake-2, hand-1) × yedi poz (yakın, genel, topluluk, alçak, su çizgisi, sığ su,
+        330 m uzak), başlıklı Chrome, gerçek WebGPU (NVIDIA Ampere), High, 0 hata.
+  - [x] Terrain LOD'unda içe geçme yok: her pozda çizilen terrain'in CPU ikizi (o karenin LOD seçimi ve
+        morph'u) dibin köşelerinin hiçbirini delmiyor (poz başına 780–3.900 köşe, 0 delinme). Uzak pozda
+        dip mesafe sınırının dışında, orada terrain kalıyor.
+  - [x] Açık su ve kıyı değişmedi: aynı duraklatılmış karede dip açık / kapalı farkı yalnız gölün sığ
+        bandında; kuru kıyı ve derin açık su gürültü düzeyinde (fark görüntüleri
+        `.forge-cache/ple/compare-ple06a/*-beddiff.png`). Ekosistemsiz su referansı yeniden çekildi
+        (`shots-water-ple06a`): dip yok, su ve kuru zemin farkı birlikte koşu gürültüsü düzeyinde.
+  - [x] Kostik dibin üstünde sürüyor (sığ su pozları); kenar suyun altında, gürültülü ve dünyaya sabit.
+  - [x] Maliyet (1080p High, 60 Hz adımlı, 30 karelik bloklarda dip açık / kapalı, durum başına 160 kare):
+
+        | Göl | GPU medyanı (dipsiz → dipli, ms) | Dibin payı (medyan / p95) | Kare CPU'su (medyan) | Draw |
+        |---|---|---|---|---|
+        | lake-1 | 6,69 → 7,08 | +0,39 / +0,33 | 18,7 → 18,9 | 552 → 555 |
+        | lake-2 | 3,74 → 4,13 | +0,39 / +0,59 | 13,1 → 13,3 | 348 → 350 |
+        | hand-1 | 6,55 → 6,88 | +0,33 / +0,33 | gürültü içinde | 547 → 553 |
+
+        Gürültü dallanmadan önce pay +0,59–0,85 ms idi. Draw: görünen göl başına ana görünümde 1, planar
+        yansımada da gönderiliyor (dip kırpma düzleminin altında; yansımadan çıkarmak ayrı bir katman
+        sözleşmesi ister, PLE-09'a).
+  - [x] WebGL2 ikizi (`forceWebGL`, lake-1 × yedi poz): dip kuruluyor ve çiziliyor, 0 hata.
+  - [ ] Görsel kabul kullanıcıda. Ayar noktaları (profil ve tariflerde): materyal bantları ve ağırlıkları,
+        Edge Start / End ve Edge Noise Scale (dikiş), Sharpness, Rotation, tariflerin renk rampası ve
+        ölçeği, `lakeBedDistance`.
 
 ### PLE-06b · Kıyı geçişi (Z1)
 
@@ -582,7 +629,8 @@ PLE-06a'nın göl dibi yüzeyi bunun üstüne ayrı örgü olarak gelir; çakı�
 - [ ] Uzak temsil: sazlık ve nilüfer yamaları uzakta billboard / birleşik yama tonu; küçük
       yapraklar binlerce ayrı nesne yerine instance paketleri.
 - [ ] Gölge ve planar yansıma payı: yoğun sazlığın yansıma ve gölge geçitlerindeki maliyeti,
-      gerekirse yansımada daha düşük LOD.
+      gerekirse yansımada daha düşük LOD; göl dibi yüzeyini yansıma görünümünden çıkarmak (PLE-06a:
+      kırpma düzleminin altında kalıyor ama gönderiliyor).
 - [ ] Toplu ölçüm (`measure:lake-ecosystem` önerisi): iki referans göl × ekosistemsiz / profil
       başına, 1080p High, 60 Hz adımlı: gönderim, kare CPU, GPU p95, draw, bellek; hücre döngüsünde
       kaynak sızıntısı yok.
@@ -652,4 +700,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | PLE-03 (`8f8a4a2`): çakıl öbeği (Codex) ve tarifin `foliage` grubu, dört Lake kaya tarifi ve M_RockShore, One per Cluster / Around, foliage çarpışması, `variation.waterline`, Temperate Forest Lake'in 15 kaya katmanı. Testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kapı: sınır ve kot, determinizm, Play'de collision, açık su, World Builder çift kaya yok; GPU payı gürültü düzeyinde, kare CPU'su +5 / +3 ms (13 yeni türün batch'leri, karar kullanıcıda). Görsel kabul kullanıcıda. |
 | 2026-12-01 | Kullanıcı çalışmayı kabul edilebilir buldu, kayaların elips ve birbirine benzer olduğunu söyledi. `314bb5d`: `chunks` kaya biçimi (Codex çekirdeği), foliage type `footprint` ve ana hatta göre Around; Lake kayaları yeni biçimde. Testler, tür denetimi, varlık / katman / Node yükleme / SDK / dosya bütçesi kapıları geçti; `material.test.ts`'in başarısızlığı paralel oturumun izlenmeyen `M_SeabedSand` materyalinden. Görsel kabul kullanıcıda. |
 | 2026-12-02 | PLE-03 revizyonu (`ccde25c`): küme Packing'i ile kaya toplulukları, ana hatta oturtma ve Sink, tarifin Embed Share'i, aşınmış LakeBoulder; göl başına 1–2 topluluk, taban boşluğu 0, Play'de collision, 0 hata. Kare CPU'su kararı (kullanıcı: tür başı maliyet motorda): GPU güdümlü batch'ler örnek alamayacak LOD'ların çizimlerini atlıyor (`92bfd6c`, örnek karoları); lake-1 kare CPU'su 27,6 → 18,3 ms, kaya payı +1,6 ms; render smoke'u 67/67. Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (yeni oturum). |
+| 2026-12-02 | PLE-06a (`7e54670`): göl dibi yüzeyi. Saf örgü (LOD kiriş kaldırması, bant ağırlıkları, parçalar) ve testleri, dip materyali (terrain katman dizileri, gürültülü kenar, mesafe erimesi, terrain'le ortak su ışığı), foliage bağlamasında gövde, kalite profilinde `lakeBedDistance`, profilde `bed` ve bileşende anahtar, tarifte PNG çıktısı, dört dip tarifi ve materyali. Kapı: üç göl × yedi poz 0 hata, terrain LOD'u dibi delmiyor, kıyı ve açık su değişmedi, GPU +0,33–0,39 ms, kare CPU'su değişmedi, draw +2–6, WebGL2 ikizi işlevsel. Görsel kabul kullanıcıda. Kullanıcı: bu hafta Codex'e iş yok. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |

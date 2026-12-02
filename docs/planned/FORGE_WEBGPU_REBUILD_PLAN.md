@@ -1752,6 +1752,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+2 Aralık 2026'da PLE-06a commit'lendi (`7e54670`): göl dibi yüzeyi. Göl, kapsadığı terrain'in birkaç cm üstünde ayrı bir örgü alıyor; cobble, dalgalı kum, tortu ve çakıl derinliğe, kıyı mesafesine, korunaklılığa ve eğime göre karışıyor. Kenar su çizgisinin hemen altında düzensiz biter, kostik ve ıslaklık terrain'le aynı yoldan gelir. Teknik kapı geçti: terrain LOD'u dibi delmiyor, kıyı ve açık su değişmedi, GPU payı +0,33–0,39 ms, kare CPU'su değişmedi. Görsel kabul kullanıcıda. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
+
 2 Aralık 2026'da World Builder okyanus kıyısı commit'lendi: örtülerin `beach` katmanı ve beyaz kum materyali `M_SeabedSand` (kumsal ve deniz tabanı), sığ okyanusta dipten gelen ışığın su sütunuyla süzülmesi, okyanusun görünmemesine yol açan 17 doku hatasının düzeltilmesi (okyanus yağış siperini almaz). Kumun gri-mavi görünmesi materyalden değil sahnenin ışık dengesinden: pozlama Forge kuralıyla ×0,2, L02'de güneş 2 ve Sky Light 1 iken kuma güneş katkısı gökyüzü ışığının gerisinde kalıyor; ayar kullanıcıda.
 
 2 Aralık 2026'da kullanıcı PLE-03'ü (kayalar, taşlar ve doğal kümelenme) görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a, göl dibi yüzeyi. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md)

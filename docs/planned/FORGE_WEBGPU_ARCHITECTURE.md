@@ -1508,6 +1508,15 @@ düşen alan uyarı değil, **hatadır**.
     ana hattı (`footprint`) olan tür ana hattın en alçak zeminine oturur, türün `sink` alanı örnek başına
     rastgele batırır, kaya tarifinin `embedShare` alanı tabanı yüksekliğin payı kadar gömer.
     [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
+    PLE-06a'da göl dibi yüzeyi (K-PLE-3) gölün bağlı ıslak terrain üçgenlerinden kurulan ayrı bir örgüdür
+    (`engine/water/ecosystem/lakeBedMesh.ts`): terrain'in 3 cm üstünde, terrain'in kaba LOD ızgaralarının
+    fazlası kadar daha yüksekte, köşe başına derinlik ve dört materyal ağırlığı (profilin `bed` grubunun
+    bantları, ekosistemin su alanından). Kaydedilmez; foliage bağlaması ekosistemin yanında barındırır
+    (`render/sync/lakeBeds.ts`). Materyali (`render/materials/lakeBed.ts`) yuvaları terrain katman
+    dizilerine koyar, sığ pikselleri dünyaya sabit gürültülü bir derinlik eşiğinde keser, kalite profilinin
+    `lakeBedDistance`'ında erir. Kostik ve ıslaklık terrain'le aynı yoldan gelir (`terrainWaterLighting` →
+    `render/materials/waterLighting.ts`); su kodu değişmez. Katman dizisi sıkıştırılmış doku okuyamadığı için
+    yüzey doku tarifinin `format: png` çıktısı vardır. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
