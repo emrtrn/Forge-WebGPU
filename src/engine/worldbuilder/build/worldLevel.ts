@@ -115,7 +115,7 @@ export interface WorldLevel {
 /** `forge.lakeEcosystem` (features/water/schema.ts; the engine does not import features). */
 const LAKE_ECOSYSTEM_TAG = "forge.lakeEcosystem@1";
 /** Generated lakes, rivers and oceans reflect planar at the medium tier (the quality profile still caps it). */
-const PLANAR_WATER = { reflectionMode: "planar", reflectionQuality: "medium" } as const;
+const PLANAR_WATER = { reflectionMode: "planar", reflectionQuality: "medium", reflectionRealtime: false, reflectionInterval: 50 } as const;
 
 export function worldLevel(build: WorldBuild, options: WorldLevelOptions): WorldLevel {
   const { levelId, terrainId, keep } = options;
