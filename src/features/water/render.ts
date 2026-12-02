@@ -149,6 +149,7 @@ export default defineRenderBinding({
       reflections?.set(surface.mesh, surface.material, {
         level: surface.mesh.position.y, mode: data.reflectionMode === "planar" ? "planar" : "environment",
         quality: data.reflectionQuality, planarStrength: data.reflectionStrength, screenRefraction: true,
+        captureIntervalMs: data.reflectionRealtime ? 0 : data.reflectionInterval,
         ...(surface.authored.kind === "lake" ? { lake: true } : {}),
         ...surface.planar,
       });

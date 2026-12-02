@@ -10,6 +10,8 @@ const appearance = {
   reflectionMode: enumOf(["off", "environment", "planar"], { default: "environment" }),
   reflectionQuality: enumOf(["low", "medium", "high"], { default: "medium" }),
   reflectionStrength: num({ min: 0, max: 2, default: 1 }),
+  reflectionRealtime: bool({ default: false, label: "Realtime Reflection", hint: "Planar yansıma her karede yeniden çizilir. Kapalıyken yalnız Reflection Interval aralığında çizilir, aradaki karelerde son görüntü dünyaya sabit kalır; çok daha ucuzdur." }),
+  reflectionInterval: num({ min: 16, max: 1000, default: 100, step: 1, slider: [16, 500], label: "Reflection Interval (ms)", hint: "Realtime Reflection kapalıyken planar yansımanın iki çizimi arasındaki en kısa süre. Büyüdükçe ucuzlar; yansımadaki hareketli nesneler geriden gelir." }),
   caustics: bool({ default: true }),
 };
 

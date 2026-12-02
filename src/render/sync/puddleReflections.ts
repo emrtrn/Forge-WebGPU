@@ -8,7 +8,11 @@
 //   get a capture, at most 2 (Forge's puddle allowance), those already held
 //   first; chosen again every 0.1 s and on any change;
 // - a capture renders once a frame (`bounces: false`), hiding all the pool's
-//   visible reflection consumers while that render target is being written.
+//   visible reflection consumers while that render target is being written;
+//   water bodies may ask for less (`captureIntervalMs`, `captureThrottle.ts`):
+//   between redraws the held image stays and is reprojected by its own camera
+//   (`materials/planarUv.ts`); the camera view is inactive on a skipped frame,
+//   so neither the drawing nor its GPU-driven culling is paid.
 // Forge's fixed 256 / 512 px targets become a share of the drawing buffer
 // (medium 1/4, high 1/2); its footprint keeps Forge's texel size.
 // Each capture's virtual camera is a GPU-driven camera view (plan 5c R9a
@@ -19,6 +23,7 @@ import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import type { CameraViews } from "../gpu/gpuDriven.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
+import { CaptureThrottle } from "./captureThrottle.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
@@ -35,6 +40,12 @@ export interface PuddleReflectionSettings {
   readonly planarStrength: number;
   readonly lake?: boolean;
   readonly screenRefraction?: boolean;
+  /**
+   * Least time between redraws of this surface's capture, ms; 0 or none: every frame. A capture
+   * shared by surfaces redraws as often as its most demanding one asks. Only surfaces that read
+   * the capture by `planarReflectionUv` (water bodies) may set it: the others sample it in screen space.
+   */
+  readonly captureIntervalMs?: number;
 }
 
 interface Entry {
@@ -49,6 +60,10 @@ interface Source {
   readonly reflection: PuddleReflection;
   readonly target: THREE.Object3D;
   exclude?(consumers: readonly THREE.Object3D[]): void;
+  /** Least time between redraws, ms (0: every frame). */
+  setCaptureInterval?(ms: number): void;
+  /** The held image is wrong now (plane moved, settings changed): redraw on the next frame. */
+  refresh?(): void;
 }
 
 /** Forge's capture limit for puddles, and its selection interval. */
@@ -94,6 +109,7 @@ const eye = new THREE.Vector3();
 const point = new THREE.Vector3();
 const normal = new THREE.Vector3();
 const rotation = new THREE.Matrix4();
+const place = new THREE.Vector3();
 
 export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views, planeNormal = [0, 1, 0], lake = false) => {
   const node = TSL.reflector({ resolutionScale: SCALE[quality], bounces: false, depth: lake });
@@ -104,6 +120,14 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   target.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
   root.add(target);
   let consumers: readonly THREE.Object3D[] = [];
+  // Capture interval: the camera view decides first (it must not cull for a frame that will not draw),
+  // the render hook follows that decision; without a view it decides alone.
+  const throttle = new CaptureThrottle();
+  let planned: boolean | null = null;
+  let heldFor: THREE.Camera | null = null;
+  const drawing = new THREE.Vector2();
+  let drawnWidth = 0;
+  let drawnHeight = 0;
   const waterPlane = new THREE.Plane();
   const clip = new THREE.Vector4();
   const farCorner = new THREE.Vector4();
@@ -112,9 +136,23 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   // receiver must be hidden while writing that texture, including its peers.
   const capture = node.reflector.updateBefore.bind(node.reflector);
   node.reflector.updateBefore = (frame: THREE.NodeFrame) => {
+    const { renderer, camera, scene } = frame;
+    const now = performance.now();
+    if (camera && camera !== heldFor && planned === null) { heldFor = camera; throttle.refresh(); }
+    const draw = planned ?? throttle.due(now);
+    planned = null;
+    if (!draw) {
+      // The held image stays; a new drawing-buffer size is the one thing that makes it wrong at once.
+      renderer?.getDrawingBufferSize(drawing);
+      if (drawing.x !== drawnWidth || drawing.y !== drawnHeight) throttle.refresh();
+      return;
+    }
+    throttle.captured(now);
+    renderer?.getDrawingBufferSize(drawing);
+    drawnWidth = drawing.x;
+    drawnHeight = drawing.y;
     const shown = consumers.filter((object) => object.visible);
     for (const object of shown) object.visible = false;
-    const { renderer, camera, scene } = frame;
     const render = renderer?.render;
     if (lake && renderer?.reversedDepthBuffer && camera && render) {
       const reflected = node.reflector.getVirtualCamera(camera) as THREE.Camera;
@@ -156,8 +194,11 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
       normal.set(0, 0, 1).applyMatrix4(rotation.extractRotation(target.matrixWorld)).normalize();
       main.getWorldPosition(eye);
       // three's reflector skips the render when the plane faces away from the eye.
-      const active = point.clone().sub(eye).dot(normal) <= 0;
-      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active };
+      const facing = point.clone().sub(eye).dot(normal) <= 0;
+      // A held image belongs to one camera (editor and Play views have their own targets).
+      if (main !== heldFor) { heldFor = main; throttle.refresh(); }
+      planned = throttle.due(performance.now());
+      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned };
     },
   });
   const projection = TSL.uniform(new THREE.Matrix4()).onRenderUpdate(({ camera }: { camera: THREE.Camera }) => {
@@ -168,6 +209,8 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     reflection: { node, texel: TEXEL[quality], projection, ...(lake ? { depth: node.getDepthNode() } : {}) },
     target,
     exclude(next) { consumers = next; },
+    setCaptureInterval(ms) { throttle.intervalMs = ms; },
+    refresh() { throttle.refresh(); },
     dispose() {
       unregister?.();
       target.removeFromParent();
@@ -208,6 +251,8 @@ export class PuddleReflections {
       entry.settings = settings;
     }
     else this.entries.set(mesh, { mesh, material, settings, drop: 0 });
+    // An edited or rebuilt surface: what a held capture shows may no longer match it.
+    for (const source of this.sources.values()) source.refresh?.();
     this.invalidate();
   }
 
@@ -327,15 +372,24 @@ export class PuddleReflections {
     for (const [key, source] of this.sources) {
       let sum = 0;
       let count = 0;
+      // The group redraws as often as its most demanding surface asks; one that asks nothing means every frame.
+      let interval = Infinity;
       let direction: PuddleReflectionSettings["normal"];
       for (const { settings, drop } of this.entries.values()) {
         const quality = this.effective(settings);
         if (!quality || this.key(settings, quality) !== key) continue;
         sum += settings.level - drop;
         count += 1;
+        interval = Math.min(interval, Math.max(0, settings.captureIntervalMs ?? 0));
         direction = settings.normal;
       }
-      if (count > 0) source.target.position.set(...(direction ?? [0, 1, 0])).multiplyScalar(sum / count);
+      if (count === 0) continue;
+      source.setCaptureInterval?.(interval);
+      const moved = place.set(...(direction ?? [0, 1, 0])).multiplyScalar(sum / count);
+      if (!moved.equals(source.target.position)) {
+        source.target.position.copy(moved);
+        source.refresh?.();
+      }
     }
   }
 

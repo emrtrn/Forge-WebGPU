@@ -104,6 +104,40 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     expect(reflections.sourceCount).toBe(0);
   });
 
+  test("a shared capture redraws as often as its most demanding surface asks", () => {
+    const root = new Group();
+    const intervals: number[] = [];
+    const refreshes: number[] = [];
+    const create: PuddleSourceFactory = () => ({
+      reflection: { node: {}, texel: 1 },
+      target: new Group(),
+      setCaptureInterval: (ms) => intervals.push(ms),
+      refresh: () => refreshes.push(1),
+      dispose() {},
+    });
+    const reflections = new PuddleReflections(root, create);
+    const lake = surface(root, 0, 0.5);
+    const puddle = surface(root, 1, 0.5);
+    const view = camera();
+    reflections.set(lake.mesh, lake.material, { ...planar(0.5), captureIntervalMs: 100 });
+    reflections.update(view, 0);
+    expect(intervals.at(-1)).toBe(100);
+
+    // A surface that asks nothing (a puddle samples in screen space) wants every frame.
+    reflections.set(puddle.mesh, puddle.material, planar(0.5));
+    reflections.update(view, 1);
+    expect(intervals.at(-1)).toBe(0);
+
+    reflections.set(puddle.mesh, puddle.material, { ...planar(0.5), captureIntervalMs: 250 });
+    reflections.update(view, 2);
+    expect(intervals.at(-1)).toBe(100);
+
+    // Edits and a lowered water plane ask the held image to be redrawn.
+    const before = refreshes.length;
+    reflections.setDrop(lake.mesh, 0.05);
+    expect(refreshes.length).toBeGreaterThan(before);
+  });
+
   test("a lake capture hides other screen-refraction water even when it has no planar source", () => {
     const root = new Group();
     const lake = surface(root, 0, 0.5);

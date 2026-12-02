@@ -3,6 +3,7 @@ import * as TSL from "three/tsl";
 import { LAKE_WAVE_COMPONENTS, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
+import { planarReflectionUv } from "../materials/planarUv.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
@@ -198,7 +199,7 @@ export function lakePlanarColor(body: ShaderNode, planar: PuddleReflection, slop
   finalNormal: ShaderNode, roughness: ShaderNode, edge: ShaderNode, strength: ShaderNode): ShaderNode {
   const water = body.toVar();
   const distortion = cameraViewMatrix.mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xy.mul(vec2(-1, -1)).mul(0.04);
-  const uv = (planar.node.uvNode ?? screenUV.flipX()).add(distortion).toVar();
+  const uv = planarReflectionUv(planar).add(distortion).toVar();
   const border = min(uv, vec2(1).sub(uv));
   const coverage = smoothstep(0, 0.025, min(border.x, border.y));
   const texel = roughness.mul(planar.texel * 4);

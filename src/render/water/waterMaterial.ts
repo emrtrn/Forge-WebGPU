@@ -2,6 +2,7 @@ import { Color, DoubleSide, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, 
 import * as TSL from "three/tsl";
 import { createWaterRipples, hash12Node, type WaterRippleInput } from "../materials/waterRipples.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
+import { planarReflectionUv } from "../materials/planarUv.ts";
 import type { OceanCascadeTexture } from "./oceanSimulation.ts";
 import type { createOceanDepth } from "./oceanDepth.ts";
 import type { LakeRipple } from "../../engine/water/lakeInteraction.ts";
@@ -235,7 +236,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       } else {
         const fresnel = float(0.02).add(pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 5).mul(0.98));
         material.emissiveNode = next
-          ? next.node.sample((next.node.uvNode ?? screenUV.flipX()).add(normalSlope.mul(0.009))).rgb.mul(fresnel).mul(reflectionStrength)
+          ? next.node.sample(planarReflectionUv(next).add(normalSlope.mul(0.009))).rgb.mul(fresnel).mul(reflectionStrength)
           : null;
       }
       material.needsUpdate = true;
