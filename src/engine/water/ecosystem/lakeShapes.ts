@@ -6,6 +6,7 @@
 import { createServiceKey, type ActorId, type Services } from "../../../core/index.ts";
 import { CooperativeWork } from "../../work/cooperativeWork.ts";
 import { lakeWaterFieldSteps, type LakeWaterField, type LakeWaterFieldInput } from "./lakeWaterField.ts";
+import type { LakeFloatingWaves } from "./lakeFloating.ts";
 
 export interface LakeShape {
   readonly lake: ActorId;
@@ -15,6 +16,8 @@ export interface LakeShape {
   readonly version: number;
   /** Grid, heights (world), level, connected wet triangles and world shore segments. */
   readonly input: LakeWaterFieldInput;
+  /** The lake's surface waves (PLE-04: floating plants ride them); absent: still water. */
+  readonly waves?: LakeFloatingWaves;
 }
 
 export interface LakeShapeRegistry {
@@ -29,6 +32,10 @@ export interface LakeShapeRegistry {
    * consumers (the ecosystem's foliage, the editor's view). Rejects if the shape is replaced or removed first.
    */
   field(shape: LakeShape): Promise<LakeWaterField>;
+  /** The water binding's clock, set every frame it syncs: what rides the lakes' waves stays in their phase. */
+  tick(frame: object, seconds: number): void;
+  /** The waves' seconds in `frame`: the clock's, or the clock plus `dt` when the water has not ticked this frame yet. */
+  seconds(frame: object, dt: number): number;
 }
 
 export const LakeShapesKey = createServiceKey<LakeShapeRegistry>("forge.water.lakeShapes");
@@ -39,6 +46,8 @@ export function createLakeShapeRegistry(): LakeShapeRegistry {
   let version = 0;
   const changed = (): void => { for (const listener of [...listeners]) listener(); };
   const fields = new Map<ActorId, { version: number; field: Promise<LakeWaterField>; abort: AbortController }>();
+  let clock = 0;
+  let ticked: object | null = null;
   const drop = (lake: ActorId): void => {
     fields.get(lake)?.abort.abort();
     fields.delete(lake);
@@ -72,6 +81,11 @@ export function createLakeShapeRegistry(): LakeShapeRegistry {
       field.catch(() => { if (fields.get(shape.lake)?.field === field) fields.delete(shape.lake); });
       return field;
     },
+    tick(frame, seconds) {
+      ticked = frame;
+      clock = seconds;
+    },
+    seconds: (frame, dt) => (ticked === frame ? clock : clock + Math.max(0, dt)),
   };
 }
 

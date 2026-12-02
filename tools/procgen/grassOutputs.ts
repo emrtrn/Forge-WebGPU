@@ -101,6 +101,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
           : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
       // Lily pads shade the shallow bed under them; duckweed's thin mat does not.
       scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: form === "water-lily", collision: false,
+      // Overlapping pads and mats of two instances stand a few millimetres apart.
+      ...(floating ? { zOffsetMin: 0, zOffsetMax: 0.006 } : {}),
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
       sway: { ...sway, enabled: true, source: "vertex", height, instancePhase },
     });

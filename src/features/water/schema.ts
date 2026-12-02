@@ -206,6 +206,7 @@ const LakeBed = object({
 export const LakeEcosystemProfileFields = {
   layers: array(LakeEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
   bed: LakeBed,
+  openWater: num({ min: 0, max: 1, default: 0.7, slider: [0, 1], label: "Open Water", hint: "Göl yüzeyinin yüzen bitkilerden (nilüfer, su mercimeği) boş kalan en az payı. Yüzen katmanların beklenen örtüsü bunu aşarsa yoğunlukları birlikte düşürülür." }),
 };
 
 /** Version 1's bed mixed up to four materials by bands; version 2 keeps the first material and the edge. */

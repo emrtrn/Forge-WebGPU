@@ -60,6 +60,8 @@ export interface FoliageTypeDraw {
   readonly stand?: { readonly lodScale: number };
   /** The editor's comparisons: this LOD at any distance (the last when it has fewer; the impostor is the last). */
   readonly forcedLod?: number;
+  /** Floats on a lake (PLE-04): its vertices ride the lake's waves (`FoliageBatchesOptions.floating`). */
+  readonly floating?: boolean;
 }
 
 export interface FoliageQuality {
@@ -99,6 +101,8 @@ export interface FoliageBatchesOptions {
   readonly weather?: SurfaceWeather;
   /** Compiles a new batch's meshes before it draws (the host's warmup queue); absent: it compiles on its first frame. */
   readonly prepare?: (objects: readonly Object3D[]) => Promise<void>;
+  /** The lakes' waves a floating type rides (render/foliage/floatingFoliage.ts); without them it stays on the level. */
+  readonly floating?: InstanceShading;
 }
 
 interface Owned {
@@ -126,7 +130,7 @@ const sameSway = (a: FoliageSway | null | undefined, b: FoliageSway | null | und
 
 const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   sameSway(a.sway, b.sway) && JSON.stringify(a.plant ?? null) === JSON.stringify(b.plant ?? null) && JSON.stringify(a.impostor ?? null) === JSON.stringify(b.impostor ?? null) && a.mesh === b.mesh && a.castShadow === b.castShadow && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd
-  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && a.lods.length === b.lods.length
+  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && !a.floating === !b.floating && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
 
 /**
@@ -188,6 +192,16 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
   };
 
   const shadingOf = (type: FoliageTypeDraw): InstanceShading | null => {
+    const own = ownShadingOf(type), floating = type.floating ? options.floating : undefined;
+    if (!floating) return own;
+    // Both hooks shade the material; their offsets add up.
+    return (material, instance, role) => {
+      const sway = own?.(material, instance, role)?.worldOffset, wave = floating(material, instance, role)?.worldOffset;
+      return { ...(sway && wave ? { worldOffset: sway.add(wave) } : sway || wave ? { worldOffset: (sway ?? wave)! } : {}) };
+    };
+  };
+
+  const ownShadingOf = (type: FoliageTypeDraw): InstanceShading | null => {
     const fadeEnd = type.cullEnd * quality.cullScale;
     if (type.plant && options.plants) return options.plants.shading(type.plant, type.sway ?? null, fadeEnd);
     const sway = type.sway && options.wind ? options.wind.shading(type.sway, fadeEnd) : null;

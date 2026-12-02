@@ -274,6 +274,8 @@ export default defineRenderBinding({
             const lakeShape: Omit<LakeShape, "version"> = {
               lake: entry.actor.id, terrain: terrain.actor,
               input: { min: connected.min, nx: connected.nx, nz: connected.nz, spacing: connected.spacing, heights, level: at.y, wet: connected.triangles, shore: worldShore },
+              // Floating plants (PLE-04) ride the same waves, anchored where the surface mesh is.
+              ...(waves.height > 0 ? { waves: { parameters: waves, origin: [shape.position[0], shape.position[2]] as const } } : {}),
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape, shore: motion },
               { ...data, waves, normal, coverage, sceneDepth: lakeDepth });
@@ -467,8 +469,10 @@ export default defineRenderBinding({
         }
       },
       isActorReady(actor) { return [...entries.values()].every((entry) => entry.actor.id !== actor || !entry.pending); },
-      sync({ camera, dt }) {
+      sync(frame) {
+        const { camera, dt } = frame;
         seconds += Math.max(0, dt);
+        shapes.tick(frame, seconds);
         if (ctx.terrainWaterEffects) {
           ctx.terrainWaterEffects.time.value = seconds % 628;
           ctx.terrainWaterEffects.sun.value = Math.max(0, ctx.lighting.sunDirection.y);

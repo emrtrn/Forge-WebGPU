@@ -11,7 +11,7 @@
   "randomYaw": true,
   "alignToNormal": false,
   "zOffsetMin": 0,
-  "zOffsetMax": 0,
+  "zOffsetMax": 0.006,
   "slopeMin": 0,
   "slopeMax": 90,
   "heightLimit": {

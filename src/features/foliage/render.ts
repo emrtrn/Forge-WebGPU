@@ -69,6 +69,9 @@ import { FoliageCollision } from "../../engine/foliage/foliageCollision.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
+import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
+import { isFloatingRule, lakeFloatingCover, lakeOpenWaterScale, scaleFloatingRules } from "../../engine/water/ecosystem/lakeSurfaceCover.ts";
+import { createFloatingWaves } from "../../render/foliage/floatingFoliage.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import { createLakeBeds, withLakeBedOverrides, type LakeBedMaterialFields, type LakeBedProfile } from "../../render/sync/lakeBeds.ts";
@@ -140,6 +143,8 @@ interface LakePlacement {
   abort: AbortController | null;
   /** The bed drawn (PLE-06a): the profile's with the lake's overrides; null: none, or the component turns it off. */
   bed: LakeBedProfile | null;
+  /** The profile's Open Water (PLE-04): the share of the surface its floating layers leave free. */
+  openWater: number;
   /** The field version the bed was last asked for. */
   bedVersion: number;
 }
@@ -290,6 +295,8 @@ export default defineRenderBinding({
       (normalizeJsonAsset(LakeEcosystemProfileAssetType, raw, { strict: false }).value as unknown as LakeEcosystemProfileData | null) ?? null;
     // Lake shapes come from the water binding; a new shape rebuilds its ecosystem's field.
     const shapes = lakeShapes(ctx.world.services);
+    // Floating plants (PLE-04) ride the lakes' waves: one table for every floating batch.
+    const floatingWaves = createFloatingWaves(shapes);
 
     /** Asks for the lake's shared field (built off the frame) and hands it to the generators; the ring restarts in `sync`. */
     const buildField = (entry: Placed, lake: LakePlacement): void => {
@@ -320,6 +327,7 @@ export default defineRenderBinding({
       batches = createFoliageBatches({
         gpuDriven: ctx.gpuDriven, resources: ctx.resources, parent: group,
         quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: fovOf(camera) }, wind: plants.wind, plants,
+        floating: floatingWaves.shading,
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
         ...(prepare ? { prepare } : {}),
       });
@@ -384,6 +392,7 @@ export default defineRenderBinding({
         });
         for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
         lake.rules = resolved.rules;
+        lake.openWater = profile?.openWater ?? 1;
         lake.profileBed = profile?.bed?.enabled ? profile.bed as unknown as LakeBedProfile : null;
         lake.bed = lakeBedOf(lake);
         if (!entry.removed) entry.types = types;
@@ -439,10 +448,27 @@ export default defineRenderBinding({
       // A colliding layer is not thinned with distance or quality: its collision does not change with them
       // (a One per Cluster layer never thins).
       const full = data.collision && !rule.rule.cluster?.centre;
-      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: type.draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: type.far?.farDistance ?? 0, ...(full ? { full: true } : {}) }, draw: type.draw, far: type.far }];
+      // A floating layer's instances ride the lake's waves (PLE-04): a draw of their own, no far billboards.
+      const floating = rule.rule.water?.anchor === "surface";
+      const draw: FoliageTypeDraw = floating ? { ...type.draw, id: `${type.draw.id}#floating`, floating: true } : type.draw;
+      const far = floating ? null : type.far;
+      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}) }, draw, far }];
     });
 
-    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.lake ? lakeRuleDraws(entry.lake.rules ?? [], terrain, types) : entry.rules.flatMap((rule): RuleDraw[] => {
+    /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field. */
+    const openWaterRules = (entry: Placed, lake: LakePlacement, types: Map<string, LoadedType | null>): LakeEcosystemRule[] => {
+      const rules = lake.rules ?? [], field = lakeFields.get(entry.actor), shape = shapes.get(entry.actor);
+      if (!field || !shape || !rules.some(({ rule }) => isFloatingRule(rule))) return rules;
+      const cover = lakeFloatingCover(field, shape.input.heights, rules.flatMap(({ rule, foliageType }) => {
+        const type = types.get(foliageType);
+        if (!type || !isFloatingRule(rule)) return [];
+        const params = foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields);
+        return [{ rule, radius: type.data.radius, scaleMin: params.scaleMin[0], scaleMax: params.scaleMax[0] }];
+      }));
+      return scaleFloatingRules(rules, lakeOpenWaterScale(cover, lake.openWater));
+    };
+
+    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.lake ? lakeRuleDraws(openWaterRules(entry, entry.lake, types), terrain, types) : entry.rules.flatMap((rule): RuleDraw[] => {
       const type = typeof rule.foliageType === "string" ? types.get(rule.foliageType) : undefined;
       if (!type) return [];
       const { data } = type, reach = foliageStandReach(rule.stand);
@@ -497,7 +523,9 @@ export default defineRenderBinding({
           set(owner, typeId, matrices, count) {
             const draw = types.get(typeId);
             if (!draw) return 0;
-            target.set(draw, prefix + owner, matrices.subarray(0, count * 16));
+            // A floating instance carries the water's depth under it in its seed (the waves fade in the shallows).
+            const shape = draw.floating ? shapes.get(entry.actor) : null;
+            target.set(draw, prefix + owner, matrices.subarray(0, count * 16), shape ? floatingSeeds(shape.input, matrices, count) : undefined);
             const host = collisionHost();
             if (host?.collides(typeId)) host.set(entry.actor, prefix + owner, typeId, matrices, count);
             return count;
@@ -523,7 +551,7 @@ export default defineRenderBinding({
       if (ecosystem?.enabled && typeof ecosystem.profile === "string" && ecosystem.profile) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], lake: { data: ecosystem, profileBed: null, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0 },
+          actor: actor.id, rules: [], lake: { data: ecosystem, profileBed: null, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, bed: null, bedVersion: 0, openWater: 1 },
           types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -593,6 +621,7 @@ export default defineRenderBinding({
       sync(frame) {
         if (frame.camera) frame.camera.getWorldPosition(cameraPosition);
         plants.sync(frame, frame.dt, frame.camera ? cameraPosition : null);
+        floatingWaves.update(shapes.seconds(frame, frame.dt), frame.camera ? cameraPosition : null);
         if (!frame.camera || !active) return;
         if (placed.size === 0 && !painted && !paintable(ctx.world.services.get(LevelFoliageSourceKey))) return;
         const target = ensureBatches(frame.camera);
@@ -686,6 +715,7 @@ export default defineRenderBinding({
       dispose() {
         overrideListeners.delete(regrow);
         untrackWaterLines();
+        floatingWaves.dispose();
         beds.dispose();
         for (const id of [...placed.keys()]) remove(id);
         dropPainted();
