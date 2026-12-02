@@ -132,7 +132,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 | C · Yüzey ve su altı | PLE-04, PLE-05 | Yüksek |
 | D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
 | E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
-| F · Sonraki | PLE-10, nehir / dere | Sonraki |
+| F · Sonraki | PLE-10; nehir / dere (göl bitince, ayrı plan) | Sonraki |
 | G · Su hareketi | PLE-11 (kostik, köpük, kıyı dalgası; okyanusla ortak) | Kullanıcı isteği (2026-12-02); sırası kullanıcıda |
 
 ### PLE-00 · Doğrulama ve referans sahneler
@@ -709,7 +709,9 @@ Kıyı dalgası okyanusta da kullanılacak: göl ve okyanus ortak bir kıyı dal
 ### Sonraki · Nehir ve dere
 
 PLE'nin maske ve kural sözleşmesi nehir şeridine (spline'a imzalı mesafe, akış yönü) uygulanır.
-PLE-09 kapandıktan sonra ayrı adım olarak açılır.
+**Kaynak (kullanıcı, 2026-12-02):** [ForgeWebGPU_Procedural_River_Ecosystem.pdf](ForgeWebGPU_Procedural_River_Ecosystem.pdf).
+**Zamanlama:** göl ekosistemi bittikten sonra (PLE-04…11 kapanınca) başlar. Bu plan gibi fazlara ayrılan ayrı bir
+yaşayan plan belgesi açılır; o güne kadar yalnız bu not.
 
 ## 6. Ortak kabul ölçütleri
 
@@ -767,4 +769,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | Kullanıcı dibi L01'de denedi: tek materyal istedi (M_Gravel, kenar 0,4 / 1 / 1), üretilen dip materyallerini beğenmedi, AO'nun kenarda dibi havada gösterdiğini söyledi. `90cd875`: profil ve bileşen sürüm 2 (göçlü), tek materyal, dip derinlik yazmıyor ve terrain'den sonra çiziliyor. Materyal MRT'siyle AO muafiyeti planar yansımayı kırdığı için bırakıldı. Kontrol: AO açık lake-1 × yedi poz 0 hata, L01'in kaydı göçle okunuyor. |
 | 2026-12-02 | Kullanıcı PLE-06a'yı kabul etti; PLE-06a kapandı. PLE-06b kıyı boyunca cobble ve çakıl öbeklerine indi (ıslaklık ve etek gerekmedi). ShoreCobble ve ShoreGravel tarifleri, One per Cluster katmanında Around ile kaçınma, Temperate Forest Lake'e 11 katman. Kapı: foliage / ekosistem testleri, Node tanığı (kaya içinde örnek 0), lake-1 × dört poz WebGPU 0 hata. Görsel kabul kullanıcıda. Kostik ve köpük hareketi ile kıyı dalgası PLE-11 olarak eklendi (su kodu sınırı bu dilim için kalkar; okyanusla ortak). |
 | 2026-12-02 | Kullanıcı kıyı taşlarını kabul etti; PLE-06b kapandı. B · Kıyı grubu (PLE-02, 03, 06a, 06b) tamam. |
+| 2026-12-02 | Nehir ekosistemi kaynağı not edildi (`ForgeWebGPU_Procedural_River_Ecosystem.pdf`): göl bitince, ayrı fazlı planla. Sıra: PLE-04 sonra PLE-05; PLE-11 için yeni oturum istemi yazıldı. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
