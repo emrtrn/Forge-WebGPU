@@ -4,7 +4,7 @@ import type { ActorId } from "../../core/index.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
 import { causticRidge } from "./shoreSwash.ts";
-import { packedWaterScalars, TerrainWaterAtlas, waterScalar } from "./terrainWaterAtlas.ts";
+import { packedWaterScalars, TerrainWaterAtlas, waterScalar, type WaterDataPool } from "./terrainWaterAtlas.ts";
 
 export interface TerrainWaterEffect {
   readonly caustics: boolean;
@@ -78,10 +78,10 @@ async function prepareCausticMask(bounds: readonly [number, number, number, numb
 }
 
 export async function prepareLocalWaterEffect(bounds: readonly [number, number, number, number], spacing: number,
-  sample: (x: number, z: number) => { depth: number } | null, caustics: boolean, work: CooperativeWork,
+  sample: (x: number, z: number) => { depth: number } | null, caustics: boolean, work: CooperativeWork, pool: WaterDataPool,
   prepareShore?: (atlas: TerrainWaterAtlas) => Promise<NonNullable<TerrainWaterEffect["shore"]>>,
 ): Promise<TerrainWaterEffect & { dispose(): void }> {
-  const atlas = new TerrainWaterAtlas();
+  const atlas = new TerrainWaterAtlas(pool);
   const mask = caustics ? await prepareCausticMask(bounds, spacing, sample, atlas, work) : null;
   const shore = await prepareShore?.(atlas);
   await atlas.prepare(work);

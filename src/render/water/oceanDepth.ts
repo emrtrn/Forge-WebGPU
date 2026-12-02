@@ -1,24 +1,29 @@
-import { DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, RedFormat, RGFormat, Vector4, type Node } from "three/webgpu";
+import { Vector4, type Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { OCEAN_OFFSHORE_TRANSITION, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import type { OceanShoreField } from "../../engine/water/oceanShore.ts";
+import { waterScalar, type WaterDataPool } from "./terrainWaterAtlas.ts";
 
-/** The CPU and GPU read the same native triangles and packed connectivity bits. */
-export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField) {
+/**
+ * The CPU and GPU read the same native triangles and packed connectivity bits. Both the coverage and the coastal
+ * field live in the world's water data pool (one binding for the terrain beside every water body).
+ */
+export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField, pool: WaterDataPool) {
   const { body, nx, nz, spacing, storage } = coverage;
-  const atlas = new DataTexture(storage.data, storage.width, storage.height, RedFormat, FloatType);
-  atlas.name = "ocean native terrain coverage";
-  atlas.needsUpdate = true;
-  // R: shallow wave travel time; G: metres from the water line (PLE-11, the shore wave's run-up on the beach).
-  const packed = new Uint16Array(shore.travel.length * 2);
+  // Native heights then the packed triangle words, one float each, in storage order.
+  const atlasStart = TSL.uniform(0, "int");
+  const releaseAtlas = pool.allocate(storage.data, atlasStart);
+  const atlas = pool.read(atlasStart);
+  const scalar = (index: Node<"int">) => waterScalar(atlas, index);
+  // Per cell: the shallow wave travel time, then metres from the water line (PLE-11, the shore wave's run-up).
+  const pairs = new Float32Array(shore.travel.length * 2);
   for (let i = 0; i < shore.travel.length; i++) {
-    packed[i * 2] = DataUtils.toHalfFloat(shore.travel[i]!);
-    packed[i * 2 + 1] = DataUtils.toHalfFloat(shore.reach[i]!);
+    pairs[i * 2] = shore.travel[i]!;
+    pairs[i * 2 + 1] = shore.reach[i]!;
   }
-  const coastal = new DataTexture(packed, shore.width, shore.height, RGFormat, HalfFloatType);
-  coastal.magFilter = coastal.minFilter = LinearFilter;
-  coastal.name = "ocean shallow wave travel time";
-  coastal.needsUpdate = true;
+  const coastalStart = TSL.uniform(0, "int");
+  const releaseCoastal = pool.allocate(pairs, coastalStart);
+  const coastal = pool.read(coastalStart);
 
   const reaches = Array.from({ length: 3 }, () => new Vector4());
   const widths = Array.from({ length: 3 }, () => TSL.uniform(0));
@@ -33,10 +38,24 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
   }
   setInlets(coverage.inlets ?? []);
 
-  const coastalAt = (point: Node<"vec2">) => TSL.texture(coastal, point.sub(TSL.vec2(...body.bounds.min))
-    .div(TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]))).level(TSL.float(0));
-  const shoreTravel = (point: Node<"vec2">) => coastalAt(point).r;
-  const shoreReach = (point: Node<"vec2">) => coastalAt(point).g;
+  // Bilinear between texel centres, clamped at the edges (as the half-float texture's linear filter was).
+  const { width: cw, height: ch } = shore;
+  const pairAt = (x: Node<"int">, z: Node<"int">) => {
+    const cell = z.mul(cw).add(x).toVar();
+    const texel = coastal(cell.shiftRight(1)).toVar();
+    return TSL.select(cell.bitAnd(1).equal(0), texel.xy, texel.zw);
+  };
+  const coastalAt = TSL.Fn(([point]: [Node<"vec2">]) => {
+    const uv = point.sub(TSL.vec2(...body.bounds.min))
+      .div(TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]));
+    const at = uv.mul(TSL.vec2(cw, ch)).sub(0.5).clamp(TSL.vec2(0), TSL.vec2(cw - 1, ch - 1)).toVar();
+    const lo = TSL.ivec2(TSL.floor(at)).toVar();
+    const hi = TSL.ivec2(TSL.min(TSL.vec2(lo).add(1), TSL.vec2(cw - 1, ch - 1))).toVar();
+    const f = TSL.fract(at).toVar();
+    return TSL.mix(TSL.mix(pairAt(lo.x, lo.y), pairAt(hi.x, lo.y), f.x), TSL.mix(pairAt(lo.x, hi.y), pairAt(hi.x, hi.y), f.x), f.y);
+  });
+  const shoreTravel = (point: Node<"vec2">) => coastalAt(point).x;
+  const shoreReach = (point: Node<"vec2">) => coastalAt(point).y;
 
   const mouthFade = TSL.Fn(([world]: [Node<"vec2">]) => {
     const fade = TSL.float(1).toVar();
@@ -60,7 +79,7 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     const cell = TSL.ivec2(TSL.min(TSL.floor(boundary), TSL.vec2(nx - 1, nz - 1))).toVar();
     const frac = boundary.sub(TSL.vec2(cell)).toVar();
     const first = frac.x.add(frac.y).lessThanEqual(1);
-    const bed = (dx: number, dz: number) => TSL.textureLoad(atlas, cell.add(TSL.ivec2(dx, dz))).r;
+    const bed = (dx: number, dz: number) => scalar(cell.y.add(dz).mul(storage.width).add(cell.x.add(dx)));
     const b = bed(1, 0), c = bed(0, 1);
     const height = TSL.select(first,
       bed(0, 0).mul(TSL.float(1).sub(frac.x).sub(frac.y)).add(b.mul(frac.x)).add(c.mul(frac.y)),
@@ -68,7 +87,7 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     ).toVar();
     const linear = cell.y.mul(nx).add(cell.x).toVar();
     const word = linear.shiftRight(3).add(storage.vertices).toVar();
-    const packed = TSL.uint(TSL.textureLoad(atlas, TSL.ivec2(word.mod(storage.width), word.div(storage.width))).r);
+    const packed = TSL.uint(scalar(word));
     const flag = TSL.select(first, TSL.uint(1), TSL.uint(2)).shiftLeft(TSL.uint(linear.bitAnd(7).mul(2)));
     const depth = TSL.float(body.surfaceLevel).sub(height).toVar();
     const connected = packed.bitAnd(flag).notEqual(0).and(depth.greaterThan(0)).toVar();
@@ -88,5 +107,5 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     return TSL.vec2(TSL.select(outside, offshore, depth), TSL.float(wet));
   });
 
-  return { depthAndWet, mouthFade, shoreTravel, shoreReach, setInlets, dispose() { atlas.dispose(); coastal.dispose(); } };
+  return { depthAndWet, mouthFade, shoreTravel, shoreReach, setInlets, dispose() { releaseAtlas(); releaseCoastal(); } };
 }

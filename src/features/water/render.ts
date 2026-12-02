@@ -32,7 +32,7 @@ import { prepareOceanSimulation } from "../../render/water/oceanSimulation.ts";
 import { createReflectiveSurfaces } from "../../render/water/reflectiveSurfaces.ts";
 import { prepareLakeShoreWetness, prepareRiverShoreWetness } from "../../render/water/shoreWetness.ts";
 import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../../render/water/terrainWaterSource.ts";
-import type { TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
+import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
 import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/waterMaterial.ts";
 import { OCEAN_SWASH_WIDTH } from "../../engine/water/shoreSwash.ts";
@@ -121,6 +121,8 @@ export default defineRenderBinding({
     let preview = true;
     let foamTexture: Texture | null = null;
     let lakeDepth: ReturnType<typeof createLakeSceneDepth> | null = null;
+    // Every body's data for the terrain in one texture: one binding however many lakes, rivers and oceans.
+    const pool = new WaterDataPool();
     const editing = () => ctx.world.services.get(TerrainEditingKey);
     const position = (entry: Entry) => new Vector3().setFromMatrixPosition(componentWorldMatrix(ctx.world, entry.actor, entry.key));
     const keyOf = (actor: ActorId, key: string) => `${actor}/${key}`;
@@ -247,7 +249,7 @@ export default defineRenderBinding({
               prepareLakeShoreWetness({ ...shape, coverage: connected }, (x, z) => query.depthAt(x, z),
                 { ...data, shoreWetnessStrength: wetness ? data.shoreWetnessStrength : 0 }, atlas, work) : undefined;
             effect = await prepareLocalWaterEffect([...lake.bounds.min, ...lake.bounds.max],
-              Math.min(0.75, def.spacing), sample, data.caustics, work, shore);
+              Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const geometry = surfaceGeometry(shape.positions, shape.depths, shape.indices);
             geometry.setAttribute("waterDepthSlope", new Float32BufferAttribute(shape.depthSlopes, 2));
             const waves = lakeWaveParameters({
@@ -329,7 +331,7 @@ export default defineRenderBinding({
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
-              Math.min(0.75, def.spacing), sample, data.caustics, work, shore);
+              Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             return createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow, { ...extra, effect, ...(planar ? { planar } : {}) });
           } catch (error) {
             effect?.dispose();
@@ -354,7 +356,7 @@ export default defineRenderBinding({
         const simulation = quality ? await prepareOceanSimulation(quality, data.waves, work).catch((error: unknown) => {
           geometry.dispose(); throw error;
         }) : null;
-        const depth = createOceanDepth(coverage, shore);
+        const depth = createOceanDepth(coverage, shore, pool);
         const ocean: OceanView = { coverage, depth, simulation, simulatedAt: -1, quality, next: null };
         const motion = createOceanShoreMotion(depth.shoreTravel, data.waves, data.shoreWaves, data.causticSway);
         return createSurface(entry, terrain.actor, authored, geometry, [at.x, at.y, at.z], (x, z) => {
@@ -553,6 +555,7 @@ export default defineRenderBinding({
         for (const id of [...entries.keys()]) remove(id, false);
         foamTexture?.dispose();
         lakeDepth?.dispose();
+        pool.dispose();
       },
     };
   },
