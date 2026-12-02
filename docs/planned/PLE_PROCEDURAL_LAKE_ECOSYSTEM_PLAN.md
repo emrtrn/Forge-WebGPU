@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
+**Sürüm:** v0.16 · 2026-12-02 · PLE-06a sadeleşti (kullanıcı): dipte tek materyal (M_Gravel), kenar varsayılanları 0,4 / 1 / 1, dip AO'ya kenar üretmiyor.
+Önceki: v0.15 · 2026-12-02 · PLE-06a: göl dibi yüzeyi (örgü, dört materyalli karışım, su çizgisinin altında biten kenar), göl başına kenar ve materyal ayarı; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.14 · 2026-12-02 · Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (göl dibi yüzeyi).
 Önceki: v0.13 · 2026-12-02 · Tür başına kare CPU'su çözüldü: GPU güdümlü batch'ler boş çizimleri atlıyor (örnek karoları); kaya türlerinin payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi.
 Önceki: v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
@@ -554,6 +555,21 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
       belirler). Yalnız dip alanları değişince dip yerinde yeniden kurulur, bitkiler yeniden büyümez. Profilin
       kendisi (bantlar, Sharpness, Rotation) profil düzenleyicisinde; starter profili projede salt okunur, kopyalanıp
       gölün Profile alanına verilir.
+- [x] **Sadeleştirme (kullanıcı kararı 2026-12-02, `90cd875`): dipte tek materyal.** Kullanıcı L01'de kenarı
+      ayarladı ve üretilen dört `M_Lake*` materyalini beğenmedi (yapay). Profilin `bed` grubu (profil sürüm 2, v1'in
+      ilk yuvası göçle taşınır) yalnız materyal ve kenar tutar; Temperate Forest Lake: `M_Gravel`, Edge Start 0,4,
+      Edge End 1, Edge Noise Scale 1 (şema varsayılanları da bunlar). Bileşende (sürüm 2) tek **Lake Bed Material**
+      ve Lake Bed Edge; v1'in `bedMaterials`'ı göçle ilk materyale iner, override'sız kenar yeni varsayılanları alır
+      (L01'in kayıtlı gölü göçle okunuyor). Örgü ağırlık, alan ve tohum taşımaz; materyal tek terrain katmanı okur.
+      Bantlar, Sharpness ve Rotation kalktı. `procgen/lake/` tarifleri ve `M_Lake*` materyalleri kullanılmıyor
+      (silinmesi kullanıcıya soruldu); materyal yenilemesi şimdilik yok (kullanıcı).
+- [x] **AO (kullanıcı 2026-12-02):** dibin kenarı ekran uzayı AO'sunda koyu kontur bırakıyor, dibi havada
+      gösteriyordu. Dip artık derinlik yazmaz ve terrain'den sonra çizilir (`LAKE_BED_RENDER_ORDER`): AO yalnız
+      altındaki terrain'i görür, dibin kenarı AO üretmez, dip pikselleri dipsiz terrain'in AO'sunu alır. Materyal
+      MRT'siyle (`mrtNode`, normal hedefinin alfası) AO'dan tam muafiyet denendi ve bırakıldı: pipeline'ın MRT'si
+      olmayan geçişlerde (planar yansıma) çıktıyı boşaltıyor (WGSL "structures must have at least one member").
+      Kontrol: test projesinde L01'in Post Process'i (AO, TRAA, SSR) geçici eklenerek lake-1 × yedi poz, gerçek
+      WebGPU, 0 hata, kenarda kontur yok.
 - *Kapı (2026-12-02; `.forge-cache/ple/capture.mts` `PLE_BED=1`, `baseline.mts` `PLE_TOGGLE=bed`,
   `compare_ple06a.py`; kayıt `render-refs/runs/2026-12-02T09-59-59Z-ple-06a-gate.json`, çekimler
   `render-refs/candidates/ple-06a-*`):*
@@ -579,9 +595,9 @@ Bu hafta Codex'e iş verilmedi (kullanıcı); örgü fonksiyonu ve testleri de C
         yansımada da gönderiliyor (dip kırpma düzleminin altında; yansımadan çıkarmak ayrı bir katman
         sözleşmesi ister, PLE-09'a).
   - [x] WebGL2 ikizi (`forceWebGL`, lake-1 × yedi poz): dip kuruluyor ve çiziliyor, 0 hata.
-  - [ ] Görsel kabul kullanıcıda. Ayar noktaları (profil ve tariflerde): materyal bantları ve ağırlıkları,
-        Edge Start / End ve Edge Noise Scale (dikiş), Sharpness, Rotation, tariflerin renk rampası ve
-        ölçeği, `lakeBedDistance`.
+  - [ ] Görsel kabul kullanıcıda. Ayar noktaları: Lake Bed Material, Edge Start / End ve Edge Noise Scale
+        (dikiş), `lakeBedDistance`. (Maliyet ölçümü dört materyalli sürümle; tek materyalle doku okuması dörtte
+        bire indi, pay en çok o kadar.)
 
 ### PLE-06b · Kıyı geçişi (Z1)
 
@@ -707,4 +723,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-01 | Kullanıcı çalışmayı kabul edilebilir buldu, kayaların elips ve birbirine benzer olduğunu söyledi. `314bb5d`: `chunks` kaya biçimi (Codex çekirdeği), foliage type `footprint` ve ana hatta göre Around; Lake kayaları yeni biçimde. Testler, tür denetimi, varlık / katman / Node yükleme / SDK / dosya bütçesi kapıları geçti; `material.test.ts`'in başarısızlığı paralel oturumun izlenmeyen `M_SeabedSand` materyalinden. Görsel kabul kullanıcıda. |
 | 2026-12-02 | PLE-03 revizyonu (`ccde25c`): küme Packing'i ile kaya toplulukları, ana hatta oturtma ve Sink, tarifin Embed Share'i, aşınmış LakeBoulder; göl başına 1–2 topluluk, taban boşluğu 0, Play'de collision, 0 hata. Kare CPU'su kararı (kullanıcı: tür başı maliyet motorda): GPU güdümlü batch'ler örnek alamayacak LOD'ların çizimlerini atlıyor (`92bfd6c`, örnek karoları); lake-1 kare CPU'su 27,6 → 18,3 ms, kaya payı +1,6 ms; render smoke'u 67/67. Kullanıcı PLE-03'ü görsel olarak kabul etti; PLE-03 kapandı. Sırada PLE-06a (yeni oturum). |
 | 2026-12-02 | PLE-06a (`7e54670`): göl dibi yüzeyi. Saf örgü (LOD kiriş kaldırması, bant ağırlıkları, parçalar) ve testleri, dip materyali (terrain katman dizileri, gürültülü kenar, mesafe erimesi, terrain'le ortak su ışığı), foliage bağlamasında gövde, kalite profilinde `lakeBedDistance`, profilde `bed` ve bileşende anahtar, tarifte PNG çıktısı, dört dip tarifi ve materyali. Kapı: üç göl × yedi poz 0 hata, terrain LOD'u dibi delmiyor, kıyı ve açık su değişmedi, GPU +0,33–0,39 ms, kare CPU'su değişmedi, draw +2–6, WebGL2 ikizi işlevsel. Görsel kabul kullanıcıda. Kullanıcı: bu hafta Codex'e iş yok. |
+| 2026-12-02 | Kullanıcı dibi L01'de denedi: tek materyal istedi (M_Gravel, kenar 0,4 / 1 / 1), üretilen dip materyallerini beğenmedi, AO'nun kenarda dibi havada gösterdiğini söyledi. `90cd875`: profil ve bileşen sürüm 2 (göçlü), tek materyal, dip derinlik yazmıyor ve terrain'den sonra çiziliyor. Materyal MRT'siyle AO muafiyeti planar yansımayı kırdığı için bırakıldı. Kontrol: AO açık lake-1 × yedi poz 0 hata, L01'in kaydı göçle okunuyor. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |

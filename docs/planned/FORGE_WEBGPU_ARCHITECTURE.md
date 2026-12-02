@@ -1510,14 +1510,15 @@ düşen alan uyarı değil, **hatadır**.
     [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
     PLE-06a'da göl dibi yüzeyi (K-PLE-3) gölün bağlı ıslak terrain üçgenlerinden kurulan ayrı bir örgüdür
     (`engine/water/ecosystem/lakeBedMesh.ts`): terrain'in 3 cm üstünde, terrain'in kaba LOD ızgaralarının
-    fazlası kadar daha yüksekte, köşe başına derinlik ve dört materyal ağırlığı (profilin `bed` grubunun
-    bantları, ekosistemin su alanından). Kaydedilmez; foliage bağlaması ekosistemin yanında barındırır
-    (`render/sync/lakeBeds.ts`). Materyali (`render/materials/lakeBed.ts`) yuvaları terrain katman
-    dizilerine koyar, sığ pikselleri dünyaya sabit gürültülü bir derinlik eşiğinde keser, kalite profilinin
-    `lakeBedDistance`'ında erir. Kostik ve ıslaklık terrain'le aynı yoldan gelir (`terrainWaterLighting` →
-    `render/materials/waterLighting.ts`); su kodu değişmez. Katman dizisi sıkıştırılmış doku okuyamadığı için
-    yüzey doku tarifinin `format: png` çıktısı vardır. Göl bileşeninin `bedEdge` ve `bedMaterials` grupları profilin
-    kenarını ve yuva materyallerini o göl için geçersiz kılar; yalnız bunlar değişince dip yerinde yeniden kurulur. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
+    fazlası kadar daha yüksekte, köşe başına derinlikle. Tek materyal taşır (kullanıcı kararı 2026-12-02):
+    profilin `bed` grubu materyali ve kenarı (Edge Start / End, Edge Noise Scale) verir, gölün bileşeni
+    (`bedMaterial`, `bedEdge`) o göl için geçersiz kılar. Kaydedilmez; foliage bağlaması ekosistemin yanında
+    barındırır (`render/sync/lakeBeds.ts`). Materyali (`render/materials/lakeBed.ts`) terrain katman dizisinden
+    okur, sığ pikselleri dünyaya sabit gürültülü bir derinlik eşiğinde keser, kalite profilinin
+    `lakeBedDistance`'ında erir. Derinlik yazmaz ve terrain'den sonra çizilir: ekran uzayı AO'su yalnız
+    terrain'i görür, dibin kenarı gölge üretmez. Kostik ve ıslaklık terrain'le aynı yoldan gelir
+    (`terrainWaterLighting` → `render/materials/waterLighting.ts`); su kodu değişmez. Katman dizisi sıkıştırılmış
+    doku okuyamadığı için yüzey doku tarifinin `format: png` çıktısı vardır. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;
