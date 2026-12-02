@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
 import { max, select } from "three/tsl";
+import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -172,6 +173,8 @@ export default defineRenderBinding({
       mesh.position.set(...anchor);
       mesh.receiveShadow = true;
       mesh.frustumCulled = !extra.ocean;
+      // The ocean's grid follows the camera and spans kilometres: it must not set the editor's first framing.
+      if (extra.ocean) mesh.userData[NOT_FRAMED] = false;
       tagActorObject(mesh, entry.actor.id);
       return { terrain, authored, mesh, material, sample, wheels: authored.kind === "ocean" ? null : new WaterWheelFoamState(), ...extra };
     }
