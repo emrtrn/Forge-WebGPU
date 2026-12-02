@@ -271,20 +271,19 @@ export default defineRenderBinding({
       }
       return null;
     };
-    /** The bed a lake draws: its profile's, with the lake's own edge and materials (PLE-06a). */
+    /** The bed a lake draws: its profile's, with the lake's own edge and material (PLE-06a). */
     const lakeBedOf = (lake: LakePlacement): LakeBedProfile | null => {
       const { data } = lake;
       if (!lake.profileBed || data.bed === false) return null;
-      const edge = data.bedEdge, materials = data.bedMaterials;
       return withLakeBedOverrides(lake.profileBed, {
-        edge: edge ?? { override: false, start: 0, end: 0, noiseScale: 1 },
-        materials: [materials?.material1, materials?.material2, materials?.material3, materials?.material4] as (string | null | undefined)[],
+        edge: data.bedEdge ?? { override: false, start: 0, end: 0, noiseScale: 1 },
+        material: data.bedMaterial as string | null | undefined,
       });
     };
     /** The component without its bed fields: a change outside them grows the ecosystem again. */
     const ecosystemKey = (data: LakeEcosystemData | null): string => {
       if (!data) return "null";
-      const { bed: _bed, bedEdge: _edge, bedMaterials: _materials, ...rest } = data;
+      const { bed: _bed, bedEdge: _edge, bedMaterial: _material, ...rest } = data;
       return JSON.stringify(rest);
     };
     const readProfile = (raw: unknown): LakeEcosystemProfileData | null =>
@@ -630,10 +629,10 @@ export default defineRenderBinding({
           const surface = terrainId ? terrainSurface(ctx.scene, terrainId) : undefined;
           if (!entry.types || !surface) continue;
           if (lake && lake.fieldVersion && lake.bedVersion !== lake.fieldVersion) {
-            const shape = shapes.get(entry.actor), field = lakeFields.get(entry.actor);
+            const shape = shapes.get(entry.actor);
             lake.bedVersion = lake.fieldVersion;
-            beds.set(entry.actor, shape && field && lake.bed && shape.version === lake.fieldVersion ? {
-              terrain: shape.terrain, version: shape.version, input: shape.input, field, profile: lake.bed, seed: lake.data.seed,
+            beds.set(entry.actor, shape && lake.bed && shape.version === lake.fieldVersion ? {
+              terrain: shape.terrain, version: shape.version, input: shape.input, profile: lake.bed,
               gridOrigin: [surface.def.origin[0], surface.def.origin[2]],
             } : null);
           }

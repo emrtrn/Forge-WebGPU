@@ -1,52 +1,24 @@
 /**
  * The lake bed surface (docs/planned/PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md, PLE-06a; K-PLE-3, user 2026-12-01):
- * a mesh over the terrain faces a lake covers, a few centimetres above them, that carries its own mix of up
- * to four bed materials (cobble, rippled sand, silt, gravel) as vertex weights. The terrain is not cut, takes
- * no paint layer and nothing is saved: the mesh is rebuilt with the lake's shape (moved, re-levelled, terrain
- * edited) from the shape the water binding publishes and the ecosystem's water field (PLE-01).
+ * a mesh over the terrain faces a lake covers, a few centimetres above them, drawn in one bed material (user
+ * decision 2026-12-02). The terrain is not cut, takes no paint layer and nothing is saved: the mesh is rebuilt
+ * with the lake's shape (moved, re-levelled, terrain edited) from the shape the water binding publishes.
  *
  * - Faces: the lake's connected wet terrain triangles (the b-c diagonal of `LakeWaterFieldInput.wet`) with
  *   at least one corner deeper than `edgeStart`. The drawn edge is the material's: it cuts each pixel
- *   shallower than a noisy depth between `edgeStart` and `edgeEnd`, so the bed ends just under the water
- *   line with a ragged, world-fixed border, under the shallow-water transition and the foam.
+ *   shallower than a noisy depth between Edge Start and Edge End, so the bed ends under the water line with
+ *   a ragged, world-fixed border.
  * - Height: the terrain's own heights plus `lift`, plus where the terrain's coarser LOD grids (stride 2, 4,
  *   … up to `lodLevels`) pass above the fine surface, that excess, so a coarse terrain patch does not pierce
  *   the bed. The extra lift is capped (`maxLodLift`, and half the depth) so the bed never leaves the water.
  * - Depth: per vertex, the lake level minus the terrain height (not lifted): the material's edge reads it.
- * - Weights: per slot, the product of its depth / shore distance / shelter / slope bands times a value noise
- *   factor, normalised to a sum of 1 (all zero: the first slot). Channels from the field (PLE-01).
  * - Chunks: `chunkCells` × `chunkCells` grid cells each, so a large lake culls by part; a World Builder lake
  *   is one chunk. Every kept triangle is in exactly one chunk.
  *
- * Pure and deterministic, Node-loadable; built off the frame through `CooperativeWork` like the field.
+ * Pure and deterministic, Node-loadable; built off the frame through `CooperativeWork`.
  */
-import { terrainMaskBand, terrainMaskNoise } from "../../terrain/terrainMask.ts";
 import { finishWork } from "../../work/cooperativeWork.ts";
-import type { LakeWaterField, LakeWaterFieldInput } from "./lakeWaterField.ts";
-
-export const LAKE_BED_MAX_SLOTS = 4;
-
-export interface LakeBedBand {
-  readonly enabled: boolean;
-  readonly min: number;
-  readonly max: number;
-  readonly falloff: number;
-}
-
-export interface LakeBedSlot {
-  /** Overall multiplier of the slot's weight. */
-  readonly weight: number;
-  /** Metres below the lake level. */
-  readonly depth: LakeBedBand;
-  /** Signed shore distance, metres, positive in water. */
-  readonly distance: LakeBedBand;
-  /** 0 exposed .. 1 sheltered. */
-  readonly shelter: LakeBedBand;
-  /** Degrees. */
-  readonly slope: { readonly min: number; readonly max: number; readonly falloff: number };
-  /** The weight times 1 + amount × noise (−1..1), clamped at 0; patches `scale` metres across. */
-  readonly noise: { readonly amount: number; readonly scale: number };
-}
+import type { LakeWaterFieldInput } from "./lakeWaterField.ts";
 
 export interface LakeBedParams {
   /** Faces whose every corner is shallower than this (metres) are left out. */
@@ -61,8 +33,6 @@ export interface LakeBedParams {
   readonly gridOrigin?: readonly [number, number];
   /** Grid cells per chunk side. Default {@link LAKE_BED_CHUNK_CELLS}. */
   readonly chunkCells?: number;
-  /** 1 to 4 slots. */
-  readonly slots: readonly LakeBedSlot[];
 }
 
 export interface LakeBedChunk {
@@ -70,8 +40,6 @@ export interface LakeBedChunk {
   readonly positions: Float32Array;
   /** World normals of the terrain (smooth), three per vertex. */
   readonly normals: Float32Array;
-  /** Slot weights, four per vertex, summing to 1. */
-  readonly weights: Float32Array;
   /** Lake level minus terrain height, metres, one per vertex. */
   readonly depths: Float32Array;
   readonly indices: Uint32Array;
@@ -92,33 +60,8 @@ export const LAKE_BED_MAX_LOD_LIFT = 0.25;
 export const LAKE_BED_CHUNK_CELLS = 128;
 const BATCH = 4096;
 
-const band = (b: LakeBedBand, value: number): number => (b.enabled ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1);
-
-/** One vertex's slot weights (normalised, the first slot when all are zero) into `out` at `offset`. */
-export function lakeBedWeights(slots: readonly LakeBedSlot[], sample: { depth: number; distance: number; shelter: number; slope: number; x: number; z: number },
-  seed: number, out: Float32Array, offset = 0): void {
-  let total = 0;
-  for (let i = 0; i < LAKE_BED_MAX_SLOTS; i++) {
-    const slot = slots[i];
-    let w = 0;
-    if (slot && slot.weight > 0) {
-      w = slot.weight * band(slot.depth, sample.depth) * band(slot.distance, sample.distance) * band(slot.shelter, sample.shelter)
-        * terrainMaskBand(sample.slope, slot.slope.min, slot.slope.max, slot.slope.falloff);
-      if (w > 0 && slot.noise.amount > 0) w *= Math.max(0, 1 + slot.noise.amount * terrainMaskNoise(sample.x, sample.z, slot.noise.scale, (seed + i * 7_919) >>> 0));
-    }
-    out[offset + i] = w;
-    total += w;
-  }
-  if (total > 0) for (let i = 0; i < LAKE_BED_MAX_SLOTS; i++) out[offset + i] = out[offset + i]! / total;
-  else { out.fill(0, offset, offset + LAKE_BED_MAX_SLOTS); out[offset] = 1; }
-}
-
-export function* lakeBedMeshSteps(input: LakeWaterFieldInput, field: LakeWaterField, params: LakeBedParams, seed: number): Generator<void, LakeBedMesh> {
+export function* lakeBedMeshSteps(input: LakeWaterFieldInput, params: LakeBedParams): Generator<void, LakeBedMesh> {
   const { nx, nz, spacing, heights: h, level, wet, min } = input;
-  if (field.nx !== nx || field.nz !== nz || field.spacing !== spacing || field.min[0] !== min[0] || field.min[1] !== min[1]) {
-    throw new Error("Lake bed: the field's grid is not the shape's");
-  }
-  if (params.slots.length < 1 || params.slots.length > LAKE_BED_MAX_SLOTS) throw new Error(`Lake bed: 1 to ${LAKE_BED_MAX_SLOTS} slots`);
   const width = nx + 1, count = width * (nz + 1);
   const lift = params.lift ?? LAKE_BED_LIFT, levels = Math.max(0, Math.floor(params.lodLevels ?? LAKE_BED_LOD_LEVELS));
   const maxLodLift = params.maxLodLift ?? LAKE_BED_MAX_LOD_LIFT, chunkCells = Math.max(1, Math.floor(params.chunkCells ?? LAKE_BED_CHUNK_CELLS));
@@ -141,9 +84,8 @@ export function* lakeBedMeshSteps(input: LakeWaterFieldInput, field: LakeWaterFi
     if (++work % BATCH === 0) yield;
   }
 
-  // Per used vertex: lifted height, normal, weights.
-  const lifted = new Float32Array(count), normals = new Float32Array(count * 3), weights = new Float32Array(count * 4);
-  const sample = { depth: 0, distance: 0, shelter: 0, slope: 0, x: 0, z: 0 };
+  // Per used vertex: lifted height and normal.
+  const lifted = new Float32Array(count), normals = new Float32Array(count * 3);
   // Height of the terrain's coarse grid (stride s) at lake vertex (x, z): the larger of the cell's two triangulations; null off the grid.
   const coarse = (x: number, z: number, s: number): number | null => {
     const gx = ox + x, gz = oz + z;
@@ -164,17 +106,12 @@ export function* lakeBedMeshSteps(input: LakeWaterFieldInput, field: LakeWaterFi
         const top = coarse(x, z, 1 << level);
         if (top !== null && top - height > excess) excess = top - height;
       }
-      const depth = depthAt(v);
-      lifted[v] = height + lift + Math.max(0, Math.min(excess, maxLodLift, depth * 0.5 - lift));
+      lifted[v] = height + lift + Math.max(0, Math.min(excess, maxLodLift, depthAt(v) * 0.5 - lift));
       const xl = Math.max(0, x - 1), xr = Math.min(nx, x + 1), zl = Math.max(0, z - 1), zr = Math.min(nz, z + 1);
       const hx = (h[z * width + xr]! - h[z * width + xl]!) / ((xr - xl) * spacing);
       const hz = (h[zr * width + x]! - h[zl * width + x]!) / ((zr - zl) * spacing);
       const inv = 1 / Math.hypot(hx, 1, hz);
       normals[v * 3] = -hx * inv; normals[v * 3 + 1] = inv; normals[v * 3 + 2] = -hz * inv;
-      sample.depth = depth; sample.distance = field.distance[v]!; sample.shelter = field.shelter[v]!;
-      sample.slope = Math.atan(Math.hypot(hx, hz)) * 180 / Math.PI;
-      sample.x = min[0] + x * spacing; sample.z = min[1] + z * spacing;
-      lakeBedWeights(params.slots, sample, seed, weights, v * 4);
     }
     if (++work % BATCH === 0) yield;
   }
@@ -203,28 +140,27 @@ export function* lakeBedMeshSteps(input: LakeWaterFieldInput, field: LakeWaterFi
     for (const v of order) remap[v] = -1;
     if (indices.length === 0) continue;
     const n = order.length;
-    const positions = new Float32Array(n * 3), chunkNormals = new Float32Array(n * 3), chunkWeights = new Float32Array(n * 4), depths = new Float32Array(n);
+    const positions = new Float32Array(n * 3), chunkNormals = new Float32Array(n * 3), depths = new Float32Array(n);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     order.forEach((v, i) => {
       const p = [min[0] + (v % width) * spacing, lifted[v]!, min[1] + Math.floor(v / width) * spacing];
       positions.set(p, i * 3);
       for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, p[k]!); hi[k] = Math.max(hi[k]!, p[k]!); }
       chunkNormals.set(normals.subarray(v * 3, v * 3 + 3), i * 3);
-      chunkWeights.set(weights.subarray(v * 4, v * 4 + 4), i * 4);
       depths[i] = depthAt(v);
     });
     const chunk: LakeBedChunk = {
-      positions, normals: chunkNormals, weights: chunkWeights, depths, indices: Uint32Array.from(indices),
+      positions, normals: chunkNormals, depths, indices: Uint32Array.from(indices),
       min: lo as [number, number, number], max: hi as [number, number, number],
     };
     chunks.push(chunk);
     triangles += indices.length / 3; vertices += n;
-    bytes += positions.byteLength + chunkNormals.byteLength + chunkWeights.byteLength + depths.byteLength + chunk.indices.byteLength;
+    bytes += positions.byteLength + chunkNormals.byteLength + depths.byteLength + chunk.indices.byteLength;
     yield;
   }
   return { chunks, triangles, vertices, bytes };
 }
 
-export function buildLakeBedMesh(input: LakeWaterFieldInput, field: LakeWaterField, params: LakeBedParams, seed: number): LakeBedMesh {
-  return finishWork(lakeBedMeshSteps(input, field, params, seed));
+export function buildLakeBedMesh(input: LakeWaterFieldInput, params: LakeBedParams): LakeBedMesh {
+  return finishWork(lakeBedMeshSteps(input, params));
 }

@@ -1,24 +1,24 @@
 // Lake bed surfaces (docs/planned/PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md, PLE-06a; K-PLE-3): one per lake
-// ecosystem whose profile has a bed, built from the lake's shape and water field (the foliage binding hosts
-// it beside the ecosystem's plants and hands it both, and reads the slot materials' fields).
+// ecosystem whose profile has a bed, built from the lake's shape (the foliage binding hosts it beside the
+// ecosystem's plants, and reads the bed material's fields).
 //
 // - The mesh is built off the frame (engine/water/ecosystem/lakeBedMesh.ts) and never saved; a new shape
-//   version or profile builds a new one, and the drawn one stays until it is ready.
-// - The slot materials are read as terrain layers into the material's two arrays; their textures are given
-//   back once copied there.
+//   version or bed setting builds a new one, and the drawn one stays until it is ready.
+// - One material, read as a terrain layer into the material's arrays; its textures are given back once copied.
 // - Water light: the terrain's sources for the lake's terrain (`terrainWaterLighting`), followed as the water
 //   binding publishes them.
 // - Distance: the quality profile's `lakeBedDistance` (0: no bed, the terrain's bed alone); the bed dissolves
 //   over its last quarter, and a chunk wholly past it is hidden.
-// - Opaque, not a shadow caster, never picked.
+// - No depth write, drawn after the terrain: screen-space AO sees only the terrain (materials/lakeBed.ts).
+//   Not a shadow caster, never picked.
 
 import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from "three/webgpu";
 import { positionWorld } from "three/tsl";
 import type { ActorId } from "../../core/index.ts";
-import { lakeBedMeshSteps, LAKE_BED_MAX_SLOTS, type LakeBedBand, type LakeBedMesh, type LakeBedSlot } from "../../engine/water/ecosystem/lakeBedMesh.ts";
-import type { LakeWaterField, LakeWaterFieldInput } from "../../engine/water/ecosystem/lakeWaterField.ts";
+import { lakeBedMeshSteps, type LakeBedMesh } from "../../engine/water/ecosystem/lakeBedMesh.ts";
+import type { LakeWaterFieldInput } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
-import { createLakeBedMaterial, type LakeBedMaterial, type LakeBedSlotInput } from "../materials/lakeBed.ts";
+import { createLakeBedMaterial, LAKE_BED_RENDER_ORDER, type LakeBedMaterial } from "../materials/lakeBed.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import { terrainLayerScale, type TerrainLayerInput } from "../resources/terrains.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
@@ -27,36 +27,26 @@ import { terrainWaterLighting, type TerrainWaterEffect, type TerrainWaterEffects
 /** The profile's `bed` group (features/water/schema.ts), as plain data. */
 export interface LakeBedProfile {
   readonly enabled: boolean;
+  readonly material: string | null;
   readonly edgeStart: number;
   readonly edgeEnd: number;
   readonly edgeNoiseScale: number;
-  readonly sharpness: number;
-  readonly materials: readonly (Omit<LakeBedSlot, "depth" | "distance" | "shelter"> & {
-    readonly material: string | null;
-    readonly rotation: number;
-    readonly depth: LakeBedBand;
-    readonly distance: LakeBedBand;
-    readonly shelter: LakeBedBand;
-  })[];
 }
 
-/** A lake's own bed settings over its profile's (`forge.lakeEcosystem` `bedEdge` / `bedMaterials`). */
+/** A lake's own bed settings over its profile's (`forge.lakeEcosystem` `bedEdge` / `bedMaterial`). */
 export interface LakeBedOverrides {
   readonly edge: { readonly override: boolean; readonly start: number; readonly end: number; readonly noiseScale: number };
-  /** Per profile slot; null or empty keeps the profile's. A slot the profile does not have is ignored. */
-  readonly materials: readonly (string | null | undefined)[];
+  /** Null or empty keeps the profile's. */
+  readonly material: string | null | undefined;
 }
 
 /** The profile's bed with a lake's overrides laid over it. */
 export function withLakeBedOverrides(profile: LakeBedProfile, overrides: LakeBedOverrides): LakeBedProfile {
-  const { edge } = overrides;
+  const { edge, material } = overrides;
   return {
     ...profile,
     ...(edge.override ? { edgeStart: edge.start, edgeEnd: Math.max(edge.start, edge.end), edgeNoiseScale: edge.noiseScale } : {}),
-    materials: profile.materials.map((slot, i) => {
-      const material = overrides.materials[i];
-      return typeof material === "string" && material ? { ...slot, material } : slot;
-    }),
+    ...(typeof material === "string" && material ? { material } : {}),
   };
 }
 
@@ -77,9 +67,7 @@ export interface LakeBedRequest {
   /** The shape's version: a new one builds the mesh again. */
   readonly version: number;
   readonly input: LakeWaterFieldInput;
-  readonly field: LakeWaterField;
   readonly profile: LakeBedProfile;
-  readonly seed: number;
   /** World X / Z of the terrain grid's vertex (0, 0). */
   readonly gridOrigin: readonly [number, number];
 }
@@ -116,8 +104,11 @@ export interface LakeBedsOptions {
   readonly warn?: (message: string) => void;
 }
 
+/** A bed material without a repeat length repeats every this many metres. */
+const DEFAULT_REPEAT = 4;
+
 const signature = (request: LakeBedRequest): string =>
-  `${request.version}|${request.seed}|${request.gridOrigin.join(",")}|${JSON.stringify(request.profile)}`;
+  `${request.version}|${request.gridOrigin.join(",")}|${JSON.stringify(request.profile)}`;
 
 export function createLakeBeds(options: LakeBedsOptions) {
   const { resources } = options;
@@ -137,9 +128,9 @@ export function createLakeBeds(options: LakeBedsOptions) {
     built.material.dispose();
   };
 
-  /** A slot's material as a terrain layer; its textures are held in `keys` until the arrays are built. */
+  /** The bed material as a terrain layer; its textures are held in `keys` until the arrays are built. */
   const layerOf = async (guid: string | null, keys: string[]): Promise<TerrainLayerInput> => {
-    const plain: TerrainLayerInput = { color: "#6b6150", texture: null, scale: [0.25, 0.25], roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null };
+    const plain: TerrainLayerInput = { color: "#6b6150", texture: null, scale: [1 / DEFAULT_REPEAT, 1 / DEFAULT_REPEAT], roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null };
     if (!guid) return plain;
     try {
       const fields = await options.readMaterial(guid, keys);
@@ -151,10 +142,10 @@ export function createLakeBeds(options: LakeBedsOptions) {
       const [texture, normalTexture, roughnessTexture] = await Promise.all([
         load(fields.baseColorTexture, "srgb"), load(fields.normalTexture, "linear"), load(fields.roughnessTexture, "linear"),
       ]);
+      const repeat = fields.terrainMetersPerRepeat && fields.terrainMetersPerRepeat > 0 ? fields.terrainMetersPerRepeat : DEFAULT_REPEAT;
       return {
         color: fields.baseColor, texture, normalTexture, roughnessTexture, detail: null, flipY: fields.flipY,
-        // A bed without a repeat length repeats every 4 m.
-        scale: terrainLayerScale(1, fields.terrainMetersPerRepeat && fields.terrainMetersPerRepeat > 0 ? fields.terrainMetersPerRepeat : 4, fields.uvTiling),
+        scale: terrainLayerScale(1, repeat, fields.uvTiling),
         roughness: texture || roughnessTexture ? fields.roughness : 1,
       };
     } catch (error) {
@@ -166,20 +157,15 @@ export function createLakeBeds(options: LakeBedsOptions) {
   const build = async (lake: ActorId, entry: Entry, abort: AbortController): Promise<void> => {
     const { request } = entry;
     const { profile } = request;
-    const slots = profile.materials.slice(0, LAKE_BED_MAX_SLOTS);
     const keys: string[] = [];
     try {
       const work = new CooperativeWork({ signal: abort.signal });
-      const meshPromise = work.run("lake-bed", lakeBedMeshSteps(request.input, request.field, {
-        edgeStart: Math.max(0, profile.edgeStart), gridOrigin: request.gridOrigin, slots,
-      }, request.seed));
-      const layers = await Promise.all(slots.map((slot) => layerOf(slot.material, keys)));
+      const meshPromise = work.run("lake-bed", lakeBedMeshSteps(request.input, { edgeStart: Math.max(0, profile.edgeStart), gridOrigin: request.gridOrigin }));
+      const layer = await layerOf(profile.material, keys);
       const mesh = await meshPromise;
       if (abort.signal.aborted || entries.get(lake) !== entry) return;
-      const slotInputs: LakeBedSlotInput[] = layers.map((layer, i) => ({ layer, rotation: (slots[i]!.rotation * Math.PI) / 180 }));
       const material = createLakeBedMaterial({
-        slots: slotInputs, level: request.input.level, edgeStart: profile.edgeStart, edgeEnd: profile.edgeEnd,
-        edgeNoiseScale: profile.edgeNoiseScale, sharpness: profile.sharpness,
+        layer, level: request.input.level, edgeStart: profile.edgeStart, edgeEnd: profile.edgeEnd, edgeNoiseScale: profile.edgeNoiseScale,
       });
       material.setFade(fade.start, fade.end);
       const group = new Group();
@@ -196,7 +182,6 @@ export function createLakeBeds(options: LakeBedsOptions) {
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", new BufferAttribute(local, 3));
         geometry.setAttribute("normal", new BufferAttribute(chunk.normals, 3));
-        geometry.setAttribute("bedWeights", new BufferAttribute(chunk.weights, 4));
         geometry.setAttribute("bedDepth", new BufferAttribute(chunk.depths, 1));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
         geometry.computeBoundingSphere();
@@ -205,6 +190,7 @@ export function createLakeBeds(options: LakeBedsOptions) {
         part.position.set(...centre);
         part.castShadow = false;
         part.receiveShadow = true;
+        part.renderOrder = LAKE_BED_RENDER_ORDER;
         part.raycast = () => {};
         part.updateMatrixWorld(true);
         group.add(part);
@@ -216,7 +202,7 @@ export function createLakeBeds(options: LakeBedsOptions) {
     } catch (error) {
       if (!abort.signal.aborted && !(error instanceof Error && error.name === "AbortError")) warn(`lake bed ${lake}: ${String(error)}`);
     } finally {
-      // The arrays hold copies: the slot textures and material documents go back.
+      // The arrays hold copies: the textures and the material document go back.
       for (const key of keys) resources.release(key);
       if (entry.abort === abort) entry.abort = null;
     }
@@ -226,7 +212,7 @@ export function createLakeBeds(options: LakeBedsOptions) {
     /** Sets (or with null removes) a lake's bed; an unchanged request keeps the drawn one. */
     set(lake: ActorId, request: LakeBedRequest | null): void {
       const old = entries.get(lake);
-      const usable = request && request.profile.enabled && request.profile.materials.length > 0 ? request : null;
+      const usable = request && request.profile.enabled ? request : null;
       if (!usable) {
         if (!old) return;
         old.abort?.abort();
