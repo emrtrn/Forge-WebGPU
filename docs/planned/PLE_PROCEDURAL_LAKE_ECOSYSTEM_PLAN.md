@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
+**Sürüm:** v0.13 · 2026-12-02 · Tür başına kare CPU'su çözüldü: GPU güdümlü batch'ler boş çizimleri atlıyor (örnek karoları); kaya türlerinin payı +5 / +3 ms'den +1,6 / +1,1 ms'ye indi.
+Önceki: v0.12 · 2026-12-02 · PLE-03 revizyonu: kaya toplulukları (Packing), ana hatta oturtma ve gömme, aşınmış LakeBoulder; teknik kapı geçti, görsel kabul kullanıcıda.
 Önceki: v0.11 · 2026-12-01 · PLE-03 revizyonu planlandı (kullanıcı geri bildirimi ve referans görseller): kaya toplulukları, gömme, aşınmış biçim; sıradaki ilk iş.
 Önceki: v0.10 · 2026-12-01 · PLE-03: kıyı kayaları, küme çapası, foliage çarpışması, su çizgisi bandı; teknik kapı geçti, görsel kabul ve CPU payı kararı kullanıcıda.
 Önceki: v0.9 · 2026-12-01 · Kullanıcı PLE-02'yi görsel olarak kabul etti; PLE-02 kapandı, sırada PLE-03.
@@ -385,6 +386,23 @@ bandında, su altı örnekleri kırılmadan görünüyor. Editörde Show > Lake 
         kodunda değil, 13 yeni foliage türünün batch'lerinde (tür başına ~0,35 ms bu adımlı ölçümde). Seçenek:
         varyantları azaltmak (ör. yassı taş 1, taş 2, çakıl 2 → 8 tür) ya da tür başına sabit maliyeti PLE-09'da
         çözmek (aynı modelden varyantları tek batch'te).
+        **Çözüldü (2026-12-02, kullanıcı: tür başı maliyet motorda):** maliyetin kaynağı boş çizimlerdi. GPU
+        güdümlü batch her görünümün her LOD'u için dolaylı çizim veriyordu; GPU o LOD'da örnek bulmasa da three
+        çizim nesnesini CPU'da tam işliyor (tanesi ~16 µs). lake-1'de 926 foliage çiziminin 570'i boştu; boşları
+        kehanetle gizlemek kare CPU'sunu 28,4 → 17,5 ms indirdi, compute dispatch'lerinin tamamı ise 4,2 ms.
+        Çözüm motorda, bütün GPU güdümlü batch'lerde: örneklerin 16 m'lik karo özeti
+        ([instanceTiles.ts](../../src/render/gpu/instanceTiles.ts)) ve görünüm başına tutucu LOD maskesi; maskede
+        olmayan LOD'un çizimi gizlenir (GPU testinin üst kümesi, hiçbir örnek kaybolmaz). Varyant azaltılmadı.
+        Ölçüm (PLE-00 yöntemi, 1920 × 1080 High):
+
+        | Poz | Kare CPU medyanı önce → sonra (ms) | Draw önce → sonra | Kayasız profil (ms / draw) | Kaya payı |
+        |---|---|---|---|---|
+        | lake-1 | 27,6 → 18,3 | 1.046 → 552 | 16,7 / 523 | +1,6 ms |
+        | lake-2 | 19,4 → 12,9 | 742 → 348 | 11,8 / 333 | +1,1 ms |
+
+        GPU süresi değişmedi (lake-1 6,69, lake-2 3,67 ms). Görünüm başına GPU'nun gördüğü örnek sayısı önce ve
+        sonra aynı (1.860 / 9.238 / 395). Karo testi karede ~0,5 ms (profil açıkken). Kalan boş çizim 79 (kehanet
+        sınırı 17,4 ms).
   - [ ] Görsel kabul (kullanıcı): revizyondan sonra (aşağıda, v0.12'de teknik kapı geçti).
 - [x] **Kaya çeşitliliği** (kullanıcı geri bildirimi 2026-12-01: "kayalar hep birbirine benziyor, elips";
       örnek LT_Boulder_A / B). Kaya tarifine `chunks` biçimi (`314bb5d`; çekirdek ve testleri Codex,
@@ -458,8 +476,8 @@ Ortak: kayalar gölün her yerinde değil, **bir iki yerde yoğun**.
   - [x] Collision Play'de (`collision.mts`, lake-1): topluluğun 10 kayasında yukarıdan ışın, düşen kapsül ve
         yandan süpürme kayaya çarpar (`foliage`), uzak gölün kayasında gövde yok; 0 hata.
   - [x] Bütçe (PLE-00 yöntemi, 1920 × 1080 High): lake-1 GPU 6,62 / 6,82 ms, draw 1.046 / 432, kare CPU 27,6 ms;
-        lake-2 3,67 / 3,80 ms, 742 / 436, 19,4 ms. PLE-03 ölçümüyle aynı düzeyde (tür sayısı değişmedi); kare
-        CPU payı kararı yine açık.
+        lake-2 3,67 / 3,80 ms, 742 / 436, 19,4 ms. PLE-03 ölçümüyle aynı düzeyde (tür sayısı değişmedi). Kare
+        CPU payı sonra motorda çözüldü (yukarıda, bütçe maddesi): 18,3 / 12,9 ms.
 - [ ] Görsel kabul (kullanıcı). Ayar noktaları: Packing (kayaların birbirine yaslanması; şimdi aralarında
       boşluk var), küme yarıçapı ve aralığı (topluluk boyu ve sayısı), LakeBoulder'ın ölçek aralığı, Embed Share
       ve Sink.

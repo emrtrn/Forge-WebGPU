@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.113 · 2026-11-30 — PG8.5 çiçek ve ekin öbekleri, çayırda ters küme maskesi ve uzak billboard köşe renkleri.
+**Güncelleme** v1.114 · 2026-12-02 — §4.4 GPU güdümlü batch'lerde örnek karoları: görünüm başına örnek alamayacak LOD'ların çizimleri atlanır.
+
+**Önceki güncelleme:** v1.113 · 2026-11-30 — PG8.5 çiçek ve ekin öbekleri, çayırda ters küme maskesi ve uzak billboard köşe renkleri.
 
 **Önceki güncelleme:** v1.112 · 2026-11-29 — §4.7 S1 etkileşim tasarımı: odak piyondan, mesafe + yatay görüş konisi + görüş hattı; `InteractionKey` ve davranışın `interact` olayı; tuşta önce etkileşim, sonra araç.
 
@@ -970,6 +972,14 @@ features/height-fog/
     bundle'ları geçiş sonunda yürütür). Ölçümde kazanç yok: three r187 düğüm
     materyalli render nesnelerini her karede tam yeniler; çizim başına CPU'nun
     kaynağı nesne başına bağlama güncellemesi (plan 5c R3).
+  - *Örnek karoları (2026-12-02, PLE-03 kare CPU'su):* üç, örnek almayacak dolaylı
+    çizimi de CPU'da tam işler (~16 µs). Batch örneklerinin kökenlerini 16 m'lik karolarda
+    (köken kutusu, ölçek aralığı; yalnız büyür, son örnekle silinir) artımlı tutar
+    (`render/gpu/instanceTiles.ts`); her görünümde karolar culling'in kendi frustum ve
+    LOD mesafe bantlarıyla sınanır, örnek alamayacak LOD'un mesh'i gizlenir. Test GPU'nun
+    testinin üst kümesidir: görünen hiçbir örnek kaybolmaz. Dispatch'ler değişmez
+    (sayaçlar ve CPU referansı karşılaştırması aynı). Göl sahnesinde kare CPU'su
+    28 → 18 ms, draw 1.046 → 552. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03--kayalar-taşlar-ve-doğal-kümelenme)
   - *Foliage batch'leri (5.4, 2026-11-17):* `render/foliage/foliageBatches.ts`
     foliage türü başına bir GPU güdümlü batch (LOD zinciri, köken uzaklıklı solma ×
     kalite ölçeği, ekran boyundan LOD, `castShadow`); örnekler sahip anahtarıyla

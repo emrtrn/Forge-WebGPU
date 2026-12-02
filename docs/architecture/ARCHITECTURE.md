@@ -142,7 +142,8 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
   `render/sync/hlodProxies.ts`'de (rapor §4.4).
 - GPU güdümlü çizim (5c): `render/gpu/` batch başına örnek storage buffer'ı
   (`gpuInstances`), görünüm başına compute culling + `drawIndexedIndirect`
-  (`gpuDrivenBatch`); host ana görünümü kareden önce ayıklar (`gpuDriven`),
+  (`gpuDrivenBatch`; örnek alamayacak LOD'un çizimi `instanceTiles` ile atlanır);
+  host ana görünümü kareden önce ayıklar (`gpuDriven`),
   dolaylı çizimler `?debug` sayımına eklenir. CPU referansı
   `engine/world/instanceCulling.ts`; WebGL2 test arka ucunda aynı arayüzle CPU
   ikizi (`cpuDrivenBatch`: referans ayıklar, örnekli mesh çizer). Painted foliage level parçası
