@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**29 Kasım 2026 · PG8 · Taban örtüsü ve dört yeni bitkiyle yoğunluk karşılaştırması kaydedildi. Kullanıcı görsel kabulü açık.**
+**2 Aralık 2026 · PG8 · PG8.4 görsel kabulü ve PG8.5e ölçüm / görsel kabulü kullanıcıdan alındı. PG8.5f (çiçek öbek modelleri ve tek türlü desenler) ölçüm ve görsel kabulü açık.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -124,7 +124,7 @@ Meadow, normal editör akışıyla tohum `37687` için gerçek WebGPU'da üretil
 
 - [x] PG8.1'in kamera ve ışığını kullanarak başlangıç dünyasını ve bütünleşik adayı üç mesafede karşılaştır. Aynı kısa yürüyüşte çizim mesafesi geçişini de kaydet.
 - [x] Aynı cihaz, çözünürlük ve kalite profilinde gerçek WebGPU ile ısınma sonrası GPU kare süresini (p50/p95), çizime alınan örnekleri, batch ve draw sayılarını önce/sonra raporla. Tür ve LOD yükünü fark görülen pozlarda incele.
-- [ ] Yakında yaprak ve sapların okunmasını, orta planda kümelerin ayrılmasını, uzakta çayır deseninin sürmesini ve yürürken belirgin geçiş çizgisi oluşmamasını kullanıcıyla görüntüler üzerinden değerlendir.
+- [x] Yakında yaprak ve sapların okunmasını, orta planda kümelerin ayrılmasını, uzakta çayır deseninin sürmesini ve yürürken belirgin geçiş çizgisi oluşmamasını kullanıcıyla görüntüler üzerinden değerlendir. *(Kullanıcı görsel kabulü: 2 Aralık 2026.)*
 
 `World_3` brief'i eski Meadow örtüsü (`1289e98`) ve PG8 Meadow ile ayrı çalışma kopyalarında üretildi. Tohum `37687`, PG8.1'deki kamera, ışık, pozlama ve rüzgâr kayıtları eşleşti. Başlıklı Chrome, NVIDIA Ampere, WebGPU zaman damgaları, 1200 × 800, DPR 1 ve High kullanıldı. Her pozda 45 kare ısınmadan sonra gerçek kare döngüsünden 120 GPU örneği kaydedildi. Çayır örnekleri ana görünümden okundu. Eski `MeadowGrass` batch'leri orman altı kuralıyla da paylaşılıyor. Çalılar tabloda çayır örneği sayısına dahil değil.
 
@@ -262,7 +262,7 @@ Aynı vadide ve üç örtü sahnesinde, gerçek WebGPU'da hatasız çekim alınd
 - [x] **PG8.5b · Öbek tarifleri.** Starter paketinde başak, yonca, sarı kır çiçeği, mor çan, krem şemsiye ve rozet aileleri üretildi. Başak üç, diğer aileler ikişer tohum alıyor. Varyantlar LOD0'da 480–2.016, LOD1'de 96–360 üçgen taşıyor. (`1889a47`)
 - [x] **PG8.5c · Çayırda öbekler ve geniş desen.** Meadow, Forest, Farmland ve Alpine çiçek öbeklerini kullanıyor. Meadow'da geniş başak deseni 63 m küme aralığı, 21 m ortalama yarıçap ve 16 m gürültü ölçeği kullanıyor. Çimen öbekleri ve kısa halı `cluster.invert` ile aynı çekirdekte seyrelir. Uzak billboard'lar modelin köşe renklerini ve ince sapların düşük piksel örtüsünü koruyor. (`4616b42`, `0e2b0f1`)
 - [x] **PG8.5d · Tarla ekinleri.** `FieldWheat` ve `FieldGreenCrop` iki tohumda 1.152 / 168 üçgen kullanıyor. Farmland olgun ve genç ekinleri kendi boya katmanlarına, seyrek çimen ve başağı nadasın paylaştığı Dirt katmanına yerleştiriyor. Ekinler 34–57 m arasında kademeli seyrelir. (`74795ad`)
-- [ ] **PG8.5e · Ölçüm ve görsel kabul.** İki sahnenin önce ve sonra 12 çekimi ile WebGPU ölçümleri alındı (`05a075c`). Performans eşiği ve görsel kabul kullanıcıda.
+- [x] **PG8.5e · Ölçüm ve görsel kabul.** İki sahnenin önce ve sonra 12 çekimi ile WebGPU ölçümleri alındı (`05a075c`). Kullanıcı performans eşiğini ve görsel kabulü onayladı (2 Aralık 2026).
 - [ ] **PG8.5f · Çiçek öbek modelleri ve tek türlü desenler (kullanıcı isteği 30 Kasım 2026).** Plants per Patch ile kümelenen tek bitkiler zemini açık bırakıyordu. Bu yüzden "yeni biçim açılmaz" kararı değişti. Grass Recipe'e altı **Clump** biçimi eklendi (ör. **Dry Seed Head Clump**). Bu biçimde en çok 40 bitki, Grass Clump gibi yapraklı bir tabandan yükselir. Taban **Base Height** boyunda, **Tufts per Clump** demet sayısındadır. GLB iki primitive taşır: çift yüzlü bitkiler ve tek yüzlü, kubbe normalli taban. Bütçeyi aşan yakın LOD bitkileri merkezden kenara eşit örnekle seçer. Starter paketinde `Meadow*Clump` altı tarifi var: LOD0 1.680–3.936, LOD1 336–536 üçgen. Mevcut tariflerin çıktıları bayt düzeyinde aynı kaldı. Kümelere `oneSpecies` seçeneği eklendi: kümeli bir stand'de her küme tek türü taşır. Meadow, Forest, Farmland ve Alpine örtülerinde `flower-drift` stand'i öbek tarifleriyle büyür. Çimen kuralları `avoidCluster` ile bu desenden seyrelir. Eski başak deseni bu stand'e katıldı. Deneme `.forge-cache/pg8/drift-trial`, çekimler `.forge-cache/pg8/drift-captures/` (`capture-drifts.mjs`). Ölçüm ve görsel kabul açık.
 
 #### Yeniden kullanılacak düzenek
