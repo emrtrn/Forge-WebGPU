@@ -177,23 +177,43 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
  * Gives each rule that grows round a `centre` layer (PLE-03) its anchor: that layer's rule and the type it
  * places, so the rule can work the anchors out for itself. A rule whose anchor layer is missing, places
  * nothing or is not one per cluster is dropped (it would otherwise grow everywhere).
+ *
+ * A One per Cluster rule may itself keep out of another (PLE-06b: shore cobbles out of the boulders). Those are
+ * resolved first, against the plain rules; every other rule then grows round the resolved ones, so gravel does
+ * not grow round a cobble that was kept out.
  */
 export function resolveLakeEcosystemAround(
   rules: readonly LakeEcosystemRule[], typeOf: (foliageType: string) => FoliageTypeParams | null,
 ): LakeEcosystemCompiled {
+  const centres = resolveAround(rules.filter((rule) => rule.rule.cluster?.centre), rules, typeOf);
+  const byLayer = new Map(centres.rules.map((rule) => [rule.layer, rule]));
+  const kept = rules.flatMap((rule) => !rule.rule.cluster?.centre ? [rule] : byLayer.has(rule.layer) ? [byLayer.get(rule.layer)!] : []);
+  const others = resolveAround(rules.filter((rule) => !rule.rule.cluster?.centre), kept, typeOf);
+  const resolved = rules.flatMap((rule) => {
+    const one = rule.rule.cluster?.centre ? byLayer.get(rule.layer) : others.rules.find((other) => other.layer === rule.layer);
+    return one ? [one] : [];
+  });
+  return { rules: resolved, skipped: [...centres.skipped, ...others.skipped] };
+}
+
+function resolveAround(
+  rules: readonly LakeEcosystemRule[], anchorsFrom: readonly LakeEcosystemRule[], typeOf: (foliageType: string) => FoliageTypeParams | null,
+): LakeEcosystemCompiled {
   const resolved: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
   for (const rule of rules) {
     if (!rule.around) { resolved.push(rule); continue; }
-    const anchor = rules.find((other) => other.layer === rule.around!.layer);
+    const anchor = anchorsFrom.find((other) => other.layer === rule.around!.layer && other !== rule);
     // A stand's One per Cluster members share its clusters: the layer grows round all of them.
     const members = !anchor?.rule.cluster?.centre ? [] : anchor.rule.stand
-      ? rules.filter((other) => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
+      ? anchorsFrom.filter((other) => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
       : [anchor];
     const anchors = members.flatMap((member) => {
       const type = typeOf(member.foliageType);
       return type ? [{ rule: member.rule, type }] : [];
     });
-    const { inner, outer } = rule.around;
+    const { inner } = rule.around;
+    // A One per Cluster rule only keeps out: a reach does not apply to its centres.
+    const outer = rule.rule.cluster?.centre ? 0 : rule.around.outer;
     if (anchors.length === 0) {
       // Nothing to keep out of: a layer that only keeps out grows as it is; one that grows round the rocks does not.
       const { around: _around, ...plain } = rule;

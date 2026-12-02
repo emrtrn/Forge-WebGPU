@@ -56,6 +56,27 @@ test("a rule round the anchors never grows inside one and, with a reach, not pas
   for (const p of ring) assert.ok(anchors.some((a) => Math.hypot(p.x - a.x, p.z - a.z) < a.scale * 3), "past every anchor's reach");
 });
 
+test("a centre rule keeps out of another centre rule's anchors, and rules round it see the same instances", () => {
+  const anchors = instances(anchorRule, anchorType, 1, 8);
+  // Packed shore cobbles round boulders: without `around` some land inside a boulder.
+  const cobbles: FoliageRuleParams = { layerId: "", density: 1, minWeight: 0, seed: 33, cluster: { spacing: 6, radius: 3, centre: true, packing: 0.5 } };
+  const cobbleType = type(0.1, 0.2);
+  const inside = (p: { x: number; z: number }) => anchors.some((a) => Math.hypot(p.x - a.x, p.z - a.z) < a.scale * 0.5);
+  const free = instances(cobbles, cobbleType);
+  assert.ok(free.some(inside), "the fixture puts cobbles inside a boulder");
+  const kept = { ...cobbles, around: { anchors: [{ rule: anchorRule, type: anchorType }], inner: 0.5, outer: 4 } };
+  const placed = instances(kept, cobbleType);
+  assert.ok(placed.length > 100 && placed.length < free.length);
+  assert.ok(!placed.some(inside), "a cobble inside a boulder");
+  const keyOf = (p: { x: number; z: number }) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`;
+  const freeKeys = new Set(free.map(keyOf));
+  assert.ok(placed.every((p) => freeKeys.has(keyOf(p))), "keeping out only removes cobbles");
+  // Gravel round the kept cobbles never grows round a cobble that was kept out.
+  const gravel = instances({ layerId: "", density: 3, minWeight: 0, seed: 8, around: { anchors: [{ rule: kept, type: cobbleType }], inner: 0, outer: 3 } }, type(0.1, 0.1));
+  assert.ok(gravel.length > 50);
+  for (const g of gravel) assert.ok(placed.some((c) => Math.hypot(g.x - c.x, g.z - c.z) < c.scale * 3 + 1e-4), "gravel round a removed cobble");
+});
+
 test("a rule round a missing or not one-per-cluster layer is dropped; one that only keeps out stays", () => {
   const rule = (layer: string, extra: Partial<FoliageRuleParams> = {}, around?: LakeEcosystemRule["around"]): LakeEcosystemRule => ({
     id: `lake:a/${layer}`, layer, category: "rocks", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: 1, ...extra }, ...(around ? { around } : {}),
@@ -71,6 +92,25 @@ test("a rule round a missing or not one-per-cluster layer is dropped; one that o
   assert.deepEqual(skipped.map((one) => one.layer), ["moss"]);
   assert.equal(rules[3]!.rule.around, undefined);
   assert.equal(rules[2]!.rule.around?.anchors[0]!.rule.seed, 1);
+});
+
+test("a layer round a One per Cluster layer that keeps out of another grows round the kept instances", () => {
+  const rule = (layer: string, extra: Partial<FoliageRuleParams> = {}, around?: LakeEcosystemRule["around"]): LakeEcosystemRule => ({
+    id: `lake:a/${layer}`, layer, category: "rocks", foliageType: `t-${layer}`, rule: { layerId: "", density: 1, minWeight: 0, seed: layer.length, ...extra }, ...(around ? { around } : {}),
+  });
+  const { rules, skipped } = resolveLakeEcosystemAround([
+    rule("gravel", {}, { layer: "cobble", inner: 0, outer: 1 }),
+    rule("boulder", { cluster: { spacing: 10, radius: 3, centre: true } }),
+    rule("cobble", { cluster: { spacing: 6, radius: 3, centre: true, packing: 0.4 } }, { layer: "boulder", inner: 0.3, outer: 2 }),
+    rule("lonely", { cluster: { spacing: 6, radius: 3, centre: true } }, { layer: "gone", inner: 0.3, outer: 2 }),
+  ], () => anchorType);
+  assert.deepEqual(rules.map((one) => one.layer), ["gravel", "boulder", "cobble", "lonely"], "order kept; a centre without its anchor stays");
+  assert.deepEqual(skipped, []);
+  const cobble = rules[2]!.rule.around!;
+  assert.equal(cobble.outer, 0, "a centre only keeps out");
+  assert.equal(cobble.anchors[0]!.rule.around, undefined);
+  assert.equal(rules[0]!.rule.around!.anchors[0]!.rule, rules[2]!.rule, "gravel grows round the resolved cobbles");
+  assert.equal(rules[3]!.rule.around, undefined);
 });
 
 test("foliage collision bakes the instance's turn and scale into the hull and follows the focus", () => {

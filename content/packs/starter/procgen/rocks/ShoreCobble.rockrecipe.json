@@ -1,0 +1,50 @@
+{
+  "schema": "forge.rockRecipe/1",
+  "id": "ast_02c2a95e8d4997b636fe08b948755d74",
+  "generatorVersion": 1,
+  "variants": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "size": [
+    0.26,
+    0.13,
+    0.2
+  ],
+  "shape": "chunks",
+  "cuts": 0,
+  "variance": 0.35,
+  "chunks": {
+    "countMin": 1,
+    "countMax": 1,
+    "boxiness": 0.15,
+    "spread": 0.8,
+    "points": 28,
+    "jitter": 0.05,
+    "creaseAngle": 70
+  },
+  "noise": {
+    "amplitude": 0.03,
+    "scale": 2,
+    "octaves": 2
+  },
+  "flattenBottom": 0.4,
+  "embedDepth": 0.015,
+  "embedShare": 0.25,
+  "lods": [
+    3,
+    2,
+    1
+  ],
+  "material": "ast_d0c42deb03b1f1a655764510f6ebb627",
+  "collision": "none",
+  "foliage": {
+    "scaleMin": 0.45,
+    "scaleMax": 1.2,
+    "cullStart": 35,
+    "cullEnd": 55,
+    "sink": 0.1
+  }
+}

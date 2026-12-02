@@ -451,7 +451,12 @@ function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surfa
   };
 }
 
-/** A `centre` rule's instances whose centres fall in the rectangle: a stand member's share of the clusters only. */
+/**
+ * A `centre` rule's instances whose centres fall in the rectangle: a stand member's share of the clusters only.
+ * With `around`, a centre inside another `centre` rule's keep-out is not taken (PLE-06b: shore cobbles stay out of
+ * the boulders); a reach does not apply to centres. The anchors' own rules carry no `around`, so this stays one
+ * level deep, and the rules growing round this one ask here too and see the same instances.
+ */
 function forEachCentre(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number,
   visit: (at: FoliageCentre) => void,
@@ -459,8 +464,10 @@ function forEachCentre(
   const cluster = rule.cluster;
   if (!cluster?.centre) return;
   const stand = rule.stand;
+  const keepOut = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, maxX, maxZ) : null;
   forEachFoliageClusterCentre(cluster, cluster.maskSeed ?? rule.seed | 0, minX, minZ, maxX, maxZ, (centre) => {
     if (stand && (centre.pick < stand.from || centre.pick >= stand.to)) return;
+    if (keepOut?.length && foliageAroundWeight(keepOut, false, centre.x, centre.z) === 0) return;
     const at = foliageCentreAt(rule, type, surface, centre);
     if (at) visit(at);
   });
