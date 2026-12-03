@@ -79,7 +79,7 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
     body: { type: "forge.skeletalMesh@1", model: RIG, clip: "Idle_Loop" },
   } });
   await write(`${FOLDER}/data.values.json`, { schema: "test.values/1", id: DATA, title: "Values", rows: Array.from({ length: 1000 }, (_, index) => ({ label: `Row ${index}`, value: index % 100 })) });
-  await write(`${FOLDER}/extra.values.json`, { schema: "test.values/1", id: EXTRA_DATA, title: "Second source", rows: [] });
+  await write(`${FOLDER}/extra.values.json`, { schema: "test.values/1", id: EXTRA_DATA, title: "Second source", rows: [{ label: "Second row", value: 2 }] });
   await write(`${LEVEL}/level.json`, { schema: "forge.level/1", id: `lvl_${"c".repeat(32)}`, actors: [
     { id: MESH, name: "Mesh", spatiallyLoaded: false, components: { mesh: { type: "forge.staticMesh@2", mesh: MODEL } } },
     { id: INSTANCE, name: "Instance", class: CLASS, spatiallyLoaded: false, transform: { p: [2, 0, 0] }, overrides: { shape: { type: "forge.shape@2", castShadow: false } } },
@@ -444,6 +444,34 @@ test("S10a game code reads saved JSON data by id and by type", async ({ page }) 
   await page.goto(`${base}?level=${encodeURIComponent(LEVEL)}&readAssets${WEBGL_QUERY}`);
   await expect(page.getByTestId("forge-canvas")).toHaveAttribute("data-forge-ready", "1");
   await expect(page.locator("html")).toHaveAttribute("data-data-assets", JSON.stringify({ value: 0, titles: ["Second source", "Values"] }));
+});
+
+test("S10c one type table edits records and array rows in their own files", async ({ page }) => {
+  await open(page);
+  await asset(page, "data.values.json");
+  const originals = await Promise.all(["data", "extra"].map((name) => readFile(disk(`${FOLDER}/${name}.values.json`))));
+  try {
+    await page.getByTestId("asset-editor-type-table").click();
+    const table = page.getByTestId("asset-type-table");
+    await expect(table.getByTestId("asset-table-row")).toHaveCount(2);
+    const title = table.getByTestId(`asset-cell-${DATA}-title-value`);
+    await title.fill("New title");
+    await title.press("Tab");
+    await table.getByRole("button", { name: "rows", exact: true }).click();
+    await table.getByLabel("Search rows").fill("Second row");
+    const value = table.getByTestId(`asset-cell-${EXTRA_DATA}-0-value-value`);
+    await value.fill("27");
+    await value.press("Tab");
+    await page.getByTestId("asset-editor-undo").click();
+    await expect(value).toHaveValue("2");
+    await page.getByTestId("asset-editor-redo").click();
+    await save(page);
+    expect((await json(`${FOLDER}/data.values.json`)).title).toBe("New title");
+    expect((await json(`${FOLDER}/extra.values.json`)).rows[0].value).toBe(27);
+    await close(page);
+  } finally {
+    await Promise.all(["data", "extra"].map((name, index) => writeFile(disk(`${FOLDER}/${name}.values.json`), originals[index]!)));
+  }
 });
 
 test("game JSON data: virtual table, compound row form, undo, canonical save and reopen", async ({ page }) => {

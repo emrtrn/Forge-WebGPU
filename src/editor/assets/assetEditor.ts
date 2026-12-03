@@ -14,6 +14,7 @@ import { assetDocumentAdapter, type EditableAsset } from "./assetDocument.ts";
 import { installAssetEditorStyle } from "./assetEditorStyle.ts";
 import { openAssetSession, type AssetSession } from "./assetSession.ts";
 import { arrayFields, createAssetTable } from "./assetTable.ts";
+import { createAssetTypeTable } from "./assetTypeTable.ts";
 import { createTreeSpeciesRow, treeHabitDraft } from "./treeRecipePresets.ts";
 import { createClassTools } from "./classTools.ts";
 import { fetchRecipeLinks } from "./recipeClient.ts";
@@ -46,20 +47,25 @@ export function createAssetEditor(options: AssetEditorOptions) {
   installAssetEditorStyle(doc);
   let session: AssetSession | null = null, overlay: HTMLElement | null = null, preview: AssetPreviewController | null = null;
   let extension: AssetEditorExtension | null = null, table: ReturnType<typeof createAssetTable> | null = null, unsubscribe: (() => void) | null = null;
+  let typeTable: ReturnType<typeof createAssetTypeTable> | null = null;
+  const dirty = () => session?.dirty() || typeTable?.dirty() || false;
+  const activeHistory = () => typeTable?.element.isConnected ? typeTable.active() : session;
   let generation = 0, saveNow: (() => Promise<boolean>) | null = null, status: ((message: string) => void) = options.status;
   const teardown = () => {
     unsubscribe?.(); unsubscribe = null;
     extension?.dispose?.(); extension = null; table?.dispose(); table = null;
+    typeTable?.dispose(); typeTable = null;
     preview?.dispose(); preview = null;
     overlay?.remove(); overlay = null; session = null; saveNow = null;
   };
   const guard = async (): Promise<boolean> => {
-    if (session?.busy()) return false;
-    if (!session?.dirty() || !overlay) return true;
+    if (session?.busy() || typeTable?.busy()) return false;
+    if (!dirty() || !overlay) return true;
     const decision = await new Promise<"save" | "discard" | "cancel">((resolve) => {
       const backdrop = doc.createElement("div"), box = doc.createElement("div"), text = doc.createElement("strong");
       backdrop.className = "asset-editor-confirm"; backdrop.dataset.testid = "asset-unsaved";
-      text.textContent = `Save changes to ${session!.asset.name}?`; box.append(text); backdrop.append(box);
+      text.textContent = typeTable?.dirty() ? "Save changes to the data assets?" : `Save changes to ${session!.asset.name}?`;
+      box.append(text); backdrop.append(box);
       for (const answer of ["save", "discard", "cancel"] as const) {
         const button = doc.createElement("button"); button.type = "button"; button.textContent = answer[0]!.toUpperCase() + answer.slice(1); button.dataset.testid = `asset-unsaved-${answer}`;
         button.addEventListener("click", () => { backdrop.remove(); resolve(answer); }); box.append(button);
@@ -118,7 +124,8 @@ export function createAssetEditor(options: AssetEditorOptions) {
           .map(field => [`asset-field-section-${field.key}`, !["variants", "growth", "shrub", "bark", "spray"].includes(field.key)])),
         linkedScales: new Set<string>(),
       } : undefined;
-      let form: FormView | null = null, mode = arrayFields(visible).some((entry) => { const list = getAtPath(opened.value(), entry.path); return Array.isArray(list) && list.length > 50; }) ? "table" : "form";
+      let form: FormView | null = null;
+      let mode: "form" | "table" | "type" = arrayFields(visible).some((entry) => { const list = getAtPath(opened.value(), entry.path); return Array.isArray(list) && list.length > 50; }) ? "table" : "form";
       const formHost = doc.createElement("div"), toolHost = doc.createElement("div"); fields.append(formHost, toolHost);
       const species = key !== "forge.treeRecipe" ? null : createTreeSpeciesRow({
         document: doc, adapter, catalog: options.catalog, disabled: !asset.writable, value: opened.value, status,
@@ -138,7 +145,21 @@ export function createAssetEditor(options: AssetEditorOptions) {
       if (related) { toolHost.append(related.element); void related.refresh(); }
       const drawForm = () => {
         table?.dispose(); table = null; form = null; formHost.replaceChildren();
-        if (mode === "table") {
+        if (mode === "type") {
+          if (!typeTable) {
+            const sources = options.catalog.ofType(asset.type).flatMap(({ guid }) => {
+              const source = options.lookup(guid);
+              const sourceAdapter = source ? assetDocumentAdapter(source, options.registry) : null;
+              return source && sourceAdapter ? [{ asset: source, adapter: sourceAdapter }] : [];
+            });
+            if (!sources.some((source) => source.asset.id === asset.id)) sources.push({ asset, adapter });
+            typeTable = createAssetTypeTable({
+              document: doc, fields: visible, current: opened, sources, client: options.client,
+              status, formOptions, changed: update, save: (current) => saveSession(current, false),
+            });
+          }
+          formHost.append(typeTable.element);
+        } else if (mode === "table") {
           table = createAssetTable({ document: doc, session: opened, fields: visible, formOptions }); formHost.append(table.element);
         } else {
           form = createFormView({ document: doc, fields: visible, value: opened.value(), disabled: !asset.writable, testIdPrefix: "asset-field", ...formOptions,
@@ -173,15 +194,18 @@ export function createAssetEditor(options: AssetEditorOptions) {
           status(["Generated and saved the recipe's output.", ...(saved?.status === "saved" ? saved.warnings.map(w => w.message) : [])].join("\n"));
         } catch (error) { status(`Saved. Content refresh failed: ${String(error)}`); }
       }) : null;
-      const undo = button("Undo", "asset-editor-undo", () => opened.undo());
-      const redo = button("Redo", "asset-editor-redo", () => opened.redo());
+      const undo = button("Undo", "asset-editor-undo", () => activeHistory()?.undo());
+      const redo = button("Redo", "asset-editor-redo", () => activeHistory()?.redo());
       const reload = button("Reload", "asset-editor-reload", () => {
-        if (opened.dirty() && !doc.defaultView!.confirm("Reload from disk? Your unsaved asset changes will be discarded.")) return;
-        void opened.reload().then(() => status("Reloaded from disk."), (error: unknown) => status(String(error)));
+        const active = activeHistory();
+        if (!active || (active.dirty() && !doc.defaultView!.confirm("Reload from disk? Your unsaved asset changes will be discarded."))) return;
+        void active.reload().then(() => status("Reloaded from disk."), (error: unknown) => status(String(error)));
       });
       // After a 409 (step 8): the draft against the disk's version, merged field by field.
       const compare = button("Compare…", "asset-editor-compare", () => {
-        void opened.compare().then((disk) => {
+        const active = activeHistory();
+        if (!active) return;
+        void active.compare().then((disk) => {
           if (ticket !== generation || root.querySelector("[data-testid=asset-compare]")) return;
           const count = disk.conflicts.length;
           openCompareWindow({
@@ -193,7 +217,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
               : `${count} conflict${count === 1 ? "" : "s"}. Apply merges your draft with the disk's version; it stays unsaved until you save.`,
             rows: disk.conflicts.map((conflict) => ({ key: conflict.path.join("."), label: conflict.path.length === 0 ? asset.name : conflict.path.join("."), fields: [conflict] })),
             apply: (picks) => {
-              const result = opened.merge(disk, (path) => picks.get(path.join(".")) ?? "mine");
+              const result = active.merge(disk, (path) => picks.get(path.join(".")) ?? "mine");
               status(result.message);
               return result.ok;
             },
@@ -206,10 +230,11 @@ export function createAssetEditor(options: AssetEditorOptions) {
           const candidate = id ? options.lookup(id) : null; if (candidate) void open(candidate);
         });
       });
-      if (arrayFields(visible).length) {
-        button("Form", "asset-editor-form", () => { mode = "form"; drawForm(); });
-        button("Table", "asset-editor-table", () => { mode = "table"; drawForm(); });
-      }
+      const hasArrays = arrayFields(visible).length > 0;
+      const hasTypeTable = adapter.kind === "json" && !presentation;
+      if (hasArrays || hasTypeTable) button("Form", "asset-editor-form", () => { mode = "form"; drawForm(); update(); });
+      if (hasArrays) button("Table", "asset-editor-table", () => { mode = "table"; drawForm(); update(); });
+      if (hasTypeTable) button("Type Table", "asset-editor-type-table", () => { mode = "type"; drawForm(); update(); });
       if (preview) button("Focus", "asset-editor-focus", () => preview?.focus());
       const presets = options.editors.flatMap((editor) => editor.newAssets).filter((template) => template.type === asset.type);
       if (presets.length) button("Preset…", "asset-editor-preset", () => {
@@ -222,24 +247,27 @@ export function createAssetEditor(options: AssetEditorOptions) {
           }
         });
       }, toolbar).disabled = !asset.writable;
-      saveNow = async () => {
-        const problem = options.beforeSave?.(opened);
+      const saveSession = async (current: AssetSession, report = true) => {
+        const problem = options.beforeSave?.(current);
         if (problem) { status(problem); return false; }
-        const result = await opened.save();
-        status(result.message);
-        if (result.ok && opened.result()?.status === "saved") {
-          try { await options.saved(opened); } catch (error) { status(`Saved, but scene refresh failed: ${String(error)}`); }
+        const result = await current.save();
+        if (report) status(result.message);
+        if (result.ok && current.result()?.status === "saved") {
+          try { await options.saved(current); } catch (error) { status(`Saved, but scene refresh failed: ${String(error)}`); }
         }
         return result.ok;
       };
+      saveNow = async () => typeTable?.dirty() ? typeTable.save() : saveSession(opened);
       let lastPreviewValue: Readonly<Record<string, unknown>> | null = null;
       const update = () => {
         const nextFields = fieldsForDraft();
         if (visible !== nextFields) { visible = nextFields; drawForm(); }
-        title.textContent = `${asset.name}${opened.dirty() ? " *" : ""} · ${contentTypeLabel(asset.type)}${asset.writable ? "" : " · Read Only"}`;
+        const active = activeHistory() ?? opened;
+        const busy = opened.busy() || typeTable?.busy() || active.busy();
+        title.textContent = `${asset.name}${dirty() ? " *" : ""} · ${contentTypeLabel(asset.type)}${asset.writable ? "" : " · Read Only"}`;
         if (generate) generate.disabled = !asset.writable || opened.busy();
-        save.disabled = !asset.writable || !opened.dirty() || opened.busy(); undo.disabled = !opened.canUndo(); redo.disabled = !opened.canRedo(); reload.disabled = opened.busy(); compare.disabled = !asset.writable || opened.busy(); fields.inert = opened.busy();
-        form?.update(opened.value()); table?.update(); species?.update(); extension?.update?.();
+        save.disabled = !dirty() || busy; undo.disabled = busy || !active.canUndo(); redo.disabled = busy || !active.canRedo(); reload.disabled = busy; compare.disabled = busy || !active.asset.writable; fields.inert = busy;
+        form?.update(opened.value()); table?.update(); typeTable?.update(); species?.update(); extension?.update?.();
         if (preview && lastPreviewValue !== opened.value()) {
           lastPreviewValue = opened.value();
           const active = preview;
@@ -266,18 +294,19 @@ export function createAssetEditor(options: AssetEditorOptions) {
       return;
     }
     if (action === "save") { event.preventDefault(); event.stopImmediatePropagation(); void saveNow?.(); }
-    else if (action === "undo") { event.preventDefault(); event.stopImmediatePropagation(); session?.undo(); }
-    else if (action === "redo") { event.preventDefault(); event.stopImmediatePropagation(); session?.redo(); }
+    else if (action === "undo") { event.preventDefault(); event.stopImmediatePropagation(); activeHistory()?.undo(); }
+    else if (action === "redo") { event.preventDefault(); event.stopImmediatePropagation(); activeHistory()?.redo(); }
     else if (action === "editAsset") { event.preventDefault(); event.stopImmediatePropagation(); }
     else if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); void close(); }
   };
-  const unload = (event: BeforeUnloadEvent) => { if (session?.dirty()) { event.preventDefault(); event.returnValue = ""; } };
+  const unload = (event: BeforeUnloadEvent) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } };
   doc.addEventListener("keydown", keydown, true); doc.defaultView?.addEventListener("beforeunload", unload);
   /**
    * Files changed on disk (step 9f): the open asset's file at a revision the draft did not start from is read
    * again when the draft is clean; a dirty draft is told so (Compare… / Reload stay its choice).
    */
   const diskChanged = (files: readonly { readonly path: string; readonly revision: string | null }[]): void => {
+    typeTable?.diskChanged(new Set(files.map(({ path }) => path)));
     const opened = session;
     if (!opened || !overlay || opened.busy()) return;
     const change = files.find((file) => file.path === opened.adapter.path);
