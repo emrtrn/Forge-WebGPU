@@ -1,0 +1,155 @@
+{
+  "schema": "forge.level/1",
+  "id": "lvl_17261725513648358e28f9653bc52074",
+  "settings": {
+    "cellSize": 128,
+    "gameMode": "ast_e6d05b8d29f1a98eda5845b66230a3af"
+  },
+  "actors": [
+    {
+      "id": "act_b1c1c2b6aeb39c60f5bed02182b87ff5",
+      "name": "Offroad Terrain",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0, 0, 0],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "terrain": {
+          "type": "forge.terrain@2",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "data": "ast_642afff99be24d20ac784425b3b3a14a",
+          "material": null
+        }
+      }
+    },
+    {
+      "id": "act_a7160ca76a27a70eee5dcab3e1eac4f7",
+      "name": "Sky Atmosphere",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0, 0, 0],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "sky": {
+          "type": "forge.skyAtmosphere@1",
+          "rayleigh": 1.4,
+          "turbidity": 3,
+          "mie": 0.003,
+          "mieDirectionalG": 0.8,
+          "exposure": 1
+        }
+      }
+    },
+    {
+      "id": "act_6ffed9f69e11255a41a66e7baad4f68d",
+      "name": "Sky Light",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0, 0, 0],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "skyLight": {
+          "type": "forge.skyLight@1",
+          "intensity": 1,
+          "ambientColor": "#cfdeed",
+          "ambientIntensity": 0.55,
+          "backgroundColor": "#a9c9df"
+        }
+      }
+    },
+    {
+      "id": "act_1fbb326218660ba2da6e2df2e078cf49",
+      "name": "Sun",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [3, 9, 4],
+        "r": [-0.4403775, 0.2667293, -0.1388505, 0.8459573],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "light": {
+          "type": "forge.directionalLight@1",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "color": "#ffffff",
+          "intensity": 2,
+          "castShadow": true,
+          "cascadedShadows": false,
+          "atmosphereSun": true
+        }
+      }
+    },
+    {
+      "id": "act_a1b4c49ff22c1a86d687e8b0e1f81d3b",
+      "name": "Player Start",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [2.8, -0.06377050429582602, -105],
+        "r": [0, -0.7071067811865476, 0, 0.7071067811865476],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "playerStart": {
+          "type": "forge.playerStart@1",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          }
+        }
+      }
+    },
+    {
+      "id": "act_28502146685e01b2bb757d894b3f101f",
+      "name": "TPS Character",
+      "class": "ast_51a0892922a0100f47b9531b44f4944c",
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [2.8, -0.06377050429582602, -105],
+        "r": [0, -0.7071067811865476, 0, 0.7071067811865476],
+        "s": [1, 1, 1]
+      },
+      "overrides": {}
+    },
+    {
+      "id": "act_e945160dbbf5c271e1223c08efaa3449",
+      "name": "Doruk K-180",
+      "class": "ast_3ea5eef6ae5a4f4d8ce74046cebac205",
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0, 0.2526359960436821, -105],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "overrides": {}
+    }
+  ]
+}

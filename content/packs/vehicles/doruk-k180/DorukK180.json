@@ -1,0 +1,101 @@
+{
+  "schema": "forge.actorClass/1",
+  "id": "ast_3ea5eef6ae5a4f4d8ce74046cebac205",
+  "name": "Doruk K-180",
+  "components": {
+    "vehicle": {
+      "type": "forge.vehicle@1",
+      "definition": "ast_6ddde39a0bcc4384b6dca9312fb1d355",
+      "model": "ast_9ba0b3a0fbad4eb798853fddbe4cefb9",
+      "playerInput": true
+    },
+    "controller": {
+      "type": "forge.vehicleController@1",
+      "cameraDistance": 11,
+      "pivotHeight": 2.2
+    },
+    "chassis": {
+      "type": "forge.collider@1",
+      "shape": "box",
+      "size": [
+        2.45,
+        2.1,
+        5.42
+      ],
+      "local": {
+        "p": [
+          0,
+          1.6,
+          -1.19
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "motion": "dynamic",
+      "mass": 4500
+    },
+    "cab": {
+      "type": "forge.collider@1",
+      "shape": "box",
+      "size": [
+        2.4,
+        1.37,
+        1.43
+      ],
+      "local": {
+        "p": [
+          0,
+          1.235,
+          2.235
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "bumper": {
+      "type": "forge.collider@1",
+      "shape": "box",
+      "size": [
+        2.4,
+        0.26,
+        0.22
+      ],
+      "local": {
+        "p": [
+          0,
+          0.85,
+          3.06
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  }
+}

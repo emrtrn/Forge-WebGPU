@@ -60,6 +60,7 @@ kararları plan K12'de; taşınmayan Forge kodu `forge-webgl-final` etiketinde.
 | `npm run create-project -- <hedef> --id <ad>` | `samples/starter`'dan depo dışında yeni oyun projesi (`--register` yerel listeye ekler) |
 | `npm run world:random -- --project <yol> --out <level klasörü>` | Birkaç seçimden greybox dünya: brief + level (`content/levels/<ad>/`), kayıt servisinden; proje `contentPacks`'te `worldbuilder` seçmeli; var olan level `--force` ister; ayarları ve sahne ayarı aktörleri (ortam, yönlü ışık) kalır, gerisi yeniden kurulur. Editörde Add Actor > Terrain > World Builder… aynı üretimi çalıştırır (önizlemeli, açık level'a) |
 | `npm run world:brief -- --project <yol> --brief <klasör>/<ad>.worldbrief.json` | Brief'ten level'ı yeniden kurar (aynı GUID'ler, aynı baytlar) |
+| `npm run world:offroad` | `samples/offroad`'ın off-road deneme level'ını üreticiden yeniden yazar (Faz 8, F8-I; `tools/world/offroadTestWorld.ts`): çamur / kar / kum yamalı yol, Doruk K-180 (`vehicles` paketi). Test, commit'li dosyaları üreticiyle karşılaştırır |
 | `npm run bench:level` | 50.000 aktörlük ölçek ölçümü (kapıda değil) |
 | `npm run bench:outliner` | Outliner'ın 50.000 aktördeki ölçümü (Playwright, başlıklı Chrome, gerçek WebGPU, port 5283, editör smoke'unun geçici proje kopyası; `tests/editor/*.bench.ts`): ilk kurma ≤ 150 ms, seçim p95 ≤ 16 ms, kaydırma çizimi p95 ≤ 16 ms, arama tuşu ≤ 50 ms, DOM satırı ≤ 200; rapor `.forge-cache/bench/outliner/report.json`. Kapıda değil |
 | `npm run test` | Vitest; testler modülün yanında (`*.test.ts`) |

@@ -1,0 +1,13 @@
+{
+  "schema": "forge.project/1",
+  "id": "offroad",
+  "name": "Offroad Test",
+  "sdkVersion": "0.1",
+  "contentRoots": ["content"],
+  "contentPacks": ["starter", "vehicles"],
+  "game": {
+    "module": "src/game.ts"
+  },
+  "startLevel": "content/levels/offroad-test",
+  "devPort": 5194
+}

@@ -16,3 +16,4 @@ docs/port/forge-engine-tests.tsv whitespace=-blank-at-eol
 *.mp3 binary
 *.bin binary
 *.wasm binary
+*.blend binary
