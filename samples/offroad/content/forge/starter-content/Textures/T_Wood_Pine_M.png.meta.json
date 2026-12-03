@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_47e408f36bd435b38d4c0b6ff8e202be",
+  "type": "forge.texture@2",
+  "license": "LicenseRef-forge-unverified",
+  "source": {
+    "origin": "Forge WebGL manifest: no source (license: Unknown)",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

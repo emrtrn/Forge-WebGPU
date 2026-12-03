@@ -7,8 +7,11 @@
 // The terrain is Forge's, unchanged. The level is written in this engine's
 // model: Forge's look (sky, sun) through the importer's converters, a Player
 // Start and the starter pack's third-person character beside the Doruk K-180
-// from the vehicles pack. It lives in the samples/offroad project; `npm run
-// world:offroad` rewrites it deterministically.
+// from the vehicles pack, and Forge's damage test models (plan 8f, F8-O;
+// imported into the project's content/forge with their fracture / deformable
+// assets): a crate on the road ahead, an anchored wall and a flat dent panel.
+// It lives in the samples/offroad project; `npm run world:offroad` rewrites it
+// deterministically.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -45,6 +48,17 @@ const THIRD_PERSON_MODE: AssetId = "ast_e6d05b8d29f1a98eda5845b66230a3af";
 const THIRD_PERSON_CHARACTER: AssetId = "ast_51a0892922a0100f47b9531b44f4944c";
 /** Vehicles pack: the Doruk K-180. */
 const DORUK_K180: AssetId = "ast_3ea5eef6ae5a4f4d8ce74046cebac205";
+/** Forge's damage test models in content/forge (unit cubes standing on their base) and their damage assets. */
+const DAMAGE_PROPS: readonly {
+  readonly key: string; readonly name: string; readonly mesh: AssetId; readonly asset: AssetId;
+  readonly component: "fracturable" | "deformable"; readonly at: readonly [number, number]; readonly scale: [number, number, number];
+}[] = [
+  // On the road, in the truck's path before the mud.
+  { key: "crate", name: "Breakable Crate", mesh: "ast_526010fb4eee59119d8659244fe7b520", asset: "ast_49cea438b5db44ea544e5c4384dc0264", component: "fracturable", at: [0.6, -92], scale: [1, 1, 1] },
+  { key: "wall", name: "Breakable Wall", mesh: "ast_e7e1f5f661a2328ffe79d0850cc38b82", asset: "ast_2225217e9124c7b8d43e67f53828ee97", component: "fracturable", at: [9, -100], scale: [4, 2.5, 0.3] },
+  // Flat, so a drop from above dents its face.
+  { key: "panel", name: "Dent Panel", mesh: "ast_ee00bc379ee3899cc05cb7fb9c325fbb", asset: "ast_440f8a5e8025d8d2c2de127e4185f9e4", component: "deformable", at: [-8, -100], scale: [2, 0.12, 2] },
+];
 
 const TILES = 2;
 const TILE_QUADS = 128;
@@ -171,7 +185,21 @@ function classActor(key: string, name: string, cls: AssetId, p: [number, number,
   return { id: actorId(key), name, class: cls, parent: null, spatiallyLoaded: false, transform: { p, r, s: [1, 1, 1] }, overrides: {} };
 }
 
-/** The terrain, Forge's look, a Player Start and the third-person character beside the Doruk K-180 on the road. */
+const LOCAL = { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] };
+
+function damageProp(prop: (typeof DAMAGE_PROPS)[number], ground: (x: number, z: number) => number): ActorDoc {
+  const [x, z] = prop.at;
+  return {
+    id: actorId(prop.key), name: prop.name, class: null, parent: null, spatiallyLoaded: false,
+    transform: { p: [x, ground(x, z), z], r: [0, 0, 0, 1], s: prop.scale },
+    components: {
+      mesh: { type: "forge.staticMesh@2", parent: null, local: structuredClone(LOCAL), mesh: prop.mesh, castShadow: true, collision: true },
+      [prop.component]: { type: `forge.${prop.component}@1`, asset: prop.asset, enabled: true },
+    },
+  } as ActorDoc;
+}
+
+/** The terrain, Forge's look, a Player Start, the third-person character beside the Doruk K-180 on the road and the damage test props. */
 export function offroadTestLevel(world: OffroadTestWorld): LevelDoc {
   const [startX, startZ] = OFFROAD_TEST_START;
   const ground = (x: number, z: number) => world.heightAt(x, z)!;
@@ -192,6 +220,7 @@ export function offroadTestLevel(world: OffroadTestWorld): LevelDoc {
       classActor("character", "TPS Character", THIRD_PERSON_CHARACTER, walker, towardsTruck),
       // Wheels just above the road: the suspension settles the truck on the first steps.
       classActor("truck", "Doruk K-180", DORUK_K180, [startX, ground(startX, startZ) + 0.3, startZ], [0, 0, 0, 1]),
+      ...DAMAGE_PROPS.map((prop) => damageProp(prop, ground)),
     ],
   } as LevelDoc;
 }

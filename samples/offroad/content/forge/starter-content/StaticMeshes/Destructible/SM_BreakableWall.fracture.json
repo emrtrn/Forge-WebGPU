@@ -1,0 +1,31 @@
+{
+  "schema": "forge.fracture/1",
+  "id": "ast_2225217e9124c7b8d43e67f53828ee97",
+  "model": "ast_e7e1f5f661a2328ffe79d0850cc38b82",
+  "enabled": true,
+  "seed": 21,
+  "cellCount": 24,
+  "pattern": "uniform",
+  "grainAxis": "y",
+  "grainStretch": 6,
+  "density": 1800,
+  "interiorMaterial": null,
+  "interiorUvScale": 1,
+  "breakImpulse": 6000,
+  "damageToBreak": 0,
+  "chunkLifetime": 15,
+  "maxActiveChunks": 24,
+  "breakEffect": null,
+  "breakSound": null,
+  "crumbleBelow": 0,
+  "crumbleEffect": null,
+  "maxSeparation": 40,
+  "support": {
+    "mode": "anchored",
+    "anchors": [],
+    "worldSupport": true,
+    "damageRadius": 0.8,
+    "damageRadiusPerImpulse": 0.0001,
+    "damageRadiusMax": 2
+  }
+}

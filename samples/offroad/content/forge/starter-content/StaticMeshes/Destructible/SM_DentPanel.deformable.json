@@ -1,0 +1,20 @@
+{
+  "schema": "forge.deformable/1",
+  "id": "ast_440f8a5e8025d8d2c2de127e4185f9e4",
+  "model": "ast_ee00bc379ee3899cc05cb7fb9c325fbb",
+  "enabled": true,
+  "dentImpulse": 300,
+  "fullImpulse": 6000,
+  "radius": 0.5,
+  "maxDepth": 0.25,
+  "plasticity": 0.6,
+  "maxDents": 32,
+  "parts": [],
+  "wear": {
+    "enabled": false,
+    "depth": 0.05,
+    "color": [0.17, 0.165, 0.16],
+    "roughness": 0.7,
+    "materials": []
+  }
+}

@@ -150,6 +150,99 @@
         "s": [1, 1, 1]
       },
       "overrides": {}
+    },
+    {
+      "id": "act_a9234d442cbd3d471cd679bc4a278e16",
+      "name": "Breakable Crate",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0.6, -0.05869230180978772, -92],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "mesh": {
+          "type": "forge.staticMesh@2",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "mesh": "ast_526010fb4eee59119d8659244fe7b520",
+          "castShadow": true,
+          "collision": true
+        },
+        "fracturable": {
+          "type": "forge.fracturable@1",
+          "asset": "ast_49cea438b5db44ea544e5c4384dc0264",
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "act_52e0d7caec636fec50f97a2cb4c0719e",
+      "name": "Breakable Wall",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [9, -0.5590905547142029, -100],
+        "r": [0, 0, 0, 1],
+        "s": [4, 2.5, 0.3]
+      },
+      "components": {
+        "mesh": {
+          "type": "forge.staticMesh@2",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "mesh": "ast_e7e1f5f661a2328ffe79d0850cc38b82",
+          "castShadow": true,
+          "collision": true
+        },
+        "fracturable": {
+          "type": "forge.fracturable@1",
+          "asset": "ast_2225217e9124c7b8d43e67f53828ee97",
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "act_1cfac13d23e132d0f44307b8401264d1",
+      "name": "Dent Panel",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [-8, -0.017090104520320892, -100],
+        "r": [0, 0, 0, 1],
+        "s": [2, 0.12, 2]
+      },
+      "components": {
+        "mesh": {
+          "type": "forge.staticMesh@2",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "mesh": "ast_ee00bc379ee3899cc05cb7fb9c325fbb",
+          "castShadow": true,
+          "collision": true
+        },
+        "deformable": {
+          "type": "forge.deformable@1",
+          "asset": "ast_440f8a5e8025d8d2c2de127e4185f9e4",
+          "enabled": true
+        }
+      }
     }
   ]
 }
