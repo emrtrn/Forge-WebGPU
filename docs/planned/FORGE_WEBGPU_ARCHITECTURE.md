@@ -1892,7 +1892,8 @@ düşen alan uyarı değil, **hatadır**.
     6a runtime temeli → 6b oyuncu → 6c sunum ∥ 6d araçlar, 6e AI ortamı ve
     dağıtım. Taşınan alt sistemler World'e `defineSubsystem` ile bağlanırken
     legacy okuyucuları şemalı bileşenlere geçer; `src/engine/testing/` ve
-    `src/engine/legacy/` faz kapısında silinir. Birinci şahıs için motor genel
+    `src/engine/legacy/` faz kapısında kaldırıldı (`f9592d4`; eski döngüyle koşan
+    referans kontrolleri `tests/reference/forge-webgl/`'de). Birinci şahıs için motor genel
     parçalar verir (kapsül hareket sorgusu, birinci şahıs kamera kipi, view
     model); türe özgü hareket / silah kuralları oyunda, motorda "FPS kipi" yok.
     Player Start kalıcı katmandadır (hücre akışına girmez, doğuş hücreler

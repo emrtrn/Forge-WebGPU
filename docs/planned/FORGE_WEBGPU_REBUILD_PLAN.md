@@ -1,6 +1,6 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.67 · 2026-12-03 — Faz 6 veri tabloları (S10b–d) ve oynanış spline'ı (INV-D27) tamamlandı. `src/engine/legacy/` ve `testing/` silindi, iki katman kuralı kalktı (`f9592d4`). Level yerçekimi ve Kill Z Play'e bağlandı. Faz 6 kapısında kalan: `PORT_LOG` envanter kabulü, kapı koşusu ve kullanıcı kabulü.
+**Güncelleme** v2.67 · 2026-12-03 — Faz 6 veri tabloları (S10b–d) ve oynanış spline'ı (INV-D27) tamamlandı. `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı (`f9592d4`); taşınan Forge kontrollerinin ihtiyaç duyduğu eski kod `tests/reference/forge-webgl/`'e çıktı. Level yerçekimi ve Kill Z Play'e bağlandı. Faz 6 kapısında kalan: `PORT_LOG` envanter kabulü, kapı koşusu ve kullanıcı kabulü.
 
 **Önceki güncelleme** v2.61 · 2026-12-03 — Faz 6 S10a tamamlandı. Oyun kodu kayıtlı JSON veri asset'lerini SDK'dan kimliğe veya türe göre okur. Sırada S10b tablo sütunları, arama, sıralama ve filtre.
 
@@ -521,7 +521,7 @@ kayıt oyunu (`src/core/save`, `forge.saveGame/1`, `persist` / `state` /
 taşınan Forge kontrolü yeşil; geri kalanı fazına yazılı ve o fazın kapısında
 (Faz 3 40, 5a 4, 5b 54, 5c 8, 5d 4, Faz 6 5, Faz 7 20, Faz 8 2; TSV `deferred`
 sütunu). Geçiş iskeleleri `src/engine/testing/` ve `src/engine/legacy/` Faz 6'da
-silinir. Faz 6'ya açık soru: Player Start kalıcı katmanda mı. CI `4d844ce`'ye
+`src/engine`'den çıktı (`f9592d4`). Faz 6'ya açık soru: Player Start kalıcı katmanda mı. CI `4d844ce`'ye
 kadar yeşil (kullanıcı teyidi).
 
 ### Faz 3 — Render çekirdeği ve level görüntüleyici (kapandı 2026-11-13)
@@ -1118,7 +1118,8 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 
 Eski `EngineApp` ve `SubsystemRegistry` döngüsü kaldırıldı. Öz-testi World'de
 kurulum, grup içi sıra ve ters kapanış sırasını doğruluyor. Geçiş test
-yardımcıları ve legacy okuyucuları `f9592d4`'te silindi.
+yardımcıları ve legacy okuyucuları `f9592d4`'te `src/engine`'den çıktı; yalnız
+referans kontrolleri için `tests/reference/forge-webgl/`'de duruyor.
 Oyun görünümündeki `?debug` paneli **Frame cost** ile bir sonraki tamamlanan
 karenin CPU dökümünü gösterir. World alt sistemleri ve çizim hazırlığı ölçülür.
 Davranış testleri olay ve mesaj işleyicilerini doğrudan kodda kaydediyor.
@@ -1136,7 +1137,7 @@ alanları, silme ve doğurma için aktör yaşam döngüsünü, fizik darbesi ve
 çarpışma için `PhysicsServiceKey`'i kullanır. Eski görünürlük, dinamik
 ebeveynlik, birleşik aktör hızı ve karakter fırlatma komutları oyun oynanışı
 ve sunum kapsamı değerlendirilirken ele alınacak. Geçiş yardımcılarının ve
-legacy modüllerinin kaldırılması tamamlandı (`f9592d4`).
+legacy modüllerinin `src/engine`'den çıkarılması tamamlandı (`f9592d4`).
 
 Faz 6 için ertelenen beş Forge A kontrolü yeni World ve widget sözleşmelerinde
 yeşil. TSV'de Faz 6 satırı kalmadı (A 996 / 1.021). Faz kapısı açık.
@@ -1382,7 +1383,11 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
       kurallar `.dependency-cruiser.cjs`'den kalktı, `verify:layers` temiz
       (1.517 modül, 28 öz-test ihlali yakalandı). Ortak tipler kalıcı
       modüllere taşındı (`forgeImport/placementSource`, `primitiveIds`,
-      `environment/*Settings`).
+      `environment/*Settings`). Eski döngüyle koşan Forge referans kodu
+      (`behaviorSubsystem`, `characterMovementSubsystem`, `physicsBodies`,
+      `worldStagePlan`, `terrainTrimesh`, eski `Entity` / `components`)
+      silinmedi, `tests/reference/forge-webgl/`'e taşındı; ürün kodu orayı
+      import etmez.
 - [ ] **Envanter kabulü.** `PORT_LOG` §1'de Faz 6 satırlarının tamamlanma
       işaretleri konmadı; her satır tamam, kalan ya da taşınmaz olarak
       işaretlenir.
@@ -1519,8 +1524,8 @@ kesinleşir.
 Sıra: 6a → 6b; sonra 6c ∥ 6d (ayrı oturumlar); 6e'nin nav kısmı 6a'dan, AI
 karakter animasyonu (F15) 6c'den, build hattı 6a'dan sonra herhangi bir zamanda.
 5d bu fazla paralel yürür (plan §5). Faz kapısında `src/engine/testing/` ve
-`src/engine/legacy/` iki katman kuralıyla silinir; Ridgebound pilotu kapıdan
-sonra.
+`src/engine/legacy/` iki katman kuralıyla kaldırıldı (`f9592d4`); Ridgebound
+pilotu kapıdan sonra.
 
 **Faz 6 kararları (kullanıcı, 2026-11-19; hepsi öneri olduğu gibi; mimari v1.71
 §4.7):**
@@ -1544,7 +1549,7 @@ sonra.
    WebGPU'yu onayladı (2026-11-29). WebGL2 açıkça seçilen test kipidir.
    Firefox aday olarak kalır.
 
-- [ ] Runtime alt sistemleri (bugünkü capability modülleri), oyun çatısı
+- [x] Runtime alt sistemleri (bugünkü capability modülleri), oyun çatısı
       (`gameplay` katmanı: bugünkü `src/game`'in yeniden kullanılabilir kısmı —
       TPS / araç / RTS modları, kamera yöneticisi, takip kamerası, spring arm),
       koddan kayıtlı davranışlar (betik yüzeyi yok, K12), input
@@ -1555,12 +1560,14 @@ sonra.
       nav. AI mantığı oyun kodunda; BT / State Tree / EQS / Blackboard / Smart
       Object, diyalog, ragdoll, hareketli platform, spline takipçisi, portallar
       yok (K12).
-- [ ] Taşınan alt sistemler (`src/engine/subsystem.ts` biçimi) özellikleriyle
+- [x] Taşınan alt sistemler (`src/engine/subsystem.ts` biçimi) özellikleriyle
       World'e `defineSubsystem` üzerinden bağlanır; iskeleyle tick'lenen
       testleri World'e çevrilir; `src/engine/testing/` ve
       `engine-testing-is-test-only` kuralı silinir (2b iskele kararı).
       Alt sistemler şemalı bileşenlerden okur; `src/engine/legacy/` ve
       `engine-legacy-stays-in-engine` kuralı silinir (2b geçiş kararı).
+      Uygulandı (`f9592d4`, v2.67): klasörler ve iki kural kalktı; eski
+      döngüyle koşan referans kontrolleri `tests/reference/forge-webgl/`'de.
 - [x] **UI widget editörü (K12, karar 2026-11-19):** widget'lar şemalı JSON,
       genel veri editöründe önizlemeyle; önizlemede HUD yerleşimi (anchor ve
       konum sürükleme). Tam görsel tasarımcı yok (Faz 6 kararı 5, 6c).
@@ -1948,7 +1955,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.64 | Faz 6 S10c (`a9eb8a5`): Type Table aynı türdeki kayıtları bir arada gösterir, değişiklik kaynak dosyanın asset oturumuna gider. İki dosyaya düzenleme, kayıt, geri alma ve yineleme gerçek WebGPU editöründe doğrulandı. |
 | 2026-12-03 | v2.65 | Faz 6 S10d (`2eb042a`): değişen hücre vurgusu, Git HEAD'e geri alma, türle sınırlı referans seçici, oyun modülünün veri doğrulayıcısı. SDK 0.1.32. Git ve çapraz kayıt akışı gerçek WebGPU editöründe doğrulandı. |
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
-| 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` silindi, iki katman kuralı kalktı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
+| 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.60 | Faz 6 S5 (`8e29945`): modelin klip zaman çubuğunda olay işaretleri. SDK 0.1.30 `onAnimationEvent` aboneliği. Testler klip başlangıcını, çoklu döngü geçişini, oynatma hızını ve karışımdan çıkışı doğruladı. On iki odaklı test, üç gerçek WebGPU senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10a. |
 | 2026-12-03 | v2.59 | Faz 6 S4 (`c701064`): isimli model soketleri, kemik listesi, canlı eksen önizlemesi ve animasyonla taşınan model bağlantıları. SDK 0.1.29. Sekiz odaklı test, üç gerçek WebGPU editör senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S5. |
 | 2026-12-03 | v2.58 | Faz 6 S3 (`0a29d33`): model editöründe klip listesi, oynatma ve zaman çubuğu. Details ile aktör sınıfı editöründe GLB klip seçimi ve geri alma. Üç odaklı gerçek WebGPU tarayıcı senaryosu, uygulama ve smoke tip denetimleri ile katman denetimi geçti. Sırada S4. |

@@ -638,13 +638,20 @@ aldı. Kontroller birebir kalsın diye döngü `src/engine/testing/`'e iskele
 olarak taşındı; ürün kodu onu import edemez (`engine-testing-is-test-only`,
 kasıtlı ihlalli). Taşınan alt sistemler Forge biçimini (`src/engine/subsystem.ts`)
 uygular. Faz 6'da her alt sistem özelliğiyle World'e bağlanır, testleri
-World'e çevrilir ve iskele silinir.
+World'e çevrilir ve iskele silinir. **Güncel (2026-12-03, `f9592d4`):**
+`src/engine/testing/` ve katman kuralı kalktı; iskelenin dosyaları (`physicsBodies`,
+`worldStagePlan`, `terrainTrimesh`) `tests/reference/forge-webgl/`'de. Aşağıdaki
+`src/engine/testing/...` yolları o tarihteki yerleri gösterir.
 
 **Geçiş modeli (kullanıcı kararı 2026-11-11):** physics ve movement varlık
 verisini Forge'un eski bileşen modelinden okur (`readColliderComponent(entity)`
 vb.). Yalnız gereken okuyucular `src/engine/legacy/`'de; yalnız `src/engine`
 import eder (`engine-legacy-stays-in-engine`, kasıtlı ihlalli). Faz 6'da
-şemalı bileşenler gelince silinir.
+şemalı bileşenler gelince silinir. **Güncel (2026-12-03, `f9592d4`):** klasör ve
+kural kalktı; ortak tipler kalıcı modüllere (`forgeImport/placementSource`,
+`primitiveIds`, `environment/*Settings`, `worldbuilder/placementIdentity`),
+eski `Entity` / `components` / `capsule` referans koduna
+(`tests/reference/forge-webgl/`) taşındı.
 
 **Taşınan Forge testlerinin tipleri:** Forge testleri esbuild ile koşuyordu,
 tip denetiminden hiç geçmemişti. `tsconfig.tests.json` testler için

@@ -142,7 +142,9 @@ Yeni nesnelerde gölge varsayılan açık; kalite profili ayrıca sınırlar.
   taşınan kontroller birebir
   kalır (`check` = Vitest `test`).
 - Alt sistemler `src/engine/subsystem.ts` biçimini kullanır. Geçiş iskeleleri
-  (`src/engine/testing/`, `src/engine/legacy/`) Faz 6'da silindi. İlerleme
+  (`src/engine/testing/`, `src/engine/legacy/`) Faz 6'da `src/engine`'den
+  çıktı; eski döngüyle koşan Forge referans kodu `tests/reference/forge-webgl/`'de,
+  ürün kodu import etmez. İlerleme
   `npm run port:forge-tests`.
 
 ## Çalışma kuralları
