@@ -74,6 +74,21 @@ function tileCandidates(g: number, q: number, tiles: number): number[] {
   return owner > 0 && g === owner * q ? [owner, owner - 1] : [owner];
 }
 
+/** The first declared tile at the point, with an explicit choice at duplicated edges. */
+export function terrainTileAddressAt(
+  def: TerrainQueryDef, worldX: number, worldZ: number, exists: (x: number, z: number) => boolean,
+): readonly [number, number] | null {
+  const q = def.tileQuads;
+  const gx = (worldX - def.origin[0]) / def.spacing, gz = (worldZ - def.origin[2]) / def.spacing;
+  if (!(gx >= 0 && gz >= 0 && gx <= def.tilesX * q && gz <= def.tilesZ * q)) return null;
+  for (const z of tileCandidates(gz, q, def.tilesZ)) {
+    for (const x of tileCandidates(gx, q, def.tilesX)) {
+      if (exists(x, z)) return [x, z];
+    }
+  }
+  return null;
+}
+
 function locateCell(def: TerrainQueryDef, tiles: TerrainTileLookup, worldX: number, worldZ: number): CellLocation | null {
   const q = def.tileQuads;
   const gx = (worldX - def.origin[0]) / def.spacing;

@@ -13,7 +13,7 @@ export const PREVIEW_SIZE = 320;
 
 export const SETTLEMENT_LABELS: Readonly<Record<SettlementType, string>> = { hamlet: "Hamlet", village: "Village", town: "Town" };
 
-export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview): void {
+export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview, geologyDebug = false): void {
   const doc = canvas.ownerDocument;
   const scale = Math.max(1, Math.round(doc.defaultView?.devicePixelRatio || 1));
   const size = PREVIEW_SIZE * scale;
@@ -35,6 +35,16 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     context.beginPath();
     points.forEach((point, index) => (index ? context.lineTo(...at(point)) : context.moveTo(...at(point))));
   };
+  if (geologyDebug && preview.geology) {
+    const worldScale = size / preview.extent;
+    context.strokeStyle = "#ffd58f";
+    context.lineWidth = scale;
+    for (const { center: [x, z], radii: [rx, rz], angle } of preview.geology.candidates) {
+      context.beginPath();
+      context.ellipse(size / 2 + x * worldScale, size / 2 + z * worldScale, rx * worldScale, rz * worldScale, angle, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }
   context.lineCap = "round";
   context.lineJoin = "round";
   // Lakes: the raster fills them; a shore line keeps small ones readable.
@@ -90,7 +100,7 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
 
 export interface WorldPreviewer {
   /** Asks for a picture; an older one still on its way is dropped. */
-  request(options: RandomWorldOptions, cover: unknown): void;
+  request(options: RandomWorldOptions, cover: unknown, geologyProfile?: unknown): void;
   /** Drops the picture on its way. */
   cancel(): void;
   dispose(): void;
@@ -114,10 +124,10 @@ export function createWorldPreviewer(ready: (preview: RandomWorldPreview) => voi
     return made;
   };
   return {
-    request(options, cover) {
+    request(options, cover, geologyProfile) {
       latest += 1;
       worker ??= start();
-      const request: RandomWorldPreviewRequest = { id: latest, options, cover };
+      const request: RandomWorldPreviewRequest = { id: latest, options, cover, geologyProfile };
       worker.postMessage(request);
     },
     cancel() {

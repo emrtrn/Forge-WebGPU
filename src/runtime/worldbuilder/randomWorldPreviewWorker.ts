@@ -8,12 +8,14 @@
 import { normalizeGroundCover } from "../../engine/worldbuilder/groundCover.ts";
 import type { RandomWorldOptions } from "../../engine/worldbuilder/randomWorld.ts";
 import { randomWorldPreview, type RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
+import { normalizeGeologyProfile } from "../../engine/worldbuilder/geologyProfile.ts";
 
 export interface RandomWorldPreviewRequest {
   id: number;
   options: RandomWorldOptions;
   /** The `options.cover` file, as fetched JSON. */
   cover: unknown;
+  geologyProfile?: unknown;
   resolution?: number;
 }
 
@@ -33,7 +35,8 @@ scope.addEventListener("message", ({ data }) => {
     const started = performance.now();
     const { cover, issues } = normalizeGroundCover(data.cover);
     if (!cover) throw new Error(`ground cover: ${issues.join("; ")}`);
-    const preview = randomWorldPreview(data.options, cover, data.resolution);
+    const profile = data.options.geology ? normalizeGeologyProfile(data.geologyProfile) : undefined;
+    const preview = randomWorldPreview(data.options, cover, data.resolution, profile);
     scope.postMessage({ id, preview, milliseconds: Math.round(performance.now() - started) }, [preview.pixels.buffer as ArrayBuffer]);
   } catch (error) {
     scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });

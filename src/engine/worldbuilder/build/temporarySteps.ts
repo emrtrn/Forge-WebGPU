@@ -90,14 +90,23 @@ export function briefClearings(brief: WorldBrief): WorldPoint[] {
  * slope there (degrees). Valley worlds paint from the valley shape; a world
  * with relief paints rock on steep ground and forest away from settlements.
  */
-export function paintWeights(brief: WorldBrief, terrain: BriefTerrain): (x: number, z: number, slopeDeg: number) => number[] {
+export function paintWeights(
+  brief: WorldBrief, terrain: BriefTerrain,
+  geologyAt?: (x: number, z: number) => { readonly rock: number; readonly soil: number },
+): (x: number, z: number, slopeDeg: number) => number[] {
   const tuning = PILOT_TUNING;
   const clearings = briefClearings(brief);
   const surfaceWeights = (x: number, z: number, forest: number, rock: number) => {
+    const geology = geologyAt?.(x, z);
+    if (geology) rock += (1 - rock) * geology.rock;
     const coast = terrain.ocean ? oceanBeachWeight(terrain.ocean, x, z) : 0;
     const bed = Math.max(wetGround(terrain, x, z), coast);
     const open = (1 - rock) * (1 - bed);
     const weights = [open * (1 - forest), open * forest, rock * (1 - bed), 0, bed - coast, 0];
+    if (geology) {
+      weights[3] = weights[0]! * geology.soil;
+      weights[0]! -= weights[3]!;
+    }
     if (terrain.ocean) weights.push(coast);
     return weights;
   };

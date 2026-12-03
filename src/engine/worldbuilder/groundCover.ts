@@ -567,6 +567,7 @@ export function coverSnowLine(cover: GroundCover, heights: ArrayLike<number>): n
 }
 
 export interface CoverPaintContext {
+  geologyAt?: (x: number, z: number) => { readonly rock: number; readonly soil: number };
   /** The world bake preserves the original weights through road and pad painting, then transfers soil. */
   deferNaturalSoil?: boolean;
   /** Points the ground stays open round (landmarks with level ground) and their radius. */
@@ -656,7 +657,9 @@ export function coverPaint(
     const snow = cover.snow && context.snowLine !== null && roles.snow
       ? smoothstep((height - context.snowLine + 12 * fbm(x / 70, z / 70, 3, brief.seed + 41)) / cover.snow.fade)
       : 0;
-    const rock = smoothstep((slopeDeg - rock0) / (rock1 - rock0));
+    const geology = context.geologyAt?.(x, z);
+    const slopeRock = smoothstep((slopeDeg - rock0) / (rock1 - rock0));
+    const rock = geology ? slopeRock + (1 - slopeRock) * geology.rock : slopeRock;
     weights[beachLayer]! += coast;
     weights[at(roles.bed)]! += bed - coast;
     if (roles.snow) weights[at(roles.snow)]! += (1 - bed) * snow;
@@ -699,6 +702,12 @@ export function coverPaint(
       const transfer = surface.at(x, z, slopeDeg, weights);
       weights[surface.open] = Math.max(0, weights[surface.open]! - transfer);
       weights[surface.soil]! += transfer;
+    }
+    if (geology && geology.soil > 0 && roles.open !== roles.pad) {
+      const openLayer = at(roles.open);
+      const soil = weights[openLayer]! * geology.soil;
+      weights[openLayer]! -= soil;
+      weights[at(roles.pad)]! += soil;
     }
     return weights;
   };

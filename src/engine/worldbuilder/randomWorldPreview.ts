@@ -16,6 +16,9 @@
 import { createBriefTerrain } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
+import type { GeologyProfile } from "./geologyProfile.ts";
+import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
+import type { TerrainGeology } from "../terrain/terrainGeology.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
 /** Default pixels along each side. */
@@ -49,6 +52,7 @@ export interface RandomWorldPreview {
   heightRange: [number, number];
   /** What could not be done as asked, from the generator. */
   notes: string[];
+  geology?: TerrainGeology;
 }
 
 function hexColor(value: string): [number, number, number] {
@@ -66,6 +70,7 @@ export function randomWorldPreview(
   options: RandomWorldOptions,
   sourceCover: GroundCover,
   resolution = RANDOM_PREVIEW_RESOLUTION,
+  profile?: GeologyProfile,
 ): RandomWorldPreview {
   const { brief: raw, notes } = randomWorldBrief(options);
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
@@ -73,6 +78,8 @@ export function randomWorldPreview(
   const brief = normalized as WorldBrief;
   const terrain = createBriefTerrain(brief);
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
+  const geology = planTerrainGeology(brief, terrain, profile);
+  const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
   const { min, max } = briefWorldBounds(brief);
   const [width, depth] = [max[0] - min[0], max[1] - min[1]];
   const n = resolution;
@@ -116,7 +123,7 @@ export function randomWorldPreview(
       if ((terrain.ocean && terrain.ocean.distance(x, z) < 0) || (lake && lake.inside > 0)) {
         rgb = [...PREVIEW_WATER_COLOR];
       } else {
-        const weights = paint(x, z, slopes[k]!, heights[k]!);
+        const weights = geologyPaint ? geologyPaint.weightsAt(x, z) : paint(x, z, slopes[k]!, heights[k]!);
         const total = weights.reduce((sum, w) => sum + w, 0) || 1;
         rgb = [0, 0, 0];
         weights.forEach((w, layer) => {
@@ -159,5 +166,6 @@ export function randomWorldPreview(
     lakes: terrain.lakes.map((lake) => ({ id: lake.id, polygon: lake.polygon.map(toUv) })),
     heightRange: [low, high],
     notes,
+    ...(geology ? { geology } : {}),
   };
 }

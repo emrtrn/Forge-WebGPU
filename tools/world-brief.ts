@@ -10,7 +10,7 @@ import { refuseEngineFixture } from "./world/worldCli.ts";
 import { runWorldBrief } from "./world/worldBriefRun.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const usage = "Usage: npm run world:brief -- --project <dir> --brief <level folder>/<name>.worldbrief.json [--force]";
+const usage = "Usage: npm run world:brief -- --project <dir> --brief <level folder>/<name>.worldbrief.json [--out <new level folder> | --force]";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,13 +20,15 @@ async function main(): Promise<void> {
   };
   const project = option("project");
   const brief = option("brief");
-  if (!project || !brief || args.some((arg) => arg.startsWith("--") && !["--project", "--brief", "--force"].includes(arg))) {
+  const out = option("out");
+  if (!project || !brief || (args.includes("--out") && (!out || out.startsWith("--")))
+    || args.some((arg) => arg.startsWith("--") && !["--project", "--brief", "--out", "--force"].includes(arg))) {
     throw new Error(usage);
   }
   const projectRoot = resolve(project);
   refuseEngineFixture(engineRoot, projectRoot);
   const started = Date.now();
-  const result = await runWorldBrief({ engineRoot, projectRoot, brief, force: args.includes("--force") });
+  const result = await runWorldBrief({ engineRoot, projectRoot, brief, out, force: args.includes("--force") });
   for (const warning of result.build.warnings) console.warn(`[world:brief] ${warning}`);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`[world:brief] ${result.folder}: ${result.level.level.actors.length} actors (${result.level.counts.placeholders} placeholders), `

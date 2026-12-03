@@ -10,7 +10,8 @@
       "maxStepHeight": 0.42
     },
     "controller": {
-      "type": "forge.firstPersonController@1"
+      "type": "forge.firstPersonController@1",
+      "enterVehicles": true
     }
   }
 }

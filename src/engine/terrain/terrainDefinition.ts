@@ -2,6 +2,7 @@
 import { normalizeTerrainPhysicalOverrides, TERRAIN_PHYSICS_FIELDS } from "./terrainPhysicalMaterial.ts";
 import { PHYSICAL_MATERIALS, PHYSICAL_MATERIAL_IDS } from "../physics/collision.ts";
 import { normalizeTerrainSplines } from "./terrainSplineData.ts";
+import { normalizeTerrainGeology } from "./terrainGeology.ts";
 import {
   isValidTileQuads, parseTileKey, tileKey, TERRAIN_MAX_LAYERS, TERRAIN_MAX_TILES_PER_AXIS,
   type TerrainLayerWeather, type WorldTerrainDef,
@@ -117,5 +118,6 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
     schema: 1, type: "worldTerrain", name: text(input.name, "terrain.name"), tileQuads, spacing,
     tilesX, tilesZ, origin, heightMin, heightMax, layers, tiles, collision: input.collision,
     ...(input.splines === undefined ? {} : { splines: normalizeTerrainSplines(input.splines) }),
+    ...(input.geology === undefined ? {} : { geology: normalizeTerrainGeology(input.geology) }),
   };
 }

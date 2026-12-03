@@ -445,6 +445,7 @@ Büyüklükler görelidir (S < M < L < XL); süre tahmini değildir.
 | W | Hava: yağış, ıslanma / kuruma, su birikintisi, kar yüksekliği | L | 5 (6 ile paralel yürüyebilir) | HV-01–13 ve görsel kabul |
 | 7 | Su ve yansımalar | L | 5 | Su görsel kabulü |
 | 8 | Terrain deformasyonu + araç hasarı | L | 5, 6 (araç) | `samples/offroad` deneme sahnesinde senaryolar (F8-I) |
+| TGE | World Builder jeolojisi ve ortak arazi yüzeyi | L | 5a/5c/5d, kıyı için 7 | §4 Faz TGE, kayalık kıyıda çıplak arazi, fizik ve yüzey kabulü |
 | 9 | İleri aydınlatma (her teknik ölçümle) | M–L | 5 | Teknik başına ölçüm + kullanıcı kararı |
 | 10 | Ridgebound göçü + sürüm | M | 8 | Ridgebound Forge WebGPU'da tam akışla çalışıyor |
 
@@ -1820,6 +1821,80 @@ sonra 8i ve 8j.
       8'de ertelenmiş A kalmadı); ölçüm, render ve editör smoke'ları; kullanıcının görsel
       ve sürüş kabulü.
 
+### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
+
+**3 Aralık 2026 · TGE.0 tamamlandı. Sırada TGE.1 var.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+
+#### Başlangıç durumu ve yeniden kullanılacak parçalar
+
+Kaynak incelemesi `main@762feb3ec11f`, kurulu three `0.187.0`. Aşağıdaki durum kod ve test envanterine dayanır. TGE.0 ölçüm sonuçları uygulama paketlerinin altında yer alır.
+
+| İşlev | Durum | Kod kanıtı ve karşılanacak ihtiyaç |
+|---|---|---|
+| Makro şekil, tohum, önizleme | Mevcut | `src/engine/worldbuilder/randomWorld.ts` altı landform, ayrı cover ve 2 m örnek aralığı tanımlar. `macroRelief.ts` koruma alanlarını, `briefTerrain.ts#createBriefTerrain` yatakları ve kıyıyı işler. `randomWorldPreview.ts` aynı zemini 160'lık ızgarada örnekler. Yeni adaylar da önizleme ve build arasında paylaşılacak. |
+| Jeolojik karakter ve yerel şekil | Eksik | `worldBrief.ts#normalizeWorldBrief` sıkı v1 doğrulaması yapar. `terraces.ts` yerleşim tabanlarının istinat duvarlarını ve merdivenlerini üretir. Doğal seki ve yarıntı için ayrı footprint, yön ve geçiş gerekir. |
+| Erozyon ve birikim | Kısmi | `src/engine/terrain/terrainErosion.ts#erodeTerrainRegion` yükseklik döndürür. Landscape fırçası `terrainEdit.ts` üzerinden kullanır. Çağrı başına 262.144 örnek ve en çok 64 iterasyon sınırı var. World Builder'da otomatik bölge seçimi, koruma ve boyaya gidecek birikim çıktısı eksik. |
+| Boya, materyal ve yüzey sorgusu | Kısmi | `groundCover.ts#coverPaint`, `openGroundSoilTransfer` ve `groundCoverForTerrain` örtüye, kıyıya ve sekiz boya yuvasına göre çalışır. `terrainAutoPaint.ts#createTerrainAutoPaintPatches` yükseklik/eğim kurallarını uygular. `terrainHeightQuery.ts` yüksekliği ve ağırlıkları, `terrainSurface.ts#TerrainSurfaceSampler` araç için fizik tepkisini sağlar. Ortak jeoloji, tortu ve yerleşim engeli sorguları eksik. |
+| Render ve görsel önbellek | Kısmi | `src/render/materials/terrain.ts#createTerrainMaterial` ve `terrainLayerArray.ts#createTerrainLayerArray` CDLOD zemini için katman dokularını kullanır. `src/render/water/terrainWaterAtlas.ts` suya özgü bir atlas örneğidir. Kaya ve bitkinin aynı noktadaki bileşik zemin rengini okuyacağı genel arayüz eksik. |
+| Kayıt, düzenleme, fizik ve akış | Mevcut temel | `src/features/terrain/README.md` tanım, tile ve global harita biçimini tarif eder. `src/editor/landscape/landscapeSave.ts`, `src/engine/terrain/terrainEdit.ts` ve `terrainRuntimeStreaming.ts` mevcut kayıt, Undo yamaları ve tile yaşam döngüsüdür. `src/engine/physics/terrainCollider.ts#terrainTileHeightfieldShape` zemini sağlar. Yapısal kayaya ait collider ve kullanıcının yeniden üretimde korunacak düzenlemeleri ayrıca ele alınacak. |
+| Yapısal kaya | Kısmi | `src/engine/procgen/rock/rockGenerator.ts#generateRock` ve `rockChunks.ts` tohum, geometri ve bütçe için temel sağlar. `build/worldBuild.ts` içindeki `scatterOutcrops` yerleştirme yapar. Sürekli falez kesiti, yürünebilir platform, ankraj ve bunların sahipliği eksik. |
+| Ekosistem tüketicileri | Kısmi | `src/engine/water/ecosystem/lakeWaterField.ts#sampleLakeWaterField` ve `lakeZones.ts` göl için mevcut kaynaklardır. PG8'in çayır adaları ve doğal toprak geçişleri vardır. Nehir ve okyanus araştırmalarındaki habitat önerileri ayrı kapsamdadır. |
+| Tam sanal doku ile fizik veya mağara üretimi | Uygun değil | Sayfalama görüntü çözünürlüğünü yönetir. Fiziksel basamak için heightfield/mesh, boşluk için geometri ve collider gerekir. Runtime VT ve disk/ağ sayfalaması ayrı koşullu işlerdir. |
+
+#### Veri ve üretim sırası önerisi
+
+- **Kaynak veri.** Landform genel şekli, Ground Cover örtüyü seçer. İsteğe bağlı brief alanları karakteri, jeoloji profilini, oluşum seçimini ve yoğunluğunu taşır. İlk öneri nötr/eski davranış ile Rugged ve Terraced karakterleri, granit ve katmanlı kumtaşı profilleridir. Profil parametreleri World Builder paketinde, seçim ve kararlı üretici sürümü brief'te tutulur. Yeni alanlar yoksa eski brief normalleşmesi, tohum akışı ve çıktı baytları korunur. Yeni biçim gerekiyorsa eski v1 okuyucusu için göç ve tekrar üretim örneği hazırlanır.
+- **Sorgu.** Motor katmanı terrain kimliği ve dünya X/Z noktasından zemin yüksekliği/normalini, katman ağırlıklarını ve gereken jeoloji, nem, birikim, koruma ve yerleşim dışlama bilgisini sağlar. Kaynaklar brief, kayıtlı tile'lar, hidrografi ve elle yapılan düzenlemelerdir. Nokta arazi dışındaysa veya ayrıntılı tile henüz yüklenmemişse çağıran bu iki durumu ayırt edebilmeli. Yürünebilir mesh yüzeyi ve engel için sorgu türü/yönü açıkça seçilir. Mevcut araç yüzey sorgusu kendi sözleşmesini sürdürür.
+- **Üretim.** Bugün `build/worldBuild.ts` zemin ve boya → landmark düzleme → yollar ve yerleşim planı → yol/sokak spline'ları → bina tabanları → doğal toprak aktarımı → son zemindeki yerleşimler sırasını kullanır. Önerilen ekleme, makro şekil ve bilinen su/koruma alanlarından sonra, yol seçimi öncesinde meso deformasyon, sınırlı erozyon ve engel adaylarıdır. Yollar adayların footprint'ini görür. Yol ve pad işlemlerinden sonra etkilenen alanda eğim, boya ve ankraj yeniden hesaplanır. Üst üste gelen oluşum daraltılır veya elenir. Tile/global harita, yerleşimler ve collider aynı son geometriyi kullanır.
+- **Kalıcılık.** Seed, profil sürümü, elle yapılan boya/sculpt/spline değişiklikleri ve üretilmiş varlık kimlikleri izlenebilir olmalı. Erozyonun son yüksekliği terrain tile'ına yazılır. Türetilebilir analiz alanları için ek kalıcı raster ancak yeniden üretim maliyeti gerektirirse seçilir. Yeniden üretimde değişen bölgeler önceden gösterilir ve kullanıcı düzenlemeleri mevcut kayıt işlemi içinde tekrar uygulanır. Eski bir level'daki düzenlemenin kökeni bilinmiyorsa o alanı korumak ilk tercih olur.
+- **Görsel veri.** Render katmanı aynı dünya noktasından bileşik renk, normal ve pürüzlülük okur. İlk denemede yüzey tile'ı kaybolduğunda mevcut terrain materyali görüntüyü sürdürür. Önbellek yeniden kurulabilir. Yerleşim, fizik ve kaydedilen oyun durumu GPU sayfasının varlığına bağlı olamaz. WES'in canlı kar/ıslaklığı ve Faz 8'in araç izleri kendi güncelleme hızlarında bileşime katılır.
+
+#### Uygulama paketleri ve kabul
+
+Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, birleşik MVP kararı TGE.6'da yapılır. TGE.3, TGE.1'den sonra yüzey prototipinden bağımsız ilerleyebilir.
+
+| Faz ve bağımlılık | Teslim ve etkilenen sistem | Kapatma ölçütü |
+|---|---|---|
+| [x] **TGE.0 · Referans ve bütçe** — başlangıç | World Builder ile sabit seed'li 1 km Coast ve iç kesimde Valley/Meadow çalışma kopyası seç. Tohum, brief, kamera rotası, GPU, profil, çözünürlük ve sürümü kaydet. Kıyıda genel, yaya ve tile sınırı pozlarını; vadide kaya ve kök yakın planını çek. | Aynı brief ikinci üretimde aynı tile/yerleşim özetini verir. Çıplak ve örtülü pozlar tekrar çekilebilir. Aşağıdaki ölçüm tablosunda başlangıç değerleri ve hedef cihazın kabul bütçeleri kayıtlıdır. |
+| [ ] **TGE.1 · Yüzey ve profil sözleşmesi** — 0 | Brief normalizasyonu, World Builder paketi, terrain sorguları ve debug görünümünü bağla. İlk tüketiciler otomatik kaya/toprak boyası ve yerleşim dışlama maskesi. Profil/seed alt akışı, metre cinsinden koordinatlar ve değişen alanın sınırı ortak olsun. | Eski brief fixture'ı aynı baytları verir. Yeni brief editör ve CLI'da aynı adayları ve ağırlıkları üretir. Tile sınırının iki yanında, cache boşken ve kamera taşındığında CPU sorgusu tutarlıdır. |
+| [ ] **TGE.2 · İlk görsel kesit** — 1 | Mevcut yamaçta eğime göre kaya/toprak geçişini üret. Aynı bileşik yüzeyi küçük bir tile önbelleğinden bir kayanın temas bandına ve bir çayır öbeğinin köküne uygula. Statik katmanlar için renk/normal/pürüzlülük, spline veya stamp ve elle boyanın işlem sırasını Landscape Paint'te görünür kıl. | Aynı pozda açık/kapalı çekimle kaya üst yüzeyinin ayrıntısı, tabandaki geçiş ve kökten uca azalan ton görülür. Fırça veya spline yalnız etkilenen tile, komşu kenar ve gerekli mip'leri yeniler. Geç gelen eski iş son düzenlemeyi ezmez. Undo/redo, kaydet/aç ve Play aynı boyayı gösterir. |
+| [ ] **TGE.3 · Çıplak arazide meso şekiller** — 1 | `briefTerrain`, makro koruma bantları ve preview üzerinden ilk iki operatörü ekle: yönlü doğal seki ve drenaja uyan yarıntı. Adayın footprint'i, düşüş yönü, geçiş genişliği ve önceliği metreyle tanımlanır. Çok dar oluşum elenir. Çözünürlük altı görsel detay materyale, yürünebilir fiziksel çıkıntı mesh'e gider. | Aynı landform, cover ve seed'de nötr ile seçili karakterin farkı propsuz/bitkisiz yakın ve genel pozda okunur. Preview ve build oluşum merkezlerini eşler. Ortak tile köşeleri aynı yükseklikte, su yatağı ve korunan alanlar geçerlidir. |
+| [ ] **TGE.4 · Bölgesel erozyon ve jeolojik boya** — 2, 3 | Fırça çekirdeğini komşu örnekleriyle sınırlı bölgede build sırasında dene. Termal aşınma ile başla, hidrolik modu aynı bütçede ayrıca ölç. Aşınma ve yamaç ayağında birikim verisini mevcut cover rollerine aktar. Yol, taban, kıyı ve elle boya önceliğini son zeminde uygula. | İkinci üretimin yükseklik ve ağırlık özetleri aynı. Tile kenarından geçen yarıntıda kırık yok. Birikim görülen alanın boya ve eğim kesitleri açıklanabiliyor. Sekiz katmanı dolu cover, kıyı yatağı, yol yüzeyi ve bina tabanları kontrol sahnesinde doğru. |
+| [ ] **TGE.5 · Dört yapısal kaya ailesi** — 3, 4 | Önce outcrop ve cliff face, ardından ledge ve shelf. Kaya üreticisinden uygun LOD/bütçe parçalarını kullan. Falezde kesit sürekliliği, platformda ayak basılabilir üst yüzey üret. Öneri: kararlı kimlikli statik model yerleşimi, paylaşılan materyal ve basitleştirilmiş collider. Planlama öncesi footprint ile son zemindeki mesh ankrajı ayrı uygulanır. | Dört aile düzenlenebilir ve kayıt sonrası aynı yerde açılır. Karakter platformda durur, falez geçişi engeller. Kenarda raycast, render ve collider eşleşir. Tile/hücre yükle-boşalt ve LOD geçişinde çift collider, yüzen kaya veya açıklık oluşmaz. Draw, üçgen ve fizik belleği kaydedilir. |
+| [ ] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
+| [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
+
+#### TGE.0 referans ölçümü · 3 Aralık 2026
+
+Motor `762feb3ec11f`, three `0.187.0`, Chrome `157.0.8103.81`, RTX 3060 12 GB (sürücü 610.60). İki dünya da 1 km, 2 m örnek aralığı, 8 × 8 tile ve Meadow örtüsü kullanır. Coast batıya açılır ve tohumu 1203'tür. Valley'nin tohumu 37687'dir. İki brief'te yerleşim, göl ve nehir sayısı sıfırdır. İlk üretim ve aynı brief'ten yeniden üretim Coast'ta 2,11 / 2,37 sn, Valley'de 2,43 / 2,63 sn sürdü. Bu süreler proje açılışı ve dosyaların yazımını da içerir. İki üretimde tile, global harita, yerleşim ve foliage kuralı SHA-256 özetleri eşleşti. Coast'ta 40, Valley'de 154 nesne yerleşimi var. Örtülü ve çıplak kopyaların diskteki 65'er arazi dosyası bire bir aynı.
+
+Başlıklı gerçek WebGPU, 1920 × 1080 High, DPR 1, uyarlamalı kalite kapalı, serbest kare hızı. Dünya ışığı üreticinin sabit güneş/gökyüzü ayarıdır. Her görünümde 10 sn ısınmadan sonra kamera 15 sn'de dünya X yönünde 60 m ilerledi. Tablodaki GPU süresi 120 karelik kayan GPU sürelerinin ortalamasıdır. Draw değeri medyandır. GPU bellek tepesi, sayfanın açılışından itibaren texture ve buffer tanımlarından hesaplanır. Hazır süresi, gezinme başlangıcından canvas'ın hazır sinyaline kadardır ve tarayıcı/sürücü önbelleklerinden etkilenir.
+
+| Sahne | Hazır (sn) | Kare ort. / medyan / p95 / p99 (ms) | GPU (ms) | Draw | JS heap medyan / GPU tepe (MiB) |
+|---|---:|---|---:|---:|---:|
+| Coast örtülü | 8,92 | 5,77 / 5,30 / 8,50 / 11,50 | 2,56 | 23 | 384 / 366 |
+| Coast çıplak | 2,26 | 4,12 / 3,90 / 5,30 / 10,10 | 2,61 | 6 | 147 / 250 |
+| Valley örtülü | 6,03 | 5,16 / 4,90 / 7,00 / 9,40 | 2,35 | 100 | 412 / 375 |
+| Valley çıplak | 1,71 | 2,30 / 2,30 / 3,00 / 3,70 | 1,91 | 4 | 117 / 203 |
+
+TGE karşılaştırmalarında bu cihaz ve rota için mevcut 1080p arazi bütçesi kullanılır: ortalama ≤ 14 ms, p95 ≤ 16,6 ms. Dört görünüm de bu koşulu sağladı. p99, tahsis ve hazır süreleri sonraki fazlar için karşılaştırma değerleridir. Her görünüm için bir rota ölçüldü. Yeni yüzey bileşimi ve editörde fırça gecikmesi TGE.2'de ayrıca ölçülür.
+
+Altı kamera pozu örtülü ve çıplak olarak çekildi. Kıyıda geniş ve düz kumsal, vadide gri kayanın çayırla keskin birleşimi ve taban otunun seyrek göründüğü bir bölge sonraki fazlar için görsel başlangıçtır. Vadi rotasının yüksekliği örnek aralığı boyunca denetlendi. Kök yakın planı üreticinin yerleştirdiği `MeadowBaseGrass_31` öbeğini hedefler. Yerel kayıtta `.forge-cache/tge/baseline-WnQ858/generation.json` brief'leri, özetleri ve pozları; aynı klasördeki `capture-2026-12-03T18-00-42-404Z/` ölçüm JSON'unu, 12 PNG'yi ve `karsilastirma.jpg` görselini içerir.
+
+Tekrar için depo kökünde `node tests/smoke/tge/prepare.mjs`, ardından `node tests/smoke/tge/capture.mjs <hazırlanan-klasör>` çalıştırılır. Her hazırlık yeni bir çalışma kopyası oluşturur. [Üretim ve determinizm denetimi](../../tests/smoke/tge/prepare.mjs) · [Sabit kamera pozları](../../tests/smoke/tge/poses.mjs) · [WebGPU ölçümü](../../tests/smoke/tge/capture.mjs)
+
+#### Ölçüm, risk ve ileri kapsam
+
+| İnceleme | Uygulama ve karar |
+|---|---|
+| Adil karşılaştırma | `measure:terrain` ve `measure:world-builder` düzeneklerini kullan. Aynı seed, materyal, rota, gün saati ve görüntü kalitesinde 1080p High, DPR 1 ile ölç. Gerekirse 1440p ekle. Üretim süresi, ilk çizim, kare medyan/p95/p99, GPU geçiş süreleri, draw, CPU/GPU kaynak tahsisi ve fırçadan görüntüye gecikmeyi ayrı yaz. GPU tahsisi tahmindir. Görsel kabul başlıklı gerçek WebGPU'dadır. |
+| Önbellek kararı | Yakın yürüyüş, hızlı geçiş, teleport, sahneyi kapat/aç ve cihaz geri kazanımı için bekleyen iş, hit/miss, eviction, yerleşik sayfa ve boşaltılan baytları izle. Renk uzayı, normal kodlaması ve kategorik ID'nin filtresiz okunmasını sınır/mip görüntülerinde denetle. WebGL2 yolunda mevcut materyalle açılışı doğrula. |
+| GPU yetenekleri | Kurulu three kaynaklarında `TextureNode.level/grad`, `DataArrayTexture` ve `StorageTexture` var. TGE.2'de seçilen formatı, bağlama sayısını, dizi katmanını, mip üretimini ve okuma/yazma geçişlerini gerçek adaptörde dene. TGE.7 açılırsa terrain/mip/x/y anahtarı, sayfa tablosu, fiziksel havuz, sabit kaba mip, kenar payı, sürüm kontrollü yayınlama ve kare başı aktarım bütçesi prototipe girer. Önce kamera istekleri kullanılır, GPU feedback ancak eksikliği ölçülürse eklenir. |
+| Komşu planlar | Faz 5a/5d arazi ve editör temelini, 5c ve [bitki/prop planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md) model/LOD yolunu sağlar. [PG8](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md) ve [PLE](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md) mevcut maske ve habitatların sahibidir. [Nehir](ForgeWebGPU_Procedural_River_Ecosystem.md) ve [okyanus](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) ileride aynı semantik alanları okuyabilir. Faz 7 su görünümü, Faz W hava ve Faz 8 tekerlek deformasyonu kendi kaynaklarına bağlıdır. Model × materyal × görünüm maliyeti [draw bütçesi](LAYERED_DRAW_BUDGET_PLAN.md) ile değerlendirilir. |
+| Ölçek ve geri dönüş | Pilot, `oceanWorldSizeSupported` sınırları içindedir (Coast/Island 1–2 km). Global spacing düşürme, her tile için tam çözünürlükte analiz saklama veya cover'a dokuzuncu katman ekleme planlanmaz. Profil kapalıyken eski üretim, cache bütçeyi aşarsa mevcut materyal kullanılabilir. |
+| Onay bekleyen kararlar | TGE.0 pilotu iki 1 km sahne ve yerel RTX 3060 üzerinde yürütüldü. TGE.1 öncesi profilin paket/brief sahipliği, şema ve elle düzenlemelerin yeniden üretimdeki önceliği; TGE.5 öncesi aktör/asset temsili, collider sahipliği ve çok yüzeyli sorgu davranışı. Format, tile/border boyutu, kalıcı erozyon maskesi ihtiyacı ve VT seçimi prototip/ölçümle kesinleşir. |
+| MVP sonrası | Plato/kanyon/havza, buzul/rüzgâr/karst profilleri, deniz sütunu, bazalt sütunları ve doğal kemer kullanıcı seçimiyle genişletilebilir. Gerçek sarkıt kaya çıkıntısı ve mağara girişi için alt/üst yüzey sorgusu, terrain açıklığı ve collider sürekliliği birlikte kanıtlanmalı. Yeni bitki/prop üretimi, su shader'ı ve voxel dünyası bu teslimatın dışında kalır. |
+
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
 
 Her teknik için: hipotez, küçük deneme, §2.10 ölçümü, geri alma yolu, kullanıcı
@@ -1925,6 +2000,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+3 Aralık 2026 — TGE.0 tamamlandı. İki 1 km World Builder dünyası aynı brief'ten yeniden üretildi. Örtülü ve çıplak görünümler için 12 aday görüntü ve dört gerçek WebGPU rota kaydı alındı. Sonraki adım TGE.1'in brief ve yüzey sorgusu sözleşmesidir. [TGE.0 referans ölçümü](#tge0-referans-ölçümü--3-aralık-2026)
 
 2 Aralık 2026'da PLE-04 commit'lendi (`6b0e84d`, `af08427`) ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Göllerde yüzen nilüfer ve su mercimeği: yapraklar suyun kendi dalgasını aynı fazda izliyor, uzakta dalga tepesinde duruyor (TRAA parıltısı yok); profilin Open Water değeri yüzen katmanların yoğunluğunu sınırlıyor. Su çizim kodu değişmedi. Sırada PLE-05. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-04--nilüfer-ve-serbest-yüzen-bitkiler)
 

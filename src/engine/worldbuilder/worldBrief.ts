@@ -53,6 +53,8 @@ import {
 } from "./recipe.ts";
 import { ROAD_CLASSES, type RoadClass } from "./vocabulary.ts";
 
+import { normalizeTerrainGeologySelection, type TerrainGeologySelection } from "../terrain/terrainGeology.ts";
+
 export const WORLD_BRIEF_SCHEMA_VERSION = 1;
 
 /** Steps of building a brief (`tools/world/worldBriefBuild.ts`), in the order they start; a progress bar takes its share from the index. */
@@ -297,6 +299,7 @@ export interface WorldBrief {
   frame: MetricFrame;
   area: BriefArea;
   terrain: BriefTerrain;
+  geology?: TerrainGeologySelection;
   /** Public-root-relative `*.regionprofile.json`. */
   regionProfile?: string;
   /** Ground cover (`groundCover.ts`); without one the pilot's paint and plants are used. */
@@ -344,7 +347,7 @@ export interface WorldBriefNormalization {
 }
 
 const TOP_LEVEL_FIELDS = new Set([
-  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "regionProfile", "cover", "reference", "playerStart",
+  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "regionProfile", "cover", "reference", "playerStart",
   "valleys", "regions", "water", "ocean", "roads", "landmarks", "settlements", "props", "environment", "models",
 ]);
 
@@ -634,6 +637,14 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   const frame = normalizeFrame(ctx, value.frame);
   const area = normalizeArea(ctx, value.area);
   const terrain = normalizeTerrain(ctx, value.terrain);
+  let geology: TerrainGeologySelection | undefined;
+  if (value.geology !== undefined) {
+    try {
+      geology = normalizeTerrainGeologySelection(value.geology);
+    } catch (error) {
+      issue(ctx, "geology", (error as Error).message);
+    }
+  }
   let ocean: BriefOcean | undefined;
   if (value.ocean !== undefined) {
     if (!isRecord(value.ocean)) issue(ctx, "ocean", "must be an object");
@@ -838,6 +849,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   return {
     brief: {
       schema: WORLD_BRIEF_SCHEMA_VERSION, type: "worldBrief", id, ...(name ? { name } : {}), seed, frame, area, terrain,
+      ...(geology ? { geology } : {}),
       ...(regionProfile ? { regionProfile } : {}), ...(cover ? { cover } : {}), ...(reference ? { reference } : {}), ...(playerStart ? { playerStart } : {}),
       valleys, regions, water, ...(ocean ? { ocean } : {}), roads: { nodes, edges }, landmarks, settlements, props,
       ...(environment ? { environment } : {}), models,

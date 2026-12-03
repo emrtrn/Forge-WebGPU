@@ -45,6 +45,9 @@ import {
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
 import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
+import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
+import type { GeologyProfile } from "../geologyProfile.ts";
+import { createTerrainSurfaceQuery } from "../../terrain/terrainSurface.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
 import {
   coverDensity,
@@ -122,6 +125,7 @@ export interface WorldBuildInput {
   generated?: GeneratedSources;
   /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
   cover?: GroundCover | null;
+  geologyProfile?: GeologyProfile | undefined;
   /** Told as each build step starts (`WORLD_BUILD_STEPS`); it only reports, the build does not wait. */
   onProgress?: ((step: WorldBuildStep) => void) | undefined;
 }
@@ -222,8 +226,8 @@ function reviewOf(brief: WorldBrief, cover: GroundCover | null, generated: Gener
   });
 }
 
-function writeWeights(tile: TerrainTileData, index: number, weights: number[]): void {
-  const bytes = quantizeTerrainWeights(weights);
+function writeWeights(tile: TerrainTileData, index: number, weights: number[] | Uint8Array): void {
+  const bytes = weights instanceof Uint8Array ? weights : quantizeTerrainWeights(weights);
   bytes.forEach((weight, layer) => {
     tile.weights[Math.floor(layer / 4) * tile.size * tile.size * 4 + index * 4 + layer % 4] = weight;
   });
@@ -309,6 +313,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     heightMin: briefElevationToWorld(brief, terrain.heightRange[0]), heightMax: briefElevationToWorld(brief, terrain.heightRange[1]),
   });
   const def = created.def;
+  const geology = planTerrainGeology(brief, ground, input.geologyProfile);
+  if (geology) def.geology = geology;
   def.origin = [
     def.origin[0] + (bounds.min[0] + bounds.max[0]) / 2,
     def.origin[1],
@@ -333,9 +339,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   });
   // Paint once every height is known: the slope reads the neighbours, across tile edges too.
   progress("paint");
-  const soilSurface = cover ? openGroundSoilTransfer(cover, brief) : null;
+  const soilSurface = cover && !geology ? openGroundSoilTransfer(cover, brief) : null;
   const soilTransfers = new Map<string, Float32Array>();
-  const weights = cover
+  const weights = geology ? null : cover
     ? coverPaint(cover, brief, ground, densities, {
       deferNaturalSoil: true,
       clearings: briefClearings(brief).map(([x, z]) => [x, z, PILOT_TUNING.clearingRadius] as const),
@@ -350,15 +356,21 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const tile = byKey.get(`${tx}_${tz}`)!;
     return tile.heights[(cj - tz * terrain.tileQuads) * size + (ci - tx * terrain.tileQuads)]!;
   };
+  const geologyPaint = geology ? createGeologyPaint(brief, ground, cover, geology, gridHeight) : null;
   for (const [key, tile] of byKey) {
     const transfers = soilSurface ? new Float32Array(size * size) : null;
     for (let j = 0; j < size; j += 1) {
       for (let i = 0; i < size; i += 1) {
         const [gi, gj] = [tile.x * terrain.tileQuads + i, tile.z * terrain.tileQuads + j];
+        const vertex = j * size + i;
+        if (geologyPaint) {
+          writeWeights(tile, vertex, geologyPaint.atVertex(gi, gj));
+          continue;
+        }
         const slope = Math.atan(Math.hypot(gridHeight(gi + 1, gj) - gridHeight(gi - 1, gj), gridHeight(gi, gj + 1) - gridHeight(gi, gj - 1))
           / (2 * terrain.spacing)) * 180 / Math.PI;
-        const x = def.origin[0] + gi * terrain.spacing, z = def.origin[2] + gj * terrain.spacing, vertex = j * size + i;
-        const paint = weights(x, z, slope, tile.heights[vertex]!);
+        const x = def.origin[0] + gi * terrain.spacing, z = def.origin[2] + gj * terrain.spacing;
+        const paint = weights!(x, z, slope, tile.heights[vertex]!);
         if (soilSurface && transfers) {
           // Road and pad painting attenuate the open ground. Store the transfer
           // relative to its grass so it fades out along those painted edges.
@@ -490,15 +502,21 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const trees = settlementTrees(brief, ground, recipe, (def.splines ?? []).filter((spline) => !waterIds.has(spline.id)));
   warnings.push(...trees.warnings);
   const scatter: ScatterPlacement[] = [
-    ...yardFences(brief),
     ...trees.placements,
     ...scatterRocks(brief, ground, bounds, rockCounts ?? undefined),
     ...(cover && rockCounts && rockCounts.outcrops > 0 ? scatterOutcrops(brief, ground, bounds, rockCounts.outcrops, cover.rock.slope[0]) : []),
   ];
-  for (const entry of scatter) {
+  const surfaceAt = geology ? createTerrainSurfaceQuery(terrain.id, def, world) : null;
+  const placeScatter = (entry: ScatterPlacement): void => {
     const assetId = models.assetId(entry.role, entry.variant, entry.pick);
     if (!assetId) throw new Error(`temporary scatter: no model row for ${entry.role}${entry.variant ? ` (${entry.variant})` : ""}`);
     place(assetId, entry);
+  };
+  yardFences(brief).forEach(placeScatter);
+  for (const entry of scatter) {
+    const surface = surfaceAt?.(terrain.id, ...entry.at);
+    if (surface?.status === "ready" && surface.excludesPlacement) continue;
+    placeScatter(entry);
   }
 
   const start = brief.playerStart ? briefToWorld(brief, brief.playerStart) : null;

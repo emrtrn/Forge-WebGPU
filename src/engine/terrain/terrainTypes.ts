@@ -113,6 +113,8 @@ export interface WorldTerrainDef {
    * terrainSplineData provides the explicit copy migration to world space.
    */
   splines?: TerrainSpline[];
+  /** Deterministic World Builder surface candidates, in world metres. */
+  geology?: import("./terrainGeology.ts").TerrainGeology;
 }
 
 /**

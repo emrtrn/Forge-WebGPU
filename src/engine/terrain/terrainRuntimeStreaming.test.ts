@@ -112,6 +112,8 @@ export async function registerTerrainRuntimeStreamingTests(check: Check, checkAs
     assert.equal(at(1, 1), "active", "inside the render range, outside the physics ring");
     assert.equal(at(1, 2), "fetching");
     assert.equal(at(2, 0), "failed");
+    assert.deepEqual(stream.surfaceAt("actor", 10 + 2.5 * 64, 0), { status: "unloaded", tile: "2_0" });
+    assert.deepEqual(stream.surfaceAt("actor", 10 + 3.5 * 64, -20 + 3.5 * 64), { status: "outside" });
     assert.equal(at(3, 3), "undeclared");
     assert.equal(at(5, 5), "unloaded");
     assert.equal(warnings.length, 1);

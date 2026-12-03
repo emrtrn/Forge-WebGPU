@@ -24,6 +24,7 @@ import {
   oceanWorldSizeSupported,
 } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_SETTLEMENTS, plainFolderName, type RandomWorldRequestChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
+import { normalizeTerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 
 export interface RandomWorldRequest {
   /** Project-relative level folder, e.g. `content/levels/My World`. */
@@ -34,7 +35,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -124,6 +125,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),
       ),
       ...factors,
+      ...(world.geology === undefined ? {} : { geology: normalizeTerrainGeologySelection(world.geology) }),
       ...(world.lakeEcosystem === undefined ? {} : { lakeEcosystem: flag(world.lakeEcosystem, "world.lakeEcosystem") }),
     },
   };

@@ -17,7 +17,9 @@ import { join, posix } from "node:path";
 import {
   CELLS_DIR,
   createId,
+  dataDocument,
   fileLabel,
+  GeologyProfileAssetType,
   GroundCoverAssetType,
   isId,
   isJsonObject,
@@ -28,6 +30,7 @@ import {
   stringifyDocument,
   WorldBriefAssetType,
   type AssetId,
+  type JsonObject,
   type LevelId,
 } from "../../src/core/index.ts";
 import { readSheetEntries } from "../../src/engine/plant/familySheet.ts";
@@ -37,6 +40,7 @@ import { hasLook, sceneSettingsActors } from "../../src/engine/worldbuilder/buil
 import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/engine/worldbuilder/build/worldLevel.ts";
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
+import { normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { normalizeRegionProfile, regionProfileAssetIds, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { openWorldProject, type WorldProject } from "./worldProject.ts";
@@ -47,6 +51,10 @@ export interface WorldBriefRunOptions {
   readonly projectRoot: string;
   /** Project-relative `*.worldbrief.json`; its folder is the level's. */
   readonly brief: string;
+  /** Build in a fresh level folder and save a copy of the source brief there. */
+  readonly out?: string | undefined;
+  /** A random-world request saves its brief in the same transaction as its level. */
+  readonly sourceBrief?: { readonly data: JsonObject; readonly id: AssetId; readonly base: string | null };
   /** Replace an existing level. */
   readonly force?: boolean | undefined;
   /** Told as each build step starts. */
@@ -132,17 +140,23 @@ async function generateMissing(project: WorldProject, options: WorldBriefRunOpti
 export async function runWorldBrief(options: WorldBriefRunOptions): Promise<WorldBriefRunResult> {
   const briefPath = projectRelative(options.brief, "brief");
   if (!briefPath.endsWith(".worldbrief.json")) throw new Error(`brief must be a *.worldbrief.json file: ${briefPath}`);
-  const folder = posix.dirname(briefPath);
-  if (folder === ".") throw new Error(`a brief sits in its level's folder, not at the project root: ${briefPath}`);
+  const sourceFolder = posix.dirname(briefPath);
+  if (sourceFolder === ".") throw new Error(`a brief sits in its level's folder, not at the project root: ${briefPath}`);
+  const folder = options.out === undefined ? sourceFolder : projectRelative(options.out, "out");
+  const targetLower = folder.toLowerCase(), sourceLower = sourceFolder.toLowerCase();
+  if (options.out !== undefined && (targetLower === sourceLower || targetLower.startsWith(`${sourceLower}/`) || options.force)) {
+    throw new Error("--out requires a fresh level folder distinct from the source; omit --force");
+  }
   let project = await openWorldProject(options.engineRoot, options.projectRoot);
 
-  const { brief, issues } = normalizeWorldBrief(project.readData(briefPath, WorldBriefAssetType, "world brief"));
+  const source = options.sourceBrief?.data ?? project.readData(briefPath, WorldBriefAssetType, "world brief");
+  const { brief, issues } = normalizeWorldBrief(source);
   if (!brief) throw new Error(`invalid world brief ${briefPath}:\n  ${issues.join("\n  ")}`);
   if (issues.length) throw new Error(`invalid world brief ${briefPath}:\n  ${issues.join("\n  ")}`);
 
   const previous = await existingLevel(project, folder);
   if (previous !== undefined && !options.force) {
-    throw new Error(`${folder}/${LEVEL_FILE} exists; it may hold editor changes. Rerun with --force to rebuild it from the brief.`);
+    throw new Error(`${folder}/${LEVEL_FILE} exists; it may hold editor changes. Use --out <new folder> to keep it, or --force to replace its terrain and placements.`);
   }
   const levelId = previous?.id ?? createId("level");
 
@@ -168,6 +182,9 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     if (missing.length) throw new Error(`ground cover ${brief.cover.file} names foliage type(s) not in the project: ${missing.map((plant) => `${plant.foliageType} (${plant.id})`).join(", ")}`);
   }
 
+  const geologyProfile = brief.geology
+    ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
+    : undefined;
   const unknown = worldRecipes(brief, cover).filter((recipe) => recipeGenerator(project.index.entries.get(recipe)?.type ?? "") === null);
   if (unknown.length) throw new Error(`${briefPath}: no model recipe in the project: ${unknown.join(", ")}`);
   const grown = (cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])).filter((recipe) => project.index.entries.get(recipe)!.type === "forge.rockRecipe");
@@ -176,7 +193,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const generated = generatedSources(project.index, sheetsOf(project));
 
   const build = buildWorldFromBrief({
-    brief, profile, cover, generated, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
+    brief, profile, cover, geologyProfile, generated, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
   });
   options.onProgress?.("files");
   const level = worldLevel(build, { levelId, terrainId: brief.terrain.id, keep: previous?.keep });
@@ -186,7 +203,18 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     level,
     tileBytes: build.tileBytes,
     globalBytes: build.globalBytes,
-    texts: [{ path: `${name}.worldrecipe.json`, text: stringifyDocument(level.recipe) }],
+    freshFolder: options.out !== undefined,
+    freshLevel: !options.force,
+    texts: [
+      { path: `${name}.worldrecipe.json`, text: stringifyDocument(level.recipe) },
+      ...(options.sourceBrief ? [{
+        path: posix.basename(briefPath),
+        base: options.sourceBrief.base,
+        text: stringifyDocument(dataDocument(WorldBriefAssetType, options.sourceBrief.id, source)),
+      }] : options.out === undefined ? [] : [{
+        path: `${name}.worldbrief.json`, text: stringifyDocument(dataDocument(WorldBriefAssetType, createId("asset"), source)),
+      }]),
+    ],
   });
   return { folder, levelId, build: level.waterWarnings ? { ...build, warnings: [...build.warnings, ...level.waterWarnings] } : build, level, written, removed };
 }

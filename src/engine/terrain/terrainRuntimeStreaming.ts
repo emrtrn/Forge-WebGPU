@@ -4,6 +4,7 @@ import type { ColliderPrimitive } from "../physics/colliderTypes.ts";
 import { computeStreamingTargets, type GridStreamingSettings, type StreamingSource } from "../world/streamingPolicy.ts";
 import { WorldStreamingSubsystem } from "../world/worldStreamingSubsystem.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
+import { createTerrainSurfaceQuery } from "./terrainSurface.ts";
 import { createFlatTerrainTile, parseTileKey, terrainTileWorldSize, tileKey, type TerrainTileData } from "./terrainTypes.ts";
 import { terrainTileHeightfield, worldTerrainColliderEntityId } from "./worldTerrainActor.ts";
 
@@ -41,6 +42,7 @@ export class TerrainRuntimeStreaming {
   readonly world: WorldStreamingSubsystem<TerrainTileData | null>;
   readonly colliders = new Map<string, TerrainColliderTile>();
   readonly residentTiles = new Set<TerrainTileData>();
+  readonly surfaceAt: ReturnType<typeof createTerrainSurfaceQuery>;
   lastFrameMs = 0;
   private readonly declared: Set<string>;
   private readonly settings: GridStreamingSettings;
@@ -64,6 +66,13 @@ export class TerrainRuntimeStreaming {
     this.actor = actor;
     this.hooks = hooks;
     const { def, tiles } = document;
+    const fallbackTiles = new WeakSet<TerrainTileData>();
+    this.surfaceAt = createTerrainSurfaceQuery(actor.id, def, {
+      tile: (x, z) => {
+        const tile = tiles.get(tileKey(x, z));
+        return tile && !fallbackTiles.has(tile) ? tile : undefined;
+      },
+    });
     const size = terrainTileWorldSize(def);
     this.declared = new Set(def.tiles.map(({ key }) => key));
     this.physicsRange = Math.max(4, size * 0.75);
@@ -100,6 +109,7 @@ export class TerrainRuntimeStreaming {
           if (!this.declared.has(key)) return null;
           const { x, z } = parseTileKey(key)!;
           const tile = createFlatTerrainTile(def, x, z);
+          fallbackTiles.add(tile);
           const summary = def.tiles.find((entry) => entry.key === key)!;
           tile.heights.fill(summary.minHeight);
           return tile;

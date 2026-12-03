@@ -5,6 +5,8 @@
 // the dev server and `npm run world:random` share it.
 
 import type { JsonObject } from "../../core/index.ts";
+import { TERRAIN_CHARACTERS, type TerrainCharacter } from "../terrain/terrainGeology.ts";
+import { GEOLOGY_PROFILES, worldGeologySelection, type GeologyProfileName } from "./geologyProfile.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { MAX_RANDOM_WATER } from "./randomWater.ts";
@@ -40,6 +42,8 @@ export interface RandomWorldChoices {
   readonly rivers: number;
   readonly lakes: number;
   readonly cover: CoverName;
+  readonly terrainCharacter: TerrainCharacter;
+  readonly geologyProfile: GeologyProfileName;
   readonly forest: CoverDensityLevel;
   readonly groundVegetation: CoverDensityLevel;
   readonly groundLow: number;
@@ -58,6 +62,7 @@ export interface RandomWorldChoices {
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   seed: 1, size: "2km", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium", lakeEcosystem: true,
+  terrainCharacter: "legacy", geologyProfile: "granite",
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
   baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
@@ -104,6 +109,8 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     rivers: whole("rivers", MAX_RANDOM_WATER, fallback.rivers),
     lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
+    terrainCharacter: pick("terrainCharacter", TERRAIN_CHARACTERS, fallback.terrainCharacter),
+    geologyProfile: pick("geologyProfile", Object.keys(GEOLOGY_PROFILES) as GeologyProfileName[], fallback.geologyProfile),
     forest: pick("forest", COVER_DENSITY_LEVELS, fallback.forest),
     groundVegetation: pick("groundVegetation", COVER_DENSITY_LEVELS, fallback.groundVegetation),
     groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
@@ -121,6 +128,7 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
+    ...(choices.terrainCharacter === "legacy" ? {} : { geology: worldGeologySelection(choices.terrainCharacter, choices.geologyProfile) }),
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
     ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
     ...(choices.lakeEcosystem ? {} : { lakeEcosystem: false }),

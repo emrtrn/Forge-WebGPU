@@ -45,6 +45,7 @@ describe("data documents", () => {
       ".worldrecipe.json",
       ".regionprofile.json",
       ".cover.json",
+      ".geology.json",
     ]);
   });
 

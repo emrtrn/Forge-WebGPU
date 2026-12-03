@@ -23,3 +23,18 @@ that does not, and the editor's World Builder window adds them.
 - `profiles/neutral.regionprofile.json`: a culture-neutral region profile,
   the random world's default. Region profiles of a game live in the game's
   repository.
+- `profiles/*-v1.geology.json` defines candidate spacing, footprint, rock and
+  soil weights, and placement exclusion for Rugged and Terraced. A brief with
+  geology records the profile file, profile version, generator version and
+  character. Keep released profile files and versions available for rebuilds.
+  Neutral uses the existing brief and build path.
+
+World Builder previews the same base paint lattice as the build. Its geology
+overlay shows candidate footprints. The build adds road and pad paint over that
+lattice and queries the CPU exclusion mask for automatic scatter. In an existing
+level, recorded heights and paint are the source for surface queries.
+
+Use `world:brief -- --project <project> --brief <brief> --out <fresh-level-folder>`
+to compare a regeneration while preserving the source level and its edits.
+World Builder also defaults to a separate level when a geology build would
+replace terrain or objects in the open level.

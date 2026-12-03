@@ -1,0 +1,12 @@
+{
+  "schema": "forge.geologyProfile/1",
+  "id": "ast_8f1f5e119c4b49569442e20ccb748fa2",
+  "data": {
+    "version": 1,
+    "cellSize": 80,
+    "characters": {
+      "rugged": { "density": 0.85, "radius": 19, "aspect": 0.85, "rock": 0.9, "soil": 0.35, "exclusion": 1 },
+      "terraced": { "density": 0.7, "radius": 19, "aspect": 0.5, "rock": 0.73, "soil": 0.48, "exclusion": 0.9 }
+    }
+  }
+}

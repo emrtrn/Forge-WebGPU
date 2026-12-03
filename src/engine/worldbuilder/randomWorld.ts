@@ -133,6 +133,7 @@ export interface RandomWorldOptions {
   roads: RoadNetwork;
   /** Ground cover; without one the brief names none and the pilot's paint is used (the same look as `forest`). */
   cover?: CoverName;
+  geology?: import("../terrain/terrainGeology.ts").TerrainGeologySelection;
   /** Density presets of the cover; medium by default. */
   densities?: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>>;
   groundVegetationFactor?: number;
@@ -389,6 +390,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       ...(coastal ? { coast: coastal } : {}),
     },
     regionProfile: options.regionProfile ?? DEFAULT_REGION_PROFILE,
+    ...(options.geology ? { geology: { ...options.geology } } : {}),
     ...(options.cover ? {
       cover: {
         file: COVERS[options.cover],

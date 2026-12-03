@@ -2830,6 +2830,8 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 
 ### 4.10 Kalite altyapısı
 
+- **World Builder arazi referansı (TGE.0).** Kıyı ve vadi için aynı brief iki kez üretilir. Tile baytları, global harita, yerleşimler ve foliage kuralları karşılaştırılır. Çıplak görünüm aynı terrain ve aydınlatmayla, bitki kuralları ve yerleştirilmiş nesneler çıkarılarak oluşturulur. İki görünümde kamera pozları ve ölçüm rotası sabittir. [Ölçüm düzeneği](../../tests/smoke/tge/capture.mjs)
+
 - **Test koşucusu:** Vitest; testler modülün yanında, merkezi kayıt dosyası yok
   (D1: `engine-tests.ts` 29.975 satır). Yavaş testler dosya adıyla
   (`*.slow.test.ts`) ayrılır; bugünkü `--filter` / `--slow` alışkanlığı korunur.

@@ -1,16 +1,29 @@
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { buildAssetIndex, isId, mergeLevelParts, normalizeLevel, normalizeLevelCell } from "../../src/core/index.ts";
 import { WORLD_BUILD_STEPS } from "../../src/engine/worldbuilder/worldBrief.ts";
+import { worldGeologySelection, normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
+import { createGeologyPaint } from "../../src/engine/worldbuilder/geologySurface.ts";
+import { COVERS } from "../../src/engine/worldbuilder/randomWorld.ts";
+import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
+import { randomWorldPreview } from "../../src/engine/worldbuilder/randomWorldPreview.ts";
+import { normalizeWorldBrief } from "../../src/engine/worldbuilder/worldBrief.ts";
+import { createTerrainSurfaceQuery } from "../../src/engine/terrain/terrainSurface.ts";
+import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
+import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
+import { TerrainRuntimeStreaming } from "../../src/engine/terrain/terrainRuntimeStreaming.ts";
+import { terrainTileWorldSize } from "../../src/engine/terrain/terrainTypes.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
 import { loadEngineRegistry } from "../assets/engineRegistry.ts";
 import { scanRoots } from "../assets/scan.ts";
 import { createProject } from "../project/create.ts";
 import { validateRandomWorldRequest } from "./randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunOptions } from "./randomWorldRun.ts";
+import { runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
 import { refuseEngineFixture } from "./worldCli.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -25,6 +38,11 @@ const run = (out: string, extra: Partial<RandomWorldRunOptions> = {}) =>
   runRandomWorld({ engineRoot, projectRoot: project, out, world: WORLD, ...extra });
 const text = (path: string) => readFile(join(project, path), "utf8");
 const exists = (path: string) => access(join(project, path)).then(() => true, () => false);
+const hash = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
+const fingerprint = ({ build }: WorldBriefRunResult) => {
+  const tiles = [...build.tileBytes].sort(([a], [b]) => a.localeCompare(b)).map(([key, bytes]) => [key, hash(bytes)]);
+  return [hash(JSON.stringify(tiles)), hash(build.globalBytes), hash(JSON.stringify(build.groups)), hash(JSON.stringify(build.foliage))];
+};
 
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), "forge-world-"));
@@ -38,6 +56,109 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(base, { recursive: true, force: true });
+});
+
+describe("TGE.1 surface contract", () => {
+  const reference = [
+    {
+      landform: "coast", seed: 1203, character: "rugged", profile: "granite", camera: [-264, 4],
+      hashes: ["ff6f1ef9c0ca5d94a73e1145096d373323c18f40d8a372adf9a8facfe27d78e9", "58e0b881bfe730b469909ea88052a0eb3ffdf068cbb9a70f6f9c4728fb143068", "f4ce83fb2b9bbdef21176840b37d7529dee50b5f3043b33e073b05597cb54ac2"],
+    },
+    {
+      landform: "valley", seed: 37687, character: "terraced", profile: "sandstone", camera: [132.614, 20.513],
+      hashes: ["ec16fe8e589b05f309d63354fdec5791f81e695e9cbc48c33e5f01cb43b9b7cc", "8d999e97240ba6e51b6da98c900c1071a1cf724f596b8b5d5f3da93e729784b7", "0326fb48ea23ad20dbf409cda3c34530399dafcbe7a6e034f76dc4ada6a16a29"],
+    },
+  ] as const;
+
+  test.each(reference)("$landform $seed matches TGE.0, then shares TGE.1 candidates and paint with preview", async ({ landform, seed, character, profile, hashes, camera }) => {
+    const world: RandomWorldRunOptions["world"] = {
+      ...WORLD, landform, seed, mountainHeight: "medium", cover: "meadow", settlements: [],
+      ...(landform === "coast" ? { seaSide: "west" as const } : {}),
+    };
+    const options = { engineRoot, projectRoot: project };
+    const name = landform === "coast" ? "Coast" : "Valley";
+    const legacy = await run(`content/levels/${name}`, { world });
+    const legacyBrief = JSON.parse(await text(legacy.brief)).data;
+    expect(normalizeWorldBrief(legacyBrief).brief).not.toHaveProperty("geology");
+    const rebuilt = await runWorldBrief({ ...options, brief: legacy.brief, force: true });
+    expect(fingerprint(rebuilt)).toEqual([...hashes, "f7d6b50f8c959ec8d2edd177030e4fcf38e4ee4d2eefb8c46ae94f28965477d1"]);
+
+    const geology = worldGeologySelection(character, profile);
+    const request = validateRandomWorldRequest({ out: legacy.folder, force: true, world: { ...world, geology } });
+    const fromEditor = await run(request.out, { world: request.world, force: request.force });
+    const source = normalizeWorldBrief(JSON.parse(await text(fromEditor.brief)).data).brief!;
+    const { cover } = normalizeGroundCover(JSON.parse(await readFile(COVERS.meadow.slice(7), "utf8")).data);
+    const parameters = normalizeGeologyProfile(JSON.parse(await readFile(geology.profile.slice(7), "utf8")).data);
+    const out = `content/levels/${name}-Geology`;
+    const fromCli = await runWorldBrief({ ...options, brief: fromEditor.brief, out });
+    const preview = randomWorldPreview({ id: "preview", name: "Preview", ...request.world }, cover!, 40, parameters);
+    expect(preview.geology).toEqual(fromCli.build.def.geology);
+    expect(preview.geology!.candidates.length).toBeGreaterThan(20);
+    expect(fingerprint(fromEditor)).toEqual(fingerprint(fromCli));
+    expect(fingerprint(fromCli)[0]).not.toBe(hashes[0]);
+
+    const { def, tiles, ground, groups } = fromCli.build;
+    const baked = createTerrainSurfaceQuery("terrain", def, { tile: (x, z) => tiles.get(`${x}_${z}`) });
+    const beforeBake = createGeologyPaint(source, ground, groundCoverForTerrain(cover!, !!ground.ocean), preview.geology!);
+    for (const { center: [x, z] } of preview.geology!.candidates) {
+      expect(baked("terrain", x, z)).toMatchObject({ status: "ready", weights: beforeBake.weightsAt(x, z), excludesPlacement: true });
+    }
+    for (const { position: [x, , z] } of groups.flatMap((group) => group.placements)) {
+      expect(baked("terrain", x, z)).toMatchObject({ status: "ready", excludesPlacement: false });
+    }
+    const legacyPlacements = rebuilt.build.groups.flatMap((group) => group.placements);
+    const allowed = legacyPlacements.filter(({ position: [x, , z] }) => {
+      const sample = baked("terrain", x, z);
+      return sample.status === "ready" && !sample.excludesPlacement;
+    });
+    expect(groups.flatMap((group) => group.placements)).toEqual(allowed);
+    if (landform === "valley") expect(allowed.length).toBeLessThan(legacyPlacements.length);
+
+    const terrainPath = `${out}/terrain/terrain.terrain.json`;
+    const opened = await loadWorldTerrain(terrainPath, JSON.parse(await text(terrainPath)).data, (path) => readFile(join(project, path)), true);
+    const streaming = new TerrainRuntimeStreaming(opened, { id: "terrain", name, collision: false }, {
+      fetch: async (key) => tiles.get(key)!, clock: () => 0, warn: (message) => { throw new Error(message); },
+      changed: () => {}, addColliders: () => {}, removeColliders: () => {},
+    }, 0);
+    const tileSize = terrainTileWorldSize(def);
+    const seam = def.origin[0] + Math.round((camera[0] - def.origin[0]) / tileSize) * tileSize;
+    const getSeam = () => [-0.001, 0, 0.001].map((offset) => streaming.surfaceAt("terrain", seam + offset, camera[1]));
+    const baselineSamples = [-0.001, 0, 0.001].map((offset) => baked("terrain", seam + offset, camera[1]));
+    for (const sample of baselineSamples) expect(sample.status).toBe("ready");
+    const tick = async (position: readonly [number, number]) => {
+      for (let frame = 0; frame < 20; frame += 1) {
+        streaming.update([{ position }]);
+        await Promise.resolve();
+      }
+    };
+    try {
+      expect(getSeam().map(({ status }) => status)).toEqual(["unloaded", "unloaded", "unloaded"]);
+      expect(streaming.surfaceAt("terrain", def.origin[0] - 1, camera[1])).toEqual({ status: "outside" });
+      await tick(camera);
+      expect(getSeam()).toEqual(baselineSamples);
+      await tick([camera[0] + 60, camera[1]]);
+      expect(getSeam()).toEqual(baselineSamples);
+      await tick([camera[0] < 0 ? 500 : -500, 500]);
+      expect(getSeam().map(({ status }) => status)).toEqual(["unloaded", "unloaded", "unloaded"]);
+      await tick(camera);
+      expect(getSeam()).toEqual(baselineSamples);
+    } finally {
+      streaming.dispose();
+    }
+
+    // Regeneration from the same brief in a fresh folder leaves painted bytes in the source level.
+    if (landform === "valley") {
+      const tilePath = `${fromEditor.folder}/terrain/terrain.tiles/0_0.tile.bin`;
+      const edited = structuredClone(fromEditor.build.tiles.get("0_0")!);
+      const pixel = (edited.size + 1) * 4;
+      edited.weights[pixel] = edited.weights[pixel] === 255 ? 0 : 255;
+      const bytes = encodeTerrainTile(edited, { ...def, heightFormat: "f32" });
+      await writeFile(join(project, tilePath), bytes);
+      await expect(runWorldBrief({ ...options, brief: fromEditor.brief })).rejects.toThrow(/editor changes/);
+      await runWorldBrief({ ...options, brief: fromEditor.brief, out: `${out}-EditedSource` });
+      expect(await readFile(join(project, tilePath))).toEqual(Buffer.from(bytes));
+    }
+  }, 40_000);
 });
 
 describe("world:random", () => {

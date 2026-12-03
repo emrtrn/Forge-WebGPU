@@ -16,10 +16,53 @@ import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 
-import { terrainLayerWeightsAt } from "./terrainHeightQuery.ts";
+import type { Vec3 } from "../../core/index.ts";
+import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
+import { createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
-import { tileKey } from "./terrainTypes.ts";
+import { tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
+
+export type TerrainSurfaceResult =
+  | { status: "outside" }
+  | { status: "unloaded"; tile: string }
+  | {
+    status: "ready";
+    tile: string;
+    height: number;
+    normal: Vec3;
+    /** Weights in definition layer order. Includes recorded paint and spline edits. */
+    weights: number[];
+    geology: TerrainGeologySelection | null;
+    influence: Readonly<GeologyInfluence>;
+    excludesPlacement: boolean;
+  };
+
+export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDef, tiles: TerrainTileLookup) {
+  const declared = new Set(def.tiles.map(({ key }) => key));
+  const geologyAt = createGeologySampler(def.geology);
+  return (id: string, x: number, z: number): TerrainSurfaceResult => {
+    if (id !== terrainId) return { status: "outside" };
+    const address = terrainTileAddressAt(def, x, z, (tx, tz) => declared.has(tileKey(tx, tz)));
+    if (!address) return { status: "outside" };
+    const [tx, tz] = address;
+    const key = tileKey(tx, tz);
+    const tile = tiles.tile(tx, tz);
+    if (!tile) return { status: "unloaded", tile: key };
+    // Stick to the declared owner at a seam so a neighbour entering memory cannot change the normal.
+    const owner = { tile: (cx: number, cz: number) => cx === tx && cz === tz ? tile : undefined };
+    const influence = geologyAt(x, z);
+    return {
+      status: "ready", tile: key,
+      height: terrainHeightAt(def, owner, x, z)!,
+      normal: terrainFaceNormalAt(def, owner, x, z)!,
+      weights: terrainLayerWeightsAt(def, owner, x, z)!,
+      geology: def.geology?.selection ?? null,
+      influence,
+      excludesPlacement: influence.exclusion >= GEOLOGY_EXCLUSION_THRESHOLD,
+    };
+  };
+}
 
 export interface TerrainSurfaceSource {
   /** Physical material id per paint layer (`null` = neutral), aligned with `weightsAt`. */

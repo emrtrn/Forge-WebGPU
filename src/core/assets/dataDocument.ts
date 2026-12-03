@@ -124,12 +124,20 @@ export const GroundCoverAssetType = dataDocumentType(
     { path: "plants[].foliageType", assetType: "forge.foliageType" }, { path: "plants[].recipe", assetType: null }],
 );
 
+export const GeologyProfileAssetType = dataDocumentType(
+  "forge.geologyProfile",
+  "Geology Profile",
+  "World Builder geology candidate and surface parameters.",
+  ".geology.json",
+);
+
 export const DATA_DOCUMENT_TYPES: readonly DocumentAssetTypeDef[] = [
   TerrainAssetType,
   WorldBriefAssetType,
   WorldRecipeAssetType,
   RegionProfileAssetType,
   GroundCoverAssetType,
+  GeologyProfileAssetType,
 ];
 
 /** Wraps content in a data document's envelope. */

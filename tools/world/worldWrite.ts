@@ -35,12 +35,14 @@ import type { WorldProject } from "./worldProject.ts";
 export interface WorldFiles {
   /** Project-relative level folder, e.g. `content/levels/valley`. */
   readonly folder: string;
+  readonly freshFolder?: boolean;
+  readonly freshLevel?: boolean;
   readonly level: WorldLevel;
   /** Terrain tiles by key, and the global map. */
   readonly tileBytes: ReadonlyMap<string, Uint8Array>;
   readonly globalBytes: Uint8Array;
   /** Other text files to write, folder-relative (the recipe and terrain documents are added here). */
-  readonly texts?: ReadonlyArray<{ readonly path: string; readonly text: string }>;
+  readonly texts?: ReadonlyArray<{ readonly path: string; readonly text: string; readonly base?: string | null }>;
 }
 
 export interface WorldWriteResult {
@@ -129,13 +131,19 @@ export async function writeWorld(project: WorldProject, files: WorldFiles): Prom
   binaries.set(`${stem}.global.bin`, files.globalBytes);
 
   const existing = await listFiles(absoluteFolder);
+  if (files.freshFolder && existing.length) throw new Error(`${folder} already contains files; choose a fresh output folder`);
+  if (files.freshLevel && existing.includes(LEVEL_FILE)) throw new Error(`${folder}/${LEVEL_FILE} already exists`);
+  const textBases = new Map(files.texts?.filter((entry) => entry.base !== undefined).map(({ path, base }) => [path, base]));
   const revisionOf = async (relative: string): Promise<string | null> =>
     existing.includes(relative) ? fileRevision(await readFile(join(absoluteFolder, relative))) : null;
 
   const staging = await mkdtemp(join(project.root, ".forge-staging-world-"));
   try {
     const writes: SaveWrite[] = [];
-    for (const [relative, text] of texts) writes.push({ path: `${folder}/${relative}`, base: await revisionOf(relative), text });
+    for (const [relative, text] of texts) {
+      const base = textBases.get(relative);
+      writes.push({ path: `${folder}/${relative}`, base: base === undefined ? await revisionOf(relative) : base, text });
+    }
     let staged = 0;
     for (const [relative, bytes] of binaries) {
       const file = join(staging, `${(staged += 1)}.bin`);
