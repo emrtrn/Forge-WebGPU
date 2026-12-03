@@ -1,8 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.69 · 2026-12-03 — Faz 8: Doruk K-180 v2 `vehicles` paketinde ve `samples/offroad` deneme sahnesi (`3c84fb4`, ertelenmiş 2 Forge A taşındı); 8a çalışma anı izleri (`03fe9f2`). Kullanıcının sürüş denemesi bekliyor; sırada 8b.
+**Güncelleme** v2.70 · 2026-12-03 — Faz 8b: iz çizimi (`4cb73cf`): terrain materyalinde TSL öteleme, berm, katman profili rengi / ıslaklığı, ıslak teker izi; kısmi yükleme `copyTextureToTexture`; iz penceresinde CDLOD detayı; GPU = CPU ikizi en çok 0,49 mm. Sırada 8d (ya da paralel 8f).
 
-**Önceki güncelleme** v2.68 · 2026-12-03 — Faz 8 başladı: döküm, 8a–8j alt fazları ve F8-A … F8-J kararları (kullanıcı). Faz 6 kapısı ve Ridgebound pilotu beklenmez; denemeler ve faz kapısı `samples/offroad` sahnesinde, Doruk K-180 v2 `content/packs/vehicles/` paketinde. Sırada 8a.
+**Önceki güncelleme** v2.69 · 2026-12-03 — Faz 8: Doruk K-180 v2 `vehicles` paketinde ve `samples/offroad` deneme sahnesi (`3c84fb4`, ertelenmiş 2 Forge A taşındı); 8a çalışma anı izleri (`03fe9f2`). Kullanıcının sürüş denemesi bekliyor; sırada 8b.
 
 **Önceki güncelleme** v2.67 · 2026-12-03 — Faz 6 veri tabloları (S10b–d) ve oynanış spline'ı (INV-D27) tamamlandı. `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı (`f9592d4`); taşınan Forge kontrollerinin ihtiyaç duyduğu eski kod `tests/reference/forge-webgl/`'e çıktı. Level yerçekimi ve Kill Z Play'e bağlandı. Faz 6 kapısında kalan: `PORT_LOG` envanter kabulü, kapı koşusu ve kullanıcı kabulü.
 
@@ -1621,8 +1621,8 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 **Durum (2026-12-03).** Kullanıcı Faz 8'i başlattı; döküm ve F8-A … F8-J kararları
 onaylı (öneriler olduğu gibi, test sahnesi ve Doruk K-180 v2 kullanıcının eki).
 Faz 6 kapısı ve Ridgebound pilotu beklenmez. `samples/offroad` ve Doruk K-180 bağlandı
-(`3c84fb4`), 8a uygulandı (`03fe9f2`); kullanıcının gerçek WebGPU sürüş denemesi
-bekliyor. Sıradaki: 8b.
+(`3c84fb4`), 8a (`03fe9f2`) ve 8b (`4cb73cf`) uygulandı; kullanıcının gerçek WebGPU
+sürüş denemesi ve izlerin görsel kabulü bekliyor. Sıradaki: 8d (paralel hat 8f).
 
 **Başlangıçta hazır olanlar.** `engine/terrain/deformationField.ts` (taşınmış, hiçbir
 yerden çağrılmıyor), `engine/physics/surface/` (`sinkage`, `wheelTracks`, `wheelSink`,
@@ -1668,10 +1668,27 @@ sonra 8i ve 8j. (Bu hafta Codex yok; saf parçalar da Claude'da.)
       satırı. Berm ve ıslak iz çizimdir (8b). Testler: çamur boyalı terrain'de World
       testi, deforme olmayan terrain'de pencere yok. Gerçek WebGPU, `samples/offroad`
       çamur yaması: 1.022 hücre, en derin iz 19,3 cm, 4 tekerlek damgalıyor.
-- [ ] **8b Deformasyon çizimi (G15).** `terrainDeformation` (556) ve `terrainWetTrail`
+- [x] **8b Deformasyon çizimi (G15).** `terrainDeformation` (556) ve `terrainWetTrail`
       (196) GLSL'den TSL'e: CDLOD vertex ötelemesi, ıslak iz, katman profilinden renk /
       ıslaklık, değişen bölge yüklemesi (F8-B), kalitede `terrainTrackDetailLevels`,
       CPU ikizi = GPU.
+      **Uygulandı (`4cb73cf`):** motor tarafı `engine/terrain/terrainWetTrail.ts` (ıslak
+      teker izi; teker ıslak profilli, 3 cm'den derin izden çıkınca ıslanır) ve
+      `terrainTrackTexels.ts` (RGBA8 paketleme: derinlik / bozulma / ıslak iz, tek hücrelik
+      tent filtresi, halo'lu ve dikişte bölünen kirli dikdörtgenler, öteleme ve berm CPU
+      ikizi). Render tarafı `render/materials/terrainTracks.ts`: render dünyası başına bir
+      doku; yerel WebGPU'da değişen dikdörtgenler küçük ara dokudan `copyTextureToTexture`
+      ile, WebGL2'de doku bütün yüklenir. Terrain materyali izi yalnız iz alan bir boya
+      katmanı varken derler: her geçişin vertex aşaması (lit, gölge, yükseklik sondası)
+      çukuru ve bermi uygular; lit geçiş normali ötelemenin gradyanından alır, katman
+      profilinin rengini, derinlikle kararmayı, ıslaklıkla pürüzlülük düşüşünü ve ıslak
+      izi uygular. İz penceresinde `terrainTrackDetailLevels` kadar CDLOD detayı (pencere
+      kar inceltmesinden önceliklidir). CPU ikizi (`terrainVisualHeight`) çizildiği anın
+      texel kopyasıyla ötelemeyi ekler; `__forgeDev.terrainTracks` GPU yükseklik sondasını
+      ikizle karşılaştırır (metre başına 8 piksel). Gerçek WebGPU, `samples/offroad` çamuru:
+      21 cm iz, 1,4 cm berm, 36.864 pikselde GPU − ikiz en çok 0,49 mm, p99 0,27 mm
+      (WebGL2'de 0,26 mm). Forge'un iz birikintileri 8d'de; göl kıyısı ıslaklığı ve gölün
+      teker izi ayarları gölde karşılığı olunca. Görünüm ayarı ve kabul kullanıcıda.
 - [ ] **8c Karda iz ve batma (Faz W tasarım 9).** Hücrede ortam (kar / taban), iz en
       çok yerel kar yüksekliği kadar, işaretli sanal zemin ofseti, yağışla dolma ve
       erimeyle bitme, kayıt; sayıların araçla ayarı. W8'e bağlı.
@@ -2034,6 +2051,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
+| 2026-12-03 | v2.70 | Faz 8b iz çizimi (`4cb73cf`): ıslak teker izi ve iz texel'leri motorda (Forge testleri yeniden yazıldı), TSL öteleme / berm / profil rengi / ıslaklık / ıslak iz, `copyTextureToTexture` ile kısmi yükleme (WebGL2'de tam), iz penceresinde CDLOD detayı, ikize çizildiği anın texel kopyası; `__forgeDev.terrainTracks`. Gerçek WebGPU'da `samples/offroad` çamurunda GPU − ikiz en çok 0,49 mm. Odaklı testler (274), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size` geçti; `smoke:render` push öncesi. Görsel kabul kullanıcıda. |
 | 2026-12-03 | v2.69 | Faz 8: `content/packs/vehicles` + Doruk K-180 v2 ve `samples/offroad` (`3c84fb4`; `npm run world:offroad`, Faz 8'in ertelenmiş 2 Forge A kontrolü taşındı); 8a çalışma anı izleri (`03fe9f2`): World alt sistemi, sanal zemin ofseti, `?debug` `tracks`. Gerçek WebGPU'da çamurda 19,3 cm iz. Kullanıcının sürüş denemesi bekliyor; sırada 8b. |
 | 2026-12-03 | v2.60 | Faz 6 S5 (`8e29945`): modelin klip zaman çubuğunda olay işaretleri. SDK 0.1.30 `onAnimationEvent` aboneliği. Testler klip başlangıcını, çoklu döngü geçişini, oynatma hızını ve karışımdan çıkışı doğruladı. On iki odaklı test, üç gerçek WebGPU senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10a. |
 | 2026-12-03 | v2.59 | Faz 6 S4 (`c701064`): isimli model soketleri, kemik listesi, canlı eksen önizlemesi ve animasyonla taşınan model bağlantıları. SDK 0.1.29. Sekiz odaklı test, üç gerçek WebGPU editör senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S5. |
