@@ -173,7 +173,9 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
 - Kayıt oyunu `forge.saveGame/1` (`src/core/save/`): her şey GUID'le, bileşen
   alanının `persist` bayrağı, bileşenin `state` bölümü, `defineSaveState`;
   yüklenmemiş hücrelerin durumu `SaveLedger`'da. Slot deposu
-  `src/engine/persistence` (rapor §4.6, §4.8, A7).
+  `src/engine/persistence` (rapor §4.6, §4.8, A7). Her değişimde yazılamayacak
+  çalışma anı durumu (terrain izleri, `forge.terrainTracks`) kayıt anında
+  `CheckpointService.provideState` sağlayıcısıyla yazılır (A14).
 
 ## Şema kaydı
 

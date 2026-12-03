@@ -1,6 +1,6 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.70 · 2026-12-03 — Faz 8b: iz çizimi (`4cb73cf`): terrain materyalinde TSL öteleme, berm, katman profili rengi / ıslaklığı, ıslak teker izi; kısmi yükleme `copyTextureToTexture`; iz penceresinde CDLOD detayı; GPU = CPU ikizi en çok 0,49 mm. Sırada 8d (ya da paralel 8f).
+**Güncelleme** v2.71 · 2026-12-03 — Faz 8d: kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve 1 m kaba katmanı taşındı; izler `forge.terrainTracks` kayıt durumunda, kayıt anı sağlayıcısıyla (SDK 0.1.34); kayıttan açılan Play pencereyi geri yükler; birikintiler çizilen izlerin üstünde dolar ve iz değişince en çok 10 Hz yeniden dolar. Sırada 8e (ya da paralel 8f).
 
 **Önceki güncelleme** v2.69 · 2026-12-03 — Faz 8: Doruk K-180 v2 `vehicles` paketinde ve `samples/offroad` deneme sahnesi (`3c84fb4`, ertelenmiş 2 Forge A taşındı); 8a çalışma anı izleri (`03fe9f2`). Kullanıcının sürüş denemesi bekliyor; sırada 8b.
 
@@ -1621,8 +1621,9 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 **Durum (2026-12-03).** Kullanıcı Faz 8'i başlattı; döküm ve F8-A … F8-J kararları
 onaylı (öneriler olduğu gibi, test sahnesi ve Doruk K-180 v2 kullanıcının eki).
 Faz 6 kapısı ve Ridgebound pilotu beklenmez. `samples/offroad` ve Doruk K-180 bağlandı
-(`3c84fb4`), 8a (`03fe9f2`) ve 8b (`4cb73cf`) uygulandı; kullanıcının gerçek WebGPU
-sürüş denemesi ve izlerin görsel kabulü bekliyor. Sıradaki: 8d (paralel hat 8f).
+(`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`) ve 8d (`1787e1d`) uygulandı; kullanıcının
+gerçek WebGPU sürüş denemesi ve izlerin görsel kabulü bekliyor. Sıradaki: 8e (paralel
+hat 8f).
 
 **Başlangıçta hazır olanlar.** `engine/terrain/deformationField.ts` (taşınmış, hiçbir
 yerden çağrılmıyor), `engine/physics/surface/` (`sinkage`, `wheelTracks`, `wheelSink`,
@@ -1692,9 +1693,36 @@ sonra 8i ve 8j. (Bu hafta Codex yok; saf parçalar da Claude'da.)
 - [ ] **8c Karda iz ve batma (Faz W tasarım 9).** Hücrede ortam (kar / taban), iz en
       çok yerel kar yüksekliği kadar, işaretli sanal zemin ofseti, yağışla dolma ve
       erimeyle bitme, kayıt; sayıların araçla ayarı. W8'e bağlı.
-- [ ] **8d Kalıcılık.** `deformationStateCodec` (246) taşınır; `defineSaveState` (RLE,
+- [x] **8d Kalıcılık.** `deformationStateCodec` (246) taşınır; `defineSaveState` (RLE,
       tipik kayıt ≤ 64 KB); pencereden çıkan hücreler için kaba kalıcı katman; izlerde
       deforme birikinti yatağı (D21'in kalanı).
+      **Uygulandı (2026-12-03, `1787e1d`).** Kullanıcı kararları: kayıt anı sağlayıcısı;
+      eski izler Forge gibi. Forge'un `deformationStateCodec` ve `deformationPersistence`
+      dosyaları ve 11 kontrolü olduğu gibi `engine/terrain/`'e taşındı. Alan pencereden
+      çıkan hücreyi 1 m'lik kaba katmana max-pool ile katar. Her checkpoint `capture`'ı
+      (dolayısıyla `save`) pencereyi ve kaba katmanı 64 KB bütçeyle kodlar ve araç
+      özelliğinin `forge.terrainTracks@1` kayıt durumuna (`payload` metni) yazar; bütçe
+      aşılırsa önce pencere düşer. Bunun için `CheckpointService.provideState` eklendi
+      (SDK 0.1.34). Kayıttan açılan Play alan kurulurken pencereyi geri yükler; kodlayıcı
+      yeniden dolma hızını tutmadığından hız hücrenin altındaki zeminden yeniden alınır.
+      Başka ızgarada kaydedilmiş pencere kaba katmana katılır. Kimlik yerleştirilmiş
+      terrain'lerin listesidir; terrain kümesi değişince kayıtlı izler yok sayılır. Kaba
+      katman Forge'daki gibi yalnız kayıtta tutulur; pencere geri geldiğinde eski izler
+      çizilmez ve fizik onları görmez. Alan bırakılırken (akış, level değişimi) son durum
+      kayıt durumuna yazılır. İz texel'leri yatak sürümünü ve değişen sınırı tutar (Forge
+      `bedChangesSince` / `captureBed`); terrain bağlaması texel'leri `TerrainTrackTexelsKey`
+      ile paylaşır. Birikinti, iz penceresi çalışma alanına değdiğinde yatağı çizilen
+      yüzeyden (terrain + iz ötelemesi) alır; ızgarayı kalite profilinin
+      `terrainTrackDetailLevels` değeri kadar inceltir. Forge 128 × 128 hücreyi aşınca hata
+      veriyordu; burada sığana kadar daha az inceltilir. Hazır bir birikinti, kendi
+      zeminini değiştiren izde tuttuğu tile'lardan yeniden dolar (en çok 10 Hz); başka
+      yerdeki değişiklik atlanır. Testler: kaydet / yükle turu (`features/vehicle`), Forge'un
+      `puddle live bed` anlık görüntü kontrolü, inceltme düzeyi. Gerçek WebGPU, `samples/offroad`:
+      21,45 cm'lik pencere kayıttan aynı derinlikle döndü, GPU − ikiz en çok 0,43 mm, yük
+      4 KB. Dokunulmamış zemine 4 cm aşağı seviyeyle konan birikinti kuru başladı; 15 cm
+      çukur basılınca 2,37 m², çukur genişleyince 3,46 m² oldu. Gerçek iz boyunca su
+      kanal olduğu için çalışma alanının sınırına ulaşır (`open-boundary`, Forge'daki gibi).
+      Kayıttan açılan oyun yürüyerek başlar; araca binik olma durumu kayda girmez.
 - [ ] **8e Deformasyon editörü ve ses.** Physical material'in `vehicle` /
       `deformation` alanları Details'te; Landscape "Surface" görünüm kipi; çamur / kar
       `wheelSound` döngüleri; editör smoke'u.
@@ -2051,6 +2079,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
+| 2026-12-03 | v2.71 | Faz 8d kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve kaba katmanı 11 kontrolüyle taşındı; `forge.terrainTracks@1` kayıt durumu, `CheckpointService.provideState` (SDK 0.1.34), kayıttan açılan Play'de pencere ve yeniden dolma hızı; birikinti yatağı çizilen izlerden, iz değişince en çok 10 Hz yeniden dolum, 128 × 128'e sığana kadar inceltme. Gerçek WebGPU'da `samples/offroad`: kayıt / yükleme turu (4 KB, 0,43 mm) ve çukurda birikinti (kuru → 2,37 → 3,46 m²). Odaklı testler (276), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:sdk-api` geçti; `smoke:render` push öncesi. |
 | 2026-12-03 | v2.70 | Faz 8b iz çizimi (`4cb73cf`): ıslak teker izi ve iz texel'leri motorda (Forge testleri yeniden yazıldı), TSL öteleme / berm / profil rengi / ıslaklık / ıslak iz, `copyTextureToTexture` ile kısmi yükleme (WebGL2'de tam), iz penceresinde CDLOD detayı, ikize çizildiği anın texel kopyası; `__forgeDev.terrainTracks`. Gerçek WebGPU'da `samples/offroad` çamurunda GPU − ikiz en çok 0,49 mm. Odaklı testler (274), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size` geçti; `smoke:render` push öncesi. Görsel kabul kullanıcıda. |
 | 2026-12-03 | v2.69 | Faz 8: `content/packs/vehicles` + Doruk K-180 v2 ve `samples/offroad` (`3c84fb4`; `npm run world:offroad`, Faz 8'in ertelenmiş 2 Forge A kontrolü taşındı); 8a çalışma anı izleri (`03fe9f2`): World alt sistemi, sanal zemin ofseti, `?debug` `tracks`. Gerçek WebGPU'da çamurda 19,3 cm iz. Kullanıcının sürüş denemesi bekliyor; sırada 8b. |
 | 2026-12-03 | v2.60 | Faz 6 S5 (`8e29945`): modelin klip zaman çubuğunda olay işaretleri. SDK 0.1.30 `onAnimationEvent` aboneliği. Testler klip başlangıcını, çoklu döngü geçişini, oynatma hızını ve karışımdan çıkışı doğruladı. On iki odaklı test, üç gerçek WebGPU senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10a. |
