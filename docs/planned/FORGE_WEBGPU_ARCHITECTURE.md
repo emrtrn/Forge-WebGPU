@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.118 · 2026-12-03 — §4.7 S5 animasyon işaretleri ve oyuna olay teslimi.
+**Güncelleme** v1.119 · 2026-12-03 — A13 ve S10a için SDK veri asset'i okuma.
+
+**Önceki güncelleme** v1.118 · 2026-12-03 — §4.7 S5 animasyon işaretleri ve oyuna olay teslimi.
 
 **Önceki güncelleme** v1.117 · 2026-12-03 — §4.7 S4 model soketleri, görsel bağlantı ve fizik için kemik pozu gereksinimi.
 
@@ -2966,6 +2968,12 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   kaydedilir. Değişen değer git'teki son commit'teki değerine döndürülebilir.
   Tablolar arası kayıt seçici ve oyunun tutarlılık doğrulayıcısı eklenir.
   Oyuna özel editör yine yazılmaz; Excel / Sheets pano yapıştırması yoktur.
+  *S10a veri okuma (2026-12-03):* `DataAssetsKey`, oyun modülünün kaydettiği
+  JSON asset tanımıyla çalışır. `get(tür, kimlik)` tek belgeyi veya dizinde
+  kimlik yoksa `null` döndürür. `list(tür)` belgeleri kimlik sırasıyla
+  döndürür. İkisi de kayıtlı belgenin şema göçünü ve doğrulamasını çalıştırır.
+  Tür veya belge kimliği uyuşmazlığı ve şema hataları çağrıyı reddeder.
+  Tarayıcı mevcut içerik dizinini, başsız proje denetimi disk dizinini kullanır.
   *Uygulama (Faz 4 adım 7, 2026-11-14):* `editor/assets` ortak belge
   adaptörleri (JSON asset / model meta / aktör sınıfı), revizyonlu oturum,
   bağımsız undo / redo ve tek pencere. Content Browser çift tık / Open,

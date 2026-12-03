@@ -215,7 +215,7 @@ kaydedildiği / kullanıldığı fazdır.
 | INV-E19 | Efekt (partikül) | `*.effect.json` | 6 | yeniden tasarla | e:vfxModule | | |
 | INV-E20 | Araç | `*.vehicle.json` | 6 | yeniden tasarla | vehicle-asset-editor, e:vehicleAssets | | |
 | INV-E21 | Foliage Type | `*.foliagetype.json` | 5c | yeniden tasarla | foliage-type-save | | |
-| INV-E22 | UI widget; data table | `*.ui.json`, data table JSON (`/__save-gamedata`) | 6 | yeniden tasarla | e:uiFramework | UI widget şemalı JSON; data table genel veri editöründe (A13). S10a: oyun veri asset'ini SDK'dan okuyamıyor; Faz 6'da | |
+| INV-E22 | UI widget; data table | `*.ui.json`, data table JSON (`/__save-gamedata`) | 6 | yeniden tasarla | e:uiFramework | UI widget şemalı JSON; data table genel veri editöründe (A13). S10a ile SDK okuması tamamlandı. Tablo işleri S10b–d | |
 | INV-E23 | Fracture | `*.fracture.json` | 8 | yeniden tasarla | e:fractureAsset | | |
 | INV-E24 | Deformable | `*.deformable.json` | 8 | yeniden tasarla | e:deformableAsset | | |
 | INV-E25 | Terrain: belge, tile'lar, global harita | `*.terrain.json`, `*.tile.bin`, `*.global.bin` | 5a | uyarla | terrain-endpoints, e:terrainDocument, e:terrainGlobalMapFile | İkili tile'lar olduğu gibi (plan §2.7) | |
@@ -364,6 +364,10 @@ nesnesi `253e01f0`, açıklamalı). Aksi yazılmadıkça her satır bu SHA'dan
 taşınır.
 
 **Faz 7 (2026-11-30).** Okyanus kapsama ve kıyı alanı, göl havzası ve yatak düzenleme, nehir şeridi ve tekerlek izleri WebGPU motoruna taşındı. Okyanus workgroup IFFT kullanıyor. Su, aynalar ve birikintiler aynı düzlemdeki yansımaları paylaşıyor. 20 su ve üç World Terrain taşıma kontrolüyle **A 1.019 / 1.021**. Ayrıntılı ölçüm ve açık görsel kabul [ana planda](planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-7--su-ve-yansımalar).
+
+**Faz 6 S10a (2026-12-03).** `259c8a1` ile oyun modülleri
+`DataAssetsKey` üzerinden kayıtlı JSON asset'lerini kimliğe veya türe göre
+okur. Ortak şema doğrulaması ve göçler uygulanır (INV-C12, INV-E22).
 
 **Faz 6 S5 (2026-12-03).** `8e29945` model editörünün klip zaman çubuğuna
 isimli olay işaretleri ve oyuna `onAnimationEvent` aboneliği ekledi

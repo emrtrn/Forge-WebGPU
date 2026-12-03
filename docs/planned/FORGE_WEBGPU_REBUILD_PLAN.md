@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.60 · 2026-12-03 — Faz 6 S5 tamamlandı. Model editöründe klip olay işaretleri ve oyun kodunda `onAnimationEvent` aboneliği var. Sırada S10a SDK veri okuma.
+**Güncelleme** v2.61 · 2026-12-03 — Faz 6 S10a tamamlandı. Oyun kodu kayıtlı JSON veri asset'lerini SDK'dan kimliğe veya türe göre okur. Sırada S10b tablo sütunları, arama, sıralama ve filtre.
+
+**Önceki güncelleme** v2.60 · 2026-12-03 — Faz 6 S5 tamamlandı. Model editöründe klip olay işaretleri ve oyun kodunda `onAnimationEvent` aboneliği var.
 
 **Önceki güncelleme** v2.59 · 2026-12-03 — Faz 6 S4 tamamlandı. Model editöründe kemik seçimi ve soket konumu önizlemesi, Skeletal Mesh'te animasyonu izleyen soket modelleri var.
 
@@ -1108,7 +1110,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | Oynanış spline'ı (INV-D27) |
-| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3 klip önizlemesi ve seçici, S4 soket ve S5 animasyon olayları tamamlandı | Alt faz kapısı geçti. Veri tabloları (S10) açık |
+| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3–S5 animasyon araçları ve S10a SDK veri okuma tamamlandı | Alt faz kapısı geçti. Veri tabloları (S10b–d) açık |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
 | **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
@@ -1341,13 +1343,17 @@ ağırlıklı karışım çalışıyor.
 
 **Veri tabloları (S10)**
 
-Sıra a → b → c → d. Denetimde bulunan: `WorldJsonAssetsKey` SDK'da yok, bu
-yüzden oyun kendi veri asset'ini desteklenen yoldan okuyamıyor. Tablo yalnız tek
-asset içindeki dizileri gösteriyor ve iç içe alanları sütun yapmıyor.
+Sıra a → b → c → d. Oyun kayıtlı veri asset'lerini SDK'da
+`DataAssetsKey` ile okur. Tablo şu anda tek asset içindeki dizileri
+gösteriyor ve iç içe alanları sütun yapmıyor.
 Kaydedilmemiş asset taslağı Play'e girmez (A6).
 
-- [ ] **S10a** SDK veri okuma: kimliğe göre tek asset ya da bir türün bütün
-      asset'leri, şemadan doğrulanmış.
+- [x] **S10a** SDK veri okuma (`259c8a1`, SDK 0.1.31).
+      `DataAssetsKey.get(tür, kimlik)` tek belgeyi,
+      `DataAssetsKey.list(tür)` türün bütün kayıtlı belgelerini kimlik
+      sırasıyla verir. Kayıtlı şema, sürüm göçü ve dosya kimliği doğrulanır.
+      Oyun modülünden iki okuma yolu gerçek WebGPU tarayıcısında,
+      şema göçü ve geçersiz verinin reddi başsız World testinde doğrulandı.
 - [ ] **S10b** Tablo: hizalı sütunlar, iç içe alanlara sütun, arama, sıralama,
       filtre.
 - [ ] **S10c** Aynı türdeki bütün asset'ler tek tabloda; her satır kendi
@@ -1929,6 +1935,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-12-03 | v2.61 | Faz 6 S10a (`259c8a1`): SDK 0.1.31 `DataAssetsKey` ile kimliğe ve türe göre kayıtlı veri okuma. Başsız proje başlatma, SDK ve 22 odaklı test, gerçek WebGPU oyun senaryosu ile tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10b. |
 | 2026-12-03 | v2.60 | Faz 6 S5 (`8e29945`): modelin klip zaman çubuğunda olay işaretleri. SDK 0.1.30 `onAnimationEvent` aboneliği. Testler klip başlangıcını, çoklu döngü geçişini, oynatma hızını ve karışımdan çıkışı doğruladı. On iki odaklı test, üç gerçek WebGPU senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10a. |
 | 2026-12-03 | v2.59 | Faz 6 S4 (`c701064`): isimli model soketleri, kemik listesi, canlı eksen önizlemesi ve animasyonla taşınan model bağlantıları. SDK 0.1.29. Sekiz odaklı test, üç gerçek WebGPU editör senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S5. |
 | 2026-12-03 | v2.58 | Faz 6 S3 (`0a29d33`): model editöründe klip listesi, oynatma ve zaman çubuğu. Details ile aktör sınıfı editöründe GLB klip seçimi ve geri alma. Üç odaklı gerçek WebGPU tarayıcı senaryosu, uygulama ve smoke tip denetimleri ile katman denetimi geçti. Sırada S4. |
