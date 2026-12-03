@@ -16,19 +16,26 @@
 // local digging, grip and drag come from the paint layers' physical materials
 // through the vehicle feature's surface provider, with or without this.
 //
+// Beside the field it keeps the wet tyre prints (terrainWetTrail.ts, phase
+// 8b): a tyre leaving rut water (a wet profile's track deeper than 3 cm)
+// carries it for a few metres. Forge's Lakes soaked tyres too; a Lake here has
+// no trail settings yet.
+//
 // Nothing here is written to the level; the field is runtime state (its save
-// state is phase 8d, its GPU mirror and the wet tyre prints phase 8b).
+// state is phase 8d). The terrain draws both (render/materials/terrainTracks.ts).
 
 import { createServiceKey, type ActorId, type SubsystemContext, type SubsystemInstance } from "../../core/index.ts";
 import { PhysicsRuntimeKey } from "../physics/physicsService.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import type { VehicleGroundSinkProvider } from "../physics/surface/surfaceResponse.ts";
+import { vehicleWheelWidth } from "../physics/surface/sinkage.ts";
 import { wheelFootprintDepth } from "../physics/surface/wheelSink.ts";
 import { rutSlopeAhead, WheelTrackStamper } from "../physics/surface/wheelTracks.ts";
 import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import { VehicleEntryKey, VehicleServiceKey } from "../physics/vehicle/worldVehicle.ts";
 import { DeformationField, type DeformationDirtyRect, type DeformationSample } from "./deformationField.ts";
 import { TerrainResidencyKey } from "./terrainResidency.ts";
+import { TerrainWetTrail, type TerrainWetTrailContact } from "./terrainWetTrail.ts";
 
 export interface TerrainDeformationSnapshot {
   readonly activeCells: number;
@@ -44,10 +51,12 @@ export interface TerrainDeformationService {
   /** Presses a disc into the field (a game's footstep, an explosion); no-op while no deformable terrain exists. */
   stamp(worldX: number, worldZ: number, radius: number, depth: number): void;
   sample(worldX: number, worldZ: number): DeformationSample;
-  /** Cells changed since the last call (the GPU mirror's uploads, phase 8b). */
+  /** Cells changed since the last call, the field's and the wet prints' (the GPU mirror's uploads, phase 8b). */
   takeDirty(): DeformationDirtyRect[];
-  /** The live field; null while no deformable terrain exists. */
+  /** The live field; null while no deformable terrain exists. A new one (another level) is a new object. */
   field(): DeformationField | null;
+  /** The wet tyre prints on the field's cells; null with the field. */
+  trail(): TerrainWetTrail | null;
   snapshot(): TerrainDeformationSnapshot | null;
 }
 
@@ -68,6 +77,10 @@ export interface DeformingVehicle {
 
 export type DeformationLookup = (groundEntityId: string, point: VehicleVec3) => SurfaceDeformationSample | null;
 
+/** A tyre standing in a rut this wet and this deep is soaked (Forge's rut puddle test). */
+const PUDDLE_WETNESS = 0.4;
+const PUDDLE_DEPTH = 0.03;
+
 /** Ground centre of a vehicle: the mean of its wheels' world hard points. */
 export function vehicleCentre(state: VehicleState): [number, number] | null {
   let x = 0, z = 0, count = 0;
@@ -87,6 +100,7 @@ export function vehicleCentre(state: VehicleState): [number, number] | null {
  */
 export class TerrainDeformationRuntime {
   readonly field: DeformationField;
+  readonly trail: TerrainWetTrail;
   private readonly stamper: WheelTrackStamper;
   private centre: [number, number] = [0, 0];
   private stampedWheels = 0;
@@ -100,23 +114,37 @@ export class TerrainDeformationRuntime {
     });
     this.stamper = new WheelTrackStamper(this.field);
     this.field.recenter(0, 0);
+    this.trail = new TerrainWetTrail(this.field.cellsPerSide, this.field.cellSize);
+    this.trail.setOrigin(...this.field.originCell);
   }
 
-  /** Recentres on `focus`, stamps every vehicle's wheels, then refills recovering cells. */
+  /** Recentres on `focus`, stamps every vehicle's wheels, prints wet tyres, then refills recovering cells. */
   step(dtSeconds: number, focus: VehicleState | null, vehicles: Iterable<DeformingVehicle>, deformationAt: DeformationLookup): void {
     const centre = focus ? vehicleCentre(focus) : null;
     if (centre) {
       this.centre = centre;
       this.field.recenter(centre[0], centre[1]);
     }
+    this.trail.setOrigin(...this.field.originCell);
     this.stampedWheels = 0;
     const seen = new Set<string>();
+    const contacts: TerrainWetTrailContact[] = [];
     for (const vehicle of vehicles) {
       seen.add(vehicle.id);
       this.stampedWheels += this.stamper.stampVehicle(vehicle.id, vehicle.state, vehicle.definition, deformationAt, dtSeconds);
+      vehicle.state.wheels.forEach((wheel, index) => {
+        if (!wheel.inContact || !wheel.contactPoint || wheel.groundEntityId === null) return;
+        const [x, , z] = wheel.contactPoint;
+        const wetness = deformationAt(wheel.groundEntityId, wheel.contactPoint)?.wetness ?? 0;
+        contacts.push({
+          id: `${vehicle.id}:${index}`, x, z, width: vehicleWheelWidth(vehicle.definition?.wheels[index] ?? wheel),
+          inWater: wetness > PUDDLE_WETNESS && this.field.sample(x, z).depth > PUDDLE_DEPTH,
+        });
+      });
     }
     for (const id of this.known) if (!seen.has(id)) this.stamper.forget(id);
     this.known = seen;
+    this.trail.advance(dtSeconds, contacts);
     this.field.recover(dtSeconds);
   }
 
@@ -189,8 +217,9 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
   world.services.provide(TerrainDeformationKey, {
     stamp(worldX, worldZ, radius, depth) { runtime?.field.stampDisc([worldX, worldZ], radius, depth); },
     sample: (worldX, worldZ) => runtime?.field.sample(worldX, worldZ) ?? { depth: 0, disturbance: 0 },
-    takeDirty: () => runtime?.field.takeDirty() ?? [],
+    takeDirty: () => (runtime ? [...runtime.field.takeDirty(), ...runtime.trail.takeDirty()] : []),
     field: () => runtime?.field ?? null,
+    trail: () => runtime?.trail ?? null,
     snapshot: () => runtime?.snapshot() ?? null,
   });
   return {

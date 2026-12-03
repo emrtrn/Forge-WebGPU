@@ -7,6 +7,7 @@ import { DataArrayTexture, DataTexture, Texture, Vector3, type Node } from "thre
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { TerrainLayerDetail } from "../resources/surfaceMaterials.ts";
 import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures } from "./terrain.ts";
+import { TerrainTracks } from "./terrainTracks.ts";
 
 function rgba(width: number, height: number, fill: readonly number[]): DataTexture {
   const data = new Uint8Array(width * height * 4);
@@ -39,7 +40,7 @@ function fragmentTextures(nodes: readonly (Node | null)[]): Set<Texture> {
   return textures;
 }
 
-function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true) {
+function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -50,7 +51,7 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     heights: slot(0), normals: slot(0), weights: slot(0),
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
-    layers, layerTextures, farTiling,
+    layers, layerTextures, farTiling, ...(tracks ? { tracks } : {}),
   });
   const m = made.material;
   return { material: m, textures: fragmentTextures([m.colorNode, m.roughnessNode, m.normalNode, m.maskNode]) };
@@ -117,5 +118,20 @@ describe("terrain material", () => {
     expect(reads(false)).toBeGreaterThan(0);
     expect(reads(true)).toBe(2 * reads(false));
     layerTextures.dispose();
+  });
+
+  test("runtime tracks are compiled into the lit pass only where a paint layer takes them", () => {
+    const mud = { tint: [0.035, 0.025, 0.015] as const, tintStrength: 0.85, wetness: 0.9 };
+    const tracks = new TerrainTracks();
+    const reads = (layers: readonly TerrainLayerInput[], withTracks: boolean): boolean => {
+      const layerTextures = createTerrainLayerTextures(layers);
+      const { textures } = material(layers, layerTextures, true, withTracks ? tracks : undefined);
+      layerTextures.dispose();
+      return [...textures].some((texture) => texture.name === "terrain-tracks");
+    };
+    expect(reads([layer(), layer({ tracks: mud })], true)).toBe(true);
+    expect(reads([layer(), layer()], true)).toBe(false);
+    expect(reads([layer({ tracks: mud })], false)).toBe(false);
+    tracks.dispose();
   });
 });

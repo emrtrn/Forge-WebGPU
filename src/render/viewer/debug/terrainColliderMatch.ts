@@ -97,6 +97,56 @@ export async function measureTerrainSnow(host: RenderHost, options: {
   return { covered: points.length / 3, sampled: errors.length, minM: round(minM), maxM: round(maxM), twin: band(errors), spots: samples };
 }
 
+export interface TerrainTrackMatch {
+  /** Pixels the terrain covers, those the twin draws. */
+  readonly covered: number;
+  readonly sampled: number;
+  /** Deepest dent and highest berm the GPU drew (m off the undented surface). */
+  readonly minM: number;
+  readonly maxM: number;
+  /** |GPU - CPU twin with the tracks' offset| (terrainTrackTexels.ts). */
+  readonly twin: ColliderMatchBand;
+  /** Pixels the GPU dented or raised by more than 1 cm. */
+  readonly touched: number;
+  /** World X / Z of the largest twin difference, the GPU's and the twin's height change there. */
+  readonly worst: readonly [number, number, number, number] | null;
+}
+
+/** Phase 8b: the runtime tracks' displacement from the GPU height probe against the CPU twin (8 px per m by default). */
+export async function measureTerrainTracks(host: RenderHost, options: {
+  centre: readonly [number, number]; size?: number; pixelsPerMetre?: number;
+}): Promise<TerrainTrackMatch | null> {
+  const scene = host.world?.scene;
+  const tagged = scene ? taggedTerrainViews(scene)[0] : undefined;
+  if (!tagged) return null;
+  const { view } = tagged;
+  const readback = await readTerrainHeights(host.renderer as WebGPURenderer, view, host.camera, options.centre, options.size ?? 16, false, options.pixelsPerMetre ?? 8);
+  const { nodes, surface } = readback.visual;
+  const { trackOffset, ...baseSurface } = surface;
+  const [ox, oy, oz] = view.mesh.getWorldPosition(view.origin.clone()).add(view.origin).toArray();
+  const errors: number[] = [];
+  let minM = Infinity, maxM = -Infinity, touched = 0;
+  let worst: [number, number, number, number] | null = null, worstError = -1;
+  const { points } = readback;
+  for (let i = 0; i < points.length; i += 3) {
+    const [x, y, z] = [points[i]!, points[i + 1]!, points[i + 2]!];
+    const base = terrainVisualSample(baseSurface, nodes, x - ox, z - oz);
+    const dented = trackOffset ? terrainVisualSample(surface, nodes, x - ox, z - oz) : base;
+    if (!base || !dented) continue;
+    const drawn = y - oy - base.height;
+    const error = Math.abs(y - oy - dented.height);
+    errors.push(error);
+    if (error > worstError) {
+      worstError = error;
+      worst = [round(x), round(z), round(drawn), round(dented.height - base.height)];
+    }
+    minM = Math.min(minM, drawn);
+    maxM = Math.max(maxM, drawn);
+    if (Math.abs(drawn) > 0.01) touched += 1;
+  }
+  return { covered: points.length / 3, sampled: errors.length, minM: round(minM), maxM: round(maxM), twin: band(errors), touched, worst };
+}
+
 const round = (value: number) => Math.round(value * 1e5) / 1e5;
 
 function band(values: number[]): ColliderMatchBand {

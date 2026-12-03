@@ -24,6 +24,10 @@
 // weights, one uniform per layer, and dries late in the ground's hollows (the
 // tile normals' divergence; the far map has none).
 //
+// Runtime tracks (phase 8b, terrainTracks.ts): compiled in only when the view
+// passes its tracks and a paint layer takes them; every pass's vertex stage
+// dents the surface, the lit pass shades the tracks.
+//
 // The height probe (phase 5a step 5, G8): the same vertex stage and hole cut,
 // each pixel carrying its world position for a float readback
 // (sync/terrainHeightProbe.ts); built only when a measurement asks for it.
@@ -46,6 +50,7 @@ import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
+import type { TerrainTracks } from "./terrainTracks.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -215,6 +220,8 @@ export interface TerrainMaterialInput {
   readonly editorViews?: boolean;
   /** How covered a world point is from rain and snow (plan phase W3); absent: nothing covers. */
   readonly sheltered?: (position: THREE.Node<"vec3">) => THREE.Node<"float">;
+  /** The world's runtime tracks (phase 8b); drawn only where a paint layer takes them. */
+  readonly tracks?: TerrainTracks;
 }
 
 /** Forge's LandscapeViewMode as the shader's index: lit 0, height 1, slope 2, layer 3. */
@@ -308,6 +315,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const vHeight = editorViews ? varyingProperty("float", "vTerrainHeight") : null;
   const snowRise = varyingProperty("float", "vTerrainSnowRise");
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
+  const tracks = input.tracks && layers.some((layer) => layer.tracks) ? input.tracks : null;
+  const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
+  // The lit pass's track read: depth, disturbance, wet print and the displacement's gradient.
+  const trackSurface = tracks ? tracks.surface(positionWorld.xz, trackBerm) : null;
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
     return uniform(new THREE.Vector3(weather.wetting, weather.porosity, weather.snowAccept));
@@ -410,7 +421,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const uFarTintColor = uniform(new THREE.Color(0, 0, 0));
   const tintFade = smoothstep(uFarTint.x, uFarTint.y, length(positionView));
   const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade));
-  const albedo = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
+  let albedo: AnyNode = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
+  let roughness: AnyNode = select(painted, rough.div(total), float(1));
+  if (tracks && trackSurface) {
+    const shaded = tracks.shade(trackSurface, layers.map((layer) => layer.tracks), weightsOf, total, albedo, roughness);
+    albedo = shaded.albedo;
+    roughness = shaded.roughness;
+  }
 
   // Add the displacement gradient to the smooth base normal, retaining the terrain's shading at zero depth.
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
@@ -420,7 +437,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
   };
   const gradient = heightGradient(snowRise);
-  const raisedNormal = normalize(base.sub(vec3(gradient.x, 0, gradient.y).mul(base.y)));
+  let raisedNormal: AnyNode = normalize(base.sub(vec3(gradient.x, 0, gradient.y).mul(base.y)));
+  if (trackSurface) {
+    // Add the tracks' height slopes to the surface's (not to a unit normal, which exaggerates them on slopes).
+    const slopeY = max(raisedNormal.y, 0.05);
+    const dented = normalize(vec3(raisedNormal.x.div(slopeY).sub(trackSurface.gradient.x), 1, raisedNormal.z.div(slopeY).sub(trackSurface.gradient.y)));
+    raisedNormal = select(trackSurface.touched, dented, raisedNormal);
+  }
   // Layer normals in the terrain normal's tangent space (Forge's normal block).
   let worldNormal: AnyNode = raisedNormal;
   if (normalMapped) {
@@ -456,7 +479,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   material.name = "terrain";
   material.colorNode = vec4(shown, 1);
-  material.roughnessNode = select(painted, rough.div(total), float(1));
+  material.roughnessNode = roughness;
   material.normalNode = transformNormalToView(worldNormal);
   // A hole in the far map (no tile covers the sample) is cut, in every pass.
   material.maskNode = useTile.or(globalNormal.b.lessThan(0.5));
@@ -528,6 +551,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       rise.assign(snowAt(xz, height, nodeB.xy, slot));
     });
     snowRise.assign(rise);
+    if (tracks && trackBerm) {
+      // The tracks read world X/Z (the window is the World's); the terrain is never scaled, so the offset is local too.
+      const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1)).xz;
+      const track = tracks.displacement(world);
+      trackBerm.assign(track.y);
+      rise.addAssign(track.x);
+    }
     const border = xz.x.lessThanEqual(0).or(xz.y.lessThanEqual(0)).or(xz.x.greaterThanEqual(uExtent.x)).or(xz.y.greaterThanEqual(uExtent.y));
     const skirt = positionLocal.y.greaterThan(0.5).and(nodeC.greaterThan(0.5)).and(border.not());
     height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(surfaceCover.depth), height));

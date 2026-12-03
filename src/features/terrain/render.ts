@@ -57,6 +57,12 @@
 //   editor alike; `splinesChanged` and edits of the ground under an aligned
 //   road build them again.
 //
+// - Runtime tracks (plan 8b): the World's deformation field (engine
+//   terrainDeformation.ts) draws into every terrain of this world through one
+//   TerrainTracks (render/materials/terrainTracks.ts), synced before the views
+//   each frame; inside its window the views refine by the quality profile's
+//   `terrainTrackDetailLevels`.
+//
 // A terrain whose data fails to load draws nothing; the cache counts it and
 // the host reports it.
 
@@ -70,12 +76,14 @@ import { TerrainEditingKey, type EditableTerrain } from "../../engine/terrain/te
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
+import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
 import { parseTileKey, terrainTileWorldSize, type TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import { KeptRegionsKey } from "../../engine/world/keptRegions.ts";
 import type { StreamingSource } from "../../engine/world/streamingPolicy.ts";
 import { worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
+import { TerrainTracks } from "../../render/materials/terrainTracks.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import type { TerrainData as LoadedTerrain, TerrainLayerInput } from "../../render/resources/terrains.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
@@ -145,6 +153,7 @@ interface Placed {
 function sameLayers(a: WorldTerrainLayers, b: WorldTerrainLayers): boolean {
   return a.length === b.length && a.every((layer, i) => layer.id === b[i]!.id && (layer.material ?? null) === (b[i]!.material ?? null) && layer.color === b[i]!.color
     && (layer.physicalMaterial ?? null) === (b[i]!.physicalMaterial ?? null) && JSON.stringify(layer.weather ?? {}) === JSON.stringify(b[i]!.weather ?? {})
+    && JSON.stringify(layer.physicalMaterialOverrides ?? {}) === JSON.stringify(b[i]!.physicalMaterialOverrides ?? {})
     && layer.forestFloorPatchSeed === b[i]!.forestFloorPatchSeed);
 }
 type WorldTerrainLayers = LoadedTerrain["def"]["layers"];
@@ -160,6 +169,7 @@ export default defineRenderBinding({
     const residency = ctx.world.services.require(TerrainResidencyKey);
     const placed = new Map<string, Placed>();
     const camera = new Vector3();
+    const tracks = new TerrainTracks();
     const terrainsOf = (actor: WorldActor) =>
       Object.entries(actor.components).filter(([, component]) => parseComponentTypeTag(component.type)?.name === Terrain.name);
 
@@ -207,6 +217,8 @@ export default defineRenderBinding({
         selfShadow: quality.terrainSelfShadow,
         farTiling: quality.terrainFarTiling,
         editorViews: session !== null,
+        tracks,
+        trackDetailLevels: quality.terrainTrackDetailLevels,
         ...(ctx.precipitationCover ? {
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
         } : {}),
@@ -416,10 +428,12 @@ export default defineRenderBinding({
         // The world's one surface input (render world, before this sync): the World Environment, its wind, rain and clock.
         const cover = ctx.surfaceWeather?.input ?? null;
         const landscape = ctx.world.services.get(TerrainEditingKey)?.settings;
+        tracks.sync(ctx.world.services.get(TerrainDeformationKey), ctx.computeRenderer);
         for (const entry of placed.values()) {
           const { view, stream } = entry;
           if (!view) continue;
           view.setSelfShadow(quality.terrainSelfShadow);
+          view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
           view.setFarTiling(quality.terrainFarTiling);
           view.setSurfaceCover(cover);
           const waterEffects = ctx.terrainWaterEffects;
@@ -461,6 +475,7 @@ export default defineRenderBinding({
       },
       dispose() {
         for (const id of [...placed.keys()]) remove(id);
+        tracks.dispose();
       },
     };
   },

@@ -48,7 +48,8 @@ import {
   type TerrainGlobalAttributes,
   type TerrainRenderSource,
 } from "../../engine/terrain/terrainRenderSource.ts";
-import { TerrainLodSelector, terrainResidentTileKeys, type TerrainLodBox, type TerrainLodNode } from "../../engine/terrain/terrainLod.ts";
+import { TerrainLodSelector, terrainResidentTileKeys, type TerrainLodBox, type TerrainLodDetail, type TerrainLodNode } from "../../engine/terrain/terrainLod.ts";
+import { TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_DEPTH_RANGE } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } from "../../engine/terrain/terrainRenderData.ts";
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
 import { TerrainSlotPool } from "../../engine/terrain/terrainSlotPool.ts";
@@ -67,6 +68,7 @@ import {
 } from "../materials/terrain.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
+import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowOffset } from "./terrainSnow.ts";
@@ -172,7 +174,14 @@ export interface TerrainViewOptions {
   readonly editorViews?: boolean;
   /** The precipitation cover (plan phase W3): sheltered terrain stays dry. */
   readonly sheltered?: TerrainMaterialInput["sheltered"];
+  /** The world's runtime tracks (phase 8b): drawn where a paint layer takes them, refined inside their window. */
+  readonly tracks?: TerrainTracks;
+  /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
+  readonly trackDetailLevels?: number;
 }
+
+/** 1 m tiles: 0.5 m and 0.25 m vertices near the camera inside the track window. */
+export const DEFAULT_TRACK_DETAIL_LEVELS = 2;
 
 export interface TerrainSelection {
   readonly nodes: number;
@@ -263,6 +272,10 @@ export class TerrainView {
   private readonly cameraScratch = new THREE.Vector3();
   private selectionDirty = true;
   private last: TerrainSelection = { nodes: 0, slotNodes: 0, standIns: 0 };
+  /** The tracks this terrain draws (null: none of its layers takes them), their detail levels and the window revision selected for. */
+  private readonly tracks: TerrainTracks | null;
+  private trackDetailLevels: number;
+  private trackRevision = -1;
 
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
@@ -316,6 +329,8 @@ export class TerrainView {
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
     this.layerTextures = createTerrainLayerTextures(options.layers);
+    this.tracks = options.tracks && options.layers.some((layer) => layer.tracks) ? options.tracks : null;
+    this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
     this.materialInput = {
       heights: this.heightTex,
@@ -335,6 +350,7 @@ export class TerrainView {
       layerTextures: this.layerTextures,
       editorViews: options.editorViews === true,
       ...(options.sheltered ? { sheltered: options.sheltered } : {}),
+      ...(this.tracks ? { tracks: this.tracks } : {}),
     };
     const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling });
     this.terrainMaterial = material;
@@ -366,6 +382,14 @@ export class TerrainView {
     return this.last;
   }
 
+  /** Quality hook (`terrainTrackDetailLevels`): re-selects on the next update when it changes. */
+  setTrackDetailLevels(levels: number): void {
+    const next = Number.isFinite(levels) ? Math.max(0, Math.floor(levels)) : 0;
+    if (next === this.trackDetailLevels) return;
+    this.trackDetailLevels = next;
+    this.selectionDirty = true;
+  }
+
   /** Terrain-local height range (relative to the datum), resident tiles and declared summaries. */
   heightRange(): { min: number; max: number } {
     return this.bounds.range();
@@ -393,6 +417,10 @@ export class TerrainView {
     }
     const { map } = this.global;
     const cover = this.cover;
+    // The tracks read world X/Z: terrain-local plus the drawn origin.
+    const placed = new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin);
+    // This frame's texels: a readback compares against them after later frames have moved on.
+    const trackOffset = this.tracks?.texels.window() ? this.tracks.texels.capture() : null;
     const snowOffset = includeSnow && this.snowPadding > 0 && cover ? terrainSnowOffset({
       cover,
       origin: new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin).toArray(),
@@ -412,6 +440,7 @@ export class TerrainView {
         global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.globalHeights },
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
         ...(snowOffset ? { snowOffset } : {}),
+        ...(trackOffset ? { trackOffset: (x: number, z: number) => trackOffset(x + placed.x, z + placed.z) } : {}),
       },
     };
   }
@@ -527,6 +556,7 @@ export class TerrainView {
       viewChanged = this.cullPlanes !== null;
       this.cullPlanes = null;
     }
+    if (this.tracks && this.tracks.texels.revision !== this.trackRevision) this.selectionDirty = true;
     if (!residencyChanged && !viewChanged && !this.selectionDirty && local.distanceToSquared(this.lastCamera) < threshold * threshold) return;
     this.select(local, cull);
   }
@@ -739,7 +769,7 @@ export class TerrainView {
     // so the distance morph can join the coarser mesh without a hard refinement-window edge.
     const snowDetail = this.snowPadding > 0 ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 1, range0: 48 } : null;
     const nodes: TerrainLodNode[] = this.selector
-      .select([cameraLocal.x, cameraLocal.y, cameraLocal.z], this.cullVisibility(cameraLocal, cull), snowDetail)
+      .select([cameraLocal.x, cameraLocal.y, cameraLocal.z], this.cullVisibility(cameraLocal, cull), this.trackDetail() ?? snowDetail)
       // Nodes wholly past the drawn extent or on a missing tile draw nothing.
       .filter((node) => node.offsetX < width && node.offsetZ < depth && (!node.tileKey || this.declared.has(node.tileKey)));
     if (nodes.length > (geometry.getAttribute("terrainNodeA") as THREE.InstancedBufferAttribute).count) {
@@ -769,5 +799,23 @@ export class TerrainView {
     c.needsUpdate = true;
     geometry.instanceCount = nodes.length;
     this.last = { nodes: nodes.length, slotNodes: slots.filter((slot) => slot >= 0).length, standIns: standIns.length };
+  }
+
+  /**
+   * The track window in terrain-local X/Z with the quality's detail levels
+   * (Forge's TerrainRenderer.trackDetail), or null without tracks or levels.
+   * The window takes priority over the snow's whole-extent refinement.
+   */
+  private trackDetail(): TerrainLodDetail | null {
+    this.trackRevision = this.tracks?.texels.revision ?? -1;
+    const window = this.trackDetailLevels > 0 ? this.tracks?.texels.window() : null;
+    if (!window) return null;
+    const placed = new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin);
+    return {
+      minX: window.minX - placed.x, minZ: window.minZ - placed.z,
+      maxX: window.minX + window.size - placed.x, maxZ: window.minZ + window.size - placed.z,
+      levels: this.trackDetailLevels,
+      margin: TERRAIN_DEFORMATION_DEPTH_RANGE + TERRAIN_DEFORMATION_BERM_MAX,
+    };
   }
 }

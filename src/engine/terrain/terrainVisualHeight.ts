@@ -42,6 +42,8 @@ export interface TerrainVisualSurface {
   readonly camera: readonly [number, number, number];
   /** W7: optional render-only snow above the morphed base vertex. */
   readonly snowOffset?: (node: TerrainDrawnNode, x: number, y: number, z: number) => number;
+  /** Phase 8b: the runtime tracks' height change at the morphed vertex (terrain-local X / Z; terrainTrackTexels.ts). */
+  readonly trackOffset?: (x: number, z: number) => number;
 }
 
 export interface TerrainVisualSample {
@@ -101,7 +103,7 @@ export function terrainVisualVertex(surface: TerrainVisualSurface, node: Terrain
   const x = clamp(sx - (ix % 2) * (node.size / q) * morph, 0, width);
   const z = clamp(sz - (iz % 2) * (node.size / q) * morph, 0, depth);
   const baseY = terrainShaderHeight(surface, node, x, z);
-  return { x, y: baseY + (surface.snowOffset?.(node, x, baseY, z) ?? 0), z, morph };
+  return { x, y: baseY + (surface.snowOffset?.(node, x, baseY, z) ?? 0) + (surface.trackOffset?.(x, z) ?? 0), z, morph };
 }
 
 /** The drawn node covering terrain-local (`x`, `z`); null outside the drawn extent or in a hole. */

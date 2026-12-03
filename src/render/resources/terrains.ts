@@ -25,6 +25,7 @@
 
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
+import { resolveTerrainPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
@@ -35,6 +36,7 @@ import { parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
+import type { TerrainLayerTracks } from "../materials/terrainTracks.ts";
 import type { SurfaceMaterials, TerrainLayerDetail } from "./surfaceMaterials.ts";
 import { TerrainWorkerPool } from "./terrainWorkerPool.ts";
 
@@ -69,6 +71,16 @@ export interface TerrainLayerInput {
   /** How the layer takes wetness and snow (plan phase W5): its `weather`, else its physical material's default; absent: the defaults. */
   readonly weather?: LayerWeather;
   readonly forestFloorPatchSeed?: number;
+  /** How the layer's runtime tracks look (phase 8b): its physical material's soft profile; absent: it takes no tracks. */
+  readonly tracks?: TerrainLayerTracks;
+}
+
+/** A paint layer's track look from its physical material and overrides; null when it takes no tracks. */
+export function terrainLayerTracks(layer: Pick<WorldTerrainDef["layers"][number], "physicalMaterial" | "physicalMaterialOverrides">): TerrainLayerTracks | null {
+  if (!layer.physicalMaterial) return null;
+  const profile = resolveTerrainPhysicalMaterial(layer.physicalMaterial, layer.physicalMaterialOverrides).deformation;
+  if (!profile || !(profile.maxDepth > 0)) return null;
+  return { tint: [profile.tint[0], profile.tint[1], profile.tint[2]], tintStrength: profile.tintStrength, wetness: profile.wetness };
 }
 
 /** A file's bytes and the revision the server reported (null where it reports none). */
@@ -228,7 +240,11 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         target.layers.slice(0, TERRAIN_RENDER_LAYERS).map(async (layer): Promise<TerrainLayerInput> => {
           const own = layer.color ?? "#808080";
           const weather = resolveLayerWeather({ weather: layer.weather, physicalMaterial: layer.physicalMaterial ?? null });
-          const plain: TerrainLayerInput = { color: own, texture: null, scale: terrainLayerScale(width, 0, [1, 1]), roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null, weather };
+          const tracks = terrainLayerTracks(layer);
+          const plain: TerrainLayerInput = {
+            color: own, texture: null, scale: terrainLayerScale(width, 0, [1, 1]), roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null, weather,
+            ...(tracks ? { tracks } : {}),
+          };
           if (!layer.material || options.materials === null) return plain;
           try {
             const material = await options.materials.terrainLayer(layer.material);
@@ -244,6 +260,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
               roughnessTexture: material.roughnessTexture,
               detail: material.detail,
               weather,
+              ...(tracks ? { tracks } : {}),
               ...(layer.forestFloorPatchSeed === undefined ? {} : { forestFloorPatchSeed: layer.forestFloorPatchSeed }),
             };
           } catch (error) {

@@ -24,8 +24,9 @@ export interface TerrainHeightReadback {
 
 /**
  * Draws `view` over a `size` m square centred on world (`centre`), one pixel
- * per metre, with `camera`'s LOD and morph, and reads the heights back.
- * `size` is rounded to a multiple of 16 (the readback's row alignment).
+ * per metre (or `pixelsPerMetre`: the runtime tracks' 12.5 cm cells want 8),
+ * with `camera`'s LOD and morph, and reads the heights back. The pixel side is
+ * rounded to a multiple of 16 (the readback's row alignment).
  */
 export async function readTerrainHeights(
   renderer: THREE.WebGPURenderer,
@@ -34,13 +35,15 @@ export async function readTerrainHeights(
   centre: readonly [number, number],
   size: number,
   includeSnow = false,
+  pixelsPerMetre = 1,
 ): Promise<TerrainHeightReadback> {
-  const side = Math.max(16, Math.round(size / 16) * 16);
+  const side = Math.max(16, Math.round((size * pixelsPerMetre) / 16) * 16);
+  const half = side / pixelsPerMetre / 2;
   camera.updateMatrixWorld();
   view.update(camera, [], false);
   const visual = view.visualSurface(includeSnow);
 
-  const ortho = new THREE.OrthographicCamera(-side / 2, side / 2, side / 2, -side / 2, 1, 40000);
+  const ortho = new THREE.OrthographicCamera(-half, half, half, -half, 1, 40000);
   ortho.position.set(centre[0], 20000, centre[1]);
   ortho.up.set(0, 0, -1);
   ortho.lookAt(centre[0], 0, centre[1]);

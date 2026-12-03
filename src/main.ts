@@ -461,6 +461,13 @@ async function start(): Promise<void> {
         const { measureTerrainSnow } = await import("./render/viewer/debug/terrainColliderMatch.ts");
         return measureTerrainSnow(host, options);
       },
+      /** Phase 8b runtime tracks from the GPU height probe against the CPU twin (dent, berm, metres off the undented surface). */
+      async terrainTracks(options: { centre: readonly [number, number]; size?: number; pixelsPerMetre?: number }) {
+        const host = viewer.host;
+        if (!host) return null;
+        const { measureTerrainTracks } = await import("./render/viewer/debug/terrainColliderMatch.ts");
+        return measureTerrainTracks(host, options);
+      },
       /** Phase 5c step 5.1: GPU-driven foliage batches from given instances, their GPU counts against the CPU reference. */
       gpuDriven: {
         install: async (types: Parameters<DevGpuDriven["install"]>[0], cullScale: number, castShadow?: boolean, bundle?: boolean) => (await devGpuDriven()).install(types, cullScale, castShadow, bundle),
