@@ -365,6 +365,11 @@ taşınır.
 
 **Faz 7 (2026-11-30).** Okyanus kapsama ve kıyı alanı, göl havzası ve yatak düzenleme, nehir şeridi ve tekerlek izleri WebGPU motoruna taşındı. Okyanus workgroup IFFT kullanıyor. Su, aynalar ve birikintiler aynı düzlemdeki yansımaları paylaşıyor. 20 su ve üç World Terrain taşıma kontrolüyle **A 1.019 / 1.021**. Ayrıntılı ölçüm ve açık görsel kabul [ana planda](planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-7--su-ve-yansımalar).
 
+**Faz 6 S3 (2026-12-03).** Model önizlemesi, GLB kliplerini oynatır ve zaman
+çubuğundan poz örnekler. Skeletal Mesh klibi Details ve aktör sınıfı
+editöründen seçilir. INV-C04'ün animasyon görünümü ve INV-C05'in klip seçimi
+`0a29d33` ile doğrulandı. Soket (S4) ve animasyon olayı (S5) açık.
+
 **Faz 6d (2026-11-29).** World araç kontrolü ve spline sürücüsü, şemalı araç
 varlığı ile genel editör ve sınıf tabanlı araç yerleştirme doğrulandı
 (INV-C16, D28, D56, D57, E20, F07, F27). Starter Vehicle Pilot'ta araç

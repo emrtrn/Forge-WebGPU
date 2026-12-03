@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.115 · 2026-12-02 — Zemin örtüsünün `beach` katmanı (okyanuslu dünyada kumsal ve deniz tabanı; `beach.material` başvuru yolu); okyanus yağış siperi dokusunu almaz (WebGPU'nun 16 doku sınırı).
+**Güncelleme** v1.116 · 2026-12-03 — §4.7 S3 klip önizlemesi ve seçici.
+
+**Önceki güncelleme** v1.115 · 2026-12-02 — Zemin örtüsünün `beach` katmanı (okyanuslu dünyada kumsal ve deniz tabanı; `beach.material` başvuru yolu); okyanus yağış siperi dokusunu almaz (WebGPU'nun 16 doku sınırı).
 
 **Önceki güncelleme:** v1.114 · 2026-12-02 — §4.4 GPU güdümlü batch'lerde örnek karoları: görünüm başına örnek alamayacak LOD'ların çizimleri atlanır.
 
@@ -1900,6 +1902,10 @@ düşen alan uyarı değil, **hatadır**.
     klip seçici, soket ve animasyon olay işareti alır. Katmanlı klip / gövde
     maskesi ve root motion ertelendi. Ses araçları ve ragdoll gövde editörü
     taşınmaz.
+  - *S3 klip önizlemesi (2026-12-03):* model editörünün özel iskelet kopyası
+    kendi oynatma zamanını tutar. Zaman çubuğu bu kopyanın pozunu örnekler.
+    Details ve aktör sınıfı editörü, bağlı modelin klip adlarını mevcut
+    render kaynak önbelleğinden okuyup `forge.skeletalMesh.clip` alanına yazar.
   - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11, v1.110'da düzeltildi):* motor
     level kurmanın yanında **bakış açısını ve kontrolü** hazır verir: oyuncunun
     nasıl gördüğü ve hareket ettiği (third-person, first-person, araç sürme,
