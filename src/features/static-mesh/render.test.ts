@@ -115,7 +115,7 @@ function harness(placements: Record<string, unknown>[], zones?: ZoneDrawing, mod
   } as unknown as WorldResources;
   const root = new Group();
   const ctx = {
-    world: { services: null, actor: (id: string) => actors.find((actor) => actor.id === id), componentsOf: () => [] as ComponentEntry[] },
+    world: { services: { get: () => undefined }, actor: (id: string) => actors.find((actor) => actor.id === id), componentsOf: () => [] as ComponentEntry[] },
     scene: new Scene(),
     root,
     resources,
