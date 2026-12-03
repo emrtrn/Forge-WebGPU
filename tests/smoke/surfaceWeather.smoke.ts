@@ -55,6 +55,8 @@ const evaluate = <T>(page: Page, run: (dev: Dev, arg: unknown) => T | Promise<T>
     const fn = new Function("dev", "arg", `return (${source})(dev, arg);`) as (dev: Dev, arg: unknown) => unknown;
     return fn((window as unknown as { __forgeDev: Dev }).__forgeDev, value);
   }, [run.toString(), arg] as const) as Promise<T>;
+/** Frame pairs the rain ring motion is averaged over. */
+const RIPPLE_PAIRS = 4;
 const steps = async (page: Page, count: number): Promise<void> => {
   for (let i = 0; i < count; i += 1) await evaluate(page, (d, ms) => d.step(ms as number), FRAME_MS);
 };
@@ -245,17 +247,25 @@ for (const mode of MODES) {
     // Plan phase W6 (HV-06): a full puddle on the flat faces; rings only in rain (the wind's crests off for the reading).
     await evaluate(page, (d) => d.setSurfaceSettings({ puddleCore: 1, rippleStrength: 2, rippleSize: 0.25, rippleDensity: 1, windRippleStrength: 0 }));
     await evaluate(page, (d) => d.setSurface({ snowCoverage: 0, wetness: 1, puddleFill: 1 }));
-    const ripplePoints = await evaluate(page, (d, p) => d.project(p as Vec3[]), [probes.top, probes.paving]);
+    // Rings land at random: one frame pair over two patches read 0.98..2.25 in rain (a flaky threshold). Four more
+    // patches on the block's 2 m top and the mean of RIPPLE_PAIRS consecutive pairs; still air stays at 0.
+    const topPuddle = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([dx, dz]) => [cx + dx!, g + 2.001, cz + dz!] as Vec3);
+    const ripplePoints = await evaluate(page, (d, p) => d.project(p as Vec3[]), [probes.top, ...topPuddle, probes.paving]);
     const moving = async (preset: string, shot: string): Promise<number> => {
       await evaluate(page, (d, p) => d.setWeather(p as string, 1), preset);
       await steps(page, 6);
       await page.waitForTimeout(60);
-      const first = await page.screenshot();
-      await steps(page, 7);
-      await page.waitForTimeout(60);
-      const second = await page.screenshot();
-      candidate(`${mode.name}-top-ripples-${shot}`, second);
-      return pixelChange(page, first, second, ripplePoints);
+      let previous = await page.screenshot();
+      let total = 0;
+      for (let pair = 0; pair < RIPPLE_PAIRS; pair += 1) {
+        await steps(page, 7);
+        await page.waitForTimeout(60);
+        const next = await page.screenshot();
+        total += await pixelChange(page, previous, next, ripplePoints);
+        previous = next;
+      }
+      candidate(`${mode.name}-top-ripples-${shot}`, previous);
+      return total / RIPPLE_PAIRS;
     };
     const ripples = { clear: await moving("clear", "clear"), rain: await moving("rain", "rain") };
     await evaluate(page, (d) => d.setSurfaceSettings({ windRippleStrength: 1 }));
