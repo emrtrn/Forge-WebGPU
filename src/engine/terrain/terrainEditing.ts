@@ -40,9 +40,32 @@ export const LANDSCAPE_PAINT_TOOLS: readonly LandscapePaintTool[] = ["paint", "e
 /** Paint mode's tab (Forge's LandscapePaintPanel): the brush, or the one-shot Auto Paint rules (no brush in the viewport). */
 export type LandscapePaintPanel = "brush" | "auto";
 
-/** Forge's LandscapeViewMode: the lit look, or a height / slope / active layer preview. */
-export type LandscapeViewMode = "lit" | "height" | "slope" | "layer";
-export const LANDSCAPE_VIEW_MODES: readonly LandscapeViewMode[] = ["lit", "height", "slope", "layer"];
+/**
+ * Forge's LandscapeViewMode: the lit look, or a height / slope / active layer
+ * preview; `surface` (plan phase 8e, Forge's planned Surface mode) colours each
+ * layer by its physical material, blended by the paint weights.
+ */
+export type LandscapeViewMode = "lit" | "height" | "slope" | "layer" | "surface";
+export const LANDSCAPE_VIEW_MODES: readonly LandscapeViewMode[] = ["lit", "height", "slope", "layer", "surface"];
+
+/** The Surface view's colour of a physical material (linear RGB); a neutral layer (no physical material) is dark grey. */
+export const SURFACE_VIEW_COLORS: Readonly<Record<string, readonly [number, number, number]>> = {
+  default: [0.45, 0.45, 0.45],
+  slippery: [0.35, 0.7, 0.95],
+  rubber: [0.12, 0.12, 0.14],
+  metal: [0.5, 0.58, 0.68],
+  wood: [0.55, 0.33, 0.14],
+  stone: [0.62, 0.6, 0.52],
+  snow: [0.92, 0.96, 1],
+  mud: [0.28, 0.16, 0.06],
+  sand: [0.9, 0.75, 0.35],
+};
+export const SURFACE_VIEW_NEUTRAL: readonly [number, number, number] = [0.18, 0.18, 0.18];
+
+/** The Surface view's colour of each layer, in layer order. */
+export function surfaceViewColors(layers: readonly { readonly physicalMaterial?: string | null }[]): (readonly [number, number, number])[] {
+  return layers.map((layer) => (layer.physicalMaterial ? SURFACE_VIEW_COLORS[layer.physicalMaterial] : undefined) ?? SURFACE_VIEW_NEUTRAL);
+}
 
 /** Forge's LandscapeSculptSettings (sculpt and paint). */
 export interface LandscapeSettings extends TerrainSculptSettings {

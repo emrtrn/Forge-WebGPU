@@ -224,8 +224,8 @@ export interface TerrainMaterialInput {
   readonly tracks?: TerrainTracks;
 }
 
-/** Forge's LandscapeViewMode as the shader's index: lit 0, height 1, slope 2, layer 3. */
-export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3 } as const;
+/** Forge's LandscapeViewMode as the shader's index: lit 0, height 1, slope 2, layer 3, surface 4 (phase 8e). */
+export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3, surface: 4 } as const;
 
 /** What a Landscape view mode shows (`setEditorView`). */
 export interface TerrainEditorView {
@@ -235,6 +235,8 @@ export interface TerrainEditorView {
   /** Terrain-local height range the height view spans (relative to the datum). */
   readonly heightMin: number;
   readonly heightMax: number;
+  /** The surface view's colour of each layer (linear RGB, layer order); missing layers keep grey. */
+  readonly surface?: readonly (readonly [number, number, number])[];
 }
 
 /** The far foliage tint (plan 5c F3): coverage sits in the far map normals' alpha; colour linear RGB. */
@@ -455,7 +457,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
 
   // Landscape view modes (Forge's terrain fragment): height bands from dark to
   // light over the range, slope green to red, the active layer's colour by its
-  // weight. Forge's colours, unchanged.
+  // weight. Forge's colours, unchanged. Surface (phase 8e): each layer's
+  // physical material colour, blended by the weights.
+  const uSurfaceColors = input.layers.slice(0, TERRAIN_RENDER_LAYERS).map(() => uniform(new THREE.Color(0.5, 0.5, 0.5)));
   const uView = uniform(0);
   const uViewLayer = uniform(-1);
   const uHeightRange = uniform(new THREE.Vector2(0, 1));
@@ -473,7 +477,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       layerColor = select(active, vec3(uniform(new THREE.Color(layer.color))), layerColor);
     });
     const layerShown = layerColor.mul(clamp(layerWeight, 0, 1).mul(0.8).add(0.2));
-    shown = select(uView.lessThan(0.5), albedo, select(uView.lessThan(1.5), heightColor, select(uView.lessThan(2.5), slopeColor, layerShown)));
+    let surfaceShown: AnyNode = vec3(0, 0, 0);
+    uSurfaceColors.forEach((color, i) => { surfaceShown = surfaceShown.add(vec3(color).mul(clamp(weightsOf(i), 0, 1))); });
+    shown = select(uView.lessThan(0.5), albedo, select(uView.lessThan(1.5), heightColor, select(uView.lessThan(2.5), slopeColor,
+      select(uView.lessThan(3.5), layerShown, surfaceShown))));
   }
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
@@ -594,6 +601,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       uView.value = TERRAIN_VIEW_MODE_INDEX[view.mode];
       uViewLayer.value = view.layer;
       (uHeightRange.value as THREE.Vector2).set(view.heightMin, view.heightMax);
+      uSurfaceColors.forEach((color, i) => {
+        const rgb = view.surface?.[i];
+        (color.value as THREE.Color).setRGB(rgb?.[0] ?? 0.5, rgb?.[1] ?? 0.5, rgb?.[2] ?? 0.5, THREE.LinearSRGBColorSpace);
+      });
     },
     heightProbe() {
       if (probe) return probe;

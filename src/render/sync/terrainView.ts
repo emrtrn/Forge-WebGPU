@@ -202,7 +202,7 @@ export class TerrainView {
   }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
-  private editorView: { mode: TerrainEditorView["mode"]; layer: number } = { mode: "lit", layer: -1 };
+  private editorView: { mode: TerrainEditorView["mode"]; layer: number; surface: readonly (readonly [number, number, number])[] } = { mode: "lit", layer: -1, surface: [] };
   setSurfaceCover(input: SurfaceCoverInput | null): void {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
@@ -473,9 +473,11 @@ export class TerrainView {
    * layer `layer` preview. Only a view built with `editorViews` shows it; the
    * height view spans the terrain's current height range.
    */
-  setEditorView(mode: TerrainEditorView["mode"], layer: number): void {
-    if (this.editorView.mode === mode && this.editorView.layer === layer) return;
-    this.editorView = { mode, layer };
+  setEditorView(mode: TerrainEditorView["mode"], layer: number, surface: readonly (readonly [number, number, number])[] = []): void {
+    const same = surface.length === this.editorView.surface.length
+      && surface.every((rgb, i) => rgb.every((value, axis) => value === this.editorView.surface[i]![axis]));
+    if (this.editorView.mode === mode && this.editorView.layer === layer && same) return;
+    this.editorView = { mode, layer, surface };
     this.applyEditorView();
   }
 

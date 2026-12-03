@@ -13,8 +13,9 @@
 //   (engine terrainLayers.ts: a removed layer's weight goes to the others):
 //   whole terrain too, the definition and every tile become dirty, and the
 //   terrain is drawn again with its new layers (`layersChanged`).
-// - A layer's material and weather response change only the definition: no
-//   tile is loaded.
+// - A layer's material, weather response and physical material (with its
+//   surface overrides, plan phase 8e) change only the definition: no tile is
+//   loaded.
 //
 // Provided to the editor's world (`LandscapeLayersKey`) for the Landscape
 // Details section, which reaches the world's services only.
@@ -30,6 +31,8 @@ import type { EditableTerrain, TerrainEditing } from "../../engine/terrain/terra
 import { applyTerrainLayerState, createTerrainLayerAddition, createTerrainLayerRemoval, type TerrainLayerState } from "../../engine/terrain/terrainLayers.ts";
 import { normalizeTerrainLayerWeather } from "../../engine/terrain/terrainDefinition.ts";
 import { TERRAIN_MAX_LAYERS, type TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
+import { normalizeTerrainPhysicalOverrides, TERRAIN_PHYSICS_FIELDS, type TerrainPhysicalMaterialOverrides } from "../../engine/terrain/terrainPhysicalMaterial.ts";
+import { PHYSICAL_MATERIAL_IDS, PHYSICAL_MATERIALS } from "../../engine/physics/collision.ts";
 import type { EditorSession } from "../session/editorSession.ts";
 import { holdWholeTerrain, pushTerrainPatchStep, restoreEdited } from "./landscapeSteps.ts";
 
@@ -47,6 +50,12 @@ export interface LandscapeLayers {
   setMaterial(actor: ActorId, layerId: string, material: string | null): boolean;
   /** Writes the layer's weather response (plan phase W5; undefined clears it to its physical material's default). */
   setWeather(actor: ActorId, layerId: string, weather: TerrainLayerWeather | undefined): boolean;
+  /**
+   * Writes the layer's physical material (a built-in id; null leaves the layer
+   * neutral) and its surface overrides (absent fields keep the preset's), one
+   * undo step (plan phase 8e).
+   */
+  setPhysics(actor: ActorId, layerId: string, physicalMaterial: string | null, overrides: TerrainPhysicalMaterialOverrides | undefined): boolean;
   /** Repaints the whole terrain from the rules. */
   autoPaint(actor: ActorId, settings: TerrainAutoPaintSettings): Promise<boolean>;
   /** The actor has its Auto Paint rules (`forge.landscapeAutoPaint`). */
@@ -270,6 +279,39 @@ export function createLandscapeLayers(options: LandscapeLayersOptions): Landscap
       };
       apply(next);
       editor.pushStep({ label: "Edit Landscape Layer Weather", undo: () => apply(before), redo: () => apply(next) });
+      return true;
+    },
+    setPhysics(actor, layerId, physicalMaterial, overrides) {
+      const terrain = terrainOf(actor);
+      const layer = terrain?.session.world.def.layers.find((entry) => entry.id === layerId);
+      if (!terrain || !layer) return false;
+      if (physicalMaterial !== null && !PHYSICAL_MATERIAL_IDS.includes(physicalMaterial)) return false;
+      // The terrain schema takes an override only where the preset has that block.
+      const preset = physicalMaterial === null ? undefined : PHYSICAL_MATERIALS[physicalMaterial];
+      const kept: TerrainPhysicalMaterialOverrides = {};
+      for (const [key, value] of Object.entries(overrides === undefined ? {} : normalizeTerrainPhysicalOverrides(overrides))) {
+        const field = TERRAIN_PHYSICS_FIELDS.find((entry) => entry.key === key);
+        if (field && preset?.[field.group]) kept[field.key] = value;
+      }
+      type Physics = { physicalMaterial: string | null | undefined; overrides: TerrainPhysicalMaterialOverrides | undefined };
+      const next: Physics = { physicalMaterial, overrides: Object.keys(kept).length > 0 ? kept : undefined };
+      const before: Physics = { physicalMaterial: layer.physicalMaterial, overrides: layer.physicalMaterialOverrides };
+      if ((before.physicalMaterial ?? null) === next.physicalMaterial
+        && JSON.stringify(before.overrides ?? null) === JSON.stringify(next.overrides ?? null)) return false;
+      const { session } = terrain;
+      const apply = (value: Physics): void => {
+        const target = session.world.def.layers.find((entry) => entry.id === layerId);
+        if (!target) return;
+        if (value.physicalMaterial === undefined) delete target.physicalMaterial;
+        else target.physicalMaterial = value.physicalMaterial;
+        if (value.overrides === undefined) delete target.physicalMaterialOverrides;
+        else target.physicalMaterialOverrides = { ...value.overrides };
+        session.markDefinitionDirty();
+        const drawn = editing.find(actor);
+        if (drawn?.session === session) void drawn.definitionChanged();
+      };
+      apply(next);
+      editor.pushStep({ label: "Edit Landscape Layer Physics", undo: () => apply(before), redo: () => apply(next) });
       return true;
     },
   };

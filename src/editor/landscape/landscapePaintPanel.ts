@@ -9,21 +9,29 @@
 // Plan phase W5: below the Material, the active layer's Weather (its
 // wetting, porosity, snow acceptance and the physical material it turns
 // toward when wet), from the terrain schema's fields; one undo step per change.
+// Plan phase 8e: below the Weather, the active layer's Surface: its physical
+// material (the built-in presets) and the vehicle / deformation values the
+// preset has (`TERRAIN_PHYSICS_FIELDS`, the rarer ones under Advanced). A value
+// that differs from the preset is the layer's override; picking another
+// preset clears them. One undo step per change.
 //
 // The rules are the actor's `forge.landscapeAutoPaint` (user decision
 // 2026-11-19: saved with the level, an agent writes them with `forge edit
 // set`); the first edit adds the component. Each edit is a level edit (slider
 // steps coalesce into one undo step). Apply repaints once (one undo step).
 
-import { bool, enumOf, formFields, num, type ActorId, type FieldMap } from "../../core/index.ts";
+import { bool, enumOf, formFields, num, object, type ActorId, type FieldMap } from "../../core/index.ts";
 import { defaultTerrainAutoPaintRule, TERRAIN_AUTO_PAINT_RANGES as RANGES } from "../../engine/terrain/terrainAutoPaint.ts";
 import { TERRAIN_MAX_LAYERS } from "../../engine/terrain/terrainTypes.ts";
 import type { EditableTerrain, LandscapePaintPanel, TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
 import { TerrainLayerWeatherFields, type LandscapeAutoPaintData } from "../../features/terrain/schema.ts";
 import { resolveLayerWeather } from "../../engine/environment/layerWeather.ts";
-import { PHYSICAL_MATERIAL_IDS } from "../../engine/physics/collision.ts";
-import type { TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
-import { createFormView, type FormView } from "../ui/formView.ts";
+import { PHYSICAL_MATERIAL_IDS, PHYSICAL_MATERIALS, resolvePhysicalMaterial } from "../../engine/physics/collision.ts";
+import {
+  resolveTerrainPhysicalMaterial, terrainPhysicsValue, TERRAIN_PHYSICS_FIELDS, type TerrainPhysicalMaterialOverrides,
+} from "../../engine/terrain/terrainPhysicalMaterial.ts";
+import type { TerrainLayerWeather, WorldTerrainLayerDef } from "../../engine/terrain/terrainTypes.ts";
+import { createFormView, type FormUiState, type FormView } from "../ui/formView.ts";
 import { landscapeAutoPaintSettings } from "./landscapeAutoPaint.ts";
 import type { LandscapeLayers } from "./landscapeLayers.ts";
 
@@ -70,6 +78,57 @@ export function createPaintTabs(doc: Document, editing: TerrainEditing) {
   return { element, draw };
 }
 
+type PhysicsField = typeof TERRAIN_PHYSICS_FIELDS[number];
+
+const PHYSICS_LABELS = Object.fromEntries([[NONE, "None (neutral)"], ...PHYSICAL_MATERIAL_IDS.map((id) => [id, id[0]!.toUpperCase() + id.slice(1)])]);
+
+/** The layer's Surface form: its physical material and the values its preset has (the rarer ones under Advanced). */
+function physicsForm(doc: Document, layer: WorldTerrainLayerDef | undefined, disabled: boolean, ui: FormUiState, warn: Status,
+  commit: (physicalMaterial: string | null, overrides: TerrainPhysicalMaterialOverrides | undefined) => void): FormView {
+  const id = layer?.physicalMaterial ?? null;
+  const preset = id ? PHYSICAL_MATERIALS[id] : undefined;
+  const shown = TERRAIN_PHYSICS_FIELDS.filter((field) => preset?.[field.group]);
+  const profile = resolveTerrainPhysicalMaterial(id, layer?.physicalMaterialOverrides);
+  const own = resolvePhysicalMaterial(id ?? undefined);
+  const fieldOf = (field: PhysicsField) => num({ default: field.fallback, min: field.min, max: field.max, step: field.step, label: field.label, hint: field.hint });
+  const basic = shown.filter((field) => !field.advanced);
+  const advanced = shown.filter((field) => field.advanced);
+  const fields: FieldMap = {
+    physicalMaterial: enumOf([NONE, ...PHYSICAL_MATERIAL_IDS], {
+      default: NONE, labels: PHYSICS_LABELS, label: "Physical Material",
+      hint: "Katmanın araç tutuşu ve iz profili; None katmanı nötr bırakır (iz yok, tutuş değişmez). Başka materyal seçmek katmanın değişikliklerini siler.",
+    }),
+    ...Object.fromEntries(basic.map((field) => [field.key, fieldOf(field)])),
+    ...(advanced.length > 0 ? { advanced: object(Object.fromEntries(advanced.map((field) => [field.key, fieldOf(field)])), { label: "Advanced", hint: "Daha seyrek ayarlanan direnç ve iz değerleri." }) } : {}),
+  };
+  const valueOf = (list: readonly PhysicsField[]) => Object.fromEntries(list.map((field) => [field.key, terrainPhysicsValue(profile, field)]));
+  return createFormView({
+    document: doc,
+    fields: formFields(fields),
+    value: { physicalMaterial: id ?? NONE, ...valueOf(basic), ...(advanced.length > 0 ? { advanced: valueOf(advanced) } : {}) },
+    testIdPrefix: "landscape-layer-physics",
+    disabled,
+    uiState: ui,
+    warn: (message) => warn(message, "warning"),
+    onChange: (change) => {
+      if (change.phase !== "commit" || !layer) return;
+      const next = change.next as Record<string, unknown>;
+      const picked = next.physicalMaterial === NONE ? null : String(next.physicalMaterial);
+      if (picked !== id) {
+        commit(picked, undefined);
+        return;
+      }
+      const values = { ...next, ...(next.advanced as Record<string, unknown> | undefined) };
+      const overrides: TerrainPhysicalMaterialOverrides = {};
+      for (const field of shown) {
+        const value = Number(values[field.key]);
+        if (Number.isFinite(value) && value !== terrainPhysicsValue(own, field)) overrides[field.key] = value;
+      }
+      commit(id, overrides);
+    },
+  });
+}
+
 /** The layer's shown name: its material's, else its own. */
 const layerLabel = (layers: LandscapeLayers | undefined, layer: { name: string; material?: string | null }): string =>
   (layer.material ? layers?.assetLabel(layer.material) : null) ?? layer.name;
@@ -79,6 +138,8 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
   const element = el(doc, "div");
   element.dataset.testid = "landscape-layers";
   let shown = "";
+  // Advanced starts closed; kept while the panel redraws.
+  const physicsUi: FormUiState = { collapsed: new Map([["landscape-layer-physics-section-advanced", true]]), linkedScales: new Set() };
   const draw = (actor: ActorId | null, terrain: EditableTerrain | undefined, fill: boolean): void => {
     if (!terrain || actor === null) {
       if (shown !== "none") element.replaceChildren();
@@ -89,7 +150,7 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     const active = editing.settings.activeLayerId;
     const activeLayer = defLayers.find((layer) => layer.id === active);
     const materials = layers?.materials() ?? [];
-    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.weather ?? null]), active, fill, layers?.busy ?? false, materials.length]);
+    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null]), active, fill, layers?.busy ?? false, materials.length]);
     if (key === shown) return;
     shown = key;
     const busy = !layers || layers.busy;
@@ -157,7 +218,11 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
         layers?.setWeather(actor, activeLayer.id, next);
       },
     });
-    const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element];
+    const surfaceHeading = el(doc, "div", "detail-hint", "Surface");
+    surfaceHeading.title = "Katmanın fizik materyali: araç tutuşu, direnç ve yumuşak zemin izleri (Play'de).";
+    const surface = physicsForm(doc, activeLayer, busy || !activeLayer, physicsUi, status,
+      (physicalMaterial, overrides) => { if (activeLayer) layers?.setPhysics(actor, activeLayer.id, physicalMaterial, overrides); });
+    const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element, surfaceHeading, surface.element];
     if (fill) {
       const fillButton = wideButton(doc, "Fill Layer", "landscape-fill-layer", "Bütün terrain'i etkin katmanla doldurur (tek Undo).", () => void layers?.fill(actor, active));
       fillButton.disabled = busy || !activeLayer;

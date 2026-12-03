@@ -73,7 +73,7 @@ import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import { raycastTerrain, terrainFaceNormalAt, terrainSmoothNormalAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { createTerrainEditWorld } from "../../engine/terrain/terrainEdit.ts";
-import { TerrainEditingKey, type EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
+import { surfaceViewColors, TerrainEditingKey, type EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
@@ -446,7 +446,7 @@ export default defineRenderBinding({
           }
           if (entry.session && landscape) {
             const layers = entry.session.world.def.layers;
-            view.setEditorView(landscape.viewMode, Math.max(0, layers.findIndex((layer) => layer.id === landscape.activeLayerId)));
+            view.setEditorView(landscape.viewMode, Math.max(0, layers.findIndex((layer) => layer.id === landscape.activeLayerId)), surfaceViewColors(layers));
           }
           if (stream) {
             entry.sources = [{ position: [camera.x, camera.z] }];
