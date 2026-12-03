@@ -35,7 +35,9 @@ export function installAssetEditorStyle(doc: Document): void {
 .asset-table-head button{text-align:left;white-space:normal}
 .asset-table-viewport{height:360px;overflow:auto;position:relative}.asset-table-canvas{position:relative;min-width:var(--asset-min-width)}
 .asset-table-row{position:absolute;left:0;right:0;height:72px;border-bottom:1px solid var(--forge-border)}
-.asset-table-row>.details-body{min-width:0}.asset-table-row .detail-row{padding:3px;grid-template-columns:minmax(0,1fr)}
+.asset-table-cell{min-width:0;display:flex;align-items:center}.asset-table-cell>.details-body{min-width:0;flex:1}
+.asset-table-cell[data-changed=true]{background:#5a4a1e;box-shadow:inset 3px 0 #d0a93a}
+.asset-table-row .detail-row{padding:3px;grid-template-columns:minmax(0,1fr)}
 .asset-table-row .detail-row>span:first-child:not(.ref-control){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .asset-table-actions{display:flex;align-items:center}.asset-table-details{border-top:1px solid var(--forge-border);margin-top:12px}
 `;

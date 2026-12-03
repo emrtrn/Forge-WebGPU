@@ -4,6 +4,7 @@ import { createFormView, type FormView, type FormViewOptions } from "../ui/formV
 import { createAssetDataGrid } from "./assetDataGrid.ts";
 import { arrayFields, tableColumns, type TableColumn, type TableRow } from "./assetTableModel.ts";
 import type { AssetSession } from "./assetSession.ts";
+import type { AssetTableHistory } from "./assetTableHistory.ts";
 
 export { visibleTableRows } from "./assetDataGrid.ts";
 export { arrayFields } from "./assetTableModel.ts";
@@ -13,6 +14,7 @@ export function createAssetTable(options: {
   readonly fields: readonly FormField[];
   readonly session: AssetSession;
   readonly formOptions: Pick<FormViewOptions, "assetLabel" | "pickAsset" | "warn">;
+  readonly history?: AssetTableHistory;
 }) {
   const { document: doc, session } = options;
   const root = doc.createElement("div"), choices = doc.createElement("div"), details = doc.createElement("div");
@@ -53,6 +55,7 @@ export function createAssetTable(options: {
     document: doc, columns, locked, formOptions: options.formOptions,
     rows: () => items().map((value, index) => ({ key: String(index), label: String(index + 1), value, index })),
     select: (row) => { selected = row.index; updateDetails(); },
+    committed: (row, path) => options.history?.at(session, [...chosen!.path, row.index, ...path]),
     edit: (row, path, value, phase) => session.edit("Edit cell", [...chosen!.path, row.index, ...path], value, phase),
     actions: (row, canMove) => {
       const move = (to: number) => {
@@ -77,6 +80,16 @@ export function createAssetTable(options: {
   for (const entry of arrays) choices.append(button(pathKey(entry.path), () => { chosen = entry; selected = 0; grid.reset(); updateDetails(); }));
   const add = button("Add Row", () => { if (chosen) session.edit("Add row", chosen.path, [...items(), structuredClone(chosen.field.item.default)]); }, locked());
   add.dataset.testid = "asset-table-add"; choices.append(add);
+  if (options.history) {
+    const history = options.history;
+    const refresh = (force = false) => void history.refresh(session, force).then(() => {
+      grid.update();
+      historyButton.title = history.has(session) ? "Git HEAD" : "No committed version";
+      if (force && !history.has(session)) options.formOptions.warn?.("No committed version for this asset.");
+    }, (error: unknown) => options.formOptions.warn?.(String(error)));
+    const historyButton = button("Refresh Git Baseline", () => refresh(true));
+    choices.append(historyButton); refresh();
+  }
   root.append(choices, grid.element, details);
   updateDetails();
   return {

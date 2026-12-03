@@ -2,6 +2,7 @@
 // schema), no writes to real engine/sample content. Real GPU mode uses the
 // same scenarios with the WebGPU smoke command and --headed.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";
 const MODEL = `ast_${"a".repeat(31)}1`, MATERIAL = `ast_${"a".repeat(31)}2`, CLASS = `ast_${"a".repeat(31)}3`, DATA = `ast_${"a".repeat(31)}4`;
 const EXTRA_DATA = `ast_${"a".repeat(31)}0`;
+const CATEGORY = `ast_${"a".repeat(31)}b`;
 const EFFECT = `ast_${"f".repeat(30)}01`, ATLAS = `ast_${"f".repeat(30)}02`;
 const MESH = `act_${"b".repeat(31)}1`, INSTANCE = `act_${"b".repeat(31)}2`, CHILD = `act_${"b".repeat(31)}3`;
 const RIG = `ast_${"f".repeat(30)}04`, RIG_CLASS = `ast_${"f".repeat(30)}05`, CHARACTER = `act_${"b".repeat(31)}4`;
@@ -32,8 +34,9 @@ test.beforeAll(async () => {
   temp = await mkdtemp(join(tmpdir(), "forge-asset-editors-smoke-")); project = join(temp, "game");
   await cp(join(REPO, "samples/starter"), project, { recursive: true });
   await mkdir(disk(FOLDER), { recursive: true }); await mkdir(disk(LEVEL), { recursive: true });
-  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, DataAssetsKey, SkeletalClipsKey, array, object, text, num } from '@forge/sdk';
-const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}), stats: object({ speed: num({default:0}) }) })) } });
+  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, DataAssetsKey, SkeletalClipsKey, array, assetRef, object, text, num } from '@forge/sdk';
+const Category = defineJsonAssetType('test.category', 1, { suffix: '.category.json', fields: { name: text({default:'Category'}) } });
+const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), category: assetRef({assetType:Category.name}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}), stats: object({ speed: num({default:0}) }) })) } });
 const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', create(world) {
   let stop: (() => void) | undefined;
   return {
@@ -43,7 +46,11 @@ const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', cre
     endPlay() { stop?.(); },
   };
 } });
-export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values],subsystems:[AnimationEventProbe]})],
+export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values, Category],subsystems:[AnimationEventProbe]})],
+  async validateData(assets) {
+    const all = await assets.list(Values);
+    return all.filter(row => row.title === 'Require category' && !row.category).map(row => row.title + ': choose a category.');
+  },
   onBeginPlay(ctx) {
     if (!new URLSearchParams(location.search).has('readAssets')) return;
     const assets = ctx.services.require(DataAssetsKey);
@@ -80,6 +87,7 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   } });
   await write(`${FOLDER}/data.values.json`, { schema: "test.values/1", id: DATA, title: "Values", rows: Array.from({ length: 1000 }, (_, index) => ({ label: `Row ${index}`, value: index % 100 })) });
   await write(`${FOLDER}/extra.values.json`, { schema: "test.values/1", id: EXTRA_DATA, title: "Second source", rows: [{ label: "Second row", value: 2 }] });
+  await write(`${FOLDER}/materials.category.json`, { schema: "test.category/1", id: CATEGORY, name: "Materials" });
   await write(`${LEVEL}/level.json`, { schema: "forge.level/1", id: `lvl_${"c".repeat(32)}`, actors: [
     { id: MESH, name: "Mesh", spatiallyLoaded: false, components: { mesh: { type: "forge.staticMesh@2", mesh: MODEL } } },
     { id: INSTANCE, name: "Instance", class: CLASS, spatiallyLoaded: false, transform: { p: [2, 0, 0] }, overrides: { shape: { type: "forge.shape@2", castShadow: false } } },
@@ -472,6 +480,40 @@ test("S10c one type table edits records and array rows in their own files", asyn
   } finally {
     await Promise.all(["data", "extra"].map((name, index) => writeFile(disk(`${FOLDER}/${name}.values.json`), originals[index]!)));
   }
+});
+
+test("S10d compares with Git HEAD and validates draft references in a type table", async ({ page }) => {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: project, windowsHide: true, stdio: "pipe" });
+  git("init");
+  git("add", "--", `${FOLDER}/data.values.json`);
+  git("-c", "user.name=Forge Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Committed data fixture");
+  await open(page);
+  await asset(page, "data.values.json");
+  await page.getByTestId("asset-editor-type-table").click();
+  const table = page.getByTestId("asset-type-table");
+  const title = table.getByTestId(`asset-cell-${DATA}-title-value`);
+  await title.fill("Require category");
+  await title.press("Tab");
+  const restore = table.getByRole("button", { name: "Restore committed Title in data" });
+  await expect(restore).toBeVisible();
+  await page.getByTestId("asset-editor-validate-data").click();
+  await expect(page.getByTestId("asset-editor-status")).toHaveText("Require category: choose a category.");
+  const category = table.getByTestId(`asset-cell-${DATA}-category-value`);
+  await category.locator("..").getByRole("button", { name: "Browse" }).click();
+  const picker = page.getByTestId("asset-editor-picker");
+  await expect(picker.getByTestId("asset-editor-picker-item")).toHaveCount(1);
+  await picker.locator(`[data-id="${CATEGORY}"]`).click();
+  await expect(category).toHaveText("materials");
+  await page.getByTestId("asset-editor-validate-data").click();
+  await expect(page.getByTestId("asset-editor-status")).toHaveText("Data validation passed.");
+  await restore.click();
+  await expect(title).toHaveValue("Values");
+  await expect(restore).toHaveCount(0);
+  await page.getByTestId("asset-editor-undo").click();
+  await expect(title).toHaveValue("Require category");
+  await page.getByTestId("asset-editor-close").click();
+  await page.getByTestId("asset-unsaved-discard").click();
+  await expect(page.getByTestId("asset-editor")).toHaveCount(0);
 });
 
 test("game JSON data: virtual table, compound row form, undo, canonical save and reopen", async ({ page }) => {

@@ -1,6 +1,7 @@
 // One schema-driven window for all asset documents. Specialisations add
 // tools/preview, never another save path, history or hand-written field form.
-import { isJsonAssetType, type AssetPreviewController, type FormField, type SaveClient, type SchemaRegistry } from "../../core/index.ts";
+import { isId, isJsonAssetType, type AssetPreviewController, type FormField, type SaveClient, type SchemaRegistry } from "../../core/index.ts";
+import { createDataAssets, type DataAssets } from "../../engine/world/worldAssets.ts";
 import { openPicker } from "../details/pickerPopover.ts";
 import { openCompareWindow } from "../session/conflictUi.ts";
 import type { AssetEditorExtension, AssetEditorExtensionContext, AssetEditorPresentation } from "../host/assetEditorTypes.ts";
@@ -15,6 +16,7 @@ import { installAssetEditorStyle } from "./assetEditorStyle.ts";
 import { openAssetSession, type AssetSession } from "./assetSession.ts";
 import { arrayFields, createAssetTable } from "./assetTable.ts";
 import { createAssetTypeTable } from "./assetTypeTable.ts";
+import { createAssetTableHistory } from "./assetTableHistory.ts";
 import { createTreeSpeciesRow, treeHabitDraft } from "./treeRecipePresets.ts";
 import { createClassTools } from "./classTools.ts";
 import { fetchRecipeLinks } from "./recipeClient.ts";
@@ -29,6 +31,7 @@ export interface AssetEditorOptions {
   readonly catalog: AssetCatalog;
   readonly editors: readonly FeatureEditorDef[];
   readonly modelClipNames?: ModelClipNames;
+  readonly validateData?: (assets: DataAssets) => readonly string[] | Promise<readonly string[]>;
   readonly source: () => EditableAsset | null;
   readonly lookup: (guid: string) => EditableAsset | null;
   readonly status: (message: string) => void;
@@ -109,6 +112,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
       if (!preview) window.classList.add("is-data");
       const pickAsset = (type: string | null) => openPicker({ document: doc, host: fields, title: "Select Asset", testId: "asset-editor-picker", items: options.catalog.ofType(type).map((item) => ({ id: item.guid, label: item.name, note: item.file })) });
       const formOptions = { assetLabel: (id: string) => options.catalog.label(id), pickAsset, warn: status };
+      const history = createAssetTableHistory(options.client);
       const fieldsForEditor = filterAssetFields(adapter.fields, presentation?.handledFields ?? []);
       const treeFields = {
         tree: fieldsForEditor.filter(field => field.key !== "shrub"),
@@ -155,12 +159,12 @@ export function createAssetEditor(options: AssetEditorOptions) {
             if (!sources.some((source) => source.asset.id === asset.id)) sources.push({ asset, adapter });
             typeTable = createAssetTypeTable({
               document: doc, fields: visible, current: opened, sources, client: options.client,
-              status, formOptions, changed: update, save: (current) => saveSession(current, false),
+              status, formOptions, history, changed: update, save: (current) => saveSession(current, false),
             });
           }
           formHost.append(typeTable.element);
         } else if (mode === "table") {
-          table = createAssetTable({ document: doc, session: opened, fields: visible, formOptions }); formHost.append(table.element);
+          table = createAssetTable({ document: doc, session: opened, fields: visible, formOptions, ...(adapter.kind === "json" ? { history } : {}) }); formHost.append(table.element);
         } else {
           form = createFormView({ document: doc, fields: visible, value: opened.value(), disabled: !asset.writable, testIdPrefix: "asset-field", ...formOptions,
             ...(uiState ? { uiState } : {}),
@@ -235,6 +239,29 @@ export function createAssetEditor(options: AssetEditorOptions) {
       if (hasArrays || hasTypeTable) button("Form", "asset-editor-form", () => { mode = "form"; drawForm(); update(); });
       if (hasArrays) button("Table", "asset-editor-table", () => { mode = "table"; drawForm(); update(); });
       if (hasTypeTable) button("Type Table", "asset-editor-type-table", () => { mode = "type"; drawForm(); update(); });
+      if (adapter.kind === "json" && options.validateData) {
+        const validateData = options.validateData;
+        const validate = button("Validate Data", "asset-editor-validate-data", () => {
+          validate.disabled = true;
+          const snapshot = new Map(options.catalog.ofType(null).map((item) => [item.guid, {
+            ...item, draft: typeTable?.draft(item.guid) ?? (item.guid === opened.asset.id ? opened.value() : undefined),
+          }]));
+          const assets = createDataAssets(options.registry, {
+            type: (id) => snapshot.get(id)?.type ?? null,
+            idsOfType: (type) => [...snapshot.values()].flatMap(({ guid, type: found }) => found === type && isId(guid, "asset") ? [guid] : []),
+          }, async (id) => {
+            const item = snapshot.get(id);
+            if (!item) throw new Error(`Unknown data asset: ${id}`);
+            if (item.draft) return item.draft;
+            const file = await options.client.read(item.file);
+            if (!file) throw new Error(`Missing data asset: ${item.file}`);
+            return JSON.parse(file.text);
+          });
+          void Promise.resolve().then(() => validateData(assets)).then((issues) => {
+            status(issues.length ? issues.join("\n") : "Data validation passed.");
+          }, (error: unknown) => status(String(error))).finally(() => { validate.disabled = false; });
+        });
+      }
       if (preview) button("Focus", "asset-editor-focus", () => preview?.focus());
       const presets = options.editors.flatMap((editor) => editor.newAssets).filter((template) => template.type === asset.type);
       if (presets.length) button("Preset…", "asset-editor-preset", () => {

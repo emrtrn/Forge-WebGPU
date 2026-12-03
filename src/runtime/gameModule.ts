@@ -16,6 +16,7 @@ import {
   type SubsystemDef,
 } from "../core/index.ts";
 import type { BehaviorDefinition } from "../engine/behavior/worldBehavior.ts";
+import type { DataAssets } from "../engine/world/worldAssets.ts";
 
 export interface GameModeDef {
   readonly id: string;
@@ -31,6 +32,8 @@ export interface GameModuleDef {
   readonly features: readonly FeatureDef[];
   readonly behaviors: readonly BehaviorDefinition[];
   readonly gameModes: readonly GameModeDef[];
+  /** Optional project rules for checking data in the editor, including its current drafts. */
+  readonly validateData?: (assets: DataAssets) => readonly string[] | Promise<readonly string[]>;
   readonly onBeginPlay?: (ctx: SubsystemContext) => void;
   readonly onEndPlay?: (ctx: SubsystemContext, reason: EndPlayReason) => void;
 }

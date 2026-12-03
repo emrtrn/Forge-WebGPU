@@ -168,6 +168,7 @@ export interface EditorStartOptions {
   readonly document: Document;
   /** Engine features, then the game module's. */
   readonly features: readonly FeatureDef[];
+  readonly validateData?: import("../runtime/gameModule.ts").GameModuleDef["validateData"];
   readonly gameModes?: readonly { readonly id: string; readonly label: string }[];
   readonly bindings: readonly RenderBindingDef[];
   readonly client: SaveClient;
@@ -614,6 +615,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       item?.id && item.type ? { ...item, id: item.id, type: item.type } : null;
     const assetEditor = createAssetEditor({
       document: doc, registry, client: options.client, catalog: assets, editors, modelClipNames,
+      ...(options.validateData ? { validateData: options.validateData } : {}),
       status: (message) => shell.status(message),
       lookup: (id) => editableAsset(content.index().byId(id)),
       source: () => {

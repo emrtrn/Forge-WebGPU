@@ -44,6 +44,8 @@ export interface ContentClient {
 
 /** The editor's client: reads and writes through the dev server's save service. */
 export interface SaveClient extends ContentClient {
+  /** A schema-defined data asset in Git HEAD, or null when it has no committed version. */
+  readCommitted?(path: string): Promise<string | null>;
   save(request: SaveRequestBody): Promise<SaveResponseBody>;
   stageBinary(bytes: Uint8Array): Promise<{ readonly id: string; readonly size: number; readonly revision: string }>;
   /** Starts (or replaces) a play session: the level's unsaved files in a layer, never the project's files. */
@@ -126,6 +128,12 @@ export function createSaveClient(options: { readonly fetch: Fetch; readonly base
   const headers = { [FORGE_REQUEST_HEADER]: "1" };
   const layer = options.play === undefined ? "" : `&play=${encodeURIComponent(options.play)}`;
   return {
+    async readCommitted(path) {
+      const response = await options.fetch(`${base}/__forge/committed-data?path=${encodeURIComponent(path)}`, { headers });
+      if (response.status === 404) return null;
+      if (response.status !== 200) throw new SaveClientError(response.status, `Reading committed ${path} failed: ${response.status}`);
+      return ((await response.json()) as { text: string | null }).text;
+    },
     async readBinary(path) {
       const response = await options.fetch(`${base}/__forge/read?path=${encodeURIComponent(path)}${layer}`, { headers });
       if (response.status === 404) return null;

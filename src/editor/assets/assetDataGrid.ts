@@ -1,4 +1,5 @@
 import { getAtPath, type FormPath } from "../../engine/edit/formPath.ts";
+import { jsonEquals } from "../../core/index.ts";
 import { createFormView, type FormView, type FormViewOptions } from "../ui/formView.ts";
 import { matchTableRows, type TableColumn, type TableRow } from "./assetTableModel.ts";
 
@@ -17,6 +18,7 @@ export function createAssetDataGrid<Row extends TableRow>(options: {
   select: (row: Row) => void;
   edit: (row: Row, path: FormPath, value: unknown, phase: "input" | "commit") => void;
   actions?: (row: Row, canMove: boolean) => readonly HTMLElement[];
+  committed?: (row: Row, path: FormPath) => unknown;
   formOptions: Pick<FormViewOptions, "assetLabel" | "pickAsset" | "warn">;
 }) {
   const { document: doc } = options;
@@ -43,6 +45,10 @@ export function createAssetDataGrid<Row extends TableRow>(options: {
     node.addEventListener("click", run); return node;
   };
   const reset = () => { viewport.scrollTop = 0; stamp = ""; draw(); };
+  const change = (row: Row, column: TableColumn) => {
+    const previous = options.committed?.(row, column.path);
+    return previous !== undefined && !jsonEquals(previous, getAtPath(row.value, column.path)) ? { previous } : null;
+  };
   function draw(): void {
     const cols = options.columns();
     const nextColumns = JSON.stringify(cols.map(({ key, label }) => [key, label]));
@@ -58,7 +64,8 @@ export function createAssetDataGrid<Row extends TableRow>(options: {
       sortBy && sort ? { column: sortBy, direction: sort.direction } : null, options.formOptions.assetLabel);
     const range = visibleTableRows(rows.length, viewport.scrollTop, viewport.clientHeight || 400);
     const visible = rows.slice(range.start, range.end), canMove = !search.value.trim() && !(filterBy && filter.value.trim()) && !sort;
-    const nextStamp = JSON.stringify([nextColumns, sort, range.start, rows.length, canMove, visible.map((row) => [row.key, row.label, options.locked(row)])]);
+    const nextStamp = JSON.stringify([nextColumns, sort, range.start, rows.length, canMove, visible.map((row) =>
+      [row.key, row.label, options.locked(row), options.committed ? cols.map((column) => change(row, column)) : null])]);
     if (stamp === nextStamp) {
       const byKey = new Map(visible.map((row) => [row.key, row]));
       for (const { view, key, column } of views) view.update({ value: getAtPath(byKey.get(key)?.value, column.path) });
@@ -84,7 +91,18 @@ export function createAssetDataGrid<Row extends TableRow>(options: {
           testIdPrefix: `asset-cell-${row.key}-${column.key}`,
           onChange: (change) => options.edit(row, [...column.path, ...change.path.slice(1)], change.value, change.phase),
         });
-        views.push({ view, key: row.key, column }); node.append(view.element);
+        views.push({ view, key: row.key, column });
+        const edited = change(row, column);
+        const cell = doc.createElement("div"); cell.className = "asset-table-cell"; cell.append(view.element);
+        if (edited) {
+          cell.dataset.changed = "true";
+          const restore = button("↶", () => options.edit(row, column.path, edited.previous, "commit"));
+          restore.setAttribute("aria-label", `Restore committed ${column.label} in ${row.label}`);
+          restore.title = "Restore committed value";
+          restore.disabled = options.locked(row);
+          cell.append(restore);
+        }
+        node.append(cell);
       }
       if (options.actions) {
         const actions = doc.createElement("div"); actions.className = "asset-table-actions";

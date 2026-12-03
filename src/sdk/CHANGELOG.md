@@ -8,6 +8,14 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.32
+
+API: 74c1e12054a918e8
+
+Game modules can supply `validateData(assets)` to check project data in
+the editor. It reads through `DataAssets`, with the current table drafts
+included, and returns a list of issues for the author.
+
 ## 0.1.31
 
 API: 8bb8284e8dbc2197

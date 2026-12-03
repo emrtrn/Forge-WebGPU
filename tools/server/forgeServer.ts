@@ -77,6 +77,7 @@ import { MANIFEST_FILE, type SaveRequest, type SaveResult } from "../save/transa
 import { normalizeProjectPath, ProjectPathError, resolveWritablePath, type WritePolicy } from "./projectPaths.ts";
 import { createHlodJobs, type HlodJobs } from "./hlodJobs.ts";
 import { createWorldBuilderServer, type StartWorldBuild } from "./worldBuilder.ts";
+import { readGitAssetBaseline } from "./gitAssetBaseline.ts";
 
 export const STAGING_DIR = ".forge-staging";
 export const THUMBNAIL_DIR = ".forge-cache/thumbnails";
@@ -628,6 +629,14 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
       "POST /__forge/world-random": () => worldRandom(req, res),
       "POST /__forge/stage-binary": () => stage(req, res),
       "GET /__forge/read": () => read(url, res),
+      "GET /__forge/committed-data": async () => {
+        const path = url.searchParams.get("path");
+        const { index } = await current();
+        const entry = path && [...index.entries.values()].find((asset) =>
+          `${asset.root}/${asset.path}` === path && index.jsonAssets.has(asset.id));
+        if (!path || !entry) { send(res, 404, { text: null }); return; }
+        send(res, 200, { text: await readGitAssetBaseline(authoring.resolveReadable(path)) });
+      },
       "GET /__forge/identity": async () => send(res, 200, options.identity ?? {}),
       "GET /__forge/classes": async () => send(res, 200, { classes: classes.all() }),
       "GET /__forge/asset-files": () => current().then(async ({ index, scan }) =>

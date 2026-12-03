@@ -198,6 +198,7 @@ interface GameModuleDef
   readonly kind: "gameModule"
   readonly onBeginPlay?: ((ctx: SubsystemContext) => void) | undefined
   readonly onEndPlay?: ((ctx: SubsystemContext, reason: EndPlayReason) => void) | undefined
+  readonly validateData?: ((assets: DataAssets) => readonly string[] | Promise<readonly string[]>) | undefined
 
 type IdKind = "actor" | "asset" | "level"
 
@@ -344,7 +345,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.31"
+const SDK_VERSION: "0.1.32"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -778,7 +779,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.31"
+const SDK_VERSION: "0.1.32"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

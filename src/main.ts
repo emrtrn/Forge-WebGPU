@@ -539,6 +539,7 @@ async function openEditor(): Promise<void> {
       document,
       features: [...features, ...(gameModule?.features ?? [])],
       gameModes: gameModule?.gameModes?.map(({ id, label }: GameModeDef) => ({ id, label })) ?? [],
+      ...(gameModule?.validateData ? { validateData: gameModule.validateData } : {}),
       bindings,
       client: createSaveClient({ fetch: pageFetch }),
       assetUrls: urls,

@@ -5,6 +5,7 @@ import { createAssetDataGrid } from "./assetDataGrid.ts";
 import { arrayFields, tableColumns, type TableColumn, type TableRow } from "./assetTableModel.ts";
 import type { AssetDocumentAdapter, EditableAsset } from "./assetDocument.ts";
 import { openAssetSession, type AssetSession } from "./assetSession.ts";
+import type { AssetTableHistory } from "./assetTableHistory.ts";
 
 interface SourceRow extends TableRow {
   readonly session: AssetSession;
@@ -18,6 +19,7 @@ export function createAssetTypeTable(options: {
   sources: readonly { asset: EditableAsset; adapter: AssetDocumentAdapter }[];
   client: SaveClient;
   formOptions: Pick<FormViewOptions, "assetLabel" | "pickAsset" | "warn">;
+  history: AssetTableHistory;
   status(message: string): void;
   changed(): void;
   save(session: AssetSession): Promise<boolean>;
@@ -59,6 +61,7 @@ export function createAssetTypeTable(options: {
   };
   const grid = createAssetDataGrid<SourceRow>({
     document: doc, rows: currentRows, columns, locked: (row) => locked(row.session), formOptions: options.formOptions, edit,
+    committed: (row, path) => options.history.at(row.session, [...row.path, ...path]),
     select(row) { selected = row.session; selectedPath = row.path; selectedKey = row.key; updateDetails(); options.changed(); },
   });
   function updateDetails(): void {
@@ -77,8 +80,20 @@ export function createAssetTypeTable(options: {
     details.replaceChildren(title, view.element);
   }
   const update = () => { grid.update(); updateDetails(); };
+  const refresh = (force = false) => {
+    const snapshot = [...sessions.values()];
+    void Promise.allSettled(snapshot.map((session) => options.history.refresh(session, force))).then((results) => {
+      if (disposed) return;
+      const missing = snapshot.filter((session) => !options.history.has(session)).length;
+      const error = results.find((result) => result.status === "rejected");
+      if (error?.status === "rejected") options.status(String(error.reason));
+      else if (force) options.status(missing ? `${missing} records have no committed version.` : "Git baseline refreshed.");
+      update();
+    });
+  };
   const show = (next: typeof array) => { array = next; selectedPath = []; selectedKey = selected.asset.id; detailStamp = ""; grid.reset(); updateDetails(); };
   choices.append(button("Records", () => show(null)), ...arrayFields(options.fields).map((entry) => button(pathKey(entry.path), () => show(entry))));
+  choices.append(button("Refresh Git Baseline", () => refresh(true)));
   element.append(choices, grid.element, details);
   options.status("Loading records…");
   void Promise.allSettled(options.sources.filter(({ asset }) => asset.id !== options.current.asset.id)
@@ -94,10 +109,11 @@ export function createAssetTypeTable(options: {
     }
     loading = false;
     options.status(errors.length ? errors.join("\n") : `Loaded ${sessions.size} records.`);
-    update(); options.changed();
+    update(); options.changed(); refresh();
   });
   return {
     element, update,
+    draft: (id: string) => sessions.get(id)?.value(),
     active: () => selected,
     busy: () => busy,
     dirty: () => [...sessions.values()].some((session) => session.dirty()),
