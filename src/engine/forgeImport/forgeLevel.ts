@@ -39,6 +39,7 @@ import {
   type JsonObject,
   type LevelDoc,
   type LevelId,
+  type LevelSettings,
 } from "../../core/index.ts";
 import type { LayoutPlacement } from "./placementSource.ts";
 import { normalizeWorldTerrain } from "../terrain/terrainDefinition.ts";
@@ -222,14 +223,19 @@ function isEmpty(value: unknown): boolean {
  * decision 1: both are level settings). An invalid or missing value keeps the
  * level setting's default (view distance 0: the camera's own far plane).
  */
-function streamingSettings(layout: JsonObject): { viewDistance: number; loadRange: number } {
+function levelSettings(layout: JsonObject): Pick<LevelSettings, "viewDistance" | "loadRange" | "gravity" | "killZ"> {
   const settings = isJsonObject(layout.worldSettings) ? layout.worldSettings : {};
   const view = settings.viewDistance;
   const grids = isJsonObject(settings.partition) && isJsonObject(settings.partition.grids) ? settings.partition.grids : {};
   const range = isJsonObject(grids.main) ? grids.main.loadRange : undefined;
+  const gravity = settings.gravity;
+  const killZ = settings.killZ;
   return {
     viewDistance: typeof view === "number" && Number.isFinite(view) && view > 0 ? view : LevelSettingsFields.viewDistance.default,
     loadRange: typeof range === "number" && Number.isFinite(range) && range > 0 ? range : LevelSettingsFields.loadRange.default,
+    gravity: Array.isArray(gravity) && gravity.length === 3 && gravity.every((entry) => typeof entry === "number" && Number.isFinite(entry))
+      ? [Number(gravity[0]), Number(gravity[1]), Number(gravity[2])] : [...LevelSettingsFields.gravity.default],
+    killZ: typeof killZ === "number" && Number.isFinite(killZ) ? killZ : LevelSettingsFields.killZ.default,
   };
 }
 
@@ -426,7 +432,7 @@ export function importForgeLevel(input: ForgeLevelInput, options: ForgeLevelOpti
   }
 
   return {
-    level: { schema: LEVEL_SCHEMA, id: levelId, settings: { cellSize, wind: forgeLevelWind(layout), ...streamingSettings(layout), landmarkDistance: 0 }, actors },
+    level: { schema: LEVEL_SCHEMA, id: levelId, settings: { cellSize, wind: forgeLevelWind(layout), ...levelSettings(layout), landmarkDistance: 0 }, actors },
     terrains,
     foliage: foliage?.part ?? null,
     report: {

@@ -1,5 +1,6 @@
-import { createId, createServiceKey, type ActorId, type AssetId, type ComponentMap, type SubsystemContext, type Transform, type Vec4, type WorldActor } from "../../core/index.ts";
+import { createId, createServiceKey, LevelSettingsKey, parseComponentTypeTag, type ActorId, type AssetId, type ComponentMap, type SubsystemContext, type Transform, type Vec4, type WorldActor } from "../../core/index.ts";
 import { decomposeMat4, rotate } from "../../engine/math/affine.ts";
+import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 
 export interface PlayerStartOptions {
@@ -40,8 +41,20 @@ function findPlayerCharacter(world: SubsystemContext): WorldActor | undefined {
     ?? world.componentsOf("forge.behavior").find(({ component }) => component.script === "input-move")?.actor;
 }
 
-export function createPlayerService(world: SubsystemContext): PlayerService {
+export function createPlayerService(world: SubsystemContext): PlayerService & {
+  restoreBelowKillZ(): void;
+  forgetSpawn(id: ActorId): void;
+} {
   let current: ActorId | null = null;
+  const spawnPoses = new Map<ActorId, Transform>();
+  function possess(id: ActorId | null): void {
+    const actor = id === null ? undefined : world.actor(id);
+    if (id && !actor) throw new Error(`Cannot possess an actor outside the World: ${id}.`);
+    if (actor && actor.parent === null && !spawnPoses.has(actor.id) && Object.values(actor.components).some(
+      (component) => parseComponentTypeTag(component.type)?.name === "forge.characterMovement",
+    )) spawnPoses.set(actor.id, structuredClone(actor.transform));
+    current = id;
+  }
   return {
     start: (options) => computePlayerStartSpawn(world, options),
     existing: () => findPlayerCharacter(world),
@@ -57,13 +70,18 @@ export function createPlayerService(world: SubsystemContext): PlayerService {
         },
       }]);
       if (!actor) throw new Error("The supplied player pawn could not be spawned.");
-      current = actor.id;
+      possess(actor.id);
       return actor;
     },
-    possess(actor) {
-      if (actor && !world.actor(actor)) throw new Error(`Cannot possess an actor outside the World: ${actor}.`);
-      current = actor;
-    },
+    possess,
     possessed: () => current === null ? undefined : world.actor(current),
+    restoreBelowKillZ() {
+      const actor = current === null ? undefined : world.actor(current);
+      const spawn = actor && spawnPoses.get(actor.id);
+      const limit = world.services.require(LevelSettingsKey).current.killZ;
+      if (!actor || !spawn || actor.transform.p[1] > limit || spawn.p[1] <= limit) return;
+      world.services.require(ActorMotionKey).setTransforms([{ actor: actor.id, transform: structuredClone(spawn) }]);
+    },
+    forgetSpawn(id) { spawnPoses.delete(id); },
   };
 }

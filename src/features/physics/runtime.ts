@@ -1,4 +1,4 @@
-import { defineSubsystem, isJsonObject, parseComponentTypeTag, type ActorId, type ComponentRecord, type Vec3, type WorldActor } from "../../core/index.ts";
+import { defineSubsystem, isJsonObject, LevelSettingsKey, parseComponentTypeTag, type ActorId, type ComponentRecord, type Vec3, type WorldActor } from "../../core/index.ts";
 import { parentWorldMatrix } from "../../engine/gizmo/dragSession.ts";
 import { composeMat4, decomposeMat4, invertMat4, multiplyMat4, type Mat4 } from "../../engine/math/affine.ts";
 import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
@@ -374,6 +374,9 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       ray: (query, accept) => physics.casts.ray(query, {}, accept),
     });
     return {
+      beginPlay() {
+        physics.setGravity(world.services.require(LevelSettingsKey).current.gravity);
+      },
       actorsAdded: addActors,
       actorsRemoved: removeActors,
       actorsChanged(changes) {

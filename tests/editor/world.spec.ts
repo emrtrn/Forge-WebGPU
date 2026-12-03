@@ -40,6 +40,14 @@ test("World Settings: the level's Cell Size, its one-per-level actors, select on
   const settings = page.getByTestId("world-settings");
   await expect(settings).toBeVisible();
   await expect(page.getByTestId("world-settings-cell-size")).toHaveText("128");
+  await expect(page.getByTestId("world-settings-gravity[1]")).toHaveValue("-9.81");
+  const killZ = page.getByTestId("world-settings-killZ");
+  await expect(killZ).toHaveValue("-20");
+  await killZ.fill("-75");
+  await killZ.press("Tab");
+  await expect(killZ).toHaveValue("-75");
+  await page.keyboard.press("Control+z");
+  await expect(killZ).toHaveValue("-20");
   await expect(page.getByTestId("world-settings-select-forge.worldEnvironment")).toHaveText("World Environment");
 
   await page.getByTestId("world-settings-add-forge.skyAtmosphere").click();

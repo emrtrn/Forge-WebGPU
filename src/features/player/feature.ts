@@ -16,6 +16,7 @@ export default defineFeature({
   components: [PlayerStart, CharacterMovement, TargetPoint, Interaction, Camera, SpringArm, GameplaySpline, ViewModel],
   subsystems: [defineSubsystem({
     id: "forge.player",
+    tickGroups: ["postPhysics"],
     create(world) {
       const player = createPlayerService(world);
       world.services.provide(PlayerServiceKey, player);
@@ -88,7 +89,13 @@ export default defineFeature({
         },
       });
       return {
-        actorsRemoved: (actors) => { for (const actor of actors) movement.forget(actor.id); },
+        tick: () => player.restoreBelowKillZ(),
+        actorsRemoved(actors) {
+          for (const actor of actors) {
+            movement.forget(actor.id);
+            player.forgetSpawn(actor.id);
+          }
+        },
         actorsChanged(changes) {
           for (const { actor, transformOnly, source } of changes) {
             if (!transformOnly || source !== "forge.player") movement.forget(actor.id);

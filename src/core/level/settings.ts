@@ -31,6 +31,8 @@ export const WindFields = {
 
 export const LevelSettingsFields = {
   gameMode: text({ label: "Game Mode", hint: "Oyunun bu level için seçilen oyun modu." }),
+  gravity: vec3({ default: [0, -9.81, 0], label: "Gravity", hint: "Rigid body acceleration along X, Y and Z (m/s²)." }),
+  killZ: num({ default: -20, step: .5, label: "Kill Z", hint: "The possessed character returns to its spawn at or below this Y coordinate (m)." }),
   cellSize: num({
     min: 16,
     max: 4096,

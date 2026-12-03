@@ -66,32 +66,33 @@ export function createWorldSettings(options: WorldSettingsOptions): WorldSetting
     return line;
   };
 
-  const streamingFeedback = el("div", "detail-hint");
-  streamingFeedback.setAttribute("role", "status");
-  const streamingValue = (): Record<string, unknown> => ({
-    viewDistance: editor.level.level.settings.viewDistance,
-    loadRange: editor.level.level.settings.loadRange,
-  });
-  let streamingInput = false;
-  const streamingForm = createFormView({
-    document: doc,
-    fields: formFields({ viewDistance: LevelSettingsFields.viewDistance, loadRange: LevelSettingsFields.loadRange }),
-    value: streamingValue(),
-    testIdPrefix: "world-settings",
-    warn: (message) => { streamingFeedback.textContent = message; },
-    onChange: (change) => {
-      const key = String(change.path[0]);
-      streamingInput = change.phase === "input";
-      let result;
-      try {
-        result = editor.edit(`Edit ${key}`, (tx) => tx.setSettings({ [key]: change.value }), { coalesce: `world-settings:${key}` });
-      } finally {
-        streamingInput = false;
-      }
-      if (change.phase === "commit") editor.level.history.seal();
-      streamingFeedback.textContent = result.ok ? "" : result.issues.map((issue) => issue.message).join(" ");
-    },
-  });
+  let settingsInput = false;
+  const settingsForm = (fields: Parameters<typeof formFields>[0]) => {
+    const feedback = el("div", "detail-hint");
+    feedback.setAttribute("role", "status");
+    const form = createFormView({
+      document: doc,
+      fields: formFields(fields),
+      value: editor.level.level.settings,
+      testIdPrefix: "world-settings",
+      warn: (message) => { feedback.textContent = message; },
+      onChange: (change) => {
+        const key = String(change.path[0]);
+        settingsInput = change.phase === "input";
+        let result;
+        try {
+          result = editor.edit(`Edit ${key}`, (tx) => tx.setSettings({ [key]: change.value }), { coalesce: `world-settings:${key}` });
+        } finally {
+          settingsInput = false;
+        }
+        if (change.phase === "commit") editor.level.history.seal();
+        feedback.textContent = result.ok ? "" : result.issues.map((issue) => issue.message).join(" ");
+      },
+    });
+    return { form, feedback };
+  };
+  const streamingSettings = settingsForm({ viewDistance: LevelSettingsFields.viewDistance, loadRange: LevelSettingsFields.loadRange });
+  const physicsSettings = settingsForm({ gravity: LevelSettingsFields.gravity, killZ: LevelSettingsFields.killZ });
 
   /** Generate Zones' last outcome: the panel redraws after the edit, the line is drawn again from it. */
   let zoneReport: { text: string; zones: number; portals: number } | null = null;
@@ -101,7 +102,7 @@ export function createWorldSettings(options: WorldSettingsOptions): WorldSetting
     if (zoneReport) { element.dataset.zones = String(zoneReport.zones); element.dataset.portals = String(zoneReport.portals); }
   };
   const draw = (): void => {
-    if (streamingInput) return;
+    if (settingsInput) return;
     const level = editor.level.level;
     const heading = el("div", "detail-heading");
     heading.append(el("strong", "", "World Settings"), el("span", "", editor.level.folder));
@@ -137,12 +138,15 @@ export function createWorldSettings(options: WorldSettingsOptions): WorldSetting
       }
     });
     levelPart.body.append(row("Game Mode", gameMode), modeFeedback);
+    const physics = createSection(doc, "Physics", { testId: "world-settings-physics" });
+    physicsSettings.form.update(level.settings);
+    physics.body.append(physicsSettings.form.element, physicsSettings.feedback);
     const streaming = createSection(doc, "Streaming", { testId: "world-settings-streaming" });
-    streamingForm.update(streamingValue());
+    streamingSettings.form.update(level.settings);
     streaming.body.append(
-      streamingForm.element,
+      streamingSettings.form.element,
       el("div", "detail-hint", "Hücreler kameranın Load Range çevresinde yüklenir. View Distance oyun kamerasının uzak düzlemidir; editör kamerası kendi uzak düzlemini kullanır."),
-      streamingFeedback,
+      streamingSettings.feedback,
     );
     const shadows = createSection(doc, "Shadows", { testId: "world-settings-shadows" });
     const enabled = el("input");
@@ -238,7 +242,7 @@ export function createWorldSettings(options: WorldSettingsOptions): WorldSetting
       environment.body.append(row(item.label, button));
     }
     environment.body.append(el("div", "detail-hint", "Ortamın değerleri bu aktörlerin bileşenlerindedir; seçip Details'te düzenleyin."));
-    body.replaceChildren(heading, levelPart.section, streaming.section, shadows.section, zones.section, environment.section);
+    body.replaceChildren(heading, levelPart.section, physics.section, streaming.section, shadows.section, zones.section, environment.section);
   };
 
   const onPointerDown = (event: Event): void => {

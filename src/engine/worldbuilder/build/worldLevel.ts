@@ -199,6 +199,8 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
       schema: LEVEL_SCHEMA,
       id: levelId,
       settings: keep ? structuredClone(keep.settings) : {
+        gravity: [...LevelSettingsFields.gravity.default],
+        killZ: LevelSettingsFields.killZ.default,
         cellSize: options.cellSize ?? WORLD_LEVEL_CELL_SIZE,
         wind: { directionDeg: 45, strength: .3, gust: .3 },
         viewDistance: LevelSettingsFields.viewDistance.default,

@@ -85,6 +85,26 @@ test("headless physics is queryable before the first step and stays isolated acr
   }
 });
 
+test("headless physics uses the level's gravity vector", async () => {
+  const body = {
+    id: actorId("f"), name: "Body",
+    components: { collider: { type: "forge.collider@1", motion: "dynamic" } },
+  };
+  const setup = harness({
+    features: [physicsFeature],
+    loadLevel: async () => ({ level: { ...LEVEL, settings: { gravity: [12, 0, 0] }, actors: [body] } }),
+  });
+  const game = (await bootGame(setup.options))!;
+  try {
+    for (let frame = 0; frame < 10; frame++) setup.step(frame * 20);
+    const position = game.world.context.actor(body.id)?.transform.p;
+    expect(position?.[0]).toBeGreaterThan(0.02);
+    expect(position?.[1]).toBeCloseTo(0);
+  } finally {
+    game.stop();
+  }
+});
+
 test("model collision profiles keep visibility and camera queries independent", async () => {
   const actors = [{
     id: actorId("8"), name: "Transparent Wall", transform: { p: [0, 0, -2] },

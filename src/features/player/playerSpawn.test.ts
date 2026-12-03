@@ -1,7 +1,8 @@
 import { afterEach, expect, test as check } from "vitest";
-import { createSchemaRegistry, installFeatures, type ComponentMap, type Transform } from "../../core/index.ts";
+import { createSchemaRegistry, installFeatures, LevelSettingsKey, type ComponentMap, type Transform } from "../../core/index.ts";
 import { actorId } from "../../core/level/testKit.ts";
 import { CameraServiceKey } from "../../engine/camera/worldCamera.ts";
+import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { computePlayerStartSpawn, hasPlayerCharacter, PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 import { createWorld } from "../../runtime/world.ts";
 import behaviorFeature from "../behavior/feature.ts";
@@ -71,6 +72,23 @@ check("createDefaultPlayerCharacter: null yaw keeps a zero facing, defaults scal
   const pawn = scene.services.require(PlayerServiceKey).spawn();
   expect(pawn.transform).toEqual({ p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] });
   expect(pawn.components.movement).toMatchObject({ walkSpeed: 3, maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45 });
+});
+
+check("Kill Z restores the possessed character to its initial spawn pose", () => {
+  const scene = openWorld();
+  scene.services.require(LevelSettingsKey).current.killZ = -6;
+  const players = scene.services.require(PlayerServiceKey);
+  const pawn = addPawn(scene, { movement: { type: "forge.characterMovement@1" } });
+  const spawn = structuredClone(pawn.transform);
+  players.possess(pawn.id);
+  scene.beginPlay();
+  const motion = scene.services.require(ActorMotionKey);
+  motion.setTransforms([{ actor: pawn.id, transform: { ...spawn, p: [2, -5, 3] } }]);
+  scene.tick(.016);
+  expect(scene.context.actor(pawn.id)?.transform.p).toEqual([2, -5, 3]);
+  motion.setTransforms([{ actor: pawn.id, transform: { ...spawn, p: [2, -6, 3] } }]);
+  scene.tick(.016);
+  expect(scene.context.actor(pawn.id)?.transform).toEqual(spawn);
 });
 
 check("camera view model supports runtime placement and visibility without changing the component", () => {
