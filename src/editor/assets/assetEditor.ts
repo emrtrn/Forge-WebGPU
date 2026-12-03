@@ -19,6 +19,7 @@ import { createClassTools } from "./classTools.ts";
 import { fetchRecipeLinks } from "./recipeClient.ts";
 import { createRelatedAssets } from "./relatedAssets.ts";
 import { recipeGenerator } from "../../engine/procgen/recipeOutputs.ts";
+import type { ModelClipNames } from "./modelClipPicker.ts";
 
 export interface AssetEditorOptions {
   readonly document: Document;
@@ -26,6 +27,7 @@ export interface AssetEditorOptions {
   readonly client: SaveClient;
   readonly catalog: AssetCatalog;
   readonly editors: readonly FeatureEditorDef[];
+  readonly modelClipNames?: ModelClipNames;
   readonly source: () => EditableAsset | null;
   readonly lookup: (guid: string) => EditableAsset | null;
   readonly status: (message: string) => void;
@@ -126,7 +128,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
       const ctx: AssetEditorExtensionContext = { document: doc, registry: options.registry, catalog: options.catalog, fields: adapter.fields, readOnly: !asset.writable,
         value: opened.value, edit, preview: () => preview, pickAsset, status,
       };
-      extension = adapter.kind === "class" ? createClassTools(ctx) : presentation?.tools?.(ctx) ?? null;
+      extension = adapter.kind === "class" ? createClassTools(ctx, options.modelClipNames) : presentation?.tools?.(ctx) ?? null;
       if (extension) toolHost.append(extension.element);
       const related = recipeGenerator(asset.type) === null && asset.type !== "forge.plantFamily" ? null : createRelatedAssets({
         document: doc, asset: asset.id, links: fetchRecipeLinks, alive: () => ticket === generation,

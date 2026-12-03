@@ -363,6 +363,13 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       void refreshClasses().catch(() => shell.status("Actor classes could not be refreshed; refresh the content browser to retry.", "warning"));
     });
     const host = viewport.host;
+    const modelClipNames = async (guid: string): Promise<readonly string[]> => {
+      await assetUrlsReady;
+      const resources = viewport.host?.resources("model-clip-picker");
+      if (!resources) throw new Error("The viewport renderer is unavailable.");
+      try { return (await resources.model(guid)).animations?.map((clip) => clip.name) ?? []; }
+      finally { resources.releaseAll(); }
+    };
     const thumbnailRenderer = host ? createThumbnailRenderer({ renderer: host.renderer, resources: host.resources("thumbnails"), document: doc }) : null;
     thumbnails = createContentThumbnails({
       document: doc,
@@ -389,6 +396,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       registry,
       resolveClass,
       assets,
+      modelClipNames,
       commands,
       followDisk: (files) => followDisk(files),
       onFrame: (listener) => {
@@ -605,7 +613,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     const editableAsset = (item: { file: string; id: string | null; type: string | null; name: string; writable: boolean } | undefined): EditableAsset | null =>
       item?.id && item.type ? { ...item, id: item.id, type: item.type } : null;
     const assetEditor = createAssetEditor({
-      document: doc, registry, client: options.client, catalog: assets, editors,
+      document: doc, registry, client: options.client, catalog: assets, editors, modelClipNames,
       status: (message) => shell.status(message),
       lookup: (id) => editableAsset(content.index().byId(id)),
       source: () => {

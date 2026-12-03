@@ -70,6 +70,8 @@ export interface FormViewOptions {
   readonly browseToAsset?: (guid: string) => void;
   readonly actorLabel?: (id: string) => string | null;
   readonly pickActor?: () => Promise<string | null>;
+  /** A text field can offer named choices while retaining free entry. */
+  readonly textPicker?: { readonly key: string; readonly label: string; readonly pick: () => Promise<string | null> };
   /** Paths (`pathKey`) whose value differs between the actors shown: drawn as "Multiple Values". */
   readonly mixed?: ReadonlySet<string>;
   /** Top-level field keys that differ from a default the caller knows (a class's): highlighted, with a reset arrow. */
@@ -430,7 +432,8 @@ export function createFormView(options: FormViewOptions): FormView {
         return row;
       }
       case "text": {
-        const row = el("label", "detail-row");
+        const picker = path.length === 1 && options.textPicker?.key === path[0] ? options.textPicker : undefined;
+        const row = el(picker ? "div" : "label", "detail-row");
         row.append(labelSpan(label, field.hint));
         const input = field.multiline ? el("textarea") : el("input");
         input.value = typeof value === "string" ? value : field.default;
@@ -448,7 +451,26 @@ export function createFormView(options: FormViewOptions): FormView {
         check();
         input.addEventListener("input", check);
         input.addEventListener("change", () => emit(path, input.value, "commit"));
-        row.append(input);
+        if (picker) {
+          const control = el("span", "ref-control");
+          const browse = el("button", "detail-inline-button", "Browse");
+          browse.type = "button";
+          browse.setAttribute("aria-label", picker.label);
+          browse.dataset.testid = `${testId(path)}-browse`;
+          browse.disabled = options.disabled ?? false;
+          browse.addEventListener("click", async () => {
+            browse.disabled = true;
+            try {
+              const chosen = await picker.pick();
+              if (chosen !== null && browse.isConnected) {
+                emit(path, chosen, "commit");
+                render();
+              }
+            } finally { browse.disabled = options.disabled ?? false; }
+          });
+          control.append(input, browse);
+          row.append(control);
+        } else row.append(input);
         return row;
       }
       case "vector": {

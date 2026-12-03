@@ -17,6 +17,7 @@ const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";
 const MODEL = `ast_${"a".repeat(31)}1`, MATERIAL = `ast_${"a".repeat(31)}2`, CLASS = `ast_${"a".repeat(31)}3`, DATA = `ast_${"a".repeat(31)}4`;
 const EFFECT = `ast_${"f".repeat(30)}01`, ATLAS = `ast_${"f".repeat(30)}02`;
 const MESH = `act_${"b".repeat(31)}1`, INSTANCE = `act_${"b".repeat(31)}2`, CHILD = `act_${"b".repeat(31)}3`;
+const RIG = `ast_${"f".repeat(30)}04`, RIG_CLASS = `ast_${"f".repeat(30)}05`, CHARACTER = `act_${"b".repeat(31)}4`;
 let temp: string, project: string, server: ViteDevServer | undefined, base: string;
 const disk = (path: string) => join(project, ...path.split("/"));
 const json = async (path: string) => JSON.parse(await readFile(disk(path), "utf8"));
@@ -51,11 +52,20 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
     await write(`${FOLDER}/${file}`, { ...recipe, id: `ast_${"e".repeat(31)}${index + 1}` });
   }
   await write(`${FOLDER}/item.actor.json`, { schema: "forge.actorClass/1", id: CLASS, name: "Item", components: { shape: { type: "forge.shape@2", primitive: "cube", color: "#c8c8c8" } } });
+  await cp(join(REPO, "content/packs/starter/characters/UAL1_TPS.glb"), disk(`${FOLDER}/rig.glb`));
+  await write(`${FOLDER}/rig.glb.meta.json`, {
+    ...JSON.parse(await readFile(join(REPO, "content/packs/starter/characters/UAL1_TPS.glb.meta.json"), "utf8")),
+    id: RIG,
+  });
+  await write(`${FOLDER}/rig.actor.json`, { schema: "forge.actorClass/1", id: RIG_CLASS, name: "Rig", components: {
+    body: { type: "forge.skeletalMesh@1", model: RIG, clip: "Idle_Loop" },
+  } });
   await write(`${FOLDER}/data.values.json`, { schema: "test.values/1", id: DATA, title: "Values", rows: Array.from({ length: 1000 }, (_, index) => ({ label: `Row ${index}`, value: index % 100 })) });
   await write(`${LEVEL}/level.json`, { schema: "forge.level/1", id: `lvl_${"c".repeat(32)}`, actors: [
     { id: MESH, name: "Mesh", spatiallyLoaded: false, components: { mesh: { type: "forge.staticMesh@2", mesh: MODEL } } },
     { id: INSTANCE, name: "Instance", class: CLASS, spatiallyLoaded: false, transform: { p: [2, 0, 0] }, overrides: { shape: { type: "forge.shape@2", castShadow: false } } },
     { id: CHILD, name: "Child", parent: MESH, spatiallyLoaded: false, transform: { p: [0, 1, 0] } },
+    { id: CHARACTER, name: "Character", class: RIG_CLASS, spatiallyLoaded: false, transform: { p: [5, 0, 0] } },
   ] });
   const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
   const pixels = Uint8Array.from({ length: 32 * 32 * 4 }, (_, i) => {
@@ -473,6 +483,50 @@ test("model: slots, UVW form/gizmo, vertex fill/remove, undo and metadata-only s
   await expect(page.getByTestId("asset-editor-save")).toBeDisabled();
   await close(page); await asset(page, "cube.glb"); await expect(page.getByTestId("asset-editor-preview")).toHaveAttribute("data-preview-ready", "1");
   expect(await readFile(disk(`${FOLDER}/cube.glb`))).toEqual(bytes); await close(page); expect(errors).toEqual([]);
+});
+
+test("S3 animation: scrub a rig, preview clips and choose the component clip in Details and class defaults", async ({ page }) => {
+  const errors = await open(page);
+  await asset(page, "rig.glb");
+  const preview = page.getByTestId("asset-editor-preview");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1");
+  const clip = preview.getByLabel("Animation Clip");
+  await clip.selectOption({ label: "Walk_Loop" });
+  const timeline = preview.getByLabel("Animation Time");
+  const pose = async () => {
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const { x, y, width, height } = (await preview.boundingBox())!;
+    return page.screenshot({ clip: { x, y, width, height: height - 55 } });
+  };
+  const first = await pose();
+  const track = (await timeline.boundingBox())!;
+  await timeline.click({ position: { x: track.width / 3, y: track.height / 2 } });
+  await expect(timeline).not.toHaveValue("0");
+  expect(await pose()).not.toEqual(first);
+  await timeline.press("Home");
+  await preview.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(timeline).not.toHaveValue("0");
+  await preview.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByTestId("asset-editor-save")).toBeDisabled();
+  await close(page);
+
+  await page.locator(`[data-testid="outliner-row"][data-actor-id="${CHARACTER}"]`).click();
+  const pick = (name: string) => page.locator(`[data-testid="model-clip-picker-item"][data-id="${name}"]`).click();
+  await page.getByTestId("detail-body-clip-browse").click();
+  await pick("Walk_Loop");
+  await expect(page.getByTestId("detail-body-clip")).toHaveValue("Walk_Loop");
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("detail-body-clip")).toHaveValue("Idle_Loop");
+  await page.keyboard.press("Control+e");
+  await expect(page.getByTestId("asset-editor")).toHaveAttribute("data-asset-id", RIG_CLASS);
+  await page.locator('[data-component-id="body"]').click();
+  await page.getByTestId("asset-component-clip-browse").click();
+  await pick("Walk_Loop");
+  await expect(page.getByTestId("asset-component-clip")).toHaveValue("Walk_Loop");
+  await page.getByTestId("asset-editor-undo").click();
+  await expect(page.getByTestId("asset-component-clip")).toHaveValue("Idle_Loop");
+  await close(page);
+  expect(errors).toEqual([]);
 });
 
 test("dirty close: Cancel keeps draft, Discard closes; 409 keeps draft and Reload reads disk", async ({ page }) => {

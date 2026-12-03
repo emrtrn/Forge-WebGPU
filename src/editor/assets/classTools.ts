@@ -6,8 +6,9 @@ import { openPicker } from "../details/pickerPopover.ts";
 import type { AssetEditorExtension, AssetEditorExtensionContext } from "../host/assetEditorTypes.ts";
 import { createFormView, type FormView } from "../ui/formView.ts";
 import { setAtPath } from "../../engine/edit/formPath.ts";
+import { pickModelClip, type ModelClipNames } from "./modelClipPicker.ts";
 
-export function createClassTools(ctx: AssetEditorExtensionContext): AssetEditorExtension {
+export function createClassTools(ctx: AssetEditorExtensionContext, modelClipNames?: ModelClipNames): AssetEditorExtension {
   const doc = ctx.document, element = doc.createElement("section"), tree = doc.createElement("div"), inspector = doc.createElement("div"), bar = doc.createElement("div");
   element.className = "asset-class-tools"; tree.dataset.testid = "asset-component-tree";
   let selected: string | null = null, signature = "", view: FormView | null = null;
@@ -48,9 +49,16 @@ export function createClassTools(ctx: AssetEditorExtensionContext): AssetEditorE
     const def = component && ctx.registry.getComponent(parseComponentTypeTag(component.type)?.name ?? "");
     if (!component || !def) return;
     const fields: FormField[] = [...formOf(def).fields];
+    const selectedId = selected;
     if (def.spatial) fields.unshift(...formFields({ parent: enumOf(["", ...Object.keys(components()).filter((id) => id !== selected && components()[id]!.parent !== undefined)], { default: "", labels: { "": "Actor Root" } }), local: transform({ label: "Local Transform" }) }));
     view = createFormView({ document: doc, fields, value: { ...component, parent: component.parent ?? "" }, disabled: ctx.readOnly, testIdPrefix: "asset-component",
       assetLabel: (id) => ctx.catalog.label(id), pickAsset: ctx.pickAsset,
+      ...(def.name === "forge.skeletalMesh" && selectedId && modelClipNames ? {
+        textPicker: { key: "clip", label: "Choose Animation Clip", pick: () => pickModelClip({
+          document: doc, host: element, model: () => selected === selectedId ? components()[selectedId]?.model : null,
+          clipNames: modelClipNames, status: ctx.status,
+        }) },
+      } : {}),
       onChange: (change) => {
         const value = change.path[0] === "parent" && change.value === "" ? null : change.value;
         const next = setAtPath(components(), [selected!, ...change.path], value);

@@ -26,6 +26,7 @@
 
 import type { ClassResolver, SchemaRegistry } from "../../core/index.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
+import type { ModelClipNames } from "../assets/modelClipPicker.ts";
 import type { ContentPanel } from "../content/contentPanel.ts";
 import { createDetailsPanel, type DetailsPanel } from "../details/detailsPanel.ts";
 import type { EditCommands } from "../edit/editCommands.ts";
@@ -100,6 +101,7 @@ export interface ShellContext {
   readonly registry: SchemaRegistry;
   readonly resolveClass: ClassResolver;
   readonly assets: AssetCatalog;
+  readonly modelClipNames?: ModelClipNames;
   /** Duplicate, delete, copy / paste, group (step 5c). */
   readonly commands: EditCommands;
   /** Each editor frame with its seconds (a Details preview that plays); returns the unsubscribe. */
@@ -450,6 +452,7 @@ export function createShell(options: ShellOptions): EditorShell {
         registry: context.registry,
         resolveClass: context.resolveClass,
         assets: context.assets,
+        ...(context.modelClipNames ? { modelClipNames: context.modelClipNames } : {}),
         catalog: context.catalog,
         onFrame: context.onFrame,
         host: details,

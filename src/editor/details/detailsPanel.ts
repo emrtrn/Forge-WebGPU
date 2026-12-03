@@ -33,6 +33,7 @@ import {
   type Vec3,
 } from "../../core/index.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
+import { pickModelClip, type ModelClipNames } from "../assets/modelClipPicker.ts";
 import type { EditorCatalog } from "../host/editorCatalog.ts";
 import type { EditorSession } from "../session/editorSession.ts";
 import type { PivotPreset, TransformTools } from "../transformTools.ts";
@@ -72,6 +73,7 @@ export interface DetailsPanelOptions {
   readonly registry: SchemaRegistry;
   readonly resolveClass: ClassResolver;
   readonly assets: AssetCatalog;
+  readonly modelClipNames?: ModelClipNames;
   /** The features' Details extensions. */
   readonly catalog: EditorCatalog;
   /** Each editor frame with its seconds; returns the unsubscribe. */
@@ -381,6 +383,14 @@ export function createDetailsPanel(options: DetailsPanelOptions): DetailsPanel {
         remove.addEventListener("click", () => apply(`Remove ${section.def.label}`, "commit", `${section.id}:remove`, ({ doc: actor }) => removeComponent(actor, section.id)));
         heading.append(remove);
       }
+      const modelClipNames = options.modelClipNames;
+      const selection = targets().map((target) => target.doc.id);
+      const clipModel = () => {
+        const current = targets();
+        if (selection.length !== current.length || current.some((target, index) => target.doc.id !== selection[index])) return null;
+        const model = current[0]?.components[section.id]?.model;
+        return current.every((target) => target.components[section.id]?.model === model) ? model : null;
+      };
       const view = createFormView({
         document: doc,
         uiState,
@@ -393,6 +403,11 @@ export function createDetailsPanel(options: DetailsPanelOptions): DetailsPanel {
         onReset: (key) => apply(`Reset ${section.def.label} ${key}`, "commit", `${section.id}:${key}:reset`, ({ doc: actor }) => resetOverride(actor, section.id, key)),
         warn: (message) => status(message, "warning"),
         assetLabel: (guid) => assets.label(guid),
+        ...(section.def.name === "forge.skeletalMesh" && modelClipNames ? {
+          textPicker: { key: "clip", label: "Choose Animation Clip", pick: () => pickModelClip({
+            document: doc, host: options.host, model: clipModel, clipNames: modelClipNames, status: (message) => status(message, "warning"),
+          }) },
+        } : {}),
         ...(options.content
           ? {
               selectedAsset: (type: string | null) => {

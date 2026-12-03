@@ -23,8 +23,11 @@ export function createAssetPreviewControls(surface: HTMLElement, camera: Perspec
     raycaster.setFromCamera(new Vector2((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1), camera);
     return { origin: raycaster.ray.origin.toArray() as Vec3, direction: raycaster.ray.direction.toArray() as Vec3 };
   };
+  const overUi = (event: Event) => event.target instanceof Element && event.target.closest("[data-preview-ui]") !== null;
   const swallow = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+  const contextMenu = (event: Event) => { if (!overUi(event)) swallow(event); };
   const down = (event: PointerEvent) => {
+    if (overUi(event)) return;
     swallow(event);
     const current = ray(event.clientX, event.clientY);
     const handle = event.button === 0 ? gizmo.pick(raycaster) : null;
@@ -32,6 +35,7 @@ export function createAssetPreviewControls(surface: HTMLElement, camera: Perspec
     surface.setPointerCapture(event.pointerId);
   };
   const move = (event: PointerEvent) => {
+    if (overUi(event)) return;
     swallow(event);
     if (!drag || drag.id !== event.pointerId) return;
     const dx = event.clientX - drag.lastX, dy = event.clientY - drag.lastY;
@@ -68,6 +72,7 @@ export function createAssetPreviewControls(surface: HTMLElement, camera: Perspec
     camera.lookAt(target);
   };
   const up = (event: PointerEvent) => {
+    if (overUi(event)) return;
     swallow(event);
     if (drag?.latest) options.edit(drag.latest, event.type === "pointercancel" ? "input" : "commit");
     if (event.type === "pointercancel" && drag?.uvw && drag.handle) options.edit(drag.uvw, "commit");
@@ -75,13 +80,14 @@ export function createAssetPreviewControls(surface: HTMLElement, camera: Perspec
     if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
   };
   const wheel = (event: WheelEvent) => {
+    if (overUi(event)) return;
     swallow(event);
     const offset = camera.position.clone().sub(target).multiplyScalar(Math.exp(Math.min(1, Math.max(-1, event.deltaY * 0.001))));
     if (offset.length() > 0.001 && offset.length() < 1e6) camera.position.copy(target).add(offset);
   };
   surface.addEventListener("pointerdown", down, true); surface.addEventListener("pointermove", move, true);
   surface.addEventListener("pointerup", up, true); surface.addEventListener("pointercancel", up, true);
-  surface.addEventListener("wheel", wheel, { capture: true, passive: false }); surface.addEventListener("contextmenu", swallow, true);
+  surface.addEventListener("wheel", wheel, { capture: true, passive: false }); surface.addEventListener("contextmenu", contextMenu, true);
   /** `front`: a row of columns along X seen head-on, filling the view's width. */
   const frameBounds = (bounds: Box3, front = false) => {
     const box = bounds.isEmpty() ? new Box3().setFromCenterAndSize(new Vector3(), new Vector3(2, 2, 2)) : bounds;
@@ -114,7 +120,7 @@ export function createAssetPreviewControls(surface: HTMLElement, camera: Perspec
     dispose() {
       surface.removeEventListener("pointerdown", down, true); surface.removeEventListener("pointermove", move, true);
       surface.removeEventListener("pointerup", up, true); surface.removeEventListener("pointercancel", up, true);
-      surface.removeEventListener("wheel", wheel, true); surface.removeEventListener("contextmenu", swallow, true);
+      surface.removeEventListener("wheel", wheel, true); surface.removeEventListener("contextmenu", contextMenu, true);
       gizmo.dispose();
     },
   };

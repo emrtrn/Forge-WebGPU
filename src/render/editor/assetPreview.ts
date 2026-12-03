@@ -1,6 +1,7 @@
 // Shared asset preview: private geometry/material drafts on the level's GPU.
 // Runtime class-world construction is injected by the editor (layer boundary).
-import { AmbientLight, Box3, BufferAttribute, Color, DirectionalLight, Group, Mesh, NoToneMapping, PerspectiveCamera, Scene, SphereGeometry, SRGBColorSpace, type Material, type Object3D, type Texture } from "three/webgpu";
+import { AmbientLight, Box3, BufferAttribute, Color, DirectionalLight, Group, Mesh, NoToneMapping, PerspectiveCamera, Scene, SkinnedMesh, SphereGeometry, SRGBColorSpace, type Material, type Object3D, type Skeleton, type Texture } from "three/webgpu";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { isJsonObject, normalizeJsonAsset, type AssetPreviewController, type AssetPreviewInfo, type JsonAssetTypeDef } from "../../core/index.ts";
 import type { RecipeLinks } from "../../engine/procgen/recipeLinks.ts";
 import type { RenderHost } from "../host/renderHost.ts";
@@ -12,6 +13,7 @@ import { assignSlotMaterials } from "../resources/modelSlots.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
+import { createModelAnimationPreview } from "./modelAnimationPreview.ts";
 
 export interface PreviewClassWorld { readonly scene: Object3D; frame(dt: number): void; dispose(): void }
 export interface AssetPreviewContext {
@@ -40,6 +42,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   const sun = new DirectionalLight(0xffffff, 2.4); sun.position.set(3, 5, 4);
   scene.add(new AmbientLight(0xffffff, 1.4), sun, subject);
   const resources = ctx.host.resources(`asset-preview:${ctx.guid}`);
+  const animation = kind === "model" ? createModelAnimationPreview(ctx.container) : null;
   let doc: Readonly<Record<string, unknown>> = {};
   const controls = createAssetPreviewControls(ctx.container, camera, {
     uvw: () => kind === "model" ? uvwOf(doc.import) : null,
@@ -49,6 +52,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   let info: AssetPreviewInfo = { slots: [], meshes: [] };
   let privateGeometries: { dispose(): void }[] = [], privateMaterials: Material[] = [], held: string[] = [];
   const clear = () => {
+    animation?.detach();
     subject.clear();
     world?.dispose(); world = null;
     for (const geometry of privateGeometries) geometry.dispose();
@@ -59,6 +63,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   const release = ctx.host.preview(ctx.container, (renderer, width, height) => {
     camera.aspect = width / height; camera.updateProjectionMatrix();
     world?.frame(1 / 60);
+    animation?.frame(performance.now());
     // Instanced class geometry receives its matrices in renderSync, after
     // its async loads settle. Frame the real subject, not the empty rig.
     const bounds = new Box3().setFromObject(subject);
@@ -97,6 +102,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
       const abandon = () => { for (const value of geometries) value.dispose(); for (const material of materials) material.dispose(); for (const key of keys) resources.release(key); };
       try {
         let object: Object3D;
+        let model: ModelTemplate | undefined;
         if (kind === "material") {
           if (!ctx.materialType) throw new Error("No material schema is installed.");
           const checked = normalizeJsonAsset(ctx.materialType, next, { strict: true });
@@ -116,8 +122,14 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
         } else if (kind === "model") {
           const template = await rawModel();
           if (disposed || ticket !== generation) return;
-          object = template.scene.clone(true);
-          object.traverse((child) => { if (child instanceof Mesh) { child.geometry = child.geometry.clone(); geometries.push(child.geometry); } });
+          model = template;
+          object = clone(template.scene);
+          const skeletons = new Set<Skeleton>();
+          object.traverse((child) => {
+            if (child instanceof Mesh) { child.geometry = child.geometry.clone(); geometries.push(child.geometry); }
+            if (child instanceof SkinnedMesh) { child.frustumCulled = false; skeletons.add(child.skeleton); }
+          });
+          geometries.push(...skeletons);
           const settings = isJsonObject(next.import) ? next.import : {};
           const ids = Array.isArray(settings.materials) ? settings.materials : [];
           const chosen = await Promise.all(template.slots.map(async (original, index) => {
@@ -147,6 +159,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
         privateGeometries = geometries; privateMaterials = materials; held = keys;
         subject.add(object);
         if (!framed) { controls.frame(subject); framed = true; }
+        if (model) animation?.attach(object, model.animations ?? []);
         loaded = true;
       } catch (error) {
         abandon();
@@ -159,7 +172,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
     dispose() {
       if (disposed) return;
       disposed = true; generation++;
-      clear(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
+      clear(); animation?.dispose(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
       if (raw) void raw.then((model) => {
         model.scene.traverse((object) => { if (object instanceof Mesh) { object.geometry.dispose(); for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose(); } });
         for (const texture of rawTextures) texture.dispose();
