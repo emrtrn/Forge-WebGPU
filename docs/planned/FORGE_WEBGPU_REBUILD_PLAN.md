@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.71 · 2026-12-03 — Faz 8d: kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve 1 m kaba katmanı taşındı; izler `forge.terrainTracks` kayıt durumunda, kayıt anı sağlayıcısıyla (SDK 0.1.34); kayıttan açılan Play pencereyi geri yükler; birikintiler çizilen izlerin üstünde dolar ve iz değişince en çok 10 Hz yeniden dolar. Sırada 8e (ya da paralel 8f).
+**Güncelleme** v2.72 · 2026-12-03 — Faz 8e / 8f dökümü ve kararlar F8-K … F8-O (kullanıcı, öneriler gibi): hasar bileşenle bağlanır, kayıt bileşenin çalışma durumunda, kırılma yüklemede bake edilir ve enkaz 8g'de çizilir, çamur / kar lastik sesleri prosedürel sentezle. 8e ve 8f paralel yürür; Codex saf parçaları yazar.
+
+**Önceki güncelleme** v2.71 · 2026-12-03 — Faz 8d: kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve 1 m kaba katmanı taşındı; izler `forge.terrainTracks` kayıt durumunda, kayıt anı sağlayıcısıyla (SDK 0.1.34); kayıttan açılan Play pencereyi geri yükler; birikintiler çizilen izlerin üstünde dolar ve iz değişince en çok 10 Hz yeniden dolar. Sırada 8e (ya da paralel 8f).
 
 **Önceki güncelleme** v2.69 · 2026-12-03 — Faz 8: Doruk K-180 v2 `vehicles` paketinde ve `samples/offroad` deneme sahnesi (`3c84fb4`, ertelenmiş 2 Forge A taşındı); 8a çalışma anı izleri (`03fe9f2`). Kullanıcının sürüş denemesi bekliyor; sırada 8b.
 
@@ -1652,9 +1654,14 @@ D21'in deforme yatağı, D58, D59, E23, E24, F28, F29, G15, G24, G25. Forge kayn
 | F8-H | Ajan yüzeyi | Deformasyon ve hasar parametreleri şemalı (`forge edit set`); fracture bake için `forge` CLI komutu |
 | F8-I | Deneme sahnesi ve kapı | Ridgebound şart değil. Denemeler ve faz kapısı `samples/offroad` örnek projesinde: Forge'un off-road test dünyası (`tools/world/offroadTestWorld.ts`, `npm run world:offroad`; çamur, kar, kum yamalı yol) ve Doruk K-180 |
 | F8-J | Doruk K-180 modeli | Forge'da yeniden modellenen v2 (`art/vehicles/doruk-k180-v2/`, Forge `c7d5da14`) motorun araç referansı; v1 taşınmaz |
+| F8-K | Hasarın bağlanması (8f) | Aktöre `forge.fracturable@1` / `forge.deformable@1` bileşeni konur: `forge.fracture@1` / `forge.deformable@1` asset'ine GUID ile başvurur, kapatma ve eşik override'ı taşır; sınıfa konunca bütün örnekler alır. Asset'in `model`'i aktörün modeliyle (Static Mesh ya da araç) uyuşmazsa uyarıyla yok sayılır. Forge'un "modelin her yerleşimi kendiliğinden" davranışı yok |
+| F8-L | Hasar kaydı (8f, sözleşme R-05) | Bileşenin çalışma durumu (`state`, A7): göçükler, kopan parçalar ve model sürüm özeti aktör GUID'iyle kaydedilir, hücre akışında korunur. Özet tutmazsa göçükler uyarıyla düşer. Tamamen kırılan kaynak World'den silinir (checkpoint `destroyed`); kısmen ayakta kalanın parça maskesi `forge.fracturable` durumunda, kaynak gizlenir |
+| F8-M | Kırılma bake'i ve enkaz (8f / 8g) | Runtime parçaları yüklemede Forge gibi deterministik bake eder; ikili yan dosya ve bake CLI'ı 8h'de, varsa ve özeti tutuyorsa runtime onu kullanır. Enkaz aktör değil: motor hizmeti canlı parçaları (fizik gövdesi + bake parçası) listeler, çizimi 8g'de instanced. 8f'te kırılan nesne kaybolur, enkaz sayılarla doğrulanır |
+| F8-N | Lastik yüzey sesi (8e) | Starter'da çamur / kar lastik döngüsü yok: iki döngü Node betiğiyle prosedürel sentezlenir (çamur şapırtısı, kar kıtırtısı), starter paketine `generated` kökenli; ses dengesi ve kabul kullanıcıda |
+| F8-O | Varsayılanlar (döküm, itirazsız) | Navigasyon fiziğin var olan kirli bölgesiyle (statik gövde gidince / gelince), düşen enkaz navmesh'e girmez. Deneme nesneleri Forge'un `SM_BreakableCrate` / `SM_BreakableWall` / `SM_DentPanel`'i, `samples/offroad`'a dönüştürücüyle. K-180 v2 göçük verisi v1 değerleriyle, bölgeler v2 düğüm kutularından; kopma yok. Script yüzeyi SDK'da `DamageServiceKey` |
 
 **Alt fazlar ve sıra.** 8a → 8b → 8d → 8e; buna paralel 8f → 8g → 8h; W8'den sonra 8c;
-sonra 8i ve 8j. (Bu hafta Codex yok; saf parçalar da Claude'da.)
+sonra 8i ve 8j.
 
 - [x] **8a Deformasyon runtime'ı (F28).** `DeformationField` World alt sisteminde;
       pencere oyuncunun aracını izler, AI araçları da iz basar; berm, patinajda kazma,
@@ -1726,11 +1733,22 @@ sonra 8i ve 8j. (Bu hafta Codex yok; saf parçalar da Claude'da.)
 - [ ] **8e Deformasyon editörü ve ses.** Physical material'in `vehicle` /
       `deformation` alanları Details'te; Landscape "Surface" görünüm kipi; çamur / kar
       `wheelSound` döngüleri; editör smoke'u.
+      **Döküm (2026-12-03).** Fizik materyalleri koddaki ön ayarlar; Details katman panelinde:
+      Physical Material seçimi ve `TERRAIN_PHYSICS_FIELDS`'ten şemalı Surface Response formu
+      (katmanın `physicalMaterialOverrides`'ı, tek Undo). "Surface" görünüm kipi katman başına
+      fizik materyali rengi. `wheelSound`: teker başına yüzey sesi planı (saf, Codex) ve araç
+      özelliğine bağlama; sesler F8-N. Editör smoke'u `tests/editor/landscapeSurface.spec.ts`.
 - [ ] **8f Hasar runtime'ı (D58, D59, E23, E24, F29).** `forge.fracture@1` /
       `forge.deformable@1` (F8-D), bileşenler, World alt sistemleri; impact → göçük ve
       kırılma, parça bütçesi, debris / VFX / ses, navigasyon kirlenmesi, GUID anahtarlı
       kayıt ve model sürüm özeti (sözleşme R-05). Forge `fractureModule` (825),
       `deformableModule` (537).
+      **Döküm (2026-12-03, kararlar F8-K … F8-O).** Özellik `src/features/damage/`. Adımlar:
+      F1 asset şemaları ve bileşenler (Claude); F2 Forge yan dosyası → yeni asset dönüştürücüsü
+      (Codex); F3 three'siz `DentTarget` ve Forge `deformableMeshSync` kontrolleri (Codex); F4 model
+      sürüm özeti ve kayıt kodlayıcısı (Codex); F5 motor için hasar geometrisi kaynağı (Claude);
+      F6 World alt sistemleri, VFX / ses, nav, `?debug`, `__forgeDev.damage`, `DamageServiceKey`
+      (Claude); F7 K-180 v2 göçük verisi, deneme nesneleri, gerçek WebGPU doğrulaması (Claude).
 - [ ] **8g Hasar çizimi (G24, G25).** Deformable mesh senkronu (523), `dentWear` TSL'de
       (101), parça node'ları (55), kırılma geometrisi (119).
 - [ ] **8h Hasar editörü (A22, C02, C03).** Model editöründe Deformable parçaları,
@@ -2079,6 +2097,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
+| 2026-12-03 | v2.72 | Faz 8e / 8f dökümü; kullanıcı kararları F8-K … F8-O (öneriler gibi): bileşenle bağlama, bileşen durumunda GUID anahtarlı kayıt + model özeti, yüklemede bake ve enkaz çizimi 8g'de, prosedürel lastik sesleri; navigasyon, deneme nesneleri, K-180 göçük verisi ve `DamageServiceKey` varsayılan. "Bu hafta Codex yok" notu kalktı. Yalnız belge |
 | 2026-12-03 | v2.71 | Faz 8d kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve kaba katmanı 11 kontrolüyle taşındı; `forge.terrainTracks@1` kayıt durumu, `CheckpointService.provideState` (SDK 0.1.34), kayıttan açılan Play'de pencere ve yeniden dolma hızı; birikinti yatağı çizilen izlerden, iz değişince en çok 10 Hz yeniden dolum, 128 × 128'e sığana kadar inceltme. Gerçek WebGPU'da `samples/offroad`: kayıt / yükleme turu (4 KB, 0,43 mm) ve çukurda birikinti (kuru → 2,37 → 3,46 m²). Odaklı testler (276), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:sdk-api` geçti; `smoke:render` push öncesi. |
 | 2026-12-03 | v2.70 | Faz 8b iz çizimi (`4cb73cf`): ıslak teker izi ve iz texel'leri motorda (Forge testleri yeniden yazıldı), TSL öteleme / berm / profil rengi / ıslaklık / ıslak iz, `copyTextureToTexture` ile kısmi yükleme (WebGL2'de tam), iz penceresinde CDLOD detayı, ikize çizildiği anın texel kopyası; `__forgeDev.terrainTracks`. Gerçek WebGPU'da `samples/offroad` çamurunda GPU − ikiz en çok 0,49 mm. Odaklı testler (274), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size` geçti; `smoke:render` push öncesi. Görsel kabul kullanıcıda. |
 | 2026-12-03 | v2.69 | Faz 8: `content/packs/vehicles` + Doruk K-180 v2 ve `samples/offroad` (`3c84fb4`; `npm run world:offroad`, Faz 8'in ertelenmiş 2 Forge A kontrolü taşındı); 8a çalışma anı izleri (`03fe9f2`): World alt sistemi, sanal zemin ofseti, `?debug` `tracks`. Gerçek WebGPU'da çamurda 19,3 cm iz. Kullanıcının sürüş denemesi bekliyor; sırada 8b. |
