@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.61 · 2026-12-03 — Faz 6 S10a tamamlandı. Oyun kodu kayıtlı JSON veri asset'lerini SDK'dan kimliğe veya türe göre okur. Sırada S10b tablo sütunları, arama, sıralama ve filtre.
+**Güncelleme** v2.67 · 2026-12-03 — Faz 6 veri tabloları (S10b–d) ve oynanış spline'ı (INV-D27) tamamlandı. `src/engine/legacy/` ve `testing/` silindi, iki katman kuralı kalktı (`f9592d4`). Level yerçekimi ve Kill Z Play'e bağlandı. Faz 6 kapısında kalan: `PORT_LOG` envanter kabulü, kapı koşusu ve kullanıcı kabulü.
+
+**Önceki güncelleme** v2.61 · 2026-12-03 — Faz 6 S10a tamamlandı. Oyun kodu kayıtlı JSON veri asset'lerini SDK'dan kimliğe veya türe göre okur. Sırada S10b tablo sütunları, arama, sıralama ve filtre.
 
 **Önceki güncelleme** v2.60 · 2026-12-03 — Faz 6 S5 tamamlandı. Model editöründe klip olay işaretleri ve oyun kodunda `onAnimationEvent` aboneliği var.
 
@@ -1109,14 +1111,14 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | Alt faz | Uygulanan ve doğrulanan | Açık |
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
-| 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | Oynanış spline'ı (INV-D27) |
-| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3–S5 animasyon araçları ve S10a SDK veri okuma tamamlandı | Alt faz kapısı geçti. Veri tabloları (S10b–d) açık |
+| 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | — |
+| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3–S5 animasyon araçları ve S10a–d veri tabloları tamamlandı | Alt faz kapısı geçti |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
 | **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
 Eski `EngineApp` ve `SubsystemRegistry` döngüsü kaldırıldı. Öz-testi World'de
 kurulum, grup içi sıra ve ters kapanış sırasını doğruluyor. Geçiş test
-yardımcıları ve bunları koruyan katman kuralı hâlâ kullanılıyor.
+yardımcıları ve legacy okuyucuları `f9592d4`'te silindi.
 Oyun görünümündeki `?debug` paneli **Frame cost** ile bir sonraki tamamlanan
 karenin CPU dökümünü gösterir. World alt sistemleri ve çizim hazırlığı ölçülür.
 Davranış testleri olay ve mesaj işleyicilerini doğrudan kodda kaydediyor.
@@ -1134,7 +1136,7 @@ alanları, silme ve doğurma için aktör yaşam döngüsünü, fizik darbesi ve
 çarpışma için `PhysicsServiceKey`'i kullanır. Eski görünürlük, dinamik
 ebeveynlik, birleşik aktör hızı ve karakter fırlatma komutları oyun oynanışı
 ve sunum kapsamı değerlendirilirken ele alınacak. Geçiş yardımcılarının ve
-legacy modüllerinin tamamının kaldırılması Faz 6 ortak kapısında duruyor.
+legacy modüllerinin kaldırılması tamamlandı (`f9592d4`).
 
 Faz 6 için ertelenen beş Forge A kontrolü yeni World ve widget sözleşmelerinde
 yeşil. TSV'de Faz 6 satırı kalmadı (A 996 / 1.021). Faz kapısı açık.
@@ -1374,16 +1376,13 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
 
 **Faz kapısı**
 
-- [ ] `src/engine/testing/` ve `src/engine/legacy/` ile
+- [x] `src/engine/testing/` ve `src/engine/legacy/` ile
       `engine-testing-is-test-only` ve `engine-legacy-stays-in-engine`
-      kurallarının silinmesi. `legacy/`'yi test dışı 59 dosya import ediyor
-      (worldbuilder 14, physics 12, terrain 12, environment 6, navigation 4,
-      behavior 3, öteki 8). Çoğu yalnız tip kullanımı olabilir (`layout` ve
-      `entity` import'ları `import type`); `shapes` (9 dosya),
-      `placementIdentity` (6), `components` (4) ve `capsule` (1) için değer
-      import'u olasılığı var. `testing/`'in üç yardımcısını test dosyaları
-      kullanıyor: `physicsBodies` (10), `worldStagePlan` (9),
-      `terrainTrimeshReference` (2).
+      kurallarının silinmesi (`f9592d4`). İki klasörde izlenen dosya yok,
+      kurallar `.dependency-cruiser.cjs`'den kalktı, `verify:layers` temiz
+      (1.517 modül, 28 öz-test ihlali yakalandı). Ortak tipler kalıcı
+      modüllere taşındı (`forgeImport/placementSource`, `primitiveIds`,
+      `environment/*Settings`).
 - [ ] **Envanter kabulü.** `PORT_LOG` §1'de Faz 6 satırlarının tamamlanma
       işaretleri konmadı; her satır tamam, kalan ya da taşınmaz olarak
       işaretlenir.
@@ -1945,6 +1944,11 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
 | 2026-12-03 | v2.61 | Faz 6 S10a (`259c8a1`): SDK 0.1.31 `DataAssetsKey` ile kimliğe ve türe göre kayıtlı veri okuma. Başsız proje başlatma, SDK ve 22 odaklı test, gerçek WebGPU oyun senaryosu ile tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10b. |
 | 2026-12-03 | v2.62 | Faz 6 INV-F03 (`41efbc6`): oyun hook'u karantinası, World tick'i ve proje doğrulamasında hata raporlama. `boot` ve `checkProjects` 20 kontrolü geçti. |
+| 2026-12-03 | v2.63 | Faz 6 S10b (`00d5f4e`): veri tablosunda hizalı sütunlar, iç içe nesne sütunları, arama, sıralama ve sütun filtresi. Satır kimliği sıralama ve filtrede korunur. Gerçek WebGPU editöründe doğrulandı. |
+| 2026-12-03 | v2.64 | Faz 6 S10c (`a9eb8a5`): Type Table aynı türdeki kayıtları bir arada gösterir, değişiklik kaynak dosyanın asset oturumuna gider. İki dosyaya düzenleme, kayıt, geri alma ve yineleme gerçek WebGPU editöründe doğrulandı. |
+| 2026-12-03 | v2.65 | Faz 6 S10d (`2eb042a`): değişen hücre vurgusu, Git HEAD'e geri alma, türle sınırlı referans seçici, oyun modülünün veri doğrulayıcısı. SDK 0.1.32. Git ve çapraz kayıt akışı gerçek WebGPU editöründe doğrulandı. |
+| 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
+| 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` silindi, iki katman kuralı kalktı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.60 | Faz 6 S5 (`8e29945`): modelin klip zaman çubuğunda olay işaretleri. SDK 0.1.30 `onAnimationEvent` aboneliği. Testler klip başlangıcını, çoklu döngü geçişini, oynatma hızını ve karışımdan çıkışı doğruladı. On iki odaklı test, üç gerçek WebGPU senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S10a. |
 | 2026-12-03 | v2.59 | Faz 6 S4 (`c701064`): isimli model soketleri, kemik listesi, canlı eksen önizlemesi ve animasyonla taşınan model bağlantıları. SDK 0.1.29. Sekiz odaklı test, üç gerçek WebGPU editör senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S5. |
 | 2026-12-03 | v2.58 | Faz 6 S3 (`0a29d33`): model editöründe klip listesi, oynatma ve zaman çubuğu. Details ile aktör sınıfı editöründe GLB klip seçimi ve geri alma. Üç odaklı gerçek WebGPU tarayıcı senaryosu, uygulama ve smoke tip denetimleri ile katman denetimi geçti. Sırada S4. |
