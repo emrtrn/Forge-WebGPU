@@ -185,6 +185,8 @@ export const PHYSICAL_MATERIALS: Record<string, PhysicalMaterialDef> = {
   snow: {
     friction: 0.3, restitution: 0,
     wheelEffect: "starter-fx-snow-dust",
+    // Starter pack, generated (plan 8e, F8-N): AM_Tyre_Snow_Loop.
+    wheelSound: "ast_b88a91b32ddf4baea34b9489f4b4d1da",
     vehicle: { frictionSlipScale: 0.6, tractionCoefficient: 0.3, sideFrictionScale: 0.5, rollingResistance: 0.06 },
     deformation: {
       maxDepth: 0.3, compaction: 0.25, digRate: 0.05, recoveryRate: 0.01,
@@ -195,6 +197,8 @@ export const PHYSICAL_MATERIALS: Record<string, PhysicalMaterialDef> = {
   mud: {
     friction: 0.6, restitution: 0,
     wheelEffect: "starter-fx-mud-splash",
+    // Starter pack, generated (plan 8e, F8-N): AM_Tyre_Mud_Loop.
+    wheelSound: "ast_8697d0703bd14c16a975fc8d9b4f3300",
     vehicle: { frictionSlipScale: 0.55, tractionCoefficient: 0.4, sideFrictionScale: 0.7, rollingResistance: 0.12 },
     deformation: {
       maxDepth: 0.22, compaction: 0.5, digRate: 0.08, recoveryRate: 0,

@@ -1,11 +1,14 @@
-import { defineFeature, defineSubsystem, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type ComponentData, type WorldActor } from "../../core/index.ts";
+import { defineFeature, defineSubsystem, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type ComponentData, type Vec3, type WorldActor } from "../../core/index.ts";
 import type { AudioPlaybackHandle } from "../../engine/audio/audioTypes.ts";
 import { AudioServiceKey } from "../../engine/audio/worldAudio.ts";
 import { InputServiceKey } from "../../engine/input/inputService.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
+import { resolvePhysicalMaterial } from "../../engine/physics/collision.ts";
 import { createPhysicalMaterialSurfaceProvider } from "../../engine/physics/surface/surfaceResponse.ts";
+import { wheelSurfaceFxLevels } from "../../engine/physics/surface/wheelSurfaceFx.ts";
+import { WheelSoundMixer } from "../../engine/physics/surface/wheelSurfaceSound.ts";
 import { vehicleEngineSoundLevels } from "../../engine/physics/vehicle/vehicleEngineSound.ts";
-import { createReferenceCarDefinition, resolveVehicleDefinition, type VehicleDefinition } from "../../engine/physics/vehicle/vehicleTypes.ts";
+import { createReferenceCarDefinition, resolveVehicleDefinition, type VehicleDefinition, type VehicleState, type VehicleWheelState } from "../../engine/physics/vehicle/vehicleTypes.ts";
 import { VehicleDriverKey, VehicleEntryKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { createTerrainDeformation } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
@@ -25,7 +28,13 @@ interface RuntimeVehicle {
   audio: AudioPlaybackHandle | null;
   driven: boolean;
   aiDriving: boolean;
+  /** Phase 8e: one tyre loop per soft surface under the wheels. */
+  readonly tyres: WheelSoundMixer;
+  readonly tyreVoices: Map<string, AudioPlaybackHandle>;
 }
+
+const TYRE_REF_DISTANCE = 6;
+const TYRE_MAX_DISTANCE = 60;
 
 export default defineFeature({
   id: "forge.vehicle",
@@ -77,6 +86,7 @@ export default defineFeature({
             actor, playerInput: component.playerInput === true,
             ai: driver ? createVehicleAi(world, driver as unknown as ComponentData<typeof VehicleAiDriver>) : null,
             definition: null, chassis: null, audio: null, driven: false, aiDriving: false,
+            tyres: new WheelSoundMixer(), tyreVoices: new Map(),
           };
           vehicles.set(actor.id, item);
           if (typeof id === "string") void load(id).then((definition) => { if (vehicles.get(actor.id) === item) item.definition = definition; });
@@ -88,7 +98,43 @@ export default defineFeature({
         if (!item) return;
         if (item.chassis) physics?.physics.removeVehicle(item.chassis);
         item.audio?.stop();
+        for (const voice of item.tyreVoices.values()) voice.stop();
         vehicles.delete(id);
+      };
+      // The wheel's surface: the terrain layer under it, else its collider's physical material.
+      const surfaceOf = (wheel: VehicleWheelState): string | null => {
+        if (!wheel.inContact || wheel.groundEntityId === null || !wheel.contactPoint) return null;
+        const sampler = world.services.get(TerrainResidencyKey)?.samplerFor(wheel.groundEntityId);
+        return sampler ? sampler.dominantMaterialAt(wheel.contactPoint) : physics?.physics.colliderPhysicalMaterialId(wheel.groundEntityId) ?? null;
+      };
+      const fx = { emissionRate: 0, soundVolume: 0, soundPitch: 0 };
+      const playTyres = (item: RuntimeVehicle, state: VehicleState, position: Vec3, dt: number): void => {
+        const audio = world.services.get(AudioServiceKey);
+        if (!audio) return;
+        const speed = state.forwardSpeed;
+        const samples = state.wheels.map((wheel) => {
+          const material = surfaceOf(wheel);
+          const sound = material === null ? null : resolvePhysicalMaterial(material).wheelSound ?? null;
+          wheelSurfaceFxLevels({ inContact: wheel.inContact, wheelSpeed: speed, groundSpeed: speed, chassisSpeed: speed,
+            tractionSlip: wheel.tractionSlip ?? 0 }, fx);
+          return { sound, volume: fx.soundVolume, pitch: fx.soundPitch };
+        });
+        const changes = item.tyres.step(dt, samples);
+        for (const voice of changes.start) {
+          item.tyreVoices.get(voice.sound)?.stop();
+          item.tyreVoices.set(voice.sound, audio.play(voice.sound, { loop: true, spatial: true, position,
+            volume: voice.volume, pitch: voice.pitch, refDistance: TYRE_REF_DISTANCE, maxDistance: TYRE_MAX_DISTANCE }));
+        }
+        for (const voice of changes.update) {
+          const handle = item.tyreVoices.get(voice.sound);
+          handle?.setPosition(position);
+          handle?.setPitch(voice.pitch);
+          handle?.setVolume(voice.volume, 0.05);
+        }
+        for (const sound of changes.stop) {
+          item.tyreVoices.get(sound)?.stop();
+          item.tyreVoices.delete(sound);
+        }
       };
       world.services.provide(VehicleServiceKey, {
         input(actor, input) {
@@ -118,7 +164,7 @@ export default defineFeature({
         actorsChanged(changes) {
           for (const { actor, transformOnly } of changes) if (!transformOnly) { remove(actor.id); add([actor]); }
         },
-        tick(group) {
+        tick(group, dt) {
           if (!physics) return;
           const stopping = group === "prePhysics" ? entry.update() : null;
           const driver = world.services.get(PlayerServiceKey)?.possessed();
@@ -164,17 +210,20 @@ export default defineFeature({
                 ...(stickX === 0 ? {} : { steerAnalog: true }),
                 handbrake: held("jump"),
               });
-            } else if (item.chassis && item.definition.engineSound) {
+            } else if (item.chassis) {
               const state = physics.physics.vehicleState(item.chassis);
               if (!state) continue;
-              const sound = item.definition.engineSound;
               const position = item.actor.transform.p;
-              const levels = vehicleEngineSoundLevels(sound, item.definition, state);
-              item.audio ??= world.services.get(AudioServiceKey)?.play(sound.sound, { ...levels, loop: true,
-                position, spatial: true, refDistance: sound.refDistance, maxDistance: sound.maxDistance }) ?? null;
-              item.audio?.setPosition(position);
-              item.audio?.setPitch(levels.pitch);
-              item.audio?.setVolume(levels.volume, 0.05);
+              const sound = item.definition.engineSound;
+              if (sound) {
+                const levels = vehicleEngineSoundLevels(sound, item.definition, state);
+                item.audio ??= world.services.get(AudioServiceKey)?.play(sound.sound, { ...levels, loop: true,
+                  position, spatial: true, refDistance: sound.refDistance, maxDistance: sound.maxDistance }) ?? null;
+                item.audio?.setPosition(position);
+                item.audio?.setPitch(levels.pitch);
+                item.audio?.setVolume(levels.volume, 0.05);
+              }
+              playTyres(item, state, position, dt);
             }
           }
         },

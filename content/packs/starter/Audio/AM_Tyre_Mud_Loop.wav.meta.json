@@ -1,0 +1,17 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_8697d0703bd14c16a975fc8d9b4f3300",
+  "type": "forge.audio@1",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {},
+  "generated": {
+    "generator": "tyreLoop",
+    "generatorVersion": 1,
+    "contentHash": "a945a8b1eb0635c701f13e00e881f9fb3a5c77d45cf5841142f061363955d4b6"
+  }
+}
