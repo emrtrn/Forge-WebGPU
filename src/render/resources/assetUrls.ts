@@ -4,7 +4,7 @@
 // such as a material, read through `/__forge/read`); a production build gets
 // its own directory with the build (phase 4 dist work).
 
-import { FORGE_REQUEST_HEADER, type JsonObject } from "../../core/index.ts";
+import { FORGE_REQUEST_HEADER, isId, type AssetId, type JsonObject } from "../../core/index.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
 
 export interface AssetFile {
@@ -28,6 +28,7 @@ export interface AssetUrls {
    */
   part(guid: string, suffix: string, name: string): string | null;
   type(guid: string): string | null;
+  idsOfType(type: string): readonly AssetId[];
   /** A binary asset's import settings; null when unknown or not binary. */
   importSettings(guid: string): JsonObject | null;
   /** Headers a loader sends with each request. */
@@ -58,6 +59,7 @@ export function assetUrlsFromIndex(initial: Readonly<Record<string, AssetFile>>,
       return readUrl(`${found.file.slice(0, slash + 1)}${name.replaceAll("{stem}", stem)}`);
     },
     type: (guid) => files[guid]?.type ?? null,
+    idsOfType: (type) => Object.keys(files).filter((id): id is AssetId => isId(id, "asset") && files[id]?.type === type),
     importSettings: (guid) => files[guid]?.import ?? null,
     headers,
   };

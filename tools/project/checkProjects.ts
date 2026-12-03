@@ -22,6 +22,7 @@ import {
   CELLS_DIR,
   defineFeature,
   installFeatures,
+  isId,
   isJsonObject,
   mergeLevelParts,
   normalizeLevel,
@@ -39,7 +40,7 @@ import type { ModelCollisionGeometry, ModelCollisionSource } from "../../src/eng
 import { createDiskCollisionGeometry } from "../assets/collisionGeometry.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
 import type { HeadlessTerrainSource } from "../../src/engine/terrain/terrainResidency.ts";
-import type { WorldJsonLoader } from "../../src/engine/world/worldAssets.ts";
+import type { DataAssetDirectory, WorldJsonLoader } from "../../src/engine/world/worldAssets.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
 import { scanRoots } from "../assets/scan.ts";
 import { terrainOrphanLines } from "../terrainOrphans.ts";
@@ -71,6 +72,7 @@ type BootGame = (options: {
   modelGeometry?: ModelCollisionGeometry;
   headlessTerrain?: HeadlessTerrainSource;
   loadJsonAsset?: WorldJsonLoader;
+  dataAssetDirectory?: DataAssetDirectory;
   loadLevel: (registry: SchemaRegistry) => Promise<{ level: unknown; resolveClass: ClassResolver } | null>;
   screen: { info(title: string, message: string): void; error(view: BootErrorViewShape): void; clear(): void };
   scheduler: { request(frame: (time: number) => void): number; cancel(handle: number): void };
@@ -185,6 +187,10 @@ async function checkOne(vite: ViteDevServer, engineRoot: string, root: string): 
       const entry = index.entries.get(id);
       if (entry?.storage !== "document") throw new Error(`Unknown data asset: ${id}`);
       return await readJson(resolveAssetFile(`${entry.root}/${entry.path}`));
+    },
+    dataAssetDirectory: {
+      type: (id) => index.entries.get(id)?.type ?? null,
+      idsOfType: (type) => [...index.entries.values()].flatMap((entry) => entry.type === type && isId(entry.id, "asset") ? [entry.id] : []),
     },
     headlessTerrain: async (id) => {
       const entry = index.entries.get(id);

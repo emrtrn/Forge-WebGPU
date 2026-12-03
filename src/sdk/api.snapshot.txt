@@ -160,6 +160,12 @@ interface ComponentEntry
   readonly component: ComponentRecord
   readonly key: string
 
+interface DataAssets
+  get: <M extends FieldMap>(type: JsonAssetTypeDef<M>, id: AssetId) => Promise<JsonAssetDoc<M> | null>
+  list: <M extends FieldMap>(type: JsonAssetTypeDef<M>) => Promise<readonly JsonAssetDoc<M>[]>
+
+const DataAssetsKey: import("src/core/index").ServiceKey<DataAssets>
+
 type EndPlayReason = "error" | "stopped"
 
 type FeatureAssetTypeDef = BinaryAssetTypeDef<import("src/core/index").FieldMap> | JsonAssetTypeDef<import("src/core/index").FieldMap>
@@ -338,7 +344,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.30"
+const SDK_VERSION: "0.1.31"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -772,7 +778,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.30"
+const SDK_VERSION: "0.1.31"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

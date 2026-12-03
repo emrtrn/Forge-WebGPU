@@ -46,6 +46,8 @@ export type { SaveStateData, SaveStateDef } from "../core/index.ts";
 // Asset types a game brings: binary files with a meta file, and schema-defined JSON assets (A13)
 export { defineAssetType, defineJsonAssetType } from "../core/index.ts";
 export type { BinaryAssetTypeDef, FeatureAssetTypeDef, JsonAssetDoc, JsonAssetTypeDef } from "../core/index.ts";
+export { DataAssetsKey } from "../engine/world/worldAssets.ts";
+export type { DataAssets } from "../engine/world/worldAssets.ts";
 
 // Features, subsystems, services
 export { createServiceKey, defineFeature, defineSubsystem, TICK_GROUPS } from "../core/index.ts";

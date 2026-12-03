@@ -9,6 +9,7 @@ describe("@forge/sdk", () => {
       "CameraServiceKey",
       "CharacterMovementKey",
       "CheckpointKey",
+      "DataAssetsKey",
       "InputServiceKey",
       "InteractionKey",
       "NavigationServiceKey",

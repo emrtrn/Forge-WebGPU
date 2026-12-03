@@ -41,7 +41,7 @@ import { TerrainResidencyKey, type HeadlessTerrainSource } from "../engine/terra
 import { gameModuleSubsystem, type GameModuleDef } from "./gameModule.ts";
 import { installWorldCheckpoint, type CheckpointOptions } from "./persistence/worldCheckpoint.ts";
 import { BrowserUiHostKey, type BrowserUiHost } from "./ui/uiHost.ts";
-import { WorldJsonAssetsKey, type WorldJsonLoader } from "../engine/world/worldAssets.ts";
+import { createDataAssets, DataAssetsKey, WorldJsonAssetsKey, type DataAssetDirectory, type WorldJsonLoader } from "../engine/world/worldAssets.ts";
 import { LoadProgressTracker } from "../engine/loading/loadProgress.ts";
 import type { FrameCaptureListener } from "../engine/perf/frameCapture.ts";
 import { TimeControlKey } from "../engine/time/timeControl.ts";
@@ -118,6 +118,7 @@ export interface BootOptions {
   readonly audio?: WorldAudioHost;
   readonly ui?: BrowserUiHost;
   readonly loadJsonAsset?: WorldJsonLoader;
+  readonly dataAssetDirectory?: DataAssetDirectory;
   /** Resolved model bounds and authored collision settings, independent of the renderer. */
   readonly modelCollision?: ModelCollisionSource;
   readonly modelGeometry?: ModelCollisionGeometry;
@@ -238,7 +239,10 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     if (options.input) world.services.provide(InputHostKey, options.input);
     if (options.audio) world.services.provide(WorldAudioHostKey, options.audio);
     if (options.ui) world.services.provide(BrowserUiHostKey, options.ui);
-    if (options.loadJsonAsset) world.services.provide(WorldJsonAssetsKey, options.loadJsonAsset);
+    if (options.loadJsonAsset) {
+      world.services.provide(WorldJsonAssetsKey, options.loadJsonAsset);
+      if (options.dataAssetDirectory) world.services.provide(DataAssetsKey, createDataAssets(registry, options.dataAssetDirectory, options.loadJsonAsset));
+    }
     world.services.provide(BehaviorDefinitionsKey, new Map(options.gameModule?.behaviors?.map((entry) => [entry.id, entry])));
     if (rapier) world.services.provide(PreparedPhysicsKey, {
       rapier, ...(options.modelCollision ? { model: options.modelCollision } : {}),

@@ -15,6 +15,7 @@ import { openEditor, testBudget, WEBGL_QUERY, SAVE_CONFLICT } from "./support.ts
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";
 const MODEL = `ast_${"a".repeat(31)}1`, MATERIAL = `ast_${"a".repeat(31)}2`, CLASS = `ast_${"a".repeat(31)}3`, DATA = `ast_${"a".repeat(31)}4`;
+const EXTRA_DATA = `ast_${"a".repeat(31)}0`;
 const EFFECT = `ast_${"f".repeat(30)}01`, ATLAS = `ast_${"f".repeat(30)}02`;
 const MESH = `act_${"b".repeat(31)}1`, INSTANCE = `act_${"b".repeat(31)}2`, CHILD = `act_${"b".repeat(31)}3`;
 const RIG = `ast_${"f".repeat(30)}04`, RIG_CLASS = `ast_${"f".repeat(30)}05`, CHARACTER = `act_${"b".repeat(31)}4`;
@@ -31,7 +32,7 @@ test.beforeAll(async () => {
   temp = await mkdtemp(join(tmpdir(), "forge-asset-editors-smoke-")); project = join(temp, "game");
   await cp(join(REPO, "samples/starter"), project, { recursive: true });
   await mkdir(disk(FOLDER), { recursive: true }); await mkdir(disk(LEVEL), { recursive: true });
-  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, SkeletalClipsKey, array, object, text, num } from '@forge/sdk';
+  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, DataAssetsKey, SkeletalClipsKey, array, object, text, num } from '@forge/sdk';
 const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}) })) } });
 const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', create(world) {
   let stop: (() => void) | undefined;
@@ -42,7 +43,15 @@ const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', cre
     endPlay() { stop?.(); },
   };
 } });
-export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values],subsystems:[AnimationEventProbe]})] });\n`);
+export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values],subsystems:[AnimationEventProbe]})],
+  onBeginPlay(ctx) {
+    if (!new URLSearchParams(location.search).has('readAssets')) return;
+    const assets = ctx.services.require(DataAssetsKey);
+    void Promise.all([assets.get(Values, '${DATA}'), assets.list(Values)]).then(([record, records]) => {
+      document.documentElement.dataset.dataAssets = JSON.stringify({ value: record?.rows[0]?.value, titles: records.map(row => row.title) });
+    });
+  },
+});\n`);
   await writeFile(disk(`${FOLDER}/cube.glb`), cubeGlb());
   await write(`${FOLDER}/cube.glb.meta.json`, { schema: "forge.assetMeta/1", id: MODEL, type: "forge.model@2", license: "CC0-1.0", source: { origin: "asset editor smoke" }, import: { materials: [MATERIAL] } });
   await write(`${FOLDER}/surface.material.json`, { schema: "forge.material/1", id: MATERIAL, baseColor: "#aa2200", roughness: 0.5 });
@@ -70,6 +79,7 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
     body: { type: "forge.skeletalMesh@1", model: RIG, clip: "Idle_Loop" },
   } });
   await write(`${FOLDER}/data.values.json`, { schema: "test.values/1", id: DATA, title: "Values", rows: Array.from({ length: 1000 }, (_, index) => ({ label: `Row ${index}`, value: index % 100 })) });
+  await write(`${FOLDER}/extra.values.json`, { schema: "test.values/1", id: EXTRA_DATA, title: "Second source", rows: [] });
   await write(`${LEVEL}/level.json`, { schema: "forge.level/1", id: `lvl_${"c".repeat(32)}`, actors: [
     { id: MESH, name: "Mesh", spatiallyLoaded: false, components: { mesh: { type: "forge.staticMesh@2", mesh: MODEL } } },
     { id: INSTANCE, name: "Instance", class: CLASS, spatiallyLoaded: false, transform: { p: [2, 0, 0] }, overrides: { shape: { type: "forge.shape@2", castShadow: false } } },
@@ -428,6 +438,12 @@ test("tree growth compares crown and age at a fixed camera across two seeds", as
     await expect(page.getByTestId("asset-editor-save")).toBeDisabled();
   }
   await close(page); expect(errors).toEqual([]);
+});
+
+test("S10a game code reads saved JSON data by id and by type", async ({ page }) => {
+  await page.goto(`${base}?level=${encodeURIComponent(LEVEL)}&readAssets${WEBGL_QUERY}`);
+  await expect(page.getByTestId("forge-canvas")).toHaveAttribute("data-forge-ready", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-data-assets", JSON.stringify({ value: 0, titles: ["Second source", "Values"] }));
 });
 
 test("game JSON data: virtual table, compound row form, undo, canonical save and reopen", async ({ page }) => {

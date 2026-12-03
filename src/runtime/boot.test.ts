@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defineComponent, defineFeature, defineSaveState, defineSubsystem, num, type FeatureDef, type SaveGameDoc } from "../core/index.ts";
+import { defineComponent, defineFeature, defineJsonAssetType, defineSaveState, defineSubsystem, num, type FeatureDef, type SaveGameDoc } from "../core/index.ts";
 import { actorId, assetId, Collider, Driver, Fog, levelId, StaticMesh } from "../core/level/testKit.ts";
 import { bootErrorView, bootGame, type BootErrorView, type BootOptions, type BootRender, type BootScreen } from "./boot.ts";
 import { createBootScreen } from "./bootScreen.ts";
@@ -9,6 +9,7 @@ import { CheckpointKey } from "../engine/persistence/checkpointService.ts";
 import { createMemoryStorageAdapter, SaveGameStore } from "../engine/persistence/saveGameStore.ts";
 import type { FrameCaptureListener } from "../engine/perf/frameCapture.ts";
 import { DIAGNOSTIC_TIME_HOLDER, TimeControl, TimeControlKey } from "../engine/time/timeControl.ts";
+import { DataAssetsKey } from "../engine/world/worldAssets.ts";
 
 const components = defineFeature({ id: "test.components", components: [Fog, Collider, StaticMesh, Driver] });
 const LEVEL = { schema: "forge.level/1", id: levelId("1"), actors: [{ id: actorId("1"), name: "Fog", components: { fog: { type: "test.fog@2" } } }] };
@@ -65,6 +66,53 @@ function ticker(log: string[]): FeatureDef {
 }
 
 describe("bootGame", () => {
+  test("game code reads registered JSON assets by id and type, validating and migrating the stored data", async () => {
+    const Balance = defineJsonAssetType("test.balance", 2, { suffix: ".balance.json", fields: { rate: num({ default: 0 }) } }, {
+      migrations: { 1: ({ perSecond }) => ({ rate: perSecond }) },
+    });
+    const Empty = defineJsonAssetType("test.emptyData", 1, { suffix: ".empty.json", fields: {} });
+    const Unregistered = defineJsonAssetType("test.other", 1, { suffix: ".other.json", fields: {} });
+    const a = assetId("a"), b = assetId("b"), unknown = assetId("c"), wrongType = assetId("d");
+    const files = new Map<string, unknown>([
+      [a, { schema: "test.balance/1", id: a, perSecond: 3 }],
+      [b, { schema: "test.balance/2", id: b, rate: 6 }],
+    ]);
+    const request = async (id: string) => {
+      if (!files.has(id)) throw new Error(`Missing file: ${id}`);
+      return files.get(id);
+    };
+    let started: Promise<unknown> | undefined;
+    const gameModule = defineGameModule({
+      id: "test.dataGame",
+      features: [defineFeature({ id: "test.data", assetTypes: [Balance, Empty] })],
+      onBeginPlay(ctx) { started = ctx.services.require(DataAssetsKey).get(Balance, a).then((record) => record?.rate); },
+    });
+    const { options } = harness({
+      gameModule,
+      loadJsonAsset: request,
+      dataAssetDirectory: {
+        type: (id) => id === wrongType ? "test.emptyData" : files.has(id) ? "test.balance" : null,
+        idsOfType: (type) => type === Balance.name ? [b, a] : [],
+      },
+    });
+    const game = (await bootGame(options))!;
+    try {
+      await expect(started).resolves.toBe(3);
+      const assets = game.world.services.require(DataAssetsKey);
+      await expect(assets.list(Balance)).resolves.toEqual([
+        { id: a, schema: "test.balance/2", rate: 3 }, { id: b, schema: "test.balance/2", rate: 6 },
+      ]);
+      await expect(assets.list(Empty)).resolves.toEqual([]);
+      await expect(assets.get(Balance, unknown)).resolves.toBeNull();
+      await expect(assets.get(Balance, wrongType)).rejects.toThrow(/found "test.emptyData"/);
+      await expect(assets.list(Unregistered)).rejects.toThrow(/not registered/);
+      files.set(b, { id: b, schema: "test.balance/2", rate: "invalid" });
+      await expect(assets.list(Balance)).rejects.toThrow(/rate:.*number/);
+      files.set(b, { id: a, schema: "test.balance/2", rate: 4 });
+      await expect(assets.get(Balance, b)).rejects.toThrow(/but the file contains/);
+    } finally { game.stop(); }
+  });
+
   test("a checkpoint restores the level's stamped actor state, destruction, spawned actor and game state", async () => {
     const Counter = defineComponent("test.counter", 1, { value: num({ default: 0, persist: true }) }, {
       persistTransform: true, state: { ticks: num({ default: 0 }) },

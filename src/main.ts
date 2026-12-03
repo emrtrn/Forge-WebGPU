@@ -243,6 +243,7 @@ async function start(): Promise<void> {
     input: createBrowserInput(viewport, window),
     ui: { overlay, load: loadJsonAsset },
     loadJsonAsset,
+    dataAssetDirectory: urls,
     audio: {
       clipUrl: (id) => urls.type(id) === "forge.audio" ? urls.url(id) : null,
       headers: urls.headers,

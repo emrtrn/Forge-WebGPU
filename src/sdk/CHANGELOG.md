@@ -8,6 +8,16 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.31
+
+API: 8bb8284e8dbc2197
+
+Data assets (plan S10a). `DataAssetsKey` reads saved JSON assets through
+their registered schema. `get(type, id)` returns `null` for an unknown id and
+rejects mismatched types or invalid documents. `list(type)` returns all
+documents of that type, ordered by asset id. Both methods apply schema
+migrations before returning the typed values.
+
 ## 0.1.30
 
 API: 75900df28517f03c
