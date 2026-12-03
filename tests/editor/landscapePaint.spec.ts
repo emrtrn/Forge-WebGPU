@@ -2,7 +2,8 @@
 // (it streams, with its far map) and its Auto Paint rules (as an agent would
 // write them with `forge edit set`) in this run's temporary project copy
 // (D14). Paint a layer with a drag, Apply Auto Paint, Add Layer + Fill Layer
-// with undo / redo, each saved in place; the view modes stay out of the level;
+// with undo / redo, the layer's Weather and Surface (8e), each saved in place;
+// the view modes (Surface included) stay out of the level;
 // the reopened editor reads the new layer back.
 
 import { expect, test, type Page } from "@playwright/test";
@@ -149,8 +150,27 @@ test("Landscape paint: paint, Auto Paint, add and fill a layer, view modes, save
   await save(page);
   expect(savedWeather()).toEqual({ snowAccept: 0.25 });
 
+  // Plan phase 8e: the active layer's Surface, its physical material and a preset value as the layer's override; one undo step per change.
+  const savedSurface = (): unknown => {
+    const layer = (JSON.parse(readFileSync(projectPath(DOCUMENT), "utf8")) as { data: { layers: { id: string; physicalMaterial?: unknown; physicalMaterialOverrides?: unknown }[] } })
+      .data.layers.find((entry) => entry.id === "layer-1")!;
+    return [layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null];
+  };
+  await page.getByTestId("landscape-layer-physics-physicalMaterial").selectOption("mud");
+  await expect(page.getByTestId("landscape-layer-physics-maxDepth")).toHaveValue("0.22");
+  await page.getByTestId("landscape-layer-physics-maxDepth").fill("0.3");
+  await page.getByTestId("landscape-layer-physics-maxDepth").press("Enter");
+  await expect(page.getByTestId("landscape-layer-physics-maxDepth")).toHaveValue("0.3");
+  await page.getByTestId("landscape-layer-physics-digRate").fill("0.5");
+  await page.getByTestId("landscape-layer-physics-digRate").press("Enter");
+  await expect(page.getByTestId("landscape-layer-physics-digRate")).toHaveValue("0.5");
+  await page.getByTestId("editor-undo").click();
+  await expect(page.getByTestId("landscape-layer-physics-digRate")).toHaveValue("0.08");
+  await save(page);
+  expect(savedSurface()).toEqual(["mud", { maxDepth: 0.3 }]);
+
   // The view modes are an editor preview: switching them changes nothing to save.
-  for (const mode of ["height", "slope", "layer", "lit"]) await page.getByTestId("landscape-viewMode").selectOption(mode);
+  for (const mode of ["height", "slope", "layer", "surface", "lit"]) await page.getByTestId("landscape-viewMode").selectOption(mode);
   expect(readFileSync(projectPath(`${LEVEL}/level.json`), "utf8")).not.toContain("viewMode");
 
   await openEditor(page, { level: LEVEL, drawn: true });
