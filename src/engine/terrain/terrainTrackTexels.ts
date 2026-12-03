@@ -17,7 +17,12 @@
 // The drawn surface is `terrainDeformationDisplacement` over a bilinear read
 // of the quantized texels (`offsetAt`): the terrain's vertex stage and the
 // CPU twin of the drawn height (terrainVisualHeight.ts) read the same thing.
+//
+// Puddles fill over that drawn surface (phase 8d, D21): every change of the
+// depth texels bumps a bed revision with the world bounds it touched (Forge's
+// bedChangesSince), so a puddle rebuilds only when its own ground moved.
 
+import { createServiceKey } from "../../core/index.ts";
 import { PHYSICAL_MATERIALS } from "../physics/collision.ts";
 import { DEFORMATION_DEPTH_SCALE, type DeformationDirtyRect, type DeformationField } from "./deformationField.ts";
 import type { TerrainWetTrail } from "./terrainWetTrail.ts";
@@ -42,6 +47,28 @@ export interface TerrainDeformationWindow {
   readonly size: number;
 }
 
+/** World X/Z bounds a bed change touched. */
+export interface TerrainBedBounds {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxZ: number;
+}
+
+/** The drawn track surface at one bed revision (Forge's TerrainRenderedBed). */
+export interface TerrainRenderedBed {
+  readonly revision: number;
+  readonly window: TerrainDeformationWindow | null;
+  readonly cellSize: number;
+  offsetAt(worldX: number, worldZ: number): number;
+}
+
+/** The World's drawn tracks, provided by the terrain's render binding; puddles fill over them (phase 8d). */
+export const TerrainTrackTexelsKey = createServiceKey<TerrainTrackTexels>("forge.terrain.trackTexels");
+
+/** Bed changes kept for {@link TerrainTrackTexels.bedChangesSince}; an older revision asks for a full rebuild. */
+const BED_HISTORY = 32;
+
 /** A texel rectangle to send to the GPU (texture rows = world Z cells). */
 export interface TerrainTrackUpload {
   readonly x: number;
@@ -59,6 +86,9 @@ export class TerrainTrackTexels {
   private trail: TerrainWetTrail | null = null;
   private windowKey = "";
   private windowRevision = 0;
+  private depthRevision = 0;
+  private readonly bedChanges: { revision: number; bounds: TerrainBedBounds | null }[] = [];
+  private packedBedBounds: { minX: number; minZ: number; maxX: number; maxZ: number } | null = null;
 
   /** The attached field (null while detached). */
   attached(): DeformationField | null {
@@ -81,6 +111,35 @@ export class TerrainTrackTexels {
     return this.field?.cellSize ?? 1;
   }
 
+  /** Bumps whenever the drawn depth changes: an update that changed it, attach, detach. */
+  get bedRevision(): number {
+    return this.depthRevision;
+  }
+
+  /**
+   * World bounds the depth changed in since `revision`: undefined when it did
+   * not change, null when the whole surface may have (attach, detach, a
+   * recentre, or history no longer held).
+   */
+  bedChangesSince(revision: number): TerrainBedBounds | null | undefined {
+    if (revision === this.depthRevision) return undefined;
+    if (this.bedChanges.length === 0 || revision < this.bedChanges[0]!.revision - 1) return null;
+    let result: TerrainBedBounds | undefined;
+    for (const change of this.bedChanges) if (change.revision > revision) {
+      if (!change.bounds) return null;
+      const b = change.bounds;
+      result = result
+        ? { minX: Math.min(result.minX, b.minX), minZ: Math.min(result.minZ, b.minZ), maxX: Math.max(result.maxX, b.maxX), maxZ: Math.max(result.maxZ, b.maxZ) }
+        : { ...b };
+    }
+    return result;
+  }
+
+  /** The drawn surface now, with its revision, unaffected by later updates (Forge's captureBed). */
+  captureBed(): TerrainRenderedBed {
+    return { revision: this.depthRevision, window: this.window(), cellSize: this.cellSize, offsetAt: this.capture() };
+  }
+
   /**
    * Mirrors `field` (and the wet prints of `trail`, which must share its
    * window) from now on: a full pack now (true: the caller uploads every
@@ -99,11 +158,15 @@ export class TerrainTrackTexels {
     this.trail = trail;
     this.pack({ x: 0, y: 0, width: size, height: size });
     this.syncWindow(true);
+    this.recordBed(null);
   }
 
   /** Stops drawing tracks (level unload); the texels are kept for the next attach. */
   detach(): void {
-    if (this.field) this.windowRevision += 1;
+    if (this.field) {
+      this.windowRevision += 1;
+      this.recordBed(null);
+    }
     this.field = null;
     this.trail = null;
     this.windowKey = "";
@@ -132,7 +195,8 @@ export class TerrainTrackTexels {
         uploads.push({ x, y, width, height });
       }
     }
-    this.syncWindow(false);
+    if (this.syncWindow(false)) this.recordBed(null);
+    else if (this.packedBedBounds) this.recordBed(this.packedBedBounds);
     return uploads;
   }
 
@@ -170,6 +234,10 @@ export class TerrainTrackTexels {
     const size = this.size;
     const wet = this.trail?.wet;
     const scale = 255 / (TERRAIN_DEFORMATION_DEPTH_RANGE * DEFORMATION_DEPTH_SCALE);
+    const [ox, oz] = field.originCell;
+    const cellSize = field.cellSize;
+    // A changed depth texel moves the drawn surface out to its berm ring and the bilinear neighbours.
+    const margin = TERRAIN_DEFORMATION_BERM_RADIUS + cellSize * 2;
     for (let y = rect.y; y < rect.y + rect.height; y += 1) {
       for (let x = rect.x; x < rect.x + rect.width; x += 1) {
         const index = y * size + x;
@@ -183,18 +251,37 @@ export class TerrainTrackTexels {
           disturbance += field.disturbance[neighbour]! * weight;
           if (wet) wetness += wet[neighbour]! * weight;
         }
-        data[index * 4] = Math.min(255, Math.round(depth * scale / 16));
+        const nextDepth = Math.min(255, Math.round(depth * scale / 16));
+        if (data[index * 4] !== nextDepth) {
+          const wx = (ox + (((x - ox) % size) + size) % size) * cellSize;
+          const wz = (oz + (((y - oz) % size) + size) % size) * cellSize;
+          const b = this.packedBedBounds ??= { minX: wx - margin, minZ: wz - margin, maxX: wx + margin, maxZ: wz + margin };
+          b.minX = Math.min(b.minX, wx - margin);
+          b.minZ = Math.min(b.minZ, wz - margin);
+          b.maxX = Math.max(b.maxX, wx + margin);
+          b.maxZ = Math.max(b.maxZ, wz + margin);
+        }
+        data[index * 4] = nextDepth;
         data[index * 4 + 1] = Math.round(disturbance / 16);
         data[index * 4 + 2] = Math.round(wetness / 16);
       }
     }
   }
 
-  private syncWindow(force: boolean): void {
+  /** True when the window moved. */
+  private syncWindow(force: boolean): boolean {
     const window = this.window()!;
     const key = `${window.minX},${window.minZ},${window.size},${this.field!.cellSize}`;
-    if (force || key !== this.windowKey) this.windowRevision += 1;
+    const moved = force || key !== this.windowKey;
+    if (moved) this.windowRevision += 1;
     this.windowKey = key;
+    return moved;
+  }
+
+  private recordBed(bounds: TerrainBedBounds | null): void {
+    this.bedChanges.push({ revision: ++this.depthRevision, bounds });
+    if (this.bedChanges.length > BED_HISTORY) this.bedChanges.shift();
+    this.packedBedBounds = null;
   }
 }
 

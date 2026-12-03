@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, terrainContainsSeed } from "./puddleBed.ts";
+import { puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleTrackLevels, terrainContainsSeed } from "./puddleBed.ts";
 import { buildTerrainPuddle } from "./terrainPuddle.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
@@ -54,4 +54,16 @@ test("puddle bed: the tiles under the area are listed, and the fill reads the te
   assert.equal(buildTerrainPuddle({ ...region, level: 4.5 }, puddleBedHeight(def, tiles)).status, "open-boundary");
   // A tile not read is unknown terrain, never flooded.
   assert.equal(buildTerrainPuddle(region, puddleBedHeight(def, new Map([["0_0", tiles.get("0_0")!]]))).status, "missing-terrain");
+});
+
+test("puddle track bed: refines only where the track window reaches, as far as 128 × 128 cells allow", () => {
+  const region = (cells: number) => ({ minX: 0, minZ: 0, size: cells, cellSize: 1, level: 0, seed: [cells / 2, cells / 2] as const });
+  const window = { minX: -32, minZ: -32, size: 64 };
+  assert.equal(puddleTrackLevels(region(16), null, 2), null, "no tracks");
+  assert.equal(puddleTrackLevels({ ...region(16), minX: 40 }, window, 2), null, "outside the window");
+  assert.equal(puddleTrackLevels(region(16), window, 2), 2);
+  assert.equal(puddleTrackLevels(region(16), window, 5), 2, "Forge's two halvings at most");
+  assert.equal(puddleTrackLevels(region(64), window, 2), 1, "a 64-cell area halves once (Forge refused it)");
+  assert.equal(puddleTrackLevels(region(128), window, 2), 0);
+  assert.equal(puddleTrackLevels(region(16), window, 0), 0, "low quality: tracks on the plain grid");
 });

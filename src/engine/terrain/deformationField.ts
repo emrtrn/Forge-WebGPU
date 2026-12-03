@@ -30,6 +30,16 @@ export interface DeformationSample {
   readonly disturbance: number;
 }
 
+/** A saved window in logical rows from its minimum cell (deformationStateCodec's DecodedDeformationWindow). */
+export interface SavedDeformationWindow {
+  readonly cellSize: number;
+  readonly cellsPerSide: number;
+  readonly minCellX: number;
+  readonly minCellZ: number;
+  readonly depth: Uint16Array;
+  readonly disturbance: Uint8Array;
+}
+
 export interface DeformationDirtyRect {
   readonly x: number;
   readonly y: number;
@@ -323,6 +333,43 @@ export class DeformationField {
     let max = 0;
     for (const index of this.active) max = Math.max(max, this.depth[index]!);
     return { activeCellCount: this.active.size, maxDepth: max / DEFORMATION_DEPTH_SCALE };
+  }
+
+  /**
+   * Engine addition (phase 8d, not Forge's): replaces every cell with a saved
+   * window (deformationStateCodec's decoded window: logical rows from its
+   * minimum cell) on the same grid, moving the window there without evicting
+   * what it held. The codec keeps no refill rates, so `recoveryRate` (m/s, as
+   * a stamp's) gives each loaded cell its own again. Returns false, the field
+   * unchanged, for another grid.
+   */
+  restore(window: SavedDeformationWindow, recoveryRate: (worldX: number, worldZ: number) => number = () => 0): boolean {
+    const size = this.cellsPerSide;
+    const { minCellX, minCellZ } = window;
+    if (window.cellSize !== this.cellSize || window.cellsPerSide !== size
+      || window.depth.length !== size ** 2 || window.disturbance.length !== size ** 2
+      || ![minCellX, minCellZ, minCellX + size, minCellZ + size].every(Number.isSafeInteger)) return false;
+    this.depth.fill(0);
+    this.disturbance.fill(0);
+    this.recovery.fill(0);
+    this.active.clear();
+    this.resetRecovery();
+    this.minX = minCellX;
+    this.minZ = minCellZ;
+    for (let z = 0; z < size; z += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const depth = window.depth[z * size + x]!;
+        const disturbance = window.disturbance[z * size + x]!;
+        if (depth === 0 && disturbance === 0) continue;
+        const index = this.index(minCellX + x, minCellZ + z);
+        this.depth[index] = depth;
+        this.disturbance[index] = disturbance;
+        this.recovery[index] = Math.round(clamp(recoveryRate((minCellX + x + 0.5) * this.cellSize, (minCellZ + z + 0.5) * this.cellSize) * 1000, 255));
+        this.active.add(index);
+      }
+    }
+    this.markDirty(minCellX, minCellZ, size, size);
+    return true;
   }
 
   /** World-cell origin; channel arrays retain their toroidal storage order. */

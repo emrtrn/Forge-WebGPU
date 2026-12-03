@@ -130,6 +130,16 @@ export function createTerrainResidency(services: Services) {
       for (const sampler of samplers.values()) if (sampler.deformable) return true;
       return false;
     },
+    /** The soft-ground profile at a world point from the first placed terrain that has one (phase 8d: a loaded track's refill rate). */
+    deformationAt(point: readonly [number, number, number]) {
+      for (const sampler of new Set(samplers.values())) {
+        const sample = sampler.deformationAt(point);
+        if (sample) return sample;
+      }
+      return null;
+    },
+    /** Every placed terrain, `actor/component`, sorted: what saved tracks were made on (phase 8d). */
+    placedKeys: () => [...documents.keys()].sort(),
     revision: () => generation,
     documents: () => documents.values(),
     dispose(): void {

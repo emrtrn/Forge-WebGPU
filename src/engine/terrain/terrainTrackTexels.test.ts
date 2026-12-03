@@ -103,3 +103,19 @@ test("wet tyre trail: the track texture carries it filtered in its B channel", (
   assert.equal(texels.data![index(0.3, 0.0625)], 0, "no track depth from a wet print");
   assert.equal(texels.data![index(0.3, 1) + 2], 0, "dry beside it");
 });
+
+// Forge WebGL tests/engine/puddlePersistence.test.ts (R there: its texture was three's); currentBedOffsetAt is offsetAt here.
+test("puddle live bed: filtered immutable snapshots track only depth revisions without consuming wheel dirty rectangles", () => {
+  const field = new DeformationField({ windowSize: 16, cellSize: 0.125 }), texture = new TerrainTrackTexels();
+  texture.attach(field); field.takeDirty();
+  const before = texture.captureBed();
+  field.stampWheel({ from: [0, -1], to: [0, 1], width: 0.5, contactLength: 0.5, targetDepth: 0.2, compaction: 1, disturbance: 255 });
+  texture.captureBed(); const dirty = field.takeDirty(); assert.ok(dirty.length, "readers leave the upload queue intact");
+  texture.update(dirty); const after = texture.captureBed();
+  for (let z = -1; z <= 1; z += 0.13) for (let x = -1; x <= 1; x += 0.13) assert.equal(texture.offsetAt(x, z), after.offsetAt(x, z));
+  assert.equal(before.offsetAt(0, 0), 0); assert.ok(after.offsetAt(0, 0) < -0.1);
+  const changes = texture.bedChangesSince(before.revision)!; assert.ok(changes && changes.minX < 0 && changes.maxX > 0);
+  const revision = texture.bedRevision; texture.update([]); assert.equal(texture.bedRevision, revision);
+  field.recenter(2, 0); texture.update(field.takeDirty()); assert.equal(texture.bedChangesSince(revision), null);
+  texture.detach(); assert.equal(texture.captureBed().offsetAt(0, 0), 0);
+});

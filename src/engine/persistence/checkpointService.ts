@@ -8,6 +8,13 @@ export interface CheckpointService {
   restore(slot: string): boolean;
   state<S extends SaveStateDef>(definition: S): SaveStateData<S>;
   setState<S extends SaveStateDef>(definition: S, value: SaveStateData<S>): void;
+  /**
+   * State too costly to write on every change (runtime terrain tracks): every
+   * `capture` (so every `save`) first stores what `provider` returns, as
+   * `setState` would; null keeps the stored value. One provider per state; the
+   * returned function removes it.
+   */
+  provideState<S extends SaveStateDef>(definition: S, provider: () => SaveStateData<S> | null): () => void;
   capture(): SaveGameDoc;
 }
 

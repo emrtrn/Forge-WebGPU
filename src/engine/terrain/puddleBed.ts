@@ -50,3 +50,27 @@ export function puddleBedTileKeys(def: WorldTerrainDef, region: TerrainPuddleReg
 export function puddleBedHeight(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>): (x: number, z: number) => number | null {
   return (x, z) => terrainHeightAt(def, { tile: (tx, tz) => tiles.get(tileKey(tx, tz)) }, x, z);
 }
+
+/** World X/Z bounds (a track bed change, a window) against a puddle's working area, edges included. */
+export function puddleRegionTouches(bounds: { minX: number; minZ: number; maxX: number; maxZ: number }, region: TerrainPuddleRegion): boolean {
+  return bounds.maxX >= region.minX && bounds.minX <= region.minX + region.size
+    && bounds.maxZ >= region.minZ && bounds.minZ <= region.minZ + region.size;
+}
+
+/**
+ * Phase 8d (D21): how many times a puddle's bed grid halves to follow runtime
+ * tracks, as the terrain's detail does (Forge: the quality's track detail
+ * levels, at most 2). Null when the track window misses the working area: the
+ * bed is the plain terrain. Forge refused a refined grid past 128 × 128 cells;
+ * here it refines only as far as the grid still fits.
+ */
+export function puddleTrackLevels(
+  region: TerrainPuddleRegion,
+  window: { minX: number; minZ: number; size: number } | null,
+  detailLevels: number,
+): number | null {
+  if (!window || !puddleRegionTouches({ ...window, maxX: window.minX + window.size, maxZ: window.minZ + window.size }, region)) return null;
+  let levels = Math.max(0, Math.min(2, Math.floor(Number.isFinite(detailLevels) ? detailLevels : 0)));
+  while (levels > 0 && Math.round(region.size / (region.cellSize / 2 ** levels)) > 128) levels -= 1;
+  return levels;
+}

@@ -14,7 +14,7 @@ import { WorldJsonAssetsKey } from "../../engine/world/worldAssets.ts";
 import { PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 import { createVehicleEntry, PARKED_VEHICLE_INPUT } from "../../gameplay/player/vehicleEntry.ts";
 import { createVehicleAi } from "./runtime.ts";
-import { Vehicle, VehicleAiDriver, VehicleAsset } from "./schema.ts";
+import { TerrainTracksState, Vehicle, VehicleAiDriver, VehicleAsset } from "./schema.ts";
 
 interface RuntimeVehicle {
   readonly actor: WorldActor;
@@ -31,6 +31,7 @@ export default defineFeature({
   id: "forge.vehicle",
   components: [Vehicle, VehicleAiDriver],
   assetTypes: [VehicleAsset],
+  saveStates: [TerrainTracksState],
   subsystems: [defineSubsystem({
     id: "forge.vehicle",
     tickGroups: ["prePhysics", "postPhysics"],
@@ -182,8 +183,8 @@ export default defineFeature({
       };
     },
   }), defineSubsystem({
-    // Phase 8a: tracks in soft terrain under every vehicle's wheels.
+    // Phase 8a: tracks in soft terrain under every vehicle's wheels; 8d: kept in the save game.
     id: "forge.terrainDeformation",
-    create: (world) => createTerrainDeformation(world),
+    create: (world) => createTerrainDeformation(world, { saveState: TerrainTracksState }),
   })],
 });

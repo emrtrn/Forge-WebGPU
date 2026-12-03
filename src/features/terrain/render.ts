@@ -61,7 +61,8 @@
 //   terrainDeformation.ts) draws into every terrain of this world through one
 //   TerrainTracks (render/materials/terrainTracks.ts), synced before the views
 //   each frame; inside its window the views refine by the quality profile's
-//   `terrainTrackDetailLevels`.
+//   `terrainTrackDetailLevels`. Its texels are the World's
+//   `TerrainTrackTexelsKey` (8d): puddles fill over the same drawn surface.
 //
 // A terrain whose data fails to load draws nothing; the cache counts it and
 // the host reports it.
@@ -77,6 +78,7 @@ import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
+import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
 import { parseTileKey, terrainTileWorldSize, type TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
@@ -170,6 +172,7 @@ export default defineRenderBinding({
     const placed = new Map<string, Placed>();
     const camera = new Vector3();
     const tracks = new TerrainTracks();
+    ctx.world.services.provide(TerrainTrackTexelsKey, tracks.texels);
     const terrainsOf = (actor: WorldActor) =>
       Object.entries(actor.components).filter(([, component]) => parseComponentTypeTag(component.type)?.name === Terrain.name);
 

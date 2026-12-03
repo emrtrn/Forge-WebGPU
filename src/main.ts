@@ -26,6 +26,7 @@
 // phase 3 step 7: `npm run measure:sky-capture`), and installs GPU-driven
 // foliage batches for the render smoke (phase 5c step 5.1).
 
+import { CheckpointKey } from "./engine/persistence/checkpointService.ts";
 import { TerrainDeformationKey } from "./engine/terrain/terrainDeformation.ts";
 import type { CameraPose } from "./render/viewer/cameraPose.ts";
 import type { DevGpuDriven } from "./render/gpu/gpuDrivenDev.ts";
@@ -461,6 +462,10 @@ async function start(): Promise<void> {
         const { measureTerrainSnow } = await import("./render/viewer/debug/terrainColliderMatch.ts");
         return measureTerrainSnow(host, options);
       },
+      /** Phase 8d: the game's checkpoint (save / restore checks); null without page storage. */
+      checkpoint: () => booted.world.services.get(CheckpointKey) ?? null,
+      /** Phase 8d: the runtime track field (snapshot, sample); null without vehicles. */
+      deformation: () => booted.world.services.get(TerrainDeformationKey) ?? null,
       /** Phase 8b runtime tracks from the GPU height probe against the CPU twin (dent, berm, metres off the undented surface). */
       async terrainTracks(options: { centre: readonly [number, number]; size?: number; pixelsPerMetre?: number }) {
         const host = viewer.host;

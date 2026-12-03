@@ -55,7 +55,12 @@ export function installWorldCheckpoint(
       restored.delete(actor.id);
     },
   });
+  const providers = new Map<SaveStateDef, () => unknown>();
   const capture = () => {
+    for (const [definition, provider] of providers) {
+      const value = provider();
+      if (value !== null) service.setState(definition, value as SaveStateData<typeof definition>);
+    }
     const entries = new Map<ActorId, SavedActor | null>(world.services.get(CellStreamingKey)?.captureLive() ?? []);
     for (const [id, base] of persistent) {
       const actor = world.context.actor(id);
@@ -101,6 +106,14 @@ export function installWorldCheckpoint(
         throw new Error(input.issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n"));
       }
       ledger.setState({ ...fields, type: saveStateTypeTag(definition) });
+    },
+    provideState(definition, provider) {
+      if (options.registry.getSaveState(definition.name) !== definition) throw new Error(`Unregistered save state ${definition.name}.`);
+      if (providers.has(definition)) throw new Error(`Save state ${definition.name} already has a provider.`);
+      providers.set(definition, provider);
+      return () => {
+        if (providers.get(definition) === provider) providers.delete(definition);
+      };
     },
   };
   world.services.provide(CheckpointKey, service);

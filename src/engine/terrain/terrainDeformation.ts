@@ -21,10 +21,18 @@
 // carries it for a few metres. Forge's Lakes soaked tyres too; a Lake here has
 // no trail settings yet.
 //
-// Nothing here is written to the level; the field is runtime state (its save
-// state is phase 8d). The terrain draws both (render/materials/terrainTracks.ts).
+// Nothing here is written to the level. The save game keeps the tracks (phase
+// 8d, decision of 2026-12-03): every checkpoint capture encodes the window and
+// a coarse 1 m history of the cells it left (deformationStateCodec.ts, 64 KiB
+// budget) into the vehicle feature's save state; a restored Play loads the
+// window back. As in Forge, the coarse history is only kept: tracks the window
+// left are not drawn or felt when it returns. The terrain draws the window and
+// the wet prints (render/materials/terrainTracks.ts).
 
-import { createServiceKey, type ActorId, type SubsystemContext, type SubsystemInstance } from "../../core/index.ts";
+import {
+  createServiceKey, type ActorId, type SaveStateDef, type SubsystemContext, type SubsystemInstance, type TextField,
+} from "../../core/index.ts";
+import { CheckpointKey } from "../persistence/checkpointService.ts";
 import { PhysicsRuntimeKey } from "../physics/physicsService.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import type { VehicleGroundSinkProvider } from "../physics/surface/surfaceResponse.ts";
@@ -33,7 +41,11 @@ import { wheelFootprintDepth } from "../physics/surface/wheelSink.ts";
 import { rutSlopeAhead, WheelTrackStamper } from "../physics/surface/wheelTracks.ts";
 import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import { VehicleEntryKey, VehicleServiceKey } from "../physics/vehicle/worldVehicle.ts";
-import { DeformationField, type DeformationDirtyRect, type DeformationSample } from "./deformationField.ts";
+import { DEFORMATION_DEPTH_SCALE, DeformationField, type DeformationDirtyRect, type DeformationSample } from "./deformationField.ts";
+import { CoarseDeformationLayer } from "./deformationPersistence.ts";
+import {
+  decodeDeformationState, encodeDeformationStateWithinBudget, type DecodedDeformationWindow, type DeformationIdentity,
+} from "./deformationStateCodec.ts";
 import { TerrainResidencyKey } from "./terrainResidency.ts";
 import { TerrainWetTrail, type TerrainWetTrailContact } from "./terrainWetTrail.ts";
 
@@ -66,6 +78,16 @@ export interface TerrainDeformationOptions {
   /** Window edge (m) and cell size (m); default 64 m at 12.5 cm. */
   readonly windowSize?: number;
   readonly cellSize?: number;
+  /** The save state the tracks are kept in (phase 8d): one text field for the codec's JSON. */
+  readonly saveState?: SaveStateDef<{ readonly payload: TextField }>;
+}
+
+/** What a save game held: a decoded window (null when the budget dropped it) and the coarse history. */
+export interface SavedTerrainTracks {
+  readonly window: DecodedDeformationWindow | null;
+  readonly coarse: CoarseDeformationLayer;
+  /** Refill rate (m/s) of a loaded cell; the codec keeps none, so it comes from the ground under it. */
+  readonly recoveryRate?: (worldX: number, worldZ: number) => number;
 }
 
 /** A vehicle the field stamps: its key in the stamper's memory, its fixed-step state and definition. */
@@ -100,6 +122,8 @@ export function vehicleCentre(state: VehicleState): [number, number] | null {
  */
 export class TerrainDeformationRuntime {
   readonly field: DeformationField;
+  /** Max-pooled 1 m history of the cells the window left; saved, never drawn (phase 8d). */
+  readonly coarse: CoarseDeformationLayer;
   readonly trail: TerrainWetTrail;
   private readonly stamper: WheelTrackStamper;
   private centre: [number, number] = [0, 0];
@@ -107,13 +131,25 @@ export class TerrainDeformationRuntime {
   /** Vehicles stamped last slice; one that is gone has its track memory dropped. */
   private known = new Set<string>();
 
-  constructor(options: TerrainDeformationOptions = {}) {
+  constructor(options: TerrainDeformationOptions = {}, saved: SavedTerrainTracks | null = null) {
+    this.coarse = saved?.coarse ?? new CoarseDeformationLayer();
     this.field = new DeformationField({
       ...(options.windowSize === undefined ? {} : { windowSize: options.windowSize }),
       ...(options.cellSize === undefined ? {} : { cellSize: options.cellSize }),
+      onEvictCell: this.coarse.absorbCell,
     });
     this.stamper = new WheelTrackStamper(this.field);
     this.field.recenter(0, 0);
+    const window = saved?.window;
+    if (window && !this.field.restore(window, saved.recoveryRate)) {
+      // Saved on another grid: its cells join the coarse history instead.
+      const size = window.cellsPerSide;
+      for (let index = 0; index < size ** 2; index += 1) {
+        this.coarse.absorbCell((window.minCellX + index % size + 0.5) * window.cellSize,
+          (window.minCellZ + Math.floor(index / size) + 0.5) * window.cellSize,
+          window.depth[index]! / DEFORMATION_DEPTH_SCALE, window.disturbance[index]!);
+      }
+    }
     this.trail = new TerrainWetTrail(this.field.cellsPerSide, this.field.cellSize);
     this.trail.setOrigin(...this.field.originCell);
   }
@@ -164,6 +200,11 @@ export class TerrainDeformationRuntime {
     };
   }
 
+  /** The save codec's payload: window and coarse history, the window dropped first past the 64 KiB budget. */
+  encode(identity: DeformationIdentity): ReturnType<typeof encodeDeformationStateWithinBudget> {
+    return encodeDeformationStateWithinBudget({ ...identity, window: this.field, coarse: this.coarse });
+  }
+
   snapshot(): TerrainDeformationSnapshot {
     const { activeCellCount, maxDepth } = this.field.stats();
     return { activeCells: activeCellCount, maxDepth, stampedWheels: this.stampedWheels, centre: [...this.centre] };
@@ -178,18 +219,56 @@ export function formatTerrainDeformation(snapshot: TerrainDeformationSnapshot): 
 }
 
 const VEHICLE_COMPONENT = "forge.vehicle";
+/** The checkpoint ledger already belongs to one level, so the codec's level identity is fixed. */
+const SAVED_LEVEL = "checkpoint";
+const IDENTITY_LIMIT = 4096;
+
+/** The codec's terrain identity: every placed terrain; another set of terrains ignores the saved tracks. */
+export function terrainTracksIdentity(placed: readonly string[]): DeformationIdentity {
+  const id = placed.length === 0 ? "none" : placed.join(",");
+  if (id.length <= IDENTITY_LIMIT) return { levelPath: SAVED_LEVEL, terrainId: id };
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < id.length; index += 1) hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193) >>> 0;
+  return { levelPath: SAVED_LEVEL, terrainId: `${placed.length} terrains ${hash.toString(16)}` };
+}
+
+/** Decodes a saved payload; empty, unreadable or made on other terrain is null. */
+export function loadTerrainTracks(payload: string, identity: DeformationIdentity): Omit<SavedTerrainTracks, "recoveryRate"> | null {
+  if (payload === "") return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(payload);
+  } catch {
+    value = null;
+  }
+  const decoded = decodeDeformationState(value, identity);
+  if (decoded.status === "ok") return decoded;
+  if (decoded.status === "error") console.warn(`forge.terrainTracks: saved tracks dropped (${decoded.reason}).`);
+  return null;
+}
 
 /** The World subsystem: stamps after each fixed physics slice, provides {@link TerrainDeformationKey}. */
 export function createTerrainDeformation(world: SubsystemContext, options: TerrainDeformationOptions = {}): SubsystemInstance {
   const physics = world.services.get(PhysicsRuntimeKey);
   let runtime: TerrainDeformationRuntime | null = null;
+  let identity: DeformationIdentity | null = null;
+  let stopSaving: (() => void) | null = null;
   const deformationAt: DeformationLookup = (ground, point) =>
     world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.deformationAt(point) ?? null;
+  const { saveState } = options;
+  const payload = () => (runtime && identity ? { payload: JSON.stringify(runtime.encode(identity).payload) } : null);
 
   const release = () => {
     if (!runtime) return;
+    // The checkpoint keeps what the field held: a field that comes back (streamed terrain) loads it again.
+    const checkpoint = world.services.get(CheckpointKey);
+    const kept = saveState && checkpoint ? payload() : null;
+    if (saveState && checkpoint && kept) checkpoint.setState(saveState, kept);
+    stopSaving?.();
+    stopSaving = null;
     physics?.physics.setVehicleGroundSinkProvider(null);
     runtime = null;
+    identity = null;
   };
 
   const step = (dtSeconds: number) => {
@@ -200,7 +279,13 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
       return;
     }
     if (!runtime) {
-      runtime = new TerrainDeformationRuntime(options);
+      const checkpoint = world.services.get(CheckpointKey);
+      identity = terrainTracksIdentity(residency.placedKeys());
+      const saved = saveState && checkpoint ? loadTerrainTracks(checkpoint.state(saveState).payload, identity) : null;
+      runtime = new TerrainDeformationRuntime(options, saved && {
+        ...saved, recoveryRate: (x, z) => residency.deformationAt([x, 0, z])?.recoveryRate ?? 0,
+      });
+      if (saveState && checkpoint) stopSaving = checkpoint.provideState(saveState, payload);
       physics.physics.setVehicleGroundSinkProvider(runtime.groundSink(deformationAt));
     }
     const live: DeformingVehicle[] = [];

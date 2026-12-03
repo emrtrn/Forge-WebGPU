@@ -1,4 +1,4 @@
-import { actorRef, array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3 } from "../../core/index.ts";
+import { actorRef, array, assetRef, bool, defineComponent, defineJsonAssetType, defineSaveState, enumOf, num, object, text, vec3 } from "../../core/index.ts";
 
 const steeringPoint = (max: number) => object({
   speedMps: num({ default: 0, min: 0 }),
@@ -98,3 +98,12 @@ export const VehicleAiDriver = defineComponent("forge.vehicleAiDriver", 1, {
   targetSpeed: num({ default: 12, min: 0, hint: "Düz kesimde hedef hız, metre/saniye." }),
   lookAheadDistance: num({ default: 5, min: 0.1, hint: "Dururken ileri bakış mesafesi, metre." }),
 }, { label: "Vehicle AI Driver" });
+
+/**
+ * Runtime tracks in soft terrain (plan phase 8d, INV-F28): the engine's
+ * deformation codec payload (engine/terrain/deformationStateCodec.ts) as JSON,
+ * written at save time. Only the engine writes it.
+ */
+export const TerrainTracksState = defineSaveState("forge.terrainTracks", 1, {
+  payload: text({ hint: "Araçların arazide bıraktığı izler; motor kayıt anında yazar, boşsa iz yok." }),
+}, { label: "Terrain Tracks" });

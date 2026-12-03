@@ -23,13 +23,23 @@
 //   capture's plane follows), hidden once it is empty. No refill, no rebuild.
 //
 // Wind uses the common WES/level resolver and simulation time (step 7).
-// Wheel ripples arrive with vehicles (phase 6 / 8), the deformed bed with 8.
+// Wheel ripples arrive with vehicles (phase 6 / 8).
+//
+// - Deformed bed (plan phase 8d, D21; Forge's live bed): where the runtime
+//   track window covers the working area, the bed is the drawn surface, the
+//   terrain plus the track texels' displacement (TerrainTrackTexelsKey), on a
+//   grid halved by the quality's track detail levels as the terrain's is. A
+//   ready puddle fills again from the tiles it holds when the tracks change
+//   its ground, at most 10 times a second; a change elsewhere is passed over.
 
 import * as THREE from "three/webgpu";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
-import { puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, terrainContainsSeed } from "../../engine/terrain/puddleBed.ts";
-import { terrainPuddleSteps, type TerrainPuddleGeometry } from "../../engine/terrain/terrainPuddle.ts";
+import {
+  puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleRegionTouches, puddleTrackLevels, terrainContainsSeed,
+} from "../../engine/terrain/puddleBed.ts";
+import { terrainPuddleSteps, type TerrainPuddleGeometry, type TerrainPuddleRegion } from "../../engine/terrain/terrainPuddle.ts";
+import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import { createPuddleMaterial, type PuddleAppearance, type PuddleMaterial } from "../../render/materials/puddle.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
@@ -46,6 +56,8 @@ import { Puddle, PuddleStatusKey, type PuddleData, type PuddleResult } from "./s
 
 /** Fill work per frame, as Forge's cooperative jobs. */
 const SLICE_MS = 2;
+/** A puddle fills again over changed tracks at most this often (Forge: 10 Hz per body). */
+const BED_REFILL_MS = 100;
 
 const MESSAGES = {
   loading: "Su hazırlanıyor…",
@@ -54,6 +66,17 @@ const MESSAGES = {
   "missing-terrain": "Bağlı su alanında terrain eksik. Önceki geçerli yüzey korundu; boşluklar suyla doldurulmadı.",
   "no-terrain": "Tohum noktasının altında terrain yok.",
 } as const;
+
+/** The ground a fill used: the plain bed over the tiles it read, and the tracks it followed (phase 8d). */
+interface Bed {
+  readonly region: TerrainPuddleRegion;
+  readonly height: (x: number, z: number) => number | null;
+  /** Grid halvings it followed the tracks with; null: outside their window. */
+  levels: number | null;
+  /** Track bed revision it was filled at. */
+  seen: number;
+  builtAt: number;
+}
 
 interface Placed {
   readonly windNormal: ReturnType<typeof createPuddleWindNormal>;
@@ -70,6 +93,8 @@ interface Placed {
   job: { revision: number; level: number; steps: Generator<void, TerrainPuddleGeometry> } | null;
   /** The terrain resource it holds, released on the next fill or removal. */
   terrainKey: string | null;
+  /** The ground of the last fill to start; null while one reads its terrain. */
+  bed: Bed | null;
   busy: (() => void) | null;
   removed: boolean;
   /** The published surface has water, and its deepest point (m): the weather's drop scales by it. */
@@ -162,6 +187,40 @@ export default defineRenderBinding({
       return tiles;
     };
 
+    const trackDetail = () => ctx.quality().terrainTrackDetailLevels;
+
+    /** Fill steps over the bed as the tracks draw it now; records what they followed. */
+    const bedSteps = (bed: Bed) => {
+      const drawn = ctx.world.services.get(TerrainTrackTexelsKey)?.captureBed() ?? null;
+      const levels = drawn ? puddleTrackLevels(bed.region, drawn.window, trackDetail()) : null;
+      bed.levels = levels;
+      bed.seen = drawn?.revision ?? 0;
+      bed.builtAt = performance.now();
+      if (levels === null || !drawn) return terrainPuddleSteps(bed.region, bed.height);
+      const region = { ...bed.region, cellSize: bed.region.cellSize / 2 ** levels };
+      return terrainPuddleSteps(region, (x, z) => {
+        const height = bed.height(x, z);
+        return height === null ? null : height + drawn.offsetAt(x, z);
+      });
+    };
+
+    /** A settled puddle whose ground the tracks changed fills again from the tiles it holds. */
+    const followTracks = (entry: Placed): void => {
+      const texels = ctx.world.services.get(TerrainTrackTexelsKey);
+      const bed = entry.bed;
+      if (!texels || !bed || entry.job || entry.result.status === "loading") return;
+      const change = texels.bedChangesSince(bed.seen);
+      const levels = puddleTrackLevels(bed.region, texels.window(), trackDetail());
+      if (change === undefined && levels === bed.levels) return;
+      if (change && !puddleRegionTouches(change, bed.region) && levels === bed.levels) {
+        bed.seen = texels.bedRevision;
+        return;
+      }
+      if (performance.now() - bed.builtAt < BED_REFILL_MS) return;
+      entry.revision += 1;
+      entry.job = { revision: entry.revision, level: bed.region.level, steps: bedSteps(bed) };
+    };
+
     /** Starts a fill for the entry as it is now. */
     const fill = (entry: Placed): void => {
       entry.revision += 1;
@@ -172,6 +231,7 @@ export default defineRenderBinding({
       const { seed, level } = placement(ctx, entry.actor, entry.key);
       const previousTerrain = entry.terrainKey;
       entry.terrainKey = null;
+      entry.bed = null;
       void (async () => {
         const found = await findTerrain(seed);
         if (entry.removed || revision !== entry.revision) {
@@ -189,7 +249,8 @@ export default defineRenderBinding({
         const region = puddleRegionAroundSeed(def, seed, size, level);
         const tiles = await readTiles(found.terrain, puddleBedTileKeys(def, region));
         if (entry.removed || revision !== entry.revision) return;
-        entry.job = { revision, level, steps: terrainPuddleSteps(region, puddleBedHeight(def, tiles)) };
+        entry.bed = { region, height: puddleBedHeight(def, tiles), levels: null, seen: 0, builtAt: 0 };
+        entry.job = { revision, level, steps: bedSteps(entry.bed) };
       })().catch((error: unknown) => {
         if (entry.removed || revision !== entry.revision) return;
         settle(entry, { status: "error", area: 0, message: error instanceof Error ? error.message : String(error) });
@@ -268,7 +329,7 @@ export default defineRenderBinding({
         windNormal: createPuddleWindNormal(ctx.resources, (texture) => material.setWindNormal(texture)),
         id: `${actor.id}/${key}`, actor, key, data, mesh, material, snowCover,
         result: { status: "loading", area: 0, message: MESSAGES.loading },
-        revision: 0, job: null, terrainKey: null, busy: null, removed: false,
+        revision: 0, job: null, terrainKey: null, bed: null, busy: null, removed: false,
         surface: false, maxDepth: 0, drop: -1, shownFill: null,
       };
       placed.set(entry.id, entry);
@@ -338,6 +399,7 @@ export default defineRenderBinding({
         const surface = ctx.surfaceWeather?.input ?? null;
         const ripples = surface ? { rain: surface.rain ?? 0, seconds: surface.seconds ?? 0, settings: surface.settings } : null;
         for (const entry of placed.values()) {
+          followTracks(entry);
           applyWeather(entry, false, live);
           entry.material.updateRipples(ripples);
           const { seed } = placement(ctx, entry.actor, entry.key);

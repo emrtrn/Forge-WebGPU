@@ -8,6 +8,17 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.34
+
+API: 4d603bb994e0f302
+
+`CheckpointService.provideState(definition, provider)` registers a save
+state that is captured when the game is saved. Each `capture` and `save`
+calls the provider first and stores its value as `setState` would. A null
+value keeps the stored state. Use it for state that is too costly to write
+on every change. The engine uses it to save runtime terrain tracks in
+`forge.terrainTracks` (plan phase 8d).
+
 ## 0.1.33
 
 API: 2a7e13e77e85151d

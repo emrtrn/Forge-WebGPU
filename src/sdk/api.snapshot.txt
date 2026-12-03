@@ -134,6 +134,7 @@ const CheckpointKey: import("src/core/index").ServiceKey<CheckpointService>
 interface CheckpointService
   capture: () => SaveGameDoc
   delete: (slot: string) => boolean
+  provideState: <S extends SaveStateDef>(definition: S, provider: () => SaveStateData<S> | null) => () => void
   restore: (slot: string) => boolean
   save: (slot: string) => boolean
   setState: <S extends SaveStateDef>(definition: S, value: SaveStateData<S>) => void
@@ -345,7 +346,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.33"
+const SDK_VERSION: "0.1.34"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -779,7 +780,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.33"
+const SDK_VERSION: "0.1.34"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 
