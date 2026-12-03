@@ -1,4 +1,4 @@
-import { array, assetRef, bool, defineComponent, num, text, vec3, type ComponentData } from "../../core/index.ts";
+import { array, assetRef, bool, defineComponent, num, object, text, vec3, type ComponentData } from "../../core/index.ts";
 
 export const PlayerStart = defineComponent("forge.playerStart", 1, {
   tag: text({ hint: "Oyunun doğuş noktası seçerken kullanabildiği etiket." }),
@@ -48,4 +48,10 @@ export const ViewModel = defineComponent("forge.viewModel", 1, {
 export const GameplaySpline = defineComponent("forge.spline", 1, {
   points: array(vec3({ default: [0, 0, 0] }), { hint: "Oynanış yolunun bileşen uzayındaki noktaları." }),
   closed: bool({ default: false }),
+  decorations: array(object({
+    model: assetRef({ assetType: "forge.model" }),
+    spacing: num({ min: 0.1, default: 5, hint: "Distance between placements in metres." }),
+    lateralOffset: num({ default: 0, hint: "Metres to the right of the route." }),
+    scale: vec3({ default: [1, 1, 1], min: 0.01 }),
+  }), { label: "Road Decorations" }),
 }, { label: "Spline", spatial: true });

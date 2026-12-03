@@ -4,7 +4,8 @@ import {
   DEFAULT_VEHICLE_ROUTE_DRIVER, startVehicleRoute, stepVehicleRouteDriver, type VehicleRoute, type VehicleRouteDriverState,
 } from "../../engine/physics/vehicle/vehicleRouteDriver.ts";
 import type { VehicleDefinition, VehicleInput } from "../../engine/physics/vehicle/vehicleTypes.ts";
-import { buildSplineCurveCache, getSplineDirectionAtDistance, getSplineLocationAtDistance } from "../../engine/spline/splineCurve.ts";
+import { getSplineDirectionAtDistance, getSplineLocationAtDistance } from "../../engine/spline/splineCurve.ts";
+import { gameplaySplineCurve } from "../../engine/spline/gameplaySpline.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import type { VehicleAiDriver } from "./schema.ts";
 
@@ -49,11 +50,7 @@ export function createVehicleAi(world: SubsystemContext, data: DriverData) {
 }
 
 function buildRoute(points: readonly Vec3[], closed: boolean): VehicleRoute | null {
-  const cache = buildSplineCurveCache({
-    closed,
-    reparamStepsPerSegment: 1,
-    points: points.map((position, index) => ({ id: String(index), pointType: "linear", position })),
-  });
+  const cache = gameplaySplineCurve(points, closed);
   if (cache.totalLength < 0.01) return null;
   return {
     length: cache.totalLength,

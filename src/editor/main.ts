@@ -51,6 +51,8 @@ import {
   type SaveClient,
 } from "../core/index.ts";
 import type { AssetUrls } from "../render/resources/assetUrls.ts";
+import type { SplineOverlayView } from "../render/editor/splineOverlay.ts";
+import { createGameplaySplineTool } from "./gameplaySplineTool.ts";
 import type { RenderBindingDef } from "../render/sync/renderBinding.ts";
 import type { EditorRenderBindingDef } from "../render/editor/editorBinding.ts";
 import { createEditorViewport } from "../render/editor/editorViewport.ts";
@@ -230,6 +232,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     let tools: TransformTools | null = null;
     let landscape: LandscapeTool | null = null;
     let splineTool: LandscapeSplineTool | null = null;
+    let gameplaySpline: ReturnType<typeof createGameplaySplineTool> | null = null;
     let foliageTools: FoliageTools | null = null;
     let commands: EditCommands | null = null;
     let thumbnails: ContentThumbnails | null = null;
@@ -259,17 +262,27 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
         } else editor.selection.set(actor ? [actor] : []);
       },
       // A spline point's gizmo stands in for the terrain's (5d step 5); a Foliage tool owns the left button, no gizmo then (5d step 6).
-      gizmo: () => (foliageTools?.active ? null : (splineTool?.gizmo() ?? tools?.gizmo() ?? null)),
+      gizmo: () => (foliageTools?.active ? null : (gameplaySpline?.gizmo() ?? splineTool?.gizmo() ?? tools?.gizmo() ?? null)),
       // A gizmo handle first, then the Landscape spline tool or brush on the selected terrain (5d), then the selection click.
-      onPointerDown: (event) => foliageTools?.active ? foliageTools.pointerDown(event) : (splineTool?.gizmo() ? splineTool.grab(event) : (tools?.pointerDown(event) ?? false))
-        || (splineTool?.pointerDown(event) ?? false) || (landscape?.pointerDown(event) ?? false),
+      onPointerDown: (event) => {
+        if (foliageTools?.active) return foliageTools.pointerDown(event);
+        const pointTool = gameplaySpline?.gizmo() ? gameplaySpline : splineTool?.gizmo() ? splineTool : null;
+        return (pointTool ? pointTool.grab(event) : tools?.pointerDown(event) ?? false) || (gameplaySpline?.pointerDown(event) ?? false)
+          || (splineTool?.pointerDown(event) ?? false) || (landscape?.pointerDown(event) ?? false);
+      },
       // A gizmo drag keeps its moves (the brush ring would take them over the selected terrain).
-      onPointerMove: (event) => (foliageTools?.pointerMove(event) ? null : splineTool && !tools?.dragging && (splineTool.dragging || splineTool.gizmo()) ? splineTool.pointerMove(event) : tools?.dragging ? tools.pointerMove(event) : landscape?.pointerMove(event) ? null : (tools?.pointerMove(event) ?? null)),
+      onPointerMove: (event) => {
+        if (foliageTools?.pointerMove(event)) return null;
+        if (gameplaySpline?.dragging || gameplaySpline?.gizmo()) return gameplaySpline.pointerMove(event);
+        if (splineTool && !tools?.dragging && (splineTool.dragging || splineTool.gizmo())) return splineTool.pointerMove(event);
+        return tools?.dragging ? tools.pointerMove(event) : landscape?.pointerMove(event) ? null : (tools?.pointerMove(event) ?? null);
+      },
       onPointerUp: (event) => {
-        if (!foliageTools?.pointerUp(event) && !splineTool?.pointerUp(event) && !landscape?.pointerUp(event)) tools?.pointerUp(event);
+        if (!foliageTools?.pointerUp(event) && !gameplaySpline?.pointerUp(event) && !splineTool?.pointerUp(event) && !landscape?.pointerUp(event)) tools?.pointerUp(event);
       },
       onPointerCancel: () => {
         foliageTools?.cancel();
+        gameplaySpline?.cancel();
         splineTool?.cancel();
         landscape?.cancel();
         void tools?.cancel();
@@ -508,15 +521,23 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     });
     world.services.provide(LandscapeSplinesKey, landscapeSplines);
     const transformTools = tools;
+    let terrainOverlay: SplineOverlayView | null = null, routeOverlay: SplineOverlayView | null = null;
+    const drawSplines = () => viewport.setSplineOverlay(routeOverlay ?? terrainOverlay);
     splineTool = createLandscapeSplineTool({
-      editor: session, editing: terrainEditing, splines: landscapeSplines, viewport,
+      editor: session, editing: terrainEditing, splines: landscapeSplines,
+      viewport: { ...viewport, setSplineOverlay(view) { terrainOverlay = view; drawSplines(); } },
       snap: () => transformTools.snap, gizmoShown: () => transformTools.tool !== "select",
     });
-    frameListeners.add(() => splineTool?.update());
+    gameplaySpline = createGameplaySplineTool({
+      editor: session, resolveClass,
+      viewport: { ...viewport, setSplineOverlay(view) { routeOverlay = view; drawSplines(); } },
+      snap: () => transformTools.snap, gizmoShown: () => transformTools.tool !== "select",
+    });
+    frameListeners.add(() => { splineTool?.update(); gameplaySpline?.update(); });
     // An undo, another edit or Escape under a point drag: the drag's start is stale.
-    session.onChange(() => void splineTool?.cancel());
+    session.onChange(() => { splineTool?.cancel(); gameplaySpline?.cancel(); });
     doc.addEventListener("keydown", (event) => {
-      if (event.code === "Escape" && splineTool?.cancel()) event.preventDefault();
+      if (event.code === "Escape" && (gameplaySpline?.cancel() || splineTool?.cancel())) event.preventDefault();
     });
     shell.attachTools(tools, () => viewport.camera.navigating);
     const play = createEditorPlay({
