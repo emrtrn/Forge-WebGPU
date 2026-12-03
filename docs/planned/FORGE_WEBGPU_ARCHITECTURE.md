@@ -2974,6 +2974,14 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   döndürür. İkisi de kayıtlı belgenin şema göçünü ve doğrulamasını çalıştırır.
   Tür veya belge kimliği uyuşmazlığı ve şema hataları çağrıyı reddeder.
   Tarayıcı mevcut içerik dizinini, başsız proje denetimi disk dizinini kullanır.
+  *S10b–d tablo düzenleme (2026-12-03):* Form şemasının yaprak alanları
+  sütun, iç içe diziler satır ayrıntısı olur. Type Table aynı türün
+  kayıtlarını ve dizi satırlarını gösterir. Her belge kendi revizyonlu
+  asset oturumunda kaydedilir. Hücre geçmişi izinli içerik dosyasının Git
+  HEAD sürümünü kullanır. Git tabanı bulunmayan kayıtta hücre geri alma
+  gösterilmez. Referans seçici hedef asset türüne göre liste sunar.
+  `defineGameModule.validateData` kayıtlı içerik ve açık tablo taslağı
+  üzerinden oyunun tutarlılık sorunlarını listeler.
   *Uygulama (Faz 4 adım 7, 2026-11-14):* `editor/assets` ortak belge
   adaptörleri (JSON asset / model meta / aktör sınıfı), revizyonlu oturum,
   bağımsız undo / redo ve tek pencere. Content Browser çift tık / Open,

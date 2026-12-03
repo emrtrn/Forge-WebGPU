@@ -365,6 +365,11 @@ taşınır.
 
 **Faz 7 (2026-11-30).** Okyanus kapsama ve kıyı alanı, göl havzası ve yatak düzenleme, nehir şeridi ve tekerlek izleri WebGPU motoruna taşındı. Okyanus workgroup IFFT kullanıyor. Su, aynalar ve birikintiler aynı düzlemdeki yansımaları paylaşıyor. 20 su ve üç World Terrain taşıma kontrolüyle **A 1.019 / 1.021**. Ayrıntılı ölçüm ve açık görsel kabul [ana planda](planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-7--su-ve-yansımalar).
 
+**Faz 6 S10b–d (2026-12-03).** Sütunlar, arama, sıralama ve filtre
+(`00d5f4e`), tür tablosunda birden fazla dosya düzenleme (`a9eb8a5`) ve
+Git hücre karşılaştırması, referans seçimi, proje doğrulaması (`2eb042a`)
+gerçek WebGPU editöründe doğrulandı (INV-C12, INV-E22).
+
 **Faz 6 S10a (2026-12-03).** `259c8a1` ile oyun modülleri
 `DataAssetsKey` üzerinden kayıtlı JSON asset'lerini kimliğe veya türe göre
 okur. Ortak şema doğrulaması ve göçler uygulanır (INV-C12, INV-E22).

@@ -1362,10 +1362,12 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
       bir arada gösterir (`a9eb8a5`). Her değişiklik kaynak dosyasının
       revizyonlu asset oturumuna gider. Farklı iki dosyaya düzenleme ve
       kayıt, geri alma ve yineleme gerçek WebGPU editöründe doğrulandı.
-- [ ] **S10d** Değişen hücrenin vurgulanması ve git'teki son commit'teki değerine
-      döndürülmesi, tablolar arası kayıt seçici, oyunun tutarlılık
-      doğrulayıcısı. Git'i olmayan projede ve henüz commit'lenmemiş dosyada
-      davranış iş tasarımında belirlenir.
+- [x] **S10d** Değişen hücre vurgusu, Git HEAD değerine geri alma, türle
+      sınırlı referans seçici ve oyun modülünün veri doğrulayıcısı
+      (`2eb042a`, SDK 0.1.32). Commit geçmişi veya kayıtlı dosya olmayan
+      satırlarda Git geri alma düğmesi gizli kalır. Oyun doğrulayıcısı açık
+      tablonun taslaklarını da okur. Git ve çapraz kayıt akışı gerçek WebGPU
+      editöründe doğrulandı.
 
 **Faz kapısı**
 
