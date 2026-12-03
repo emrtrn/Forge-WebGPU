@@ -9,7 +9,7 @@
  * Authored as `*.vehicle.json` assets or inline Vehicle component props.
  * Runtime loading and saving share {@link normalizeVehicleDefinition}.
  */
-import type { EntityId } from "../../legacy/entity.ts";
+
 
 export type VehicleVec3 = readonly [number, number, number];
 
@@ -235,7 +235,7 @@ export interface VehicleWheelState {
   readonly rotation: number;
   readonly inContact: boolean;
   /** Entity owning the contacted collider, or null when airborne/unmapped. */
-  readonly groundEntityId: EntityId | null;
+  readonly groundEntityId: string | null;
   /** World-space ground hit, when in contact. */
   readonly contactPoint: VehicleVec3 | null;
   /** World-space ray start (the hard point). */

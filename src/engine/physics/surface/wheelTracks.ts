@@ -13,14 +13,14 @@
  * at `digRate`, up to the soft layer's `maxDepth`, on top of the static rut.
  */
 import { DEFORMATION_DEPTH_SCALE, type DeformationField } from "../../terrain/deformationField.ts";
-import type { EntityId } from "../../legacy/entity.ts";
+
 import type { SurfaceDeformationSample } from "./surfaceDeformationSample.ts";
 import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../vehicle/vehicleTypes.ts";
 import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "./sinkage.ts";
 import { digTargetDepth, wheelFootprint } from "./wheelSink.ts";
 
 /** The soft-surface profile under a wheel contact, or null for hard / non-terrain ground. */
-export type WheelDeformationLookup = (groundEntityId: EntityId, contactPoint: VehicleVec3) => SurfaceDeformationSample | null;
+export type WheelDeformationLookup = (groundEntityId: string, contactPoint: VehicleVec3) => SurfaceDeformationSample | null;
 
 /** A longer jump between two calls (respawn, teleport) starts a new track instead of drawing one across. */
 const MAX_SWEEP_METRES = 2;
@@ -88,13 +88,13 @@ export function vehicleHeading(state: VehicleState): number | null {
 
 export class WheelTrackStamper {
   /** Last soft contact per vehicle and wheel (world X/Z). */
-  private readonly lastContacts = new Map<EntityId, ([number, number] | null)[]>();
+  private readonly lastContacts = new Map<string, ([number, number] | null)[]>();
   /**
    * Dig depth (m, under one 0.1 mm quantum) each wheel asked for but the
    * field's floor quantisation dropped; added back next call so slow digging
    * (low slip, high frame rate) still deepens instead of flooring to nothing.
    */
-  private readonly digCarry = new Map<EntityId, number[]>();
+  private readonly digCarry = new Map<string, number[]>();
 
   // Constructor parameter properties in Forge, spelled out here (this repo
   // allows only erasable TypeScript syntax: Node type stripping).
@@ -104,7 +104,7 @@ export class WheelTrackStamper {
 
   /** Stamps every wheel of one vehicle on soft ground; returns the wheels that stamped. */
   stampVehicle(
-    vehicleId: EntityId,
+    vehicleId: string,
     state: VehicleState,
     definition: Pick<VehicleDefinition, "massKg" | "wheels"> | null,
     deformationAt: WheelDeformationLookup,
@@ -156,7 +156,7 @@ export class WheelTrackStamper {
   }
 
   /** Drops a vehicle's track memory (unloaded, despawned). */
-  forget(vehicleId: EntityId): void {
+  forget(vehicleId: string): void {
     this.lastContacts.delete(vehicleId);
     this.digCarry.delete(vehicleId);
   }

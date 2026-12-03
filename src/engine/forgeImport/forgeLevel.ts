@@ -40,7 +40,7 @@ import {
   type LevelDoc,
   type LevelId,
 } from "../../core/index.ts";
-import type { LayoutPlacement } from "../legacy/layout.ts";
+import type { LayoutPlacement } from "./placementSource.ts";
 import { normalizeWorldTerrain } from "../terrain/terrainDefinition.ts";
 import {
   CONVERTED_LANDSCAPE_FIELDS,

@@ -147,22 +147,6 @@ module.exports = {
       to: { dependencyTypes: ["core"] },
     },
     {
-      name: "engine-testing-is-test-only",
-      comment:
-        "src/engine/testing holds helpers for ported Forge WebGL checks. Only tests may import them.",
-      severity: "error",
-      from: { path: "^src/", pathNot: ["\\.test\\.ts$", "^src/engine/testing/"] },
-      to: { path: "^src/engine/testing/" },
-    },
-    {
-      name: "engine-legacy-stays-in-engine",
-      comment:
-        "src/engine/legacy holds the part of Forge WebGL's old entity/component model that ported subsystems read (plan 2b transition). Only the engine layer may use it; Faz 6 replaces it with schema components and deletes it.",
-      severity: "error",
-      from: { path: "^src/", pathNot: "^src/engine/" },
-      to: { path: "^src/engine/legacy/" },
-    },
-    {
       name: "src-tests-node-assert-only",
       comment:
         "A test under src/ runs in Node (Vitest) and never ships, so it may use node:assert: tests ported from Forge WebGL keep their assertions word for word (plan 2b). node:zlib is allowed as an independent reference codec (the heightmap PNG checks inflate / deflate with it; user decision 2026-11-12). node:fs is allowed to read a shared test fixture from disk (the World Builder checks read tests/engine/fixtures/neutral.regionprofile.json word for word; user decision 2026-11-12). Every other Node module stays out of src/, tests included.",

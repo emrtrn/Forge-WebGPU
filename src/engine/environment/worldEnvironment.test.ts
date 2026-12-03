@@ -7,7 +7,8 @@
 // Ported from Forge WebGL tests/engine/worldEnvironment.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 11 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type LayoutWorldEnvironment, type Vec3 } from "../legacy/layout.ts";
+import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { resolveEnvironment, stateFromDefaults } from "./environmentResolve.ts";
 import { RECAPTURE_HIGH_SUN_ANGLE_DEG, RECAPTURE_HORIZON_ANGLE_DEG, angleBetweenDeg, recaptureAngleDeg, shouldRecapture, skyLightCompensation, skyLightLevel } from "./recapturePolicy.ts";
 import { MIN_LIGHT_ELEVATION_DEG, deriveSunPathFromDirection, directionFromAngles, evaluateSunLight, initialWorldEnvironmentForSun, sunAngles, sunDirectionFromRotation } from "./sunPath.ts";

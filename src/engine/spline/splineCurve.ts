@@ -4,7 +4,7 @@ import {
   splineSegmentCount,
   type ForgeSplineComponentData,
 } from "./spline.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /**
  * Renderer-independent curve evaluation and arc-length cache for generic

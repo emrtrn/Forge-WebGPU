@@ -2,11 +2,11 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { ActionMap } from "../input/actionMap.ts";
-import { type Entity } from "../legacy/entity.ts";
-import { CharacterMovementSubsystem } from "../movement/characterMovementSubsystem.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
+import { CharacterMovementSubsystem } from "../../../tests/reference/forge-webgl/characterMovementSubsystem.ts";
 import { type PhysicsAabb, type PhysicsQuery, type PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import { PhysicsSubsystem } from "./physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { test } from "vitest";
 
 

@@ -33,7 +33,7 @@
  *
  * Pure engine module: no DOM, Three.js or editor imports.
  */
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { RecastTileConfig, RecastTileInput } from "./recastTileBuild.ts";
 import type { NavAabb, NavAgent, PathResult } from "./navigationTypes.ts";
 import {

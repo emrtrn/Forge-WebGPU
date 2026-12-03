@@ -2,9 +2,9 @@
 // copied unchanged and runs as a Vitest test; docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { resolvePlanarMovement } from "../movement/characterCollision.ts";
-import { terrainTileTrimesh } from "../testing/terrainTrimeshReference.ts";
+import { terrainTileTrimesh } from "../../../tests/reference/forge-webgl/terrainTrimesh.ts";
 import { PhysicsSubsystem } from "./physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { test } from "vitest";
 
 const check = test;

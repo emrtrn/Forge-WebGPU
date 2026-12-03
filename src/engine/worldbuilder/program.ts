@@ -13,7 +13,7 @@
  * Lines merge by role: a later source replaces an earlier line in place. Pure
  * and deterministic. Dependency-free.
  */
-import { isSemanticRole } from "../legacy/placementIdentity.ts";
+import { isSemanticRole } from "./placementIdentity.ts";
 import { isPositiveInteger } from "./normalize.ts";
 import type { PlanSettlement, ProgramEntry, ProgramLine, ProgramSource } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";

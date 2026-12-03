@@ -15,10 +15,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import type { RoomLayout } from "../../legacy/layout.ts";
+import type { RoomLayout } from "../../../../tests/reference/forge-webgl/layout.ts";
 import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { normalizeRegionProfile } from "../regionProfile.ts";
-import { applyPlacementGroupChanges, planStage, type StagePlan } from "../../testing/worldStagePlan.ts";
+import { applyPlacementGroupChanges, planStage, type StagePlan } from "../../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import type { StageTerrain } from "../stage.ts";
 import { createDefaultWorldStages } from "../stages/index.ts";
 import { landUseStage } from "../stages/landUse.ts";

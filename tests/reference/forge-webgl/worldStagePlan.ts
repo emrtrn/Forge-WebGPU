@@ -1,19 +1,12 @@
 // Ported from Forge WebGL engine/worldbuilder/stage.ts (Stage Runner: planStage, applyPlacementGroupChanges) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-// TEST SCAFFOLD (World Builder option B, user decision 2026-11-12): only tests
-// import it (engine-testing-is-test-only); deleted with src/engine/testing.
-// Forge's Stage Runner, so the ported stage checks run stages word for word.
-// It is not product code: option B cuts the dry run / ownership surface, and
-// tools/world writes stage output into the new level format. Changes from
-// Forge, marked SCAFFOLD: the ledger is `recipe.generatedBy` without output
-// hashes, protected regions come from `recipe.protectedRegions`, and there are
-// no generator versions.
-import type { LayoutPlacement } from "../legacy/layout.ts";
-import { findDuplicatePlacementId, isPlacementId, isSemanticRole } from "../legacy/placementIdentity.ts";
-import { normalizeTerrainSplines } from "../terrain/terrainSplineData.ts";
-import type { TerrainSpline } from "../terrain/terrainTypes.ts";
-import type { WorldPoint } from "../worldbuilder/normalize.ts";
-import { normalizeWorldRecipe, type GeneratedByEntry, type SplineGeneratedByEntry, type WorldRecipe } from "../worldbuilder/recipe.ts";
-import type { StageInput, StageLayout, StageOutput, StageTerrain, WorldStage } from "../worldbuilder/stage.ts";
+// Historical Forge WebGL stage runner for parity checks against the current stages.
+import type { LayoutPlacement } from "../../../src/engine/forgeImport/placementSource.ts";
+import { findDuplicatePlacementId, isPlacementId, isSemanticRole } from "../../../src/engine/worldbuilder/placementIdentity.ts";
+import { normalizeTerrainSplines } from "../../../src/engine/terrain/terrainSplineData.ts";
+import type { TerrainSpline } from "../../../src/engine/terrain/terrainTypes.ts";
+import type { WorldPoint } from "../../../src/engine/worldbuilder/normalize.ts";
+import { normalizeWorldRecipe, type GeneratedByEntry, type SplineGeneratedByEntry, type WorldRecipe } from "../../../src/engine/worldbuilder/recipe.ts";
+import type { StageInput, StageLayout, StageOutput, StageTerrain, WorldStage } from "../../../src/engine/worldbuilder/stage.ts";
 
 /** Forge's ownership entry: provenance plus the output hash the runner computes. */
 type OwnershipEntry = GeneratedByEntry & { inputHash?: string; outputHash?: string };

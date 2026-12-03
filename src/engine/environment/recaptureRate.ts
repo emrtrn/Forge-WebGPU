@@ -22,7 +22,7 @@
 // the same interval; its end is a key change that is no longer gradual, so
 // the resting weather is captured at once.
 
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { angleBetweenDeg, shouldRecapture, type CaptureRecord, type CaptureRequest } from "./recapturePolicy.ts";
 
 /** Least simulation time between two captures while the sun moves. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { angleBetweenDeg, shouldRecapture, type CaptureRecord } from "./recapturePolicy.ts";
 import { decideRecapture, MIN_RECAPTURE_INTERVAL_SECONDS } from "./recaptureRate.ts";
 import { evaluateSunLight } from "./sunPath.ts";

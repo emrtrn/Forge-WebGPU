@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/physics/staticTriangles.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { PhysicsAabb, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import type { NavigationRole } from "./collision.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /**
  * How a static triangle feeds character movement and navigation: an up-facing

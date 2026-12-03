@@ -1,12 +1,12 @@
 // Ported from Forge WebGL engine/behavior/behaviorSubsystem.ts (the physics query types) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 // Physics owns its query contract; Forge declared it beside the behavior host.
-import type { EntityId } from "../legacy/entity.ts";
+
 import type { NavigationRole } from "./collision.ts";
 import type { PhysicsImpact } from "./impactEvents.ts";
 
 export interface PhysicsContact {
-  readonly a: EntityId;
-  readonly b: EntityId;
+  readonly a: string;
+  readonly b: string;
   readonly isSensor: boolean;
 }
 
@@ -40,9 +40,9 @@ export interface PhysicsSurfaceTriangle {
 }
 
 export interface PhysicsQuery {
-  contactsForEntity(entityId: EntityId): readonly PhysicsContact[];
+  contactsForEntity(entityId: string): readonly PhysicsContact[];
   /** The latest frame's impacts involving the entity (opt-in sources only). */
-  impactsForEntity?(entityId: EntityId): readonly PhysicsImpact[];
+  impactsForEntity?(entityId: string): readonly PhysicsImpact[];
   /** World-space AABBs of every static, non-sensor collider (movement blockers). */
   staticBlockerAabbs(): readonly PhysicsAabb[];
   /** Inclusive X/Z square candidates; hosts without the index use the full list. */
@@ -62,5 +62,5 @@ export interface PhysicsQuery {
   /** AI-nav surfaces, after navigation-role filtering. */
   staticNavigationSurfaceTriangles?(): readonly PhysicsSurfaceTriangle[];
   /** Half-extents (size*scale/2) of an entity's collider, or null if it has none. */
-  colliderHalfExtents(entityId: EntityId): readonly [number, number, number] | null;
+  colliderHalfExtents(entityId: string): readonly [number, number, number] | null;
 }

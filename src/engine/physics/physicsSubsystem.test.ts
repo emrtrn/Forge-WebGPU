@@ -1,11 +1,11 @@
 // Ported from Forge WebGL tools/engine-tests.ts @ forge-webgl-final (04b5fb23): each check is
 // copied unchanged and runs as a Vitest test; docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type ColliderComponent, type TransformComponent } from "../legacy/components.ts";
-import { type Entity } from "../legacy/entity.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import type { ColliderComponent, TransformComponent } from "./colliderTypes.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { PhysicsSubsystem } from "./physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { NEUTRAL_VEHICLE_INPUT, createReferenceCarDefinition, type VehicleInput } from "./vehicle/vehicleTypes.ts";
 import { test } from "vitest";
 

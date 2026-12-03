@@ -1,18 +1,19 @@
 // Ported from Forge WebGL tests/engine/worldTerrainActor.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 5 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type ColliderComponent, type TransformComponent } from "../legacy/components.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import type { ColliderComponent, TransformComponent } from "../physics/colliderTypes.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { forEachHeightfieldTriangle } from "../physics/heightfieldStatic.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { normalizeWorldTerrain } from "./terrainDefinition.ts";
 import { applyTerrainBrush, createTerrainEditWorld } from "./terrainEdit.ts";
 import { terrainHeightAt } from "./terrainHeightQuery.ts";
 import { type WorldTerrainDocument, validateTerrainTile } from "./terrainLoader.ts";
 import { encodeTerrainTile } from "./terrainTileCodec.ts";
 import { createFlatTerrainTile, terrainTileHeightRange, terrainTileLayerWeight, tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
-import { isMultiTileTerrain, worldTerrainActorPosition, worldTerrainColliderEntities, worldTerrainExtent, worldTerrainPlacementIssues } from "./worldTerrainActor.ts";
+import { worldTerrainColliderEntities } from "../../../tests/reference/forge-webgl/terrainEntities.ts";
+import { isMultiTileTerrain, worldTerrainActorPosition, worldTerrainExtent, worldTerrainPlacementIssues } from "./worldTerrainActor.ts";
 import { WORLD_TERRAIN_BUILD_MAX_VERTICES, WORLD_TERRAIN_CREATE_DEFAULTS, createFlatWorldTerrain, createWorldTerrainFromHeightmap, estimateWorldTerrain, worldTerrainCreateProblems, worldTerrainGridForHeightmap, worldTerrainHeightStep, worldTerrainHeightmapProblems } from "./worldTerrainCreate.ts";
 import { captureWorldTerrainSave } from "./worldTerrainSave.ts";
 import { test } from "vitest";

@@ -5,7 +5,7 @@
  * with the value's path and returns null/undefined, so a document normalizes to
  * "what survived" plus "what was wrong and where". Dependency-free.
  */
-import { isPlacementId, isSemanticRole } from "../legacy/placementIdentity.ts";
+import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 
 /** World coordinates beyond this are rejected: far outside any streamed world. */
 export const WORLD_MAX_COORDINATE = 1_000_000;

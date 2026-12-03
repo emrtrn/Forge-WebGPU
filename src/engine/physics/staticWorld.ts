@@ -9,9 +9,9 @@ import { classifyStaticTriangle } from "./staticTriangles.ts";
 import { bodyNavigationBounds, forEachBodyNavigationObstacle, forEachBodyNavigationTriangle, type NavigationObstacleVisitor, type NavigationRect, type NavigationTriangleVisitor } from "./navigationGeometry.ts";
 import { sampleTriangleHeight, type GroundSurfaceSample } from "../movement/slopeSurface.ts";
 import { rotatePointAboutOrigin } from "./rotatedBox.ts";
-import type { EntityId } from "../legacy/entity.ts";
+
 import type { PhysicsAabb, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { MAX_NAVIGATION_DIRTY_REGIONS, type PhysicsBody, type Aabb, type StaticBodyRecord } from "./physicsTypes.ts";
 import { appendBlockerAabbs, appendSurfaceTriangles } from "./physicsBodies.ts";
 
@@ -24,21 +24,21 @@ import { appendBlockerAabbs, appendSurfaceTriangles } from "./physicsBodies.ts";
  * replaced) instead of copying them.
  */
 export class StaticWorld {
-  readonly collisionDisabled: Set<EntityId>;
-  readonly bodiesById: Map<EntityId, PhysicsBody>;
+  readonly collisionDisabled: Set<string>;
+  readonly bodiesById: Map<string, PhysicsBody>;
 
-  constructor(collisionDisabled: Set<EntityId>, bodiesById: Map<EntityId, PhysicsBody>) {
+  constructor(collisionDisabled: Set<string>, bodiesById: Map<string, PhysicsBody>) {
     this.collisionDisabled = collisionDisabled;
     this.bodiesById = bodiesById;
   }
 
-  readonly staticRecords = new Map<EntityId, StaticBodyRecord>();
+  readonly staticRecords = new Map<string, StaticBodyRecord>();
   /** Static-geometry changes since the nav consumer last took them (see {@link takeNavigationDirtyRegions}). */
   navigationDirty: NavigationRect[] | "all" = "all";
   readonly staticBlockerIndex = new StaticSpatialIndex<Aabb>();
   readonly staticSurfaceIndex = new StaticSpatialIndex<PhysicsSurfaceTriangle>();
   /** Static records that carry on-demand heightfields, by entity id (a subset of `staticRecords`). */
-  readonly heightfieldRecords = new Map<EntityId, StaticBodyRecord>();
+  readonly heightfieldRecords = new Map<string, StaticBodyRecord>();
   nextStaticOrder = 0;
   staticInvalidations = 0;
   staticRecordBuilds = 0;
@@ -97,7 +97,7 @@ export class StaticWorld {
    * probe scan every triangle, which turns sprinting into long frame spikes and
    * can make the movement step skip its ground follow window.
    */
-  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: EntityId) => boolean): readonly PhysicsSurfaceTriangle[] {
+  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: string) => boolean): readonly PhysicsSurfaceTriangle[] {
     if (this.heightfieldRecords.size === 0 && !accept) return this.staticSurfaceIndex.atCell(x, z);
     const at = staticCellOf(x, z);
     const touched: HeightfieldCellEntries[] = [];
@@ -120,7 +120,7 @@ export class StaticWorld {
   }
 
   /** All blockers intersecting the inclusive X/Z square, in body/primitive order. */
-  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: EntityId) => boolean): readonly PhysicsAabb[] {
+  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: string) => boolean): readonly PhysicsAabb[] {
     const entries: StaticSpatialEntry<Aabb>[] = this.staticBlockerIndex.nearEntries(x, z, radius, accept);
     this.blockerCandidatesInspected += this.staticBlockerIndex.lastCandidateCount;
     if (this.heightfieldRecords.size === 0) return entries.map((entry) => entry.value);
@@ -159,7 +159,7 @@ export class StaticWorld {
   }
 
   /** Global availability without materializing flat arrays (preserves void/fallback-floor semantics). */
-  hasStaticGround(accept?: (body: EntityId) => boolean): boolean {
+  hasStaticGround(accept?: (body: string) => boolean): boolean {
     if (accept) {
       for (const [id, { blockers, surfaces, fields }] of this.staticRecords) {
         if ((blockers.length > 0 || surfaces.length > 0 || fields.length > 0) &&
@@ -254,7 +254,7 @@ export class StaticWorld {
     }
   }
 
-  dropStaticRecord(entityId: EntityId): void {
+  dropStaticRecord(entityId: string): void {
     const record = this.staticRecords.get(entityId);
     if (!record) return;
     this.indexStaticRecord(record, false);

@@ -17,8 +17,8 @@
 // interfaces, references, dispatchers, Actor Script variables and the audio
 // component are cut. Split for the 1,500-line budget: the API types are in
 // behaviorTypes.ts. Method bodies are Forge's except where a K12 note says.
-import type { AudioBus } from "../audio/audioTypes.ts";
-import type { ActionMap } from "../input/actionMap.ts";
+import type { AudioBus } from "../../../src/engine/audio/audioTypes.ts";
+import type { ActionMap } from "../../../src/engine/input/actionMap.ts";
 import {
   readBehaviorComponent,
   readInteractionComponent,
@@ -26,19 +26,19 @@ import {
   readTransformComponent,
   type InteractionComponent,
   type TransformComponent,
-} from "../legacy/components.ts";
-import type { Entity, EntityId, SceneJsonValue } from "../legacy/entity.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+} from "./components.ts";
+import type { Entity, EntityId, SceneJsonValue } from "./entity.ts";
+import type { Vec3 } from "../../../src/core/index.ts";
 import {
   forwardVectorFromRotation,
   rightVectorFromRotation,
   rotateVectorByEulerDegrees,
   upVectorFromRotation,
-} from "../math/transform.ts";
-import type { LaunchOptions, TransformSink } from "../movement/movementHostTypes.ts";
-import type { PhysicsContact, PhysicsQuery } from "../physics/physicsQuery.ts";
-import type { EngineUpdateContext, Subsystem } from "../subsystem.ts";
-import type { ActorEventKind } from "./actorEvents.ts";
+} from "../../../src/engine/math/transform.ts";
+import type { LaunchOptions, TransformSink } from "../../../src/engine/movement/movementHostTypes.ts";
+import type { PhysicsContact, PhysicsQuery } from "../../../src/engine/physics/physicsQuery.ts";
+import type { EngineUpdateContext, Subsystem } from "../../../src/engine/subsystem.ts";
+import type { ActorEventKind } from "../../../src/engine/behavior/actorEvents.ts";
 import type {
   ActorCommands,
   ActorCommandSink,
@@ -70,7 +70,7 @@ import {
   type ScriptMessageFlushResult,
   type ScriptMessagePayload,
   type ScriptMessageWarning,
-} from "./scriptMessages.ts";
+} from "../../../src/engine/behavior/scriptMessages.ts";
 
 export const BEHAVIOR_SUBSYSTEM_ID = "behavior";
 

@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/physics/surface/surfaceResponse.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /** Physical-material blending and wheel response, independent of Rapier/rendering. */
 import { resolvePhysicalMaterial, type PhysicalMaterialDef } from "../collision.ts";
-import type { EntityId } from "../../legacy/entity.ts";
+
 import type { VehicleVec3 } from "../vehicle/vehicleTypes.ts";
 
 export interface SurfaceSample {
@@ -43,17 +43,17 @@ export interface WeightedSurfaceMaterial {
 }
 
 export type VehicleSurfaceProvider = (
-  vehicleEntityId: EntityId,
+  vehicleEntityId: string,
   wheelIndex: number,
-  groundEntityId: EntityId | null,
+  groundEntityId: string | null,
   contactPoint: VehicleVec3,
 ) => SurfaceSample | null;
 
 /** One wheel contact asking how far the visible soft ground lies below the collider (Faz 3). */
 export interface VehicleWheelGroundQuery {
-  readonly vehicleEntityId: EntityId;
+  readonly vehicleEntityId: string;
   readonly wheelIndex: number;
-  readonly groundEntityId: EntityId | null;
+  readonly groundEntityId: string | null;
   readonly contactPoint: VehicleVec3;
   /** Rolling direction in world X/Z: radians from +Z toward +X, steering included. */
   readonly heading: number;
@@ -159,7 +159,7 @@ export function resolveSurfaceSample(
 
 /** Default mesh-ground provider; the host supplies the live collider material lookup. */
 export function createPhysicalMaterialSurfaceProvider(
-  materialIdForGround: (groundEntityId: EntityId) => string | undefined,
+  materialIdForGround: (groundEntityId: string) => string | undefined,
 ): VehicleSurfaceProvider {
   return (_vehicleEntityId, _wheelIndex, groundEntityId) =>
     groundEntityId === null ? null : resolveSurfaceSample(materialIdForGround(groundEntityId));

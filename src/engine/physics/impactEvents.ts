@@ -16,15 +16,15 @@
  * {@link impulseToForceThreshold} turns an impulse threshold into the force
  * threshold Rapier filters on. See DEFORMABLE_FRACTURABLE_WORK_PLAN.md Faz 0.
  */
-import type { EntityId } from "../legacy/entity.ts";
+
 
 export type ImpactVec3 = readonly [number, number, number];
 
 /** One body pair's impact over a render frame (all its fixed slices merged). */
 export interface PhysicsImpact {
   /** Lower entity id of the pair (same ordering as `PhysicsContact`). */
-  readonly a: EntityId;
-  readonly b: EntityId;
+  readonly a: string;
+  readonly b: string;
   /**
    * World-space contact point, impulse-weighted over the frame's slices. Null
    * when no slice carried manifold points (the pair separated within the
@@ -47,8 +47,8 @@ export interface ImpactContactPoint {
 
 /** One pair's impact during one fixed slice, as read from Rapier. */
 export interface ImpactSample {
-  readonly a: EntityId;
-  readonly b: EntityId;
+  readonly a: string;
+  readonly b: string;
   /** Normal impulse of the slice, N·s (see {@link forceToImpulse}). */
   readonly impulse: number;
   /** World-space unit normal pointing out of `a`, towards `b`. */
@@ -135,8 +135,8 @@ export function weightedContactPoint(points: readonly ImpactContactPoint[]): Imp
 }
 
 interface PendingImpact {
-  readonly a: EntityId;
-  readonly b: EntityId;
+  readonly a: string;
+  readonly b: string;
   impulse: number;
   pointWeight: number;
   point: [number, number, number];

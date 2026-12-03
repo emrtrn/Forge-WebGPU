@@ -6,8 +6,8 @@
  * entity positions, listener configs, transient stimuli, and blocker AABBs in;
  * this file only answers what each listener can currently sense.
  */
-import type { EntityId } from "../legacy/entity.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+
+import type { Vec3 } from "../../core/index.ts";
 
 export interface PerceptionAabb {
   readonly min: readonly [number, number, number];
@@ -15,7 +15,7 @@ export interface PerceptionAabb {
 }
 
 export interface PerceptionListener {
-  readonly entityId: EntityId;
+  readonly entityId: string;
   readonly position: Vec3;
   /** Optional world-space point used as the sight trace origin. */
   readonly sightOrigin?: Vec3;
@@ -29,14 +29,14 @@ export interface PerceptionListener {
 }
 
 export interface StimulusSource {
-  readonly entityId: EntityId;
+  readonly entityId: string;
   readonly position: Vec3;
   /** Optional world-space point used as the sight trace target. */
   readonly sightTarget?: Vec3;
 }
 
 export interface NoiseStimulus {
-  readonly sourceEntityId: EntityId;
+  readonly sourceEntityId: string;
   readonly position: Vec3;
   /** 1 means authored hearing radius, 2 doubles it, etc. */
   readonly loudness?: number;
@@ -55,7 +55,7 @@ export const PERCEPTION_SENSE_PRIORITY: Readonly<Record<PerceptionSense, number>
 
 export interface PerceivedStimulus {
   readonly sense: PerceptionSense;
-  readonly sourceEntityId: EntityId;
+  readonly sourceEntityId: string;
   readonly position: Vec3;
   readonly distance: number;
   /** 1 is strongest, 0 is just inside range. */

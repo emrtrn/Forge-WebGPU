@@ -1,6 +1,6 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineAdapter.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "./landscape.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { ForgeSplineComponentData } from "../spline/spline.ts";
 import { evaluateSplineSegment } from "../spline/splineCurve.ts";
 

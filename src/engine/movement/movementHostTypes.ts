@@ -1,8 +1,8 @@
 // Ported from Forge WebGL engine/behavior/behaviorSubsystem.ts (LaunchOptions, TransformSink) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 // Movement owns these host types; Forge declared them beside the behavior host
 // (behavior imports them from here when it is ported).
-import type { TransformComponent } from "../legacy/components.ts";
-import type { EntityId } from "../legacy/entity.ts";
+import type { TransformComponent } from "../physics/colliderTypes.ts";
+
 
 /**
  * Options for {@link ActorCommands.launch} (Unreal `LaunchCharacter`): by default
@@ -15,4 +15,4 @@ export interface LaunchOptions {
   readonly zOverride?: boolean;
 }
 
-export type TransformSink = (entityId: EntityId, transform: TransformComponent) => void;
+export type TransformSink = (entityId: string, transform: TransformComponent) => void;

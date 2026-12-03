@@ -7,7 +7,7 @@
  * Pure engine module: no DOM, Three.js or editor imports; value imports stay
  * relative so the engine-test bundler (no path aliases) can run it.
  */
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /** Another agent the mover should keep clear of (planar X/Z check). */
 export interface AvoidanceNeighbor {

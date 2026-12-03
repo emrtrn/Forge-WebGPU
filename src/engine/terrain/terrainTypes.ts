@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/terrain/terrainTypes.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /**
  * Render-agnostic World Terrain model (docs/planned/OPEN_WORLD_PLAN.md, K1): a

@@ -9,9 +9,9 @@ import { type ColliderComponent, type TransformComponent } from "./colliderTypes
 import { type NavigationRole } from "./collision.ts";
 import { type PoseQuat } from "./fixedStep.ts";
 import { type VehicleDefinition, type VehicleDrivetrainState, type VehicleInput, type VehicleTelemetry } from "./vehicle/vehicleTypes.ts";
-import type { EntityId } from "../legacy/entity.ts";
+
 import type { PhysicsSurfaceTriangle } from "./physicsQuery.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /** Past this many pending regions the log collapses to "everything changed". */
 export const MAX_NAVIGATION_DIRTY_REGIONS = 256;
@@ -23,7 +23,7 @@ export const PASS_THROUGH_MARGIN = 0.05;
 export const DEFAULT_FRICTION = 0.8;
 export const DEFAULT_RESTITUTION = 0;
 export type PhysicsBackend = "placeholder" | "rapier";
-export type PhysicsTransformSink = (entityId: EntityId, transform: TransformComponent) => void;
+export type PhysicsTransformSink = (entityId: string, transform: TransformComponent) => void;
 
 export interface PhysicsSubsystemOptions {
   backend?: PhysicsBackend;
@@ -42,7 +42,7 @@ export interface DynamicPhysicsActiveAreaSettings {
 }
 
 export interface PhysicsBody {
-  id: EntityId;
+  id: string;
   transform: TransformComponent;
   collider: ColliderComponent;
   /** From the entity's `Vehicle` component: the body becomes a vehicle chassis. */
@@ -79,7 +79,7 @@ export type RapierVehicleController = ReturnType<RapierWorld["createVehicleContr
  * new world's chassis body.
  */
 export interface VehicleRecord {
-  readonly entityId: EntityId;
+  readonly entityId: string;
   readonly definition: VehicleDefinition;
   /** `component`: built from the entity's `Vehicle` component; `api`: `createVehicle`. */
   readonly source: "component" | "api";
@@ -105,7 +105,7 @@ export interface VehicleRecord {
 }
 
 export interface RapierBodyRecord {
-  id: EntityId;
+  id: string;
   body: RapierRigidBody;
   /** One or more colliders (compound when the entity has authored primitives). */
   colliders: RapierCollider[];

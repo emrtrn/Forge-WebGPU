@@ -19,8 +19,8 @@
  * rule, how many spots got a prop and why the others did not. A protected
  * settlement keeps its furniture. Lot fences are the `fences` stage (13b).
  */
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../legacy/shapes.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { sourceDistance } from "../field.ts";
 import { entranceZone, placementFootprint, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
 import { streetLines, waterSources } from "../masks.ts";

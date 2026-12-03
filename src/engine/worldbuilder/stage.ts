@@ -11,9 +11,9 @@
  * guards, output hashes, generator versions) is not ported. Writing a stage's
  * output into a level, and recording `recipe.generatedBy`, is the stage
  * runner's job (tools/world); the ported Forge checks run stages through a
- * test-scaffold copy (src/engine/testing/worldStagePlan.ts).
+ * historical reference runner in tests/reference/forge-webgl.
  */
-import type { LayoutModelInstances, LayoutPlacement } from "../legacy/layout.ts";
+import type { LayoutModelInstances, LayoutPlacement } from "../forgeImport/placementSource.ts";
 import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import type { OceanContext } from "./island.ts";
 import type { WorldPoint } from "./normalize.ts";

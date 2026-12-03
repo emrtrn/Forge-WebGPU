@@ -2,13 +2,14 @@
 // Vitest; 5 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "../physics/surface/sinkage.ts";
 import { NEUTRAL_SURFACE_SAMPLE, createPhysicalMaterialSurfaceProvider, resolveSurfaceSample, type VehicleSurfaceProvider } from "../physics/surface/surfaceResponse.ts";
 import { NEUTRAL_VEHICLE_INPUT, createReferenceCarDefinition } from "../physics/vehicle/vehicleTypes.ts";
 import { TerrainSurfaceSampler, createTerrainSurfaceProvider, terrainLayerPhysicalMaterials, worldTerrainSurfaceSource } from "./terrainSurface.ts";
 import { TERRAIN_LAYERS_PER_WEIGHT_BLOCK, createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef, type WorldTerrainLayerDef } from "./terrainTypes.ts";
-import { landscapeColliderActorId, worldTerrainColliderEntities } from "./worldTerrainActor.ts";
+import { worldTerrainColliderEntities } from "../../../tests/reference/forge-webgl/terrainEntities.ts";
+import { landscapeColliderActorId } from "./worldTerrainActor.ts";
 import { test } from "vitest";
 
 

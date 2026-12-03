@@ -16,7 +16,7 @@
  * gets a fatter footprint). That is the accepted trade-off of an AABB movement
  * model; exact OBB collision is a separate backlog item.
  */
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 /** Row-major 3x3 rotation matrix. */
 type Mat3 = readonly [number, number, number, number, number, number, number, number, number];

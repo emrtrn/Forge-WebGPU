@@ -8,6 +8,13 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.33
+
+API: 2a7e13e77e85151d
+
+The SDK types reference the shared vector type and standard string ids. The
+schema-based runtime carries no dependencies on the WebGL test adapters.
+
 ## 0.1.32
 
 API: 74c1e12054a918e8

@@ -13,7 +13,7 @@
  * `issues`) because there is no editor save surface yet: profiles are written
  * outside the editor and only read. Dependency-free; no three.js.
  */
-import { isPlacementId, isSemanticRole } from "../legacy/placementIdentity.ts";
+import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 import {
   arrayOf,
   type Ctx,

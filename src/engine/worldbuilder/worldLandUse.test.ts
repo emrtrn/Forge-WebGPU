@@ -10,7 +10,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { planStage } from "../testing/worldStagePlan.ts";
+import { planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { sourceDistance } from "./field.ts";
 import { assignLandUse, landUseBase, landUseConflicts, mergedPolygon } from "./landUse.ts";
 import { type WorldPoint } from "./normalize.ts";

@@ -6,7 +6,7 @@
 // changes follow the same rules. With `weatherDrivesSurface` (plan phase W5)
 // the live precipitation drives the surface (surfaceCondition.ts); without it
 // 5a's independent targets and rates run exactly as before.
-import type { LayoutWorldEnvironment } from "../legacy/layout.ts";
+import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
 import type { WorldEnvironmentState } from "./environmentResolve.ts";
 import { stateFromDefaults } from "./environmentResolve.ts";
 import {

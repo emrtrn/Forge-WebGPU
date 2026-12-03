@@ -1,6 +1,6 @@
 // Ported from Forge WebGL engine/terrain/terrainSplineMeshes.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { splineToPolyline, type ForgeLandscapeSpline } from "./landscape.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt } from "./terrainHeightQuery.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { terrainSplineInLocalFrame, terrainSplineToWorld } from "./terrainSplineData.ts";

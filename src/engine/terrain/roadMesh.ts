@@ -2,7 +2,7 @@
 // Unlike Forge, a bent model repeats along a segment at about its own length (user decision
 // 2026-11-25) instead of being stretched over it once: the road follows the curve between a
 // segment's points and the model's details keep their length.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import {
   computeLandscapeSplineMeshInstances,
   resolveLandscapeSplineMeshChains,

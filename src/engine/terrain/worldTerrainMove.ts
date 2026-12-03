@@ -3,7 +3,7 @@
 // world-frame splines move now; Forge's lakes, River Waters, oceans and
 // puddles carried `terrainRef` and moved too. Water is phase 7 (its shifts
 // come with its types); a puddle here is an actor of its own and stays put.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { TerrainSpline, WorldTerrainDef } from "./terrainTypes.ts";
 import { worldTerrainActorPosition } from "./worldTerrainActor.ts";
 

@@ -3,8 +3,8 @@
 // every reader, and the Sky Light's rate limit. The pure blend is
 // weatherTransition.test.ts.
 import { describe, expect, test } from "vitest";
-import type { ResolvedCloudLayer } from "../legacy/cloudLayer.ts";
-import type { ResolvedHeightFog } from "../legacy/heightFog.ts";
+import type { ResolvedCloudLayer } from "./cloudLayerSettings.ts";
+import type { ResolvedHeightFog } from "./heightFogSettings.ts";
 import { resolveEnvironment, stateFromDefaults, type AuthoredEnvironmentInputs, type WorldEnvironmentState } from "./environmentResolve.ts";
 import { decideRecapture } from "./recaptureRate.ts";
 import { mixedWeatherFactors, weatherFactors } from "./weatherPresets.ts";

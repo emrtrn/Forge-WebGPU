@@ -19,8 +19,8 @@
  *
  * Errors mean the stage's output must not be applied.
  */
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { isPlacementId, isSemanticRole } from "../../legacy/placementIdentity.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { isPlacementId, isSemanticRole } from "../placementIdentity.ts";
 import { normalizeTerrainSplines } from "../../terrain/terrainSplineData.ts";
 import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { normalizeWorldRecipe, type WorldRecipe } from "../recipe.ts";

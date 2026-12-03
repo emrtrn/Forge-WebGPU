@@ -345,7 +345,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.32"
+const SDK_VERSION: "0.1.33"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -779,7 +779,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.32"
+const SDK_VERSION: "0.1.33"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 
@@ -973,8 +973,6 @@ interface DocumentAssetTypeDef  // src/core/assets/assetType.ts
   readonly name: string
   readonly schema: string
   readonly storage: "document"
-
-type EntityId = string  // src/engine/legacy/entity.ts
 
 interface EnumField<V>  // src/core/schema/fields.ts
   readonly default: V
@@ -1207,8 +1205,6 @@ interface TransformFormField  // src/core/schema/form.ts
 type UiFieldValue = string | number | boolean  // src/engine/ui/uiViewModel.ts
 
 type UiTokenValue = string | number  // src/engine/ui/uiTheme.ts
-
-type Vec3 = [number, number, number]  // src/engine/legacy/layout.ts
 
 interface VectorField<N>  // src/core/schema/fields.ts
   readonly default: Readonly<VectorOf<N>>

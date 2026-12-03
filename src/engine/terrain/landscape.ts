@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/scene/landscape.ts (ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment, splineToPolyline, SplineCorridorIndex, LANDSCAPE_DEFAULT_LAYERS, computeLandscapeSplineMeshInstances, resolveLandscapeSplineMeshChains, landscapeSplineMeshAssetIds) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { buildLandscapeSplineAdjacency, landscapeSplineSegmentSampler } from "./landscapeSplineAdapter.ts";
 
 export type LandscapeLayerId = "grass" | "dirt" | "rock" | "snow";

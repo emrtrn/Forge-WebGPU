@@ -1,13 +1,11 @@
 // Ported from Forge WebGL engine/scene/components.ts (collider, transform, vehicle, character movement, behavior, interaction, script actor readers) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-// TRANSITION (plan 2b, user decision 2026-11-11): Forge WebGL's old entity and
-// component model, only the part ported subsystems read. Faz 6 replaces it with
-// schema components (each subsystem binds to the world with its feature) and
-// deletes src/engine/legacy. Kept inside src/engine (engine-legacy-stays-in-engine).
+// Historical fixture for the independently retained WebGL reference checks.
 import type { Entity, SceneJsonValue } from "./entity.ts";
-import type { LayoutPhysicsAxisLocks, Vec3 } from "./layout.ts";
-import { isNavigationRole } from "../physics/collision.ts";
-import type { ColliderComponent, ColliderHeightfield, ColliderPrimitive, ColliderShape, TransformComponent } from "../physics/colliderTypes.ts";
-export type { ColliderComponent, ColliderHeightfield, ColliderPrimitive, ColliderShape, TransformComponent } from "../physics/colliderTypes.ts";
+import type { LayoutPhysicsAxisLocks } from "../../../src/engine/forgeImport/placementSource.ts";
+import type { Vec3 } from "../../../src/core/index.ts";
+import { isNavigationRole } from "../../../src/engine/physics/collision.ts";
+import type { ColliderComponent, ColliderHeightfield, ColliderPrimitive, ColliderShape, TransformComponent } from "../../../src/engine/physics/colliderTypes.ts";
+export type { ColliderComponent, ColliderHeightfield, ColliderPrimitive, ColliderShape, TransformComponent } from "../../../src/engine/physics/colliderTypes.ts";
 import { resolveCapsuleDimensions } from "./capsule.ts";
 
 export const TRANSFORM_COMPONENT = "Transform";

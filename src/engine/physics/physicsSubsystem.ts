@@ -13,7 +13,7 @@ import { ImpactAccumulator, impulseToForceThreshold, manifoldNormal, type Impact
 import { type VehicleGroundSinkProvider, type VehicleSurfaceProvider } from "./surface/surfaceResponse.ts";
 import { initialVehicleDrivetrainState } from "./vehicle/vehicleDrivetrain.ts";
 import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type VehicleMotionState, type VehicleState } from "./vehicle/vehicleTypes.ts";
-import type { EntityId } from "../legacy/entity.ts";
+
 import type { PhysicsAabb, PhysicsContact, PhysicsQuery, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { PHYSICS_SUBSYSTEM_ID, PASS_THROUGH_MARGIN, type PhysicsBackend, type PhysicsTransformSink, type PhysicsSubsystemOptions, type DynamicPhysicsActiveAreaSettings, type PhysicsBody, type RapierModule, type RapierWorld, type RapierRigidBody, type RapierCollider, type RapierEventQueue, type VehicleRecord, type RapierBodyRecord, type PreviousBodyPose, type SuspendedDynamicBody } from "./physicsTypes.ts";
@@ -40,23 +40,23 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   readonly id = PHYSICS_SUBSYSTEM_ID;
   private readonly backend: PhysicsBackend;
   private bodies: PhysicsBody[] = [];
-  private readonly bodiesById = new Map<EntityId, PhysicsBody>();
+  private readonly bodiesById = new Map<string, PhysicsBody>();
   private contacts: PhysicsContact[] = [];
   /**
    * Entities whose collision is runtime-disabled (A6 SetActorEnableCollision).
    * They are skipped by contact generation and the movement-blocker/surface
    * collectors; with Rapier their colliders are also `setEnabled(false)`.
    */
-  private collisionDisabled = new Set<EntityId>();
+  private collisionDisabled = new Set<string>();
   /** Entities whose collider ignores the camera trace channel; rebuilt lazily. */
-  private cameraIgnoredCache: Set<EntityId> | null = null;
+  private cameraIgnoredCache: Set<string> | null = null;
   private rapierModule: RapierModule | null = null;
   private rapierWorld: RapierWorld | null = null;
-  private rapierBodies = new Map<EntityId, RapierBodyRecord>();
+  private rapierBodies = new Map<string, RapierBodyRecord>();
   /** Far dynamic bodies deliberately put to sleep by the optional active-area policy. */
-  private suspendedDynamicBodies = new Map<EntityId, SuspendedDynamicBody>();
+  private suspendedDynamicBodies = new Map<string, SuspendedDynamicBody>();
   private dynamicActiveArea: DynamicPhysicsActiveAreaSettings = {};
-  private rapierColliderToEntity = new Map<number, EntityId>();
+  private rapierColliderToEntity = new Map<number, string>();
   private gravity: Vec3 = [0, -9.81, 0];
   private transformSink: PhysicsTransformSink | null = null;
   private enabled = true;
@@ -64,15 +64,15 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   /** Rapier slices taken by the latest `update()` (0 on a frame shorter than a step). */
   private frameStepCount = 0;
   /** Dynamic poses before the latest slice, for render interpolation. */
-  private previousPoses = new Map<EntityId, PreviousBodyPose>();
+  private previousPoses = new Map<string, PreviousBodyPose>();
   private readonly fixedStepListeners = new Set<(deltaSeconds: number) => void>();
   /** Opt-in impact sources: entity → owner → minimum slice impulse (N·s); see {@link setImpactEventThreshold}. */
-  private readonly impactThresholds = new Map<EntityId, Map<string, number>>();
+  private readonly impactThresholds = new Map<string, Map<string, number>>();
   /**
    * Bodies that pass through each other until they drift apart: entity → the
    * bodies it ignores. See {@link passThroughUntilApart}.
    */
-  private readonly passThrough = new Map<EntityId, Set<EntityId>>();
+  private readonly passThrough = new Map<string, Set<string>>();
   private readonly passThroughHooks = {
     filterContactPair: (collider1: number, collider2: number): number | null => {
       const a = this.rapierColliderToEntity.get(collider1);
@@ -135,7 +135,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** Live collider profile reference for generic surface-provider hosts. */
-  colliderPhysicalMaterialId(entityId: EntityId): string | undefined {
+  colliderPhysicalMaterialId(entityId: string): string | undefined {
     return this.bodiesById.get(entityId)?.collider.physicalMaterialId;
   }
 
@@ -149,7 +149,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * null for static/kinematic/unknown entities. Hosts read it where the
    * entity's own Transform component is stale because physics moves the body.
    */
-  simulatedTransform(entityId: EntityId): TransformComponent | null {
+  simulatedTransform(entityId: string): TransformComponent | null {
     const body = this.bodiesById.get(entityId);
     if (!body?.collider.simulatePhysics || !this.rapierBodies.has(entityId)) return null;
     return cloneTransform(body.transform);
@@ -207,7 +207,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** Presentation shares the last physics step's active-radius decision. */
-  isDynamicBodyActive(entityId: EntityId): boolean {
+  isDynamicBodyActive(entityId: string): boolean {
     return !this.suspendedDynamicBodies.has(entityId);
   }
 
@@ -258,7 +258,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     return added;
   }
 
-  setEntityTransform(entityId: EntityId, transform: TransformComponent): void {
+  setEntityTransform(entityId: string, transform: TransformComponent): void {
     const body = this.bodiesById.get(entityId);
     if (!body) return;
     this.staticWorld.markNavigationDirty(body);
@@ -295,12 +295,12 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * static body left, and — when Rapier is live — frees the rigid body (its
    * colliders go with it) and forgets its collider→entity handles.
    */
-  removeEntity(entityId: EntityId): void {
+  removeEntity(entityId: string): void {
     this.removeEntities([entityId]);
   }
 
   /** Removes a batch with one body-list pass and one legacy-cache invalidation. */
-  removeEntities(entityIds: readonly EntityId[]): void {
+  removeEntities(entityIds: readonly string[]): void {
     const ids = new Set(entityIds);
     let removedStatic = false;
     for (const entityId of ids) {
@@ -337,7 +337,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * The entity keeps its body record and transform, so re-enabling restores the
    * original collider without a rebuild. No-op when the state is unchanged.
    */
-  setEntityCollisionEnabled(entityId: EntityId, enabled: boolean): void {
+  setEntityCollisionEnabled(entityId: string, enabled: boolean): void {
     const alreadyDisabled = this.collisionDisabled.has(entityId);
     if (enabled === !alreadyDisabled) return;
     if (enabled) this.collisionDisabled.delete(entityId);
@@ -364,11 +364,11 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** False while {@link setEntityCollisionEnabled} has the entity switched off. */
-  isEntityCollisionEnabled(entityId: EntityId): boolean {
+  isEntityCollisionEnabled(entityId: string): boolean {
     return !this.collisionDisabled.has(entityId);
   }
 
-  contactsForEntity(entityId: EntityId): readonly PhysicsContact[] {
+  contactsForEntity(entityId: string): readonly PhysicsContact[] {
     return this.contacts.filter((contact) => contact.a === entityId || contact.b === entityId);
   }
 
@@ -390,7 +390,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * one, so an object that both breaks and dents keeps both opt-ins. Impacts
    * are shared: a consumer must compare `impulse` with its own threshold.
    */
-  setImpactEventThreshold(entityId: EntityId, minImpulse: number | null, owner = "default"): void {
+  setImpactEventThreshold(entityId: string, minImpulse: number | null, owner = "default"): void {
     const owners = this.impactThresholds.get(entityId);
     if (minImpulse === null || !Number.isFinite(minImpulse)) {
       owners?.delete(owner);
@@ -414,7 +414,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** The latest frame's impacts that involve `entityId`. */
-  impactsForEntity(entityId: EntityId): readonly PhysicsImpact[] {
+  impactsForEntity(entityId: string): readonly PhysicsImpact[] {
     return this.frameImpacts.filter((impact) => impact.a === entityId || impact.b === entityId);
   }
 
@@ -480,7 +480,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     position: readonly [number, number, number],
     rotation: readonly [number, number, number, number],
     points: readonly (readonly [number, number, number])[],
-    exclude: ReadonlySet<EntityId>,
+    exclude: ReadonlySet<string>,
     margin = 0.02,
   ): boolean {
     const RAPIER = this.rapierModule;
@@ -518,9 +518,9 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     return hit !== null;
   }
 
-  private cameraIgnoredEntities(): Set<EntityId> {
+  private cameraIgnoredEntities(): Set<string> {
     if (this.cameraIgnoredCache) return this.cameraIgnoredCache;
-    const ignored = new Set<EntityId>();
+    const ignored = new Set<string>();
     for (const body of this.bodies) if (body.collider.ignoreCameraTrace) ignored.add(body.id);
     this.cameraIgnoredCache = ignored;
     return ignored;
@@ -539,7 +539,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * baked into the collider.
    */
   colliderDebugBox(
-    entityId: EntityId,
+    entityId: string,
   ): { center: [number, number, number]; halfExtents: [number, number, number] } | null {
     const body = this.bodiesById.get(entityId);
     if (!body) return null;
@@ -554,7 +554,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     };
   }
 
-  colliderHalfExtents(entityId: EntityId): readonly [number, number, number] | null {
+  colliderHalfExtents(entityId: string): readonly [number, number, number] | null {
     const body = this.bodiesById.get(entityId);
     if (!body) return null;
     return [
@@ -570,7 +570,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * body; kinematic/placeholder bodies (whose motion is driven externally) return
    * null so the host can fall back to another velocity source (character movement).
    */
-  velocityOf(entityId: EntityId): readonly [number, number, number] | null {
+  velocityOf(entityId: string): readonly [number, number, number] | null {
     const record = this.rapierBodies.get(entityId);
     if (!record) return null;
     const body = this.bodiesById.get(entityId);
@@ -583,7 +583,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * World velocity of a point carried by a simulated body: its linear velocity
    * plus `ω × r` around the centre of mass. Null when the entity is not one.
    */
-  pointVelocity(entityId: EntityId, point: readonly [number, number, number]): readonly [number, number, number] | null {
+  pointVelocity(entityId: string, point: readonly [number, number, number]): readonly [number, number, number] | null {
     const record = this.rapierBodies.get(entityId);
     if (!record || !this.bodiesById.get(entityId)?.collider.simulatePhysics) return null;
     const v = record.body.velocityAtPoint({ x: point[0], y: point[1], z: point[2] });
@@ -591,7 +591,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** World angular velocity of a simulated body, rad/s; null when the entity is not one. */
-  angularVelocityOf(entityId: EntityId): readonly [number, number, number] | null {
+  angularVelocityOf(entityId: string): readonly [number, number, number] | null {
     const record = this.rapierBodies.get(entityId);
     if (!record || !this.bodiesById.get(entityId)?.collider.simulatePhysics) return null;
     const w = record.body.angvel();
@@ -600,7 +600,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
 
   /** Sets a simulated body's velocities directly, unlike an impulse; wakes it. No-op on anything else. */
   setBodyVelocity(
-    entityId: EntityId,
+    entityId: string,
     linear: readonly [number, number, number],
     angular: readonly [number, number, number],
   ): void {
@@ -616,12 +616,12 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * collider, and the solver would otherwise throw the two apart. Only this pair
    * is affected; `entityId` keeps colliding with everything else.
    */
-  passThroughUntilApart(entityId: EntityId, other: EntityId): void {
+  passThroughUntilApart(entityId: string, other: string): void {
     const record = this.rapierBodies.get(entityId);
     const RAPIER = this.rapierModule;
     if (!record || !RAPIER) return;
     for (const collider of record.colliders) collider.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
-    const others = this.passThrough.get(entityId) ?? new Set<EntityId>();
+    const others = this.passThrough.get(entityId) ?? new Set<string>();
     others.add(other);
     this.passThrough.set(entityId, others);
   }
@@ -651,7 +651,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * capsule) are position-driven, so they use `launch` instead. Wakes the body so
    * a resting object reacts.
    */
-  applyImpulse(entityId: EntityId, impulse: readonly [number, number, number]): void {
+  applyImpulse(entityId: string, impulse: readonly [number, number, number]): void {
     const record = this.rapierBodies.get(entityId);
     if (!record) return;
     const body = this.bodiesById.get(entityId);
@@ -968,7 +968,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * relative velocity plus the velocity change the impulse caused, J·(1/mₐ + 1/m_b).
    * Linear only; an estimate for gameplay ("how fast did it hit"), not a solver value.
    */
-  private closingSpeedBeforeSlice(a: EntityId, b: EntityId, normal: ImpactVec3, impulse: number): number {
+  private closingSpeedBeforeSlice(a: string, b: string, normal: ImpactVec3, impulse: number): number {
     const bodyA = this.rapierBodies.get(a)?.body;
     const bodyB = this.rapierBodies.get(b)?.body;
     const velocityA = bodyA?.linvel() ?? { x: 0, y: 0, z: 0 };
@@ -1213,17 +1213,17 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** See {@link StaticWorld.staticSurfaceTrianglesNear}. */
-  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: EntityId) => boolean): readonly PhysicsSurfaceTriangle[] {
+  staticSurfaceTrianglesNear(x: number, z: number, accept?: (body: string) => boolean): readonly PhysicsSurfaceTriangle[] {
     return this.staticWorld.staticSurfaceTrianglesNear(x, z, accept);
   }
 
   /** See {@link StaticWorld.staticBlockerAabbsNear}. */
-  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: EntityId) => boolean): readonly PhysicsAabb[] {
+  staticBlockerAabbsNear(x: number, z: number, radius: number, accept?: (body: string) => boolean): readonly PhysicsAabb[] {
     return this.staticWorld.staticBlockerAabbsNear(x, z, radius, accept);
   }
 
   /** See {@link StaticWorld.hasStaticGround}. */
-  hasStaticGround(accept?: (body: EntityId) => boolean): boolean {
+  hasStaticGround(accept?: (body: string) => boolean): boolean {
     return this.staticWorld.hasStaticGround(accept);
   }
 
@@ -1273,52 +1273,52 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** See {@link VehiclePhysics.createVehicle}. */
-  createVehicle(entityId: EntityId, definition: VehicleDefinition): boolean {
+  createVehicle(entityId: string, definition: VehicleDefinition): boolean {
     return this.vehiclePhysics.createVehicle(entityId, definition);
   }
 
   /** See {@link VehiclePhysics.removeVehicle}. */
-  removeVehicle(entityId: EntityId): void {
+  removeVehicle(entityId: string): void {
     return this.vehiclePhysics.removeVehicle(entityId);
   }
 
   /** See {@link VehiclePhysics.hasVehicle}. */
-  hasVehicle(entityId: EntityId): boolean {
+  hasVehicle(entityId: string): boolean {
     return this.vehiclePhysics.hasVehicle(entityId);
   }
 
   /** See {@link VehiclePhysics.resetVehicle}. */
-  resetVehicle(entityId: EntityId, transform: TransformComponent): void {
+  resetVehicle(entityId: string, transform: TransformComponent): void {
     return this.vehiclePhysics.resetVehicle(entityId, transform);
   }
 
   /** See {@link VehiclePhysics.vehicleDefinition}. */
-  vehicleDefinition(entityId: EntityId): VehicleDefinition | null {
+  vehicleDefinition(entityId: string): VehicleDefinition | null {
     return this.vehiclePhysics.vehicleDefinition(entityId);
   }
 
   /** See {@link VehiclePhysics.vehicleMotion}. */
-  vehicleMotion(entityId: EntityId): VehicleMotionState | null {
+  vehicleMotion(entityId: string): VehicleMotionState | null {
     return this.vehiclePhysics.vehicleMotion(entityId);
   }
 
   /** See {@link VehiclePhysics.restoreVehicle}. */
-  restoreVehicle(entityId: EntityId, transform: TransformComponent, motion: VehicleMotionState): boolean {
+  restoreVehicle(entityId: string, transform: TransformComponent, motion: VehicleMotionState): boolean {
     return this.vehiclePhysics.restoreVehicle(entityId, transform, motion);
   }
 
   /** See {@link VehiclePhysics.vehicleEntityIds}. */
-  vehicleEntityIds(): EntityId[] {
+  vehicleEntityIds(): string[] {
     return this.vehiclePhysics.vehicleEntityIds();
   }
 
   /** See {@link VehiclePhysics.setVehicleInput}. */
-  setVehicleInput(entityId: EntityId, input: VehicleInput): void {
+  setVehicleInput(entityId: string, input: VehicleInput): void {
     return this.vehiclePhysics.setVehicleInput(entityId, input);
   }
 
   /** See {@link VehiclePhysics.vehicleState}. */
-  vehicleState(entityId: EntityId): VehicleState | null {
+  vehicleState(entityId: string): VehicleState | null {
     return this.vehiclePhysics.vehicleState(entityId);
   }
 }

@@ -13,10 +13,10 @@
 // Vitest; 4 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { type RoomLayout } from "../legacy/layout.ts";
+import type { RoomLayout } from "../../../tests/reference/forge-webgl/layout.ts";
 import { normalizeTerrainSplines } from "../terrain/terrainSplineData.ts";
 import { type TerrainSpline } from "../terrain/terrainTypes.ts";
-import { applyPlacementGroupChanges, planStage, type StagePlan, type TerrainSplineChange } from "../testing/worldStagePlan.ts";
+import { applyPlacementGroupChanges, planStage, type StagePlan, type TerrainSplineChange } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { createWorldRecipe, normalizeWorldRecipe, type WorldRecipe } from "./recipe.ts";
 import { normalizeRegionProfile, type RegionProfile } from "./regionProfile.ts";
 import { type StageInput, type StageTerrain } from "./stage.ts";

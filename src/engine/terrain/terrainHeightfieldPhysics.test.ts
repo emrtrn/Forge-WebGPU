@@ -1,18 +1,18 @@
 // Ported from Forge WebGL tests/engine/terrainHeightfieldPhysics.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 6 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { COLLIDER_COMPONENT, TRANSFORM_COMPONENT, type ColliderComponent } from "../legacy/components.ts";
-import { type Entity, type EntityComponentData } from "../legacy/entity.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import { COLLIDER_COMPONENT, TRANSFORM_COMPONENT, type ColliderComponent } from "../../../tests/reference/forge-webgl/components.ts";
+import { type Entity, type EntityComponentData } from "../../../tests/reference/forge-webgl/entity.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { navFloorSampler } from "../navigation/navFloorSampler.ts";
 import { HeightfieldStaticSource } from "../physics/heightfieldStatic.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { NEUTRAL_VEHICLE_INPUT, createReferenceCarDefinition } from "../physics/vehicle/vehicleTypes.ts";
-import { terrainTileTrimesh } from "../testing/terrainTrimeshReference.ts";
+import { terrainTileTrimesh } from "../../../tests/reference/forge-webgl/terrainTrimesh.ts";
 import { terrainHeightAt } from "./terrainHeightQuery.ts";
 import { createFlatTerrainTile, terrainTileHeightRange, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
-import { worldTerrainColliderEntities } from "./worldTerrainActor.ts";
+import { worldTerrainColliderEntities } from "../../../tests/reference/forge-webgl/terrainEntities.ts";
 import { test } from "vitest";
 
 

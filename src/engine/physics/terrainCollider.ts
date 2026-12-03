@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/physics/terrainCollider.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { terrainTileWorldBounds, type TerrainTileData, type WorldTerrainDef } from "../terrain/terrainTypes.ts";
 
 /**

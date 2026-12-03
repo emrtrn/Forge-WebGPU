@@ -3,15 +3,15 @@
 // the behavior API types; declarations unchanged except where the K12 cut notes say.
 // LaunchOptions / TransformSink live in movement/movementHostTypes.ts and the
 // physics query types in physics/physicsQuery.ts (moved there with their ports).
-import type { AudioBus } from "../audio/audioTypes.ts";
-import type { ActionMap } from "../input/actionMap.ts";
-import type { InteractionComponent, TransformComponent } from "../legacy/components.ts";
-import type { EntityId, SceneJsonValue } from "../legacy/entity.ts";
-import type { LaunchOptions } from "../movement/movementHostTypes.ts";
-import type { PhysicsImpact } from "../physics/impactEvents.ts";
-import type { PhysicsContact, PhysicsQuery } from "../physics/physicsQuery.ts";
-import type { EngineUpdateContext } from "../subsystem.ts";
-import type { ActorEventKind } from "./actorEvents.ts";
+import type { AudioBus } from "../../../src/engine/audio/audioTypes.ts";
+import type { ActionMap } from "../../../src/engine/input/actionMap.ts";
+import type { InteractionComponent, TransformComponent } from "./components.ts";
+import type { EntityId, SceneJsonValue } from "./entity.ts";
+import type { LaunchOptions } from "../../../src/engine/movement/movementHostTypes.ts";
+import type { PhysicsImpact } from "../../../src/engine/physics/impactEvents.ts";
+import type { PhysicsContact, PhysicsQuery } from "../../../src/engine/physics/physicsQuery.ts";
+import type { EngineUpdateContext } from "../../../src/engine/subsystem.ts";
+import type { ActorEventKind } from "../../../src/engine/behavior/actorEvents.ts";
 import type {
   ScriptMessageBus,
   ScriptMessageEnvelope,
@@ -19,7 +19,7 @@ import type {
   ScriptMessagePayload,
   ScriptMessageTraceEntry,
   ScriptMessageWarning,
-} from "./scriptMessages.ts";
+} from "../../../src/engine/behavior/scriptMessages.ts";
 
 export type EntityRef = EntityId;
 
@@ -340,4 +340,3 @@ export interface ScriptMessageDebugSnapshot {
   readonly recentMessages: readonly ScriptMessageTraceEntry[];
   readonly subscribers: readonly ScriptMessageSubscriberDebugInfo[];
 }
-

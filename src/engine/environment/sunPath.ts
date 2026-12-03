@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/environment/sunPath.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { LayoutWorldEnvironment, Vec3 } from "../legacy/layout.ts";
+import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { HOURS_PER_DAY, wrapHour } from "./worldClock.ts";
 import {
   normalizeWorldEnvironment,

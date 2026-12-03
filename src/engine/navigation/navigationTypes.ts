@@ -15,7 +15,7 @@
  * Pure engine module: no DOM, Three.js or editor imports.
  */
 import type { NavigationRole } from "../physics/collision.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 
 export interface NavAabb {
   readonly min: readonly [number, number, number];

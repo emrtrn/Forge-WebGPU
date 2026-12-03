@@ -9,8 +9,8 @@
  * removed plan element removes its cube. Roles name the marker kind; the
  * placeholder colour comes from the role later (T40).
  */
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../legacy/shapes.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 

@@ -31,8 +31,8 @@
  * the pads: one crossing a pad, or ending at a pad off its level (`scene: …`).
  * A protected settlement keeps its buildings and pads.
  */
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../legacy/shapes.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { FOUNDATION, planBuilding, type PlannedBuilding } from "../buildings.ts";
 import { roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";

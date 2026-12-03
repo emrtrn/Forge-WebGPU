@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { type ActorDoc, isId, TerrainAssetType, WorldRecipeAssetType } from "../../../core/index.ts";
-import type { LayoutPlacement } from "../../legacy/layout.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { createFlatWorldTerrain } from "../../terrain/worldTerrainCreate.ts";
 import { createWorldRecipe } from "../recipe.ts";
 import type { WorldBuild } from "./worldBuild.ts";

@@ -1,12 +1,12 @@
 // Ported from Forge WebGL tests/engine/recastNavMesh.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 1 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type ColliderComponent, type ColliderPrimitive } from "../legacy/components.ts";
-import { type Entity } from "../legacy/entity.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import type { ColliderComponent, ColliderPrimitive } from "../physics/colliderTypes.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { type NavigationRole } from "../physics/collision.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { type NavAgent, type PathResult } from "./navigationTypes.ts";
 import { RecastNavMesh, loadRecastModules, type RecastModules, type RecastNavMeshOptions } from "./recastNavMesh.ts";
 import { RecastPlanner, type RecastTileWorker } from "./recastPlanner.ts";

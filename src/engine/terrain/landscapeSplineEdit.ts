@@ -15,7 +15,7 @@
 // falloff and segment effects; choosing a mesh turns it on, bent along the
 // curve and aligned to the terrain.
 
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "./landscape.ts";
 import { evaluateLandscapeSplineSegment } from "./landscapeSplineAdapter.ts";
 import { migrateTerrainSplineCoordinates, normalizeTerrainSplines } from "./terrainSplineData.ts";

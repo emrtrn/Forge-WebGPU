@@ -7,7 +7,7 @@
 // Ported from Forge WebGL tests/engine/worldJunctions.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { applyPlacementGroupChanges, planStage } from "../testing/worldStagePlan.ts";
+import { applyPlacementGroupChanges, planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { resolveJunctions, trimEnd, type JunctionRoad } from "./junctions.ts";
 import { type WorldPoint } from "./normalize.ts";
 import { createWorldRecipe, type WorldRecipe } from "./recipe.ts";

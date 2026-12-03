@@ -9,7 +9,7 @@
  * shell describe what it offers without importing the game (Layer 3), which is
  * how a fork replaces the behavior catalog through its game module.
  */
-import type { LocomotionInput } from "../movement/locomotionAnimation.ts";
+import type { LocomotionInput } from "../../../src/engine/movement/locomotionAnimation.ts";
 
 export interface BehaviorRegistryHost {
   /** World gravity on Y (units/s^2; negative = down). Defaults to -9.81. */

@@ -1,10 +1,10 @@
 // Fixtures for ported physics checks that still author Forge WebGL entities.
-import { readColliderComponent, readTransformComponent, VEHICLE_COMPONENT } from "../legacy/components.ts";
-import type { Entity } from "../legacy/entity.ts";
-import type { ColliderComponent, ColliderPrimitive } from "../physics/colliderTypes.ts";
-import { cloneTransform } from "../physics/physicsBodies.ts";
-import type { PhysicsBody } from "../physics/physicsTypes.ts";
-import { vehicleDefinitionFromComponent } from "../physics/vehicle/vehicleTypes.ts";
+import { readColliderComponent, readTransformComponent, VEHICLE_COMPONENT } from "./components.ts";
+import type { Entity } from "./entity.ts";
+import type { ColliderComponent, ColliderPrimitive } from "../../../src/engine/physics/colliderTypes.ts";
+import { cloneTransform } from "../../../src/engine/physics/physicsBodies.ts";
+import type { PhysicsBody } from "../../../src/engine/physics/physicsTypes.ts";
+import { vehicleDefinitionFromComponent } from "../../../src/engine/physics/vehicle/vehicleTypes.ts";
 
 export function resolvePhysicsBodies(entities: readonly Entity[]): PhysicsBody[] {
   return entities.flatMap((entity) => {

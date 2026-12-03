@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { normalizeTerrainSplines } from "../terrain/terrainSplineData.ts";
 import { type TerrainSpline } from "../terrain/terrainTypes.ts";
-import { planStage } from "../testing/worldStagePlan.ts";
+import { planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { sourceDistance } from "./field.ts";
 import { type StreetLine } from "./masks.ts";
 import { type WorldPoint } from "./normalize.ts";

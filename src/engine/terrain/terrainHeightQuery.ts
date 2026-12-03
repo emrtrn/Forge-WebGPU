@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/terrain/terrainHeightQuery.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { TerrainGlobalMap } from "./terrainGlobalMap.ts";
 import {
   terrainTileHeightRange,

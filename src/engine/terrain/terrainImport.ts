@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/terrain/terrainImport.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { normalizeWorldTerrain } from "./terrainDefinition.ts";
 import { decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_HEADER_BYTES } from "./terrainTileCodec.ts";
 import {

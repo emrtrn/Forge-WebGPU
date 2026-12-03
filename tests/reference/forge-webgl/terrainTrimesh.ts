@@ -1,15 +1,15 @@
 // Ported from Forge WebGL tests/engine/terrainTrimeshReference.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-// Test helper (a reference trimesh for heightfield checks); test-only like the rest of src/engine/testing.
+// Independent reference trimesh for heightfield checks.
 /**
  * Terrain as indexed trimeshes: the colliders the editor and runtime used
  * before heightfields (OPEN_WORLD_PLAN Faz 3). Kept test-side only, as the
  * independent reference the heightfield's triangles, frames and physics
  * queries are checked against, and as a ready-made static trimesh fixture.
  */
-import type { ColliderPrimitive } from "../legacy/components.ts";
-import type { Vec3 } from "../legacy/layout.ts";
-import type { TerrainTileData, WorldTerrainDef } from "../terrain/terrainTypes.ts";
-import { terrainTileWorldBounds } from "../terrain/terrainTypes.ts";
+import type { ColliderPrimitive } from "./components.ts";
+import type { Vec3 } from "../../../src/core/index.ts";
+import type { TerrainTileData, WorldTerrainDef } from "../../../src/engine/terrain/terrainTypes.ts";
+import { terrainTileWorldBounds } from "../../../src/engine/terrain/terrainTypes.ts";
 
 export interface TerrainTrimeshPrimitive extends ColliderPrimitive {
   shape: "trimesh";

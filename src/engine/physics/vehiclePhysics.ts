@@ -14,8 +14,8 @@ import { bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewSinkDepth, tra
 import { advanceWheelSpin, limitWheelEngineForce, longitudinalSlip } from "./surface/wheelTraction.ts";
 import { computeVehicleAerodynamics, initialVehicleDrivetrainState } from "./vehicle/vehicleDrivetrain.ts";
 import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type VehicleMotionState, type VehicleState } from "./vehicle/vehicleTypes.ts";
-import type { EntityId } from "../legacy/entity.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+
+import type { Vec3 } from "../../core/index.ts";
 import { type PhysicsBody, type RapierModule, type RapierWorld, type RapierRigidBody, type RapierVehicleController, type VehicleRecord, type RapierBodyRecord, type SuspendedDynamicBody } from "./physicsTypes.ts";
 import { pointInverseMass, chassisForwardSpeed, RUT_STEERING_MIN_SPEED, chassisBottomY, vectorFromVec3 } from "./physicsBodies.ts";
 
@@ -23,13 +23,13 @@ import { pointInverseMass, chassisForwardSpeed, RUT_STEERING_MIN_SPEED, chassisB
 export interface VehiclePhysicsHost {
   rapierModule(): RapierModule | null;
   rapierWorld(): RapierWorld | null;
-  rapierBodies(): ReadonlyMap<EntityId, RapierBodyRecord>;
+  rapierBodies(): ReadonlyMap<string, RapierBodyRecord>;
   bodies(): readonly PhysicsBody[];
-  suspendedDynamicBodies(): ReadonlyMap<EntityId, SuspendedDynamicBody>;
-  rapierColliderToEntity(): ReadonlyMap<number, EntityId>;
+  suspendedDynamicBodies(): ReadonlyMap<string, SuspendedDynamicBody>;
+  rapierColliderToEntity(): ReadonlyMap<number, string>;
   collisionProfileForCollider(handle: number): PhysicsBody["collider"]["profile"];
   gravity(): Vec3;
-  setEntityTransform(entityId: EntityId, transform: TransformComponent): void;
+  setEntityTransform(entityId: string, transform: TransformComponent): void;
 }
 
 /**
@@ -45,7 +45,7 @@ export class VehiclePhysics {
     this.host = host;
   }
 
-  vehicles = new Map<EntityId, VehicleRecord>();
+  vehicles = new Map<string, VehicleRecord>();
   vehicleSurfaceProvider: VehicleSurfaceProvider | null = null;
   vehicleGroundSinkProvider: VehicleGroundSinkProvider | null = null;
 
@@ -69,7 +69,7 @@ export class VehiclePhysics {
    * not live or the entity is not a dynamic body. Replaces an existing vehicle
    * on the same entity.
    */
-  createVehicle(entityId: EntityId, definition: VehicleDefinition): boolean {
+  createVehicle(entityId: string, definition: VehicleDefinition): boolean {
     this.removeVehicle(entityId);
     const record: VehicleRecord = {
       entityId,
@@ -92,14 +92,14 @@ export class VehiclePhysics {
   }
 
   /** Detaches the vehicle controller; the chassis stays a plain dynamic body. */
-  removeVehicle(entityId: EntityId): void {
+  removeVehicle(entityId: string): void {
     const record = this.vehicles.get(entityId);
     if (!record) return;
     if (record.controller) this.host.rapierWorld()?.removeVehicleController(record.controller);
     this.vehicles.delete(entityId);
   }
 
-  hasVehicle(entityId: EntityId): boolean {
+  hasVehicle(entityId: string): boolean {
     return this.vehicles.has(entityId);
   }
 
@@ -107,7 +107,7 @@ export class VehiclePhysics {
    * Teleports a vehicle to `transform` at rest — the "flip back onto the
    * wheels" reset every driving game needs. Velocities and steering are zeroed.
    */
-  resetVehicle(entityId: EntityId, transform: TransformComponent): void {
+  resetVehicle(entityId: string, transform: TransformComponent): void {
     const record = this.vehicles.get(entityId);
     const rapier = this.host.rapierBodies().get(entityId);
     if (!record || !rapier) return;
@@ -123,7 +123,7 @@ export class VehiclePhysics {
   }
 
   /** The resolved definition a vehicle was built from, or null when not a vehicle. */
-  vehicleDefinition(entityId: EntityId): VehicleDefinition | null {
+  vehicleDefinition(entityId: string): VehicleDefinition | null {
     return this.vehicles.get(entityId)?.definition ?? null;
   }
 
@@ -131,7 +131,7 @@ export class VehiclePhysics {
    * The vehicle's velocities, handbrake and gearbox position, or null when the
    * id is not a live vehicle — the half of a save its pose does not cover.
    */
-  vehicleMotion(entityId: EntityId): VehicleMotionState | null {
+  vehicleMotion(entityId: string): VehicleMotionState | null {
     const record = this.vehicles.get(entityId);
     const rapier = this.host.rapierBodies().get(entityId);
     if (!record || !rapier) return null;
@@ -154,7 +154,7 @@ export class VehiclePhysics {
    * a car that has none, falls back to the reset state; RPM is clamped to the
    * engine's range. Returns false when the id is not a live vehicle.
    */
-  restoreVehicle(entityId: EntityId, transform: TransformComponent, motion: VehicleMotionState): boolean {
+  restoreVehicle(entityId: string, transform: TransformComponent, motion: VehicleMotionState): boolean {
     const record = this.vehicles.get(entityId);
     const rapier = this.host.rapierBodies().get(entityId);
     if (!record || !rapier) return false;
@@ -179,12 +179,12 @@ export class VehiclePhysics {
   }
 
   /** Every entity currently driven as a vehicle, in creation order. */
-  vehicleEntityIds(): EntityId[] {
+  vehicleEntityIds(): string[] {
     return [...this.vehicles.keys()];
   }
 
   /** Sets the driver intent the vehicle follows until the next call. */
-  setVehicleInput(entityId: EntityId, input: VehicleInput): void {
+  setVehicleInput(entityId: string, input: VehicleInput): void {
     const record = this.vehicles.get(entityId);
     if (!record) return;
     const previous = record.input;
@@ -201,7 +201,7 @@ export class VehiclePhysics {
   }
 
   /** Live speed and per-wheel suspension readback, or null when not a vehicle. */
-  vehicleState(entityId: EntityId): VehicleState | null {
+  vehicleState(entityId: string): VehicleState | null {
     const record = this.vehicles.get(entityId);
     const controller = record?.controller;
     const rapier = this.host.rapierBodies().get(entityId);
@@ -322,7 +322,7 @@ export class VehiclePhysics {
     return true;
   }
 
-  vehicleWheelGroundEntity(controller: RapierVehicleController, index: number): EntityId | null {
+  vehicleWheelGroundEntity(controller: RapierVehicleController, index: number): string | null {
     const ground = controller.wheelGroundObject(index);
     return ground ? this.host.rapierColliderToEntity().get(ground.handle) ?? null : null;
   }

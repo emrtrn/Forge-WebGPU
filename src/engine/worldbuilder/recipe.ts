@@ -26,7 +26,7 @@
  * checks that output is save-canonical (stricter: any issue rejects it).
  * Dependency-free; no three.js.
  */
-import { isPlacementId, isSemanticRole } from "../legacy/placementIdentity.ts";
+import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 import {
   arrayOf,
   type Ctx,

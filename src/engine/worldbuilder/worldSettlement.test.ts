@@ -12,7 +12,7 @@
 // Vitest; 1 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyPlacementGroupChanges, planStage } from "../testing/worldStagePlan.ts";
+import { applyPlacementGroupChanges, planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { growCore, inCore } from "./core.ts";
 import { deriveSettlementProgram, type ProgramExtension } from "./program.ts";
 import { createWorldRecipe, normalizeWorldRecipe, type PlanSettlement, type WorldRecipe } from "./recipe.ts";

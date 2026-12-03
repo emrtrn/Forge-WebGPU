@@ -15,7 +15,7 @@ import {
 import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
-import type { EntityId } from "../legacy/entity.ts";
+
 import { terrainLayerWeightsAt } from "./terrainHeightQuery.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
@@ -174,7 +174,7 @@ export class TerrainSurfaceSampler {
  * (the collider's own physical material) everywhere else.
  */
 export function createTerrainSurfaceProvider(
-  samplerFor: (groundEntityId: EntityId) => TerrainSurfaceSampler | null | undefined,
+  samplerFor: (groundEntityId: string) => TerrainSurfaceSampler | null | undefined,
   fallback: VehicleSurfaceProvider,
 ): VehicleSurfaceProvider {
   return (vehicleEntityId, wheelIndex, groundEntityId, contactPoint) => {

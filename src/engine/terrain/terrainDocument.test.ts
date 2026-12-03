@@ -1,7 +1,7 @@
 // Ported from Forge WebGL tests/engine/terrainDocument.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 6 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type LayoutLandscape } from "../legacy/layout.ts";
+import type { LayoutLandscape } from "../../../tests/reference/forge-webgl/terrainPlacement.ts";
 import { normalizeWorldTerrain } from "./terrainDefinition.ts";
 import { encodeTerrainGlobalMap } from "./terrainGlobalMapFile.ts";
 import { loadWorldTerrain, validateTerrainTile } from "./terrainLoader.ts";

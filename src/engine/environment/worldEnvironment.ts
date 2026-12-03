@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/environment/worldEnvironment.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { LayoutWorldEnvironment } from "../legacy/layout.ts";
+import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
 import { PATCH_SIZE_RANGE, PUDDLE_MAX_SLOPE_DEG, SURFACE_PATTERN_DEFAULTS, WET_GLOSS } from "./surfaceResponse.ts";
 import { WATER_RIPPLE_DEFAULTS, WATER_RIPPLE_RANGES } from "./rainRipples.ts";
 import { WEATHER_SKY_DEFAULTS, type WeatherSkyResponses } from "./weatherPresets.ts";

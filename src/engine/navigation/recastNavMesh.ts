@@ -26,7 +26,7 @@
  * ground query.
  */
 import type * as RecastCore from "@recast-navigation/core";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { NavAabb, NavAgent, NavVec2, PathResult } from "./navigationTypes.ts";
 import {
   buildRecastTileBytes,

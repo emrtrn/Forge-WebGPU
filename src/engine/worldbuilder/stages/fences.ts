@@ -16,8 +16,8 @@
  * protected settlement keeps its fences. No models yet: a modular fence
  * model would need tiling, a later step.
  */
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../legacy/shapes.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { sourceDistance, type DistanceSource } from "../field.ts";
 import { FENCE_SINK, planFence, type FencePiece } from "../fences.ts";
 import { placementFootprint } from "../furniture.ts";

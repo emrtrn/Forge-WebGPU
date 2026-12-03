@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
-import type { LayoutPlacement } from "../../legacy/layout.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { normalizeTerrainSplines } from "../../terrain/terrainSplineData.ts";
 import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { createWorldRecipe, type WorldRecipe } from "../recipe.ts";

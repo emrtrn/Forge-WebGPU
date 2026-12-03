@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/environment/environmentResolve.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import type { ResolvedCloudLayer } from "../legacy/cloudLayer.ts";
-import type { ResolvedHeightFog } from "../legacy/heightFog.ts";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { ResolvedCloudLayer } from "./cloudLayerSettings.ts";
+import type { ResolvedHeightFog } from "./heightFogSettings.ts";
+import type { Vec3 } from "../../core/index.ts";
 import type { SurfaceCondition } from "./surfaceCondition.ts";
 import { evaluateSunLight, hexToLinear, lerp, smoothstep, TWILIGHT_DEG } from "./sunPath.ts";
 import { mixedWeatherFactors, WEATHER_PRESET_TABLE, weatherFactors } from "./weatherPresets.ts";

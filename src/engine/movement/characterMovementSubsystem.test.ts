@@ -1,15 +1,15 @@
 // Ported from Forge WebGL tools/engine-tests.ts @ forge-webgl-final (04b5fb23): each check is
 // copied unchanged and runs as a Vitest test; docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type TransformComponent } from "../legacy/components.ts";
-import { type Entity } from "../legacy/entity.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import type { TransformComponent } from "../physics/colliderTypes.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { type Aabb3 } from "./characterCollision.ts";
-import { CharacterMovementSubsystem } from "./characterMovementSubsystem.ts";
+import { CharacterMovementSubsystem } from "../../../tests/reference/forge-webgl/characterMovementSubsystem.ts";
 import { type LocomotionInput } from "./locomotionAnimation.ts";
 import { type GroundTriangle } from "./slopeSurface.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { ActionMap } from "../input/actionMap.ts";
 import { test } from "vitest";
 

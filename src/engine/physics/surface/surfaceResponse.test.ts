@@ -3,11 +3,11 @@
 // `resistanceRun` helper that reads it) are left out. createVehicleTestWorld is Forge's harness scenario
 // (tools/engine-tests.ts), copied unchanged. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { type TransformComponent } from "../../legacy/components.ts";
-import type { Entity } from "../../legacy/entity.ts";
-import { type Vec3 } from "../../legacy/layout.ts";
+import type { TransformComponent } from "../colliderTypes.ts";
+import type { Entity } from "../../../../tests/reference/forge-webgl/entity.ts";
+import type { Vec3 } from "../../../core/index.ts";
 import { PhysicsSubsystem } from "../physicsSubsystem.ts";
-import { resolvePhysicsBodies } from "../../testing/physicsBodies.ts";
+import { resolvePhysicsBodies } from "../../../../tests/reference/forge-webgl/physicsBodies.ts";
 import {
   computeWheelSurfaceResponse, createPhysicalMaterialSurfaceProvider,
   NEUTRAL_SURFACE_SAMPLE, resolveSurfaceSample, type SurfaceSample, type VehicleSurfaceProvider,

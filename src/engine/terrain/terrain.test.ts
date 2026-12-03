@@ -3,7 +3,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { distanceToWorldCell, parseWorldCellKey, worldCellAt, worldCellForActor, worldCellKey, worldCellsInRadius } from "../../core/grid/worldGrid.ts";
-import { type Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import { terrainTileHeightfieldShape } from "../physics/terrainCollider.ts";
 import { buildTerrainGlobalMap } from "./terrainGlobalMap.ts";
 import { TerrainTileMap, raycastTerrain, terrainFaceNormalAt, terrainHeightAt, terrainHeightAtSmooth, terrainLayerWeightsAt, terrainSmoothNormalAt, type TerrainQueryDef } from "./terrainHeightQuery.ts";

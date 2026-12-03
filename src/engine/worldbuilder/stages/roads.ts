@@ -31,8 +31,8 @@
  * The spline lives on the World Terrain under the edge's start node (else its
  * end node). Ids derive from edge ids, so a re-run updates the same spline.
  */
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../legacy/shapes.ts";
-import type { LayoutPlacement } from "../../legacy/layout.ts";
+import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { oceanLandDistance } from "../island.ts";
 import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { resolveJunctions, type JunctionRoad } from "../junctions.ts";

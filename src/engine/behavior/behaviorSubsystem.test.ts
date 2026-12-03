@@ -2,9 +2,9 @@
 // The fixtures register behavior handlers in code. See docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { ActionMap } from "../input/actionMap.ts";
-import { type Entity } from "../legacy/entity.ts";
-import { BehaviorSubsystem } from "./behaviorSubsystem.ts";
-import { type ActorCommandSink, type BehaviorRegistry, type PersistentScriptStateEntry } from "./behaviorTypes.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
+import { BehaviorSubsystem } from "../../../tests/reference/forge-webgl/behaviorSubsystem.ts";
+import { type ActorCommandSink, type BehaviorRegistry, type PersistentScriptStateEntry } from "../../../tests/reference/forge-webgl/behaviorTypes.ts";
 import { test } from "vitest";
 
 

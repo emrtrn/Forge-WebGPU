@@ -1,8 +1,6 @@
 // Ported from Forge WebGL engine/terrain/worldTerrainActor.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import { COLLIDER_COMPONENT, TRANSFORM_COMPONENT, type ColliderComponent, type ColliderPrimitive } from "../legacy/components.ts";
-import type { Entity, EntityComponentData } from "../legacy/entity.ts";
-import type { LayoutLandscape, Vec3 } from "../legacy/layout.ts";
-import type { WorldTerrainDocument } from "./terrainLoader.ts";
+import type { Vec3 } from "../../core/index.ts";
+import type { ColliderPrimitive } from "../physics/colliderTypes.ts";
 import { parseTileKey, terrainTileWorldBounds, terrainTileWorldSize, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
 /**
@@ -40,7 +38,7 @@ export function worldTerrainActorPosition(def: TerrainFrameDef): Vec3 {
  * the actor transform, so a stale level cannot draw the terrain somewhere its
  * collider is not.
  */
-export function worldTerrainPlacementIssues(actor: Pick<LayoutLandscape, "position" | "rotation">, def: TerrainFrameDef): string[] {
+export function worldTerrainPlacementIssues(actor: { position: Vec3; rotation?: Vec3 }, def: TerrainFrameDef): string[] {
   const issues: string[] = [];
   const expected = worldTerrainActorPosition(def);
   if (expected.some((value, axis) => Math.abs(value - actor.position[axis]!) > 1e-4)) {
@@ -96,40 +94,4 @@ export function landscapeColliderActorId(entityId: string): string | null {
   const rest = entityId.slice("landscape:".length);
   const split = rest.lastIndexOf(":");
   return split >= 0 && parseTileKey(rest.slice(split + 1)) ? rest.slice(0, split) : rest;
-}
-
-/**
- * Static collider entities for a collidable World Terrain actor, one per
- * existing tile (holes get none). Callers pass the actor's resolved collision
- * flag, the toggle the Details panel edits.
- */
-export function worldTerrainColliderEntities(
-  actor: Pick<LayoutLandscape, "id"> & { name: string; collision: boolean },
-  { def, tiles }: WorldTerrainDocument,
-): Entity[] {
-  if (!actor.collision) return [];
-  const entities: Entity[] = [];
-  for (const { key } of def.tiles) {
-    const tile = tiles.get(key);
-    if (!tile || !parseTileKey(key)) continue;
-    const { translation, primitive } = terrainTileHeightfield(def, tile);
-    const collider: ColliderComponent = {
-      shape: "box",
-      size: [...primitive.size],
-      center: primitive.center,
-      isStatic: true,
-      isSensor: false,
-      navigationRole: "walkable",
-      primitives: [primitive],
-    };
-    entities.push({
-      id: worldTerrainColliderEntityId(actor.id, key),
-      name: `${actor.name} Collider ${key}`,
-      components: {
-        [TRANSFORM_COMPONENT]: { position: translation, rotation: [0, 0, 0], scale: [1, 1, 1] },
-        [COLLIDER_COMPONENT]: collider as unknown as EntityComponentData,
-      },
-    });
-  }
-  return entities;
 }

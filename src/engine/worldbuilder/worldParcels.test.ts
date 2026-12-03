@@ -12,7 +12,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyPlacementGroupChanges, planStage } from "../testing/worldStagePlan.ts";
+import { applyPlacementGroupChanges, planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { sourceDistance } from "./field.ts";
 import { streetLines } from "./masks.ts";
 import { type WorldPoint } from "./normalize.ts";

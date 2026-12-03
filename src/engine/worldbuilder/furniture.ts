@@ -24,8 +24,8 @@
  * Pure and deterministic. Dependency-free.
  */
 import { circleCrossings, coreSpans, inCore, type CoreShape } from "./core.ts";
-import type { LayoutPlacement } from "../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_SIZE } from "../legacy/shapes.ts";
+import type { LayoutPlacement } from "../forgeImport/placementSource.ts";
+import { SHAPE_PRIMITIVE_SIZE } from "../forgeImport/primitiveIds.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";

@@ -1,17 +1,17 @@
 // Ported from Forge WebGL engine/movement/characterMovementSubsystem.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 // Compatibility host for the ported Entity and ActionMap checks.
-import { readCharacterMovementComponent, readTransformComponent } from "../legacy/components.ts";
-import type { CharacterMovementComponent, TransformComponent } from "../legacy/components.ts";
-import { resolveCharacterCapsule, type CharacterCapsuleResolution } from "../legacy/capsule.ts";
-import type { EngineUpdateContext, Subsystem } from "../subsystem.ts";
-import type { Entity, EntityId } from "../legacy/entity.ts";
-import type { ActionMap } from "../input/actionMap.ts";
-import type { PhysicsQuery } from "../physics/physicsQuery.ts";
-import type { LaunchOptions, TransformSink } from "./movementHostTypes.ts";
-import { planarMoveStep, planarMoveStepRelativeToYaw } from "./planarMovement.ts";
-import type { Aabb3 } from "./characterCollision.ts";
-import { CharacterMovementSolver, type SolverCharacter, type RuntimeMovementInput } from "./characterMovementSolver.ts";
-import type { LocomotionInput } from "./locomotionAnimation.ts";
+import { readCharacterMovementComponent, readTransformComponent } from "./components.ts";
+import type { CharacterMovementComponent, TransformComponent } from "./components.ts";
+import { resolveCharacterCapsule, type CharacterCapsuleResolution } from "./capsule.ts";
+import type { EngineUpdateContext, Subsystem } from "../../../src/engine/subsystem.ts";
+import type { Entity, EntityId } from "./entity.ts";
+import type { ActionMap } from "../../../src/engine/input/actionMap.ts";
+import type { PhysicsQuery } from "../../../src/engine/physics/physicsQuery.ts";
+import type { LaunchOptions, TransformSink } from "../../../src/engine/movement/movementHostTypes.ts";
+import { planarMoveStep, planarMoveStepRelativeToYaw } from "../../../src/engine/movement/planarMovement.ts";
+import type { Aabb3 } from "../../../src/engine/movement/characterCollision.ts";
+import { CharacterMovementSolver, type SolverCharacter, type RuntimeMovementInput } from "../../../src/engine/movement/characterMovementSolver.ts";
+import type { LocomotionInput } from "../../../src/engine/movement/locomotionAnimation.ts";
 
 export const CHARACTER_MOVEMENT_SUBSYSTEM_ID = "characterMovement";
 

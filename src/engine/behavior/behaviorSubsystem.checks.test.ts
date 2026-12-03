@@ -2,10 +2,10 @@
 // These checks exercise the legacy behavior API directly. See docs/PORT_LOG.md.
 import assert from "node:assert/strict";
 import { ActionMap } from "../input/actionMap.ts";
-import { type Entity } from "../legacy/entity.ts";
+import { type Entity } from "../../../tests/reference/forge-webgl/entity.ts";
 import { type TransformSink } from "../movement/movementHostTypes.ts";
-import { BehaviorSubsystem } from "./behaviorSubsystem.ts";
-import { type BehaviorDefinition, type BehaviorRegistry } from "./behaviorTypes.ts";
+import { BehaviorSubsystem } from "../../../tests/reference/forge-webgl/behaviorSubsystem.ts";
+import { type BehaviorDefinition, type BehaviorRegistry } from "../../../tests/reference/forge-webgl/behaviorTypes.ts";
 import { test } from "vitest";
 
 const check = test;

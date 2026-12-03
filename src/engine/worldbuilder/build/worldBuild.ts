@@ -25,8 +25,8 @@
  * Pure and deterministic.
  */
 import type { AssetId } from "../../../core/index.ts";
-import type { LayoutPlacement } from "../../legacy/layout.ts";
-import { shapeAssetId } from "../../legacy/shapes.ts";
+import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
 import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";

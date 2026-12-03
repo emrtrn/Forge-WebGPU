@@ -1,7 +1,7 @@
 // Adapted from Forge WebGL tools/engine-tests.ts and tests/engine/terrainSplineMeshes.test.ts.
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { Vec3 } from "../legacy/layout.ts";
+import type { Vec3 } from "../../core/index.ts";
 import {
   computeLandscapeSplineMeshInstances,
   resolveLandscapeSplineMeshChains,

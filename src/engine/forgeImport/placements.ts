@@ -27,8 +27,8 @@
  * which refuses an unknown one.
  */
 import type { ActorDoc, ActorId, AssetId, ComponentMap, Transform } from "../../core/index.ts";
-import type { LayoutPlacement } from "../legacy/layout.ts";
-import { SHAPE_PRIMITIVE_TYPES } from "../legacy/shapes.ts";
+import type { LayoutPlacement } from "./placementSource.ts";
+import { SHAPE_PRIMITIVE_TYPES } from "./primitiveIds.ts";
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import { stableHex } from "./ids.ts";
 import { worldTerrainActorPosition } from "../terrain/worldTerrainActor.ts";

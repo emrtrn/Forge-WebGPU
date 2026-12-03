@@ -7,7 +7,7 @@
  * target entity, so later BehaviorContext integration does not need global
  * actor scans for every message.
  */
-import type { EntityId } from "../legacy/entity.ts";
+
 
 export type ScriptMessagePayload = Record<string, unknown>;
 
@@ -15,16 +15,16 @@ export interface ScriptMessageEnvelope {
   readonly id: string;
   readonly frame: number;
   readonly type: string;
-  readonly source: EntityId;
-  readonly target?: EntityId;
+  readonly source: string;
+  readonly target?: string;
   readonly payload: ScriptMessagePayload;
 }
 
 export interface ScriptMessageInput {
   readonly frame?: number;
   readonly type: string;
-  readonly source: EntityId;
-  readonly target?: EntityId;
+  readonly source: string;
+  readonly target?: string;
   readonly payload?: ScriptMessagePayload;
 }
 
@@ -58,7 +58,7 @@ export interface ScriptMessageTraceEntry {
 }
 
 export interface ScriptMessageBusOptions {
-  readonly targetExists?: (target: EntityId) => boolean;
+  readonly targetExists?: (target: string) => boolean;
   readonly maxMessagesPerFlush?: number;
   readonly recentTraceLimit?: number;
   readonly idFactory?: () => string;
@@ -66,12 +66,12 @@ export interface ScriptMessageBusOptions {
 
 interface SubscriptionBucket {
   readonly allTargets: Set<ScriptMessageHandler>;
-  readonly byTarget: Map<EntityId, Set<ScriptMessageHandler>>;
+  readonly byTarget: Map<string, Set<ScriptMessageHandler>>;
 }
 
 export class ScriptMessageBus {
   private readonly buckets = new Map<string, SubscriptionBucket>();
-  private readonly targetExists: ((target: EntityId) => boolean) | undefined;
+  private readonly targetExists: ((target: string) => boolean) | undefined;
   private readonly maxMessagesPerFlush: number;
   private readonly recentTraceLimit: number;
   private readonly idFactory: (() => string) | undefined;
@@ -99,7 +99,7 @@ export class ScriptMessageBus {
   subscribe(
     type: string,
     handler: ScriptMessageHandler,
-    options: { readonly target?: EntityId } = {},
+    options: { readonly target?: string } = {},
   ): () => void {
     const bucket = this.bucketFor(type);
     if (options.target) {
@@ -111,7 +111,7 @@ export class ScriptMessageBus {
       handlers.add(handler);
       return () => {
         handlers?.delete(handler);
-        if (handlers?.size === 0) bucket.byTarget.delete(options.target as EntityId);
+        if (handlers?.size === 0) bucket.byTarget.delete(options.target as string);
       };
     }
 
@@ -230,7 +230,7 @@ export class ScriptMessageBus {
       payload: input.payload ?? {},
     };
     if (input.target !== undefined) {
-      (envelope as ScriptMessageEnvelope & { target: EntityId }).target = input.target;
+      (envelope as ScriptMessageEnvelope & { target: string }).target = input.target;
     }
     this.queue.push(envelope);
     return envelope;
