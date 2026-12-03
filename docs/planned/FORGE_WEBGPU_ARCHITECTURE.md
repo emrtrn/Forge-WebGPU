@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.116 · 2026-12-03 — §4.7 S3 klip önizlemesi ve seçici.
+**Güncelleme** v1.117 · 2026-12-03 — §4.7 S4 model soketleri, görsel bağlantı ve fizik için kemik pozu gereksinimi.
+
+**Önceki güncelleme** v1.116 · 2026-12-03 — §4.7 S3 klip önizlemesi ve seçici.
 
 **Önceki güncelleme** v1.115 · 2026-12-02 — Zemin örtüsünün `beach` katmanı (okyanuslu dünyada kumsal ve deniz tabanı; `beach.material` başvuru yolu); okyanus yağış siperi dokusunu almaz (WebGPU'nun 16 doku sınırı).
 
@@ -1906,6 +1908,19 @@ düşen alan uyarı değil, **hatadır**.
     kendi oynatma zamanını tutar. Zaman çubuğu bu kopyanın pozunu örnekler.
     Details ve aktör sınıfı editörü, bağlı modelin klip adlarını mevcut
     render kaynak önbelleğinden okuyup `forge.skeletalMesh.clip` alanına yazar.
+  - *S4 soket (2026-12-03):* `forge.model@2` içe aktarma ayarlarındaki her
+    soket ad, kemik adı ve kemiğe göre transform taşır. `forge.skeletalMesh@1`
+    görsel bağlantıyı soket adı ve model GUID'i ile seçer. Önizleme eksenleri
+    ve sahnedeki bağlı model aynı matris hesabını kullanır. Hesap kemiğin
+    pozunu alır, GLB'nin birim ölçeğini ayırır ve metre cinsinden soket ofsetini
+    uygular. Aktörün dünya transformu üstte korunur.
+  - *Fizik için kemik pozu gereksinimi:* Kemiğe bağlı isabet kutusu fizik
+    adımına o tick'in pozuyla girer. İlerideki üretici, World'ün tuttuğu klip
+    zamanı ve karışım ağırlıklarıyla gerekli kemikleri ve üst zincirlerini
+    `prePhysics` aşamasında örnekleyip aktör, bileşen ve kemik kimliğinden
+    erişilen üç boyutlu transformlar vermeli. İstemci çizimi ve başsız World
+    aynı fizik sonucunu üretmeli. Geçerli pozu bulunmayan kemik için isabet
+    kutusu sorguya katılmaz. Bu adımda görsel poz `renderSync` içinde çalışır.
   - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11, v1.110'da düzeltildi):* motor
     level kurmanın yanında **bakış açısını ve kontrolü** hazır verir: oyuncunun
     nasıl gördüğü ve hareket ettiği (third-person, first-person, araç sürme,

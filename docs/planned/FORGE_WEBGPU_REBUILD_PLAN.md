@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.58 · 2026-12-03 — Faz 6 S3 tamamlandı. Model editöründe klip listesi, oynatma ve zaman çubuğu, Details ve aktör sınıfı editöründe klip seçici var. Sırada S4 soket.
+**Güncelleme** v2.59 · 2026-12-03 — Faz 6 S4 tamamlandı. Model editöründe kemik seçimi ve soket konumu önizlemesi, Skeletal Mesh'te animasyonu izleyen soket modelleri var. Sırada S5 animasyon olayları.
+
+**Önceki güncelleme** v2.58 · 2026-12-03 — Faz 6 S3 tamamlandı. Model editöründe klip listesi, oynatma ve zaman çubuğu, Details ve aktör sınıfı editöründe klip seçici var.
 
 **Önceki güncelleme** v2.57 · 2026-12-02 — Kullanıcı onayları: Faz 7 görsel kabulü (Faz 7 kapandı, bölüm `docs/archive/PHASE_7.md`'ye taşındı; su yüzeyleri sonradan da iyileştirilebilir), Faz 6 S11 ve S1 gerçek WebGPU oynanış kabulü, PG8.4 ve PG8.5e görsel kabulü.
 
@@ -1104,7 +1106,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 |---|---|---|
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | Oynanış spline'ı (INV-D27) |
-| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3 klip önizlemesi ve seçici doğrulandı | Alt faz kapısı geçti. Soket ve animasyon olayları (S4–S5), veri tabloları (S10) açık |
+| 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3 klip önizlemesi ve seçici ile S4 soket düzenleme ve bağlantı tamamlandı | Alt faz kapısı geçti. Animasyon olayları (S5) ve veri tabloları (S10) açık |
 | **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
 | **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
@@ -1323,7 +1325,13 @@ ağırlıklı karışım çalışıyor.
       ve aktör sınıfı editörü bağlı modelin isimlerini seçiciye yükler. UAL1
       ile poz değişimi ve iki editörde geri alma, statik model UVW ve önizleme
       kaynaklarının kapanışı gerçek WebGPU'da doğrulandı.
-- [ ] **S4** Soket.
+- [x] **S4** Soket (`c701064`). Model editöründe kemik seçimi ve kemiğe göre
+      konum, dönüş, ölçek düzenleme. Önizlemede eksenler animasyonla hareket
+      eder. İsimli soketler model meta dosyasına kaydedilir. Skeletal Mesh'in
+      **Socket Models** alanı modeli sokette çizer. Metre ofseti, animasyon
+      takibi, aktör ölçeği ve kaldırmada kaynak bırakma Node render bağlama
+      testinde, model editörü gerçek WebGPU'da doğrulandı. Fizik tüketicisinin
+      poz gereksinimi için bkz. mimari §4.7.
 - [ ] **S5** Animasyon olayları.
 
 **Veri tabloları (S10)**
@@ -1916,6 +1924,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-11-29 | v2.45 | Kullanıcı Faz 6b görsel kabulünü onayladı. Karakter hareketinin oynanış kabulü ve oynanış araçlarının kalan doğrulamaları açık. |
 | 2026-11-29 | v2.46 | Kullanıcı oynanış testini onayladı. Faz 6 açık işlerle kapatılıp arşive taşındı (`725739f`); v2.47'de geri alındı. |
 | 2026-11-29 | v2.47 | Faz 6 yeniden açıldı (kullanıcı: kapanış hatalıydı, faz bitti sanılmıştı). Oynanış kabulü geçerli. Kod aramasıyla denetim: 6c'nin tamam işareti erkendi (INV-C04, C05, G23, H21 yok); 6b'de INV-F05, F06, F09, D47, D27 açık; `testing/` / `legacy/` silinmedi. Mimari v1.107'de kaldı. Yalnız belge; kapı koşulmadı. |
+| 2026-12-03 | v2.59 | Faz 6 S4 (`c701064`): isimli model soketleri, kemik listesi, canlı eksen önizlemesi ve animasyonla taşınan model bağlantıları. SDK 0.1.29. Sekiz odaklı test, üç gerçek WebGPU editör senaryosu, tip, katman, SDK ve Node yükleme denetimleri geçti. Sırada S5. |
 | 2026-12-03 | v2.58 | Faz 6 S3 (`0a29d33`): model editöründe klip listesi, oynatma ve zaman çubuğu. Details ile aktör sınıfı editöründe GLB klip seçimi ve geri alma. Üç odaklı gerçek WebGPU tarayıcı senaryosu, uygulama ve smoke tip denetimleri ile katman denetimi geçti. Sırada S4. |
 | 2026-12-02 | v2.57 | Kullanıcı onayları (yalnız belge): Faz 7 görsel kabulü (Island, Coast, WbPilotValley, Derekavak, göl; faz kapandı, bölüm `docs/archive/PHASE_7.md`'ye taşındı, su yüzeyleri sonradan iyileştirilebilir; göl / nehir / okyanus ekosistemleri PLE planında sürer), Faz 6 S11 ve S1 gerçek WebGPU oynanış kabulü (oyun modları, oyuncu kontrolcüsü ve kamera devri, etkileşim kutuları işaretlendi), PG8.4 ve PG8.5e görsel kabulü ve performans eşiği. |
 | 2026-11-29 | v2.53 | S1 etkileşim uygulandı (`148b41f`; kullanıcı kararları: ±60° yatay koni, davranış olayı + servis, odak varsa önce etkileşim, pilot yalnız Starter): `gameplay/interaction`, `InteractionKey`, `BehaviorEvent` `interact`, third / first-person denetleyicilerinde öncelik; Starter TPS pilotunda kapı, starter paketinde `InteractionPrompt`. SDK 0.1.27, mimari v1.112. Forge'un sensör tetiklemesi ve kontrolleri taşınmadı, "externally emitted interact" uyarlandı (`forge-engine-tests.tsv`). Odaklı testler, `verify:layers`, `verify:sdk-api`, `verify:assets`, `check:projects`, üç Play denetimi (WebGL2 smoke) geçti; tam gate koşulmadı. Kullanıcı kabulü ve FPS Sandbox pilotu açık. |
