@@ -475,6 +475,11 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
    * `position`, rotation is a quaternion [x, y, z, w]; they are inflated by
    * `margin` metres away from their centroid so a face lying exactly on the
    * ground still counts. False without a Rapier world or for a degenerate hull.
+   *
+   * Heightfields (World Terrain) are left out of Rapier's convex intersection,
+   * which misses a hull sunk into the field in the browser and finds one lifted
+   * above it in Node; instead the inflated hull's corners are tested against
+   * the field's surface: a corner at or below it touches.
    */
   touchesStaticWorld(
     position: readonly [number, number, number],
@@ -512,10 +517,38 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
       undefined,
       (collider) => {
         const entityId = this.rapierColliderToEntity.get(collider.handle) ?? "";
-        return !exclude.has(entityId) && !this.collisionDisabled.has(entityId);
+        return !exclude.has(entityId) && !this.collisionDisabled.has(entityId) && !this.staticWorld.heightfieldRecords.has(entityId);
       },
     );
-    return hit !== null;
+    if (hit !== null) return true;
+    return this.touchesHeightfield(position, rotation, vertices, exclude, margin);
+  }
+
+  /** {@link touchesStaticWorld} against heightfields: a corner of the inflated hull at or below a field's surface. */
+  private touchesHeightfield(
+    position: readonly [number, number, number],
+    rotation: readonly [number, number, number, number],
+    vertices: Float32Array,
+    exclude: ReadonlySet<string>,
+    margin: number,
+  ): boolean {
+    const fields = [...this.staticWorld.heightfieldRecords]
+      .filter(([id]) => !exclude.has(id) && !this.collisionDisabled.has(id))
+      .flatMap(([, record]) => record.fields);
+    if (fields.length === 0) return false;
+    const [qx, qy, qz, qw] = rotation;
+    for (let index = 0; index < vertices.length; index += 3) {
+      const vx = vertices[index]!, vy = vertices[index + 1]!, vz = vertices[index + 2]!;
+      // v + 2w (q × v) + 2 q × (q × v), with q the vector part.
+      const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+      const x = position[0] + vx + qw * tx + (qy * tz - qz * ty);
+      const y = position[1] + vy + qw * ty + (qz * tx - qx * tz);
+      const z = position[2] + vz + qw * tz + (qx * ty - qy * tx);
+      for (const field of fields) {
+        if (field.surfaceSamplesAt(x, z).some(({ floorY }) => y <= floorY + margin)) return true;
+      }
+    }
+    return false;
   }
 
   private cameraIgnoredEntities(): Set<string> {

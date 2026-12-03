@@ -273,6 +273,32 @@ export async function registerPhysicsImpactTests(checkAsync: CheckAsync): Promis
     assert.equal(physics.touchesStaticWorld([0, half, 0], identity, hull.slice(0, 3), none), false, "too few points");
     physics.dispose();
   }));
+
+  await checkAsync("physics world support on a heightfield: resting or sunk touches, lifted or excluded does not", () => withQuietRapier(async () => {
+    // World Terrain is a Rapier heightfield; Rapier's convex intersection with it is unreliable (plan 8f).
+    const half = 0.2;
+    const hull: [number, number, number][] = [];
+    for (const x of [-half, half]) for (const y of [-half, half]) for (const z of [-half, half]) hull.push([x, y, z]);
+    const identity: [number, number, number, number] = [0, 0, 0, 1];
+    const quads = 8;
+    // A 1 m grid rising 0.1 m per metre along X, centred on the body.
+    const heights = new Float32Array((quads + 1) * (quads + 1)).map((_, index) => 0.1 * (index % (quads + 1)));
+    const terrain: PhysicsBody = {
+      id: "terrain", transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      collider: { shape: "box", size: [quads, 1, quads], isStatic: true, isSensor: false,
+        primitives: [{ shape: "heightfield", size: [quads, 1, quads], heightfield: { quadsX: quads, quadsZ: quads, spacing: 1, heights } }] },
+    };
+    const physics = await world([terrain]);
+    run(physics, STEP, 1);
+    const none = new Set<string>();
+    // At x = 0.5 the surface is 0.45 m high.
+    const surface = 0.45;
+    assert.equal(physics.touchesStaticWorld([0.5, surface + half, 0.5], identity, hull, none), true, "resting on the slope");
+    assert.equal(physics.touchesStaticWorld([0.5, surface, 0.5], identity, hull, none), true, "sunk halfway");
+    assert.equal(physics.touchesStaticWorld([0.5, surface + half + 0.3, 0.5], identity, hull, none), false, "lifted 30 cm");
+    assert.equal(physics.touchesStaticWorld([0.5, surface + half, 0.5], identity, hull, new Set(["terrain"])), false, "excluded");
+    physics.dispose();
+  }));
 }
 
 await registerPhysicsImpactTests(test as unknown as Parameters<typeof registerPhysicsImpactTests>[0]);
