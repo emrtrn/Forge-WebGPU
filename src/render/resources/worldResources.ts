@@ -4,6 +4,7 @@
 
 import type { AnimationClip, BufferGeometry, Material, Object3D, Texture } from "three/webgpu";
 import type { ModelSocket } from "../../core/assets/modelSockets.ts";
+import type { ModelAnimationEvent } from "../../core/assets/modelAnimationEvents.ts";
 import type { MaterialContributions } from "../materials/contributions.ts";
 import { createShapeMaterial } from "../materials/shapeMaterial.ts";
 import { resourceKey, type ResourceCache, type ResourceOwner } from "./resourceCache.ts";
@@ -21,6 +22,7 @@ export interface ModelTemplate {
   readonly slotMaterials: readonly (string | null)[];
   readonly animations?: readonly AnimationClip[];
   readonly sockets?: readonly ModelSocket[];
+  readonly animationEvents?: readonly ModelAnimationEvent[];
 }
 
 /** Loads a model asset by GUID (the host's glTF loader and asset URLs). */

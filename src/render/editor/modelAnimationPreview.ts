@@ -1,6 +1,11 @@
 import { AnimationMixer, LoopOnce, type AnimationAction, type AnimationClip, type Object3D } from "three/webgpu";
+import type { ModelAnimationEvent } from "../../core/assets/modelAnimationEvents.ts";
+import { createModelAnimationMarkers } from "./modelAnimationMarkers.ts";
 
-export function createModelAnimationPreview(container: HTMLElement) {
+export function createModelAnimationPreview(container: HTMLElement, options: {
+  readOnly: boolean;
+  edit: (events: readonly ModelAnimationEvent[]) => void;
+}) {
   const doc = container.ownerDocument;
   const bar = doc.createElement("div");
   bar.className = "model-animation-bar";
@@ -17,7 +22,13 @@ export function createModelAnimationPreview(container: HTMLElement) {
   timeline.step = "any";
   timeline.setAttribute("aria-label", "Animation Time");
   const time = doc.createElement("output");
-  bar.append(clips, play, timeline, time);
+  const main = doc.createElement("div"), timelineControl = doc.createElement("div");
+  main.className = "model-animation-main";
+  timelineControl.className = "model-animation-timeline";
+  const markers = createModelAnimationMarkers({ document: doc, ...options, position: () => position, seek });
+  timelineControl.append(markers.track, timeline);
+  main.append(clips, play, timelineControl, time, markers.add);
+  bar.append(main, markers.inspector);
   container.append(bar);
 
   let mixer: AnimationMixer | null = null, action: AnimationAction | null = null;
@@ -37,11 +48,17 @@ export function createModelAnimationPreview(container: HTMLElement) {
     mixer?.update(0);
     display();
   };
+  function seek(seconds: number): void {
+    playing = false;
+    position = Math.min(action?.getClip().duration ?? 0, Math.max(0, seconds));
+    pose();
+  }
   const select = (index: number) => {
     action?.stop();
     const clip = sources[index];
     action = clip && mixer ? mixer.clipAction(clip).reset().setLoop(LoopOnce, 1).play() : null;
     if (action) action.paused = true;
+    markers.setClip(clip?.name ?? "", clip?.duration ?? 0);
   };
   const detach = () => {
     mixer?.stopAllAction();
@@ -59,12 +76,9 @@ export function createModelAnimationPreview(container: HTMLElement) {
     lastFrame = null;
     display();
   });
-  timeline.addEventListener("input", () => {
-    playing = false;
-    position = timeline.valueAsNumber;
-    pose();
-  });
+  timeline.addEventListener("input", () => seek(timeline.valueAsNumber));
   return {
+    setEvents: markers.setEvents,
     attach(root: Object3D, next: readonly AnimationClip[]) {
       if (sources !== next) {
         sources = next;

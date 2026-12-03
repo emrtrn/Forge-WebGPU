@@ -1,6 +1,8 @@
-import { defineFeature, defineSubsystem, type ActorId } from "../../core/index.ts";
+import { defineFeature, defineSubsystem, type ActorId, type WorldActor } from "../../core/index.ts";
 import type { BlendSampleWeight } from "../../engine/animation/blendSpace.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
+import { SkeletalAnimationEventQueueKey, type SkeletalAnimationEvent } from "../../engine/animation/animationEvents.ts";
+import { TimeControlKey } from "../../engine/time/timeControl.ts";
 import { SkeletalMesh } from "./schema.ts";
 
 export default defineFeature({
@@ -8,9 +10,12 @@ export default defineFeature({
   components: [SkeletalMesh],
   subsystems: [defineSubsystem({
     id: "forge.skeletalClips",
+    tickGroups: ["postPhysics"],
     create(world) {
       type Selection = string | readonly BlendSampleWeight[];
       const clips = new Map<ActorId, Map<string, Selection>>();
+      const listeners = new Set<(event: SkeletalAnimationEvent) => void>();
+      let pending: { event: SkeletalAnimationEvent; source: WorldActor }[] = [];
       const select = (actor: ActorId, component: string, value: Selection | null) => {
         let selection = clips.get(actor);
         if (value === null) {
@@ -43,12 +48,32 @@ export default defineFeature({
           const value = clips.get(actor)?.get(component);
           return typeof value === "string" ? undefined : value;
         },
+        onAnimationEvent(listener) {
+          listeners.add(listener);
+          return () => { listeners.delete(listener); };
+        },
+      });
+      world.services.provide(SkeletalAnimationEventQueueKey, (event) => {
+        const source = world.actor(event.actor);
+        if (source && listeners.size) pending.push({ event, source });
       });
       return {
+        tick() {
+          if (pending.length === 0 || world.services.get(TimeControlKey)?.paused) return;
+          const batch = pending;
+          pending = [];
+          for (const { event, source } of batch) {
+            for (const listener of [...listeners]) {
+              if (world.actor(event.actor) !== source) break;
+              listener(event);
+            }
+          }
+        },
         actorsRemoved(actors) { for (const { id } of actors) clips.delete(id); },
         // A moved actor keeps its clips; an edited one goes back to its authored clip.
         actorsChanged(changes) { for (const { actor, transformOnly } of changes) if (!transformOnly) clips.delete(actor.id); },
-        dispose: () => clips.clear(),
+        endPlay() { pending = []; },
+        dispose() { clips.clear(); listeners.clear(); pending = []; },
       };
     },
   })],

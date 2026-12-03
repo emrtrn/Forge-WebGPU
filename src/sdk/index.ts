@@ -90,6 +90,7 @@ export { CharacterMovementKey } from "../gameplay/character/characterMovement.ts
 export type { CharacterMoveInput, CharacterMovementService, CharacterMotion } from "../gameplay/character/characterMovement.ts";
 export { SkeletalClipsKey } from "../engine/animation/skeletalClips.ts";
 export type { SkeletalClips } from "../engine/animation/skeletalClips.ts";
+export type { SkeletalAnimationEvent } from "../engine/animation/animationEvents.ts";
 export { resolveBlendSpaceWeights } from "../engine/animation/blendSpace.ts";
 export type { AssetSkeletonBlendSpaceDef, BlendSampleWeight } from "../engine/animation/blendSpace.ts";
 export { CheckpointKey } from "../engine/persistence/checkpointService.ts";

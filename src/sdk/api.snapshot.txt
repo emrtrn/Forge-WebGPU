@@ -338,7 +338,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.29"
+const SDK_VERSION: "0.1.30"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -370,10 +370,18 @@ interface ShapeCast
   readonly rotation?: readonly [number, number, number, number] | undefined
   readonly shape: CastShape
 
+interface SkeletalAnimationEvent
+  readonly actor: `act_${string}`
+  readonly clip: string
+  readonly component: string
+  readonly name: string
+  readonly time: number
+
 interface SkeletalClips
   blend: (actor: ActorId, component: string, clips: readonly BlendSampleWeight[]) => void
   current: (actor: ActorId, component: string) => string | undefined
   currentBlend: (actor: ActorId, component: string) => readonly BlendSampleWeight[] | undefined
+  onAnimationEvent: (listener: (event: SkeletalAnimationEvent) => void) => () => void
   play: (actor: ActorId, component: string, clip: string | null) => void
 
 const SkeletalClipsKey: import("src/core/index").ServiceKey<SkeletalClips>
@@ -764,7 +772,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.29"
+const SDK_VERSION: "0.1.30"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

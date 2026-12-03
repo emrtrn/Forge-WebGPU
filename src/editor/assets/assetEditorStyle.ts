@@ -9,8 +9,18 @@ export function installAssetEditorStyle(doc: Document): void {
 .asset-editor-preview:empty:before{content:'Asset data';position:absolute;inset:45% 10%;text-align:center;color:#777}
 .asset-editor-fields{width:440px;max-width:48%;overflow:auto;padding:10px;background:var(--forge-bg-2);position:relative}.asset-editor-window.is-data .asset-editor-fields{width:100%;max-width:none;flex:1}.asset-editor-window.is-data .asset-editor-preview{display:none}
 .asset-editor-status{min-height:22px;padding:6px 12px;border-top:1px solid #41444a;white-space:pre-wrap;overflow:auto;max-height:90px}
-.model-animation-bar{position:absolute;inset:auto 0 0;z-index:1;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--forge-bg-3);border-top:1px solid var(--forge-border)}
-.model-animation-bar[hidden]{display:none}.model-animation-bar select{max-width:40%;padding:3px 5px;font:inherit;color:inherit;background:var(--forge-bg-2);border:1px solid var(--forge-border-strong)}.model-animation-bar input{flex:1;min-width:0}.model-animation-bar output{font-variant-numeric:tabular-nums;white-space:nowrap}
+.model-animation-bar{position:absolute;inset:auto 0 0;z-index:1;display:grid;gap:6px;padding:8px 12px;background:var(--forge-bg-3);border-top:1px solid var(--forge-border)}
+.model-animation-bar [hidden],.model-animation-bar[hidden]{display:none}
+.model-animation-main,.model-animation-marker-inspector,.model-animation-marker-inspector label{display:flex;align-items:center;gap:8px}
+.model-animation-marker-inspector{flex-wrap:wrap}
+.model-animation-bar select,.model-animation-marker-inspector input{max-width:100%;padding:3px 5px;font:inherit;color:inherit;background:var(--forge-bg-2);border:1px solid var(--forge-border-strong)}
+.model-animation-bar select{max-width:35%}.model-animation-marker-inspector input[type=number]{width:75px}
+.model-animation-timeline{flex:1;min-width:40px;display:grid}.model-animation-timeline input{width:100%;margin:0}
+.model-animation-bar output{font-variant-numeric:tabular-nums;white-space:nowrap}
+.model-animation-marker-track{position:relative;height:16px;margin:0 8px}
+.model-animation-marker{position:absolute;top:2px;width:10px;height:12px;padding:0;transform:translateX(-50%);border:1px solid #bd9458;border-radius:2px;background:#bd9458;cursor:pointer}
+.model-animation-marker[aria-pressed=true]{background:#ffe3a5;border-color:#ffe3a5}
+.model-animation-marker:focus-visible{outline:2px solid #fff;z-index:1}
 .tree-preview{display:flex;height:100%; flex-direction:column}.tree-preview-surface{position:relative;flex:1;min-height:0;overflow:hidden}.tree-preview-bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:8px 12px;background:var(--forge-bg-3);border-top:1px solid var(--forge-border)}.tree-preview-bar label{display:flex;align-items:center;gap:6px}.tree-preview-bar input[type=range]{width:90px}.preview-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}.preview-labels span{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;padding:1px 6px;border-radius:3px;background:#0008;color:#e8e8e8}.tree-preview-bar output{font-variant-numeric:tabular-nums}
 .tree-preview-bar select{font:inherit;background:var(--forge-bg-2);color:inherit;border:1px solid var(--forge-border-strong);padding:3px 5px;border-radius:3px}
 .asset-editor-body:has(.tree-preview) .asset-editor-fields{order:-1;resize:horizontal;min-width:240px;width:340px;border-right:1px solid var(--forge-border)}

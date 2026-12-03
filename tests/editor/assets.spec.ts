@@ -31,9 +31,18 @@ test.beforeAll(async () => {
   temp = await mkdtemp(join(tmpdir(), "forge-asset-editors-smoke-")); project = join(temp, "game");
   await cp(join(REPO, "samples/starter"), project, { recursive: true });
   await mkdir(disk(FOLDER), { recursive: true }); await mkdir(disk(LEVEL), { recursive: true });
-  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, array, object, text, num } from '@forge/sdk';
+  await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, SkeletalClipsKey, array, object, text, num } from '@forge/sdk';
 const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}) })) } });
-export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values]})] });\n`);
+const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', create(world) {
+  let stop: (() => void) | undefined;
+  return {
+    beginPlay() { stop = world.services.get(SkeletalClipsKey)?.onAnimationEvent((event) => {
+      document.documentElement.dataset.animationEvent = JSON.stringify(event);
+    }); },
+    endPlay() { stop?.(); },
+  };
+} });
+export default defineGameModule({ id:'starter.assets', features:[defineFeature({id:'test.values',assetTypes:[Values],subsystems:[AnimationEventProbe]})] });\n`);
   await writeFile(disk(`${FOLDER}/cube.glb`), cubeGlb());
   await write(`${FOLDER}/cube.glb.meta.json`, { schema: "forge.assetMeta/1", id: MODEL, type: "forge.model@2", license: "CC0-1.0", source: { origin: "asset editor smoke" }, import: { materials: [MATERIAL] } });
   await write(`${FOLDER}/surface.material.json`, { schema: "forge.material/1", id: MATERIAL, baseColor: "#aa2200", roughness: 0.5 });
@@ -562,6 +571,51 @@ test("S4 sockets: select a bone, preview an offset, undo and save the model meta
     await expect(offset).toHaveValue("0.45");
     expect((await json(file)).import.sockets).toEqual([{ name: "Grip", bone: "hand_r", local: { p: [0.45, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] } }]);
     await close(page);
+    expect(errors).toEqual([]);
+  } finally { await writeFile(disk(file), original); }
+});
+
+test("S5 animation events: timeline markers survive undo and save and notify game code in Play", async ({ page }) => {
+  const errors = await open(page);
+  const file = `${FOLDER}/rig.glb.meta.json`;
+  const original = await readFile(disk(file));
+  try {
+    await asset(page, "rig.glb");
+    const preview = page.getByTestId("asset-editor-preview");
+    await expect(preview).toHaveAttribute("data-preview-ready", "1");
+    const clips = preview.getByLabel("Animation Clip");
+    await clips.selectOption({ label: "Idle_Loop" });
+    await preview.getByRole("button", { name: "Add Event", exact: true }).click();
+    const name = preview.getByLabel("Event Name"), time = preview.getByLabel("Time (s)");
+    await name.fill("Breath");
+    await name.press("Tab");
+    await time.fill("0.2");
+    await time.press("Tab");
+    const marker = preview.getByRole("button", { name: "Breath at 0.200 s" });
+    await expect(marker).toBeVisible();
+    await clips.selectOption({ label: "Walk_Loop" });
+    await expect(marker).toHaveCount(0);
+    await clips.selectOption({ label: "Idle_Loop" });
+    await marker.click();
+    await expect(preview.getByLabel("Animation Time")).toHaveValue("0.2");
+    await preview.getByRole("button", { name: "Remove Event" }).click();
+    await expect(marker).toHaveCount(0);
+    await page.getByTestId("asset-editor-undo").click();
+    await expect(marker).toBeVisible();
+    await save(page);
+    expect((await json(file)).import.animationEvents).toEqual([{ clip: "Idle_Loop", name: "Breath", time: 0.2 }]);
+    await close(page);
+    await asset(page, "rig.glb");
+    await expect(marker).toBeVisible();
+    await close(page);
+
+    await page.goto(`${base}?level=${encodeURIComponent(LEVEL)}${WEBGL_QUERY}`);
+    const canvas = page.getByTestId("forge-canvas");
+    await expect(canvas).toHaveAttribute("data-forge-ready", "1");
+    if (!WEBGL_QUERY) await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+    await expect(page.locator("html")).toHaveAttribute("data-animation-event", JSON.stringify({
+      actor: CHARACTER, component: "body", clip: "Idle_Loop", name: "Breath", time: 0.2,
+    }));
     expect(errors).toEqual([]);
   } finally { await writeFile(disk(file), original); }
 });

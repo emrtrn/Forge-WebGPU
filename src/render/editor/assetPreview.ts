@@ -3,6 +3,7 @@
 import { AmbientLight, Box3, BufferAttribute, Color, DirectionalLight, Group, Mesh, NoToneMapping, PerspectiveCamera, Scene, SkinnedMesh, SphereGeometry, SRGBColorSpace, type Material, type Object3D, type Skeleton, type Texture } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { isJsonObject, normalizeJsonAsset, type AssetPreviewController, type AssetPreviewInfo, type JsonAssetTypeDef } from "../../core/index.ts";
+import { modelAnimationEventsOf } from "../../core/assets/modelAnimationEvents.ts";
 import type { RecipeLinks } from "../../engine/procgen/recipeLinks.ts";
 import type { RenderHost } from "../host/renderHost.ts";
 import { createSurfaceMaterial, surfaceTextureSlots, type SurfaceMaterialData } from "../materials/surfaceMaterial.ts";
@@ -44,7 +45,10 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   const sun = new DirectionalLight(0xffffff, 2.4); sun.position.set(3, 5, 4);
   scene.add(new AmbientLight(0xffffff, 1.4), sun, subject);
   const resources = ctx.host.resources(`asset-preview:${ctx.guid}`);
-  const animation = kind === "model" ? createModelAnimationPreview(ctx.container) : null;
+  const animation = kind === "model" ? createModelAnimationPreview(ctx.container, {
+    readOnly: ctx.readOnly,
+    edit: (events) => ctx.edit(["import", "animationEvents"], events, "commit"),
+  }) : null;
   const socketPreview = kind === "model" ? createModelSocketPreview(scene) : null;
   let doc: Readonly<Record<string, unknown>> = {};
   const controls = createAssetPreviewControls(ctx.container, camera, {
@@ -101,6 +105,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   return {
     async update(next) {
       doc = next;
+      animation?.setEvents(modelAnimationEventsOf(next.import));
       const ticket = ++generation;
       loaded = false; settledFrames = 0; ctx.container.dataset.previewReady = "0";
       const geometries: { dispose(): void }[] = [], materials: Material[] = [], keys: string[] = [];

@@ -25,6 +25,7 @@
 import { array, assetRef, bool, defineAssetType, enumOf, num, object, text, vec3, type FieldValues } from "../../core/index.ts";
 import { COLLISION_COMPLEXITY_VALUES, CollisionProfileField } from "../../core/schema/collisionChannels.ts";
 import { ModelSocketFields } from "../../core/assets/modelSockets.ts";
+import { ModelAnimationEventFields } from "../../core/assets/modelAnimationEvents.ts";
 
 export const UVW_MAP_TYPES = ["none", "planar", "box", "sphere", "cylinder"] as const;
 export type UvwMapType = (typeof UVW_MAP_TYPES)[number];
@@ -60,6 +61,7 @@ export const ModelAssetType = defineAssetType(
     extensions: ["glb", "gltf"],
     importFields: {
       sockets: array(object(ModelSocketFields, { label: "Socket" }), { hint: "Named attachment points on the model's skeleton." }),
+      animationEvents: array(object(ModelAnimationEventFields, { label: "Animation Event" })),
       materials: array(assetRef({ assetType: "forge.material", hint: "Bu slotun materyali; boşsa GLB'nin kendi materyali." }), {
         hint: "Slot başına varsayılan materyal, GLB'deki materyal sırasıyla (Element 0, 1, …). Yerleşim değiştirebilir.",
       }),

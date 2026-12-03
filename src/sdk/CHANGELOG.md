@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.30
+
+API: 75900df28517f03c
+
+Animation events (plan S5). Author named markers in the model's clip timeline.
+`world.services.get(SkeletalClipsKey)?.onAnimationEvent(listener)` delivers
+the actor, component, clip, event name, and clip time when playback crosses
+a marker. The callback runs in the following gameplay tick.
+
 ## 0.1.29
 
 API: a896379f734f4cdf

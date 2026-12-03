@@ -1,6 +1,8 @@
 import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type Object3D, type Skeleton } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
+import type { ModelAnimationEvent } from "../../core/assets/modelAnimationEvents.ts";
+import { clipAnimationEvents, forEachCrossedAnimationEvent, SkeletalAnimationEventQueueKey } from "../../engine/animation/animationEvents.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { VehicleDriverKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { assignSlotMaterials, slotMaterialIds } from "../../render/resources/modelSlots.ts";
@@ -19,11 +21,12 @@ interface SkeletalView {
   readonly holder: Group;
   readonly skeletons: Set<Skeleton>;
   readonly sockets: (() => void)[];
+  readonly events: Map<AnimationClip, readonly ModelAnimationEvent[]>;
   mixer: AnimationMixer | null;
   clips: readonly AnimationClip[];
   authoredClip: string;
   loop: boolean;
-  readonly active: Map<AnimationClip, AnimationAction>;
+  readonly active: Map<AnimationClip, { action: AnimationAction; advanced: boolean }>;
   waiting: boolean;
 }
 
@@ -73,7 +76,7 @@ export default defineRenderBinding({
         holder.matrixAutoUpdate = false;
         tagActorObject(holder, actor.id);
         const entry: SkeletalView = {
-          actor: actor.id, key, resources: [resourceKey.model(guid)], holder, skeletons: new Set(), sockets: [], mixer: null, clips: [],
+          actor: actor.id, key, resources: [resourceKey.model(guid)], holder, skeletons: new Set(), sockets: [], events: new Map(), mixer: null, clips: [],
           authoredClip: typeof component.clip === "string" ? component.clip : "",
           loop: component.loop === true, active: new Map(), waiting: true,
         };
@@ -89,6 +92,12 @@ export default defineRenderBinding({
             entry.clips = animations;
             entry.mixer = new AnimationMixer(rig);
             entry.mixer.timeScale = typeof component.speed === "number" ? component.speed : 1;
+            if (template.animationEvents?.length) {
+              for (const clip of animations) {
+                const markers = clipAnimationEvents(template.animationEvents, clip.name, clip.duration);
+                if (markers.length) entry.events.set(clip, markers);
+              }
+            }
           }
           const attachments = Array.isArray(component.attachments) ? component.attachments as unknown as readonly SkeletalAttachment[] : [];
           await Promise.allSettled(attachments.map((data) => loadAttachment(entry, template, rig, data, component.castShadow === true)));
@@ -115,6 +124,7 @@ export default defineRenderBinding({
       isActorReady(actor) { return ![...entries.values()].some((entry) => entry.actor === actor && entry.waiting); },
       sync({ dt }) {
         const selection = ctx.world.services.get(SkeletalClipsKey);
+        const queue = ctx.world.services.get(SkeletalAnimationEventQueueKey);
         const driver = ctx.world.services.get(VehicleDriverKey);
         for (const entry of entries.values()) {
           const actor = ctx.world.actor(entry.actor);
@@ -144,20 +154,32 @@ export default defineRenderBinding({
               totalWeight = 1;
             }
           }
-          for (const [clip, action] of entry.active) {
+          for (const [clip, { action }] of entry.active) {
             if (desired.has(clip)) continue;
             action.stop();
             entry.active.delete(clip);
           }
           for (const [clip, weight] of desired) {
-            let action = entry.active.get(clip);
-            if (!action) {
-              action = mixer.clipAction(clip).reset().setLoop(entry.loop ? LoopRepeat : LoopOnce, entry.loop ? Infinity : 1);
+            let active = entry.active.get(clip);
+            if (!active) {
+              const action = mixer.clipAction(clip).reset().setLoop(entry.loop ? LoopRepeat : LoopOnce, entry.loop ? Infinity : 1);
               action.clampWhenFinished = !entry.loop;
               action.play();
-              entry.active.set(clip, action);
+              active = { action, advanced: false };
+              entry.active.set(clip, active);
             }
+            const { action } = active;
             action.setEffectiveWeight(weight / totalWeight);
+            const advance = dt * mixer.timeScale * action.getEffectiveTimeScale();
+            if (advance > 0 && action.isRunning()) {
+              const markers = entry.events.get(clip);
+              if (queue && markers && desired.size === 1) {
+                forEachCrossedAnimationEvent(markers, {
+                  start: action.time, advance, duration: clip.duration, loop: entry.loop, entering: !active.advanced,
+                }, ({ name, time }) => queue({ actor: entry.actor, component: entry.key, clip: clip.name, name, time }));
+              }
+              active.advanced = true;
+            }
           }
           mixer.update(dt);
           for (const apply of entry.sockets) apply();
