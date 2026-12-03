@@ -33,7 +33,7 @@ test.beforeAll(async () => {
   await cp(join(REPO, "samples/starter"), project, { recursive: true });
   await mkdir(disk(FOLDER), { recursive: true }); await mkdir(disk(LEVEL), { recursive: true });
   await writeFile(disk("src/game.ts"), `import { defineGameModule, defineFeature, defineJsonAssetType, defineSubsystem, DataAssetsKey, SkeletalClipsKey, array, object, text, num } from '@forge/sdk';
-const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}) })) } });
+const Values = defineJsonAssetType('test.values', 1, { suffix: '.values.json', fields: { title: text({default:'Values'}), rows: array(object({ label: text(), value: num({default:0,min:0,max:100}), stats: object({ speed: num({default:0}) }) })) } });
 const AnimationEventProbe = defineSubsystem({ id:'test.animationEventProbe', create(world) {
   let stop: (() => void) | undefined;
   return {
@@ -450,6 +450,24 @@ test("game JSON data: virtual table, compound row form, undo, canonical save and
   const errors = await open(page); await asset(page, "data.values.json");
   const rows = page.getByTestId("asset-table-row"); expect(await rows.count()).toBeLessThanOrEqual(200);
   const value = page.getByTestId("asset-cell-0-value-value"); await value.fill("37"); await value.press("Tab");
+  await expect(page.getByTestId("asset-row-row.value")).toHaveValue("37");
+  await page.getByRole("button", { name: "Stats / Speed", exact: true }).click();
+  await page.getByLabel("Search rows").fill("Row 999");
+  await expect(rows).toHaveCount(1);
+  const speed = page.getByTestId("asset-cell-999-stats.speed-value");
+  await speed.fill("17");
+  await speed.press("Tab");
+  await page.getByLabel("Filter column").selectOption("stats.speed");
+  await page.getByLabel("Filter value").fill("missing");
+  await expect(rows).toHaveCount(0);
+  await page.getByLabel("Filter value").fill("17");
+  await expect(rows).toHaveCount(1);
+  await page.getByLabel("Filter column").selectOption("");
+  await page.getByLabel("Search rows").fill("");
+  await page.getByRole("button", { name: "Stats / Speed ↑", exact: true }).click();
+  await expect(rows.first()).toHaveAttribute("data-row", "999");
+  await page.getByRole("button", { name: "Stats / Speed ↓", exact: true }).click();
+  await page.getByTestId("asset-editor-undo").click();
   await expect(page.getByTestId("asset-row-row.value")).toHaveValue("37");
   await page.getByTestId("asset-editor-undo").click(); await expect(value).toHaveValue("0");
   await page.getByTestId("asset-editor-redo").click(); await expect(value).toHaveValue("37");
