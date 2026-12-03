@@ -96,6 +96,11 @@
           1
         ]
       }
+    },
+    "deformable": {
+      "type": "forge.deformable@1",
+      "asset": "ast_6b5c5f6b1e444a0396354381cdbc72a7",
+      "enabled": true
     }
   }
 }

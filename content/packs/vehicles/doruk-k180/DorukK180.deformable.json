@@ -1,0 +1,593 @@
+{
+  "schema": "forge.deformable/1",
+  "id": "ast_6b5c5f6b1e444a0396354381cdbc72a7",
+  "model": "ast_9ba0b3a0fbad4eb798853fddbe4cefb9",
+  "enabled": true,
+  "dentImpulse": 600,
+  "fullImpulse": 40000,
+  "radius": 0.5,
+  "maxDepth": 0.08,
+  "plasticity": 0.6,
+  "maxDents": 32,
+  "parts": [
+    {
+      "id": "mirror_left",
+      "nodes": [
+        "Mirror_L"
+      ],
+      "zone": {
+        "min": [
+          0.976,
+          1.766,
+          0.997
+        ],
+        "max": [
+          1.45,
+          2.45,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "mirror_right",
+      "nodes": [
+        "Mirror_R"
+      ],
+      "zone": {
+        "min": [
+          -1.45,
+          1.766,
+          0.997
+        ],
+        "max": [
+          -0.976,
+          2.45,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "door_left",
+      "nodes": [
+        "Door_L"
+      ],
+      "zone": {
+        "min": [
+          0.908,
+          0.91,
+          0.07
+        ],
+        "max": [
+          1.45,
+          2.45,
+          1.31
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "door_right",
+      "nodes": [
+        "Door_R"
+      ],
+      "zone": {
+        "min": [
+          -1.45,
+          0.91,
+          0.07
+        ],
+        "max": [
+          -0.908,
+          2.45,
+          1.31
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "front_bumper",
+      "nodes": [
+        "Front_Bumper"
+      ],
+      "zone": {
+        "min": [
+          -1.25,
+          0.67,
+          2.925
+        ],
+        "max": [
+          1.25,
+          1.03,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "hood",
+      "nodes": [
+        "Hood"
+      ],
+      "zone": {
+        "min": [
+          -1.076,
+          1.57,
+          1.63
+        ],
+        "max": [
+          1.076,
+          2.7,
+          2.98
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "headlight_left",
+      "nodes": [
+        "Headlight_L"
+      ],
+      "zone": {
+        "min": [
+          0.699,
+          1.049,
+          2.844
+        ],
+        "max": [
+          1.101,
+          1.451,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "front_grille",
+        "turn_signal_left"
+      ]
+    },
+    {
+      "id": "turn_signal_left",
+      "nodes": [
+        "Turn_Signal_L"
+      ],
+      "zone": {
+        "min": [
+          0.75,
+          1.421,
+          2.908
+        ],
+        "max": [
+          1.05,
+          1.589,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "front_grille",
+        "headlight_left"
+      ]
+    },
+    {
+      "id": "headlight_right",
+      "nodes": [
+        "Headlight_R"
+      ],
+      "zone": {
+        "min": [
+          -1.101,
+          1.049,
+          2.844
+        ],
+        "max": [
+          -0.699,
+          1.451,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "front_grille",
+        "turn_signal_right"
+      ]
+    },
+    {
+      "id": "turn_signal_right",
+      "nodes": [
+        "Turn_Signal_R"
+      ],
+      "zone": {
+        "min": [
+          -1.05,
+          1.421,
+          2.908
+        ],
+        "max": [
+          -0.75,
+          1.589,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "front_grille",
+        "headlight_right"
+      ]
+    },
+    {
+      "id": "front_grille",
+      "nodes": [
+        "Grille_Panel"
+      ],
+      "zone": {
+        "min": [
+          -1.17,
+          0.85,
+          2.81
+        ],
+        "max": [
+          1.17,
+          1.728,
+          3.22
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "headlight_left",
+        "headlight_right",
+        "turn_signal_left",
+        "turn_signal_right"
+      ]
+    },
+    {
+      "id": "fender_left",
+      "nodes": [
+        "Fender_FL"
+      ],
+      "zone": {
+        "min": [
+          0.65,
+          0.622,
+          1.137
+        ],
+        "max": [
+          1.45,
+          1.71,
+          2.995
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "fender_right",
+      "nodes": [
+        "Fender_FR"
+      ],
+      "zone": {
+        "min": [
+          -1.45,
+          0.622,
+          1.137
+        ],
+        "max": [
+          -0.65,
+          1.71,
+          2.995
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "fuel_tank",
+      "nodes": [
+        "Fuel_Tank"
+      ],
+      "zone": {
+        "min": [
+          0.52,
+          -0.05,
+          -1.25
+        ],
+        "max": [
+          1.18,
+          1.015,
+          -0.2
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "tail_lamp_left",
+      "nodes": [
+        "Tail_Lamp_L"
+      ],
+      "zone": {
+        "min": [
+          0.706,
+          0.802,
+          -3.951
+        ],
+        "max": [
+          1.13,
+          1.223,
+          -3.764
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "rear_bumper"
+      ]
+    },
+    {
+      "id": "tail_lamp_right",
+      "nodes": [
+        "Tail_Lamp_R"
+      ],
+      "zone": {
+        "min": [
+          -1.13,
+          0.802,
+          -3.951
+        ],
+        "max": [
+          -0.706,
+          1.223,
+          -3.764
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "rear_bumper"
+      ]
+    },
+    {
+      "id": "rear_bumper",
+      "nodes": [
+        "Rear_Bumper"
+      ],
+      "zone": {
+        "min": [
+          -1.15,
+          0.69,
+          -3.951
+        ],
+        "max": [
+          1.15,
+          0.91,
+          -3.75
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": [
+        "tail_lamp_left",
+        "tail_lamp_right"
+      ]
+    },
+    {
+      "id": "tailgate",
+      "nodes": [
+        "Tailgate",
+        "Cargo_Latch_L",
+        "Cargo_Latch_R"
+      ],
+      "zone": {
+        "min": [
+          -1.25,
+          1.232,
+          -3.951
+        ],
+        "max": [
+          1.25,
+          2.094,
+          -3.804
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "bed_side_left",
+      "nodes": [
+        "Wood_Side_Panel_L",
+        "Cargo_Stake_L1",
+        "Cargo_Stake_L2",
+        "Cargo_Stake_L3",
+        "Cargo_Stake_L4"
+      ],
+      "zone": {
+        "min": [
+          1.117,
+          1.12,
+          -3.948
+        ],
+        "max": [
+          1.45,
+          2.12,
+          -0.052
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "bed_side_right",
+      "nodes": [
+        "Wood_Side_Panel_R",
+        "Cargo_Stake_R1",
+        "Cargo_Stake_R2",
+        "Cargo_Stake_R3",
+        "Cargo_Stake_R4"
+      ],
+      "zone": {
+        "min": [
+          -1.45,
+          1.12,
+          -3.948
+        ],
+        "max": [
+          -1.117,
+          2.12,
+          -0.052
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    },
+    {
+      "id": "rigid_core",
+      "nodes": [
+        "Cabin_Interior",
+        "Engine_Block",
+        "Chassis_Frame",
+        "Windshield",
+        "Rear_Window",
+        "Bed_Base",
+        "Inner_Fender_L",
+        "Inner_Fender_R"
+      ],
+      "zone": {
+        "min": [
+          0,
+          -100,
+          0
+        ],
+        "max": [
+          0,
+          -100,
+          0
+        ]
+      },
+      "detach": {
+        "enabled": false,
+        "impulse": 5000,
+        "massKg": 20,
+        "kick": 1
+      },
+      "alsoDents": []
+    }
+  ],
+  "wear": {
+    "enabled": true,
+    "depth": 0.07,
+    "color": [
+      0.17,
+      0.165,
+      0.16
+    ],
+    "roughness": 0.72,
+    "materials": [
+      "K180 V2 • Exterior"
+    ]
+  }
+}
