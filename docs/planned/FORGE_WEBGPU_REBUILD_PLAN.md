@@ -1354,8 +1354,10 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
       sırasıyla verir. Kayıtlı şema, sürüm göçü ve dosya kimliği doğrulanır.
       Oyun modülünden iki okuma yolu gerçek WebGPU tarayıcısında,
       şema göçü ve geçersiz verinin reddi başsız World testinde doğrulandı.
-- [ ] **S10b** Tablo: hizalı sütunlar, iç içe alanlara sütun, arama, sıralama,
-      filtre.
+- [x] **S10b** Hizalı sütunlar, iç içe nesne alanları için sütunlar, arama,
+      sıralama ve sütun filtresi (`00d5f4e`). Satır kimliği sıralama ve
+      filtrede korunur. Sanallaştırma ve düzenleme gerçek WebGPU editöründe
+      doğrulandı.
 - [ ] **S10c** Aynı türdeki bütün asset'ler tek tabloda; her satır kendi
       dosyasına kaydedilir. Tek dosyada liste de, dosya başına kayıt da
       desteklenir.
