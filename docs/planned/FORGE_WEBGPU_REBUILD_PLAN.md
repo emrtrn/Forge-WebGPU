@@ -1316,8 +1316,11 @@ tek tek sınanmadı; onlar için dayanak alt faz kayıtlarıdır.
       Play denetimleri (`interaction`, `vehiclePilot`, `gameMode`; WebGL2 smoke)
       geçti. FPS Sandbox pilotu sonraki iş (kullanıcı kararı). **Kullanıcı
       görsel / oynanış kabulü gerçek WebGPU'da verildi (2026-12-02).**
-- [ ] **Oynanış spline'ı (INV-D27).** `forge.spline` şemasını araç AI okuyor.
-      Add Actor girişi ve viewport'ta nokta düzenleme bulunmadı.
+- [x] **Oynanış spline'ı (INV-D27, `b040676`).** Add Actor > Gameplay >
+      Gameplay Spline, viewport'ta nokta seçimi ve taşıma verir. Noktalar
+      bileşen uzayında yazılır. Araç AI ve Road Decorations aynı rota
+      eğrisini kullanır. Nokta düzenleme, geri alma ve kayıt gerçek WebGPU
+      editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı.
 
 **Animasyon (6c)**
 
