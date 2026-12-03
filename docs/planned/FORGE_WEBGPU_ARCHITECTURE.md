@@ -3018,7 +3018,11 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 ## 5. Korunacak iyi tasarımlar
 
 - three'siz motor sınırı (`engine/` ~70.000 satır bunu kanıtladı).
-- `ForgeGameModule` yaşam döngüsü ve hatalı modülü karantinaya alma.
+- `defineGameModule` yaşam döngüsü. Başlatma, Game Mode veya kapanış hook'unda
+  hata alan modül sonraki tick'lerden çıkarılır ve hata bir kez raporlanır.
+  World ve motor özellikleri çalışmayı sürdürür. Play kapanırken modülün ve
+  başlatılan modun temizlik hook'ları çalıştırılır. `check:projects`, oyun
+  başlatma veya tick hatasını proje doğrulama hatası sayar.
 - Capability modülleri (22) ve tipli servis anahtarları (40).
 - Düşen alan güvenlik ağı fikri (artık şemanın doğal parçası).
 - World Builder'ın deterministik üretimi, CLI'ı ve istek allowlist'i.
