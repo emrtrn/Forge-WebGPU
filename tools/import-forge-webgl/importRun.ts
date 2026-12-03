@@ -54,7 +54,9 @@ import {
   type BinaryAssetTypeDef,
   type JsonObject,
   type LevelDoc,
+  type NormalizeOptions,
 } from "../../src/core/index.ts";
+import { deformableAssetFromForge, fractureAssetFromForge } from "../../src/engine/forgeImport/damageSidecars.ts";
 import { importForgeLevel, type ForgeLevelReport } from "../../src/engine/forgeImport/forgeLevel.ts";
 import { convertForgeFoliageType } from "../../src/engine/forgeImport/foliage.ts";
 import { convertForgeMaterial } from "../../src/engine/forgeImport/forgeMaterial.ts";
@@ -69,7 +71,7 @@ import { engineContentRoots } from "../assets/engineContent.ts";
 import { loadEngineRegistry } from "../assets/engineRegistry.ts";
 import { scanRoots } from "../assets/scan.ts";
 import { openWorldProject } from "../world/worldProject.ts";
-import { planAssets, type AssetPlan } from "./assetPlan.ts";
+import { DAMAGE_MODEL_SIDECARS, modelBase, planAssets, type AssetPlan } from "./assetPlan.ts";
 import { openForgeSource, stemOf, type ForgeSource } from "./forgeSource.ts";
 import { glbMaterialSlotCount } from "./glbMaterials.ts";
 import { profileAssetIds, readForgeLevel, type ForgeLevelFiles } from "./levelRead.ts";
@@ -118,6 +120,10 @@ export interface ImportRunResult {
   readonly reused: readonly string[];
   /** Textures of materials and materials of models that are not in the target. */
   readonly missingReferences: readonly MissingReference[];
+  readonly damageSidecars: {
+    readonly assets: readonly string[];
+    readonly notes: readonly string[];
+  };
   /** Project-relative files written (the importer's own; the cell indexes too). */
   readonly written: readonly string[];
   readonly removed: readonly string[];
@@ -223,8 +229,10 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
   const labels = new Map<string, string>();
   const reused: string[] = [];
   const missingReferences: MissingReference[] = [];
+  const damageSidecars = { assets: [] as string[], notes: [] as string[] };
   const plannedTypes = new Map<string, string>();
   for (const [id, planned] of plan.imported) plannedTypes.set(forgeAssetId(id), planned.type);
+  const assetTypeOf = (guid: string) => plannedTypes.get(guid) ?? project.index.entries.get(guid)?.type;
   /** The GUID of a Forge id when the target will have it as `type`. */
   const assetOfType = (type: string) => (id: string): AssetId | null => {
     const guid = forgeAssetId(id);
@@ -272,6 +280,12 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
       const converted = convertModelSidecars(await readModelSidecars(source, planned.asset.path), materialAsset);
       settings = converted.settings;
       for (const slot of converted.missingMaterials) missingReferences.push({ in: id, slot: "materials", id: slot });
+      const sidecars = await convertDamageSidecars(source, planned.asset.path, guid, options, assetTypeOf, damageSidecars.notes);
+      for (const [suffix, text] of sidecars) {
+        const path = `${modelBase(target)}${suffix}`;
+        pending.texts.set(path, text);
+        damageSidecars.assets.push(path);
+      }
     }
     const meta = createAssetMeta(type as BinaryAssetTypeDef, planned.provenance, options, guid, settings);
     if (!meta.value || !meta.ok) throw new Error(`${planned.asset.path}: meta: ${meta.issues.map((issue) => issue.message).join("; ")}`);
@@ -313,9 +327,57 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
     summaries.push({ folder, report: imported.report, deferredSidecars: level.deferred, sidecars });
   }
 
-  if (runOptions.dryRun) return { levels: summaries, plan, reused, missingReferences, written: [], removed: [] };
+  if (runOptions.dryRun) return { levels: summaries, plan, reused, missingReferences, damageSidecars, written: [], removed: [] };
   const { written, removed } = await commit(project, source, pending, folders, runOptions.force === true);
-  return { levels: summaries, plan, reused, missingReferences, written, removed };
+  return { levels: summaries, plan, reused, missingReferences, damageSidecars, written, removed };
+}
+
+async function convertDamageSidecars(
+  source: ForgeSource,
+  modelPath: string,
+  model: AssetId,
+  options: NormalizeOptions & { registry: WorldRegistry },
+  assetTypeOf: (guid: string) => string | undefined,
+  notes: string[],
+): Promise<Map<string, string>> {
+  const converted = new Map<string, string>();
+  for (const [suffix, typeName] of Object.entries(DAMAGE_MODEL_SIDECARS)) {
+    const path = `${modelBase(modelPath)}${suffix}`;
+    if (!(await source.exists(path))) continue;
+    const type = options.registry.getAssetType(typeName);
+    if (!type || !isJsonAssetType(type)) throw new Error(`the engine has no ${typeName} JSON asset type`);
+    const report = (message: string): void => { notes.push(`${path}: ${message}`); };
+    const sourceIds = new Map<string, string>();
+    const asset = (id: string): AssetId | null => {
+      const guid = forgeAssetId(id);
+      if (!assetTypeOf(guid)) return null;
+      sourceIds.set(guid, id);
+      return guid;
+    };
+    const raw = await source.readJson(path);
+    const convert = typeName === "forge.fracture" ? fractureAssetFromForge : deformableAssetFromForge;
+    const values = convert(raw, { model, asset, report });
+    if (values === null) {
+      report("Forge damage converter rejected the sidecar. Skipped.");
+      continue;
+    }
+    const document: Record<string, unknown> = { schema: type.schema, id: fileAssetId(`${model}${suffix}`), ...values };
+    // A Forge sound may be present as the legacy forge.sound type.
+    for (const [slot, field] of Object.entries(type.json.fields)) {
+      const ref = document[slot];
+      if (field.kind !== "assetRef" || !field.assetType || typeof ref !== "string") continue;
+      const actualType = assetTypeOf(ref);
+      if (actualType === field.assetType) continue;
+      report(`${slot}: expected ${field.assetType} for "${sourceIds.get(ref) ?? ref}", found ${actualType}. Left empty.`);
+      document[slot] = null;
+    }
+    const normalized = normalizeJsonAsset(type, document, options);
+    if (!normalized.value || normalized.issues.length > 0) {
+      throw new Error(`${path}: ${normalized.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
+    }
+    converted.set(suffix, stringifyDocument(normalized.value));
+  }
+  return converted;
 }
 
 /** The model sidecars Forge kept next to a model, parsed; absent ones left out. */

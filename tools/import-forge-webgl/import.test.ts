@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -65,6 +66,8 @@ beforeAll(async () => {
       asset("bt", "behaviorTree", "assets/ai/Patrol.behavior.json", "Unknown"),
       asset("ft-fern", "foliageType", "assets/foliage/Fern.foliagetype.json", "Project-local pilot data"),
       asset("fern", "staticMesh", "assets/meshes/Fern.glb", "CC0", { origin: "forge" }),
+      asset("crate", "staticMesh", "assets/meshes/Crate.test.glb", "CC0", { origin: "forge" }),
+      asset("panel", "staticMesh", "assets/meshes/Panel.glb", "CC0", { origin: "forge" }),
     ],
   }));
   for (const path of ["assets/world-builder/structures/wp-cabin.glb", "assets/meshes/Road.glb",
@@ -83,6 +86,14 @@ beforeAll(async () => {
   }));
   await put("assets/meshes/Rock.collision.json", json({ schema: 1 }));
   await put("assets/materials/Rock.material.json", json({ schema: 1, type: "material", baseColorTexture: "t-rock", layerBlend: { layer1: { normalTexture: "t-sand" } } }));
+  await put("assets/meshes/Crate.test.glb", glb({}));
+  await put("assets/meshes/Crate.test.fracture.json", json({
+    version: 1, source: "voronoi", seed: 7, interiorMaterialId: "m-gone", breakSound: "beep",
+  }));
+  await put("assets/meshes/Crate.test.deformable.json", json({ version: 99 }));
+  await put("assets/meshes/Panel.glb", glb({}));
+  await put("assets/meshes/Panel.fracture.json", json({ version: 1, source: "voronoi", interiorMaterialId: "m-rock" }));
+  await put("assets/meshes/Panel.deformable.json", json({ version: 1, mode: "impact", fullImpulse: 6000 }));
 
   const { def } = createFlatWorldTerrain({ name: "Valley", tilesX: 2, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0, heightMin: -10, heightMax: 10 });
   await put("layouts/Valley.landscapes/valley.terrain.json", json(def));
@@ -371,4 +382,38 @@ describe("import:forge", () => {
       await writeFile(sourcePath, before);
     }
   });
+});
+
+test("imports damage sidecars next to their models with stable bytes and reports unavailable references", async () => {
+  const options = { levels: [], assets: ["crate", "panel", "beep", "m-rock"] };
+  const fracturePath = "content/forge/meshes/Crate.test.fracture.json";
+  const panelFracturePath = "content/forge/meshes/Panel.fracture.json";
+  const deformablePath = "content/forge/meshes/Panel.deformable.json";
+  const result = await run(options);
+  assert.deepEqual(result.damageSidecars.assets, [fracturePath, panelFracturePath, deformablePath]);
+  const crate = await read("content/forge/meshes/Crate.test.glb.meta.json");
+  const panel = await read("content/forge/meshes/Panel.glb.meta.json");
+  const fracture = await read(fracturePath);
+  const deformable = await read(deformablePath);
+  assert.equal(crate.id, forgeAssetId("crate"));
+  assert.equal(panel.id, forgeAssetId("panel"));
+  assert.equal(fracture.schema, "forge.fracture/1");
+  assert.equal(fracture.model, crate.id);
+  assert.equal(fracture.seed, 7);
+  assert.equal(fracture.interiorMaterial, null);
+  assert.equal(fracture.breakSound, null);
+  assert.equal((await read(panelFracturePath)).interiorMaterial, forgeAssetId("m-rock"));
+  assert.equal(deformable.schema, "forge.deformable/1");
+  assert.equal(deformable.model, panel.id);
+  assert.equal(deformable.fullImpulse, 6000);
+  assert.equal(result.written.includes("content/forge/meshes/Crate.test.deformable.json"), false);
+  const report = formatImportReport(result);
+  assert.match(report, /interiorMaterial: unresolved Forge asset "m-gone"/);
+  assert.match(report, /breakSound: expected forge\.audio for "beep", found forge\.sound/);
+  assert.match(report, /Crate\.test\.deformable\.json: Forge damage converter rejected the sidecar/);
+
+  const files = result.damageSidecars.assets.map((path) => join(project, path));
+  const before = await Promise.all(files.map((file) => readFile(file)));
+  await run(options);
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(file))), before);
 });

@@ -2,7 +2,7 @@
 // waits for which phase, then the assets by type, licence rule and phase.
 // Markdown, so it can be kept beside the reference project.
 
-import { CONVERTED_MODEL_SIDECARS, MODEL_SIDECAR_PHASES } from "./assetPlan.ts";
+import { CONVERTED_MODEL_SIDECARS, DAMAGE_MODEL_SIDECARS, MODEL_SIDECAR_PHASES } from "./assetPlan.ts";
 import type { ImportRunResult } from "./importRun.ts";
 
 const count = <T>(items: Iterable<T>, key: (item: T) => string): Map<string, number> => {
@@ -55,9 +55,13 @@ export function formatImportReport(result: ImportRunResult): string {
   lines.push(`- Licence rules: ${list(count(imported, (entry) => `${entry.rule} (${entry.provenance.license})`))}.`);
   lines.push(`- Waiting for their phase: ${list(count(plan.deferred.values(), (entry) => `${entry.asset.assetType} → ${entry.phase}`))}.`);
   const modelSidecars = [...plan.sidecars];
-  const converted = new Map(modelSidecars.filter(([suffix]) => CONVERTED_MODEL_SIDECARS.includes(suffix)));
+  const converted = new Map(modelSidecars.filter(([suffix]) => CONVERTED_MODEL_SIDECARS.includes(suffix) && !Object.hasOwn(DAMAGE_MODEL_SIDECARS, suffix)));
   const waiting = new Map(modelSidecars.filter(([suffix]) => !CONVERTED_MODEL_SIDECARS.includes(suffix)).map(([suffix, n]) => [`${suffix} → ${MODEL_SIDECAR_PHASES[suffix]}`, n]));
   lines.push(`- Model sidecars converted into the model's import settings: ${list(converted)}; not converted: ${list(waiting)}.`);
+  if (result.damageSidecars.assets.length) {
+    lines.push(`- Model sidecars converted to JSON assets: ${result.damageSidecars.assets.join(", ")}.`);
+  }
+  for (const note of result.damageSidecars.notes) lines.push(`- Damage sidecar: ${note}`);
   if (result.missingReferences.length) {
     lines.push(`- References to assets the target does not have (left empty): ${result.missingReferences.map((entry) => `${entry.in} ${entry.slot} → ${entry.id}`).join(", ")}.`);
   }

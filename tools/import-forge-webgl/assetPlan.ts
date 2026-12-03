@@ -41,8 +41,11 @@ export const FORGE_ASSET_TYPES: Readonly<Record<string, { readonly type: ImportT
   soundCue: { phase: "- (K12)" },
 };
 
-/** Forge model sidecars converted into the model's import settings (`forge.model@2`, `modelSidecars.ts`). */
-export const CONVERTED_MODEL_SIDECARS: readonly string[] = [".materials.json", ".uvw.json", ".vertexcolors.json", ".collision.json"];
+/** Forge model sidecars that become their own JSON assets. */
+export const DAMAGE_MODEL_SIDECARS = {
+  ".fracture.json": "forge.fracture",
+  ".deformable.json": "forge.deformable",
+} as const;
 
 /** Forge model sidecars: the phase that converts each; `converted` for those converted now. */
 export const MODEL_SIDECAR_PHASES: Readonly<Record<string, string>> = {
@@ -50,9 +53,11 @@ export const MODEL_SIDECAR_PHASES: Readonly<Record<string, string>> = {
   ".uvw.json": "converted",
   ".vertexcolors.json": "converted",
   ".collision.json": "converted",
-  ".fracture.json": "8",
-  ".deformable.json": "8",
+  ".fracture.json": "converted",
+  ".deformable.json": "converted",
 };
+
+export const CONVERTED_MODEL_SIDECARS = Object.keys(MODEL_SIDECAR_PHASES).filter((suffix) => MODEL_SIDECAR_PHASES[suffix] === "converted");
 
 export interface PlannedAsset {
   readonly asset: ForgeManifestAsset;
@@ -74,7 +79,7 @@ export interface AssetPlan {
   readonly sidecars: Map<string, number>;
 }
 
-const modelBase = (path: string): string => path.replace(/\.(glb|gltf)$/i, "");
+export const modelBase = (path: string): string => path.replace(/\.(glb|gltf)$/i, "");
 
 /** Texture ids a Forge material names: every string under a key ending in `Texture`, nested layers too. */
 export function materialTextureIds(material: unknown): string[] {
