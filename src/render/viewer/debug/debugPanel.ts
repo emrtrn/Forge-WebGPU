@@ -75,6 +75,8 @@ export interface DebugPanelSources {
   readonly timeControl?: TimeControl;
   /** Runtime tracks in soft terrain (phase 8a); null while no deformable terrain exists. */
   readonly deformation?: () => TerrainDeformationSnapshot | null;
+  /** Dents and fracture (phase 8f); null while the level has none. */
+  readonly damage?: () => string | null;
   /** What to show, read at every rebuild; everything without one. */
   readonly view?: () => StatsView;
 }
@@ -210,11 +212,12 @@ function memoryLines(host: RenderHost): string[] {
 
 function worldLines(
   host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null,
-  deformation: TerrainDeformationSnapshot | null,
+  deformation: TerrainDeformationSnapshot | null, damage: string | null,
 ): string[] {
   const lines = environment ? [formatWorldEnvironment(environment)] : [];
   if (terrain) lines.push(...formatTerrainStreaming(terrain));
   if (deformation) lines.push(formatTerrainDeformation(deformation));
+  if (damage) lines.push(damage);
   const zones = host.world?.zones?.stats();
   if (zones && zones.zones > 0) lines.push(...formatZones(zones));
   const foliage = host.world ? foliageProbe(host.world.scene) : null;
@@ -225,7 +228,7 @@ function worldLines(
 /** The readout text for the host as it is now: the FPS line and the sections `view` shows. */
 export function debugReadout(
   host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null = null,
-  view: StatsView = FULL_STATS_VIEW, deformation: TerrainDeformationSnapshot | null = null,
+  view: StatsView = FULL_STATS_VIEW, deformation: TerrainDeformationSnapshot | null = null, damage: string | null = null,
 ): string {
   const lines: string[] = [];
   if (view.fps) {
@@ -236,7 +239,7 @@ export function debugReadout(
   if (view.sections.has("rendering")) lines.push(...renderingLines(host));
   if (view.sections.has("scene")) lines.push(...sceneLines(host));
   if (view.sections.has("memory")) lines.push(...memoryLines(host));
-  if (view.sections.has("world")) lines.push(...worldLines(host, environment, terrain, deformation));
+  if (view.sections.has("world")) lines.push(...worldLines(host, environment, terrain, deformation, damage));
   return lines.join("\n");
 }
 
@@ -306,7 +309,8 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
     if (!host) return;
     const terrain = view.sections.has("world") ? hostTerrainStreaming(host) : null;
     readout.textContent = debugReadout(host, sources.environment?.() ?? null, terrain, view,
-      view.sections.has("world") ? sources.deformation?.() ?? null : null);
+      view.sections.has("world") ? sources.deformation?.() ?? null : null,
+      view.sections.has("world") ? sources.damage?.() ?? null : null);
     terrainMap.update(terrain);
   };
   const timer = (document.defaultView ?? window).setInterval(refresh, UPDATE_INTERVAL_MS);

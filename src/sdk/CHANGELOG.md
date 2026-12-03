@@ -8,6 +8,18 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.35
+
+API: 6d8187c12eed9431
+
+`DamageServiceKey` gives games the run-time damage of plan phase 8f.
+`breakActor(actor)` breaks a fracturable actor. A partly standing actor
+loses what still stands. `applyDamage(actor, amount)` adds damage and breaks
+the actor at its asset's `damageToBreak`. `dent(actor, point, direction,
+impulse)` queues a dent at a world point. `snapshot()` returns the counts
+of dents, broken actors and chunks. Actors take part through the
+`forge.deformable` and `forge.fracturable` components and their assets.
+
 ## 0.1.34
 
 API: 4d603bb994e0f302

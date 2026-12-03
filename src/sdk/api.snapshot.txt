@@ -161,6 +161,33 @@ interface ComponentEntry
   readonly component: ComponentRecord
   readonly key: string
 
+interface DamageService
+  applyDamage: (actor: ActorId, amount: number, instigator?: ActorId) => boolean
+  breakActor: (actor: ActorId, instigator?: ActorId) => boolean
+  dent: (actor: ActorId, point: Readonly<Vec3>, direction: Readonly<Vec3>, impulse: number, instigator?: ActorId) => boolean
+  snapshot: () => DamageSnapshot
+
+const DamageServiceKey: import("src/core/index").ServiceKey<DamageService>
+
+interface DamageSnapshot
+  readonly activeChunks: number
+  readonly bakeMs: number
+  readonly bakes: number
+  readonly breaks: number
+  readonly collapsedChunks: number
+  readonly damaged: number
+  readonly deformable: number
+  readonly dented: number
+  readonly dents: number
+  readonly detachedParts: number
+  readonly fracturable: number
+  readonly fractured: number
+  readonly lastBreakMs: number
+  readonly lastDentMs: number
+  readonly missed: number
+  readonly skipped: number
+  readonly staticChunks: number
+
 interface DataAssets
   get: <M extends FieldMap>(type: JsonAssetTypeDef<M>, id: AssetId) => Promise<JsonAssetDoc<M> | null>
   list: <M extends FieldMap>(type: JsonAssetTypeDef<M>) => Promise<readonly JsonAssetDoc<M>[]>
@@ -346,7 +373,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.34"
+const SDK_VERSION: "0.1.35"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -780,7 +807,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.34"
+const SDK_VERSION: "0.1.35"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

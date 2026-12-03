@@ -39,6 +39,7 @@
 // placements in their batches (`changeInstances`); any other is removed and
 // added again.
 
+import { HiddenActorsKey } from "../../engine/physics/damageService.ts";
 import { Box3, Matrix4, Sphere, Vector3, type Material } from "three/webgpu";
 import { parseComponentTypeTag, type WorldActor } from "../../core/index.ts";
 import { modelParts } from "../../render/resources/modelParts.ts";
@@ -99,6 +100,7 @@ export default defineRenderBinding({
     const s12Sizes = new Map<string, number>();
     const measureCells = ctx.staticPath?.() === "s12-cells";
     const matrix = new Matrix4();
+    const hidden = ctx.world.services.get(HiddenActorsKey);
     const meshesOf = (actor: WorldActor) =>
       Object.entries(actor.components).filter(([, component]) => parseComponentTypeTag(component.type)?.name === StaticMesh.name);
 
@@ -191,7 +193,7 @@ export default defineRenderBinding({
       }
     };
     const add = (actor: WorldActor, key: string, data: StaticMeshData): void => {
-      if (data.mesh === null) return;
+      if (data.mesh === null || hidden?.isHidden(actor.id)) return;
       const id = `${actor.id}/${key}`;
       componentWorldMatrix(ctx.world, actor, key, matrix);
       const assignment = placementKey(data, matrix);
@@ -249,6 +251,13 @@ export default defineRenderBinding({
 
     // The zone set changed (a zone or portal edited): placements whose zone changed move batch.
     const unsubscribe = ctx.zones?.onChange(rekey);
+    // Plan 8f: a partly broken source stands as its chunks; hidden, it leaves its batch.
+    const unhide = hidden?.onChange((id) => {
+      const actor = ctx.world.actor(id);
+      if (!actor) return;
+      removed([actor]);
+      added([actor]);
+    });
 
     return {
       isActorReady: placements.isActorReady,
@@ -274,6 +283,7 @@ export default defineRenderBinding({
       },
       dispose() {
         unsubscribe?.();
+        unhide?.();
         placements.dispose();
         for (const [key, batch] of [...batches]) disposeBatch(key, batch);
         placed.clear();

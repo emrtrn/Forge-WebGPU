@@ -28,12 +28,14 @@
 
 import { CheckpointKey } from "./engine/persistence/checkpointService.ts";
 import { TerrainDeformationKey } from "./engine/terrain/terrainDeformation.ts";
+import { DamageDebrisKey, DamageInspectKey, DamageServiceKey, formatDamage } from "./engine/physics/damageService.ts";
 import type { CameraPose } from "./render/viewer/cameraPose.ts";
 import type { DevGpuDriven } from "./render/gpu/gpuDrivenDev.ts";
 import type { FeatureDef } from "./core/index.ts";
 import { createSaveClient, createStaticContentClient, isJsonAssetType, LevelSettingsKey, STATIC_CONTENT_DIR, staticContentFile, type ContentClient, type LevelSettings } from "./core/index.ts";
 import { loadDevAssetUrls, assetUrlsFromIndex, type AssetUrls } from "./render/resources/assetUrls.ts";
 import { renderCollisionGeometry } from "./render/resources/collisionGeometry.ts";
+import { renderDamageGeometry } from "./render/resources/damageGeometry.ts";
 import type { RenderBindingDef } from "./render/sync/renderBinding.ts";
 import { benchmarkSkyCapture } from "./render/host/captureBench.ts";
 import { createLevelViewer } from "./render/viewer/levelViewer.ts";
@@ -262,6 +264,7 @@ async function start(): Promise<void> {
       bounds: urls.modelBounds?.(asset) ?? null, settings: urls.importSettings(asset)?.collision,
     } : null,
     modelGeometry: renderCollisionGeometry(() => viewer.host!.resources("physics collision")),
+    damageGeometry: renderDamageGeometry(() => viewer.host!.resources("damage geometry")),
     strict,
     loadLevel: async (registry) => (startLevel === "" ? null : loadProjectLevel(client, startLevel, registry, strict)),
     screen,
@@ -276,6 +279,10 @@ async function start(): Promise<void> {
       host: () => viewer.host,
       environment: () => booted.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null,
       deformation: () => booted.world.services.get(TerrainDeformationKey)?.snapshot() ?? null,
+      damage: () => {
+        const damage = booted.world.services.get(DamageServiceKey)?.snapshot();
+        return damage ? formatDamage(damage) : null;
+      },
       ...(booted.armFrameCapture ? { armFrameCapture: booted.armFrameCapture } : {}),
       ...(timeControl ? { timeControl } : {}),
     });
@@ -466,6 +473,13 @@ async function start(): Promise<void> {
       checkpoint: () => booted.world.services.get(CheckpointKey) ?? null,
       /** Phase 8d: the runtime track field (snapshot, sample); null without vehicles. */
       deformation: () => booted.world.services.get(TerrainDeformationKey) ?? null,
+      /** Phase 8f: dents and fracture — counts, one actor's state, the debris list, and the service (break, damage, dent). */
+      damage: {
+        snapshot: () => booted.world.services.get(DamageServiceKey)?.snapshot() ?? null,
+        inspect: () => booted.world.services.get(DamageInspectKey) ?? null,
+        debris: () => booted.world.services.get(DamageDebrisKey)?.list() ?? [],
+        service: () => booted.world.services.get(DamageServiceKey) ?? null,
+      },
       /** Phase 8b runtime tracks from the GPU height probe against the CPU twin (dent, berm, metres off the undented surface). */
       async terrainTracks(options: { centre: readonly [number, number]; size?: number; pixelsPerMetre?: number }) {
         const host = viewer.host;

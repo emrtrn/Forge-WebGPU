@@ -112,6 +112,9 @@ export type { PerceptionEvaluationInput, PerceivedStimulus } from "../engine/per
 export { VehicleEntryKey, VehicleServiceKey } from "../engine/physics/vehicle/worldVehicle.ts";
 export type { VehicleEntryService, VehicleService } from "../engine/physics/vehicle/worldVehicle.ts";
 export type { VehicleDefinition, VehicleInput, VehicleState, VehicleWheelState } from "../engine/physics/vehicle/vehicleTypes.ts";
+// Dents and fracture (plan phase 8f)
+export { DamageServiceKey } from "../engine/physics/damageService.ts";
+export type { DamageService, DamageSnapshot } from "../engine/physics/damageService.ts";
 
 // The World Environment: hour, season, weather, what falls, the visible surface
 export { WorldEnvironmentServiceKey } from "../engine/environment/worldEnvironmentRuntime.ts";
