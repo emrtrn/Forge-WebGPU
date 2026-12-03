@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.72 · 2026-12-03 — Faz 8e / 8f dökümü ve kararlar F8-K … F8-O (kullanıcı, öneriler gibi): hasar bileşenle bağlanır, kayıt bileşenin çalışma durumunda, kırılma yüklemede bake edilir ve enkaz 8g'de çizilir, çamur / kar lastik sesleri prosedürel sentezle. 8e ve 8f paralel yürür; Codex saf parçaları yazar.
+**Güncelleme** v2.73 · 2026-12-03 — Faz 8e ve 8f uygulandı. 8e: katmanın fizik materyali Details'te, Surface görünüm kipi, prosedürel çamur / kar lastik döngüleri. 8f: göçük ve kırılma runtime'ı, K-180 göçük verisi, Forge sidecar'ları JSON asset olarak, `samples/offroad`'da deneme nesneleri. Gerçek WebGPU'da göçük, kısmi / tam kırılma, kaydet / yükle ve lastik sesleri doğrulandı. Ses dengesi ve sürüş kabulü kullanıcıda; sırada 8g (çizim).
+
+**Önceki güncelleme** v2.72 · 2026-12-03 — Faz 8e / 8f dökümü ve kararlar F8-K … F8-O (kullanıcı, öneriler gibi): hasar bileşenle bağlanır, kayıt bileşenin çalışma durumunda, kırılma yüklemede bake edilir ve enkaz 8g'de çizilir, çamur / kar lastik sesleri prosedürel sentezle. 8e ve 8f paralel yürür; Codex saf parçaları yazar.
 
 **Önceki güncelleme** v2.71 · 2026-12-03 — Faz 8d: kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve 1 m kaba katmanı taşındı; izler `forge.terrainTracks` kayıt durumunda, kayıt anı sağlayıcısıyla (SDK 0.1.34); kayıttan açılan Play pencereyi geri yükler; birikintiler çizilen izlerin üstünde dolar ve iz değişince en çok 10 Hz yeniden dolar. Sırada 8e (ya da paralel 8f).
 
@@ -1623,9 +1625,11 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 **Durum (2026-12-03).** Kullanıcı Faz 8'i başlattı; döküm ve F8-A … F8-J kararları
 onaylı (öneriler olduğu gibi, test sahnesi ve Doruk K-180 v2 kullanıcının eki).
 Faz 6 kapısı ve Ridgebound pilotu beklenmez. `samples/offroad` ve Doruk K-180 bağlandı
-(`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`) ve 8d (`1787e1d`) uygulandı; kullanıcının
-gerçek WebGPU sürüş denemesi ve izlerin görsel kabulü bekliyor. Sıradaki: 8e (paralel
-hat 8f).
+(`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`), 8d (`1787e1d`), 8e ve 8f uygulandı; kullanıcının
+gerçek WebGPU sürüş denemesi, izlerin görsel kabulü ve lastik sesi dengesi bekliyor. Sıradaki:
+8g (hasar çizimi).
+Açık bulgu (karar kullanıcıda): K-180 yüklemede şasisiyle terrain'e oturuyor (5,4 + 3,4 kN·s);
+yeni göçük sistemi bunu her açılışta 2 mm'lik bir göçük olarak kaydediyor.
 
 **Başlangıçta hazır olanlar.** `engine/terrain/deformationField.ts` (taşınmış, hiçbir
 yerden çağrılmıyor), `engine/physics/surface/` (`sinkage`, `wheelTracks`, `wheelSink`,
@@ -1730,7 +1734,7 @@ sonra 8i ve 8j.
       çukur basılınca 2,37 m², çukur genişleyince 3,46 m² oldu. Gerçek iz boyunca su
       kanal olduğu için çalışma alanının sınırına ulaşır (`open-boundary`, Forge'daki gibi).
       Kayıttan açılan oyun yürüyerek başlar; araca binik olma durumu kayda girmez.
-- [ ] **8e Deformasyon editörü ve ses.** Physical material'in `vehicle` /
+- [x] **8e Deformasyon editörü ve ses.** Physical material'in `vehicle` /
       `deformation` alanları Details'te; Landscape "Surface" görünüm kipi; çamur / kar
       `wheelSound` döngüleri; editör smoke'u.
       **Döküm (2026-12-03).** Fizik materyalleri koddaki ön ayarlar; Details katman panelinde:
@@ -1738,7 +1742,18 @@ sonra 8i ve 8j.
       (katmanın `physicalMaterialOverrides`'ı, tek Undo). "Surface" görünüm kipi katman başına
       fizik materyali rengi. `wheelSound`: teker başına yüzey sesi planı (saf, Codex) ve araç
       özelliğine bağlama; sesler F8-N. Editör smoke'u `tests/editor/landscapeSurface.spec.ts`.
-- [ ] **8f Hasar runtime'ı (D58, D59, E23, E24, F29).** `forge.fracture@1` /
+      **Uygulandı.**
+      - `09ba016`: Details katman panelinde Surface bölümü (Physical Material + şemalı
+        Surface Response, Advanced kapalı, tek Undo), Landscape `surface` görünüm kipi
+        (fizik materyali rengi) ve `WheelSoundMixer`.
+      - `c206f5c`: çamur / kar döngüleri `tools/audio/tyreLoops.ts` ile prosedürel, starter'da
+        `generated` (`AM_Tyre_{Mud,Snow}_Loop.wav`); `collision.ts` `wheelSound`, araç özelliği
+        teker başına konumlu döngü çalar.
+      - `244af43`: smoke `tests/editor/landscapePaint.spec.ts`'e eklendi (ayrı dosya açılmadı).
+
+      Gerçek WebGPU (`samples/offroad`): z ≈ −69'da çamur, z ≈ −10'dan sonra kar döngüsü
+      başladı (dosyalar 200, 4 sn döngü). Ses dengesi ve kabulü kullanıcıda.
+- [x] **8f Hasar runtime'ı (D58, D59, E23, E24, F29).** `forge.fracture@1` /
       `forge.deformable@1` (F8-D), bileşenler, World alt sistemleri; impact → göçük ve
       kırılma, parça bütçesi, debris / VFX / ses, navigasyon kirlenmesi, GUID anahtarlı
       kayıt ve model sürüm özeti (sözleşme R-05). Forge `fractureModule` (825),
@@ -1749,6 +1764,43 @@ sonra 8i ve 8j.
       sürüm özeti ve kayıt kodlayıcısı (Codex); F5 motor için hasar geometrisi kaynağı (Claude);
       F6 World alt sistemleri, VFX / ses, nav, `?debug`, `__forgeDev.damage`, `DamageServiceKey`
       (Claude); F7 K-180 v2 göçük verisi, deneme nesneleri, gerçek WebGPU doğrulaması (Claude).
+      **Uygulandı.**
+      - `c5c2685`: asset türleri, kayıt kodlayıcısı, model özeti.
+      - `f1fe5dd`: three'siz `DentTarget`, Forge'un 25 kontrolü.
+      - `72951d6`: runtime.
+        - `features/damage`: göçük kuyruğu 16, karede 2; tam / ankrajlı kırılma; asset ve level
+          (96) parça bütçesi; efekt aktörleri, kırılma sesi.
+        - `HiddenActorsKey`: kısmen kırılan kaynak gizlenir, çarpışması askıya alınır, parçaları
+          statik durur.
+        - `DamageServiceKey` (SDK 0.1.35), `DamageDebrisKey` (8g için), `?debug` satırı,
+          `__forgeDev.damage`; model mesh'leri `DamageGeometryKey` ile render kaynaklarından.
+      - `4d60c5f`: ankraj desteği heightfield'da.
+        - Rapier'in convex–heightfield kesişimi güvenilmez: tarayıcıda gömülü gövdeyi
+          bulmuyor, Node'da 30 cm yukarıdakini buluyor.
+        - Gövde köşeleri artık terrain yüzeyiyle karşılaştırılıyor; yeni kontrol eklendi.
+      - `e66f9f0`: K-180 göçük verisi, v1 değerleri, 21 bölge, kopma yok.
+      - `e4b478b`: Forge sidecar'ları importer'da JSON asset.
+      - `3bc99cc`: Forge'un sandık / duvar / paneli `samples/offroad/content/forge`'da, level
+        üreticisi yerleştiriyor.
+
+      Gerçek WebGPU (`samples/offroad`, başlıklı Chrome, `webgpu`, kaynak hatası 0):
+      - Yüklemede iki bake 21–39 ms.
+      - Düşen kutularla:
+        - Panel ve K-180 kaputu göçtü; göçük 0,7–1,7 ms, ilk göçük soğukken 5–7 ms.
+        - Duvar kısmen kırıldı: 24 parçadan 15'i düştü, 9'u ayakta; 13–16 ms.
+      - Sürüşte K-180 sandığı kırdı: 10 parça, 1,2 ms; parçalar 10 sn sonra kalktı. En çok
+        25 canlı parça (bütçe 96).
+      - Kaydet / yükle: K-180 5, panel 1 göçük aynı özetle; duvar 9 ayakta parçayla; sandık
+        silinmiş kaldı.
+
+      Sınırlar:
+      - İçerikte henüz `forge.particleEffect` yok. Forge'un çarpma sesi eski `forge.sound` türünde.
+        Deneme asset'lerinde efekt / ses boş kalıyor; efekt aktörünün belgesi spawn ile
+        doğrulandı.
+      - İç yüz materyalleri (meşe, beton) alınmadı.
+      - Enkaz kaydedilmez ve hücreye bağlı değil: ömrü ya da bütçesi dolunca kalkar.
+      - K-180 ayna bölgeleri kaputla biraz örtüşür.
+      - Çizim 8g'de.
 - [ ] **8g Hasar çizimi (G24, G25).** Deformable mesh senkronu (523), `dentWear` TSL'de
       (101), parça node'ları (55), kırılma geometrisi (119).
 - [ ] **8h Hasar editörü (A22, C02, C03).** Model editöründe Deformable parçaları,
@@ -2097,6 +2149,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
+| 2026-12-03 | v2.73 | Faz 8e (`09ba016`, `c206f5c`, `244af43`) ve 8f (`c5c2685`, `f1fe5dd`, `4d60c5f`, `72951d6`, `e66f9f0`, `e4b478b`, `3bc99cc`) uygulandı; gerçek WebGPU'da göçük, kısmi / tam kırılma, kayıt turu ve çamur / kar sesi. Heightfield'da ankraj desteği düzeltildi. Deneme nesneleri F8-O gibi `samples/offroad`'da (starter'a alınınca referans projesinde çift GUID çıktı). Açık: K-180'in yüklemede şasiye oturması |
 | 2026-12-03 | v2.72 | Faz 8e / 8f dökümü; kullanıcı kararları F8-K … F8-O (öneriler gibi): bileşenle bağlama, bileşen durumunda GUID anahtarlı kayıt + model özeti, yüklemede bake ve enkaz çizimi 8g'de, prosedürel lastik sesleri; navigasyon, deneme nesneleri, K-180 göçük verisi ve `DamageServiceKey` varsayılan. "Bu hafta Codex yok" notu kalktı. Yalnız belge |
 | 2026-12-03 | v2.71 | Faz 8d kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve kaba katmanı 11 kontrolüyle taşındı; `forge.terrainTracks@1` kayıt durumu, `CheckpointService.provideState` (SDK 0.1.34), kayıttan açılan Play'de pencere ve yeniden dolma hızı; birikinti yatağı çizilen izlerden, iz değişince en çok 10 Hz yeniden dolum, 128 × 128'e sığana kadar inceltme. Gerçek WebGPU'da `samples/offroad`: kayıt / yükleme turu (4 KB, 0,43 mm) ve çukurda birikinti (kuru → 2,37 → 3,46 m²). Odaklı testler (276), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:sdk-api` geçti; `smoke:render` push öncesi. |
 | 2026-12-03 | v2.70 | Faz 8b iz çizimi (`4cb73cf`): ıslak teker izi ve iz texel'leri motorda (Forge testleri yeniden yazıldı), TSL öteleme / berm / profil rengi / ıslaklık / ıslak iz, `copyTextureToTexture` ile kısmi yükleme (WebGL2'de tam), iz penceresinde CDLOD detayı, ikize çizildiği anın texel kopyası; `__forgeDev.terrainTracks`. Gerçek WebGPU'da `samples/offroad` çamurunda GPU − ikiz en çok 0,49 mm. Odaklı testler (274), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size` geçti; `smoke:render` push öncesi. Görsel kabul kullanıcıda. |
