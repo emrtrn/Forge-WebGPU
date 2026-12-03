@@ -276,6 +276,7 @@ derleyip başsız açar (rapor §4.8, A7, A8).
 | `content/packs/<id>/` | içerik paketleri; proje manifestte `contentPacks` ile seçer, kopyalanmaz (`engine:content/packs/<id>`) |
 | `samples/` | dış proje biçiminde örnekler (`samples/starter`), CI'da sözleşme testi |
 | `tests/fixtures/` | değişmez fixture'lar; testler geçici kopyada çalışır |
+| `tests/reference/forge-webgl/` | taşınan Forge kontrollerinin eski döngüyle koşması için referans kod (eski `Entity` / `components`, davranış ve hareket alt sistemleri, fizik gövde fixture'ı); yalnız testler import eder, ürün kodu etmez (Faz 6, `f9592d4`) |
 | `docs/planned/` | yaşayan plan ve mimari rapor |
 | `docs/archive/` | biten fazların ayrıntısı ([dizin](../archive/INDEX.md)) |
 
