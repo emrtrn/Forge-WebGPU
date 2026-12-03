@@ -1358,9 +1358,10 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
       sıralama ve sütun filtresi (`00d5f4e`). Satır kimliği sıralama ve
       filtrede korunur. Sanallaştırma ve düzenleme gerçek WebGPU editöründe
       doğrulandı.
-- [ ] **S10c** Aynı türdeki bütün asset'ler tek tabloda; her satır kendi
-      dosyasına kaydedilir. Tek dosyada liste de, dosya başına kayıt da
-      desteklenir.
+- [x] **S10c** Type Table aynı türdeki kayıtları ve dizilerin satırlarını
+      bir arada gösterir (`a9eb8a5`). Her değişiklik kaynak dosyasının
+      revizyonlu asset oturumuna gider. Farklı iki dosyaya düzenleme ve
+      kayıt, geri alma ve yineleme gerçek WebGPU editöründe doğrulandı.
 - [ ] **S10d** Değişen hücrenin vurgulanması ve git'teki son commit'teki değerine
       döndürülmesi, tablolar arası kayıt seçici, oyunun tutarlılık
       doğrulayıcısı. Git'i olmayan projede ve henüz commit'lenmemiş dosyada
