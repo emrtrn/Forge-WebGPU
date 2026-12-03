@@ -34,7 +34,8 @@ async function driveView(page: Page) {
       steer: Math.abs(wheels[0]?.quaternion.y ?? 0),
       spin: wheels[2]?.quaternion.x ?? 0,
       suspension: wheels.map(({ position }) => position.y),
-      loops: engineLoops.length,
+      // Tyre loops on the track's snow layer (phase 8e) are other buffers; only the engine's own count.
+      loops: engineLoops.filter((source) => source.buffer === loop?.buffer).length,
       audioRunning: loop?.context.state === "running",
       pitch: loop?.playbackRate.value ?? 0,
       audible: loop?.buffer?.getChannelData(0).some((value) => Math.abs(value) > 0.01) ?? false,
