@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.29
+
+API: a896379f734f4cdf
+
+Model sockets (plan S4). The editor's model preview reports bone names and
+can show the selected socket. `forge.model@2` stores optional sockets in its
+import settings. `forge.skeletalMesh@1` accepts an optional list of models to
+draw at those sockets.
+
 ## 0.1.28
 
 API: 4d08a74c8770cef5

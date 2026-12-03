@@ -338,7 +338,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.28"
+const SDK_VERSION: "0.1.29"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -702,10 +702,12 @@ interface AssetPreviewController
   focus: () => void
   info: () => AssetPreviewInfo
   select?: ((key: string) => void) | undefined
+  selectSocket?: ((index: number | null) => void) | undefined
   setTool: (tool: "select" | "move" | "rotate" | "scale") => void
   update: (document: Readonly<Record<string, unknown>>) => Promise<void>
 
 interface AssetPreviewInfo
+  readonly bones?: ReadonlyArray<string> | undefined
   readonly meshes: ReadonlyArray<{ readonly meshName: string; readonly primitiveIndex: number; readonly vertexCount: number; }>
   readonly slots: ReadonlyArray<string>
 
@@ -762,7 +764,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "mesh" | "terrain" | "gameplay" | "light" | "character" | "environment" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.28"
+const SDK_VERSION: "0.1.29"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

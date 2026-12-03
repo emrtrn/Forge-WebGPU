@@ -529,6 +529,43 @@ test("S3 animation: scrub a rig, preview clips and choose the component clip in 
   expect(errors).toEqual([]);
 });
 
+test("S4 sockets: select a bone, preview an offset, undo and save the model metadata", async ({ page }) => {
+  const errors = await open(page);
+  const file = `${FOLDER}/rig.glb.meta.json`;
+  const original = await readFile(disk(file));
+  await asset(page, "rig.glb");
+  const preview = page.getByTestId("asset-editor-preview");
+  const ready = () => expect(preview).toHaveAttribute("data-preview-ready", "1");
+  await ready();
+  const name = page.getByTestId("model-socket-name"), bone = page.getByTestId("model-socket-bone");
+  try {
+    await page.getByRole("button", { name: "Add Socket", exact: true }).click();
+    await name.fill("Grip");
+    await name.press("Tab");
+    await bone.selectOption("hand_r");
+    const offset = page.getByTestId("model-socket-local.p[0]");
+    await ready();
+    const before = await preview.screenshot();
+    await offset.fill("0.45");
+    await offset.press("Tab");
+    await ready();
+    expect(await preview.screenshot()).not.toEqual(before);
+    await page.getByTestId("asset-editor-undo").click();
+    await expect(offset).toHaveValue("0");
+    await page.getByTestId("asset-editor-redo").click();
+    await expect(offset).toHaveValue("0.45");
+    await save(page);
+    await close(page);
+    await asset(page, "rig.glb");
+    await page.getByLabel("Model Socket").selectOption({ label: "Grip" });
+    await expect(bone).toHaveValue("hand_r");
+    await expect(offset).toHaveValue("0.45");
+    expect((await json(file)).import.sockets).toEqual([{ name: "Grip", bone: "hand_r", local: { p: [0.45, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] } }]);
+    await close(page);
+    expect(errors).toEqual([]);
+  } finally { await writeFile(disk(file), original); }
+});
+
 test("dirty close: Cancel keeps draft, Discard closes; 409 keeps draft and Reload reads disk", async ({ page }) => {
   await open(page); await asset(page, "surface.material.json");
   const roughness = page.getByTestId("asset-field-roughness"); await roughness.fill("0.3"); await roughness.press("Tab");

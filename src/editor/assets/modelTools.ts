@@ -1,6 +1,7 @@
 import { assetRef, color, formFields, num } from "../../core/index.ts";
 import type { AssetEditorExtension, AssetEditorExtensionContext } from "../host/assetEditorTypes.ts";
 import { createFormView, type FormView } from "../ui/formView.ts";
+import { createModelSocketTools } from "./modelSocketTools.ts";
 
 export function createModelTools(ctx: AssetEditorExtensionContext): AssetEditorExtension {
   const doc = ctx.document, element = doc.createElement("section"), stats = doc.createElement("div"), slots = doc.createElement("div");
@@ -14,7 +15,8 @@ export function createModelTools(ctx: AssetEditorExtensionContext): AssetEditorE
   const form = createFormView({ document: doc, fields: formFields({ color: color({ default: "#ffffff", label: "Fill Color" }), alpha: num({ default: 1, min: 0, max: 1, label: "Fill Alpha" }) }),
     value: fill, disabled: ctx.readOnly, testIdPrefix: "asset-vertex", onChange: (change) => { fill = change.next; },
   });
-  element.append(stats, slots, tools, form.element,
+  const sockets = createModelSocketTools(ctx);
+  element.append(stats, sockets.element, slots, tools, form.element,
     button("Fill Asset Colors", "asset-vertex-fill", () => {
       const info = ctx.preview()?.info();
       if (!info?.meshes.length) { ctx.status("Model geometry is not ready."); return; }
@@ -28,6 +30,7 @@ export function createModelTools(ctx: AssetEditorExtensionContext): AssetEditorE
   return {
     element,
     update() {
+      sockets.update?.();
       const info = ctx.preview()?.info();
       stats.textContent = info ? `${info.meshes.length} primitives · ${info.meshes.reduce((sum, mesh) => sum + mesh.vertexCount, 0)} vertices · ${info.slots.length} slots` : "Loading model…";
       const value = ctx.value().import as Record<string, unknown>;

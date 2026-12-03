@@ -1,20 +1,24 @@
-import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type Skeleton } from "three/webgpu";
+import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type Object3D, type Skeleton } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { VehicleDriverKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { assignSlotMaterials, slotMaterialIds } from "../../render/resources/modelSlots.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
+import { createSocketPose, modelBones } from "../../render/resources/skeletalSockets.ts";
+import type { ModelTemplate } from "../../render/resources/worldResources.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
-import { SkeletalMesh } from "./schema.ts";
+import { SkeletalMesh, type SkeletalAttachment } from "./schema.ts";
 
 interface SkeletalView {
   readonly actor: ActorId;
   readonly key: string;
-  readonly guid: string;
+  readonly resources: string[];
   readonly holder: Group;
   readonly skeletons: Set<Skeleton>;
+  readonly sockets: (() => void)[];
   mixer: AnimationMixer | null;
   clips: readonly AnimationClip[];
   authoredClip: string;
@@ -23,11 +27,43 @@ interface SkeletalView {
   waiting: boolean;
 }
 
+function setupMeshes(root: Object3D, skeletons: Set<Skeleton>, castShadow: boolean): void {
+  root.traverse((object) => {
+    if (object instanceof Mesh) { object.castShadow = castShadow; object.receiveShadow = true; }
+    if (object instanceof SkinnedMesh) { object.frustumCulled = false; skeletons.add(object.skeleton); }
+  });
+}
+
 export default defineRenderBinding({
   feature: "forge.skeletal",
   create(ctx) {
     const entries = new Map<string, SkeletalView>();
     const id = (actor: ActorId, key: string) => `${actor}/${key}`;
+    const loadAttachment = async (entry: SkeletalView, template: ModelTemplate, rig: Object3D, data: SkeletalAttachment, castShadow: boolean) => {
+      const socket = template.sockets?.find(({ name }) => name === data.socket);
+      const bone = socket ? modelBones(rig).get(socket.bone) : null;
+      if (!socket || !bone || !data.model) return;
+      const active = () => entries.get(id(entry.actor, entry.key)) === entry;
+      entry.resources.push(resourceKey.model(data.model));
+      const prop = await ctx.resources.model(data.model);
+      if (!active()) return;
+      const materials = await Promise.all(slotMaterialIds(prop, []).map((guid, index) => {
+        const fallback = prop.slots[index]!;
+        if (!guid) return fallback;
+        entry.resources.push(ctx.resources.materialKey(guid));
+        return ctx.resources.material(guid).catch(() => fallback);
+      }));
+      if (!active()) return;
+      const copy = clone(prop.scene), mount = new Group();
+      mount.name = socket.name;
+      mount.matrixAutoUpdate = false;
+      const pose = createSocketPose(rig, bone, socket);
+      entry.sockets.push(() => { pose(mount.matrix); mount.matrixWorldNeedsUpdate = true; });
+      assignSlotMaterials(copy, prop.slots, materials);
+      setupMeshes(copy, entry.skeletons, castShadow);
+      mount.add(copy);
+      entry.holder.add(mount);
+    };
     const add = (actors: readonly WorldActor[]) => {
       for (const actor of actors) for (const [key, component] of Object.entries(actor.components)) {
         if (parseComponentTypeTag(component.type)?.name !== SkeletalMesh.name || typeof component.model !== "string") continue;
@@ -37,33 +73,26 @@ export default defineRenderBinding({
         holder.matrixAutoUpdate = false;
         tagActorObject(holder, actor.id);
         const entry: SkeletalView = {
-          actor: actor.id, key, guid, holder, skeletons: new Set(), mixer: null, clips: [],
+          actor: actor.id, key, resources: [resourceKey.model(guid)], holder, skeletons: new Set(), sockets: [], mixer: null, clips: [],
           authoredClip: typeof component.clip === "string" ? component.clip : "",
           loop: component.loop === true, active: new Map(), waiting: true,
         };
         entries.set(id(actor.id, key), entry);
         ctx.root.add(holder);
-        void ctx.resources.model(guid).then(({ scene, animations }) => {
+        void ctx.resources.model(guid).then(async (template) => {
           if (entries.get(id(actor.id, key)) !== entry) return;
+          const { scene, animations } = template;
           const rig = clone(scene);
-          rig.traverse((object) => {
-            if (object instanceof Mesh) {
-              object.castShadow = component.castShadow === true;
-              object.receiveShadow = true;
-            }
-            if (object instanceof SkinnedMesh) {
-              object.frustumCulled = false;
-              entry.skeletons.add(object.skeleton);
-            }
-          });
+          setupMeshes(rig, entry.skeletons, component.castShadow === true);
           holder.add(rig);
           if (animations?.length) {
             entry.clips = animations;
             entry.mixer = new AnimationMixer(rig);
             entry.mixer.timeScale = typeof component.speed === "number" ? component.speed : 1;
           }
-          entry.waiting = false;
-        }, () => { entry.waiting = false; });
+          const attachments = Array.isArray(component.attachments) ? component.attachments as unknown as readonly SkeletalAttachment[] : [];
+          await Promise.allSettled(attachments.map((data) => loadAttachment(entry, template, rig, data, component.castShadow === true)));
+        }).finally(() => { entry.waiting = false; }).catch(() => {});
       }
     };
     const remove = (actor: ActorId) => {
@@ -74,7 +103,7 @@ export default defineRenderBinding({
         if (entry.mixer) entry.mixer.uncacheRoot(entry.mixer.getRoot());
         for (const skeleton of entry.skeletons) skeleton.dispose();
         entry.holder.removeFromParent();
-        ctx.resources.release(resourceKey.model(entry.guid));
+        for (const resource of entry.resources) ctx.resources.release(resource);
       }
     };
     return {
@@ -94,7 +123,10 @@ export default defineRenderBinding({
           componentWorldMatrix(ctx.world, actor, entry.key, entry.holder.matrix);
           entry.holder.matrixWorldNeedsUpdate = true;
           const mixer = entry.mixer;
-          if (!mixer) continue;
+          if (!mixer) {
+            for (const apply of entry.sockets) apply();
+            continue;
+          }
           const requested = selection?.current(entry.actor, entry.key) ?? entry.authoredClip;
           const blend = selection?.currentBlend(entry.actor, entry.key);
           const desired = new Map<AnimationClip, number>();
@@ -128,6 +160,7 @@ export default defineRenderBinding({
             action.setEffectiveWeight(weight / totalWeight);
           }
           mixer.update(dt);
+          for (const apply of entry.sockets) apply();
         }
       },
       dispose() { for (const { actor } of entries.values()) remove(actor); },

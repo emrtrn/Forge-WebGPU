@@ -12,8 +12,10 @@ import { applyModelVertexColors, applyUvwMapping, modelPrimitives, type ModelVer
 import { assignSlotMaterials } from "../resources/modelSlots.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
+import { modelBones } from "../resources/skeletalSockets.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
 import { createModelAnimationPreview } from "./modelAnimationPreview.ts";
+import { createModelSocketPreview } from "./modelSocketPreview.ts";
 
 export interface PreviewClassWorld { readonly scene: Object3D; frame(dt: number): void; dispose(): void }
 export interface AssetPreviewContext {
@@ -43,6 +45,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   scene.add(new AmbientLight(0xffffff, 1.4), sun, subject);
   const resources = ctx.host.resources(`asset-preview:${ctx.guid}`);
   const animation = kind === "model" ? createModelAnimationPreview(ctx.container) : null;
+  const socketPreview = kind === "model" ? createModelSocketPreview(scene) : null;
   let doc: Readonly<Record<string, unknown>> = {};
   const controls = createAssetPreviewControls(ctx.container, camera, {
     uvw: () => kind === "model" ? uvwOf(doc.import) : null,
@@ -52,6 +55,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
   let info: AssetPreviewInfo = { slots: [], meshes: [] };
   let privateGeometries: { dispose(): void }[] = [], privateMaterials: Material[] = [], held: string[] = [];
   const clear = () => {
+    socketPreview?.detach();
     animation?.detach();
     subject.clear();
     world?.dispose(); world = null;
@@ -64,6 +68,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
     camera.aspect = width / height; camera.updateProjectionMatrix();
     world?.frame(1 / 60);
     animation?.frame(performance.now());
+    socketPreview?.frame();
     // Instanced class geometry receives its matrices in renderSync, after
     // its async loads settle. Frame the real subject, not the empty rig.
     const bounds = new Box3().setFromObject(subject);
@@ -142,7 +147,11 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
           assignSlotMaterials(object, template.slots, copies);
           applyUvwMapping(object, uvwOf(settings), false);
           if (Array.isArray(settings.vertexColors)) applyModelVertexColors(object, settings.vertexColors as unknown as ModelVertexColors[], ctx.status);
-          info = { slots: template.slots.map((material, i) => material.name || `Element ${i}`), meshes: modelPrimitives(object).map(({ meshName, primitiveIndex, vertexCount }) => ({ meshName, primitiveIndex, vertexCount })) };
+          info = {
+            slots: template.slots.map((material, i) => material.name || `Element ${i}`),
+            meshes: modelPrimitives(object).map(({ meshName, primitiveIndex, vertexCount }) => ({ meshName, primitiveIndex, vertexCount })),
+            bones: [...modelBones(object).keys()],
+          };
         } else {
           if (disposed || ticket !== generation) return;
           clear();
@@ -160,6 +169,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
         subject.add(object);
         if (!framed) { controls.frame(subject); framed = true; }
         if (model) animation?.attach(object, model.animations ?? []);
+        socketPreview?.attach(object, next.import);
         loaded = true;
       } catch (error) {
         abandon();
@@ -169,10 +179,11 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
     info: () => info,
     focus: () => controls.frame(subject),
     setTool: (tool) => controls.setTool(ctx.readOnly ? "select" : tool),
+    selectSocket: (index) => socketPreview?.select(index),
     dispose() {
       if (disposed) return;
       disposed = true; generation++;
-      clear(); animation?.dispose(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
+      clear(); animation?.dispose(); socketPreview?.dispose(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
       if (raw) void raw.then((model) => {
         model.scene.traverse((object) => { if (object instanceof Mesh) { object.geometry.dispose(); for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose(); } });
         for (const texture of rawTextures) texture.dispose();
