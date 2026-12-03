@@ -109,7 +109,7 @@ fazına göre verildi (onaylandı 2026-11-11).
 | INV-C02 | Static Mesh editörü: Deformable parçaları | `src/editor/staticMeshDeformable*.ts` | 8 | uyarla | deformable-editor, deformable-parts | | |
 | INV-C03 | Static Mesh editörü: Fracture (Voronoi bake, destek grafiği) | `src/editor/staticMeshFracture.ts` | 8 | uyarla | fracture-editor | | |
 | INV-C04 | Skeletal Mesh editörü (Persona): iskelet, soketler | `src/editor/SkeletalMeshEditor.ts`, `assetSkeletonStore.ts` | 6 | yeniden tasarla | — | S3, S4 (2026-11-29): Forge editörü taşınmaz; model editörüne animasyon görünümü ve soket | |
-| INV-C05 | Skeletal Mesh editörü: animasyon modu | `SkeletalMeshEditor.ts` | 6 | yeniden tasarla | — | S3, S5 (2026-11-29): klip listesi, oynatma, zaman çubuğu, klip seçici, olay işareti | |
+| INV-C05 | Skeletal Mesh editörü: animasyon modu | `SkeletalMeshEditor.ts` | 6 | yeniden tasarla | — | S3, S5 (2026-11-29): klip listesi, oynatma, zaman çubuğu, klip seçici, olay işareti | Model editörü ve Play'de doğrulandı (`0a29d33`, `8e29945`) |
 | INV-C06 | Skeletal Mesh editörü: fizik modu (ragdoll gövdeleri) | `SkeletalMeshEditor.ts` | — | — | — | Taşınmaz (S9, 2026-11-29): K12 ragdoll'u taşımıyor | |
 | INV-C07 | Actor Script editörü: bileşen ağacı, Add Component, değişkenler, olay bağlamaları, sınıf varsayılanları, viewport | `src/editor/ActorScript{Editor,Viewport}.ts` | 4 | yeniden tasarla | — | Yalnız prefab: bileşen ağacı, Add Component, sınıf varsayılanları, viewport (`forge.actorClass/1` 2a'da). Değişkenler ve olay bağlamaları taşınmaz (K12) | Faz 4 / 7: ortak oturum, bileşen ağacı / ebeveynlik / varsayılanlar, izole editör World'ü, kayıtta override uyumluluk denetimi |
 | INV-C08 | Material editörü: önayarlar, katman karışımı, anizotropi, UV tiling, ORM, maske, önizleme | `src/editor/MaterialEditor.ts`, `materialStore.ts` | 3 / 4 | yeniden yaz | — | `ForgeMaterialDef` → node material Faz 3, editör Faz 4 | Faz 4 / 7: şemadan form, mevcut preset'ler, özel taslak materyalli küre; kayıt sonrası sahne / thumbnail tazeleme |
@@ -365,6 +365,11 @@ taşınır.
 
 **Faz 7 (2026-11-30).** Okyanus kapsama ve kıyı alanı, göl havzası ve yatak düzenleme, nehir şeridi ve tekerlek izleri WebGPU motoruna taşındı. Okyanus workgroup IFFT kullanıyor. Su, aynalar ve birikintiler aynı düzlemdeki yansımaları paylaşıyor. 20 su ve üç World Terrain taşıma kontrolüyle **A 1.019 / 1.021**. Ayrıntılı ölçüm ve açık görsel kabul [ana planda](planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-7--su-ve-yansımalar).
 
+**Faz 6 S5 (2026-12-03).** `8e29945` model editörünün klip zaman çubuğuna
+isimli olay işaretleri ve oyuna `onAnimationEvent` aboneliği ekledi
+(INV-C05, INV-F09). İşaretin kaydı, geri alınması ve Play'de teslimi gerçek
+WebGPU'da doğrulandı.
+
 **Faz 6 S4 (2026-12-03).** `c701064` model meta dosyasına kemik soketlerini,
 model editörüne animasyonla hareket eden eksen önizlemesini ve Skeletal
 Mesh'e sokette model çizimini ekledi (INV-C04, INV-G23). Fizik için kemik
@@ -373,7 +378,7 @@ pozu gereksinimi mimari §4.7'de.
 **Faz 6 S3 (2026-12-03).** Model önizlemesi, GLB kliplerini oynatır ve zaman
 çubuğundan poz örnekler. Skeletal Mesh klibi Details ve aktör sınıfı
 editöründen seçilir. INV-C04'ün animasyon görünümü ve INV-C05'in klip seçimi
-`0a29d33` ile doğrulandı. Animasyon olayı (S5) açık.
+`0a29d33` ile doğrulandı.
 
 **Faz 6d (2026-11-29).** World araç kontrolü ve spline sürücüsü, şemalı araç
 varlığı ile genel editör ve sınıf tabanlı araç yerleştirme doğrulandı

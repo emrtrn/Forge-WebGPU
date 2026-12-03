@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.117 · 2026-12-03 — §4.7 S4 model soketleri, görsel bağlantı ve fizik için kemik pozu gereksinimi.
+**Güncelleme** v1.118 · 2026-12-03 — §4.7 S5 animasyon işaretleri ve oyuna olay teslimi.
+
+**Önceki güncelleme** v1.117 · 2026-12-03 — §4.7 S4 model soketleri, görsel bağlantı ve fizik için kemik pozu gereksinimi.
 
 **Önceki güncelleme** v1.116 · 2026-12-03 — §4.7 S3 klip önizlemesi ve seçici.
 
@@ -1921,6 +1923,15 @@ düşen alan uyarı değil, **hatadır**.
     erişilen üç boyutlu transformlar vermeli. İstemci çizimi ve başsız World
     aynı fizik sonucunu üretmeli. Geçerli pozu bulunmayan kemik için isabet
     kutusu sorguya katılmaz. Bu adımda görsel poz `renderSync` içinde çalışır.
+  - *S5 animasyon işaretleri (2026-12-03):* `forge.model@2` içe aktarma
+    ayarlarında her işaret klip adı, olay adı ve klip başından saniye taşır.
+    Model editörü işareti zaman çubuğunda gösterir. Tek etkin klibin
+    pozunu ilerleten `renderSync`, geçilen işaretleri zaman sırasıyla
+    kuyruğa alır. Bu hesap başlangıcı, döngü sınırını ve oynatma hızını
+    izler. World bir sonraki `postPhysics` adımında, aktör hâlâ etkinse
+    olayı `SkeletalClipsKey.onAnimationEvent` abonelerine verir. Bu olaylar
+    çizimle çalışan Play kipine aittir. Fizik için kemik pozu gereksinimi
+    ayrı simülasyon sözleşmesinde durur.
   - *Oyun modu sınırı (kullanıcı, 2026-11-29; S11, v1.110'da düzeltildi):* motor
     level kurmanın yanında **bakış açısını ve kontrolü** hazır verir: oyuncunun
     nasıl gördüğü ve hareket ettiği (third-person, first-person, araç sürme,
