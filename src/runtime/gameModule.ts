@@ -62,25 +62,45 @@ export function defineGameModule(module: Omit<GameModuleDef, "kind" | "features"
     behaviors: Object.freeze(behaviors), gameModes: Object.freeze(gameModes) });
 }
 
+type GameModuleHook = "onBeginPlay" | "mode.create" | "mode.tick" | "mode.dispose" | "onEndPlay";
+export type GameModuleErrorHandler = (id: string, hook: GameModuleHook, error: unknown) => void;
+
 /** The module's hooks as a subsystem, to install after every feature. */
-export function gameModuleSubsystem(module: GameModuleDef): SubsystemDef {
+export function gameModuleSubsystem(module: GameModuleDef, report: GameModuleErrorHandler = (id, hook, error) => {
+  console.error(`[forge game] ${id} failed in ${hook}:`, error);
+}): SubsystemDef {
   return defineSubsystem({
     id: `${module.id}.module`,
     tickGroups: ["prePhysics"],
     create(ctx) {
       let mode: ReturnType<GameModeDef["create"]> | undefined;
+      let quarantined = false;
+      function run(hook: GameModuleHook, call: () => void): void {
+        try {
+          call();
+        } catch (error) {
+          if (quarantined) return;
+          quarantined = true;
+          report(module.id, hook, error);
+        }
+      }
       return {
         beginPlay() {
-          module.onBeginPlay?.(ctx);
+          quarantined = false;
+          run("onBeginPlay", () => module.onBeginPlay?.(ctx));
+          if (quarantined) return;
           const id = ctx.services.require(LevelSettingsKey).current.gameMode;
-          mode = module.gameModes?.find((entry) => entry.id === id)?.create(ctx);
+          const definition = module.gameModes.find((entry) => entry.id === id);
+          if (definition) run("mode.create", () => { mode = definition.create(ctx); });
         },
-        tick(_group, dt) { mode?.tick?.(dt); },
+        tick(_group, dt) {
+          if (!quarantined && mode?.tick) run("mode.tick", () => mode?.tick?.(dt));
+        },
         endPlay(reason) {
           const ending = mode;
           mode = undefined;
-          try { ending?.dispose?.(); }
-          finally { module.onEndPlay?.(ctx, reason); }
+          try { run("mode.dispose", () => ending?.dispose?.()); }
+          finally { run("onEndPlay", () => module.onEndPlay?.(ctx, reason)); }
         },
       };
     },

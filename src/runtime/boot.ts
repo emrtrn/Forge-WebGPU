@@ -38,7 +38,7 @@ import { InputHostKey, type InputHost } from "../engine/input/inputService.ts";
 import { BehaviorDefinitionsKey } from "../engine/behavior/worldBehavior.ts";
 import { WorldAudioHostKey, type WorldAudioHost } from "../engine/audio/worldAudio.ts";
 import { TerrainResidencyKey, type HeadlessTerrainSource } from "../engine/terrain/terrainResidency.ts";
-import { gameModuleSubsystem, type GameModuleDef } from "./gameModule.ts";
+import { gameModuleSubsystem, type GameModuleDef, type GameModuleErrorHandler } from "./gameModule.ts";
 import { installWorldCheckpoint, type CheckpointOptions } from "./persistence/worldCheckpoint.ts";
 import { BrowserUiHostKey, type BrowserUiHost } from "./ui/uiHost.ts";
 import { createDataAssets, DataAssetsKey, WorldJsonAssetsKey, type DataAssetDirectory, type WorldJsonLoader } from "../engine/world/worldAssets.ts";
@@ -112,6 +112,8 @@ export interface BootOptions {
   /** Engine features; the game module's come after them. */
   readonly features: readonly FeatureDef[];
   readonly gameModule?: GameModuleDef;
+  /** Reports a quarantined game hook. Verification hosts may turn it into a failure. */
+  readonly onGameModuleError?: GameModuleErrorHandler;
   /** The renderer; none in a headless boot. */
   readonly render?: BootRender;
   readonly input?: InputHost;
@@ -191,7 +193,8 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     update("Preparing engine features");
     const features = [...options.features, ...(options.gameModule?.features ?? [])];
     if (options.gameModule) {
-      features.push(defineFeature({ id: options.gameModule.id, subsystems: [gameModuleSubsystem(options.gameModule)] }));
+      const module = gameModuleSubsystem(options.gameModule, options.onGameModuleError);
+      features.push(defineFeature({ id: options.gameModule.id, subsystems: [module] }));
     }
     const registry = createSchemaRegistry();
     installFeatures(features, registry);

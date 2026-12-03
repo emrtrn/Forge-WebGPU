@@ -67,6 +67,7 @@ interface RunningGameShape {
 type BootGame = (options: {
   features: readonly FeatureDef[];
   gameModule?: GameModuleShape;
+  onGameModuleError?: (id: string, hook: string, error: unknown) => void;
   strict: boolean;
   modelCollision?: ModelCollisionSource;
   modelGeometry?: ModelCollisionGeometry;
@@ -174,6 +175,7 @@ async function checkOne(vite: ViteDevServer, engineRoot: string, root: string): 
   const game = await bootGame({
     features,
     ...(gameModule ? { gameModule } : {}),
+    onGameModuleError: (_id, _hook, error) => { throw error; },
     strict: true,
     modelCollision: (id) => index.entries.get(id)?.type === "forge.model" ? {
       bounds: bounds.get(id) ?? null, settings: index.metas.get(id)?.import.collision,

@@ -234,6 +234,33 @@ describe("bootGame", () => {
     expect(log).toEqual(["feature beginPlay", "game beginPlay, 1 fog", "game endPlay stopped", "feature endPlay stopped"]);
   });
 
+  test("a failing game mode is quarantined while the world continues ticking and cleans up", async () => {
+    const log: string[] = [];
+    const errors: unknown[] = [];
+    const error = new Error("mode tick failed");
+    const gameModule = defineGameModule({
+      id: "test.game",
+      gameModes: [{
+        id: "test.mode", label: "Mode",
+        create: () => ({ tick: () => { throw error; }, dispose: () => log.push("mode dispose") }),
+      }],
+      onEndPlay: () => log.push("game cleanup"),
+    });
+    const { options, step, shown } = harness({
+      features: [components, ticker(log)], gameModule,
+      loadLevel: async () => ({ level: { ...LEVEL, settings: { gameMode: "test.mode" } } }),
+      onGameModuleError: (...args) => errors.push(args),
+    });
+    const game = (await bootGame(options))!;
+    step(0);
+    step(16);
+    expect(errors).toEqual([["test.game", "mode.tick", error]]);
+    expect(log.filter((event) => event.startsWith("tick "))).toHaveLength(2);
+    expect(shown.some((event) => event.kind === "error")).toBe(false);
+    game.stop();
+    expect(log.slice(-3)).toEqual(["mode dispose", "game cleanup", "feature endPlay stopped"]);
+  });
+
   test.each(["test.tps", "test.unavailable", ""])("uses only the registered level mode (%s)", async (gameMode) => {
     const log: string[] = [];
     const warnings: string[] = [];
