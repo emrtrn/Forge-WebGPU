@@ -26,6 +26,7 @@
 // phase 3 step 7: `npm run measure:sky-capture`), and installs GPU-driven
 // foliage batches for the render smoke (phase 5c step 5.1).
 
+import { TerrainDeformationKey } from "./engine/terrain/terrainDeformation.ts";
 import type { CameraPose } from "./render/viewer/cameraPose.ts";
 import type { DevGpuDriven } from "./render/gpu/gpuDrivenDev.ts";
 import type { FeatureDef } from "./core/index.ts";
@@ -273,6 +274,7 @@ async function start(): Promise<void> {
     attachDebugPanel(document, {
       host: () => viewer.host,
       environment: () => booted.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null,
+      deformation: () => booted.world.services.get(TerrainDeformationKey)?.snapshot() ?? null,
       ...(booted.armFrameCapture ? { armFrameCapture: booted.armFrameCapture } : {}),
       ...(timeControl ? { timeControl } : {}),
     });

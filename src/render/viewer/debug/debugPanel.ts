@@ -42,6 +42,7 @@ import {
   formatWorldEnvironment,
   groupThousands,
 } from "../../../engine/perf/perfReadout.ts";
+import { formatTerrainDeformation, type TerrainDeformationSnapshot } from "../../../engine/terrain/terrainDeformation.ts";
 import { formatTerrainStreaming, terrainStreamingSnapshot, type TerrainStreamingSnapshot } from "../../../engine/terrain/terrainStreamingDebug.ts";
 import { buildSceneCostSnapshot, type SceneCostObject, type SceneCostSnapshot } from "../../../engine/perf/sceneCost.ts";
 import type { RenderHost } from "../../host/renderHost.ts";
@@ -72,6 +73,8 @@ export interface DebugPanelSources {
   /** Delivers the next completed frame when the host supports profiling. */
   readonly armFrameCapture?: (listener: FrameCaptureListener) => void;
   readonly timeControl?: TimeControl;
+  /** Runtime tracks in soft terrain (phase 8a); null while no deformable terrain exists. */
+  readonly deformation?: () => TerrainDeformationSnapshot | null;
   /** What to show, read at every rebuild; everything without one. */
   readonly view?: () => StatsView;
 }
@@ -205,9 +208,13 @@ function memoryLines(host: RenderHost): string[] {
   return formatMemory({ render: { geometries: memory.geometries, textures: memory.textures, programs: memory.programs ?? 0 }, jsHeapBytes: used, jsHeapLimitBytes: limit });
 }
 
-function worldLines(host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null): string[] {
+function worldLines(
+  host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null,
+  deformation: TerrainDeformationSnapshot | null,
+): string[] {
   const lines = environment ? [formatWorldEnvironment(environment)] : [];
   if (terrain) lines.push(...formatTerrainStreaming(terrain));
+  if (deformation) lines.push(formatTerrainDeformation(deformation));
   const zones = host.world?.zones?.stats();
   if (zones && zones.zones > 0) lines.push(...formatZones(zones));
   const foliage = host.world ? foliageProbe(host.world.scene) : null;
@@ -216,7 +223,10 @@ function worldLines(host: RenderHost, environment: Readonly<WorldEnvironmentStat
 }
 
 /** The readout text for the host as it is now: the FPS line and the sections `view` shows. */
-export function debugReadout(host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null = null, view: StatsView = FULL_STATS_VIEW): string {
+export function debugReadout(
+  host: RenderHost, environment: Readonly<WorldEnvironmentState> | null, terrain: TerrainStreamingSnapshot | null = null,
+  view: StatsView = FULL_STATS_VIEW, deformation: TerrainDeformationSnapshot | null = null,
+): string {
   const lines: string[] = [];
   if (view.fps) {
     const frameTime = host.perf.metrics().averageFrameTimeMs;
@@ -226,7 +236,7 @@ export function debugReadout(host: RenderHost, environment: Readonly<WorldEnviro
   if (view.sections.has("rendering")) lines.push(...renderingLines(host));
   if (view.sections.has("scene")) lines.push(...sceneLines(host));
   if (view.sections.has("memory")) lines.push(...memoryLines(host));
-  if (view.sections.has("world")) lines.push(...worldLines(host, environment, terrain));
+  if (view.sections.has("world")) lines.push(...worldLines(host, environment, terrain, deformation));
   return lines.join("\n");
 }
 
@@ -295,7 +305,8 @@ export function attachDebugPanel(document: Document, sources: DebugPanelSources)
     const host = sources.host();
     if (!host) return;
     const terrain = view.sections.has("world") ? hostTerrainStreaming(host) : null;
-    readout.textContent = debugReadout(host, sources.environment?.() ?? null, terrain, view);
+    readout.textContent = debugReadout(host, sources.environment?.() ?? null, terrain, view,
+      view.sections.has("world") ? sources.deformation?.() ?? null : null);
     terrainMap.update(terrain);
   };
   const timer = (document.defaultView ?? window).setInterval(refresh, UPDATE_INTERVAL_MS);

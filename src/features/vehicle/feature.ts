@@ -7,6 +7,7 @@ import { createPhysicalMaterialSurfaceProvider } from "../../engine/physics/surf
 import { vehicleEngineSoundLevels } from "../../engine/physics/vehicle/vehicleEngineSound.ts";
 import { createReferenceCarDefinition, resolveVehicleDefinition, type VehicleDefinition } from "../../engine/physics/vehicle/vehicleTypes.ts";
 import { VehicleDriverKey, VehicleEntryKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { createTerrainDeformation } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { createTerrainSurfaceProvider } from "../../engine/terrain/terrainSurface.ts";
 import { WorldJsonAssetsKey } from "../../engine/world/worldAssets.ts";
@@ -180,5 +181,9 @@ export default defineFeature({
         dispose() { for (const id of vehicles.keys()) remove(id); },
       };
     },
+  }), defineSubsystem({
+    // Phase 8a: tracks in soft terrain under every vehicle's wheels.
+    id: "forge.terrainDeformation",
+    create: (world) => createTerrainDeformation(world),
   })],
 });

@@ -125,6 +125,11 @@ export function createTerrainResidency(services: Services) {
       for (const [id, handle] of placements) if (id.startsWith(`${actor}/`)) handle.dispose();
     },
     samplerFor(id: string) { return samplers.get(id); },
+    /** Some placed terrain has a paint layer that takes tracks (phase 8a). */
+    deformable(): boolean {
+      for (const sampler of samplers.values()) if (sampler.deformable) return true;
+      return false;
+    },
     revision: () => generation,
     documents: () => documents.values(),
     dispose(): void {
