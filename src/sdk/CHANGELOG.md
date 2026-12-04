@@ -14,8 +14,8 @@ API: 2595a13698858cdf
 
 No change to the surface. The snapshot prints the same unions
 (`ActorTypeIcon`, `OutlinerType` and the fields typed with them) with their
-members in another order, after phase 8g changed the order in which the
-compiler meets these types.
+members in another order, since `a6123a3` (World Builder geology) changed
+the order in which the compiler meets these types.
 
 ## 0.1.35
 

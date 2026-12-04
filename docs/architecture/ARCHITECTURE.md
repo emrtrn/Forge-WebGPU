@@ -51,12 +51,17 @@ culling iptal (R9b Z0), iç mekân görünürlüğü R9b bölge sistemi: çekird
 ve `zoneGeneration.ts` / `zoneLevel.ts`, çizim `render/sync/zoneDrawing.ts` (instanced bölme,
 GPU yolunda örnek başına bölge maskesi), şemalar ve editör `features/zone`, araç `tools/zones`.
 
-Hasar (Faz 8f, rapor A14): `features/damage` aktörün `forge.deformable` /
+Hasar (Faz 8f / 8g, rapor A14): `features/damage` aktörün `forge.deformable` /
 `forge.fracturable` bileşenini asset'ine bağlar. Darbede göçük ya da kırılma olur; durum
 bileşende kaydedilir. Saf algoritmalar `engine/physics/{fracture,deformable}`'da. Hizmetler:
 - `DamageServiceKey` (SDK);
-- `DamageDebrisKey`: canlı parçalar, çizimi 8g'de;
-- `HiddenActorsKey`: kısmen kırılan kaynağı Static Mesh çiziminden çıkarır.
+- `DamageDebrisKey`: canlı parçalar ve yüklemedeki bake'ler;
+- `DamageDentsKey`: göçebilen aktörlerin `DentTarget`'ı;
+- `HiddenActorsKey`: kısmen kırılan ya da göçen Static Mesh'i batch'ten çıkarır (sahipli).
+
+Çizim `features/damage/render.ts`'te: göçen Static Mesh kopyası, instanced enkaz ve kopan
+parça. Aracın göçüğünü `features/vehicle/render.ts` çizer. Ortak parçalar
+`render/damage/dentedModel.ts` ve `render/materials/dentWear.ts`.
 
 ## Özellik klasörü
 

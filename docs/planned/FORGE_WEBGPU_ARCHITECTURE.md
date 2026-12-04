@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.124 · 2026-12-03 — A14: 8e ve 8f uygulandı. Hasar `features/damage`'da; kısmen kırılan kaynak `HiddenActorsKey` ile gizlenir. Enkaz `DamageDebrisKey` ile listelenir. World Support heightfield'da gövde köşelerini yüzeyle karşılaştırır. Lastik döngüleri prosedürel.
+**Güncelleme** v1.126 · 2026-12-04 — A14: 8g uygulandı. Göçük mesh'te (`render/damage/dentedModel.ts`), aşınma TSL'de, enkaz instanced. `HiddenActorsKey` sahipli. K-180 doğuşta terrain'i bekliyor (`PhysicsSubsystem.waitForGround`).
+
+**Önceki güncelleme** v1.124 · 2026-12-03 — A14: 8e ve 8f uygulandı. Hasar `features/damage`'da; kısmen kırılan kaynak `HiddenActorsKey` ile gizlenir. Enkaz `DamageDebrisKey` ile listelenir. World Support heightfield'da gövde köşelerini yüzeyle karşılaştırır. Lastik döngüleri prosedürel.
 
 **Önceki güncelleme** v1.123 · 2026-12-03 — A14: 8e / 8f kararları (F8-K … F8-O): hasar bileşenle bağlanır, kayıt bileşenin çalışma durumunda (GUID + model özeti), kırılma yüklemede bake, enkaz motor hizmeti ve çizimi 8g'de, lastik sesleri prosedürel.
 
@@ -3099,4 +3101,11 @@ World'de kalır (durumu bileşende): `HiddenActorsKey` ile çizilmez, çarpışm
 parçaları statik gövde olur. Model mesh'leri motora `DamageGeometryKey` ile render
 kaynaklarından gelir; başsız açılışta yok. World Support'ta Rapier'in convex–heightfield
 kesişimi kullanılmaz: gövde köşeleri heightfield yüzeyiyle karşılaştırılır. Forge'un fracture /
-deformable sidecar'ları importer'da modelin yanında JSON asset olur |
+deformable sidecar'ları importer'da modelin yanında JSON asset olur. **8g uygulandı (2026-12-04).**
+Göçebilen mesh yüklemede kendi geometrisini alır ve `DentTarget` yüzeyinden yeniden yazılır
+(`render/damage/dentedModel.ts`). Boya aşınması asset'in `wear` materyallerinde, TSL'de. Araç
+kendi göçüğünü çizer. Göçen Static Mesh kopyası yüklemeden itibaren sahnede sıfır örnekle durur
+ve ilk göçükte batch'ten çıkar. `HiddenActorsKey` sahiplidir (`fracture`, `dents`). Enkaz,
+bake'in parça geometrisinden asset × parça başına instanced çizilir. Asset başına sıfır örnekli
+bir tutucu vardır; ilk kırılmada pipeline derlenmez. Araç gövdesi, tekerleklerinin altındaki
+statik zemin gelene kadar yerçekimsiz bekler (`PhysicsSubsystem.waitForGround`) |

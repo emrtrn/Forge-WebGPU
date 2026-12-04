@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.73 · 2026-12-03 — Faz 8e ve 8f uygulandı. 8e: katmanın fizik materyali Details'te, Surface görünüm kipi, prosedürel çamur / kar lastik döngüleri. 8f: göçük ve kırılma runtime'ı, K-180 göçük verisi, Forge sidecar'ları JSON asset olarak, `samples/offroad`'da deneme nesneleri. Gerçek WebGPU'da göçük, kısmi / tam kırılma, kaydet / yükle ve lastik sesleri doğrulandı. Ses dengesi ve sürüş kabulü kullanıcıda; sırada 8g (çizim).
+**Güncelleme** v2.75 · 2026-12-04 — Faz 8g uygulandı (`336519c`, `31b32e8`). Göçükler mesh'te, boya aşınması TSL'de. Enkaz instanced çiziliyor, kopan parça kendi mesh'leriyle. İlk göçük ve ilk kırılma pipeline derlemiyor. K-180 yüklemede tekerleklerinin altındaki terrain'i bekliyor, açılışta göçük yok. Görsel kabul kullanıcıda; sırada 8h.
+
+**Önceki güncelleme** v2.73 · 2026-12-03 — Faz 8e ve 8f uygulandı. 8e: katmanın fizik materyali Details'te, Surface görünüm kipi, prosedürel çamur / kar lastik döngüleri. 8f: göçük ve kırılma runtime'ı, K-180 göçük verisi, Forge sidecar'ları JSON asset olarak, `samples/offroad`'da deneme nesneleri. Gerçek WebGPU'da göçük, kısmi / tam kırılma, kaydet / yükle ve lastik sesleri doğrulandı. Ses dengesi ve sürüş kabulü kullanıcıda; sırada 8g (çizim).
 
 **Önceki güncelleme** v2.72 · 2026-12-03 — Faz 8e / 8f dökümü ve kararlar F8-K … F8-O (kullanıcı, öneriler gibi): hasar bileşenle bağlanır, kayıt bileşenin çalışma durumunda, kırılma yüklemede bake edilir ve enkaz 8g'de çizilir, çamur / kar lastik sesleri prosedürel sentezle. 8e ve 8f paralel yürür; Codex saf parçaları yazar.
 
@@ -1626,11 +1628,11 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 **Durum (2026-12-03).** Kullanıcı Faz 8'i başlattı; döküm ve F8-A … F8-J kararları
 onaylı (öneriler olduğu gibi, test sahnesi ve Doruk K-180 v2 kullanıcının eki).
 Faz 6 kapısı ve Ridgebound pilotu beklenmez. `samples/offroad` ve Doruk K-180 bağlandı
-(`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`), 8d (`1787e1d`), 8e ve 8f uygulandı; kullanıcının
-gerçek WebGPU sürüş denemesi, izlerin görsel kabulü ve lastik sesi dengesi bekliyor. Sıradaki:
-8g (hasar çizimi).
-Açık bulgu (karar kullanıcıda): K-180 yüklemede şasisiyle terrain'e oturuyor (5,4 + 3,4 kN·s);
-yeni göçük sistemi bunu her açılışta 2 mm'lik bir göçük olarak kaydediyor.
+(`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`), 8d (`1787e1d`), 8e, 8f ve 8g uygulandı. Kullanıcının
+gerçek WebGPU sürüş denemesi, iz ve hasar çiziminin görsel kabulü ve lastik sesi dengesi
+bekliyor. Sıradaki: 8h (hasar editörü).
+K-180'in yüklemede şasisiyle terrain'e oturması 8g'de düzeltildi (`336519c`). Araç,
+tekerleklerinin altındaki terrain çarpıştırıcısı gelene kadar yerçekimsiz bekliyor.
 
 **Başlangıçta hazır olanlar.** `engine/terrain/deformationField.ts` (taşınmış, hiçbir
 yerden çağrılmıyor), `engine/physics/surface/` (`sinkage`, `wheelTracks`, `wheelSink`,
@@ -1802,8 +1804,49 @@ sonra 8i ve 8j.
       - Enkaz kaydedilmez ve hücreye bağlı değil: ömrü ya da bütçesi dolunca kalkar.
       - K-180 ayna bölgeleri kaputla biraz örtüşür.
       - Çizim 8g'de.
-- [ ] **8g Hasar çizimi (G24, G25).** Deformable mesh senkronu (523), `dentWear` TSL'de
+- [x] **8g Hasar çizimi (G24, G25).** Deformable mesh senkronu (523), `dentWear` TSL'de
       (101), parça node'ları (55), kırılma geometrisi (119).
+      **Uygulandı (2026-12-04).**
+      - `336519c`: K-180 doğuşu.
+        - Sorun: yüklemede şasi, tekerleklerin altındaki heightfield akışla gelmeden düşüp
+          oturuyordu; açılışta 2 mm göçük kalıyordu.
+        - Düzeltme: gövde `PhysicsSubsystem.waitForGround` ile yerçekimsiz bekliyor. Araç
+          fiziği bekleyen gövdeyi atlıyor, zemin gelince gövdeyi bırakıyor.
+        - Hasar sistemi değişmedi.
+      - `31b32e8`: çizim.
+        - Göçük:
+          - `engine/physics/deformable/dentMeshData.ts` (Codex) `DentTarget` yüzeyini
+            mesh'in yerel uzayına çeviriyor.
+          - `render/damage/dentedModel.ts` göçebilen mesh'e yüklemede kendi geometrisini
+            ve aşınma attribute'unu veriyor, değişen kaynağı yeniden yazıyor.
+          - Aşınma `render/materials/dentWear.ts`'te (TSL, Forge'un gürültüsü) ve asset'in
+            `wear` materyallerine uygulanıyor (K-180: "K180 V2 • Exterior").
+        - Araç kendi göçüğünü çiziyor.
+        - Göçen Static Mesh kopyası yüklemeden itibaren sahnede sıfır örnekle duruyor, ilk
+          göçükte batch'ten çıkıyor. `HiddenActorsKey` sahipli (`fracture`, `dents`).
+        - Enkaz: `features/damage/render.ts`.
+          - Bake'in parça geometrisiyle, yeniden bake etmeden, asset × parça başına bir
+            `InstancedMesh` çiziliyor.
+          - Düşen ve ayakta kalan parçalar çiziliyor. Poz fizik gövdesinden; ayakta kalan
+            statik gövdenin pozu kayıtta tutuluyor.
+          - Asset başına sıfır örnekli bir tutucu ana ve gölge pipeline'larını yüklemede
+            kuruyor ve canlı tutuyor.
+        - Kopan parça kendi mesh'leriyle çiziliyor (`partNodes.ts`, Codex).
+      Gerçek WebGPU (`samples/offroad`, başlıklı Chrome):
+      - İki temiz açılışta göçük 0, kamyon tekerleklerinin üstünde.
+      - Sürüş, sandık kırılması ve kayıt / yükleme aynı.
+      - İlk panel göçüğü, ilk sandık kırılması, duvarın kısmi kırılması:
+        - Düzeltmeden önce ilk olayda 2 pipeline (gölge + ana), panel göçüğünde 183–217 ms.
+        - Şimdi 0 pipeline, en uzun kare 17–19 ms.
+      - Duvarın 14 ayakta, 20 düşen parçası yerinde çizildi. Düşenler ömrü dolunca kalktı.
+      - WebGL2 (`?forceWebGL`): aynı sayılar, en uzun kare 17 ms. Panel göçüğünde bir
+        kez 33 ms.
+      - Kaydet / yükle: K-180 ve panel göçükleri aynı çizildi.
+      Sınırlar:
+      - Göçen Static Mesh kopyası yerleşim rengi, yağış siperi ve bölgeler olmadan çiziliyor.
+      - Enkaz yağışı kesmiyor. Her parça ayrı bir draw.
+      - Kopan parçanın ilk çizimi ölçülmedi; K-180'de kopma yok.
+      - Smoke'ta hasar çekimi yok. `smoke:render` push öncesi koşulacak.
 - [ ] **8h Hasar editörü (A22, C02, C03).** Model editöründe Deformable parçaları,
       Fracture bake ve patlatılmış önizleme, Details'te kırılma; bake CLI'dan da (F8-H).
 - [ ] **8i Araç içeriği.** `content/packs/vehicles/` paketi ve Doruk K-180 v2 (model,
@@ -2226,6 +2269,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
+| 2026-12-04 | v2.75 | Faz 8g (`336519c`, `31b32e8`) uygulandı. K-180 tekerleklerinin altındaki terrain'i bekliyor, açılışta göçük 0. Göçük mesh'te, boya aşınması TSL'de, enkaz instanced (düşen ve ayakta), kopan parça kendi mesh'leriyle. İlk göçük ve ilk kırılma 0 pipeline, en uzun kare 17–19 ms (WebGPU ve WebGL2). SDK 0.1.36 yalnız snapshot sırası (`a6123a3`'ün birleşim üye sırası). Odaklı testler (115), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:assets`, `verify:sdk-api` ve `check:projects` geçti. `smoke:render` push öncesi. Görsel kabul kullanıcıda |
 | 2026-12-03 | v2.73 | Faz 8e (`09ba016`, `c206f5c`, `244af43`) ve 8f (`c5c2685`, `f1fe5dd`, `4d60c5f`, `72951d6`, `e66f9f0`, `e4b478b`, `3bc99cc`) uygulandı; gerçek WebGPU'da göçük, kısmi / tam kırılma, kayıt turu ve çamur / kar sesi. Heightfield'da ankraj desteği düzeltildi. Deneme nesneleri F8-O gibi `samples/offroad`'da (starter'a alınınca referans projesinde çift GUID çıktı). Açık: K-180'in yüklemede şasiye oturması |
 | 2026-12-03 | v2.72 | Faz 8e / 8f dökümü; kullanıcı kararları F8-K … F8-O (öneriler gibi): bileşenle bağlama, bileşen durumunda GUID anahtarlı kayıt + model özeti, yüklemede bake ve enkaz çizimi 8g'de, prosedürel lastik sesleri; navigasyon, deneme nesneleri, K-180 göçük verisi ve `DamageServiceKey` varsayılan. "Bu hafta Codex yok" notu kalktı. Yalnız belge |
 | 2026-12-03 | v2.71 | Faz 8d kalıcılık (`1787e1d`): Forge'un iz kodlayıcısı ve kaba katmanı 11 kontrolüyle taşındı; `forge.terrainTracks@1` kayıt durumu, `CheckpointService.provideState` (SDK 0.1.34), kayıttan açılan Play'de pencere ve yeniden dolma hızı; birikinti yatağı çizilen izlerden, iz değişince en çok 10 Hz yeniden dolum, 128 × 128'e sığana kadar inceltme. Gerçek WebGPU'da `samples/offroad`: kayıt / yükleme turu (4 KB, 0,43 mm) ve çukurda birikinti (kuru → 2,37 → 3,46 m²). Odaklı testler (276), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:sdk-api` geçti; `smoke:render` push öncesi. |
