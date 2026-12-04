@@ -96,6 +96,26 @@ function vertexNormal(source: TerrainRenderSource, gx: number, gz: number, cente
   return [dx / length, dz / length];
 }
 
+/** Bilinear read of the same vertex normals used to fill a near tile's normal texture. */
+export function terrainTileNormalXZAt(
+  source: TerrainRenderSource, tile: TerrainTileData, x: number, z: number,
+): readonly [number, number] {
+  const last = tile.size - 1;
+  const sx = Math.max(0, Math.min(last, x)), sz = Math.max(0, Math.min(last, z));
+  const x0 = Math.floor(sx), z0 = Math.floor(sz);
+  const x1 = Math.min(last, x0 + 1), z1 = Math.min(last, z0 + 1);
+  const at = (vx: number, vz: number) => vertexNormal(source, tile.x * last + vx, tile.z * last + vz,
+    tile.heights[vz * tile.size + vx]!);
+  const a = at(x0, z0), b = at(x1, z0), c = at(x0, z1), d = at(x1, z1);
+  const fx = sx - x0, fz = sz - z0;
+  const blend = (i: 0 | 1) => {
+    const top = a[i] + (b[i] - a[i]) * fx;
+    const bottom = c[i] + (d[i] - c[i]) * fx;
+    return top + (bottom - top) * fz;
+  };
+  return [blend(0), blend(1)];
+}
+
 /** Normals (X/Z pairs, tile-local layout) of tile `key` inside `rect`, continuous across seams. */
 export function computeTileNormals(
   source: TerrainRenderSource,

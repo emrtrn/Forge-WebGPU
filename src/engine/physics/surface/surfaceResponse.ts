@@ -42,11 +42,25 @@ export interface WeightedSurfaceMaterial {
   readonly weight: number;
 }
 
+/** Internal wheel contact data from the same read as its numeric grip profile. */
+export interface VehicleSurfaceContact {
+  readonly profile: SurfaceSample;
+  readonly materialId: string | null;
+  readonly terrain?: {
+    readonly baseProfile: SurfaceSample;
+    /** W7's local added snow in metres, above the authored collider. */
+    readonly snowDepth: number;
+    /** Portion of the live profile contributed by new snow, 0..1. */
+    readonly snowShare: number;
+  };
+}
+
 export type VehicleSurfaceProvider = (
   vehicleEntityId: string,
   wheelIndex: number,
   groundEntityId: string | null,
   contactPoint: VehicleVec3,
+  reportContact?: (contact: VehicleSurfaceContact) => void,
 ) => SurfaceSample | null;
 
 /** One wheel contact asking how far the visible soft ground lies below the collider (Faz 3). */
@@ -161,8 +175,13 @@ export function resolveSurfaceSample(
 export function createPhysicalMaterialSurfaceProvider(
   materialIdForGround: (groundEntityId: string) => string | undefined,
 ): VehicleSurfaceProvider {
-  return (_vehicleEntityId, _wheelIndex, groundEntityId) =>
-    groundEntityId === null ? null : resolveSurfaceSample(materialIdForGround(groundEntityId));
+  return (_vehicleEntityId, _wheelIndex, groundEntityId, _point, reportContact) => {
+    if (groundEntityId === null) return null;
+    const materialId = materialIdForGround(groundEntityId) ?? null;
+    const profile = resolveSurfaceSample(materialId);
+    reportContact?.({ materialId, profile });
+    return profile;
+  };
 }
 
 /**

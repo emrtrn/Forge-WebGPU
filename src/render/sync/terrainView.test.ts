@@ -10,8 +10,9 @@ import {
 } from "../../engine/terrain/terrainRenderSource.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
-import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
+import { terrainShaderHeight, terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
+import { TerrainSurfaceSampler, worldTerrainSurfaceSource } from "../../engine/terrain/terrainSurface.ts";
 import { fillTerrainHoles, TerrainView, terrainShadowCasters } from "./terrainView.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 
@@ -33,6 +34,47 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
+  test("W8 local snow depth agrees with the W7 CPU probe at the same painted, sloped terrain points", () => {
+    const { def, tiles } = terrain(2, 1);
+    def.layers[0] = { ...def.layers[0]!, weather: { snowAccept: .75 } };
+    for (const tile of tiles.values()) {
+      for (let z = 0; z < tile.size; z += 1) {
+        for (let x = 0; x < tile.size; x += 1) {
+          const offset = x + tile.x * def.tileQuads - def.tileQuads;
+          tile.heights[z * tile.size + x] = Math.max(0, Math.min(10, offset * 2));
+        }
+      }
+    }
+    const global = buildTerrainGlobalAttributes(worldTerrainRenderSource(def, tiles));
+    const view = new TerrainView({ def, global, tiles, layers: layers.map((layer) => ({
+      ...layer, weather: { wetting: 1, porosity: .5, snowAccept: .75, wetPhysicalMaterial: null },
+    })) });
+    const cover = { state: { snowCoverage: 1, snowDepth: .4, wetness: 0, puddleFill: 0 },
+      settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+    view.setSurfaceCover(cover);
+    const camera = new PerspectiveCamera();
+    const [ox, oy, oz] = def.origin;
+    camera.position.set(ox + 128, oy + 8, oz + 60);
+    view.update(camera, [], false);
+    const { surface, nodes } = view.visualSurface(true);
+    const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource({ def, tiles }, true)!, () => ({
+      surface: cover.state, settings: cover.settings,
+    }));
+    const depths = [120, 126.5, 128, 129.5, 134, 141].map((x) => {
+      const z = 60;
+      const node = nodes.find((entry) => entry.tile?.x === (x < 128 ? 0 : 1)
+        && x >= entry.x0 && x <= entry.x0 + entry.size && z >= entry.z0 && z <= entry.z0 + entry.size)!;
+      const y = terrainShaderHeight(surface, node, x, z);
+      const drawnDepth = surface.snowOffset!(node, x, y, z);
+      const contact = sampler.contactAt([ox + x, oy + y, oz + z])!;
+      expect(Math.abs(contact.terrain!.snowDepth - drawnDepth)).toBeLessThan(.001);
+      return drawnDepth;
+    });
+    expect(depths[0]).toBeCloseTo(.3);
+    expect(depths.some((depth) => depth > 0 && depth < .29)).toBe(true);
+    view.dispose();
+  });
+
   test("WES cover never writes heights, paint or physical layers, nor rebuilds the shader or the G8 probe", () => {
     const { def, tiles, global } = terrain(1, 1);
     const authored = structuredClone({ def, tiles });

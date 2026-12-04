@@ -1,12 +1,13 @@
 // Ported from Forge WebGL tests/engine/terrainSurface.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 5 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
 import { resolvePhysicsBodies } from "../../../tests/reference/forge-webgl/physicsBodies.ts";
 import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "../physics/surface/sinkage.ts";
 import { NEUTRAL_SURFACE_SAMPLE, createPhysicalMaterialSurfaceProvider, resolveSurfaceSample, type VehicleSurfaceProvider } from "../physics/surface/surfaceResponse.ts";
 import { NEUTRAL_VEHICLE_INPUT, createReferenceCarDefinition } from "../physics/vehicle/vehicleTypes.ts";
-import { TerrainSurfaceSampler, createTerrainSurfaceProvider, terrainLayerPhysicalMaterials, worldTerrainSurfaceSource } from "./terrainSurface.ts";
+import { TerrainSurfaceSampler, createTerrainSurfaceProvider, terrainLayerPhysicalMaterials, worldTerrainSurfaceSource, type TerrainContactWeather } from "./terrainSurface.ts";
 import { TERRAIN_LAYERS_PER_WEIGHT_BLOCK, createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef, type WorldTerrainLayerDef } from "./terrainTypes.ts";
 import { worldTerrainColliderEntities } from "../../../tests/reference/forge-webgl/terrainEntities.ts";
 import { landscapeColliderActorId } from "./worldTerrainActor.ts";
@@ -58,6 +59,72 @@ const BORDER = (x: number): number[] => {
   const mud = Math.min(1, Math.max(0, (x + 1) / 2));
   return [1 - mud, mud];
 };
+
+const contactPoint = [0, 0, 0] as const;
+const weatherAt = (snowDepth: number, wetness = 0): TerrainContactWeather => ({
+  surface: { snowCoverage: 1, snowDepth, wetness, puddleFill: 0 },
+  settings: WORLD_ENVIRONMENT_DEFAULTS.surface,
+});
+
+test("W8: grass, dirt and sand blend toward snow, then return to the same authored profile", () => {
+  const grounds: WorldTerrainLayerDef[] = [
+    { id: "grass", name: "Grass", color: "#407030" },
+    { id: "dirt", name: "Dirt", color: "#503020", physicalMaterial: "default" },
+    { id: "sand", name: "Sand", color: "#dfc590", physicalMaterial: "sand", physicalMaterialOverrides: { rollingResistance: .31 } },
+  ];
+  for (const layer of grounds) {
+    let weather: TerrainContactWeather | null = null;
+    const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain([layer]), true)!, () => weather);
+    const base = sampler.sampleAt(contactPoint);
+    weather = weatherAt(.025);
+    const thin = sampler.contactAt(contactPoint)!;
+    close(thin.terrain!.snowShare, .15625);
+    assert.ok(thin.profile.frictionSlipScale < base!.frictionSlipScale);
+    assert.equal(thin.materialId, layer.physicalMaterial ?? null);
+    weather = weatherAt(.3);
+    assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample("snow"));
+    assert.equal(sampler.dominantMaterialAt(contactPoint), "snow");
+    weather = weatherAt(0);
+    assert.deepEqual(sampler.sampleAt(contactPoint), base);
+    weather = { ...weatherAt(.3), settings: { ...weather.settings, snowSpread: .9 } };
+    assert.deepEqual(sampler.sampleAt(contactPoint), base);
+  }
+});
+
+test("W8: paint weights and snow acceptance govern the blend, and shelter and water return the base profile", () => {
+  const layers = LAYERS("sand", "mud");
+  let weather: TerrainContactWeather | null = weatherAt(.4);
+  const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain(layers, BORDER))!, () => weather);
+  const mixed = sampler.contactAt(contactPoint)!;
+  close(mixed.terrain!.snowDepth, .2);
+  close(mixed.terrain!.snowShare, .5);
+  assert.deepEqual(mixed.profile, resolveSurfaceSample([{ physicalMaterialId: "snow", weight: 1 }, { physicalMaterialId: "mud", weight: 1 }]));
+  assert.equal(sampler.dominantMaterialAt([-1, 0, 0]), "snow");
+  assert.deepEqual(sampler.sampleAt([10, 0, 0]), resolveSurfaceSample("mud"));
+  weather = { ...weather, sheltered: () => true };
+  assert.deepEqual(sampler.sampleAt(contactPoint), mixed.terrain!.baseProfile);
+  weather = { ...weatherAt(.4), submerged: () => true };
+  assert.deepEqual(sampler.sampleAt(contactPoint), mixed.terrain!.baseProfile);
+  weather = null;
+  assert.deepEqual(sampler.sampleAt(contactPoint), mixed.terrain!.baseProfile);
+});
+
+test("W8: a wet preset follows local wetting and painted snow survives a melt", () => {
+  const layer = { ...LAYERS("sand", null)[0]!, weather: { wetting: .75, wetPhysicalMaterial: "mud" } };
+  let weather = weatherAt(0, 1);
+  const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain([layer]))!, () => weather);
+  assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample([
+    { physicalMaterialId: "sand", weight: 1 }, { physicalMaterialId: "mud", weight: 3 },
+  ]));
+  assert.equal(sampler.dominantMaterialAt(contactPoint), "mud");
+  weather = { ...weather, submerged: () => true };
+  assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample("sand"));
+  weather = weatherAt(0);
+  assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample("sand"));
+  const permanent = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain(LAYERS("snow", null)))!, () => weather);
+  assert.equal(permanent.dominantMaterialAt(contactPoint), "snow");
+  assert.equal(permanent.contactAt(contactPoint)!.terrain!.snowDepth, 0);
+});
 
 export function registerTerrainSurfaceTests(check: Check): void {
   check("terrain surface: a terrain with no physical material layer builds no source", () => {

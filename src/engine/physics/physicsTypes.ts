@@ -8,6 +8,7 @@ import { HeightfieldStaticSource } from "./heightfieldStatic.ts";
 import { type ColliderComponent, type TransformComponent } from "./colliderTypes.ts";
 import { type NavigationRole } from "./collision.ts";
 import { type PoseQuat } from "./fixedStep.ts";
+import type { VehicleSurfaceContact } from "./surface/surfaceResponse.ts";
 import { type VehicleDefinition, type VehicleDrivetrainState, type VehicleInput, type VehicleTelemetry } from "./vehicle/vehicleTypes.ts";
 
 import type { PhysicsSurfaceTriangle } from "./physicsQuery.ts";
@@ -96,6 +97,7 @@ export interface VehicleRecord {
   sinkLimits: number[];
   /** Per-wheel `tractionSlip` read back after the latest slice. */
   tractionSlip: number[];
+  surfaceContacts: ({ groundEntityId: string; contact: VehicleSurfaceContact } | null)[];
   wheelSpinSpeed: number[];
   wheelSpinRotation: number[];
   groundResistance?: number[];

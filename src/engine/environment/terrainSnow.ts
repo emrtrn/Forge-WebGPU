@@ -1,4 +1,4 @@
-import { snowCoversTerrain, snowShare, type SurfacePattern, type SurfaceResponseSettings, type Vec3 } from "./surfaceResponse.ts";
+import { smoothstep, snowCoversTerrain, snowShare, type SurfacePattern, type SurfaceResponseSettings, type Vec3 } from "./surfaceResponse.ts";
 
 export interface TerrainSnowPoint {
   readonly position: Vec3;
@@ -12,6 +12,21 @@ export const SNOW_SLOPE_CENTRE_WEIGHT = 0.25;
 export const SNOW_SLOPE_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+/** W7's near-tile slope filter. It fades to the shared normal at tile seams. */
+export function terrainSnowNormalY(
+  x: number, z: number, edge: number, normalAt: (x: number, z: number) => readonly [number, number],
+): number {
+  const up = ([nx, nz]: readonly [number, number]) => Math.sqrt(Math.max(1 - nx * nx - nz * nz, 0));
+  const centre = up(normalAt(x, z));
+  if (edge <= 0) return centre;
+  let average = centre * SNOW_SLOPE_CENTRE_WEIGHT;
+  const weight = (1 - SNOW_SLOPE_CENTRE_WEIGHT) / SNOW_SLOPE_OFFSETS.length;
+  for (const [dx, dz] of SNOW_SLOPE_OFFSETS) {
+    average += up(normalAt(x + dx * SNOW_SLOPE_RADIUS, z + dz * SNOW_SLOPE_RADIUS)) * weight;
+  }
+  return centre + (average - centre) * smoothstep(0, SNOW_SLOPE_RADIUS, edge);
+}
 
 /** CPU twin of the terrain's snow share, sampled before W7 raises the surface. */
 export function terrainSnowShare(coverage: number, settings: SurfaceResponseSettings & Partial<SurfacePattern>, point: TerrainSnowPoint): number {

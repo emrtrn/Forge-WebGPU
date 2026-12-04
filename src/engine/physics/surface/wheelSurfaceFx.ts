@@ -1,4 +1,7 @@
 // Ported from Forge WebGL engine/physics/surface/wheelSurfaceFx.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { resolvePhysicalMaterial } from "../collision.ts";
+import type { VehicleSurfaceContact } from "./surfaceResponse.ts";
+
 /** Pure, allocation-free when supplied an output object; speeds are in m/s. */
 export interface WheelSurfaceFxInput {
   inContact: boolean;
@@ -51,4 +54,18 @@ export function wheelSurfaceFxLevels(
   out.soundVolume = motion * (0.3 + 0.7 * slip);
   out.soundPitch = 0.75 + 0.75 * motion + 0.5 * slip;
   return out;
+}
+
+/** Effect and tyre audio use the material selected by the grip sample. */
+export function wheelSurfaceFeedback(contact: VehicleSurfaceContact | null, input: WheelSurfaceFxInput) {
+  const material = contact?.materialId ? resolvePhysicalMaterial(contact.materialId) : null;
+  const levels = wheelSurfaceFxLevels(input);
+  const effect = input.inContact ? material?.wheelEffect ?? null : null;
+  return {
+    effect,
+    emissionRate: effect ? levels.emissionRate : 0,
+    sound: input.inContact ? material?.wheelSound ?? null : null,
+    volume: levels.soundVolume,
+    pitch: levels.soundPitch,
+  };
 }

@@ -1,11 +1,15 @@
-import { createServiceKey, type ActorId, type Services } from "../../core/index.ts";
-import { StaticCollisionSourceKey } from "../physics/physicsService.ts";
+import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../core/index.ts";
+import { COVER_ABOVE } from "../environment/precipitationCover.ts";
+import { coverReadPoint, type SurfaceWind } from "../environment/surfaceResponse.ts";
+import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
+import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsService.ts";
+import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
 import type { StreamingSource } from "../world/streamingPolicy.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import type { TerrainTileData } from "./terrainTypes.ts";
 import { terrainTileHeightfield, worldTerrainColliderEntityId } from "./worldTerrainActor.ts";
-import { TerrainSurfaceSampler, worldTerrainSurfaceSource } from "./terrainSurface.ts";
+import { TerrainSurfaceSampler, worldTerrainSurfaceSource, type TerrainContactWeather } from "./terrainSurface.ts";
 
 /** The active pawn or controlled vehicle can set physics residency independently of the view. */
 export const TerrainPhysicsFocusKey = createServiceKey<{
@@ -33,13 +37,27 @@ export interface TerrainResidencyHandle {
 
 export const TerrainResidencyKey = createServiceKey<ReturnType<typeof createTerrainResidency>>("forge.terrain.residency");
 
-export function createTerrainResidency(services: Services) {
+export function createTerrainResidency(services: Services, readWind: () => SurfaceWind | null = () => null) {
   const placements = new Map<string, TerrainResidencyHandle>();
   const colliderIds = new Map<string, ReadonlySet<string>>();
   const samplers = new Map<string, TerrainSurfaceSampler>();
   const documents = new Map<string, WorldTerrainDocument>();
   let generation = 0;
   const name = (actor: ActorId, component: string) => `${actor}/${component}`;
+  const submerged = ([x, y, z]: Readonly<Vec3>) => {
+    const water = services.get(WaterSurfaceLevelKey)?.(x, z) ?? -Infinity;
+    const puddle = services.get(PuddleSurfaceLevelKey)?.(x, z) ?? -Infinity;
+    return Math.max(water, puddle) > y;
+  };
+  const sheltered = (position: Readonly<Vec3>, normal: Readonly<Vec3>) =>
+    services.get(PhysicsRuntimeKey)?.physics.staticShelterAbove(coverReadPoint(position, normal), COVER_ABOVE) ?? false;
+  const readWeather = (): TerrainContactWeather | null => {
+    const runtime = services.get(WorldEnvironmentKey);
+    if (!runtime?.controller.weatherDrivesSurface || !runtime.environment) return null;
+    const current = runtime.controller.current();
+    return current ? { surface: current.surface, settings: runtime.environment.surface,
+      wind: current.surface.wetness > 0 ? readWind() : null, submerged, sheltered } : null;
+  };
   return {
     place(input: TerrainPlacement): TerrainResidencyHandle {
       const key = name(input.actor, input.component);
@@ -47,8 +65,8 @@ export function createTerrainResidency(services: Services) {
       const physics = services.get(StaticCollisionSourceKey);
       const ids = new Set<string>();
       colliderIds.set(key, ids);
-      const surface = worldTerrainSurfaceSource(input.document);
-      const sampler = surface ? new TerrainSurfaceSampler(surface) : null;
+      const surface = worldTerrainSurfaceSource(input.document, true);
+      const sampler = surface ? new TerrainSurfaceSampler(surface, readWeather) : null;
       const add = (id: string, { translation, primitive }: Omit<TerrainColliderTile, "id">) => {
         physics?.add(id, input.actor, input.component, translation, primitive);
         if (physics) ids.add(id);
@@ -124,7 +142,11 @@ export function createTerrainResidency(services: Services) {
     removeActor(actor: ActorId): void {
       for (const [id, handle] of placements) if (id.startsWith(`${actor}/`)) handle.dispose();
     },
-    samplerFor(id: string) { return samplers.get(id); },
+    samplerFor(id: string) {
+      const sampler = samplers.get(id);
+      return sampler && (sampler.source.physicalMaterials.some((material) => material !== null)
+        || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
+    },
     /** Some placed terrain has a paint layer that takes tracks (phase 8a). */
     deformable(): boolean {
       for (const sampler of samplers.values()) if (sampler.deformable) return true;

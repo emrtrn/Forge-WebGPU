@@ -14,6 +14,7 @@ import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import binding from "./render.ts";
 import { Puddle, PuddleStatusKey, type PuddleData } from "./schema.ts";
+import { PuddleSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 
 const TERRAIN = "ast_00000000000000000000000000000001";
 
@@ -125,7 +126,8 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
     actors.set(puddle.id, puddle);
     instance.actorsChanged?.([{ actor: puddle, previous, transformOnly: Object.keys(fields).length === 0 }]);
   };
-  return { instance, holds, reads, meshes, status, settle, move, quality, frame, remove: () => instance.actorsRemoved?.([puddle]) };
+  return { instance, holds, reads, meshes, status, settle, move, quality, frame,
+    waterLevel: services.require(PuddleSurfaceLevelKey), remove: () => instance.actorsRemoved?.([puddle]) };
 }
 
 function defaults(): PuddleData {
@@ -246,15 +248,19 @@ describe("puddle binding", () => {
 
   test("weather fill: the World Environment's standing water lowers the water until it is gone; not following, or no World Environment, stays full", async () => {
     const weather = { fill: 1 };
-    const { meshes, status, settle, frame, move } = harness({ weather });
+    const { meshes, status, settle, frame, move, waterLevel, remove } = harness({ weather });
     await settle();
     expect(meshes()[0]!.visible).toBe(true);
     expect(status()!.message).toContain("%100");
+    expect(waterLevel(0, 0)).toBeCloseTo(4.3);
+    expect(waterLevel(12, 12)).toBeNull();
     weather.fill = 0.5;
+    expect(waterLevel(0, 0)).toBeLessThan(4.3);
     frame();
     expect(meshes()[0]!.visible).toBe(true);
     expect(status()!.message).toContain("%50");
     weather.fill = 0;
+    expect(waterLevel(0, 0)).toBeNull();
     frame();
     expect(meshes()[0]!.visible).toBe(false);
     expect(status()!.status).toBe("ready");
@@ -262,6 +268,9 @@ describe("puddle binding", () => {
     frame();
     expect(meshes()[0]!.visible).toBe(true);
     expect(status()!.message).not.toContain("%");
+    expect(waterLevel(0, 0)).toBeCloseTo(4.3);
+    remove();
+    expect(waterLevel(0, 0)).toBeNull();
     const without = harness();
     await without.settle();
     expect(without.meshes()[0]!.visible).toBe(true);

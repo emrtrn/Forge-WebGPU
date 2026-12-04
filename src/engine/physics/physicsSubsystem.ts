@@ -921,6 +921,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
         sink: [],
         sinkLimits: [],
         tractionSlip: [],
+        surfaceContacts: [],
         wheelSpinSpeed: [],
         wheelSpinRotation: [],
       };
@@ -1327,6 +1328,16 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   /** See {@link VehiclePhysics.setVehicleSurfaceProvider}. */
   setVehicleSurfaceProvider(provider: VehicleSurfaceProvider | null): void {
     return this.vehiclePhysics.setVehicleSurfaceProvider(provider);
+  }
+
+  /** Camera-independent sky obstruction from resident solid static geometry. */
+  staticShelterAbove(origin: Readonly<Vec3>, distance: number): boolean {
+    return this.casts.ray({ origin, direction: [0, 1, 0], distance }, {}, (id) =>
+      this.bodiesById.get(id)?.collider.isStatic === true && !this.staticWorld.heightfieldRecords.has(id)) !== null;
+  }
+
+  vehicleWheelSurface(entityId: string, wheelIndex: number) {
+    return this.vehiclePhysics.vehicleWheelSurface(entityId, wheelIndex);
   }
 
   /** See {@link VehiclePhysics.setVehicleGroundSinkProvider}. */

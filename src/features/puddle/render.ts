@@ -38,7 +38,8 @@ import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import {
   puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleRegionTouches, puddleTrackLevels, terrainContainsSeed,
 } from "../../engine/terrain/puddleBed.ts";
-import { terrainPuddleSteps, type TerrainPuddleGeometry, type TerrainPuddleRegion } from "../../engine/terrain/terrainPuddle.ts";
+import { samplePuddleWater, terrainPuddleSteps, type TerrainPuddleGeometry, type TerrainPuddleRegion } from "../../engine/terrain/terrainPuddle.ts";
+import { PuddleSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import { createPuddleMaterial, type PuddleAppearance, type PuddleMaterial } from "../../render/materials/puddle.ts";
@@ -98,7 +99,7 @@ interface Placed {
   busy: (() => void) | null;
   removed: boolean;
   /** The published surface has water, and its deepest point (m): the weather's drop scales by it. */
-  surface: boolean;
+  water: TerrainPuddleGeometry | null;
   maxDepth: number;
   /** The weather's drop below the filled level now (m), and the fill shown in the status (%, null: not following). */
   drop: number;
@@ -260,6 +261,19 @@ export default defineRenderBinding({
     /** The live standing water (0..1) of the World Environment; null without one. */
     const liveFill = (): number | null => ctx.world.services.get(WorldEnvironmentKey)?.controller.current()?.surface.puddleFill ?? null;
 
+    ctx.world.services.provide(PuddleSurfaceLevelKey, (x, z) => {
+      const fill = liveFill();
+      let level: number | null = null;
+      for (const entry of placed.values()) {
+        if (!entry.water) continue;
+        const drop = (1 - puddleWeatherFill(entry.data.followWeather, fill)) * entry.maxDepth;
+        if (drop >= entry.maxDepth - 1e-4) continue;
+        const hit = samplePuddleWater(entry.water, x, z);
+        if (hit && hit.depth > drop && (level === null || hit.level - drop > level)) level = hit.level - drop;
+      }
+      return level;
+    });
+
     /** Lowers the water by the weather's fill; `force` after a new surface. Uniforms and the capture plane only. */
     const applyWeather = (entry: Placed, force = false, live = liveFill()): void => {
       const fill = puddleWeatherFill(entry.data.followWeather, live);
@@ -270,7 +284,7 @@ export default defineRenderBinding({
         entry.material.setWaterDrop(drop);
         reflections.setDrop(entry.mesh, drop);
       }
-      entry.mesh.visible = entry.surface && drop < entry.maxDepth - 1e-4;
+      entry.mesh.visible = entry.water !== null && drop < entry.maxDepth - 1e-4;
       const coversSnow = entry.mesh.visible;
       if (coversSnow !== entry.snowCover.visible || (coversSnow && moved)) ctx.precipitationCover?.invalidate();
       entry.snowCover.visible = coversSnow;
@@ -295,7 +309,7 @@ export default defineRenderBinding({
         entry.mesh.geometry.dispose();
         entry.mesh.geometry = geometry;
         entry.snowCover.geometry = geometry;
-        entry.surface = data.positions.length > 0;
+        entry.water = data.positions.length > 0 ? data : null;
         let deepest = 0;
         for (const depth of data.depths) deepest = Math.max(deepest, depth);
         entry.maxDepth = deepest;
@@ -330,7 +344,7 @@ export default defineRenderBinding({
         id: `${actor.id}/${key}`, actor, key, data, mesh, material, snowCover,
         result: { status: "loading", area: 0, message: MESSAGES.loading },
         revision: 0, job: null, terrainKey: null, bed: null, busy: null, removed: false,
-        surface: false, maxDepth: 0, drop: -1, shownFill: null,
+        water: null, maxDepth: 0, drop: -1, shownFill: null,
       };
       placed.set(entry.id, entry);
       entry.windNormal.update(data.windNormal);

@@ -11,6 +11,7 @@ import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts"
 import { lakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import { LakeSurfaceQuery } from "../../engine/water/lakeInteraction.ts";
 import { waterWheelContact, WaterWheelFoamState, type WheelWaterSample } from "../../engine/water/waterWheelInteraction.ts";
+import { WaterSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
 import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
@@ -129,6 +130,14 @@ export default defineRenderBinding({
     const reflections = ctx.planarReflections;
     const mirrors = createReflectiveSurfaces(ctx, MirrorPlane.name, ReflectiveSurface.name);
     const shapes = lakeShapes(ctx.world.services);
+    ctx.world.services.provide(WaterSurfaceLevelKey, (x, z) => {
+      let level: number | null = null;
+      for (const { surface } of entries.values()) {
+        const hit = surface?.sample(x, z);
+        if (hit && hit.depth > 0 && (level === null || hit.level > level)) level = hit.level;
+      }
+      return level;
+    });
     ctx.world.services.provide(WaterStatusKey, {
       get: (actor, key) => entries.get(keyOf(actor, key))?.status,
       ...(import.meta.env.DEV ? { preview(enabled: boolean) {

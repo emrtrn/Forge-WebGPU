@@ -9,7 +9,7 @@ import { computeVehicleDrive } from "./vehicle/vehicleDrive.ts";
 import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "./surface/sinkage.ts";
 import { frameCompaction } from "./surface/wheelTracks.ts";
 import { resistanceImpulse, wheelGroundResistance } from "./surface/softGroundResistance.ts";
-import { computeWheelSurfaceResponse, type SurfaceSample, type VehicleGroundSinkProvider, type VehicleSurfaceProvider } from "./surface/surfaceResponse.ts";
+import { computeWheelSurfaceResponse, type SurfaceSample, type VehicleGroundSinkProvider, type VehicleSurfaceContact, type VehicleSurfaceProvider } from "./surface/surfaceResponse.ts";
 import { bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewSinkDepth, tractionSlip, wheelSinkLimit } from "./surface/wheelSink.ts";
 import { advanceWheelSpin, limitWheelEngineForce, longitudinalSlip } from "./surface/wheelTraction.ts";
 import { computeVehicleAerodynamics, initialVehicleDrivetrainState } from "./vehicle/vehicleDrivetrain.ts";
@@ -54,6 +54,7 @@ export class VehiclePhysics {
   /** Installs optional wheel surface response; null restores authored behaviour. */
   setVehicleSurfaceProvider(provider: VehicleSurfaceProvider | null): void {
     this.vehicleSurfaceProvider = provider;
+    for (const record of this.vehicles.values()) record.surfaceContacts.fill(null);
   }
 
   /**
@@ -85,6 +86,7 @@ export class VehiclePhysics {
       sink: [],
       sinkLimits: [],
       tractionSlip: [],
+      surfaceContacts: [],
       wheelSpinSpeed: [],
       wheelSpinRotation: [],
     };
@@ -120,6 +122,7 @@ export class VehiclePhysics {
     record.drivetrain = initialVehicleDrivetrainState(record.definition);
     record.engineLoad = 0;
     record.tractionSlip.fill(0);
+    record.surfaceContacts.fill(null);
     record.wheelSpinSpeed.fill(0);
     record.wheelSpinRotation.fill(0);
   }
@@ -314,6 +317,7 @@ export class VehiclePhysics {
     record.sink = definition.wheels.map(() => 0);
     record.sinkLimits = definition.wheels.map((wheel) => wheelSinkLimit(wheel, bottom));
     record.tractionSlip = definition.wheels.map(() => 0);
+    record.surfaceContacts = definition.wheels.map(() => null);
     record.wheelSpinSpeed = definition.wheels.map(() => 0);
     record.wheelSpinRotation = definition.wheels.map(() => 0);
     record.groundResistance = definition.wheels.map(() => 0);
@@ -327,6 +331,16 @@ export class VehiclePhysics {
   vehicleWheelGroundEntity(controller: RapierVehicleController, index: number): string | null {
     const ground = controller.wheelGroundObject(index);
     return ground ? this.host.rapierColliderToEntity().get(ground.handle) ?? null : null;
+  }
+
+  /** The material used for grip in the last slice, while the same ground still supports the wheel. */
+  vehicleWheelSurface(entityId: string, index: number): VehicleSurfaceContact | null {
+    const record = this.vehicles.get(entityId);
+    const controller = record?.controller;
+    const surface = record?.surfaceContacts[index];
+    if (!controller || !surface || this.host.suspendedDynamicBodies().has(entityId) || this.host.waitingForGround(entityId)
+      || !controller.wheelIsInContact(index) || this.vehicleWheelGroundEntity(controller, index) !== surface.groundEntityId) return null;
+    return surface.contact;
   }
 
   /** Feeds each vehicle's drive commands and runs its wheel rays for one slice. */
@@ -344,12 +358,15 @@ export class VehiclePhysics {
       // will remain active during its power cut. Side stiffness is a scale here
       // and composes with the command's handbrake response below.
       const samples = record.definition.wheels.map((_wheel, index) => {
-        const contact = this.vehicleSurfaceProvider && controller.wheelIsInContact(index)
-          ? controller.wheelContactPoint(index) : null;
-        return contact ? this.vehicleSurfaceProvider!(
-          record.entityId, index, this.vehicleWheelGroundEntity(controller, index),
-          [contact.x, contact.y, contact.z],
-        ) : null;
+        record.surfaceContacts[index] = null;
+        const provider = this.vehicleSurfaceProvider;
+        if (!provider || !controller.wheelIsInContact(index)) return null;
+        const point = controller.wheelContactPoint(index);
+        if (!point) return null;
+        const groundEntityId = this.vehicleWheelGroundEntity(controller, index);
+        return provider(record.entityId, index, groundEntityId, [point.x, point.y, point.z], (contact) => {
+          if (groundEntityId !== null) record.surfaceContacts[index] = { groundEntityId, contact };
+        });
       });
       const bellyResistance = this.applyWheelSink(record, controller, rapier.body, deltaSeconds, forwardSpeed, samples);
       const surfaces = record.definition.wheels.map((wheel, index) => {
@@ -484,7 +501,8 @@ export class VehiclePhysics {
     samples: readonly (SurfaceSample | null)[],
   ): number {
     const provider = this.vehicleGroundSinkProvider;
-    if (!provider && !samples.some((sample) => sample?.softGround) && !record.sink.some((depth) => depth > 0)) return 0;
+    const sinkSample = (index: number) => record.surfaceContacts[index]?.contact.terrain?.baseProfile ?? samples[index];
+    if (!provider && !samples.some((_sample, index) => sinkSample(index)?.softGround) && !record.sink.some((depth) => depth > 0)) return 0;
     let heading = 0;
     if (provider) {
       const q = body.rotation();
@@ -511,7 +529,7 @@ export class VehiclePhysics {
         travel,
       }) : null;
       let depth = sink && Number.isFinite(sink.depth) ? Math.max(0, sink.depth) : 0;
-      const sample = samples[index];
+      const sample = sinkSample(index);
       const soil = sample?.softGround;
       if (contact && soil) {
         const width = vehicleWheelWidth(wheel);

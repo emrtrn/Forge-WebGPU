@@ -1,14 +1,23 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
 import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
 import { createMemoryStorageAdapter, SaveGameStore } from "../../engine/persistence/saveGameStore.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
+import { wheelSurfaceFeedback } from "../../engine/physics/surface/wheelSurfaceFx.ts";
+import { resolveSurfaceSample } from "../../engine/physics/surface/surfaceResponse.ts";
+import { AudioServiceKey } from "../../engine/audio/worldAudio.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
+import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
+import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { bootGame, type BootOptions } from "../../runtime/boot.ts";
+import { AudioSubsystem } from "../../runtime/audio/audioSubsystem.ts";
 import physicsFeature from "../physics/feature.ts";
 import terrainFeature from "../terrain/feature.ts";
+import environmentFeature from "../world-environment/feature.ts";
 import vehicleFeature from "./feature.ts";
 
 const car = {
@@ -22,6 +31,14 @@ const ground = {
   id: actorId("4"), name: "World Terrain",
   components: { terrain: { type: "forge.terrain@2", parent: null, data: assetId("3") } },
 };
+const environment = {
+  id: actorId("5"), name: "Weather", spatiallyLoaded: false,
+  components: { environment: { type: "forge.worldEnvironment@3", surface: { weatherDrivesSurface: true } } },
+};
+const roof = {
+  id: actorId("6"), name: "Roof", transform: { p: [8, 4, 0] },
+  components: { roof: { type: "forge.collider@1", motion: "static", size: [4, .5, 4], parent: null } },
+};
 
 interface DriveOptions {
   readonly throttle?: number;
@@ -34,13 +51,12 @@ interface DriveOptions {
   readonly probe?: readonly [number, number];
 }
 
-/** Drives the reference car straight ahead for two seconds over a flat terrain painted with `material` (or none). */
-async function drive(material: string | null, { throttle = 1, frames = 120, store, initialSlot, saveSlot, probe }: DriveOptions = {}) {
+async function openDrive(material: string | null, { store, initialSlot }: DriveOptions, liveWeather = false) {
   let pending: ((time: number) => void) | undefined;
   const options = {
     strict: true,
-    features: [physicsFeature, terrainFeature, vehicleFeature],
-    loadLevel: async () => ({ level: { schema: "forge.level/1", id: levelId("1"), actors: [ground, car] } }),
+    features: [physicsFeature, terrainFeature, vehicleFeature, ...(liveWeather ? [environmentFeature] : [])],
+    loadLevel: async () => ({ level: { schema: "forge.level/1", id: levelId("1"), actors: [ground, car, ...(liveWeather ? [environment, roof] : [])] } }),
     headlessTerrain: async () => {
       const document = createFlatWorldTerrain({ name: "Test", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
       if (material) document.def.layers[0] = { ...document.def.layers[0]!, physicalMaterial: material };
@@ -51,10 +67,20 @@ async function drive(material: string | null, { throttle = 1, frames = 120, stor
     ...(store ? { checkpoint: { store, ...(initialSlot ? { initialSlot } : {}) } } : {}),
   } satisfies BootOptions;
   const game = (await bootGame(options))!;
-  pending!(0);
+  let frame = 0;
+  const advance = (frames: number) => {
+    for (let i = 0; i < frames; i += 1) pending!(frame++ * 1000 / 60);
+  };
+  return { game, advance };
+}
+
+/** Drives the reference car straight ahead for two seconds over a flat terrain painted with `material` (or none). */
+async function drive(material: string | null, { throttle = 1, frames = 120, store, initialSlot, saveSlot, probe }: DriveOptions = {}) {
+  const { game, advance } = await openDrive(material, { ...(store ? { store } : {}), ...(initialSlot ? { initialSlot } : {}) });
+  advance(1);
   const world = game.world;
   world.services.require(VehicleServiceKey).input(car.id, { throttle, brake: 0, steer: 0, handbrake: false });
-  for (let frame = 1; frame <= frames; frame += 1) pending!(frame * 1000 / 60);
+  advance(frames);
   const deformation = world.services.require(TerrainDeformationKey);
   const state = world.services.require(VehicleServiceKey).state(car.id)!;
   // Mud keeps its ruts: halfway between where the front left tyre started and where it is now.
@@ -85,6 +111,63 @@ test("a terrain without deformable layers keeps no track window", async () => {
   const { snapshot, rut } = await drive(null);
   expect(snapshot).toBeNull();
   expect(rut).toBe(0);
+});
+
+test("W8: the vehicle uses live snow grip, feedback and tyre audio without sinking or stamping snow", async () => {
+  const { game, advance } = await openDrive(null, {}, true);
+  const { services } = game.world;
+  const audio = new AudioSubsystem();
+  const play = vi.spyOn(audio, "play");
+  services.provide(AudioServiceKey, audio);
+  const weather = services.require(WorldEnvironmentKey).controller;
+  const vehicle = services.require(VehicleServiceKey);
+  const { physics, ids } = services.require(PhysicsRuntimeKey);
+  const deformation = services.require(TerrainDeformationKey);
+  try {
+    advance(30);
+    const chassis = [...ids(car.id)][0]!;
+    const groundId = vehicle.state(car.id)!.wheels[0]!.groundEntityId!;
+    const residency = services.require(TerrainResidencyKey);
+    const terrain = residency.samplerFor(groundId)!;
+    expect(terrain.contactAt([0, 0, 0])!.materialId).toBeNull();
+    weather.setSurface({ snowCoverage: 1, snowDepth: .3 });
+    let waterLevel: number | null = .2;
+    let puddleLevel: number | null = .1;
+    services.provide(WaterSurfaceLevelKey, (x) => x === -4 ? waterLevel : null);
+    services.provide(PuddleSurfaceLevelKey, (x) => x === -8 ? puddleLevel : null);
+    for (const x of [8, -4, -8]) expect(terrain.contactAt([x, 0, 0])!.terrain!.snowDepth).toBe(0);
+    expect(terrain.contactAt([0, 0, 0])!.terrain!.snowDepth).toBeCloseTo(.3);
+    waterLevel = null;
+    puddleLevel = null;
+    expect(terrain.dominantMaterialAt([-4, 0, 0])).toBe("snow");
+    expect(terrain.dominantMaterialAt([-8, 0, 0])).toBe("snow");
+
+    vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    advance(25);
+    const state = vehicle.state(car.id)!;
+    const index = state.wheels.findIndex((wheel) => wheel.inContact && (wheel.tractionSlip ?? 0) > .01);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const contact = physics.vehicleWheelSurface(chassis, index)!;
+    expect(contact.profile).toEqual(resolveSurfaceSample("snow"));
+    expect(contact.terrain!.snowDepth).toBeGreaterThan(.1);
+    const feedback = wheelSurfaceFeedback(contact, { inContact: true, wheelSpeed: 4, groundSpeed: 4, chassisSpeed: 4 });
+    expect(feedback.effect).toBe("starter-fx-snow-dust");
+    expect(feedback.emissionRate).toBeGreaterThan(0);
+    expect(play).toHaveBeenCalledWith(feedback.sound, expect.objectContaining({ loop: true, spatial: true }));
+    expect(state.wheels.every((wheel) => wheel.sinkDepth === 0)).toBe(true);
+    expect(deformation.snapshot()).toBeNull();
+
+    weather.setWeatherDrivesSurface(false);
+    expect(residency.samplerFor(groundId)).toBeUndefined();
+    advance(2);
+    expect(physics.vehicleWheelSurface(chassis, index)?.materialId).toBeNull();
+    physics.resetVehicle(chassis, { position: [0, 12, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
+    advance(3);
+    expect(physics.vehicleWheelSurface(chassis, index)).toBeNull();
+  } finally {
+    game.stop();
+    audio.dispose();
+  }
 });
 
 test("a save game keeps the tracks and a restored Play loads them back", async () => {

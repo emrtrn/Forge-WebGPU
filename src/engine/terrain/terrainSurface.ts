@@ -5,22 +5,27 @@
  * response is the weight-blended profile of its layers, so grip and drag fade
  * across a mud/grass border instead of switching.
  *
- * A terrain where no layer names a physical material builds no source at all:
- * the host's collider-material provider then answers exactly as before (I3).
+ * World Terrain can also read the live World Environment at the contact.
  */
 import {
   NEUTRAL_SURFACE_SAMPLE, surfaceSampleFromProfile, softGroundParameter,
-  type SurfaceSample, type VehicleSurfaceProvider,
+  type SurfaceSample, type VehicleSurfaceContact, type VehicleSurfaceProvider,
 } from "../physics/surface/surfaceResponse.ts";
 import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
+import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
+import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
+import { smoothstep, snowCoversTerrain, wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
+import { terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
 import { createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
+import { TERRAIN_RENDER_LAYERS } from "./terrainRenderData.ts";
+import { terrainTileNormalXZAt, worldTerrainRenderSource } from "./terrainRenderSource.ts";
 import { tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
 
 export type TerrainSurfaceResult =
@@ -68,8 +73,24 @@ export interface TerrainSurfaceSource {
   /** Physical material id per paint layer (`null` = neutral), aligned with `weightsAt`. */
   readonly physicalMaterials: readonly (string | null)[];
   readonly physicalMaterialOverrides?: readonly (TerrainPhysicalMaterialOverrides | undefined)[];
+  readonly layerWeather?: readonly LayerWeather[];
   /** Writes the layer weights under a world point into `out`; false off the terrain. */
   weightsAt(point: VehicleVec3, out: number[]): boolean;
+  weatherPointAt?(point: VehicleVec3, snow: boolean): TerrainWeatherPoint | null;
+}
+
+interface TerrainWeatherPoint {
+  readonly position: VehicleVec3;
+  readonly normal: VehicleVec3;
+  readonly snowNormalY: number;
+}
+
+export interface TerrainContactWeather {
+  readonly surface: Readonly<SurfaceCondition>;
+  readonly settings: SurfaceResponseSettings & Partial<SurfacePattern>;
+  readonly wind?: SurfaceWind | null | undefined;
+  readonly sheltered?: (point: VehicleVec3, normal: VehicleVec3) => boolean;
+  readonly submerged?: (point: VehicleVec3) => boolean;
 }
 
 // SurfaceDeformationSample was declared here in Forge; physics owns it now
@@ -86,15 +107,43 @@ export function terrainLayerPhysicalMaterials(
 }
 
 /** A multi-tile World Terrain in world space; reads the document's live (streamed) tile map. */
-export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument): TerrainSurfaceSource | null {
-  const physicalMaterials = terrainLayerPhysicalMaterials(def.layers);
+export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument, includeNeutral = false): TerrainSurfaceSource | null {
+  const physicalMaterials = includeNeutral ? def.layers.map((layer) => layer.physicalMaterial || null) : terrainLayerPhysicalMaterials(def.layers);
   if (!physicalMaterials) return null;
-  const lookup = { tile: (x: number, z: number) => tiles.get(tileKey(x, z)) };
+  const lookup = worldTerrainRenderSource(def, tiles);
   return {
     physicalMaterials,
     physicalMaterialOverrides: def.layers.map((layer) => layer.physicalMaterialOverrides),
+    layerWeather: def.layers.map((layer, index) => resolveLayerWeather({ weather: layer.weather, physicalMaterial: physicalMaterials[index] ?? null })),
     weightsAt: (point, out) => terrainLayerWeightsAt(def, lookup, point[0], point[2], out) !== null,
+    weatherPointAt(point, snow) {
+      const [x, , z] = point;
+      const address = terrainTileAddressAt(def, x, z, (tx, tz) => lookup.tile(tx, tz) !== undefined);
+      if (!address) return null;
+      const [tx, tz] = address;
+      const tile = lookup.tile(tx, tz)!;
+      const gx = (x - def.origin[0]) / def.spacing - tx * def.tileQuads;
+      const gz = (z - def.origin[2]) / def.spacing - tz * def.tileQuads;
+      const at = (sx: number, sz: number) => terrainTileNormalXZAt(lookup, tile, sx, sz);
+      const [nx, nz] = at(gx, gz);
+      const ny = Math.sqrt(Math.max(1 - nx * nx - nz * nz, 0));
+      const edge = Math.min(gx, gz, def.tileQuads - gx, def.tileQuads - gz);
+      return {
+        position: [x, terrainHeightAt(def, lookup, x, z)!, z],
+        normal: [nx, ny, nz],
+        snowNormalY: snow ? terrainSnowNormalY(gx, gz, edge, at) : ny,
+      };
+    },
   };
+}
+
+const SNOW_FULL_GRIP_DEPTH = 0.1;
+const SNOW_SAMPLE = surfaceSampleFromProfile(resolveTerrainPhysicalMaterial("snow"));
+
+interface SurfaceContribution {
+  readonly materialId: string | null;
+  readonly profile: SurfaceSample;
+  readonly weight: number;
 }
 
 /**
@@ -104,15 +153,23 @@ export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument):
 export class TerrainSurfaceSampler {
   private readonly layerSamples: readonly SurfaceSample[];
   private readonly layerProfiles: readonly (DeformationProfile | null)[];
+  private readonly layerWeather: readonly LayerWeather[];
+  private readonly wetSamples: readonly (SurfaceSample | null)[];
   private readonly weights: number[] = [];
+  private readonly readWeather: () => TerrainContactWeather | null;
 
   // Constructor parameter properties in Forge, spelled out here (this repo
   // allows only erasable TypeScript syntax: Node type stripping).
   readonly source: TerrainSurfaceSource;
-  constructor(source: TerrainSurfaceSource) {
+  constructor(source: TerrainSurfaceSource, readWeather: () => TerrainContactWeather | null = () => null) {
     this.source = source;
+    this.readWeather = readWeather;
     const profiles = source.physicalMaterials.map((id, index) => resolveTerrainPhysicalMaterial(id, source.physicalMaterialOverrides?.[index]));
     this.layerSamples = profiles.map(surfaceSampleFromProfile);
+    this.layerWeather = source.layerWeather ?? source.physicalMaterials.map((physicalMaterial) => resolveLayerWeather({ physicalMaterial }));
+    this.wetSamples = this.layerWeather.map(({ wetPhysicalMaterial }, index) =>
+      wetPhysicalMaterial !== null && wetPhysicalMaterial !== source.physicalMaterials[index]
+        ? surfaceSampleFromProfile(resolveTerrainPhysicalMaterial(wetPhysicalMaterial)) : null);
     this.layerProfiles = profiles.map((material) => {
       const profile = material.deformation;
       return profile && profile.maxDepth > 0 ? profile : null;
@@ -162,53 +219,115 @@ export class TerrainSurfaceSampler {
 
   /** `null` off the terrain; neutral where no layer carries weight. */
   sampleAt(point: VehicleVec3): SurfaceSample | null {
-    if (!this.source.weightsAt(point, this.weights)) return null;
-    let total = 0;
-    for (const weight of this.weights) if (Number.isFinite(weight) && weight > 0) total += weight;
-    if (total === 0) return NEUTRAL_SURFACE_SAMPLE;
-    let frictionSlipScale = 0;
-    let sideFrictionScale = 0;
-    let rollingResistance = 0;
-    let deformability = 0;
-    let tractionCoefficient = 0;
-    let hasTractionCoefficient = false;
-    let softWeight = 0;
-    const softGround = { maxDepth: 0, compaction: 0, digRate: 0, sinkResistance: 0, ploughResistance: 0, ploughExponent: 0, rollingResistanceAtRest: 0, highSpeedResistance: 0, resistanceSpeedMps: 0 };
-    this.weights.forEach((weight, index) => {
-      if (!Number.isFinite(weight) || weight <= 0) return;
-      // A tile layer beyond the definition's layer list is neutral.
-      const sample = this.layerSamples[index] ?? NEUTRAL_SURFACE_SAMPLE;
-      const share = weight / total;
-      frictionSlipScale += sample.frictionSlipScale * share;
-      sideFrictionScale += sample.sideFrictionScale * share;
-      rollingResistance += sample.rollingResistance * share;
-      deformability += sample.deformability * share;
-      tractionCoefficient += (sample.tractionCoefficient ?? 1) * share;
-      hasTractionCoefficient ||= sample.tractionCoefficient !== undefined;
-      if (sample.softGround) {
-        softWeight += share;
-        for (const key of Object.keys(softGround) as (keyof typeof softGround)[]) softGround[key] += softGroundParameter(sample.softGround, key) * share;
-      }
-    });
-    if (softWeight > 0) for (const key of Object.keys(softGround) as (keyof typeof softGround)[]) softGround[key] /= softWeight;
-    return { frictionSlipScale, sideFrictionScale, rollingResistance, deformability,
-      ...(softWeight > 0 ? { softGround } : {}),
-      ...(hasTractionCoefficient ? { tractionCoefficient } : {}) };
+    return this.contactAt(point)?.profile ?? null;
   }
 
-  /** Heaviest layer's physical material (for wheel effects/sounds); `null` off-terrain or neutral. */
+  /** Material for wheel effects and sound, from the same blend as grip. */
   dominantMaterialAt(point: VehicleVec3): string | null {
-    if (!this.source.weightsAt(point, this.weights)) return null;
-    let best = -1;
-    let bestWeight = 0;
-    this.weights.forEach((weight, index) => {
-      if (weight > bestWeight) {
-        best = index;
-        bestWeight = weight;
-      }
-    });
-    return best < 0 ? null : this.source.physicalMaterials[best] ?? null;
+    return this.contactAt(point)?.materialId ?? null;
   }
+
+  contactAt(point: VehicleVec3): VehicleSurfaceContact | null {
+    if (!this.source.weightsAt(point, this.weights)) return null;
+    const painted: (SurfaceContribution & { index: number })[] = [];
+    let total = 0, bestWeight = 0, baseMaterial: string | null = null;
+    this.weights.forEach((weight, index) => {
+      if (!Number.isFinite(weight) || weight <= 0) return;
+      const materialId = this.source.physicalMaterials[index] ?? null;
+      total += weight;
+      if (weight > bestWeight) {
+        bestWeight = weight;
+        baseMaterial = materialId;
+      }
+      painted.push({ index, materialId, profile: this.layerSamples[index] ?? NEUTRAL_SURFACE_SAMPLE, weight });
+    });
+    const baseProfile = blendSurface(painted, total);
+    const baseContact: VehicleSurfaceContact = { profile: baseProfile, materialId: baseMaterial,
+      terrain: { baseProfile, snowDepth: 0, snowShare: 0 } };
+    const weather = this.readWeather();
+    if (!weather) return baseContact;
+    const { surface, settings } = weather;
+    const snow = surface.snowDepth > 0 && snowCoversTerrain(surface.snowCoverage, settings.snowSpread);
+    const wet = surface.wetness > 0 && this.wetSamples.some((sample) => sample !== null);
+    if (!snow && !wet) return baseContact;
+    const ground = this.source.weatherPointAt?.(point, snow);
+    if (!ground || weather.submerged?.(point) || weather.sheltered?.(ground.position, ground.normal)) return baseContact;
+
+    let accepted = 0, renderWeight = 0;
+    const renderLayers = Math.min(this.layerWeather.length, TERRAIN_RENDER_LAYERS);
+    for (let i = 0; i < renderLayers; i += 1) {
+      const weight = this.weights[i] ?? 0;
+      if (!Number.isFinite(weight) || weight <= 0) continue;
+      renderWeight += weight;
+      accepted += weight * this.layerWeather[i]!.snowAccept;
+    }
+    const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
+    const snowDepth = snow ? surface.snowDepth * terrainSnowShare(surface.snowCoverage, settings, {
+      position: ground.position, normalY: ground.snowNormalY, snowAccept,
+    }) : 0;
+    const depthBlend = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowDepth);
+    const wetness = wet ? surface.wetness * wetShare(ground.normal, weather.wind ?? null, settings) : 0;
+    const live: SurfaceContribution[] = [];
+    let snowWeight = 0, wetWeight = 0;
+    for (const { index, materialId, profile, weight } of painted) {
+      const response = this.layerWeather[index] ?? LAYER_WEATHER_DEFAULTS;
+      const white = depthBlend * response.snowAccept;
+      const wetSample = this.wetSamples[index];
+      const wetShareOfBase = wetSample ? wetness * response.wetting : 0;
+      const soaked = wetShareOfBase * (1 - white);
+      if (white > 0) live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: weight * white });
+      if (wetSample && soaked > 0) live.push({ materialId: response.wetPhysicalMaterial, profile: wetSample, weight: weight * soaked });
+      live.push({ materialId, profile, weight: weight * (1 - white) * (1 - wetShareOfBase) });
+      snowWeight += weight * white;
+      wetWeight += weight * soaked;
+    }
+    // A zero-weight texel takes W7's first-layer snow acceptance over neutral ground.
+    if (total === 0 && depthBlend > 0) {
+      total = 1;
+      snowWeight = depthBlend * snowAccept;
+      live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: snowWeight });
+      live.push({ materialId: null, profile: baseProfile, weight: 1 - snowWeight });
+    }
+    if (snowWeight === 0 && wetWeight === 0) return baseContact;
+    const byMaterial = new Map<string | null, number>([[baseMaterial, 0]]);
+    for (const { materialId, weight } of live) byMaterial.set(materialId, (byMaterial.get(materialId) ?? 0) + weight);
+    let materialId: string | null = baseMaterial;
+    for (const [id, weight] of byMaterial) {
+      if (weight > byMaterial.get(materialId)!) materialId = id;
+    }
+    return { profile: blendSurface(live, total), materialId,
+      terrain: { baseProfile, snowDepth, snowShare: snowWeight / total } };
+  }
+}
+
+function blendSurface(layers: readonly SurfaceContribution[], total: number): SurfaceSample {
+  if (total === 0) return NEUTRAL_SURFACE_SAMPLE;
+  let frictionSlipScale = 0;
+  let sideFrictionScale = 0;
+  let rollingResistance = 0;
+  let deformability = 0;
+  let tractionCoefficient = 0;
+  let hasTractionCoefficient = false;
+  let softWeight = 0;
+  const softGround = { maxDepth: 0, compaction: 0, digRate: 0, sinkResistance: 0, ploughResistance: 0, ploughExponent: 0, rollingResistanceAtRest: 0, highSpeedResistance: 0, resistanceSpeedMps: 0 };
+  for (const { weight, profile: sample } of layers) {
+    if (weight <= 0) continue;
+    const share = weight / total;
+    frictionSlipScale += sample.frictionSlipScale * share;
+    sideFrictionScale += sample.sideFrictionScale * share;
+    rollingResistance += sample.rollingResistance * share;
+    deformability += sample.deformability * share;
+    tractionCoefficient += (sample.tractionCoefficient ?? 1) * share;
+    hasTractionCoefficient ||= sample.tractionCoefficient !== undefined;
+    if (sample.softGround) {
+      softWeight += share;
+      for (const key of Object.keys(softGround) as (keyof typeof softGround)[]) softGround[key] += softGroundParameter(sample.softGround, key) * share;
+    }
+  }
+  if (softWeight > 0) for (const key of Object.keys(softGround) as (keyof typeof softGround)[]) softGround[key] /= softWeight;
+  return { frictionSlipScale, sideFrictionScale, rollingResistance, deformability,
+    ...(softWeight > 0 ? { softGround } : {}),
+    ...(hasTractionCoefficient ? { tractionCoefficient } : {}) };
 }
 
 /**
@@ -220,10 +339,11 @@ export function createTerrainSurfaceProvider(
   samplerFor: (groundEntityId: string) => TerrainSurfaceSampler | null | undefined,
   fallback: VehicleSurfaceProvider,
 ): VehicleSurfaceProvider {
-  return (vehicleEntityId, wheelIndex, groundEntityId, contactPoint) => {
+  return (vehicleEntityId, wheelIndex, groundEntityId, contactPoint, reportContact) => {
     const sampler = groundEntityId === null ? null : samplerFor(groundEntityId);
-    return sampler
-      ? sampler.sampleAt(contactPoint) ?? NEUTRAL_SURFACE_SAMPLE
-      : fallback(vehicleEntityId, wheelIndex, groundEntityId, contactPoint);
+    if (!sampler) return fallback(vehicleEntityId, wheelIndex, groundEntityId, contactPoint, reportContact);
+    const contact = sampler.contactAt(contactPoint);
+    if (contact) reportContact?.(contact);
+    return contact?.profile ?? NEUTRAL_SURFACE_SAMPLE;
   };
 }
