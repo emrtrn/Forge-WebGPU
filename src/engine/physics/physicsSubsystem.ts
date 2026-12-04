@@ -21,6 +21,7 @@ import { impactNormal, contactKey, isOutsideDynamicActiveArea, bodyAabb, aabbOve
 import { StaticWorld } from "./staticWorld.ts";
 import { VehiclePhysics } from "./vehiclePhysics.ts";
 import { PhysicsCasts } from "./physicsCasts.ts";
+import { GroundWaits } from "./groundWait.ts";
 
 let rapierPreparation: Promise<RapierModule> | undefined;
 
@@ -90,12 +91,22 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   /** Static blockers, surfaces and navigation views (see {@link StaticWorld}). */
   private readonly staticWorld = new StaticWorld(this.collisionDisabled, this.bodiesById);
   /** Ray-cast vehicles (see {@link VehiclePhysics}); reads the live world through this host. */
+  /** Dynamic bodies held until the ground under them is in (see {@link waitForGround}). */
+  private readonly groundWaits = new GroundWaits();
+  private readonly groundWaitHost = {
+    body: (id: string) => this.rapierBodies.get(id)?.body,
+    staticBelow: (point: Readonly<Vec3>, distance: number) => this.casts.ray(
+      { origin: point, direction: [0, -1, 0], distance }, {},
+      (body) => this.bodiesById.get(body)?.collider.isStatic === true && !this.collisionDisabled.has(body),
+    ) !== null,
+  };
   private readonly vehiclePhysics = new VehiclePhysics({
     rapierModule: () => this.rapierModule,
     rapierWorld: () => this.rapierWorld,
     rapierBodies: () => this.rapierBodies,
     bodies: () => this.bodies,
     suspendedDynamicBodies: () => this.suspendedDynamicBodies,
+    waitingForGround: (entityId) => this.groundWaits.has(entityId),
     rapierColliderToEntity: () => this.rapierColliderToEntity,
     collisionProfileForCollider: (handle) => {
       const id = this.rapierColliderToEntity.get(handle);
@@ -207,6 +218,20 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
   }
 
   /** Presentation shares the last physics step's active-radius decision. */
+  /**
+   * Holds a dynamic body where it is until static ground lies under each probe
+   * (body-local points; none: its origin): streamed terrain colliders arrive
+   * after the actors on them (plan 8g, the K-180 spawn). Again on a waiting
+   * body: new probes. A body that is not dynamic is let go at the next slice.
+   */
+  waitForGround(entityId: string, probes: readonly Vec3[] = []): void {
+    this.groundWaits.wait(entityId, probes);
+  }
+
+  isWaitingForGround(entityId: string): boolean {
+    return this.groundWaits.has(entityId);
+  }
+
   isDynamicBodyActive(entityId: string): boolean {
     return !this.suspendedDynamicBodies.has(entityId);
   }
@@ -223,6 +248,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     this.contacts = [];
     this.collisionDisabled.clear();
     this.suspendedDynamicBodies.clear();
+    this.groundWaits.retain((id) => this.bodiesById.has(id));
     this.staticWorld.staticRecords.clear();
     this.staticWorld.heightfieldRecords.clear();
     this.staticWorld.staticBlockerIndex.clear();
@@ -311,6 +337,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
       this.staticWorld.dropStaticRecord(entityId);
       this.collisionDisabled.delete(entityId);
       this.suspendedDynamicBodies.delete(entityId);
+      this.groundWaits.delete(entityId);
       this.previousPoses.delete(entityId);
       this.vehiclePhysics.removeVehicle(entityId);
       const record = this.rapierBodies.get(entityId);
@@ -714,6 +741,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
         this.updateDynamicActiveArea();
         for (let index = 0; index < steps; index += 1) {
           if (index === steps - 1) this.capturePreviousPoses();
+          this.groundWaits.settle(this.groundWaitHost);
           // Vehicles push velocity into their chassis right before each slice.
           this.vehiclePhysics.updateVehicles(this.stepClock.step);
           // The queue only goes in when someone opted in, so a level without
@@ -806,6 +834,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     this.contacts = [];
     this.collisionDisabled.clear();
     this.suspendedDynamicBodies.clear();
+    this.groundWaits.clear();
     this.passThrough.clear();
     this.impactThresholds.clear();
     this.impactAccumulator.clear();

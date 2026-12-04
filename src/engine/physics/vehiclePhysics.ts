@@ -26,6 +26,8 @@ export interface VehiclePhysicsHost {
   rapierBodies(): ReadonlyMap<string, RapierBodyRecord>;
   bodies(): readonly PhysicsBody[];
   suspendedDynamicBodies(): ReadonlyMap<string, SuspendedDynamicBody>;
+  /** Bodies held until the ground under them is in: their controllers wait too. */
+  waitingForGround(entityId: string): boolean;
   rapierColliderToEntity(): ReadonlyMap<number, string>;
   collisionProfileForCollider(handle: number): PhysicsBody["collider"]["profile"];
   gravity(): Vec3;
@@ -335,7 +337,7 @@ export class VehiclePhysics {
       const controller = record.controller;
       const rapier = this.host.rapierBodies().get(record.entityId);
       if (!controller || !rapier) continue;
-      if (this.host.suspendedDynamicBodies().has(record.entityId)) continue;
+      if (this.host.suspendedDynamicBodies().has(record.entityId) || this.host.waitingForGround(record.entityId)) continue;
       const forwardSpeed = chassisForwardSpeed(rapier.body);
       // Rapier exposes the previous slice's wheel rays/load until updateVehicle.
       // Sample once, before gearing, so the gearbox sees the resistance that
@@ -433,7 +435,7 @@ export class VehiclePhysics {
     for (const record of this.vehicles.values()) {
       const controller = record.controller;
       const body = this.host.rapierBodies().get(record.entityId)?.body;
-      if (!controller || !body || this.host.suspendedDynamicBodies().has(record.entityId)) continue;
+      if (!controller || !body || this.host.suspendedDynamicBodies().has(record.entityId) || this.host.waitingForGround(record.entityId)) continue;
       record.definition.wheels.forEach((wheel, index) => {
         if (!controller.wheelIsInContact(index)) return;
         const point = controller.wheelContactPoint(index);

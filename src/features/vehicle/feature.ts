@@ -28,6 +28,8 @@ interface RuntimeVehicle {
   audio: AudioPlaybackHandle | null;
   driven: boolean;
   aiDriving: boolean;
+  /** Its bodies were told to wait for the ground under them (plan 8g). */
+  groundWait: boolean;
   /** Phase 8e: one tyre loop per soft surface under the wheels. */
   readonly tyres: WheelSoundMixer;
   readonly tyreVoices: Map<string, AudioPlaybackHandle>;
@@ -85,7 +87,7 @@ export default defineFeature({
           const item: RuntimeVehicle = {
             actor, playerInput: component.playerInput === true,
             ai: driver ? createVehicleAi(world, driver as unknown as ComponentData<typeof VehicleAiDriver>) : null,
-            definition: null, chassis: null, audio: null, driven: false, aiDriving: false,
+            definition: null, chassis: null, audio: null, driven: false, aiDriving: false, groundWait: false,
             tyres: new WheelSoundMixer(), tyreVoices: new Map(),
           };
           vehicles.set(actor.id, item);
@@ -170,11 +172,21 @@ export default defineFeature({
           const driver = world.services.get(PlayerServiceKey)?.possessed();
           const input = world.services.get(InputServiceKey);
           for (const item of vehicles.values()) {
+            if (group === "prePhysics" && !item.groundWait) {
+              // Plan 8g: streamed terrain arrives after the vehicle; it waits for it instead of falling into it.
+              const bodies = [...physics.ids(item.actor.id)];
+              for (const body of bodies) physics.physics.waitForGround(body);
+              item.groundWait = bodies.length > 0;
+            }
             if (!item.definition) continue;
             if (group === "prePhysics") {
               if (!item.chassis || !physics.physics.hasVehicle(item.chassis)) {
                 item.chassis = [...physics.ids(item.actor.id)].find((id) => physics.physics.createVehicle(id, item.definition!)) ?? null;
                 if (item.chassis && item.playerInput) physics.physics.setVehicleInput(item.chassis, PARKED_VEHICLE_INPUT);
+                // Still waiting: every wheel needs ground under it (a truck can straddle two terrain tiles).
+                if (item.chassis && physics.physics.isWaitingForGround(item.chassis)) {
+                  physics.physics.waitForGround(item.chassis, item.definition.wheels.map((wheel) => [...wheel.position] as Vec3));
+                }
               }
               if (!item.chassis) continue;
               const driving = driver?.id === item.actor.id;
