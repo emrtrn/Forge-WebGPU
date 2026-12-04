@@ -90,12 +90,28 @@ describe("TGE.1 surface contract", () => {
     const { cover } = normalizeGroundCover(JSON.parse(await readFile(COVERS.meadow.slice(7), "utf8")).data);
     const parameters = normalizeGeologyProfile(JSON.parse(await readFile(geology.profile.slice(7), "utf8")).data);
     const out = `content/levels/${name}-Geology`;
+
+    // Use the CLI comparison build to check that --out preserves a painted source tile.
+    let sourceEdit: { path: string; bytes: Uint8Array } | undefined;
+    if (landform === "valley") {
+      const path = join(project, `${fromEditor.folder}/terrain/terrain.tiles/0_0.tile.bin`);
+      const edited = structuredClone(fromEditor.build.tiles.get("0_0")!);
+      const pixel = (edited.size + 1) * 4;
+      edited.weights[pixel] = edited.weights[pixel] === 255 ? 0 : 255;
+      const bytes = encodeTerrainTile(edited, { ...fromEditor.build.def, heightFormat: "f32" });
+      await writeFile(path, bytes);
+      await expect(runWorldBrief({ ...options, brief: fromEditor.brief })).rejects.toThrow(/editor changes/);
+      sourceEdit = { path, bytes };
+    }
     const fromCli = await runWorldBrief({ ...options, brief: fromEditor.brief, out });
+    if (sourceEdit) expect(await readFile(sourceEdit.path)).toEqual(Buffer.from(sourceEdit.bytes));
+
     const preview = randomWorldPreview({ id: "preview", name: "Preview", ...request.world }, cover!, 40, parameters);
     expect(preview.geology).toEqual(fromCli.build.def.geology);
     expect(preview.geology!.candidates.length).toBeGreaterThan(20);
-    expect(fingerprint(fromEditor)).toEqual(fingerprint(fromCli));
-    expect(fingerprint(fromCli)[0]).not.toBe(hashes[0]);
+    const cliFingerprint = fingerprint(fromCli);
+    expect(fingerprint(fromEditor)).toEqual(cliFingerprint);
+    expect(cliFingerprint[0]).not.toBe(hashes[0]);
 
     const { def, tiles, ground, groups } = fromCli.build;
     const baked = createTerrainSurfaceQuery("terrain", def, { tile: (x, z) => tiles.get(`${x}_${z}`) });
@@ -145,20 +161,7 @@ describe("TGE.1 surface contract", () => {
     } finally {
       streaming.dispose();
     }
-
-    // Regeneration from the same brief in a fresh folder leaves painted bytes in the source level.
-    if (landform === "valley") {
-      const tilePath = `${fromEditor.folder}/terrain/terrain.tiles/0_0.tile.bin`;
-      const edited = structuredClone(fromEditor.build.tiles.get("0_0")!);
-      const pixel = (edited.size + 1) * 4;
-      edited.weights[pixel] = edited.weights[pixel] === 255 ? 0 : 255;
-      const bytes = encodeTerrainTile(edited, { ...def, heightFormat: "f32" });
-      await writeFile(join(project, tilePath), bytes);
-      await expect(runWorldBrief({ ...options, brief: fromEditor.brief })).rejects.toThrow(/editor changes/);
-      await runWorldBrief({ ...options, brief: fromEditor.brief, out: `${out}-EditedSource` });
-      expect(await readFile(join(project, tilePath))).toEqual(Buffer.from(bytes));
-    }
-  }, 40_000);
+  }, 60_000); // Four 1 km builds with project scans and writes under the parallel suite.
 });
 
 describe("world:random", () => {
