@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.131 · 2026-12-04 — §4.9: F8-P birikinti tekerlek dalgalarını canlı suya bağladı (`a4b61fb`).
+**Güncelleme** v1.132 · 2026-12-04 — §4.9: 8i, Doruk K-180 farlarını hareketli spot ışıklarıyla bağladı ve Offroad kabul senaryolarını hazırladı (`950a642`).
+
+**Önceki güncelleme** v1.131 · 2026-12-04 — §4.9: F8-P birikinti tekerlek dalgalarını canlı suya bağladı (`a4b61fb`).
 
 **Önceki güncelleme** v1.130 · 2026-12-04 — §4.9: 8c yağan kar izlerini, işaretli süspansiyon ofsetini ve kayıt penceresini bağladı (`0e5fb7c`).
 
@@ -2758,6 +2760,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     yok), yakalamanın düzlemi seviye anahtarı değişmeden iner (`setDrop`), boş
     birikinti gizlenir. WES yoksa ya da alan kapalıysa su doludur.
     **F8-P (`a4b61fb`):** Birikintinin bağlı olduğu terrain collider'ına basan teker canlı su yüzeyini kestiğinde halka üretir. Mevcut birikinti ayarları, ortak halka zamanlayıcısı ve kıyının açısal sınır hesabı kullanılır. Halkalar çizim sırasında normal ve yansımaya katılır.
+  - **8i (`950a642`):** Doruk K-180'in iki farı aktör yerel spot ışığıdır. Fizik dönüşümünde ışık ve hedef yeniden yaratılmadan taşınır. Offroad, ana parkurun yanında birikinti ve canlı hava ile sürüş sağlar. [Doruk K-180 v2 sözleşmesi](../reference/vehicle/DORUK_K180_V2.md).
   - *Tile akışı:* terrain aktörü kalıcı katmanda kalır; tile'lar kamera
     çevresinde slot havuzuna (64) akar, uzak alan global haritadan çizilir.
     Tile çözme Web Worker'da (`src/runtime`; `engine` DOM'suz kalır). Editör

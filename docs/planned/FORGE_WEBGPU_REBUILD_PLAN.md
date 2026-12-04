@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.80 · 2026-12-04 — F8-P birikinti tekerlek dalgaları uygulandı (`a4b61fb`). Sırada 8i.
+**Güncelleme** v2.81 · 2026-12-04 — 8i tamamlandı (`950a642`). Doruk K-180 farları, araç sözleşmesi ve Offroad hava senaryoları hazır. Sırada W9 ve 8j ortak WebGPU kabulü.
+
+**Önceki güncelleme** v2.80 · 2026-12-04 — F8-P birikinti tekerlek dalgaları uygulandı (`a4b61fb`). Sırada 8i.
 
 **Önceki güncelleme** v2.79 · 2026-12-04 — 8c kar izi ve işaretli zemin ofseti uygulandı (`0e5fb7c`). Araçla ayar ve gerçek WebGPU kabulü açık. Sırada F8-P.
 
@@ -1379,7 +1381,7 @@ sonra 8i ve 8j.
       - Smoke'ta hasar çekimi yok. `smoke:render` push öncesi koşulacak.
 - [ ] **8h Hasar editörü (A22, C02, C03).** Model editöründe Deformable parçaları,
       Fracture bake ve patlatılmış önizleme, Details'te kırılma; bake CLI'dan da (F8-H).
-- [ ] **8i Araç içeriği.** `content/packs/vehicles/` paketi ve Doruk K-180 v2 (model,
+- [x] **8i Araç içeriği.** `content/packs/vehicles/` paketi ve Doruk K-180 v2 (model,
       `forge.vehicle` tanımı, aktör sınıfı) ile `samples/offroad` 8a'dan önce bağlanır;
       Blender kaynağı `art/vehicles/doruk-k180/`. Sonra: araç sözleşmesi
       `docs/reference/vehicle/`'a, göçük bölgeleri (8f'ten sonra), farlar.
@@ -1387,7 +1389,7 @@ sonra 8i ve 8j.
       (4.500 kg, RWD aktarma, tekerlek node'ları, üç kutulu şasi), motor sesi starter'ın
       `VE_Sedan_Idle_Loop`'u; `samples/offroad` (`npm run world:offroad`, Forge'un off-road
       dünyası, karakter kamyonun yanında: E biner). Gerçek WebGPU'da model ve dört tekerlek
-      node'u yüklendi, W ile 38 m sürüldü. Kalan: sözleşme, göçük bölgeleri, farlar.
+      node'u yüklendi, W ile 38 m sürüldü. **Tamamlandı (`950a642`):** [araç sözleşmesi](../reference/vehicle/DORUK_K180_V2.md), mevcut göçük bölgesi bağlantılarının doğrulanması, hareketli farlar, Offroad yan birikintisi ve canlı hava. 11 odaklı test, tip denetimleri ve Offroad başsız açılışı geçti. Farların sürüşteki görünümü 8j kabulüne kaldı.
 - [ ] **8j Kapı.** `samples/offroad`'da hasar ve iz senaryoları (F8-I); ertelenen Forge
       A kontrolleri yeşil (`npm run port:forge-tests`, TSV `deferred` `8`: off-road test
       level'ı 2; ikisi `3c84fb4`'te `tools/world/offroadTestWorld.test.ts`'e taşındı, Faz
@@ -1573,6 +1575,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+4 Aralık 2026 — v2.81: 8i (`950a642`) tamamlandı. Doruk K-180 farları ve sözleşmesi, Offroad yan birikintisi ile canlı hava koşulları bağlandı. Sonraki adım W9 / 8j ortak koşusu.
 
 4 Aralık 2026 — v2.80: F8-P (`a4b61fb`) uygulandı. Birikinti teker temasından canlı halkalar alıyor. Sıradaki adım 8i araç içeriği.
 
