@@ -23,7 +23,7 @@ import { join, relative, resolve, sep } from "node:path";
 import type { Plugin } from "vite";
 import { CACHE_DIRECTORY } from "../assets/cache.ts";
 import { loadEngineRegistry } from "../assets/engineRegistry.ts";
-import { writeProjectTsconfig } from "../project/check.ts";
+import { GENERATED_TSCONFIG, writeProjectTsconfig } from "../project/check.ts";
 import { gameFeatures, installGameSchemas } from "../project/gameSchemas.ts";
 import { resolveDevProject, identityOf, type DevProject } from "./devProject.ts";
 import { createFileEvents, FILE_EVENT, watchContentRoots, type FileEventsBody } from "./fileEvents.ts";
@@ -70,7 +70,13 @@ export function forgeServerPlugin(options: ForgeServerPluginOptions = {}): Plugi
       // Vite's watcher crawls its root: `.forge-cache` (measurement copies, captures; gigabytes) held the start
       // for 20-30 s. A project served from inside it keeps its watch.
       const cache = join(engineRoot, CACHE_DIRECTORY);
-      const ignored = project.root.startsWith(cache + sep) ? [] : [`${cache.split(sep).join("/")}/**`];
+      const activeTsconfig = join(project.root, GENERATED_TSCONFIG).split(sep).join("/");
+      const inactiveTsconfig = (path: string): boolean => {
+        const file = path.split(sep).join("/");
+        return file.endsWith(`/${GENERATED_TSCONFIG}`) && file !== activeTsconfig;
+      };
+      // Vite reloads for any watched tsconfig, even one generated for a different project.
+      const ignored = [inactiveTsconfig, ...(project.root.startsWith(cache + sep) ? [] : [`${cache.split(sep).join("/")}/**`])];
       return { server: { fs: { allow: [engineRoot, project.root] }, watch: { ignored } } };
     },
     resolveId(id) {

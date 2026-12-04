@@ -3,7 +3,7 @@
 // A game project is checked against this engine:
 // 1. its manifest normalises, its `sdkVersion` fits the engine's SDK and the
 //    content packs it names exist in the engine (A9);
-// 2. `.forge/tsconfig.json` is (re)written: the engine's own compiler options,
+// 2. `.forge/tsconfig.json` is kept current: the engine's own compiler options,
 //    and paths for `@forge/sdk` and `@forge/editor-sdk` only, resolved from
 //    the engine root (no fixed `../../Forge`);
 // 3. the project compiles;
@@ -103,6 +103,12 @@ export async function writeProjectTsconfig(projectRoot: string, engineRoot: stri
     2,
   )}\n`;
   const path = join(projectRoot, GENERATED_TSCONFIG);
+  try {
+    // Rewriting identical bytes makes Vite reload every open page that watches the file.
+    if (await readFile(path, "utf8") === text) return path;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, text);
   return path;

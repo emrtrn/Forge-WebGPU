@@ -1,9 +1,9 @@
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
-import { checkProject, formatProblem, GENERATED_TSCONFIG } from "./check.ts";
+import { checkProject, formatProblem, GENERATED_TSCONFIG, writeProjectTsconfig } from "./check.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const fixtures = join(engineRoot, "tests/fixtures/projects");
@@ -29,10 +29,16 @@ describe("forge check", () => {
     const result = await checkProject(project, engineRoot);
     expect(lines(result)).toEqual([]);
     expect(result.ok).toBe(true);
-    const generated = JSON.parse(await readFile(join(project, GENERATED_TSCONFIG), "utf8"));
+    const generatedPath = join(project, GENERATED_TSCONFIG);
+    const generated = JSON.parse(await readFile(generatedPath, "utf8"));
     expect(Object.keys(generated.compilerOptions.paths)).toEqual(["@forge/sdk", "@forge/editor-sdk"]);
     expect(generated.compilerOptions.paths["@forge/sdk"][0]).toBe(`${engineRoot.split("\\").join("/")}/src/sdk/index.ts`);
     expect(generated.compilerOptions.strict).toBe(true);
+    const oldDate = new Date("2020-01-01T00:00:00Z");
+    await utimes(generatedPath, oldDate, oldDate);
+    const before = await stat(generatedPath);
+    await writeProjectTsconfig(project, engineRoot);
+    expect((await stat(generatedPath)).mtimeMs).toBe(before.mtimeMs);
   }, 60_000);
 
   test("every way out of the contract is caught from the AST", async () => {
