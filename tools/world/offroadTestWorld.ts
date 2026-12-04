@@ -4,8 +4,9 @@
 // runs along +Z through a mud, a snow and a sand patch, so one straight drive
 // from the start crosses every soft surface; the fields either side are grass.
 //
-// The terrain is Forge's, unchanged. The level is written in this engine's
-// model: Forge's look (sky, sun) through the importer's converters, a Player
+// The road and soft patches are Forge's. A side basin and a World Environment
+// give the test route a live water and snow scenario. The level keeps Forge's
+// sky and sun through the importer's converters, a Player
 // Start and the starter pack's third-person character beside the Doruk K-180
 // from the vehicles pack, and Forge's damage test models (plan 8f, F8-O;
 // imported into the project's content/forge with their fracture / deformable
@@ -15,7 +16,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { ActorDoc, ActorId, AssetId, LevelDoc, LevelId } from "../../src/core/index.ts";
+import type { ActorDoc, ActorId, AssetId, LevelDoc, LevelId, Transform } from "../../src/core/index.ts";
 import { LEVEL_SCHEMA, TerrainAssetType, dataDocument, stringifyDocument } from "../../src/core/index.ts";
 import { environmentActors } from "../../src/engine/forgeImport/environment.ts";
 import { stableHex } from "../../src/engine/forgeImport/ids.ts";
@@ -72,6 +73,9 @@ const PATCHES: readonly (readonly [number, number, number])[] = [[2, -70, -30], 
 const EDGE = 3;
 /** The vehicle's start: on the road, south of the first patch, facing +Z. */
 export const OFFROAD_TEST_START: readonly [number, number] = [0, -105];
+/** A drive-through bowl beside the road between the crate and the mud patch. */
+export const OFFROAD_TEST_PUDDLE = { x: 10, z: -82, size: 12, depth: 0.2 } as const;
+const PUDDLE_BOWL_RADIUS = 6;
 /** Forge's look for the level, in Forge's level fields (converted by the importer's converters). */
 const LOOK = {
   worldSettings: { backgroundColor: "#a9c9df", ambientColor: "#cfdeed", ambientIntensity: 0.55 },
@@ -98,13 +102,24 @@ function patchWeight(x: number, z: number, start: number, end: number): number {
   return along * (1 - smoothstep(ROAD_HALF_WIDTH + 12, ROAD_HALF_WIDTH + 12 + EDGE, Math.abs(x)));
 }
 
-function heightAtWorld(x: number, z: number): number {
+function originalHeightAt(x: number, z: number): number {
   const relief = 1.2 * Math.sin(x / 23) * Math.cos(z / 31) + 0.6 * Math.sin((x + z) / 47);
   // The road corridor flattens out so the drive itself stays level.
   const road = 1 - smoothstep(ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + 10, Math.abs(x));
   // Soft patches sit in shallow hollows, which reads as wet ground.
   const hollow = PATCHES.reduce((depth, [, start, end]) => Math.max(depth, patchWeight(x, z, start, end)), 0) * 0.3;
   return relief * (1 - road * 0.9) - hollow;
+}
+
+const puddleBed = originalHeightAt(OFFROAD_TEST_PUDDLE.x, OFFROAD_TEST_PUDDLE.z) - .36;
+
+function heightAtWorld(x: number, z: number): number {
+  const height = originalHeightAt(x, z);
+  const radius = Math.hypot(x - OFFROAD_TEST_PUDDLE.x, z - OFFROAD_TEST_PUDDLE.z);
+  if (radius >= PUDDLE_BOWL_RADIUS) return height;
+  // Keep the bowl's rim above the water before blending back into the downhill field.
+  const blend = 1 - smoothstep(5, PUDDLE_BOWL_RADIUS, radius);
+  return height * (1 - blend) + (puddleBed + .014 * radius ** 2) * blend;
 }
 
 /** grass, dirt, mud, snow, sand weights at one vertex; they sum to 1. */
@@ -128,7 +143,7 @@ export function generateOffroadTestWorld(): OffroadTestWorld {
     tilesX: TILES, tilesZ: TILES, origin: [-extent / 2, 0, -extent / 2], heightMin: HEIGHT_MIN, heightMax: HEIGHT_MAX,
     layers: [
       { id: "grass", name: "Grass", color: "#5f9449" },
-      { id: "dirt", name: "Dirt Road", color: "#8a6441" },
+      { id: "dirt", name: "Dirt Road", color: "#8a6441", weather: { wetPhysicalMaterial: "mud" } },
       { id: "mud", name: "Mud", color: "#4a3626", physicalMaterial: "mud" },
       { id: "snow", name: "Snow", color: "#dce7ec", physicalMaterial: "snow" },
       { id: "sand", name: "Sand", color: "#c9a96b", physicalMaterial: "sand" },
@@ -185,7 +200,7 @@ function classActor(key: string, name: string, cls: AssetId, p: [number, number,
   return { id: actorId(key), name, class: cls, parent: null, spatiallyLoaded: false, transform: { p, r, s: [1, 1, 1] }, overrides: {} };
 }
 
-const LOCAL = { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] };
+const LOCAL: Transform = { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] };
 
 function damageProp(prop: (typeof DAMAGE_PROPS)[number], ground: (x: number, z: number) => number): ActorDoc {
   const [x, z] = prop.at;
@@ -197,6 +212,25 @@ function damageProp(prop: (typeof DAMAGE_PROPS)[number], ground: (x: number, z: 
       [prop.component]: { type: `forge.${prop.component}@1`, asset: prop.asset, enabled: true },
     },
   } as ActorDoc;
+}
+
+function weatherFixtures(ground: (x: number, z: number) => number): ActorDoc[] {
+  const { x, z, size, depth } = OFFROAD_TEST_PUDDLE;
+  return [
+    {
+      id: actorId("worldEnvironment"), name: "World Environment", class: null, parent: null, spatiallyLoaded: false,
+      transform: structuredClone(LOCAL),
+      components: { environment: { type: "forge.worldEnvironment@3", surface: {
+        weatherDrivesSurface: true, snowAccumulationRate: .2, snowDepthRate: .04, snowDepthMeltRate: .035,
+        snowMeltRate: .1, puddleFillRate: .1, dryingRate: .08,
+      } } },
+    },
+    {
+      id: actorId("wheelPuddle"), name: "Wheel Ripple Puddle", class: null, parent: null, spatiallyLoaded: false,
+      transform: { p: [x, ground(x, z) + depth, z], r: [0, 0, 0, 1], s: [1, 1, 1] },
+      components: { puddle: { type: "forge.puddle@1", parent: null, local: structuredClone(LOCAL), size, followWeather: false } },
+    },
+  ];
 }
 
 /** The terrain, Forge's look, a Player Start, the third-person character beside the Doruk K-180 on the road and the damage test props. */
@@ -216,6 +250,7 @@ export function offroadTestLevel(world: OffroadTestWorld): LevelDoc {
       terrainActor(actorId("terrain"), "Offroad Terrain", world.def, TERRAIN_ID),
       ...environmentActors(look, actorId).actors,
       ...lightActors(forgeLightSources(look, []), actorId).actors,
+      ...weatherFixtures(ground),
       playerStartActor(actorId("playerStart"), { p: walker, r: towardsTruck, s: [1, 1, 1] }),
       classActor("character", "TPS Character", THIRD_PERSON_CHARACTER, walker, towardsTruck),
       // Wheels just above the road: the suspension settles the truck on the first steps.

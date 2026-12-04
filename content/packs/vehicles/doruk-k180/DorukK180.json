@@ -97,6 +97,38 @@
         ]
       }
     },
+    "headlightLeft": {
+      "type": "forge.spotLight@1",
+      "parent": null,
+      "local": {
+        "p": [0.9, 1.25, 3.2],
+        "r": [0, 0.999048221582, 0.043619387365, 0],
+        "s": [1, 1, 1]
+      },
+      "color": "#fff1dc",
+      "intensity": 180,
+      "distance": 36,
+      "angle": 23,
+      "penumbra": 0.55,
+      "decay": 2,
+      "castShadow": false
+    },
+    "headlightRight": {
+      "type": "forge.spotLight@1",
+      "parent": null,
+      "local": {
+        "p": [-0.9, 1.25, 3.2],
+        "r": [0, 0.999048221582, 0.043619387365, 0],
+        "s": [1, 1, 1]
+      },
+      "color": "#fff1dc",
+      "intensity": 180,
+      "distance": 36,
+      "angle": 23,
+      "penumbra": 0.55,
+      "decay": 2,
+      "castShadow": false
+    },
     "deformable": {
       "type": "forge.deformable@1",
       "asset": "ast_6b5c5f6b1e444a0396354381cdbc72a7",

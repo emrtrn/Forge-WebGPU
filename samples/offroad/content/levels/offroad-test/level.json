@@ -103,6 +103,57 @@
       }
     },
     {
+      "id": "act_b8f7007fd8a2fdc11ff94c6dd9d0ec05",
+      "name": "World Environment",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [0, 0, 0],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "environment": {
+          "type": "forge.worldEnvironment@3",
+          "surface": {
+            "weatherDrivesSurface": true,
+            "snowAccumulationRate": 0.2,
+            "snowDepthRate": 0.04,
+            "snowDepthMeltRate": 0.035,
+            "snowMeltRate": 0.1,
+            "puddleFillRate": 0.1,
+            "dryingRate": 0.08
+          }
+        }
+      }
+    },
+    {
+      "id": "act_3cd92111dd0c703e7cb516255b41c605",
+      "name": "Wheel Ripple Puddle",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [10, -0.8727702379226685, -82],
+        "r": [0, 0, 0, 1],
+        "s": [1, 1, 1]
+      },
+      "components": {
+        "puddle": {
+          "type": "forge.puddle@1",
+          "parent": null,
+          "local": {
+            "p": [0, 0, 0],
+            "r": [0, 0, 0, 1],
+            "s": [1, 1, 1]
+          },
+          "size": 12,
+          "followWeather": false
+        }
+      }
+    },
+    {
       "id": "act_a1b4c49ff22c1a86d687e8b0e1f81d3b",
       "name": "Player Start",
       "class": null,

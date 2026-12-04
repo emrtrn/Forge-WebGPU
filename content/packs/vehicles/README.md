@@ -11,5 +11,5 @@ exception to "no game content in the engine repository"). Requires `starter`
   class `DorukK180.json` (vehicle, driving camera, Forge's three-box chassis).
   Its Blender source is `art/vehicles/doruk-k180/`.
 
-Damage (limited dents only for the K-180, user decision 2026-11-05) arrives
-with phase 8f.
+The actor class includes two forward spotlights and the K-180's limited dent
+profile. [Doruk K-180 v2 contract](../../../docs/reference/vehicle/DORUK_K180_V2.md)

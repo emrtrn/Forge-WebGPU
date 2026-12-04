@@ -136,6 +136,22 @@ export default defineRenderBinding({
       actorsRemoved(actors) {
         for (const actor of actors) for (const [key] of lightsOf(actor)) remove(`${actor.id}/${key}`);
       },
+      actorsChanged(changes) {
+        for (const { actor, previous, transformOnly } of changes) {
+          if (!transformOnly) {
+            for (const [key] of lightsOf(previous)) remove(`${previous.id}/${key}`);
+            for (const [key, component, kind] of lightsOf(actor)) add(actor, key, component, kind);
+            continue;
+          }
+          for (const [key] of lightsOf(actor)) {
+            const entry = placed.get(`${actor.id}/${key}`);
+            if (!entry) continue;
+            componentWorldMatrix(ctx.world, actor, key, entry.holder.matrix);
+            entry.holder.matrixWorldNeedsUpdate = true;
+            if (entry.kind === "directional") placeInWorld(entry.light, entry.holder);
+          }
+        }
+      },
       sync(frame) {
         const quality = ctx.quality();
         const theSun = sun();

@@ -3,9 +3,10 @@
 // profile (cascades for a cascaded sun, the follow map otherwise).
 
 import { describe, expect, test } from "vitest";
-import { PerspectiveCamera, Quaternion, Vector3, type DirectionalLight, type Light, type Scene } from "three/webgpu";
+import { PerspectiveCamera, Quaternion, Vector3, type DirectionalLight, type Light, type Scene, type SpotLight } from "three/webgpu";
 import { createSchemaRegistry, installFeatures, type ActorDoc, type Transform } from "../../core/index.ts";
 import { actorId } from "../../core/level/testKit.ts";
+import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { resolveQualitySettings, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { createResourceCache } from "../../render/resources/resourceCache.ts";
 import { createRenderFeature, type RenderWorld } from "../../render/sync/renderWorld.ts";
@@ -123,6 +124,21 @@ describe("light binding", () => {
     ]);
     expect(found[0]!.intensity).toBe(3);
     expect((found[2] as unknown as { angle: number }).angle).toBeCloseTo((25 * Math.PI) / 180);
+    world.dispose();
+  });
+
+  test("a headlight follows actor motion without replacing its light or target", () => {
+    const local: Transform = { p: [.9, 1.25, 3.2], r: [0, 1, 0, 0], s: [1, 1, 1] };
+    const { lights, world } = boot({ Truck: { type: "forge.spotLight@1", local } }, resolveQualitySettings("high"));
+    const light = lights().find((entry) => entry.name === "Truck/light") as SpotLight;
+    const target = light.target;
+    const turned: Transform = { p: [16, 2, -8], r: [0, Math.SQRT1_2, 0, Math.SQRT1_2], s: [1, 1, 1] };
+    world.services.require(ActorMotionKey).setTransforms([{ actor: actorId("1"), transform: turned }], "physics");
+    world.tick(0.016);
+    expect(lights().find((entry) => entry.name === "Truck/light")).toBe(light);
+    expect(light.target).toBe(target);
+    expect(light.getWorldPosition(new Vector3()).distanceTo(new Vector3(19.2, 3.25, -8.9))).toBeLessThan(1e-8);
+    expect(target.getWorldPosition(new Vector3()).distanceTo(new Vector3(20.2, 3.25, -8.9))).toBeLessThan(1e-8);
     world.dispose();
   });
 
