@@ -2,6 +2,8 @@
 
 [Yeniden inşa planından](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-6--oyun-runtimeı-ve-araçlar) 2026-12-04'te taşındı. Kararlar [mimari raporda](../planned/FORGE_WEBGPU_ARCHITECTURE.md), envanter [taşıma günlüğünde](../PORT_LOG.md).
 
+**K8 güncellemesi (2026-12-04).** Kullanıcı `Ridgebound-WebGPU-Pilot` işini iptal etti.
+
 **Uygulama durumu (2026-11-29).** Kullanıcı kararıyla 6a, W8–W9 sürerken
 başladı. Host Rapier WASM'i World kurulmadan önce hazırlar. W8 gelene kadar
 araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
@@ -11,7 +13,7 @@ araç boyalı terrain katmanının mevcut yüzey örnekleyicisini okur.
 | **6a ✓** | World'de şemalı collider, Blocking Volume, model sidecar, yol ve terrain çarpışması, ışın ve şekil sorguları, girdi, saat ve koddan davranış. Ortak Ignore / Overlap / Block profilleri, temas ve darbe olayları, checkpoint'e alınabilen aktör çarpışması, davranış zamanı ve hücre yaşam döngüsü doğrulandı. Fizik alt sistemi çözülmüş gövdeleri alıyor. `?debug` CPU kare yakalama ve zaman kontrolleri çalışıyor. Canlı G8 gerçek WebGPU'da üç referans sahnede geçti, en büyük fark 2,93 mm | — |
 | 6b | Kalıcı Player Start, World'e bağlı Forge karakter çözücüsü, kamera/spring arm ve kamera uzayında view model (`forge.viewModel@1`). World Settings Game Mode seçimi Play'de uygulanır. Starter TPS pilotu Player Start, takip kamerası ve dört animasyon klibiyle açılır. FPS Sandbox'ta temel hareket, hitscan ve `/fps-pilot/` üretim açılışı doğrulandı. Kullanıcı görsel ve oynanış kabulünü onayladı | — |
 | 6c | World checkpoint, şemalı widget ve HUD yerleşimi, tema, yerelleştirme, dünya widget'ı, açılış ilerlemesi ve 3B ses. Starter TPS blend space, WebGPU iskelet hız tamponu ve TRAA, Particle Effect önizlemesi ve sprite atlası, Starter yağmur klibi ve checkpoint üretim akışı doğrulandı. S3–S5 animasyon araçları ve S10a–d veri tabloları tamamlandı | Alt faz kapısı geçti |
-| **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8, Ridgebound kopyası Faz 6 ortak kapısı sonrası |
+| **6d ✓** | World araç bileşeni, giriş/çıkış, tekerlek çizimi, motor sesi, temas yüzeyi, şemalı sürüş ayarları ve spline AI. Starter Vehicle Pilot gerçek WebGPU ve WebGL2'de doğrulandı | Canlı hava profili Faz W W8 |
 | **6e ✓** | Collider tabanlı Recast/Detour, Navigation Volume düzenleme ve editör önizlemesi, algı servisi, animasyonlu Scout ve RTS alt dizin build'i. K4/K11 ölçüldü ve üretim politikası uygulandı. Chrome ve Edge WebGPU ile doğrulandı | — |
 
 Eski `EngineApp` ve `SubsystemRegistry` döngüsü kaldırıldı. Öz-testi World'de
@@ -41,7 +43,6 @@ Faz 6 için ertelenen beş Forge A kontrolü yeni World ve widget sözleşmeleri
 yeşil. 2026-12-04 sınıflamasında TSV'de Faz 6 satırı kalmadı. Güncel sayaç
 **A 1.020 / 1.021**. Eşleşmeyen Forge etiketi, 1 km ve 2 km için ayrı testlere
 bölünen World Builder göl kontrolüdür (`808b15e`). Faz kapısı 2026-12-04'te geçti.
-Ridgebound kopyası kapıdan sonraki iş (K8).
 
 **K4/K11 ilk tarayıcı ölçümü.** R1'de FPS pilotunun alt dizin build'i
 Chrome 157 ve Edge 158'de gerçek WebGPU ile açıldı. Chrome'un zorlanmış
@@ -296,7 +297,7 @@ Kaydedilmemiş asset taslağı Play'e girmez (A6).
       Koşu `ddc6f24` üzerinde, çalışma ağacındaki TGE.1 test düzeltmesi ve
       `VITEST_MAX_WORKERS=2` ile yapıldı. SDK özeti `2595a13698858cdf`.
 
-Kapıdan sonra Ridgebound pilotu (K8). Canlı hava profilinin araç
+Canlı hava profilinin araç
 temasına bağlanması Faz W W8'de.
 
 #### 6b karakter hareketi: Forge çözücüsüne geçiş (2026-11-28)
@@ -427,8 +428,7 @@ kesinleşir.
 Sıra: 6a → 6b; sonra 6c ∥ 6d (ayrı oturumlar); 6e'nin nav kısmı 6a'dan, AI
 karakter animasyonu (F15) 6c'den, build hattı 6a'dan sonra herhangi bir zamanda.
 5d bu fazla paralel yürür (plan §5). Faz kapısında `src/engine/testing/` ve
-`src/engine/legacy/` iki katman kuralıyla kaldırıldı (`f9592d4`); Ridgebound
-pilotu kapıdan sonra.
+`src/engine/legacy/` iki katman kuralıyla kaldırıldı (`f9592d4`).
 
 **Faz 6 kararları (kullanıcı, 2026-11-19; hepsi öneri olduğu gibi; mimari v1.71
 §4.7):**
@@ -437,7 +437,8 @@ pilotu kapıdan sonra.
    kararları kendi başında alınır.
 2. *Pilotlar:* karakter / kamera / girdi / fizik kutularının pilotu FPS Sandbox
    (`Games/FpsSandbox`, yerel listede kayıtlı; oyunun planında D1); araç
-   tarafının pilotu Ridgebound kalır (K8). Faz kapısı ikisini de görür.
+   tarafı için ilk kararda Ridgebound pilotu öngörülmüştü (K8). Faz kapanışında
+   Starter Vehicle Pilot kullanıldı.
 3. *Birinci şahıs:* motor genel parçaları verir (kapsül hareket sorgusu, birinci
    şahıs kamera kipi, view model); FPS'e özgü hareket ve silah kuralları oyunda.
    Motora hazır "FPS kipi" konmaz (oyunun planında D2).
@@ -489,15 +490,10 @@ pilotu kapıdan sonra.
       dünya widget'ı örneği.
 - [x] Oyun projesi build'i: Forge'daki `game-project-build` / `build-record` /
       `verify:build` karşılığı; editörsüz üretim çıktısı, `verify:dist
-      --strict`, alt dizin yayını. Pilot bunu kullanır; Faz 10'a bırakılmaz.
+      --strict`, alt dizin yayını. Üretim smoke'unda doğrulandı.
 - [x] K4/K11 (6e): oyunda masaüstü Chrome ve Edge, WebGPU zorunlu.
       WebGL2 için açık `?forceWebGL` test kipi. Destek dışı tarayıcıda
       veya WebGPU açılamadığında başlangıç ekranı yol gösterir.
 - [x] Kapı: runtime smoke'ları (boot, playflow, checkpoint); araç terrain
       üstünde sürülüyor (5a terrain'i gerekir). Ertelenen Forge A kontrolleri yeşil (`npm run port:forge-tests`, TSV `deferred`
       `6`: Player Start / varsayılan piyon 4, starter kayıt arayüzü 1).
-**Kapı sonrası iş — Ridgebound pilotu (K8).** Ridgebound'un bir **kopyası**
-`forge.projects.local.json` ile kaydedilir ve `check:projects`'e girer. M0
-oyun kodu `@forge/sdk`'ya, `TransportState` `defineSaveState`'e taşınır;
-içerik içe aktarıcıdan geçer. Deformasyon / hasar kapsam dışı. Forge WebGL
-bağı gerçek göçe kadar korunur.

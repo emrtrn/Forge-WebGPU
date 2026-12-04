@@ -71,12 +71,11 @@ dosyasındadır.
 ## İlk uygulama
 
 Önce bir Forge referans sahnesinde tek rota, sabit kamera pozları ve bir asset
-ailesiyle görsel karşılaştırma ve ölçüm kaydını dene. Oyun runtime kapısı
-geçildiğinde aynı kayıt düzenini, ana plandaki Ridgebound pilot kopyasının bir
-oynanabilir kesitinde kullan. İlk adım sahne üretimini ve ölçümü, ikinci adım
-oyuncu akışını doğrular.
+ailesiyle görsel karşılaştırma ve ölçüm kaydını dene. Aynı kayıt düzenini oyun
+projesinde doğrulanacak oynanabilir kesitte kullan. İlk adım sahne üretimini ve
+ölçümü, ikinci adım oyuncu akışını doğrular.
 
-Pilotun runtime önkoşulları [Forge yeniden inşa planında](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-6--oyun-runtimeı-ve-araçlar)
+Motorun runtime ve araç kapsamı [Forge yeniden inşa planında](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-6--oyun-runtimeı-ve-araçlar)
 yer alır. Bu akışın çıkış noktası yerel `docs/scenario-threejs-game-world`
 incelemesindeki `references/production-order.md` ve `references/testing.md`
 belgeleridir.

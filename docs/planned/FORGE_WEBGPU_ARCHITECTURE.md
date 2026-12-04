@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.127 · 2026-12-04 — §4.7: Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04.
+**Güncelleme** v1.128 · 2026-12-04 — §4.7: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi (plan K8).
+
+**Önceki güncelleme** v1.127 · 2026-12-04 — §4.7: Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04.
 
 **Önceki güncelleme** v1.126 · 2026-12-04 — A14: 8g uygulandı. Göçük mesh'te (`render/damage/dentedModel.ts`), aşınma TSL'de, enkaz instanced. `HiddenActorsKey` sahipli. K-180 doğuşta terrain'i bekliyor (`PhysicsSubsystem.waitForGround`).
 
@@ -1914,7 +1916,7 @@ düşen alan uyarı değil, **hatadır**.
     yüklenmeden çözülür). Oyun UI'ı `engine/ui` widget'ları; widget şemalı
     JSON, genel veri editöründe önizleme + HUD yerleşimi (anchor / konum
     sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı). Karakter
-    pilotu FPS Sandbox, araç pilotu Ridgebound (K8).
+    pilotu FPS Sandbox. Araç kabulünde Starter Vehicle Pilot kullanıldı.
   - *Faz 6 kapsam kararları (kullanıcı, 2026-11-29; S1–S10, tablo planda):*
     etkileşimde motor yakındaki etkileşilebilir aktörü bulur ve oyuna bildirir;
     metin ve sonuç oyundadır. Skor / hedef / süre / kazanma kuralları için motor
@@ -1974,7 +1976,7 @@ düşen alan uyarı değil, **hatadır**.
     (bakış, yürüme, zıplama, çömelme, view model) Faz 6 kararının genel
     parçalarını birleştirir, "FPS kipi" değildir; pilotu FPS Sandbox M1'dir,
     hitscan ve silah davranışı oyunda kalır. İlk tur: third-person, first-person
-    ve araç birlikte (araç ayarları Ridgebound pilotunda da sınanır); tepeden /
+    ve araç birlikte; tepeden /
     RTS kamerası (kaydırma, yakınlaştırma, ekran kenarı; pilotu `samples/rts`)
     dördüncü denetleyicidir. Birim seçimi ve komutlar ikinci bir RTS başlayınca
     konuşulur; o zamana kadar `samples/rts`'te proje kodudur.
@@ -2045,7 +2047,7 @@ düşen alan uyarı değil, **hatadır**.
 **Faz 6 kapanışı (2026-12-04).** `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi).
 Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04.
 Runtime ve araç kapsamı [Faz 6 arşivinde](../archive/PHASE_6.md).
-Ridgebound kopyası kapı sonrası K8 pilot işidir.
+Faz 6 sonrası `Ridgebound-WebGPU-Pilot` 2026-12-04'te iptal edildi (plan K8).
 
 ### 4.8 Oyun projesi modeli (Model 2, ikinci sürüm)
 

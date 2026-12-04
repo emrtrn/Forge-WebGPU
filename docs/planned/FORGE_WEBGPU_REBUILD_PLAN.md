@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.76 · 2026-12-04 — Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04. Ayrıntı [Faz 6 arşivinde](../archive/PHASE_6.md). Ridgebound pilotu kapı sonrası K8 işi.
+**Güncelleme** v2.77 · 2026-12-04 — Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8). Ridgebound'un gerçek göçü Faz 10 kapsamında.
+
+**Önceki güncelleme** v2.76 · 2026-12-04 — Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04. Ayrıntı [Faz 6 arşivinde](../archive/PHASE_6.md).
 
 **Önceki güncelleme** v2.75 · 2026-12-04 — Faz 8g uygulandı (`336519c`, `31b32e8`). Göçükler mesh'te, boya aşınması TSL'de. Enkaz instanced çiziliyor, kopan parça kendi mesh'leriyle. İlk göçük ve ilk kırılma pipeline derlemiyor. K-180 yüklemede tekerleklerinin altındaki terrain'i bekliyor, açılışta göçük yok. Görsel kabul kullanıcıda; sırada 8h.
 
@@ -447,7 +449,7 @@ Büyüklükler görelidir (S < M < L < XL); süre tahmini değildir.
 | 3 | Render çekirdeği + level görüntüleyici | L | 2b | Referans sahnelerde ilk görsel kabul |
 | 4 | Editör çekirdeği | L | 3 | Editör smoke'u (yerleştir / taşı / undo / kaydet / yeniden aç) |
 | 5 | Açık dünya: 5a terrain, 5b akış + HLOD, 5c foliage, 5d editör araçları + World Builder penceresi | XL | 3, 4 | Alt faz başına kapı; sonda açık dünya sahnelerinde görsel + performans kabulü |
-| 6 ✓ | Oyun runtime'ı + araçlar | L | 3; araç kapısı için 5a | Runtime smoke'u ve Starter Vehicle Pilot. Ridgebound kopyası kapı sonrası K8 işi |
+| 6 ✓ | Oyun runtime'ı + araçlar | L | 3; araç kapısı için 5a | Runtime smoke'u ve Starter Vehicle Pilot |
 | W | Hava: yağış, ıslanma / kuruma, su birikintisi, kar yüksekliği | L | 5 (6 ile paralel yürüyebilir) | HV-01–13 ve görsel kabul |
 | 7 | Su ve yansımalar | L | 5 | Su görsel kabulü |
 | 8 | Terrain deformasyonu + araç hasarı | L | 5, 6 (araç) | `samples/offroad` deneme sahnesinde senaryolar (F8-I) |
@@ -1125,10 +1127,6 @@ tamamlandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 �
 Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04.
 [Faz 6 arşivi](../archive/PHASE_6.md).
 
-**Kapı sonrası K8.** Ayrı Ridgebound pilot kopyasında M0 kodu ve kayıt durumu
-SDK'ya uyarlanır. İçe alınan içerik doğrulanır ve yerel proje listesine eklenen
-pilot `check:projects`'te sınanır (§8, K8).
-
 ### Faz 7 — Su ve yansımalar (kapandı 2026-12-02)
 
 Ayrıntı: [docs/archive/PHASE_7.md](../archive/PHASE_7.md) (FFT deneyi, yazım ve terrain,
@@ -1146,7 +1144,7 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 
 **Durum (2026-12-03).** Kullanıcı Faz 8'i başlattı; döküm ve F8-A … F8-J kararları
 onaylı (öneriler olduğu gibi, test sahnesi ve Doruk K-180 v2 kullanıcının eki).
-Faz 6 kapısı ve Ridgebound pilotu beklenmez. `samples/offroad` ve Doruk K-180 bağlandı
+Faz 8, Faz 6 kapısından bağımsız başladı. `samples/offroad` ve Doruk K-180 bağlandı
 (`3c84fb4`), 8a (`03fe9f2`), 8b (`4cb73cf`), 8d (`1787e1d`), 8e, 8f ve 8g uygulandı. Kullanıcının
 gerçek WebGPU sürüş denemesi, iz ve hasar çiziminin görsel kabulü ve lastik sesi dengesi
 bekliyor. Sıradaki: 8h (hasar editörü).
@@ -1538,7 +1536,7 @@ modüle hata düzeltmesi yapılırsa buraya "port bekliyor" diye işlenir.
 | K5 | three sürümü | 0.187.0 sabit (npm'deki en son); yükseltme ayrı adım | **Kapandı** 2026-11-10: tam sabit `0.187.0` (`^` yok, lock commit'li). Yükseltme faz sınırlarında değerlendirilir, faz ortasında yapılmaz; kontrol listesi: three geçiş notları, addon sarmalayıcıları, referans sahnelerde görsel karşılaştırma + ölçüm, sonuç plana / `PORT_LOG`'a. Kritik düzeltme gerekirse ara yükseltme ayrı commit'te aynı listeyle. Forge WebGL de 0.187.0'da; 2b taşımasında eşdeğerlik testlerini sürüm farkı bulandırmaz. `^` (r sürümü kırıcı) ve aylık takip (sürekli addon kayması) reddedildi |
 | K6 | Render-three yatırım durdurma | Hemen yürürlüğe girsin (§3) | **Kapandı** 2026-11-10: GO'ya kadar seçici, GO'dan sonra tam durdurma (§3). Faz 1 GO'ya kadar `render-three`'ye yeni iş yalnız şu üç koşulla girer: (a) oyunun şu anki bir kilometre taşı istiyor; (b) algoritma / parametre kısmı three'siz `engine/` modülünde, shader ince; (c) yeni `onBeforeCompile` yaması yok, WebGL görsel kabul cilası yok. GO'dan sonra yalnız hata düzeltmesi. Kural Forge oturumları için Forge'un Claude hafızasına (`forge-webgpu-rebuild-plan`) yazıldı. Hemen tam durdurma, `render-three` hâlâ aktifken (1 Ekim'den beri 146 commit) NO-GO ihtimalinde kayıp zaman yarattığı için reddedildi |
 | K7 | Editör UI | Mevcut paneller önce uyarlanarak taşınsın; redesign Faz 4 sonrası ayrı karar | **Kapandı** 2026-11-10: paneller vanilla DOM olarak uyarlanıp taşınır; framework yok, redesign yok (Temmuz 2026 redesign'ının bir kısmı panellerde zaten var; yenisi gerekirse Faz 4 sonrası ayrı karar). Faz 4'ün ilk işi UI kiti (token'lar + `paramFields` kuralları; şemadan üretilen Details de bunu kullanır); Outliner sanallaştırılmış (50.000 aktör); `data-testid` sözleşmesi korunur. UI framework'ü ~38.800 satırı yeniden yazıma çevirdiği, reaktiflik kazancı işlem / undo servisiyle zaten sağlandığı için reddedildi |
-| K8 | Ridgebound göç zamanı | Faz 8 kabulünden sonra (Faz 10) | **Kapandı** 2026-11-10: Faz 6 kapısından sonra pilot, Faz 10'da gerçek göç. Pilot: Ridgebound **kopyası** `check:projects`'e girer; M0 kodu `@forge/sdk`'ya, `TransportState` `defineSaveState`'e, içerik içe aktarıcıdan; deformasyon / hasar yok. SDK (A8) ve oyun verisi (A7) kararları Faz 7–8'den önce gerçek bir oyunla sınanır. Gerçek göç ve Forge WebGL bağının kesilmesi Faz 8 kabulünden sonra. Yalnız Faz 10 (SDK ilk kez geç sınanır) ve Faz 6'da tam göç (oyun Faz 7–8 boyunca hasarsız kalır) reddedildi |
+| K8 | Ridgebound göç zamanı | Faz 8 kabulünden sonra (Faz 10) | **Güncellendi (2026-12-04, kullanıcı):** 2026-11-10'da kararlaştırılan Faz 6 sonrası `Ridgebound-WebGPU-Pilot` iptal edildi. Gerçek göç ve Forge WebGL bağının kesilmesi Faz 8 kabulünden sonra, Faz 10 kapsamında yürür. |
 | K9 | Referans donanım | Kullanıcının GPU'su; performans hedefleri Faz 0 baseline'ından sonra konur | **Kapandı** 2026-11-10: referans **R1** = NVIDIA GeForce RTX 3060 12 GB (sürücü 610.60, 2026-11-10) / Intel i5-11400F / 16 GB RAM / 1920×1080 60 Hz ekran. 1440p ölçümleri render çözünürlüğüyle (ekran dışı hedef / DPR) alınır ve kayıtta öyle yazılır. Hedef sayılar Faz 0 baseline'ından sonra; biçim: profil × çözünürlük başına medyan / p95 kare süresi + GPU süresi, 60 Hz bütçe 16,6 ms. Sürücü değişikliği ölçüm kaydına yazılır. İkinci (düşük) referans gerekip gerekmediği K4'ün Faz 6 kararıyla birlikte. Dış hedef sınıf, ölçülemediği için reddedildi |
 | K10 | Faz 1 NO-GO çıkarsa bu depo ve 2a iskeleti | 2a kapısına kadar tamamlanır (three'siz, renderer'dan bağımsız). Sonra iskelet korunur ve `render` katmanı Forge `render-three`'den (klasik `WebGLRenderer`) uyarlanır; mimari kazançlar (veri modeli, şema, kayıt, SDK) renderer'a bağlı değil. Bedeli: 2b'ye ~23.300 satırlık render uyarlaması eklenir ve iki depo dönemi uzar | **Kapandı** 2026-11-10: öneri olduğu gibi — NO-GO'da yeni iskelet + klasik `WebGLRenderer` katmanı. Depoyu dondurup Forge WebGL'de devam etmek 2a'nın mimari kazançlarını (veri modeli, şema, kayıt, SDK) Forge'a parça parça geri taşımayı gerektirdiği, kararı NO-GO anına bırakmak 2a'yı belirsiz hedefle yürüttüğü için reddedildi. `WebGPURenderer`'ın WebGL2 backend'i seçenek değil: NO-GO nedeni renderer'ın CPU maliyetiyse aynı maliyeti taşır |
 | K11 | Tarayıcı kapsamı | Editör ve oyun için masaüstü Chrome ve Edge. Kapsam dışı tarayıcıda başlangıç ekranı desteklenen tarayıcıları gösterir | **Kapandı** 2026-11-29 (kullanıcı, 6e ölçümü sonrası). Firefox aday olarak kalır. Üretim akışı R1'de Chrome ve Edge ile doğrulandı |
@@ -1566,6 +1564,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+4 Aralık 2026 — v2.77: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8).
 
 4 Aralık 2026 — v2.74: Faz 6 envanteri kabul edildi (A 1.020 / 1.021, Faz 6'ya ertelenmiş satır 0). Genel kullanıcı kabulü 3 Aralık 2026. Birikintide tekerlek dalgası bağlantısı Faz 8'e ertelendi (F8-P). Faz 6 kapısı SDK anlık görüntüsü denetiminde durdu, yeni koşu ayrı oturumda.
 
@@ -1794,7 +1794,7 @@ PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu ger�
 | 2026-12-03 | v2.66 | Faz 6 INV-D27 (`b040676`): Gameplay Spline aktörü, viewport'ta nokta düzenleme, Road Decorations ve araç AI'nın aynı rota eğrisi. Nokta düzenleme gerçek WebGPU editöründe, rota örnekleme ve araç davranışı Node testlerinde doğrulandı. |
 | 2026-12-03 | v2.67 | `f9592d4`: `src/engine/legacy/` ve `testing/` boşaldı, iki katman kuralı kalktı; eski döngüyle koşan referans kod `tests/reference/forge-webgl/`'e taşındı; `verify:layers` temiz. `6f99122`: level ayarlarına `gravity` ve `killZ`, Play'de fizik yerçekimi ve Kill Z'de oyuncunun doğma noktasına dönmesi (`postPhysics` tick'i). Bu belgede yalnız `verify:layers` yeniden koşuldu. |
 | 2026-12-03 | v2.68 | Faz 8 başladı (kullanıcı): döküm, 8a–8j, kararlar F8-A … F8-J (mimari A14). Faz 6 kapısı ve Ridgebound pilotu beklenmez; deneme sahnesi ve kapı `samples/offroad` (Forge off-road test dünyası + Doruk K-180 v2); araç verisi `content/packs/vehicles/`. Sırada 8a. |
-| 2026-12-04 | v2.76 | Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04. [Bölüm arşivde](../archive/PHASE_6.md). Sırada K8 pilotu. |
+| 2026-12-04 | v2.76 | Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04. [Bölüm arşivde](../archive/PHASE_6.md). |
 | 2026-12-04 | v2.75 | Faz 8g (`336519c`, `31b32e8`) uygulandı. K-180 tekerleklerinin altındaki terrain'i bekliyor, açılışta göçük 0. Göçük mesh'te, boya aşınması TSL'de, enkaz instanced (düşen ve ayakta), kopan parça kendi mesh'leriyle. İlk göçük ve ilk kırılma 0 pipeline, en uzun kare 17–19 ms (WebGPU ve WebGL2). SDK 0.1.36 yalnız snapshot sırası (`a6123a3`'ün birleşim üye sırası). Odaklı testler (115), typecheck, `verify:layers`, `verify:node-load`, `verify:file-size`, `verify:assets`, `verify:sdk-api` ve `check:projects` geçti. `smoke:render` push öncesi. Görsel kabul kullanıcıda |
 | 2026-12-03 | v2.73 | Faz 8e (`09ba016`, `c206f5c`, `244af43`) ve 8f (`c5c2685`, `f1fe5dd`, `4d60c5f`, `72951d6`, `e66f9f0`, `e4b478b`, `3bc99cc`) uygulandı; gerçek WebGPU'da göçük, kısmi / tam kırılma, kayıt turu ve çamur / kar sesi. Heightfield'da ankraj desteği düzeltildi. Deneme nesneleri F8-O gibi `samples/offroad`'da (starter'a alınınca referans projesinde çift GUID çıktı). Açık: K-180'in yüklemede şasiye oturması |
 | 2026-12-03 | v2.72 | Faz 8e / 8f dökümü; kullanıcı kararları F8-K … F8-O (öneriler gibi): bileşenle bağlama, bileşen durumunda GUID anahtarlı kayıt + model özeti, yüklemede bake ve enkaz çizimi 8g'de, prosedürel lastik sesleri; navigasyon, deneme nesneleri, K-180 göçük verisi ve `DamageServiceKey` varsayılan. "Bu hafta Codex yok" notu kalktı. Yalnız belge |
