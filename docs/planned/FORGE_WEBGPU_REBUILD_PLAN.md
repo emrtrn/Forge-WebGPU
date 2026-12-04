@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.79 · 2026-12-04 — 8c kar izi ve işaretli zemin ofseti uygulandı (`0e5fb7c`). Araçla ayar ve gerçek WebGPU kabulü açık. Sırada F8-P.
+**Güncelleme** v2.80 · 2026-12-04 — F8-P birikinti tekerlek dalgaları uygulandı (`a4b61fb`). Sırada 8i.
+
+**Önceki güncelleme** v2.79 · 2026-12-04 — 8c kar izi ve işaretli zemin ofseti uygulandı (`0e5fb7c`). Araçla ayar ve gerçek WebGPU kabulü açık. Sırada F8-P.
 
 **Önceki güncelleme** v2.78 · 2026-12-04 — W8 canlı yüzey fiziği uygulandı (`24f9983`). HV-13 odaklı testleri geçti. Sırada 8c.
 
@@ -1193,8 +1195,9 @@ D21'in deforme yatağı, D58, D59, E23, E24, F28, F29, G15, G24, G25. Forge kayn
 **Alt fazlar ve sıra.** 8a → 8b → 8d → 8e; buna paralel 8f → 8g → 8h; W8'den sonra 8c;
 sonra 8i ve 8j.
 
-- [ ] **Birikintide tekerlek dalgası (F8-P).** Araç su birikintisine girdiğinde
+- [x] **Birikintide tekerlek dalgası (F8-P).** Araç su birikintisine girdiğinde
       dalga üretimini tetikle. Mevcut birikinti ayarları ve saf hesap kullanılabilir.
+      **Uygulandı (`a4b61fb`):** Teker birikintinin terrain collider'ına basıp canlı su düzlemini kestiğinde halka üretir. Kıyı sektörleri çekilen suyla güncellenir. Odaklı 62 test geçti. Son düzeltmede yeniden etkilenen 12 test, kaynak ve test tip denetimleri geçti. WGSL çıkışı üretildi. Gerçek WebGPU kabulü W9 / 8j kapsamında.
 
 - [x] **8a Deformasyon runtime'ı (F28).** `DeformationField` World alt sisteminde;
       pencere oyuncunun aracını izler, AI araçları da iz basar; berm, patinajda kazma,
@@ -1570,6 +1573,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+4 Aralık 2026 — v2.80: F8-P (`a4b61fb`) uygulandı. Birikinti teker temasından canlı halkalar alıyor. Sıradaki adım 8i araç içeriği.
 
 4 Aralık 2026 — v2.79: 8c kodu commit'lendi (`0e5fb7c`). Oyun kaydından kar ve kar izinin geri geldiği doğrulandı. Sonraki adım F8-P.
 
