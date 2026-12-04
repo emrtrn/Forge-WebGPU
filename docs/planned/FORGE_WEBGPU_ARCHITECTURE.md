@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.129 · 2026-12-04 — §4.9: W8 canlı terrain teması, tutuş, efekt verisi ve lastik sesi için ortak kaynak oldu (`24f9983`).
+**Güncelleme** v1.130 · 2026-12-04 — §4.9: 8c yağan kar izlerini, işaretli süspansiyon ofsetini ve kayıt penceresini bağladı (`0e5fb7c`).
+
+**Önceki güncelleme** v1.129 · 2026-12-04 — §4.9: W8 canlı terrain teması, tutuş, efekt verisi ve lastik sesi için ortak kaynak oldu (`24f9983`).
 
 **Önceki güncelleme** v1.128 · 2026-12-04 — §4.7: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi (plan K8).
 
@@ -2720,6 +2722,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     böler. Yakındaki vertex aralığı yarıya iner. Mesafe geçişinde alt-seviye üst ağın vertex'lerine oturur.
     `engine/environment/terrainSnow.ts` yükselti payını hesaplar. Geliştirme yükseklik ölçümü aynı terrain normal ve boya örneklerini kullanır.
   - **W8 uygulaması (`24f9983`):** Terrain katmanları canlı ıslaklıkla seçili ıslak profile, yerel W7 kar derinliğiyle kar profiline karışır. Statik fizik siperi ve hazırlanmış su yüzeyinin altında taban profilini verir. Fizik, efekt verisi ve lastik sesi aynı teker temasını kullanır. Yerel kar derinliği ile taban profili 8c'ye aktarılır. W7'nin siperden bağımsız çizimi korunur.
+  - **8c uygulaması (`0e5fb7c`):** Yağan karın iz derinliği, tabanın iziyle aynı hücre penceresinde ayrı tutulur. Çizime mevcut RGBA8 iz dokusunun A kanalıyla gider. Teker ofseti, collider üstündeki kar yüzeyi ile lastiğin kar izi derinliği arasındaki farkı uygular. Kar izleri WES derinliğiyle dolar ve erir. İz kaydında kar kanalları isteğe bağlıdır. Bütçe aşıldığında önce kar izi pencereden düşer ve mevcut taban kaydı korunur.
   - Tasarım, adımlar ve HV-01–13 [plan Faz W'de](FORGE_WEBGPU_REBUILD_PLAN.md).
 - *Terrain:* Faz 3'te salt çizim (spike S2'nin TSL CDLOD'u: yükseklik, 8
   katman, normal, gölge); su birikintisi, tile akışı ve üretim kalitesi 5a'da;

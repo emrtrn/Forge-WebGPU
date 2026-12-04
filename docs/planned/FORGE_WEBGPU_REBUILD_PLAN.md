@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.78 · 2026-12-04 — W8 canlı yüzey fiziği uygulandı (`24f9983`). HV-13 odaklı testleri geçti. Sırada 8c.
+**Güncelleme** v2.79 · 2026-12-04 — 8c kar izi ve işaretli zemin ofseti uygulandı (`0e5fb7c`). Araçla ayar ve gerçek WebGPU kabulü açık. Sırada F8-P.
+
+**Önceki güncelleme** v2.78 · 2026-12-04 — W8 canlı yüzey fiziği uygulandı (`24f9983`). HV-13 odaklı testleri geçti. Sırada 8c.
 
 **Önceki güncelleme** v2.77 · 2026-12-04 — Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8). Ridgebound'un gerçek göçü Faz 10 kapsamında.
 
@@ -1231,6 +1233,7 @@ sonra 8i ve 8j.
 - [ ] **8c Karda iz ve batma (Faz W tasarım 9).** Hücrede ortam (kar / taban), iz en
       çok yerel kar yüksekliği kadar, işaretli sanal zemin ofseti, yağışla dolma ve
       erimeyle bitme, kayıt; sayıların araçla ayarı. W8'e bağlı.
+      **Kod (`0e5fb7c`):** Yağan kar ve taban izleri aynı pencerede ayrı tutulur. Kar izi yerel derinliğin en çok %85'i kadar iner. Teker sıkışmış karın üstünde işaretli süspansiyon ofsetiyle durur. Kar izleri yağış ve erimeyle azalır, kayıt penceresinde tabandan ayrı geri yüklenir. Son değişikliklerden sonra 65 odaklı test ve kaynak / test tip denetimleri geçti. Araçla ayar ve W9 / 8j gerçek WebGPU kabulü açık.
 - [x] **8d Kalıcılık.** `deformationStateCodec` (246) taşınır; `defineSaveState` (RLE,
       tipik kayıt ≤ 64 KB); pencereden çıkan hücreler için kaba kalıcı katman; izlerde
       deforme birikinti yatağı (D21'in kalanı).
@@ -1567,6 +1570,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+4 Aralık 2026 — v2.79: 8c kodu commit'lendi (`0e5fb7c`). Oyun kaydından kar ve kar izinin geri geldiği doğrulandı. Sonraki adım F8-P.
 
 4 Aralık 2026 — v2.78: W8 (`24f9983`) uygulandı, HV-13 odaklı testleri geçti. 8c, aynı temasın yerel kar derinliği ve taban profiliyle yağan kar izini ve işaretli sanal zemin ofsetini kuracak.
 
