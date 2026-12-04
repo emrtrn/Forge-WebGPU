@@ -219,8 +219,8 @@ export interface VehicleWheelState {
   /** Spring force on the wheel from the last step (N): its load on the ground; 0 airborne. */
   readonly suspensionForce: number;
   /**
-   * Virtual sink into a soft track (m): the rest length is this much shorter,
-   * and the visible wheel sits this far below `suspensionLength`. Absent = 0.
+   * Signed virtual offset (m): positive below the collider, negative above
+   * it on weather snow. Subtracted from the suspension rest length. Absent = 0.
    */
   readonly sinkDepth?: number;
   /** Fixed-step soil depth before chassis clearance/suspension slew, for track presentation. */

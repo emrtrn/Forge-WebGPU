@@ -70,8 +70,9 @@ import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
+import { terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
-import { terrainSnowOffset } from "./terrainSnow.ts";
+import { terrainSnowSample } from "./terrainSnow.ts";
 import type { TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
 
 /** Forge's defaults (terrainRenderer.ts). */
@@ -176,6 +177,8 @@ export interface TerrainViewOptions {
   readonly sheltered?: TerrainMaterialInput["sheltered"];
   /** The world's runtime tracks (phase 8b): drawn where a paint layer takes them, refined inside their window. */
   readonly tracks?: TerrainTracks;
+  /** This world can put weather snow above a terrain with no authored soft layer. */
+  readonly trackSnow?: boolean;
   /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
   readonly trackDetailLevels?: number;
 }
@@ -329,7 +332,7 @@ export class TerrainView {
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
     this.layerTextures = createTerrainLayerTextures(options.layers);
-    this.tracks = options.tracks && options.layers.some((layer) => layer.tracks) ? options.tracks : null;
+    this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
     this.materialInput = {
@@ -420,8 +423,9 @@ export class TerrainView {
     // The tracks read world X/Z: terrain-local plus the drawn origin.
     const placed = new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin);
     // This frame's texels: a readback compares against them after later frames have moved on.
-    const trackOffset = this.tracks?.texels.window() ? this.tracks.texels.capture() : null;
-    const snowOffset = includeSnow && this.snowPadding > 0 && cover ? terrainSnowOffset({
+    const tracks = this.tracks?.texels.window() ? this.tracks.texels.captureOffsets() : null;
+    const snowTracks = (this.tracks?.snowCover.value ?? 0) > 0;
+    const snowAt = includeSnow && this.snowPadding > 0 && cover ? terrainSnowSample({
       cover,
       origin: new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin).toArray(),
       tileSlot: (x, z) => this.pool.slotOf(`${x}_${z}`) ?? -1,
@@ -439,8 +443,14 @@ export class TerrainView {
         tiles: this.source,
         global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.globalHeights },
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
-        ...(snowOffset ? { snowOffset } : {}),
-        ...(trackOffset ? { trackOffset: (x: number, z: number) => trackOffset(x + placed.x, z + placed.z) } : {}),
+        ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
+          const { rise, snowAccept } = snowAt(node, x, y, z);
+          if (!snowTracks || !tracks) return rise;
+          const wx = x + placed.x, wz = z + placed.z;
+          const base = tracks.base(wx, wz);
+          return rise + terrainSnowTrackOffset(base, tracks.snow(wx, wz), rise, snowAccept) - base;
+        } } : {}),
+        ...(tracks ? { trackOffset: (x: number, z: number) => tracks.base(x + placed.x, z + placed.z) } : {}),
       },
     };
   }

@@ -83,6 +83,7 @@ export class TerrainTrackTexels {
   /** Cells per side of `data`. */
   size = 0;
   private field: DeformationField | null = null;
+  private snow: DeformationField | null = null;
   private trail: TerrainWetTrail | null = null;
   private windowKey = "";
   private windowRevision = 0;
@@ -145,9 +146,13 @@ export class TerrainTrackTexels {
    * window) from now on: a full pack now (true: the caller uploads every
    * texel, the size may have changed), then dirty rectangles via {@link update}.
    */
-  attach(field: DeformationField, trail: TerrainWetTrail | null = null): void {
+  attach(field: DeformationField, trail: TerrainWetTrail | null = null, snow: DeformationField | null = null): void {
     if (trail && (trail.cellsPerSide !== field.cellsPerSide || trail.cellSize !== field.cellSize)) {
       throw new RangeError("Wet trail must share the deformation field's cells");
+    }
+    if (snow && (snow.cellsPerSide !== field.cellsPerSide || snow.cellSize !== field.cellSize
+      || snow.originCell[0] !== field.originCell[0] || snow.originCell[1] !== field.originCell[1])) {
+      throw new RangeError("Snow tracks must share the deformation field's window");
     }
     const size = field.cellsPerSide;
     if (!this.data || this.size !== size) {
@@ -155,6 +160,7 @@ export class TerrainTrackTexels {
       this.size = size;
     }
     this.field = field;
+    this.snow = snow;
     this.trail = trail;
     this.pack({ x: 0, y: 0, width: size, height: size });
     this.syncWindow(true);
@@ -168,6 +174,7 @@ export class TerrainTrackTexels {
       this.recordBed(null);
     }
     this.field = null;
+    this.snow = null;
     this.trail = null;
     this.windowKey = "";
   }
@@ -222,10 +229,18 @@ export class TerrainTrackTexels {
    * captureBed): a GPU readback's twin, read after the frames that follow it.
    */
   capture(): (worldX: number, worldZ: number) => number {
+    return this.captureOffsets().base;
+  }
+
+  /** One immutable texel snapshot for both authored ground and weather snow. */
+  captureOffsets(): { base: (x: number, z: number) => number; snow: (x: number, z: number) => number } {
     const window = this.window();
-    if (!window || !this.data) return () => 0;
+    if (!window || !this.data) return { base: () => 0, snow: () => 0 };
     const data = this.data.slice(), size = this.size, cellSize = this.cellSize;
-    return (worldX, worldZ) => terrainDeformationDisplacement((x, z) => trackTexelDepth(data, size, cellSize, x, z), window, worldX, worldZ).offset;
+    return {
+      base: (x, z) => terrainDeformationDisplacement((sx, sz) => trackTexelDepth(data, size, cellSize, sx, sz), window, x, z).offset,
+      snow: (x, z) => terrainDeformationDepthAt((sx, sz) => trackTexelDepth(data, size, cellSize, sx, sz, 3), window, x, z),
+    };
   }
 
   private pack(rect: DeformationDirtyRect): void {
@@ -233,6 +248,7 @@ export class TerrainTrackTexels {
     const data = this.data!;
     const size = this.size;
     const wet = this.trail?.wet;
+    const snow = this.snow?.depth;
     const scale = 255 / (TERRAIN_DEFORMATION_DEPTH_RANGE * DEFORMATION_DEPTH_SCALE);
     const [ox, oz] = field.originCell;
     const cellSize = field.cellSize;
@@ -244,12 +260,14 @@ export class TerrainTrackTexels {
         let depth = 0;
         let disturbance = 0;
         let wetness = 0;
+        let snowDepth = 0;
         for (let dz = -1; dz <= 1; dz += 1) for (let dx = -1; dx <= 1; dx += 1) {
           const neighbour = ((y + dz + size) % size) * size + (x + dx + size) % size;
           const weight = (dx === 0 ? 2 : 1) * (dz === 0 ? 2 : 1);
           depth += field.depth[neighbour]! * weight;
           disturbance += field.disturbance[neighbour]! * weight;
           if (wet) wetness += wet[neighbour]! * weight;
+          if (snow) snowDepth += snow[neighbour]! * weight;
         }
         const nextDepth = Math.min(255, Math.round(depth * scale / 16));
         if (data[index * 4] !== nextDepth) {
@@ -264,6 +282,7 @@ export class TerrainTrackTexels {
         data[index * 4] = nextDepth;
         data[index * 4 + 1] = Math.round(disturbance / 16);
         data[index * 4 + 2] = Math.round(wetness / 16);
+        data[index * 4 + 3] = Math.min(255, Math.round(snowDepth * scale / 16));
       }
     }
   }
@@ -286,9 +305,9 @@ export class TerrainTrackTexels {
 }
 
 /** Bilinear depth (m) of RGBA8 track texels at world X/Z, repeating, as the GPU's linear filter reads them. */
-function trackTexelDepth(data: Uint8Array, size: number, cellSize: number, worldX: number, worldZ: number): number {
+function trackTexelDepth(data: Uint8Array, size: number, cellSize: number, worldX: number, worldZ: number, channel = 0): number {
   const mod = (v: number) => ((v % size) + size) % size;
-  const at = (ix: number, iz: number) => data[(mod(iz) * size + mod(ix)) * 4]! * TERRAIN_DEFORMATION_DEPTH_RANGE / 255;
+  const at = (ix: number, iz: number) => data[(mod(iz) * size + mod(ix)) * 4 + channel]! * TERRAIN_DEFORMATION_DEPTH_RANGE / 255;
   const gx = worldX / cellSize - 0.5, gz = worldZ / cellSize - 0.5;
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
   return (at(ix, iz) * (1 - fx) + at(ix + 1, iz) * fx) * (1 - fz) + (at(ix, iz + 1) * (1 - fx) + at(ix + 1, iz + 1) * fx) * fz;

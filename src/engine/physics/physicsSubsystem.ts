@@ -919,6 +919,7 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
         drivetrain: initialVehicleDrivetrainState(body.vehicle),
         engineLoad: 0,
         sink: [],
+        snowBurial: [],
         sinkLimits: [],
         tractionSlip: [],
         surfaceContacts: [],

@@ -11,6 +11,20 @@ export const SNOW_SLOPE_RADIUS = 1.5;
 export const SNOW_SLOPE_CENTRE_WEIGHT = 0.25;
 export const SNOW_SLOPE_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
+/** Depth at which fully accepting ground reaches the snow tyre profile. */
+export const SNOW_FULL_GRIP_DEPTH = 0.1;
+export const SNOW_TRACK_MIN_SHARE = 0.5;
+export const SNOW_TRACK_BLEND_START = 0.25;
+/** Keep a compacted layer above the collider even in the deepest rut. */
+export const SNOW_RUT_DEPTH_SHARE = 0.85;
+
+/** Snow ruts stay above the collider. Deeper cover hides the older soil surface. */
+export function terrainSnowTrackOffset(baseOffset: number, snowRut: number, snowRise: number, snowAccept: number): number {
+  const snowShare = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowRise) * snowAccept;
+  const tracksOnSnow = smoothstep(SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE, snowShare);
+  return baseOffset * (1 - tracksOnSnow) - Math.min(snowRut, snowRise * SNOW_RUT_DEPTH_SHARE) * tracksOnSnow;
+}
+
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 /** W7's near-tile slope filter. It fades to the shared normal at tile seams. */

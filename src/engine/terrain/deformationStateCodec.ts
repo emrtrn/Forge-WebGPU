@@ -3,6 +3,7 @@
 // the save integration Forge lacked is terrainDeformation.ts's.
 /** Versioned save-game building block; no storage or GameSaveState integration. */
 import { DEFORMATION_DEPTH_SCALE, type DeformationField } from "./deformationField.ts";
+import { SNOW_DEPTH_LIMIT } from "../environment/worldEnvironmentController.ts";
 import { CoarseDeformationLayer, DEFORMATION_CHUNK_SIZE, type CoarseDeformationChunk } from "./deformationPersistence.ts";
 
 const MAX_DEPTH = 65_535 / DEFORMATION_DEPTH_SCALE;
@@ -32,7 +33,10 @@ export interface EncodedDeformationState extends DeformationIdentity {
   /** Both depth channels use round(depth / maxDepth * 255). Disturbance is lossless. */
   readonly maxDepth: number;
   /** Null when the size-budget helper drops the detailed window. */
-  readonly window: (WindowMetadata & EncodedChannels) | null;
+  readonly window: (WindowMetadata & EncodedChannels & {
+    /** Optional 8c channels. Old saves have only authored ground tracks. */
+    readonly snow?: EncodedChannels & { readonly coverDepth: number };
+  }) | null;
   readonly coarse: {
     readonly cellSize: number;
     /** Fixed 32×32 row-major chunks, including empty cells. */
@@ -43,6 +47,7 @@ export interface EncodedDeformationState extends DeformationIdentity {
 export interface DeformationStateInput extends DeformationIdentity {
   readonly window: DeformationField;
   readonly coarse: CoarseDeformationLayer;
+  readonly snow?: { readonly field: DeformationField; readonly coverDepth: number };
 }
 
 export interface DecodedDeformationWindow extends WindowMetadata {
@@ -52,7 +57,8 @@ export interface DecodedDeformationWindow extends WindowMetadata {
 }
 
 export type DeformationDecodeResult =
-  | { readonly status: "ok"; readonly window: DecodedDeformationWindow | null; readonly coarse: CoarseDeformationLayer }
+  | { readonly status: "ok"; readonly window: DecodedDeformationWindow | null; readonly coarse: CoarseDeformationLayer;
+    readonly snow?: { readonly window: DecodedDeformationWindow; readonly coverDepth: number } }
   | { readonly status: "ignored"; readonly reason: "level-mismatch" | "terrain-mismatch" }
   | { readonly status: "error"; readonly reason: "invalid-payload" | "unsupported-version" | "invalid-metadata" | "invalid-rle" };
 
@@ -116,6 +122,23 @@ function encodeChannels(depth: Uint16Array, disturbance: Uint8Array, maxDepth: n
     disturbanceRle: encodeRle(disturbance) };
 }
 
+/** Converts the toroidal buffers into logical rows, in metres from the saved origin. */
+function encodeWindow(field: DeformationField, maxDepth: number): EncodedChannels {
+  const [minX, minZ] = field.originCell;
+  const size = field.cellsPerSide;
+  const depth = new Uint16Array(size ** 2);
+  const disturbance = new Uint8Array(size ** 2);
+  const mod = (value: number): number => ((value % size) + size) % size;
+  for (let z = 0; z < size; z += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const index = mod(minZ + z) * size + mod(minX + x);
+      depth[z * size + x] = field.depth[index]!;
+      disturbance[z * size + x] = field.disturbance[index]!;
+    }
+  }
+  return encodeChannels(depth, disturbance, maxDepth);
+}
+
 /**
  * Pure snapshot: folds the window into a COPY of coarse history so budget fallback
  * keeps current tracks too. Depth error on decode is <= maxDepth/510 + 0.00005 m
@@ -123,33 +146,29 @@ function encodeChannels(depth: Uint16Array, disturbance: Uint8Array, maxDepth: n
  */
 export function encodeDeformationState(input: DeformationStateInput): EncodedDeformationState {
   if (!identity(input.levelPath) || !identity(input.terrainId)) throw new RangeError("Invalid deformation identity");
-  const { window } = input;
+  const { window, snow } = input;
   const coarse = new CoarseDeformationLayer(input.coarse.cellSize, input.coarse.snapshotChunks());
   coarse.absorbWindow(window);
   const chunks = coarse.snapshotChunks();
-  if (window.depth.length + chunks.length * DEFORMATION_CHUNK_SIZE ** 2 > MAX_CELLS) {
+  if (window.depth.length + (snow?.field.depth.length ?? 0) + chunks.length * DEFORMATION_CHUNK_SIZE ** 2 > MAX_CELLS) {
     throw new RangeError("Deformation state exceeds codec cell limit");
   }
   let maxUnits = 1;
   for (const value of window.depth) maxUnits = Math.max(maxUnits, value);
+  if (snow) for (const value of snow.field.depth) maxUnits = Math.max(maxUnits, value);
   for (const chunk of chunks) for (const value of chunk.depth) maxUnits = Math.max(maxUnits, value);
   const maxDepth = maxUnits / DEFORMATION_DEPTH_SCALE;
   const [minCellX, minCellZ] = window.originCell;
   const size = window.cellsPerSide;
-  const depth = new Uint16Array(size ** 2);
-  const disturbance = new Uint8Array(size ** 2);
-  // Convert toroidal storage to logical rows; preserve exact integer channel values.
-  const mod = (value: number): number => ((value % size) + size) % size;
-  for (let z = 0; z < size; z += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const source = mod(minCellZ + z) * size + mod(minCellX + x);
-      depth[z * size + x] = window.depth[source]!;
-      disturbance[z * size + x] = window.disturbance[source]!;
-    }
+  if (snow && (snow.field.cellSize !== window.cellSize || snow.field.cellsPerSide !== size
+    || snow.field.originCell[0] !== minCellX || snow.field.originCell[1] !== minCellZ
+    || !positive(snow.coverDepth) || snow.coverDepth > SNOW_DEPTH_LIMIT)) {
+    throw new RangeError("Snow tracks must share the deformation window and have an active snow cover");
   }
   return { version: 1, levelPath: input.levelPath, terrainId: input.terrainId, maxDepth,
     window: { cellSize: window.cellSize, cellsPerSide: size, minCellX, minCellZ,
-      ...encodeChannels(depth, disturbance, maxDepth) },
+      ...encodeWindow(window, maxDepth),
+      ...(snow ? { snow: { ...encodeWindow(snow.field, maxDepth), coverDepth: snow.coverDepth } } : {}) },
     coarse: { cellSize: coarse.cellSize, chunks: chunks.map(chunk => ({ x: chunk.x, z: chunk.z,
       ...encodeChannels(chunk.depth, chunk.disturbance, maxDepth) })) } };
 }
@@ -165,6 +184,11 @@ export function encodeDeformationStateWithinBudget(input: DeformationStateInput,
   let payload = encodeDeformationState(input);
   const bytes = (value: EncodedDeformationState): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
   let byteLength = bytes(payload);
+  if (byteLength > byteBudget && payload.window?.snow) {
+    const { snow: _snow, ...window } = payload.window;
+    payload = { ...payload, window };
+    byteLength = bytes(payload);
+  }
   const mode = byteLength > byteBudget ? "coarse-only" : "window-and-coarse";
   if (mode === "coarse-only") {
     payload = { ...payload, window: null };
@@ -215,6 +239,7 @@ function decodeState(value: unknown, expected: DeformationIdentity): Deformation
     return { status: "error", reason: "invalid-metadata" };
   }
   let window: DecodedDeformationWindow | null = null;
+  let snow: { window: DecodedDeformationWindow; coverDepth: number } | undefined;
   let cells = value.coarse.chunks.length * DEFORMATION_CHUNK_SIZE ** 2;
   if (value.window !== null) {
     const raw = value.window;
@@ -224,12 +249,21 @@ function decodeState(value: unknown, expected: DeformationIdentity): Deformation
       || !validGrid(raw.minCellX, raw.minCellZ, raw.cellsPerSide, raw.cellSize)) {
       return { status: "error", reason: "invalid-metadata" };
     }
-    cells += raw.cellsPerSide ** 2;
+    const count = raw.cellsPerSide ** 2;
+    cells += count * (raw.snow === undefined ? 1 : 2);
     if (cells > MAX_CELLS) return { status: "error", reason: "invalid-metadata" };
-    const channels = decodeChannels(raw, raw.cellsPerSide ** 2, value.maxDepth);
+    const channels = decodeChannels(raw, count, value.maxDepth);
     if (!channels) return { status: "error", reason: "invalid-rle" };
-    window = { cellSize: raw.cellSize, cellsPerSide: raw.cellsPerSide,
-      minCellX: raw.minCellX, minCellZ: raw.minCellZ, ...channels };
+    const grid = { cellSize: raw.cellSize, cellsPerSide: raw.cellsPerSide, minCellX: raw.minCellX, minCellZ: raw.minCellZ };
+    window = { ...grid, ...channels };
+    if (raw.snow !== undefined) {
+      if (!object(raw.snow) || !positive(raw.snow.coverDepth) || raw.snow.coverDepth > SNOW_DEPTH_LIMIT) {
+        return { status: "error", reason: "invalid-metadata" };
+      }
+      const snowChannels = decodeChannels(raw.snow, count, value.maxDepth);
+      if (!snowChannels) return { status: "error", reason: "invalid-rle" };
+      snow = { window: { ...grid, ...snowChannels }, coverDepth: raw.snow.coverDepth };
+    }
   }
   const chunks: CoarseDeformationChunk[] = [];
   const seen = new Set<string>();
@@ -245,5 +279,5 @@ function decodeState(value: unknown, expected: DeformationIdentity): Deformation
     if (!channels) return { status: "error", reason: "invalid-rle" };
     chunks.push({ x: raw.x, z: raw.z, ...channels });
   }
-  return { status: "ok", window, coarse: new CoarseDeformationLayer(value.coarse.cellSize, chunks) };
+  return { status: "ok", window, coarse: new CoarseDeformationLayer(value.coarse.cellSize, chunks), ...(snow ? { snow } : {}) };
 }

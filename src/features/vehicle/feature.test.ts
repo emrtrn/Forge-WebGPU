@@ -113,7 +113,7 @@ test("a terrain without deformable layers keeps no track window", async () => {
   expect(rut).toBe(0);
 });
 
-test("W8: the vehicle uses live snow grip, feedback and tyre audio without sinking or stamping snow", async () => {
+test("W8 and 8c: snow grip and feedback share a contact while a separate rut holds the wheel above the collider", async () => {
   const { game, advance } = await openDrive(null, {}, true);
   const { services } = game.world;
   const audio = new AudioSubsystem();
@@ -154,13 +154,17 @@ test("W8: the vehicle uses live snow grip, feedback and tyre audio without sinki
     expect(feedback.effect).toBe("starter-fx-snow-dust");
     expect(feedback.emissionRate).toBeGreaterThan(0);
     expect(play).toHaveBeenCalledWith(feedback.sound, expect.objectContaining({ loop: true, spatial: true }));
-    expect(state.wheels.every((wheel) => wheel.sinkDepth === 0)).toBe(true);
-    expect(deformation.snapshot()).toBeNull();
+    expect(state.wheels.some((wheel) => (wheel.sinkDepth ?? 0) < 0)).toBe(true);
+    expect(deformation.field()!.stats().activeCellCount).toBe(0);
+    const rut = deformation.snowField()!.stats().maxDepth;
+    expect(rut).toBeGreaterThan(0);
+    expect(rut).toBeLessThan(.3);
 
     weather.setWeatherDrivesSurface(false);
     expect(residency.samplerFor(groundId)).toBeUndefined();
     advance(2);
     expect(physics.vehicleWheelSurface(chassis, index)?.materialId).toBeNull();
+    expect(deformation.snowField()).toBeNull();
     physics.resetVehicle(chassis, { position: [0, 12, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
     advance(3);
     expect(physics.vehicleWheelSurface(chassis, index)).toBeNull();
@@ -183,4 +187,39 @@ test("a save game keeps the tracks and a restored Play loads them back", async (
   expect(Math.abs(restored.probed - first.rut)).toBeLessThanOrEqual(first.snapshot!.maxDepth / 510 + 1e-4);
   const fresh = await drive("mud", { throttle: 0, frames: 1, probe: first.rutAt });
   expect(fresh.probed).toBe(0);
+});
+
+test("8c: a saved Play restores weather snow and its tracks on terrain with no soft paint", async () => {
+  const store = new SaveGameStore<SaveGameDoc>({ gameId: "snow-tracks", schema: 1, storage: createMemoryStorageAdapter() });
+  const original = await openDrive(null, { store }, true);
+  let originalDepth: number;
+  let x: number, z: number;
+  try {
+    const { services } = original.game.world;
+    services.require(WorldEnvironmentKey).controller.setSurface({ snowCoverage: 1, snowDepth: .3 });
+    original.advance(65);
+    const field = services.require(TerrainDeformationKey).snowField()!;
+    [x, z] = [.0625, .0625];
+    originalDepth = 0;
+    field.forEachActiveCell((wx, wz, depth) => {
+      if (depth <= originalDepth) return;
+      originalDepth = depth;
+      [x, z] = [wx, wz];
+    });
+    expect(originalDepth).toBeGreaterThan(.02);
+    expect(services.require(CheckpointKey).save("snow")).toBe(true);
+  } finally {
+    original.game.stop();
+  }
+  const restored = await openDrive(null, { store, initialSlot: "snow" }, true);
+  try {
+    restored.advance(2);
+    const { services } = restored.game.world;
+    const tracks = services.require(TerrainDeformationKey);
+    expect(services.require(WorldEnvironmentKey).controller.current()!.surface.snowDepth).toBeGreaterThan(.2);
+    expect(tracks.snowField()!.sample(x, z).depth).toBeCloseTo(originalDepth, 2);
+    expect(tracks.field()!.stats().activeCellCount).toBe(0);
+  } finally {
+    restored.game.stop();
+  }
 });

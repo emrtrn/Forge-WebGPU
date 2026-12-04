@@ -4,6 +4,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { DEFORMATION_DEPTH_SCALE, DeformationField, type DeformationSample } from "./deformationField.ts";
 import { CoarseDeformationLayer, DEFORMATION_CHUNK_SIZE } from "./deformationPersistence.ts";
+import { TerrainDeformationRuntime } from "./terrainDeformation.ts";
 import {
 decodeDeformationState, encodeDeformationState, encodeDeformationStateWithinBudget, DEFORMATION_SAVE_BUDGET,
 type DeformationStateInput,
@@ -15,6 +16,28 @@ window: new DeformationField({ windowSize: 8, cellSize: 0.5 }), coarse: new Coar
 const close = (actual: number, expected: number, epsilon = 1 / DEFORMATION_DEPTH_SCALE): void =>
 assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} != ${expected}`);
 const base64 = (...bytes: number[]): string => btoa(String.fromCharCode(...bytes));
+
+test("8c: snow tracks and base tracks round-trip separately, snowfall refills snow and thaw removes it", () => {
+  const options = { windowSize: 8, cellSize: .5 };
+  const runtime = new TerrainDeformationRuntime(options);
+  runtime.updateCoverDepth(.25);
+  runtime.field.stampDisc([.25, .25], .1, .2);
+  runtime.snowField.stampDisc([.25, .25], .1, .12);
+  const encoded = runtime.encode(identity);
+  assert.equal(encoded.withinBudget, true);
+  const saved = decodeDeformationState(JSON.parse(JSON.stringify(encoded.payload)), identity);
+  assert.equal(saved.status, "ok");
+  if (saved.status !== "ok") return;
+  const restored = new TerrainDeformationRuntime(options, saved);
+  close(restored.field.sample(.25, .25).depth, .2, .001);
+  close(restored.snowField.sample(.25, .25).depth, .12, .001);
+  restored.updateCoverDepth(.28);
+  close(restored.snowField.sample(.25, .25).depth, .09, .001);
+  restored.updateCoverDepth(0);
+  assert.equal(restored.snowField.sample(.25, .25).depth, 0);
+  close(restored.field.sample(.25, .25).depth, .2, .001);
+  assert.equal(restored.encode(identity).payload.window?.snow, undefined);
+});
 
 test("deformation persistence: recenter evicts only leaving active cells and max-pools both channels", () => {
   const coarse = new CoarseDeformationLayer();

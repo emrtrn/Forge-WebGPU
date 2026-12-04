@@ -15,8 +15,13 @@ export const BELLY_FULL_OVERLAP = 0.1;
 
 /** Moves toward a non-negative target by at most `maxRate × dtSeconds`; invalid time/rate holds the depth. */
 export function slewSinkDepth(previous: number, target: number, dtSeconds: number, maxRate = MAX_SINK_RATE): number {
-  previous = Number.isFinite(previous) ? Math.max(0, previous) : 0;
-  target = Number.isFinite(target) ? Math.max(0, target) : 0;
+  return slewGroundOffset(Math.max(0, previous), Math.max(0, target), dtSeconds, maxRate);
+}
+
+/** Signed offset in metres, positive into the collider and negative above it. */
+export function slewGroundOffset(previous: number, target: number, dtSeconds: number, maxRate = MAX_SINK_RATE): number {
+  previous = Number.isFinite(previous) ? previous : 0;
+  target = Number.isFinite(target) ? target : 0;
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0 || !Number.isFinite(maxRate) || maxRate <= 0) return previous;
   const step = maxRate * dtSeconds;
   return target >= previous ? Math.min(target, previous + step) : Math.max(target, previous - step);

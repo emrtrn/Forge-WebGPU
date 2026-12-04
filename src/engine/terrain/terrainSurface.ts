@@ -17,7 +17,7 @@ import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeforma
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { smoothstep, snowCoversTerrain, wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
-import { terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
+import { SNOW_FULL_GRIP_DEPTH, terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
@@ -137,7 +137,6 @@ export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument, 
   };
 }
 
-const SNOW_FULL_GRIP_DEPTH = 0.1;
 const SNOW_SAMPLE = surfaceSampleFromProfile(resolveTerrainPhysicalMaterial("snow"));
 
 interface SurfaceContribution {

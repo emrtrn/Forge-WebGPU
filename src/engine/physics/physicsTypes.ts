@@ -91,8 +91,10 @@ export interface VehicleRecord {
   drivetrain: VehicleDrivetrainState | null;
   /** The driving pedal of the latest slice (0..1); see `VehicleDriveResult.engineLoad`. */
   engineLoad: number;
-  /** Applied virtual sink per wheel (m), slew-limited toward the provider's depth. */
+  /** Signed virtual ground offset per wheel (m), positive below the collider. */
   sink: number[];
+  /** Physical burial into added snow, independent of elevation above its collider. */
+  snowBurial: number[];
   /** Deepest sink per wheel before the chassis would touch the terrain collider. */
   sinkLimits: number[];
   /** Per-wheel `tractionSlip` read back after the latest slice. */

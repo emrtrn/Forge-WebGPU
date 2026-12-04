@@ -147,6 +147,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       return sampler && (sampler.source.physicalMaterials.some((material) => material !== null)
         || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
     },
+    hasSurfaceTerrain: () => samplers.size > 0,
     /** Some placed terrain has a paint layer that takes tracks (phase 8a). */
     deformable(): boolean {
       for (const sampler of samplers.values()) if (sampler.deformable) return true;

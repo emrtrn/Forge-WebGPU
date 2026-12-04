@@ -10,8 +10,8 @@
 // rectangle from a small staging texture (`copyTextureToTexture`, the partial
 // path Forge's spike measured); the WebGL2 fallback re-uploads the texture.
 //
-// The terrain material compiles it in only where a paint layer takes tracks
-// (`layerTracks`): every pass's vertex stage (lit, shadow, height probe) dents
+// The terrain material compiles it in where a paint layer takes tracks or
+// the world can accumulate snow. Every vertex pass (lit, shadow, probe) dents
 // the surface and lifts the berm; the lit pass tilts the normal by the
 // displacement's gradient, tints the disturbed ground by its layers' profiles,
 // darkens it with depth and lowers its roughness, and darkens the wet tyre
@@ -56,6 +56,7 @@ export class TerrainTracks {
   /** World X/Z of the window's min corner, window size, cell size (m). */
   readonly window = uniform(new THREE.Vector4(0, 0, 1, 1));
   readonly active = uniform(0);
+  readonly snowCover = uniform(0);
   private texture: THREE.DataTexture;
   /** Every sampling node made, so a resized texture reaches them all. */
   private readonly nodes = new Set<{ value: THREE.Texture }>();
@@ -74,6 +75,7 @@ export class TerrainTracks {
    * texture is uploaded whole when anything changed.
    */
   sync(service: TerrainDeformationService | undefined, renderer?: THREE.WebGPURenderer): void {
+    this.snowCover.value = service?.snowCoverDepth() ?? 0;
     const field = service?.field() ?? null;
     if (field !== this.texels.attached()) {
       if (!field) {
@@ -82,7 +84,7 @@ export class TerrainTracks {
         return;
       }
       service!.takeDirty();
-      this.texels.attach(field, service!.trail());
+      this.texels.attach(field, service!.trail(), service!.snowField());
       const size = this.texels.size;
       if ((this.texture.image as { width: number }).width !== size) {
         this.texture.dispose();
@@ -128,6 +130,12 @@ export class TerrainTracks {
   /** Faded track depth (m) at world X/Z (terrainDeformationDepthAt). */
   depthAt(world: AnyNode): AnyNode {
     return this.sample(world.div(this.window.z)).r.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(this.fade(world));
+  }
+
+  /** Weather snow uses the same packed texture and fade, in its own channel. */
+  snowDepthAt(world: AnyNode): AnyNode {
+    const depth = this.sample(world.div(this.window.z)).a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(this.fade(world));
+    return select(this.active.greaterThan(0.5), depth, float(0));
   }
 
   /** vec2(height change, berm) at world X/Z (terrainDeformationDisplacement); 0 while inactive. */

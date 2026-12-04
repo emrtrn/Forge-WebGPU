@@ -2,7 +2,7 @@ import { DataUtils } from "three/webgpu";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
 import { terrainSnowNormalY, terrainSnowShare } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS, TERRAIN_WEIGHT_BLOCKS } from "../../engine/terrain/terrainRenderData.ts";
-import type { TerrainVisualSurface } from "../../engine/terrain/terrainVisualHeight.ts";
+import type { TerrainDrawnNode } from "../../engine/terrain/terrainVisualHeight.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 
@@ -37,14 +37,14 @@ export interface TerrainSnowSampling {
 }
 
 /** The height probe's CPU sampler reads the same packed normals and paint as the vertex shader. */
-export function terrainSnowOffset(input: TerrainSnowSampling): NonNullable<TerrainVisualSurface["snowOffset"]> {
+export function terrainSnowSample(input: TerrainSnowSampling) {
   const tile = { ...input.tile, normalStride: 2 };
   const far = { ...input.far, normalStride: 4 };
   const acceptance = input.layers.slice(0, TERRAIN_RENDER_LAYERS).map((layer) => layer.weather?.snowAccept ?? LAYER_WEATHER_DEFAULTS.snowAccept);
   const [ox, oy, oz] = input.origin;
   const { snowCoverage, snowDepth } = input.cover.state;
-  const cache = new Map<string, number>();
-  return (node, x, y, z) => {
+  const cache = new Map<string, { rise: number; snowAccept: number }>();
+  return (node: TerrainDrawnNode, x: number, y: number, z: number) => {
     const slot = node.tile ? input.tileSlot(node.tile.x, node.tile.z) : -1;
     const key = `${slot}/${x}/${y}/${z}`;
     const cached = cache.get(key);
@@ -70,7 +70,8 @@ export function terrainSnowOffset(input: TerrainSnowSampling): NonNullable<Terra
     const position = [ox + x, oy + y, oz + z] as const;
     const snowAccept = total > 0.0001 ? weighted / total : acceptance[0] ?? 1;
     const rise = snowDepth * terrainSnowShare(snowCoverage, input.cover.settings, { position, normalY, snowAccept });
-    cache.set(key, rise);
-    return rise;
+    const sample = { rise, snowAccept };
+    cache.set(key, sample);
+    return sample;
   };
 }

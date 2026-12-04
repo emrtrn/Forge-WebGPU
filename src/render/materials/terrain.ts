@@ -40,7 +40,7 @@ import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
 import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
-import { SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS } from "../../engine/environment/terrainSnow.ts";
+import { SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { waterLitSurface } from "./waterLighting.ts";
@@ -540,7 +540,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       // Both tiles must use the same base normal on their shared edge.
       normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));
     });
-    return surfaceCover.depth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY));
+    return vec2(surfaceCover.depth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY)), acceptance);
   });
 
   const position = Fn(() => {
@@ -554,8 +554,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
     const rise = float(0).toVar();
+    const snowShare = float(0).toVar();
     If(surfaceCover.depth.greaterThan(0), () => {
-      rise.assign(snowAt(xz, height, nodeB.xy, slot));
+      const snow = snowAt(xz, height, nodeB.xy, slot);
+      rise.assign(snow.x);
+      if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, snow.x).mul(snow.y));
     });
     snowRise.assign(rise);
     if (tracks && trackBerm) {
@@ -563,6 +566,15 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1)).xz;
       const track = tracks.displacement(world);
       trackBerm.assign(track.y);
+      If(tracks.snowCover.greaterThan(0).and(snowShare.greaterThan(SNOW_TRACK_BLEND_START)), () => {
+        const coverShare = smoothstep(SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE, snowShare);
+        const rut = min(tracks.snowDepthAt(world), rise.mul(SNOW_RUT_DEPTH_SHARE));
+        const correction = rut.add(track.x).mul(coverShare);
+        rise.subAssign(correction);
+        // The existing track gradient still adds the full base offset. Correct it with the snow gradient.
+        snowRise.assign(rise);
+        trackBerm.assign(track.y.mul(float(1).sub(coverShare)));
+      });
       rise.addAssign(track.x);
     }
     const border = xz.x.lessThanEqual(0).or(xz.y.lessThanEqual(0)).or(xz.x.greaterThanEqual(uExtent.x)).or(xz.y.greaterThanEqual(uExtent.y));

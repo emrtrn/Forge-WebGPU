@@ -13,6 +13,7 @@ import {
   TERRAIN_DEFORMATION_DEPTH_RANGE,
 } from "./terrainTrackTexels.ts";
 import { TerrainWetTrail } from "./terrainWetTrail.ts";
+import { terrainSnowTrackOffset } from "../environment/terrainSnow.ts";
 
 test("terrain deformation texture: filtering softens edges without changing physics and partial halos match full copies", () => {
   const field = new DeformationField({ windowSize: 8, cellSize: 0.125 });
@@ -102,6 +103,25 @@ test("wet tyre trail: the track texture carries it filtered in its B channel", (
   assert.ok(Math.abs(texels.data![index(0.3, 0.0625) + 2]! - trail.wet[index(0.3, 0.0625) / 4]!) <= 40, "B mirrors the print (tent filtered)");
   assert.equal(texels.data![index(0.3, 0.0625)], 0, "no track depth from a wet print");
   assert.equal(texels.data![index(0.3, 1) + 2], 0, "dry beside it");
+});
+
+test("8c: the snow texel channel dents only available snow and leaves the captured puddle bed alone", () => {
+  const options = { windowSize: 8, cellSize: .125 };
+  const soil = new DeformationField(options), snow = new DeformationField(options);
+  const texture = new TerrainTrackTexels();
+  texture.attach(soil, null, snow);
+  soil.takeDirty(); snow.takeDirty();
+  const bedRevision = texture.bedRevision;
+  snow.stampDisc([.0625, .0625], .35, .2);
+  texture.update(snow.takeDirty());
+  const rendered = texture.captureOffsets();
+  assert.ok(rendered.snow(.0625, .0625) > .15);
+  assert.equal(rendered.base(.0625, .0625), 0);
+  assert.equal(texture.bedRevision, bedRevision);
+  assert.equal(terrainSnowTrackOffset(0, rendered.snow(.0625, .0625), 0, 1), 0);
+  const rise = .08;
+  assert.ok(rise + terrainSnowTrackOffset(-.1, rendered.snow(.0625, .0625), rise, 1) > 0);
+  assert.equal(terrainSnowTrackOffset(-.1, rendered.snow(.0625, .0625), rise, .15), -.1);
 });
 
 // Forge WebGL tests/engine/puddlePersistence.test.ts (R there: its texture was three's); currentBedOffsetAt is offsetAt here.

@@ -69,6 +69,8 @@ export interface VehicleWheelGroundQuery {
   readonly wheelIndex: number;
   readonly groundEntityId: string | null;
   readonly contactPoint: VehicleVec3;
+  /** Live surface already sampled for this wheel in the current physics slice. */
+  readonly surfaceContact?: VehicleSurfaceContact;
   /** Rolling direction in world X/Z: radians from +Z toward +X, steering included. */
   readonly heading: number;
   /** Tyre width (m). */
@@ -84,8 +86,10 @@ export interface VehicleWheelGroundQuery {
 
 /** The track under a wheel: how deep it lies, how hard its mud drags a grounded belly, how its walls lean. */
 export interface VehicleWheelSink {
-  /** Visible ground below the collider surface (m, >= 0). */
+  /** Rut depth below the undeformed surface (m, >= 0). */
   readonly depth: number;
+  /** Undeformed snow surface above the terrain collider (m, >= 0). */
+  readonly snowHeight?: number;
   /** The soft layer's `sinkResistance`, the belly-drag coefficient. */
   readonly resistance: number;
   /**
@@ -97,8 +101,8 @@ export interface VehicleWheelSink {
 }
 
 /**
- * Virtual ground offset: the physics step lowers each wheel's suspension rest
- * length by the returned depth instead of rebuilding the terrain collider.
+ * Virtual ground offset: the physics step adjusts each wheel's suspension
+ * rest length for the rut and snow surface above the collider.
  */
 export type VehicleGroundSinkProvider = (query: VehicleWheelGroundQuery) => VehicleWheelSink | null;
 

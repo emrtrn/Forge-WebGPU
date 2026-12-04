@@ -79,6 +79,7 @@ import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
 import { parseTileKey, terrainTileWorldSize, type TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
@@ -221,6 +222,7 @@ export default defineRenderBinding({
         farTiling: quality.terrainFarTiling,
         editorViews: session !== null,
         tracks,
+        trackSnow: Boolean(ctx.world.services.get(WorldEnvironmentKey)?.environment),
         trackDetailLevels: quality.terrainTrackDetailLevels,
         ...(ctx.precipitationCover ? {
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
