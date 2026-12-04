@@ -1068,6 +1068,17 @@ yüzeyiyle biter.
       **Uygulandı (`24f9983`):** Temasta boya, kar ve katmanın seçtiği ıslak materyal karışır. Tutuş, efekt verisi ve lastik sesi aynı teması kullanır. Açık arazide W7 CPU sondasıyla fark test edilen noktalarda 1 mm'nin altında. Statik fizik siperi ve hazırlanmış su altında taban profili kullanılır. Onaylı W7 çiziminde bu alanlarda kar görünmeye devam edebilir. HV-13 için 16 dosyada 139 odaklı test, kaynak ve test tip denetimleri geçti. Son gerçek WebGPU kabulü 8c ve F8-P hazırken W9 ve 8j ile birlikte.
 - [ ] **W9 Kapı.** `npm run measure:weather`, smoke'lar (`precipitation`, `weather`,
       `terrainSnow`), editör smoke'u, belgeler, kullanıcı görsel kabulü. — C
+      **Ölçüm (2026-12-04, RTX 3060, Chrome WebGPU):** `measure:weather` 3/3 geçti.
+      Sekiz hava geçişinde yeni pipeline ve shader modülü oluşmadı. Derekavak P2'de aynı
+      hava durumunun çizilen ve gizlenen yağış katmanı karşılaştırmasında yağmur +0,193 ms,
+      kar +0,094 ms GPU farkı verdi. Hareketsiz kamerada siper yeniden çizilmedi.
+      Ham kayıtlar `ForgeReference/render-refs/runs/2026-12-04T12-5*-weather*.json`.
+      **Çizim:** Yağış, siper, yüzey havası, arazi karı ve birikinti smoke'ları 13/13 geçti.
+      WebGPU senaryolarıyla birlikte mevcut WebGL2 kontrolleri de koştu. HV-07'de tam
+      karın CPU karşılığıyla en büyük farkı 1,46 mm. Mevcut görsel referanslar korundu.
+      **Editör WebGPU:** 6/6 geçti. World Environment önizleme ve Play ayrımı,
+      siper ile derin kar önizlemesi, yağmur sesi ve Vehicle Pilot sürüşü kapsandı.
+      Kullanıcının görsel kabulü açık.
 
 Sıra: W0 → W1 → … → W9. W7, W5'ten sonra W6'dan önce alınabilir; W8, W7'den
 sonra gelir.
@@ -1395,6 +1406,14 @@ sonra 8i ve 8j.
       level'ı 2; ikisi `3c84fb4`'te `tools/world/offroadTestWorld.test.ts`'e taşındı, Faz
       8'de ertelenmiş A kalmadı); ölçüm, render ve editör smoke'ları; kullanıcının görsel
       ve sürüş kabulü.
+      **Offroad (2026-12-04, RTX 3060, Chrome WebGPU):** Otomatik gece koşusunda K-180
+      5,85 m ilerledi ve 90° döndürülen şasiyle iki farın yönü değişti. Canlı kar alanında
+      112 hücre işaretlendi, taban iz alanı sıfır kaldı. Dört tekerde sanal ofset −10,3…−13,3 cm,
+      256 GPU örneğinde CPU farkı en çok 0,49 mm. Kayıt açılınca kar izi ve hava kar derinliği
+      geri geldi. F8-P için 43,83 m²'lik birikintide araç temasından iki halka çizim verisine
+      girdi. Hasar hizmetiyle panelde bir göçük 598 köşeyi oynattı ve kasa on dinamik enkaz
+      parçasına ayrıldı. W9 ile ortak çizim ve editör smoke'ları geçti. Ölçüm kaydı
+      `.forge-cache/w9-8j/offroad.json`. Kullanıcının görsel ve sürüş kabulü açık.
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
