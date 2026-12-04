@@ -10,12 +10,13 @@ the engine's major.minor (architecture §4.8, A8).
 
 ## 0.1.36
 
-API: 2595a13698858cdf
+API: a343f32e7e92675c
 
 No change to the surface. The snapshot prints the same unions
 (`ActorTypeIcon`, `OutlinerType` and the fields typed with them) with their
 members in another order, since `a6123a3` (World Builder geology) changed
-the order in which the compiler meets these types.
+the order in which the compiler meets these types. The weather and offroad
+changes reordered these same union members again.
 
 ## 0.1.35
 
