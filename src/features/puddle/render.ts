@@ -23,7 +23,7 @@
 //   capture's plane follows), hidden once it is empty. No refill, no rebuild.
 //
 // Wind uses the common WES/level resolver and simulation time (step 7).
-// Wheel ripples arrive with vehicles (phase 6 / 8).
+// Grounded moving tyres emit bounded rings on the live wet footprint (F8-P).
 //
 // - Deformed bed (plan phase 8d, D21; Forge's live bed): where the runtime
 //   track window covers the working area, the bed is the drawn surface, the
@@ -41,7 +41,12 @@ import {
 import { samplePuddleWater, terrainPuddleSteps, type TerrainPuddleGeometry, type TerrainPuddleRegion } from "../../engine/terrain/terrainPuddle.ts";
 import { PuddleSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
+import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
+import { PUDDLE_MAX_RIPPLES, PUDDLE_MAX_WHEEL_CONTACTS, PUDDLE_TOTAL_RIPPLES, puddleWheelContact, PuddleRippleState } from "../../engine/terrain/puddleInteraction.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
+import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
+import type { LakeWheelContact } from "../../engine/water/lakeInteraction.ts";
 import { createPuddleMaterial, type PuddleAppearance, type PuddleMaterial } from "../../render/materials/puddle.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import type { TerrainData } from "../../render/resources/terrains.ts";
@@ -68,9 +73,12 @@ const MESSAGES = {
   "no-terrain": "Tohum noktasının altında terrain yok.",
 } as const;
 
+interface TerrainSource { readonly actor: ActorId; readonly component: string }
+
 /** The ground a fill used: the plain bed over the tiles it read, and the tracks it followed (phase 8d). */
 interface Bed {
   readonly region: TerrainPuddleRegion;
+  readonly terrain: TerrainSource;
   readonly height: (x: number, z: number) => number | null;
   /** Grid halvings it followed the tracks with; null: outside their window. */
   levels: number | null;
@@ -88,10 +96,11 @@ interface Placed {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalNodeMaterial>;
   readonly snowCover: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>;
   readonly material: PuddleMaterial;
+  readonly wheels: PuddleRippleState;
   result: PuddleResult;
   /** Bumped by every change: a stale fill drops its outcome. */
   revision: number;
-  job: { revision: number; level: number; steps: Generator<void, TerrainPuddleGeometry> } | null;
+  job: { revision: number; level: number; terrain: TerrainSource; steps: Generator<void, TerrainPuddleGeometry> } | null;
   /** The terrain resource it holds, released on the next fill or removal. */
   terrainKey: string | null;
   /** The ground of the last fill to start; null while one reads its terrain. */
@@ -100,6 +109,7 @@ interface Placed {
   removed: boolean;
   /** The published surface has water, and its deepest point (m): the weather's drop scales by it. */
   water: TerrainPuddleGeometry | null;
+  waterTerrain: TerrainSource | null;
   maxDepth: number;
   /** The weather's drop below the filled level now (m), and the fill shown in the status (%, null: not following). */
   drop: number;
@@ -152,8 +162,8 @@ export default defineRenderBinding({
     };
 
     /** The first terrain whose grid holds the seed; the others it loaded are given back. */
-    const findTerrain = async (seed: readonly [number, number]): Promise<{ terrain: TerrainData; key: string } | null> => {
-      for (const { component } of ctx.world.componentsOf("forge.terrain")) {
+    const findTerrain = async (seed: readonly [number, number]): Promise<{ terrain: TerrainData; key: string; source: TerrainSource } | null> => {
+      for (const { actor, key, component } of ctx.world.componentsOf("forge.terrain")) {
         const guid = (component as { data?: string | null }).data;
         if (!guid) continue;
         let terrain: TerrainData;
@@ -162,7 +172,7 @@ export default defineRenderBinding({
         } catch {
           continue;
         }
-        if (terrainContainsSeed(terrain.def, seed)) return { terrain, key: resourceKey.terrain(guid) };
+        if (terrainContainsSeed(terrain.def, seed)) return { terrain, key: resourceKey.terrain(guid), source: { actor: actor.id, component: key } };
         ctx.resources.release(resourceKey.terrain(guid));
       }
       return null;
@@ -219,7 +229,7 @@ export default defineRenderBinding({
       }
       if (performance.now() - bed.builtAt < BED_REFILL_MS) return;
       entry.revision += 1;
-      entry.job = { revision: entry.revision, level: bed.region.level, steps: bedSteps(bed) };
+      entry.job = { revision: entry.revision, level: bed.region.level, terrain: bed.terrain, steps: bedSteps(bed) };
     };
 
     /** Starts a fill for the entry as it is now. */
@@ -250,8 +260,8 @@ export default defineRenderBinding({
         const region = puddleRegionAroundSeed(def, seed, size, level);
         const tiles = await readTiles(found.terrain, puddleBedTileKeys(def, region));
         if (entry.removed || revision !== entry.revision) return;
-        entry.bed = { region, height: puddleBedHeight(def, tiles), levels: null, seen: 0, builtAt: 0 };
-        entry.job = { revision, level, steps: bedSteps(entry.bed) };
+        entry.bed = { region, terrain: found.source, height: puddleBedHeight(def, tiles), levels: null, seen: 0, builtAt: 0 };
+        entry.job = { revision, level, terrain: found.source, steps: bedSteps(entry.bed) };
       })().catch((error: unknown) => {
         if (entry.removed || revision !== entry.revision) return;
         settle(entry, { status: "error", area: 0, message: error instanceof Error ? error.message : String(error) });
@@ -268,8 +278,8 @@ export default defineRenderBinding({
         if (!entry.water) continue;
         const drop = (1 - puddleWeatherFill(entry.data.followWeather, fill)) * entry.maxDepth;
         if (drop >= entry.maxDepth - 1e-4) continue;
-        const hit = samplePuddleWater(entry.water, x, z);
-        if (hit && hit.depth > drop && (level === null || hit.level - drop > level)) level = hit.level - drop;
+        const hit = samplePuddleWater(entry.water, x, z, drop);
+        if (hit && (level === null || hit.level > level)) level = hit.level;
       }
       return level;
     });
@@ -296,7 +306,7 @@ export default defineRenderBinding({
     };
 
     /** Takes a finished fill: a new surface, a cleared one, or the old one kept. */
-    const publish = (entry: Placed, level: number, data: TerrainPuddleGeometry): void => {
+    const publish = (entry: Placed, level: number, terrain: TerrainSource, data: TerrainPuddleGeometry): void => {
       if (data.status === "ready" || data.status === "dry") {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.Float32BufferAttribute(data.positions, 3));
@@ -310,6 +320,7 @@ export default defineRenderBinding({
         entry.mesh.geometry = geometry;
         entry.snowCover.geometry = geometry;
         entry.water = data.positions.length > 0 ? data : null;
+        entry.waterTerrain = entry.water ? terrain : null;
         let deepest = 0;
         for (const depth of data.depths) deepest = Math.max(deepest, depth);
         entry.maxDepth = deepest;
@@ -341,10 +352,10 @@ export default defineRenderBinding({
       ctx.root.add(snowCover);
       const entry: Placed = {
         windNormal: createPuddleWindNormal(ctx.resources, (texture) => material.setWindNormal(texture)),
-        id: `${actor.id}/${key}`, actor, key, data, mesh, material, snowCover,
+        id: `${actor.id}/${key}`, actor, key, data, mesh, material, snowCover, wheels: new PuddleRippleState(),
         result: { status: "loading", area: 0, message: MESSAGES.loading },
         revision: 0, job: null, terrainKey: null, bed: null, busy: null, removed: false,
-        water: null, maxDepth: 0, drop: -1, shownFill: null,
+        water: null, waterTerrain: null, maxDepth: 0, drop: -1, shownFill: null,
       };
       placed.set(entry.id, entry);
       entry.windNormal.update(data.windNormal);
@@ -367,6 +378,46 @@ export default defineRenderBinding({
       if (entry.terrainKey) ctx.resources.release(entry.terrainKey);
       entry.busy?.();
       entry.busy = null;
+    };
+
+    const updateWheelRipples = (dt: number, quality: "low" | "medium" | "high"): void => {
+      const vehicleService = ctx.world.services.get(VehicleServiceKey);
+      const residency = ctx.world.services.get(TerrainResidencyKey);
+      const active: { entry: Placed; water: TerrainPuddleGeometry; contacts: LakeWheelContact[] }[] = [];
+      const enabled = [...placed.values()].filter((entry) => {
+        if (entry.mesh.visible && entry.water && entry.waterTerrain && entry.data.wheelRipplesEnabled && entry.data.wheelRippleStrength > 0) return true;
+        entry.wheels.clear();
+        if (entry.material.wheelRippleCount > 0) entry.material.setWheelRipples([], entry.data, []);
+        return false;
+      });
+      const vehicles = dt > 0 && vehicleService && residency && enabled.length > 0
+        ? ctx.world.componentsOf("forge.vehicle").flatMap(({ actor }) => {
+          const state = vehicleService.state(actor.id);
+          return state ? [{ id: actor.id, state, definition: vehicleService.definition(actor.id) }] : [];
+        }) : [];
+      for (const entry of enabled) {
+        const { water, waterTerrain, drop } = entry;
+        if (!water || !waterTerrain) continue;
+        const ownsGround = (id: string) => residency?.ownsCollider(waterTerrain.actor, waterTerrain.component, id) ?? false;
+        const contacts: LakeWheelContact[] = [];
+        for (const { id, state, definition } of vehicles) {
+          for (let index = 0; index < state.wheels.length && contacts.length < PUDDLE_MAX_WHEEL_CONTACTS; index += 1) {
+            const wheel = state.wheels[index]!;
+            const contact = puddleWheelContact(`${id}/${index}`, wheel, vehicleWheelWidth(definition?.wheels[index] ?? wheel),
+              state.forwardSpeed, water, drop, ownsGround);
+            if (contact) contacts.push(contact);
+          }
+          if (contacts.length >= PUDDLE_MAX_WHEEL_CONTACTS) break;
+        }
+        if (contacts.length > 0 || entry.wheels.active) active.push({ entry, water, contacts });
+        else if (dt > 0) entry.wheels.clear();
+      }
+      const limit = Math.min(PUDDLE_MAX_RIPPLES, quality === "low" ? 4 : quality === "medium" ? 8 : 12,
+        Math.floor(PUDDLE_TOTAL_RIPPLES / Math.max(1, active.length)));
+      for (const { entry, water, contacts } of active) {
+        const { ripples, stops } = entry.wheels.advance(dt, contacts, entry.data, limit, water, entry.drop);
+        entry.material.setWheelRipples(ripples, entry.data, stops);
+      }
     };
 
     return {
@@ -396,6 +447,8 @@ export default defineRenderBinding({
             entry.material.setAppearance(appearanceOf(data));
             entry.windNormal.update(data.windNormal);
             if (moved || resized) {
+              entry.wheels.clear();
+              entry.material.setWheelRipples([], data, []);
               fill(entry);
             } else if (entry.result.status === "ready") {
               reflections.set(entry.mesh, entry.material, {
@@ -406,7 +459,8 @@ export default defineRenderBinding({
         }
       },
       sync(frame) {
-        if (Number.isFinite(frame.dt) && frame.dt > 0) simulationSeconds += frame.dt;
+        const dt = Number.isFinite(frame.dt) && frame.dt > 0 ? frame.dt : 0;
+        simulationSeconds += dt;
         const wind = resolveWorldWind(ctx.world);
         const live = liveFill();
         // Rain rings (plan phase W6): the world's surface input (rain, clock, settings); none without a World Environment.
@@ -429,7 +483,7 @@ export default defineRenderBinding({
             while (!step.done && performance.now() - started < SLICE_MS) step = job.steps.next();
             if (step.done) {
               entry.job = null;
-              if (job.revision === entry.revision) publish(entry, job.level, step.value);
+              if (job.revision === entry.revision) publish(entry, job.level, job.terrain, step.value);
             }
           } catch (error) {
             entry.job = null;
@@ -437,6 +491,7 @@ export default defineRenderBinding({
           }
           if (performance.now() - started >= SLICE_MS) break;
         }
+        updateWheelRipples(dt, ctx.quality().terrainWaterQuality);
         if (!ctx.planarReflections) {
           reflections.setCeiling(ceilingOf(ctx.quality().terrainWaterQuality));
           if (frame.camera) reflections.update(frame.camera);

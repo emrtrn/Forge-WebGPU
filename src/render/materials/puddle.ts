@@ -17,12 +17,14 @@
 // (`setWaterDrop`, user decision 2026-11-26): the surface sinks and its depth
 // shrinks by the same amount, so the shore recedes into the hollow. Rain rings
 // (plan phase W6, waterRipples.ts) follow the live rain, not under the
-// precipitation cover. Wheel rings follow in phase 6 / 8.
+// precipitation cover. Grounded wheels disturb the water independently of rain (F8-P).
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import type { ResolvedWind } from "../../engine/environment/wind.ts";
-import type { PuddleWindSettings } from "../../engine/terrain/puddleWater.ts";
+import { PUDDLE_WHEEL_RIPPLE_DEFAULTS, type PuddleWheelRippleSettings, type PuddleWindSettings } from "../../engine/terrain/puddleWater.ts";
+import { PUDDLE_MAX_RIPPLES, PUDDLE_RIPPLE_SECTORS } from "../../engine/terrain/puddleInteraction.ts";
+import type { LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { createPuddleWind } from "./puddleWind.ts";
 import { createWaterRipples, type WaterRippleInput } from "./waterRipples.ts";
 import { offsetPosition } from "./displacement.ts";
@@ -72,8 +74,61 @@ export interface PuddleMaterial {
   updateWind(wind: ResolvedWind, seconds: number, appearance: Partial<PuddleWindSettings>, x: number, z: number): void;
   /** Rain rings (plan phase W6): the live rain, the clock and the World Environment's settings; null none. Uniforms only. */
   updateRipples(input: WaterRippleInput | null): void;
+  setWheelRipples(ripples: readonly LakeRipple[], settings: PuddleWheelRippleSettings, stops: readonly Float32Array[]): void;
+  readonly wheelRippleCount: number;
   readonly windMotion: ReturnType<typeof createPuddleWind>["motion"];
   dispose(): void;
+}
+
+/** Managed tyre rings bend the surface normal and planar reflection using the same slope. */
+function createWheelRipples() {
+  const { Fn, Loop, atan, cos, floor, fract, length, uint, uniformArray } = TSL;
+  const count = uniform(0, "uint");
+  const defaults = PUDDLE_WHEEL_RIPPLE_DEFAULTS;
+  const parameters = uniform(new THREE.Vector4(defaults.wheelRippleSpeed, defaults.wheelRippleWidth,
+    defaults.wheelRippleWavelength, defaults.wheelRippleLifetime));
+  const rings = Array.from({ length: PUDDLE_MAX_RIPPLES }, () => new THREE.Vector4());
+  const stopsPerRing = PUDDLE_RIPPLE_SECTORS / 4;
+  const stops = Array.from({ length: PUDDLE_MAX_RIPPLES * stopsPerRing }, () => new THREE.Vector4());
+  const ringNodes = uniformArray(rings, "vec4"), stopNodes = uniformArray(stops, "vec4");
+  let previousStops: readonly Float32Array[] = [];
+  const slope = Fn(([world, depth]: AnyNode[]) => {
+    const sum = vec2(0, 0).toVar();
+    Loop({ start: uint(0), end: count, type: "uint", condition: "<" }, ({ i }: { i: AnyNode }) => {
+      const ring = ringNodes.element(i);
+      const delta = world.sub(ring.xy).toVar();
+      const distance = length(delta).toVar();
+      const radius = ring.z.mul(parameters.x);
+      const band = distance.sub(radius);
+      const angle = atan(delta.y, delta.x).div(2 * Math.PI);
+      const sector = uint(floor(fract(angle.add(1)).mul(PUDDLE_RIPPLE_SECTORS)));
+      const stop = stopNodes.element(i.mul(uint(stopsPerRing)).add(sector.div(uint(4)))).element(sector.mod(uint(4)));
+      const stopFade = TSL.step(.0001, stop).mul(float(1).sub(smoothstep(max(0, stop.sub(parameters.y)), max(.0001, stop), max(distance, radius))));
+      const spread = band.div(parameters.y);
+      const amplitude = exp(spread.mul(spread).negate()).mul(exp(ring.z.mul(-4).div(parameters.w))).mul(ring.w).mul(stopFade);
+      sum.addAssign(delta.div(max(.001, distance)).mul(cos(band.mul(2 * Math.PI).div(parameters.z))).mul(amplitude).mul(.12));
+    });
+    return sum.mul(smoothstep(0, .025, depth));
+  });
+  return {
+    slope,
+    get count() { return count.value as number; },
+    set(ripples: readonly LakeRipple[], settings: PuddleWheelRippleSettings, rows: readonly Float32Array[]) {
+      count.value = settings.wheelRipplesEnabled && settings.wheelRippleStrength > 0 ? Math.min(ripples.length, rows.length, rings.length) : 0;
+      if (count.value === 0) return;
+      parameters.value.set(settings.wheelRippleSpeed, settings.wheelRippleWidth, settings.wheelRippleWavelength, settings.wheelRippleLifetime);
+      for (let i = 0; i < count.value; i += 1) {
+        const ring = ripples[i]!;
+        rings[i]!.set(ring.x, ring.z, ring.age, ring.strength * settings.wheelRippleStrength);
+        if (previousStops[i] === rows[i]) continue;
+        const row = rows[i]!;
+        for (let j = 0; j < stopsPerRing; j += 1) {
+          stops[i * stopsPerRing + j]!.fromArray(row, j * 4);
+        }
+      }
+      previousStops = [...rows];
+    },
+  };
 }
 
 /** `sheltered`: the precipitation cover at a world point (1 under a roof); absent: open sky. */
@@ -89,6 +144,7 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
   let reflection: PuddleReflection | null = null;
   const wind = createPuddleWind();
   const ripples = createWaterRipples();
+  const wheelRipples = createWheelRipples();
   let windNormal: THREE.Texture | null = null;
 
   const uDrop = uniform(0);
@@ -118,7 +174,7 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
     // Rings where the water is (its edge's fade, as the wind's) and the sky is open; no crests (the wind's own above).
     const open = sheltered ? float(1).sub(sheltered(TSL.positionWorld.add(vec3(0, COVER_READ_LIFT, 0)))) : float(1);
     const rings = ripples.slope(TSL.positionWorld, smoothstep(0, .025, depth).mul(open), null);
-    const gradient = surface.gradient.add(rings);
+    const gradient = surface.gradient.add(rings).add(wheelRipples.slope(TSL.positionWorld.xz, depth));
     const slope = TSL.vec3(gradient.x.negate(), 0, gradient.y.negate());
     material.normalNode = TSL.normalize(normalView.add(TSL.cameraViewMatrix.mul(TSL.vec4(slope, 0)).xyz));
     const planar = reflection !== null;
@@ -156,6 +212,8 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
     windMotion: wind.motion,
     updateWind: wind.update,
     updateRipples: ripples.update,
+    setWheelRipples: wheelRipples.set,
+    get wheelRippleCount() { return wheelRipples.count; },
     setWaterDrop(metres) {
       uDrop.value = Math.max(0, metres);
     },

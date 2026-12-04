@@ -115,7 +115,7 @@ export function* terrainPuddleSteps(region: TerrainPuddleRegion, heightAt: (x: n
 }
 
 /** Exact triangle query against the published connected surface, for water contacts. */
-export function samplePuddleWater(data: TerrainPuddleGeometry, x: number, z: number): { level: number; bed: number; depth: number } | null {
+export function samplePuddleWater(data: TerrainPuddleGeometry, x: number, z: number, drop = 0): { level: number; bed: number; depth: number } | null {
   const c = data.coverage; if (!c) return null;
   const { region: r, cells: n, bed } = c;
   const gx = (x - r.minX) / r.cellSize, gz = (z - r.minZ) / r.cellSize;
@@ -125,5 +125,6 @@ export function samplePuddleWater(data: TerrainPuddleGeometry, x: number, z: num
   if (!(c.triangles[iz * n + ix]! & face)) return null;
   const a = iz * (n + 1) + ix, h = face === 1 ? bed[a]! * (1 - fx - fz) + bed[a + 1]! * fx + bed[a + n + 1]! * fz
     : bed[a + n + 2]! * (fx + fz - 1) + bed[a + n + 1]! * (1 - fx) + bed[a + 1]! * (1 - fz);
-  return h < r.level ? { level: r.level, bed: h, depth: r.level - h } : null;
+  const level = r.level - drop;
+  return h < level ? { level, bed: h, depth: level - h } : null;
 }

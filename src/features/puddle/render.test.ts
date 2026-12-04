@@ -1,12 +1,16 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Group, PerspectiveCamera, Scene, Texture, type Mesh } from "three/webgpu";
-import { createPuddleMaterial } from "../../render/materials/puddle.ts";
+import * as puddleMaterial from "../../render/materials/puddle.ts";
 import { createPuddleWindNormal } from "../../render/sync/puddleWindNormal.ts";
 import { resolveLevelWind } from "../../engine/environment/wind.ts";
 import { createServices, type ActorId, type ComponentEntry, type WorldActor } from "../../core/index.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
+import { StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import type { VehicleState, VehicleWheelState } from "../../engine/physics/vehicle/vehicleTypes.ts";
 import { NEW_PUDDLE_APPEARANCE, PUDDLE_WHEEL_RIPPLE_DEFAULTS, PUDDLE_WIND_DEFAULTS } from "../../engine/terrain/puddleWater.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
+import { createTerrainResidency, TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import type { TerrainData, TerrainTileReader } from "../../render/resources/terrains.ts";
 import type { WorldResources } from "../../render/resources/worldResources.ts";
@@ -56,7 +60,8 @@ function bowl(streams: boolean) {
   return { terrain, reads };
 }
 
-function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?: [number, number, number]; terrain?: boolean; weather?: { fill: number } } = {}) {
+function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?: [number, number, number]; terrain?: boolean;
+  weather?: { fill: number }; vehicle?: { state: VehicleState | null } } = {}) {
   const { terrain, reads } = bowl(options.streams ?? false);
   const terrainActor = {
     id: "act_00000000000000000000000000000001" as ActorId, name: "Bowl",
@@ -85,6 +90,17 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
     track: <T,>(work: Promise<T>) => work,
   } as unknown as WorldResources;
   const services = createServices();
+  const groundIds: string[] = [];
+  const vehicle = options.vehicle;
+  const vehicleActor = { id: "act_00000000000000000000000000000003" as ActorId, name: "Car",
+    components: { vehicle: { type: "forge.vehicle@1" } } } as unknown as WorldActor;
+  if (vehicle && terrain.tiles) {
+    services.provide(VehicleServiceKey, { state: () => vehicle.state, definition: () => null, input: () => false });
+    services.provide(StaticCollisionSourceKey, { add: (id) => groundIds.push(id), remove: () => {}, ray: () => null });
+    const residency = createTerrainResidency(services);
+    residency.place({ actor: terrainActor.id, component: "terrain", document: { def: terrain.def, tiles: new Map(terrain.tiles) } });
+    services.provide(TerrainResidencyKey, residency);
+  }
   const weather = options.weather;
   if (weather) services.provide(WorldEnvironmentKey, { controller: { current: () => ({ surface: { puddleFill: weather.fill }, weather: { preset: "clear", intensity: 0 }, season: "summer" }) } } as never);
   const root = new Group();
@@ -93,8 +109,11 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
     world: {
       services,
       actor: (id: ActorId) => actors.get(id),
-      componentsOf: (type: string): ComponentEntry[] =>
-        type === "forge.terrain" && options.terrain !== false ? [{ actor: terrainActor, key: "terrain", component: terrainActor.components.terrain! }] : [],
+      componentsOf: (type: string): ComponentEntry[] => {
+        if (type === "forge.terrain" && options.terrain !== false) return [{ actor: terrainActor, key: "terrain", component: terrainActor.components.terrain! }];
+        if (type === "forge.vehicle" && vehicle) return [{ actor: vehicleActor, key: "vehicle", component: vehicleActor.components.vehicle! }];
+        return [];
+      },
     },
     scene: new Scene(),
     root,
@@ -106,7 +125,7 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
   camera.position.set(0, 12, 14);
   camera.lookAt(0, 4, 0);
   camera.updateMatrixWorld();
-  const frame = () => instance.sync?.({ dt: 1 / 60, camera });
+  const frame = (dt = 1 / 60) => instance.sync?.({ dt, camera });
   /** Frames until every fill settled (or 200 frames). */
   const settle = async () => {
     for (let i = 0; i < 200; i += 1) {
@@ -126,7 +145,7 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
     actors.set(puddle.id, puddle);
     instance.actorsChanged?.([{ actor: puddle, previous, transformOnly: Object.keys(fields).length === 0 }]);
   };
-  return { instance, holds, reads, meshes, status, settle, move, quality, frame,
+  return { instance, holds, reads, meshes, status, settle, move, quality, frame, groundIds,
     waterLevel: services.require(PuddleSurfaceLevelKey), remove: () => instance.actorsRemoved?.([puddle]) };
 }
 
@@ -137,9 +156,65 @@ function defaults(): PuddleData {
 }
 
 describe("puddle binding", () => {
+  test("F8-P: moving tyres emit on the owned wet terrain, respect the ripple cap, and pause or clear without changing the graph", async () => {
+    const materialFactory = vi.spyOn(puddleMaterial, "createPuddleMaterial");
+    const weather = { fill: 1 };
+    const vehicle: { state: VehicleState | null } = { state: null };
+    const { groundIds, settle, frame, move, quality, instance } = harness({ weather, vehicle, puddle: { reflectionMode: "environment" } });
+    try {
+      await settle();
+      const material = materialFactory.mock.results.at(-1)!.value as ReturnType<typeof puddleMaterial.createPuddleMaterial>;
+      const rings = vi.spyOn(material, "setWheelRipples");
+      const graph = material.material.normalNode, version = material.material.version;
+      const wheel = (x: number, groundEntityId: string, inContact = true): VehicleWheelState => ({
+        position: [0, 0, 0], radius: .35, suspensionLength: .3, suspensionForce: 1000,
+        rotation: 1, steering: 0, inContact, groundEntityId,
+        contactPoint: [x, 4.16, 0], worldCenter: [x, 4.5, 0], worldAxle: [1, 0, 0], hardPoint: null,
+      });
+      const drive = (wheels: VehicleWheelState[], forwardSpeed = 2) => {
+        vehicle.state = { forwardSpeed, engineLoad: .1, drivetrain: null, wheels };
+      };
+      const ownGround = groundIds.at(-1)!;
+      drive([wheel(4, "unrelated-collider"), wheel(4, ownGround, false), wheel(8, ownGround),
+        { ...wheel(0, ownGround), worldCenter: [0, 3.8, 0] }]);
+      frame();
+      expect(material.wheelRippleCount).toBe(0);
+      quality.terrainWaterQuality = "low";
+      drive(Array.from({ length: 6 }, (_, i) => wheel(3.8 + i * .1, ownGround)));
+      frame();
+      expect(material.wheelRippleCount).toBe(4);
+      expect(rings.mock.calls.at(-1)![2].every((row) => row.some((radius) => radius > 0))).toBe(true);
+      frame(0);
+      expect(rings.mock.calls.at(-1)![0].every((ripple) => ripple.age === 0)).toBe(true);
+      frame();
+      expect(rings.mock.calls.at(-1)![0].some((ripple) => ripple.age > 0)).toBe(true);
+      weather.fill = .2;
+      frame();
+      expect(material.wheelRippleCount).toBe(0);
+
+      weather.fill = 1;
+      drive([wheel(0, ownGround)], 0);
+      frame();
+      expect(material.wheelRippleCount).toBe(0);
+      drive([wheel(0, ownGround, false)]);
+      frame();
+      drive([wheel(0, ownGround)]);
+      frame();
+      expect(material.wheelRippleCount).toBe(1);
+      move([0, 4.3, 0], { wheelRipplesEnabled: false });
+      frame(0);
+      expect(material.wheelRippleCount).toBe(0);
+      expect(material.material.normalNode).toBe(graph);
+      expect(material.material.version).toBe(version);
+    } finally {
+      instance.dispose?.();
+      materialFactory.mockRestore();
+    }
+  });
+
   test("wind: no normal has no ripples; phase and material graph stay continuous across pause and appearance edits", () => {
     const d = defaults();
-    const material = createPuddleMaterial(d);
+    const material = puddleMaterial.createPuddleMaterial(d);
     const wind = resolveLevelWind({}, null);
     const normal = new Texture();
     material.setWindNormal(normal);

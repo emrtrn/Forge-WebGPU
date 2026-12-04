@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { PuddleWindMotion } from "../environment/puddleWind.ts";
 import { resolveLevelWind } from "../environment/wind.ts";
-import { puddleRippleStops } from "./puddleInteraction.ts";
-import type { PuddleWaterBody } from "./puddleWater.ts";
+import { PuddleRippleState, puddleRippleShore, puddleRippleStops } from "./puddleInteraction.ts";
+import { PUDDLE_WHEEL_RIPPLE_DEFAULTS, type PuddleWaterBody } from "./puddleWater.ts";
+import { buildTerrainPuddle } from "./terrainPuddle.ts";
 import { test } from "vitest";
 
 
@@ -12,6 +13,26 @@ const body = (): PuddleWaterBody => ({ schema: 1, kind: "puddle", coordinateSpac
   terrainRef: "terrain", seed: [30, 0], bounds: { min: [24, -6], max: [36, 6] }, surfaceLevel: 10.2,
   hidden: false, locked: false, appearance: { color: "#504a35", opacity: .8, roughness: .2, reflectionStrength: 1,
     reflectionMode: "sharedPlanar", reflectionQuality: "high", planarReflectionStrength: .7 } });
+
+test("F8-P: ripple stops follow the lowered shoreline and stay cached between sub-centimetre changes", () => {
+  const water = buildTerrainPuddle({ minX: -4, minZ: -4, size: 8, cellSize: .5, level: 4, seed: [0, 0] }, (x, z) => x * x + z * z);
+  assert.equal(water.status, "ready");
+  const open = puddleRippleStops(0, 0, puddleRippleShore(water, 0), 10);
+  const receded = puddleRippleStops(0, 0, puddleRippleShore(water, 3), 10);
+  assert.ok(receded.every((stop, i) => stop > .7 && stop < open[i]! - .8));
+  const state = new PuddleRippleState();
+  const settings = { ...PUDDLE_WHEEL_RIPPLE_DEFAULTS, wheelRippleLifetime: .3, wheelRippleInterval: .05 };
+  const contacts = [{ id: "car/0", x: 0, z: 0, y: .2, radius: .3, rotation: 0, entrySpeed: 2 }];
+  const first = state.advance(.016, contacts, settings, 4, water, 3);
+  assert.equal(first.ripples.length, 1);
+  const row = first.stops[0];
+  assert.equal(state.advance(0, [], settings, 4, water, 2.999).stops[0], row);
+  assert.equal(first.ripples[0]!.age, 0);
+  const next = state.advance(.025, contacts, settings, 4, water, 3.12);
+  assert.notEqual(next.stops[0], row);
+  assert.equal(next.ripples[0]!.age, .025);
+  assert.equal(state.advance(.3, [], settings, 4, water, 3.12).ripples.length, 0);
+});
 
 export async function registerPuddlePersistenceTests(check: (label: string, fn: () => Promise<void>) => Promise<void>): Promise<void> {
   await check("puddle wind: time integration pauses, stays continuous on strength edits and follows global wind", async () => {

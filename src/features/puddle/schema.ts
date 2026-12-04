@@ -10,8 +10,8 @@
 //   automatically (Forge's `terrainRef` is not stored).
 // - Fields, defaults and ranges are Forge's; a new puddle reflects planar
 //   (Forge's NEW_PUDDLE_APPEARANCE). The wind ripples read the World
-//   Environment's wind (phase 5a step 7); the wheel ripples' settings are kept
-//   here, their behaviour comes with vehicles (phase 6 / 8).
+//   Environment's wind (5a). Moving tyres emit rings where they touch the
+//   puddle's wet surface (F8-P).
 //
 // - `followWeather` (user decision 2026-11-26): the authored level is the
 //   full puddle; the World Environment's live standing water (`puddleFill`,
@@ -57,7 +57,7 @@ export const Puddle = defineComponent(
     windWorldScale: num({ min: 0.1, max: 4, default: 0.7, step: 0.01, label: "Wind World Scale", hint: "Dalgacık dokusunun dünyadaki boyu, metre." }),
     windSpeedResponse: num({ min: 0, max: 3, default: 1, step: 0.01, label: "Wind Speed Response", hint: "Dalgacıkların rüzgâr hızına tepkisi. 0 dalgacığı durdurur." }),
     windInfluence: num({ min: 0, max: 4, default: 1.6, step: 0.01, label: "Wind Influence", hint: "Level rüzgârının bu birikintiye etkisi." }),
-    wheelRipplesEnabled: bool({ default: true, label: "Wheel Ripples", hint: "Tekerleklerin suda halka dalga bırakması (araçlarla gelir)." }),
+    wheelRipplesEnabled: bool({ default: true, label: "Wheel Ripples", hint: "Islak alanda zemine basan hareketli tekerlekler su yüzeyinde halka oluşturur." }),
     wheelRippleStrength: num({ min: 0, max: 6, default: 1.5, step: 0.01, label: "Wheel Ripple Strength", hint: "Tekerlek dalgasının gücü." }),
     wheelRippleSpeed: num({ min: 0.1, max: 3, default: 0.65, step: 0.01, label: "Wheel Ripple Speed", hint: "Halkanın yayılma hızı, m/sn." }),
     wheelRippleWidth: num({ min: 0.02, max: 0.6, default: 0.135, step: 0.005, label: "Wheel Ripple Width", hint: "Halkanın genişliği, metre." }),

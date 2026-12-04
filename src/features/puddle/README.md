@@ -14,7 +14,7 @@ karar 2; Forge WebGL'in kalıcı Puddle'ı).
   `render/sync/puddleReflections.ts` seçer. Sonucu servis olarak yayınlar.
   Yağarken suda yağmur halkaları (plan W6, `render/materials/waterRipples.ts`;
   WES'in canlı yağmuru ve `surface.ripple*` ayarları, yağış siperi altında yok).
+  Tekerlek halkaları, birikintinin canlı su seviyesini ve bağlı olduğu terrain
+  collider'ını izler. Dalga kıyıda söner ve su normalini, dolayısıyla yansımayı büker. (F8-P)
 - `editor.ts`: Outliner simgesi, Add Actor girişi (bırakılan noktanın 5 cm üstü),
   Details'in altında doldurmanın sonucu.
-- Sonra: rüzgâr dalgacıkları WES rüzgârıyla (5a adım 7), tekerlek dalgacıkları
-  araçlarla (Faz 6 / 8), deforme yatak Faz 8.

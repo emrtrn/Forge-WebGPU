@@ -133,6 +133,9 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
     colliderCount(actor: ActorId, component: string): number {
       return colliderIds.get(name(actor, component))?.size ?? 0;
     },
+    ownsCollider(actor: ActorId, component: string, id: string): boolean {
+      return colliderIds.get(name(actor, component))?.has(id) ?? false;
+    },
     height(actor: ActorId, component: string, x: number, z: number): number | null {
       const ids = colliderIds.get(name(actor, component));
       if (!ids?.size) return null;

@@ -74,7 +74,11 @@ export class LakeSurfaceQuery {
   }
 }
 
-export interface LakeWheelContact { id: string; x: number; y: number; z: number; rotation: number; radius: number; tractionSlip?: number }
+export interface LakeWheelContact {
+  id: string; x: number; y: number; z: number; rotation: number; radius: number; tractionSlip?: number;
+  /** Speed in m/s for emitters that splash at the first wet ground contact. */
+  entrySpeed?: number;
+}
 export interface LakeRipple { x: number; z: number; age: number; strength: number }
 
 /** World-space tyre volume versus the water plane. Ground contact is optional:
@@ -127,8 +131,9 @@ export class LakeRippleState {
   readonly ripples: LakeRipple[] = [];
   private previous = new Map<string, { contact: LakeWheelContact; cooldown: number }>();
   private limit = LAKE_MAX_RIPPLES;
-  private readonly settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS;
+  private settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS;
   constructor(settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS = LAKE_WHEEL_RIPPLE_DEFAULTS) { this.settings = settings; }
+  setSettings(settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS): void { this.settings = settings; }
   setLimit(limit: number): void {
     this.limit = Number.isFinite(limit) ? Math.max(0, Math.min(LAKE_MAX_RIPPLES, Math.floor(limit))) : LAKE_MAX_RIPPLES;
     if (this.ripples.length > this.limit) this.ripples.splice(0, this.ripples.length - this.limit);
@@ -147,8 +152,9 @@ export class LakeRippleState {
       const distance = p ? Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) : 0;
       const continuous = !!p && distance <= 2 && dt <= .1;
       const spin = continuous && c.tractionSlip === undefined ? Math.abs(c.rotation - p!.rotation) * c.radius : 0;
+      const entry = !old && dt <= .1 && Number.isFinite(c.entrySpeed) ? Math.abs(c.entrySpeed!) / 6 : 0;
       const energy = continuous ? Math.min(1, Math.max(distance / dt / 6, spin / dt / 6,
-        Math.max(0, Math.min(1, c.tractionSlip ?? 0)) * .6)) : 0;
+        Math.max(0, Math.min(1, c.tractionSlip ?? 0)) * .6)) : Math.min(1, entry);
       let cooldown = Math.max(0, (old?.cooldown ?? 0) - dt);
       if (energy > .02 && cooldown <= 1e-8) {
         this.ripples.push({ x: c.x, z: c.z, age: 0, strength: energy }); cooldown = this.settings.wheelRippleInterval;
