@@ -103,6 +103,7 @@ export default defineRenderBinding({
     // ---- Dented static meshes -------------------------------------------------
     const statics = new Map<ActorId, DentedStatic>();
     let dentsVersion = -1;
+    let disposed = false;
 
     const setUpStatic = async (view: DamageDentView): Promise<void> => {
       const object = new Group();
@@ -112,8 +113,9 @@ export default defineRenderBinding({
       statics.set(view.actor, entry);
       const data = ctx.world.actor(view.actor)?.components[view.component];
       const template = await ctx.resources.model(view.model).catch(() => null);
-      const chosen = template && data ? await slotMaterials(ctx, entry.keys, template, Array.isArray(data.materials) ? data.materials as (string | null)[] : []) : null;
-      if (entry.disposed || !template || !chosen || !data) return;
+      if (entry.disposed || !template || !data) return;
+      const chosen = await slotMaterials(ctx, entry.keys, template, Array.isArray(data.materials) ? data.materials as (string | null)[] : []);
+      if (entry.disposed) return;
       const clone = template.scene.clone(true);
       assignSlotMaterials(clone, template.slots, chosen);
       entry.dents = attachDents(clone, dentSourceOf(view), wear);
@@ -190,8 +192,9 @@ export default defineRenderBinding({
       if (!template || set.disposed) return;
       // Forge: the outside takes the model's first material.
       const outside = (await slotMaterials(ctx, set.keys, template, []))[0];
-      const inside = await material(ctx, set.keys, bake.interiorMaterial);
       if (set.disposed || !outside) return;
+      const inside = await material(ctx, set.keys, bake.interiorMaterial);
+      if (set.disposed) return;
       set.materials = weathered([outside, inside ?? outside]);
       // Every chunk shares the materials and the vertex layout: one keeper serves them all.
       if (set.geometries.length > 0) {
@@ -221,7 +224,7 @@ export default defineRenderBinding({
       const piece = item.piece;
       if (!piece) return;
       const template = await ctx.resources.model(item.model).catch(() => null);
-      if (!template || !ctx.world.services.get(DamageDebrisKey)?.list().some(({ id }) => id === item.id)) {
+      if (disposed || !template || !ctx.world.services.get(DamageDebrisKey)?.list().some(({ id }) => id === item.id)) {
         ctx.resources.release(resourceKey.model(item.model));
         return;
       }
@@ -326,6 +329,7 @@ export default defineRenderBinding({
         syncDebris();
       },
       dispose() {
+        disposed = true;
         for (const entry of [...statics.values()]) disposeStatic(entry);
         for (const set of [...sets.values()]) disposeChunks(set);
         for (const id of [...parts.keys()]) disposePart(id);
@@ -334,4 +338,3 @@ export default defineRenderBinding({
     };
   },
 });
-

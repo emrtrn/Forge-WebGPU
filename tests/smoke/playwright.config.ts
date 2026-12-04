@@ -31,7 +31,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${SMOKE_PORT} --strictPort`,
+    command: "node tests/smoke/renderServer.ts",
     cwd: REPO_ROOT,
     url: `http://127.0.0.1:${SMOKE_PORT}/`,
     reuseExistingServer: false,

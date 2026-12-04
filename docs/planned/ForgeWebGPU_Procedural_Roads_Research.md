@@ -1,11 +1,11 @@
 # ForgeWebGPU — Procedural Roads & Road Infrastructure
 
-**Araştırma, kapsam ve mimari değerlendirme dokümanı**  
-**Tarih:** 3 Aralık 2026  
-**Sürüm:** 1.0  
-**Hedef okuyucu:** Claude / Codex, ForgeWebGPU geliştiricileri  
-**Durum:** Araştırma ve öneri; onaylanmış uygulama planı değildir.  
-**Depo:** [emrtrn/Forge-WebGPU](https://github.com/emrtrn/Forge-WebGPU)  
+**Araştırma, kapsam ve mimari değerlendirme dokümanı**\
+**Tarih:** 3 Aralık 2026\
+**Sürüm:** 1.0\
+**Hedef okuyucu:** Claude / Codex, ForgeWebGPU geliştiricileri\
+**Durum:** Araştırma ve öneri; onaylanmış uygulama planı değildir.\
+**Depo:** [emrtrn/Forge-WebGPU](https://github.com/emrtrn/Forge-WebGPU)\
 **İnceleme referansı:** `main` — [`762feb3ec11f725b450c11c5e774815ac418093f`](https://github.com/emrtrn/Forge-WebGPU/tree/762feb3ec11f725b450c11c5e774815ac418093f)
 
 ## 0. Dokümanın amacı ve ajanlara devir notu

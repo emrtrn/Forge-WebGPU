@@ -32,11 +32,8 @@ test("ocean FFT: staged and workgroup compute agree with the CPU inverse DFT", a
   const size = 8;
   const input = Array.from({ length: size ** 2 * 4 }, (_, index) => Math.fround(Math.sin(index * 0.37) + Math.cos(index * 0.81)));
   const expected = inverseDft2(input, size);
-  const result = await page.evaluate(async ({ size, input, moduleUrl, threeUrl }) => {
-    type Three = typeof import("three/webgpu");
-    type Fft = typeof import("../../src/render/water/inverseFft.ts");
-    const { StorageBufferAttribute, WebGPURenderer }: Three = await import(threeUrl);
-    const { createInverseFft }: Fft = await import(moduleUrl);
+  const result = await page.evaluate(async ({ size, input, moduleUrl }) => {
+    const { StorageBufferAttribute, WebGPURenderer, createInverseFft }: typeof import("./fixtures/oceanFft.ts") = await import(moduleUrl);
     const renderer = new WebGPURenderer({ trackTimestamp: true });
     await renderer.init();
     const backend = renderer.backend as { isWebGPUBackend?: boolean; trackTimestamp?: boolean };
@@ -73,7 +70,7 @@ test("ocean FFT: staged and workgroup compute agree with the CPU inverse DFT", a
       source.dispose();
       renderer.dispose();
     }
-  }, { size, input, moduleUrl: "/src/render/water/inverseFft.ts", threeUrl: "/node_modules/.vite/deps/three_webgpu.js" });
+  }, { size, input, moduleUrl: "/tests/smoke/fixtures/oceanFft.ts" });
   for (const actual of result.results) {
     expect(actual).toHaveLength(expected.length);
     const maxError = Math.max(...actual.map((sample, index) => Math.abs(sample - expected[index]!)));

@@ -1,9 +1,9 @@
 # ForgeWebGPU — Virtual Texturing ve Terrain Surface System
 
-> **Belge türü:** Teknik araştırma, mimari öneri ve uygulama planı girdisi  
-> **Tarih:** 3 Aralık 2026  
-> **Hedef:** Claude / Codex / ForgeWebGPU geliştiricileri  
-> **Proje:** [emrtrn/Forge-WebGPU](https://github.com/emrtrn/Forge-WebGPU) · `main`  
+> **Belge türü:** Teknik araştırma, mimari öneri ve uygulama planı girdisi\
+> **Tarih:** 3 Aralık 2026\
+> **Hedef:** Claude / Codex / ForgeWebGPU geliştiricileri\
+> **Proje:** [emrtrn/Forge-WebGPU](https://github.com/emrtrn/Forge-WebGPU) · `main`\
 > **Durum:** Araştırma ve öneri; uygulama veya mevcut kod denetimi değildir.
 
 ## 0. Belgenin amacı ve Claude/Codex için çalışma çerçevesi

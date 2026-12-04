@@ -19,8 +19,8 @@ export function createFamilySheetTools(ctx: AssetEditorExtensionContext, links: 
   element.className = "family-sheet";
   list.dataset.testid = "family-sheet-list";
   let selected: string | null = null, drawn = "", disposed = false;
-  /** Digests by recipe; undefined while unread, null when nothing is built or it cannot be read. */
-  const digests = new Map<string, string | null>();
+  /** An undefined entry tracks an in-flight read; null means no readable output. */
+  const digests = new Map<string, string | null | undefined>();
   const entries = (): SheetEntry[] => readSheetEntries(ctx.value());
   const recipes = () => MODEL_RECIPE_TYPES.flatMap((type) => ctx.catalog.ofType(type));
   const commit = (label: string, next: readonly SheetEntry[]): void => ctx.edit(label, ["entries"], next);
@@ -34,6 +34,7 @@ export function createFamilySheetTools(ctx: AssetEditorExtensionContext, links: 
   };
   const read = (recipe: string): void => {
     if (digests.has(recipe)) return;
+    digests.set(recipe, undefined);
     void links(recipe).then((found) => found.digest, () => null).then((digest) => {
       if (disposed) return;
       digests.set(recipe, digest);
