@@ -5,7 +5,7 @@
 import { createId, parseComponentTypeTag, type ActorId, type SubsystemContext, type Vec3, type Vec4, type WorldActor } from "../../core/index.ts";
 import { decomposeMat4 } from "../../engine/math/affine.ts";
 import { DamageGeometryKey, type DamageMeshSource } from "../../engine/physics/damageGeometry.ts";
-import type { DamageDebris, DamageDebrisSource, HiddenActors } from "../../engine/physics/damageService.ts";
+import type { DamageBake, DamageDebris, DamageDebrisSource, HiddenActors } from "../../engine/physics/damageService.ts";
 import { damageModelHash } from "../../engine/physics/damageSave.ts";
 import { eulerDegreesFromQuaternion, quaternionFromEulerDegrees } from "../../engine/physics/physicsBodies.ts";
 import type { PhysicsSubsystem } from "../../engine/physics/physicsSubsystem.ts";
@@ -137,16 +137,21 @@ export function createEffects(world: SubsystemContext) {
   };
 }
 
-/** The debris list (8g draws it from here) over the physics bodies. */
+/** The debris list and the bakes (8g draws them from here) over the physics bodies. */
 export function createDebris(physics: () => PhysicsSubsystem | null) {
   const items = new Map<string, DamageDebris>();
+  const bakes = new Map<string, DamageBake>();
   let version = 0;
   const source: DamageDebrisSource = {
     version: () => version,
     list: () => [...items.values()],
+    bakes: () => [...bakes.values()],
     pose(id) {
       const transform = physics()?.simulatedTransform(id) ?? null;
-      if (!transform) return null;
+      if (!transform) {
+        const rest = items.get(id)?.rest;
+        return rest ? { position: [...rest.position], rotation: [...rest.rotation] } : null;
+      }
       return { position: [...transform.position], rotation: quatOf(transform.rotation) };
     },
   };
@@ -161,14 +166,18 @@ export function createDebris(physics: () => PhysicsSubsystem | null) {
       for (const id of ids) removed = items.delete(id) || removed;
       if (removed) version += 1;
     },
+    baked(bake: DamageBake): void {
+      bakes.set(bake.fracture, bake);
+      version += 1;
+    },
     get: (id: string) => items.get(id),
     count: (kind: DamageDebris["kind"]) => [...items.values()].filter((item) => item.kind === kind).length,
   };
 }
 
-/** Hidden actors with change listeners. */
+/** Hidden actors with change listeners; an actor stays hidden while any owner (fracture, dents) hides it. */
 export function createHiddenActors() {
-  const hidden = new Set<ActorId>();
+  const hidden = new Map<ActorId, Set<string>>();
   const listeners = new Set<(actor: ActorId) => void>();
   const service: HiddenActors = {
     isHidden: (actor) => hidden.has(actor),
@@ -177,11 +186,14 @@ export function createHiddenActors() {
       return () => listeners.delete(listener);
     },
   };
-  const set = (actor: ActorId, value: boolean): void => {
-    if (hidden.has(actor) === value) return;
-    if (value) hidden.add(actor);
-    else hidden.delete(actor);
-    for (const listener of listeners) listener(actor);
+  const set = (actor: ActorId, owner: string, value: boolean): void => {
+    const owners = hidden.get(actor);
+    const was = owners !== undefined;
+    if (value) {
+      if (owners) owners.add(owner);
+      else hidden.set(actor, new Set([owner]));
+    } else if (owners?.delete(owner) && owners.size === 0) hidden.delete(actor);
+    if (hidden.has(actor) !== was) for (const listener of listeners) listener(actor);
   };
   return { service, set };
 }

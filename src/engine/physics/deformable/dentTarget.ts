@@ -38,6 +38,8 @@ export interface DetachedPart {
   readonly outward: DentVec3;
   /** Dents carried away by the leaving parts. */
   readonly dents: readonly Dent[];
+  /** The leaving meshes' live surfaces, dents and all (the renderer draws the piece with them). */
+  readonly surfaces: readonly DentMesh[];
 }
 
 type Point = [number, number, number];
@@ -121,6 +123,11 @@ export class DentTarget {
   private readonly dents: Dent[] = [];
   private readonly detachedParts = new Set<string>();
   private readonly changed = new Map<number, Set<number>>();
+  /** Source → times its surface moved; the renderer rewrites a mesh whose count changed. */
+  private readonly revisions = new Map<number, number>();
+  /** Sources that left with a part. */
+  private readonly goneSources = new Set<number>();
+  private totalRevision = 0;
   private moved = 0;
   private landedOn: string | null = null;
 
@@ -143,6 +150,21 @@ export class DentTarget {
 
   get detached(): ReadonlySet<string> {
     return this.detachedParts;
+  }
+
+  /** Changes whenever a surface moves or a part leaves. */
+  get revision(): number {
+    return this.totalRevision;
+  }
+
+  /** Times a source's surface moved (0: as the model has it). */
+  sourceRevision(source: number): number {
+    return this.revisions.get(source) ?? 0;
+  }
+
+  /** Sources that left with a part: the renderer stops drawing them on the actor. */
+  get gone(): ReadonlySet<number> {
+    return this.goneSources;
   }
 
   meshes(): readonly DentMesh[] {
@@ -238,6 +260,8 @@ export class DentTarget {
       const vertices = this.changed.get(mesh.source) ?? new Set<number>();
       for (const vertex of change.changed) vertices.add(vertex);
       this.changed.set(mesh.source, vertices);
+      this.revisions.set(mesh.source, this.sourceRevision(mesh.source) + 1);
+      this.totalRevision += 1;
     }
     return moved;
   }
@@ -273,6 +297,7 @@ export class DentTarget {
       centre, hull,
       outward: normalize([centre[0], 0, centre[2]]),
       dents,
+      surfaces: leaving,
     };
   }
 
@@ -296,6 +321,8 @@ export class DentTarget {
     this.liveMeshes = meshes.filter(({ source, part }) => {
       if (part === null || !parts.has(part)) return true;
       this.changed.delete(source);
+      this.goneSources.add(source);
+      this.totalRevision += 1;
       return false;
     });
     for (const part of parts) {

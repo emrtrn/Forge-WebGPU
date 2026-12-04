@@ -42,6 +42,7 @@ const MAX_CRUMBLE_EFFECTS = 6;
 /** Falling chunks kept in a level; the oldest goes first. */
 const LEVEL_CHUNK_BUDGET = 96;
 const THRESHOLD_OWNER = "forge.damage.fracture";
+const HIDDEN_OWNER = "fracture";
 
 interface Baked {
   readonly id: string;
@@ -179,6 +180,7 @@ export function createFractureRuntime(world: SubsystemContext, deps: FractureDep
         });
         bakes += 1;
         bakeMs += performance.now() - started;
+        deps.debris.baked({ fracture: id, model: values.model, interiorMaterial: values.interiorMaterial ?? null, chunks: bake.chunks });
         return { id, model: values.model, def, bake, hash: geometry.hash };
       })().catch((error: unknown) => {
         console.warn(`forge damage: fracture bake of ${id} failed`, error);
@@ -295,7 +297,8 @@ export function createFractureRuntime(world: SubsystemContext, deps: FractureDep
       const id = state.staticIds[spec.chunkIndex]!;
       staticChunks.set(id, { sourceId: owner, chunkIndex: spec.chunkIndex });
       runtime.physics.setImpactEventThreshold(id, state.threshold, THRESHOLD_OWNER);
-      deps.debris.add({ id, kind: "standing", owner, model: state.source.asset.model, fracture: state.source.asset.id, chunkIndex: spec.chunkIndex, part: null, scale: spec.scale });
+      deps.debris.add({ id, kind: "standing", owner, model: state.source.asset.model, fracture: state.source.asset.id, chunkIndex: spec.chunkIndex, part: null, scale: spec.scale,
+        rest: { position: [...spec.position], rotation: quatOf(spec.rotation) } });
     }
   };
 
@@ -317,7 +320,7 @@ export function createFractureRuntime(world: SubsystemContext, deps: FractureDep
   const standIn = (source: Source, pose: FracturePlacement, anchored: readonly boolean[], present: boolean[], lastHitAt: number): DamagedSource => {
     const release = physics()?.suspendCollision(source.actor) ?? (() => {});
     setThreshold(source.actor, null);
-    deps.hidden.set(source.actor, true);
+    deps.hidden.set(source.actor, HIDDEN_OWNER, true);
     const state: DamagedSource = {
       source, pose, threshold: registry.breakImpulse(source.actor) ?? source.asset.def.breakImpulse,
       anchored, present, staticIds: present.map(() => null), lastHitAt, release,
@@ -450,7 +453,7 @@ export function createFractureRuntime(world: SubsystemContext, deps: FractureDep
       state.release();
       damaged.delete(actor);
     }
-    deps.hidden.set(actor, false);
+    deps.hidden.set(actor, HIDDEN_OWNER, false);
     if (!sources.delete(actor)) return;
     registry.unregister(actor);
     setThreshold(actor, null);

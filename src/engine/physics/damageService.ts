@@ -1,7 +1,9 @@
-// Run-time damage (plan phase 8f): what games and the renderer see of dents and
-// fracture. The `forge.damage` subsystem provides all three keys.
+// Run-time damage (plan phases 8f, 8g): what games and the renderer see of
+// dents and fracture. The `forge.damage` subsystem provides every key here.
 
 import { createServiceKey, type ActorId, type Vec3, type Vec4 } from "../../core/index.ts";
+import type { DentMesh, DentTarget } from "./deformable/dentTarget.ts";
+import type { FractureChunk } from "./fracture/fractureBake.ts";
 
 export interface DamageSnapshot {
   /** Actors that can dent, dented ones, and their dents. */
@@ -64,18 +66,59 @@ export interface DamageDebris {
   readonly model: string;
   readonly fracture: string | null;
   readonly chunkIndex: number;
-  /** For a part: its id and the mesh sources (DentTarget) that left with it. */
+  /** For a part: its id. */
   readonly part: string | null;
   readonly scale: Readonly<Vec3>;
+  /** For a part: the meshes that left with it (live surfaces by model mesh index) and their centre, the body's origin, in dent space. */
+  readonly piece?: { readonly surfaces: readonly DentMesh[]; readonly centre: Readonly<Vec3> };
+  /** For a standing chunk: its fixed pose (a static body is not simulated, so physics has no pose for it). */
+  readonly rest?: { readonly position: Readonly<Vec3>; readonly rotation: Readonly<Vec4> };
+}
+
+/** A fracture asset baked in this world: the renderer prepares its chunks before the first break. */
+export interface DamageBake {
+  readonly fracture: string;
+  readonly model: string;
+  /** The `forge.material` of cut faces; null: the exterior's. */
+  readonly interiorMaterial: string | null;
+  /** Chunk geometry relative to each chunk's pivot, in model space; a chunk body sits at its pivot (×scale). */
+  readonly chunks: readonly FractureChunk[];
 }
 
 export interface DamageDebrisSource {
-  /** Changes when debris is added or removed. */
+  /** Changes when debris is added or removed, or a bake is done. */
   version(): number;
   list(): readonly DamageDebris[];
   /** World position and rotation (quaternion) now; null once the body is gone. */
   pose(id: string): { readonly position: Vec3; readonly rotation: Vec4 } | null;
+  /** Fracture assets baked so far (at load, F8-M). */
+  bakes(): readonly DamageBake[];
 }
+
+/** One actor's live dent surfaces, for the renderer (plan 8g). */
+export interface DamageDentView {
+  readonly actor: ActorId;
+  /** The component that draws the model, and the model. */
+  readonly component: string;
+  readonly model: string;
+  /** The actor's scale the surfaces carry: dent space = model root × scale. */
+  readonly scale: Readonly<Vec3>;
+  /** Deepest a vertex goes, metres: bounds grow by it once. */
+  readonly maxDepth: number;
+  /** Paint scraped off where dents go, on the named materials; null: none. */
+  readonly wear: { readonly depth: number; readonly color: readonly [number, number, number]; readonly roughness: number; readonly materials: readonly string[] } | null;
+  /** The meshes that dent (a vehicle's wheels do not), by model mesh index (`DamageMeshSource` order). */
+  readonly target: DentTarget;
+}
+
+export interface DamageDents {
+  /** Changes when an actor starts or stops denting. */
+  version(): number;
+  list(): readonly DamageDentView[];
+  of(actor: ActorId): DamageDentView | null;
+}
+
+export const DamageDentsKey = createServiceKey<DamageDents>("forge.damage.dents");
 
 export const DamageDebrisKey = createServiceKey<DamageDebrisSource>("forge.damage.debris");
 
@@ -100,7 +143,7 @@ export interface DamageInspect {
 
 export const DamageInspectKey = createServiceKey<DamageInspect>("forge.damage.inspect");
 
-/** Actors the renderer leaves out: a partly broken source stands as chunks. */
+/** Actors the Static Mesh batches leave out: a partly broken source stands as chunks, a dented one draws alone (plan 8g). */
 export interface HiddenActors {
   isHidden(actor: ActorId): boolean;
   onChange(listener: (actor: ActorId) => void): () => void;

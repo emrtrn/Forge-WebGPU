@@ -3,7 +3,7 @@
 // engine can dent and fracture without three. The engine copies what it keeps;
 // the template is released at once.
 
-import { Matrix3, Mesh, Vector3, type BufferAttribute, type InterleavedBufferAttribute, type Material, type Object3D } from "three/webgpu";
+import { Matrix3, Matrix4, Mesh, Vector3, type BufferAttribute, type InterleavedBufferAttribute, type Material, type Object3D } from "three/webgpu";
 import type { DamageGeometrySource, DamageMeshSource } from "../../engine/physics/damageGeometry.ts";
 import { resourceKey } from "./resourceCache.ts";
 import type { ModelTemplate, WorldResources } from "./worldResources.ts";
@@ -29,18 +29,40 @@ function readVectors(attribute: Attribute, apply: (v: Vector3) => void): Float32
   return out;
 }
 
+/**
+ * The meshes damage reads, in its order: every non-skinned mesh with vertices, in
+ * traversal order. Index i is `DamageMeshSource` i of the model, on the template
+ * and on any clone of it (plan 8g: the renderer finds a dented mesh by it).
+ */
+export function damageMeshObjects(root: Object3D): Mesh[] {
+  const meshes: Mesh[] = [];
+  root.traverse((child) => {
+    if (!(child instanceof Mesh) || (child as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh === true) return;
+    const position = child.geometry.attributes.position as Attribute | undefined;
+    if (position && position.count > 0) meshes.push(child);
+  });
+  return meshes;
+}
+
+/** A mesh's vertex space → the model root's parent space (the root's own transform included), as damage reads it. */
+export function meshToRootMatrix(mesh: Object3D, root: Object3D, target = new Matrix4()): Matrix4 {
+  target.identity();
+  for (let node: Object3D | null = mesh; node; node = node === root ? null : node.parent) {
+    node.updateMatrix();
+    target.premultiply(node.matrix);
+  }
+  return target;
+}
+
 export function damageMeshes(model: ModelTemplate): DamageMeshSource[] {
   const slotOf = new Map<Material, number>();
   model.slots.forEach((material, index) => slotOf.set(material, index));
   model.scene.updateMatrixWorld(true);
   const meshes: DamageMeshSource[] = [];
   const normalMatrix = new Matrix3();
-  model.scene.traverse((child) => {
-    if (!(child instanceof Mesh) || (child as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh === true) return;
-    const mesh = child as Mesh;
+  for (const mesh of damageMeshObjects(model.scene)) {
     const geometry = mesh.geometry;
-    const position = geometry.attributes.position as Attribute | undefined;
-    if (!position || position.count === 0) return;
+    const position = geometry.attributes.position as Attribute;
     const matrix = mesh.matrixWorld;
     normalMatrix.getNormalMatrix(matrix);
     const normal = geometry.attributes.normal as Attribute | undefined;
@@ -70,7 +92,7 @@ export function damageMeshes(model: ModelTemplate): DamageMeshSource[] {
       slot: material ? slotOf.get(material) ?? 0 : 0,
       material: material?.name ?? "",
     });
-  });
+  }
   return meshes;
 }
 

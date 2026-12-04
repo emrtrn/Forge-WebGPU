@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.36
+
+API: 2595a13698858cdf
+
+No change to the surface. The snapshot prints the same unions
+(`ActorTypeIcon`, `OutlinerType` and the fields typed with them) with their
+members in another order, after phase 8g changed the order in which the
+compiler meets these types.
+
 ## 0.1.35
 
 API: 6d8187c12eed9431

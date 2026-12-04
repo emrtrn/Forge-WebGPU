@@ -1,6 +1,9 @@
 import { CylinderGeometry, Group, Matrix4, Mesh, MeshStandardNodeMaterial, Object3D, Quaternion, Vector3 } from "three/webgpu";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
+import { DamageDentsKey } from "../../engine/physics/damageService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { attachDents, dentSourceOf, type DentedModel } from "../../render/damage/dentedModel.ts";
+import { createDentWear } from "../../render/materials/dentWear.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
@@ -20,6 +23,8 @@ interface VehicleView {
   readonly wheels: WheelView[];
   readonly modelId: string | null;
   model: Object3D | null;
+  /** Plan 8g: the dents of a deformable vehicle on its own copy of the model. */
+  dents: DentedModel | null;
 }
 
 export default defineRenderBinding({
@@ -27,6 +32,7 @@ export default defineRenderBinding({
   create(ctx) {
     const vehicles = new Map<ActorId, VehicleView>();
     const tire = new MeshStandardNodeMaterial({ color: "#202226", roughness: 0.93 });
+    const wear = createDentWear();
     const matrix = new Matrix4();
     const steer = new Quaternion(), spin = new Quaternion();
     const up = new Vector3(0, 1, 0), axle = new Vector3(1, 0, 0);
@@ -45,7 +51,7 @@ export default defineRenderBinding({
         group.name = `${actor.name}/vehicle visual`;
         group.matrixAutoUpdate = false;
         const modelId = typeof data.model === "string" ? data.model : null;
-        const entry: VehicleView = { actor: actor.id, component, group, wheels: [], modelId, model: null };
+        const entry: VehicleView = { actor: actor.id, component, group, wheels: [], modelId, model: null, dents: null };
         vehicles.set(actor.id, entry);
         ctx.root.add(group);
         if (modelId) void ctx.resources.model(modelId).then(({ scene }) => {
@@ -60,6 +66,7 @@ export default defineRenderBinding({
       const entry = vehicles.get(id);
       if (!entry) return;
       vehicles.delete(id);
+      entry.dents?.dispose();
       clearWheels(entry);
       entry.group.removeFromParent();
       if (entry.modelId) ctx.resources.release(resourceKey.model(entry.modelId));
@@ -73,11 +80,20 @@ export default defineRenderBinding({
       sync() {
         const service = ctx.world.services.get(VehicleServiceKey);
         if (!service) return;
+        const dents = ctx.world.services.get(DamageDentsKey);
         for (const entry of vehicles.values()) {
           const actor = ctx.world.actor(entry.actor);
           if (!actor) continue;
           entry.group.matrix.copy(componentWorldMatrix(ctx.world, actor, entry.component, matrix));
           entry.group.matrixWorldNeedsUpdate = true;
+          // Plan 8g: set up once the model and the actor's dents are both there (at load: no compile in a crash).
+          const view = dents?.of(entry.actor) ?? null;
+          if (entry.dents && (!view || view.component !== entry.component)) {
+            entry.dents.dispose();
+            entry.dents = null;
+          }
+          if (!entry.dents && view && view.component === entry.component && entry.model) entry.dents = attachDents(entry.model, dentSourceOf(view), wear);
+          entry.dents?.update();
           const state = service.state(entry.actor);
           const definition = service.definition(entry.actor);
           if (!state || !definition) continue;
@@ -108,7 +124,7 @@ export default defineRenderBinding({
           });
         }
       },
-      dispose() { for (const id of vehicles.keys()) remove(id); tire.dispose(); },
+      dispose() { for (const id of vehicles.keys()) remove(id); tire.dispose(); wear.dispose(); },
     };
   },
 });

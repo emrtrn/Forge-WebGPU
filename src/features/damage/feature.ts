@@ -1,9 +1,10 @@
 // Damage (plan phase 8f): impact dents and pre-baked fracture on actors with a
-// `forge.deformable` / `forge.fracturable` component. Drawing dents and debris
-// is 8g; here they are physics bodies, run-time state and numbers.
+// `forge.deformable` / `forge.fracturable` component: physics bodies, run-time
+// state and numbers. Drawing them (8g) is `render.ts` and the vehicle binding,
+// from `DamageDentsKey` and `DamageDebrisKey`.
 
 import { defineFeature, defineSubsystem, normalizeJsonAsset } from "../../core/index.ts";
-import { DamageDebrisKey, DamageInspectKey, DamageServiceKey, HiddenActorsKey, type DamageSnapshot } from "../../engine/physics/damageService.ts";
+import { DamageDebrisKey, DamageDentsKey, DamageInspectKey, DamageServiceKey, HiddenActorsKey, type DamageSnapshot } from "../../engine/physics/damageService.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { createDeformRuntime } from "./deform.ts";
 import { createFractureRuntime } from "./fracture.ts";
@@ -24,7 +25,7 @@ export default defineFeature({
       const hidden = createHiddenActors();
       const deform = createDeformRuntime(world, {
         asset: createAssetCache(world, (raw) => normalizeJsonAsset(DeformableAsset, raw, { strict: false }).value),
-        geometry, debris,
+        geometry, debris, hidden,
       });
       const fracture = createFractureRuntime(world, {
         asset: createAssetCache(world, (raw) => normalizeJsonAsset(FractureAsset, raw, { strict: false }).value),
@@ -39,6 +40,7 @@ export default defineFeature({
         snapshot,
       });
       world.services.provide(DamageDebrisKey, debris.source);
+      world.services.provide(DamageDentsKey, deform.dents);
       world.services.provide(HiddenActorsKey, hidden.service);
       world.services.provide(DamageInspectKey, { deformable: deform.inspect, fracturable: fracture.inspect });
       return {

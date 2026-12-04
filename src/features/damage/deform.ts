@@ -2,22 +2,25 @@
 // rewritten onto the World). An actor with an enabled `forge.deformable`
 // component whose asset names the model it shows opts into impact events at
 // the asset's `dentImpulse`; a hit strong enough leaves a dent on that actor's
-// own copy of the model's surfaces (engine-side `DentTarget`; drawing it is
-// 8g). The collider never changes. A part with `detach` tears off as a loose
+// own copy of the model's surfaces (engine-side `DentTarget`). The renderer
+// reads them through `DamageDentsKey` (8g): a vehicle draws its own model, a
+// dented static mesh leaves its instanced batch and the damage binding draws
+// it. The collider never changes. A part with `detach` tears off as a loose
 // body (debris, not saved). The dents and the lost parts are the component's
 // run-time state, saved under the actor's GUID with the model's hash (F8-L,
 // R-05): a save made on another model brings no dents onto this one.
 
-import { type ActorId, type ComponentRecord, type SubsystemContext, type Vec3, type WorldActor } from "../../core/index.ts";
+import { parseComponentTypeTag, type ActorId, type ComponentRecord, type SubsystemContext, type Vec3, type WorldActor } from "../../core/index.ts";
 import { add, rotate, scale } from "../../engine/math/affine.ts";
 import { deformableDefFromAsset } from "../../engine/physics/damageAssets.ts";
+import type { DamageDents, DamageDentView } from "../../engine/physics/damageService.ts";
 import { captureDeformableState, restoreDeformableState } from "../../engine/physics/damageSave.ts";
 import type { AssetDeformableDef } from "../../engine/physics/deformable/deformableTypes.ts";
 import { DentTarget, worldToDent } from "../../engine/physics/deformable/dentTarget.ts";
 import { dentDepthForImpulse, type DentVec3 } from "../../engine/physics/deformable/impactDeform.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
-import { componentKeyOf, eulerOf, HIT_EPISODE_SECONDS, isDebris, meshPose, modelComponentKey, PART_PREFIX, type createDebris, type ModelGeometry } from "./runtime.ts";
+import { componentKeyOf, eulerOf, HIT_EPISODE_SECONDS, isDebris, meshPose, modelComponentKey, PART_PREFIX, type createDebris, type createHiddenActors, type ModelGeometry } from "./runtime.ts";
 import { Deformable, type DeformableAssetData } from "./schema.ts";
 
 /** Hits dented per frame; the rest wait (Forge's dentsPerFrame on high). */
@@ -26,6 +29,7 @@ const MAX_QUEUED_HITS = 16;
 /** Loose parts kept in a level; the oldest goes first. */
 const MAX_LOOSE_PARTS = 16;
 const THRESHOLD_OWNER = "forge.damage.dent";
+const HIDDEN_OWNER = "dents";
 
 interface Entry {
   readonly actor: ActorId;
@@ -41,6 +45,10 @@ interface Entry {
   readonly detached: Set<string>;
   /** Part ("" = body) → its running collision. */
   readonly episodes: Map<string, { startedAt: number; depth: number }>;
+  /** What the renderer reads (plan 8g). */
+  readonly view: DamageDentView;
+  /** A static mesh: dented, it leaves its instanced batch. */
+  readonly staticMesh: boolean;
 }
 
 interface Hit {
@@ -55,6 +63,7 @@ export interface DeformDeps {
   readonly asset: (id: string) => Promise<DeformableAssetData | null>;
   readonly geometry: (model: string) => Promise<ModelGeometry | null>;
   readonly debris: ReturnType<typeof createDebris>;
+  readonly hidden: ReturnType<typeof createHiddenActors>;
 }
 
 export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
@@ -68,7 +77,14 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
   let missed = 0;
   let skipped = 0;
   let lastDentMs = 0;
+  /** Bumps when an actor starts or stops denting (the renderer's list). */
+  let viewsVersion = 0;
   const physics = () => world.services.get(PhysicsRuntimeKey);
+
+  /** A dented static mesh draws alone, with its dents (the damage binding); the batch keeps the rest. */
+  const syncHidden = (entry: Entry): void => {
+    if (entry.staticMesh) deps.hidden.set(entry.actor, HIDDEN_OWNER, entry.target.revision > 0);
+  };
 
   const record = (entry: Entry): ComponentRecord | undefined => world.actor(entry.actor)?.components[entry.key];
   const writeState = (entry: Entry): void => {
@@ -108,7 +124,11 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
       exclude: (nodes) => wheelNodes(actor.id).some((node) => nodes.includes(node)),
       parts: def.parts,
     });
-    const entry: Entry = { actor: actor.id, key, meshKey, model, def, target, hash: geometry.hash, detached: new Set(), episodes: new Map() };
+    const view: DamageDentView = {
+      actor: actor.id, component: meshKey, model, scale: pose.scale, maxDepth: def.maxDepth, wear: def.wear ?? null, target,
+    };
+    const staticMesh = parseComponentTypeTag(live.components[meshKey]?.type)?.name === "forge.staticMesh";
+    const entry: Entry = { actor: actor.id, key, meshKey, model, def, target, hash: geometry.hash, detached: new Set(), episodes: new Map(), view, staticMesh };
     const detachable = new Set(def.parts?.filter((part) => part.detach).map((part) => part.id));
     const restored = restoreDeformableState(live.components[key], { modelHash: geometry.hash, maxDepth: def.maxDepth, maxDents: def.maxDents, detachable });
     // Surfaces are built now, at load, so the first crash pays only for its dent.
@@ -123,6 +143,8 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
       console.warn(`forge damage: saved dents of ${actor.name} dropped (${restored.reason}).`);
     }
     entries.set(actor.id, entry);
+    viewsVersion += 1;
+    syncHidden(entry);
     writeState(entry);
     const unmatched = target.unmatchedParts();
     if (unmatched.length > 0) console.warn(`forge damage: parts of ${actor.name} match no mesh, hits land on the body: ${unmatched.join(", ")}`);
@@ -139,6 +161,8 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
   const forget = (actor: ActorId): void => {
     loading.delete(actor);
     if (!entries.delete(actor)) return;
+    viewsVersion += 1;
+    deps.hidden.set(actor, HIDDEN_OWNER, false);
     setThreshold(actor, null);
     // Its loose parts would pile up where nobody goes back to.
     removeLoose([...loose].filter(([, owner]) => owner === actor).map(([id]) => id));
@@ -184,7 +208,10 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
     const outward = scale(rotate(pose.rotation, piece.outward), detach.kick);
     runtime.physics.setBodyVelocity(id, add(velocity, outward), (body === undefined ? null : runtime.physics.angularVelocityOf(body)) ?? [0, 0, 0]);
     loose.set(id, entry.actor);
-    deps.debris.add({ id, kind: "part", owner: entry.actor, model: entry.model, fracture: null, chunkIndex: -1, part: partId, scale: pose.scale });
+    deps.debris.add({
+      id, kind: "part", owner: entry.actor, model: entry.model, fracture: null, chunkIndex: -1, part: partId, scale: pose.scale,
+      piece: { surfaces: piece.surfaces, centre: piece.centre as unknown as Vec3 },
+    });
     if (loose.size > MAX_LOOSE_PARTS) removeLoose([loose.keys().next().value!]);
   };
 
@@ -205,6 +232,7 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
     }
     // After the dent, so this hit's mark leaves with the part.
     if (part) tearOff(entry, hit, part, pose);
+    syncHidden(entry);
     writeState(entry);
   };
 
@@ -262,8 +290,12 @@ export function createDeformRuntime(world: SubsystemContext, deps: DeformDeps) {
       const entry = entries.get(actor);
       return entry ? { dents: entry.target.dentList.map((dent) => ({ ...dent })), detached: [...entry.detached], lastMoved: entry.target.lastMoved, lastPart: entry.target.lastPart, hash: entry.hash } : null;
     },
-    /** 8g reads the live surfaces from here. */
-    target: (actor: ActorId) => entries.get(actor)?.target ?? null,
+    /** The renderer's view of every denting actor (`DamageDentsKey`). */
+    dents: {
+      version: () => viewsVersion,
+      list: () => [...entries.values()].map(({ view }) => view),
+      of: (actor: ActorId) => entries.get(actor)?.view ?? null,
+    } satisfies DamageDents,
     clear(): void {
       for (const actor of [...entries.keys()]) forget(actor);
       loading.clear();
