@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.128 · 2026-12-04 — §4.7: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi (plan K8).
+**Güncelleme** v1.129 · 2026-12-04 — §4.9: W8 canlı terrain teması, tutuş, efekt verisi ve lastik sesi için ortak kaynak oldu (`24f9983`).
+
+**Önceki güncelleme** v1.128 · 2026-12-04 — §4.7: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi (plan K8).
 
 **Önceki güncelleme** v1.127 · 2026-12-04 — §4.7: Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04.
 
@@ -2717,7 +2719,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     Kar yükseliyorsa Forge deformasyonundaki CDLOD alt-seviyesi kameraya en çok 24 m uzaktaki düğümleri
     böler. Yakındaki vertex aralığı yarıya iner. Mesafe geçişinde alt-seviye üst ağın vertex'lerine oturur.
     `engine/environment/terrainSnow.ts` yükselti payını hesaplar. Geliştirme yükseklik ölçümü aynı terrain normal ve boya örneklerini kullanır.
-    Canlı fizik profiline bağ W8'de yapılır.
+  - **W8 uygulaması (`24f9983`):** Terrain katmanları canlı ıslaklıkla seçili ıslak profile, yerel W7 kar derinliğiyle kar profiline karışır. Statik fizik siperi ve hazırlanmış su yüzeyinin altında taban profilini verir. Fizik, efekt verisi ve lastik sesi aynı teker temasını kullanır. Yerel kar derinliği ile taban profili 8c'ye aktarılır. W7'nin siperden bağımsız çizimi korunur.
   - Tasarım, adımlar ve HV-01–13 [plan Faz W'de](FORGE_WEBGPU_REBUILD_PLAN.md).
 - *Terrain:* Faz 3'te salt çizim (spike S2'nin TSL CDLOD'u: yükseklik, 8
   katman, normal, gölge); su birikintisi, tile akışı ve üretim kalitesi 5a'da;

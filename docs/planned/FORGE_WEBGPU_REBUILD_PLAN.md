@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.77 · 2026-12-04 — Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8). Ridgebound'un gerçek göçü Faz 10 kapsamında.
+**Güncelleme** v2.78 · 2026-12-04 — W8 canlı yüzey fiziği uygulandı (`24f9983`). HV-13 odaklı testleri geçti. Sırada 8c.
+
+**Önceki güncelleme** v2.77 · 2026-12-04 — Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8). Ridgebound'un gerçek göçü Faz 10 kapsamında.
 
 **Önceki güncelleme** v2.76 · 2026-12-04 — Faz 6 kapandı. `npm run gate` geçti (3.241 Vitest testi, 122 editör smoke ve 5 üretim smoke testi). Genel kullanıcı kabulü 2026-12-03, envanter kabulü 2026-12-04. Ayrıntı [Faz 6 arşivinde](../archive/PHASE_6.md).
 
@@ -1054,9 +1056,10 @@ yüzeyiyle biter.
       778 zaman damgası örneği çıkarıldı. Kayıt `2026-11-27T09-00-13-418Z-snow-depth.json`. Yağmur ve ıslak
       yüzey bileşimlerinin faz ölçümü W9'da. Görsel adaylar `w7-derekavak-p2-flat-snow.png`,
       `w7-derekavak-p2-snow-depth.png` ve `w7-derekavak-snow-depth.png`.
-- [ ] **W8 Canlı yüzey fiziği.** Hava duyarlı örnekleyici (saf; mevcut araç
+- [x] **W8 Canlı yüzey fiziği.** Hava duyarlı örnekleyici (saf; mevcut araç
       testleriyle), efekt materyali. Teker bağı 6d,
       iz Faz 8. *Kapı:* HV-13. — X (saf) + C
+      **Uygulandı (`24f9983`):** Temasta boya, kar ve katmanın seçtiği ıslak materyal karışır. Tutuş, efekt verisi ve lastik sesi aynı teması kullanır. Açık arazide W7 CPU sondasıyla fark test edilen noktalarda 1 mm'nin altında. Statik fizik siperi ve hazırlanmış su altında taban profili kullanılır. Onaylı W7 çiziminde bu alanlarda kar görünmeye devam edebilir. HV-13 için 16 dosyada 139 odaklı test, kaynak ve test tip denetimleri geçti. Son gerçek WebGPU kabulü 8c ve F8-P hazırken W9 ve 8j ile birlikte.
 - [ ] **W9 Kapı.** `npm run measure:weather`, smoke'lar (`precipitation`, `weather`,
       `terrainSnow`), editör smoke'u, belgeler, kullanıcı görsel kabulü. — C
 
@@ -1564,6 +1567,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+4 Aralık 2026 — v2.78: W8 (`24f9983`) uygulandı, HV-13 odaklı testleri geçti. 8c, aynı temasın yerel kar derinliği ve taban profiliyle yağan kar izini ve işaretli sanal zemin ofsetini kuracak.
 
 4 Aralık 2026 — v2.77: Kullanıcı kararıyla `Ridgebound-WebGPU-Pilot` iptal edildi ve bekleyen işlerden çıkarıldı (K8).
 
