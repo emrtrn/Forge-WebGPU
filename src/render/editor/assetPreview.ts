@@ -17,6 +17,7 @@ import { modelBones } from "../resources/skeletalSockets.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
 import { createModelAnimationPreview } from "./modelAnimationPreview.ts";
 import { createModelSocketPreview } from "./modelSocketPreview.ts";
+import { createDamagePreview, type DamagePreviewConfig } from "./damagePreview.ts";
 
 export interface PreviewClassWorld { readonly scene: Object3D; frame(dt: number): void; dispose(): void }
 export interface AssetPreviewContext {
@@ -39,12 +40,13 @@ export interface AssetPreviewRegistration {
   create(context: AssetPreviewContext): AssetPreviewController;
 }
 
-export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | "model" | "class"): AssetPreviewController {
+export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | "model" | "class" | DamagePreviewConfig): AssetPreviewController {
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.001, 10000);
   scene.background = new Color(0x191b1f);
   const sun = new DirectionalLight(0xffffff, 2.4); sun.position.set(3, 5, 4);
   scene.add(new AmbientLight(0xffffff, 1.4), sun, subject);
   const resources = ctx.host.resources(`asset-preview:${ctx.guid}`);
+  const damage = typeof kind === "object" ? createDamagePreview(ctx.container, resources, kind) : null;
   const animation = kind === "model" ? createModelAnimationPreview(ctx.container, {
     readOnly: ctx.readOnly,
     edit: (events) => ctx.edit(["import", "animationEvents"], events, "commit"),
@@ -113,7 +115,17 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
       try {
         let object: Object3D;
         let model: ModelTemplate | undefined;
-        if (kind === "material") {
+        let frameBounds: Box3 | undefined;
+        if (damage) {
+          const result = await damage.build(next, keys, geometries);
+          if (disposed || ticket !== generation) { abandon(); return; }
+          if (next.model !== subject.userData.model) framed = false;
+          subject.userData.model = next.model;
+          result.ready();
+          damage.show(result.label);
+          frameBounds = result.frameBounds;
+          object = result.object;
+        } else if (kind === "material") {
           if (!ctx.materialType) throw new Error("No material schema is installed.");
           const checked = normalizeJsonAsset(ctx.materialType, next, { strict: true });
           if (!checked.ok || !checked.value) throw new Error("The material draft cannot be previewed.");
@@ -172,7 +184,11 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
         clear();
         privateGeometries = geometries; privateMaterials = materials; held = keys;
         subject.add(object);
-        if (!framed) { controls.frame(subject); framed = true; }
+        if (!framed) {
+          if (frameBounds) controls.frameBounds(frameBounds);
+          else controls.frame(subject);
+          framed = true;
+        }
         if (model) animation?.attach(object, model.animations ?? []);
         socketPreview?.attach(object, next.import);
         loaded = true;
@@ -188,7 +204,7 @@ export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | 
     dispose() {
       if (disposed) return;
       disposed = true; generation++;
-      clear(); animation?.dispose(); socketPreview?.dispose(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
+      clear(); damage?.dispose(); animation?.dispose(); socketPreview?.dispose(); controls.dispose(); release(); resources.releaseAll(); source?.dispose();
       if (raw) void raw.then((model) => {
         model.scene.traverse((object) => { if (object instanceof Mesh) { object.geometry.dispose(); for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose(); } });
         for (const texture of rawTextures) texture.dispose();

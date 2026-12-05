@@ -15,7 +15,7 @@
 // model the state was made on (vehicle contract R-05): another model drops it.
 
 import {
-  array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3, type ComponentData, type FieldValues,
+  array, assetRef, bool, defineAssetType, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3, type ComponentData, type FieldValues,
 } from "../../core/index.ts";
 
 const anchor = object({
@@ -23,10 +23,13 @@ const anchor = object({
   max: vec3({ default: [0, 0, 0], min: -10000, max: 10000, hint: "Kutunun model uzayındaki üst köşesi, metre." }),
 });
 
+export const FractureBakeAsset = defineAssetType("forge.fractureBake", 1, { extensions: ["fracture.bin"] });
+
 export const FractureAsset = defineJsonAssetType("forge.fracture", 1, {
   suffix: ".fracture.json",
   fields: {
     model: assetRef({ assetType: "forge.model", hint: "Kırılan model. Bileşenin aktörü başka model gösteriyorsa kırılma kapalı kalır." }),
+    bake: assetRef({ assetType: "forge.fractureBake", hint: "Bake & Save ile üretilen parça geometrisi." }),
     enabled: bool({ default: true, hint: "Kapalıyken asset durur ama nesne hiç kırılmaz." }),
     seed: num({ default: 1, min: 0, max: 999999, step: 1, hint: "Parça düzeninin tohumu; aynı tohum aynı parçaları verir." }),
     cellCount: num({ default: 12, min: 2, max: 64, step: 1, hint: "Parça sayısı. 32'nin üstü kırılma anında takılabilir." }),

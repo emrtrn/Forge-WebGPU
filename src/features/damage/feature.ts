@@ -5,16 +5,17 @@
 
 import { defineFeature, defineSubsystem, normalizeJsonAsset } from "../../core/index.ts";
 import { DamageDebrisKey, DamageDentsKey, DamageInspectKey, DamageServiceKey, HiddenActorsKey, type DamageSnapshot } from "../../engine/physics/damageService.ts";
+import { FractureBakeBytesKey } from "../../engine/physics/damageGeometry.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { createDeformRuntime } from "./deform.ts";
 import { createFractureRuntime } from "./fracture.ts";
 import { createAssetCache, createDebris, createEffects, createGeometryCache, createHiddenActors } from "./runtime.ts";
-import { Deformable, DeformableAsset, Fracturable, FractureAsset } from "./schema.ts";
+import { Deformable, DeformableAsset, Fracturable, FractureAsset, FractureBakeAsset } from "./schema.ts";
 
 export default defineFeature({
   id: "forge.damage",
   components: [Deformable, Fracturable],
-  assetTypes: [FractureAsset, DeformableAsset],
+  assetTypes: [FractureAsset, DeformableAsset, FractureBakeAsset],
   subsystems: [defineSubsystem({
     id: "forge.damage",
     tickGroups: ["postPhysics"],
@@ -29,6 +30,7 @@ export default defineFeature({
       });
       const fracture = createFractureRuntime(world, {
         asset: createAssetCache(world, (raw) => normalizeJsonAsset(FractureAsset, raw, { strict: false }).value),
+        bakedBytes: (id) => world.services.get(FractureBakeBytesKey)?.(id) ?? Promise.resolve(null),
         geometry, debris, effects, hidden,
         broke: (actor) => deform.forget(actor),
       });

@@ -639,6 +639,12 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       ...(options.validateData ? { validateData: options.validateData } : {}),
       status: (message) => shell.status(message),
       lookup: (id) => editableAsset(content.index().byId(id)),
+      createSiblingAsset: async (source, type, values) => {
+        const folder = source.file.slice(0, source.file.lastIndexOf("/"));
+        const answer = await content.op({ op: "create", folder, name: source.name, kind: "asset", type, values });
+        if (answer.status === "refused") throw new Error(answer.message);
+        return answer.result.map((path) => content.index().byFile(path)?.id ?? null).find((id) => id !== null) ?? null;
+      },
       source: () => {
         const actor = session.selection.primary();
         const current = actor ? session.level.actor(actor) : null;

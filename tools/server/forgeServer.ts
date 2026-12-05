@@ -77,6 +77,7 @@ import { MANIFEST_FILE, type SaveRequest, type SaveResult } from "../save/transa
 import { normalizeProjectPath, ProjectPathError, resolveWritablePath, type WritePolicy } from "./projectPaths.ts";
 import { createHlodJobs, type HlodJobs } from "./hlodJobs.ts";
 import { createWorldBuilderServer, type StartWorldBuild } from "./worldBuilder.ts";
+import { saveFractureBake } from "../damage/bake.ts";
 import { readGitAssetBaseline } from "./gitAssetBaseline.ts";
 
 export const STAGING_DIR = ".forge-staging";
@@ -279,6 +280,23 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
   const recipeLinksOf = async (url: URL, res: ServerResponse): Promise<void> => {
     const links = recipeLinks((await current()).index, (url.searchParams.get("id") ?? "") as AssetId);
     send(res, links ? 200 : 404, links ?? { message: "No model recipe has this id." });
+  };
+
+  const bakeFracture = async (req: IncomingMessage, res: ServerResponse) => {
+    let input;
+    try { input = JSON.parse((await readBody(req, 256 * 1024)).toString("utf8")); }
+    catch (error) { send(res, error instanceof BodyTooLarge ? 413 : 400, { status: "rejected", reason: "fracture-bake", message: "Invalid fracture bake request." }); return; }
+    const { document, base, path } = input ?? {};
+    if (typeof path !== "string" || typeof base !== "string" || !THUMBNAIL_REVISION.test(base)) {
+      send(res, 400, { status: "rejected", reason: "fracture-bake", message: "Expected a fracture asset and its saved revision." });
+      return;
+    }
+    try {
+      const result = await saveFractureBake(authoring, path, base, document);
+      send(res, result.status, result.body);
+    } catch (error) {
+      send(res, 422, { status: "rejected", reason: "fracture-bake", message: error instanceof Error ? error.message : String(error) });
+    }
   };
 
   const hlod = async (req: IncomingMessage, url: URL, res: ServerResponse): Promise<void> => {
@@ -621,6 +639,7 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
     const routes: Readonly<Record<string, () => Promise<void>>> = {
       "POST /__forge/save": () => save(req, res),
       "POST /__forge/recipe-bake": () => bakeRecipe(req, res),
+      "POST /__forge/fracture-bake": () => bakeFracture(req, res),
       "GET /__forge/recipe-links": () => recipeLinksOf(url, res),
       "POST /__forge/hlod": () => hlod(req, url, res),
       "GET /__forge/hlod": () => hlod(req, url, res),

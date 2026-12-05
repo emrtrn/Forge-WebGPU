@@ -14,16 +14,16 @@
 import type { ActorId, ComponentRecord, SubsystemContext, Vec3, WorldActor } from "../../core/index.ts";
 import { AudioServiceKey } from "../../engine/audio/worldAudio.ts";
 import { fractureDefFromAsset } from "../../engine/physics/damageAssets.ts";
-import type { DamageMeshSource } from "../../engine/physics/damageGeometry.ts";
 import { captureFractureState, restoreFractureState } from "../../engine/physics/damageSave.ts";
-import { bakeFracture, type FractureBakeResult } from "../../engine/physics/fracture/fractureBake.ts";
+import type { FractureBakeResult } from "../../engine/physics/fracture/fractureBake.ts";
+import { bakeFractureSource, fractureBakeKey, fractureSourceMesh } from "../../engine/physics/fracture/fractureModel.ts";
+import { decodeFractureBake } from "../../engine/physics/fracture/fractureBinary.ts";
 import {
   ChunkBudget, FractureRegistry, planChunkSpawns,
   type ChunkSpawnSpec, type FractureImpactInfo, type FracturePlacement, type FractureVec3,
 } from "../../engine/physics/fracture/fractureRuntime.ts";
 import { anchoredChunks, damageRadius, releaseSupportHit } from "../../engine/physics/fracture/fractureSupport.ts";
-import { fractureGrain, type AssetFractureDef } from "../../engine/physics/fracture/fractureTypes.ts";
-import { polyhedronFromMesh, polyhedronVolume, type FractureSourceMesh } from "../../engine/physics/fracture/voronoiFracture.ts";
+import type { AssetFractureDef } from "../../engine/physics/fracture/fractureTypes.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import {
   CHUNK_PREFIX, componentKeyOf, eulerOf, HIT_EPISODE_SECONDS, isDebris, meshPose, modelComponentKey, quatOf,
@@ -84,52 +84,12 @@ interface LiveChunk {
 export interface FractureDeps {
   readonly asset: (id: string) => Promise<FractureAssetData | null>;
   readonly geometry: (model: string) => Promise<ModelGeometry | null>;
+  readonly bakedBytes: (id: string) => Promise<Uint8Array | null>;
   readonly debris: ReturnType<typeof createDebris>;
   readonly effects: ReturnType<typeof createEffects>;
   readonly hidden: ReturnType<typeof createHiddenActors>;
   /** A broken actor stops denting. */
   readonly broke: (actor: ActorId) => void;
-}
-
-/** Every mesh of the model as one triangle list in its root space (the bake's input). */
-export function fractureSourceMesh(meshes: readonly DamageMeshSource[]): FractureSourceMesh {
-  let vertices = 0;
-  let corners = 0;
-  for (const mesh of meshes) {
-    vertices += mesh.positions.length / 3;
-    corners += mesh.indices?.length ?? mesh.positions.length / 3;
-  }
-  const positions = new Float32Array(vertices * 3);
-  const normals = new Float32Array(vertices * 3);
-  const uvs = new Float32Array(vertices * 2);
-  const indices = new Uint32Array(corners);
-  let base = 0;
-  let corner = 0;
-  for (const mesh of meshes) {
-    const count = mesh.positions.length / 3;
-    positions.set(mesh.positions, base * 3);
-    if (mesh.uvs) uvs.set(mesh.uvs, base * 2);
-    const local = mesh.indices ?? Uint32Array.from({ length: count }, (_, index) => index);
-    for (let i = 0; i < local.length; i += 1) indices[corner + i] = base + local[i]!;
-    if (mesh.normals) normals.set(mesh.normals, base * 3);
-    else {
-      // Face-averaged, area-weighted.
-      for (let i = 0; i + 2 < local.length; i += 3) {
-        const [a, b, c] = [local[i]!, local[i + 1]!, local[i + 2]!].map((v) => (base + v) * 3) as [number, number, number];
-        const ab = [positions[b]! - positions[a]!, positions[b + 1]! - positions[a + 1]!, positions[b + 2]! - positions[a + 2]!];
-        const ac = [positions[c]! - positions[a]!, positions[c + 1]! - positions[a + 1]!, positions[c + 2]! - positions[a + 2]!];
-        const n = [ab[1]! * ac[2]! - ab[2]! * ac[1]!, ab[2]! * ac[0]! - ab[0]! * ac[2]!, ab[0]! * ac[1]! - ab[1]! * ac[0]!];
-        for (const o of [a, b, c]) for (let axis = 0; axis < 3; axis += 1) normals[o + axis]! += n[axis]!;
-      }
-      for (let v = base; v < base + count; v += 1) {
-        const l = Math.hypot(normals[v * 3]!, normals[v * 3 + 1]!, normals[v * 3 + 2]!) || 1;
-        for (let axis = 0; axis < 3; axis += 1) normals[v * 3 + axis]! /= l;
-      }
-    }
-    base += count;
-    corner += local.length;
-  }
-  return { positions, normals, uvs, indices };
 }
 
 function meanPosition(specs: readonly ChunkSpawnSpec[]): FractureVec3 | null {
@@ -171,15 +131,13 @@ export function createFractureRuntime(world: SubsystemContext, deps: FractureDep
         if (!geometry || geometry.meshes.length === 0) return null;
         const started = performance.now();
         const mesh = fractureSourceMesh(geometry.meshes);
-        const volume = polyhedronVolume(polyhedronFromMesh(mesh));
-        const grain = fractureGrain(def);
-        // Baked up front so a break only creates bodies (F8-M).
-        const bake = bakeFracture(mesh, {
-          seed: def.seed, cellCount: def.cellCount, totalMass: volume * def.density, interiorUvScale: def.interiorUvScale,
-          ...(grain ? { grain } : {}),
-        });
-        bakes += 1;
-        bakeMs += performance.now() - started;
+        const bytes = values.bake ? await deps.bakedBytes(values.bake).catch(() => null) : null;
+        let bake = bytes ? decodeFractureBake(bytes, fractureBakeKey(mesh, def)) : null;
+        if (!bake) {
+          bake = bakeFractureSource(mesh, def);
+          bakes += 1;
+          bakeMs += performance.now() - started;
+        }
         deps.debris.baked({ fracture: id, model: values.model, interiorMaterial: values.interiorMaterial ?? null, chunks: bake.chunks });
         return { id, model: values.model, def, bake, hash: geometry.hash };
       })().catch((error: unknown) => {

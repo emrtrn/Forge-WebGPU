@@ -32,7 +32,7 @@ import { HlodSourceKey } from "../engine/world/hlod.ts";
 import type { HlodIndex } from "../core/level/hlod.ts";
 import type { LevelFoliageIndex } from "../core/level/foliage.ts";
 import { LevelFoliageSourceKey } from "../engine/foliage/levelFoliageSource.ts";
-import { DamageGeometryKey, type DamageGeometrySource } from "../engine/physics/damageGeometry.ts";
+import { DamageGeometryKey, FractureBakeBytesKey, type DamageGeometrySource } from "../engine/physics/damageGeometry.ts";
 import { PhysicsRuntimeKey, PreparedPhysicsKey, WORLD_PHYSICS_ID, type ModelCollisionGeometry, type ModelCollisionSource } from "../engine/physics/physicsService.ts";
 import { loadRapier } from "../engine/physics/physicsSubsystem.ts";
 import { InputHostKey, type InputHost } from "../engine/input/inputService.ts";
@@ -127,6 +127,7 @@ export interface BootOptions {
   readonly modelGeometry?: ModelCollisionGeometry;
   /** Model meshes for dents and fracture (plan 8f); none in a headless boot. */
   readonly damageGeometry?: DamageGeometrySource;
+  readonly fractureBakeBytes?: (asset: string) => Promise<Uint8Array | null>;
   /** Reads all tiles for a headless start, before the first physics step. */
   readonly headlessTerrain?: HeadlessTerrainSource;
   readonly checkpoint?: CheckpointOptions;
@@ -251,6 +252,7 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     }
     world.services.provide(BehaviorDefinitionsKey, new Map(options.gameModule?.behaviors?.map((entry) => [entry.id, entry])));
     if (options.damageGeometry) world.services.provide(DamageGeometryKey, options.damageGeometry);
+    if (options.fractureBakeBytes) world.services.provide(FractureBakeBytesKey, options.fractureBakeBytes);
     if (rapier) world.services.provide(PreparedPhysicsKey, {
       rapier, ...(options.modelCollision ? { model: options.modelCollision } : {}),
       ...(options.modelGeometry ? { triangles: options.modelGeometry } : {}),

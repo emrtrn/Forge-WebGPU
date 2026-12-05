@@ -7,6 +7,7 @@
 //   npm run forge -- stats --project <path> --level <folder> [--json] [--top <n>]
 //   npm run forge -- zones --project <path> --level <folder> [--json] [--floor <y>] [--dry-run]
 //   npm run forge -- generate (--project <path> | --pack <id>) --recipe <file> [--force] [--dry-run] [--json]
+//   npm run forge -- fracture bake --project <path> --asset <content/file.fracture.json>
 //
 // `check`: manifest, SDK version, generated .forge/tsconfig.json, compile,
 // import boundary (tools/project/check.ts).
@@ -54,6 +55,11 @@ async function changelogSince(projectSdk: string): Promise<string> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  if (command === "fracture") {
+    const { fractureMain } = await import("./damage/bakeCli.ts");
+    process.exitCode = await fractureMain(args, engineRoot);
+    return;
+  }
   if (command === "hlod") {
     process.exitCode = await hlodMain(args, engineRoot);
     return;
@@ -76,7 +82,7 @@ async function main(): Promise<void> {
   }
   const project = option(args, "project");
   if ((command !== "check" && command !== "dev" && command !== "build") || project === undefined) {
-    console.error("Usage: npm run forge -- <check|dev|build|edit|generate|hlod|stats|zones> --project <path>");
+    console.error("Usage: npm run forge -- <check|dev|build|edit|fracture|generate|hlod|stats|zones> --project <path>");
     process.exitCode = 1;
     return;
   }

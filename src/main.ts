@@ -265,6 +265,12 @@ async function start(): Promise<void> {
     } : null,
     modelGeometry: renderCollisionGeometry(() => viewer.host!.resources("physics collision")),
     damageGeometry: renderDamageGeometry(() => viewer.host!.resources("damage geometry")),
+    fractureBakeBytes: async (id) => {
+      const url = urls.type(id) === "forge.fractureBake" ? urls.url(id) : null;
+      if (!url) return null;
+      const response = await fetch(url, { headers: { ...urls.headers } });
+      return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+    },
     strict,
     loadLevel: async (registry) => (startLevel === "" ? null : loadProjectLevel(client, startLevel, registry, strict)),
     screen,

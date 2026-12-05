@@ -18,6 +18,7 @@ import { arrayFields, createAssetTable } from "./assetTable.ts";
 import { createAssetTypeTable } from "./assetTypeTable.ts";
 import { createAssetTableHistory } from "./assetTableHistory.ts";
 import { createTreeSpeciesRow, treeHabitDraft } from "./treeRecipePresets.ts";
+import { createModelDamageTools } from "./modelDamageTools.ts";
 import { createClassTools } from "./classTools.ts";
 import { fetchRecipeLinks } from "./recipeClient.ts";
 import { createRelatedAssets } from "./relatedAssets.ts";
@@ -34,6 +35,7 @@ export interface AssetEditorOptions {
   readonly validateData?: (assets: DataAssets) => readonly string[] | Promise<readonly string[]>;
   readonly source: () => EditableAsset | null;
   readonly lookup: (guid: string) => EditableAsset | null;
+  readonly createSiblingAsset: (source: EditableAsset, type: string, values: Readonly<Record<string, unknown>>) => Promise<string | null>;
   readonly status: (message: string) => void;
   readonly preview: (key: string, asset: EditableAsset, container: HTMLElement, edit: AssetEditorExtensionContext["edit"], status: (message: string) => void) => AssetPreviewController | null;
   readonly beforeSave?: (session: AssetSession) => string | null;
@@ -141,6 +143,24 @@ export function createAssetEditor(options: AssetEditorOptions) {
       };
       extension = adapter.kind === "class" ? createClassTools(ctx, options.modelClipNames) : presentation?.tools?.(ctx) ?? null;
       if (extension) toolHost.append(extension.element);
+      if (asset.type === "forge.model") {
+        const pickRelated = async (type: string) => {
+          const candidates = await Promise.all(options.catalog.ofType(type).map(async item => {
+            try {
+              const file = await options.client.read(item.file);
+              return file && JSON.parse(file.text)?.model === asset.id ? { id: item.guid, label: item.name, note: item.file } : null;
+            } catch { return null; }
+          }));
+          if (ticket !== generation) return null;
+          const items = candidates.filter(item => item !== null);
+          if (!items.length) { status("No matching damage asset. Use New to create one for this model."); return null; }
+          return openPicker({ document: doc, host: fields, title: "Select Damage Asset", testId: "asset-damage-picker", items });
+        };
+        toolHost.prepend(createModelDamageTools(ctx, pickRelated, async (id) => {
+          const candidate = options.lookup(id);
+          if (ticket === generation && candidate) await open(candidate);
+        }, (type, values) => options.createSiblingAsset(asset, type, values)));
+      }
       const related = recipeGenerator(asset.type) === null && asset.type !== "forge.plantFamily" ? null : createRelatedAssets({
         document: doc, asset: asset.id, links: fetchRecipeLinks, alive: () => ticket === generation,
         canOpen: (id) => { const candidate = options.lookup(id); return candidate !== null && assetDocumentAdapter(candidate, options.registry) !== null; },
@@ -195,7 +215,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
           await options.saved(opened);
           void related?.refresh();
           const saved = opened.result();
-          status(["Generated and saved the recipe's output.", ...(saved?.status === "saved" ? saved.warnings.map(w => w.message) : [])].join("\n"));
+          status([`Generated and saved output for ${asset.name}.`, ...(saved?.status === "saved" ? saved.warnings.map(w => w.message) : [])].join("\n"));
         } catch (error) { status(`Saved. Content refresh failed: ${String(error)}`); }
       }) : null;
       const undo = button("Undo", "asset-editor-undo", () => activeHistory()?.undo());

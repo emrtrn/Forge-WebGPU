@@ -22,10 +22,11 @@
 // Not covered: a dented static mesh draws without its placement colour, the
 // precipitation cover and the zones; debris does not block rain.
 
-import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material } from "three/webgpu";
+import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type Material } from "three/webgpu";
 import { parseComponentTypeTag, type ActorId } from "../../core/index.ts";
 import { DamageDebrisKey, DamageDentsKey, type DamageBake, type DamageDebris, type DamageDentView } from "../../engine/physics/damageService.ts";
 import { attachDents, dentSourceOf, type DentedModel } from "../../render/damage/dentedModel.ts";
+import { fractureChunkGeometry } from "../../render/damage/fractureGeometry.ts";
 import { createDentWear } from "../../render/materials/dentWear.ts";
 import { damageMeshObjects } from "../../render/resources/damageGeometry.ts";
 import { assignSlotMaterials, slotMaterialIds } from "../../render/resources/modelSlots.ts";
@@ -77,17 +78,6 @@ async function slotMaterials(ctx: RenderBindingContext, keys: string[], template
   const ids = slotMaterialIds(template, overrides);
   const loaded = await Promise.all(ids.map((guid) => material(ctx, keys, guid)));
   return template.slots.map((own, index) => loaded[index] ?? own);
-}
-
-function chunkGeometry(chunk: DamageBake["chunks"][number]): BufferGeometry {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(chunk.geometry.positions, 3));
-  geometry.setAttribute("normal", new BufferAttribute(chunk.geometry.normals, 3));
-  geometry.setAttribute("uv", new BufferAttribute(chunk.geometry.uvs, 2));
-  geometry.setIndex(new BufferAttribute(chunk.geometry.indices, 1));
-  for (const group of chunk.geometry.groups) geometry.addGroup(group.start, group.count, group.materialIndex);
-  geometry.computeBoundingSphere();
-  return geometry;
 }
 
 export default defineRenderBinding({
@@ -186,7 +176,7 @@ export default defineRenderBinding({
     };
 
     const setUpChunks = async (bake: DamageBake): Promise<void> => {
-      const set: ChunkSet = { bake, geometries: bake.chunks.map(chunkGeometry), meshes: bake.chunks.map(() => null), keeper: null, keys: [resourceKey.model(bake.model)], materials: null, disposed: false };
+      const set: ChunkSet = { bake, geometries: bake.chunks.map(fractureChunkGeometry), meshes: bake.chunks.map(() => null), keeper: null, keys: [resourceKey.model(bake.model)], materials: null, disposed: false };
       sets.set(bake.fracture, set);
       const template = await ctx.resources.model(bake.model).catch(() => null);
       if (!template || set.disposed) return;

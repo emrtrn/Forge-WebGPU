@@ -36,3 +36,4 @@ export interface DamageModelGeometry {
 export type DamageGeometrySource = (model: string) => Promise<DamageModelGeometry>;
 
 export const DamageGeometryKey = createServiceKey<DamageGeometrySource>("forge.damage.geometry");
+export const FractureBakeBytesKey = createServiceKey<(asset: string) => Promise<Uint8Array | null>>("forge.damage.fracture-bake");

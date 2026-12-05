@@ -634,7 +634,7 @@ for (const { name, sidecar, material, crumbleEffect } of [
     const raw = { schema: "forge.fracture/1", id: ASSET, ...values };
     const result = normalizeJsonAsset(FractureAsset, raw, { strict: true });
     assert.deepEqual(result.issues, []);
-    assert.deepEqual(result.value, raw);
+    assert.deepEqual(result.value, { ...raw, bake: null });
     assert.ok(result.value);
 
     const expected = normalizeAssetFracture(sidecar);
