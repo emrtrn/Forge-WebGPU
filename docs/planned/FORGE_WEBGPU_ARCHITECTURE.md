@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.132 · 2026-12-04 — §4.9: 8i, Doruk K-180 farlarını hareketli spot ışıklarıyla bağladı ve Offroad kabul senaryolarını hazırladı (`950a642`).
+**Güncelleme** v1.133 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. 8h takip işine alındı. `b16b892`, ıslak zemin izlerini, kar üzerinde tekerlek desteğini ve tekerlek dalgalarını güncelledi.
+
+**Önceki güncelleme** v1.132 · 2026-12-04 — §4.9: 8i, Doruk K-180 farlarını hareketli spot ışıklarıyla bağladı ve Offroad kabul senaryolarını hazırladı (`950a642`).
 
 **Önceki güncelleme** v1.131 · 2026-12-04 — §4.9: F8-P birikinti tekerlek dalgalarını canlı suya bağladı (`a4b61fb`).
 
@@ -2761,6 +2763,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     birikinti gizlenir. WES yoksa ya da alan kapalıysa su doludur.
     **F8-P (`a4b61fb`):** Birikintinin bağlı olduğu terrain collider'ına basan teker canlı su yüzeyini kestiğinde halka üretir. Mevcut birikinti ayarları, ortak halka zamanlayıcısı ve kıyının açısal sınır hesabı kullanılır. Halkalar çizim sırasında normal ve yansımaya katılır.
   - **8i (`950a642`):** Doruk K-180'in iki farı aktör yerel spot ışığıdır. Fizik dönüşümünde ışık ve hedef yeniden yaratılmadan taşınır. Offroad, ana parkurun yanında birikinti ve canlı hava ile sürüş sağlar. [Doruk K-180 v2 sözleşmesi](../reference/vehicle/DORUK_K180_V2.md).
+  - **Kapanış iyileştirmeleri (`b16b892`):** Islak katman profili tekerlek temasına, iz deformasyonuna ve iz çizimine katılır. Kar sıkışması tekerlek desteğini değiştirir. Su tutan izler ile göl yüzeyi kendi tekerlek dalgalarını çizer.
   - *Tile akışı:* terrain aktörü kalıcı katmanda kalır; tile'lar kamera
     çevresinde slot havuzuna (64) akar, uzak alan global haritadan çizilir.
     Tile çözme Web Worker'da (`src/runtime`; `engine` DOM'suz kalır). Editör
@@ -3132,3 +3135,48 @@ ve ilk göçükte batch'ten çıkar. `HiddenActorsKey` sahiplidir (`fracture`, `
 bake'in parça geometrisinden asset × parça başına instanced çizilir. Asset başına sıfır örnekli
 bir tutucu vardır; ilk kırılmada pipeline derlenmez. Araç gövdesi, tekerleklerinin altındaki
 statik zemin gelene kadar yerçekimsiz bekler (`PhysicsSubsystem.waitForGround`) |
+
+### Faz W hava kararları (HK1–HK10)
+
+**Kapalı (kullanıcı, 2026-11-25):** yukarıdaki kapsam 1–9; yağış yüzeyi sürer
+(5a'nın "hava hedefleri değiştirmez" kararı, bağ açıkken geçersiz); statik
+mesh'te kar kalınlığı yok; önce plan. HK1–HK10 öneri olduğu gibi (aynı gün); yüzey
+fiziği yağışla değişir (kapsam 9, tasarım 9).
+
+| ID | Konu | Karar |
+|---|---|---|
+| HK1 | Zaman | Faz 5 kabulünden sonra (2026-11-25 başladı); PG5b adım 5–6 ayrı oturumda paralel (kullanıcı), Faz 6 ile de paralel yürüyebilir |
+| HK2 | Hava → yüzey bağının varsayılanı | Şemada kapalı (eski level'lar aynı kalır); Add Actor ve World Builder açık yazar |
+| HK3 | Kar yüksekliğinin fiziği | W'de yalnız görünen geometri, collider değişmez; canlı yüzey fiziği W8 (tasarım 9), araç bağı 6d, iz ve batma Faz 8 |
+| HK4 | En yüksek kar | `snowMaxDepth` varsayılan 0,4 m, aralık 0–2 m |
+| HK5 | Birikintinin yeri | Çukur haritası + mikro birikinti kendiliğinden; yazar katman / materyalin birikinti kabulüyle ayarlar; yeni fırça yok |
+| HK6 | Ağaç altı | Bitki siper sayılmaz (orman altına da yağar) |
+| HK7 | Elle konan `forge.puddle` | `forge.puddle` `followWeather` varsayılan kapalı; birikinti bugünkü gibi kalır |
+| HK8 | Yağmurun fiziği | Katman isterse değişir: `wetPhysicalMaterial` (ör. toprak → `mud`) ıslaklık doydukça karışır, kuruyunca döner; varsayılan boş |
+| HK9 | Boyanmış `snow` katmanına yağan kar | Üstüne eklenir; eriyince boyanmış kar kalır (kalıcı kar) |
+| HK10 | Karda karakter | W'de ve Faz 8'in ilk diliminde yalnız araç batar ve iz bırakır; karakterin ayak izi ve yavaşlaması Faz 8'de ayrı karar |
+
+### Faz 8 terrain ve hasar kararları (F8-A–F8-P)
+
+**Kararlar (kullanıcı, 2026-12-03; mimari A14):**
+
+| ID | Konu | Karar |
+|---|---|---|
+| F8-A | Başlangıç | Faz 6 kapısı ve Ridgebound pilotu beklenmez. 8a, 8b ve 8f hemen başlar; 8c Faz W W8'den sonra |
+| F8-B | GPU yükseklik güncellemesi | CPU otoriter iz alanı; yalnız değişen bölge dokuya yüklenir. CPU ikizi = GPU (G8 düzeni). Compute yalnız ölçüm isterse |
+| F8-C | Collider senkronu | Collider yeniden kurulmaz; teker sanal zemin ofsetiyle iner (Forge ve Faz W tasarım 9 gibi) |
+| F8-D | Kırılma / göçük verisi | Forge'un yan dosyası yerine modele GUID ile başvuran şemalı JSON asset türleri `forge.fracture@1`, `forge.deformable@1`; bake geometrisi meta'lı ikili yan dosyada |
+| F8-E | Araç içeriğinin yeri (A9 istisnası) | Araç verisi `content/packs/vehicles/` paketinde (`requires: starter`); Blender kaynağı `art/vehicles/<araç>/` (asset kapısı dışında); sözleşme `docs/reference/vehicle/` |
+| F8-F | Hasar kapsamı | Doruk K-180 yalnız sınırlı göçük (2026-11-05 kararı). Kopma kodu taşınır, K-180'de kapalı. Cam kırılması, tekerlek kopması, swap-mesh, joint-break, CSG (sözleşme R-11 / 12 / 15 / 21) kapsam dışı |
+| F8-G | Karda karakter (HK10) | Faz 8'de yok; ayrı karar |
+| F8-H | Ajan yüzeyi | Deformasyon ve hasar parametreleri şemalı (`forge edit set`); fracture bake için `forge` CLI komutu |
+| F8-I | Deneme sahnesi ve kapı | Ridgebound şart değil. Denemeler ve faz kapısı `samples/offroad` örnek projesinde: Forge'un off-road test dünyası (`tools/world/offroadTestWorld.ts`, `npm run world:offroad`; çamur, kar, kum yamalı yol) ve Doruk K-180 |
+| F8-J | Doruk K-180 modeli | Forge'da yeniden modellenen v2 (`art/vehicles/doruk-k180-v2/`, Forge `c7d5da14`) motorun araç referansı; v1 taşınmaz |
+| F8-K | Hasarın bağlanması (8f) | Aktöre `forge.fracturable@1` / `forge.deformable@1` bileşeni konur: `forge.fracture@1` / `forge.deformable@1` asset'ine GUID ile başvurur, kapatma ve eşik override'ı taşır; sınıfa konunca bütün örnekler alır. Asset'in `model`'i aktörün modeliyle (Static Mesh ya da araç) uyuşmazsa uyarıyla yok sayılır. Forge'un "modelin her yerleşimi kendiliğinden" davranışı yok |
+| F8-L | Hasar kaydı (8f, sözleşme R-05) | Bileşenin çalışma durumu (`state`, A7): göçükler, kopan parçalar ve model sürüm özeti aktör GUID'iyle kaydedilir, hücre akışında korunur. Özet tutmazsa göçükler uyarıyla düşer. Tamamen kırılan kaynak World'den silinir (checkpoint `destroyed`); kısmen ayakta kalanın parça maskesi `forge.fracturable` durumunda, kaynak gizlenir |
+| F8-M | Kırılma bake'i ve enkaz (8f / 8g) | Runtime parçaları yüklemede Forge gibi deterministik bake eder; ikili yan dosya ve bake CLI'ı 8h'de, varsa ve özeti tutuyorsa runtime onu kullanır. Enkaz aktör değil: motor hizmeti canlı parçaları (fizik gövdesi + bake parçası) listeler, çizimi 8g'de instanced. 8f'te kırılan nesne kaybolur, enkaz sayılarla doğrulanır |
+| F8-N | Lastik yüzey sesi (8e) | Starter'da çamur / kar lastik döngüsü yok: iki döngü Node betiğiyle prosedürel sentezlenir (çamur şapırtısı, kar kıtırtısı), starter paketine `generated` kökenli; ses dengesi ve kabul kullanıcıda |
+| F8-O | Varsayılanlar (döküm, itirazsız) | Navigasyon fiziğin var olan kirli bölgesiyle (statik gövde gidince / gelince), düşen enkaz navmesh'e girmez. Deneme nesneleri Forge'un `SM_BreakableCrate` / `SM_BreakableWall` / `SM_DentPanel`'i, `samples/offroad`'a dönüştürücüyle. K-180 v2 göçük verisi v1 değerleriyle, bölgeler v2 düğüm kutularından; kopma yok. Script yüzeyi SDK'da `DamageServiceKey` |
+| F8-P | Birikintide tekerlek dalgası (2026-12-04, kullanıcı) | Araç temasını dalga üretimine bağlama Faz 8'e ertelendi (INV-D21, INV-F27) |
+
+8h (hasar editörü, kırılma bake komutu ve meta’lı ikili yan dosya), 5 Aralık 2026 kapanışında [takip işine](FORGE_WEBGPU_REBUILD_PLAN.md#takip-işi--hasar-editörü-8h) alındı. Çalışma anında yüklemede yapılan deterministik bake kullanılıyor.
