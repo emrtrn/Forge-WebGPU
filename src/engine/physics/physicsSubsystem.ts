@@ -920,6 +920,8 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
         engineLoad: 0,
         sink: [],
         snowBurial: [],
+        snowSupport: [],
+        snowClearance: [],
         sinkLimits: [],
         tractionSlip: [],
         surfaceContacts: [],

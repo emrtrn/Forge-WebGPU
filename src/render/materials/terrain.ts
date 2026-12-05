@@ -24,8 +24,8 @@
 // weights, one uniform per layer, and dries late in the ground's hollows (the
 // tile normals' divergence; the far map has none).
 //
-// Runtime tracks (phase 8b, terrainTracks.ts): compiled in only when the view
-// passes its tracks and a paint layer takes them; every pass's vertex stage
+// Runtime tracks (terrainTracks.ts): compiled in for deformable paint or
+// weather snow; every pass's vertex stage
 // dents the surface, the lit pass shades the tracks.
 //
 // The height probe (phase 5a step 5, G8): the same vertex stage and hole cut,
@@ -220,8 +220,10 @@ export interface TerrainMaterialInput {
   readonly editorViews?: boolean;
   /** How covered a world point is from rain and snow (plan phase W3); absent: nothing covers. */
   readonly sheltered?: (position: THREE.Node<"vec3">) => THREE.Node<"float">;
-  /** The world's runtime tracks (phase 8b); drawn only where a paint layer takes them. */
+  /** The world's runtime tracks. */
   readonly tracks?: TerrainTracks;
+  /** Weather snow can take tracks even where the painted ground is firm. */
+  readonly trackSnow?: boolean;
 }
 
 /** Forge's LandscapeViewMode as the shader's index: lit 0, height 1, slope 2, layer 3, surface 4 (phase 8e). */
@@ -248,7 +250,7 @@ export interface TerrainFarTint {
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
-  setWaterLighting(lighting: THREE.Node<"vec4"> | null): void;
+  setWaterLighting(lighting: THREE.Node<"vec4"> | null, submerged?: THREE.Node<"float"> | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
   setFarTint(tint: TerrainFarTint | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;
@@ -317,10 +319,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const vHeight = editorViews ? varyingProperty("float", "vTerrainHeight") : null;
   const snowRise = varyingProperty("float", "vTerrainSnowRise");
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
-  const tracks = input.tracks && layers.some((layer) => layer.tracks) ? input.tracks : null;
+  const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
-  // The lit pass's track read: depth, disturbance, wet print and the displacement's gradient.
-  const trackSurface = tracks ? tracks.surface(positionWorld.xz, trackBerm) : null;
+  const snowTrack = tracks ? varyingProperty("vec2", "vTerrainSnowTrack") : null; // blend, vertex height correction
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
     return uniform(new THREE.Vector3(weather.wetting, weather.porosity, weather.snowAccept));
@@ -425,13 +426,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade));
   let albedo: AnyNode = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
   let roughness: AnyNode = select(painted, rough.div(total), float(1));
-  if (tracks && trackSurface) {
-    const shaded = tracks.shade(trackSurface, layers.map((layer) => layer.tracks), weightsOf, total, albedo, roughness);
-    albedo = shaded.albedo;
-    roughness = shaded.roughness;
-  }
 
-  // Add the displacement gradient to the smooth base normal, retaining the terrain's shading at zero depth.
+  // Only the snow cover itself is differentiated across the mesh. Track slopes are sampled from the texture.
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
   const heightGradient = (height: AnyNode): AnyNode => {
     const dx = dFdx(height), dy = dFdy(height);
@@ -439,6 +435,12 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
   };
   const gradient = heightGradient(snowRise);
+  const trackSurface = tracks && trackBerm && snowTrack ? tracks.surface(positionWorld.xz, trackBerm, {
+    blend: snowTrack.x,
+    blendGradient: heightGradient(snowTrack.x),
+    limit: snowRise.mul(SNOW_RUT_DEPTH_SHARE),
+    limitGradient: gradient.mul(SNOW_RUT_DEPTH_SHARE),
+  }) : null;
   let raisedNormal: AnyNode = normalize(base.sub(vec3(gradient.x, 0, gradient.y).mul(base.y)));
   if (trackSurface) {
     // Add the tracks' height slopes to the surface's (not to a unit normal, which exaggerates them on slopes).
@@ -455,6 +457,33 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     worldNormal = normalize(tangent.mul(layerNormal.x).add(bitangent.mul(layerNormal.y)).add(raisedNormal.mul(max(layerNormal.z, float(0.05)))));
   }
 
+  const response = select(painted, responseSum.div(total), defaultResponse);
+  // Hollows: where the ground normal converges (negative divergence) over one tile texel.
+  const cavity = (): AnyNode => {
+    const texel = float(1).div(uTileVertices);
+    const nx = texture(normalTex, tileUv.add(vec2(texel, 0))).depth(slotI).r;
+    const nz = texture(normalTex, tileUv.add(vec2(0, texel))).depth(slotI).g;
+    const divergence = nx.sub(nTile.x).add(nz.sub(nTile.y)).div(uSpacing);
+    return select(useTile, clamp(divergence.negate().mul(CAVITY_CURVATURE), 0, 1), float(0));
+  };
+  const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowRise.sub(snowTrack.y) : snowRise, 0));
+  const surfaceCover = createSurfaceCover(input.sheltered, {
+    response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
+    position: coverPosition, geometryNormal: raisedNormal,
+  });
+  let submerged: THREE.Node<"float"> | null = null;
+  let rut: ReturnType<TerrainTracks["rutWater"]["surface"]> | null = null;
+  if (tracks && trackSurface) {
+    const wetFilm = layers.some((layer) => layer.wetTracks !== undefined) ? surfaceCover.wetFilm(base, coverPosition) : float(0);
+    const shaded = tracks.shade(trackSurface, layers, weightsOf, total, wetFilm, albedo, roughness);
+    albedo = shaded.albedo;
+    roughness = shaded.roughness;
+    if (layers.some((layer) => (layer.tracks?.wetness ?? 0) > .4 || (layer.wetTracks?.wetness ?? 0) > .4)) {
+      const covered = Fn(() => max(smoothstep(0, .05, snowRise), submerged ?? float(0)))();
+      rut = tracks.rutWater.surface(trackSurface.depth, shaded.profileWet, raisedNormal.y, trackBerm, covered, (point) => tracks.depthAt(point));
+    }
+  }
+
   // Landscape view modes (Forge's terrain fragment): height bands from dark to
   // light over the range, slope green to red, the active layer's colour by its
   // weight. Forge's colours, unchanged. Surface (phase 8e): each layer's
@@ -463,6 +492,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const uView = uniform(0);
   const uViewLayer = uniform(-1);
   const uHeightRange = uniform(new THREE.Vector2(0, 1));
+  const rutMask = rut && (vHeight ? rut.mask.mul(uView.lessThan(0.5).select(1, 0)) : rut.mask);
+  const rutLight = rut && (vHeight ? rut.light.mul(uView.lessThan(0.5).select(1, 0)) : rut.light);
+  if (rut) albedo = mix(albedo, vec3(.025, .029, .027), rutMask.mul(.6));
   let shown: AnyNode = albedo;
   if (vHeight) {
     const t = clamp(vHeight.sub(uHeightRange.x).div(max(uHeightRange.y.sub(uHeightRange.x), float(0.0001))), 0, 1);
@@ -490,19 +522,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   material.normalNode = transformNormalToView(worldNormal);
   // A hole in the far map (no tile covers the sample) is cut, in every pass.
   material.maskNode = useTile.or(globalNormal.b.lessThan(0.5));
-  const response = select(painted, responseSum.div(total), defaultResponse);
-  // Hollows: where the ground normal converges (negative divergence) over one tile texel.
-  const cavity = (): AnyNode => {
-    const texel = float(1).div(uTileVertices);
-    const nx = texture(normalTex, tileUv.add(vec2(texel, 0))).depth(slotI).r;
-    const nz = texture(normalTex, tileUv.add(vec2(0, texel))).depth(slotI).g;
-    const divergence = nx.sub(nTile.x).add(nz.sub(nTile.y)).div(uSpacing);
-    return select(useTile, clamp(divergence.negate().mul(CAVITY_CURVATURE), 0, 1), float(0));
-  };
-  const surfaceCover = createSurfaceCover(input.sheltered, {
-    response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
-    position: positionWorld.sub(vec3(0, snowRise, 0)), geometryNormal: raisedNormal,
-  });
   const snowAt = Fn(([xz, h, tileOrigin, slotF]: AnyNode[]) => {
     const slot = int(max(slotF, 0));
     const useSlot = slotF.greaterThanEqual(0);
@@ -561,18 +580,18 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, snow.x).mul(snow.y));
     });
     snowRise.assign(rise);
-    if (tracks && trackBerm) {
+    if (tracks && trackBerm && snowTrack) {
       // The tracks read world X/Z (the window is the World's); the terrain is never scaled, so the offset is local too.
       const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1)).xz;
       const track = tracks.displacement(world);
       trackBerm.assign(track.y);
+      snowTrack.assign(vec2(0));
       If(tracks.snowCover.greaterThan(0).and(snowShare.greaterThan(SNOW_TRACK_BLEND_START)), () => {
         const coverShare = smoothstep(SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE, snowShare);
         const rut = min(tracks.snowDepthAt(world), rise.mul(SNOW_RUT_DEPTH_SHARE));
         const correction = rut.add(track.x).mul(coverShare);
         rise.subAssign(correction);
-        // The existing track gradient still adds the full base offset. Correct it with the snow gradient.
-        snowRise.assign(rise);
+        snowTrack.assign(vec2(coverShare, correction));
         trackBerm.assign(track.y.mul(float(1).sub(coverShare)));
       });
       rise.addAssign(track.x);
@@ -587,18 +606,24 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   })();
   material.positionNode = placedPosition(position as unknown as THREE.Node<"vec3">);
   applyContributions(material, { wetness: surfaceCover }, base);
+  if (rut) {
+    material.normalNode = normalize(mix(material.normalNode, transformNormalToView(rut.normal), rutMask));
+    material.roughnessNode = mix(material.roughnessNode, rut.roughness, rutMask);
+    material.emissiveNode = rutLight;
+  }
   const baseColor = material.colorNode;
   const baseRoughness = material.roughnessNode;
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   return {
     material,
     setSurfaceCover: (input) => surfaceCover.update(input),
-    setWaterLighting(lighting) {
+    setWaterLighting(lighting, nextSubmerged = null) {
+      submerged = nextSubmerged;
       const live = lighting && vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
       const lit = live ? waterLitSurface((baseColor as AnyNode).rgb, baseRoughness, live) : null;
       material.colorNode = lit ? vec4(lit.color, 1) : baseColor;
       material.roughnessNode = lit ? lit.roughness : baseRoughness;
-      material.emissiveNode = lit ? lit.emissive : null;
+      material.emissiveNode = lit && rutLight ? lit.emissive.add(rutLight) : lit?.emissive ?? rutLight;
       material.needsUpdate = true;
     },
     setFarTint(tint) {

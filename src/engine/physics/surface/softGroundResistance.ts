@@ -9,7 +9,7 @@ import type { SurfaceSample } from "./surfaceResponse.ts";
  * be rate-dependent so it need not consume all grip on a hill start. Presets
  * without the optional controls retain their historical response exactly.
  */
-export function wheelGroundResistance(sample: SurfaceSample | null, load: number, depth: number, radius: number, speed: number): number {
+export function wheelGroundResistance(sample: SurfaceSample | null, load: number, depth: number, radius: number, speed: number, climbGrade = 0): number {
   if (!sample || ![load, depth, radius, speed].every(Number.isFinite) || load <= 0 || radius <= 0) return 0;
   const buried = Math.max(0, Math.min(depth / radius, 1));
   const profile = sample.softGround;
@@ -26,7 +26,7 @@ export function wheelGroundResistance(sample: SurfaceSample | null, load: number
     ? Math.max(0, Math.min(1, Math.abs(speed) / referenceSpeed * 2 - 1)) : 0;
   const speedDrag = Math.max(0, profile?.highSpeedResistance ?? 0)
     * Math.max(0, Math.min(1, sample.deformability)) * highSpeed ** 2;
-  return load * (rolling + plough + speedDrag);
+  return load * (rolling + plough + speedDrag + climbGrade);
 }
 
 /**

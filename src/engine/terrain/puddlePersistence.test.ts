@@ -32,6 +32,9 @@ test("F8-P: ripple stops follow the lowered shoreline and stay cached between su
   assert.notEqual(next.stops[0], row);
   assert.equal(next.ripples[0]!.age, .025);
   assert.equal(state.advance(.3, [], settings, 4, water, 3.12).ripples.length, 0);
+  const thin = state.advance(.016, contacts, settings, 4, water, 3.998);
+  assert.equal(thin.ripples.length, 1);
+  assert.ok(thin.stops[0]?.every((stop) => stop > 0), "a wet source remains open when the quantized drop would dry it");
 });
 
 export async function registerPuddlePersistenceTests(check: (label: string, fn: () => Promise<void>) => Promise<void>): Promise<void> {

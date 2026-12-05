@@ -195,13 +195,15 @@ export interface TerrainSelection {
 export class TerrainView {
   private cover: SurfaceCoverInput | null = null;
   private waterLighting: Node<"vec4"> | null = null;
+  private waterCoverage: Node<"float"> | null = null;
   private waterSources: readonly TerrainWaterEffect[] | null = null;
 
-  setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec4">): void {
+  setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec4">, coverage: () => Node<"float"> | null): void {
     if (sources === this.waterSources) return;
     this.waterSources = sources;
     this.waterLighting = sources.length > 0 ? create() : null;
-    this.terrainMaterial.setWaterLighting(this.waterLighting);
+    this.waterCoverage = coverage();
+    this.terrainMaterial.setWaterLighting(this.waterLighting, this.waterCoverage);
   }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
@@ -332,7 +334,7 @@ export class TerrainView {
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
     this.layerTextures = createTerrainLayerTextures(options.layers);
-    this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks)) ? options.tracks : null;
+    this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
     this.materialInput = {
@@ -352,6 +354,7 @@ export class TerrainView {
       layers: options.layers,
       layerTextures: this.layerTextures,
       editorViews: options.editorViews === true,
+      trackSnow: options.trackSnow === true,
       ...(options.sheltered ? { sheltered: options.sheltered } : {}),
       ...(this.tracks ? { tracks: this.tracks } : {}),
     };
@@ -471,7 +474,7 @@ export class TerrainView {
     this.terrainMaterial = material;
     material.setSurfaceCover(this.cover);
     material.setFarTint(this.farTint);
-    if (this.waterLighting) material.setWaterLighting(this.waterLighting);
+    if (this.waterLighting) material.setWaterLighting(this.waterLighting, this.waterCoverage);
     this.applyEditorView();
     this.mesh.material = material.material;
     previous.dispose();

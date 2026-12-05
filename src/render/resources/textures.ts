@@ -24,6 +24,8 @@ import type { AssetUrls } from "./assetUrls.ts";
 
 /** Forge WebGL's default anisotropy (render-three/textureConfig.ts). */
 export const DEFAULT_ANISOTROPY = 8;
+// Starter's T_Water_N, available to both lakes and puddles.
+export const STARTER_WATER_NORMAL = "ast_ba29108be0491baf41332b10f16d0494";
 
 export class TextureNotFoundError extends Error {
   constructor(guid: string) {

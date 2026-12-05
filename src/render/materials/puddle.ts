@@ -92,26 +92,32 @@ function createWheelRipples() {
   const stops = Array.from({ length: PUDDLE_MAX_RIPPLES * stopsPerRing }, () => new THREE.Vector4());
   const ringNodes = uniformArray(rings, "vec4"), stopNodes = uniformArray(stops, "vec4");
   let previousStops: readonly Float32Array[] = [];
-  const slope = Fn(([world, depth]: AnyNode[]) => {
-    const sum = vec2(0, 0).toVar();
+  const waves = Fn(([world, depth]: AnyNode[]) => {
+    const sum = vec3(0).toVar();
+    const footprint = max(length(TSL.dFdx(world)), length(TSL.dFdy(world)));
+    const resolved = float(1).sub(smoothstep(parameters.z.mul(.22), parameters.z, footprint));
     Loop({ start: uint(0), end: count, type: "uint", condition: "<" }, ({ i }: { i: AnyNode }) => {
       const ring = ringNodes.element(i);
       const delta = world.sub(ring.xy).toVar();
       const distance = length(delta).toVar();
-      const radius = ring.z.mul(parameters.x);
+      const radius = ring.z.mul(parameters.x).add(.06);
       const band = distance.sub(radius);
       const angle = atan(delta.y, delta.x).div(2 * Math.PI);
       const sector = uint(floor(fract(angle.add(1)).mul(PUDDLE_RIPPLE_SECTORS)));
       const stop = stopNodes.element(i.mul(uint(stopsPerRing)).add(sector.div(uint(4)))).element(sector.mod(uint(4)));
       const stopFade = TSL.step(.0001, stop).mul(float(1).sub(smoothstep(max(0, stop.sub(parameters.y)), max(.0001, stop), max(distance, radius))));
       const spread = band.div(parameters.y);
-      const amplitude = exp(spread.mul(spread).negate()).mul(exp(ring.z.mul(-4).div(parameters.w))).mul(ring.w).mul(stopFade);
-      sum.addAssign(delta.div(max(.001, distance)).mul(cos(band.mul(2 * Math.PI).div(parameters.z))).mul(amplitude).mul(.12));
+      const amplitude = exp(spread.mul(spread).negate()).mul(exp(ring.z.mul(-4).div(parameters.w)))
+        .mul(smoothstep(0, .06, ring.z)).mul(ring.w).mul(stopFade);
+      const frequency = float(2 * Math.PI).div(parameters.z);
+      const phase = band.mul(frequency);
+      const slope = cos(phase).mul(frequency).sub(TSL.sin(phase).mul(spread).mul(2).div(parameters.y)).mul(amplitude).mul(.022);
+      sum.addAssign(vec3(delta.div(max(.001, distance)).mul(slope), max(0, cos(phase)).mul(amplitude)));
     });
-    return sum.mul(smoothstep(0, .025, depth));
+    return sum.mul(smoothstep(0, .018, depth)).mul(resolved);
   });
   return {
-    slope,
+    waves,
     get count() { return count.value as number; },
     set(ripples: readonly LakeRipple[], settings: PuddleWheelRippleSettings, rows: readonly Float32Array[]) {
       count.value = settings.wheelRipplesEnabled && settings.wheelRippleStrength > 0 ? Math.min(ripples.length, rows.length, rings.length) : 0;
@@ -174,13 +180,15 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
     // Rings where the water is (its edge's fade, as the wind's) and the sky is open; no crests (the wind's own above).
     const open = sheltered ? float(1).sub(sheltered(TSL.positionWorld.add(vec3(0, COVER_READ_LIFT, 0)))) : float(1);
     const rings = ripples.slope(TSL.positionWorld, smoothstep(0, .025, depth).mul(open), null);
-    const gradient = surface.gradient.add(rings).add(wheelRipples.slope(TSL.positionWorld.xz, depth));
+    const wheel = wheelRipples.waves(TSL.positionWorld.xz, depth);
+    const glint = vec3(.50, .44, .32).mul(wheel.z.clamp(0, 1)).mul(.35);
+    const gradient = surface.gradient.add(rings).add(wheel.xy);
     const slope = TSL.vec3(gradient.x.negate(), 0, gradient.y.negate());
     material.normalNode = TSL.normalize(normalView.add(TSL.cameraViewMatrix.mul(TSL.vec4(slope, 0)).xyz));
     const planar = reflection !== null;
     material.envMapIntensity = appearance.reflectionStrength * (planar ? 1 - appearance.planarReflectionStrength : 1);
     if (!reflection) {
-      material.emissiveNode = null;
+      material.emissiveNode = glint;
     } else {
       const node = reflection.node;
       // Forge's footprint: 0.4 at the centre, 0.15 at four taps roughness x 3 texels away.
@@ -200,7 +208,7 @@ export function createPuddleMaterial(appearance: PuddleAppearance, sheltered?: (
         .add(node.sample(uv.sub(vec2(0, step))).rgb.mul(0.15));
       const cosine = max(dot(normalView, positionViewDirection), float(0));
       const fresnel = float(F0).add(float(1 - F0).mul(pow(float(1).sub(cosine), 5)));
-      material.emissiveNode = vec3(reflected).mul(fresnel).mul(uReflection).mul(uPlanar);
+      material.emissiveNode = vec3(reflected).mul(fresnel).mul(uReflection).mul(uPlanar).add(glint);
     }
     material.needsUpdate = true;
   };

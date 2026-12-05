@@ -81,6 +81,9 @@ export interface LakeWheelContact {
 }
 export interface LakeRipple { x: number; z: number; age: number; strength: number }
 
+type RippleEmitterSettings = Pick<typeof LAKE_WHEEL_RIPPLE_DEFAULTS,
+  "wheelRipplesEnabled" | "wheelRippleStrength" | "wheelRippleLifetime" | "wheelRippleInterval">;
+
 /** World-space tyre volume versus the water plane. Ground contact is optional:
  * a hanging wheel can cut water; a submerged wheel cannot agitate its surface. */
 export function lakeWheelContact(id: string, wheel: VehicleWheelState, width: number,
@@ -131,9 +134,9 @@ export class LakeRippleState {
   readonly ripples: LakeRipple[] = [];
   private previous = new Map<string, { contact: LakeWheelContact; cooldown: number }>();
   private limit = LAKE_MAX_RIPPLES;
-  private settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS;
-  constructor(settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS = LAKE_WHEEL_RIPPLE_DEFAULTS) { this.settings = settings; }
-  setSettings(settings: typeof LAKE_WHEEL_RIPPLE_DEFAULTS): void { this.settings = settings; }
+  private settings: RippleEmitterSettings;
+  constructor(settings: RippleEmitterSettings = LAKE_WHEEL_RIPPLE_DEFAULTS) { this.settings = settings; }
+  setSettings(settings: RippleEmitterSettings): void { this.settings = settings; }
   setLimit(limit: number): void {
     this.limit = Number.isFinite(limit) ? Math.max(0, Math.min(LAKE_MAX_RIPPLES, Math.floor(limit))) : LAKE_MAX_RIPPLES;
     if (this.ripples.length > this.limit) this.ripples.splice(0, this.ripples.length - this.limit);

@@ -1,13 +1,27 @@
 // Ported from Forge WebGL tests/engine/wheelSink.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { BELLY_FULL_OVERLAP, MAX_SINK_RATE, MIN_SINK_REST_LENGTH, RUT_LATERAL_GAIN, RUT_MAX_SLOPE, SINK_CLEARANCE_MARGIN, bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewSinkDepth, tractionSlip, wheelFootprint, wheelFootprintDepth, wheelSinkLimit } from "./wheelSink.ts";
+import { BELLY_FULL_OVERLAP, MAX_SINK_RATE, MIN_SINK_REST_LENGTH, RUT_LATERAL_GAIN, RUT_MAX_SLOPE, SINK_CLEARANCE_MARGIN, advanceSnowWheelSupport, bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewSinkDepth, tractionSlip, wheelFootprint, wheelFootprintDepth, wheelSinkLimit } from "./wheelSink.ts";
 import { test } from "vitest";
 
 
 type Check = (label: string, fn: () => void) => void;
 const close = (actual: number, expected: number, epsilon = 1e-9): void =>
   assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} != ${expected}`);
+
+test("snow support holds an occupied footprint, climbs with travel, and settles as snow melts", () => {
+  const parked = advanceSnowWheelSupport(null, 0, 0, -.04, .4, .15, .56, false);
+  close(parked.targetHeight, -.04);
+  const jitter = advanceSnowWheelSupport(parked.state, .01, 0, -.04, .4, .15, .56, true);
+  close(jitter.targetHeight, -.04);
+  const climbing = advanceSnowWheelSupport(jitter.state, .2, 0, -.04, .4, .15, .56, true);
+  close(climbing.targetHeight, .06);
+  const stopped = advanceSnowWheelSupport(climbing.state, .2, 0, .06, .8, .15, .56, false);
+  close(stopped.targetHeight, .06);
+  assert.ok(stopped.state.climbGrade > climbing.state.climbGrade);
+  const melted = advanceSnowWheelSupport(stopped.state, .2, 0, .06, .02, 0, .56, false);
+  close(melted.targetHeight, .02);
+});
 
 /** TERRAIN_DEFORMATION Faz 3: pure suspension sink, belly drag, traction, tyre footprint and rut steering checks. */
 export function registerWheelSinkTests(check: Check): void {

@@ -10,7 +10,7 @@ import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "./surface/sinkage.
 import { frameCompaction } from "./surface/wheelTracks.ts";
 import { resistanceImpulse, wheelGroundResistance } from "./surface/softGroundResistance.ts";
 import { computeWheelSurfaceResponse, type SurfaceSample, type VehicleGroundSinkProvider, type VehicleSurfaceContact, type VehicleSurfaceProvider } from "./surface/surfaceResponse.ts";
-import { bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewGroundOffset, tractionSlip, wheelSinkLimit } from "./surface/wheelSink.ts";
+import { advanceSnowWheelSupport, bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewGroundOffset, tractionSlip, wheelSinkLimit } from "./surface/wheelSink.ts";
 import { advanceWheelSpin, limitWheelEngineForce, longitudinalSlip } from "./surface/wheelTraction.ts";
 import { computeVehicleAerodynamics, initialVehicleDrivetrainState } from "./vehicle/vehicleDrivetrain.ts";
 import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type VehicleMotionState, type VehicleState } from "./vehicle/vehicleTypes.ts";
@@ -85,6 +85,8 @@ export class VehiclePhysics {
       engineLoad: 0,
       sink: [],
       snowBurial: [],
+      snowSupport: [],
+      snowClearance: [],
       sinkLimits: [],
       tractionSlip: [],
       surfaceContacts: [],
@@ -125,6 +127,7 @@ export class VehiclePhysics {
     record.tractionSlip.fill(0);
     record.surfaceContacts.fill(null);
     record.snowBurial.fill(0);
+    record.snowSupport.fill(null);
     record.sink.fill(0);
     record.soil?.fill(null);
     record.definition.wheels.forEach((wheel, index) => record.controller?.setWheelSuspensionRestLength(index, wheel.suspensionRestLength));
@@ -321,6 +324,8 @@ export class VehiclePhysics {
     const bottom = chassisBottomY(body.collider);
     record.sink = definition.wheels.map(() => 0);
     record.snowBurial = definition.wheels.map(() => 0);
+    record.snowSupport = definition.wheels.map(() => null);
+    record.snowClearance = definition.wheels.map((wheel) => Math.max(0, bottom - wheel.position[1] + wheel.suspensionRestLength + wheel.radius));
     record.sinkLimits = definition.wheels.map((wheel) => wheelSinkLimit(wheel, bottom));
     record.tractionSlip = definition.wheels.map(() => 0);
     record.surfaceContacts = definition.wheels.map(() => null);
@@ -383,7 +388,7 @@ export class VehiclePhysics {
       });
       record.groundResistance = record.definition.wheels.map((wheel, index) => controller.wheelIsInContact(index)
         ? wheelGroundResistance(samples[index]!, controller.wheelSuspensionForce(index) ?? 0,
-          Math.max(0, record.sink[index] ?? 0) + record.snowBurial[index]!, wheel.radius, forwardSpeed) : 0);
+          Math.max(0, record.sink[index] ?? 0) + record.snowBurial[index]!, wheel.radius, forwardSpeed, record.snowSupport[index]?.climbGrade) : 0);
       const drive = computeVehicleDrive(
         record.definition,
         record.input,
@@ -474,7 +479,7 @@ export class VehiclePhysics {
         const sample = this.vehicleSurfaceProvider?.(record.entityId, index,
           this.vehicleWheelGroundEntity(controller, index), [point.x, point.y, point.z]) ?? null;
         const force = wheelGroundResistance(sample, controller.wheelSuspensionForce(index) ?? 0,
-          Math.max(0, record.sink[index] ?? 0) + record.snowBurial[index]!, wheel.radius, speed);
+          Math.max(0, record.sink[index] ?? 0) + record.snowBurial[index]!, wheel.radius, speed, record.snowSupport[index]?.climbGrade);
         record.groundResistance![index] = force;
         if (speed < 1e-9 || force <= 0) return;
         const direction = { x: tangent.x / speed, y: tangent.y / speed, z: tangent.z / speed };
@@ -516,6 +521,9 @@ export class VehiclePhysics {
     }
     // Rut steering reads the ground ahead of a rolling wheel; a creeping or parked car has no "ahead".
     const travel = Math.abs(forwardSpeed) < RUT_STEERING_MIN_SPEED ? 0 : Math.sign(forwardSpeed);
+    const velocity = body.linvel();
+    // Reject contact drift caused by suspension settling and wheelspin at rest.
+    const moving = Math.hypot(velocity.x, velocity.z) > 0.025;
     let changed = false;
     let overlap = 0;
     let resistance = 0;
@@ -538,7 +546,7 @@ export class VehiclePhysics {
       }) : null;
       let depth = sink && Number.isFinite(sink.depth) ? Math.max(0, sink.depth) : 0;
       const snowHeight = sink?.snowHeight && Number.isFinite(sink.snowHeight) ? Math.max(0, sink.snowHeight) : 0;
-      record.snowBurial[index] = Math.min(depth, snowHeight);
+      const previous = record.sink[index] ?? 0;
       const sample = sinkSample(index);
       const soil = snowHeight === 0 ? sample?.softGround : undefined;
       if (contact && sample && soil) {
@@ -554,8 +562,12 @@ export class VehiclePhysics {
           soil.maxDepth * sample.deformability);
         record.soil![index] = { x: staying ? previous.x : contact.x, z: staying ? previous.z : contact.z, depth };
       } else if (record.soil) record.soil[index] = null;
-      if (snowHeight > 0) {
-        target = record.snowBurial[index]! - snowHeight;
+      if (contact && snowHeight > 0) {
+        const hardPoint = controller.wheelHardPoint(index) ?? contact;
+        const support = advanceSnowWheelSupport(record.snowSupport[index], hardPoint.x, hardPoint.z,
+          -previous, snowHeight, depth, wheel.radius, moving);
+        record.snowSupport[index] = support.state;
+        target = -support.targetHeight;
       } else if (contact && depth > 0) {
         const limit = record.sinkLimits[index] ?? 0;
         target = Math.min(depth, limit);
@@ -567,8 +579,16 @@ export class VehiclePhysics {
         const push = rutLateralImpulse(sink?.slope ?? 0, controller.wheelSuspensionForce(index) ?? 0, wheelHeading, deltaSeconds);
         if (push[0] !== 0 || push[2] !== 0) body.applyImpulseAtPoint({ x: push[0], y: 0, z: push[2] }, contact, true);
       }
-      const previous = record.sink[index] ?? 0;
+      if (snowHeight === 0) record.snowSupport[index] = null;
       const next = slewGroundOffset(previous, target, deltaSeconds);
+      const burial = Math.max(0, snowHeight - Math.max(0, -next));
+      record.snowBurial[index] = burial;
+      const buriedChassis = snowHeight > 0 ? Math.max(0, snowHeight + next - record.snowClearance[index]!) : 0;
+      if (buriedChassis > 0) {
+        overlap += buriedChassis;
+        resistance += sink?.resistance ?? 0;
+        sinking += 1;
+      }
       if (next === previous) return;
       record.sink[index] = next;
       controller.setWheelSuspensionRestLength(index, wheel.suspensionRestLength - next);
@@ -577,7 +597,6 @@ export class VehiclePhysics {
     if (changed) body.wakeUp();
     if (overlap > 0 && sinking > 0) {
       // Spread over every wheel: one wheel in a deep hole drags a quarter as hard as four.
-      const velocity = body.linvel();
       const impulse = bellyDragImpulse(
         [velocity.x, velocity.y, velocity.z],
         overlap / record.definition.wheels.length,

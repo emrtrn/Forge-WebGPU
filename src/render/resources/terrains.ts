@@ -25,7 +25,7 @@
 
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
-import { resolveTerrainPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
+import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
@@ -73,12 +73,12 @@ export interface TerrainLayerInput {
   readonly forestFloorPatchSeed?: number;
   /** How the layer's runtime tracks look (phase 8b): its physical material's soft profile; absent: it takes no tracks. */
   readonly tracks?: TerrainLayerTracks;
+  /** A different wet preset's track look. Null means the wet preset is firm. */
+  readonly wetTracks?: TerrainLayerTracks | null;
 }
 
 /** A paint layer's track look from its physical material and overrides; null when it takes no tracks. */
-export function terrainLayerTracks(layer: Pick<WorldTerrainDef["layers"][number], "physicalMaterial" | "physicalMaterialOverrides">): TerrainLayerTracks | null {
-  if (!layer.physicalMaterial) return null;
-  const profile = resolveTerrainPhysicalMaterial(layer.physicalMaterial, layer.physicalMaterialOverrides).deformation;
+function terrainLayerTracks(profile: ReturnType<typeof resolveTerrainPhysicalMaterial>["deformation"]): TerrainLayerTracks | null {
   if (!profile || !(profile.maxDepth > 0)) return null;
   return { tint: [profile.tint[0], profile.tint[1], profile.tint[2]], tintStrength: profile.tintStrength, wetness: profile.wetness };
 }
@@ -240,10 +240,16 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         target.layers.slice(0, TERRAIN_RENDER_LAYERS).map(async (layer): Promise<TerrainLayerInput> => {
           const own = layer.color ?? "#808080";
           const weather = resolveLayerWeather({ weather: layer.weather, physicalMaterial: layer.physicalMaterial ?? null });
-          const tracks = terrainLayerTracks(layer);
+          const tracks = terrainLayerTracks(resolveTerrainPhysicalMaterial(layer.physicalMaterial, layer.physicalMaterialOverrides).deformation);
+          const wetPreset = resolveTerrainWetPhysicalMaterial(layer.physicalMaterial, weather.wetPhysicalMaterial);
+          const wetTracks = terrainLayerTracks(wetPreset?.deformation);
+          const trackLooks = {
+            ...(tracks ? { tracks } : {}),
+            ...(wetPreset && (tracks || wetTracks) ? { wetTracks } : {}),
+          };
           const plain: TerrainLayerInput = {
             color: own, texture: null, scale: terrainLayerScale(width, 0, [1, 1]), roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null, weather,
-            ...(tracks ? { tracks } : {}),
+            ...trackLooks,
           };
           if (!layer.material || options.materials === null) return plain;
           try {
@@ -260,7 +266,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
               roughnessTexture: material.roughnessTexture,
               detail: material.detail,
               weather,
-              ...(tracks ? { tracks } : {}),
+              ...trackLooks,
               ...(layer.forestFloorPatchSeed === undefined ? {} : { forestFloorPatchSeed: layer.forestFloorPatchSeed }),
             };
           } catch (error) {

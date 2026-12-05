@@ -2,7 +2,13 @@
 // late loads; a late promise cannot attach a texture to a removed puddle.
 import type { Texture } from "three/webgpu";
 import { resourceKey } from "../resources/resourceCache.ts";
+import { STARTER_WATER_NORMAL } from "../resources/textures.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
+
+export function puddleWindNormal(resources: Pick<WorldResources, "hasTexture">, enabled: boolean, authored: string | null): string | null {
+  if (!enabled) return null;
+  return authored ?? (resources.hasTexture?.(STARTER_WATER_NORMAL) ? STARTER_WATER_NORMAL : null);
+}
 
 export function createPuddleWindNormal(resources: WorldResources, set: (normal: Texture | null) => void) {
   let guid: string | null = null;

@@ -55,7 +55,7 @@ import { PuddleReflections, type PuddleReflectionCeiling } from "../../render/sy
 import { defineRenderBinding, type RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
-import { createPuddleWindNormal } from "../../render/sync/puddleWindNormal.ts";
+import { createPuddleWindNormal, puddleWindNormal } from "../../render/sync/puddleWindNormal.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { Puddle, PuddleStatusKey, type PuddleData, type PuddleResult } from "./schema.ts";
@@ -67,13 +67,14 @@ const BED_REFILL_MS = 100;
 
 const MESSAGES = {
   loading: "Su hazırlanıyor…",
-  dry: "Tohum noktası kuru; su seviyesini yükseltin veya başka bir çukur seçin.",
-  "open-boundary": "Su çalışma alanının sınırına ulaştı. Alanı genişletin veya seviyeyi düşürün; önceki geçerli yüzey korundu.",
+  dry: "Su seviyesi çukur tabanının altında. Aktörü Y ekseninde biraz yükseltin veya çukurun dibine taşıyın.",
+  "open-boundary": "Su çalışma alanının sınırına taşıyor. Aktörü çukurun dibine taşıyın, su seviyesini düşürün veya Working Area değerini büyütün.",
   "missing-terrain": "Bağlı su alanında terrain eksik. Önceki geçerli yüzey korundu; boşluklar suyla doldurulmadı.",
-  "no-terrain": "Tohum noktasının altında terrain yok.",
+  "no-terrain": "Tohum noktasının altında World Terrain yok. Aktörü arazideki bir çukurun üzerine taşıyın.",
 } as const;
 
 interface TerrainSource { readonly actor: ActorId; readonly component: string }
+interface PuddlePlacement { readonly seed: [number, number]; readonly level: number }
 
 /** The ground a fill used: the plain bed over the tiles it read, and the tracks it followed (phase 8d). */
 interface Bed {
@@ -98,6 +99,8 @@ interface Placed {
   readonly material: PuddleMaterial;
   readonly wheels: PuddleRippleState;
   result: PuddleResult;
+  /** Last requested world-space fill, independent of the mutable actor transform. */
+  fillPlacement: PuddlePlacement;
   /** Bumped by every change: a stale fill drops its outcome. */
   revision: number;
   job: { revision: number; level: number; terrain: TerrainSource; steps: Generator<void, TerrainPuddleGeometry> } | null;
@@ -122,7 +125,10 @@ export function puddleWeatherFill(followWeather: boolean | undefined, liveFill: 
   return Math.min(1, Math.max(0, liveFill));
 }
 
-function readyMessage(area: number, fill: number | null): string {
+function readyMessage(area: number, fill: number | null, visible: boolean): string {
+  if (fill !== null && !visible) {
+    return `Havza hazır. Hava doluluğu %${fill} olduğu için su görünmüyor. Suyu şimdi görmek için Follow Weather'ı kapatın.`;
+  }
   return `${area.toFixed(2)} m² · Hazır.${fill === null ? "" : ` Hava doluluğu %${fill}.`}`;
 }
 
@@ -134,7 +140,7 @@ function appearanceOf(data: PuddleData): PuddleAppearance {
 }
 
 /** The seed and level: the component's world position. */
-function placement(ctx: RenderBindingContext, actor: WorldActor, key: string): { seed: [number, number]; level: number } {
+function placement(ctx: RenderBindingContext, actor: WorldActor, key: string): PuddlePlacement {
   const position = new THREE.Vector3().setFromMatrixPosition(componentWorldMatrix(ctx.world, actor, key));
   return { seed: [position.x, position.z], level: position.y };
 }
@@ -233,23 +239,25 @@ export default defineRenderBinding({
     };
 
     /** Starts a fill for the entry as it is now. */
-    const fill = (entry: Placed): void => {
+    const fill = (entry: Placed, location: PuddlePlacement): void => {
+      entry.fillPlacement = location;
       entry.revision += 1;
       const revision = entry.revision;
       entry.job = null;
       entry.busy ??= ctx.resources.busy();
       entry.result = { status: "loading", area: entry.result.area, message: MESSAGES.loading };
-      const { seed, level } = placement(ctx, entry.actor, entry.key);
+      const { seed, level } = location;
       const previousTerrain = entry.terrainKey;
       entry.terrainKey = null;
       entry.bed = null;
       void (async () => {
-        const found = await findTerrain(seed);
+        const found = await findTerrain(seed).finally(() => {
+          if (previousTerrain) ctx.resources.release(previousTerrain);
+        });
         if (entry.removed || revision !== entry.revision) {
           if (found) ctx.resources.release(found.key);
           return;
         }
-        if (previousTerrain) ctx.resources.release(previousTerrain);
         if (!found) {
           settle(entry, { status: "no-terrain", area: 0, message: MESSAGES["no-terrain"] });
           return;
@@ -294,14 +302,17 @@ export default defineRenderBinding({
         entry.material.setWaterDrop(drop);
         reflections.setDrop(entry.mesh, drop);
       }
+      const wasVisible = entry.mesh.visible;
       entry.mesh.visible = entry.water !== null && drop < entry.maxDepth - 1e-4;
       const coversSnow = entry.mesh.visible;
       if (coversSnow !== entry.snowCover.visible || (coversSnow && moved)) ctx.precipitationCover?.invalidate();
       entry.snowCover.visible = coversSnow;
       const shown = entry.data.followWeather === false || live === null ? null : Math.round(fill * 100);
-      if (shown !== entry.shownFill) {
+      if (shown !== entry.shownFill || wasVisible !== entry.mesh.visible) {
         entry.shownFill = shown;
-        if (entry.result.status === "ready") entry.result = { ...entry.result, message: readyMessage(entry.result.area, shown) };
+        if (entry.result.status === "ready") {
+          entry.result = { ...entry.result, message: readyMessage(entry.result.area, shown, entry.mesh.visible) };
+        }
       }
     };
 
@@ -330,7 +341,7 @@ export default defineRenderBinding({
         level, mode: entry.data.reflectionMode, quality: entry.data.reflectionQuality, planarStrength: entry.data.planarReflectionStrength,
       });
       applyWeather(entry, true);
-      const message = data.status === "ready" ? readyMessage(data.area, entry.shownFill) : MESSAGES[data.status];
+      const message = data.status === "ready" ? readyMessage(data.area, entry.shownFill, entry.mesh.visible) : MESSAGES[data.status];
       settle(entry, { status: data.status, area: data.area, message });
     };
 
@@ -354,12 +365,13 @@ export default defineRenderBinding({
         windNormal: createPuddleWindNormal(ctx.resources, (texture) => material.setWindNormal(texture)),
         id: `${actor.id}/${key}`, actor, key, data, mesh, material, snowCover, wheels: new PuddleRippleState(),
         result: { status: "loading", area: 0, message: MESSAGES.loading },
+        fillPlacement: placement(ctx, actor, key),
         revision: 0, job: null, terrainKey: null, bed: null, busy: null, removed: false,
         water: null, waterTerrain: null, maxDepth: 0, drop: -1, shownFill: null,
       };
       placed.set(entry.id, entry);
-      entry.windNormal.update(data.windNormal);
-      fill(entry);
+      entry.windNormal.update(puddleWindNormal(ctx.resources, data.windRipplesEnabled, data.windNormal));
+      fill(entry, entry.fillPlacement);
     };
 
     const remove = (id: string): void => {
@@ -438,18 +450,18 @@ export default defineRenderBinding({
               add(actor, key, data);
               continue;
             }
-            const before = placement(ctx, entry.actor, key);
+            const before = entry.fillPlacement;
             entry.actor = actor;
             const after = placement(ctx, actor, key);
             const moved = before.seed[0] !== after.seed[0] || before.seed[1] !== after.seed[1] || before.level !== after.level;
             const resized = data.size !== entry.data.size;
             entry.data = data;
             entry.material.setAppearance(appearanceOf(data));
-            entry.windNormal.update(data.windNormal);
+            entry.windNormal.update(puddleWindNormal(ctx.resources, data.windRipplesEnabled, data.windNormal));
             if (moved || resized) {
               entry.wheels.clear();
               entry.material.setWheelRipples([], data, []);
-              fill(entry);
+              fill(entry, after);
             } else if (entry.result.status === "ready") {
               reflections.set(entry.mesh, entry.material, {
                 level: after.level, mode: data.reflectionMode, quality: data.reflectionQuality, planarStrength: data.planarReflectionStrength,

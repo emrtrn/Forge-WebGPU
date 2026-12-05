@@ -126,6 +126,35 @@ test("W8: a wet preset follows local wetting and painted snow survives a melt", 
   assert.equal(permanent.contactAt(contactPoint)!.terrain!.snowDepth, 0);
 });
 
+test("wet soil blends deformation and sinkage with the same contact weights", () => {
+  for (const dry of [null, "sand"]) {
+    const layer = { ...LAYERS(dry, null)[0]!, weather: { wetPhysicalMaterial: "mud" } };
+    let weather = weatherAt(0);
+    const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain([layer]), true)!, () => weather);
+    const mud = resolveSurfaceSample("mud").softGround!;
+    const dryDepth = resolveSurfaceSample(dry).softGround?.maxDepth ?? 0;
+    assert.equal(sampler.deformable, true);
+    assert.equal(sampler.deformationAt(contactPoint)?.maxDepth ?? 0, dryDepth);
+    for (const share of [0.25, 0.75, 1]) {
+      weather = weatherAt(0, share);
+      const deformation = sampler.deformationAt(contactPoint)!;
+      const soil = sampler.contactAt(contactPoint)!.terrain!.baseProfile;
+      close(deformation.maxDepth * deformation.deformability, dryDepth * (1 - share) + mud.maxDepth * share);
+      close(deformation.maxDepth, soil.softGround!.maxDepth);
+      close(deformation.deformability, soil.deformability);
+      close(deformation.digRate, soil.softGround!.digRate);
+    }
+    weather = weatherAt(.3, 1);
+    const snow = sampler.contactAt(contactPoint)!;
+    assert.equal(snow.materialId, "snow");
+    assert.deepEqual(snow.terrain!.baseProfile, resolveSurfaceSample("mud"));
+    for (const block of [{ sheltered: () => true }, { submerged: () => true }, {}]) {
+      weather = { ...weatherAt(0, Object.keys(block).length > 0 ? 1 : 0), ...block };
+      assert.equal(sampler.deformationAt(contactPoint)?.maxDepth ?? 0, dryDepth);
+    }
+  }
+});
+
 export function registerTerrainSurfaceTests(check: Check): void {
   check("terrain surface: a terrain with no physical material layer builds no source", () => {
     assert.equal(terrainLayerPhysicalMaterials([{}, { physicalMaterial: null }]), null);

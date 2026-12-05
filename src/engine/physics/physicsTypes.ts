@@ -9,6 +9,7 @@ import { type ColliderComponent, type TransformComponent } from "./colliderTypes
 import { type NavigationRole } from "./collision.ts";
 import { type PoseQuat } from "./fixedStep.ts";
 import type { VehicleSurfaceContact } from "./surface/surfaceResponse.ts";
+import type { SnowWheelSupport } from "./surface/wheelSink.ts";
 import { type VehicleDefinition, type VehicleDrivetrainState, type VehicleInput, type VehicleTelemetry } from "./vehicle/vehicleTypes.ts";
 
 import type { PhysicsSurfaceTriangle } from "./physicsQuery.ts";
@@ -95,6 +96,9 @@ export interface VehicleRecord {
   sink: number[];
   /** Physical burial into added snow, independent of elevation above its collider. */
   snowBurial: number[];
+  snowSupport: (SnowWheelSupport | null)[];
+  /** Height of the dry chassis bottom above each tyre's nominal ground contact. */
+  snowClearance: number[];
   /** Deepest sink per wheel before the chassis would touch the terrain collider. */
   sinkLimits: number[];
   /** Per-wheel `tractionSlip` read back after the latest slice. */

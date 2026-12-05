@@ -48,6 +48,13 @@ export function createTerrainWaterEffects() {
 
 export type TerrainWaterEffects = ReturnType<typeof createTerrainWaterEffects>;
 
+/** Existing connected-water masks also keep a terrain rut film below the open water from reflecting twice. */
+export function terrainWaterCoverage(sources: readonly TerrainWaterEffect[], xz: Node<"vec2">): Node<"float"> | null {
+  const samples = sources.flatMap((source) => source.sample ? [source.sample] : []);
+  if (samples.length === 0) return null;
+  return samples.reduce<Node<"float">>((coverage, sample) => TSL.max(coverage, sample(xz).y), TSL.float(0));
+}
+
 /** The existing caustic mask is independent of terrain shore wetness. */
 async function prepareCausticMask(bounds: readonly [number, number, number, number], spacing: number,
   sample: (x: number, z: number) => { depth: number } | null, atlas: TerrainWaterAtlas, work: CooperativeWork) {

@@ -23,7 +23,7 @@ import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
 import { createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
-import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
+import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import { TERRAIN_RENDER_LAYERS } from "./terrainRenderData.ts";
 import { terrainTileNormalXZAt, worldTerrainRenderSource } from "./terrainRenderSource.ts";
 import { tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
@@ -98,6 +98,11 @@ export interface TerrainContactWeather {
 
 type DeformationProfile = NonNullable<PhysicalMaterialDef["deformation"]>;
 
+function deformationProfile(material: PhysicalMaterialDef | null): DeformationProfile | null {
+  const profile = material?.deformation;
+  return profile && profile.maxDepth > 0 ? profile : null;
+}
+
 /** Per-layer physical material ids, or `null` when no layer has one. */
 export function terrainLayerPhysicalMaterials(
   layers: readonly { readonly physicalMaterial?: string | null }[],
@@ -154,6 +159,7 @@ export class TerrainSurfaceSampler {
   private readonly layerProfiles: readonly (DeformationProfile | null)[];
   private readonly layerWeather: readonly LayerWeather[];
   private readonly wetSamples: readonly (SurfaceSample | null)[];
+  private readonly wetProfiles: readonly (DeformationProfile | null)[];
   private readonly weights: number[] = [];
   private readonly readWeather: () => TerrainContactWeather | null;
 
@@ -166,23 +172,37 @@ export class TerrainSurfaceSampler {
     const profiles = source.physicalMaterials.map((id, index) => resolveTerrainPhysicalMaterial(id, source.physicalMaterialOverrides?.[index]));
     this.layerSamples = profiles.map(surfaceSampleFromProfile);
     this.layerWeather = source.layerWeather ?? source.physicalMaterials.map((physicalMaterial) => resolveLayerWeather({ physicalMaterial }));
-    this.wetSamples = this.layerWeather.map(({ wetPhysicalMaterial }, index) =>
-      wetPhysicalMaterial !== null && wetPhysicalMaterial !== source.physicalMaterials[index]
-        ? surfaceSampleFromProfile(resolveTerrainPhysicalMaterial(wetPhysicalMaterial)) : null);
-    this.layerProfiles = profiles.map((material) => {
-      const profile = material.deformation;
-      return profile && profile.maxDepth > 0 ? profile : null;
-    });
+    const wetProfiles = this.layerWeather.map(({ wetPhysicalMaterial }, index) =>
+      resolveTerrainWetPhysicalMaterial(source.physicalMaterials[index], wetPhysicalMaterial));
+    this.wetSamples = wetProfiles.map((material) => material ? surfaceSampleFromProfile(material) : null);
+    this.layerProfiles = profiles.map(deformationProfile);
+    this.wetProfiles = wetProfiles.map(deformationProfile);
   }
 
   /** Whether any layer can be deformed at all; a terrain of only grippy layers never stamps tracks. */
   get deformable(): boolean {
-    return this.layerProfiles.some((profile) => profile !== null);
+    return this.layerProfiles.some(Boolean) || this.wetProfiles.some(Boolean);
+  }
+
+  private weatherGround(point: VehicleVec3, weather: TerrainContactWeather, snow: boolean): TerrainWeatherPoint | null {
+    const ground = this.source.weatherPointAt?.(point, snow);
+    return !ground || weather.submerged?.(point) || weather.sheltered?.(ground.position, ground.normal) ? null : ground;
+  }
+
+  private wetnessAt(ground: TerrainWeatherPoint, weather: TerrainContactWeather): number {
+    return weather.surface.wetness * wetShare(ground.normal, weather.wind ?? null, weather.settings);
+  }
+
+  private layerWetShare(index: number, wetness: number): number {
+    return this.wetSamples[index] ? wetness * (this.layerWeather[index] ?? LAYER_WEATHER_DEFAULTS).wetting : 0;
   }
 
   /** `null` off the terrain or where no deformable layer carries weight. */
   deformationAt(point: VehicleVec3): SurfaceDeformationSample | null {
     if (!this.deformable || !this.source.weightsAt(point, this.weights)) return null;
+    const weather = this.wetSamples.some(Boolean) ? this.readWeather() : null;
+    const ground = weather && weather.surface.wetness > 0 ? this.weatherGround(point, weather, false) : null;
+    const wet = ground && weather ? this.wetnessAt(ground, weather) : 0;
     let total = 0;
     let soft = 0;
     let maxDepth = 0;
@@ -191,11 +211,8 @@ export class TerrainSurfaceSampler {
     let recoveryRate = 0;
     let sinkResistance = 0;
     let wetness = 0;
-    this.weights.forEach((weight, index) => {
-      if (!Number.isFinite(weight) || weight <= 0) return;
-      total += weight;
-      const profile = this.layerProfiles[index];
-      if (!profile) return;
+    const accumulate = (profile: DeformationProfile | null | undefined, weight: number) => {
+      if (!profile || weight <= 0) return;
       soft += weight;
       maxDepth += profile.maxDepth * weight;
       compaction += profile.compaction * weight;
@@ -203,6 +220,13 @@ export class TerrainSurfaceSampler {
       recoveryRate += profile.recoveryRate * weight;
       sinkResistance += profile.sinkResistance * weight;
       wetness += profile.wetness * weight;
+    };
+    this.weights.forEach((weight, index) => {
+      if (!Number.isFinite(weight) || weight <= 0) return;
+      total += weight;
+      const wetWeight = weight * this.layerWetShare(index, wet);
+      accumulate(this.layerProfiles[index], weight - wetWeight);
+      accumulate(this.wetProfiles[index], wetWeight);
     });
     if (soft === 0) return null;
     return {
@@ -249,8 +273,8 @@ export class TerrainSurfaceSampler {
     const snow = surface.snowDepth > 0 && snowCoversTerrain(surface.snowCoverage, settings.snowSpread);
     const wet = surface.wetness > 0 && this.wetSamples.some((sample) => sample !== null);
     if (!snow && !wet) return baseContact;
-    const ground = this.source.weatherPointAt?.(point, snow);
-    if (!ground || weather.submerged?.(point) || weather.sheltered?.(ground.position, ground.normal)) return baseContact;
+    const ground = this.weatherGround(point, weather, snow);
+    if (!ground) return baseContact;
 
     let accepted = 0, renderWeight = 0;
     const renderLayers = Math.min(this.layerWeather.length, TERRAIN_RENDER_LAYERS);
@@ -265,20 +289,26 @@ export class TerrainSurfaceSampler {
       position: ground.position, normalY: ground.snowNormalY, snowAccept,
     }) : 0;
     const depthBlend = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowDepth);
-    const wetness = wet ? surface.wetness * wetShare(ground.normal, weather.wind ?? null, settings) : 0;
+    const wetness = wet ? this.wetnessAt(ground, weather) : 0;
     const live: SurfaceContribution[] = [];
+    const substrate: SurfaceContribution[] = [];
     let snowWeight = 0, wetWeight = 0;
     for (const { index, materialId, profile, weight } of painted) {
       const response = this.layerWeather[index] ?? LAYER_WEATHER_DEFAULTS;
       const white = depthBlend * response.snowAccept;
       const wetSample = this.wetSamples[index];
-      const wetShareOfBase = wetSample ? wetness * response.wetting : 0;
-      const soaked = wetShareOfBase * (1 - white);
+      const wetShareOfBase = this.layerWetShare(index, wetness);
       if (white > 0) live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: weight * white });
-      if (wetSample && soaked > 0) live.push({ materialId: response.wetPhysicalMaterial, profile: wetSample, weight: weight * soaked });
-      live.push({ materialId, profile, weight: weight * (1 - white) * (1 - wetShareOfBase) });
+      if (wetSample && wetShareOfBase > 0) {
+        const soaked = { materialId: response.wetPhysicalMaterial, profile: wetSample, weight: weight * wetShareOfBase };
+        substrate.push(soaked);
+        live.push({ ...soaked, weight: soaked.weight * (1 - white) });
+      }
+      const dry = { materialId, profile, weight: weight * (1 - wetShareOfBase) };
+      substrate.push(dry);
+      live.push({ ...dry, weight: dry.weight * (1 - white) });
       snowWeight += weight * white;
-      wetWeight += weight * soaked;
+      wetWeight += weight * wetShareOfBase;
     }
     // A zero-weight texel takes W7's first-layer snow acceptance over neutral ground.
     if (total === 0 && depthBlend > 0) {
@@ -294,8 +324,10 @@ export class TerrainSurfaceSampler {
     for (const [id, weight] of byMaterial) {
       if (weight > byMaterial.get(materialId)!) materialId = id;
     }
-    return { profile: blendSurface(live, total), materialId,
-      terrain: { baseProfile, snowDepth, snowShare: snowWeight / total } };
+    const profile = blendSurface(live, total);
+    return { profile, materialId,
+      terrain: { baseProfile: wetWeight === 0 ? baseProfile : snowWeight === 0 ? profile : blendSurface(substrate, total),
+        snowDepth, snowShare: snowWeight / total } };
   }
 }
 
@@ -318,7 +350,7 @@ function blendSurface(layers: readonly SurfaceContribution[], total: number): Su
     deformability += sample.deformability * share;
     tractionCoefficient += (sample.tractionCoefficient ?? 1) * share;
     hasTractionCoefficient ||= sample.tractionCoefficient !== undefined;
-    if (sample.softGround) {
+    if (sample.softGround && sample.deformability > 0) {
       softWeight += share;
       for (const key of Object.keys(softGround) as (keyof typeof softGround)[]) softGround[key] += softGroundParameter(sample.softGround, key) * share;
     }

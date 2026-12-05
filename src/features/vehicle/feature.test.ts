@@ -51,7 +51,7 @@ interface DriveOptions {
   readonly probe?: readonly [number, number];
 }
 
-async function openDrive(material: string | null, { store, initialSlot }: DriveOptions, liveWeather = false) {
+async function openDrive(material: string | null, { store, initialSlot }: DriveOptions, liveWeather = false, wetMaterial?: string) {
   let pending: ((time: number) => void) | undefined;
   const options = {
     strict: true,
@@ -60,6 +60,7 @@ async function openDrive(material: string | null, { store, initialSlot }: DriveO
     headlessTerrain: async () => {
       const document = createFlatWorldTerrain({ name: "Test", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
       if (material) document.def.layers[0] = { ...document.def.layers[0]!, physicalMaterial: material };
+      if (wetMaterial) document.def.layers[0] = { ...document.def.layers[0]!, weather: { wetPhysicalMaterial: wetMaterial } };
       return document;
     },
     screen: { info: () => {}, error: ({ title, message }) => { throw new Error(`${title} ${message}`); }, clear: () => {} },
@@ -89,6 +90,7 @@ async function drive(material: string | null, { throttle = 1, frames = 120, stor
   const rutAt = [x, (startZ + z) / 2] as const;
   const result = {
     snapshot: deformation.snapshot(), state, rutAt, rut: deformation.sample(...rutAt).depth,
+    rutRipples: deformation.rutRipples().length,
     probed: probe ? deformation.sample(...probe).depth : 0,
     saved: saveSlot ? world.services.require(CheckpointKey).save(saveSlot) : false,
   };
@@ -97,7 +99,7 @@ async function drive(material: string | null, { throttle = 1, frames = 120, stor
 }
 
 test("vehicle wheels leave tracks in a deformable terrain layer and the window follows the car", async () => {
-  const { snapshot, state, rut } = await drive("mud");
+  const { snapshot, state, rut, rutRipples } = await drive("mud");
   expect(snapshot).not.toBeNull();
   expect(snapshot!.activeCells).toBeGreaterThan(0);
   expect(snapshot!.maxDepth).toBeGreaterThan(0);
@@ -105,12 +107,111 @@ test("vehicle wheels leave tracks in a deformable terrain layer and the window f
   const [x, , z] = state.wheels[0]!.hardPoint!;
   expect(Math.hypot(snapshot!.centre[0] - x, snapshot!.centre[1] - z)).toBeLessThan(3);
   expect(rut).toBeGreaterThan(0);
+  expect(rutRipples).toBeGreaterThan(0);
+});
+
+test("dry sand forms ruts without producing standing-water waves", async () => {
+  const { rut, rutRipples } = await drive("sand");
+  expect(rut).toBeGreaterThan(0);
+  expect(rutRipples).toBe(0);
 });
 
 test("a terrain without deformable layers keeps no track window", async () => {
   const { snapshot, rut } = await drive(null);
   expect(snapshot).toBeNull();
   expect(rut).toBe(0);
+});
+
+test("rain makes firm terrain take mud ruts and drying keeps the ruts without stamping fresh firm ground", async () => {
+  const { game, advance } = await openDrive(null, {}, true, "mud");
+  const { services } = game.world;
+  const weather = services.require(WorldEnvironmentKey).controller;
+  const tracks = services.require(TerrainDeformationKey);
+  const vehicle = services.require(VehicleServiceKey);
+  try {
+    advance(30);
+    vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    advance(15);
+    expect(tracks.field()!.stats().activeCellCount).toBe(0);
+    expect(vehicle.state(car.id)!.wheels.every((wheel) => (wheel.sinkDepth ?? 0) === 0)).toBe(true);
+
+    weather.setWeather("rain");
+    weather.setSurface({ wetness: 1 });
+    advance(45);
+    const wet = tracks.field()!.stats();
+    expect(wet.activeCellCount).toBeGreaterThan(0);
+    expect(wet.maxDepth).toBeGreaterThan(.02);
+    expect(vehicle.state(car.id)!.wheels.some((wheel) => (wheel.sinkDepth ?? 0) > .01)).toBe(true);
+
+    weather.setWeather("clear");
+    weather.setSurface({ wetness: 0, puddleFill: 0 });
+    advance(12);
+    expect(tracks.snapshot()!.stampedWheels).toBe(0);
+    expect(tracks.field()!.stats().maxDepth).toBe(wet.maxDepth);
+  } finally {
+    game.stop();
+  }
+});
+
+test("snow accumulates around a stopped car and shallow snow supports the tyres after real travel", async () => {
+  const { game, advance } = await openDrive(null, {}, true);
+  const { services } = game.world;
+  const weather = services.require(WorldEnvironmentKey).controller;
+  const vehicle = services.require(VehicleServiceKey);
+  const pose = () => game.world.context.actor(car.id)!.transform.p;
+  const park = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+  try {
+    vehicle.input(car.id, park);
+    advance(120);
+    const parked = [...pose()];
+    weather.setWeather("snow");
+    weather.setSurface({ snowCoverage: 1, snowDepth: .14 });
+    advance(90);
+    expect(Math.abs(pose()[1] - parked[1]!)).toBeLessThan(.015);
+    expect(vehicle.state(car.id)!.wheels.every((wheel) => (wheel.sinkDepth ?? 0) >= -.005)).toBe(true);
+
+    vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    advance(300);
+    expect(pose()[2] - parked[2]!).toBeGreaterThan(1);
+    expect(vehicle.state(car.id)!.wheels.some((wheel) => (wheel.sinkDepth ?? 0) < -.025)).toBe(true);
+
+    vehicle.input(car.id, park);
+    advance(100);
+    const onSnow = [...pose()];
+    weather.setSurface({ snowDepth: .45 });
+    advance(80);
+    expect(pose()[1] - onSnow[1]!).toBeLessThan(.015);
+    weather.setWeather("clear");
+    weather.setSurface({ snowDepth: 0, snowCoverage: 0 });
+    advance(80);
+    expect(pose()[1]).toBeLessThan(onSnow[1]! - .015);
+  } finally {
+    game.stop();
+  }
+});
+
+test("deep snow resists wheelspin without lifting a car that cannot advance", async () => {
+  const { game, advance } = await openDrive(null, {}, true);
+  const { services } = game.world;
+  const weather = services.require(WorldEnvironmentKey).controller;
+  const vehicle = services.require(VehicleServiceKey);
+  const pose = () => game.world.context.actor(car.id)!.transform.p;
+  try {
+    vehicle.input(car.id, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+    advance(120);
+    const [x, y, z] = pose();
+    weather.setSurface({ snowCoverage: 1, snowDepth: .85 });
+    advance(80);
+    vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    advance(120);
+    expect(Math.hypot(pose()[0] - x, pose()[2] - z)).toBeLessThan(.1);
+    expect(pose()[1] - y).toBeLessThan(.015);
+    const state = vehicle.state(car.id)!;
+    expect(state.wheels.every((wheel) => (wheel.sinkDepth ?? 0) >= -.005)).toBe(true);
+    expect(state.wheels.some((wheel) => (wheel.tractionSlip ?? 0) > .2)).toBe(true);
+  } finally {
+    game.stop();
+  }
 });
 
 test("W8 and 8c: snow grip and feedback share a contact while a separate rut holds the wheel above the collider", async () => {
@@ -142,8 +243,9 @@ test("W8 and 8c: snow grip and feedback share a contact while a separate rut hol
     expect(terrain.dominantMaterialAt([-4, 0, 0])).toBe("snow");
     expect(terrain.dominantMaterialAt([-8, 0, 0])).toBe("snow");
 
+    weather.setSurface({ snowDepth: .14 });
     vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
-    advance(25);
+    advance(80);
     const state = vehicle.state(car.id)!;
     const index = state.wheels.findIndex((wheel) => wheel.inContact && (wheel.tractionSlip ?? 0) > .01);
     expect(index).toBeGreaterThanOrEqual(0);

@@ -16,14 +16,22 @@ test("Forge shore wetness defaults and explicit lake and river values survive im
   const actorId = (key: string) => `act_${stableHex(key)}` as const;
   const actors = importWaterActors({
     waterBodies: [{ ...lake, id: "lake-default" }, { ...lake, id: "lake-authored",
-      appearance: { shoreWetnessEnabled: true, shoreWetnessWidth: 2.75, shoreWetnessStrength: 0 } }],
+      appearance: {
+        shoreWetnessEnabled: true, shoreWetnessWidth: 2.75, shoreWetnessStrength: 0,
+        wheelRipplesEnabled: false, wheelRippleStrength: 3, wheelRippleSpeed: 2, wheelRippleWidth: 1,
+        wheelRippleWavelength: 0.6, wheelRippleLifetime: 4, wheelRippleInterval: 0.12,
+      } }],
     riverWaters: [{ ...river, id: "river-default" }, { ...river, id: "river-authored",
       shoreWetness: { enabled: false, width: 0.4, strength: 0.9 } }],
   }, new Map([["terrain", { id: actorId("terrain"), position: [0, 0, 0], def }]]), actorId, (field) => noted.push(field));
   expect(noted).toEqual([]);
   const data = actors.map((actor) => actor.class === null ? actor.components.water : null);
-  expect(data[0]).toMatchObject({ shoreWetness: false, shoreWetnessWidth: 1, shoreWetnessStrength: 0.65 });
-  expect(data[1]).toMatchObject({ shoreWetness: true, shoreWetnessWidth: 2.75, shoreWetnessStrength: 0 });
+  expect(data[0]).toMatchObject({ shoreWetness: false, shoreWetnessWidth: 1, shoreWetnessStrength: 0.65,
+    wheelRipples: { enabled: true, strength: 2, speed: 1.8, width: 0.45, wavelength: 0.35, lifetime: 1.6, interval: 0.12 },
+  });
+  expect(data[1]).toMatchObject({ shoreWetness: true, shoreWetnessWidth: 2.75, shoreWetnessStrength: 0,
+    wheelRipples: { enabled: false, strength: 3, speed: 2, width: 1, wavelength: 0.6, lifetime: 4, interval: 0.12 },
+  });
   expect(data[2]).toMatchObject({ shoreWetness: false, shoreWetnessWidth: 1, shoreWetnessStrength: 0.65 });
   expect(data[3]).toMatchObject({ shoreWetness: false, shoreWetnessWidth: 0.4, shoreWetnessStrength: 0.9 });
 });

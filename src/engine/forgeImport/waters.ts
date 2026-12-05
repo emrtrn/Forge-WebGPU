@@ -1,7 +1,7 @@
 import { isJsonObject, type ActorDoc, type ActorId, type JsonObject, type Vec3 } from "../../core/index.ts";
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
-import { LAKE_SURFACE_WAVE_DEFAULTS } from "../water/lakePlacement.ts";
+import { LAKE_SURFACE_WAVE_DEFAULTS, LAKE_WHEEL_RIPPLE_DEFAULTS } from "../water/lakePlacement.ts";
 import { waterActor } from "../water/waterActor.ts";
 import { eulerXyzQuaternion } from "./placements.ts";
 
@@ -35,6 +35,10 @@ const LAKE_FIELDS: Readonly<Record<string, string>> = {
   surfaceWaveHeight: "waveHeight", surfaceWaveLength: "waveLength", surfaceWavePeriod: "wavePeriod",
   surfaceWaveDirection: "waveDirection", surfaceWaveShoreDepth: "waveShoreDepth",
 };
+const LAKE_RIPPLE_FIELDS = {
+  wheelRipplesEnabled: "enabled", wheelRippleStrength: "strength", wheelRippleSpeed: "speed", wheelRippleWidth: "width",
+  wheelRippleWavelength: "wavelength", wheelRippleLifetime: "lifetime", wheelRippleInterval: "interval",
+} as const;
 const CORE_FIELDS = ["schema", "kind", "mode", "coordinateSpace", "id", "name", "hidden", "locked", "terrainRef", "landscapeRef",
   "bounds", "seed", "surfaceLevel", "offshoreDepth", "offshorePolicy", "inlets", "openEdges", "waves", "appearance", "splineRef", "widthScale", "flowSpeed", "waveAmplitude"];
 
@@ -60,6 +64,12 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
       if (kind === "lake") {
         for (const [legacy, target] of Object.entries(LAKE_FIELDS)) data[target] = appearance[legacy];
         if (appearance.surfaceWavesEnabled === false) data.waveHeight = 0;
+        const ripples: JsonObject = {};
+        for (const legacy of Object.keys(LAKE_RIPPLE_FIELDS) as (keyof typeof LAKE_RIPPLE_FIELDS)[]) {
+          const value = legacy === "wheelRipplesEnabled" && typeof from[legacy] === "boolean" ? from[legacy] : number(from, legacy);
+          ripples[LAKE_RIPPLE_FIELDS[legacy]] = value ?? LAKE_WHEEL_RIPPLE_DEFAULTS[legacy];
+        }
+        data.wheelRipples = ripples;
       }
       for (const [legacy, target] of Object.entries(APPEARANCE)) {
         const value = appearance[legacy];
@@ -106,7 +116,7 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
         if (number(raw, "waveAmplitude") !== undefined) data.waveHeight = raw.waveAmplitude;
       }
 
-      const isLakeField = (key: string) => kind === "lake" && (key in LAKE_FIELDS || key === "surfaceWavesEnabled" || key === "foamEnabled");
+      const isLakeField = (key: string) => kind === "lake" && (key in LAKE_FIELDS || key in LAKE_RIPPLE_FIELDS || key === "surfaceWavesEnabled" || key === "foamEnabled");
       for (const key of Object.keys(raw)) if (!CORE_FIELDS.includes(key) && !(key in APPEARANCE) && !isLakeField(key) && !(kind === "river" && key === "shoreWetness")) note(`${field}[].${key}`, 1, "7 (water field pending)");
       if (from !== raw) for (const key of Object.keys(from)) {
         if (!(key in APPEARANCE) && !isLakeField(key)) note(`${field}[].appearance.${key}`, 1, "7 (water appearance pending)");

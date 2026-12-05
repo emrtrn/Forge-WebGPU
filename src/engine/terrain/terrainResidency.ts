@@ -147,7 +147,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
     },
     samplerFor(id: string) {
       const sampler = samplers.get(id);
-      return sampler && (sampler.source.physicalMaterials.some((material) => material !== null)
+      return sampler && (sampler.deformable || sampler.source.physicalMaterials.some((material) => material !== null)
         || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
     },
     hasSurfaceTerrain: () => samplers.size > 0,

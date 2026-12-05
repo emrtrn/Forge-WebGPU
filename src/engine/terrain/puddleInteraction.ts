@@ -101,7 +101,9 @@ export class PuddleRippleState {
     }
     if (ripples.length === 0) return { ripples, stops: [] };
     // Round toward the shallower footprint. Reuse stops across sub-centimetre fill changes.
-    const shoreDrop = Math.ceil(drop / SHORE_DROP_STEP) * SHORE_DROP_STEP;
+    const rounded = Math.ceil(drop / SHORE_DROP_STEP) * SHORE_DROP_STEP;
+    // A shallow contact can still be wet below the rounded shoreline.
+    const shoreDrop = ripples.every(({ x, z }) => samplePuddleWater(geometry, x, z, rounded)) ? rounded : drop;
     const reach = settings.wheelRippleSpeed * settings.wheelRippleLifetime + settings.wheelRippleWidth * 4;
     if (geometry !== this.geometry || shoreDrop !== this.shoreDrop || reach !== this.reach) {
       this.geometry = geometry;
@@ -113,8 +115,7 @@ export class PuddleRippleState {
     const stops = ripples.map((ripple) => {
       const cached = this.rows.get(ripple);
       if (cached) return cached;
-      const row = samplePuddleWater(geometry, ripple.x, ripple.z, shoreDrop)
-        ? puddleRippleStops(ripple.x, ripple.z, this.shore, reach) : new Float32Array(PUDDLE_RIPPLE_SECTORS);
+      const row = puddleRippleStops(ripple.x, ripple.z, this.shore, reach);
       this.rows.set(ripple, row);
       return row;
     });

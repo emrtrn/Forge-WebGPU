@@ -47,6 +47,7 @@ export interface VehicleSurfaceContact {
   readonly profile: SurfaceSample;
   readonly materialId: string | null;
   readonly terrain?: {
+    /** Soil beneath added snow, including its live wet material. */
     readonly baseProfile: SurfaceSample;
     /** W7's local added snow in metres, above the authored collider. */
     readonly snowDepth: number;

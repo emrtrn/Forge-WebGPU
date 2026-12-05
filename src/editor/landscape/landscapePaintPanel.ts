@@ -198,7 +198,7 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
         wetPhysicalMaterial: enumOf([NONE, ...PHYSICAL_MATERIAL_IDS], {
           default: NONE,
           labels: { [NONE]: "None (own)" },
-          label: "Wet Physical Material", hint: "Islandıkça karışacağı fizik materyali (ör. toprak -> mud); fizik W8'de okur. None kendi materyali.",
+          label: "Wet Physical Material", hint: "Katman ıslandıkça bu profil tutuş, batma ve izlere karışır (ör. Sand → Mud). None seçilirse temel fizik materyali kullanılır.",
         }),
       }),
       value: { wetting: resolved.wetting, porosity: resolved.porosity, snowAccept: resolved.snowAccept, wetPhysicalMaterial: resolved.wetPhysicalMaterial ?? NONE },

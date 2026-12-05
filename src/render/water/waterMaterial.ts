@@ -5,7 +5,7 @@ import type { PuddleReflection } from "../materials/puddle.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
 import type { OceanCascadeTexture } from "./oceanSimulation.ts";
 import type { createOceanDepth } from "./oceanDepth.ts";
-import type { LakeRipple } from "../../engine/water/lakeInteraction.ts";
+import { LAKE_MAX_RIPPLES, type LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
@@ -26,6 +26,44 @@ type ShaderNode = any;
 const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, fract, length, max, mix,
   modelWorldMatrix, normalView, normalize, positionGeometry, positionViewDirection, positionWorld, pow,
   screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying, viewportSharedTexture } = TSL;
+
+function createLakeWheelRipples() {
+  const rings = Array.from({ length: LAKE_MAX_RIPPLES }, () => new Vector4());
+  const ringArray = TSL.uniformArray(rings, "vec4");
+  const count = uniform(0, "uint");
+  const params = uniform(new Vector4(0, 1, 1, 1));
+  const wavelength = uniform(1);
+  const slope = Fn(([xz]: ShaderNode[]) => {
+    const result = vec2(0).toVar();
+    const footprint = max(length(TSL.dFdx(xz)), length(TSL.dFdy(xz)));
+    const resolved = float(1).sub(smoothstep(wavelength.mul(.22), wavelength, footprint));
+    TSL.Loop({ start: TSL.uint(0), end: count, type: "uint", condition: "<" }, ({ i }) => {
+      const ring: ShaderNode = ringArray.element(i);
+      const delta = xz.sub(ring.xy).toVar();
+      const distance = length(delta).toVar();
+      const band = distance.sub(ring.z.mul(params.y).add(.15));
+      const spread = band.div(params.z);
+      const ageFade = max(0, float(1).sub(ring.z.div(params.w)));
+      const envelope = exp(spread.mul(spread).negate()).mul(smoothstep(0, .06, ring.z)).mul(ageFade.mul(ageFade));
+      const gradient = cos(band.mul(2 * Math.PI).div(wavelength)).mul(envelope).mul(ring.w).mul(1.6);
+      result.addAssign(delta.div(max(distance, .001)).mul(gradient));
+    });
+    return result.mul(resolved).mul(params.x);
+  });
+  return {
+    slope,
+    set(ripples: readonly LakeRipple[], settings: { strength: number; speed: number; width: number; lifetime: number; wavelength: number }) {
+      count.value = Math.min(ripples.length, rings.length);
+      if (count.value === 0) return;
+      params.value.set(settings.strength, settings.speed, settings.width, settings.lifetime);
+      wavelength.value = settings.wavelength;
+      for (let i = 0; i < count.value; i++) {
+        const ring = ripples[i]!;
+        rings[i]!.set(ring.x, ring.z, ring.age, ring.strength);
+      }
+    },
+  };
+}
 
 interface WaterMaterialOptions {
   readonly appearance: {
@@ -62,6 +100,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const waveTime = lake ? motion?.time ?? uniform(0) : null;
   const shoreClock = motion?.time ?? time;
   const ripple = createWaterRipples();
+  const lakeWheelRipples = lake ? createLakeWheelRipples() : null;
   const tracks = Array.from({ length: 12 }, () => new Vector4());
   const trackArray = TSL.uniformArray(tracks, "vec4");
   const trackCount = uniform(0, "uint");
@@ -144,7 +183,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
       slope = slope.mul(smoothstep(0, 4, depth)).mul(ocean!.mouthFade(meanPosition.xz));
     } else if (lake && lakeWaves) {
-      slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge));
+      slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge))
+        .add(lakeWheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
     } else {
       const phase = wavePhase(meanPosition, 2.3);
       slope = vec2(cos(phase), cos(phase.add(1.3)).mul(0.55)).mul(options.waveHeight * 2.3);
@@ -297,6 +337,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
         tracks[i]!.set(mark.x, mark.z, mark.age, mark.strength);
       }
     },
+    setLakeWheelRipples: lakeWheelRipples?.set,
     dispose() { material.dispose(); },
   };
 }

@@ -13,6 +13,33 @@ export const MIN_SINK_REST_LENGTH = 0.05;
 /** Overlap at which belly drag reaches full strength (m). */
 export const BELLY_FULL_OVERLAP = 0.1;
 
+const SNOW_TRAVEL_DEADBAND = 0.02;
+const SNOW_SUPPORT_GRADE = 0.5;
+
+export interface SnowWheelSupport {
+  readonly x: number;
+  readonly z: number;
+  /** Forward resistance as a fraction of wheel load while climbing out of a depression. */
+  readonly climbGrade: number;
+}
+
+/** Fresh snow can support a higher wheel only after its chassis has moved across the ground. */
+export function advanceSnowWheelSupport(
+  previous: SnowWheelSupport | null | undefined,
+  x: number, z: number,
+  currentHeight: number, surfaceHeight: number, rutDepth: number,
+  radius: number, moving: boolean,
+): { state: SnowWheelSupport; targetHeight: number } {
+  const desired = Math.min(radius, Math.max(0, surfaceHeight - rutDepth));
+  const travelled = previous && moving ? Math.hypot(x - previous.x, z - previous.z) : 0;
+  const crossedFootprint = travelled >= SNOW_TRAVEL_DEADBAND;
+  const anchor = crossedFootprint || !previous || !moving ? { x, z } : previous;
+  const targetHeight = Math.min(desired, currentHeight + (crossedFootprint ? travelled * SNOW_SUPPORT_GRADE : 0));
+  // Compress the snow ahead of the tyre over two diameters before reaching the undisturbed surface.
+  const climbGrade = Math.min(1, Math.max(0, surfaceHeight - rutDepth - currentHeight) / (4 * radius));
+  return { state: { x: anchor.x, z: anchor.z, climbGrade }, targetHeight };
+}
+
 /** Moves toward a non-negative target by at most `maxRate × dtSeconds`; invalid time/rate holds the depth. */
 export function slewSinkDepth(previous: number, target: number, dtSeconds: number, maxRate = MAX_SINK_RATE): number {
   return slewGroundOffset(Math.max(0, previous), Math.max(0, target), dtSeconds, maxRate);

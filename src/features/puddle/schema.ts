@@ -52,7 +52,7 @@ export const Puddle = defineComponent(
     mudDensity: num({ min: 0, max: 80, default: 12, step: 0.1, label: "Mud Density", hint: "Askıdaki çamurun yoğunluğu: derin su tabanı bu hızla gizler." }),
     mudColor: color({ default: "#695039", label: "Mud Color", hint: "Askıdaki çamurun rengi." }),
     windRipplesEnabled: bool({ default: true, label: "Wind Ripples", hint: "Rüzgârın yüzeyde dalgacık oluşturması." }),
-    windNormal: assetRef({ assetType: "forge.texture", label: "Wind Normal", hint: "Rüzgâr dalgacıklarının normal dokusu. Boşsa rüzgâr dalgacığı çizilmez." }),
+    windNormal: assetRef({ assetType: "forge.texture", label: "Wind Normal", hint: "Rüzgâr dalgacıklarının normal dokusu. Boşsa ve starter paketi açıksa T_Water_N kullanılır." }),
     windNormalStrength: num({ min: 0, max: 0.6, default: 0.16, step: 0.01, label: "Wind Normal Strength", hint: "Rüzgâr dalgacıklarının eğim gücü." }),
     windWorldScale: num({ min: 0.1, max: 4, default: 0.7, step: 0.01, label: "Wind World Scale", hint: "Dalgacık dokusunun dünyadaki boyu, metre." }),
     windSpeedResponse: num({ min: 0, max: 3, default: 1, step: 0.01, label: "Wind Speed Response", hint: "Dalgacıkların rüzgâr hızına tepkisi. 0 dalgacığı durdurur." }),

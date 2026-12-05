@@ -3,13 +3,14 @@ import { max, select } from "three/tsl";
 import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
+import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
 import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts";
-import { lakeWaveParameters } from "../../engine/water/lakeWaves.ts";
-import { LakeSurfaceQuery } from "../../engine/water/lakeInteraction.ts";
+import { lakeWaveParameters, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
+import { LAKE_MAX_RIPPLES, LakeRippleState, LakeSurfaceQuery, lakeWheelContact, type LakeWheelContact } from "../../engine/water/lakeInteraction.ts";
 import { waterWheelContact, WaterWheelFoamState, type WheelWaterSample } from "../../engine/water/waterWheelInteraction.ts";
 import { WaterSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
@@ -22,7 +23,7 @@ import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeSha
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
-import { TextureNotFoundError } from "../../render/resources/textures.ts";
+import { STARTER_WATER_NORMAL, TextureNotFoundError } from "../../render/resources/textures.ts";
 import type { PuddleReflectionSettings } from "../../render/sync/puddleReflections.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
@@ -63,6 +64,7 @@ interface Surface {
   readonly inlet?: { spline: string; reach: OceanInlet; endY: number };
   readonly sample: (x: number, z: number) => (WheelWaterSample & { depth: number }) | null;
   readonly wheels: WaterWheelFoamState | null;
+  readonly lakeRipples?: { readonly query: LakeSurfaceQuery; readonly waves: LakeWaveParameters; readonly state: LakeRippleState };
   readonly effect?: TerrainWaterEffect & { dispose?: () => void };
   readonly planar?: Pick<PuddleReflectionSettings, "level" | "normal">;
   readonly disposeLake?: () => void;
@@ -110,8 +112,6 @@ function surfaceGeometry(positions: ArrayLike<number>, depths: ArrayLike<number>
 }
 
 const NO_INLET = { start: [0, 0], end: [1, 0], width: 1, active: false } satisfies OceanInlet;
-// Starter's T_Water_N.png, resolved through the active project's asset index.
-const LAKE_NORMAL = "ast_ba29108be0491baf41332b10f16d0494";
 const LIMIT_REACHED = "Bu su türü sahne sınırına ulaştı.";
 
 export default defineRenderBinding({
@@ -177,7 +177,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "shore"> = {}, lake?: LakeMaterialOptions): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore"> = {}, lake?: LakeMaterialOptions): Surface {
       const material = makeMaterial(authored, extra.ocean, lake, extra.shore);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -237,11 +237,11 @@ export default defineRenderBinding({
             return depth === null ? null : { depth, level: at.y, normal: [0, 1, 0] };
           };
           const data = authored.data;
-          const normalKey = resourceKey.texture(LAKE_NORMAL, "linear");
-          const hasNormal = ctx.resources.hasTexture?.(LAKE_NORMAL) !== false;
+          const normalKey = resourceKey.texture(STARTER_WATER_NORMAL, "linear");
+          const hasNormal = ctx.resources.hasTexture?.(STARTER_WATER_NORMAL) !== false;
           const releaseNormal = () => { if (hasNormal) ctx.resources.release(normalKey); };
           const normal = hasNormal
-            ? await ctx.resources.texture(LAKE_NORMAL, "linear").catch((error: unknown) => {
+            ? await ctx.resources.texture(STARTER_WATER_NORMAL, "linear").catch((error: unknown) => {
               if (!(error instanceof TextureNotFoundError)) console.warn("forge render: lake normal", error);
               return null;
             })
@@ -288,7 +288,8 @@ export default defineRenderBinding({
               // Submerged plants (PLE-05) grow no deeper than the bed shows through this water.
               clarity: { absorptionDistance: data.absorptionDistance, bedVisibility: data.bedVisibility },
             };
-            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample, { effect, disposeLake, lakeShape, shore: motion },
+            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
+              { effect, disposeLake, lakeShape, lakeRipples: { query, waves, state: new LakeRippleState() }, shore: motion },
               { ...data, waves, normal, coverage, sceneDepth: lakeDepth });
           } catch (error) {
             effect?.dispose();
@@ -452,11 +453,48 @@ export default defineRenderBinding({
       entry.actor = actor;
       entry.authored = authored;
       const at = position(entry);
-      const signature = JSON.stringify([at.toArray(), authored]);
+      const placement = authored.kind === "lake" ? { ...authored, data: { ...authored.data, wheelRipples: undefined } } : authored;
+      const signature = JSON.stringify([at.toArray(), placement]);
       if (entry.signature === signature) return;
       entry.signature = signature;
       rebuild(entry);
     }
+
+    function updateLakeRipples(dt: number, time: number) {
+      const active = [...entries.values()].filter(({ authored, surface }) => authored.kind === "lake" && surface?.lakeRipples);
+      if (active.length === 0) return;
+      const quality = ctx.quality().terrainWaterQuality;
+      const limit = quality === "low" ? 8 : quality === "medium" ? 16 : LAKE_MAX_RIPPLES;
+      const service = ctx.world.services.get(VehicleServiceKey);
+      const vehicles = service && preview && active.some(({ authored }) => authored.kind === "lake"
+        && authored.data.enabled && authored.data.wheelRipples.enabled && authored.data.wheelRipples.strength > 0)
+        ? ctx.world.componentsOf("forge.vehicle").flatMap(({ actor }) => {
+          const state = service.state(actor.id);
+          return state ? [{ id: actor.id, state, definition: service.definition(actor.id) }] : [];
+        }) : [];
+      for (const { authored, surface } of active) {
+        if (authored.kind !== "lake" || !surface?.lakeRipples) continue;
+        const { enabled, strength, interval, lifetime } = authored.data.wheelRipples;
+        const { state, query, waves } = surface.lakeRipples;
+        if (!preview || !authored.data.enabled || !enabled || strength <= 0) { state.clear(); continue; }
+        state.setSettings({ wheelRipplesEnabled: enabled, wheelRippleStrength: strength, wheelRippleInterval: interval, wheelRippleLifetime: lifetime });
+        state.setLimit(limit);
+        const contacts: LakeWheelContact[] = [];
+        const motion = waves.height > 0 ? { time, parameters: waves } : undefined;
+        for (const vehicle of vehicles) for (const [index, wheel] of vehicle.state.wheels.entries()) {
+          const width = vehicleWheelWidth(vehicle.definition?.wheels[index] ?? wheel);
+          const contact = lakeWheelContact(`${vehicle.id}/${index}`, wheel, width, surface.mesh.position.y, query, motion);
+          if (contact) contacts.push(contact);
+        }
+        state.advance(dt, contacts);
+      }
+    }
+
+    let fixedTime = 0;
+    const stopLakeRipples = ctx.world.services.get(PhysicsRuntimeKey)?.physics.onFixedStep((dt) => {
+      fixedTime += dt;
+      updateLakeRipples(dt, fixedTime);
+    });
 
     return {
       actorsAdded(actors) {
@@ -483,6 +521,7 @@ export default defineRenderBinding({
       sync(frame) {
         const { camera, dt } = frame;
         seconds += Math.max(0, dt);
+        if (!stopLakeRipples && dt > 0) updateLakeRipples(dt, seconds);
         shapes.tick(frame, seconds);
         if (ctx.terrainWaterEffects) {
           ctx.terrainWaterEffects.time.value = seconds % 628;
@@ -507,6 +546,11 @@ export default defineRenderBinding({
           if (!surface) continue;
           const { mesh, ocean } = surface;
           mesh.visible = preview;
+          if (entry.authored.kind === "lake" && surface.lakeRipples) {
+            const settings = entry.authored.data.wheelRipples;
+            if (!preview || !entry.authored.data.enabled || !settings.enabled || settings.strength <= 0) surface.lakeRipples.state.clear();
+            surface.material.setLakeWheelRipples?.(surface.lakeRipples.state.ripples, settings);
+          }
           if (!preview) continue;
           if (ocean && surface.authored.kind === "ocean") {
             if (camera) {
@@ -566,6 +610,7 @@ export default defineRenderBinding({
         ctx.underwater?.set(underwater);
       },
       dispose() {
+        stopLakeRipples?.();
         mirrors.dispose();
         for (const id of [...entries.keys()]) remove(id, false);
         foamTexture?.dispose();

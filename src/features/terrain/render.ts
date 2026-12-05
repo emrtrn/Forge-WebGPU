@@ -95,7 +95,7 @@ import { createRoadMeshes, type RoadMeshes } from "../../render/sync/roadMeshes.
 import { tagActorObject, tagPickSurface, type PickSurface } from "../../render/sync/pickTags.ts";
 import { TerrainView, terrainShadowCasters } from "../../render/sync/terrainView.ts";
 import { publishTerrainSurface, terrainSurface, withdrawTerrainSurface } from "../../render/sync/terrainSurfaces.ts";
-import { terrainWaterLighting } from "../../render/water/terrainWaterEffects.ts";
+import { terrainWaterCoverage, terrainWaterLighting } from "../../render/water/terrainWaterEffects.ts";
 import { Terrain, type TerrainData } from "./schema.ts";
 
 /** A drawn terrain as a pick surface: its live height field, in world space (placed by its definition's origin). */
@@ -433,7 +433,7 @@ export default defineRenderBinding({
         // The world's one surface input (render world, before this sync): the World Environment, its wind, rain and clock.
         const cover = ctx.surfaceWeather?.input ?? null;
         const landscape = ctx.world.services.get(TerrainEditingKey)?.settings;
-        tracks.sync(ctx.world.services.get(TerrainDeformationKey), ctx.computeRenderer);
+        tracks.sync(ctx.world.services.get(TerrainDeformationKey), frame.dt, ctx.computeRenderer);
         for (const entry of placed.values()) {
           const { view, stream } = entry;
           if (!view) continue;
@@ -444,7 +444,8 @@ export default defineRenderBinding({
           const waterEffects = ctx.terrainWaterEffects;
           if (waterEffects) {
             const sources = waterEffects.sources(entry.actor);
-            view.setWaterLighting(sources, () => terrainWaterLighting(sources, waterEffects, positionWorld));
+            view.setWaterLighting(sources, () => terrainWaterLighting(sources, waterEffects, positionWorld),
+              () => terrainWaterCoverage(sources, positionWorld.xz));
           }
           if (entry.session && landscape) {
             const layers = entry.session.world.def.layers;

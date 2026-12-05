@@ -50,6 +50,11 @@ export function resolveTerrainPhysicalMaterial(id: string | null | undefined, ov
   return result;
 }
 
+/** A different wet preset takes over as the layer soaks. The same id keeps the layer's overrides. */
+export function resolveTerrainWetPhysicalMaterial(id: string | null | undefined, wetId: string | null): PhysicalMaterialDef | null {
+  return wetId !== null && wetId !== id ? resolveTerrainPhysicalMaterial(wetId) : null;
+}
+
 export function terrainPhysicsValue(profile: PhysicalMaterialDef, field: typeof TERRAIN_PHYSICS_FIELDS[number]): number {
   return (profile[field.group] as Record<string, number> | undefined)?.[field.key] ?? field.fallback;
 }

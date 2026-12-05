@@ -44,6 +44,7 @@ import { wheelFootprintDepth } from "../physics/surface/wheelSink.ts";
 import { rutSlopeAhead, WheelTrackStamper } from "../physics/surface/wheelTracks.ts";
 import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import { VehicleEntryKey, VehicleServiceKey } from "../physics/vehicle/worldVehicle.ts";
+import { LakeRippleState, type LakeRipple, type LakeWheelContact } from "../water/lakeInteraction.ts";
 import { DEFORMATION_DEPTH_SCALE, DeformationField, type DeformationDirtyRect, type DeformationSample } from "./deformationField.ts";
 import { CoarseDeformationLayer } from "./deformationPersistence.ts";
 import {
@@ -75,6 +76,8 @@ export interface TerrainDeformationService {
   snowCoverDepth(): number;
   /** The wet tyre prints on the field's cells; null with the field. */
   trail(): TerrainWetTrail | null;
+  /** Transient wavefronts from tyres in water held at the bottom of live ruts. */
+  rutRipples(): readonly LakeRipple[];
   snapshot(): TerrainDeformationSnapshot | null;
 }
 
@@ -118,6 +121,7 @@ const snowDepthOf = (contact: VehicleSurfaceContact | null | undefined) => {
 /** A tyre standing in a rut this wet and this deep is soaked (Forge's rut puddle test). */
 const PUDDLE_WETNESS = 0.4;
 const PUDDLE_DEPTH = 0.03;
+export const RUT_RIPPLE_LIMIT = 12;
 
 /** Ground centre of a vehicle: the mean of its wheels' world hard points. */
 export function vehicleCentre(state: VehicleState): [number, number] | null {
@@ -142,6 +146,7 @@ export class TerrainDeformationRuntime {
   /** Max-pooled 1 m history of the cells the window left; saved, never drawn (phase 8d). */
   readonly coarse: CoarseDeformationLayer;
   readonly trail: TerrainWetTrail;
+  readonly rutWater = new LakeRippleState();
   private readonly stamper: WheelTrackStamper;
   private readonly snowStamper: WheelTrackStamper;
   coverDepth = 0;
@@ -173,6 +178,7 @@ export class TerrainDeformationRuntime {
     }
     if (saved?.snow && this.snowField.restore(saved.snow.window)) this.coverDepth = saved.snow.coverDepth;
     this.trail = new TerrainWetTrail(this.field.cellsPerSide, this.field.cellSize);
+    this.rutWater.setLimit(RUT_RIPPLE_LIMIT);
     this.trail.setOrigin(...this.field.originCell);
   }
 
@@ -192,6 +198,7 @@ export class TerrainDeformationRuntime {
     this.stampedWheels = 0;
     const seen = new Set<string>();
     const contacts: TerrainWetTrailContact[] = [];
+    const rutContacts: LakeWheelContact[] = [];
     const snowAtContact = new Map<VehicleVec3, number>();
     const snowDepthAt: SnowDepthLookup = (ground, point) => {
       if (coverDepth <= 0) return 0;
@@ -212,9 +219,14 @@ export class TerrainDeformationRuntime {
         if (!wheel.inContact || !wheel.contactPoint || wheel.groundEntityId === null) return;
         const [x, , z] = wheel.contactPoint;
         const wetness = baseAt(wheel.groundEntityId, wheel.contactPoint)?.wetness ?? 0;
+        const inWater = wetness > PUDDLE_WETNESS && this.field.sample(x, z).depth > PUDDLE_DEPTH;
+        const id = `${vehicle.id}:${index}`;
+        if (inWater) rutContacts.push({
+          id, x, y: wheel.contactPoint[1], z, radius: wheel.radius, rotation: wheel.rotation,
+          ...(wheel.tractionSlip === undefined ? {} : { tractionSlip: wheel.tractionSlip }),
+        });
         contacts.push({
-          id: `${vehicle.id}:${index}`, x, z, width: vehicleWheelWidth(vehicle.definition?.wheels[index] ?? wheel),
-          inWater: wetness > PUDDLE_WETNESS && this.field.sample(x, z).depth > PUDDLE_DEPTH,
+          id, x, z, width: vehicleWheelWidth(vehicle.definition?.wheels[index] ?? wheel), inWater,
         });
       });
     }
@@ -224,6 +236,7 @@ export class TerrainDeformationRuntime {
     }
     this.known = seen;
     this.trail.advance(dtSeconds, contacts);
+    this.rutWater.advance(dtSeconds, rutContacts);
     this.field.recover(dtSeconds);
   }
 
@@ -251,9 +264,10 @@ export class TerrainDeformationRuntime {
       const depth = wheelFootprintDepth(depthAt, x, z, query.heading, query.width);
       if (depth <= 0) return null;
       const profile = deformationAt(query.groundEntityId, query.contactPoint);
-      if (!profile) return null;
+      // Dry, firm ground no longer stamps soft ruts, but its existing depressions still guide the wheel.
+      if (!profile && !query.surfaceContact?.terrain) return null;
       const slope = rutSlopeAhead(depthAt, x, z, query.heading, query.width, query.radius ?? 0, depth, query.travel ?? 0);
-      return { depth, resistance: profile.sinkResistance, slope };
+      return { depth, resistance: profile?.sinkResistance ?? 0, slope };
     };
   }
 
@@ -374,6 +388,7 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
     snowField: () => runtime?.snowField ?? null,
     snowCoverDepth: () => runtime?.coverDepth ?? 0,
     trail: () => runtime?.trail ?? null,
+    rutRipples: () => runtime?.rutWater.ripples ?? [],
     snapshot: () => runtime?.snapshot() ?? null,
   });
   return {

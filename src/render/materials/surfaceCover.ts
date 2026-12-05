@@ -134,13 +134,27 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     return smoothstep(slope.x, max(slope.x.add(0.00001), slope.y), normalY)
       .mul(smoothstep(altitude.x, altitude.x.add(altitude.y), position.y));
   };
+  const filmShare = (normal: Node): Node => {
+    const { dot, float, length, max, min, smoothstep } = TSL;
+    const facing = max(dot(normal.xz, share.zw).negate(), 0).div(max(length(normal.xz), 0.0001));
+    const side = min(share.x.add(share.y.mul(facing)), 1);
+    return side.mul(float(1).sub(smoothstep(0, WET_DOWN_DRY, normal.y.negate())))
+      .add(float(1).sub(side).mul(smoothstep(0, WET_UP_FULL, normal.y)));
+  };
+  const exposure = (normal: Node, position: Node): Node => {
+    const { float, vec3 } = TSL;
+    if (!sheltered) return float(1);
+    // Read above the point and out along the face (surfaceResponse.ts `coverReadPoint`).
+    const read = position.add(vec3(normal.x.mul(COVER_READ_OUT), COVER_READ_LIFT, normal.z.mul(COVER_READ_OUT)));
+    return float(1).sub(sheltered(read));
+  };
   /**
    * vec4(wet, snow, patch, puddle) on a face (world normal, unit) before the material's acceptance; zero without a
    * cover read in dry, snowless weather. `wet` is the even darkening (the look takes at least the patch's), `patch` and `puddle` the
    * standing water the point holds by how late it dries (`cavity`: its hollowness) where its slope allows (`poolShare`).
    */
   const factors = (normal: Node, position: Node, cavity?: CavityNode): Node => {
-    const { Fn, If, dot, float, length, max, min, select, smoothstep, vec3, vec4 } = TSL;
+    const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
       const out = vec4(0, 0, 0, 0).toVar("forgeWeatherFactors");
       If(amount.x.add(amount.y).add(amount.z).greaterThan(0), () => {
@@ -150,15 +164,10 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
           patches.assign(vec3(patchy.patch, patchy.puddle, patchy.snow));
         });
         const up = normal.y;
-        const facing = max(dot(normal.xz, share.zw).negate(), 0).div(max(length(normal.xz), 0.0001));
-        const side = min(share.x.add(share.y.mul(facing)), 1);
-        const wetShare = side.mul(float(1).sub(smoothstep(0, WET_DOWN_DRY, up.negate()))).add(float(1).sub(side).mul(smoothstep(0, WET_UP_FULL, up)));
-        // Read above the point and out along the face (surfaceResponse.ts `coverReadPoint`).
-        const read = position.add(vec3(normal.x.mul(COVER_READ_OUT), COVER_READ_LIFT, normal.z.mul(COVER_READ_OUT)));
-        const open = sheltered ? float(1).sub(sheltered(read)) : float(1);
+        const open = exposure(normal, position);
         const flat = smoothstep(pool.x, pool.y, up).mul(open);
         const snow = patches.z.mul(snowShape(position, up));
-        out.assign(vec4(amount.y.mul(wetShare).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
+        out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
       });
       return out;
     })();
@@ -206,6 +215,15 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
   return {
     depth,
     snowShape,
+    /** The even film, before layer wetting. Track profiles follow this rather than visual puddle patches. */
+    wetFilm(normal: Node, position: Node): Node {
+      const { Fn, If, float } = TSL;
+      return Fn(() => {
+        const film = float(0).toVar();
+        If(amount.y.greaterThan(0), () => film.assign(amount.y.mul(filmShare(normal)).mul(exposure(normal, position))));
+        return film;
+      })();
+    },
     /** Identifies this cover's uniforms in a material's program cache key. */
     key: String(amount.id),
     factors,

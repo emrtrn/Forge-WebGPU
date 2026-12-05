@@ -40,7 +40,7 @@ function fragmentTextures(nodes: readonly (Node | null)[]): Set<Texture> {
   return textures;
 }
 
-function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks) {
+function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -51,7 +51,7 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     heights: slot(0), normals: slot(0), weights: slot(0),
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
-    layers, layerTextures, farTiling, ...(tracks ? { tracks } : {}),
+    layers, layerTextures, farTiling, trackSnow, ...(tracks ? { tracks } : {}),
   });
   const m = made.material;
   return { material: m, textures: fragmentTextures([m.colorNode, m.roughnessNode, m.normalNode, m.maskNode]) };
@@ -120,17 +120,19 @@ describe("terrain material", () => {
     layerTextures.dispose();
   });
 
-  test("runtime tracks are compiled into the lit pass only where a paint layer takes them", () => {
+  test("runtime tracks are compiled into the lit pass for dry paint, wet paint or weather snow", () => {
     const mud = { tint: [0.035, 0.025, 0.015] as const, tintStrength: 0.85, wetness: 0.9 };
     const tracks = new TerrainTracks();
-    const reads = (layers: readonly TerrainLayerInput[], withTracks: boolean): boolean => {
+    const reads = (layers: readonly TerrainLayerInput[], withTracks: boolean, trackSnow = false): boolean => {
       const layerTextures = createTerrainLayerTextures(layers);
-      const { textures } = material(layers, layerTextures, true, withTracks ? tracks : undefined);
+      const { textures } = material(layers, layerTextures, true, withTracks ? tracks : undefined, trackSnow);
       layerTextures.dispose();
       return [...textures].some((texture) => texture.name === "terrain-tracks");
     };
     expect(reads([layer(), layer({ tracks: mud })], true)).toBe(true);
     expect(reads([layer(), layer()], true)).toBe(false);
+    expect(reads([layer({ wetTracks: mud })], true)).toBe(true);
+    expect(reads([layer(), layer()], true, true)).toBe(true);
     expect(reads([layer({ tracks: mud })], false)).toBe(false);
     tracks.dispose();
   });

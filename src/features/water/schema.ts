@@ -60,6 +60,16 @@ export const Lake = defineComponent("forge.lake", 1, {
   wavePeriod: num({ min: 2, max: 12, default: 5, label: "Wave Period (s)" }),
   waveDirection: num({ min: 0, max: 360, default: 30, label: "Wave Direction (°)" }),
   waveShoreDepth: num({ min: 0.1, max: 2, default: 0.5, label: "Wave Shore Depth (m)" }),
+  // The accepted Forge editor's new-lake preset.
+  wheelRipples: object({
+    enabled: bool({ default: true, hint: "Suya değen hareketli tekerleklerin yaydığı dalgalar." }),
+    strength: num({ min: 0, max: 6, default: 3 }),
+    speed: num({ min: 0.2, max: 5, default: 1.8, label: "Speed (m/s)" }),
+    width: num({ min: 0.1, max: 2, default: 1, label: "Band Width (m)" }),
+    wavelength: num({ min: 0.1, max: 2, default: 0.6, label: "Wavelength (m)" }),
+    lifetime: num({ min: 0.2, max: 4, default: 4, label: "Lifetime (s)" }),
+    interval: num({ min: 0.04, max: 1, default: 0.12, label: "Emission Interval (s)" }),
+  }, { label: "Wheel Ripples" }),
   bed: object({
     outlineSpline: text({ label: "Closed Terrain Spline" }),
     depth: num({ min: 0.1, max: 40, default: 3, label: "Bed Depth (m)" }),

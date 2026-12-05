@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { Group, PerspectiveCamera, Scene, Texture, type Mesh } from "three/webgpu";
 import * as puddleMaterial from "../../render/materials/puddle.ts";
-import { createPuddleWindNormal } from "../../render/sync/puddleWindNormal.ts";
+import { createPuddleWindNormal, puddleWindNormal } from "../../render/sync/puddleWindNormal.ts";
+import { STARTER_WATER_NORMAL } from "../../render/resources/textures.ts";
 import { resolveLevelWind } from "../../engine/environment/wind.ts";
 import { createServices, type ActorId, type ComponentEntry, type WorldActor } from "../../core/index.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
@@ -141,9 +142,12 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
   const status = () => services.get(PuddleStatusKey)!.result(puddle.id, "puddle");
   const move = (p: [number, number, number], fields: Partial<PuddleData> = {}) => {
     const previous = puddle;
-    puddle = make(p, { ...(previous.components.puddle as unknown as PuddleData), ...fields });
+    const transformOnly = Object.keys(fields).length === 0;
+    // The live World updates the same actor object for transform-only edits.
+    if (transformOnly) puddle.transform = { ...puddle.transform, p };
+    else puddle = make(p, { ...(previous.components.puddle as unknown as PuddleData), ...fields });
     actors.set(puddle.id, puddle);
-    instance.actorsChanged?.([{ actor: puddle, previous, transformOnly: Object.keys(fields).length === 0 }]);
+    instance.actorsChanged?.([{ actor: puddle, previous, transformOnly }]);
   };
   return { instance, holds, reads, meshes, status, settle, move, quality, frame, groundIds,
     waterLevel: services.require(PuddleSurfaceLevelKey), remove: () => instance.actorsRemoved?.([puddle]) };
@@ -236,6 +240,15 @@ describe("puddle binding", () => {
     normal.dispose();
   });
 
+  test("puddle wind chooses the authored normal or the project starter texture when enabled", () => {
+    const indexed = { hasTexture: (guid: string) => guid === STARTER_WATER_NORMAL };
+    const empty = { hasTexture: () => false };
+    expect(puddleWindNormal(indexed, true, null)).toBe(STARTER_WATER_NORMAL);
+    expect(puddleWindNormal(indexed, true, "custom")).toBe("custom");
+    expect(puddleWindNormal(indexed, false, "custom")).toBeNull();
+    expect(puddleWindNormal(empty, true, null)).toBeNull();
+  });
+
   test("puddle wind: late normal load cannot resurrect a deleted body or discarded draft", async () => {
     const pending = new Map<string, (texture: Texture) => void>();
     const released: string[] = [];
@@ -322,9 +335,13 @@ describe("puddle binding", () => {
   });
 
   test("weather fill: the World Environment's standing water lowers the water until it is gone; not following, or no World Environment, stays full", async () => {
-    const weather = { fill: 1 };
+    const weather = { fill: 0 };
     const { meshes, status, settle, frame, move, waterLevel, remove } = harness({ weather });
     await settle();
+    expect(meshes()[0]!.visible).toBe(false);
+    expect(status()!.message).toContain("Follow Weather");
+    weather.fill = 1;
+    frame();
     expect(meshes()[0]!.visible).toBe(true);
     expect(status()!.message).toContain("%100");
     expect(waterLevel(0, 0)).toBeCloseTo(4.3);
@@ -339,6 +356,7 @@ describe("puddle binding", () => {
     frame();
     expect(meshes()[0]!.visible).toBe(false);
     expect(status()!.status).toBe("ready");
+    expect(status()!.message).toContain("su görünmüyor");
     move([0, 4.3, 0], { followWeather: false });
     frame();
     expect(meshes()[0]!.visible).toBe(true);
