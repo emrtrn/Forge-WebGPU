@@ -204,7 +204,7 @@ sonra 8i ve 8j.
       - Enkaz yağışı kesmiyor. Her parça ayrı bir draw.
       - Kopan parçanın ilk çizimi ölçülmedi; K-180'de kopma yok.
       - Smoke'ta hasar çekimi yok. `smoke:render` push öncesi koşulacak.
-**8h Hasar editörü (A22, C02, C03) ertelendi.** Uygulama kapsamı [etkin plandaki takip maddesinde](../planned/FORGE_WEBGPU_REBUILD_PLAN.md#takip-işi--hasar-editörü-8h).
+- [x] **8h Hasar editörü.** Faz kapanışından sonra tamamlandı. [8h kabul kaydı](#8h-hasar-editörü).
 
 - [x] **8i Araç içeriği.** `content/packs/vehicles/` paketi ve Doruk K-180 v2 (model,
       `forge.vehicle` tanımı, aktör sınıfı) ile `samples/offroad` 8a'dan önce bağlanır;
@@ -230,3 +230,17 @@ sonra 8i ve 8j.
       `.forge-cache/w9-8j/offroad.json`. Kullanıcı 5 Aralık 2026’da görsel kabulü verdi. Sürüş kanıtı yukarıdaki otomatik Offroad koşusudur.
 
 **5 Aralık kaynak commit’i (`b16b892`).** Islak zemin izleri, kar üzerinde tekerlek desteği ve su dalgaları iyileştirildi. 747 odaklı test, tip, katman ve SDK yüzeyi denetimleri geçti. Yukarıdaki WebGPU ölçümleri 4 Aralık koşusuna aittir.
+
+## 8h Hasar editörü
+
+- [x] **8h Hasar editörü (A22, C02, C03).** Faz 8 kapanışında takip işine alındı.
+      `5564b5f` ile tamamlandı. Kullanıcı 5 Aralık 2026'da görsel kabulü verdi.
+      Model editöründen modele bağlı Deformable ve Fracture varlıkları oluşturulur
+      ve açılır. Deformable önizlemesi parça bölgelerini ve düğüm adlarını gösterir.
+      Fracture önizlemesinde parçalar ayrılabilir ve destek bağlantıları görülebilir.
+      Details'teki Fracturable bileşeni varlığı ve aktörün darbe eşiğini ayarlar.
+      Bake & Save ve `forge fracture bake` aynı kayıt işlemini kullanır.
+      114 odaklı test, tip denetimi ve iki Chrome WebGPU senaryosu geçti. Play
+      kaydedilen parçaları yeniden bake etmeden yükledi. Deformable parça düzenlemesi
+      kaydedilip yeniden açıldı. Offroad kopyasında tekrarlanan CLI bake aynı dosya
+      özetini verdi ve Meshopt GLB girişi doğrulandı.

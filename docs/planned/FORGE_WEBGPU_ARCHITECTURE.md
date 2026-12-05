@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.133 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. 8h takip işine alındı. `b16b892`, ıslak zemin izlerini, kar üzerinde tekerlek desteğini ve tekerlek dalgalarını güncelledi.
+**Güncelleme** v1.134 · 2026-12-05 — 8h hasar editörü (`5564b5f`) görsel kabulle kapandı. Editör ve CLI ikili kırılma verisini üretir, runtime uyumlu çıktıyı yükler.
+
+**Önceki güncelleme** v1.133 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. 8h takip işine alındı. `b16b892`, ıslak zemin izlerini, kar üzerinde tekerlek desteğini ve tekerlek dalgalarını güncelledi.
 
 **Önceki güncelleme** v1.132 · 2026-12-04 — §4.9: 8i, Doruk K-180 farlarını hareketli spot ışıklarıyla bağladı ve Offroad kabul senaryolarını hazırladı (`950a642`).
 
@@ -3179,4 +3181,12 @@ fiziği yağışla değişir (kapsam 9, tasarım 9).
 | F8-O | Varsayılanlar (döküm, itirazsız) | Navigasyon fiziğin var olan kirli bölgesiyle (statik gövde gidince / gelince), düşen enkaz navmesh'e girmez. Deneme nesneleri Forge'un `SM_BreakableCrate` / `SM_BreakableWall` / `SM_DentPanel`'i, `samples/offroad`'a dönüştürücüyle. K-180 v2 göçük verisi v1 değerleriyle, bölgeler v2 düğüm kutularından; kopma yok. Script yüzeyi SDK'da `DamageServiceKey` |
 | F8-P | Birikintide tekerlek dalgası (2026-12-04, kullanıcı) | Araç temasını dalga üretimine bağlama Faz 8'e ertelendi (INV-D21, INV-F27) |
 
-8h (hasar editörü, kırılma bake komutu ve meta’lı ikili yan dosya), 5 Aralık 2026 kapanışında [takip işine](FORGE_WEBGPU_REBUILD_PLAN.md#takip-işi--hasar-editörü-8h) alındı. Çalışma anında yüklemede yapılan deterministik bake kullanılıyor.
+8h, Faz 8 kapanışında takip işine alındı ve 5 Aralık 2026'da kullanıcı görsel kabulüyle [kapandı](../archive/PHASE_8.md#8h-hasar-editörü).
+
+**8h uygulaması (2026-12-05).** `forge.fracture@1` belgesinin `bake` alanı
+meta dosyalı `forge.fractureBake@1` varlığına başvurur. Editör ve CLI, kapalı ve
+dışbükey GLB için belgeyi, ikili çıktıyı ve metayı aynı revizyon denetimli
+kayıtta yazar. Parça geometrisi, gövdeler ve destek grafiği tek dosyadadır.
+Yükleme sırasında örgü ve bake ayarlarının özeti eşleşirse kaydedilmiş
+parçalar kullanılır. Dosya yoksa veya özet değişmişse yüklemede deterministik
+bake devreye girer.

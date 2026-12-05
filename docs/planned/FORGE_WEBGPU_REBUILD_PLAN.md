@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.82 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. W9 ve 8j kapandı, ayrıntılar arşive taşındı. 8h hasar editörü takip işine alındı.
+**Güncelleme** v2.83 · 2026-12-05 — 8h hasar editörü uygulandı (`5564b5f`) ve kullanıcı görsel kabulüyle kapandı.
+
+**Önceki güncelleme** v2.82 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. W9 ve 8j kapandı, ayrıntılar arşive taşındı. 8h hasar editörü takip işine alındı.
 
 **Önceki güncelleme** v2.81 · 2026-12-04 — 8i tamamlandı (`950a642`). Doruk K-180 farları, araç sözleşmesi ve Offroad hava senaryoları hazır. Sırada W9 ve 8j ortak WebGPU kabulü.
 
@@ -633,10 +635,9 @@ isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 
 Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları, hasar çizimi ve Doruk K-180 tamamlandı. 8j Offroad WebGPU kaydı 4 Aralık tarihli. Kullanıcı 5 Aralık’ta görsel kabulü verdi. [Faz 8 arşivi](../archive/PHASE_8.md)
 
-#### Takip işi — Hasar editörü (8h)
-
-- [ ] **8h Hasar editörü (A22, C02, C03).** Model editöründe Deformable parçaları,
-      Fracture bake ve patlatılmış önizleme, Details'te kırılma; bake CLI'dan da (F8-H).
+- [x] **8h Hasar editörü.** Modelde Deformable ve Fracture düzenleme, patlatılmış
+      önizleme, Details bağlantısı ve CLI bake tamamlandı. Kullanıcı 5 Aralık
+      2026'da görsel kabulü verdi. [8h arşiv kaydı](../archive/PHASE_8.md#8h-hasar-editörü).
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
@@ -817,6 +818,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+5 Aralık 2026 — v2.83: 8h hasar editörü (`5564b5f`) kullanıcı görsel kabulüyle kapandı. İki gerçek WebGPU senaryosunda Deformable kaydetme ve yeniden açma ile Fracture bake'in Play'de kullanılması doğrulandı. [8h arşiv kaydı](../archive/PHASE_8.md#8h-hasar-editörü).
 
 5 Aralık 2026 — v2.82: Kullanıcı Faz W ve Faz 8 için beklenen tüm görsel kabulleri onayladı. 4 Aralık tarihli W9 ve 8j WebGPU sonuçlarıyla iki faz kapandı. 8h hasar editörü açık takip işi olarak planda kaldı. Islak zemin, kar desteği ve tekerlek dalgası iyileştirmeleri `b16b892` ile kaydedildi. [Faz W](../archive/PHASE_W.md) · [Faz 8](../archive/PHASE_8.md)
 
