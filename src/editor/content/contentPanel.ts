@@ -140,6 +140,10 @@ export function createContentPanel(options: ContentPanelOptions): ContentPanel {
     return node;
   };
 
+  // Preload a transparent pixel for the browser's native drag feedback.
+  const blankDragImage = el("img");
+  blankDragImage.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
   const saved = readState(options.storage, options.projectKey);
   let index: ContentIndex = options.store.index();
   const firstRoot = (): string => index.roots[0]?.label ?? "";
@@ -417,10 +421,15 @@ export function createContentPanel(options: ContentPanelOptions): ContentPanel {
     }
     else if (options.canOpenAsset?.(item)) card.addEventListener("dblclick", (event) => { event.preventDefault(); options.openAsset?.(item); });
     if (options.drag?.draggable(item)) {
+      const hasPlacementPreview = item.type === "forge.actorClass" || (item.type !== null && options.drag.placeRule(item.type) !== undefined);
       card.draggable = true;
       card.addEventListener("dragstart", (event) => {
-        event.dataTransfer?.setData(CONTENT_ASSET_MIME, item.id ?? "");
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+        const transfer = event.dataTransfer;
+        if (transfer) {
+          transfer.setData(CONTENT_ASSET_MIME, item.id ?? "");
+          transfer.effectAllowed = "copy";
+          if (hasPlacementPreview) transfer.setDragImage(blankDragImage, 0, 0);
+        }
         selectedFile = item.file;
         options.drag!.begin(item);
       });

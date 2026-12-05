@@ -111,6 +111,7 @@ import { createLandscapeTerrain, LandscapeTerrainKey } from "./landscape/landsca
 import { createLakeBedAuthoring } from "./landscape/lakeBedAuthoring.ts";
 import { LakeBedAuthoringKey } from "../features/water/schema.ts";
 import { resourceKey } from "../render/resources/resourceCache.ts";
+import { slotMaterialIds } from "../render/resources/modelSlots.ts";
 import { createLandscapeSplines, LandscapeSplinesKey } from "./landscape/landscapeSplines.ts";
 import { createLandscapeSplineTool, type LandscapeSplineTool } from "./landscape/landscapeSplineTool.ts";
 import { createLandscapeTool, type LandscapeTool } from "./landscape/landscapeTool.ts";
@@ -600,6 +601,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
           const rule = asset?.type ? assetDrop?.placeRule(asset.type) : undefined;
           if (!asset || !rule?.place || asset.id === null) return undefined;
           const placement = rule.place({ guid: asset.id, name: asset.name });
+          const bounds = asset.type === "forge.model" ? options.assetUrls.modelBounds?.(asset.id) : null;
           return {
             key,
             label: asset.name,
@@ -610,6 +612,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
             ...(placement.rotation ? { rotation: placement.rotation } : {}),
             ...(placement.lift !== undefined ? { lift: placement.lift } : {}),
             ...(placement.restOnSurface !== undefined ? { restOnSurface: placement.restOnSurface } : {}),
+            ...(bounds ? { indexedBaseY: bounds.min[1] } : {}),
           };
         },
       });
@@ -629,6 +632,19 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       editor: session,
       registry,
       resolveClass,
+      preloadModel: (guid) => {
+        void assetUrlsReady.then(async () => {
+          const resources = viewport.host?.resources("content-drag");
+          if (!resources) return;
+          try {
+            const model = await resources.model(guid);
+            const ids = new Set(slotMaterialIds(model, []).filter((id) => id !== null));
+            await Promise.allSettled([...ids].map((id) => resources.material(id)));
+          } finally {
+            resources.releaseAll();
+          }
+        }).catch(() => { /* Placement's render binding handles failed resources. */ });
+      },
       pickSlot: (x, y) => viewport.pickSlot(x, y),
       status: (message, tone) => shell.status(message, tone),
     });

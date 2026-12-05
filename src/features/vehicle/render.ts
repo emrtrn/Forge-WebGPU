@@ -5,6 +5,7 @@ import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts"
 import { attachDents, dentSourceOf, type DentedModel } from "../../render/damage/dentedModel.ts";
 import { createDentWear } from "../../render/materials/dentWear.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
+import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { Vehicle } from "./schema.ts";
@@ -50,6 +51,7 @@ export default defineRenderBinding({
         const group = new Group();
         group.name = `${actor.name}/vehicle visual`;
         group.matrixAutoUpdate = false;
+        tagActorObject(group, actor.id);
         const modelId = typeof data.model === "string" ? data.model : null;
         const entry: VehicleView = { actor: actor.id, component, group, wheels: [], modelId, model: null, dents: null };
         vehicles.set(actor.id, entry);
@@ -79,7 +81,6 @@ export default defineRenderBinding({
       },
       sync() {
         const service = ctx.world.services.get(VehicleServiceKey);
-        if (!service) return;
         const dents = ctx.world.services.get(DamageDentsKey);
         for (const entry of vehicles.values()) {
           const actor = ctx.world.actor(entry.actor);
@@ -94,8 +95,9 @@ export default defineRenderBinding({
           }
           if (!entry.dents && view && view.component === entry.component && entry.model) entry.dents = attachDents(entry.model, dentSourceOf(view), wear);
           entry.dents?.update();
-          const state = service.state(entry.actor);
-          const definition = service.definition(entry.actor);
+          // Editor worlds draw the authored pose without running vehicle physics.
+          const state = service?.state(entry.actor);
+          const definition = service?.definition(entry.actor);
           if (!state || !definition) continue;
           state.wheels.forEach((wheel, index) => {
             const spec = definition.wheels[index]!;

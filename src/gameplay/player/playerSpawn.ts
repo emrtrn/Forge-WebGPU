@@ -25,8 +25,11 @@ export function computePlayerStartSpawn(world: SubsystemContext, { tag, facing }
   const starts = world.componentsOf("forge.playerStart");
   const chosen = (tag ? starts.find(({ component }) => component.tag === tag) : undefined) ?? starts[0];
   if (!chosen) return { p: [0, 0, 0], r: facing ? [...facing] : [0, 0, 0, 1], s: [1, 1, 1] };
-  const actor = chosen.actor;
-  const pose = decomposeMat4(componentMatrix(actor, chosen.key, actorMatrix(actor, world.actor)));
+  return playerStartPose(world, chosen.actor, chosen.key);
+}
+
+export function playerStartPose(world: Pick<SubsystemContext, "actor">, actor: WorldActor, key: string): Transform {
+  const pose = decomposeMat4(componentMatrix(actor, key, actorMatrix(actor, world.actor)));
   const forward = rotate(pose.r, [0, 0, -1]);
   const yaw = Math.atan2(-forward[0], -forward[2]);
   return { p: pose.p, r: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], s: [1, 1, 1] };

@@ -26,6 +26,7 @@ export const DEFAULT_INPUT_BINDINGS: ActionBindings = {
   KeyD: "move-right",
   ArrowRight: "move-right",
   KeyE: "interact",
+  KeyF: "toggle-headlights",
   KeyQ: "emote",
   Space: "jump",
   ShiftLeft: "sprint",

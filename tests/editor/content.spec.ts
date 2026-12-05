@@ -421,6 +421,17 @@ test("import: the dialog asks the license (Unknown refused) and source, the meta
 
 test("drag into the viewport: a model card places a static mesh (one undo step); a material card dropped on it fills the slot under the pointer", async ({ page }) => {
   const project = smokeProject();
+  // Simulate a cached thumbnail and a cold GLB that takes longer than the drag.
+  const cubeFile = (url: URL) => url.pathname === "/__forge/read" && url.searchParams.get("path") === "content/thumbs/cube.glb";
+  let finishLoad!: () => void;
+  const heldLoad = new Promise<void>((resolve) => { finishLoad = resolve; });
+  await page.route(cubeFile, async (route) => {
+    await heldLoad;
+    await route.continue();
+  });
+  await page.route((url) => url.pathname === "/__forge/thumbnail" && url.searchParams.get("id") === CUBE, (route) =>
+    route.fulfill({ contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64") }),
+  );
   const errors = await open(page);
   const canvas = page.locator(".editor-viewport-host canvas");
   const drag = async (source: Locator) => {
@@ -437,7 +448,32 @@ test("drag into the viewport: a model card places a static mesh (one undo step);
 
   await page.locator("[data-content-toggle]").click();
   await folderRow(page, "content/thumbs").click();
-  await drag(card(page, "content/thumbs/cube.glb"));
+  const thumbnail = card(page, "content/thumbs/cube.glb").locator("[data-thumbnail=ready] img");
+  await expect(thumbnail).toBeVisible({ timeout: 60_000 });
+  await thumbnail.evaluate((image) => {
+    image.closest("[data-asset-path]")!.addEventListener("dragstart", (event) => {
+      const drag = event as DragEvent;
+      document.body.dataset.modelDragTypes = drag.dataTransfer?.types.join(",");
+    }, { once: true });
+  });
+  const box = (await canvas.boundingBox())!;
+  await thumbnail.hover();
+  const thumbBox = (await thumbnail.boundingBox())!;
+  const x = thumbBox.x + thumbBox.width / 2;
+  const y = thumbBox.y + thumbBox.height / 2;
+  try {
+    await page.mouse.down();
+    await Promise.all([
+      page.waitForRequest((request) => cubeFile(new URL(request.url())), { timeout: 10_000 }),
+      page.mouse.move(x + 16, y, { steps: 4 }),
+    ]);
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.getByTestId("detail-transform.p[1]")).toHaveValue("0.5");
+  } finally {
+    finishLoad();
+  }
+  await expect(page.locator("body")).toHaveAttribute("data-model-drag-types", "application/x-forge-content-asset");
   await expect(page.getByTestId("outliner-summary")).toHaveText("1 actors (1 selected)");
   await expect(page.locator('[data-testid="outliner-row"]').first()).toContainText("cube");
   // The drawer closed when the drag ended (it is not locked).

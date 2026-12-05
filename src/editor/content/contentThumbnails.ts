@@ -74,6 +74,7 @@ export function createContentThumbnails(options: {
   const show = (thumb: HTMLElement, url: string): void => {
     const image = doc.createElement("img");
     image.alt = "";
+    image.draggable = false;
     image.src = url;
     thumb.replaceChildren(image);
     thumb.dataset.thumbnail = "ready";

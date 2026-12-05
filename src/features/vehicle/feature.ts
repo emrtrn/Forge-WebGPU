@@ -8,7 +8,7 @@ import { wheelSurfaceFeedback } from "../../engine/physics/surface/wheelSurfaceF
 import { WheelSoundMixer } from "../../engine/physics/surface/wheelSurfaceSound.ts";
 import { vehicleEngineSoundLevels } from "../../engine/physics/vehicle/vehicleEngineSound.ts";
 import { createReferenceCarDefinition, resolveVehicleDefinition, type VehicleDefinition, type VehicleState } from "../../engine/physics/vehicle/vehicleTypes.ts";
-import { VehicleDriverKey, VehicleEntryKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { VehicleDriverKey, VehicleEntryKey, VehicleHeadlightsKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { createTerrainDeformation } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { createTerrainSurfaceProvider } from "../../engine/terrain/terrainSurface.ts";
@@ -26,6 +26,7 @@ interface RuntimeVehicle {
   chassis: string | null;
   audio: AudioPlaybackHandle | null;
   driven: boolean;
+  headlights: boolean;
   aiDriving: boolean;
   /** Its bodies were told to wait for the ground under them (plan 8g). */
   groundWait: boolean;
@@ -86,7 +87,7 @@ export default defineFeature({
           const item: RuntimeVehicle = {
             actor, playerInput: component.playerInput === true,
             ai: driver ? createVehicleAi(world, driver as unknown as ComponentData<typeof VehicleAiDriver>) : null,
-            definition: null, chassis: null, audio: null, driven: false, aiDriving: false, groundWait: false,
+            definition: null, chassis: null, audio: null, driven: false, headlights: false, aiDriving: false, groundWait: false,
             tyres: new WheelSoundMixer(), tyreVoices: new Map(),
           };
           vehicles.set(actor.id, item);
@@ -139,6 +140,9 @@ export default defineFeature({
           const item = vehicles.get(actor);
           return item?.chassis ? physics?.physics.vehicleState(item.chassis) ?? null : null;
         },
+      });
+      world.services.provide(VehicleHeadlightsKey, {
+        enabled: (actor) => vehicles.get(actor)?.headlights === true,
       });
       const entry = createVehicleEntry(world,
         function* () { for (const item of vehicles.values()) if (item.playerInput) yield item.actor; },
@@ -199,6 +203,7 @@ export default defineFeature({
               item.aiDriving = false;
               if (!item.playerInput || !input) continue;
               item.driven = true;
+              if (input.get("toggle-headlights").pressed) item.headlights = !item.headlights;
               const held = (action: string) => input.get(action).held;
               const stickX = input.axis("move-x");
               const stickY = input.axis("move-y");

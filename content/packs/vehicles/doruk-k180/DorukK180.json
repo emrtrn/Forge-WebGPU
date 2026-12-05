@@ -99,6 +99,7 @@
     },
     "headlightLeft": {
       "type": "forge.spotLight@1",
+      "vehicleHeadlight": true,
       "parent": null,
       "local": {
         "p": [0.9, 1.25, 3.2],
@@ -115,6 +116,7 @@
     },
     "headlightRight": {
       "type": "forge.spotLight@1",
+      "vehicleHeadlight": true,
       "parent": null,
       "local": {
         "p": [-0.9, 1.25, 3.2],

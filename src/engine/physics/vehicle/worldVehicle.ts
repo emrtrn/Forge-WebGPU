@@ -9,6 +9,8 @@ export interface VehicleService {
 
 export const VehicleServiceKey = createServiceKey<VehicleService>("forge.vehicle");
 
+export const VehicleHeadlightsKey = createServiceKey<{ enabled(actor: ActorId): boolean }>("forge.vehicle.headlights");
+
 export interface VehicleEntryService {
   /** Transfers possession from the current character to the nearest player vehicle. */
   enter(): ActorId | null;

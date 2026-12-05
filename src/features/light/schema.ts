@@ -104,6 +104,7 @@ export const SpotLight = defineComponent(
   1,
   {
     color: lightColor(),
+    vehicleHeadlight: bool({ default: false, label: "Vehicle Headlight", hint: "Bu spot, araç farları açıldığında yanar." }),
     intensity: num({
       min: 0,
       max: 1000,

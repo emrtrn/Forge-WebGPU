@@ -5,13 +5,20 @@
 import { describe, expect, test } from "vitest";
 import { PerspectiveCamera, Quaternion, Vector3, type DirectionalLight, type Light, type Scene, type SpotLight } from "three/webgpu";
 import { createSchemaRegistry, installFeatures, type ActorDoc, type Transform } from "../../core/index.ts";
-import { actorId } from "../../core/level/testKit.ts";
+import { actorId, levelId } from "../../core/level/testKit.ts";
+import type { ActionMap } from "../../engine/input/actionMap.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { resolveQualitySettings, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { createResourceCache } from "../../render/resources/resourceCache.ts";
 import { createRenderFeature, type RenderWorld } from "../../render/sync/renderWorld.ts";
 import { BoundedShadowNode } from "../../render/sync/boundedShadow.ts";
+import { PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
+import { bootGame } from "../../runtime/boot.ts";
 import { createWorld } from "../../runtime/world.ts";
+import inputFeature from "../input/feature.ts";
+import physicsFeature from "../physics/feature.ts";
+import playerFeature from "../player/feature.ts";
+import vehicleFeature from "../vehicle/feature.ts";
 import lightFeature from "./feature.ts";
 import lightBinding from "./render.ts";
 
@@ -140,6 +147,73 @@ describe("light binding", () => {
     expect(light.getWorldPosition(new Vector3()).distanceTo(new Vector3(19.2, 3.25, -8.9))).toBeLessThan(1e-8);
     expect(target.getWorldPosition(new Vector3()).distanceTo(new Vector3(20.2, 3.25, -8.9))).toBeLessThan(1e-8);
     world.dispose();
+  });
+
+  test("F switches the possessed vehicle's headlights together, starting with both off", async () => {
+    const actors = ["Truck", "Parked Truck"].map((name, index) => ({
+      id: actorId(String(index + 1)),
+      name,
+      transform: { p: [index * 10, 1, 0] },
+      components: {
+        chassis: { type: "forge.collider@1", motion: "dynamic" },
+        vehicle: { type: "forge.vehicle@1", playerInput: true },
+        left: { type: "forge.spotLight@1", vehicleHeadlight: true, intensity: 180 },
+        right: { type: "forge.spotLight@1", vehicleHeadlight: true, intensity: 180 },
+        workLight: { type: "forge.spotLight@1", intensity: 20 },
+      },
+    }));
+    const attached: RenderWorld[] = [];
+    let actions!: ActionMap;
+    let frame!: (time: number) => void;
+    const game = (await bootGame({
+      strict: true,
+      features: [inputFeature, physicsFeature, playerFeature, vehicleFeature, lightFeature],
+      loadLevel: async () => ({ level: { schema: "forge.level/1", id: levelId("1"), actors } }),
+      input: (map) => {
+        actions = map;
+        return { poll: () => [0, 0], setPointerLock() {}, setTouchEnabled() {}, dispose() {} };
+      },
+      scheduler: { request: (next) => { frame = next; return 1; }, cancel() {} },
+      screen: { info() {}, clear() {}, error: ({ message }) => { throw new Error(message); } },
+      render: {
+        async init() {},
+        feature: (features) => createRenderFeature({
+          cache: createResourceCache(), models: { load: async () => { throw new Error("Unexpected model load"); } },
+          bindings: [lightBinding], features, name: "headlights", camera: () => null,
+          quality: () => resolveQualitySettings("high"), attach: (world) => attached.push(world),
+        }),
+        frame() {}, onLost() {}, dispose() {},
+      },
+    }))!;
+    try {
+      const scene = attached[0]!.scene;
+      const intensity = (name: string, key: string) => lightsIn(scene).find((light) => light.name === `${name}/${key}`)!.intensity;
+      const beams = (name = "Truck") => [intensity(name, "left"), intensity(name, "right")];
+      let time = 0;
+      const step = () => frame(time += 1000 / 60);
+      step();
+      expect(beams()).toEqual([0, 0]);
+      actions.handleDown("KeyF");
+      step();
+      expect(beams()).toEqual([0, 0]);
+      actions.handleUp("KeyF");
+      step();
+      game.world.services.require(PlayerServiceKey).possess(actors[0]!.id);
+      actions.handleDown("KeyF");
+      step();
+      expect(beams()).toEqual([180, 180]);
+      step();
+      expect(beams()).toEqual([180, 180]);
+      expect(beams("Parked Truck")).toEqual([0, 0]);
+      expect(intensity("Truck", "workLight")).toBe(20);
+      actions.handleUp("KeyF");
+      step();
+      actions.handleDown("KeyF");
+      step();
+      expect(beams()).toEqual([0, 0]);
+    } finally {
+      game.stop();
+    }
   });
 
   test("the marked sun publishes its direction (ground -> sun) for fog and sky", () => {

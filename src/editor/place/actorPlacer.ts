@@ -73,13 +73,15 @@ export function surfacePoint(ray: Ray, hit: { readonly point: Vec3 } | null): Ve
 const round = (value: number): number => Number(value.toFixed(3));
 
 /** Forge's drop position: x / z on the move snap, y lifted (lights) or the base on the surface (`baseY`: the actor's lowest point under its origin). */
-export function dropPosition(point: Vec3, entry: AddActorEntry, snap: SnapSettings, baseY: number | null): Vec3 {
+export function dropPosition(point: Vec3, entry: Pick<PlacerEntry, "lift" | "restOnSurface" | "indexedBaseY">, snap: SnapSettings, baseY: number | null): Vec3 {
   const lift = entry.lift ?? 0;
-  const base = entry.restOnSurface && baseY !== null ? baseY : 0;
+  const base = entry.restOnSurface ? baseY ?? entry.indexedBaseY ?? 0 : 0;
   return [snapValue(point[0], snap.move, snap.moveEnabled), round(point[1] + lift - base), snapValue(point[2], snap.move, snap.moveEnabled)];
 }
 
 export interface PlacerEntry extends AddActorEntry {
+  /** Model-local base from the asset index, available before the mesh loads. */
+  readonly indexedBaseY?: number;
   /** The class it places (Classes). */
   readonly classId?: ActorClassDoc["id"];
   /** One per level: clicked only (Forge). */
@@ -270,7 +272,7 @@ export function createActorPlacer(options: ActorPlacerOptions): ActorPlacer {
     dragLeave: hidePreview,
     drop(key, clientX, clientY) {
       const entry = entryOf(key);
-      const baseY = preview?.key === key ? preview.baseY : null;
+      const baseY = preview?.key === key ? preview.baseY ?? baseOf(preview.doc.id) : null;
       hidePreview();
       preview = null;
       if (!entry || entry.singleton) return null;

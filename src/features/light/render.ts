@@ -22,6 +22,7 @@
 
 import { DirectionalLight, MathUtils, Object3D, PointLight, SpotLight, Vector3 } from "three/webgpu";
 import { sunCascadeDistance } from "../../engine/world/sunCascades.ts";
+import { VehicleHeadlightsKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { parseComponentTypeTag, type ActorId, type ComponentRecord, type WorldActor } from "../../core/index.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { configureShadow, createSunCascades, FOLLOW_SHADOW_HALF_EXTENT, updateFollowShadow, type SunCascades } from "../../render/sync/sunShadow.ts";
@@ -87,7 +88,7 @@ export default defineRenderBinding({
         entry = { kind, actor: actor.id, holder, light: new PointLight(data.color, data.intensity, data.distance, data.decay), data };
       } else {
         const data = component as unknown as SpotLightData;
-        const light = new SpotLight(data.color, data.intensity, data.distance, MathUtils.degToRad(data.angle), data.penumbra, data.decay);
+        const light = new SpotLight(data.color, data.vehicleHeadlight ? 0 : data.intensity, data.distance, MathUtils.degToRad(data.angle), data.penumbra, data.decay);
         entry = { kind, actor: actor.id, holder, light, data };
       }
       entry.light.name = holder.name;
@@ -171,8 +172,12 @@ export default defineRenderBinding({
             if (!override && direction.lengthSq() > 0) ctx.lighting.sunDirection.copy(direction.normalize());
           }
         }
+        const headlights = ctx.world.services.get(VehicleHeadlightsKey);
         for (const entry of placed.values()) {
-          const cast = entry.data.castShadow && quality.shadowsEnabled;
+          const controlled = entry.kind === "spot" && entry.data.vehicleHeadlight;
+          const enabled = !controlled || headlights?.enabled(entry.actor) === true;
+          if (controlled) entry.light.intensity = enabled ? entry.data.intensity : 0;
+          const cast = enabled && entry.data.castShadow && quality.shadowsEnabled;
           entry.light.castShadow = cast;
           if (entry.kind !== "directional") {
             if (cast) configureShadow(entry.light, quality.shadowMapSize);

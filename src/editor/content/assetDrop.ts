@@ -43,6 +43,7 @@ export function createAssetDrop(options: {
   readonly editor: EditorSession;
   readonly registry: SchemaRegistry;
   readonly resolveClass: ClassResolver;
+  readonly preloadModel: (guid: string) => void;
   readonly pickSlot: (clientX: number, clientY: number) => { readonly actor: ActorId; readonly slot: number | null } | null;
   readonly status: (message: string, tone?: "info" | "warning" | "error") => void;
 }): AssetDrop {
@@ -121,6 +122,7 @@ export function createAssetDrop(options: {
     draggable: (item) => keyOf(item) !== null || (item.type !== null && assignRules(item.type).length > 0),
     begin(item) {
       dragging = item;
+      if (item.type === "forge.model" && item.id !== null) options.preloadModel(item.id);
       options.status(`Dragging ${item.name} - drop it in the viewport.`);
     },
     end() {
