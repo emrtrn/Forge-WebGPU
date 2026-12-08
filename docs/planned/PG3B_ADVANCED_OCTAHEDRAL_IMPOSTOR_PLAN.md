@@ -692,3 +692,20 @@ Dökülme oranı 0,25 / 0,5 / 0,75'te tutulan yaprak payı en çok 1 puan oynuyo
 
 **PG3b.5 kararı:** başlatılmadı, ertelendi. Gerekçe ve yeniden açılma koşulu PG3b.5 bölümünde.
 
+### 2026-12-08 — Birch tonu: taç doluluğu, yaprak kesimi
+
+Kusur 4'ün (ton kayması) Birch / Conifer / Poplar'daki koyu tarafı ışıktan değil, kaplamadan geliyor. `FORGE_IMPOSTOR_TERMS=1` ile T'de gölgelendirme iki tarafta eşitlendiğinde (düz yeşil, yukarı normal, taç gölgesi / güneş kapalı) impostor / LOD 0 luma farkı aynı kalıyor: Birch −16,8, Conifer −13, Poplar −14, Oak +8. Mesh'in seyrek tacından alt piksel ölçeğinde gökyüzü görünüyor; impostor harmanlanmış kaplaması kesimi geçen her texel'i opak çiziyor.
+
+Yaprak kesimi çarpanıyla (`FORGE_IMPOSTOR_COVERAGE=1,<k>`), T'de impostor / LOD 2 luma farkı:
+
+| | 0,3 | 0,45 | 0,6 |
+|---|---|---|---|
+| Birch | −16 | −12 | −7 |
+| Poplar | −12 | −9 | −7 |
+| Conifer | −18 | −15 | −11 |
+| Oak | +2 | +2 | +3 |
+
+0,6'da Birch'in taç doluluğu LOD 0'ınkine eşit (0,735), orta ölçek ayrıntısı 40 → 58; siluet IoU'su LOD 0'a göre 0,967 → 0,929. Conifer'ın kalanı kenar piksellerinin gökyüzüyle karışması; sert kesim bunu üretmez (hash'li alfa gerekir, titreme riski; yapılmadı).
+
+Kullanıcı kararı: starter tariflerinde **Birch Leaf Cutoff 0,6, Poplar 0,5** standart; Conifer ve diğerleri 0,3. Atlaslar ve generator sürümü değişmedi, yalnız tarif ve slot değerleri. Adaylar `pg3b-tone`, `pg3b-tone-leaf1.5`, `pg3b-tone-leaf2`.
+
