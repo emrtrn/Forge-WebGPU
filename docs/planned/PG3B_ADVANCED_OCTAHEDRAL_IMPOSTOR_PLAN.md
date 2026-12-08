@@ -222,7 +222,7 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 - [x] Canonical projection ile cropped frame arasında açık affine mapping kullan. Aspect ratio korunmasa bile dönüşüm tam tersinir olmalı; shader'da doğru UV uygulanmalı. (u = (x − minX) / (maxX − minX), v = (maxY − y) / (maxY − minY), vertex'te; tam kart tablosunda özdeşlik.)
 - [x] Odun ve yaprak katmanları aynı canonical uzayda kalmalı. Coverage, normal, crown lighting ve shedding kanalları birbirleriyle hizalı olmalı. (Ortak crop, aynı rasterize geçişi.)
 - [x] Frame içi dilation ve gutter/padding'i mip zincirinde değerlendir. Atlas genelinde komşu karelerin veya odun/yaprak yarılarının birbirine karışmasını önle. Gerekirse frame-aware mip, LOD clamp veya texture-array deneyleri karşılaştırılsın; platform desteği ve bütçe ölçülmeden format değişmesin. (Kırpılmış karede her kenarda 6 texel boş: iki ağaç arası 12 texel, 32 px mip'e kadar karışmaz. Format değişmedi.)
-- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,3 (kullanıcı kararı 2026-12-08), Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda. 2T / 4T ölçüldü (§12): halo yok; kışın ince dallar uzak mip'lerde büyük ölçüde kayboluyor, gövde ~1 px kalınlaşıyor. Kalan seçenek bake'te kaplamayı koruyan alfa mip'leri; karar kullanıcıda.)
+- [x] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,3 (kullanıcı kararı 2026-12-08), Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda. 2T / 4T ölçüldü (§12): halo yok; kışın ince dallar uzak mip'lerde büyük ölçüde kayboluyor, gövde ~1 px kalınlaşıyor. Kaplamayı koruyan alfa mip'leri **ertelendi, PG3b dışında** (kullanıcı kararı 2026-12-09): etkisi yalnız kışın, 2T ötesinde birkaç piksel, mesh de orada dağılıyor; kendi mip zinciri, generator sürüm 8 ve starter ağaçlarının yeniden üretimi gerektirir.)
 - [x] Normal harmanında encoded RG ortalamasının oct seam çevresindeki hatalarını incele. Gerekirse her view normalini decode edip coverage/weight ile birleştir ve normalize et; ek ALU maliyetini ölç. (Decode harmanı denendi: kuşbakışında +0,5–1 ms, dikiş kalktı değil; dikiş atlasın tepe karelerindeki normallerde. Kodlanmış harman kaldı, §12.)
 - [x] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret. (Sürüm 7, starter ağaçları yeniden üretildi. KTX2 etkisi ölçüldü, ihmal edilebilir: kaplama farkı ≤ %0,7, dökülme eşiğinde %0,5 / %0,75'te taşınan texel ≤ %1,4 / %0,8; §12.)
 
@@ -708,4 +708,13 @@ Yaprak kesimi çarpanıyla (`FORGE_IMPOSTOR_COVERAGE=1,<k>`), T'de impostor / LO
 0,6'da Birch'in taç doluluğu LOD 0'ınkine eşit (0,735), orta ölçek ayrıntısı 40 → 58; siluet IoU'su LOD 0'a göre 0,967 → 0,929. Conifer'ın kalanı kenar piksellerinin gökyüzüyle karışması; sert kesim bunu üretmez (hash'li alfa gerekir, titreme riski; yapılmadı).
 
 Kullanıcı kararı: starter tariflerinde **Birch Leaf Cutoff 0,6, Poplar 0,5** standart; Conifer ve diğerleri 0,3. Atlaslar ve generator sürümü değişmedi, yalnız tarif ve slot değerleri. Adaylar `pg3b-tone`, `pg3b-tone-leaf1.5`, `pg3b-tone-leaf2`.
+
+### 2026-12-09 — PG3b.6 öncesi kapsam
+
+Kullanıcı kararı: PG3b.6 kapanışı yeni bir oturumda başlar. Kapanışa bilinen sınır olarak girenler:
+
+- Kış ince dallarını koruyan alfa mip'leri ertelendi (PG3b.4 kutusu).
+- Tepeden bakış dikişi (kusur 3) yalnız havadan görünümde; düzeltmesi tepe karelerinin yaprak normali bake'inde.
+- Conifer'ın kalan koyu tonu kenar piksellerinin karışması; hash'li alfa gerektirir, yapılmadı.
+- PG3b.5 derinlik ertelendi.
 
