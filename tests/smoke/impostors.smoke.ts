@@ -7,6 +7,8 @@
 //   directions), from 30° and 60° up and from above: intersection over union
 //   of what the tree changes, in 6 px blocks (the scale the frames resolve);
 // - the same in winter (the deciduous tree bare) and in autumn (part shed);
+// - PG3b.3: in every comparison, and for a scaled tree leaning 10°, the
+//   tight card draws the full card's image (shadow included);
 // - no page or GPU error.
 // WebGPU shots of the first view go to render-refs/candidates/pg3-impostor-*.png
 // for the eye; the look is the user's. WebGL2 runs the CPU twin (never a
@@ -27,6 +29,8 @@ interface Dev {
   setSeason(season: string): void;
   setSurface(surface: { snowCoverage?: number; wetness?: number }): void;
   foliageLod(lod: number | null): Promise<void>;
+  impostorTightCard(on: boolean): Promise<void>;
+  destroy(ids: string[]): void;
 }
 const forge = <T>(page: Page, run: string, arg?: unknown): Promise<T> =>
   page.evaluate(([source, value]) => (new Function("dev", "arg", `return (${source})(dev, arg);`) as (dev: Dev, arg: unknown) => unknown)(
@@ -72,6 +76,34 @@ async function silhouetteIou(page: Page, empty: Buffer, a: Buffer, b: Buffer): P
     const either = blocksA.size + blocksB.size - both;
     return { iou: either ? both / either : 0, pixels: inA };
   }, [empty, a, b].map((image) => image.toString("base64")));
+}
+
+/**
+ * PG3b.3: share of the pixels either shot changes against `empty` where the tight and the full card differ
+ * (any channel > 8 / 255). The tight card is conservative: the same image, its shadow included.
+ */
+async function cardDiff(page: Page, empty: Buffer, tight: Buffer, full: Buffer): Promise<number> {
+  return page.evaluate(async (images) => {
+    const pixels = async (base64: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data;
+    };
+    const [e, a, b] = await Promise.all(images.map(pixels));
+    const lum = (d: Uint8ClampedArray, i: number) => 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+    let either = 0, differ = 0;
+    for (let i = 0; i < e!.length; i += 4) {
+      if (Math.abs(lum(a!, i) - lum(e!, i)) <= 10 && Math.abs(lum(b!, i) - lum(e!, i)) <= 10) continue;
+      either += 1;
+      if (Math.abs(a![i]! - b![i]!) > 8 || Math.abs(a![i + 1]! - b![i + 1]!) > 8 || Math.abs(a![i + 2]! - b![i + 2]!) > 8) differ += 1;
+    }
+    return either ? differ / either : 0;
+  }, [empty, tight, full].map((image) => image.toString("base64")));
 }
 
 test.use({ viewport: SMOKE_VIEWPORT });
@@ -134,10 +166,17 @@ for (const backend of ["webgpu", "webgl"] as const) for (const [name, family] of
       await forge(page, "(d, a) => d.foliageLod(a)", IMPOSTOR_LOD);
       await steps(page, 24);
       const impostor = await shot();
+      await forge(page, "(d) => d.impostorTightCard(false)");
+      await steps(page, 24);
+      const full = await shot();
+      await forge(page, "(d) => d.impostorTightCard(true)");
       const { iou, pixels } = await silhouetteIou(page, empty, model, impostor);
-      console.log(`impostors (${backend}, ${name}) ${label} ${view.name}: IoU ${iou.toFixed(3)}, ${pixels} model pixels`);
+      const card = await cardDiff(page, empty, impostor, full);
+      cards.push({ label: `${label} ${view.name}`, diff: card });
+      console.log(`impostors (${backend}, ${name}) ${label} ${view.name}: IoU ${iou.toFixed(3)}, ${pixels} model pixels, tight / full card diff ${card.toFixed(4)}`);
       return { iou, pixels, model, impostor };
     };
+    const cards: { label: string; diff: number }[] = [];
 
     expect(errors, "no error before the comparisons").toEqual([]);
     // Side views (with the shadow) are held to 0.75; from above a conifer's needles fall below a pixel on the
@@ -156,8 +195,26 @@ for (const backend of ["webgpu", "webgl"] as const) for (const [name, family] of
       summer.push({ iou: result.iou, floor: 0.75 });
       save(`${label}-model`, result.model); save(`${label}-impostor`, result.impostor);
     }
+    // PG3b.3: a tree leaning 10° (yawed as before, scaled): the tight card still holds every frame it blends.
+    await forge(page, "(d) => d.setSeason('summer')");
+    await forge(page, "(d, a) => d.destroy(a)", ["act_000000000000000000000000000d0001"]);
+    // Half angles: yaw 0.7 rad as above, lean 10°.
+    const lean = 5 * Math.PI / 180, yaw = 0.35;
+    await forge(page, "(d, a) => d.spawn(a)", [{
+      id: "act_000000000000000000000000000d0002", name: "Impostor Tree (leaning)", class: null, parent: null, spatiallyLoaded: true,
+      // yaw (about y) then lean (about x): q = q_yaw * q_lean.
+      transform: { p: [x, 0, z], r: [Math.cos(yaw) * Math.sin(lean), Math.sin(yaw) * Math.cos(lean), -Math.sin(yaw) * Math.sin(lean), Math.cos(yaw) * Math.cos(lean)], s: [1.2, 1.2, 1.2] },
+      components: { plant: { type: "forge.plant@1", family, prototype: 0, seed: 7 } },
+    }]);
+    await look(views[0]!);
+    for (const lod of [0, IMPOSTOR_LOD]) {
+      await forge(page, "(d, a) => d.foliageLod(a)", lod);
+      await steps(page, 60);
+    }
+    for (const index of [0, 4, 6]) await compare(views[index]!, empties[index]!, "leaning");
     await forge(page, "(d) => d.foliageLod(null)");
     for (const { iou, floor } of summer) expect(iou, "silhouettes agree").toBeGreaterThan(floor);
+    for (const { label, diff } of cards) expect(diff, `the tight card draws what the full card draws (${label})`).toBeLessThan(0.02);
     expect(errors).toEqual([]);
   });
 }
