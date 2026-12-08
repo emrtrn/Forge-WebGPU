@@ -1817,6 +1817,13 @@ kullanıcıda).
       olgun tohumu 18.870 / 2.734 / 780 üçgen üretti. Olgun ve genç
       örneklerin LOD testleri mevcut üçgen ve yaprak alanı sınırlarını
       karşıladı. İsteğe bağlı düşen yaprak efekti sonraki çalışmaya bırakıldı.
+      2026-12-09: World Builder'ın varsayılan `Forest` örtüsü genç ve olgun
+      servi, kütük, devrik gövde, kırık dal, yaprak, kozalak, ince dal ve
+      çakıl kümelerini otomatik yerleştiriyor. Servi, orman ağacı yoğunluğunun
+      bir bölümünü ladinden devralır. Gerçek WebGPU editöründe yeni level
+      üretildi ve dokuz grubun foliage kuralları level dosyasında doğrulandı.
+      1 km'lik tepe arazisinde (tohum 37687) arazi döşemeleri örneklendi;
+      dokuz grubun tamamı yerleşim üretti.
 - [ ] **PG7 Genişleme.** Frond / rozet, mantar ve sonrası. Her biri bir
       oyun isteyince ayrı adım olarak açılır.
   - **İlk dilim · Eğrelti (2026-12-09).** `forge.frondRecipe` merkezden

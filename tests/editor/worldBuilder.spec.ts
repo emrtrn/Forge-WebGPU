@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
+import { generatedOutputId } from "../../src/engine/procgen/recipeOutput.ts";
 import { BACKEND, named, openEditor, row, testBudget, writeLevel } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -253,6 +254,50 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
     expect.objectContaining({ id: "meadow-base-grass", layer: "meadow", density: 1.25 }),
     expect.objectContaining({ id: "meadow-base-grass-2", layer: "meadow", density: 1.25 }),
   ]));
+  expect(errors).toEqual([]);
+});
+
+test("PG6 Forest builds with starter deadwood, litter and cypress", async ({ page }, info) => {
+  testBudget(180_000);
+  const levelPath = "content/levels/PG6Forest";
+  writeLevel(levelPath, `lvl_${"8".repeat(32)}`, [], project);
+  const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
+  await openWindow(page);
+  const addPack = field(page, "add-pack");
+  if (await addPack.isVisible()) {
+    await addPack.click();
+    await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
+  }
+  await expect(field(page, "cover")).toHaveValue("forest");
+  await field(page, "size").selectOption("1km");
+  await field(page, "seed").fill("37687");
+  await field(page, "seed").press("Tab");
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await page.getByTestId("random-world-create").click();
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1");
+
+  const level = JSON.parse(await text(`${levelPath}/level.json`)) as { actors: Actor[] };
+  const foliage = level.actors.find((actor) => actor.components?.terrain)?.components?.foliage;
+  const rules = foliage?.rules as { id: string; layer: string; foliageType: string }[] | undefined;
+  expect(rules).toBeDefined();
+  for (const [rule, folder, name, generator, seed] of [
+    ["forest-cypress", "trees", "Cypress", "tree", "1"],
+    ["forest-cypress-young", "trees", "Cypress", "tree", "11_young"],
+    ["forest-oak-stump", "deadwood", "OakStump", "deadwood", "1"],
+    ["forest-pine-fallen-log", "deadwood", "PineFallenLog", "deadwood", "1"],
+    ["forest-birch-broken-branch", "deadwood", "BirchBrokenBranch", "deadwood", "1"],
+    ["forest-oak-fallen-leaves", "litter", "OakFallenLeaves", "litter", "1"],
+    ["forest-pine-cones", "litter", "PineCones", "litter", "1"],
+    ["forest-birch-twigs", "litter", "BirchTwigs", "litter", "1"],
+    ["forest-rounded-pebble-cluster", "litter", "RoundedPebbleCluster", "litter", "1"],
+  ] as const) {
+    const recipe = JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen", folder, `${name}.${generator}recipe.json`), "utf8")) as { id: string };
+    expect(rules).toContainEqual(expect.objectContaining({
+      id: rule, layer: "forest", foliageType: generatedOutputId(recipe.id, `${generator}/${seed}/foliageType`),
+    }));
+  }
+  await info.attach("PG6 Forest", { body: await page.screenshot(), contentType: "image/png" });
   expect(errors).toEqual([]);
 });
 

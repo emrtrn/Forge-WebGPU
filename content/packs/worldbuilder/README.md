@@ -14,9 +14,11 @@ that does not, and the editor's World Builder window adds them.
   meadow, farmland, steppe, desert, alpine), as `forge.groundCover` data
   documents. The content is Forge's but for the paint layers' materials,
   which are the starter pack's material GUIDs (phase 3 step 8, user decision
-  2026-11-13), and their plants: a tree names a starter foliage type by GUID
-  (`plants[].foliageType`; Conifer and Broadleaf prototypes, 5d step 8), a
-  bush or grass has none until the pack grows one and is reported. A cover's
+  2026-11-13), and their plants. A plant can name a starter recipe
+  (`plants[].recipe`) or a foliage type (`plants[].foliageType`).
+  Forest scatters mature and young cypresses, oak stumps, fallen pine logs,
+  broken birch branches, leaves, cones, twigs and pebble clusters from PG6.
+  A cover's
   `lakeEcosystem.profile` is the starter lake ecosystem profile World Builder
   gives every lake it makes (PLE-08; forest: `TemperateForestLake`); a brief's
   `cover.lakeEcosystem` names another or `"none"`.
