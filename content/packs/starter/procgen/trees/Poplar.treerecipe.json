@@ -96,7 +96,8 @@
     "enabled": true,
     "views": 8,
     "frameSize": "128",
-    "screenSize": 0.08
+    "screenSize": 0.08,
+    "leafCutoff": 0.5
   },
   "materials": {
     "wood": "ast_a32b68ea49d59b067aa0cd4df3efc9ee",
