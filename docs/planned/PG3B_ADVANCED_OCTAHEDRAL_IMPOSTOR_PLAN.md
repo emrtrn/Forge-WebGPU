@@ -171,11 +171,11 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 ### PG3b.2 — Görüş başına konservatif sınır tablosu (ana plan adım 2)
 
 - [x] Her view için odun + yaprak coverage birleşiminden normalize edilmiş sınırları hesapla. Mevsimsel dökülme bu sınırları değiştirmek zorunda değildir; en geniş geçerli silueti kapsasın. (`src/engine/procgen/bake/impostorBounds.ts`; iki katmanın bütün alfa > 8 texel'leri, dökülme eşiğine bakmadan.)
-- [ ] Sıkı dikdörtgen ve isteğe bağlı 4/8 yatay bant için min/max X ve Y aralıklarını üret. Boş bantlara açık temsil tanımla. (Dikdörtgen içerikte; bantları yardımcı hesaplıyor, boş bant = boş dikdörtgen; içeriğe ve shader'a bant denemesiyle, PG3b.3.)
+- [x] Sıkı dikdörtgen ve isteğe bağlı 4/8 yatay bant için min/max X ve Y aralıklarını üret. Boş bantlara açık temsil tanımla. (Dikdörtgen; boş kare = sıfırlar. Bantlar PG3b.3'te elendi, §12.)
 - [x] Antialias, dilation, texel filtering, reprojection ve olası sway için konservatif padding hesapla. Alpha eşiği ve padding parametreleri sürümlü olsun. (2 texel pad, alfa eşiği 8 / 255, `tools/procgen/treeOutputs.ts`; sway kartı kaydırmıyor, bütün örnek birlikte döner. Ayrı sürüm alanı yok: değerler değişirse `generatorVersion` artar ve içerik yeniden üretilir.)
-- [ ] Her frame'in kaynak projection rect, atlas crop rect ve mapping dönüşümünü kaydet. Odun/yaprak ayrı crop kullanılırsa iki dönüşüm açıkça saklanmalı; varsayılan ortak crop önerilir.
-- [ ] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin.
-- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1). (Atlas başına views × views RGBA32F doku, vertex'te `textureLoad`; tablosuz atlas paylaşılan tam kart dokusunu okur. WebGPU doğrulandı; WebGL2 smoke'u açık.)
+- [x] Her frame'in kaynak projection rect, atlas crop rect ve mapping dönüşümünü kaydet. Odun/yaprak ayrı crop kullanılırsa iki dönüşüm açıkça saklanmalı; varsayılan ortak crop önerilir. (Ortak crop; tek tablo hem kırpma hem kart sınırı: kanonik kare texel kenarları, kenar başına 3 hex basamak. Eşleme kırpmadan türer.)
+- [ ] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin. (Kırpma `bakeImpostorAtlas`'ın `crop` seçeneği; ağaç bake'i ve editör önizlemesi kullanıyor. İçe aktarılan model yolu (worker + `impostorCache.ts`) henüz kırpmıyor, tam kartla çizilir.)
+- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1). (Atlas başına views × views RGBA32F doku, vertex'te `textureLoad`; tablosuz atlas paylaşılan tam kart dokusunu okur. WebGPU ve WebGL2 `impostors.smoke.ts` ile doğrulandı.)
 
 **Örnek kavramsal sözleşme** (mevcut gerçek schema değildir; migration sonrası adlandırmayı repo kuralları belirler):
 
@@ -205,12 +205,12 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 
 ### PG3b.3 — Tight-fitting geometry (ana plan adım 3)
 
-- [ ] Önce iki üçgenli view-dependent sıkı dikdörtgen geliştir. Ardından 4 bant (8 üçgen) ve 8 bant (16 üçgen) seçeneklerini aynı shader ve atlas üzerinde deneysel olarak karşılaştır. (Dikdörtgen `6ab4980`; bant denemesi açık.)
+- [x] Önce iki üçgenli view-dependent sıkı dikdörtgen geliştir. Ardından 4 bant (8 üçgen) ve 8 bant (16 üçgen) seçeneklerini aynı shader ve atlas üzerinde deneysel olarak karşılaştır. (Dikdörtgen `6ab4980`. Bantlar GPU'da denenmedi: alan tahmini 8 bantta dikdörtgenin %10–35'i daha az, dikdörtgenin kendisi kart alanını ~%67 kestiği hâlde GPU'da ~%20 kazandırdı; kazanç ≤ 0,1–0,3 ms'ye 8 × vertex işi. §12.)
 - [x] Üç seçili frame'in sınırlarını mevcut billboard projection uzayına konservatif olarak taşı ve birleşimlerini kullan. Farklı frame basis'lerindeki min/max değerlerini dönüşüm yapmadan doğrudan birleştirme; grazing/ill-conditioned bakışlarda güvenli tam quad fallback uygula. (Kart ekseninden kare düzlemine 2 × 2 M_k; her karenin dikdörtgen köşeleri M_k⁻¹ ile kart uzayına, birleşim [-1, 1]'e kırpılır; |det| ≤ 0,2'de tam kart.)
 - [x] Harman ağırlığı sıfıra yaklaşırken siluet sınırı aniden daralmamalı. Frame hücre ve üçgen diyagonali sınırlarında coverage atlaması oluşmamalı. (Ağırlığı sıfır olan kare de birleşimde; 98 durumda sıkı / tam kart farkı ≤ %1,5 piksel, §12.)
 - [x] Bounds ve geometry değişikliği mevcut per-frame UV reprojection'ı değiştirmesin. UV'ler canonical plane koordinatları üzerinden hesaplanmalı.
-- [ ] Instance yaw, scale, eğim ve mevcut dünya-up kurallarıyla birlikte doğrula. Gölge geçidinde ışığın kamera/projeksiyon semantiğini ayrıca doğrula.
-- [ ] Mesh→impostor tamamlayıcı fade, dither ve uzaklık culling davranışını koru. Blend süresince kayıp/kopya silhouette oluşmamalı.
+- [x] Instance yaw, scale, eğim ve mevcut dünya-up kurallarıyla birlikte doğrula. Gölge geçidinde ışığın kamera/projeksiyon semantiğini ayrıca doğrula. (`impostors.smoke.ts`: yaw'lı ağaç, 1,2 ölçekli 10° eğik ağaç, gölge çekimde; iki backend'de sıkı / tam kart farkı ≤ %0,5.)
+- [x] Mesh→impostor tamamlayıcı fade, dither ve uzaklık culling davranışını koru. Blend süresince kayıp/kopya silhouette oluşmamalı. (Solma fragment'te screen-door maskesi (`maskWithFade`), kart boyundan bağımsız; sıkı kart yalnız üç karenin de boş olduğu alanı keser.)
 
 **Seçim kuralı:** Dikdörtgen ile şeritli seçenekler arasında GPU frame time ve fragment maliyeti karşılaştırılır. En düşük toplam maliyeti sağlayan ve görsel kabulü geçen seçenek seçilir. Şerit sayısı önceden zorunlu tutulmaz. 40–80 px ağaçlarda küçük şeritlerin 2×2 fragment grupları nedeniyle verimsizleşmesi ölçülür.
 
@@ -218,13 +218,13 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 
 ### PG3b.4 — Cropped atlas ve coverage/mipmap iyileştirmesi (ana plan adım 4)
 
-- [ ] PG3b.2 crop rect'lerini kullanarak 128 px kareyi daha iyi dolduracak şekilde aynı görüşü yeniden rasterize et. Mevcut düşük çözünürlüklü bitmap'i kesip büyütmek yeni detay üretmez.
-- [ ] Canonical projection ile cropped frame arasında açık affine mapping kullan. Aspect ratio korunmasa bile dönüşüm tam tersinir olmalı; shader'da doğru UV uygulanmalı.
-- [ ] Odun ve yaprak katmanları aynı canonical uzayda kalmalı. Coverage, normal, crown lighting ve shedding kanalları birbirleriyle hizalı olmalı.
-- [ ] Frame içi dilation ve gutter/padding'i mip zincirinde değerlendir. Atlas genelinde komşu karelerin veya odun/yaprak yarılarının birbirine karışmasını önle. Gerekirse frame-aware mip, LOD clamp veya texture-array deneyleri karşılaştırılsın; platform desteği ve bütçe ölçülmeden format değişmesin.
-- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli.
-- [ ] Normal harmanında encoded RG ortalamasının oct seam çevresindeki hatalarını incele. Gerekirse her view normalini decode edip coverage/weight ile birleştir ve normalize et; ek ALU maliyetini ölç.
-- [ ] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret.
+- [x] PG3b.2 crop rect'lerini kullanarak 128 px kareyi daha iyi dolduracak şekilde aynı görüşü yeniden rasterize et. Mevcut düşük çözünürlüklü bitmap'i kesip büyütmek yeni detay üretmez. (İki geçiş: kanonik kare → kaplama dikdörtgeni → kırpılmış kamerayla yeniden rasterize. Ağaç başına 2,3–4× texel.)
+- [x] Canonical projection ile cropped frame arasında açık affine mapping kullan. Aspect ratio korunmasa bile dönüşüm tam tersinir olmalı; shader'da doğru UV uygulanmalı. (u = (x − minX) / (maxX − minX), v = (maxY − y) / (maxY − minY), vertex'te; tam kart tablosunda özdeşlik.)
+- [x] Odun ve yaprak katmanları aynı canonical uzayda kalmalı. Coverage, normal, crown lighting ve shedding kanalları birbirleriyle hizalı olmalı. (Ortak crop, aynı rasterize geçişi.)
+- [x] Frame içi dilation ve gutter/padding'i mip zincirinde değerlendir. Atlas genelinde komşu karelerin veya odun/yaprak yarılarının birbirine karışmasını önle. Gerekirse frame-aware mip, LOD clamp veya texture-array deneyleri karşılaştırılsın; platform desteği ve bütçe ölçülmeden format değişmesin. (Kırpılmış karede her kenarda 6 texel boş: iki ağaç arası 12 texel, 32 px mip'e kadar karışmaz. Format değişmedi.)
+- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,2, Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda.)
+- [x] Normal harmanında encoded RG ortalamasının oct seam çevresindeki hatalarını incele. Gerekirse her view normalini decode edip coverage/weight ile birleştir ve normalize et; ek ALU maliyetini ölç. (Decode harmanı denendi: kuşbakışında +0,5–1 ms, dikiş kalktı değil; dikiş atlasın tepe karelerindeki normallerde. Kodlanmış harman kaldı, §12.)
+- [ ] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret. (Sürüm 7, starter ağaçları yeniden üretildi; KTX2'nin eşik / kaplamaya etkisi ayrıca ölçülmedi.)
 
 **Beklenti:** Aynı 2048×1024 çift texture düzeninde daha yüksek etkin ağaç çözünürlüğü. Ana planın yaklaşık 2× doğrusal çözünürlük tahmini ağaç ve açıya bağlıdır; ölçülmüş kazanım olarak raporlanmamalıdır. Baseline format/bellek korunur; ek metadata maliyeti de raporlanır.
 
@@ -503,3 +503,37 @@ Her uygulama diliminin sonunda şu bilgileri raporla:
 - Gönderim, draw sayısı ve örnek sayısı sıkı / tam kartta aynı.
 
 **Sıradaki.** PG3b.3'ün kalanları (bant denemesi, eğim / gölge / geçiş doğrulaması, WebGL2), sonra PG3b.4 (kırpılmış atlas, kaplama kuralı, normal harmanı, ton). `smoke:render` push'tan önce.
+
+### 2026-12-08 — PG3b.3 kalanı ve PG3b.4 kırpılmış atlas (`9fffaf5`, `457b035f`)
+
+**Bantlar elendi.** Atlas verisinden tahmin (prototip 0, 64 görüş, tam kareye oran): dikdörtgen 0,23–0,36, 8 bant 0,20–0,31, gerçek kaplama 0,12–0,19 (§2.2'deki ölçümle aynı). Dikdörtgen kart alanını ~%67 kestiği hâlde World Builder kuşbakışında impostor payını yalnız ~%20 azalttı; 700 m'de ağaç birkaç piksel ve maliyet küçük üçgenlerde. 8 bantın tek karede kestiği ek %10–35, üç karenin birleşiminde daha az; beklenen ≤ 0,1–0,3 ms, 8 × vertex işine değmez.
+
+**Doğrulama.** `impostors.smoke.ts` her karşılaştırmada sıkı kartı tam kartla karşılaştırır (gölge çekimde): yaw'lı ağaç, 1,2 ölçekli 10° eğik ağaç, iki backend; fark ≤ %0,5 (sınır %2). WebGL2'nin ilk LOD 0 çekimi dokular gerçek zamanda geldiği için yarım çiziliyordu; ısınmaya 1 sn bekleme eklendi.
+
+**Kırpılmış atlas.** `bakeImpostorAtlas({ crop })`: her kare önce kanonik çizilir, kaplama dikdörtgeni (2 texel pad) kırpılmış karede 6 texel boş kenar kalacak kadar büyütülüp kanonik texel kenarlarına yuvarlanır, kare o dikdörtgene yeniden çizilir. Tablo (`frames`) kırpmanın kendisi, kart sınırı da aynı; kenar başına 3 hex basamak (256 px kare sığsın diye; 2 basamak 256'da taşıyordu). Shader kare düzlemini vertex'te kırpmaya eşler; tablosuz atlasta özdeşlik. Ağaç üreticisi sürüm 7 (tarif biçimi 6 kalır); starter ağaçları yeniden üretildi. Ağaç başına texel: Broadleaf 2,25×, Oak 2,41×, Maple 2,30×, Pine 2,38×, Birch 2,64×, Conifer 2,65×, Poplar 4,01× (geniş taçlılarda yatay kazanç ~1,5×).
+
+**Kaplama kuralı.** Kış için doğru referans LOD 0 (LOD 2 ince dalları düşürüyor): LOD 0'a göre kış kaplaması 3× değil 1,5×, IoU 0,81. Tarama (98 durum, IoU / kaplama LOD 0'a göre):
+
+| Kural | Kış IoU | Kış kaplama | Yaz IoU | Yaz kaplama |
+|---|---:|---:|---:|---:|
+| Odun 0,2 (önceki) | 0,81 | 1,52 | 0,94 | 1,14 |
+| Odun 0,2 + mip bias −1 | 0,81 | 1,52 | 0,94 | 1,14 |
+| Odun 0,4 | 0,65 | 0,91 | 0,94 | 1,13 |
+| Kırpılmış, odun 0,2 | 0,84 | 1,50 | 0,94 | 1,13 |
+| Kırpılmış, odun 0,3 | 0,79 | 1,16 | 0,94 | 1,13 |
+
+Mip bias etkisiz: T'de kare büyütülerek okunuyor (mip 0). 0,2'de ana dallar kara topak, 0,3–0,4 dalları inceltir ama uçları siler. Kesimler ağaç tarifine açıldı (`impostor.woodCutoff` / `leafCutoff`, yuvaya yazılır, atlas başına uniform); `__forgeDev.impostorCoverage({ woodScale, leafScale })` bütün kesimleri sayfa için çarpar. Varsayılan değişmedi; görsel karar kullanıcıda. Çekimler `render-refs/candidates/pg3b4-*`.
+
+**Normal harmanı ve tepe dikişi.** Kareleri decode edip harmanlamak dikişi kaldırmadı. Conifer'ın tepe karelerinin (Node'da bake) yaprak normallerinde x işaretine göre keskin bir bölünme var: dikiş atlasın verisinde, harmanda değil (yaprak normalinin bake'i ile mesh'in yaprak ışığı arasındaki fark incelenecek, kusur 3 açık). Decode harmanı kuşbakışında +0,5–1 ms GPU getirdiği için geri alındı.
+
+**Maliyet (World Builder 2 km, kuşbakışı, gizliye göre GPU, ms).** Koşular arası gürültü büyük (değişmeyen "hepsi LOD 2" alçak pozda 3,5–5,6); aynı koşu içi karşılaştırma esas.
+
+| Kod | Gölge açık: impostor (tam kart) | Gölge kapalı: impostor (tam kart) |
+|---|---:|---:|
+| PG3b.3 sıkı kart | +3,76 (+4,57) | +3,74 (+4,72) |
+| Kırpılmış atlas (son kod) | +3,98 (+4,53) | +3,71 (+4,46) |
+| Kırpılmış + decode harmanı (2 koşu) | +4,47 / +5,16 | +4,75 / +5,11 |
+
+Kırpmanın GPU maliyeti yok; bellek aynı (2048 × 1024 çift doku), tablo prototip başına 768 karakter.
+
+**Açık.** Kusur 1 (kış odunu kalın) için kesim kararı kullanıcıda; kalan kalınlık çözünürlük ve üç karenin birleşiminden. Kusur 2 (taç topak / boşluksuz) kırpmayla biraz keskinleşti, kaplama 1,13×; daha fazlası için 256 px kare (4× bellek) ya da PG3b.5 depth bütçe kararı. Kusur 3 atlasın normal verisinde. Kusur 4 (ton) açık. İçe aktarılan model impostor'u kırpılmıyor. KTX2'nin eşik / kaplamaya etkisi ölçülmedi.
