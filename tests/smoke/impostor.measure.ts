@@ -52,6 +52,7 @@ interface Dev {
   impostorCoverage(coverage: { woodScale?: number; leafScale?: number }): Promise<{ woodScale: number; leafScale: number }>;
   impostorMipBias(offset: number): Promise<number>;
   cameraFov(fov: number | null): void;
+  terrainHeights(points: readonly (readonly [number, number])[]): Promise<(number | null)[]>;
   crownTerms(terms: Partial<Record<"shade" | "normalMap" | "through" | "sun" | "normals" | "albedo", number>>): Promise<unknown>;
   spawn(raw: unknown[]): string[];
   destroy(ids: string[]): void;
@@ -121,6 +122,24 @@ const WORLD = process.env.FORGE_IMPOSTOR_WORLD === "1";
 /** `FORGE_IMPOSTOR_MIP_BIASES=-1,-2` (PG3b crown clumps): the impostor variant again with each leaf mip bias offset. */
 const COST_MIP_BIASES = (process.env.FORGE_IMPOSTOR_MIP_BIASES ?? "").split(",").map((v) => v.trim()).filter((v) => v !== "").map(Number);
 
+/** Running until the ring and the GPU-driven batches stay the same over three polls a second apart, then paused. */
+async function settleRing(page: Page, label: string): Promise<void> {
+  await evaluate(page, (d) => d.resume());
+  let last = "", same = 0;
+  const deadline = Date.now() + 180_000;
+  while (same < 3) {
+    if (Date.now() > deadline) throw new Error(`${label}: the ring does not settle (${last})`);
+    await page.waitForTimeout(1000);
+    const ring = await evaluate(page, (d) => d.gpuDriven.level());
+    const stats = await evaluate(page, (d) => d.gpuDriven.stats());
+    const key = JSON.stringify([ring?.cells, ring?.instances, stats?.batches, stats?.instances]);
+    same = ring && ring.pending === 0 && key === last ? same + 1 : 0;
+    last = key;
+  }
+  await evaluate(page, (d) => d.pause());
+  await steps(page, 8);
+}
+
 test("impostor cost: the impostor's and its shadow's share on a generated forest", async ({ page }) => {
   test.setTimeout(1_800_000);
   const errors = collectErrors(page);
@@ -132,23 +151,7 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
   const [x, y, z] = WORLD ? low.position : p2.position!;
   const [tx, ty, tz] = WORLD ? low.target : p2.target ?? [x, y, z + 1];
 
-  /** Running until the ring and the GPU-driven batches stay the same over three polls a second apart, then paused. */
-  const settle = async (label: string) => {
-    await evaluate(page, (d) => d.resume());
-    let last = "", same = 0;
-    const deadline = Date.now() + 180_000;
-    while (same < 3) {
-      if (Date.now() > deadline) throw new Error(`${label}: the ring does not settle (${last})`);
-      await page.waitForTimeout(1000);
-      const ring = await evaluate(page, (d) => d.gpuDriven.level());
-      const stats = await evaluate(page, (d) => d.gpuDriven.stats());
-      const key = JSON.stringify([ring?.cells, ring?.instances, stats?.batches, stats?.instances]);
-      same = ring && ring.pending === 0 && key === last ? same + 1 : 0;
-      last = key;
-    }
-    await evaluate(page, (d) => d.pause());
-    await steps(page, 8);
-  };
+  const settle = (label: string) => settleRing(page, label);
 
   await settle("own");
   if (!WORLD) {
@@ -794,4 +797,89 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
   writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, mipBias, shimmerPx: SHIMMER ? SHIMMER_PX : null, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Forest from afar (PG3b crown clumps): the generated forest seen from above at a distance, impostors against the
+// meshes forced to LOD 0 and a supersampled LOD 0 (the meshes without their sub-pixel shimmer).
+
+/** `FORGE_IMPOSTOR_FAR_DISTANCES=150,300,600`: metres from the camera to the looked-at ground; `FORGE_IMPOSTOR_FAR_PITCH` degrees down (35). */
+const FAR_DISTANCES = (process.env.FORGE_IMPOSTOR_FAR_DISTANCES ?? "150,300,600").split(",").map((v) => Number(v.trim())).filter((v) => v > 0);
+const FAR_PITCH = Number(process.env.FORGE_IMPOSTOR_FAR_PITCH ?? 35);
+/** The compared crop about the canvas centre, page pixels; the supersampled reference needs it SUPER times inside the canvas. */
+const FAR_CROP = [400, 225] as const;
+
+/** `FORGE_IMPOSTOR_FAR_LOOK=x,z`: the looked-at ground; default 250 m ahead of P2, in the world (`measure:impostor:world`) its south-west forest. */
+const FAR_LOOK = process.env.FORGE_IMPOSTOR_FAR_LOOK ? process.env.FORGE_IMPOSTOR_FAR_LOOK.split(",").map(Number) as [number, number] : null;
+
+test("impostor forest from afar: impostors against LOD 0 over a generated forest", async ({ page }) => {
+  test.setTimeout(1_800_000);
+  const errors = collectErrors(page);
+  const derekavak = SMOKE_SCENES.find((entry) => entry.id === "derekavak")!;
+  const p2 = derekavak.poses.find((entry) => entry.id === "p2")!;
+  const low = { id: "wb-low", position: [-800, 45, -800] as [number, number, number], target: [-400, 20, -400] as [number, number, number] };
+  await openSmokeLevel(page, WORLD ? WORLD_BUILDER_LEVEL : derekavak.level, WORLD ? low : p2, "", PROFILE);
+  await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
+  await settleRing(page, "own");
+  if (!WORLD) for (const entry of FOREST) await evaluate(page, (d, arg) => { const [t, f, p] = arg as [string, string, number]; return d.foliageType(t, { family: f, prototype: p }); }, [entry.type, entry.family, entry.prototype]);
+  await settleRing(page, "forest");
+  await evaluate(page, (d) => d.levelSettings({ wind: { directionDeg: 45, strength: 0, gust: 0 } }));
+  const mipBias = await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS);
+  const fov = (await evaluate(page, (d) => d.host()?.camera.fov ?? null)) ?? 60;
+  const tanHalf = Math.tan((fov * Math.PI) / 360);
+  const canvasBox = (await page.getByTestId("forge-canvas").boundingBox())!;
+  const cx = canvasBox.x + canvasBox.width / 2, cy = canvasBox.y + canvasBox.height / 2;
+  const clip = { x: Math.round(cx - FAR_CROP[0] / 2), y: Math.round(cy - FAR_CROP[1] / 2), width: FAR_CROP[0], height: FAR_CROP[1] };
+  const zoom = { x: cx + SUPER * (clip.x - cx), y: cy + SUPER * (clip.y - cy), width: SUPER * clip.width, height: SUPER * clip.height };
+  const fits = SUPER > 1 && zoom.x >= canvasBox.x && zoom.y >= canvasBox.y && zoom.x + zoom.width <= canvasBox.x + canvasBox.width && zoom.y + zoom.height <= canvasBox.y + canvasBox.height;
+  mkdirSync(CANDIDATES, { recursive: true });
+
+  // Derekavak: along P2's own direction at the ground ahead of it. The world: from its centre out at the south-west forest.
+  const [x, , z] = WORLD ? [0, 0, 0] : p2.position!;
+  const [tx, , tz] = WORLD ? [FAR_LOOK?.[0] ?? -600, 0, FAR_LOOK?.[1] ?? -600] : p2.target ?? [x, 0, z + 1];
+  const length = Math.hypot(tx - x, tz - z) || 1;
+  const dir = [(tx - x) / length, (tz - z) / length] as const;
+  const lookAt = FAR_LOOK ?? (WORLD ? [tx, tz] as const : [x + dir[0] * 250, z + dir[1] * 250] as const);
+  await expect.poll(async () => (await evaluate(page, (d, arg) => d.terrainHeights(arg as [number, number][]), [lookAt]))[0] !== null, { timeout: 60_000 }).toBe(true);
+  const groundY = (await evaluate(page, (d, arg) => d.terrainHeights(arg as [number, number][]), [lookAt]))[0]!;
+  const pitch = (FAR_PITCH * Math.PI) / 180;
+
+  const results: Record<string, unknown>[] = [];
+  for (const distance of FAR_DISTANCES) {
+    const eye = [lookAt[0] - dir[0] * distance * Math.cos(pitch), groundY + distance * Math.sin(pitch), lookAt[1] - dir[1] * distance * Math.cos(pitch)] as const;
+    const look = [lookAt[0], groundY, lookAt[1]] as const;
+    await evaluate(page, (d, arg) => { const [a, b, c, e, f, g] = arg as number[]; d.moveCamera(a!, b!, c!, [e!, f!, g!]); }, [...eye, ...look]);
+    await settleRing(page, `${distance} m`);
+    const shot = async (lod: number | null, bias: number, visible = true) => {
+      await evaluate(page, (d, arg) => d.gpuDriven.levelVisible(arg as boolean), visible);
+      await evaluate(page, (d, arg) => d.foliageLod(arg as number | null), lod);
+      await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS + bias);
+      await steps(page, WARM_FRAMES);
+      return page.screenshot({ clip });
+    };
+    const empty = await shot(null, 0, false);
+    const natural = await shot(null, 0);
+    const bias0 = await shot(null, 1);
+    const impostor = await shot(IMPOSTOR_LOD, 0);
+    const lod0 = await shot(0, 0);
+    let superShot: Buffer | null = null;
+    if (fits) {
+      await evaluate(page, (d, arg) => d.cameraFov(arg as number), (2 * Math.atan(tanHalf / SUPER) * 180) / Math.PI);
+      await steps(page, WARM_FRAMES);
+      superShot = await reduce(page, await page.screenshot({ clip: zoom }), SUPER, clip.width, clip.height);
+      await evaluate(page, (d) => d.cameraFov(null));
+    }
+    await evaluate(page, (d) => d.foliageLod(null));
+    await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS);
+    const labels = ["natural", "natural, mip bias +1", "all impostor", "all LOD 0", ...(superShot ? [`LOD 0 x${SUPER}`] : [])];
+    const shots = [natural, bias0, impostor, lod0, ...(superShot ? [superShot] : [])];
+    const compared = await compareTerms(page, empty, [{ name: `${distance} m`, shots }], 2, labels);
+    writeFileSync(join(CANDIDATES, `forest-far-${distance}m.png`), Buffer.from(compared.png, "base64"));
+    const metrics = Object.fromEntries(labels.map((label, k) => [label, Object.fromEntries(Object.entries(compared.metrics[0]![k]!).filter(([key]) => !key.startsWith("f")).map(([key, value]) => [key, round(value as number)]))]));
+    results.push({ distance, eye, look, metrics });
+    console.log(`${distance} m: ${labels.map((label) => { const m = metrics[label] as Record<string, number>; return `${label} luma ${m.luma} mid ${m.x1} / ${m.x2} / ${m.x4}`; }).join("; ")}`);
+  }
+  expect(errors).toEqual([]);
+  writeRecord("PG3b crown clumps: the generated forest from afar, impostors against LOD 0", "impostor-forest-far",
+    { scene: WORLD ? { level: WORLD_BUILDER_LEVEL, size: process.env.FORGE_WB_SIZE ?? "2km" } : { level: derekavak.level, forest: FOREST }, pitch: FAR_PITCH, crop: FAR_CROP, super: fits ? SUPER : null, mipBias, candidates: `candidates/${CANDIDATES_NAME}`, results });
 });

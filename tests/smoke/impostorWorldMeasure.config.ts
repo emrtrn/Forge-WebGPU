@@ -11,7 +11,8 @@ process.env.FORGE_IMPOSTOR_WORLD = "1";
 export default defineConfig({
   ...worldBuilder,
   testMatch: "impostor.measure.ts",
-  grep: /impostor cost/,
+  // FORGE_IMPOSTOR_WORLD_TEST=forest: the forest-from-afar comparison instead of the cost test.
+  grep: process.env.FORGE_IMPOSTOR_WORLD_TEST === "forest" ? /impostor forest from afar/ : /impostor cost/,
   timeout: 1_800_000,
   outputDir: `${REPO_ROOT}/test-results/measure-impostor-world`,
 });
