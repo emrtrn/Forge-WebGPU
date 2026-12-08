@@ -7,21 +7,26 @@
 //   Budget: p99 <= 20 ms and no single frame over 50 ms.
 // - Cycles: CYCLES round trips between two points whose loaded cells do not
 //   overlap, each arrival settled (no cell or load pending). Actors and cache
-//   entries come back to the first arrival's counts; the renderer's
-//   geometries / textures (counted once drawn, so HLOD proxies kept within
-//   1.25 x the view distance count once seen) equal the first cycle's after
-//   the last cycle and after the cache's eviction delay; the JS heap (after
-//   gc) grows at most 5 %. Frames over 33 ms in the flight are listed with the
-//   streaming work of that frame.
+//   entries come back to the first arrival's counts; renderer geometries
+//   and textures return to the first cycle's counts after accounting for
+//   resident HLOD geometries. Legitimate HLOD residency depends on which
+//   proxies were drawn during the journey. Detached geometries still count
+//   toward the leak check. The JS heap (after gc) grows at most 5 %. Frames
+//   over 33 ms in the flight are listed with the streaming work of that frame.
 //
 // Record: render-refs/runs/<stamp>-streaming.json. Not in the gate or CI.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import type { BufferGeometry, Mesh, Scene } from "three/webgpu";
+import { distanceToWorldCell } from "../../src/core/grid/worldGrid.ts";
+import { parseCellKey } from "../../src/core/level/cells.ts";
+import { HLOD_CLUSTER_CELLS, HLOD_INDEX_FILE, HLOD_LANDMARK_FILE, hlodCellFileOf, hlodClusterFileOf, type HlodIndex } from "../../src/core/level/hlod.ts";
+import { RELEASE_FACTOR } from "../../src/render/sync/hlodProxies.ts";
 import { RENDER_REFS, SMOKE_QUALITY, SMOKE_VIEWPORT } from "./renderScenes.ts";
 import { installLoadTiming, loadTiming } from "./measurementPage.ts";
 import { git, openSmokeLevel } from "./smokePage.ts";
-import { STREAMING_LEVEL } from "./streamingScene.ts";
+import { STREAMING_LEVEL, STREAMING_PROJECT } from "./streamingScene.ts";
 
 const FLIGHT_SPEED = 40; // m/s
 const HEIGHT = 40;
@@ -31,12 +36,42 @@ const B = [1200, -1200] as const;
 const CYCLES = 10;
 const EVICT_WAIT_MS = 32_000;
 
-interface Snapshot {
+interface StreamingState {
   cells: { active: number; actors: number; fetching: number; queued: number; loaded: number } | null;
   hlod: { loaded: number; visible: number };
   cache: { entries: number; pending: number; pendingEvict: number; evicted: number } | null;
   gpu: { geometries: number; textures: number } | null;
+  camera: readonly [number, number, number];
+}
+
+interface Snapshot extends StreamingState {
+  hlodResidency: { gpuGeometries: number; unexpectedProxies: string[] } | null;
   heap: number | null;
+}
+
+interface StreamingDev {
+  streaming(): StreamingState;
+  host(): {
+    renderer: { _geometries?: { has(geometry: BufferGeometry): boolean } };
+    world: { scene: Scene } | null;
+    camera: { far?: number };
+  } | null;
+}
+
+type HlodFootprints = ReadonlyMap<string, { x: number; z: number; cellSize: number } | null>;
+
+function readHlodFootprints(): HlodFootprints {
+  const index = JSON.parse(readFileSync(join(STREAMING_PROJECT, STREAMING_LEVEL, HLOD_INDEX_FILE), "utf8")) as HlodIndex;
+  const footprints = new Map<string, { x: number; z: number; cellSize: number } | null>();
+  const add = (key: string, file: string, cellSize: number) => {
+    const coord = parseCellKey(key);
+    if (!coord) throw new Error(`Invalid baked HLOD cell key: ${key}`);
+    footprints.set(`HLOD ${file}`, { ...coord, cellSize });
+  };
+  for (const { key } of index.cells) add(key, hlodCellFileOf(key), index.cellSize);
+  for (const { key } of index.clusters) add(key, hlodClusterFileOf(key), index.cellSize * HLOD_CLUSTER_CELLS);
+  if (index.landmarks) footprints.set(`HLOD ${HLOD_LANDMARK_FILE}`, null);
+  return footprints;
 }
 
 function summary(values: readonly number[]) {
@@ -57,9 +92,50 @@ async function heapAfterGc(page: Page): Promise<number> {
   }
 }
 
-async function snapshot(page: Page, heap = false): Promise<Snapshot> {
-  const state = await page.evaluate(() => (window as unknown as { __forgeDev: { streaming(): Omit<Snapshot, "heap"> } }).__forgeDev.streaming());
-  return { ...state, heap: heap ? await heapAfterGc(page) : null };
+async function snapshot(page: Page, footprints?: HlodFootprints): Promise<Snapshot> {
+  const { state, sample } = await page.evaluate((inspectResidency) => {
+    const dev = (window as unknown as { __forgeDev: StreamingDev }).__forgeDev;
+    const state = dev.streaming();
+    if (!inspectResidency) return { state, sample: null };
+    const host = dev.host();
+    const group = host?.world?.scene.getObjectByName("hlod");
+    // Read the same three registry that backs renderer.info.memory.geometries.
+    const registered = host?.renderer._geometries;
+    const far = host?.camera.far;
+    if (!group || !registered || far === undefined || !Number.isFinite(far)) throw new Error("Streaming benchmark HLOD residency is unavailable");
+    const proxies = group.children.map((proxy) => {
+      const geometry = (proxy as Mesh).geometry;
+      return { name: proxy.name, geometryId: geometry && registered.has(geometry) ? geometry.id : null };
+    });
+    return { state, sample: { far, proxies } };
+  }, footprints !== undefined);
+  if (!footprints || !sample) return { ...state, hlodResidency: null, heap: null };
+
+  const [x, , z] = state.camera;
+  const releaseDistance = sample.far * RELEASE_FACTOR;
+  const seen = new Set<string>();
+  const residentGeometries = new Set<number>();
+  const unexpectedProxies: string[] = [];
+  for (const { name, geometryId } of sample.proxies) {
+    const footprint = footprints.get(name);
+    if (footprint === undefined || seen.has(name) ||
+        (footprint !== null && distanceToWorldCell(footprint, footprint.x, footprint.z, x, z) > releaseDistance)) {
+      unexpectedProxies.push(name);
+      continue;
+    }
+    seen.add(name);
+    if (geometryId !== null) residentGeometries.add(geometryId);
+  }
+  return {
+    ...state,
+    hlodResidency: { gpuGeometries: residentGeometries.size, unexpectedProxies },
+    heap: await heapAfterGc(page),
+  };
+}
+
+function gpuWithoutResidentHlod(state: Snapshot) {
+  if (!state.gpu || !state.hlodResidency) throw new Error("Streaming benchmark GPU counters are unavailable");
+  return { geometries: state.gpu.geometries - state.hlodResidency.gpuGeometries, textures: state.gpu.textures };
 }
 
 /** Moves to a point and waits until no cell is in flight or waiting, then a few frames more. */
@@ -127,17 +203,18 @@ test("streaming: flight and load / unload cycles on the synthetic level", async 
   const afterFlight = await snapshot(page);
 
   // Cycles.
+  const footprints = readHlodFootprints();
   const settleMs: number[] = [];
   settleMs.push(await settleAt(page, A));
-  const first = await snapshot(page, true);
+  const first = await snapshot(page, footprints);
   const cycles: Snapshot[] = [];
   for (let cycle = 0; cycle < CYCLES; cycle += 1) {
     settleMs.push(await settleAt(page, B));
     settleMs.push(await settleAt(page, A));
-    cycles.push(await snapshot(page, true));
+    cycles.push(await snapshot(page, footprints));
   }
   await page.waitForTimeout(EVICT_WAIT_MS);
-  const evicted = await snapshot(page, true);
+  const evicted = await snapshot(page, footprints);
 
   const record = {
     schema: 1, date: new Date().toISOString(), commit: git(["rev-parse", "HEAD"]), dirty: git(["status", "--porcelain"]) !== "",
@@ -165,9 +242,13 @@ back spikes ${JSON.stringify(back.spikes)}`);
   const last = cycles.at(-1)!;
   expect.soft(last.cells?.actors, "actors after the cycles").toBe(first.cells?.actors);
   expect.soft(evicted.cache?.entries, "cache entries after the eviction delay").toBe(first.cache?.entries);
-  // The renderer counts a geometry once it was drawn: compare steady states (after a full cycle), HLOD loads settled.
-  expect.soft(evicted.gpu, "renderer geometries / textures after the eviction delay").toEqual(cycles[0]!.gpu);
-  expect.soft(last.gpu, "renderer geometries / textures after the last cycle").toEqual(cycles[0]!.gpu);
+  expect(cycles[0]!.hlodResidency?.gpuGeometries).toBeGreaterThan(0);
+  for (const [i, state] of [first, ...cycles, evicted].entries()) {
+    expect.soft(state.hlodResidency?.unexpectedProxies, `unknown, duplicate or out-of-range HLOD proxies at arrival ${i}`).toEqual([]);
+  }
+  const steadyGpu = gpuWithoutResidentHlod(cycles[0]!);
+  expect.soft(gpuWithoutResidentHlod(evicted), "renderer geometries excluding resident HLOD / textures after the eviction delay").toEqual(steadyGpu);
+  expect.soft(gpuWithoutResidentHlod(last), "renderer geometries excluding resident HLOD / textures after the last cycle").toEqual(steadyGpu);
   // Growth over the cycles: from the first cycle's (steady state) to after the eviction delay.
   expect.soft(evicted.heap! / cycles[0]!.heap!, "JS heap growth").toBeLessThanOrEqual(1.05);
 });
