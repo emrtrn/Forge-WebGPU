@@ -9,16 +9,17 @@
 //   kept up to a byte budget), activated within the load range, at most a
 //   frame budget of activations per frame. Both ranges are the level's
 //   `loadRange` × the quality's view distance multiplier.
-// - Activating a cell queues its actors; each frame adds them to the world
+// - Activating a cell queues its actors; each turn adds them to the world
 //   (`assembleActors`, the same path as the level), parents first, in chunks
 //   until ACTOR_BUDGET_MS went (Forge's frame budget at the actor level: a
 //   dense cell of hundreds of actors does not land in one frame). The cell is
 //   active once all are in (HLOD keeps its proxy until then). An actor the
 //   ledger has as removed stays out; an actor with saved state joins with it
 //   (`applyActorState`).
-// - Deactivating a cell captures each of its actors' state against what was
-//   authored into the ledger, then removes the cell's root actors (children go
-//   with them).
+// - Deactivating a cell unloads its actors in reverse assembly order and
+//   captures their final state in the ledger. In a physics world, additions
+//   and removals share one chunk between fixed steps: Rapier processes their
+//   collider changes in the next step. Actors and their colliders leave together.
 // - Readiness: while cells are in flight or waiting to activate, a `busy`
 //   hold keeps the page from reporting ready (data-forge-ready).
 //
@@ -43,6 +44,7 @@ import {
 import { applyActorState, captureActorState, type ActorStateSnapshot } from "../../core/save/actorState.ts";
 import { SaveLedger } from "../../core/save/saveLedger.ts";
 import { createServiceKey } from "../../core/world/services.ts";
+import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import type { StreamingSource } from "../../engine/world/streamingPolicy.ts";
 import { WorldStreamingSubsystem, type WorldCellState, type WorldStreamingStats } from "../../engine/world/worldStreamingSubsystem.ts";
 import { assembleActors } from "../assembler.ts";
@@ -148,10 +150,15 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
   if (bounds === null) return null;
   const listed = new Set(source.cells);
   const ledger = options.ledger ?? new SaveLedger(options.level);
-  /** Cell -> the ids its activation added so far (parents first). */
+  const physics = world.services.get(PhysicsRuntimeKey)?.physics;
+  let actorTurn = true;
+  const stopFixedStep = physics?.onFixedStep(() => { actorTurn = true; });
+  /** Cell -> its resident actors in assembly order (parents first). */
   const live = new Map<string, ActorId[]>();
   /** Cells whose actors are still joining, in activation order: the documents left to add. */
   const joining = new Map<string, ActorDoc[]>();
+  /** Cells that left range and still have actors to unload. */
+  const leaving = new Set<string>();
   /** Actor -> what it is without play: its effective components and level transform. */
   const authored = new Map<ActorId, ActorStateSnapshot>();
   const multiplier = (): number => {
@@ -166,10 +173,13 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
   };
 
   const activate = (key: string, payload: CellPayload): void => {
+    leaving.delete(key);
+    const remaining = live.get(key)?.filter((id) => world.context.actor(id)) ?? [];
+    const resident = new Set(remaining);
     const ctx = createContext({ strict: false });
     const docs: ActorDoc[] = [];
     for (const doc of payload.actors) {
-      if (ledger.isRemoved(doc.id)) continue;
+      if (resident.has(doc.id) || ledger.isRemoved(doc.id)) continue;
       const cls = doc.class === null ? undefined : options.resolveClass(doc.class);
       const authoredState: ActorStateSnapshot = { transform: doc.transform, components: effectiveComponents(doc, cls) };
       authored.set(doc.id, authoredState);
@@ -192,21 +202,22 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
       return count;
     };
     const ordered = docs
-      .filter((doc) => doc.parent === null || kept.has(doc.parent) || !inCell.has(doc.parent))
+      .filter((doc) => doc.parent === null || resident.has(doc.parent) || kept.has(doc.parent) || !inCell.has(doc.parent))
       .map((doc, index) => ({ doc, index, depth: depth(doc) }))
       .sort((a, b) => a.depth - b.depth || a.index - b.index)
       .map((entry) => entry.doc);
-    live.set(key, []);
+    live.set(key, remaining);
     joining.set(key, ordered);
     if (ctx.issues.length > 0) options.warn?.(`Cell ${key}: saved state dropped.`, ctx.issues);
   };
 
-  /** Adds queued actors until the budget went; at least one chunk. */
-  const join = (): void => {
+  /** Adds queued actors until the time or actor budget went. */
+  const join = (limit: number): void => {
     const started = options.clock();
     for (const [key, docs] of joining) {
-      while (docs.length > 0) {
-        const chunk = docs.splice(0, ACTOR_CHUNK);
+      while (docs.length > 0 && limit > 0) {
+        const chunk = docs.splice(0, Math.min(ACTOR_CHUNK, limit));
+        limit -= chunk.length;
         try {
           const result = assembleActors(world, chunk, { strict: options.strict, resolveClass: options.resolveClass });
           live.get(key)!.push(...result.actors.map((actor) => actor.id));
@@ -214,8 +225,10 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
         } catch (error) {
           options.warn?.(`Cell ${key}: actors could not be added: ${error instanceof Error ? error.message : String(error)}`);
         }
+        if (docs.length === 0) joining.delete(key);
         if (options.clock() - started >= ACTOR_BUDGET_MS) return;
       }
+      if (docs.length > 0) break;
       joining.delete(key);
     }
   };
@@ -223,13 +236,11 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
   const renderReady = new Set<string>();
   let lastReadiness: RenderReadiness | undefined;
   let lastRevision: number | undefined;
-  const deactivate = (key: string): void => {
-    renderReady.delete(key);
-    for (const doc of joining.get(key) ?? []) authored.delete(doc.id);
-    joining.delete(key);
-    const ids = live.get(key) ?? [];
-    live.delete(key);
-    if (ids.length === 0) return;
+  const unload = (key: string, limit: number): number => {
+    const resident = live.get(key)!;
+    // Leave a parent until all its authored children have gone. Removing a
+    // parent first would let the World's recursive removal bypass the budget.
+    const ids = resident.splice(Math.max(0, resident.length - limit));
     // EndPlay can write persistent component fields. Capture the final values
     // after World and all its subsystems have removed the actors.
     const removed = new Map(world.removeActors(ids).map((actor) => [actor.id, actor]));
@@ -239,6 +250,20 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
       authored.delete(id);
       if (was && actor) ledger.remember(id, captureActorState(was, actor, options.registry));
     }
+    if (resident.length === 0) {
+      live.delete(key);
+      leaving.delete(key);
+      renderReady.delete(key);
+    }
+    return ids.length;
+  };
+  const deactivate = (key: string): void => {
+    renderReady.delete(key);
+    for (const doc of joining.get(key) ?? []) authored.delete(doc.id);
+    joining.delete(key);
+    if (!live.has(key)) return;
+    if (physics && !disposed && live.get(key)!.length > 0) leaving.add(key);
+    else unload(key, Infinity);
   };
 
   const subsystem = new WorldStreamingSubsystem<CellPayload>({
@@ -266,20 +291,34 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
 
   let hold: (() => void) | null = null;
   let disposed = false;
+  let lastFrameMs = 0;
   const streaming: CellStreaming = {
     ledger,
     update(sources) {
       if (disposed) return;
+      const started = options.clock();
       settings.viewDistanceMultiplier = multiplier();
       subsystem.update(sources);
-      join();
+      if (!physics) join(Infinity);
+      else if (actorTurn && (leaving.size > 0 || joining.size > 0)) {
+        actorTurn = false;
+        // Keep some room for arrivals even when a teleport leaves many cells behind.
+        const limit = joining.size > 0 ? ACTOR_CHUNK / 2 : ACTOR_CHUNK;
+        let removed = 0;
+        for (const key of leaving) {
+          removed += unload(key, limit - removed);
+          if (removed >= limit) break;
+        }
+        join(ACTOR_CHUNK - removed);
+      }
       const stats = subsystem.stats();
-      const working = stats.inFlight + stats.queued > 0 || joining.size > 0;
+      const working = stats.inFlight + stats.queued + joining.size + leaving.size > 0;
       if (working && hold === null && options.busy) hold = options.busy();
       if (!working && hold !== null) {
         hold();
         hold = null;
       }
+      lastFrameMs = Math.max(0, options.clock() - started);
     },
     snapshot() {
       const stats: WorldStreamingStats = subsystem.stats();
@@ -298,11 +337,11 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
         active,
         loaded,
         fetching: stats.inFlight,
-        queued: stats.queued + joining.size,
+        queued: stats.queued + joining.size + leaving.size,
         actors,
         bytes: stats.bytesResident,
         failures: stats.failures,
-        lastFrameMs: stats.lastFrameMs,
+        lastFrameMs,
       };
     },
     captureLive() {
@@ -334,7 +373,7 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
       const last = cellAt(cellSize, x + radius, z + radius);
       for (let cz = first.z; cz <= last.z; cz += 1) for (let cx = first.x; cx <= last.x; cx += 1) {
         const key = cellKey({ x: cx, z: cz });
-        if (listed.has(key) && (!live.has(key) || joining.has(key))) return false;
+        if (listed.has(key) && (!live.has(key) || joining.has(key) || leaving.has(key))) return false;
       }
       return true;
     },
@@ -343,7 +382,9 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopFixedStep?.();
       subsystem.dispose();
+      for (const key of leaving) unload(key, Infinity);
       hold?.();
       hold = null;
     },
