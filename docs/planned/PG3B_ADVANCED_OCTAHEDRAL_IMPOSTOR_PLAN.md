@@ -222,7 +222,7 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 - [x] Canonical projection ile cropped frame arasında açık affine mapping kullan. Aspect ratio korunmasa bile dönüşüm tam tersinir olmalı; shader'da doğru UV uygulanmalı. (u = (x − minX) / (maxX − minX), v = (maxY − y) / (maxY − minY), vertex'te; tam kart tablosunda özdeşlik.)
 - [x] Odun ve yaprak katmanları aynı canonical uzayda kalmalı. Coverage, normal, crown lighting ve shedding kanalları birbirleriyle hizalı olmalı. (Ortak crop, aynı rasterize geçişi.)
 - [x] Frame içi dilation ve gutter/padding'i mip zincirinde değerlendir. Atlas genelinde komşu karelerin veya odun/yaprak yarılarının birbirine karışmasını önle. Gerekirse frame-aware mip, LOD clamp veya texture-array deneyleri karşılaştırılsın; platform desteği ve bütçe ölçülmeden format değişmesin. (Kırpılmış karede her kenarda 6 texel boş: iki ağaç arası 12 texel, 32 px mip'e kadar karışmaz. Format değişmedi.)
-- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,2, Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda.)
+- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,3 (kullanıcı kararı 2026-12-08), Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda.)
 - [x] Normal harmanında encoded RG ortalamasının oct seam çevresindeki hatalarını incele. Gerekirse her view normalini decode edip coverage/weight ile birleştir ve normalize et; ek ALU maliyetini ölç. (Decode harmanı denendi: kuşbakışında +0,5–1 ms, dikiş kalktı değil; dikiş atlasın tepe karelerindeki normallerde. Kodlanmış harman kaldı, §12.)
 - [ ] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret. (Sürüm 7, starter ağaçları yeniden üretildi; KTX2'nin eşik / kaplamaya etkisi ayrıca ölçülmedi.)
 
@@ -536,4 +536,27 @@ Mip bias etkisiz: T'de kare büyütülerek okunuyor (mip 0). 0,2'de ana dallar k
 
 Kırpmanın GPU maliyeti yok; bellek aynı (2048 × 1024 çift doku), tablo prototip başına 768 karakter.
 
-**Açık.** Kusur 1 (kış odunu kalın) için kesim kararı kullanıcıda; kalan kalınlık çözünürlük ve üç karenin birleşiminden. Kusur 2 (taç topak / boşluksuz) kırpmayla biraz keskinleşti, kaplama 1,13×; daha fazlası için 256 px kare (4× bellek) ya da PG3b.5 depth bütçe kararı. Kusur 3 atlasın normal verisinde. Kusur 4 (ton) açık. İçe aktarılan model impostor'u kırpılmıyor. KTX2'nin eşik / kaplamaya etkisi ölçülmedi.
+**Açık.** Kusur 1 (kış odunu kalın) için kesim kararı kullanıcıda (2026-12-08: 0,3, aşağıda); kalan kalınlık çözünürlük ve üç karenin birleşiminden. Kusur 2 (taç topak / boşluksuz) kırpmayla biraz keskinleşti, kaplama 1,13×; daha fazlası için 256 px kare (4× bellek) ya da PG3b.5 depth bütçe kararı. Kusur 3 atlasın normal verisinde. Kusur 4 (ton) açık. İçe aktarılan model impostor'u kırpılmıyor. KTX2'nin eşik / kaplamaya etkisi ölçülmedi.
+
+### 2026-12-08 — Odun kesimi 0,3 ve taç topaklığı deneyi (`010db24`, ambient düzeltmesi commit bekliyor)
+
+**Odun kesimi.** Kullanıcı kararı: varsayılan 0,3 (şema, yuva, üretici, shader yedeği; starter ağaçlarının 37 yuvası, atlaslar değişmedi). Kış odunu LOD 0'a göre 1,50× → 1,16×.
+
+**Deney düzeni.** `measure:impostor -g diagnostics`, Oak ve Birch (`FORGE_IMPOSTOR_FAMILIES`), yedi durum + genç (`FORGE_IMPOSTOR_CASES`). Taç ölçütleri LOD 0'a göre: doluluk (kaplanan 4 px blokların çizilen payı) ve ayrıntı (çizilen piksellerde ortalama luma Laplace'ı). T'de ağaç ekranda ~90 px; kırpılmış 128 px karede ~85 px.
+
+| Varyant (yaz ortalaması, 16 durum) | Kaplama | Doluluk (LOD 0 0,795) | Ayrıntı (LOD 0 65,0) | Renk farkı | Kış IoU / kaplama |
+|---|---:|---:|---:|---:|---:|
+| 128 px (bugünkü) | 1,127 | 0,867 | 26,7 | 25,1 | 0,70 / 1,19 |
+| 256 px | 1,127 | 0,866 | 24,8 | 25,0 | 0,60 / 1,06 |
+| 128, harman ağırlığı³ | 1,119 | 0,864 | 27,9 | 25,3 | 0,70 / 1,19 |
+| 128, yaprak kesimi ×1,25 | 1,095 | 0,855 | 28,8 | 25,2 | 0,70 / 1,19 |
+| 128, ağaç gölgesiz | 1,127 | 0,867 | 26,6 (LOD 0 64,7) | 24,8 | — |
+| 128 + ambient örtmesi | 1,127 | 0,867 | 26,9 | 23,7 | 0,70 / 1,19 |
+| 128 + ambient + yaprak normal haritası bake'te | 1,127 | 0,867 | 27,7 | 23,8 | — |
+| aynı + harman ağırlığı²⁰ (≈ tek kare) | 1,115 | 0,860 | 29,9 | 24,3 | — |
+
+**Sonuç.** 256 px impostor'un çizildiği mesafede (≥ T) kazanç vermiyor: büyük atlas küçültülerek okunuyor; yalnız 0,5 T'de (orada LOD 2 çizilir) Birch ayrıntısı 24 → 38. Bellek 4× (olgun ağaç 5,3 → 21,3 MiB), depo atlasları ~2,6 → ~11 MB / ağaç; alınmadı. Harmanı keskinleştirmek (tek kareye kadar) +%8, yaprak normal haritasını bake'e katmak +%3, ağaç gölgesi ~0: taç içi farkın kaynağı bunlar değil. LOD 0'ın piksel ölçeğindeki ayrıntısının önemli kısmı uzaktaki ince yaprak kartlarının alt-piksel titremesi (impostor ön-filtreli); orta ölçekte her öbeğin üstü açık altı koyu, impostor'da bu yumuşak. Harman ayarı ve normal haritası bake'i geri alındı.
+
+**Ambient örtmesi (kusur 4'ün bir parçası).** Mesh yaprakları taç gölgesini hem renge hem `aoNode`'a uyguluyor (`plantDrawing.ts`), impostor yalnız renge: impostor gökyüzü ışığıyla daha açık ve mavimsi. Impostor'a aynı `aoNode` (yaprakta taç gölgesi, odunda 1): Oak T'de luma LOD 2 87,2 / impostor 99,8 → 88,8, renk farkı 24,8 → 20,4; Birch'in impostor'u zaten koyuydu (120 → 104), değişmedi: Birch tonu ayrı sebep. `impostors.smoke.ts` iki backend'de geçti.
+
+**Açık.** Kusur 2 için ucuz ayar kalmadı; seçenekler kullanıcıda: tarifte Leaf Cutoff 0,35–0,4 (küçük kazanç), orta ölçekli öbek ışığını atlasa taşımak (ör. bake'te güneş yönünden bağımsız bir öbek örtmesi; tasarım gerekir) ya da T'yi uzaklaştırmak (performans). PG3b.5 depth bu kusuru hedeflemiyor (çift kontur / zemin kesişimi). Birch tonu açık.
