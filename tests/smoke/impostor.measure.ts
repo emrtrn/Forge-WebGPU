@@ -1,0 +1,424 @@
+// PG3b.0 / PG3b.1 baseline (PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md, shared with ALWR-0):
+// `npm run measure:impostor`. Headed Chrome on the real GPU, the smoke server and profile, 1080p `high`, DPR 1,
+// the frame loop paused and stepped at 60 Hz. Two tests (`-g cost`, `-g diagnostics`):
+//
+// - cost: Derekavak's forest drawn as the starter families (as measure:forest) at P2 and from an overlook
+//   80 m above it; the level's foliage hidden / natural LOD / every batch forced to LOD 2 / to the impostor,
+//   each with the scene's shadows on and off (`forge.shadowSettings@1` spawned for the run): GPU, main thread
+//   and submission. What the impostor and its shadow cost is the difference against the hidden run.
+// - diagnostics: one `forge.plant` of each starter tree family in L03 (adult prototype 0, and the first young
+//   one), wind calm. The impostor starts where the tree's sphere covers the impostor's `screenSize` of the view
+//   height (T); from T at 0 / 22.5 / 45° around, 15 / 30 / 60° up and above, at 0.5 T and 2 T, in autumn /
+//   winter / winter with snow / wet, and at 07:00: LOD 0, LOD 2 and the impostor from the same camera, cropped
+//   to the tree, side by side (nearest-upscaled) in render-refs/candidates/pg3b-baseline/ for the eye; the
+//   silhouette IoU of LOD 2 against the impostor (4 px blocks, what changes against the shot without the
+//   tree), the impostor's covered pixels against LOD 2's and the mean colour step where both draw.
+//
+// The record goes to render-refs/runs/<stamp>-impostor.json; it fails only on a non-WebGPU run, a boot error,
+// an unsettled ring or a page error, never on the numbers.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { REPO_ROOT, RENDER_REFS, SMOKE_SCENES, SMOKE_VIEWPORT } from "./renderScenes.ts";
+import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
+import { WORLD_BUILDER_LEVEL } from "./worldBuilderScene.ts";
+
+const FRAME_MS = 1000 / 60;
+const WARM_FRAMES = 60;
+const FRAMES = 240;
+/** The impostor is the batch's last LOD (three model LODs + impostor in every starter tree). */
+const IMPOSTOR_LOD = 3;
+const SHADOWS_OFF_ID = "act_000000000000000000000000000d3b01";
+
+interface Step { ran: boolean; cpuMs: number; gpuMs: number | null; submitMs: number | null }
+interface Ring { rings: number; cells: number; instances: number; pending: number }
+interface Dev {
+  pause(): void;
+  resume(): void;
+  step(ms: number): Promise<Step>;
+  moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]): void;
+  project(points: readonly (readonly [number, number, number])[]): ([number, number] | null)[];
+  host(): { camera: { fov?: number } } | null;
+  levelSettings(patch: unknown): unknown;
+  setSeason(season: string): void;
+  setSurface(surface: { snowCoverage?: number; wetness?: number }): void;
+  setHour(hour: number): void;
+  environmentState(): { season?: string; hour?: number } | null;
+  foliageType(guid: string, patch: Record<string, unknown> | null): Promise<void>;
+  foliageLod(lod: number | null): Promise<void>;
+  spawn(raw: unknown[]): string[];
+  destroy(ids: string[]): void;
+  gpuDriven: {
+    stats(): { batches: number; instances: number; draws: number; views: number } | null;
+    level(): Promise<Ring | null>;
+    levelVisible(visible: boolean): Promise<void>;
+  };
+}
+
+const evaluate = <T>(page: Page, run: (dev: Dev, arg: unknown) => T | Promise<T>, arg?: unknown): Promise<T> =>
+  page.evaluate(([source, value]) => {
+    const fn = new Function("dev", "arg", `return (${source})(dev, arg);`) as (dev: Dev, arg: unknown) => unknown;
+    return fn((window as unknown as { __forgeDev: Dev }).__forgeDev, value);
+  }, [run.toString(), arg] as const) as Promise<T>;
+const step = (page: Page): Promise<Step> => evaluate(page, (d, ms) => d.step(ms as number), FRAME_MS);
+const steps = async (page: Page, count: number): Promise<void> => { for (let i = 0; i < count; i += 1) await step(page); };
+
+const mean = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0) / Math.max(values.length, 1);
+const percentile = (values: readonly number[], p: number): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? NaN;
+};
+const round = (value: number): number => Math.round(value * 1000) / 1000;
+const summary = (values: readonly number[]) => (values.length ? { mean: round(mean(values)), p50: round(percentile(values, 0.5)), p95: round(percentile(values, 0.95)), max: round(Math.max(...values)) } : null);
+
+const collectErrors = (page: Page): string[] => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
+    if (/Foliage worker failed|not drawn|could not read a texture/.test(message.text())) errors.push(message.text());
+  });
+  return errors;
+};
+
+const writeRecord = (kind: string, suffix: string, body: Record<string, unknown>): void => {
+  const date = new Date().toISOString();
+  const record = { schema: 1, kind, date, commit: git(["rev-parse", "HEAD"]), dirty: git(["status", "--porcelain"]) !== "", viewport: SMOKE_VIEWPORT, frameMs: FRAME_MS, ...body };
+  mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
+  writeFileSync(join(RENDER_REFS, "runs", `${date.replace(/[:.]/g, "-")}-${suffix}.json`), `${JSON.stringify(record, null, 2)}\n`);
+};
+
+test.use({ viewport: SMOKE_VIEWPORT });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cost: the impostor's and its shadow's share of the frame on a generated forest.
+
+/** Derekavak's tree / bush Foliage Types and the family each is drawn as (measure:forest's mapping). */
+const CONIFER = "ast_07a452d81c19c7908b08569cde5297e9";
+const BROADLEAF = "ast_e6beb70fb2c3ee3f49dc40b4d332462c";
+const FOREST: readonly { type: string; family: string; prototype: number }[] = [
+  { type: "ast_a75e79d09827ed1083cbee6e91599e19", family: BROADLEAF, prototype: 0 },
+  { type: "ast_a360fd61f7d3dee09259472826aabedd", family: CONIFER, prototype: 0 },
+  { type: "ast_0bded742743b730dc9da99971f2d0764", family: CONIFER, prototype: 1 },
+  { type: "ast_fd9c3ba18eeb4eda2821b6c5d9c05064", family: BROADLEAF, prototype: 1 },
+  { type: "ast_210cff335f9f9f31601eb1a0278e1e3d", family: BROADLEAF, prototype: 2 },
+];
+
+/**
+ * FORGE_IMPOSTOR_WORLD=1 (`measure:impostor:world`): the cost test on measure:world-builder's World Builder world
+ * (2 km, forest cover, starter families) instead of Derekavak, from low over the south-west forest and from the
+ * World Builder window's overview.
+ */
+const WORLD = process.env.FORGE_IMPOSTOR_WORLD === "1";
+
+test("impostor cost: the impostor's and its shadow's share on a generated forest", async ({ page }) => {
+  test.setTimeout(1_800_000);
+  const errors = collectErrors(page);
+  const derekavak = SMOKE_SCENES.find((entry) => entry.id === "derekavak")!;
+  const p2 = derekavak.poses.find((entry) => entry.id === "p2")!;
+  const low = { id: "wb-low", position: [-800, 45, -800] as [number, number, number], target: [-400, 20, -400] as [number, number, number] };
+  await openSmokeLevel(page, WORLD ? WORLD_BUILDER_LEVEL : derekavak.level, WORLD ? low : p2);
+  await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
+  const [x, y, z] = WORLD ? low.position : p2.position!;
+  const [tx, ty, tz] = WORLD ? low.target : p2.target ?? [x, y, z + 1];
+
+  /** Running until the ring and the GPU-driven batches stay the same over three polls a second apart, then paused. */
+  const settle = async (label: string) => {
+    await evaluate(page, (d) => d.resume());
+    let last = "", same = 0;
+    const deadline = Date.now() + 180_000;
+    while (same < 3) {
+      if (Date.now() > deadline) throw new Error(`${label}: the ring does not settle (${last})`);
+      await page.waitForTimeout(1000);
+      const ring = await evaluate(page, (d) => d.gpuDriven.level());
+      const stats = await evaluate(page, (d) => d.gpuDriven.stats());
+      const key = JSON.stringify([ring?.cells, ring?.instances, stats?.batches, stats?.instances]);
+      same = ring && ring.pending === 0 && key === last ? same + 1 : 0;
+      last = key;
+    }
+    await evaluate(page, (d) => d.pause());
+    await steps(page, 8);
+  };
+
+  await settle("own");
+  if (!WORLD) {
+    for (const entry of FOREST) await evaluate(page, (d, arg) => { const [t, f, p] = arg as [string, string, number]; return d.foliageType(t, { family: f, prototype: p }); }, [entry.type, entry.family, entry.prototype]);
+    await settle("forest");
+  }
+
+  const length = Math.hypot(tx - x, tz - z) || 1;
+  const dir = [(tx - x) / length, (tz - z) / length] as const;
+  const poses = WORLD ? [
+    { id: "wb-low", eye: [x, y, z] as const, look: [tx, ty, tz] as const },
+    { id: "wb-overview", eye: [0, 700, 300] as const, look: [0, 0, -534] as const },
+  ] : [
+    { id: "p2", eye: [x, y, z] as const, look: [tx, ty, tz] as const },
+    { id: "overlook", eye: [x, y + 80, z] as const, look: [x + dir[0] * 400, y, z + dir[1] * 400] as const },
+  ];
+  const variants = [
+    { id: "hidden", visible: false, lod: null },
+    { id: "natural", visible: true, lod: null },
+    { id: "lod2", visible: true, lod: 2 },
+    { id: "impostor", visible: true, lod: IMPOSTOR_LOD },
+  ] as const;
+
+  const results: Record<string, unknown>[] = [];
+  for (const pose of poses) {
+    await evaluate(page, (d, arg) => { const [a, b, c, e, f, g] = arg as number[]; d.moveCamera(a!, b!, c!, [e!, f!, g!]); }, [...pose.eye, ...pose.look]);
+    await settle(pose.id);
+    for (const shadows of [true, false]) {
+      if (!shadows) {
+        await evaluate(page, (d, id) => d.spawn([{ id, name: "PG3b shadows off", class: null, parent: null, spatiallyLoaded: false,
+          transform: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] }, components: { shadows: { type: "forge.shadowSettings@1", enabled: false } } }]), SHADOWS_OFF_ID);
+      }
+      for (const variant of variants) {
+        await evaluate(page, (d, arg) => d.gpuDriven.levelVisible(arg as boolean), variant.visible);
+        await evaluate(page, (d, arg) => d.foliageLod(arg as number | null), variant.lod);
+        // Forced LODs and the shadow switch may compile programs: twice the warm-up before counting.
+        await steps(page, WARM_FRAMES * 2);
+        const sample: Step[] = [];
+        for (let i = 0; i < FRAMES; i += 1) sample.push(await step(page));
+        const stats = await evaluate(page, (d) => d.gpuDriven.stats());
+        const result = {
+          pose: pose.id, shadows, variant: variant.id,
+          instances: stats?.instances ?? 0, gpuDrivenDraws: stats?.draws ?? 0,
+          gpuMs: summary(sample.map((s) => s.gpuMs ?? NaN).filter(Number.isFinite)),
+          cpuMs: summary(sample.map((s) => s.cpuMs)),
+          submitMs: summary(sample.map((s) => s.submitMs ?? NaN).filter(Number.isFinite)),
+        };
+        results.push(result);
+        console.log(`${pose.id} shadows ${shadows ? "on" : "off"} ${variant.id}: gpu ${result.gpuMs?.mean ?? "-"} / p95 ${result.gpuMs?.p95 ?? "-"} ms, `
+          + `main ${result.cpuMs?.mean} ms, submit ${result.submitMs?.mean ?? "-"} ms, ${result.instances} instances, ${result.gpuDrivenDraws} draws`);
+      }
+      if (!shadows) await evaluate(page, (d, id) => d.destroy([id as string]), SHADOWS_OFF_ID);
+      await evaluate(page, (d) => d.foliageLod(null));
+      await evaluate(page, (d) => d.gpuDriven.levelVisible(true));
+    }
+  }
+
+  // Shares against the hidden run of the same pose and shadow state (GPU mean, ms).
+  const gpu = (pose: string, shadows: boolean, variant: string) =>
+    (results.find((r) => r.pose === pose && r.shadows === shadows && r.variant === variant)?.gpuMs as { mean: number } | null)?.mean ?? NaN;
+  const shares = poses.flatMap((pose) => [true, false].map((shadows) => ({
+    pose: pose.id, shadows,
+    natural: round(gpu(pose.id, shadows, "natural") - gpu(pose.id, shadows, "hidden")),
+    lod2: round(gpu(pose.id, shadows, "lod2") - gpu(pose.id, shadows, "hidden")),
+    impostor: round(gpu(pose.id, shadows, "impostor") - gpu(pose.id, shadows, "hidden")),
+  })));
+  for (const share of shares) console.log(`share ${share.pose} shadows ${share.shadows ? "on" : "off"}: foliage natural +${share.natural}, all LOD 2 +${share.lod2}, all impostor +${share.impostor} ms GPU`);
+  expect(errors).toEqual([]);
+  writeRecord("PG3b.0 / ALWR-0 baseline: impostor and shadow share on a generated forest", WORLD ? "impostor-cost-world" : "impostor-cost",
+    { scene: WORLD ? { level: WORLD_BUILDER_LEVEL, size: process.env.FORGE_WB_SIZE ?? "2km" } : { level: derekavak.level, forest: FOREST }, warmFrames: WARM_FRAMES * 2, frames: FRAMES, scenarios: results, shares });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Diagnostics: LOD 0 / LOD 2 / impostor side by side per family.
+
+const TREES_DIR = join(REPO_ROOT, "content/packs/starter/procgen/trees");
+/** Starter tree families (vegetation plan PG5b); Hazel is a bush and draws no distant impostor worth judging here. */
+const FAMILIES = ["Broadleaf", "Oak", "Birch", "Maple", "Poplar", "Pine", "Conifer"] as const;
+const TREE: readonly [number, number] = [300, 322];
+const CANDIDATES = join(RENDER_REFS, "candidates", "pg3b-baseline");
+
+interface Prototype { family: string; guid: string; index: number; young: boolean; height: number; radius: number; impostorScreenSize: number }
+
+function prototypesOf(name: string): Prototype[] {
+  const family = JSON.parse(readFileSync(join(TREES_DIR, name, `${name}.plantfamily.json`), "utf8")) as { id: string; prototypes: { young: boolean; height: number }[] };
+  const adults = family.prototypes.filter((p) => !p.young).length;
+  const pick = [0, adults];
+  return pick.map((index) => {
+    const young = index >= adults;
+    const file = young ? `${name}_${index - adults + 11}_young.foliagetype.json` : `${name}_${index + 1}.foliagetype.json`;
+    const type = JSON.parse(readFileSync(join(TREES_DIR, name, file), "utf8")) as { radius: number; impostor: { screenSize: number } };
+    return { family: name, guid: family.id, index, young, height: family.prototypes[index]!.height, radius: type.radius, impostorScreenSize: type.impostor.screenSize };
+  });
+}
+
+interface Case {
+  id: string;
+  /** Distance as a multiple of T, azimuth around the tree and elevation (deg; 90 is straight above). */
+  distance: number; azimuth: number; elevation: number;
+  season: "summer" | "autumn" | "winter"; snow: number; wet: number; hour: number | null;
+}
+
+function casesOf(young: boolean): Case[] {
+  const base = { distance: 1, azimuth: 0, elevation: 0, season: "summer", snow: 0, wet: 0, hour: null } as const;
+  if (young) return [{ ...base, id: "young-T" }];
+  return [
+    { ...base, id: "T-az0" },
+    { ...base, id: "T-az22", azimuth: 22.5 },
+    { ...base, id: "T-az45", azimuth: 45 },
+    { ...base, id: "T-up15", elevation: 15 },
+    { ...base, id: "T-up30", elevation: 30 },
+    { ...base, id: "T-up60", elevation: 60 },
+    { ...base, id: "T-above", elevation: 89 },
+    { ...base, id: "near-0.5T", distance: 0.5 },
+    { ...base, id: "far-2T", distance: 2 },
+    { ...base, id: "T-autumn", season: "autumn" },
+    { ...base, id: "T-winter", season: "winter" },
+    { ...base, id: "T-winter-snow", season: "winter", snow: 1 },
+    { ...base, id: "T-wet", wet: 1 },
+    { ...base, id: "T-hour7", hour: 7 },
+  ];
+}
+
+interface Clip { x: number; y: number; width: number; height: number }
+interface Metrics { iou: number; lod0Iou: number; coverage: number; lod2Pixels: number; impostorPixels: number; colourStep: number; lumaLod2: number; lumaImpostor: number }
+
+/** LOD 0 / LOD 2 / impostor cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
+async function compare(page: Page, images: Buffer[], scale: number, labels: string[]): Promise<{ metrics: Metrics; png: string }> {
+  return page.evaluate(async ([sources, s, names]) => {
+    const decoded = await Promise.all((sources as string[]).map(async (base64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      return image;
+    }));
+    const w = decoded[0]!.width, h = decoded[0]!.height;
+    const pixels = decoded.map((image) => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, w, h).data;
+    });
+    const [empty, lod0, lod2, impostor] = pixels as [Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray];
+    const lum = (d: Uint8ClampedArray, i: number) => 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+    const block = 4, columns = Math.ceil(w / block);
+    const blocks = [new Set<number>(), new Set<number>(), new Set<number>()];
+    const counts = [0, 0, 0];
+    let both = 0, step = 0, lumA = 0, lumB = 0;
+    for (let i = 0; i < empty.length; i += 4) {
+      const pixel = i / 4, cell = Math.floor(Math.floor(pixel / w) / block) * columns + Math.floor((pixel % w) / block);
+      const base = lum(empty, i);
+      const changed = [lod0, lod2, impostor].map((d) => Math.abs(lum(d, i) - base) > 10);
+      changed.forEach((on, k) => { if (on) { blocks[k]!.add(cell); counts[k]! += 1; } });
+      if (changed[1] && changed[2]) {
+        both += 1;
+        step += (Math.abs(lod2[i]! - impostor[i]!) + Math.abs(lod2[i + 1]! - impostor[i + 1]!) + Math.abs(lod2[i + 2]! - impostor[i + 2]!)) / 3;
+        lumA += lum(lod2, i); lumB += lum(impostor, i);
+      }
+    }
+    const iouOf = (a: Set<number>, b: Set<number>) => {
+      let shared = 0;
+      for (const cell of a) if (b.has(cell)) shared += 1;
+      const either = a.size + b.size - shared;
+      return either ? shared / either : 0;
+    };
+    const metrics = {
+      iou: iouOf(blocks[1]!, blocks[2]!), lod0Iou: iouOf(blocks[0]!, blocks[1]!),
+      coverage: counts[1] ? counts[2]! / counts[1]! : 0, lod2Pixels: counts[1]!, impostorPixels: counts[2]!,
+      colourStep: both ? step / both : 0, lumaLod2: both ? lumA / both : 0, lumaImpostor: both ? lumB / both : 0,
+    };
+    // Side by side, nearest-upscaled, a label strip on top.
+    const scaleBy = s as number, gap = 6, strip = 22;
+    const out = document.createElement("canvas");
+    out.width = 3 * w * scaleBy + 2 * gap; out.height = h * scaleBy + strip;
+    const ctx = out.getContext("2d")!;
+    ctx.fillStyle = "#202020"; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.imageSmoothingEnabled = false;
+    decoded.slice(1).forEach((image, k) => {
+      ctx.drawImage(image, k * (w * scaleBy + gap), strip, w * scaleBy, h * scaleBy);
+      ctx.fillStyle = "#e0e0e0"; ctx.font = "14px sans-serif";
+      ctx.fillText((names as string[])[k]!, k * (w * scaleBy + gap) + 4, 16);
+    });
+    return { metrics, png: out.toDataURL("image/png").replace(/^data:image\/png;base64,/, "") };
+  }, [images.map((image) => image.toString("base64")), scale, labels] as const);
+}
+
+test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance and season", async ({ page }) => {
+  test.setTimeout(3_600_000);
+  const errors = collectErrors(page);
+  const scene = SMOKE_SCENES.find((entry) => entry.id === "l03")!;
+  await openSmokeLevel(page, scene.level, scene.poses[0]!);
+  await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
+  await page.waitForTimeout(800);
+  await evaluate(page, (d) => d.pause());
+  await evaluate(page, (d) => d.levelSettings({ wind: { directionDeg: 45, strength: 0, gust: 0 } }));
+  const fov = (await evaluate(page, (d) => d.host()?.camera.fov ?? null)) ?? 60;
+  const startHour = (await evaluate(page, (d) => d.environmentState()?.hour ?? null)) ?? 12;
+  const canvasBox = (await page.getByTestId("forge-canvas").boundingBox())!;
+  mkdirSync(CANDIDATES, { recursive: true });
+  const [x, z] = TREE;
+  const tanHalf = Math.tan((fov * Math.PI) / 360);
+
+  const setEnvironment = async (c: Case) => {
+    await evaluate(page, (d, arg) => {
+      const [season, snow, wet, hour] = arg as [string, number, number, number];
+      d.setSeason(season); d.setSurface({ snowCoverage: snow, wetness: wet }); d.setHour(hour);
+    }, [c.season, c.snow, c.wet, c.hour ?? startHour]);
+  };
+  const place = async (proto: Prototype, c: Case) => {
+    const t = proto.radius / (proto.impostorScreenSize * tanHalf);
+    const d = t * c.distance, az = (c.azimuth * Math.PI) / 180, el = (c.elevation * Math.PI) / 180;
+    const centre = [x, proto.height / 2, z] as const;
+    const eye = [centre[0] + d * Math.cos(el) * Math.sin(az), centre[1] + d * Math.sin(el), centre[2] + d * Math.cos(el) * Math.cos(az)] as const;
+    // Straight above: lookAt needs a horizontal nudge.
+    await evaluate(page, (dev, arg) => { const [a, b, e, f, g, h] = arg as number[]; dev.moveCamera(a!, b!, e!, [f!, g!, h!]); },
+      [eye[0], eye[1], eye[2] + (c.elevation > 80 ? 0.5 : 0), ...centre]);
+    // The tree's box (sphere radius around, ground to top) on the page: the crop.
+    const corners: [number, number, number][] = [];
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]) for (const cy of [0, proto.height]) corners.push([x + cx * proto.radius, cy, z + cz * proto.radius]);
+    const points = (await evaluate(page, (dev, arg) => dev.project(arg as [number, number, number][]), corners)).filter((p): p is [number, number] => p !== null);
+    const margin = 12;
+    const minX = points.length ? Math.min(...points.map((p) => p[0])) : canvasBox.x + canvasBox.width / 2 - 200;
+    const maxX = points.length ? Math.max(...points.map((p) => p[0])) : canvasBox.x + canvasBox.width / 2 + 200;
+    const minY = points.length ? Math.min(...points.map((p) => p[1])) : canvasBox.y + canvasBox.height / 2 - 200;
+    const maxY = points.length ? Math.max(...points.map((p) => p[1])) : canvasBox.y + canvasBox.height / 2 + 200;
+    const left = Math.max(canvasBox.x, Math.floor(minX - margin)), top = Math.max(canvasBox.y, Math.floor(minY - margin));
+    const right = Math.min(canvasBox.x + canvasBox.width, Math.ceil(maxX + margin)), bottom = Math.min(canvasBox.y + canvasBox.height, Math.ceil(maxY + margin));
+    return { clip: { x: left, y: top, width: Math.max(16, right - left), height: Math.max(16, bottom - top) } satisfies Clip, distance: round(d), t: round(t) };
+  };
+  const shoot = (clip: Clip) => page.screenshot({ clip });
+
+  const results: Record<string, unknown>[] = [];
+  for (const name of FAMILIES) {
+    for (const proto of prototypesOf(name)) {
+      const cases = casesOf(proto.young);
+      // Without the tree first: each case's camera, environment and crop.
+      const empties: { clip: Clip; distance: number; t: number; image: Buffer }[] = [];
+      for (const c of cases) {
+        await setEnvironment(c);
+        const placed = await place(proto, c);
+        await steps(page, 24);
+        empties.push({ ...placed, image: await shoot(placed.clip) });
+      }
+      const id = `act_${(0xd3b100 + results.length).toString(16).padStart(32, "0")}`;
+      await evaluate(page, (d, arg) => d.spawn(arg as unknown[]), [{
+        id, name: `PG3b ${name} ${proto.index}`, class: null, parent: null, spatiallyLoaded: true,
+        transform: { p: [x, 0, z], r: [0, 0, 0, 1], s: [1, 1, 1] },
+        components: { plant: { type: "forge.plant@1", family: proto.guid, prototype: proto.index, seed: 7 } },
+      }]);
+      // Models, textures and programs: step until every representation draws.
+      await setEnvironment(cases[0]!);
+      await place(proto, cases[0]!);
+      for (const lod of [0, 2, IMPOSTOR_LOD]) { await evaluate(page, (d, arg) => d.foliageLod(arg as number), lod); await steps(page, 120); }
+      for (const [index, c] of cases.entries()) {
+        const empty = empties[index]!;
+        await setEnvironment(c);
+        await place(proto, c);
+        const shots: Buffer[] = [];
+        for (const lod of [0, 2, IMPOSTOR_LOD]) {
+          await evaluate(page, (d, arg) => d.foliageLod(arg as number), lod);
+          await steps(page, 24);
+          shots.push(await shoot(empty.clip));
+        }
+        const scale = Math.max(1, Math.min(4, Math.round(360 / empty.clip.height)));
+        const label = `${name}${proto.young ? "-young" : ""}-${c.id}`;
+        const { metrics, png } = await compare(page, [empty.image, ...shots], scale, ["LOD 0", "LOD 2", "Impostor"]);
+        writeFileSync(join(CANDIDATES, `${label}.png`), Buffer.from(png, "base64"));
+        const rounded = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, round(value)]));
+        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded });
+        console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
+          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}`);
+      }
+      await evaluate(page, (d) => d.foliageLod(null));
+      await evaluate(page, (d, arg) => d.destroy([arg as string]), id);
+      await steps(page, 8);
+    }
+  }
+  await setEnvironment(casesOf(false)[0]!);
+  expect(errors).toEqual([]);
+  writeRecord("PG3b.1 baseline: LOD 2 against the impostor per family", "impostor-diagnostics", { fov, startHour, tree: TREE, candidates: "candidates/pg3b-baseline", cases: results });
+});
