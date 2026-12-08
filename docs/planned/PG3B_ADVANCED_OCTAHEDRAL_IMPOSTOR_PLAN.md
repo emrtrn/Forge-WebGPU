@@ -150,21 +150,21 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 
 ### PG3b.0 — Hazırlık ve değişiklik güvenliği
 
-- [ ] Güncel `main`, PV planı, rebuild/architecture planları, G6 ve kalite bütçeleri, `package.json` test/ölçüm scriptleri, mevcut asset schema ve generator sürümlerini oku.
-- [ ] Mevcut baseline commit SHA, renderer sürümü, test makinesi/GPU, browser ve kalite ayarlarını kaydet.
-- [ ] Legacy atlas ve yeni atlas için sürüm stratejisini kararlaştır; cache anahtarının tüm yeni bake girdilerini kapsadığını doğrula.
-- [ ] Eski asset'ler ve ithal modeller için fallback davranışını belirle. Düşük maliyetli eski yol, yeni asset üretilemediğinde çalışabilmeli.
+- [x] Güncel `main`, PV planı, rebuild/architecture planları, G6 ve kalite bütçeleri, `package.json` test/ölçüm scriptleri, mevcut asset schema ve generator sürümlerini oku.
+- [x] Mevcut baseline commit SHA, renderer sürümü, test makinesi/GPU, browser ve kalite ayarlarını kaydet (§12).
+- [x] Legacy atlas ve yeni atlas için sürüm stratejisini kararlaştır; cache anahtarının tüm yeni bake girdilerini kapsadığını doğrula (§12, öneri; şema PG3b.2'de).
+- [x] Eski asset'ler ve ithal modeller için fallback davranışını belirle. Düşük maliyetli eski yol, yeni asset üretilemediğinde çalışabilmeli (§12).
 
 **Çıktı:** Baseline manifesti, değişiklik listesi ve test matrisi. Kod değişikliğine başlamadan önce başlangıç görünümü kaydedilir.
 
 ### PG3b.1 — Denetim, ölçüm ve görsel teşhis (ana plan adım 1)
 
-- [ ] Broadleaf, Oak, Birch, Pine, Conifer ve Poplar için aynı kamera/seed/transform ile LOD2, LOD3 ve referans LOD0 karelerini kaydet. En az bir genç, bir yetişkin varyant dene.
-- [ ] Doğal LOD geçişinde (~250 m ana plan örneği), yakın zorlanmış impostor ve uzak görünümde farkları incele. Mesafelerden ziyade projected screen size, FOV ve çözünürlük de kaydedilsin.
-- [ ] Azimut 0/90/180/270°, ara açılar, 0/15/30/60° yükseklik, tepeden ve vadiden aşağı/üst yamaç bakışını kapsa. Hemi-oct alt açı sınırlamasını belgeye al.
-- [ ] Yaz, sonbahar, çıplak kış, kar, ıslaklık, gün doğumu/gün batımı ve sabit aydınlatma karşılaştırmaları al. Rüzgârı önce kapat; hareket testi ayrıca yürütülsün.
-- [ ] Görsel kusurları sınıflandır: frame ghosting, dal kalınlaşması/kopması, coverage kaybı, mip bleed, normal/ışık sıçraması, dither popping, zemin kesişimi, gölge izi.
-- [ ] `measure:forest` (güncel repo scriptini teyit et) ile doğal LOD ve zorlanmış impostor koşullarında, gölge açık/kapalı, GPU frame time ve bellek başlangıç ölçümü yap.
+- [x] Broadleaf, Oak, Birch, Pine, Conifer ve Poplar için aynı kamera/seed/transform ile LOD2, LOD3 ve referans LOD0 karelerini kaydet. En az bir genç, bir yetişkin varyant dene. (Maple da; `measure:impostor`, §12.)
+- [x] Doğal LOD geçişinde (~250 m ana plan örneği), yakın zorlanmış impostor ve uzak görünümde farkları incele. Mesafelerden ziyade projected screen size, FOV ve çözünürlük de kaydedilsin. (Geçiş T = impostor `screenSize`'ından; 0,5 T ve 2 T.)
+- [x] Azimut 0/90/180/270°, ara açılar, 0/15/30/60° yükseklik, tepeden ve vadiden aşağı/üst yamaç bakışını kapsa. Hemi-oct alt açı sınırlamasını belgeye al. (0 / 22,5 / 45° — 8 × 8'de komşu kareler arası; aşağıdan bakış ölçülmedi, hemi-oct ufkun altını kırpar.)
+- [ ] Yaz, sonbahar, çıplak kış, kar, ıslaklık, gün doğumu/gün batımı ve sabit aydınlatma karşılaştırmaları al. Rüzgârı önce kapat; hareket testi ayrıca yürütülsün. (Rüzgârsız hepsi alındı; rüzgârlı hareket testi açık.)
+- [x] Görsel kusurları sınıflandır: frame ghosting, dal kalınlaşması/kopması, coverage kaybı, mip bleed, normal/ışık sıçraması, dither popping, zemin kesişimi, gölge izi (§12).
+- [x] `measure:forest` (güncel repo scriptini teyit et) ile doğal LOD ve zorlanmış impostor koşullarında, gölge açık/kapalı, GPU frame time ve bellek başlangıç ölçümü yap. (`measure:forest` impostor payını ayırmıyor; `measure:impostor` + `measure:impostor:world`, §12.)
 
 **Çıktı:** Önceliklendirilmiş kusur listesi, tekrar üretilebilir ekran görüntüleri ve ölçüm tablosu. Baskın hata belirlenmeden depth veya daha büyük atlas seçilmez.
 
@@ -414,3 +414,65 @@ Her uygulama diliminin sonunda şu bilgileri raporla:
 - Three.js, [WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer) ve [TSL](https://threejs.org/docs/pages/TSL).
 
 **Sınırlamalar:** Bu doküman kaynak kodu, plan ve dış teknik dokümantasyon incelemesine dayanır. Yeni kod yazılmadı, starter asset'ler üretilmedi, GPU benchmark çalıştırılmadı ve dış demolar aynı donanımda karşılaştırılmadı. Tarihsel proje ölçümleri, teorik bellek hesapları ve önerilen uygulama kararları birbirinden ayrılmıştır. Doküman hazırlanırken ana plan veya GitHub deposu değiştirilmemiştir. Önerilen metadata, deney profilleri, ek iş kırılımı ve kapsam sınırları nihai uygulama kararları olarak değil, gözden geçirilecek teknik plan olarak ele alınmalıdır.
+
+## 12. İlerleme kaydı
+
+### 2026-12-08 — PG3b.0 baseline ve PG3b.1 denetimi (ALWR-0 ile ortak)
+
+**Koşullar.** Commit `aa8a010` (P0 kapanışı + belge güncellemeleri; render kodu P0'daki gibi), three `0.187.0`, Chrome 157.0.8103.81, NVIDIA GeForce RTX 3060 (Ampere), gerçek WebGPU (timestamp-query var), 1920 × 1080, DPR 1, `high`, başlıklı, kare döngüsü duraklatılıp 60 Hz adımlı (`measure:lod-hitch` / `measure:world-builder` kendi kare hızında). Kayıtlar `Games/ForgeReference/render-refs/runs/2026-12-08T13-*`; çekimler `render-refs/candidates/pg3b-baseline/` (LOD 0 / LOD 2 / impostor yan yana). Bu kaydın bütün koşuları sırayla, tek GPU işiyle alındı.
+
+**Yeni ölçümler.** `measure:impostor` (`tests/smoke/impostor.measure.ts`): `cost` Derekavak P2 ormanında (measure:forest'in aile eşlemesi) gizli / doğal / hepsi LOD 2 / hepsi impostor × gölge açık / kapalı (`forge.shadowSettings@1` koşu için eklenir); `diagnostics` L03'te yedi starter ağaç ailesi (yetişkin prototip 0 + ilk genç), T = impostor `screenSize`'ının başladığı mesafe. `measure:impostor:world` aynı maliyet testini `measure:world-builder`'ın 2 km World Builder dünyasında koşar.
+
+**Baseline (mevcut ölçümler).**
+
+| Ölçüm | Sonuç |
+|---|---|
+| `measure:lod-hitch` | Soğuk rotalar (Broadleaf / Conifer / kaya, 3 koşu): en kötü kare 9,3–16,4 ms, senkron pipeline 0, 33 ms'yi aşan kare 0. P0 kapanışıyla aynı. |
+| `measure:forest` | forest-summer GPU 2,75 ms, ana iş parçacığı 1,79 / p95 3,9 ms, gönderim 1,16 ms (G6 tutuyor); orman belleği 470,7 MiB (P0 ile aynı); mevsim geçişlerinde pipeline +0. |
+| `measure:foliage` | P2 foliage gönderim 1,08 ms, GPU 2,55 ms; ×20 stres gönderim 19,4 ms (11-18'den beri aynı bant). |
+| `measure:gpu-driven` | foliage-direct GPU 3,32 ms, gönderim 1,67 ms; bundle kazanç yok (önceki kayıtlarla aynı). |
+| `measure:world-builder` | 2 km dünya, 45 sn uçuş: medyan 17,7, p99 19,1, en kötü 35,9 ms, 50 ms'yi aşan kare 0 (P0 kapanışında 50–83 ms). Açılış ve Play'de tekil 950 / 660 ms kare (kapsam dışı, P0'da açık). |
+| `measure:streaming` | **İki koşuda da kırmızı:** uçuşta en uzun kare 111,5 / 110 ms (sınır 50; 2026-11-25'te ~45 ms), p99 11,2 ms; hücre döngüsü sonrası three geometrisi 160 → 161. PG3b'den bağımsız; P0 sonrası bir gerileme olabilir, ayrıca incelenecek. |
+
+**Impostor maliyeti.** Derekavak P2 ormanı (1.640 örnek) ölçüm için küçük: bütün foliage +0,1–0,35 ms GPU, impostor farkı gürültünün altında. World Builder 2 km dünyası (72.800–74.675 örnek) asıl tablo (GPU ortalaması, gizli koşuya göre fark):
+
+| Poz | Gölge | Doğal | Hepsi LOD 2 | Hepsi impostor | Kare (doğal) |
+|---|---|---:|---:|---:|---:|
+| Alçak, orman üstü | açık | +7,58 | +5,69 | +5,55 | 11,12 ms |
+| Alçak, orman üstü | kapalı | +5,28 | +4,83 | +4,47 | 8,76 ms |
+| Kuşbakışı (700 m) | açık | +4,36 | +4,46 | +4,56 | 6,59 ms |
+| Kuşbakışı (700 m) | kapalı | +4,28 | +4,50 | +4,26 | 6,53 ms |
+
+- Kuşbakışında foliage'ın neredeyse tamamı impostor: karenin ~%65'i (4,3–4,6 / 6,6 ms). Gölge orada etkisiz (uzak kaskatlar).
+- Bütün ağaçlar impostor'a zorlandığında maliyet bütün ağaçların LOD 2'ye zorlanmasıyla aynı (5,5 / 5,7 ms): impostor ucuz geometri değil, fragment işi. Sıkı kartın (fragment ≈ %65–80 az) hedefi doğrudan bu pay.
+- Alçak pozda gölgenin foliage payı ~2,3 ms (7,58 − 5,28).
+- **G6 notu (ALWR için):** alçak pozda doğal LOD'la gönderim 4,3 ms, ana iş parçacığı 4,8 ms; G6 gönderim sınırı (3 ms) World Builder ormanında aşılıyor. Derekavak G6'yı tutuyor.
+
+**Görsel denetim (98 durum, 7 aile).** Metrik: LOD 2'ye karşı siluet IoU'su (4 px blok), impostor / LOD 2 kaplanan piksel oranı, ikisinin de çizdiği piksellerde renk adımı ve luma.
+
+| Kusur | Kanıt | Öncelik |
+|---|---|---|
+| **Kışın odun kalın ve lekeli** (yaprak döken bütün türler) | Oak kış: IoU 0,52, kaplama 2,76×; Broadleaf 0,26 / 3,2×; Birch 0,22 / 4,2×; Poplar 0,25 / 3,8×; Maple 0,39 / 2,4×. Çekimde dallar LOD 0'ın birkaç katı kalın. LOD 2 de ince dalları düşürüyor (LOD 0–LOD 2 IoU aynı düşüklükte), yani LOD 2 referansı da zayıf; ama impostor LOD 0'dan da kalın. | 1 |
+| **Taç bulanık, topak; boşluklar kayıp** (bütün türler) | Yaz T'de kaplama 1,02–1,28× (impostor daha dolu), gençlerde 1,2–1,54×; çekimde yaprak dokusu ve taç içi boşluklar yok, kenar yumuşak. 128 px karede ağaç ~50–60 px. | 2 |
+| **Tepeden bakışta büyük ve çapraz dikiş** | Conifer tepeden: IoU 0,66, kaplama 1,45×; taç ortasından geçen düz bir ton çizgisi. | 3 |
+| **Ton kayması** | Ortalama luma farkı türe göre sabit işaretli: Broadleaf +5…+10, Oak +8…+13, Maple +5…+8 (impostor açık); Birch −7…−18, Conifer −5…−13, Poplar −4…−8 (koyu); 07:00'de Conifer 42,8 → 31,0. | 4 |
+| Çift kontur / harman hayaleti | T'de ayrı bir hayalet görünmüyor; etkisi kalınlaşma olarak çıkıyor (kusur 1–2). | birleşik |
+| Mip bleed, kare kenarı sızıntısı | Görülmedi. | — |
+
+**Nedenler (kod okuması; deneyle doğrulanacak).**
+
+- *Kalınlaşma:* `impostorMaterial.ts` odunu üç karenin ağırlıklı kaplama toplamı > 0,2'de, yaprağı > 0,3'te çiziyor. Texel'den ince dal 2 × supersample'da ¼–½ kaplamayla bake ediliyor; tek karede ¼ kaplanmış bir texel kesimi geçiyor ve tam texel genişliğinde çiziliyor (Oak'ta 128 px kare = ~0,13 m / texel). Paralaksla birbirinden kayan üç görüşün düşük eşikteki birleşimi kalınlığı katlıyor. Aynı kural taçta kaplamayı %5–30 şişiriyor.
+- *Bulanıklık:* çözünürlük; ağaç karenin %14–20'sini kaplıyor (§2.2).
+- *Tepeden dikiş:* normaller nesne uzayında tam küre oct-kodlu ve kodlanmış RG değerleri harmanlanıyor. Tepeden bakışta yaprak normallerinin z işaretini değiştirdiği düzlem kodlamanın kıvrımı; görüntüde düz bir çizgi (§4 PG3b.4'ün "decode edip harmanla" maddesi). Büyüklük farkı tepe karelerinin ve gençlerde siluetin küçük olmasından.
+- *Ton:* bake'in `shade` / taç ışığı ile mesh yolunun ışık modeli arasındaki fark; türe göre işaret değişiyor (yaprak dokusu ve taç yoğunluğu).
+
+**Sonuç ve sıra.** Baskın kusur depth değil: kalınlaşma ve çözünürlük. Plan sırası korunuyor, iki ekle:
+
+1. PG3b.2 sınır tablosu + PG3b.3 sıkı kart (maliyetin asıl kaynağı, kuşbakışında karenin ~%65'i).
+2. PG3b.4 kırpılmış kare (çözünürlük) ve **kaplama kuralı**: tek karenin ¼ kaplaması görünmesin; eşik harmanlanmış ortalamaya göre ve ince dal için alpha-coverage korumalı (kusur 1). Normal harmanı decode edilerek (kusur 3).
+3. Ton (kusur 4) PG3b.4'e ayrı madde: aynı ışıkta mesh / impostor luma farkı ≤ ~3 hedefiyle `shade` kanalı ve ışık modeli karşılaştırması.
+4. PG3b.5 depth: kalınlaşma 1–2'den sonra hâlâ paralakstan geliyorsa.
+
+**Sürümleme ve fallback (PG3b.0 önerisi).** Yeni atlas düzeni ailenin `generatorVersion`'ını 7'ye çıkarır; impostor yuvasına isteğe bağlı görüş tablosu eklenir (PG3b.2'de şema). Tablosu olmayan yuva bugünkü gibi tam kartla çizilir (legacy yol; aynı program, tablo verisi "tam kare" değerleriyle). İçe aktarılan modellerin çalışma anı bake'i (`impostorCache.ts`) bake çıktısı değişince `CACHE_VERSION`'ını artırır; anahtar zaten geometri, renk, doku ve bake seçeneklerini kapsıyor. Kayıt ve okuma sürümü bilinmeyen tabloda legacy yola düşer ve uyarır.
+
+**Açık.** Rüzgârlı hareket testi (PG3b.1), `measure:streaming` gerilemesi (PG3b dışı).
