@@ -1,4 +1,4 @@
-import { Color, DoubleSide, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, RepeatWrapping, TextureLoader, Vector4, type Node, type Texture } from "three/webgpu";
+import { Color, DoubleSide, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, RepeatWrapping, TextureLoader, Vector4, type Material, type Node, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { createWaterRipples, hash12Node, type WaterRippleInput } from "../materials/waterRipples.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
@@ -86,6 +86,10 @@ interface WaterMaterialOptions {
   /** The lake's or ocean's shore motion (PLE-11): its clock, the shore wave and the foam's open-water direction. */
   readonly shore?: ShoreMotion;
 }
+
+/** What a variant needs of a water material: typed apart, so the factory can build its own (`variant`). */
+interface WaterVariantSource { readonly material: Material; setReflection(next: PuddleReflection | null): void; dispose(): void }
+const buildVariant = (options: WaterMaterialOptions): WaterVariantSource => createWaterMaterial(options);
 
 export function createWaterMaterial(options: WaterMaterialOptions) {
   const { appearance, lake, ocean, sheltered, shore: motion } = options;
@@ -338,6 +342,16 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
     },
     setLakeWheelRipples: lakeWheelRipples?.set,
+    /**
+     * A material of its own, built from the same options, drawing with `reflection`: compiled off the frame
+     * before this surface switches to it (sync/puddleReflections.ts), so the switch finds its pipelines.
+     * This material is untouched; the caller disposes the returned one.
+     */
+    variant(next: PuddleReflection | null) {
+      const other = buildVariant(options);
+      other.setReflection(next);
+      return { material: other.material, dispose: () => other.dispose() };
+    },
     dispose() { material.dispose(); },
   };
 }

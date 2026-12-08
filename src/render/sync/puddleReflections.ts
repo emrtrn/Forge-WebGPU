@@ -21,7 +21,8 @@
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import type { CameraViews } from "../gpu/gpuDriven.ts";
+import { GPU_VIEW_LAYER_BITS, type CameraViews, type CameraViewWarmup } from "../gpu/gpuDriven.ts";
+import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
 import { CaptureThrottle } from "./captureThrottle.ts";
 
@@ -54,12 +55,20 @@ export interface PuddleReflectionSettings {
   readonly captureIntervalMs?: number;
 }
 
+/** A surface's material as the pool drives it; `variant` builds its planar variant apart (waterMaterial.ts). */
+export interface ReflectionVariantSource {
+  variant?(reflection: PuddleReflection | null): { readonly material: THREE.Material; dispose(): void };
+}
+type SurfaceMaterial = Pick<PuddleMaterial, "setReflection"> & ReflectionVariantSource;
+
 interface Entry {
   readonly mesh: THREE.Mesh;
-  material: Pick<PuddleMaterial, "setReflection">;
+  material: SurfaceMaterial;
   settings: PuddleReflectionSettings;
   /** How far the weather lowered the water below `settings.level` (m); the capture plane follows. */
   drop: number;
+  /** The capture its material draws now (null: environment light). */
+  shown: PuddleReflection | null;
 }
 
 interface Source {
@@ -72,6 +81,13 @@ interface Source {
   setCaptureInterval?(ms: number): void;
   /** The held image is wrong now (plane moved, settings changed): redraw on the next frame. */
   refresh?(): void;
+  /** A stand-in of its target, to compile the scene's capture off the frame before it is used. */
+  readonly warmup?: CameraViewWarmup;
+  /**
+   * Held: the capture draws nothing. three runs a node's `updateBefore` while it compiles a material that
+   * holds it, so compiling a surface's planar variant would draw the capture, compiling on screen.
+   */
+  hold?(held: boolean): void;
 }
 
 /** Forge's capture limit for puddles, and its selection interval. */
@@ -113,6 +129,23 @@ export function puddleScreenCoverage(bounds: THREE.Box3, viewProjection: THREE.M
 export type PuddleSourceFactory = (level: number, quality: PuddleReflectionQuality, root: THREE.Object3D, views?: CameraViews,
   planeNormal?: readonly [number, number, number], lake?: boolean, clip?: boolean) => Source & { dispose(): void };
 
+/**
+ * Stand-ins of the reflector's targets (r187 ReflectorNode.getRenderTarget: half float, its samples, a
+ * depth texture with `depth`) for compiling the GPU-driven batches' reflection views off the frame
+ * (gpuDriven.ts `CameraViewWarmup`). Never drawn into; one per kind for the page.
+ */
+const warmTargets = new Map<string, CameraViewWarmup>();
+function warmupOf(reflector: { readonly samples: number; readonly depth: boolean }): CameraViewWarmup {
+  const key = `reflector/${reflector.samples}/${reflector.depth ? "depth" : "buffer"}`;
+  let warmup = warmTargets.get(key);
+  if (!warmup) {
+    const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: reflector.samples });
+    if (reflector.depth) target.depthTexture = new THREE.DepthTexture(1, 1);
+    warmTargets.set(key, warmup = { key, target });
+  }
+  return warmup;
+}
+
 const eye = new THREE.Vector3();
 const point = new THREE.Vector3();
 const normal = new THREE.Vector3();
@@ -143,7 +176,9 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
   // r187 hides only the initiating material. With a shared target, every
   // receiver must be hidden while writing that texture, including its peers.
   const capture = node.reflector.updateBefore.bind(node.reflector);
+  let held = false;
   node.reflector.updateBefore = (frame: THREE.NodeFrame) => {
+    if (held) return;
     const { renderer, camera, scene } = frame;
     const now = performance.now();
     if (camera && camera !== heldFor && planned === null) { heldFor = camera; throttle.refresh(); }
@@ -194,6 +229,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
       for (const object of shown) object.visible = true;
     }
   };
+  const warmup = warmupOf(node.reflector as { samples: number; depth: boolean });
   const unregister = views?.add({
     view(main) {
       const camera = node.reflector.getVirtualCamera(main) as THREE.Camera;
@@ -208,6 +244,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
       planned = throttle.due(performance.now());
       return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned };
     },
+    warmup,
   });
   const projection = TSL.uniform(new THREE.Matrix4()).onRenderUpdate(({ camera }: { camera: THREE.Camera }) => {
     const reflected = node.reflector.getVirtualCamera(camera) as THREE.Camera;
@@ -217,6 +254,8 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     reflection: { node, texel: TEXEL[quality], projection, ...(lake ? { depth: node.getDepthNode() } : {}) },
     target,
     clip,
+    warmup,
+    hold(next) { held = next; },
     exclude(next) { consumers = next; },
     setCaptureInterval(ms) { throttle.intervalMs = ms; },
     refresh() { throttle.refresh(); },
@@ -240,11 +279,26 @@ export class PuddleReflections {
   private readonly root: THREE.Object3D;
   private readonly create: PuddleSourceFactory;
   private readonly views: CameraViews | undefined;
+  private readonly warm: ((work: WarmupWork) => Promise<void>) | undefined;
+  /** Captures whose pipelines compiled (or that need none): only these are given to their surfaces. */
+  private readonly ready = new WeakSet<Source>();
+  /**
+   * Each warmed capture's planar variants of its surfaces, held while it lives: three releases a pipeline
+   * when the last render object using it goes, and the surfaces switch to their variant only after the warmup.
+   */
+  private readonly variants = new Map<Source, { readonly held: { dispose(): void }[]; readonly settled: Promise<void> }>();
 
-  constructor(root: THREE.Object3D, create: PuddleSourceFactory = createPuddleReflectionSource, views?: CameraViews) {
+  /**
+   * `warm`: the host's warmup queue (renderHost.ts). With it a new capture is given to its surfaces only
+   * once its pipelines compiled off the frame: the surfaces' planar variant (main pass) and the scene
+   * in the capture's target (sky, terrain, beds...). Before (measure lakeHitch, 1 km world) a lake's
+   * first capture compiled for 1.4 s and its water's planar variant for 0.5 s on screen.
+   */
+  constructor(root: THREE.Object3D, create: PuddleSourceFactory = createPuddleReflectionSource, views?: CameraViews, warm?: (work: WarmupWork) => Promise<void>) {
     this.root = root;
     this.create = create;
     this.views = views;
+    this.warm = warm;
   }
 
   /** The captures held now (for tests and the debug readout). */
@@ -252,14 +306,14 @@ export class PuddleReflections {
     return this.sources.size;
   }
 
-  set(mesh: THREE.Mesh, material: Pick<PuddleMaterial, "setReflection">, settings: PuddleReflectionSettings): void {
+  set(mesh: THREE.Mesh, material: SurfaceMaterial, settings: PuddleReflectionSettings): void {
     const entry = this.entries.get(mesh);
     if (entry) {
       if (entry.material !== material) entry.material.setReflection(null);
       entry.material = material;
       entry.settings = settings;
     }
-    else this.entries.set(mesh, { mesh, material, settings, drop: 0 });
+    else this.entries.set(mesh, { mesh, material, settings, drop: 0, shown: null });
     // An edited or rebuilt surface: what a held capture shows may no longer match it.
     for (const source of this.sources.values()) source.refresh?.();
     this.invalidate();
@@ -304,6 +358,84 @@ export class PuddleReflections {
     this.entries.clear();
     for (const source of this.sources.values()) source.dispose();
     this.sources.clear();
+    for (const source of [...this.variants.keys()]) this.release(source);
+  }
+
+  /** Drops a capture and what its warmup holds. */
+  private drop(key: string, source: Source & { dispose(): void }): void {
+    source.dispose();
+    this.sources.delete(key);
+    this.release(source);
+  }
+
+  /** Disposes a capture's variants once their compile settled (a material disposed while compiling can stall the queue). */
+  private release(source: Source): void {
+    const variants = this.variants.get(source);
+    if (!variants) return;
+    this.variants.delete(source);
+    void variants.settled.then(() => { for (const variant of variants.held) variant.dispose(); });
+  }
+
+  /**
+   * Compiles a new capture's pipelines in the host's queue, then lets the next selection give it to its
+   * surfaces. Two items: each surface's planar variant (a material of its own from the surface's builder,
+   * `ReflectionVariantSource`; the surface's material is not touched, since compileAsync reads materials
+   * after it returns), and the scene where it is, seen from the main camera's place (the capture's own
+   * camera is placed during its render) into a stand-in of the capture's target, without the GPU-driven
+   * views' layers (their camera views warm themselves, gpuDriven.ts) and without the water surfaces,
+   * which a capture hides (hidden only while compileAsync projects, which it does at once).
+   */
+  private startWarm(key: string, source: Source & { dispose(): void }, camera: THREE.Camera): void {
+    let scene: THREE.Object3D | null = this.root;
+    while (scene?.parent) scene = scene.parent;
+    if (!this.warm || !source.warmup || !(scene as THREE.Scene | null)?.isScene) { this.ready.add(source); return; }
+    source.hold?.(true);
+    const world = scene as THREE.Scene;
+    const consumers = [...this.entries.values()].filter((entry) => {
+      const quality = this.effective(entry.settings);
+      return quality !== null && this.key(entry.settings, quality) === key;
+    });
+    const held: { dispose(): void }[] = [];
+    const probes = consumers.flatMap(({ mesh, material }) => {
+      const variant = material.variant?.(source.reflection);
+      if (!variant) return [];
+      held.push(variant);
+      mesh.updateWorldMatrix(true, false);
+      const probe = new THREE.Mesh(mesh.geometry, variant.material);
+      probe.name = `${mesh.name || "surface"} planar variant`;
+      probe.matrixAutoUpdate = false;
+      probe.matrix.copy(mesh.matrixWorld);
+      probe.renderOrder = mesh.renderOrder;
+      probe.receiveShadow = mesh.receiveShadow;
+      probe.castShadow = false;
+      return [probe];
+    });
+    const variants = probes.length > 0 ? this.warm({ objects: probes, scene: world }) : Promise.resolve();
+    // The main camera's place in the world (it may sit under a rig), its projection and layers.
+    const eye = camera.clone();
+    camera.updateWorldMatrix(true, false);
+    camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
+    const waters = [...this.entries.values()].map(({ mesh }) => mesh);
+    const hidden: THREE.Object3D[] = [];
+    const captured = this.warm({
+      objects: null, scene: world,
+      view: { camera: eye, target: source.warmup.target, layers: camera.layers.mask & ~GPU_VIEW_LAYER_BITS },
+      around: {
+        before: () => { for (const mesh of waters) if (mesh.visible) { mesh.visible = false; hidden.push(mesh); } },
+        after: () => { for (const mesh of hidden.splice(0)) mesh.visible = true; },
+      },
+    });
+    const settled = Promise.all([variants, captured]).then(() => undefined, () => undefined);
+    this.variants.set(source, { held, settled });
+    void Promise.all([variants, captured])
+      // A failed warmup gives the capture as before: it compiles on its first frame.
+      .catch((error: unknown) => console.warn("forge render: planar reflection warmup failed", error))
+      .then(() => {
+        if (this.sources.get(key) !== source) return;
+        source.hold?.(false);
+        this.ready.add(source);
+        this.dirty = true;
+      });
   }
 
   private effective(settings: PuddleReflectionSettings): PuddleReflectionQuality | null {
@@ -327,8 +459,7 @@ export class PuddleReflections {
     }
     for (const [key, source] of this.sources) {
       if (live.has(key)) continue;
-      source.dispose();
-      this.sources.delete(key);
+      this.drop(key, source);
     }
     this.assign(new Set(this.sources.keys()));
   }
@@ -364,14 +495,15 @@ export class PuddleReflections {
     const wanted = new Set(visible.map(([key]) => key));
     for (const [key, source] of this.sources) {
       if (wanted.has(key)) continue;
-      source.dispose();
-      this.sources.delete(key);
+      this.drop(key, source);
     }
     for (const [key, group] of visible) {
       const source = this.sources.get(key);
       if (source && Boolean(source.reflection.depth) === group.lake && Boolean(source.clip) === group.clip) continue;
-      source?.dispose();
-      this.sources.set(key, this.create(group.settings.level, group.quality, this.root, this.views, group.settings.normal, group.lake, group.clip));
+      if (source) this.drop(key, source);
+      const created = this.create(group.settings.level, group.quality, this.root, this.views, group.settings.normal, group.lake, group.clip);
+      this.sources.set(key, created);
+      this.startWarm(key, created, camera);
     }
     this.placeSources();
     this.assign(wanted);
@@ -406,10 +538,14 @@ export class PuddleReflections {
   private assign(wanted: ReadonlySet<string>): void {
     const consumers: THREE.Object3D[] = [];
     const refractors: THREE.Object3D[] = [];
-    for (const { mesh, material, settings } of this.entries.values()) {
+    for (const entry of this.entries.values()) {
+      const { mesh, material, settings } = entry;
       const quality = this.effective(settings);
       const key = quality ? this.key(settings, quality) : "";
-      const reflection = wanted.has(key) ? (this.sources.get(key)?.reflection ?? null) : null;
+      const source = wanted.has(key) ? this.sources.get(key) : undefined;
+      // A capture still compiling is not given yet: the surface keeps its environment light.
+      const reflection = source && this.ready.has(source) ? source.reflection : null;
+      entry.shown = reflection;
       material.setReflection(reflection);
       if (reflection) consumers.push(mesh);
       else if (settings.screenRefraction) refractors.push(mesh);

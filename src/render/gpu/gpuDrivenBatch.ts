@@ -37,6 +37,9 @@
 //   not layer 0, so such a camera never draws the main camera's lists.
 //   Views carry their role and layer (`GpuCullView`); a slot whose role
 //   changes (a shadow view count change shifts the camera views) rebuilds.
+//   A camera view's slot is readied off the frame first (`readyViews`,
+//   gpuDriven.ts): a reflection has its own target formats, so its first
+//   draw would otherwise compile every material's pipeline on screen.
 // - Render bundle (5.3, `bundle: true`; off by default): every view's opaque
 //   meshes sit in the batch's own `BundleGroup`; three records it once per
 //   camera (the main camera and each shadow camera) and replays it every
@@ -330,9 +333,27 @@ export interface GpuDrivenBatch {
    * Absent on the CPU twin.
    */
   compileCompute?(): Promise<void>;
+  /**
+   * Readies `views` for drawing without drawing them (a planar reflection's camera view met for the
+   * first time; gpuDriven.ts): builds the slots it has none of and takes every listed slot's meshes
+   * out of the scene until `attach` puts them back, so the caller compiles them off the frame. The
+   * new slots' compute pipelines compile in `compute`. A slot being readied is not rebuilt for
+   * another view meanwhile. Absent on the CPU twin.
+   */
+  readyViews?(views: readonly Pick<GpuCullView, "role" | "layer">[]): ReadiedViews;
   /** View `view`'s visible count per LOD in the last cull, read back (tests, measurements). */
   readCounts(renderer: WebGPURenderer, view?: number): Promise<number[]>;
   dispose(): void;
+}
+
+/** `GpuDrivenBatch.readyViews`' slots, out of the scene. */
+export interface ReadiedViews {
+  /** Each listed view's meshes, in the list's order. */
+  readonly meshes: readonly (readonly Mesh[])[];
+  /** Compiles the new slots' compute pipelines (after their draws: one batch at a time, not every batch at once). */
+  compute(): Promise<void>;
+  /** Puts the meshes back where they draw. */
+  attach(): void;
 }
 
 interface Draw {
@@ -462,6 +483,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   let bundleDirty = false;
   /** Compute compilations under way (`compileCompute`): no dispatch meanwhile. */
   let computeCompiling = 0;
+  /** Slots `readyViews` took out of the scene: compiling, never rebuilt for another view. */
+  const readying = new Set<View>();
   const bundle = options.bundle === true ? new BundleGroup() : null;
   if (bundle) {
     bundle.name = `${options.name} bundle`;
@@ -711,6 +734,12 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         const source = accepted[index]!;
         // A view that comes and goes (the precipitation cover) keeps its built slot: the one built for this role and layer moves here.
         reuseView(views, index, source);
+        // A slot being readied for another view keeps it (its materials are compiling): it moves to the end.
+        const here = views[index];
+        if (here && readying.has(here) && (here.role !== source.role || here.layer !== source.layer)) {
+          views.push(here);
+          views[index] = createView(index);
+        }
         const view = views[index] ?? (views[index] = createView(index));
         if (!view.bound || view.role !== source.role || view.layer !== source.layer) {
           view.role = source.role; view.layer = source.layer;
@@ -756,6 +785,38 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         computeCompiling -= 1;
       }
     },
+    readyViews(list) {
+      const fresh: View[] = [];
+      const slots = list.map((source) => {
+        const known = views.find((view) => view.bound && view.role === source.role && view.layer === source.layer);
+        if (known) return known;
+        // Past every prepared slot: hidden until a prepare lists its view.
+        const view = createView(views.length);
+        view.role = source.role; view.layer = source.layer;
+        views.push(view);
+        buildView(view);
+        fresh.push(view);
+        return view;
+      });
+      const meshes = slots.map((view) => [...view.meshes]);
+      for (const mesh of meshes.flat()) mesh.removeFromParent();
+      for (const view of slots) readying.add(view);
+      const nodes = fresh.flatMap((view) => view.dispatches);
+      return {
+        meshes,
+        compute: () => (nodes.length > 0 ? renderer.compileComputeAsync(nodes).then(() => undefined) : Promise.resolve()),
+        attach() {
+          for (const view of slots) readying.delete(view);
+          // Where buildView put them; a mesh its slot released meanwhile stays out.
+          const current = new Set(slots.flatMap((view) => view.meshes));
+          for (const mesh of meshes.flat()) {
+            if (!current.has(mesh) || mesh.parent) continue;
+            (bundle && !(mesh.material as Material).transparent ? bundle : options.parent).add(mesh);
+          }
+          bundleDirty = true;
+        },
+      };
+    },
     async readCounts(target, view = 0) {
       const source = views[view];
       if (!source) return new Array<number>(lodCount).fill(0);
@@ -765,6 +826,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     dispose() {
       for (const view of views) { releaseView(view); view.args.dispose(); view.counters.dispose(); }
       views.length = 0;
+      readying.clear();
       bundle?.removeFromParent();
       instances.dispose();
       drawLodBuffer.dispose();

@@ -1,4 +1,4 @@
-// The renderer host (architecture §4.7, §4.9): one WebGPURenderer per page,
+// The renderer host (architecture Â§4.7, Â§4.9): one WebGPURenderer per page,
 // the GPU device's resource cache, and the worlds it draws.
 //
 // - `WebGPURenderer` with timestamp tracking, a reversed depth buffer and
@@ -33,6 +33,7 @@ import { effectiveDevicePixelRatio, resolveQualitySettings, type QualityExtensio
 import { probeMrtBudget, type MrtProbeResult, type ProbeDevice } from "../pipeline/mrtProbe.ts";
 import { createFramePipeline } from "../pipeline/renderPipeline.ts";
 import { createShadowWarmup } from "./shadowWarmup.ts";
+import { compileCameraView, type WarmupWork } from "./cameraViewWarmup.ts";
 import { primeIndirectDraws } from "../gpu/indirectPrimer.ts";
 import type { AssetUrls } from "../resources/assetUrls.ts";
 import { createGltfModelSource, type GltfModelSource } from "../resources/gltfModels.ts";
@@ -104,7 +105,7 @@ export interface RenderHostOptions {
   readonly container: HTMLElement;
   /** Development: the badge always shows. */
   readonly dev: boolean;
-  /** The labelled WebGL2 test mode (§4.10); never counts as a WebGPU run. */
+  /** The labelled WebGL2 test mode (Â§4.10); never counts as a WebGPU run. */
   readonly forceWebGL?: boolean;
   /** Which static batches take the GPU-driven automatic LOD path (R9.4; `?staticPath=` measures); default `auto` (R9b S1). */
   readonly staticPath?: StaticPath;
@@ -291,15 +292,18 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   let width = 0;
   let height = 0;
   let lost = false;
-  const warmups: { objects: readonly Object3D[]; scene: Scene; signal?: AbortSignal; resolve(): void; reject(error: unknown): void }[] = [];
+  type Warmup = WarmupWork & { signal?: AbortSignal; resolve(): void; reject(error: unknown): void };
+  const warmups: Warmup[] = [];
   let compiling = false;
   const preparing = new Map<Object3D, { scene: Scene; signal?: AbortSignal }>();
-  const prepare = (objects: readonly Object3D[], scene: Scene, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
-    const entry = { scene, ...(signal ? { signal } : {}) };
+  const enqueue = (work: WarmupWork, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
+    const objects = work.objects ?? [];
+    const entry = { scene: work.scene, ...(signal ? { signal } : {}) };
     for (const object of objects) preparing.set(object, entry);
     const clear = (): void => { for (const object of objects) preparing.delete(object); };
-    warmups.push({ objects, scene, ...(signal ? { signal } : {}), resolve: () => { clear(); resolve(); }, reject: (error) => { clear(); reject(error); } });
+    warmups.push({ ...work, ...(signal ? { signal } : {}), resolve: () => { clear(); resolve(); }, reject: (error) => { clear(); reject(error); } });
   });
+  const prepare = (objects: readonly Object3D[], scene: Scene, signal?: AbortSignal): Promise<void> => enqueue({ objects, scene }, signal);
   const pumpWarmups = (): void => {
     if (compiling || lost) return;
     let work = warmups.shift();
@@ -307,19 +311,30 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     if (!work) return;
     const current = work;
     compiling = true;
-    const staging = new Group(); staging.add(...work.objects); staging.updateMatrixWorld(true);
-    const culling = work.objects.map((object) => object.frustumCulled);
+    // `objects: null` compiles the scene where it is (a reflection's first capture); objects are staged.
+    const objects = work.objects ?? [];
+    const staging = new Group(); if (objects.length > 0) staging.add(...objects); staging.updateMatrixWorld(true);
+    const culling = objects.map((object) => object.frustumCulled);
     // Every object handed in compiles, whatever this frame's culling left
     // visible: a GPU-driven batch hides the LODs its cull cannot reach from the
     // current camera, and those are the ones its first transition would
     // otherwise compile on screen (P0 LOD stutter, measure:lod-hitch).
-    const shown = work.objects.map((object) => object.visible);
-    for (const object of work.objects) { object.frustumCulled = false; object.visible = true; }
+    const shown = objects.map((object) => object.visible);
+    for (const object of objects) { object.frustumCulled = false; object.visible = true; }
+    const group = work.objects ? staging : work.scene;
     // The batch is detached from the visible scene; the target scene supplies
     // its lights/environment and the frame pipeline supplies the pass formats.
-    // compileAsync projects before its first await: both are put back at once.
-    const compiled = previewDraw ? renderer.compileAsync(staging, camera, work.scene) : pipeline.compile(staging, work.scene, camera);
-    work.objects.forEach((object, index) => { object.frustumCulled = culling[index]!; object.visible = shown[index]!; });
+    // compileAsync projects before its first await: both are put back at once,
+    // and so is what `around` changed for it.
+    let compiled: Promise<void>;
+    work.around?.before();
+    try {
+      compiled = work.view ? compileCameraView(renderer, group, work.scene, work.view.camera, work.view.target, work.view.layers)
+        : previewDraw ? renderer.compileAsync(group, camera, work.scene).then(() => {}) : pipeline.compile(group, work.scene, camera);
+    } finally {
+      work.around?.after();
+      objects.forEach((object, index) => { object.frustumCulled = culling[index]!; object.visible = shown[index]!; });
+    }
     // Then the casters' shadow pass, which compileAsync leaves out (shadowWarmup.ts).
     const preview = previewDraw !== null;
     let settled = false;
@@ -332,10 +347,11 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       end();
     };
     const stall = setTimeout(() => {
-      console.warn(`forge render: a warmup of ${current.objects.length} objects (${current.objects[0]?.name ?? "?"}) did not finish in ${WARMUP_STALL_MS / 1000} s; the queue goes on`);
+      console.warn(`forge render: a warmup of ${current.objects?.length ?? "the scene's"} objects (${current.objects?.[0]?.name ?? current.scene.name}) did not finish in ${WARMUP_STALL_MS / 1000} s; the queue goes on`);
       settle(() => current.resolve());
     }, WARMUP_STALL_MS);
-    void compiled.then(() => (preview || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(
+    // A camera view draws no shadow pass; nor does a probe of a material's other variant (`castShadow` off).
+    void compiled.then(() => (preview || current.view || !current.objects || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(
       () => settle(() => current.resolve()),
       (error: unknown) => settle(() => (current.signal?.aborted ? current.resolve() : current.reject(error))),
     );
@@ -371,7 +387,10 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
 
   const pipeline = createFramePipeline(renderer);
   const shadowWarmup = createShadowWarmup(renderer);
-  const gpuDriven = createGpuDriven(renderer);
+  const gpuDriven = createGpuDriven(renderer, {
+    // Reflections' views of the GPU-driven batches compile in the same queue (gpuDriven.ts).
+    compileCameraView: (objects, scene, view, target) => enqueue({ objects, scene, view: { camera: view, target } }),
+  });
   const triangleSource = createTriangleSource(options.dev);
   const triangles = createTriangleDrawing(renderer, gpuDriven, triangleSource);
   // R9b S1: heavy parts draw GPU-driven with automatic LOD, light ones instanced (`staticPath.ts`).
@@ -472,7 +491,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
         name,
         camera: () => camera,
         // The LOD path's readiness waits on compileAsync: only worlds that prepare take it.
-        ...(featureOptions?.prepare === false ? {} : { prepare, triangles, staticPath: () => staticPath }),
+        ...(featureOptions?.prepare === false ? {} : { prepare, warm: (work: WarmupWork) => enqueue(work), triangles, staticPath: () => staticPath }),
         quality: () => quality.settings,
         viewDistanceMultiplier: () => quality.extensions?.viewDistanceMultiplier ?? 1,
         capture,

@@ -10,9 +10,11 @@
 // - Distance: the quality profile's `lakeBedDistance` (0: no bed, the terrain's bed alone); the bed dissolves
 //   over its last quarter, and a chunk wholly past it is hidden.
 // - No depth write, drawn after the terrain: screen-space AO sees only the terrain (materials/lakeBed.ts).
+// - A new bed compiles off the frame before it is added, with its water light already set (a change of
+//   that light rebuilds the material): its first frame compiled for ~0.5 s (measure lakeHitch, 1 km world).
 //   Not a shadow caster, never picked.
 
-import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3 } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Object3D } from "three/webgpu";
 import { positionWorld } from "three/tsl";
 import type { ActorId } from "../../core/index.ts";
 import { lakeBedMeshSteps, type LakeBedMesh } from "../../engine/water/ecosystem/lakeBedMesh.ts";
@@ -102,6 +104,8 @@ export interface LakeBedsOptions {
   readonly readMaterial: (guid: string, keys: string[]) => Promise<LakeBedMaterialFields>;
   readonly waterEffects?: TerrainWaterEffects;
   readonly warn?: (message: string) => void;
+  /** Compiles a new bed before it is drawn (the host's warmup queue); absent: it compiles on its first frame. */
+  readonly prepare?: (objects: readonly Object3D[]) => Promise<void>;
 }
 
 /** A bed material without a repeat length repeats every this many metres. */
@@ -196,8 +200,22 @@ export function createLakeBeds(options: LakeBedsOptions) {
         group.add(part);
         spheres.push(geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld));
       });
+      // The water light it will draw with, before it compiles.
+      const effects = options.waterEffects;
+      const sources = effects ? effects.sources(request.terrain) : null;
+      material.setWaterLighting(effects && sources && sources.length ? terrainWaterLighting(sources, effects, positionWorld) : null);
+      if (options.prepare) {
+        try { await options.prepare([group]); }
+        catch (error) { warn(`lake bed ${lake}: warmup failed: ${String(error)}`); }
+        // Replaced meanwhile: this one goes (its compile has settled).
+        if (abort.signal.aborted || entries.get(lake) !== entry) {
+          for (const child of group.children) (child as Mesh).geometry.dispose();
+          material.dispose();
+          return;
+        }
+      }
       dropBuilt(entry.built);
-      entry.built = { group, material, mesh, spheres, sources: null };
+      entry.built = { group, material, mesh, spheres, sources };
       root.add(group);
     } catch (error) {
       if (!abort.signal.aborted && !(error instanceof Error && error.name === "AbortError")) warn(`lake bed ${lake}: ${String(error)}`);

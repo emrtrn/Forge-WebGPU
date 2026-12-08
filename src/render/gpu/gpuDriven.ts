@@ -16,6 +16,13 @@
 // the main view mirrored through its plane (`mirrorCullView`: distances from
 // the mirrored eye). Each gets its own layer; every registered camera loses
 // the other views' layers, so it never draws the main camera's lists.
+// A source with a `warmup` draws into a target of its own formats (a
+// reflection: half float, no MRT): a batch leaves the view out until its
+// slot for that view has compiled off the frame against a stand-in of that
+// target (`GpuDrivenOptions.compileCameraView`, the host's warmup queue).
+// Until then the reflection does not show the batch; before this, every
+// batch's first reflected frame compiled its pipelines synchronously (lake
+// plants appearing in a lake's reflection, P0 LOD stutter follow-up).
 //
 // Render bundles (5.3): with `bundle: true` a GPU batch's opaque draws are a
 // `BundleGroup` three records per camera (gpuDrivenBatch.ts; off by default,
@@ -42,7 +49,9 @@ import {
   type DirectionalLight,
   type Light,
   type Object3D,
+  type Mesh,
   type PerspectiveCamera,
+  type RenderTarget,
   type Scene,
   type WebGPURenderer,
 } from "three/webgpu";
@@ -71,6 +80,27 @@ import {
  */
 export interface CameraViewSource {
   view(main: Camera): { readonly camera: Camera; readonly mirror?: readonly [number, number, number, number]; readonly active: boolean } | null;
+  /** What its camera draws into, for compiling a batch's view before it draws there; absent: the view draws at once. */
+  readonly warmup?: CameraViewWarmup;
+}
+
+/**
+ * A camera view's render target as its pipelines see it (formats, samples): a batch's
+ * view compiles against `target` off the frame before it draws (P0 LOD stutter, lake plants).
+ */
+export interface CameraViewWarmup {
+  /** Sources with one key draw into alike targets: a batch readied for one is ready for all. */
+  readonly key: string;
+  /** A stand-in with the formats and samples of the camera's own target. */
+  readonly target: RenderTarget;
+}
+
+/** Compiles `objects` off the frame as `camera` draws them into `target`, lit by `scene` (the host's warmup queue). */
+export type CameraViewCompile = (objects: readonly Object3D[], scene: Scene, camera: Camera, target: RenderTarget) => Promise<void>;
+
+export interface GpuDrivenOptions {
+  /** Readies camera views off the frame; absent: a batch's camera view compiles on its first draw. */
+  readonly compileCameraView?: CameraViewCompile;
 }
 
 /**
@@ -85,7 +115,7 @@ export interface CoverViewSource {
 }
 
 /** Every layer a GPU-driven view owns: shadow views, the main view, camera views (layer 0 is no view's). */
-const VIEW_LAYER_BITS = ((1 << (cameraViewLayer(MAX_CAMERA_VIEWS - 1) + 1)) - 1) & ~1;
+export const GPU_VIEW_LAYER_BITS = ((1 << (cameraViewLayer(MAX_CAMERA_VIEWS - 1) + 1)) - 1) & ~1;
 
 /** Where cameras that draw the scene register (`RenderBindingContext.cameraViews`). */
 export interface CameraViews {
@@ -202,9 +232,61 @@ function shadowViewsOf(lights: readonly Light[], minTexels: number): ShadowView[
   return cameras;
 }
 
-export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
+/** A camera view drawn this frame, with what readies a batch for it. */
+interface WarmedCamera {
+  readonly layer: number;
+  /** Its layer and target key: a batch readied for it draws it. */
+  readonly key: string;
+  readonly camera: Camera;
+  readonly target: RenderTarget;
+}
+
+/** A batch's camera views: the keys it is ready for and the readying under way. */
+interface CameraWarm {
+  readonly ready: Set<string>;
+  pending: Promise<void> | null;
+  /** Removed while readying: disposed once it settles (its materials are compiling). */
+  removed: boolean;
+}
+
+export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOptions = {}): GpuDrivenDrawing {
   const supported = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
   const batches = new Map<GpuDrivenBatch, Object3D>();
+  const warms = new Map<GpuDrivenBatch, CameraWarm>();
+  const compileCameraView = options.compileCameraView ?? null;
+
+  /** Readies `batch`'s slots for `cameras` off the frame; they draw once all have compiled. */
+  const startWarm = (batch: GpuDrivenBatch, warm: CameraWarm, cameras: readonly WarmedCamera[], scene: Scene): void => {
+    const readied = batch.readyViews!(cameras.map(({ layer }) => ({ role: "camera" as const, layer })));
+    const byTarget = new Map<RenderTarget, { camera: Camera; meshes: Mesh[] }>();
+    cameras.forEach(({ camera, target }, index) => {
+      const group = byTarget.get(target) ?? byTarget.set(target, { camera, meshes: [] }).get(target)!;
+      group.meshes.push(...readied.meshes[index]!);
+    });
+    // The draws compile in the host's queue, one batch after another; each batch's cull passes follow its draws.
+    warm.pending = Promise.all([...byTarget].map(([target, { camera, meshes }]) => compileCameraView!(meshes, scene, camera, target)))
+      .then(() => readied.compute())
+      // A failed warmup leaves the view to compile on its first draw, as before.
+      .catch((error: unknown) => console.warn(`forge render: camera view warmup failed (${batch.name})`, error))
+      .then(() => {
+        readied.attach();
+        for (const { key } of cameras) warm.ready.add(key);
+        warm.pending = null;
+        if (warm.removed) batch.dispose();
+      });
+  };
+
+  /** `views` without the camera views `batch` is not ready for yet; starts readying them. */
+  const readyViewsOf = (batch: GpuDrivenBatch, views: GpuCullView[], cameras: readonly WarmedCamera[], scene: Scene): GpuCullView[] => {
+    if (cameras.length === 0 || !compileCameraView || !batch.readyViews) return views;
+    const warm = warms.get(batch) ?? { ready: new Set<string>(), pending: null, removed: false };
+    warms.set(batch, warm);
+    const missing = cameras.filter(({ key }) => !warm.ready.has(key));
+    if (missing.length === 0) return views;
+    if (!warm.pending) startWarm(batch, warm, missing, scene);
+    const waiting = new Set(missing.map(({ layer }) => layer));
+    return views.filter((view) => view.role !== "camera" || !waiting.has(view.layer));
+  };
   const instancedCasters = createInstancedShadowCasters();
   const cameraSources = new Set<CameraViewSource>();
   const coverSources = new Set<CoverViewSource>();
@@ -290,8 +372,12 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
     removeBatch(batch) {
       if (!batches.delete(batch)) return;
       removedUpdates += batch.bundleUpdates;
-      batch.dispose();
       lastBatches = lastBatches.filter((entry) => entry !== batch);
+      const warm = warms.get(batch);
+      warms.delete(batch);
+      // Its camera views are compiling: disposed when they settle (a material disposed meanwhile can stall the queue).
+      if (warm?.pending) warm.removed = true;
+      else batch.dispose();
     },
     add(source) {
       cameraSources.add(source);
@@ -309,9 +395,10 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
       // The main view's meshes are drawn by the main camera only (R9a step 1).
       camera.layers.enable(MAIN_VIEW_LAYER);
       camera.layers.mask = (camera.layers.mask & ~SHADOW_CASTER_LAYERS) | VISIBLE_CASTER_LAYERS;
-      const viewBits = VIEW_LAYER_BITS;
+      const viewBits = GPU_VIEW_LAYER_BITS;
       // Every other camera that draws the scene loses the main view's layer, with or without a view.
-      const sources = [...cameraSources].map((source) => source.view(camera));
+      const registered = [...cameraSources];
+      const sources = registered.map((source) => source.view(camera));
       for (const entry of sources) if (entry) entry.camera.layers.mask = camera.layers.mask & ~viewBits;
       // Shadow cameras also draw the instanced meshes of hidden zones that always cast (R9b), with or without batches.
       const lights = renderer.shadowMap.enabled ? renderer.lighting.getNode(scene as Scene).getLights() as Light[] : [];
@@ -351,7 +438,8 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
         }
       }
       let cameras = 0;
-      for (const entry of sources) {
+      const warmed: WarmedCamera[] = [];
+      for (const [at, entry] of sources.entries()) {
         if (!entry?.active || cameras >= MAX_CAMERA_VIEWS) continue;
         const own = entry.mirror ? mirrorCullView(main, entry.mirror) : (() => {
           const cameraPlanes = planesOf(entry.camera);
@@ -363,6 +451,8 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
         const layer = cameraViewLayer(cameras++);
         entry.camera.layers.enable(layer);
         views.push({ ...own, role: "camera", layer });
+        const warmup = registered[at]!.warmup;
+        if (warmup) warmed.push({ layer, key: `${layer}|${warmup.key}`, camera: entry.camera, target: warmup.target });
       }
       for (const { entry, layer } of covers) {
         if (!entry?.active) continue;
@@ -375,7 +465,7 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
         if (!inScene(parent, scene)) continue;
         // A hidden zone's batch (R9b): no cull, its meshes stay hidden.
         if (batch.zoneMode === "hidden") continue;
-        dispatches.push(...batch.prepare(views));
+        dispatches.push(...batch.prepare(readyViewsOf(batch, views, warmed, scene as Scene)));
         lastBatches.push(batch);
         lastDraws += batch.uncountedDraws;
         draws += batch.lastDraws;
@@ -400,8 +490,13 @@ export function createGpuDriven(renderer: WebGPURenderer): GpuDrivenDrawing {
     dispose() {
       instancedCasters.clear();
       zoneMasks.dispose?.();
-      for (const batch of batches.keys()) batch.dispose();
+      for (const batch of batches.keys()) {
+        const warm = warms.get(batch);
+        if (warm?.pending) warm.removed = true;
+        else batch.dispose();
+      }
       batches.clear();
+      warms.clear();
       cameraSources.clear();
       coverSources.clear();
       lastBatches = [];

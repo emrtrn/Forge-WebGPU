@@ -198,6 +198,8 @@ export default defineRenderBinding({
     // Lake bed surfaces (PLE-06a); the slot materials are read here (render cannot see the material feature).
     const beds = createLakeBeds({
       parent: ctx.root, resources: ctx.resources,
+      // A new bed compiles in the host's warmup queue before it draws.
+      ...(ctx.prepare ? { prepare: (objects: readonly Object3D[]) => ctx.prepare!(objects) } : {}),
       ...(ctx.terrainWaterEffects ? { waterEffects: ctx.terrainWaterEffects } : {}),
       readMaterial: async (guid, keys) => {
         keys.push(resourceKey.json(guid));

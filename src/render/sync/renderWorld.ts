@@ -17,6 +17,7 @@
 // world runs without render.
 
 import { Group, Scene, Vector3, type Camera, type Object3D, type WebGPURenderer } from "three/webgpu";
+import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { defineFeature, defineSubsystem, LevelSettingsKey, type FeatureDef, type LevelSettings, type SubsystemContext } from "../../core/index.ts";
 import { createLateLayer, type LateLayer } from "../pipeline/lateLayer.ts";
@@ -81,6 +82,8 @@ export interface RenderFeatureOptions {
   readonly reversedDepth?: boolean;
   readonly modelBounds?: (guid: string) => ZoneBox | null;
   readonly prepare?: (objects: readonly Object3D[], scene: Scene, signal?: AbortSignal) => Promise<void>;
+  /** The same queue's other passes (a planar reflection's first capture, a material's planar variant; cameraViewWarmup.ts). */
+  readonly warm?: (work: WarmupWork) => Promise<void>;
   /** The GPU-driven automatic LOD drawing static batches may take (R9.4). */
   readonly triangles?: TriangleDrawing;
   readonly staticPath?: () => StaticPath;
@@ -134,7 +137,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       const root = new Group();
       root.name = "actors";
       scene.add(root);
-      const planarReflections = new PuddleReflections(root, undefined, options.cameraViews);
+      const planarReflections = new PuddleReflections(root, undefined, options.cameraViews, options.warm);
       const underwater = installed.has("forge.water") ? createUnderwaterView() : undefined;
       const terrainWaterEffects = installed.has("forge.water") ? createTerrainWaterEffects() : undefined;
       const late = createLateLayer(options.reversedDepth === true);
