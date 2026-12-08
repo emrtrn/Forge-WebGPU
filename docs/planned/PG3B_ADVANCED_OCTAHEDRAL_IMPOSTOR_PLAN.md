@@ -20,6 +20,18 @@ Bu belge mevcut PG3b iş paketini ayrıntılandırır. Yeni bir PG fazı açmaz 
 - **Kademeli geçiş:** Eski atlaslar okunabilir kalır. Yeni format yalnızca destekleyen asset ve render yolu için etkinleşir. Geri dönüş yolu tutulur.
 - **Kapsam sınırı:** Forest cluster/HLOD, voxel temsili, yeni genel editör ve bütün foliage gölge mimarisinin yeniden yazılması PG3b çekirdek teslimatı değildir.
 
+## 0.1. Güncel durum ve P0'dan gelen kurallar (2026-12-08)
+
+Bu belge P0 ilk kullanım LOD takılması işinden önce yazıldı ([P0 belgesi](FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md)). P0 2026-12-08'de kullanıcı görsel kabulüyle kapandı; PG3b'nin ön koşulu sağlandı. Ana plan referansı artık PV planı **v0.28**; incelenen commit `0177214` yerine güncel `main` geçerlidir. Aşağıdaki kurallar PG3b'nin her alt adımını bağlar ve belgenin geri kalanıyla çelişirse bunlar geçerlidir:
+
+- **Ağaç / prototip başına sayılar uniform ya da storage verisidir, shader sabiti değildir.** P0'da impostor yarıçapı, kare sayısı ve eşik uniform'a taşındı; uçuşta oluşan yeni render pipeline sayısı 146 → 31 düştü. PG3b.2'nin görüş başına sınır tablosu, crop dönüşümleri ve bant sayısı prototip başına **veri** olarak (küçük doku ya da storage buffer) okunur. Prototip başına farklı bir program üreten tasarım kabul edilmez.
+- **Deney kipleri sınırlı ve ısınmalıdır.** Legacy / sıkı dikdörtgen / 4 bant / 8 bant / depth kipleri ayrı program demektir. Üretimde tek kip etkin olur; deney kipleri yalnız dev bayrağıyla açılır. Etkin kipin ana ve gölge programları host ısınma kuyruğundan geçer (`shadowWarmup.ts` dahil); ilk görüşte senkron pipeline derlemesi 0 kalır.
+- **Takılma ölçümleri kapıdadır.** `measure:lod-hitch` ve `measure:world-builder` PG3b'den önce (PG3b.0 baseline) ve sonra (PG3b.6) koşulur; senkron pipeline / modül sayısı ve en kötü kare P0 kapanış değerlerinden kötüleşmez (P0 belgesi §11, yeniden inşa planı v2.85).
+- **Baseline ALWR-0 ile ortaktır.** [ALWR araştırması](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md) aynı ölçümleri istiyor; PG3b.0 / PG3b.1 kaydı ALWR-0 kaydı olarak da kullanılır, iki ayrı baseline koşulmaz.
+- **Bellek bütçesi ALWR ile paylaşılır.** Ana plan §8 impostor bütçesi, PG3b kapanışında sabitlenir. ALWR'nin voxel temsili ancak kalan payla denenir; PG3b.5 depth atlası (+0,67 MiB / prototip) bütçeyi aşarsa kullanıcı kararına gider.
+- **Dış örnekler:** Anderson Mancini ve benzeri paylaşılmış örneklerden esinlenme ve kod alma serbesttir (kullanıcı tercihi); §1.1'deki lisans notu engel değildir.
+- **ALWR'ye çıktı:** PG3b'nin kabul edilen B varyantı, ALWR-2'deki voxel karşılaştırmasının referans impostor'udur. Voxel için devam / dur kararı legacy impostor'a göre değil, PG3b sonrası impostor'a göre verilir.
+
 ## 1. Teknik araştırma özeti
 
 Octahedral impostor, bir nesnenin farklı yönlerden alınmış görüntülerini bir atlas üzerinde depolar. Bakış yönü octahedral koordinata çevrilir. Kamera karşısına açılan basit geometri üzerindeki shader, atlasın ilgili karelerini seçer ve harmanlar. Bu sayede detaylı 3D mesh'in uzak mesafelerdeki geometri maliyeti büyük ölçüde azaltılır.
@@ -163,7 +175,7 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 - [ ] Antialias, dilation, texel filtering, reprojection ve olası sway için konservatif padding hesapla. Alpha eşiği ve padding parametreleri sürümlü olsun.
 - [ ] Her frame'in kaynak projection rect, atlas crop rect ve mapping dönüşümünü kaydet. Odun/yaprak ayrı crop kullanılırsa iki dönüşüm açıkça saklanmalı; varsayılan ortak crop önerilir.
 - [ ] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin.
-- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula.
+- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1).
 
 **Örnek kavramsal sözleşme** (mevcut gerçek schema değildir; migration sonrası adlandırmayı repo kuralları belirler):
 
@@ -234,6 +246,7 @@ PG3b.1 ve PG3b.4 sonrası çift kontur veya zemin kesişimi önemli bir sorun ol
 ### PG3b.6 — Entegrasyon, regresyon ve kapanış
 
 - [ ] PG3b.1 baseline sahnelerini aynı koşullarda yeniden çalıştır; önce/sonra raporu üret.
+- [ ] `measure:lod-hitch` ve `measure:world-builder` önce / sonra: senkron pipeline / modül 0, en kötü kare ve >50 ms kare sayısı P0 kapanışından kötü değil; yeni impostor kipinin ana ve gölge programları ısınma kuyruğunda (§0.1).
 - [ ] Tekil plant, procedural/painted foliage ve far billboard yollarını; imported GLB fallback'i ve WebGL2 uyumluluğunu doğrula.
 - [ ] PV–WES-03 ile ilgili dökülme, kar, ıslaklık, rüzgâr ve gölge tutarlılığını mevcut planın kapsamına göre tekrar test et. Rüzgâr/uzak gölge davranışı mevcut baseline'da yoksa bunu açıkça raporla; yeni özellik eklenmedikçe test geçti diye sunma.
 - [ ] `impostors.smoke.ts` ve ilgili unit/smoke testlerini koru; yeni regression vakaları ekle. Gerçek WebGPU kabulü WebGL2 sonuçlarıyla ikame edilemez.
