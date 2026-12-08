@@ -21,6 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { REPO_ROOT, RENDER_REFS, SMOKE_SCENES, SMOKE_VIEWPORT } from "./renderScenes.ts";
+import { SMOKE_QUALITY } from "./renderPaths.ts";
 import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 import { WORLD_BUILDER_LEVEL } from "./worldBuilderScene.ts";
 
@@ -448,6 +449,9 @@ const TERM_VARIANTS: readonly { id: string; terms: Terms }[] = [
  */
 const SUPER = Number(process.env.FORGE_IMPOSTOR_SUPER ?? 4);
 
+/** `FORGE_IMPOSTOR_PROFILE=medium` (PG3b crown clumps): the diagnostics in another quality profile (medium: no GTAO); default the smoke profile. */
+const PROFILE = process.env.FORGE_IMPOSTOR_PROFILE ?? SMOKE_QUALITY;
+
 /** A zoomed shot box-reduced by `factor` in linear light (PNG base64 in, PNG Buffer out). */
 async function reduce(page: Page, image: Buffer, factor: number, width: number, height: number): Promise<Buffer> {
   const png = await page.evaluate(async ([source, f, w, h]) => {
@@ -565,7 +569,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   test.setTimeout(3_600_000);
   const errors = collectErrors(page);
   const scene = SMOKE_SCENES.find((entry) => entry.id === "l03")!;
-  await openSmokeLevel(page, scene.level, scene.poses[0]!);
+  await openSmokeLevel(page, scene.level, scene.poses[0]!, "", PROFILE);
   await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
   await page.waitForTimeout(800);
   await evaluate(page, (d) => d.pause());
