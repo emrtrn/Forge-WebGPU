@@ -296,6 +296,9 @@ function allCasesOf(young: boolean): Case[] {
     { ...base, id: "T-above", elevation: 89 },
     { ...base, id: "near-0.5T", distance: 0.5 },
     { ...base, id: "far-2T", distance: 2 },
+    { ...base, id: "far-4T", distance: 4 },
+    { ...base, id: "far-2T-winter", distance: 2, season: "winter" },
+    { ...base, id: "far-4T-winter", distance: 4, season: "winter" },
     { ...base, id: "T-autumn", season: "autumn" },
     { ...base, id: "T-winter", season: "winter" },
     { ...base, id: "T-winter-snow", season: "winter", snow: 1 },
@@ -476,6 +479,44 @@ const SHIMMER = process.env.FORGE_IMPOSTOR_SHIMMER === undefined ? null
   : process.env.FORGE_IMPOSTOR_SHIMMER.split(",").map((v) => v.trim()).filter((v) => v !== "").map(Number);
 const SHIMMER_PX = 0.37;
 const SHIMMER_SHOTS = 12;
+
+/**
+ * `FORGE_IMPOSTOR_WIND=0.3` (PG3b.1 motion): per case, the world's wind at this strength (direction 45°, gust 0.3, the
+ * defaults) and WIND_SHOTS shots WIND_STEP frames apart of LOD 0 and of the impostor (which does not sway). Silhouette
+ * IoU of each shot against the first (how much the tree moves) and of each LOD 0 shot against the impostor's.
+ */
+const WIND = process.env.FORGE_IMPOSTOR_WIND === undefined ? null : Number(process.env.FORGE_IMPOSTOR_WIND);
+const WIND_SHOTS = 12;
+const WIND_STEP = 15;
+
+/** Pixel silhouettes (luma differs from `empty` by > 10): mean / min IoU of `a`'s shots against its first, and against `b`'s. */
+async function windIous(page: Page, empty: Buffer, a: Buffer[], b: Buffer[]): Promise<{ selfA: [number, number]; selfB: [number, number]; cross: [number, number] }> {
+  return page.evaluate(async ([emptySource, aSources, bSources]) => {
+    const read = async (base64: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const c = document.createElement("canvas");
+      c.width = image.width; c.height = image.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      const data = ctx.getImageData(0, 0, image.width, image.height).data;
+      const luma = new Float32Array(image.width * image.height);
+      for (let i = 0; i < luma.length; i++) luma[i] = 0.2126 * data[i * 4]! + 0.7152 * data[i * 4 + 1]! + 0.0722 * data[i * 4 + 2]!;
+      return luma;
+    };
+    const base = await read(emptySource as string);
+    const mask = async (source: string) => { const l = await read(source); return l.map((v, i) => (Math.abs(v - base[i]!) > 10 ? 1 : 0)); };
+    const as = await Promise.all((aSources as string[]).map(mask)), bs = await Promise.all((bSources as string[]).map(mask));
+    const iou = (x: Float32Array, y: Float32Array) => { let i = 0, u = 0; for (let k = 0; k < x.length; k++) { i += x[k]! & y[k]!; u += x[k]! | y[k]!; } return u ? i / u : 1; };
+    const stats = (values: number[]): [number, number] => [values.reduce((s, v) => s + v, 0) / values.length, Math.min(...values)];
+    return {
+      selfA: stats(as.slice(1).map((m) => iou(m, as[0]!))),
+      selfB: stats(bs.slice(1).map((m) => iou(m, bs[0]!))),
+      cross: stats(as.map((m, k) => iou(m, bs[k % bs.length]!))),
+    };
+  }, [empty.toString("base64"), a.map((x) => x.toString("base64")), b.map((x) => x.toString("base64"))] as const);
+}
 
 /** Mean second temporal difference of luma over pixels every shot draws (differs from `empty` by > 10). */
 async function flicker(page: Page, empty: Buffer, shots: Buffer[]): Promise<number> {
@@ -783,7 +824,25 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
           await place(proto, c);
           console.log(`  flicker: ${Object.entries(shimmer).map(([key, value]) => `${key} ${value}`).join(", ")}`);
         }
-        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded, ...(terms ? { terms } : {}), ...(shimmer ? { shimmer } : {}) });
+        let wind: Record<string, number> | null = null;
+        if (WIND !== null) {
+          await evaluate(page, (d, arg) => d.levelSettings({ wind: { directionDeg: 45, strength: arg as number, gust: 0.3 } }), WIND);
+          const series = async (lod: number) => {
+            await evaluate(page, (d, arg) => d.foliageLod(arg as number), lod);
+            await steps(page, 60);
+            const frames: Buffer[] = [];
+            for (let k = 0; k < WIND_SHOTS; k++) { await steps(page, WIND_STEP); frames.push(await shoot(empty.clip)); }
+            return frames;
+          };
+          const lod0 = await series(0), impostor = await series(IMPOSTOR_LOD);
+          const ious = await windIous(page, empty.image, lod0, impostor);
+          // The same pixel IoU without wind (the diagnostics' own LOD 0 and impostor shots).
+          const still = await windIous(page, empty.image, [shots[0]!], [shots[2]!]);
+          await evaluate(page, (d) => d.levelSettings({ wind: { directionDeg: 45, strength: 0, gust: 0 } }));
+          wind = { lod0Self: round(ious.selfA[0]), lod0SelfMin: round(ious.selfA[1]), impostorSelf: round(ious.selfB[0]), impostorSelfMin: round(ious.selfB[1]), crossStill: round(still.cross[0]), cross: round(ious.cross[0]), crossMin: round(ious.cross[1]) };
+          console.log(`  wind ${WIND}: ${Object.entries(wind).map(([key, value]) => `${key} ${value}`).join(", ")}`);
+        }
+        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded, ...(terms ? { terms } : {}), ...(shimmer ? { shimmer } : {}), ...(wind ? { wind } : {}) });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
           + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}, `
           + `fill ${rounded.fillLod0} -> ${rounded.fillImpostor}, detail ${rounded.detailLod0} -> ${rounded.detailImpostor}, `
@@ -796,7 +855,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, mipBias, shimmerPx: SHIMMER ? SHIMMER_PX : null, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, mipBias, shimmerPx: SHIMMER ? SHIMMER_PX : null, wind: WIND, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
