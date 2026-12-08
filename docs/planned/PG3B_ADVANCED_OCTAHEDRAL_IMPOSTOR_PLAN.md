@@ -614,3 +614,22 @@ SmartImposter'dan (MIT, Vulkan RT + DLSS) alınabilecek iki fikir önce ucuz yol
 - *Delikler:* taçtaki gökyüzü boşluklarının kenar pikselleri mesh'in metriğini belirgin artırıyor (Node: delikli 22,9, deliksiz arka plan 13,6). Impostor'da 0,3 kesim bunları dolduruyor (tarayıcıda yalnız kaplama: LOD 0 70, impostor 19).
 
 **Açık.** Node'a göre atlas karesi referansla aynı desen gücünde; tarayıcıda ise mip 0'da bile yarısı görünüyor. Arada ton eşlemenin eğimi (Node ölçümü ton eşlemesiz) ve gerçek mesh'in dokulu yaprak boşlukları (Node mesh simülasyonu dokusuz) var. Bu ikisi ayrılmadan kalan farkın yeri kesinleşmiyor. Ölçümdeki `FORGE_IMPOSTOR_PROFILE` kaldı; geçici hata ayıklama uniform'ları geri alındı.
+
+### 2026-12-08 — Yaprak mip bias'ı (`37097a2`)
+
+Kullanıcı kararı: bulunan en güçlü kol (mip bias) parametre olarak açıldı. Ağaç tarifinin impostor'unda **Mip Bias** (−2…1, varsayılan −1) var; üretici foliage türü / aile slotuna yazıyor, çalışma anı yaprak katmanının iki okumasında atlas başına uniform (yeni program yok). `__forgeDev.impostorMipBias` bütün impostor'lara A/B için ofset ekliyor. Starter slotları −1 taşıyor; atlaslar ve generator sürümü (7) değişmedi.
+
+Ölçüm (`measure:impostor`, `high`, adaylar `pg3b-mipbias0` / `pg3b-mipbias-1`), impostor orta ölçek x1 / x2, bias 0 → −1:
+
+| | T | 2T |
+|---|---|---|
+| Oak | 19,8 / 17,1 → 23,9 / 19,1 | 17,0 / 12,8 → 25,3 / 18,2 |
+| Conifer | 23,0 / 15,1 → 25,0 / 16,6 | 17,6 / 12,9 → 27,7 / 18,3 |
+| Birch | değişmiyor (T'de mip 0) | 18,0 / 16,7 → 35,2 / 25,8 |
+| Maple | değişmiyor | 19,7 / 18,5 → 35,9 / 24,0 |
+| Broadleaf, Poplar, Pine | değişmiyor | +%40–60 |
+
+- Siluet IoU ±0,01; 2T'de kaplama oranı LOD 0'a biraz yaklaşıyor. Kış değişmiyor.
+- *Titreme* (`FORGE_IMPOSTOR_SHIMMER`: kamera kare başına 0,37 px yana kayarken ikinci zaman farkı, TRAA açık): T'de Oak 3,5 → 4,8, 2T'de Oak 2,5 → 7,0, Birch 3,9 → 13,9, Pine 4,1 → 11,4; LOD 0 aynı yerlerde 11–44. 0,5T'de doku büyütüldüğü için değişmiyor.
+- *Maliyet* (`-g cost`, `FORGE_IMPOSTOR_MIP_BIASES=-1,-2`, iki koşu): bias −1'in farkı gürültü içinde (ortalama +0,02 ms).
+- `impostors.smoke` WebGPU ve WebGL2'de geçti. Görsel kabul kullanıcıda.
