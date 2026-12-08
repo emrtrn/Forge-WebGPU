@@ -64,7 +64,7 @@ export interface ImpostorAtlasDraw {
   readonly layers?: 1 | 2;
   /** The leaves' cut on the blended coverage (default 0.3; lower for sparse, thin silhouettes that otherwise disappear in the atlas mips). */
   readonly coverageCutoff?: number;
-  /** The wood's cut on the blended coverage (default 0.2; PG3b.4, the recipe's `impostor.woodCutoff`). */
+  /** The wood's cut on the blended coverage (default 0.3; PG3b.4, the recipe's `impostor.woodCutoff`). */
   readonly woodCutoff?: number;
   /**
    * Per-view card rectangles in the frame plane (sphere radii), four floats per frame in frame order (j × views
@@ -298,7 +298,7 @@ export function applyImpostor(
   });
   // Thin twigs bake to partial coverage: the wood keeps a lower cut than the leaves.
   const isLeaf = leafCover.greaterThan(uniform(atlas.coverageCutoff ?? 0.3).mul(leafCutScale));
-  const shown = isLeaf.or(woodCover.greaterThan(uniform(atlas.woodCutoff ?? 0.2).mul(woodCutScale)));
+  const shown = isLeaf.or(woodCover.greaterThan(uniform(atlas.woodCutoff ?? 0.3).mul(woodCutScale)));
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(shown) : shown;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(shown) : shown;
   if (role === "shadow") return { worldOffset };

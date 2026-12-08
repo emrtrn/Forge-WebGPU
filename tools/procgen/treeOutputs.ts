@@ -135,7 +135,7 @@ export async function treeOutputs(
         albedo: ids.albedo, normal: ids.normal, views: baked.views, screenSize: round(impostorSettings.screenSize),
         color: leafMeanHex(baked.albedo, baked.width),
         frameSize: baked.frameSize, frames: encodeImpostorFrames(baked.crops, baked.frameSize),
-        woodCutoff: round(impostorSettings.woodCutoff ?? 0.2), leafCutoff: round(impostorSettings.leafCutoff ?? 0.3),
+        woodCutoff: round(impostorSettings.woodCutoff ?? 0.3), leafCutoff: round(impostorSettings.leafCutoff ?? 0.3),
       };
       stats.push(`seed ${key} impostor: ${baked.views} × ${baked.views} views, ${baked.width} × ${baked.height} × 2 textures, ${bytes} bytes, ${Math.round(performance.now() - bakeStarted)} ms`);
     }

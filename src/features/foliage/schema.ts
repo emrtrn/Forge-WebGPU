@@ -122,7 +122,7 @@ export const FoliageTypeFields = {
       color: color({ default: null, hint: "Yaprak katmanının ortalama rengi (üretim aracı yazar); uzak ton bunu kullanır." }),
       frameSize: num({ min: 0, max: 1024, default: 0, step: 1, hint: "Atlas karesinin kenarı, piksel (üretim aracı yazar; 0 bilinmiyor)." }),
       frames: text({ default: "", pattern: "^(?:[0-9a-f]{12})*$", hint: "Görüş başına kırpılmış kare = kart sınırı (PG3b; üretim aracı yazar, atlas kareleri bu dikdörtgenlere çizilmiştir). Boşsa tam kart, kırpmasız atlas." }),
-      woodCutoff: num({ min: 0.05, max: 0.95, default: 0.2, hint: "Odunun görünmeye başladığı harmanlanmış kaplama (ağaç tarifinden; düşük: ince dallar kalır ama kalınlaşır)." }),
+      woodCutoff: num({ min: 0.05, max: 0.95, default: 0.3, hint: "Odunun görünmeye başladığı harmanlanmış kaplama (ağaç tarifinden; düşük: ince dallar kalır ama kalınlaşır)." }),
       leafCutoff: num({ min: 0.02, max: 0.95, default: 0.3, hint: "Yaprağın görünmeye başladığı harmanlanmış kaplama (ağaç tarifinden; düşük: taç dolgun, yüksek: boşluklu)." }),
     },
     { hint: "Önceden çizilmiş çok açılı impostor atlası (üretilmiş bitkiler, PG3). Boşsa çalışma anı kartı." },

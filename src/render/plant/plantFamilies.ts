@@ -84,7 +84,7 @@ export function impostorRef(value: ImpostorSlot | undefined): ImpostorRef | null
     ? {
       albedo: value.albedo, normal: value.normal, views: value.views, screenSize: value.screenSize, color: linearFromHex(value.color),
       frames: value.frames ? decodeImpostorFrames(value.frames, value.views, value.frameSize ?? 0) ?? unreadFrames(value.albedo) : null,
-      woodCutoff: value.woodCutoff ?? 0.2, leafCutoff: value.leafCutoff ?? 0.3,
+      woodCutoff: value.woodCutoff ?? 0.3, leafCutoff: value.leafCutoff ?? 0.3,
     } : null;
 }
 
