@@ -244,7 +244,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
           const [albedo, normal] = await Promise.all([world.texture(impostor.albedo, "srgb"), world.texture(impostor.normal, "linear")]);
           if (entry.disposed) return;
           entry.impostor = impostorPart({ albedo, normal, views: impostor.views, center: sphere.center.clone(), radius: sphere.radius,
-            frames: impostor.frames, woodCutoff: impostor.woodCutoff, coverageCutoff: impostor.leafCutoff }, `foliage/${entry.type.id}`);
+            frames: impostor.frames, woodCutoff: impostor.woodCutoff, coverageCutoff: impostor.leafCutoff, mipBias: impostor.mipBias }, `foliage/${entry.type.id}`);
           lods.push({ parts: [entry.impostor], sphere });
         } catch (error) {
           console.warn(`foliage type ${entry.type.id}: impostor not drawn: ${String(error)}`);

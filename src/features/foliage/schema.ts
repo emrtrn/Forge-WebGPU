@@ -124,6 +124,7 @@ export const FoliageTypeFields = {
       frames: text({ default: "", pattern: "^(?:[0-9a-f]{12})*$", hint: "Görüş başına kırpılmış kare = kart sınırı (PG3b; üretim aracı yazar, atlas kareleri bu dikdörtgenlere çizilmiştir). Boşsa tam kart, kırpmasız atlas." }),
       woodCutoff: num({ min: 0.05, max: 0.95, default: 0.3, hint: "Odunun görünmeye başladığı harmanlanmış kaplama (ağaç tarifinden; düşük: ince dallar kalır ama kalınlaşır)." }),
       leafCutoff: num({ min: 0.02, max: 0.95, default: 0.3, hint: "Yaprağın görünmeye başladığı harmanlanmış kaplama (ağaç tarifinden; düşük: taç dolgun, yüksek: boşluklu)." }),
+      mipBias: num({ min: -2, max: 1, default: 0, step: 0.25, hint: "Taç yaprak katmanının mip kayması (ağaç tarifinden; negatif: uzakta yaprak öbekleri kalır ama biraz titrer)." }),
     },
     { hint: "Önceden çizilmiş çok açılı impostor atlası (üretilmiş bitkiler, PG3). Boşsa çalışma anı kartı." },
   ),

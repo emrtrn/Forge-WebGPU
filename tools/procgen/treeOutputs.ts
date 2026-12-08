@@ -88,7 +88,7 @@ export async function treeOutputs(
   for (const [prototype, { seed, young, key }] of treePrototypes(data).entries()) {
     const started = performance.now();
     const own = treePrototypeRecipe(data, { seed, young });
-    const impostorSettings = (own.impostor ?? { enabled: false }) as { enabled: boolean; views: number; frameSize: string; screenSize: number; woodCutoff?: number; leafCutoff?: number };
+    const impostorSettings = (own.impostor ?? { enabled: false }) as { enabled: boolean; views: number; frameSize: string; screenSize: number; woodCutoff?: number; leafCutoff?: number; mipBias?: number };
     const result = generateTree(own);
     if (!result.ok) throw new Error(`seed ${key}: ${result.report.message}`);
     const lodIds: string[] = [];
@@ -136,6 +136,7 @@ export async function treeOutputs(
         color: leafMeanHex(baked.albedo, baked.width),
         frameSize: baked.frameSize, frames: encodeImpostorFrames(baked.crops, baked.frameSize),
         woodCutoff: round(impostorSettings.woodCutoff ?? 0.3), leafCutoff: round(impostorSettings.leafCutoff ?? 0.3),
+        mipBias: round(impostorSettings.mipBias ?? -1),
       };
       stats.push(`seed ${key} impostor: ${baked.views} × ${baked.views} views, ${baked.width} × ${baked.height} × 2 textures, ${bytes} bytes, ${Math.round(performance.now() - bakeStarted)} ms`);
     }

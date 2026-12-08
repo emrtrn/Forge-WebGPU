@@ -521,6 +521,11 @@ async function start(): Promise<void> {
         const { setImpostorCoverage } = await import("./render/plant/impostorMaterial.ts");
         return setImpostorCoverage(coverage);
       },
+      /** PG3b crown clumps: added to every impostor's leaf mip bias, for this page (A/B; nothing compiles); returns the offset. */
+      async impostorMipBias(offset: number) {
+        const { setImpostorMipBias } = await import("./render/plant/impostorMaterial.ts");
+        return setImpostorMipBias(offset);
+      },
       /** PG3b crown clumps: switch a crown's shading terms (shade, normal map, light through, direct light on leaves, normals, albedo) on meshes and impostors (A/B; nothing compiles). */
       async crownTerms(terms: Partial<import("./render/plant/crownShading.ts").CrownTerms>) {
         const { setCrownTerms } = await import("./render/plant/crownShading.ts");

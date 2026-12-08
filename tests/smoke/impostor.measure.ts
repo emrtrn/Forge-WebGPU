@@ -50,6 +50,7 @@ interface Dev {
   foliageLod(lod: number | null): Promise<void>;
   impostorTightCard(on: boolean): Promise<void>;
   impostorCoverage(coverage: { woodScale?: number; leafScale?: number }): Promise<{ woodScale: number; leafScale: number }>;
+  impostorMipBias(offset: number): Promise<number>;
   cameraFov(fov: number | null): void;
   crownTerms(terms: Partial<Record<"shade" | "normalMap" | "through" | "sun" | "normals" | "albedo", number>>): Promise<unknown>;
   spawn(raw: unknown[]): string[];
@@ -117,6 +118,9 @@ const FOREST: readonly { type: string; family: string; prototype: number }[] = [
  */
 const WORLD = process.env.FORGE_IMPOSTOR_WORLD === "1";
 
+/** `FORGE_IMPOSTOR_MIP_BIASES=-1,-2` (PG3b crown clumps): the impostor variant again with each leaf mip bias offset. */
+const COST_MIP_BIASES = (process.env.FORGE_IMPOSTOR_MIP_BIASES ?? "").split(",").map((v) => v.trim()).filter((v) => v !== "").map(Number);
+
 test("impostor cost: the impostor's and its shadow's share on a generated forest", async ({ page }) => {
   test.setTimeout(1_800_000);
   const errors = collectErrors(page);
@@ -168,6 +172,8 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
     { id: "impostor", visible: true, lod: IMPOSTOR_LOD },
     // PG3b.3: the same impostors on the full PG3 card (the tight card's saving).
     { id: "impostor-full", visible: true, lod: IMPOSTOR_LOD, tight: false },
+    // PG3b crown clumps: the impostors with their leaf mip bias offset (FORGE_IMPOSTOR_MIP_BIASES).
+    ...COST_MIP_BIASES.map((bias) => ({ id: `impostor-bias${bias}`, visible: true, lod: IMPOSTOR_LOD, mipBias: bias })),
   ] as const;
 
   const results: Record<string, unknown>[] = [];
@@ -183,6 +189,7 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
         await evaluate(page, (d, arg) => d.gpuDriven.levelVisible(arg as boolean), variant.visible);
         await evaluate(page, (d, arg) => d.foliageLod(arg as number | null), variant.lod);
         await evaluate(page, (d, arg) => d.impostorTightCard(arg as boolean), !("tight" in variant && variant.tight === false));
+        await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), "mipBias" in variant ? variant.mipBias : 0);
         // Forced LODs and the shadow switch may compile programs: twice the warm-up before counting.
         await steps(page, WARM_FRAMES * 2);
         const sample: Step[] = [];
@@ -214,10 +221,12 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
     lod2: round(gpu(pose.id, shadows, "lod2") - gpu(pose.id, shadows, "hidden")),
     impostor: round(gpu(pose.id, shadows, "impostor") - gpu(pose.id, shadows, "hidden")),
     impostorFull: round(gpu(pose.id, shadows, "impostor-full") - gpu(pose.id, shadows, "hidden")),
+    ...Object.fromEntries(COST_MIP_BIASES.map((bias) => [`impostorBias${bias}`, round(gpu(pose.id, shadows, `impostor-bias${bias}`) - gpu(pose.id, shadows, "hidden"))])),
   })));
   for (const share of shares) {
     console.log(`share ${share.pose} shadows ${share.shadows ? "on" : "off"}: foliage natural +${share.natural}, all LOD 2 +${share.lod2}, `
-      + `all impostor +${share.impostor} (full card +${share.impostorFull}) ms GPU`);
+      + `all impostor +${share.impostor} (full card +${share.impostorFull}`
+      + `${COST_MIP_BIASES.map((bias) => `, mip bias ${bias} +${(share as Record<string, unknown>)[`impostorBias${bias}`]}`).join("")}) ms GPU`);
   }
   expect(errors).toEqual([]);
   writeRecord("PG3b.0 / ALWR-0 baseline: impostor and shadow share on a generated forest", WORLD ? "impostor-cost-world" : "impostor-cost",
@@ -452,6 +461,46 @@ const SUPER = Number(process.env.FORGE_IMPOSTOR_SUPER ?? 4);
 /** `FORGE_IMPOSTOR_PROFILE=medium` (PG3b crown clumps): the diagnostics in another quality profile (medium: no GTAO); default the smoke profile. */
 const PROFILE = process.env.FORGE_IMPOSTOR_PROFILE ?? SMOKE_QUALITY;
 
+/** `FORGE_IMPOSTOR_MIP_BIAS=-1` (PG3b crown clumps): every impostor's leaf mip bias offset for the diagnostics run. */
+const MIP_BIAS = Number(process.env.FORGE_IMPOSTOR_MIP_BIAS ?? 0);
+/**
+ * `FORGE_IMPOSTOR_SHIMMER=-1,-2` (PG3b crown clumps): per case, LOD 0 and the impostor at mip bias offset 0 and each
+ * of these while the camera slides sideways SHIMMER_PX page pixels a frame (eye and look point together, so the
+ * view keeps its direction). Flicker: the crown's mean |s(k+1) - 2 s(k) + s(k-1)| (luma, every shot drawn there):
+ * a steady slide cancels to first order, aliasing does not.
+ */
+const SHIMMER = process.env.FORGE_IMPOSTOR_SHIMMER === undefined ? null
+  : process.env.FORGE_IMPOSTOR_SHIMMER.split(",").map((v) => v.trim()).filter((v) => v !== "").map(Number);
+const SHIMMER_PX = 0.37;
+const SHIMMER_SHOTS = 12;
+
+/** Mean second temporal difference of luma over pixels every shot draws (differs from `empty` by > 10). */
+async function flicker(page: Page, empty: Buffer, shots: Buffer[]): Promise<number> {
+  return page.evaluate(async ([emptySource, sources]) => {
+    const read = async (base64: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const c = document.createElement("canvas");
+      c.width = image.width; c.height = image.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      const data = ctx.getImageData(0, 0, image.width, image.height).data;
+      const luma = new Float32Array(image.width * image.height);
+      for (let i = 0; i < luma.length; i++) luma[i] = 0.2126 * data[i * 4]! + 0.7152 * data[i * 4 + 1]! + 0.0722 * data[i * 4 + 2]!;
+      return luma;
+    };
+    const base = await read(emptySource as string);
+    const frames = await Promise.all((sources as string[]).map(read));
+    let sum = 0, count = 0;
+    for (let i = 0; i < base.length; i++) {
+      if (frames.some((f) => Math.abs(f[i]! - base[i]!) <= 10)) continue;
+      for (let k = 1; k < frames.length - 1; k++) { sum += Math.abs(frames[k + 1]![i]! - 2 * frames[k]![i]! + frames[k - 1]![i]!); count += 1; }
+    }
+    return count ? sum / count : 0;
+  }, [empty.toString("base64"), shots.map((b) => b.toString("base64"))] as const);
+}
+
 /** A zoomed shot box-reduced by `factor` in linear light (PNG base64 in, PNG Buffer out). */
 async function reduce(page: Page, image: Buffer, factor: number, width: number, height: number): Promise<Buffer> {
   const png = await page.evaluate(async ([source, f, w, h]) => {
@@ -575,6 +624,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   await evaluate(page, (d) => d.pause());
   await evaluate(page, (d) => d.levelSettings({ wind: { directionDeg: 45, strength: 0, gust: 0 } }));
   const coverage = await evaluate(page, (d, arg) => d.impostorCoverage(arg as Record<string, number>), COVERAGE);
+  const mipBias = await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS);
   const fov = (await evaluate(page, (d) => d.host()?.camera.fov ?? null)) ?? 60;
   const startHour = (await evaluate(page, (d) => d.environmentState()?.hour ?? null)) ?? 12;
   const canvasBox = (await page.getByTestId("forge-canvas").boundingBox())!;
@@ -607,7 +657,8 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
     const maxY = points.length ? Math.max(...points.map((p) => p[1])) : canvasBox.y + canvasBox.height / 2 + 200;
     const left = Math.max(canvasBox.x, Math.floor(minX - margin)), top = Math.max(canvasBox.y, Math.floor(minY - margin));
     const right = Math.min(canvasBox.x + canvasBox.width, Math.ceil(maxX + margin)), bottom = Math.min(canvasBox.y + canvasBox.height, Math.ceil(maxY + margin));
-    return { clip: { x: left, y: top, width: Math.max(16, right - left), height: Math.max(16, bottom - top) } satisfies Clip, distance: round(d), t: round(t) };
+    return { clip: { x: left, y: top, width: Math.max(16, right - left), height: Math.max(16, bottom - top) } satisfies Clip, distance: round(d), t: round(t),
+      eye: [eye[0], eye[1], eye[2] + (c.elevation > 80 ? 0.5 : 0)] as const, look: centre, metres: d };
   };
   const shoot = (clip: Clip) => page.screenshot({ clip });
 
@@ -691,7 +742,45 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
             console.log(`  ${termId}: ${keys.map((key) => `${key} luma ${entry[key]!.luma} mid ${entry[key]!.x1} / ${entry[key]!.x2} / ${entry[key]!.x4}${field(entry[key] as unknown as Record<string, number>)}`).join("; ")}`);
           }
         }
-        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded, ...(terms ? { terms } : {}) });
+        let shimmer: Record<string, number> | null = null;
+        if (SHIMMER) {
+          const placed = await place(proto, c);
+          // Sideways in the view's horizontal: one page pixel at the tree is 2 d tan(fov / 2) / canvas height metres.
+          const fx = placed.look[0] - placed.eye[0], fz = placed.look[2] - placed.eye[2], fl = Math.hypot(fx, fz) || 1;
+          const side = [fz / fl, -fx / fl] as const, perPx = (2 * placed.metres * tanHalf) / canvasBox.height;
+          shimmer = {};
+          const sweep = async () => {
+            const frames: Buffer[] = [];
+            for (let k = 0; k < SHIMMER_SHOTS; k++) {
+              const o = (k - SHIMMER_SHOTS / 2) * SHIMMER_PX * perPx;
+              await evaluate(page, (dev, arg) => { const [a, b, e, f, g, h] = arg as number[]; dev.moveCamera(a!, b!, e!, [f!, g!, h!]); },
+                [placed.eye[0] + side[0] * o, placed.eye[1], placed.eye[2] + side[1] * o, placed.look[0] + side[0] * o, placed.look[1], placed.look[2] + side[1] * o]);
+              await step(page);
+              frames.push(await shoot(empty.clip));
+            }
+            return round(await flicker(page, empty.image, frames));
+          };
+          // Ahead of each sweep the camera sits at its start for TRAA to settle.
+          const settleAtStart = async () => {
+            const o = (-SHIMMER_SHOTS / 2 - 1) * SHIMMER_PX * perPx;
+            await evaluate(page, (dev, arg) => { const [a, b, e, f, g, h] = arg as number[]; dev.moveCamera(a!, b!, e!, [f!, g!, h!]); },
+              [placed.eye[0] + side[0] * o, placed.eye[1], placed.eye[2] + side[1] * o, placed.look[0] + side[0] * o, placed.look[1], placed.look[2] + side[1] * o]);
+            await steps(page, 24);
+          };
+          await evaluate(page, (d) => d.foliageLod(0));
+          await settleAtStart();
+          shimmer.lod0 = await sweep();
+          await evaluate(page, (d, arg) => d.foliageLod(arg as number), IMPOSTOR_LOD);
+          for (const [k, bias] of [0, ...SHIMMER].entries()) {
+            await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS + bias);
+            await settleAtStart();
+            shimmer[`impostor${bias === 0 ? "" : `Bias${bias}`}${k > 0 && bias === 0 ? `#${k}` : ""}`] = await sweep();
+          }
+          await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), MIP_BIAS);
+          await place(proto, c);
+          console.log(`  flicker: ${Object.entries(shimmer).map(([key, value]) => `${key} ${value}`).join(", ")}`);
+        }
+        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded, ...(terms ? { terms } : {}), ...(shimmer ? { shimmer } : {}) });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
           + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}, `
           + `fill ${rounded.fillLod0} -> ${rounded.fillImpostor}, detail ${rounded.detailLod0} -> ${rounded.detailImpostor}, `
@@ -704,5 +793,5 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, mipBias, shimmerPx: SHIMMER ? SHIMMER_PX : null, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });

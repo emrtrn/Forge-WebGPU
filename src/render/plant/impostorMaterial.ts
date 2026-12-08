@@ -67,6 +67,11 @@ export interface ImpostorAtlasDraw {
   /** The wood's cut on the blended coverage (default 0.3; PG3b.4, the recipe's `impostor.woodCutoff`). */
   readonly woodCutoff?: number;
   /**
+   * The leaf layer's mip bias (default 0; PG3b crown clumps, the recipe's `impostor.mipBias`): below 0 the crown
+   * reads finer mips than its screen size asks for, keeping its leaf clumps against some shimmer.
+   */
+  readonly mipBias?: number;
+  /**
    * Per-view card rectangles in the frame plane (sphere radii), four floats per frame in frame order (j × views
    * + i: minX, maxX, minY, maxY; PG3b.2): the card's bounds and, PG3b.4, the rectangle each atlas frame holds (its crop).
    * Absent or null: the full card over uncropped frames.
@@ -94,6 +99,13 @@ export function setImpostorCoverage(coverage: Partial<ImpostorCoverage>): Impost
   if (coverage.woodScale !== undefined) woodCutScale.value = coverage.woodScale;
   if (coverage.leafScale !== undefined) leafCutScale.value = coverage.leafScale;
   return { woodScale: woodCutScale.value, leafScale: leafCutScale.value };
+}
+
+/** PG3b crown clumps dev A/B: added to every impostor's leaf mip bias (a uniform: changing it compiles nothing). */
+const mipBiasOffset = uniform(0);
+export function setImpostorMipBias(offset: number): number {
+  mipBiasOffset.value = offset;
+  return mipBiasOffset.value;
 }
 
 /** The frames' rectangles as a views × views float texture (read per vertex); the full card's for a plain atlas. */
@@ -276,12 +288,13 @@ export function applyImpostor(
   let woodOct: V2 = vec2(0, 0), leafOct: V2 = vec2(0, 0);
   let woodLight: Node<"float"> = float(0), leafLight: Node<"float"> = float(0);
   const single = atlas.layers === 1;
+  const leafBias = uniform(atlas.mipBias ?? 0).add(mipBiasOffset);
   frameUv.forEach((entry, k) => {
     const w = [blend.x, blend.y, blend.z][k]!;
     const inFrame = select(entry.z.greaterThanEqual(0).and(entry.z.lessThanEqual(1)).and(entry.w.greaterThanEqual(0)).and(entry.w.lessThanEqual(1)), float(1), float(0));
     const frameAt = entry.xy.add(clamp(entry.zw, 0, 1)).div(views);
     const at = (half: number) => (single ? frameAt : frameAt.mul(vec2(0.5, 1)).add(vec2(half * 0.5, 0)));
-    const leaf = { color: texture(atlas.albedo, at(1)), normal: texture(atlas.normal, at(1)) };
+    const leaf = { color: texture(atlas.albedo, at(1)).bias(leafBias), normal: texture(atlas.normal, at(1)).bias(leafBias) };
     const kept = look && !single ? select(clamp(leaf.normal.w.add(jitter), 0.001, 0.999).lessThan(look.foliage), float(1), float(0)) : float(1);
     const cl = w.mul(inFrame).mul(leaf.color.w).mul(kept);
     leafCover = leafCover.add(cl);

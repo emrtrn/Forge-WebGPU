@@ -41,6 +41,8 @@ export interface ImpostorSlot {
   /** PG3b.4: the blended coverage from which wood / leaves show (the recipe's; defaults 0.2 / 0.3). */
   readonly woodCutoff?: number;
   readonly leafCutoff?: number;
+  /** PG3b crown clumps: the leaf layer's mip bias (the recipe's; absent 0). */
+  readonly mipBias?: number;
 }
 
 /** A baked impostor atlas (PG3): its two textures, frames per side and the screen size it starts at. */
@@ -62,6 +64,8 @@ export interface ImpostorRef {
   /** Coverage cuts (PG3b.4). */
   readonly woodCutoff: number;
   readonly leafCutoff: number;
+  /** The leaf layer's mip bias (PG3b crown clumps). */
+  readonly mipBias: number;
 }
 
 const srgbChannel = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -84,7 +88,7 @@ export function impostorRef(value: ImpostorSlot | undefined): ImpostorRef | null
     ? {
       albedo: value.albedo, normal: value.normal, views: value.views, screenSize: value.screenSize, color: linearFromHex(value.color),
       frames: value.frames ? decodeImpostorFrames(value.frames, value.views, value.frameSize ?? 0) ?? unreadFrames(value.albedo) : null,
-      woodCutoff: value.woodCutoff ?? 0.3, leafCutoff: value.leafCutoff ?? 0.3,
+      woodCutoff: value.woodCutoff ?? 0.3, leafCutoff: value.leafCutoff ?? 0.3, mipBias: value.mipBias ?? 0,
     } : null;
 }
 
