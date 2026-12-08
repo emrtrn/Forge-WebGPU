@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.134 · 2026-12-05 — 8h hasar editörü (`5564b5f`) görsel kabulle kapandı. Editör ve CLI ikili kırılma verisini üretir, runtime uyumlu çıktıyı yükler.
+**Güncelleme** v1.135 · 2026-12-08 — PG8.5f çiçek öbekleri ve tek türlü desenler, WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı.
+
+**Önceki güncelleme** v1.134 · 2026-12-05 — 8h hasar editörü (`5564b5f`) görsel kabulle kapandı. Editör ve CLI ikili kırılma verisini üretir, runtime uyumlu çıktıyı yükler.
 
 **Önceki güncelleme** v1.133 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. 8h takip işine alındı. `b16b892`, ıslak zemin izlerini, kar üzerinde tekerlek desteğini ve tekerlek dalgalarını güncelledi.
 
@@ -1528,7 +1530,7 @@ düşen alan uyarı değil, **hatadır**.
     billboard kesimi düşük piksel örtüsünü korur. PG8.5f'te çiçek biçimlerinin
     `*-clump` sürümleri, bitkileri yapraklı bir tabanla (ikinci, tek yüzlü
     primitive) tek mesh'te üretir. Kümenin `oneSpecies` alanı, kümeli bir
-    stand'in her kümesinin tek türle dolmasını sağlar. [PG8.5 planı](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
+    stand'in her kümesinin tek türle dolmasını sağlar. [PG8.5f ölçümü ve kabulü](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85f-webgpu-ölçümü-ve-görsel-kabul)
     PLE-02'de altı kıyı biçimi (`reed`, `cattail`, `sedge`, `rush`, `iris`, `marsh-marigold`)
     tek rizom düğümü üretir; tarif onu Plants per Patch ile topluluk yapar. Göl ekosistemi
     profilinin katmanları `stand` adıyla tek ızgarayı ve kümeleri paylaşır. Foliage type'ın

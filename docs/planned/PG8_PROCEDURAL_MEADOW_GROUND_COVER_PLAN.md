@@ -1,6 +1,6 @@
 # PG8 · World Builder çayır ve zemin örtüsü uygulama planı
 
-**2 Aralık 2026 · PG8 · PG8.4 görsel kabulü ve PG8.5e ölçüm / görsel kabulü kullanıcıdan alındı. PG8.5f (çiçek öbek modelleri ve tek türlü desenler) ölçüm ve görsel kabulü açık.**
+**8 Aralık 2026 · PG8 · PG8.5f, WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı. PG8.4 ve PG8.5e kabulü 2 Aralık 2026'da kaydedildi.**
 
 İlk hedef, World Builder ile üretilen bir vadinin açık çayırında üç mesafeden okunabilen bir bitki örtüsü oluşturmak. Yürüyüş yüksekliğinde ince ot, yonca yaprağı ve çiçek başı seçilmeli. Orta mesafede bitkiler düzensiz kümeler oluşturmalı. Vadi genelinde ise bu kümelerin dağılımı, model çizim mesafesinin ötesinde de zemin renklerinde izlenebilmeli.
 
@@ -263,7 +263,7 @@ Aynı vadide ve üç örtü sahnesinde, gerçek WebGPU'da hatasız çekim alınd
 - [x] **PG8.5c · Çayırda öbekler ve geniş desen.** Meadow, Forest, Farmland ve Alpine çiçek öbeklerini kullanıyor. Meadow'da geniş başak deseni 63 m küme aralığı, 21 m ortalama yarıçap ve 16 m gürültü ölçeği kullanıyor. Çimen öbekleri ve kısa halı `cluster.invert` ile aynı çekirdekte seyrelir. Uzak billboard'lar modelin köşe renklerini ve ince sapların düşük piksel örtüsünü koruyor. (`4616b42`, `0e2b0f1`)
 - [x] **PG8.5d · Tarla ekinleri.** `FieldWheat` ve `FieldGreenCrop` iki tohumda 1.152 / 168 üçgen kullanıyor. Farmland olgun ve genç ekinleri kendi boya katmanlarına, seyrek çimen ve başağı nadasın paylaştığı Dirt katmanına yerleştiriyor. Ekinler 34–57 m arasında kademeli seyrelir. (`74795ad`)
 - [x] **PG8.5e · Ölçüm ve görsel kabul.** İki sahnenin önce ve sonra 12 çekimi ile WebGPU ölçümleri alındı (`05a075c`). Kullanıcı performans eşiğini ve görsel kabulü onayladı (2 Aralık 2026).
-- [ ] **PG8.5f · Çiçek öbek modelleri ve tek türlü desenler (kullanıcı isteği 30 Kasım 2026).** Plants per Patch ile kümelenen tek bitkiler zemini açık bırakıyordu. Bu yüzden "yeni biçim açılmaz" kararı değişti. Grass Recipe'e altı **Clump** biçimi eklendi (ör. **Dry Seed Head Clump**). Bu biçimde en çok 40 bitki, Grass Clump gibi yapraklı bir tabandan yükselir. Taban **Base Height** boyunda, **Tufts per Clump** demet sayısındadır. GLB iki primitive taşır: çift yüzlü bitkiler ve tek yüzlü, kubbe normalli taban. Bütçeyi aşan yakın LOD bitkileri merkezden kenara eşit örnekle seçer. Starter paketinde `Meadow*Clump` altı tarifi var: LOD0 1.680–3.936, LOD1 336–536 üçgen. Mevcut tariflerin çıktıları bayt düzeyinde aynı kaldı. Kümelere `oneSpecies` seçeneği eklendi: kümeli bir stand'de her küme tek türü taşır. Meadow, Forest, Farmland ve Alpine örtülerinde `flower-drift` stand'i öbek tarifleriyle büyür. Çimen kuralları `avoidCluster` ile bu desenden seyrelir. Eski başak deseni bu stand'e katıldı. Deneme `.forge-cache/pg8/drift-trial`, çekimler `.forge-cache/pg8/drift-captures/` (`capture-drifts.mjs`). Ölçüm ve görsel kabul açık.
+- [x] **PG8.5f · Çiçek öbek modelleri ve tek türlü desenler (kullanıcı isteği 30 Kasım 2026).** Plants per Patch ile kümelenen tek bitkiler zemini açık bırakıyordu. Bu yüzden "yeni biçim açılmaz" kararı değişti. Grass Recipe'e altı **Clump** biçimi eklendi (ör. **Dry Seed Head Clump**). Bu biçimde en çok 40 bitki, Grass Clump gibi yapraklı bir tabandan yükselir. Taban **Base Height** boyunda, **Tufts per Clump** demet sayısındadır. GLB iki primitive taşır: çift yüzlü bitkiler ve tek yüzlü, kubbe normalli taban. Bütçeyi aşan yakın LOD bitkileri merkezden kenara eşit örnekle seçer. Starter paketinde `Meadow*Clump` altı tarifi var: LOD0 1.680–3.936, LOD1 336–536 üçgen. Mevcut tariflerin çıktıları bayt düzeyinde aynı kaldı. Kümelere `oneSpecies` seçeneği eklendi: kümeli bir stand'de her küme tek türü taşır. Meadow, Forest, Farmland ve Alpine örtülerinde `flower-drift` stand'i öbek tarifleriyle büyür. Çimen kuralları `avoidCluster` ile bu desenden seyrelir. Eski başak deseni bu stand'e katıldı. Deneme `.forge-cache/pg8/drift-trial`, çekimler `.forge-cache/pg8/drift-captures/` (`capture-drifts.mjs`). 8 Aralık 2026'da WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı.
 
 #### Yeniden kullanılacak düzenek
 
@@ -294,3 +294,20 @@ Deneme kopyaları ve ekran görüntüleri yerel `.forge-cache/pg8/` altında. Ay
 node tests/smoke/pg85.mjs prepare .forge-cache/pg8/pg85-after-review
 node tests/smoke/pg85.mjs compare .forge-cache/pg8/pg85-before-11bNO5 .forge-cache/pg8/pg85-after-review .forge-cache/pg8/pg85-review
 ```
+
+#### PG8.5f WebGPU ölçümü ve görsel kabul
+
+8 Aralık 2026'da `World_3` (Meadow) ve `PG8_farmland` sahneleri başlıklı Chrome'da, RTX 3060 gerçek WebGPU ile ölçüldü. Tohum 37687, High, 1200 × 800, DPR 1, 45 kare ısınma ve poz başına 120 GPU zaman damgası kullanıldı. Her iki sürüm `73b0a99e` motor kopyasında çizildi. Başlangıç için güncel sahnelerin yalnızca arazi aktöründeki foliage bileşeni, PG8.5e kayıtlarındaki bileşenle değiştirildi. Her sahnenin 66 arazi dosyası, kamera ve pozlama eşleşti. Karşılaştırma foliage kurallarının maliyetini ölçer. [Ham ölçüm kaydı](../research/pg8/webgpu-pg85f.json)
+
+| Sahne | Poz | PG8.5e GPU p50 / p95 (ms) | PG8.5f GPU p50 / p95 (ms) | Draw |
+|---|---|---:|---:|---:|
+| Meadow | Yürüyüş | 3,867 / 3,867 | 4,129 / 4,850 | 171 → 195 |
+| Meadow | Orta mesafe | 3,408 / 3,473 | 3,539 / 4,129 | 175 → 197 |
+| Meadow | Vadi | 2,621 / 3,080 | 5,243 / 7,012 | 91 → 115 |
+| Farmland | Yürüyüş | 3,801 / 7,799 | 9,896 / 11,862 | 138 → 153 |
+| Farmland | Orta mesafe | 2,884 / 3,211 | 2,949 / 3,015 | 135 → 150 |
+| Farmland | Vadi | 1,442 / 7,406 | 1,442 / 1,573 | 49 → 63 |
+
+Büyük artış görülen iki poz tekrar ölçüldü. Meadow vadi GPU p50 / p95 değerleri 2,556 / 2,687 ms'den 2,687 / 2,753 ms'ye çıktı. Farmland yürüyüşte iki sürüm de 3,080 / 3,146 ms ölçüldü. Draw farkları tekrarlandı. Meadow vadi pozunda yeni sarı kır çiçeği deseninde 517 örnek LOD1 ile 272.976 üçgen çizdi. Farmland ekin adedi her pozda iki sürümde de aynıydı.
+
+Meadow vadi tabanında küme maskesi, 767 m² küme çekirdeğinde çimen ve kısa halının beklenen yoğunluğunu 1,093'ten 0,339 öbek/m²'ye düşürdü. Desen dışındaki örneklenen alan 0,746 öbek/m²'de kaldı. Foliage kümeleri, tek tür seçimi, öbek üretimi ve örtü kurallarını kapsayan 33 test geçti. Görsel kabul 8 Aralık 2026'da kullanıcıdan alındı. Karşılaştırma ekranları `.forge-cache/pg8/pg85f-clean-webgpu/index.html` ve `.forge-cache/pg8/pg85f-webgpu-repeat/index.html` altında. Forest ve Alpine için bu koşuda GPU süresi alınmadı.

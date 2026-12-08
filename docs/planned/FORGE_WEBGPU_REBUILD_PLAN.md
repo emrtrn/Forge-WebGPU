@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.85 · 2026-12-08 — P0 ilk kullanım LOD takılması kapandı: P0.1–P0.5 tamam (tek kaya, mevsim, ışınlanma, bellek ölçüldü; terrain dikişi ve WebGL2 ısınma kilitlenmesi düzeltildi; tam kapı + `smoke:render` + `smoke:editor:webgpu` geçti), kullanıcı görsel kabulü verildi. PG3b başlayabilir.
+**Güncelleme** v2.86 · 2026-12-08 — PG8.5f çiçek öbekleri ve tek türlü desenler, WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı.
+
+**Önceki güncelleme** v2.85 · 2026-12-08 — P0 ilk kullanım LOD takılması kapandı: P0.1–P0.5 tamam (tek kaya, mevsim, ışınlanma, bellek ölçüldü; terrain dikişi ve WebGL2 ısınma kilitlenmesi düzeltildi; tam kapı + `smoke:render` + `smoke:editor:webgpu` geçti), kullanıcı görsel kabulü verildi. PG3b başlayabilir.
 
 **Önceki güncelleme** v2.83 · 2026-12-05 — 8h hasar editörü uygulandı (`5564b5f`) ve kullanıcı görsel kabulüyle kapandı.
 
@@ -878,6 +880,8 @@ silinebilir.
 30 Kasım 2026'da PG8.5a–d altı çiçek öbeği ailesini dört örtüye bağladı. Meadow geniş başak kümelerinde çimeni seyreltiyor. Farmland olgun ve genç ekinleri tarla boyasından üretiyor. [PG8.5 adımları](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85--bitki-öbekleri-geniş-desenler-ve-tarla-ekinleri)
 
 PG8.5e, `World_3` ve `PG8_farmland` sahnelerinde önce ve sonra üçer pozu gerçek WebGPU'da ölçtü (`05a075c`). İki sürümde arazi dosyaları eşleşti. Kullanıcı performans eşiğini ve görsel kabulü 2 Aralık 2026'da onayladı. [PG8.5 ölçüm kaydı](../research/pg8/webgpu-pg85.json)
+
+8 Aralık 2026 — v2.86: **PG8.5f kapandı.** Yapraklı tabanı olan çiçek öbekleri, tek türlü kümeler ve çimen seyrelmesi `2f53aff8` ile eklendi. Çayır ve tarla üçer pozda gerçek WebGPU ile karşılaştırıldı. Belirgin GPU süresi artışı görülen iki poz tekrarlandı. Çayır vadi medyanı tekrarda 0,131 ms arttı, tarla yürüyüş medyanı eşleşti. Kullanıcı görsel kabulü verdi. [PG8.5f ölçümü ve kabulü](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md#pg85f-webgpu-ölçümü-ve-görsel-kabul)
 
 | Tarih | Sürüm | Ne oldu |
 |---|---|---|
