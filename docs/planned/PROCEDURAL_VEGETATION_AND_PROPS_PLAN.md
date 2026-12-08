@@ -1798,6 +1798,7 @@ kullanıcıda).
       *Kapı:* LOD2 ↔ impostor yan yana görsel kabul kullanıcıda; impostor fragment sayısı ve `measure:forest`
       önce / sonra (G6 tutuyor, impostor ve gölge payı); PV-WES-03 (dökülme, kış, kar) impostor'da yeniden;
       `impostors.smoke.ts` siluet IoU'su düşmüyor; §8 impostor belleği aşılmıyor.
+      **PG3b ayrıntılı uygulama planı (2026-12-06):** [PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md). Mevcut beş adımı; baseline denetimi, görüş başına konservatif bounds, ölçümle seçilen sıkı geometri, cropped atlas/coverage-mip iyileştirmesi, koşullu depth reprojection, asset migration ve WebGPU/PV–WES kabul kapılarıyla detaylandırır. Odun/yaprak ayrımı ve mevcut atlas bütçesi korunur; ilave depth belleği veya kapsam genişlemesi ayrı onay gerektirir. PG3b açık kalır.
 - [ ] **PG6 Ölü odun, döküntü, iğne yapraklı.** *Kapı:* kütük ve döküntü
       bağlı ağaç tarifinden türüyor; PG2'nin iğne yapraklı örneği daha geniş
       ön ayarlarla kart bütçesinde. İsteğe bağlı yakın çevre yaprak efekti
