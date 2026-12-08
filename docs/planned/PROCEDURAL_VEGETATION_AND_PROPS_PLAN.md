@@ -21,7 +21,7 @@ taş doku tarifi, triplanar + `variation`, A / C ölçümü).
 
 **Önceki sürüm:** v0.6 · 2026-11-14 (WES ile birleşik bitki ailesi, ortak çalışma
 zamanı davranışı ve 5c ile birlikte ilerleyen üretim dilimi; kullanıcı kararı).
-**Durum:** PG0–PG3 uygulandı (5c ile, 2026-11-17 – 2026-11-19). PG4, çok saplı Hazel ve şerit/demet MeadowGrass için WebGPU doğrulaması ve kullanıcı görsel onayıyla kapandı (2026-11-22, §9.5–9.6). PG5 ve PG5b kapandı (2026-11-26, §9.7–9.8). PG3b (impostor görünümü, 2026-11-28 açıldı) ve PG6–PG7 ileride.
+**Durum:** PG0–PG3 uygulandı (5c ile, 2026-11-17 – 2026-11-19). PG4, çok saplı Hazel ve şerit/demet MeadowGrass için WebGPU doğrulaması ve kullanıcı görsel onayıyla kapandı (2026-11-22, §9.5–9.6). PG5 ve PG5b kapandı (2026-11-26, §9.7–9.8). PG6 uygulandı (2026-12-08, §10). PG3b (impostor görünümü, 2026-11-28 açıldı) ve PG7 açık.
 Başlama koşulu §2'de.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası; küçük üretim dilimi 5c ile birlikte, tam araçlar 5d ile ilerler),
@@ -533,7 +533,7 @@ Taşınmış hâli başlarken yeniden doğrulanır; adlar değişmiş olabilir.
 
 ### 7.2 Bağlantı
 
-1, 2, 3 ve 5 uygulandı (2026-11-25, §9.7); 4 (bağlı tarifler) PG6'da. Örtülerin
+1, 2, 3 ve 5 PG5'te (2026-11-25, §9.7), 4 PG6'da (2026-12-08, §10) uygulandı. Örtülerin
 karışık ormanı (`stands`, genç ağaç, kenar; 2026-11-26) §9.8'de.
 
 1. **Yeni model kaynağı:** `generated`. Satır dosya yolu yerine tarifi
@@ -1801,10 +1801,22 @@ kullanıcıda).
       önce / sonra (G6 tutuyor, impostor ve gölge payı); PV-WES-03 (dökülme, kış, kar) impostor'da yeniden;
       `impostors.smoke.ts` siluet IoU'su düşmüyor; §8 impostor belleği aşılmıyor.
       **PG3b ayrıntılı uygulama planı (2026-12-06):** [PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md). Mevcut beş adımı; baseline denetimi, görüş başına konservatif bounds, ölçümle seçilen sıkı geometri, cropped atlas/coverage-mip iyileştirmesi, koşullu depth reprojection, asset migration ve WebGPU/PV–WES kabul kapılarıyla detaylandırır. Odun/yaprak ayrımı ve mevcut atlas bütçesi korunur; ilave depth belleği veya kapsam genişlemesi ayrı onay gerektirir. PG3b açık kalır.
-- [ ] **PG6 Ölü odun, döküntü, iğne yapraklı.** *Kapı:* kütük ve döküntü
-      bağlı ağaç tarifinden türüyor; PG2'nin iğne yapraklı örneği daha geniş
-      ön ayarlarla kart bütçesinde. İsteğe bağlı yakın çevre yaprak efekti
-      eklenirse parçacık bütçesi ölçülür ve mevsim atlaması geçmiş efekti üretmez.
+- [x] **PG6 Ölü odun, döküntü, iğne yapraklı (2026-12-08).**
+      `forge.deadwoodRecipe` bağlı ağacın gövde parametrelerini ve kabuğunu
+      kullanarak kütük, devrik gövde veya kırık dal üretir. LOD0 dışbükey
+      çarpışma taşır. Kesik uçlar, tarifte başka materyal seçilmediyse
+      prosedürel renk, normal ve ORM dokularını kullanır.
+      `forge.litterRecipe` yaprak, kozalak ve ince dal için bağlı ağacın
+      biçim ve tonunu, çakıl için bağlı kayanın gürültü ayarlarını ve
+      materyalini kullanır. Döküntü modelleri çarpışmasızdır.
+      World Builder bunları `generated` model satırları ve zemin örtüsü
+      tarifleri üzerinden kullanır. Tohum başına bir foliage türü üretilir.
+      Starter paketindeki yedi bağlı ön ayarın tekrar üretimi aynı baytları
+      verdi. Bağlı kütüğün tekil World Builder yerleşimi, kütük ve yaprağın
+      editörden yayını ve üç türün gerçek WebGPU önizlemesi doğrulandı. Servinin ilk
+      olgun tohumu 18.870 / 2.734 / 780 üçgen üretti. Olgun ve genç
+      örneklerin LOD testleri mevcut üçgen ve yaprak alanı sınırlarını
+      karşıladı. İsteğe bağlı düşen yaprak efekti sonraki çalışmaya bırakıldı.
 - [ ] **PG7 Genişleme.** Frond / rozet, mantar ve sonrası. Her biri bir
       oyun isteyince ayrı adım olarak açılır.
 

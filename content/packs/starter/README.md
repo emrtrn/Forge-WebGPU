@@ -25,10 +25,16 @@ worldbuilder pack requires this one.
   çıktıları yanlarındaki klasörlerde, `npm run forge -- generate --pack starter
   --recipe <dosya> --force` ile yeniden üretilir (aynı baytlar).
 - `procgen/trees/`: prosedürel ağaç ve çalı ön ayarları (vegetation plan PG5b):
-  `Broadleaf`, `Maple`, `Birch`, `Oak`, `Poplar`, `Pine`, `Conifer` (ladin) ve
-  `Hazel` (çalı) `.treerecipe.json`; kabuklar `Bark`, `BarkBirch`, `BarkPine`,
-  `BarkSmooth.surfacetexturerecipe.json` ve `M_Bark*.material.json`. Yeni beş tür
-  2, ötekiler 3 prototip; LOD GLB'leri meshopt'lu (kullanıcı kararı 2026-11-25).
+  `Broadleaf`, `Maple`, `Birch`, `Oak`, `Poplar`, `Pine`, `Conifer` (ladin),
+  `Cypress` (servi, PG6) ve `Hazel` (çalı) `.treerecipe.json`; kabuklar
+  `Bark`, `BarkBirch`, `BarkPine`, `BarkSmooth.surfacetexturerecipe.json` ve
+  `M_Bark*.material.json`. LOD GLB'leri meshopt'lu (kullanıcı kararı 2026-11-25).
+- `procgen/deadwood/`: `OakStump`, `PineFallenLog` ve `BirchBrokenBranch`
+  bağlı ağacın gövde ölçülerini ve kabuk materyalini kullanır. LOD0'da
+  dışbükey çarpışma, kesik yüzeyde prosedürel odun dokusu vardır.
+- `procgen/litter/`: `OakFallenLeaves`, `PineCones`, `BirchTwigs` ve
+  `RoundedPebbleCluster` bağlı ağaç veya kaya tarifinden türer. Çarpışmasız
+  LOD modelleri ve tohum başına bir foliage türü üretir.
 - `procgen/grass/`: `MeadowGrass.grassrecipe.json` ve çayır tarifleri; göl
   kıyısı tarifleri `Lake*.grassrecipe.json` (PLE-02: kamış, hasır otu, saz,
   kofa, sarı iris, bataklık nergisi, nemli ot).
