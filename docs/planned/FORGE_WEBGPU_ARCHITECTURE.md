@@ -1546,17 +1546,9 @@ düşen alan uyarı değil, **hatadır**.
     ana hattı (`footprint`) olan tür ana hattın en alçak zeminine oturur, türün `sink` alanı örnek başına
     rastgele batırır, kaya tarifinin `embedShare` alanı tabanı yüksekliğin payı kadar gömer.
     [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-03-revizyonu-kaya-toplulukları)
-    PLE-06a'da göl dibi yüzeyi (K-PLE-3) gölün bağlı ıslak terrain üçgenlerinden kurulan ayrı bir örgüdür
-    (`engine/water/ecosystem/lakeBedMesh.ts`): terrain'in 3 cm üstünde, terrain'in kaba LOD ızgaralarının
-    fazlası kadar daha yüksekte, köşe başına derinlikle. Tek materyal taşır (kullanıcı kararı 2026-12-02):
-    profilin `bed` grubu materyali ve kenarı (Edge Start / End, Edge Noise Scale) verir, gölün bileşeni
-    (`bedMaterial`, `bedEdge`) o göl için geçersiz kılar. Kaydedilmez; foliage bağlaması ekosistemin yanında
-    barındırır (`render/sync/lakeBeds.ts`). Materyali (`render/materials/lakeBed.ts`) terrain katman dizisinden
-    okur, sığ pikselleri dünyaya sabit gürültülü bir derinlik eşiğinde keser, kalite profilinin
-    `lakeBedDistance`'ında erir. Derinlik yazmaz ve terrain'den sonra çizilir: ekran uzayı AO'su yalnız
-    terrain'i görür, dibin kenarı gölge üretmez. Kostik ve ıslaklık terrain'le aynı yoldan gelir
-    (`terrainWaterLighting` → `render/materials/waterLighting.ts`); su kodu değişmez. Katman dizisi sıkıştırılmış
-    doku okuyamadığı için yüzey doku tarifinin `format: png` çıktısı vardır. [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
+    PLE-06a'nın ayrı göl dibi yüzeyi kullanıcı kararıyla kaldırıldı (2026-12-09): göl dibi yalnız terrain'in
+    yatak katmanıyla çizilir; profilin ve bileşenin dip alanları göçle silinir (profil v3, bileşen v3).
+    [PLE planı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md#ple-06a--göl-dibi-yüzeyi)
   - *İçe aktarılan asset'lerin kökeni (kullanıcı kararı 2026-11-12):* lisans
     sorumluluğu kullanıcıdadır; lisansı bilinmeyen Forge asset'i de alınır,
     oyun projesine girmez (kullanıcı kendi varlıklarını üretene kadar durur;

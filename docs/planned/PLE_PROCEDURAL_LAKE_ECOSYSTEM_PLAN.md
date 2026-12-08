@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.23 · 2026-12-02 · Kullanıcı PLE-05'i görsel olarak kabul etti; PLE-05 ve C · Yüzey ve su altı grubu kapandı.
+**Sürüm:** v0.24 · 2026-12-09 · PLE-06a göl dibi yüzeyi kaldırıldı (kullanıcı kararı: görsel olarak elzem değil, ilk görünüşü derleme takılması yapıyordu); dip yalnız terrain'in yatak katmanıyla çizilir. Profilin `bed` grubu, bileşenin `bed` / `bedMaterial` / `bedEdge` alanları ve kalite profilinin `lakeBedDistance` alanı silindi (profil v3, bileşen v3, eski veriler göçle temizlenir).
+Önceki: v0.23 · 2026-12-02 · Kullanıcı PLE-05'i görsel olarak kabul etti; PLE-05 ve C · Yüzey ve su altı grubu kapandı.
 Önceki: v0.22 · 2026-12-02 · PLE-05 (su altı bitkileri ve dip taşları) commit'lendi, teknik kapı geçti; görsel kabul kullanıcıda.
 Önceki: v0.21 · 2026-12-02 · PLE-04 (nilüfer ve su mercimeği) commit'lendi ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05.
 Önceki: v0.20 · 2026-12-02 · Kullanıcı PLE-11'i görsel olarak kabul etti; PLE-11 ve G · Su hareketi kapandı. İyileştirme istekleri sonra gelecek.
@@ -578,6 +579,8 @@ verilmedi (kullanıcı); üretici ve testleri Claude'da.
         Submerged Visibility; katmanın Depth bandı.
 
 ### PLE-06a · Göl dibi yüzeyi
+
+> **Kaldırıldı (kullanıcı kararı 2026-12-09).** Örgü, materyal, profil / bileşen alanları ve `lakeBedDistance` silindi; dip terrain'in yatak katmanıyla çizilir. Aşağıdaki metin geçmiş kayıttır.
 
 Tasarım (kullanıcı onayı 2026-12-02): örgüyü foliage bağlaması ekosistemin yanında barındırır (dibi yalnız
 ekosistemli göl alır); dip dokuları PNG (terrain katman dizisi KTX2 okuyamıyor); bileşende `bed` anahtarı.
