@@ -12,7 +12,7 @@
 // (leaves) / 0 (wood). Every frame is cropped to the tree (PG3b.4, `crops`):
 // wood and leaves share the crop, so their channels stay aligned.
 
-import { bakeImpostorAtlas } from "../bake/impostorAtlas.ts";
+import { bakeImpostorAtlas, IMPOSTOR_CROP } from "../bake/impostorAtlas.ts";
 import type { ImpostorTexelRect } from "../bake/impostorBounds.ts";
 import type { BakeSurface, BakeTexture } from "../bake/rasterizer.ts";
 import type { Vec3 } from "../vector.ts";
@@ -45,11 +45,11 @@ export interface TreeImpostor {
 }
 
 /**
- * The crop of every tree frame (PG3b.2 / PG3b.4): 2 canonical texels around what any layer covers (bilinear
- * filtering, the dilated rim), and 6 cropped texels kept empty to the frame's edge (its mips up to 32 px do not
- * reach the neighbour frame's tree).
+ * The crop of every tree frame (PG3b.2 / PG3b.4, {@link IMPOSTOR_CROP}): 2 canonical texels around what any layer
+ * covers (bilinear filtering, the dilated rim), and 6 cropped texels kept empty to the frame's edge (its mips up to
+ * 32 px do not reach the neighbour frame's tree).
  */
-export const TREE_IMPOSTOR_CROP = { padTexels: 2, gutter: 6 } as const;
+export const TREE_IMPOSTOR_CROP = IMPOSTOR_CROP;
 
 const uvsOf = (uvs: Float32Array, surface: TreeImpostorSurface): Float32Array => {
   const [tu, tv] = surface.tiling ?? [1, 1];

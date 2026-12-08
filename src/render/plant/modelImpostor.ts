@@ -14,15 +14,19 @@ import {
   Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix3, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2,
   Vector3, type BufferGeometry, type Material, type Matrix4, type Texture,
 } from "three/webgpu";
-import { bakeImpostorAtlas, type ImpostorAtlas, type ImpostorBakeOptions } from "../../engine/procgen/bake/impostorAtlas.ts";
+import { bakeImpostorAtlas, IMPOSTOR_CROP, type ImpostorAtlas, type ImpostorBakeOptions } from "../../engine/procgen/bake/impostorAtlas.ts";
+import { impostorFrameTable } from "../../engine/procgen/bake/impostorBounds.ts";
 import type { BakeSurface, BakeTexture } from "../../engine/procgen/bake/rasterizer.ts";
 import type { ImpostorBakeRequest, ImpostorBakeResponse } from "../../engine/world/workers/impostorBakeWorker.ts";
 import { surfaceBakeSource } from "../materials/surfaceMaterial.ts";
 import { impostorBakeKey, readCachedImpostor, writeCachedImpostor } from "./impostorCache.ts";
 import type { ImpostorAtlasDraw } from "./impostorMaterial.ts";
 
-/** The bake of an imported model's far billboard: the PG3 defaults (8 × 8 views, 128 px frames), one layer. */
-export const MODEL_IMPOSTOR_BAKE: ImpostorBakeOptions = { views: 8, frameSize: 128, layers: 1, supersample: 2, dilate: 4 };
+/**
+ * The bake of an imported model's far billboard: the PG3 defaults (8 × 8 views, 128 px frames), one layer, each
+ * frame cropped to what the model covers as a generated tree's (PG3b.4): the frames table is the card's bounds too.
+ */
+export const MODEL_IMPOSTOR_BAKE: ImpostorBakeOptions = { views: 8, frameSize: 128, layers: 1, supersample: 2, dilate: 4, crop: IMPOSTOR_CROP };
 /** Longest side of a colour map as the bake reads it. */
 const MAX_BAKE_TEXTURE = 256;
 
@@ -274,6 +278,8 @@ export async function bakeModelImpostor(parts: readonly ImpostorSourcePart[]): P
   return {
     draw: {
       albedo, normal, views: atlas.views, center: new Vector3(...atlas.center), radius: atlas.radius, layers: 1,
+      // A cache entry from before the crop (or a bake without it) draws its full, uncropped frames.
+      frames: atlas.crops ? impostorFrameTable(atlas.crops, atlas.frameSize) : null,
       ...(ribbons ? { coverageCutoff: 0.07 } : {}),
     },
     color,

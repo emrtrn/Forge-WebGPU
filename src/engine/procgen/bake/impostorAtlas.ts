@@ -12,6 +12,12 @@ import { dilate, rasterize, type BakeSurface, type RasterLayer } from "./rasteri
 import { impostorFrameBasis } from "./impostorViews.ts";
 import { coveredTexelRect, cropTexelRect, texelRectToPlane, type ImpostorTexelRect } from "./impostorBounds.ts";
 
+/**
+ * PG3b.4: the crop every impostor atlas uses (generated trees, imported models): 2 canonical texels around the
+ * drawn rectangle, 6 cropped texels left empty on every side for the mips.
+ */
+export const IMPOSTOR_CROP = { padTexels: 2, gutter: 6 } as const;
+
 export interface ImpostorBakeOptions {
   /** Per side, default 8. */
   views?: number;
