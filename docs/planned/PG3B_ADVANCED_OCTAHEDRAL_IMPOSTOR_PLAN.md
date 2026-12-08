@@ -560,3 +560,43 @@ Kırpmanın GPU maliyeti yok; bellek aynı (2048 × 1024 çift doku), tablo prot
 **Ambient örtmesi (kusur 4'ün bir parçası).** Mesh yaprakları taç gölgesini hem renge hem `aoNode`'a uyguluyor (`plantDrawing.ts`), impostor yalnız renge: impostor gökyüzü ışığıyla daha açık ve mavimsi. Impostor'a aynı `aoNode` (yaprakta taç gölgesi, odunda 1): Oak T'de luma LOD 2 87,2 / impostor 99,8 → 88,8, renk farkı 24,8 → 20,4; Birch'in impostor'u zaten koyuydu (120 → 104), değişmedi: Birch tonu ayrı sebep. `impostors.smoke.ts` iki backend'de geçti.
 
 **Açık.** Kusur 2 için ucuz ayar kalmadı; seçenekler kullanıcıda: tarifte Leaf Cutoff 0,35–0,4 (küçük kazanç), orta ölçekli öbek ışığını atlasa taşımak (ör. bake'te güneş yönünden bağımsız bir öbek örtmesi; tasarım gerekir) ya da T'yi uzaklaştırmak (performans). PG3b.5 depth bu kusuru hedeflemiyor (çift kontur / zemin kesişimi). Birch tonu açık.
+
+### 2026-12-08 — Kusur 2 teşhisi: taç orta ölçek kontrastı nereden geliyor
+
+**Araçlar.** `__forgeDev.crownTerms({ shade, normalMap, through, sun, normals, albedo })`: taç gölgesi, yaprak normal haritası, geçirgenlik, yapraktaki doğrudan ışık, yaprak normalleri (0 = dünya yukarısı) ve yaprak rengi (0 = sabit yeşil), mesh ve impostor için ortak uniform'lar (1 = üretim; derleme yok). `__forgeDev.cameraFov(fov | null)`. `measure:impostor -g diagnostics` yeni ölçüt ve kipler:
+
+- *Orta ölçek* (`midLod0` / `midImpostor`): yalnız taç içinde (blok ve dört komşusu tamamen çizilmiş; siluet ve arka plan dışarıda) luma Laplace'ı, görüntü 1×, 2×, 4× kutu küçültülmüş. Eski 1 px'lik `detail` kenar titremesine boğuluyordu.
+- `FORGE_IMPOSTOR_TERMS=1`: her durumda LOD 0 ve impostor terimler tek tek ve merdivenle kapatılarak yeniden çekilir; *terim alanı* = (hepsi açık) − (terim kapalı) farkının orta ölçek Laplace'ı. Delikler ve siluet iki çekimde de aynı olduğu için düşer, geriye terimin çizdiği ışık deseni kalır.
+- *Alias'sız referans* (`FORGE_IMPOSTOR_SUPER`, varsayılan 4): aynı yerden 4× dar FOV'la LOD 0, doğrusal ışıkta 4 × 4 kutu küçültülür (aynı perspektif, piksel başına 16 örnek). LOD 0'ın T'deki tek örnekli titremesini gerçek desenden ayırır.
+- Vaka filtresi genç prototipi boş bırakınca koşu çöküyordu; düzeldi.
+
+**Terim alanı, 2× (T; Oak az0 / az22 / up15, Birch az0 / az22 / up15).** Kayıtlar `render-refs/runs/2026-12-08T*-impostor-diagnostics.json`, çekimler `render-refs/candidates/pg3b-clump-diag*/` (`*-terms.png`: üstte LOD 0, ortada ×4 referans, altta impostor).
+
+| Desen | LOD 0 (T) | LOD 0 ×4 | Impostor |
+|---|---|---|---|
+| Normale bağlı ışık, Oak | 18,8 / 20,2 / 16,6 | 21,7 / 21,0 / 17,7 | 11,3 / 9,7 / 9,2 |
+| Normale bağlı ışık, Birch | 29,8 / 33,1 / 28,4 | 29,3 / 33,0 / 29,0 | 19,1 / 20,5 / 13,3 |
+| Taç gölgesi, Oak | 20,4 / 20,0 / 19,8 | 14,9 / 15,2 / 13,9 | 11,5 / 11,1 / 9,9 |
+| Taç gölgesi, Birch | 5,9 / 6,4 / 6,7 | 3,9 / 4,2 / 4,0 | 3,0 / 3,1 / 2,6 |
+| Yaprak rengi, Oak | 9,4 / 10,3 / 8,7 | 7,2 / 6,9 / 6,9 | 9,6 / 9,1 / 7,6 |
+| Yaprak rengi, Birch | 20,7 / 20,0 / 21,2 | 20,2 / 20,8 / 21,2 | 16,9 / 17,0 / 13,8 |
+| Güneş (doğrudan) | 4–10 | 3–6 | 2,5–4 |
+| Normal haritası, geçirgenlik (görüntüde) | ≤ 1 | — | ≤ 0,5 |
+
+**Bulgular.**
+
+1. Mesh'te her kartın kendi parlaklığı var (3–8 px'lik açık öbekler, aralarında koyu kenar). Bunun baskın kaynağı **kart normaline bağlı ışık**, ağırlıkla gökyüzü (ambient / IBL): güneş, normal haritası ve geçirgenlik küçük. Alias'sız referans aynı değeri veriyor, yani desen gerçek, titreme değil.
+2. **Taç gölgesi** Oak'ta ikinci kaynak; LOD 0'ın T'deki değerinin ~¼'ü titreme (20 → ×4'te 15). Birch'te küçük.
+3. Impostor yaprak rengini tam taşıyor, taç gölgesini ×4 referansın ~%75'i kadar, **normale bağlı ışığı ise yarısı kadar** (Oak %45–55, Birch %45–65).
+4. Normalleri yukarı çevirip ışık terimlerini kapatınca (`flatUp`) LOD 0 ile impostor eşitleniyor (Oak 2×: 9,5 / 8,9): kalan fark kaplama ve albedodan değil.
+5. ×4 referansta orta ölçek ayrıntının çoğunu taçtaki delikler (gökyüzü ve iç odun) taşıyor; LOD 0, T'de alfa testi mip'lerle kapandığı için bunları göstermiyor. Hedef T'deki LOD 0 olduğu için bu taklit edilmiyor.
+
+**Sebep olmayanlar (ölçüldü).**
+
+- *Kare harmanı:* az0 tam bir atlas karesine düşüyor (tek kare, yaw yok); kayıp orada da aynı.
+- *Mip / filtre:* T'de kırpılmış 128 px karede texel / piksel Oak 2,2 × 2,5, Birch 3,1 × 1,5 (mip ~1,1–1,6). Geçici mip bias −2 (≈ mip 0) normal alanını Oak'ta 11,2 → 12,2 yaptı, Birch'te değiştirmedi.
+- *Oct kodu ortalaması:* Node'da atlas karelerinde "kodu ortala → decode" ile "decode → ortala" aynı (`n.y`, `n.x` Laplace'ı ±%5, sapma ~0).
+- *UASTC:* ham bake ile KTX2 arasında normalde ~0,09 rms hata; 2× desen %90–95 korunuyor.
+- *Atlas verisinin kendisi:* Node simülasyonunda LOD 0 yaprakları kare (7, 0) yönünden ekran boyunda 4 × 4 örnekle, impostor zinciri (2 × 2 bake, kırpma, kodlanmış mip'ler, iki eksenli λ ile trilinear) ile karşılaştırıldı. `n.y` deseni %94, `n.x` %100, `n.z` (kameraya dönüklük) %75 korunuyor.
+
+**Açık.** Atlas verisi simülasyonda normal desenini büyük ölçüde taşıyor, tarayıcıda ise ışıkta yarısı kalıyor. Arada kalan farkın adayları: simülasyonun yalnız yaprak katmanı ve bake'in alfa testi (0,5, tam çözünürlük) ile çizilmesi, mesh'in ise malzemenin 0,4'ü ve mip'leriyle; ışığın normale doğrusal olmayan tepkisi (IBL ışıması, Fresnel); `n.z`'deki %25 kayıp. Geçici bir hata ayıklama çekimi (ışığın gördüğü normal emissive olarak) bunu ayırmadı: mesh çekiminde taçtan görünen odun koyu leke olarak ölçüye karışıyordu. Tasarım bu açık noktayla kullanıcıya sunuldu.
