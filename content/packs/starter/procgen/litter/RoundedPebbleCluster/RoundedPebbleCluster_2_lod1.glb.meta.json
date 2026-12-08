@@ -1,0 +1,58 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_050750cd0327f8429b1bdce32e9b7d7a",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "materials": ["ast_c21ec62d73eb2b115ae713fe7bee348c"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
+      "convex": []
+    }
+  },
+  "generated": {
+    "recipe": "ast_d8c74b5753e6420e89f22de7f9454215",
+    "generator": "litter",
+    "generatorVersion": 1,
+    "contentHash": "c5a35345c6a727d0c1999f2fa63b6dddf0a6a43713b99633c78edd3ec3e3bf39"
+  }
+}

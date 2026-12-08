@@ -74,13 +74,22 @@ test("a family sheet: a rejected recipe is not built, an unapproved one is and i
 
 test("a project recipe a brief names is generated when it has no output, and left alone afterwards", { timeout: 180_000 }, async () => {
   const id = `ast_${"6".repeat(32)}`;
+  const stump = `ast_${"7".repeat(32)}`;
   const hazel = JSON.parse(await readFile(join(engineRoot, "content/packs/starter/procgen/trees/Hazel.treerecipe.json"), "utf8")) as object;
   await write("content/plants/Own.treerecipe.json", { ...hazel, id, variants: [4] });
+  await write("content/plants/OwnStump.deadwoodrecipe.json", { schema: "forge.deadwoodRecipe/1", id: stump, linked: id, variants: [1] });
   await run("content/levels/own");
   const path = "content/levels/own/own.worldbrief.json";
   const brief = JSON.parse(await readFile(join(project, path), "utf8")) as { data: { models: { role: string; recipe: string }[]; props: object[] } };
-  brief.data.models = [...brief.data.models.filter((model) => model.role !== "vegetation.tree"), { role: "vegetation.tree", source: "generated", recipe: id } as (typeof brief.data.models)[number]];
-  brief.data.props = [{ id: "lone-bush", role: "vegetation.tree", at: [30, 40], rotationDeg: 0, scale: 1, collision: false }];
+  brief.data.models = [
+    ...brief.data.models.filter((model) => model.role !== "vegetation.tree"),
+    { role: "vegetation.tree", source: "generated", recipe: id } as (typeof brief.data.models)[number],
+    { role: "prop.deadwood", source: "generated", recipe: stump } as (typeof brief.data.models)[number],
+  ];
+  brief.data.props = [
+    { id: "lone-bush", role: "vegetation.tree", at: [30, 40], rotationDeg: 0, scale: 1, collision: false },
+    { id: "linked-stump", role: "prop.deadwood", at: [30, 41], rotationDeg: 0, scale: 1, collision: true },
+  ];
   await writeFile(join(project, path), JSON.stringify(brief));
 
   const build = () => runWorldBrief({ engineRoot, projectRoot: project, brief: path, force: true });
@@ -88,6 +97,9 @@ test("a project recipe a brief names is generated when it has no output, and lef
   const plants = componentsOf(first.level.level.actors, "forge.plant");
   expect(plants).toHaveLength(3);
   expect(plants.every((plant) => plant.family === generatedOutputId(id, "tree/family"))).toBe(true);
+  expect(componentsOf(first.level.level.actors, "forge.staticMesh")).toContainEqual(expect.objectContaining({
+    mesh: generatedOutputId(stump, "deadwood/1/lod0"), collision: true,
+  }));
   const family = join(project, "content/plants/Own/Own.plantfamily.json");
   // The user's own edit of the family survives the next build.
   const edited = (await readFile(family, "utf8")).replace(/"windFlex": 1\b/, '"windFlex": 0.25');

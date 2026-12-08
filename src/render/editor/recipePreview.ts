@@ -13,6 +13,7 @@ import {
   type Material, type NodeMaterial, type Texture,
 } from "three/webgpu";
 import { normalizeJsonAsset, type AssetPreviewController, type JsonObject } from "../../core/index.ts";
+import { defaultDeadwoodHeartwoodMaterial } from "../../engine/procgen/deadwood/deadwoodGenerator.ts";
 import { grassSwayAmplitude, type GrassShape } from "../../engine/procgen/grass.ts";
 import { generatedOutputId } from "../../engine/procgen/recipeOutput.ts";
 import { familyMemory, memoryText } from "../../engine/procgen/recipeMemory.ts";
@@ -30,7 +31,7 @@ import { createPreviewEnvironment, NEUTRAL_RESPONSE, previewControl, shadePrevie
 import { createPreviewLabels } from "./previewLabels.ts";
 import type { PreviewLod, PreviewMaterial, PreviewPart, PreviewSeed, RecipeMeshes, RecipePreviewReply, RecipePreviewRequest } from "./recipePreview.worker.ts";
 
-export type RecipePreviewKind = "tree" | "grass" | "rock";
+export type RecipePreviewKind = "tree" | "grass" | "rock" | "deadwood" | "litter";
 
 function geometryOf({ mesh, uvs, wind, leaf }: PreviewPart): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -77,7 +78,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   memory.title = "Ailenin GPU belleği: sıkıştırılmış dokular (mip dahil) + bütün tohumların LOD'ları.";
   bar.append(stats, memory);
   panel.append(surface, bar);
-  if (kind !== "rock") panel.append(weather);
+  if (kind === "tree" || kind === "grass") panel.append(weather);
   ctx.container.append(panel);
 
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.01, 1000);
@@ -98,7 +99,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   });
   ctx.host.setCamera(camera);
 
-  let recipe: JsonObject, ticket = 0, disposed = false;
+  let recipe: JsonObject, linkedDoc: JsonObject | null = null, linkedId: string | null = null, ticket = 0, disposed = false;
   let worker: Worker | null = null, working = false, startTimer = 0, fullTimer = 0;
   let shown: Shown | null = null;
   let impostor: { readonly key: string; readonly look: Look; readonly baked: TreeImpostor; readonly textures: readonly Texture[] } | null = null;
@@ -121,7 +122,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   /** The slots' names are the GLB's, so the family draw matches by them. */
   const familyOf = () => ({ id: "preview", wood: null, leaf: null, crown: kind === "tree", twigTint: linearFromHex(String((recipe.bark as JsonObject | undefined)?.twigTint)) ?? [1, 1, 1] as const, response: response() });
   const shade = (material: NodeMaterial, name: string, origin: Vector3, seed: number, height: number): void => {
-    if (kind === "rock") return;
+    if (kind !== "tree" && kind !== "grass") return;
     material.name = name;
     shadePreviewMesh(environment.plants.shading(familyOf(), sway(height), 0), material, origin, seed);
   };
@@ -144,11 +145,11 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   };
 
   const meshOf = (part: PreviewPart, lod: PreviewLod, look: Look, origin: Vector3, seed: number, height: number): Mesh => {
-    const isLeaf = part.role === "leaf";
-    const material = (isLeaf && look.leaf ? look.leaf : look.body).clone() as NodeMaterial;
+    const isLeaf = part.role === "leaf", isSecondary = isLeaf || part.role === "heartwood";
+    const material = (isSecondary && look.leaf ? look.leaf : look.body).clone() as NodeMaterial;
     if (isLeaf && look.leafSideByLod) material.side = lod.doubleSided ? DoubleSide : FrontSide;
     // A grass clump draws both windings itself, as its published GLB does.
-    if (kind === "grass" && !(part.doubleSided ?? lod.doubleSided)) material.side = FrontSide;
+    if ((kind === "grass" || kind === "litter") && !(part.doubleSided ?? lod.doubleSided)) material.side = FrontSide;
     shade(material, isLeaf ? "Leaf" : part.role === "wood" ? "Wood" : "Grass", origin, seed, height);
     const geometry = geometryOf(part);
     drawn.push(geometry, material);
@@ -208,7 +209,8 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     stats.value = `${triangles.toLocaleString("en-US")} triangles · ${first?.detail ?? ""} · ${shown.meshes.milliseconds} ms CPU${shown.draft ? " · draft atlas" : ""}`;
     const settings = kind === "tree" && recipe.habit !== "shrub" ? recipe.impostor as { enabled: boolean; views: number; frameSize: string } : null;
     const bytes = familyMemory({
-      atlasSize: shown.draft ? null : shown.meshes.atlas?.size ?? null, atlasTextures: 2,
+      atlasSize: shown.draft ? null : shown.meshes.atlas?.size ?? shown.meshes.heartwood?.size ?? null,
+      atlasTextures: shown.meshes.heartwood ? 3 : 2,
       impostor: settings?.enabled ? { views: settings.views, frameSize: Number(settings.frameSize) } : null,
       prototypes: seedsOf().length, young: kind === "tree" ? seedsOf().filter((entry) => entry.young).length : 0, meshBytes: first?.bytes ?? 0,
     });
@@ -229,6 +231,42 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
       if (kind === "rock") {
         const body = typeof recipe.material === "string" ? await resources.material(recipe.material) : own(new MeshStandardNodeMaterial({ color: new Color(0.5, 0.5, 0.5), roughness: 0.9 }));
         return { body, leaf: null, leafSideByLod: false, dispose };
+      }
+      if (kind === "litter") {
+        const ref = typeof recipe.material === "string" ? recipe.material : recipe.kind === "pebbles" && typeof linkedDoc?.material === "string" ? linkedDoc.material : null;
+        const body = ref ? await resources.material(ref) : own(new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide }));
+        return { body, leaf: null, leafSideByLod: false, dispose };
+      }
+      if (kind === "deadwood") {
+        const ids = (recipe.materials ?? {}) as JsonObject;
+        const linkedWood = ((linkedDoc?.materials ?? {}) as JsonObject).wood;
+        const woodRef = typeof ids.wood === "string" ? ids.wood : typeof linkedWood === "string" ? linkedWood : null;
+        const body = woodRef ? await resources.material(woodRef) : own(new MeshStandardNodeMaterial({ color: new Color(0.32, 0.24, 0.17), roughness: 0.9 }));
+        if (typeof ids.heartwood === "string") {
+          return { body, leaf: await resources.material(ids.heartwood), leafSideByLod: false, dispose };
+        }
+        const generatedHeart = defaultDeadwoodHeartwoodMaterial(ctx.guid, null);
+        if (!ctx.materialType || !meshes.heartwood || !generatedHeart) {
+          return { body, leaf: own(new MeshStandardNodeMaterial({ color: new Color(0.65, 0.52, 0.36), roughness: 0.84 })), leafSideByLod: false, dispose };
+        }
+        const checked = normalizeJsonAsset(ctx.materialType, generatedHeart, { strict: true });
+        if (!checked.ok || !checked.value) throw new Error("Invalid heartwood material.");
+        const fields = checked.value as unknown as SurfaceMaterialData;
+        const slots = new Map<string, Texture>();
+        const mapPixels = new Map<string, { pixels: Uint8Array; srgb: boolean }>([
+          [generatedOutputId(ctx.guid, "deadwood/heartwoodBaseColor"), { pixels: meshes.heartwood.baseColor, srgb: true }],
+          [generatedOutputId(ctx.guid, "deadwood/heartwoodNormal"), { pixels: meshes.heartwood.normal, srgb: false }],
+          [generatedOutputId(ctx.guid, "deadwood/heartwoodOrm"), { pixels: meshes.heartwood.orm, srgb: false }],
+        ]);
+        for (const { guid, slot, colorSpace } of surfaceTextureSlots(fields)) {
+          const baked = mapPixels.get(guid);
+          if (!baked) { slots.set(slot, await resources.texture(guid, colorSpace)); continue; }
+          const texture = new DataTexture(baked.pixels, meshes.heartwood.size, meshes.heartwood.size);
+          if (colorSpace === "srgb") texture.colorSpace = SRGBColorSpace;
+          texture.generateMipmaps = true; texture.minFilter = LinearMipmapLinearFilter; texture.needsUpdate = true;
+          slots.set(slot, texture); owned.push(texture);
+        }
+        return { body, leaf: own(createSurfaceMaterial(fields, slots)), leafSideByLod: false, dispose };
       }
       const ids = recipe.materials as JsonObject;
       const body = typeof ids.wood === "string" ? await resources.material(ids.wood) : own(new MeshStandardNodeMaterial({ color: new Color(0.35, 0.27, 0.2), roughness: 0.9 }));
@@ -298,7 +336,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     levels.replaceChildren(...Array.from({ length: lods }, (_, index) => option(String(index), String(index))));
     levels.value = selected && Number(selected) < lods ? selected : "0";
     show();
-    if (draft) { fullTimer = window.setTimeout(() => run(false), 160); return; }
+    if (draft) { fullTimer = window.setTimeout(() => void run(false), 160); return; }
     if (wantsImpostor()) void requestImpostor(); else ready = true;
   };
 
@@ -342,16 +380,37 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     window.clearTimeout(startTimer); window.clearTimeout(fullTimer);
     if (working || close) { worker?.terminate(); worker = null; working = false; }
   };
-  const seedsOf = (): PreviewSeed[] => treePrototypes(recipe);
+  const seedsOf = (): PreviewSeed[] => {
+    if (kind === "tree") return treePrototypes(recipe);
+    const listed = Array.isArray(recipe.variants) ? recipe.variants.filter((seed): seed is number => typeof seed === "number") : [];
+    return [...new Set(listed.length > 0 ? listed : [1])].map((seed) => ({ seed, young: false, key: String(seed) }));
+  };
   const selectedSeed = (): PreviewSeed => seedsOf().find((entry) => entry.key === variants.value) ?? seedsOf()[0]!;
-  const run = (draft: boolean) => post({
-    kind: "meshes", ticket: ++ticket, recipe, draft,
-    seeds: view.value === "seeds" ? seedsOf() : [selectedSeed()], source: view.value === "lods" && !draft,
-  }, draft);
+  const run = async (draft: boolean) => {
+    const current = ++ticket;
+    const nextLinked = (kind === "deadwood" || kind === "litter") && typeof recipe.linked === "string" ? recipe.linked : null;
+    if (nextLinked === null) {
+      linkedId = null; linkedDoc = null;
+    } else if (nextLinked !== linkedId) {
+      const resources = ctx.host.resources(`recipe-preview-linked:${ctx.guid}:${current}`);
+      try {
+        const loaded = await materialDocument(resources, nextLinked);
+        if (disposed || current !== ticket) return;
+        linkedId = nextLinked; linkedDoc = loaded;
+      } catch (error) {
+        if (!disposed && current === ticket) stats.value = String(error);
+        return;
+      } finally { resources.releaseAll(); }
+    }
+    post({
+      kind: "meshes", ticket: current, recipe, ...(linkedDoc ? { linked: linkedDoc } : {}), draft,
+      seeds: view.value === "seeds" ? seedsOf() : [selectedSeed()], source: view.value === "lods" && !draft,
+    }, draft);
+  };
   const schedule = (editing: boolean) => {
     stop(); ticket++; ready = false; ctx.container.dataset.previewReady = "0";
     stats.value = "Generating preview…";
-    startTimer = window.setTimeout(() => run(editing && kind === "tree"), editing ? 75 : 0);
+    startTimer = window.setTimeout(() => void run(editing && kind === "tree"), editing ? 75 : 0);
   };
   variants.onchange = () => schedule(false);
   view.onchange = () => {

@@ -3,8 +3,10 @@ import { publishRecipe } from "../plant/publish.ts";
 
 export default defineFeatureEditor({
   feature: "forge.procgen",
-  assetEditors: [{
-    assetType: "forge.rockRecipe", preview: "forge.rockRecipe", handledFields: ["generatorVersion"],
+  assetEditors: ["forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe"].map((assetType) => ({
+    assetType,
+    preview: assetType,
+    handledFields: ["generatorVersion"],
     publish: { label: "Generate & Save Models", run: publishRecipe },
-  }],
+  })),
 });

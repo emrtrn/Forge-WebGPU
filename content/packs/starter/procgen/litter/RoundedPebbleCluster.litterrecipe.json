@@ -1,0 +1,12 @@
+{
+  "schema": "forge.litterRecipe/1",
+  "id": "ast_d8c74b5753e6420e89f22de7f9454215",
+  "generatorVersion": 1,
+  "linked": "ast_2b01db89c1e2f45f79ae6ce5294aa4bc",
+  "kind": "pebbles",
+  "count": 10,
+  "lods": [
+    1,
+    0
+  ]
+}

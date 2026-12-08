@@ -1,0 +1,11 @@
+{
+  "schema": "forge.deadwoodRecipe/1",
+  "id": "ast_5788af48d5d04d00a0e673098c2fc1b6",
+  "generatorVersion": 1,
+  "linked": "ast_a839e8dd91327f16890b5cff658bfeed",
+  "kind": "branch",
+  "length": 1.6,
+  "bend": 0.42,
+  "branches": 2,
+  "embedDepth": 0.02
+}

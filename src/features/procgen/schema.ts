@@ -23,6 +23,14 @@ import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object,
 export const ROCK_SHAPES = ["rounded", "angular", "chunks"] as const;
 export const RECIPE_COLLISIONS = ["none", "hull"] as const;
 
+const foliagePlacementFields = (defaults: { readonly scaleMin?: number; readonly scaleMax?: number; readonly cullStart?: number; readonly cullEnd?: number } = {}) => object({
+  scaleMin: num({ min: 0.001, max: 100, default: defaults.scaleMin ?? 1, slider: [0.1, 4], hint: "Üretilen foliage türünde örnek ölçeğinin alt sınırı (One per Cluster katmanında büyük küme büyük örnek)." }),
+  scaleMax: num({ min: 0.001, max: 100, default: defaults.scaleMax ?? 1, slider: [0.1, 4], hint: "Örnek ölçeğinin üst sınırı." }),
+  cullStart: num({ min: 0, max: 2000, default: defaults.cullStart ?? 0, slider: [0, 300], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
+  cullEnd: num({ min: 0, max: 2000, default: defaults.cullEnd ?? 0, slider: [0, 300], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz; küçük taş ve çakılda kısa tutun)." }),
+  sink: num({ min: 0, max: 0.9, default: 0, label: "Sink Share", hint: "Örnek başına rastgele ek gömülme: en çok yüksekliğin bu payı, örneğin ölçeğiyle büyür. Türe metre olarak yazılır. 0 kapalı." }),
+}, { hint: "Üretilen foliage türünün yerleşim ayarları; varsayılanlar türe yazılmaz." });
+
 export const RockRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Bu tohum bir prototip üretir." }), {
@@ -65,13 +73,7 @@ export const RockRecipeFields = {
     flatness: num({ min: 0, max: 0.85, default: 0.45, hint: "Yassılık: çakıl yüksekliği = çap × (1 − yassılık)." }),
     embed: num({ min: 0, max: 0.9, default: 0.3, hint: "Her çakılın yüksekliğinin zemine gömülen payı." }),
   }, { hint: "Çakıl öbeği (kıyı çakılı): Pebbles per Patch 0 iken kapalı." }),
-  foliage: object({
-    scaleMin: num({ min: 0.001, max: 100, default: 1, slider: [0.1, 4], hint: "Üretilen foliage türünde örnek ölçeğinin alt sınırı (One per Cluster katmanında büyük küme büyük örnek)." }),
-    scaleMax: num({ min: 0.001, max: 100, default: 1, slider: [0.1, 4], hint: "Örnek ölçeğinin üst sınırı." }),
-    cullStart: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
-    cullEnd: num({ min: 0, max: 2000, default: 0, slider: [0, 300], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz; küçük taş ve çakılda kısa tutun)." }),
-    sink: num({ min: 0, max: 0.9, default: 0, label: "Sink Share", hint: "Örnek başına rastgele ek gömülme: en çok kaya yüksekliğinin bu payı, örneğin ölçeğiyle büyür. Türe metre olarak yazılır. 0 kapalı." }),
-  }, { hint: "Üretilen foliage türünün yerleşim ayarları; varsayılanlar türe yazılmaz." }),
+  foliage: foliagePlacementFields(),
   lods: array(num({ min: 0, max: 16, default: 3, step: 1, hint: "Alt bölünme düzeyi." }), {
     default: [3, 2, 1],
     hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk). Chunks yalnızca listedeki öğe sayısını kullanır.",
@@ -154,3 +156,108 @@ export const SurfaceTextureRecipeAssetType = defineJsonAssetType(
 );
 
 export type SurfaceTextureRecipeData = FieldValues<typeof SurfaceTextureRecipeFields>;
+
+export const DEADWOOD_KINDS = ["stump", "log", "branch"] as const;
+export const DEADWOOD_CUT_STYLES = ["sawn", "broken"] as const;
+
+const deadwoodLod = object({
+  radialSegments: num({ min: 3, max: 28, default: 14, step: 1, hint: "Çevre dilimi sayısı." }),
+  ringsPerMeter: num({ min: 0.2, max: 16, default: 3, hint: "Metre başına halka sayısı." }),
+}, { label: "LOD" });
+
+export const DeadwoodRecipeFields = {
+  generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
+  linked: assetRef({ assetType: "forge.treeRecipe", hint: "Bağlı ağaç tarifi: gövde çapı, kök genişlemesi ve kabuk materyali buradan alınır (isteğe bağlı)." }),
+  linkedScale: num({ min: 0.2, max: 2, default: 1, label: "Linked Scale", hint: "Bağlı ağaçtan alınan yarıçapa uygulanan çarpan." }),
+  kind: enumOf(DEADWOOD_KINDS, {
+    default: "stump",
+    labels: { stump: "Stump", log: "Fallen Log", branch: "Broken Branch" },
+    hint: "Kütük (dik kesilmiş gövde), devrilmiş gövde ya da kırık dal.",
+  }),
+  cutStyle: enumOf(DEADWOOD_CUT_STYLES, {
+    default: "broken",
+    labels: { sawn: "Sawn", broken: "Broken" },
+    hint: "Uç yüzeyi: testere kesimi ya da kıymıklı kırık.",
+  }),
+  variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Bu tohum bir prototip üretir." }), {
+    default: [1, 2],
+    hint: "Tohum listesi: her tohum ayrı bir ölü odun prototipi.",
+  }),
+  length: num({ min: 0.2, max: 30, default: 1.05, slider: [0.2, 16], hint: "Kütüğün boyu ya da devrik gövde / dalın uzunluğu, metre." }),
+  radius: num({ min: 0.01, max: 3, default: 0.28, slider: [0.02, 1.5], hint: "Taban yarıçapı, metre (bağlı ağaç varsa onun gövde kalınlığı kullanılır)." }),
+  taper: num({ min: 0, max: 0.95, default: 0.28, hint: "Uca doğru incelme oranı." }),
+  flare: num({ min: 0, max: 2, default: 0.65, hint: "Kök boğazında genişleme ve oluklu kök payı." }),
+  bend: num({ min: 0, max: 1, default: 0.16, hint: "Gövde veya dal boyunca doğal eğrilik." }),
+  branches: num({ min: 0, max: 8, default: 0, step: 1, hint: "Devrik gövde veya kırık dal üstündeki kırık yan dal sayısı." }),
+  embedDepth: num({ min: 0, max: 1, default: 0.06, hint: "Zemine gömülme derinliği, metre." }),
+  lods: array(deadwoodLod, {
+    default: [
+      { radialSegments: 14, ringsPerMeter: 3 },
+      { radialSegments: 8, ringsPerMeter: 1.5 },
+      { radialSegments: 5, ringsPerMeter: 0.8 },
+    ],
+    hint: "İnceden kabaya LOD düzeyleri.",
+  }),
+  materials: object({
+    wood: assetRef({ assetType: "forge.material", hint: "Dış kabuk materyali (boşsa bağlı ağacın kabuğu kullanılır)." }),
+    heartwood: assetRef({ assetType: "forge.material", hint: "Kesik / kırık iç odun materyali (boşsa prosedürel halka dokusu üretilir)." }),
+  }, { hint: "Ölü odunun kabuk ve kesik yüzey materyalleri." }),
+  collision: enumOf(RECIPE_COLLISIONS, { default: "hull", labels: { none: "None", hull: "Convex Hull" }, hint: "Çarpışma: yok ya da dışbükey kabuk." }),
+  foliage: foliagePlacementFields({ scaleMin: 0.85, scaleMax: 1.15, cullStart: 80, cullEnd: 140 }),
+};
+
+export const DeadwoodRecipeAssetType = defineJsonAssetType(
+  "forge.deadwoodRecipe",
+  1,
+  { suffix: ".deadwoodrecipe.json", fields: DeadwoodRecipeFields },
+  { label: "Deadwood Recipe", hint: "Prosedürel ölü odun tarifi (kütük, devrik gövde, kırık dal): isteğe bağlı ağaç tarifiyle kabuk ve kalınlık paylaşır." },
+);
+
+export type DeadwoodRecipeData = FieldValues<typeof DeadwoodRecipeFields>;
+
+export const LITTER_KINDS = ["leaves", "cones", "twigs", "pebbles"] as const;
+
+export const LitterRecipeFields = {
+  generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
+  linked: assetRef({ hint: "Bağlı ağaç veya kaya tarifi: yaprak biçimi, kuru ton, dal rengi veya taş gürültüsü buradan alınır (isteğe bağlı)." }),
+  kind: enumOf(LITTER_KINDS, {
+    default: "leaves",
+    labels: { leaves: "Fallen Leaves", cones: "Pinecones", twigs: "Broken Twigs", pebbles: "Pebble Cluster" },
+    hint: "Zemin döküntüsü türü: düşmüş yaprak, kozalak, dal parçası ya da çakıl kümesi.",
+  }),
+  variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Bu tohum bir prototip üretir." }), {
+    default: [1, 2],
+    hint: "Tohum listesi: her tohum ayrı bir döküntü kümesi prototipi.",
+  }),
+  count: num({ min: 1, max: 64, default: 12, step: 1, hint: "Kümedeki parça sayısı (yaprak, kozalak, dal ya da çakıl)." }),
+  spread: num({ min: 0.05, max: 4, default: 0.42, hint: "Parçaların yayıldığı daire yarıçapı, metre." }),
+  scale: num({ min: 0.2, max: 4, default: 1, hint: "Parça boyutu çarpanı." }),
+  leafShape: enumOf(["ovate", "lobed", "palmate", "needle"], {
+    default: "ovate",
+    labels: { ovate: "Ovate", lobed: "Lobed", palmate: "Palmate", needle: "Needle" },
+    hint: "Yaprak biçimi (bağlı ağaç varsa onun yaprak biçimi alınır).",
+  }),
+  leafLength: num({ min: 0.015, max: 0.5, default: 0.095, step: 0.005, hint: "Yaprak boyu, metre (bağlı ağaç varsa ondan alınır)." }),
+  leafWidth: num({ min: 0.05, max: 1.4, default: 0.62, hint: "Yaprak eni, boyuna oranla." }),
+  primaryColor: color({ default: null, label: "Primary Color", hint: "Ana kuru yaprak / dal rengi. Boşsa bağlı ağacın tonundan türetilir." }),
+  secondaryColor: color({ default: null, label: "Secondary Color", hint: "İkincil ton / kozalak pulu rengi. Boşsa bağlı ağacın tonundan türetilir." }),
+  pebbleSizeMin: num({ min: 0.005, max: 1, default: 0.03, slider: [0.01, 0.4], hint: "En küçük çakıl çapı, metre." }),
+  pebbleSizeMax: num({ min: 0.005, max: 1.5, default: 0.09, slider: [0.01, 0.5], hint: "En büyük çakıl çapı, metre." }),
+  pebbleFlatness: num({ min: 0, max: 0.85, default: 0.48, hint: "Çakıl yassılığı." }),
+  pebbleEmbed: num({ min: 0, max: 0.9, default: 0.32, hint: "Çakılın zemine gömülme payı." }),
+  lods: array(num({ min: 0, max: 3, default: 0, step: 1, hint: "LOD düzeyi (çakılda alt bölünme düzeyi)." }), {
+    default: [0, 1],
+    hint: "LOD zinciri.",
+  }),
+  material: assetRef({ assetType: "forge.material", hint: "İsteğe bağlı yüzey materyali (çakılda boşsa bağlı kayanın materyali; diğerlerinde köşe rengi)." }),
+  foliage: foliagePlacementFields({ scaleMin: 0.8, scaleMax: 1.25, cullStart: 40, cullEnd: 70 }),
+};
+
+export const LitterRecipeAssetType = defineJsonAssetType(
+  "forge.litterRecipe",
+  1,
+  { suffix: ".litterrecipe.json", fields: LitterRecipeFields },
+  { label: "Litter Recipe", hint: "Prosedürel zemin döküntüsü tarifi (yaprak, kozalak, dal, çakıl): bağlı ağaç veya kaya tarifinden türer." },
+);
+
+export type LitterRecipeData = FieldValues<typeof LitterRecipeFields>;

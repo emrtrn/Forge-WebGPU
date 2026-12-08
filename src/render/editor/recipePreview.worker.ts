@@ -3,12 +3,15 @@
 // Newer requests are told apart by their ticket.
 
 import type { JsonObject } from "../../core/index.ts";
+import { generateDeadwood } from "../../engine/procgen/deadwood/deadwoodGenerator.ts";
 import { generateGrass, grassHerbForm, type GrassShape } from "../../engine/procgen/grass.ts";
 import { clumpTone } from "../../engine/procgen/grassClump.ts";
+import { generateLitter } from "../../engine/procgen/litter/litterGenerator.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
 import { generatePebblePatch } from "../../engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../engine/procgen/rock/rockGenerator.ts";
+import { bakeHeartwoodTexture } from "../../engine/procgen/texture/heartwoodTexture.ts";
 import { bakeSurfaceRecipe } from "../../engine/procgen/texture/surfaceRecipe.ts";
 import { generateTree } from "../../engine/procgen/tree/treeGenerator.ts";
 import { bakeTreeImpostor, type TreeImpostor } from "../../engine/procgen/tree/treeImpostor.ts";
@@ -23,6 +26,7 @@ interface MeshRequest {
   readonly kind: "meshes";
   readonly ticket: number;
   readonly recipe: JsonObject;
+  readonly linked?: JsonObject | null;
   readonly seeds: readonly PreviewSeed[];
   readonly draft: boolean;
   /** A tree's LOD 0 without its thinning, before the LODs. */
@@ -44,7 +48,7 @@ interface ImpostorRequest {
 export type RecipePreviewRequest = MeshRequest | ImpostorRequest;
 
 export interface PreviewPart {
-  readonly role: "wood" | "leaf" | "body";
+  readonly role: "wood" | "leaf" | "body" | "heartwood";
   /** Instead of the LOD's: a herb clump's base draws both windings itself. */
   readonly doubleSided?: boolean;
   readonly mesh: ProcMesh;
@@ -78,6 +82,7 @@ export interface PreviewPrototype {
 export interface RecipeMeshes {
   readonly prototypes: readonly PreviewPrototype[];
   readonly atlas: { readonly size: number; readonly rgba: Uint8Array; readonly normal: Uint8Array } | null;
+  readonly heartwood?: { readonly size: number; readonly baseColor: Uint8Array; readonly normal: Uint8Array; readonly orm: Uint8Array } | null;
   readonly milliseconds: number;
 }
 
@@ -177,6 +182,58 @@ function buildRock(request: MeshRequest): RecipeMeshes {
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
 }
 
+function buildDeadwood(request: MeshRequest): RecipeMeshes {
+  const started = performance.now();
+  const { recipe, linked } = request;
+  const linkedTree = linked && String(linked.schema).startsWith("forge.treeRecipe/") ? linked : null;
+  const materials = recipe.materials as JsonObject | undefined;
+  const heartwood = typeof materials?.heartwood === "string" ? null : bakeHeartwoodTexture(
+    Array.isArray(recipe.variants) && typeof recipe.variants[0] === "number" ? recipe.variants[0] : 1,
+  );
+  const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
+    const built = generateDeadwood({ ...recipe, seed }, { linkedTree, collision: recipe.collision === "none" ? "none" : "hull" });
+    if (!built.ok) throw new Error(built.report.message);
+    const lods = built.lods.map((lod, index): PreviewLod => ({
+      name: `LOD ${index}`,
+      triangles: built.stats[index]!.triangles,
+      parts: [
+        { role: "wood", mesh: lod.bark, uvs: lod.bark.uvs },
+        ...(lod.heartwood ? [{ role: "heartwood" as const, mesh: lod.heartwood, uvs: lod.heartwood.uvs }] : []),
+      ],
+      doubleSided: false,
+    }));
+    const detail = `${recipe.collision === "hull" && built.collider ? built.collider.points.length / 3 : 0} collider points`;
+    return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
+  });
+  return {
+    prototypes,
+    atlas: null,
+    heartwood,
+    milliseconds: Math.round(performance.now() - started),
+  };
+}
+
+function buildLitter(request: MeshRequest): RecipeMeshes {
+  const started = performance.now();
+  const { recipe, linked } = request;
+  const linkedSchema = linked ? String(linked.schema) : "";
+  const linkedTree = linkedSchema.startsWith("forge.treeRecipe/") ? linked ?? null : null;
+  const linkedRock = linkedSchema.startsWith("forge.rockRecipe/") ? linked ?? null : null;
+  const doubleSided = recipe.kind !== "twigs" && recipe.kind !== "pebbles";
+  const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
+    const built = generateLitter({ ...recipe, seed }, { linkedTree, linkedRock });
+    if (!built.ok) throw new Error(built.report.message);
+    const lods = built.lods.map((mesh, index): PreviewLod => ({
+      name: `LOD ${index}`,
+      triangles: built.stats[index]!.triangles,
+      parts: [{ role: "body", mesh }],
+      doubleSided,
+    }));
+    return { seed, key, source: null, lods, detail: String(recipe.kind ?? "leaves"), bytes: bytesOf(lods) };
+  });
+  return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
+}
+
 function buildImpostor({ recipe, seed, wood, leaf }: ImpostorRequest): { impostor: TreeImpostor; milliseconds: number } {
   const started = performance.now();
   const atlas = atlasOf(recipe, false);
@@ -199,8 +256,13 @@ function reply(request: RecipePreviewRequest): { message: RecipePreviewReply; tr
     return { message: { ticket, kind: "impostor", ...built }, transfer: [built.impostor.albedo.buffer, built.impostor.normal.buffer] };
   }
   const schema = String(request.recipe.schema);
-  const meshes = schema.startsWith("forge.grassRecipe/") ? buildGrass(request) : schema.startsWith("forge.rockRecipe/") ? buildRock(request) : buildTree(request);
+  const meshes = schema.startsWith("forge.grassRecipe/") ? buildGrass(request)
+    : schema.startsWith("forge.rockRecipe/") ? buildRock(request)
+    : schema.startsWith("forge.deadwoodRecipe/") ? buildDeadwood(request)
+    : schema.startsWith("forge.litterRecipe/") ? buildLitter(request)
+    : buildTree(request);
   const transfer: ArrayBufferLike[] = meshes.atlas ? [meshes.atlas.rgba.buffer, meshes.atlas.normal.buffer] : [];
+  if (meshes.heartwood) transfer.push(meshes.heartwood.baseColor.buffer, meshes.heartwood.normal.buffer, meshes.heartwood.orm.buffer);
   for (const { source, lods } of meshes.prototypes) for (const lod of source ? [source, ...lods] : lods) for (const part of lod.parts) {
     for (const data of [part.mesh.positions, part.mesh.normals, part.mesh.indices, part.mesh.colors, part.uvs, part.wind, part.leaf]) if (data) transfer.push(data.buffer);
   }

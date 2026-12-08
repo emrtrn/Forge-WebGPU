@@ -1,0 +1,110 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_6c9a2e41d8f347b19e5c21a0b748d301",
+  "generatorVersion": 6,
+  "habit": "conifer",
+  "variants": [
+    1,
+    2
+  ],
+  "young": {
+    "age": 0.2,
+    "variants": [
+      11,
+      12
+    ]
+  },
+  "height": 15,
+  "trunkRadius": 0.16,
+  "flare": 0.35,
+  "crownStart": 0.08,
+  "irregularity": 0.35,
+  "growth": {
+    "age": 60,
+    "matureAge": 60,
+    "width": 0.22,
+    "widestPoint": 0.25,
+    "fullness": 0.58,
+    "leaderDominance": 1,
+    "clumping": 0.25,
+    "droop": -0.35
+  },
+  "bark": {
+    "twigTint": "#cbbba8",
+    "twigRadius": 0.02
+  },
+  "spray": {
+    "length": 0.52,
+    "aspect": 0.72,
+    "droop": -0.32,
+    "leafShape": "needle",
+    "leafLength": 0.018,
+    "leafWidth": 0.14,
+    "leafColor": "#3c5a29",
+    "twigColor": "#423326",
+    "textureSize": "512"
+  },
+  "lods": [
+    {
+      "radialSegments": 12,
+      "ringsPerMeter": 1.4,
+      "minRadius": 0,
+      "leafFraction": 1,
+      "screenSize": 0.5
+    },
+    {
+      "radialSegments": 6,
+      "ringsPerMeter": 0.6,
+      "minRadius": 0.032,
+      "leafFraction": 0.78,
+      "screenSize": 0.42
+    },
+    {
+      "radialSegments": 4,
+      "ringsPerMeter": 0.3,
+      "minRadius": 0.06,
+      "leafFraction": 0.22,
+      "screenSize": 0.17
+    }
+  ],
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#cbe8ad"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#e8ecde"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#cfd6c7"
+    },
+    "windFlex": 0.55,
+    "snow": {
+      "wood": 0.4,
+      "leaf": 0.85
+    },
+    "wetness": 0.5
+  },
+  "impostor": {
+    "enabled": true,
+    "views": 8,
+    "frameSize": "128",
+    "screenSize": 0.08
+  },
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": null
+  },
+  "sway": {
+    "amplitude": 0.14,
+    "frequency": 0.32
+  },
+  "collision": "trunk"
+}

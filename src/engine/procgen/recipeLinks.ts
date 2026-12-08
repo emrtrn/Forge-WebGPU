@@ -61,7 +61,13 @@ export function recipeLinks(index: AssetIndex, id: AssetId): RecipeLinks | null 
   const { outputs } = built;
   const owned = new Set<string>();
   for (const [id, meta] of index.metas) if (meta.generated?.recipe === recipe) owned.add(id);
-  for (const id of [outputs.family, generatedOutputId(recipe, "tree/leafMaterial"), ...outputs.prototypes.map((p) => p.foliageType), ...built.prototypes.map((p) => p.foliageType)]) {
+  for (const id of [
+    outputs.family,
+    generatedOutputId(recipe, "tree/leafMaterial"),
+    generatedOutputId(recipe, "deadwood/heartwoodMaterial"),
+    ...outputs.prototypes.map((p) => p.foliageType),
+    ...built.prototypes.map((p) => p.foliageType),
+  ]) {
     if (id !== null && index.entries.has(id)) owned.add(id);
   }
 

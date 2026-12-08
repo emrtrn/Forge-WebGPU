@@ -1,0 +1,69 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_a8352f1a4247610ad7b23726b3eb8444",
+  "mesh": "ast_6198f7ea537d7c0308dc24eee6823c01",
+  "family": "ast_20b3ffdf476f3c2f97b255fcf3d799db",
+  "prototype": 3,
+  "radius": 0.67788,
+  "density": 1,
+  "scaleMin": 0.85,
+  "scaleMax": 1.15,
+  "randomYaw": true,
+  "alignToNormal": false,
+  "zOffsetMin": 0,
+  "zOffsetMax": 0,
+  "slopeMin": 0,
+  "slopeMax": 90,
+  "heightLimit": {
+    "enabled": false,
+    "min": -10000,
+    "max": 10000
+  },
+  "castShadow": true,
+  "collision": true,
+  "footprint": [],
+  "sink": 0,
+  "cullStart": 0,
+  "cullEnd": 0,
+  "sway": {
+    "enabled": true,
+    "source": "vertex",
+    "amplitude": 0.14,
+    "height": 7.81568,
+    "frequency": 0.32,
+    "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
+  },
+  "fadeSpread": 0,
+  "far": {
+    "distance": 0,
+    "tint": 0
+  },
+  "lods": [
+    {
+      "mesh": "ast_57ec206ee3e033c42541e6202ae1c029",
+      "screenSize": 0.42
+    },
+    {
+      "mesh": "ast_f4268e3ad84554a87ffceb77b9092e5d",
+      "screenSize": 0.17
+    }
+  ],
+  "impostor": {
+    "albedo": "ast_3b6d6dc4e4c47435727dc09849b2272f",
+    "normal": "ast_e209212d4ee2fd51a5812eafc175561c",
+    "views": 8,
+    "screenSize": 0.04,
+    "color": "#3b5828",
+    "frameSize": 64,
+    "frames": "01602a00004001602a00004001702a00004001602900004001602900004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00403d01602900903901602a00903901602a00403d01602a00004001602a00004001502a00004001502a00004001502a00903901602a01402f01602a01402f01602b00803801602b00004001602b00004001502a00004001602a00004001502a00a03a01602a01402f01602a01402f01602a00903901602b00004001602b00004001602a00004001602a00004001602a00603e01602a00903a01702a00903901602a00603b01602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001602a00004001702a00004001702a00004001602900004001602a00004001602a000040",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": -1
+  }
+}

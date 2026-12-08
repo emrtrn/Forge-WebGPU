@@ -71,6 +71,8 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   await write(`${FOLDER}/boulder.rockrecipe.json`, { ...rock, id: `ast_${"a".repeat(31)}8`, variants: [4, 5], lods: [2, 1] });
   await write(`${FOLDER}/tree2.treerecipe.json`, { schema: "forge.treeRecipe/1", id: `ast_${"a".repeat(31)}7`, variants: [7] });
   await write(comparison, { ...await species("Oak"), id: comparisonId });
+  await write(`${FOLDER}/stump.deadwoodrecipe.json`, { schema: "forge.deadwoodRecipe/1", id: `ast_${"d".repeat(31)}1`, linked: comparisonId, variants: [1] });
+  await write(`${FOLDER}/leaves.litterrecipe.json`, { schema: "forge.litterRecipe/1", id: `ast_${"d".repeat(31)}2`, linked: comparisonId, variants: [1] });
   for (const [index, [name]] of MEADOW.entries()) {
     const file = `${name}.grassrecipe.json`;
     const recipe = JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen/grass", file), "utf8"));
@@ -399,6 +401,34 @@ test("rock recipe previews its seeds, generates models and reopens the saved dra
   await expect(page.getByTestId("asset-related-outputs")).toContainText("Generated (2)");
   await close(page); await asset(page, "boulder.rockrecipe.json"); await ready();
   await expect(cuts).toHaveValue("5"); expect(errors).toEqual([]);
+});
+
+test("PG6 previews and publishes linked deadwood and litter recipes", async ({ page }, info) => {
+  const errors = await open(page);
+  for (const [name, generator] of [["stump", "deadwood"], ["leaves", "litter"]] as const) {
+    const file = `${name}.${generator}recipe.json`;
+    await asset(page, file);
+    const preview = page.getByTestId("asset-editor-preview");
+    await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+    await previewShot(page, `pg6-${name}`, info);
+    await expect(page.getByTestId("asset-related")).toContainText("comparison");
+    await page.getByTestId("asset-editor-generate").click();
+    await expect(page.getByTestId("asset-editor-status")).toContainText("Generated and saved", { timeout: 60000 });
+    const meta = await json(`${FOLDER}/${name}/${name}_1_lod0.glb.meta.json`);
+    expect(meta.generated.generator).toBe(generator);
+    expect(meta.import.collision.convex.length).toBe(name === "stump" ? 1 : 0);
+    await close(page);
+  }
+  await asset(page, "grove.treerecipe.json");
+  await page.getByTestId("asset-editor-open").click();
+  await page.locator('[data-testid="asset-open-picker-item"][data-id="ast_6c9a2e41d8f347b19e5c21a0b748d301"]').click();
+  await expect(page.getByTestId("asset-editor")).toHaveAttribute("data-asset-id", "ast_6c9a2e41d8f347b19e5c21a0b748d301");
+  await expect(page.getByTestId("asset-editor-generate")).toBeDisabled();
+  const cypress = page.getByTestId("asset-editor-preview");
+  await expect(cypress).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+  await previewShot(page, "pg6-cypress", info);
+  await close(page);
+  expect(errors).toEqual([]);
 });
 
 test("tree recipe previews starter species, seeds and LODs in a read-only pack", async ({ page }, info) => {

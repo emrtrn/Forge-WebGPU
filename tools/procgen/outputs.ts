@@ -3,11 +3,12 @@
 
 import { createHash } from "node:crypto";
 import { ASSET_META_SCHEMA, stringifyDocument, type JsonObject } from "../../src/core/index.ts";
+import { meshBounds, type ProcMesh } from "../../src/engine/procgen/mesh.ts";
 export { generatedOutputId as outputId, srgbTriple } from "../../src/engine/procgen/recipeOutput.ts";
 import { PROJECT_LICENSE } from "../import-forge-webgl/provenance.ts";
 
 /** Bumped with every change to a generator that alters its output (written to the recipe's outputs). */
-export const GENERATOR_VERSIONS = { rock: 1, surfaceTexture: 2, tree: 7, grass: 1 } as const;
+export const GENERATOR_VERSIONS = { rock: 1, surfaceTexture: 2, tree: 7, grass: 1, deadwood: 1, litter: 1 } as const;
 export type GeneratorName = keyof typeof GENERATOR_VERSIONS;
 
 export interface Output {
@@ -45,4 +46,22 @@ export function binaryWithMeta(
 /** A JSON output (no meta). */
 export function documentOutput(outputs: Output[], path: string, document: JsonObject & { id: string }): void {
   outputs.push({ path, id: document.id, text: stringifyDocument(document) });
+}
+
+/** Placement overrides from a recipe's `foliage` group that differ from the type's defaults. */
+export function placementFoliageFields(raw: unknown): JsonObject {
+  const foliage = (raw ?? {}) as JsonObject, out: JsonObject = {};
+  for (const [key, fallback] of [["scaleMin", 1], ["scaleMax", 1], ["cullStart", 0], ["cullEnd", 0]] as const) {
+    const value = foliage[key];
+    if (typeof value === "number" && Number.isFinite(value) && value !== fallback) out[key] = round(value);
+  }
+  return out;
+}
+
+/** The recipe's sink share as the type's `sink`: metres of this prototype's own height (absent at 0). */
+export function placementSinkField(raw: unknown, mesh: Pick<ProcMesh, "positions">): JsonObject {
+  const share = ((raw ?? {}) as JsonObject).sink;
+  if (typeof share !== "number" || !(share > 0)) return {};
+  const { min, max } = meshBounds(mesh);
+  return { sink: round(share * (max[1] - min[1])) };
 }

@@ -11,10 +11,16 @@ import { generatedOutputId } from "./recipeOutput.ts";
 import { treePrototypeKey, treePrototypes } from "./tree/treeRecipe.ts";
 
 export const PLANT_RECIPE_TYPES = ["forge.treeRecipe", "forge.grassRecipe"] as const;
-export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe"] as const;
-export type RecipeGenerator = "tree" | "grass" | "rock";
+export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe"] as const;
+export type RecipeGenerator = "tree" | "grass" | "rock" | "deadwood" | "litter";
 
-const GENERATORS: Readonly<Record<string, RecipeGenerator>> = { "forge.treeRecipe": "tree", "forge.grassRecipe": "grass", "forge.rockRecipe": "rock" };
+const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
+  "forge.treeRecipe": "tree",
+  "forge.grassRecipe": "grass",
+  "forge.rockRecipe": "rock",
+  "forge.deadwoodRecipe": "deadwood",
+  "forge.litterRecipe": "litter",
+};
 
 export function recipeGenerator(type: string): RecipeGenerator | null {
   return Object.hasOwn(GENERATORS, type) ? GENERATORS[type]! : null;
@@ -32,7 +38,7 @@ export interface RecipePrototype {
 export interface RecipeOutputs {
   readonly recipe: AssetId;
   readonly generator: RecipeGenerator;
-  /** The plant family; null for rocks. */
+  /** The plant family; null for static model recipes. */
   readonly family: AssetId | null;
   /** In recipe order; a repeated seed counts once. */
   readonly prototypes: readonly RecipePrototype[];
@@ -53,13 +59,13 @@ export function recipeOutputs(recipe: AssetId, type: string, document: Readonly<
   const seeds = generator === "tree" ? treePrototypes(document) : [...new Set(listed.length > 0 ? listed : [1])].map((seed) => ({ seed, young: false }));
   return {
     recipe, generator,
-    family: generator === "rock" ? null : outputId(recipe, `${generator}/family`),
+    family: generator === "tree" || generator === "grass" ? outputId(recipe, `${generator}/family`) : null,
     prototypes: seeds.map(({ seed, young }) => prototypeOf(recipe, generator, seed, young)),
   };
 }
 
 export interface BuiltPrototype extends RecipePrototype {
-  /** The family's prototype index (rocks: the position in the list). */
+  /** The family's prototype index, or the position in the list for static models. */
   readonly index: number;
 }
 

@@ -18,7 +18,7 @@ function grown(input: Record<string, unknown>, options?: Parameters<typeof gener
   return result;
 }
 
-for (const name of ["Broadleaf", "Maple", "Birch", "Oak", "Poplar", "Pine", "Conifer", "Hazel"]) {
+for (const name of ["Broadleaf", "Maple", "Birch", "Oak", "Poplar", "Pine", "Conifer", "Cypress", "Hazel"]) {
   test(`${name}: every LOD carries a closed crown's leaf area inside its triangle cap`, () => {
     const caps = recipe(name).habit === "shrub" ? SHRUB_TRIANGLE_CAPS : CROWN_TRIANGLE_CAPS;
     for (const seed of [1, 2, 3, 40, 41]) {
@@ -43,7 +43,7 @@ for (const name of ["Broadleaf", "Maple", "Birch", "Oak", "Poplar", "Pine", "Con
   });
 }
 
-for (const name of ["Broadleaf", "Maple", "Birch", "Oak", "Poplar", "Pine", "Conifer"]) {
+for (const name of ["Broadleaf", "Maple", "Birch", "Oak", "Poplar", "Pine", "Conifer", "Cypress"]) {
   test(`${name}: its young trees hold a leafy crown in every LOD with a fraction of the triangles`, () => {
     const data = recipe(name) as unknown as JsonObject, young = (data.young as { variants: number[] }).variants;
     const mature = grown(treePrototypeRecipe(data, { seed: 1, young: false }));

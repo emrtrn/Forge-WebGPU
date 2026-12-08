@@ -1,0 +1,62 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_6f85eb8bc90d09d1fc03d2913453024a",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "materials": ["ast_448db188747c351c89a057dbd030b6a5", "ast_29f80a751159d2d0c4fc327a2d987591"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
+      "convex": [
+        {
+          "points": [-0.88493, 0.0422, -0.08868, 0.8868, 0.03577, 0.12355, 0.11436, 0.36613, -0.14482, 0.54228, 0.51553, 0.54048, -0.17756, 0.04181, 0.08718, 0.3107, 0.05307, 0.13737, -0.51645, 0.09166, -0.0297, 0.43101, 0.29367, 0.32388, -0.02508, 0.20186, -0.04403, 0.52926, 0.06794, 0.11568, 0.1777, 0.09117, 0.09758, -0.85318, -0.00283, -0.17681, -0.51621, 0.01016, -0.00996, -0.17044, 0.0963, 0.04364, -0.85805, -0.02982, -0.11697, -0.86808, 0.0703, -0.1446, 0.17335, 0.04694, 0.13312, -0.50462, 0.03266, -0.05571, -0.52804, 0.06916, 0.01605, -0.87374, 0.01925, -0.13429, -0.84459, 0.04323, -0.174, -0.88012, -0.00262, -0.08711, 0.52681, 0.03387, 0.14307, -0.17893, 0.0966, 0.08652, -0.16907, 0.0415, 0.0443, -0.2001, 0.07332, 0.05139, -0.52562, 0.03287, 0.01686, -0.50704, 0.06895, -0.05652, 0.17649, 0.04669, 0.09778, 0.17457, 0.09141, 0.13292, 0.30987, 0.07582, 0.11393, 0.88304, 0.00594, 0.11682]
+        }
+      ]
+    }
+  },
+  "generated": {
+    "recipe": "ast_5788af48d5d04d00a0e673098c2fc1b6",
+    "generator": "deadwood",
+    "generatorVersion": 1,
+    "contentHash": "f50931e5a8ea5bc9a327a1457ae59952716294a9da79072648508b504891dbcf"
+  }
+}

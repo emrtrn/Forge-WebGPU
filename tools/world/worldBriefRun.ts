@@ -127,9 +127,23 @@ const sheetsOf = (project: WorldProject) =>
  */
 async function generateMissing(project: WorldProject, options: WorldBriefRunOptions, recipes: readonly AssetId[]): Promise<WorldProject> {
   const sources = generatedSources(project.index, sheetsOf(project));
-  const labels = recipes.flatMap((recipe) => {
+  const visited = new Set<AssetId>();
+  const ordered: AssetId[] = [];
+  const visit = (id: AssetId): void => {
+    const entry = project.index.entries.get(id);
+    if (visited.has(id) || !entry || !project.manifest.contentRoots.includes(entry.root) || sources(id)?.state !== "missing") return;
+    visited.add(id);
+    const doc = project.index.jsonAssets.get(id) as JsonObject | undefined;
+    if ((entry.type === "forge.deadwoodRecipe" || entry.type === "forge.litterRecipe") && isId(doc?.linked, "asset")) {
+      const linkedType = project.index.entries.get(doc.linked)?.type;
+      if (linkedType === "forge.treeRecipe" || (entry.type === "forge.litterRecipe" && linkedType === "forge.rockRecipe")) visit(doc.linked);
+    }
+    ordered.push(id);
+  };
+  for (const recipe of recipes) visit(recipe);
+  const labels = ordered.map((recipe) => {
     const entry = project.index.entries.get(recipe)!;
-    return sources(recipe)?.state === "missing" && project.manifest.contentRoots.includes(entry.root) ? [fileLabel(entry.root, entry.path)] : [];
+    return fileLabel(entry.root, entry.path);
   });
   if (labels.length === 0) return project;
   const { generateFromRecipe } = await import("../procgen/generate.ts");

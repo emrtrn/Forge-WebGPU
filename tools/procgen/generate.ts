@@ -31,7 +31,6 @@ import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generatePebblePatch } from "../../src/engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../src/engine/procgen/rock/rockGenerator.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
-import { meshBounds, type ProcMesh } from "../../src/engine/procgen/mesh.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
 import { treePrototypeKey } from "../../src/engine/procgen/tree/treeRecipe.ts";
@@ -44,9 +43,11 @@ import { createClassStore, createDocumentCheck } from "../save/documentCheck.ts"
 import { createSaveService, type SaveDelete, type SaveWrite, type SaveResult } from "../save/transaction.ts";
 import { createWritePolicy } from "../server/projectPaths.ts";
 import { openWorldProject } from "../world/worldProject.ts";
-import { binaryWithMeta, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type GeneratorName, type Output } from "./outputs.ts";
+import { binaryWithMeta, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, placementFoliageFields, placementSinkField, round, type GeneratorName, type Output } from "./outputs.ts";
 import { decodePng, encodeRgbaPng } from "./png.ts";
 import { encodeRgbaKtx2 } from "./ktx2.ts";
+import { deadwoodOutputs } from "./deadwoodOutputs.ts";
+import { litterOutputs } from "./litterOutputs.ts";
 import { treeOutputs } from "./treeOutputs.ts";
 import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
@@ -118,24 +119,6 @@ async function openTarget(options: GenerateOptions): Promise<Target> {
   return { root: project.root, writableRoots: project.manifest.contentRoots, registry: project.registry, index: project.index };
 }
 
-/** The recipe's foliage placement fields that differ from the type's defaults (so older recipes write the same type). */
-function rockFoliageFields(raw: unknown): JsonObject {
-  const foliage = (raw ?? {}) as JsonObject, out: JsonObject = {};
-  for (const [key, fallback] of [["scaleMin", 1], ["scaleMax", 1], ["cullStart", 0], ["cullEnd", 0]] as const) {
-    const value = foliage[key];
-    if (typeof value === "number" && Number.isFinite(value) && value !== fallback) out[key] = round(value);
-  }
-  return out;
-}
-
-/** The recipe's sink share as the type's `sink`: metres of this prototype's own height (absent at 0). */
-function rockSink(raw: unknown, mesh: ProcMesh): JsonObject {
-  const share = ((raw ?? {}) as JsonObject).sink;
-  if (typeof share !== "number" || !(share > 0)) return {};
-  const { min, max } = meshBounds(mesh);
-  return { sink: round(share * (max[1] - min[1])) };
-}
-
 function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[]): Output[] {
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.rock;
@@ -190,10 +173,10 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       mesh: lodIds[0]!,
       collision: collider !== undefined && data.collision === "hull",
       lods: lodIds.slice(1).map((mesh, index) => ({ mesh, screenSize: round(0.3 / 2.5 ** index) })),
-      ...rockFoliageFields(data.foliage),
+      ...placementFoliageFields(data.foliage),
       // Chunk rocks are irregular: the lake ecosystem's Around layers keep out of their outline (older shapes write none).
       ...(data.shape === "chunks" ? { footprint: rockFootprint(result.lods[0]!.positions) } : {}),
-      ...rockSink(data.foliage, result.lods[0]!),
+      ...placementSinkField(data.foliage, result.lods[0]!),
     };
     outputs.push({ path: `${folder}/${stem}_${seed}.foliagetype.json`, id: typeId, text: stringifyDocument(foliageType) });
   }
@@ -301,8 +284,13 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     const revision = fileRevision(saved);
     if (revision !== draft.base) throw new RecipeSaveConflict([{ path: label, base: draft.base, current: revision }]);
     const materials = doc.materials as JsonObject | undefined;
-    for (const guid of [materials?.wood, materials?.leaf, doc.material]) {
+    for (const guid of [materials?.wood, materials?.leaf, materials?.heartwood, doc.material]) {
       if (typeof guid === "string" && target.index.entries.get(guid)?.type !== "forge.material") throw new Error(`Missing material ${guid}`);
+    }
+    if (typeof doc.linked === "string") {
+      const linkedType = target.index.entries.get(doc.linked)?.type;
+      const allowed = entry.type === "forge.deadwoodRecipe" ? ["forge.treeRecipe"] : ["forge.treeRecipe", "forge.rockRecipe"];
+      if (!linkedType || !allowed.includes(linkedType)) throw new Error(`Missing linked recipe ${doc.linked}`);
     }
     // A directly placed family can name a prototype by index. Generated foliage types are updated in this transaction.
     const familyId = outputId(entry.id, `${drafted}/family`);
@@ -332,6 +320,16 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   const stats: string[] = [], warnings: string[] = [];
   let generator: GeneratorName;
   let outputs: Output[];
+  const linkedDoc = (expected: readonly string[]): { type: string; doc: JsonObject } | null => {
+    if (typeof doc.linked !== "string") return null;
+    const linkedEntry = target.index.entries.get(doc.linked);
+    const linked = target.index.jsonAssets.get(doc.linked) as JsonObject | undefined;
+    if (!linkedEntry || !linked || !expected.includes(linkedEntry.type)) {
+      throw new Error(`${label}: linked recipe ${doc.linked} must be ${expected.join(" or ")}`);
+    }
+    return { type: linkedEntry.type, doc: linked };
+  };
+
   if (entry.type === "forge.rockRecipe") {
     generator = "rock";
     outputs = rockOutputs(entry.id, doc, folder, stem, stats, warnings);
@@ -348,6 +346,18 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   } else if (entry.type === "forge.grassRecipe") {
     generator = "grass";
     outputs = grassOutputs(entry.id, doc as GrassRecipeData, folder, stem, stats);
+  } else if (entry.type === "forge.deadwoodRecipe") {
+    generator = "deadwood";
+    const linked = linkedDoc(["forge.treeRecipe"]);
+    outputs = await deadwoodOutputs(entry.id, doc, folder, stem, stats, linked?.doc ?? null);
+  } else if (entry.type === "forge.litterRecipe") {
+    generator = "litter";
+    const linked = linkedDoc(["forge.treeRecipe", "forge.rockRecipe"]);
+    outputs = litterOutputs(
+      entry.id, doc, folder, stem, stats,
+      linked?.type === "forge.treeRecipe" ? linked.doc : null,
+      linked?.type === "forge.rockRecipe" ? linked.doc : null,
+    );
   } else if (entry.type === "forge.surfaceTextureRecipe") {
     generator = "surfaceTexture";
     outputs = await surfaceTextureOutputs(entry.id, doc, folder, stem, stats);
@@ -358,6 +368,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   /** A JSON output (no meta) of a seed the recipe no longer lists: its GUID is the derived one. */
   const ownsDocument = (path: string, id: string): boolean => {
     if (generator === "tree" && path === `${folder}/${stem}_leaf.material.json` && id === outputId(entry.id, "tree/leafMaterial")) return true;
+    if (generator === "deadwood" && path === `${folder}/${stem}_heartwood.material.json` && id === outputId(entry.id, "deadwood/heartwoodMaterial")) return true;
     const prefix = `${folder}/${stem}_`, suffix = ".foliagetype.json";
     const middle = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : "";
     const seed = /^\d+(_young)?$/.test(middle) ? middle : undefined;
