@@ -9,9 +9,11 @@
 //
 // albedo: rgb sRGB colour (the material's colour × its texture), a coverage;
 // normal: rg octahedral object-space normal, b the crown light, a threshold
-// (leaves) / 0 (wood).
+// (leaves) / 0 (wood). Every frame is cropped to the tree (PG3b.4, `crops`):
+// wood and leaves share the crop, so their channels stay aligned.
 
 import { bakeImpostorAtlas } from "../bake/impostorAtlas.ts";
+import type { ImpostorTexelRect } from "../bake/impostorBounds.ts";
 import type { BakeSurface, BakeTexture } from "../bake/rasterizer.ts";
 import type { Vec3 } from "../vector.ts";
 import type { TreeLodMesh } from "./treeMesh.ts";
@@ -38,7 +40,16 @@ export interface TreeImpostor {
   readonly normal: Uint8Array;
   readonly center: Vec3;
   readonly radius: number;
+  /** PG3b.4: per frame the canonical texel rectangle the cropped frame holds (null: empty frame). */
+  readonly crops: readonly (ImpostorTexelRect | null)[];
 }
+
+/**
+ * The crop of every tree frame (PG3b.2 / PG3b.4): 2 canonical texels around what any layer covers (bilinear
+ * filtering, the dilated rim), and 6 cropped texels kept empty to the frame's edge (its mips up to 32 px do not
+ * reach the neighbour frame's tree).
+ */
+export const TREE_IMPOSTOR_CROP = { padTexels: 2, gutter: 6 } as const;
 
 const uvsOf = (uvs: Float32Array, surface: TreeImpostorSurface): Float32Array => {
   const [tu, tv] = surface.tiling ?? [1, 1];
@@ -68,7 +79,9 @@ export function bakeTreeImpostor(
       shade: column(lod0.leaves, 1), keepNormals: true,
     });
   }
-  const atlas = bakeImpostorAtlas(surfaces, { views: options.views ?? 8, frameSize: options.frameSize ?? 128, layers: 2, supersample: options.supersample ?? 2 });
+  const atlas = bakeImpostorAtlas(surfaces, {
+    views: options.views ?? 8, frameSize: options.frameSize ?? 128, layers: 2, supersample: options.supersample ?? 2, crop: TREE_IMPOSTOR_CROP,
+  });
   const { size } = atlas, width = size * 2;
   const albedo = new Uint8Array(width * size * 4), normal = new Uint8Array(width * size * 4);
   atlas.layers.forEach((layer, index) => {
@@ -77,5 +90,5 @@ export function bakeTreeImpostor(
       normal.set(layer.normal.subarray(y * size * 4, (y + 1) * size * 4), (y * width + index * size) * 4);
     }
   });
-  return { width, height: size, views: atlas.views, frameSize: atlas.frameSize, albedo, normal, center: atlas.center, radius: atlas.radius };
+  return { width, height: size, views: atlas.views, frameSize: atlas.frameSize, albedo, normal, center: atlas.center, radius: atlas.radius, crops: atlas.crops! };
 }

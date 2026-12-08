@@ -18,6 +18,7 @@ import { generatedOutputId } from "../../engine/procgen/recipeOutput.ts";
 import { familyMemory, memoryText } from "../../engine/procgen/recipeMemory.ts";
 import { defaultTreeLeafMaterial, treePrototypes } from "../../engine/procgen/tree/treeRecipe.ts";
 import type { TreeImpostor } from "../../engine/procgen/tree/treeImpostor.ts";
+import { impostorFrameTable } from "../../engine/procgen/bake/impostorBounds.ts";
 import type { PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
 import { createSurfaceMaterial, surfaceTextureSlots, type SurfaceMaterialData } from "../materials/surfaceMaterial.ts";
 import { impostorPart } from "../plant/impostorMaterial.ts";
@@ -184,7 +185,9 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
         for (const part of column.lod.parts) subject.add(meshOf(part, column.lod, shown!.look, origin, column.seed, height));
       } else if (impostor) {
         const { baked, textures } = impostor;
-        const part = impostorPart({ albedo: textures[0]!, normal: textures[1]!, views: baked.views, center: new Vector3(...baked.center), radius: baked.radius }, "preview");
+        const cuts = recipe.impostor as { woodCutoff: number; leafCutoff: number };
+        const part = impostorPart({ albedo: textures[0]!, normal: textures[1]!, views: baked.views, center: new Vector3(...baked.center), radius: baked.radius,
+          frames: impostorFrameTable(baked.crops, baked.frameSize), woodCutoff: cuts.woodCutoff, coverageCutoff: cuts.leafCutoff }, "preview");
         const material = (part.material as Material).clone() as NodeMaterial;
         shade(material, "Impostor", origin, column.seed, height);
         drawn.push(part.geometry, part.material as Material, material);

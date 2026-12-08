@@ -1,7 +1,7 @@
 {
   "schema": "forge.plantFamily/1",
   "id": "ast_2231908d20865d18b0d180b126a7bf2f",
-  "generatorVersion": 6,
+  "generatorVersion": 7,
   "prototypes": [
     {
       "seed": 1,

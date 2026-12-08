@@ -36,8 +36,11 @@ export interface ImpostorSlot {
   readonly color?: string | null;
   /** Pixels per frame side (PG3b); 0 or absent when unknown. */
   readonly frameSize?: number;
-  /** Per-view card bounds as hex (PG3b.2, engine/procgen/bake/impostorBounds.ts); empty: the full card. */
+  /** Per-view crop = card bounds as hex (PG3b.2 / PG3b.4, engine/procgen/bake/impostorBounds.ts); empty: the full, uncropped card. */
   readonly frames?: string;
+  /** PG3b.4: the blended coverage from which wood / leaves show (the recipe's; defaults 0.2 / 0.3). */
+  readonly woodCutoff?: number;
+  readonly leafCutoff?: number;
 }
 
 /** A baked impostor atlas (PG3): its two textures, frames per side and the screen size it starts at. */
@@ -52,10 +55,13 @@ export interface ImpostorRef {
    */
   readonly color: readonly [number, number, number] | null;
   /**
-   * Per-view card rectangles in the frame plane (sphere radii), four floats per frame (PG3b.2); null: the full
-   * card (an atlas baked before the table, or a table that does not match the atlas).
+   * Per-view crop = card rectangles in the frame plane (sphere radii), four floats per frame (PG3b.2 / PG3b.4);
+   * null: the full card over uncropped frames (an atlas baked before the table, or a table that does not match).
    */
   readonly frames: Float32Array | null;
+  /** Coverage cuts (PG3b.4). */
+  readonly woodCutoff: number;
+  readonly leafCutoff: number;
 }
 
 const srgbChannel = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -78,6 +84,7 @@ export function impostorRef(value: ImpostorSlot | undefined): ImpostorRef | null
     ? {
       albedo: value.albedo, normal: value.normal, views: value.views, screenSize: value.screenSize, color: linearFromHex(value.color),
       frames: value.frames ? decodeImpostorFrames(value.frames, value.views, value.frameSize ?? 0) ?? unreadFrames(value.albedo) : null,
+      woodCutoff: value.woodCutoff ?? 0.2, leafCutoff: value.leafCutoff ?? 0.3,
     } : null;
 }
 

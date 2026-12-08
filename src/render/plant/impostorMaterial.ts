@@ -62,11 +62,14 @@ export interface ImpostorAtlasDraw {
    * drawn as leaves that never shed (an imported model baked at run time, plan 5c F3).
    */
   readonly layers?: 1 | 2;
-  /** Lower alpha cutoff for sparse, thin silhouettes that otherwise disappear in the atlas mips. */
+  /** The leaves' cut on the blended coverage (default 0.3; lower for sparse, thin silhouettes that otherwise disappear in the atlas mips). */
   readonly coverageCutoff?: number;
+  /** The wood's cut on the blended coverage (default 0.2; PG3b.4, the recipe's `impostor.woodCutoff`). */
+  readonly woodCutoff?: number;
   /**
    * Per-view card rectangles in the frame plane (sphere radii), four floats per frame in frame order (j × views
-   * + i: minX, maxX, minY, maxY; PG3b.2). Absent or null: the full card.
+   * + i: minX, maxX, minY, maxY; PG3b.2): the card's bounds and, PG3b.4, the rectangle each atlas frame holds (its crop).
+   * Absent or null: the full card over uncropped frames.
    */
   readonly frames?: Float32Array | null;
 }
@@ -78,6 +81,19 @@ export interface ImpostorAtlasDraw {
 const tightCard = uniform(1);
 export function setImpostorTightCard(on: boolean): void {
   tightCard.value = on ? 1 : 0;
+}
+
+/**
+ * PG3b.4 dev A/B: every impostor's wood and leaf cuts times these (uniforms: changing them compiles nothing).
+ * The cuts themselves are the atlas's (the tree recipe's, per atlas uniforms).
+ */
+export interface ImpostorCoverage { readonly woodScale: number; readonly leafScale: number }
+const woodCutScale = uniform(1);
+const leafCutScale = uniform(1);
+export function setImpostorCoverage(coverage: Partial<ImpostorCoverage>): ImpostorCoverage {
+  if (coverage.woodScale !== undefined) woodCutScale.value = coverage.woodScale;
+  if (coverage.leafScale !== undefined) leafCutScale.value = coverage.leafScale;
+  return { woodScale: woodCutScale.value, leafScale: leafCutScale.value };
 }
 
 /** The frames' rectangles as a views × views float texture (read per vertex); the full card's for a plain atlas. */
@@ -216,6 +232,7 @@ export function applyImpostor(
   const axisX = offsetOf(vec2(1, 0)), axisY = offsetOf(vec2(0, 1));
   let low: V2 = vec2(1, 1), high: V2 = vec2(-1, -1);
   let conditioned: Node<"bool"> | null = null;
+  const rects: Node<"vec4">[] = [];
   frames.forEach((frame, k) => {
     const basis = frameBases[k]!;
     const m00 = dot(axisX, basis.right).div(radius), m01 = dot(axisY, basis.right).div(radius);
@@ -225,6 +242,7 @@ export function applyImpostor(
     conditioned = conditioned ? conditioned.and(ok) : ok;
     const inv = float(1).div(select(ok, det, float(1)));
     const rect = textureLoad(table, ivec2(frame)) as unknown as Node<"vec4">;
+    rects.push(rect);
     for (const p of [vec2(rect.x, rect.z), vec2(rect.y, rect.z), vec2(rect.x, rect.w), vec2(rect.y, rect.w)]) {
       const c = vec2(m11.mul(p.x).sub(m01.mul(p.y)), m00.mul(p.y).sub(m10.mul(p.x))).mul(inv);
       low = min(low, c); high = max(high, c);
@@ -237,11 +255,13 @@ export function applyImpostor(
   const worldOffset = view.right.mul(corner.x).add(view.up.mul(corner.y)).mul(instance.scale.mul(radius));
   const offset = offsetOf(corner);
 
-  // Per frame: the vertex projected on that frame's image plane (linear across the quad), frame offset included.
+  // Per frame: the vertex projected on that frame's image plane (linear across the quad), then onto the frame's
+  // crop (PG3b.4: the atlas frame holds only its rectangle; the full card's table maps the plane as it is).
   const frameUv = frames.map((frame, k) => {
-    const basis = frameBases[k]!;
-    const x = dot(offset, basis.right).div(radius).mul(0.5).add(0.5);
-    const y = float(0.5).sub(dot(offset, basis.up).div(radius).mul(0.5));
+    const basis = frameBases[k]!, rect = rects[k]!;
+    const px = dot(offset, basis.right).div(radius), py = dot(offset, basis.up).div(radius);
+    const x = px.sub(rect.x).div(max(rect.y.sub(rect.x), 1e-4));
+    const y = rect.w.sub(py).div(max(rect.w.sub(rect.z), 1e-4));
     return varying(vec4(frame, x, y), `vForgeImpostorFrame${k}`);
   });
   const blend = varying(weights, "vForgeImpostorWeights");
@@ -251,6 +271,8 @@ export function applyImpostor(
   const jitter = hash(instance.seed).sub(0.5).mul(0.24);
   let woodCover: Node<"float"> = float(0), leafCover: Node<"float"> = float(0);
   let woodRgb: V3 = vec3(0, 0, 0), leafRgb: V3 = vec3(0, 0, 0);
+  // The encoded normals blend as they are: decoding each frame first (PG3b.4) cost 0.5-1 ms of GPU over a
+  // forest seen from above and did not remove the top-view seam (that is in the atlas itself, §12).
   let woodOct: V2 = vec2(0, 0), leafOct: V2 = vec2(0, 0);
   let woodLight: Node<"float"> = float(0), leafLight: Node<"float"> = float(0);
   const single = atlas.layers === 1;
@@ -275,8 +297,8 @@ export function applyImpostor(
     woodLight = woodLight.add(wood.normal.z.mul(cw));
   });
   // Thin twigs bake to partial coverage: the wood keeps a lower cut than the leaves.
-  const isLeaf = leafCover.greaterThan(uniform(atlas.coverageCutoff ?? 0.3));
-  const shown = isLeaf.or(woodCover.greaterThan(0.2));
+  const isLeaf = leafCover.greaterThan(uniform(atlas.coverageCutoff ?? 0.3).mul(leafCutScale));
+  const shown = isLeaf.or(woodCover.greaterThan(uniform(atlas.woodCutoff ?? 0.2).mul(woodCutScale)));
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(shown) : shown;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(shown) : shown;
   if (role === "shadow") return { worldOffset };

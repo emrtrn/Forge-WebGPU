@@ -3,11 +3,14 @@
 // grid (impostorViews.ts) around the meshes' bounding sphere, each frame
 // dilated on its own (nothing bleeds across frames) and copied into one
 // square atlas per layer and output. Frame (i, j) occupies columns
-// i × frameSize.., rows j × frameSize.. (row 0 the top of the image).
+// i × frameSize.., rows j × frameSize.. (row 0 the top of the image). With
+// `crop` (PG3b.4) a frame holds only the rectangle its plant covers, drawn
+// anew at the full frame resolution; `crops` lists the rectangles.
 
 import type { Vec3 } from "../vector.ts";
 import { dilate, rasterize, type BakeSurface, type RasterLayer } from "./rasterizer.ts";
 import { impostorFrameBasis } from "./impostorViews.ts";
+import { coveredTexelRect, cropTexelRect, texelRectToPlane, type ImpostorTexelRect } from "./impostorBounds.ts";
 
 export interface ImpostorBakeOptions {
   /** Per side, default 8. */
@@ -20,6 +23,12 @@ export interface ImpostorBakeOptions {
   supersample?: number;
   /** Dilation passes per frame, default 4. */
   dilate?: number;
+  /**
+   * PG3b.4: each frame drawn a second time into the rectangle its first (canonical) drawing covers, padded by
+   * `padTexels` canonical texels and grown to leave `gutter` cropped texels empty on every side; the atlas's
+   * `crops` say where. Absent: every frame spans the sphere.
+   */
+  crop?: { readonly padTexels: number; readonly gutter: number; readonly alphaCut?: number };
 }
 
 export interface ImpostorAtlas {
@@ -34,6 +43,8 @@ export interface ImpostorAtlas {
   center: Vec3;
   radius: number;
   layers: RasterLayer[];
+  /** With `crop`: per frame (j × views + i) the canonical texel rectangle the frame holds; null: empty. */
+  crops?: (ImpostorTexelRect | null)[];
 }
 
 export function surfaceSphere(surfaces: readonly BakeSurface[]): { center: Vec3; radius: number } {
@@ -66,16 +77,31 @@ export function bakeImpostorAtlas(surfaces: readonly BakeSurface[], options: Imp
     albedo: new Uint8Array(size * size * 4),
     normal: new Uint8Array(size * size * 4),
   }));
+  const raster = { width: frameSize, height: frameSize, layers: options.layers, supersample: options.supersample ?? 2 };
+  const crops: (ImpostorTexelRect | null)[] = [];
   for (let j = 0; j < views; j++) for (let i = 0; i < views; i++) {
     const basis = impostorFrameBasis(views, i, j);
-    const frame = rasterize(surfaces, { center, ...basis, halfWidth: radius, halfHeight: radius, halfDepth: radius }, {
-      width: frameSize, height: frameSize, layers: options.layers, supersample: options.supersample ?? 2,
-    });
+    let frame = rasterize(surfaces, { center, ...basis, halfWidth: radius, halfHeight: radius, halfDepth: radius }, raster);
+    if (options.crop) {
+      const covered = coveredTexelRect((x, y) => Math.max(...frame.map((layer) => layer.albedo[(y * frameSize + x) * 4 + 3]!)),
+        frameSize, options.crop.alphaCut ?? 8, options.crop.padTexels);
+      const crop = covered ? cropTexelRect(covered, frameSize, options.crop.gutter) : null;
+      crops.push(crop);
+      if (crop) {
+        // The camera over the crop: its centre and half extents in the canonical frame plane (sphere radii).
+        const plane = texelRectToPlane(crop, frameSize);
+        const cx = ((plane.minX + plane.maxX) / 2) * radius, cy = ((plane.minY + plane.maxY) / 2) * radius;
+        const cropCenter: Vec3 = [0, 1, 2].map((k) => center[k]! + basis.right[k]! * cx + basis.up[k]! * cy) as Vec3;
+        frame = rasterize(surfaces, {
+          center: cropCenter, ...basis, halfWidth: ((plane.maxX - plane.minX) / 2) * radius, halfHeight: ((plane.maxY - plane.minY) / 2) * radius, halfDepth: radius,
+        }, raster);
+      }
+    }
     frame.forEach((layer, index) => {
       dilate(layer, frameSize, frameSize, options.dilate ?? 4);
       blit(layers[index]!.albedo, size, layer.albedo, frameSize, i * frameSize, j * frameSize);
       blit(layers[index]!.normal, size, layer.normal, frameSize, i * frameSize, j * frameSize);
     });
   }
-  return { size, views, frameSize, center, radius, layers };
+  return { size, views, frameSize, center, radius, layers, ...(options.crop ? { crops } : {}) };
 }

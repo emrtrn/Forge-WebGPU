@@ -100,12 +100,12 @@ describe("forge generate (tree)", () => {
       variants: [2], growth: { ...source.growth, age: 12 }, impostor: { enabled: false } };
     await writeFile(join(project, recipe), JSON.stringify(doc));
     const result = await generateFromRecipe({ engineRoot, projectRoot: project, recipe });
-    expect(result.generatorVersion).toBe(6);
+    expect(result.generatorVersion).toBe(7);
     const read = async (name: string) => JSON.parse(await readFile(join(folder, name), "utf8"));
     const leaf = await read("sapling_leaf.material.json"), atlas = await read("sapling_leaf.ktx2.meta.json");
     const family = await read("sapling.plantfamily.json"), model = await read("sapling_2_lod0.glb.meta.json");
     expect(leaf).toMatchObject({ baseColorTexture: atlas.id, alphaMode: "mask", side: "double" });
-    expect(family).toMatchObject({ generatorVersion: 6, materials: { leaf: leaf.id }, twigTint: source.bark.twigTint });
+    expect(family).toMatchObject({ generatorVersion: 7, materials: { leaf: leaf.id }, twigTint: source.bark.twigTint });
     expect(model.import.materials[1]).toBe(leaf.id);
     expect(family.prototypes[0].height).toBeLessThan(source.height * 0.75);
   }, 60000);
@@ -113,7 +113,7 @@ describe("forge generate (tree)", () => {
     await writeFile(join(project, TREE), `${JSON.stringify({ schema: "forge.treeRecipe/3", id: "ast_00000000000000000000000000000def", variants: [2] })}\n`);
     const first = await generateFromRecipe({ engineRoot, projectRoot: project, recipe: TREE });
     expect(first.generator).toBe("tree");
-    expect(first.generatorVersion).toBe(6);
+    expect(first.generatorVersion).toBe(7);
     const names = (await readdir(join(project, "content/rocks/oak"))).sort();
     expect(names).toEqual([
       "oak.plantfamily.json", "oak_2.foliagetype.json",

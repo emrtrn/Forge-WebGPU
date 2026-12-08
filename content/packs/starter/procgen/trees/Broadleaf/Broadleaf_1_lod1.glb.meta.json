@@ -31,7 +31,7 @@
   "generated": {
     "recipe": "ast_1cc830feab66656728f8bf965079b68a",
     "generator": "tree",
-    "generatorVersion": 6,
+    "generatorVersion": 7,
     "contentHash": "2fe431219b06cc626e9053274500bfbc854eb728ec01f79fc9c983254ee55714"
   }
 }

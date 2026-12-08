@@ -48,6 +48,7 @@ interface Dev {
   foliageType(guid: string, patch: Record<string, unknown> | null): Promise<void>;
   foliageLod(lod: number | null): Promise<void>;
   impostorTightCard(on: boolean): Promise<void>;
+  impostorCoverage(coverage: { woodScale?: number; leafScale?: number }): Promise<{ woodScale: number; leafScale: number }>;
   spawn(raw: unknown[]): string[];
   destroy(ids: string[]): void;
   gpuDriven: {
@@ -230,6 +231,11 @@ const TREE: readonly [number, number] = [300, 322];
 /** `FORGE_IMPOSTOR_CANDIDATES` names the folder (PG3b.0 baseline: `pg3b-baseline`), so a later step keeps the earlier shots. */
 const CANDIDATES_NAME = process.env.FORGE_IMPOSTOR_CANDIDATES ?? "pg3b";
 const CANDIDATES = join(RENDER_REFS, "candidates", CANDIDATES_NAME);
+/** `FORGE_IMPOSTOR_COVERAGE=<wood scale>,<leaf scale>` (PG3b.4 sweep): every impostor's cuts times these for the run; absent: 1. */
+const COVERAGE = (() => {
+  const [woodScale, leafScale] = (process.env.FORGE_IMPOSTOR_COVERAGE ?? "").split(",").map((v) => (v.trim() === "" ? undefined : Number(v)));
+  return { ...(woodScale !== undefined ? { woodScale } : {}), ...(leafScale !== undefined ? { leafScale } : {}) };
+})();
 
 interface Prototype { family: string; guid: string; index: number; young: boolean; height: number; radius: number; impostorScreenSize: number }
 
@@ -278,6 +284,8 @@ interface Metrics {
   iou: number; lod0Iou: number; coverage: number; lod2Pixels: number; impostorPixels: number; colourStep: number; lumaLod2: number; lumaImpostor: number;
   /** PG3b.3: share of the impostor's or the full card's pixels that differ between the two (> 2 per channel); 0 is the same image. */
   cardDiff: number;
+  /** PG3b.4: the impostor against LOD 0 (the reference where LOD 2 drops twigs, winter): IoU and coverage ratio. */
+  iouLod0: number; coverageLod0: number;
 }
 
 /** LOD 0 / LOD 2 / impostor (tight card) / impostor (full card) cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
@@ -325,7 +333,8 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       return either ? shared / either : 0;
     };
     const metrics = {
-      iou: iouOf(blocks[1]!, blocks[2]!), lod0Iou: iouOf(blocks[0]!, blocks[1]!),
+      iou: iouOf(blocks[1]!, blocks[2]!), lod0Iou: iouOf(blocks[0]!, blocks[1]!), iouLod0: iouOf(blocks[0]!, blocks[2]!),
+      coverageLod0: counts[0] ? counts[2]! / counts[0]! : 0,
       coverage: counts[1] ? counts[2]! / counts[1]! : 0, lod2Pixels: counts[1]!, impostorPixels: counts[2]!,
       colourStep: both ? step / both : 0, lumaLod2: both ? lumA / both : 0, lumaImpostor: both ? lumB / both : 0,
       cardDiff: cardEither ? cardDiffer / cardEither : 0,
@@ -355,6 +364,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   await page.waitForTimeout(800);
   await evaluate(page, (d) => d.pause());
   await evaluate(page, (d) => d.levelSettings({ wind: { directionDeg: 45, strength: 0, gust: 0 } }));
+  const coverage = await evaluate(page, (d, arg) => d.impostorCoverage(arg as Record<string, number>), COVERAGE);
   const fov = (await evaluate(page, (d) => d.host()?.camera.fov ?? null)) ?? 60;
   const startHour = (await evaluate(page, (d) => d.environmentState()?.hour ?? null)) ?? 12;
   const canvasBox = (await page.getByTestId("forge-canvas").boundingBox())!;
@@ -434,7 +444,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
         const rounded = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, round(value)]));
         results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
-          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}`);
+          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}`);
       }
       await evaluate(page, (d) => d.foliageLod(null));
       await evaluate(page, (d, arg) => d.destroy([arg as string]), id);
@@ -443,5 +453,5 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });

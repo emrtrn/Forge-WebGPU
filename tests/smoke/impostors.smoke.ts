@@ -152,6 +152,9 @@ for (const backend of ["webgpu", "webgl"] as const) for (const [name, family] of
     for (const lod of [0, IMPOSTOR_LOD]) {
       await forge(page, "(d, a) => d.foliageLod(a)", lod);
       await steps(page, 120);
+      // Textures arrive in real time, not in stepped frames (WebGL2's first LOD 0 shot came in half drawn).
+      await page.waitForTimeout(1000);
+      await steps(page, 24);
     }
     const save = (file: string, image: Buffer): void => {
       if (webgl) return;

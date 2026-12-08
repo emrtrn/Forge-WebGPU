@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { decodeImpostorFrames, encodeImpostorFrames, frameRectShare, impostorFrameBounds, isEmptyFrameRect } from "./impostorBounds.ts";
+import {
+  cropTexelRect, decodeImpostorFrames, encodeImpostorFrames, frameRectShare, impostorTexelRects, texelRectToPlane,
+} from "./impostorBounds.ts";
 
 /** An empty RGBA atlas of `views` × `views` frames, `layers` side by side, and a setter for one texel's alpha. */
 function atlas(views: number, frameSize: number, layers = 1) {
@@ -12,66 +14,60 @@ function atlas(views: number, frameSize: number, layers = 1) {
   return { data, cover };
 }
 
-test("impostorFrameBounds: a frame's covered texels, padded, in the frame plane", () => {
+test("impostorTexelRects: a frame's covered texels, padded, and in the frame plane", () => {
   const { data, cover } = atlas(2, 8);
   // Frame (1, 0): texels x 2..5, y 1..3.
   for (let y = 1; y <= 3; y += 1) for (let x = 2; x <= 5; x += 1) cover(0, 1, 0, x, y);
-  const bounds = impostorFrameBounds(data, { views: 2, frameSize: 8, padTexels: 0 });
-  assert.equal(bounds.length, 4);
-  // Columns 2..5 -> edges 2 and 6 of 8: -0.5 .. 0.5; rows 1..3 -> edges 1 and 4: y 0.75 .. 0.
-  assert.deepEqual(bounds[1]!.rect, { minX: -0.5, maxX: 0.5, minY: 0, maxY: 0.75 });
-  for (const k of [0, 2, 3]) assert.ok(isEmptyFrameRect(bounds[k]!.rect), `frame ${k} empty`);
-  // 1 × 0.75 of the 2 × 2 frame.
-  assert.equal(frameRectShare(bounds[1]!.rect), 0.1875);
-
-  const padded = impostorFrameBounds(data, { views: 2, frameSize: 8, padTexels: 1 });
-  assert.deepEqual(padded[1]!.rect, { minX: -0.75, maxX: 0.75, minY: -0.25, maxY: 1 });
+  const rects = impostorTexelRects(data, { views: 2, frameSize: 8, padTexels: 0 });
+  assert.equal(rects.length, 4);
+  assert.deepEqual(rects[1], { left: 2, right: 6, top: 1, bottom: 4 });
+  for (const k of [0, 2, 3]) assert.equal(rects[k], null, `frame ${k} empty`);
+  // Columns 2..5 -> -0.5 .. 0.5; rows 1..3 -> y 0.75 .. 0; 1 × 0.75 of the 2 × 2 frame.
+  const plane = texelRectToPlane(rects[1]!, 8);
+  assert.deepEqual(plane, { minX: -0.5, maxX: 0.5, minY: 0, maxY: 0.75 });
+  assert.equal(frameRectShare(plane), 0.1875);
+  assert.deepEqual(impostorTexelRects(data, { views: 2, frameSize: 8, padTexels: 1 })[1], { left: 1, right: 7, top: 0, bottom: 5 });
 });
 
-test("impostorFrameBounds: the pad never leaves the frame; faint texels below the cut do not count", () => {
+test("impostorTexelRects: the pad never leaves the frame; faint texels below the cut do not count", () => {
   const { data, cover } = atlas(1, 8);
   cover(0, 0, 0, 0, 0);
   cover(0, 0, 0, 7, 7, 4);
-  const [frame] = impostorFrameBounds(data, { views: 1, frameSize: 8, padTexels: 2, alphaCut: 8 });
-  assert.deepEqual(frame!.rect, { minX: -1, maxX: -0.25, minY: 0.25, maxY: 1 });
+  assert.deepEqual(impostorTexelRects(data, { views: 1, frameSize: 8, padTexels: 2, alphaCut: 8 })[0], { left: 0, right: 3, top: 0, bottom: 3 });
 });
 
-test("impostorFrameBounds: every layer of a side-by-side atlas counts for the same frame", () => {
+test("impostorTexelRects: every layer of a side-by-side atlas counts for the same frame", () => {
   const { data, cover } = atlas(2, 8, 2);
   cover(0, 0, 1, 1, 6); // wood, frame (0, 1)
   cover(1, 0, 1, 6, 2); // leaves, same frame
-  const bounds = impostorFrameBounds(data, { views: 2, frameSize: 8, layers: 2, padTexels: 0 });
-  assert.deepEqual(bounds[2]!.rect, { minX: -0.75, maxX: 0.75, minY: -0.75, maxY: 0.5 });
-  assert.ok(isEmptyFrameRect(bounds[0]!.rect));
-  assert.throws(() => impostorFrameBounds(data, { views: 2, frameSize: 8 }), /bytes/);
+  const rects = impostorTexelRects(data, { views: 2, frameSize: 8, layers: 2, padTexels: 0 });
+  assert.deepEqual(rects[2], { left: 1, right: 7, top: 2, bottom: 7 });
+  assert.equal(rects[0], null);
+  assert.throws(() => impostorTexelRects(data, { views: 2, frameSize: 8 }), /bytes/);
 });
 
-test("impostorFrameBounds: bands follow the silhouette and reach across their edge by the pad", () => {
-  const { data, cover } = atlas(1, 16);
-  // A narrow trunk (x 7..8) in the lower half, a wide crown (x 2..13) in rows 2..7.
-  for (let y = 2; y <= 7; y += 1) for (let x = 2; x <= 13; x += 1) cover(0, 0, 0, x, y);
-  for (let y = 8; y <= 15; y += 1) for (let x = 7; x <= 8; x += 1) cover(0, 0, 0, x, y);
-  const [tight] = impostorFrameBounds(data, { views: 1, frameSize: 16, padTexels: 0, bands: 4 });
-  assert.deepEqual(tight!.bands, [[-0.75, 0.75], [-0.75, 0.75], [-0.125, 0.125], [-0.125, 0.125]]);
-  const [padded] = impostorFrameBounds(data, { views: 1, frameSize: 16, padTexels: 1, bands: 4 });
-  // Band 2 (rows 8..11) now sees row 7 of the crown within its pad.
-  assert.deepEqual(padded!.bands, [[-0.875, 0.875], [-0.875, 0.875], [-0.875, 0.875], [-0.25, 0.25]]);
-  const { data: empty } = atlas(1, 16);
-  assert.deepEqual(impostorFrameBounds(empty, { views: 1, frameSize: 16, bands: 2 })[0]!.bands, [null, null]);
+test("cropTexelRect: leaves the gutter empty once the crop fills the frame, on texel edges, within the frame", () => {
+  // 64 texels wide in a 128 frame; gutter 8 of 128 cropped texels -> 64 / (1 - 16 / 128) = 73.1 wide.
+  const crop = cropTexelRect({ left: 32, right: 96, top: 10, bottom: 110 }, 128, 8);
+  assert.deepEqual(crop, { left: 27, right: 101, top: 2, bottom: 118 });
+  // The covered part keeps >= 8 cropped texels to every edge.
+  assert.ok(((32 - crop.left) / (crop.right - crop.left)) * 128 >= 8);
+  assert.ok(((crop.bottom - 110) / (crop.bottom - crop.top)) * 128 >= 8);
+  // Near the frame's edge it clamps.
+  assert.deepEqual(cropTexelRect({ left: 0, right: 128, top: 2, bottom: 40 }, 128, 8), { left: 0, right: 128, top: 0, bottom: 43 });
 });
 
 test("encode / decodeImpostorFrames: texel edges round-trip exactly; empty and malformed tables", () => {
-  const { data, cover } = atlas(2, 8);
-  for (let y = 1; y <= 3; y += 1) for (let x = 2; x <= 5; x += 1) cover(0, 1, 0, x, y);
-  const bounds = impostorFrameBounds(data, { views: 2, frameSize: 8, padTexels: 1 });
-  const hex = encodeImpostorFrames(bounds, 8);
-  // Frame (1, 0): columns 1..7 (edges 1, 7), rows 0..5 (edges 0, 5); the others empty.
-  assert.equal(hex, "00000000" + "01070005" + "00000000" + "00000000");
-  const rects = decodeImpostorFrames(hex, 2, 8)!;
-  assert.deepEqual([...rects.subarray(4, 8)], [bounds[1]!.rect.minX, bounds[1]!.rect.maxX, bounds[1]!.rect.minY, bounds[1]!.rect.maxY]);
-  assert.deepEqual([...rects.subarray(0, 4)], [0, 0, 0, 0], "an empty frame is the centre point");
+  const rects = [null, { left: 1, right: 7, top: 0, bottom: 5 }, null, null];
+  const hex = encodeImpostorFrames(rects, 8);
+  assert.equal(hex, "000000000000" + "001007000005" + "000000000000" + "000000000000");
+  const table = decodeImpostorFrames(hex, 2, 8)!;
+  const plane = texelRectToPlane(rects[1]!, 8);
+  assert.deepEqual([...table.subarray(4, 8)], [plane.minX, plane.maxX, plane.minY, plane.maxY]);
+  assert.deepEqual([...table.subarray(0, 4)], [0, 0, 0, 0], "an empty frame is the centre point");
   assert.equal(decodeImpostorFrames(hex, 3, 8), null, "wrong frame count");
-  assert.equal(decodeImpostorFrames(hex.replace("0107", "zz07"), 2, 8), null, "not hex");
+  assert.equal(decodeImpostorFrames(hex.replace("001007", "zz1007"), 2, 8), null, "not hex");
   assert.equal(decodeImpostorFrames(undefined, 2, 8), null);
-  assert.throws(() => encodeImpostorFrames(bounds, 256), /byte/);
+  assert.equal(decodeImpostorFrames(encodeImpostorFrames([{ left: 0, right: 256, top: 3, bottom: 250 }], 256), 1, 256)![1], 1, "a 256 px frame's right edge");
+  assert.throws(() => encodeImpostorFrames(rects, 4096), /digits/);
 });
