@@ -1755,6 +1755,8 @@ kullanıcıda).
       sayılar uniform olur (shader sabiti değil), yeni LOD / görünüm ısınma kuyruğundan geçer, gölge
       geçişi de ısınır; `measure:lod-hitch` ve `measure:world-builder` PG3b'den önce ve sonra koşulur.
       P0, kullanıcı görsel kabulüyle kapanmadan PG3b başlamaz. **Sağlandı:** P0 2026-12-08 kullanıcı kabulüyle kapandı.
+      **Durum (2026-12-08):** ayrıntılı plan ve ilerleme [PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md)
+      §12'de; PG3b.0–1 baseline / denetim ve PG3b.2–3'ün dikdörtgen sıkı kartı (`6ab4980`) yapıldı.
       Çıkış noktası, GTA 6 için paylaşılan
       teknik: atlas bizimkiyle aynı (yarım küre 8 × 8, en yakın 3 görüş harmanı), fark karttadır. Tek kare
       yerine siluete oturan 8 quad kullanılıyor; alfa testine giden alan küçülüyor. Atlasta ayrıca derinlik

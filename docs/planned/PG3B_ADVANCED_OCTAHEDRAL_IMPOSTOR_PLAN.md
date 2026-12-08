@@ -170,12 +170,12 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 
 ### PG3b.2 — Görüş başına konservatif sınır tablosu (ana plan adım 2)
 
-- [ ] Her view için odun + yaprak coverage birleşiminden normalize edilmiş sınırları hesapla. Mevsimsel dökülme bu sınırları değiştirmek zorunda değildir; en geniş geçerli silueti kapsasın.
-- [ ] Sıkı dikdörtgen ve isteğe bağlı 4/8 yatay bant için min/max X ve Y aralıklarını üret. Boş bantlara açık temsil tanımla.
-- [ ] Antialias, dilation, texel filtering, reprojection ve olası sway için konservatif padding hesapla. Alpha eşiği ve padding parametreleri sürümlü olsun.
+- [x] Her view için odun + yaprak coverage birleşiminden normalize edilmiş sınırları hesapla. Mevsimsel dökülme bu sınırları değiştirmek zorunda değildir; en geniş geçerli silueti kapsasın. (`src/engine/procgen/bake/impostorBounds.ts`; iki katmanın bütün alfa > 8 texel'leri, dökülme eşiğine bakmadan.)
+- [ ] Sıkı dikdörtgen ve isteğe bağlı 4/8 yatay bant için min/max X ve Y aralıklarını üret. Boş bantlara açık temsil tanımla. (Dikdörtgen içerikte; bantları yardımcı hesaplıyor, boş bant = boş dikdörtgen; içeriğe ve shader'a bant denemesiyle, PG3b.3.)
+- [x] Antialias, dilation, texel filtering, reprojection ve olası sway için konservatif padding hesapla. Alpha eşiği ve padding parametreleri sürümlü olsun. (2 texel pad, alfa eşiği 8 / 255, `tools/procgen/treeOutputs.ts`; sway kartı kaydırmıyor, bütün örnek birlikte döner. Ayrı sürüm alanı yok: değerler değişirse `generatorVersion` artar ve içerik yeniden üretilir.)
 - [ ] Her frame'in kaynak projection rect, atlas crop rect ve mapping dönüşümünü kaydet. Odun/yaprak ayrı crop kullanılırsa iki dönüşüm açıkça saklanmalı; varsayılan ortak crop önerilir.
 - [ ] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin.
-- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1).
+- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1). (Atlas başına views × views RGBA32F doku, vertex'te `textureLoad`; tablosuz atlas paylaşılan tam kart dokusunu okur. WebGPU doğrulandı; WebGL2 smoke'u açık.)
 
 **Örnek kavramsal sözleşme** (mevcut gerçek schema değildir; migration sonrası adlandırmayı repo kuralları belirler):
 
@@ -205,10 +205,10 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 
 ### PG3b.3 — Tight-fitting geometry (ana plan adım 3)
 
-- [ ] Önce iki üçgenli view-dependent sıkı dikdörtgen geliştir. Ardından 4 bant (8 üçgen) ve 8 bant (16 üçgen) seçeneklerini aynı shader ve atlas üzerinde deneysel olarak karşılaştır.
-- [ ] Üç seçili frame'in sınırlarını mevcut billboard projection uzayına konservatif olarak taşı ve birleşimlerini kullan. Farklı frame basis'lerindeki min/max değerlerini dönüşüm yapmadan doğrudan birleştirme; grazing/ill-conditioned bakışlarda güvenli tam quad fallback uygula.
-- [ ] Harman ağırlığı sıfıra yaklaşırken siluet sınırı aniden daralmamalı. Frame hücre ve üçgen diyagonali sınırlarında coverage atlaması oluşmamalı.
-- [ ] Bounds ve geometry değişikliği mevcut per-frame UV reprojection'ı değiştirmesin. UV'ler canonical plane koordinatları üzerinden hesaplanmalı.
+- [ ] Önce iki üçgenli view-dependent sıkı dikdörtgen geliştir. Ardından 4 bant (8 üçgen) ve 8 bant (16 üçgen) seçeneklerini aynı shader ve atlas üzerinde deneysel olarak karşılaştır. (Dikdörtgen `6ab4980`; bant denemesi açık.)
+- [x] Üç seçili frame'in sınırlarını mevcut billboard projection uzayına konservatif olarak taşı ve birleşimlerini kullan. Farklı frame basis'lerindeki min/max değerlerini dönüşüm yapmadan doğrudan birleştirme; grazing/ill-conditioned bakışlarda güvenli tam quad fallback uygula. (Kart ekseninden kare düzlemine 2 × 2 M_k; her karenin dikdörtgen köşeleri M_k⁻¹ ile kart uzayına, birleşim [-1, 1]'e kırpılır; |det| ≤ 0,2'de tam kart.)
+- [x] Harman ağırlığı sıfıra yaklaşırken siluet sınırı aniden daralmamalı. Frame hücre ve üçgen diyagonali sınırlarında coverage atlaması oluşmamalı. (Ağırlığı sıfır olan kare de birleşimde; 98 durumda sıkı / tam kart farkı ≤ %1,5 piksel, §12.)
+- [x] Bounds ve geometry değişikliği mevcut per-frame UV reprojection'ı değiştirmesin. UV'ler canonical plane koordinatları üzerinden hesaplanmalı.
 - [ ] Instance yaw, scale, eğim ve mevcut dünya-up kurallarıyla birlikte doğrula. Gölge geçidinde ışığın kamera/projeksiyon semantiğini ayrıca doğrula.
 - [ ] Mesh→impostor tamamlayıcı fade, dither ve uzaklık culling davranışını koru. Blend süresince kayıp/kopya silhouette oluşmamalı.
 
@@ -476,3 +476,30 @@ Her uygulama diliminin sonunda şu bilgileri raporla:
 **Sürümleme ve fallback (PG3b.0 önerisi).** Yeni atlas düzeni ailenin `generatorVersion`'ını 7'ye çıkarır; impostor yuvasına isteğe bağlı görüş tablosu eklenir (PG3b.2'de şema). Tablosu olmayan yuva bugünkü gibi tam kartla çizilir (legacy yol; aynı program, tablo verisi "tam kare" değerleriyle). İçe aktarılan modellerin çalışma anı bake'i (`impostorCache.ts`) bake çıktısı değişince `CACHE_VERSION`'ını artırır; anahtar zaten geometri, renk, doku ve bake seçeneklerini kapsıyor. Kayıt ve okuma sürümü bilinmeyen tabloda legacy yola düşer ve uyarır.
 
 **Açık.** Rüzgârlı hareket testi (PG3b.1), `measure:streaming` gerilemesi (PG3b dışı).
+
+### 2026-12-08 — PG3b.2 sınır tablosu ve PG3b.3 dikdörtgen sıkı kart (`6ab4980`)
+
+**Ne yapıldı.**
+
+- `src/engine/procgen/bake/impostorBounds.ts`: atlas karesi başına odun + yaprak kaplamasının dikdörtgeni (alfa > 8, 2 texel pad, kare düzleminde -1..1, y yukarı), isteğe bağlı satır bantları; kare başına 4 bayt (sol / sağ / üst / alt texel kenarı) hex kodlama. Okunamayan tablo `null` (tam kart, uyarı); boş kare merkez noktası.
+- Şema: `forge.foliageType` ve `forge.plantFamily` impostor yuvasına `frameSize` (0 = bilinmiyor) ve `frames` (boş = tam kart). Ağaç üreticisi (`tools/procgen/treeOutputs.ts`) yazar; yedi starter ağaç ailesinin 37 JSON'u yeniden üretildi, ikili dosyalar ve `generatorVersion` (6) değişmedi: atlas aynı, yalnız tabloyu taşıyan veri eklendi. Atlas düzeni değişince (PG3b.4) sürüm 7 olur.
+- `impostorMaterial.ts`: tablo atlas başına views × views RGBA32F doku (tablosuzlar paylaşılan tam kart dokusu), vertex'te üç karenin dikdörtgeni M_k⁻¹ ile kart uzayına, birleşim [-1, 1]'e kırpılır; |det| ≤ 0,2'de tam kart. Bütün tablolar aynı programı kullanır (§0.1). Genel bir uniform tam karta döner: `__forgeDev.impostorTightCard(false)`, derleme yok.
+- `measure:impostor`: maliyet testine `impostor-full` (aynı impostor tam kartla), teşhise dördüncü çekim ve `cardDiff` (sıkı / tam kartta 2 / 255'ten fazla farklı piksel oranı); çekim klasörü `FORGE_IMPOSTOR_CANDIDATES` (bu koşu `pg3b3-tight`).
+- İçe aktarılan modellerin çalışma anı bake'i (`modelImpostor.ts`) ve editörün tarif önizlemesi henüz tablo üretmiyor: tam kartla çizilir.
+
+**Görüntü (98 durum).** Sıkı ve tam kart aynı: farklı piksel oranı 0–%0,8, Pine'da %1–1,5 (kenar pikselleri, gözle fark yok). IoU / kaplama / ton baseline ile aynı; kusurlar 1–4 PG3b.4'e kalıyor.
+
+**Maliyet (World Builder 2 km, gizliye göre GPU farkı, ms).**
+
+| Poz | Gölge | Hepsi impostor, sıkı | Hepsi impostor, tam kart | Doğal (sıkı) |
+|---|---|---:|---:|---:|
+| Kuşbakışı (700 m) | açık | +3,76 | +4,57 | +3,57 |
+| Kuşbakışı (700 m) | kapalı | +3,74 | +4,72 | +3,70 |
+| Alçak, orman üstü | kapalı | +4,01 | +4,82 | +4,19 |
+| Alçak, orman üstü | açık | +5,02 | +4,70 | +6,85 |
+
+- Kuşbakışında impostor payı ~0,8–1,0 ms (~%20) azaldı; doğal foliage 4,3 → 3,6–3,7 ms. Alçak pozda gölge açıkken fark gürültüde (p95 12–13 ms; tam kart koşusu son sırada).
+- Beklenen %65–80'in altında: 700 m'de bir ağaç birkaç piksel; kare alanı değil, küçük üçgenlerin 2 × 2 fragment grubu ve vertex / culling işi baskın. Bantlar (PG3b.3'ün kalan maddesi) bu bölgede daha da az kazandırır; asıl kazanç yakın impostor'larda (T civarı, 40–80 px).
+- Gönderim, draw sayısı ve örnek sayısı sıkı / tam kartta aynı.
+
+**Sıradaki.** PG3b.3'ün kalanları (bant denemesi, eğim / gölge / geçiş doğrulaması, WebGL2), sonra PG3b.4 (kırpılmış atlas, kaplama kuralı, normal harmanı, ton). `smoke:render` push'tan önce.
