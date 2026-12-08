@@ -633,3 +633,11 @@ Kullanıcı kararı: bulunan en güçlü kol (mip bias) parametre olarak açıld
 - *Titreme* (`FORGE_IMPOSTOR_SHIMMER`: kamera kare başına 0,37 px yana kayarken ikinci zaman farkı, TRAA açık): T'de Oak 3,5 → 4,8, 2T'de Oak 2,5 → 7,0, Birch 3,9 → 13,9, Pine 4,1 → 11,4; LOD 0 aynı yerlerde 11–44. 0,5T'de doku büyütüldüğü için değişmiyor.
 - *Maliyet* (`-g cost`, `FORGE_IMPOSTOR_MIP_BIASES=-1,-2`, iki koşu): bias −1'in farkı gürültü içinde (ortalama +0,02 ms).
 - `impostors.smoke` WebGPU ve WebGL2'de geçti. Görsel kabul kullanıcıda.
+
+### 2026-12-08 — Uzaktan orman: impostor / LOD 0 karşılaştırması
+
+`measure:impostor:world` ile `FORGE_IMPOSTOR_WORLD_TEST=forest` (2 km World Builder dünyası, güneybatı ormanı, 35° aşağı, 150 / 300 / 600 m; adaylar `pg3b-forest-far-world`). Her pozda beş çekim: doğal, bias +1 ofsetli doğal, hepsi impostor, hepsi LOD 0 ve 4× süper örneklenmiş LOD 0.
+
+- **300 m:** Doğal çekim (impostor) süper örneklenmiş mesh'ten yumuşak değil, daha keskin ve hafif kumlu. Mesh referansı da yuvarlak, yumuşak taçlar gösteriyor. LOD 0'ın fazladan "ayrıntısı" alias pırıltısı.
+- **600 m:** Zorlanmış LOD 0 impostor'la piksel piksel aynı. O uzaklıktaki ağaçlar foliage batch'inden değil, uzak katmandan çiziliyor; uzak katman da aynı impostor atlasını kullanıyor. 4× referans da aynı görünüyor.
+- **Sonuç:** Uzaktaki topak görüntü impostor'un kaybı değil, o piksel boyutunda mesh'in de görünüşü. PG3b.5 (derinlik) bunu değiştirmez. Uzak ormanın okunurluğu ışık / gölge / ton tarafında (taçlar arası gölge, gölge mesafesi, renk çeşitliliği).
