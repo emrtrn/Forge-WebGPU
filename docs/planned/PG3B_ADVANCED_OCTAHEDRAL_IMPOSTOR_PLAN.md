@@ -538,7 +538,7 @@ Kırpmanın GPU maliyeti yok; bellek aynı (2048 × 1024 çift doku), tablo prot
 
 **Açık.** Kusur 1 (kış odunu kalın) için kesim kararı kullanıcıda (2026-12-08: 0,3, aşağıda); kalan kalınlık çözünürlük ve üç karenin birleşiminden. Kusur 2 (taç topak / boşluksuz) kırpmayla biraz keskinleşti, kaplama 1,13×; daha fazlası için 256 px kare (4× bellek) ya da PG3b.5 depth bütçe kararı. Kusur 3 atlasın normal verisinde. Kusur 4 (ton) açık. İçe aktarılan model impostor'u kırpılmıyor. KTX2'nin eşik / kaplamaya etkisi ölçülmedi.
 
-### 2026-12-08 — Odun kesimi 0,3 ve taç topaklığı deneyi (`010db24`, ambient düzeltmesi commit bekliyor)
+### 2026-12-08 — Odun kesimi 0,3 ve taç topaklığı deneyi (`010db24`, `bb97b7b`)
 
 **Odun kesimi.** Kullanıcı kararı: varsayılan 0,3 (şema, yuva, üretici, shader yedeği; starter ağaçlarının 37 yuvası, atlaslar değişmedi). Kış odunu LOD 0'a göre 1,50× → 1,16×.
 
