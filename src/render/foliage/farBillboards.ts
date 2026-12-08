@@ -138,7 +138,7 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
         entry.keys.push(resourceKey.texture(ref.albedo, "srgb"), resourceKey.texture(ref.normal, "linear"));
         const [albedo, normal] = await Promise.all([world.texture(ref.albedo, "srgb"), world.texture(ref.normal, "linear")]);
         if (entry.disposed) return;
-        draw = { albedo, normal, views: ref.views, center: sphere.center.clone(), radius: sphere.radius };
+        draw = { albedo, normal, views: ref.views, center: sphere.center.clone(), radius: sphere.radius, frames: ref.frames };
         // The bake's colour; reading the atlas back works only for an uncompressed one.
         const color = ref.color ?? textureMeanColor(albedo, "right");
         entry.look = color ? { color, radius: sphere.radius * CROWN_OF_SPHERE } : null;

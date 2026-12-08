@@ -6,6 +6,7 @@
 // plant binding (a `forge.plant` actor), so both draw the same thing.
 
 import type { PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
+import { decodeImpostorFrames } from "../../engine/procgen/bake/impostorBounds.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
 import type { FoliageTypeDraw } from "../foliage/foliageBatches.ts";
@@ -33,6 +34,10 @@ export interface ImpostorSlot {
   readonly screenSize: number;
   /** sRGB `#rrggbb` mean of the leaf layer, written by the bake; null when unknown. */
   readonly color?: string | null;
+  /** Pixels per frame side (PG3b); 0 or absent when unknown. */
+  readonly frameSize?: number;
+  /** Per-view card bounds as hex (PG3b.2, engine/procgen/bake/impostorBounds.ts); empty: the full card. */
+  readonly frames?: string;
 }
 
 /** A baked impostor atlas (PG3): its two textures, frames per side and the screen size it starts at. */
@@ -46,6 +51,11 @@ export interface ImpostorRef {
    * (KTX2) atlas cannot be read back at run time. Null: read from the loaded atlas when it can be.
    */
   readonly color: readonly [number, number, number] | null;
+  /**
+   * Per-view card rectangles in the frame plane (sphere radii), four floats per frame (PG3b.2); null: the full
+   * card (an atlas baked before the table, or a table that does not match the atlas).
+   */
+  readonly frames: Float32Array | null;
 }
 
 const srgbChannel = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -57,10 +67,18 @@ export function linearFromHex(hex: string | null | undefined): [number, number, 
   return [srgbChannel(((value >> 16) & 255) / 255), srgbChannel(((value >> 8) & 255) / 255), srgbChannel((value & 255) / 255)];
 }
 
+const unreadFrames = (albedo: string): null => {
+  console.warn(`impostor ${albedo}: its card bounds do not match the atlas; drawn with the full card`);
+  return null;
+};
+
 /** The impostor of a family prototype or foliage type, when both textures are set. */
 export function impostorRef(value: ImpostorSlot | undefined): ImpostorRef | null {
   return value && typeof value.albedo === "string" && value.albedo.length > 0 && typeof value.normal === "string" && value.normal.length > 0
-    ? { albedo: value.albedo, normal: value.normal, views: value.views, screenSize: value.screenSize, color: linearFromHex(value.color) } : null;
+    ? {
+      albedo: value.albedo, normal: value.normal, views: value.views, screenSize: value.screenSize, color: linearFromHex(value.color),
+      frames: value.frames ? decodeImpostorFrames(value.frames, value.views, value.frameSize ?? 0) ?? unreadFrames(value.albedo) : null,
+    } : null;
 }
 
 export interface FamilyPrototypeDraw {

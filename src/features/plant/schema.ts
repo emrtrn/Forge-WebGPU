@@ -82,6 +82,8 @@ export const PlantFamilyFields = {
             views: num({ min: 1, max: 32, default: 8, step: 1, hint: "Atlasın kenar başına görüş sayısı." }),
             screenSize: num({ min: 0, max: 1, default: 0.03, hint: "Impostor'a geçilen ekran boyu (yükseklik oranı)." }),
             color: color({ default: null, hint: "Yaprak katmanının ortalama rengi (üretim aracı yazar); uzak ton bunu kullanır." }),
+            frameSize: num({ min: 0, max: 255, default: 0, step: 1, hint: "Atlas karesinin kenarı, piksel (üretim aracı yazar; 0 bilinmiyor)." }),
+            frames: text({ default: "", pattern: "^(?:[0-9a-f]{8})*$", hint: "Görüş başına sıkı kart sınırları (PG3b; üretim aracı yazar). Boşsa tam kart." }),
           },
           { hint: "Uzak temsil (PG3 doldurur); boşsa çalışma anı kartı." },
         ),

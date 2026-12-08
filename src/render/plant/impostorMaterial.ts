@@ -30,10 +30,13 @@
 // matches the frames.
 
 import {
-  abs, clamp, cameraPosition, cameraViewMatrix, cross, dot, float, floor, hash, max, mix, normalize, select, smoothstep, texture,
-  transpose, uniform, uv, varying, vec2, vec3, vec4,
+  abs, clamp, cameraPosition, cameraViewMatrix, cross, dot, float, floor, hash, ivec2, max, min, mix, normalize, select, smoothstep, texture,
+  textureLoad, transpose, uniform, uv, varying, vec2, vec3, vec4,
 } from "three/tsl";
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, MeshStandardNodeMaterial, type Node, type NodeMaterial, type Texture, type Vector3 } from "three/webgpu";
+import {
+  BufferGeometry, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, Matrix4, MeshStandardNodeMaterial, NearestFilter, RGBAFormat,
+  type Node, type NodeMaterial, type Texture, type Vector3,
+} from "three/webgpu";
 import type { GpuBatchPart } from "../gpu/gpuDrivenBatch.ts";
 import { crownShade, instanceTone, seasonTint, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
@@ -61,6 +64,45 @@ export interface ImpostorAtlasDraw {
   readonly layers?: 1 | 2;
   /** Lower alpha cutoff for sparse, thin silhouettes that otherwise disappear in the atlas mips. */
   readonly coverageCutoff?: number;
+  /**
+   * Per-view card rectangles in the frame plane (sphere radii), four floats per frame in frame order (j × views
+   * + i: minX, maxX, minY, maxY; PG3b.2). Absent or null: the full card.
+   */
+  readonly frames?: Float32Array | null;
+}
+
+/**
+ * PG3b.3: every impostor opens only as far as its blended frames' bounds reach (1), or the full card (0, the
+ * PG3 card; dev A/B). One uniform for all: switching compiles nothing.
+ */
+const tightCard = uniform(1);
+export function setImpostorTightCard(on: boolean): void {
+  tightCard.value = on ? 1 : 0;
+}
+
+/** The frames' rectangles as a views × views float texture (read per vertex); the full card's for a plain atlas. */
+const fullTables = new Map<number, DataTexture>();
+const tables = new WeakMap<ImpostorAtlasDraw, DataTexture>();
+function tableTexture(atlas: ImpostorAtlasDraw): DataTexture {
+  const make = (data: Float32Array) => {
+    const table = new DataTexture(data, atlas.views, atlas.views, RGBAFormat, FloatType);
+    table.minFilter = NearestFilter; table.magFilter = NearestFilter; table.generateMipmaps = false;
+    table.needsUpdate = true;
+    return table;
+  };
+  if (atlas.frames && atlas.frames.length === atlas.views * atlas.views * 4) {
+    let table = tables.get(atlas);
+    if (!table) { table = make(atlas.frames); tables.set(atlas, table); }
+    return table;
+  }
+  let full = fullTables.get(atlas.views);
+  if (!full) {
+    const data = new Float32Array(atlas.views * atlas.views * 4);
+    for (let k = 0; k < data.length; k += 4) data.set([-1, 1, -1, 1], k);
+    full = make(data);
+    fullTables.set(atlas.views, full);
+  }
+  return full;
 }
 
 /** A plant's live appearance (plantDrawing.ts uniforms). */
@@ -88,8 +130,12 @@ export function impostorPart(atlas: ImpostorAtlasDraw, name: string): GpuBatchPa
   const id = `impostor${(nextAtlas += 1)}`;
   atlases.set(id, atlas);
   material.userData[IMPOSTOR_KEY] = id;
-  // The batch clones the part's material per view; the source's dispose ends the atlas entry.
-  material.addEventListener("dispose", () => atlases.delete(id));
+  // The batch clones the part's material per view; the source's dispose ends the atlas entry (and its table).
+  material.addEventListener("dispose", () => {
+    atlases.delete(id);
+    tables.get(atlas)?.dispose();
+    tables.delete(atlas);
+  });
   return { geometry, material, local: new Matrix4(), name: `${name}/impostor` };
 }
 
@@ -143,10 +189,9 @@ export function applyImpostor(
   const centreWorld = instance.origin.add(instance.basis.mul(center));
   const v = normalize(cameraPosition.sub(centreWorld));
   const view = basisOf(v);
-  const corner = uv().mul(2).sub(1);
-  const worldOffset = view.right.mul(corner.x).add(view.up.mul(corner.y)).mul(instance.scale.mul(radius));
-  const offset = toLocal.mul(worldOffset).div(scale2);
   const local = normalize(toLocal.mul(v));
+  // A card corner (-1..1 across the sphere) as an offset in template space.
+  const offsetOf = (corner: V2): V3 => toLocal.mul(view.right.mul(corner.x).add(view.up.mul(corner.y)).mul(instance.scale.mul(radius))).div(scale2);
 
   // The three frames around the local view direction (impostorViews.ts `impostorBlend`).
   const dy = max(local.y, 0);
@@ -162,9 +207,39 @@ export function applyImpostor(
     select(lower, cell.add(vec2(0, 1)), cell.add(vec2(1, 0))),
   ];
   const weights = select(lower, vec3(float(1).sub(f.x).sub(f.y), f.x, f.y), vec3(f.x.add(f.y).sub(1), float(1).sub(f.x), float(1).sub(f.y)));
+  const frameBases = frames.map((frame) => basisOf(hemiOctDecode(frame.div(views.sub(1)))));
+
+  // PG3b.3 tight card: a card point c maps to frame k's plane as M_k c (M_k from the two card axes' offsets);
+  // the card spans the preimages of every blended frame's rectangle (its four corners through M_k^-1), within
+  // the full card. An ill-conditioned M (never between neighbouring views) keeps the full card.
+  const table = tableTexture(atlas);
+  const axisX = offsetOf(vec2(1, 0)), axisY = offsetOf(vec2(0, 1));
+  let low: V2 = vec2(1, 1), high: V2 = vec2(-1, -1);
+  let conditioned: Node<"bool"> | null = null;
+  frames.forEach((frame, k) => {
+    const basis = frameBases[k]!;
+    const m00 = dot(axisX, basis.right).div(radius), m01 = dot(axisY, basis.right).div(radius);
+    const m10 = dot(axisX, basis.up).div(radius), m11 = dot(axisY, basis.up).div(radius);
+    const det = m00.mul(m11).sub(m01.mul(m10));
+    const ok = abs(det).greaterThan(0.2);
+    conditioned = conditioned ? conditioned.and(ok) : ok;
+    const inv = float(1).div(select(ok, det, float(1)));
+    const rect = textureLoad(table, ivec2(frame)) as unknown as Node<"vec4">;
+    for (const p of [vec2(rect.x, rect.z), vec2(rect.y, rect.z), vec2(rect.x, rect.w), vec2(rect.y, rect.w)]) {
+      const c = vec2(m11.mul(p.x).sub(m01.mul(p.y)), m00.mul(p.y).sub(m10.mul(p.x))).mul(inv);
+      low = min(low, c); high = max(high, c);
+    }
+  });
+  const tight = tightCard.greaterThan(0.5).and(conditioned!);
+  const cardLow = select(tight, clamp(low, -1, 1), vec2(-1, -1));
+  const cardHigh = select(tight, clamp(high, -1, 1), vec2(1, 1));
+  const corner = mix(cardLow, cardHigh, uv());
+  const worldOffset = view.right.mul(corner.x).add(view.up.mul(corner.y)).mul(instance.scale.mul(radius));
+  const offset = offsetOf(corner);
+
   // Per frame: the vertex projected on that frame's image plane (linear across the quad), frame offset included.
   const frameUv = frames.map((frame, k) => {
-    const basis = basisOf(hemiOctDecode(frame.div(views.sub(1))));
+    const basis = frameBases[k]!;
     const x = dot(offset, basis.right).div(radius).mul(0.5).add(0.5);
     const y = float(0.5).sub(dot(offset, basis.up).div(radius).mul(0.5));
     return varying(vec4(frame, x, y), `vForgeImpostorFrame${k}`);

@@ -47,6 +47,7 @@ interface Dev {
   environmentState(): { season?: string; hour?: number } | null;
   foliageType(guid: string, patch: Record<string, unknown> | null): Promise<void>;
   foliageLod(lod: number | null): Promise<void>;
+  impostorTightCard(on: boolean): Promise<void>;
   spawn(raw: unknown[]): string[];
   destroy(ids: string[]): void;
   gpuDriven: {
@@ -161,6 +162,8 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
     { id: "natural", visible: true, lod: null },
     { id: "lod2", visible: true, lod: 2 },
     { id: "impostor", visible: true, lod: IMPOSTOR_LOD },
+    // PG3b.3: the same impostors on the full PG3 card (the tight card's saving).
+    { id: "impostor-full", visible: true, lod: IMPOSTOR_LOD, tight: false },
   ] as const;
 
   const results: Record<string, unknown>[] = [];
@@ -175,6 +178,7 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
       for (const variant of variants) {
         await evaluate(page, (d, arg) => d.gpuDriven.levelVisible(arg as boolean), variant.visible);
         await evaluate(page, (d, arg) => d.foliageLod(arg as number | null), variant.lod);
+        await evaluate(page, (d, arg) => d.impostorTightCard(arg as boolean), !("tight" in variant && variant.tight === false));
         // Forced LODs and the shadow switch may compile programs: twice the warm-up before counting.
         await steps(page, WARM_FRAMES * 2);
         const sample: Step[] = [];
@@ -205,8 +209,12 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
     natural: round(gpu(pose.id, shadows, "natural") - gpu(pose.id, shadows, "hidden")),
     lod2: round(gpu(pose.id, shadows, "lod2") - gpu(pose.id, shadows, "hidden")),
     impostor: round(gpu(pose.id, shadows, "impostor") - gpu(pose.id, shadows, "hidden")),
+    impostorFull: round(gpu(pose.id, shadows, "impostor-full") - gpu(pose.id, shadows, "hidden")),
   })));
-  for (const share of shares) console.log(`share ${share.pose} shadows ${share.shadows ? "on" : "off"}: foliage natural +${share.natural}, all LOD 2 +${share.lod2}, all impostor +${share.impostor} ms GPU`);
+  for (const share of shares) {
+    console.log(`share ${share.pose} shadows ${share.shadows ? "on" : "off"}: foliage natural +${share.natural}, all LOD 2 +${share.lod2}, `
+      + `all impostor +${share.impostor} (full card +${share.impostorFull}) ms GPU`);
+  }
   expect(errors).toEqual([]);
   writeRecord("PG3b.0 / ALWR-0 baseline: impostor and shadow share on a generated forest", WORLD ? "impostor-cost-world" : "impostor-cost",
     { scene: WORLD ? { level: WORLD_BUILDER_LEVEL, size: process.env.FORGE_WB_SIZE ?? "2km" } : { level: derekavak.level, forest: FOREST }, warmFrames: WARM_FRAMES * 2, frames: FRAMES, scenarios: results, shares });
@@ -219,7 +227,9 @@ const TREES_DIR = join(REPO_ROOT, "content/packs/starter/procgen/trees");
 /** Starter tree families (vegetation plan PG5b); Hazel is a bush and draws no distant impostor worth judging here. */
 const FAMILIES = ["Broadleaf", "Oak", "Birch", "Maple", "Poplar", "Pine", "Conifer"] as const;
 const TREE: readonly [number, number] = [300, 322];
-const CANDIDATES = join(RENDER_REFS, "candidates", "pg3b-baseline");
+/** `FORGE_IMPOSTOR_CANDIDATES` names the folder (PG3b.0 baseline: `pg3b-baseline`), so a later step keeps the earlier shots. */
+const CANDIDATES_NAME = process.env.FORGE_IMPOSTOR_CANDIDATES ?? "pg3b";
+const CANDIDATES = join(RENDER_REFS, "candidates", CANDIDATES_NAME);
 
 interface Prototype { family: string; guid: string; index: number; young: boolean; height: number; radius: number; impostorScreenSize: number }
 
@@ -264,9 +274,13 @@ function casesOf(young: boolean): Case[] {
 }
 
 interface Clip { x: number; y: number; width: number; height: number }
-interface Metrics { iou: number; lod0Iou: number; coverage: number; lod2Pixels: number; impostorPixels: number; colourStep: number; lumaLod2: number; lumaImpostor: number }
+interface Metrics {
+  iou: number; lod0Iou: number; coverage: number; lod2Pixels: number; impostorPixels: number; colourStep: number; lumaLod2: number; lumaImpostor: number;
+  /** PG3b.3: share of the impostor's or the full card's pixels that differ between the two (> 2 per channel); 0 is the same image. */
+  cardDiff: number;
+}
 
-/** LOD 0 / LOD 2 / impostor cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
+/** LOD 0 / LOD 2 / impostor (tight card) / impostor (full card) cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
 async function compare(page: Page, images: Buffer[], scale: number, labels: string[]): Promise<{ metrics: Metrics; png: string }> {
   return page.evaluate(async ([sources, s, names]) => {
     const decoded = await Promise.all((sources as string[]).map(async (base64) => {
@@ -283,16 +297,20 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       ctx.drawImage(image, 0, 0);
       return ctx.getImageData(0, 0, w, h).data;
     });
-    const [empty, lod0, lod2, impostor] = pixels as [Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray];
+    const [empty, lod0, lod2, impostor, full] = pixels as [Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray];
     const lum = (d: Uint8ClampedArray, i: number) => 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
     const block = 4, columns = Math.ceil(w / block);
     const blocks = [new Set<number>(), new Set<number>(), new Set<number>()];
     const counts = [0, 0, 0];
-    let both = 0, step = 0, lumA = 0, lumB = 0;
+    let both = 0, step = 0, lumA = 0, lumB = 0, cardEither = 0, cardDiffer = 0;
     for (let i = 0; i < empty.length; i += 4) {
       const pixel = i / 4, cell = Math.floor(Math.floor(pixel / w) / block) * columns + Math.floor((pixel % w) / block);
       const base = lum(empty, i);
       const changed = [lod0, lod2, impostor].map((d) => Math.abs(lum(d, i) - base) > 10);
+      if (changed[2] || Math.abs(lum(full, i) - base) > 10) {
+        cardEither += 1;
+        if (Math.abs(impostor[i]! - full[i]!) > 2 || Math.abs(impostor[i + 1]! - full[i + 1]!) > 2 || Math.abs(impostor[i + 2]! - full[i + 2]!) > 2) cardDiffer += 1;
+      }
       changed.forEach((on, k) => { if (on) { blocks[k]!.add(cell); counts[k]! += 1; } });
       if (changed[1] && changed[2]) {
         both += 1;
@@ -310,11 +328,12 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       iou: iouOf(blocks[1]!, blocks[2]!), lod0Iou: iouOf(blocks[0]!, blocks[1]!),
       coverage: counts[1] ? counts[2]! / counts[1]! : 0, lod2Pixels: counts[1]!, impostorPixels: counts[2]!,
       colourStep: both ? step / both : 0, lumaLod2: both ? lumA / both : 0, lumaImpostor: both ? lumB / both : 0,
+      cardDiff: cardEither ? cardDiffer / cardEither : 0,
     };
     // Side by side, nearest-upscaled, a label strip on top.
-    const scaleBy = s as number, gap = 6, strip = 22;
+    const scaleBy = s as number, gap = 6, strip = 22, panels = decoded.length - 1;
     const out = document.createElement("canvas");
-    out.width = 3 * w * scaleBy + 2 * gap; out.height = h * scaleBy + strip;
+    out.width = panels * w * scaleBy + (panels - 1) * gap; out.height = h * scaleBy + strip;
     const ctx = out.getContext("2d")!;
     ctx.fillStyle = "#202020"; ctx.fillRect(0, 0, out.width, out.height);
     ctx.imageSmoothingEnabled = false;
@@ -404,14 +423,18 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
           await steps(page, 24);
           shots.push(await shoot(empty.clip));
         }
+        await evaluate(page, (d) => d.impostorTightCard(false));
+        await steps(page, 24);
+        shots.push(await shoot(empty.clip));
+        await evaluate(page, (d) => d.impostorTightCard(true));
         const scale = Math.max(1, Math.min(4, Math.round(360 / empty.clip.height)));
         const label = `${name}${proto.young ? "-young" : ""}-${c.id}`;
-        const { metrics, png } = await compare(page, [empty.image, ...shots], scale, ["LOD 0", "LOD 2", "Impostor"]);
+        const { metrics, png } = await compare(page, [empty.image, ...shots], scale, ["LOD 0", "LOD 2", "Impostor", "Impostor (full card)"]);
         writeFileSync(join(CANDIDATES, `${label}.png`), Buffer.from(png, "base64"));
         const rounded = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, round(value)]));
         results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
-          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}`);
+          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}`);
       }
       await evaluate(page, (d) => d.foliageLod(null));
       await evaluate(page, (d, arg) => d.destroy([arg as string]), id);
@@ -420,5 +443,5 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b.1 baseline: LOD 2 against the impostor per family", "impostor-diagnostics", { fov, startHour, tree: TREE, candidates: "candidates/pg3b-baseline", cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });

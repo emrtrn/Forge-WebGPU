@@ -25,10 +25,18 @@ import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import { defaultTreeLeafMaterial, treePrototypeRecipe, treePrototypes, treeRecipeAtlas } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import { generateTree } from "../../src/engine/procgen/tree/treeGenerator.ts";
 import { bakeTreeImpostor } from "../../src/engine/procgen/tree/treeImpostor.ts";
+import { encodeImpostorFrames, impostorFrameBounds } from "../../src/engine/procgen/bake/impostorBounds.ts";
 import { treeImpostorSurfaces, type TreeLooks } from "../../src/engine/procgen/tree/treeLook.ts";
 import { compressGlb } from "./glbCompress.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
 import { encodeRgbaKtx2 } from "./ktx2.ts";
+
+/**
+ * Texels the tight card keeps around a frame's covered texels (PG3b.2): the bilinear reach and the dilated rim.
+ * The card only clips: a clipped covered pixel would show as a cut edge, so the impostor measurement compares
+ * the tight card's image with the full card's.
+ */
+const IMPOSTOR_CARD_PAD = 2;
 
 const toLinear = (byte: number): number => { const c = byte / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const toSrgbByte = (linear: number): number => {
@@ -128,9 +136,12 @@ export async function treeOutputs(
         bytes += ktx2.length;
         binaryWithMeta(outputs, `${folder}/${stem}_${key}_impostor_${slot}.ktx2`, ids[slot], "forge.texture@2", ktx2, { anisotropy: 1, mipmaps: true }, generated);
       }
+      // PG3b.2: the per-view card bounds from the bake's own pixels (the KTX2 atlas cannot be read back).
+      const bounds = impostorFrameBounds(baked.albedo, { views: baked.views, frameSize: baked.frameSize, layers: 2, padTexels: IMPOSTOR_CARD_PAD });
       impostor = {
         albedo: ids.albedo, normal: ids.normal, views: baked.views, screenSize: round(impostorSettings.screenSize),
         color: leafMeanHex(baked.albedo, baked.width),
+        frameSize: baked.frameSize, frames: encodeImpostorFrames(bounds, baked.frameSize),
       };
       stats.push(`seed ${key} impostor: ${baked.views} × ${baked.views} views, ${baked.width} × ${baked.height} × 2 textures, ${bytes} bytes, ${Math.round(performance.now() - bakeStarted)} ms`);
     }

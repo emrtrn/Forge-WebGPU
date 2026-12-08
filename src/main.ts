@@ -507,6 +507,11 @@ async function start(): Promise<void> {
         remove: async () => (await devGpuDriven()).remove(),
         mirror: async (plane: Parameters<DevGpuDriven["mirror"]>[0]) => (await devGpuDriven()).mirror(plane),
       },
+      /** PG3b.3: impostors on their tight card (default) or the full PG3 card, for this page (A/B; nothing compiles). */
+      async impostorTightCard(on: boolean) {
+        const { setImpostorTightCard } = await import("./render/plant/impostorMaterial.ts");
+        setImpostorTightCard(on);
+      },
       /** Plan 5c R9b: the drawn world's zones after the last frame (zones, camera zone, visible, batches hidden / shadow only). */
       zones: () => viewer.host?.world?.zones?.stats() ?? null,
       /** Plan 5c R9a O5: high-poly props through the engine's static batch (`render/gpu/heavyPropsDev.ts`). */
