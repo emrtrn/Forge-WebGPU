@@ -200,7 +200,9 @@ function woodNodes(material: NodeMaterial, look: Appearance, snowColor: Node<"ve
   let rgb = bark;
   if (twigTint) {
     const crown = attribute("_leaf", "vec2");
-    rgb = bark.mul(mix(vec3(1, 1, 1), vec3(twigTint[0], twigTint[1], twigTint[2]), crown.x)).mul(crownShade(crown.y, look.crownDepth));
+    // A uniform, not a constant: families that differ only in it share one program (P0, first use).
+    const tint = vectorUniform(new Vector3(twigTint[0], twigTint[1], twigTint[2]));
+    rgb = bark.mul(mix(vec3(1, 1, 1), tint, crown.x)).mul(crownShade(crown.y, look.crownDepth));
   }
   material.colorNode = vec4(surfaceCover(rgb, look.snowWood, look.wet, snowColor, 0.35, 0.85), a);
   const lit = material as unknown as Lit;

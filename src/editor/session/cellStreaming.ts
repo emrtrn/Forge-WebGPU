@@ -38,6 +38,11 @@ export function createEditorCellStreaming(options: {
   readonly read: CellAssignOptions;
   readonly busy?: () => () => void;
   readonly status: (message: string, tone?: "info" | "warning" | "error") => void;
+  /**
+   * Resolves when a read cell may enter the level: one cell a frame, between frames (the editor's
+   * `afterFrame`). Its actors enter the world in one go, 5-35 ms; two in one frame held the view for 100 ms (P0).
+   */
+  readonly turn?: () => Promise<void>;
 }): EditorCellStreaming {
   const { level, client } = options;
   const held = new Set<string>();
@@ -52,6 +57,13 @@ export function createEditorCellStreaming(options: {
   const isHeld = (key: string): boolean => held.has(key) || (region !== null && overlaps(boundsOf(key), region));
   const notify = (): void => { for (const listener of [...listeners]) listener(); };
   const stop = level.onApplied((_changes, cause) => { if (cause === "reload") generation += 1; notify(); });
+  // Read cells enter in turn, never two in one turn.
+  let turns: Promise<void> = Promise.resolve();
+  const inTurn = (): Promise<void> => {
+    const next = turns.then(() => options.turn?.());
+    turns = next.catch(() => undefined);
+    return next;
+  };
 
   const read = (key: string): Promise<boolean> => {
     if (disposed) return Promise.resolve(false);
@@ -68,6 +80,11 @@ export function createEditorCellStreaming(options: {
         const checked = normalizeLevelCell(JSON.parse(file.text), options.read);
         if (!checked.value || !checked.ok || checked.value.cell !== key || checked.value.level !== level.level.id) {
           throw new Error(`Cell ${key} does not check`);
+        }
+        if (options.turn) {
+          await inTurn();
+          if (disposed || ticket !== generation) return false;
+          if (level.isLoaded(key)) return true;
         }
         const issues = level.loadCells([{ doc: checked.value, revision: file.revision }]);
         if (issues.some((issue) => issue.severity === "error")) throw new Error(issues.map((issue) => issue.message).join("; "));

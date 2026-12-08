@@ -129,6 +129,10 @@ export function createTriangleDrawing(renderer: WebGPURenderer, gpu: GpuDrivenDr
         planes, origin: [0, 0, 0] as const,
         ...(index === 0 ? { role: "main" as const, layer: MAIN_VIEW_LAYER } : { role: "shadow" as const, layer: shadowViewLayer(index) }),
       })));
+      // Its cull pipelines compile off the frame before the binding is handed out (P0 LOD stutter);
+      // the batch dispatches nothing until then. A failure leaves them to its first dispatch.
+      await batch.compileCompute?.().catch((error: unknown) => console.warn(`forge render: cull warmup failed (${root.name})`, error));
+      if (disposed) { gpu.removeBatch(batch); for (const geometry of derived) geometry.dispose(); throw new Error("triangles: drawing disposed during preprocessing"); }
       // compileAsync stages and detaches these objects. Preserve their actual
       // draw parents (including the optional bundle) for atomic activation.
       const preparedParents = new Map(batch.allMeshes.map((mesh) => [mesh, mesh.parent]));

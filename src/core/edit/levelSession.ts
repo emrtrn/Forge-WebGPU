@@ -274,8 +274,13 @@ export function openLevelSession(open: OpenLevelOptions, options: CellAssignOpti
     actor: (id) => byId.get(id),
     isLoaded,
     cellKeys: () => [...new Set([...onDisk, ...loaded, ...session.dirtyCells()])],
-    dirtyCells: () => [...partsToWrite(fileOf, assignCells(level.actors, level.settings, options).value, session.dirtyActors())]
-      .filter((key): key is string => key !== null),
+    dirtyCells: () => {
+      // Read every frame by the editor's streaming: nothing unsaved needs no cell assignment of the whole level.
+      const edited = session.dirtyActors();
+      if (edited.length === 0) return [];
+      return [...partsToWrite(fileOf, assignCells(level.actors, level.settings, options).value, edited)]
+        .filter((key): key is string => key !== null);
+    },
     updateCellIndex(index) {
       if (index !== null && index.level !== level.id) throw new Error(`The index belongs to level ${index.level}, not ${level.id}.`);
       onDisk.clear();

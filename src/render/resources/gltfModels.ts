@@ -19,13 +19,14 @@ import basisTranscoderWasm from "three/examples/jsm/libs/basis/basis_transcoder.
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { LoadingManager, type WebGPURenderer } from "three/webgpu";
+import { FileLoader, LoaderUtils, LoadingManager, type WebGPURenderer } from "three/webgpu";
 import { isJsonObject } from "../../core/index.ts";
 import type { AssetUrls } from "./assetUrls.ts";
 import { applyDefaultModelTextureAnisotropy, applyModelVertexColors, applyUvwMapping, ensureVertexNormals, modelMaterialSlots, type ModelVertexColors, type UvwSettings } from "./modelSetup.ts";
 import type { ModelSource, ModelTemplate } from "./worldResources.ts";
 import { modelSocketsOf } from "./skeletalSockets.ts";
 import { modelAnimationEventsOf } from "../../core/assets/modelAnimationEvents.ts";
+import { frameTurn } from "./frameTurn.ts";
 
 export class ModelNotFoundError extends Error {
   constructor(guid: string) {
@@ -79,11 +80,17 @@ export function createGltfModelSource(renderer: WebGPURenderer, urls: AssetUrls)
   loader.setMeshoptDecoder(MeshoptDecoder);
   loader.setKTX2Loader(ktx2);
   loader.setRequestHeader({ ...urls.headers });
+  const files = new FileLoader();
+  files.setResponseType("arraybuffer");
+  files.setRequestHeader({ ...urls.headers });
   return {
     async load(guid): Promise<ModelTemplate> {
       const url = urls.url(guid);
       if (url === null) throw new ModelNotFoundError(guid);
-      const gltf = await loader.loadAsync(url);
+      // Fetched freely, parsed in turn (frameTurn.ts): models streamed in together parse over several frames.
+      const data = await files.loadAsync(url) as ArrayBuffer;
+      await frameTurn();
+      const gltf = await loader.parseAsync(data, LoaderUtils.extractUrlBase(url));
       gltf.scene.name = guid;
       const settings = urls.importSettings(guid);
       ensureVertexNormals(gltf.scene);

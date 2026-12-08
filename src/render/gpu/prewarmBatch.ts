@@ -3,7 +3,8 @@
 // billboard type) drew at once, and its first frame compiled its pipelines synchronously: frames of
 // 300-700 ms with almost no script time. The batch's main and shadow views are built here, its meshes
 // handed to the host's warmup queue (compileAsync against the world's scene and pass), and put back
-// where they were drawn once compiled; until then they draw nothing. The static path does the same
+// where they were drawn once compiled; until then they draw nothing. Every LOD compiles here, not
+// only the ones the camera reaches now (P0 LOD stutter: each first LOD transition compiled on screen). The static path does the same
 // (triangles/triangleDrawing.ts).
 
 import type { Object3D } from "three/webgpu";
@@ -23,10 +24,18 @@ export async function prewarmGpuBatch(
     planes, origin: [0, 0, 0] as const,
     ...(index === 0 ? { role: "main" as const, layer: MAIN_VIEW_LAYER } : { role: "shadow" as const, layer: shadowViewLayer(index) }),
   })));
-  // The warmup stages and detaches the meshes: keep where each one draws (its batch root or bundle).
+  // Keep where each mesh draws (its batch root or bundle) and take it out until it is compiled: the
+  // batch is culled from the next frame on, and the host's queue is serial, so a mesh left in place
+  // would draw (and compile on screen) before its turn. The host compiles every mesh, whatever LOD
+  // this frame's cull leaves visible (renderHost.ts).
   const parents = new Map(batch.allMeshes.map((mesh) => [mesh, mesh.parent]));
+  for (const mesh of parents.keys()) mesh.removeFromParent();
   try {
+    // Its cull pipelines compile beside the draw pipelines; the batch dispatches once they are ready.
+    // A failed compute warmup leaves the batch to compile them on its first dispatch, as before.
+    const compute = batch.compileCompute?.().catch((error: unknown) => console.warn(`forge render: cull warmup failed (${batch.name})`, error));
     await prepare([...parents.keys()]);
+    await compute;
   } finally {
     // A mesh the batch replaced meanwhile (its buffers grew) stays out.
     const current = new Set(batch.allMeshes);

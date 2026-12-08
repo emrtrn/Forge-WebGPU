@@ -34,6 +34,7 @@ interface Dev {
   gpuDriven: {
     install(types: FoliageSceneType[], cullScale: number, castShadow?: boolean, bundle?: boolean): Promise<{ path: "gpu" | "cpu"; batches: number; instances: number; parts: number; draws: number }>;
     check(): Promise<Check[]>;
+    grow(): { before: number[]; after: number[] };
     stats(): { batches: number; instances: number; draws: number; views: number } | null;
     remove(): Promise<void>;
     mirror(plane: readonly [number, number, number, number] | null): Promise<void>;
@@ -175,6 +176,15 @@ for (const backend of ["webgpu", "webgl"] as const) test(`gpu culling (${backend
     const quality = host.quality;
     host.setQuality({ ...quality, settings: { ...quality.settings, shadowCasterMinTexels: threshold } });
   }, minTexels);
+  await steps(page, 4);
+
+  // P0: the instance buffers grow under views already built; the views read the new buffers (nothing is
+  // built again) and cull every instance, old and new, as the reference does.
+  const grown = await page.evaluate(() => (window as unknown as { __forgeDev: Dev }).__forgeDev.gpuDriven.grow());
+  expect(grown.after.every((generation, index) => generation > grown.before[index]!), "every batch's buffers grew").toBe(true);
+  await steps(page, 4);
+  const afterGrowth = await checkView("grown");
+  expect(total(afterGrowth), "the copies are culled as well").toBeGreaterThan(visibleP2);
 
   // The same batches without shadow views: the shadows they cast change the image.
   await dev(page).install(foliage.types, foliage.cullScale, false);

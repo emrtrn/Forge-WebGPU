@@ -32,6 +32,8 @@ import type { FeatureDef, JsonAssetTypeDef } from "../../core/index.ts";
 import { effectiveDevicePixelRatio, resolveQualitySettings, type QualityExtensions, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { probeMrtBudget, type MrtProbeResult, type ProbeDevice } from "../pipeline/mrtProbe.ts";
 import { createFramePipeline } from "../pipeline/renderPipeline.ts";
+import { createShadowWarmup } from "./shadowWarmup.ts";
+import { primeIndirectDraws } from "../gpu/indirectPrimer.ts";
 import type { AssetUrls } from "../resources/assetUrls.ts";
 import { createGltfModelSource, type GltfModelSource } from "../resources/gltfModels.ts";
 import { createResourceCache, type ResourceCache } from "../resources/resourceCache.ts";
@@ -210,6 +212,10 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     canvas.dataset.forgeMrtProbe = JSON.stringify(mrtProbe);
     if (!mrtProbe.ok) console.error(`forge render: the full MRT set (${mrtProbe.bytes} bytes per sample) does not fit this device: ${mrtProbe.error}`);
   }
+  // Dawn's indirect draw validation compiles on first use: pay it while the host opens (indirectPrimer.ts).
+  if (proof.isWebGPUBackend) {
+    await primeIndirectDraws(renderer).catch((error: unknown) => console.warn("forge render: indirect draw primer failed", error));
+  }
   const badge = mountBadge(document, container, proof, options.dev);
 
   // Evicted entries free their GPU objects; a material gives back its textures first (phase 5b step 5).
@@ -292,12 +298,20 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     compiling = true;
     const staging = new Group(); staging.add(...work.objects); staging.updateMatrixWorld(true);
     const culling = work.objects.map((object) => object.frustumCulled);
-    for (const object of work.objects) object.frustumCulled = false;
+    // Every object handed in compiles, whatever this frame's culling left
+    // visible: a GPU-driven batch hides the LODs its cull cannot reach from the
+    // current camera, and those are the ones its first transition would
+    // otherwise compile on screen (P0 LOD stutter, measure:lod-hitch).
+    const shown = work.objects.map((object) => object.visible);
+    for (const object of work.objects) { object.frustumCulled = false; object.visible = true; }
     // The batch is detached from the visible scene; the target scene supplies
     // its lights/environment and the frame pipeline supplies the pass formats.
+    // compileAsync projects before its first await: both are put back at once.
     const compiled = previewDraw ? renderer.compileAsync(staging, camera, work.scene) : pipeline.compile(staging, work.scene, camera);
-    work.objects.forEach((object, index) => { object.frustumCulled = culling[index]!; });
-    void compiled.then(() => {
+    work.objects.forEach((object, index) => { object.frustumCulled = culling[index]!; object.visible = shown[index]!; });
+    // Then the casters' shadow pass, which compileAsync leaves out (shadowWarmup.ts).
+    const preview = previewDraw !== null;
+    void compiled.then(() => (preview || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(() => {
       staging.clear();
       current.resolve();
     }, (error: unknown) => {
@@ -337,6 +351,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   };
 
   const pipeline = createFramePipeline(renderer);
+  const shadowWarmup = createShadowWarmup(renderer);
   const gpuDriven = createGpuDriven(renderer);
   const triangleSource = createTriangleSource(options.dev);
   const triangles = createTriangleDrawing(renderer, gpuDriven, triangleSource);
@@ -520,6 +535,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       gltf.dispose();
       pmrem.dispose();
       pipeline.dispose();
+      shadowWarmup.dispose();
       triangles.dispose();
       triangleSource.dispose();
       gpuDriven.dispose();

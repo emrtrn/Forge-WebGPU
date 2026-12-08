@@ -7,7 +7,10 @@
 // - Flight: the editor opens again low over the south-west forest and flies across the world toward
 //   the north-east at ~25 m/s for FLIGHT_S seconds (right mouse held, W, the wheel's speed steps), as
 //   a person navigating does: frame interval percentiles, frames over 50 / 100 / 500 ms, the time
-//   spent in frames over 50 ms.
+//   spent in frames over 50 ms. Per frame over 50 ms (P0): the pipelines, modules and resources made
+//   and the bytes uploaded in it (gpuApiLog.ts), and the long animation frames over it with their
+//   scripts (what ran: the frame callback, a promise continuation, a timer; none: the page waited on
+//   the GPU). `compiles`: every pipeline and module made while flying.
 // - Play: the editor's Play; the game tab's address is opened in a page of the same browser: time
 //   to its first drawn frame and its longest frame on the way.
 //
@@ -15,11 +18,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { installGpuApiLog, type GpuApiEvent } from "./gpuApiLog.ts";
 import { RENDER_REFS } from "./renderScenes.ts";
 import { git } from "./smokePage.ts";
 import { WORLD_BUILDER_LEVEL, WORLD_BUILDER_PROJECT_NAME } from "./worldBuilderScene.ts";
 
 const FLIGHT_S = 45;
+/** FORGE_WB_SHADERS=1: every shader module's WGSL by its hash (the record's `compiles` labels), `<stamp>-world-builder-shaders.json`. */
+const SHADERS = process.env.FORGE_WB_SHADERS === "1";
+/** FORGE_WB_TRACE=<seconds>: a Chrome trace (GPU process included) of the flight's first seconds, `<stamp>-world-builder-flight.trace.json`. */
+const TRACE_S = Number(process.env.FORGE_WB_TRACE ?? 0);
 /** Wheel steps while flying: 5.5 m/s x 1.15^11 ~ 25 m/s. */
 const SPEED_STEPS = 11;
 const READY_MS = 600_000;
@@ -39,14 +47,24 @@ const OVERVIEW = yawPitch([0, 700, 300], 0, -40);
 const LOW = yawPitch([-800, 45, -800], -135, -8);
 
 /** Frame intervals and Long Animation Frames from the page's first script on. */
+interface LongFrameScriptEntry { startTime: number; duration: number; invoker: string; sourceFunctionName: string; sourceURL: string; sourceCharPosition: number }
+interface LongFrame { start: number; duration: number; blocking: number; renderStart: number; scripts: { start: number; ms: number; invoker: string; source: string }[] }
+
 function installFrameLog(): void {
-  const log = { gaps: [] as number[], loaf: [] as { start: number; duration: number; blocking: number }[], from: 0 };
+  const log = { gaps: [] as number[], ends: [] as number[], loaf: [] as LongFrame[], from: 0 };
   (window as unknown as { __frames: typeof log }).__frames = log;
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        const frame = entry as PerformanceEntry & { blockingDuration?: number };
-        log.loaf.push({ start: frame.startTime, duration: frame.duration, blocking: frame.blockingDuration ?? 0 });
+        const frame = entry as PerformanceEntry & { blockingDuration?: number; renderStart?: number; scripts?: readonly LongFrameScriptEntry[] };
+        log.loaf.push({
+          start: frame.startTime, duration: frame.duration, blocking: frame.blockingDuration ?? 0, renderStart: frame.renderStart ?? 0,
+          // What ran: the rAF callback, a promise continuation, a timer, a worker message; where it came from.
+          scripts: (frame.scripts ?? []).map((script) => ({
+            start: script.startTime, ms: script.duration, invoker: script.invoker,
+            source: `${script.sourceFunctionName} ${script.sourceURL.split("/").pop()?.split("?")[0] ?? ""}:${script.sourceCharPosition}`,
+          })),
+        });
       }
     }).observe({ type: "long-animation-frame", buffered: true });
   } catch {
@@ -54,7 +72,7 @@ function installFrameLog(): void {
   }
   let last = 0;
   const tick = (now: number): void => {
-    if (last) log.gaps.push(now - last);
+    if (last) { log.gaps.push(now - last); log.ends.push(now); }
     last = now;
     requestAnimationFrame(tick);
   };
@@ -63,9 +81,46 @@ function installFrameLog(): void {
 
 async function framesSince(page: Page, from: number) {
   return page.evaluate((start) => {
-    const log = (window as unknown as { __frames: { gaps: number[]; loaf: { start: number; duration: number; blocking: number }[] } }).__frames;
-    return { gaps: log.gaps.slice(start), loaf: log.loaf };
+    const log = (window as unknown as { __frames: { gaps: number[]; ends: number[]; loaf: LongFrame[] } }).__frames;
+    return { gaps: log.gaps.slice(start), ends: log.ends.slice(start), loaf: log.loaf };
   }, from);
+}
+
+/**
+ * The frames over 50 ms and what the page asked of WebGPU inside each (gpuApiLog.ts): pipelines
+ * (sync / async), shader modules, textures, buffers, bind groups and bytes written. A long frame
+ * with none of these is GPU-process or script time of another kind.
+ */
+async function hitchCauses(page: Page, frames: { gaps: number[]; ends: number[]; loaf: LongFrame[] }) {
+  const events = await page.evaluate(() => (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? []);
+  const round = (value: number) => Math.round(value * 10) / 10;
+  return frames.gaps.flatMap((gap, index) => {
+    if (gap <= 50) return [];
+    const end = frames.ends[index]!, start = end - gap;
+    const inside = events.filter((event) => event.at >= start && event.at < end);
+    const count = (name: string) => inside.filter((event) => event.name === name).length;
+    return [{
+      at: round(start), ms: round(gap),
+      syncRender: count("createRenderPipeline"), asyncRender: count("createRenderPipelineAsync"),
+      syncCompute: count("createComputePipeline"), modules: count("createShaderModule"),
+      textures: count("createTexture"), buffers: count("createBuffer"), bindGroups: count("createBindGroup"),
+      uploadKiB: Math.round(inside.filter((event) => event.name.startsWith("write") || event.name.startsWith("copy")).reduce((sum, event) => sum + (event.bytes ?? 0), 0) / 1024),
+      // The main thread's long frames over the interval (none: it waited on the GPU or compositor), times from its start.
+      longFrames: frames.loaf.filter((frame) => frame.start < end && frame.start + frame.duration > start).map((frame) => ({
+        at: round(frame.start - start), ms: round(frame.duration), blocking: round(frame.blocking), render: round(frame.renderStart - start),
+        scripts: frame.scripts.filter((script) => script.ms >= 2).map((script) => `${round(script.start - start)} +${round(script.ms)} ${script.invoker} ${script.source}`),
+      })),
+    }];
+  });
+}
+
+/** The pipelines and shader modules made while flying: when asked, how long until they settled, what. */
+async function flightCompiles(page: Page, frames: { gaps: number[]; ends: number[] }) {
+  const events = await page.evaluate(() => (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? []);
+  const start = (frames.ends[0] ?? 0) - (frames.gaps[0] ?? 0), end = frames.ends.at(-1) ?? 0;
+  const round = (value: number) => Math.round(value * 10) / 10;
+  return events.filter((event) => event.at >= start && event.at < end && /Pipeline|ShaderModule/.test(event.name))
+    .map((event) => ({ at: round(event.at), ms: round(event.ms), name: event.name, label: event.label }));
 }
 
 const frameCount = (page: Page) => page.evaluate(() => (window as unknown as { __frames: { gaps: number[] } }).__frames.gaps.length);
@@ -102,6 +157,7 @@ test("World Builder world: editor open, a low flight and Play", async ({ browser
   test.setTimeout(1_800_000);
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
   await context.addInitScript(installFrameLog);
+  await context.addInitScript(installGpuApiLog);
 
   // Open, looking over the world.
   const overview = await openEditor(context, OVERVIEW);
@@ -118,15 +174,31 @@ test("World Builder world: editor open, a low flight and Play", async ({ browser
   await page.mouse.move(cx, cy);
   await page.mouse.down({ button: "right" });
   for (let step = 0; step < SPEED_STEPS; step += 1) await page.mouse.wheel(0, -100);
+  const tracing = TRACE_S > 0;
+  if (tracing) {
+    await browser.startTracing(page, { categories: ["blink.user_timing", "gpu", "gpu.service", "dawn", "disabled-by-default-gpu.dawn", "gpu.dawn", "disabled-by-default-gpu.service", "toplevel", "viz", "v8.execute"] });
+  }
+  const traceStamp = new Date().toISOString().replace(/[:.]/g, "-");
+  await page.evaluate(() => performance.mark("forge-flight-start"));
   const from = await frameCount(page);
   await page.keyboard.down("KeyW");
-  const until = Date.now() + FLIGHT_S * 1000;
+  const flightStart = Date.now();
+  const until = flightStart + FLIGHT_S * 1000;
+  let traced = !tracing;
   for (let i = 0; Date.now() < until; i += 1) {
     await page.mouse.move(cx + Math.sin(i / 40) * 3, cy);
     await page.waitForTimeout(100);
+    if (!traced && Date.now() - flightStart > TRACE_S * 1000) {
+      traced = true;
+      const buffer = await browser.stopTracing();
+      mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
+      writeFileSync(join(RENDER_REFS, "runs", `${traceStamp}-world-builder-flight.trace.json`), buffer);
+    }
   }
   await page.keyboard.up("KeyW");
-  const flight = stats((await framesSince(page, from)).gaps);
+  const shaders = SHADERS ? await page.evaluate(() => Object.fromEntries((window as unknown as { __shaderSources: Map<string, string> }).__shaderSources)) : null;
+  const flown = await framesSince(page, from);
+  const flight = { ...stats(flown.gaps), hitches: await hitchCauses(page, flown), compiles: await flightCompiles(page, flown) };
   await page.mouse.up({ button: "right" });
 
   // Play: the game tab's address, opened in a page of this browser.
@@ -152,4 +224,5 @@ test("World Builder world: editor open, a low flight and Play", async ({ browser
   mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   writeFileSync(join(RENDER_REFS, "runs", `${stamp}-world-builder.json`), `${JSON.stringify(record, null, 2)}\n`);
+  if (shaders) writeFileSync(join(RENDER_REFS, "runs", `${stamp}-world-builder-shaders.json`), JSON.stringify(shaders));
 });

@@ -497,6 +497,7 @@ async function start(): Promise<void> {
       gpuDriven: {
         install: async (types: Parameters<DevGpuDriven["install"]>[0], cullScale: number, castShadow?: boolean, bundle?: boolean) => (await devGpuDriven()).install(types, cullScale, castShadow, bundle),
         check: async () => (await devGpuDriven()).check(),
+        grow: async () => (await devGpuDriven()).grow(),
         level: async () => (await devGpuDriven()).level(),
         levelFar: async () => (await devGpuDriven()).levelFar(),
         levelVisible: async (visible: boolean) => (await devGpuDriven()).levelVisible(visible),

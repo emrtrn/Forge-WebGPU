@@ -133,7 +133,8 @@ export function applyImpostor(
   material: NodeMaterial, instance: InstanceShadingNodes, role: "main" | "shadow" | "camera", look: ImpostorLook | null,
 ): InstanceShadingResult {
   const atlas = isImpostor(material)!;
-  const views = atlas.views, radius = atlas.radius;
+  // The atlas's numbers are uniforms: impostors of other plants share the program and pipeline (P0, first use).
+  const views = uniform(atlas.views), radius = uniform(atlas.radius);
   const center = uniform(atlas.center.clone());
   const toLocal = transpose(instance.basis);
   const scale2 = instance.scale.mul(instance.scale).max(1e-8);
@@ -151,8 +152,8 @@ export function applyImpostor(
   const dy = max(local.y, 0);
   const sum = abs(local.x).add(dy).add(abs(local.z)).max(1e-6);
   const lx = local.x.div(sum), lz = local.z.div(sum);
-  const g = vec2(lx.add(lz), lx.sub(lz)).mul(0.5).add(0.5).mul(views - 1);
-  const cell = clamp(floor(g), 0, views - 2);
+  const g = vec2(lx.add(lz), lx.sub(lz)).mul(0.5).add(0.5).mul(views.sub(1));
+  const cell = clamp(floor(g), 0, views.sub(2));
   const f = clamp(g.sub(cell), 0, 1);
   const lower = f.x.add(f.y).lessThan(1);
   const frames = [
@@ -163,7 +164,7 @@ export function applyImpostor(
   const weights = select(lower, vec3(float(1).sub(f.x).sub(f.y), f.x, f.y), vec3(f.x.add(f.y).sub(1), float(1).sub(f.x), float(1).sub(f.y)));
   // Per frame: the vertex projected on that frame's image plane (linear across the quad), frame offset included.
   const frameUv = frames.map((frame, k) => {
-    const basis = basisOf(hemiOctDecode(frame.div(views - 1)));
+    const basis = basisOf(hemiOctDecode(frame.div(views.sub(1))));
     const x = dot(offset, basis.right).div(radius).mul(0.5).add(0.5);
     const y = float(0.5).sub(dot(offset, basis.up).div(radius).mul(0.5));
     return varying(vec4(frame, x, y), `vForgeImpostorFrame${k}`);
@@ -199,7 +200,7 @@ export function applyImpostor(
     woodLight = woodLight.add(wood.normal.z.mul(cw));
   });
   // Thin twigs bake to partial coverage: the wood keeps a lower cut than the leaves.
-  const isLeaf = leafCover.greaterThan(atlas.coverageCutoff ?? 0.3);
+  const isLeaf = leafCover.greaterThan(uniform(atlas.coverageCutoff ?? 0.3));
   const shown = isLeaf.or(woodCover.greaterThan(0.2));
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(shown) : shown;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(shown) : shown;

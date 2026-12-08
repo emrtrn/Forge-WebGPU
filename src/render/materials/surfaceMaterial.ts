@@ -61,6 +61,7 @@ import {
   smoothstep,
   texture,
   time,
+  uniform,
   uv,
   vec2,
   vec3,
@@ -75,6 +76,7 @@ import {
   MeshStandardNodeMaterial,
   type Node,
   type Texture,
+  Vector2,
 } from "three/webgpu";
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
@@ -249,9 +251,17 @@ export function createSurfaceMaterial(
   contributions: MaterialContributions = {},
 ): MeshStandardNodeMaterial | MeshBasicNodeMaterial {
   const map = (slot: string): Texture | undefined => textures.get(slot);
+  // The tiling is a uniform: materials that differ only in it share one program and pipeline (P0, first use).
+  // Keyed by the pair, not its values: equal values in two slots must not change the program's shape.
+  const tilings = new Map<Pair, Node<"vec2">>();
+  const tilingOf = (tiling: Pair): Node<"vec2"> => {
+    let node = tilings.get(tiling);
+    if (!node) tilings.set(tiling, node = uniform(new Vector2(tiling[0], tiling[1])));
+    return node;
+  };
   /** UV of a texture: tiled, then V flipped for an uncompressed image when the material flips. */
   const uvFor = (tex: Texture, tiling: Pair): Node<"vec2"> => {
-    const tiled = uv().mul(vec2(tiling[0], tiling[1]));
+    const tiled = uv().mul(tilingOf(tiling));
     const flip = data.flipY && (tex as Texture & { isCompressedTexture?: boolean }).isCompressedTexture !== true;
     return flip ? vec2(tiled.x, float(1).sub(tiled.y)) : tiled;
   };

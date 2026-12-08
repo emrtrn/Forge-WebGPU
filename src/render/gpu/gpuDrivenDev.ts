@@ -52,6 +52,11 @@ export interface DevGpuDriven {
   install(types: readonly DevGpuType[], cullScale: number, castShadow?: boolean, bundle?: boolean): Promise<DevGpuInstall>;
   /** The last frame's GPU counts beside the CPU reference of the same view: the installed batches, else the level's foliage. */
   check(): Promise<DevGpuCheck[]>;
+  /**
+   * Doubles every installed batch's instances past its capacity (copies in place), after its views were built:
+   * the instance buffers grow and the views read the new ones (P0). The buffer generations before and after.
+   */
+  grow(): { before: number[]; after: number[] };
   /** The level's procedural foliage ring (plan 5c F1), every placement summed; null without a world or foliage. */
   level(): { rings: number; cells: number; instances: number; pending: number } | null;
   /** The level's far billboard blocks (plan 5c F3), every placement summed; null without a world or foliage. */
@@ -110,6 +115,19 @@ export function createDevGpuDriven(host: () => RenderHost | null): DevGpuDriven 
         parts: batches.reduce((sum, batch) => sum + batch.meshes.length, 0),
         draws: batches.reduce((sum, batch) => sum + batch.draws, 0),
       };
+    },
+    grow() {
+      const batches = foliage?.batches ?? [];
+      const before = batches.map((batch) => batch.instances.generation);
+      for (const batch of batches) {
+        const { instances } = batch;
+        const copies = Math.max(instances.count, instances.capacity - instances.count + 1);
+        const source = instances.matrices().slice(0, instances.count * 16);
+        const matrices = new Float32Array(copies * 16);
+        for (let at = 0; at < copies; at += 1) matrices.set(source.subarray((at % instances.count) * 16, (at % instances.count + 1) * 16), at * 16);
+        instances.addMany(matrices, copies);
+      }
+      return { before, after: batches.map((batch) => batch.instances.generation) };
     },
     async check() {
       const current = host();

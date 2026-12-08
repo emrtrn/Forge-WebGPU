@@ -54,14 +54,20 @@
 //   non-bundled transparent surface in front of them are the known cost.
 //   Nothing here records per-frame CPU state into the meshes: what changes
 //   per frame is uniforms and GPU buffers.
-// - The instance buffers growing replaces the compute nodes, materials and
-//   meshes (`GpuInstances.generation`); nothing else does.
+// - The instance buffers growing keeps the compute nodes, materials and
+//   meshes: their storage nodes are pointed at the new buffers (and the cull
+//   pass dispatches the new capacity), so three only binds again. Building
+//   them anew cost up to ~180 ms in one frame of a World Builder flight (P0).
+//   A view is built only for a new role or layer.
 // - Nothing batch-specific is a shader constant: the capacity and the draw
-//   and LOD counts are uniforms, and the compute nodes carry no name (three
-//   writes a node's name into the WGSL as a comment). three keys programs by
-//   their WGSL text and Dawn its pipelines by their descriptor, so batches of
-//   one source material share them and a growth rebuild compiles nothing new
-//   (World Builder forests compiled ~600 pipelines on first view before).
+//   and LOD counts and a material's own LOD are uniforms, and the compute
+//   nodes carry no name (three writes a node's name into the WGSL as a
+//   comment). three keys programs by their WGSL text and Dawn its pipelines
+//   by their descriptor, so batches of one source material, and its LODs,
+//   share them (World Builder forests compiled ~600 pipelines on first view
+//   before). The plant and surface materials keep their per-asset numbers
+//   in uniforms for the same reason: a new variant met in flight compiles on
+//   the GPU process and stalls frames even when three asks asynchronously.
 // - WebGPU only: the WebGL2 test backend has no compute atomics or indirect
 //   draws; there `gpuDriven.ts` builds the CPU twin (`cpuDrivenBatch.ts`).
 
@@ -317,6 +323,13 @@ export interface GpuDrivenBatch {
    * views not prepared do not draw. A slot whose role or layer changed rebuilds.
    */
   prepare(views: readonly GpuCullView[]): readonly ComputeNode[];
+  /**
+   * Compiles the prepared views' compute pipelines off the frame (P0 LOD stutter: three creates a
+   * compute pipeline synchronously on its first dispatch, one per compute node). Until it settles
+   * the batch dispatches nothing, so its draws keep their last (first: zero) instance counts.
+   * Absent on the CPU twin.
+   */
+  compileCompute?(): Promise<void>;
   /** View `view`'s visible count per LOD in the last cull, read back (tests, measurements). */
   readCounts(renderer: WebGPURenderer, view?: number): Promise<number[]>;
   dispose(): void;
@@ -396,10 +409,22 @@ interface View {
   readonly casterEnds: Vector3;
   readonly casterEndsNode: Node<"vec3">;
   visible: StorageBufferAttribute | null;
+  /** The storage nodes that read the instance buffers and the visible list, and the cull pass: what a growth points elsewhere. */
+  bound: BoundBuffers | null;
   dispatches: ComputeNode[];
   meshes: Mesh[];
   materials: Material[];
   built: number;
+}
+
+/** A storage node's buffer and element count, which three reads at bind time (neither is in the WGSL). */
+interface Rebindable { value: unknown; bufferCount: number }
+
+interface BoundBuffers {
+  readonly matrix: Rebindable[];
+  readonly extra: Rebindable[];
+  readonly visible: Rebindable[];
+  readonly cull: ComputeNode;
 }
 
 export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrivenBatchOptions): GpuDrivenBatch {
@@ -435,6 +460,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   let zoneMode: ZoneMode = "visible";
   let bundleUpdates = 0;
   let bundleDirty = false;
+  /** Compute compilations under way (`compileCompute`): no dispatch meanwhile. */
+  let computeCompiling = 0;
   const bundle = options.bundle === true ? new BundleGroup() : null;
   if (bundle) {
     bundle.name = `${options.name} bundle`;
@@ -454,7 +481,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       planes, planesNode: uniformArray(planes, "vec4"),
       origin, originNode: uniform(origin),
       casterRadii, casterRadiiNode: uniform(casterRadii), casterEnds, casterEndsNode: uniform(casterEnds),
-      visible: null, dispatches: [], meshes: [], materials: [], built: -1,
+      visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1,
     };
   };
 
@@ -463,7 +490,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     for (const material of view.materials) material.dispose();
     for (const node of view.dispatches) node.dispose();
     view.visible?.dispose();
-    view.meshes = []; view.materials = []; view.dispatches = []; view.visible = null; view.built = -1;
+    view.meshes = []; view.materials = []; view.dispatches = []; view.visible = null; view.bound = null; view.built = -1;
     bundleDirty = true;
   };
 
@@ -537,6 +564,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       });
     })().compute(draws.length, [WORKGROUP]);
     view.dispatches = [reset, cull, writeArgs];
+    const bound: BoundBuffers = { matrix: [matrixRead, matrixCull], extra: [extraRead, extraCull], visible: [visibleRead, visibleWrite], cull };
+    view.bound = bound;
 
     const sources = new Map<string, NodeMaterial>();
     draws.forEach((draw, index) => {
@@ -545,7 +574,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       if (!material) {
         material = cloneNodeMaterial(renderer, draw.material, options.name);
         // The vertex's instance: its LOD's visible list at instance_index; the fragment reads it flat.
-        const slot = varying(visibleRead.element(uint(draw.lod).mul(capacityNode).add(instanceIndex)), "vForgeGpuInstance");
+        // The LOD is a uniform: a part's LOD clones share one program and pipeline (P0, first use).
+        const slot = varying(visibleRead.element(uniform(draw.lod, "uint").mul(capacityNode).add(instanceIndex)), "vForgeGpuInstance");
         const instanceMatrix = matrixRead.element(slot);
         const world = instanceMatrix.mul(uniform(draw.part.local.clone()));
         if (options.instanceShading) {
@@ -606,6 +636,25 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     view.built = instances.generation;
   };
 
+  /** The instance buffers grew: the view's nodes read the new ones, and a visible list of the new capacity. */
+  const rebindView = (view: View, bound: BoundBuffers): void => {
+    const capacity = instances.capacity;
+    const visibleBuffer = new StorageBufferAttribute(new Uint32Array(capacity * lodCount), 1);
+    const point = (nodes: Rebindable[], value: StorageBufferAttribute, count: number) => {
+      for (const node of nodes) { node.value = value; node.bufferCount = count; }
+    };
+    point(bound.matrix, instances.matrixBuffer, capacity);
+    point(bound.extra, instances.extraBuffer, capacity);
+    point(bound.visible, visibleBuffer, capacity * lodCount);
+    // The cull pass's dispatch follows its count (WebGPUBackend.compute); its bounds check is the `count` uniform.
+    (bound.cull as unknown as { count: number }).count = capacity;
+    view.visible?.dispose();
+    view.visible = visibleBuffer;
+    view.built = instances.generation;
+    // A recorded bundle holds the old bind groups.
+    bundleDirty = true;
+  };
+
   const batch: GpuDrivenBatch = {
     name: options.name,
     path: "gpu",
@@ -650,7 +699,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       }
       instances.flush();
       count.value = instances.count;
-      // Every view drawn this frame is (re)built below for this capacity; the others are hidden.
+      // Every view drawn this frame is built or bound below for this capacity; the others are hidden.
       capacityNode.value = instances.capacity;
       const accepted = list.filter((view) => (view.role !== "shadow" || options.castShadow !== false) && (view.role !== "cover" || options.precipitationCover === true)).slice(0, maxViews);
       const next = accepted.length;
@@ -663,9 +712,11 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         // A view that comes and goes (the precipitation cover) keeps its built slot: the one built for this role and layer moves here.
         reuseView(views, index, source);
         const view = views[index] ?? (views[index] = createView(index));
-        if (view.built !== instances.generation || view.role !== source.role || view.layer !== source.layer) {
+        if (!view.bound || view.role !== source.role || view.layer !== source.layer) {
           view.role = source.role; view.layer = source.layer;
           buildView(view);
+        } else if (view.built !== instances.generation) {
+          rebindView(view, view.bound);
         }
         for (let plane = 0; plane < 6; plane += 1) {
           view.planes[plane]!.set(source.planes[plane * 4]!, source.planes[plane * 4 + 1]!, source.planes[plane * 4 + 2]!, source.planes[plane * 4 + 3]!);
@@ -693,7 +744,17 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       for (let index = prepared; index < views.length; index += 1) for (const mesh of views[index]!.meshes) mesh.visible = false;
       if (bundle && bundleDirty) { bundle.needsUpdate = true; bundleUpdates += 1; }
       bundleDirty = false;
-      return dispatches;
+      return computeCompiling > 0 ? [] : dispatches;
+    },
+    async compileCompute() {
+      const nodes = views.slice(0, prepared).flatMap((view) => view.dispatches);
+      if (nodes.length === 0) return;
+      computeCompiling += 1;
+      try {
+        await renderer.compileComputeAsync(nodes);
+      } finally {
+        computeCompiling -= 1;
+      }
     },
     async readCounts(target, view = 0) {
       const source = views[view];

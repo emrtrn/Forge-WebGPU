@@ -309,6 +309,14 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     const streaming = createEditorCellStreaming({
       level: session.level, client: options.client, read: { strict: true, registry, resolveClass },
       busy: () => viewport.host!.cache.busy(), status: (message, tone) => shell.status(message, tone),
+      // After the next frame, in a task of its own (three's compile scheduler yields the same way); a hidden
+      // page draws no frames.
+      turn: () => new Promise((resolve) => {
+        const view = doc.defaultView;
+        if (!view) { resolve(); return; }
+        view.requestAnimationFrame(() => view.setTimeout(resolve, 0));
+        view.setTimeout(resolve, 100);
+      }),
     });
     session.streaming = streaming;
     world.services.provide(KeptRegionsKey, streaming);
@@ -421,19 +429,42 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     });
     const renderCells = new Map<string, ActorId[]>();
     let hlodStatus = { present: hlodIndex !== null, stale: [] as string[], unchecked: 0 };
-    const updateHlodStatus = (): void => {
+    // A loaded cell's HLOD staleness, kept between level changes: a change hashes again only the cells whose
+    // actors it touched. Hashing every loaded cell on each streamed cell cost up to 16 ms a cell (P0 flight).
+    const cellStale = new Map<string, boolean>();
+    let staleFor: { index: HlodIndex | null; zones: string | undefined } | null = null;
+    const updateHlodStatus = (changes?: readonly { readonly id: ActorId }[]): void => {
       const assignment = assignCells(session.level.level.actors, session.level.level.settings, { strict: false, registry, resolveClass }).value;
+      const before = new Map(renderCells);
       renderCells.clear();
       for (const [id, cell] of assignment) if (cell !== null) { const ids = renderCells.get(cell) ?? []; ids.push(id); renderCells.set(cell, ids); }
       const stale: string[] = [];
       const indexed = new Set(hlodIndex?.cells.map((entry) => entry.key) ?? []);
       const zoneSource = hlodIndex ? hlodZonesOf(session.level.level.actors, resolveClass)?.source : undefined;
+      // Every cell again without the changes, or for another index or zones; else the cells whose actor list
+      // changed (a moved root takes its children along) and those of the changed actors.
+      let touched: Set<string> | null = null;
+      if (changes && staleFor?.index === hlodIndex && staleFor.zones === zoneSource) {
+        touched = new Set();
+        for (const [key, ids] of renderCells) {
+          const old = before.get(key);
+          if (!old || old.length !== ids.length || old.some((id, at) => id !== ids[at])) touched.add(key);
+        }
+        for (const key of before.keys()) if (!renderCells.has(key)) touched.add(key);
+        for (const change of changes) { const cell = assignment.get(change.id); if (cell) touched.add(cell); }
+      } else cellStale.clear();
+      staleFor = { index: hlodIndex, zones: zoneSource };
       let unchecked = session.level.cellKeys().filter((key) => !indexed.has(key)).length;
       for (const entry of hlodIndex?.cells ?? []) {
-        if (!session.level.isLoaded(entry.key)) { unchecked += 1; continue; }
-        const actors = session.level.level.actors.filter((actor) => assignment.get(actor.id) === entry.key);
-        if (hlodIndex?.cellSize !== session.level.level.settings.cellSize ||
-          hlodCellSourceHash(hlodPlacementsOf(actors, (id) => session.level.actor(id), resolveClass), zoneSource) !== entry.sourceHash) stale.push(entry.key);
+        if (!session.level.isLoaded(entry.key)) { unchecked += 1; cellStale.delete(entry.key); continue; }
+        let isStale = cellStale.get(entry.key);
+        if (isStale === undefined || touched === null || touched.has(entry.key)) {
+          const actors = (renderCells.get(entry.key) ?? []).flatMap((id) => session.level.actor(id) ?? []);
+          isStale = hlodIndex?.cellSize !== session.level.level.settings.cellSize ||
+            hlodCellSourceHash(hlodPlacementsOf(actors, (id) => session.level.actor(id), resolveClass), zoneSource) !== entry.sourceHash;
+          cellStale.set(entry.key, isStale);
+        }
+        if (isStale) stale.push(entry.key);
       }
       hlodStatus = { present: hlodIndex !== null, stale, unchecked };
     };
