@@ -311,8 +311,11 @@ export function applyImpostor(
   let woodColor: V3 = woodRgb.div(woodCover.max(1e-4));
   if (look?.crown) {
     const { depth, translucency } = look.crown;
-    leafColor = seasonTint(leafColor, look.tint).mul(instanceTone(instance.seed)).mul(crownShade(leafLight.div(leafCover.max(1e-4)), depth));
+    const leafShade = crownShade(leafLight.div(leafCover.max(1e-4)), depth);
+    leafColor = seasonTint(leafColor, look.tint).mul(instanceTone(instance.seed)).mul(leafShade);
     woodColor = woodColor.mul(crownShade(woodLight.div(woodCover.max(1e-4)), depth));
+    // As the mesh's leaves (plantDrawing.ts): the crown's shade also occludes the ambient (sky) light.
+    (material as unknown as { aoNode: Node<"float"> | null }).aoNode = select(isLeaf, leafShade, float(1));
     lightLeaves(material, select(isLeaf, throughColor(leafColor, translucency), vec3(0, 0, 0)));
   }
   if (look) {

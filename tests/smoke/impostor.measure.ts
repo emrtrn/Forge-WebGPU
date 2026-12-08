@@ -226,7 +226,12 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
 
 const TREES_DIR = join(REPO_ROOT, "content/packs/starter/procgen/trees");
 /** Starter tree families (vegetation plan PG5b); Hazel is a bush and draws no distant impostor worth judging here. */
-const FAMILIES = ["Broadleaf", "Oak", "Birch", "Maple", "Poplar", "Pine", "Conifer"] as const;
+const ALL_FAMILIES = ["Broadleaf", "Oak", "Birch", "Maple", "Poplar", "Pine", "Conifer"] as const;
+/** `FORGE_IMPOSTOR_FAMILIES=Oak,Birch`: only these (PG3b.4 experiments); `FORGE_IMPOSTOR_CASES=T-az0,T-winter`: only these cases. */
+const FAMILIES = process.env.FORGE_IMPOSTOR_FAMILIES ? process.env.FORGE_IMPOSTOR_FAMILIES.split(",").map((v) => v.trim()) : ALL_FAMILIES;
+const CASE_FILTER = process.env.FORGE_IMPOSTOR_CASES ? new Set(process.env.FORGE_IMPOSTOR_CASES.split(",").map((v) => v.trim())) : null;
+/** `FORGE_IMPOSTOR_CAST_SHADOW=0`: the tree casts no shadow (LOD 0 loses its self-shadowing; PG3b.4 crown texture). */
+const CAST_SHADOW = process.env.FORGE_IMPOSTOR_CAST_SHADOW !== "0";
 const TREE: readonly [number, number] = [300, 322];
 /** `FORGE_IMPOSTOR_CANDIDATES` names the folder (PG3b.0 baseline: `pg3b-baseline`), so a later step keeps the earlier shots. */
 const CANDIDATES_NAME = process.env.FORGE_IMPOSTOR_CANDIDATES ?? "pg3b";
@@ -259,6 +264,11 @@ interface Case {
 }
 
 function casesOf(young: boolean): Case[] {
+  const all = allCasesOf(young);
+  return CASE_FILTER ? all.filter((c) => CASE_FILTER.has(c.id)) : all;
+}
+
+function allCasesOf(young: boolean): Case[] {
   const base = { distance: 1, azimuth: 0, elevation: 0, season: "summer", snow: 0, wet: 0, hour: null } as const;
   if (young) return [{ ...base, id: "young-T" }];
   return [
@@ -286,6 +296,11 @@ interface Metrics {
   cardDiff: number;
   /** PG3b.4: the impostor against LOD 0 (the reference where LOD 2 drops twigs, winter): IoU and coverage ratio. */
   iouLod0: number; coverageLod0: number;
+  /**
+   * PG3b.4 crown texture: share of the covered 4 px blocks' pixels that are drawn (gaps inside the silhouette lower
+   * it) and the mean luma Laplacian over drawn pixels (leaf clumps and their shadows raise it), LOD 0 and impostor.
+   */
+  fillLod0: number; fillImpostor: number; detailLod0: number; detailImpostor: number;
 }
 
 /** LOD 0 / LOD 2 / impostor (tight card) / impostor (full card) cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
@@ -326,6 +341,17 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
         lumA += lum(lod2, i); lumB += lum(impostor, i);
       }
     }
+    const crownOf = (d: Uint8ClampedArray, cells: Set<number>, count: number) => {
+      let detail = 0, drawn = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4;
+        if (Math.abs(lum(d, i) - lum(empty, i)) <= 10) continue;
+        drawn += 1;
+        detail += Math.abs(4 * lum(d, i) - lum(d, i - 4) - lum(d, i + 4) - lum(d, i - 4 * w) - lum(d, i + 4 * w));
+      }
+      return { fill: cells.size ? count / (cells.size * block * block) : 0, detail: drawn ? detail / drawn : 0 };
+    };
+    const crownLod0 = crownOf(lod0, blocks[0]!, counts[0]!), crownImpostor = crownOf(impostor, blocks[2]!, counts[2]!);
     const iouOf = (a: Set<number>, b: Set<number>) => {
       let shared = 0;
       for (const cell of a) if (b.has(cell)) shared += 1;
@@ -338,6 +364,7 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       coverage: counts[1] ? counts[2]! / counts[1]! : 0, lod2Pixels: counts[1]!, impostorPixels: counts[2]!,
       colourStep: both ? step / both : 0, lumaLod2: both ? lumA / both : 0, lumaImpostor: both ? lumB / both : 0,
       cardDiff: cardEither ? cardDiffer / cardEither : 0,
+      fillLod0: crownLod0.fill, fillImpostor: crownImpostor.fill, detailLod0: crownLod0.detail, detailImpostor: crownImpostor.detail,
     };
     // Side by side, nearest-upscaled, a label strip on top.
     const scaleBy = s as number, gap = 6, strip = 22, panels = decoded.length - 1;
@@ -417,7 +444,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
       await evaluate(page, (d, arg) => d.spawn(arg as unknown[]), [{
         id, name: `PG3b ${name} ${proto.index}`, class: null, parent: null, spatiallyLoaded: true,
         transform: { p: [x, 0, z], r: [0, 0, 0, 1], s: [1, 1, 1] },
-        components: { plant: { type: "forge.plant@1", family: proto.guid, prototype: proto.index, seed: 7 } },
+        components: { plant: { type: "forge.plant@1", family: proto.guid, prototype: proto.index, seed: 7, castShadow: CAST_SHADOW } },
       }]);
       // Models, textures and programs: step until every representation draws.
       await setEnvironment(cases[0]!);
@@ -444,7 +471,8 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
         const rounded = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, round(value)]));
         results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
-          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}`);
+          + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}, `
+          + `fill ${rounded.fillLod0} -> ${rounded.fillImpostor}, detail ${rounded.detailLod0} -> ${rounded.detailImpostor}, crop ${empty.clip.width}x${empty.clip.height}`);
       }
       await evaluate(page, (d) => d.foliageLod(null));
       await evaluate(page, (d, arg) => d.destroy([arg as string]), id);
@@ -453,5 +481,5 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, castShadow: CAST_SHADOW, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });
