@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
+**Sürüm:** v0.27 · 2026-12-08 (PG3b'nin ön koşulu P0 ilk kullanım LOD takılması kapısı, §10).
+Önceki: v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
 Önceki: v0.25 · 2026-11-26 (orman zemini için görsel hedefler ve ilk uygulama, §9.9.1–9.9.2).
 Önceki: v0.24 · 2026-11-26 (orman zemini çalışması başladı, §9.9).
 Önceki: v0.23 · 2026-11-26 (PG5b adım 6, karışık orman ve genç ağaçlar için kullanıcı görsel kabulü).
@@ -1747,7 +1748,14 @@ kullanıcıda).
   - [x] **6 World Builder.** Örtülerde karışık tür, orman yoğunluğu, genç ağaç, orman altı, kenar
         (`8710f0c`; kabul 2026-11-26).
 - [ ] **PG3b Impostor görünümü ve verimi (kullanıcı, 2026-11-28; sonra denenecek).** Bugünkü impostor'un
-      görünümü zayıf; önce o iyileşir, verim aynı değişiklikle gelir. Çıkış noktası, GTA 6 için paylaşılan
+      görünümü zayıf; önce o iyileşir, verim aynı değişiklikle gelir.
+      *Ön koşul: P0 kapısı* ([ilk kullanım LOD takılması](FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md),
+      yeniden inşa planı §11, 2026-12-08). PG3b yeni impostor biçimleri ve kart varyantları getirir; her biri
+      ilk görüldüğünde derlenecek yeni bir program demek. P0'ın kuralları onlar için de geçerli: ağaç başına
+      sayılar uniform olur (shader sabiti değil), yeni LOD / görünüm ısınma kuyruğundan geçer, gölge
+      geçişi de ısınır; `measure:lod-hitch` ve `measure:world-builder` PG3b'den önce ve sonra koşulur.
+      P0, kullanıcı görsel kabulüyle kapanmadan PG3b başlamaz.
+      Çıkış noktası, GTA 6 için paylaşılan
       teknik: atlas bizimkiyle aynı (yarım küre 8 × 8, en yakın 3 görüş harmanı), fark karttadır. Tek kare
       yerine siluete oturan 8 quad kullanılıyor; alfa testine giden alan küçülüyor. Atlasta ayrıca derinlik
       ve specular var.
@@ -1933,6 +1941,7 @@ kurallarına göre yeniden yazılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-08 | v0.27 | PG3b'ye ön koşul: P0 ilk kullanım LOD takılması kapısı (impostor sayıları uniform, ısınma ve ölçüm kuralları). Kod P0'da |
 | 2026-11-26 | v0.24 | Orman zemini, kenar bitkileri ve gövde temasını kapsayan çalışma açıldı (§9.9). |
 | 2026-11-26 | v0.25 | İkinci geçişin ardından yüzey cepleri, taç ışığı, kısa ot adaları, yaprak detayı ve kök çevresi planlandı. İlk oturumun kapsamı ve WebGPU karşılaştırması tanımlandı (§9.9.1–9.9.2). |
 | 2026-11-28 | v0.26 | PG3b açıldı (kullanıcı): impostor görünümü ve görüş başına sıkı kart. Ölçüm: ağaç, kartın %14–20'sini kaplıyor; görüş başına sıkı kart ile fragment ≈ %65–80 azalır, kırpılmış karede ≈ 2× çözünürlük. Kod yok |

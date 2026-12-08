@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.83 · 2026-12-05 — 8h hasar editörü uygulandı (`5564b5f`) ve kullanıcı görsel kabulüyle kapandı.
+**Güncelleme** v2.84 · 2026-12-08 — P0 ilk kullanım LOD takılması kapısı açıldı: kök nedenler ölçümle bulundu ve düzeltildi (henüz commit'li değil). Kullanıcı görsel kabulü bekleniyor. PG3b bu kapıdan sonra başlar.
+
+**Önceki güncelleme** v2.83 · 2026-12-05 — 8h hasar editörü uygulandı (`5564b5f`) ve kullanıcı görsel kabulüyle kapandı.
 
 **Önceki güncelleme** v2.82 · 2026-12-05 — Faz W ve Faz 8 görsel kabulü verildi. W9 ve 8j kapandı, ayrıntılar arşive taşındı. 8h hasar editörü takip işine alındı.
 
@@ -818,6 +820,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+8 Aralık 2026 — v2.84: **P0 ilk kullanım LOD takılması** ([belge](FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md)). Ölçüm: yeni `measure:lod-hitch` (tek ağaç, 420 → 3 m, soğuk / sıcak) ve `measure:world-builder`'ın takılma atfı (kare başına pipeline, kaynak, yükleme, Long Animation Frames). Kanıtlanan kök nedenler ve düzeltmeler: ısınma kuyruğu kameranın göremediği LOD'ları atlıyordu (host artık bütün LOD'ları zorla derliyor, batch derlenene dek sahneden ayrık); cull compute pipeline'ları ilk dispatch'te senkron derleniyordu (`compileComputeAsync`); three ön derlemede gölge geçişini atlıyor (`shadowWarmup.ts`, three'nin gölge önbellek anahtarıyla birebir); Dawn'ın indirect çizim doğrulama shader'ı ilk indirect çizimde 32 ms derleniyordu (`indirectPrimer.ts`, host açılışında); GPU güdümlü batch büyümesi görünümleri baştan kuruyordu (artık storage node'lar yeni buffer'a bağlanıyor); tür başına sayılar shader sabitiydi (LOD, impostor yarıçapı / kare sayısı / eşik, dal tonu, UV tekrarı artık uniform: uçuşta yeni render pipeline 146 → 31); editör akışında hücre başına bütün level'ın hücre ataması ve HLOD hash'i (artık yalnız değişen hücreler, hücreler kare başına bir), model ayrıştırma kare bütçesinde (`frameTurn.ts`). Sonuç: tek ağaç rotalarında en kötü kare high 269 → 21,8 ms, low 370 → 10,5 ms, rotada senkron pipeline 0. World Builder 1 km editör uçuşu (45 sn, son iki koşu): >50 ms kare 16 → 2–3, >100 ms 7 → 0, en kötü 416,8 → 50,2–83,4 ms, donma 2.040 → 100–234 ms; p99 33 ms civarında oynuyor (18,9–33,1). Kalan: tek parça büyük model ayrıştırması (~32 ms), açılış / Play yüklemesi (kapsam dışı). Kapılar: typecheck, katmanlar, birim testleri, `smoke:editor` 124/124, `gpuCulling` (büyüme sonrası CPU referansı), `foliageFar`, `surfaceWeather`. P0 kullanıcı görsel kabulüyle kapanır; PG3b ondan sonra (bitki planı v0.27).
 
 5 Aralık 2026 — v2.83: 8h hasar editörü (`5564b5f`) kullanıcı görsel kabulüyle kapandı. İki gerçek WebGPU senaryosunda Deformable kaydetme ve yeniden açma ile Fracture bake'in Play'de kullanılması doğrulandı. [8h arşiv kaydı](../archive/PHASE_8.md#8h-hasar-editörü).
 
