@@ -16,6 +16,7 @@ const readers: FamilySheetReaders = {
 export const assetPreviews: readonly AssetPreviewRegistration[] = [
   { key: "forge.treeRecipe", create: (ctx) => createRecipePreview(ctx, "tree") },
   { key: "forge.grassRecipe", create: (ctx) => createRecipePreview(ctx, "grass") },
+  { key: "forge.frondRecipe", create: (ctx) => createRecipePreview(ctx, "frond") },
   { key: "forge.plantFamily", create: (ctx) => createFamilyPreview(ctx, readers) },
   { key: "forge.familySheet", create: (ctx) => createFamilySheetPreview(ctx, readers) },
 ];

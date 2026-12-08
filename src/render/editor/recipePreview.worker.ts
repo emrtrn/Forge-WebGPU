@@ -4,6 +4,7 @@
 
 import type { JsonObject } from "../../core/index.ts";
 import { generateDeadwood } from "../../engine/procgen/deadwood/deadwoodGenerator.ts";
+import { generateFronds, type FrondShape } from "../../engine/procgen/frond.ts";
 import { generateGrass, grassHerbForm, type GrassShape } from "../../engine/procgen/grass.ts";
 import { clumpTone } from "../../engine/procgen/grassClump.ts";
 import { generateLitter } from "../../engine/procgen/litter/litterGenerator.ts";
@@ -155,6 +156,20 @@ function buildGrass(request: MeshRequest): RecipeMeshes {
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
 }
 
+function buildFrond(request: MeshRequest): RecipeMeshes {
+  const started = performance.now();
+  const shape = request.recipe as unknown as FrondShape;
+  const detail = counted(Math.round(shape.fronds), "fronds");
+  const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
+    const lods = generateFronds(shape, seed).map(({ mesh, wind }, index): PreviewLod => ({
+      name: `LOD ${index}`, triangles: mesh.indices.length / 3,
+      parts: [{ role: "body", mesh, wind }], doubleSided: true,
+    }));
+    return { seed, key, source: null, lods, detail, bytes: bytesOf(lods) };
+  });
+  return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
+}
+
 function buildRock(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const { recipe } = request;
@@ -257,6 +272,7 @@ function reply(request: RecipePreviewRequest): { message: RecipePreviewReply; tr
   }
   const schema = String(request.recipe.schema);
   const meshes = schema.startsWith("forge.grassRecipe/") ? buildGrass(request)
+    : schema.startsWith("forge.frondRecipe/") ? buildFrond(request)
     : schema.startsWith("forge.rockRecipe/") ? buildRock(request)
     : schema.startsWith("forge.deadwoodRecipe/") ? buildDeadwood(request)
     : schema.startsWith("forge.litterRecipe/") ? buildLitter(request)

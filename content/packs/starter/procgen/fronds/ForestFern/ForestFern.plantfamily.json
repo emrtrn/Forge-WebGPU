@@ -1,0 +1,152 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_dca78cd04733e3ff2f20336de6715a7c",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 17,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_a0bc7e4915514600117181fe1e94bd63",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_7c915dacfa5a1a45df73b098a6979dc6",
+          "screenSize": 0.055
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.46564
+    },
+    {
+      "seed": 43,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_aacc4dfe63ac21638cdde1d05b47d888",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_6c3e4ccb12996cc173fc3ea1094b9821",
+          "screenSize": 0.055
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.46023
+    },
+    {
+      "seed": 71,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_68fedb2cc67eeb924dc62c260804e7e6",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_68ebd59f8fdcccdedb6f9888ad617b8d",
+          "screenSize": 0.055
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.4758
+    },
+    {
+      "seed": 93,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_48c7a2fd21ef6d2c13b235c71d98fe73",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_e7a73818876298ca4a6aa4f4f50fcd77",
+          "screenSize": 0.055
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.47923
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.0768,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#d98b3a"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}

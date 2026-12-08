@@ -14,6 +14,7 @@ import {
 } from "three/webgpu";
 import { normalizeJsonAsset, type AssetPreviewController, type JsonObject } from "../../core/index.ts";
 import { defaultDeadwoodHeartwoodMaterial } from "../../engine/procgen/deadwood/deadwoodGenerator.ts";
+import { frondSway } from "../../engine/procgen/frond.ts";
 import { grassSwayAmplitude, type GrassShape } from "../../engine/procgen/grass.ts";
 import { generatedOutputId } from "../../engine/procgen/recipeOutput.ts";
 import { familyMemory, memoryText } from "../../engine/procgen/recipeMemory.ts";
@@ -31,7 +32,7 @@ import { createPreviewEnvironment, NEUTRAL_RESPONSE, previewControl, shadePrevie
 import { createPreviewLabels } from "./previewLabels.ts";
 import type { PreviewLod, PreviewMaterial, PreviewPart, PreviewSeed, RecipeMeshes, RecipePreviewReply, RecipePreviewRequest } from "./recipePreview.worker.ts";
 
-export type RecipePreviewKind = "tree" | "grass" | "rock" | "deadwood" | "litter";
+export type RecipePreviewKind = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter";
 
 function geometryOf({ mesh, uvs, wind, leaf }: PreviewPart): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -78,7 +79,8 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   memory.title = "Ailenin GPU belleği: sıkıştırılmış dokular (mip dahil) + bütün tohumların LOD'ları.";
   bar.append(stats, memory);
   panel.append(surface, bar);
-  if (kind === "tree" || kind === "grass") panel.append(weather);
+  const plant = kind === "tree" || kind === "grass" || kind === "frond";
+  if (plant) panel.append(weather);
   ctx.container.append(panel);
 
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.01, 1000);
@@ -116,13 +118,14 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   const response = (): PlantResponseProfile => kind === "tree" ? recipe.response as unknown as PlantResponseProfile : NEUTRAL_RESPONSE;
   const sway = (height: number) => {
     const own = kind === "tree" ? recipe.sway as { amplitude: number; frequency: number }
-      : { amplitude: grassSwayAmplitude(recipe as unknown as GrassShape), frequency: 0.72 };
+      : kind === "frond" ? frondSway(recipe.height as number)
+        : { amplitude: grassSwayAmplitude(recipe as unknown as GrassShape), frequency: 0.72 };
     return { amplitude: own.amplitude, frequency: own.frequency, height: Math.max(height, 0.01), source: "vertex" as const };
   };
   /** The slots' names are the GLB's, so the family draw matches by them. */
   const familyOf = () => ({ id: "preview", wood: null, leaf: null, crown: kind === "tree", twigTint: linearFromHex(String((recipe.bark as JsonObject | undefined)?.twigTint)) ?? [1, 1, 1] as const, response: response() });
   const shade = (material: NodeMaterial, name: string, origin: Vector3, seed: number, height: number): void => {
-    if (kind !== "tree" && kind !== "grass") return;
+    if (!plant) return;
     material.name = name;
     shadePreviewMesh(environment.plants.shading(familyOf(), sway(height), 0), material, origin, seed);
   };
@@ -227,7 +230,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     const dispose = () => { for (const item of owned) item.dispose(); resources.releaseAll(); };
     const own = <M extends Material>(material: M): M => { owned.push(material); return material; };
     try {
-      if (kind === "grass") return { body: own(new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.88 })), leaf: null, leafSideByLod: false, dispose };
+      if (kind === "grass" || kind === "frond") return { body: own(new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.88 })), leaf: null, leafSideByLod: false, dispose };
       if (kind === "rock") {
         const body = typeof recipe.material === "string" ? await resources.material(recipe.material) : own(new MeshStandardNodeMaterial({ color: new Color(0.5, 0.5, 0.5), roughness: 0.9 }));
         return { body, leaf: null, leafSideByLod: false, dispose };

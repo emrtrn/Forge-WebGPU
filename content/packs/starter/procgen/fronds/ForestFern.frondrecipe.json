@@ -1,0 +1,12 @@
+{
+  "schema": "forge.frondRecipe/1",
+  "id": "ast_73f010dc40904d4d9fe33c9f3b3fe46c",
+  "generatorVersion": 1,
+  "variants": [17, 43, 71, 93],
+  "height": 0.48,
+  "length": 0.68,
+  "width": 0.24,
+  "fronds": 8,
+  "leafletPairs": 10,
+  "leafColor": "#66893e"
+}

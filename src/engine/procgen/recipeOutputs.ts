@@ -1,4 +1,4 @@
-// What a model recipe (tree, shrub, grass, rock) writes, from its document
+// What a model recipe writes, from its document
 // alone: the generators' output GUIDs derive from the recipe's GUID and the
 // output's role (tools/procgen/), so World Builder, the approval page and the
 // editor find a recipe's family, models and foliage types without a list of
@@ -10,13 +10,14 @@ import { stableHex } from "../forgeImport/ids.ts";
 import { generatedOutputId } from "./recipeOutput.ts";
 import { treePrototypeKey, treePrototypes } from "./tree/treeRecipe.ts";
 
-export const PLANT_RECIPE_TYPES = ["forge.treeRecipe", "forge.grassRecipe"] as const;
+export const PLANT_RECIPE_TYPES = ["forge.treeRecipe", "forge.grassRecipe", "forge.frondRecipe"] as const;
 export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe"] as const;
-export type RecipeGenerator = "tree" | "grass" | "rock" | "deadwood" | "litter";
+export type RecipeGenerator = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter";
 
 const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
   "forge.treeRecipe": "tree",
   "forge.grassRecipe": "grass",
+  "forge.frondRecipe": "frond",
   "forge.rockRecipe": "rock",
   "forge.deadwoodRecipe": "deadwood",
   "forge.litterRecipe": "litter",
@@ -59,7 +60,7 @@ export function recipeOutputs(recipe: AssetId, type: string, document: Readonly<
   const seeds = generator === "tree" ? treePrototypes(document) : [...new Set(listed.length > 0 ? listed : [1])].map((seed) => ({ seed, young: false }));
   return {
     recipe, generator,
-    family: generator === "tree" || generator === "grass" ? outputId(recipe, `${generator}/family`) : null,
+    family: PLANT_RECIPE_TYPES.some((plantType) => plantType === type) ? outputId(recipe, `${generator}/family`) : null,
     prototypes: seeds.map(({ seed, young }) => prototypeOf(recipe, generator, seed, young)),
   };
 }

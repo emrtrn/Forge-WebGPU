@@ -386,3 +386,24 @@ export const GrassRecipeAssetType = defineJsonAssetType(
 );
 
 export type GrassRecipeData = FieldValues<typeof GrassRecipeFields>;
+
+const FrondRecipeFields = {
+  generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
+  variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), {
+    default: [1, 2], hint: "Her tohum ayrı bir eğrelti prototipi üretir.",
+  }),
+  height: num({ min: 0.08, max: 2, default: 0.48, step: 0.01, label: "Height (m)", hint: "Yaprak yaylarının nominal yüksekliği." }),
+  length: num({ min: 0.1, max: 3, default: 0.68, step: 0.01, label: "Frond Reach (m)", hint: "Merkezden yaprak ucuna yatay uzaklık." }),
+  width: num({ min: 0.08, max: 0.42, default: 0.24, label: "Leaflet Spread", hint: "Yaprakçığın yana uzanma payı, ana yaprak boyuna göre." }),
+  fronds: num({ min: 4, max: 12, default: 8, step: 1, hint: "Merkezden yayılan ana yaprak sayısı." }),
+  leafletPairs: num({ min: 4, max: 16, default: 10, step: 1, hint: "Yüksek ayrıntıda ana damar başına yaprakçık çifti. Uzak LOD geniş yaprakçıklarla aynı yayı korur." }),
+  leafColor: color({ default: "#66893e", hint: "Yaprakçıkların ana rengi." }),
+};
+
+export const FrondRecipeAssetType = defineJsonAssetType(
+  "forge.frondRecipe", 1,
+  { suffix: ".frondrecipe.json", fields: FrondRecipeFields },
+  { label: "Frond Recipe", hint: "Eğrelti: merkezden yayılan eğri damarlar, iki yanda yaprakçıklar ve iki mesh LOD'u." },
+);
+
+export type FrondRecipeData = FieldValues<typeof FrondRecipeFields>;

@@ -1819,6 +1819,21 @@ kullanıcıda).
       karşıladı. İsteğe bağlı düşen yaprak efekti sonraki çalışmaya bırakıldı.
 - [ ] **PG7 Genişleme.** Frond / rozet, mantar ve sonrası. Her biri bir
       oyun isteyince ayrı adım olarak açılır.
+  - **İlk dilim · Eğrelti (2026-12-09).** `forge.frondRecipe` merkezden
+    yayılan eğri damarları ve iki yana açılan yaprakçıkları tohumdan üretir.
+    `ForestFern` ön ayarının dört prototipinde LOD0 824, LOD1 264 üçgendir.
+    LOD1 aynı damar yaylarını daha seyrek, geniş yaprakçıklarla korur. İki
+    LOD da köşe rengini ve rüzgâr verisini taşır. Tekil `forge.plant` ve
+    foliage, çarpışmasız aynı bitki ailesini kullanır. World Builder tarif
+    GUID'inden dört prototipi çözer.
+    Editörde `Frond Recipe` formu ile tohum ve LOD önizlemesi kullanılabilir.
+    `Generate & Save Family` değişiklikleri ve aile çıktılarını birlikte
+    yayımlar. Starter çıktısını yeniden üretmek için
+    `npm run forge -- generate --pack starter --recipe content/packs/starter/procgen/fronds/ForestFern.frondrecipe.json --force`.
+    Aynı tarifle 21 çıktı dosyası bayt düzeyinde eşleşti. Gerçek WebGPU
+    editöründe tarif değişikliği, iki LOD'un yan yana önizlemesi ve ailenin
+    yayınlanması doğrulandı. Görsel kabul için sıradaki adım, yürüyüş
+    yüksekliğinde eğrelti siluetini ve LOD geçişini ormanda karşılaştırmak.
 
 **PV-WES kabul matrisi (uygulama kapıları; bugün test sonucu değildir):**
 

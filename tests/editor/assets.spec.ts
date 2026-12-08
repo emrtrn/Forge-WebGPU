@@ -73,6 +73,7 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   await write(comparison, { ...await species("Oak"), id: comparisonId });
   await write(`${FOLDER}/stump.deadwoodrecipe.json`, { schema: "forge.deadwoodRecipe/1", id: `ast_${"d".repeat(31)}1`, linked: comparisonId, variants: [1] });
   await write(`${FOLDER}/leaves.litterrecipe.json`, { schema: "forge.litterRecipe/1", id: `ast_${"d".repeat(31)}2`, linked: comparisonId, variants: [1] });
+  await write(`${FOLDER}/fern.frondrecipe.json`, { schema: "forge.frondRecipe/1", id: `ast_${"d".repeat(31)}3`, variants: [17, 43] });
   for (const [index, [name]] of MEADOW.entries()) {
     const file = `${name}.grassrecipe.json`;
     const recipe = JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen/grass", file), "utf8"));
@@ -244,6 +245,30 @@ test("PG8 meadow recipes display both seeded variants and mesh LODs", async ({ p
     await previewShot(page, `pg8-${form}`, info);
     await close(page);
   }
+  expect(errors).toEqual([]);
+});
+
+test("PG7 frond recipe previews both LODs and publishes the edited plant family", async ({ page }, info) => {
+  const errors = await open(page);
+  await asset(page, "fern.frondrecipe.json");
+  const preview = page.getByTestId("asset-editor-preview");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+  const count = page.getByTestId("asset-field-fronds");
+  await count.fill("6");
+  await count.press("Tab");
+  await expect(page.getByTestId("frond-preview-stats")).toContainText("6 fronds");
+  await preview.getByLabel("View").selectOption("lods");
+  await expect(page.getByTestId("preview-labels").locator("span")).toHaveText([/^LOD 0 · \d+$/, /^LOD 1 · \d+$/]);
+  await previewShot(page, "pg7-frond", info);
+  await page.getByTestId("asset-editor-generate").click();
+  await expect(page.getByTestId("asset-editor-status")).toContainText("Generated and saved", { timeout: 60000 });
+  expect((await json(`${FOLDER}/fern.frondrecipe.json`)).fronds).toBe(6);
+  const family = await json(`${FOLDER}/fern/fern.plantfamily.json`);
+  expect(family.prototypes.map((prototype: { seed: number }) => prototype.seed)).toEqual([17, 43]);
+  expect(await json(`${FOLDER}/fern/fern_43.foliagetype.json`)).toMatchObject({
+    family: family.id, prototype: 1, mesh: family.prototypes[1].lods[0].mesh, lods: family.prototypes[1].lods.slice(1), collision: false,
+  });
+  await expect(page.getByTestId("asset-related-outputs")).toContainText("fern · Plant Family");
   expect(errors).toEqual([]);
 });
 

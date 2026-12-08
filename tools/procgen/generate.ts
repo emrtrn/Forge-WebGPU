@@ -50,7 +50,8 @@ import { deadwoodOutputs } from "./deadwoodOutputs.ts";
 import { litterOutputs } from "./litterOutputs.ts";
 import { treeOutputs } from "./treeOutputs.ts";
 import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecipe.ts";
-import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
+import type { FrondRecipeData, GrassRecipeData } from "../../src/features/plant/schema.ts";
+import { frondOutputs } from "./frondOutputs.ts";
 import { grassOutputs } from "./grassOutputs.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
@@ -346,6 +347,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   } else if (entry.type === "forge.grassRecipe") {
     generator = "grass";
     outputs = grassOutputs(entry.id, doc as GrassRecipeData, folder, stem, stats);
+  } else if (entry.type === "forge.frondRecipe") {
+    generator = "frond";
+    outputs = frondOutputs(entry.id, doc as FrondRecipeData, folder, stem, stats);
   } else if (entry.type === "forge.deadwoodRecipe") {
     generator = "deadwood";
     const linked = linkedDoc(["forge.treeRecipe"]);
