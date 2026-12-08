@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.27 · 2026-12-08 (PG3b'nin ön koşulu P0 ilk kullanım LOD takılması kapısı, §10).
+**Sürüm:** v0.28 · 2026-12-08 (P0 ilk kullanım LOD takılması kapısı kapandı; PG3b'nin ön koşulu sağlandı, §10).
 Önceki: v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
 Önceki: v0.25 · 2026-11-26 (orman zemini için görsel hedefler ve ilk uygulama, §9.9.1–9.9.2).
 Önceki: v0.24 · 2026-11-26 (orman zemini çalışması başladı, §9.9).
@@ -1754,7 +1754,7 @@ kullanıcıda).
       ilk görüldüğünde derlenecek yeni bir program demek. P0'ın kuralları onlar için de geçerli: ağaç başına
       sayılar uniform olur (shader sabiti değil), yeni LOD / görünüm ısınma kuyruğundan geçer, gölge
       geçişi de ısınır; `measure:lod-hitch` ve `measure:world-builder` PG3b'den önce ve sonra koşulur.
-      P0, kullanıcı görsel kabulüyle kapanmadan PG3b başlamaz.
+      P0, kullanıcı görsel kabulüyle kapanmadan PG3b başlamaz. **Sağlandı:** P0 2026-12-08 kullanıcı kabulüyle kapandı.
       Çıkış noktası, GTA 6 için paylaşılan
       teknik: atlas bizimkiyle aynı (yarım küre 8 × 8, en yakın 3 görüş harmanı), fark karttadır. Tek kare
       yerine siluete oturan 8 quad kullanılıyor; alfa testine giden alan küçülüyor. Atlasta ayrıca derinlik
@@ -1941,6 +1941,7 @@ kurallarına göre yeniden yazılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-08 | v0.28 | P0 kullanıcı görsel kabulüyle kapandı; PG3b'nin ön koşulu sağlandı. |
 | 2026-12-08 | v0.27 | PG3b'ye ön koşul: P0 ilk kullanım LOD takılması kapısı (impostor sayıları uniform, ısınma ve ölçüm kuralları). Kod P0'da |
 | 2026-11-26 | v0.24 | Orman zemini, kenar bitkileri ve gövde temasını kapsayan çalışma açıldı (§9.9). |
 | 2026-11-26 | v0.25 | İkinci geçişin ardından yüzey cepleri, taç ışığı, kısa ot adaları, yaprak detayı ve kök çevresi planlandı. İlk oturumun kapsamı ve WebGPU karşılaştırması tanımlandı (§9.9.1–9.9.2). |

@@ -5,7 +5,7 @@
 | Tarih | 2026-12-06 |
 | Proje | Forge-WebGPU |
 | Öncelik | P0 — Kritik render performansı |
-| Durum | Açık — kök neden doğrulaması bekleniyor |
+| Durum | Kapandı — P0.1–P0.6 tamam, kullanıcı görsel kabulü 2026-12-08 (§11) |
 | Kapsam | Ortak render altyapısı, GPU-driven foliage/plant/prop, LOD, shadow, streaming |
 | Bağımlılık | PG3b / Octahedral Tree Impostor genişletmesinden önce tamamlanması önerilir |
 | Hedef konum | `docs/planned/FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md` (öneri) |
@@ -326,3 +326,70 @@ Yeni octahedral impostor, voxel veya diğer uzak temsil biçimleri gelecekte ayn
 - [Chrome DevTools — Performance](https://developer.chrome.com/docs/devtools/performance/)
 
 Bu doküman önceki kaynak kodu incelemesi ve kullanıcının yeniden üretim gözlemlerine dayanarak hazırlanmış bir teşhis/uygulama planıdır. Motor bu doküman hazırlanırken çalıştırılmamış, profiler kaydı alınmamış ve kod değiştirilmemiştir. Harici API başvuruları uygulama esnasında kurulu three.js sürümüyle karşılaştırılmalıdır. Kök neden kesinleşmeden hiçbir hipotez tamamlanmış hata düzeltmesi olarak sunulmamalıdır.
+
+## 11. Sonuç raporu (2026-12-08)
+
+Kod `8bf8d16` (düzeltmeler), `7cf1fa5` (belgeler) ve bu bölümle aynı günün ek commit'i (kaya rotası, ışınlanma ölçümü, terrain dikiş düzeltmesi, WebGL2 ısınma kilitlenmesi, gizli sayfada model ayrıştırma). Donanım: Windows 11, NVIDIA Ampere, Chrome başlıklı, gerçek WebGPU (D3D12), 1920 × 1080, DPR 1. Kayıtlar `Games/ForgeReference/render-refs/runs/`.
+
+### 11.1 Kök nedenler (P0.2) ve düzeltmeler (P0.3)
+
+| Hipotez (§3) | Sonuç | Düzeltme |
+|---|---|---|
+| Eksik all-LOD prewarm / görünürlük filtresi (H1) | Doğrulandı: ısınma kuyruğu görünmeyen LOD'ları atlıyordu | Host ısınmada `visible` / `frustumCulled`'ı zorlayıp geri alır; batch derlenene dek sahneden ayrık (`prewarmBatch.ts`, `renderHost.ts`) |
+| Render pipeline ilk kullanım derlemesi | Doğrulandı: tür başına sayılar shader sabitiydi, her tür yeni program | LOD indeksi, impostor kare sayısı / yarıçap / eşik, dal tonu, UV tekrarı uniform; uçuşta yeni render pipeline 146 → 31, modül 112 → 59 |
+| Shadow pipeline ilk kullanım derlemesi | Doğrulandı: three `compileAsync` gölge geçişini derlemez | `shadowWarmup.ts`: three'nin gölge önbellek anahtarıyla birebir yedek materyaller ısınmada derlenir |
+| Compute pipeline ve bind group | Doğrulandı: cull compute ilk dispatch'te senkron | `compileComputeAsync`; batch derlenmeden `prepare` çizim döndürmez |
+| İlk bundle kaydı / view rebuild (H2) | Doğrulandı: kapasite büyümesi görünüm, materyal, mesh'i baştan kuruyordu (≤ 180 ms) | `rebindView`: storage node'lar yeni buffer'a bağlanır, yapı kalır |
+| Tarayıcı / sürücü ilk kullanımı | Doğrulandı: Dawn'ın indirect çizim doğrulama shader'ı ilk indirect çizimde ~32 ms | `indirectPrimer.ts`: host açılışında Uint16 / Uint32 indirect birer çizim |
+| Streaming, cache | Doğrulandı (editör): hücre başına bütün level'ın hücre ataması ve HLOD hash'i; aynı karede birden çok hücre | Yalnız değişen hücreler; kare başına bir hücre (`cellStreaming.ts`, `editor/main.ts`, `levelSession.ts`) |
+| JS / procedural üretim | Doğrulandı: yeni türlerin glTF ayrıştırmaları aynı karede | `frameTurn.ts`: ayrıştırmalar kare başına 8 ms bütçeyle sırayla |
+| İlk upload / texture decode | Ayrıca maliyet çıkmadı (KTX2 worker'da) | — |
+| Physics / collider | LoAF atfında görünmedi | — |
+| Isınma sürerken atılan batch (P0.5'te, `smoke:render` WebGL2 açılışlarında bulundu) | Doğrulandı: atılan foliage batch'inin programı derlenirken silinince three'nin WebGL2 arka ucu bağlantı durumunu sonsuza dek yokluyor, `compileAsync` çözülmüyor, host'un ısınma kuyruğu ve açılış kalıcı duruyordu (Derekavak, ~3 koşuda 1) | Foliage ve uzak billboard batch'leri ısınmaları bitene dek atılmaz (`foliageBatches.ts`, `farBillboards.ts`); son çare olarak host 60 sn'de bitmeyen ısınmayı uyarıyla geçer (`renderHost.ts`). Kuyruğu derleme sürerken bırakmak denendi ve reddedildi: iki `compileAsync` aynı anda render target / MRT'yi karıştırıp yanlış pipeline üretiyor |
+| Gizli sayfa (P0.5'te bulundu) | `frameTurn` gizli sayfada (arka sekme) zamanlayıcı kısıtlamasıyla saniyede bir model ayrıştırırdı | Gizli sayfada adımlar beklemeden geçer; gizlenince bekleyenler bırakılır |
+| Işınlanmada terrain akışı (P0.5'te bulundu) | Doğrulandı: aynı karede ayrılan her tile hâlâ yüklü komşularını baştan yüklüyordu (6 km ışınlanmada 107–157 ms) | `terrainView.ts`: dikiş tazelemeleri sonraki `update`'te tekilleştirilir, o ana dek ayrılanlar atlanır; normaller sıfırdan yüklemeyle bire bir (birim testi) |
+
+P0.4 (ortak hazır durumu makinesi, yedek LOD) yapılmadı: ölçüm gerektirmedi (§6).
+
+### 11.2 Ölçümler (P0.5)
+
+`measure:lod-hitch`, high, L03, 60 Hz adımlı; her konu için 420 → 3 m, 240 kare, bir soğuk + iki sıcak rota; beş koşu (15 soğuk rota):
+
+```text
+Scenario: tek Broadleaf / tek Conifer forge.plant, LOD'lu tek üretilmiş kaya (RockAngular_1, foliage batch)
+Cold: senkron pipeline 0, yeni modül 0, yeni kaynak 0 (15 / 15 rota)
+Cold p99: 8,6–19,6 ms (hedef ≤ 20); max: 9,0–51,3 ms
+Warm max: 8,3–32,2 ms
+Konusuz taban rota max: 7,2–17,4 ms
+Önce (aynı rota, düzeltmeden önce): max high 269 ms, low 370 ms; rotada senkron pipeline
+```
+
+25 ms'yi aşan kareler sıcak rotalarda da çıkıyor, mesafeleri rastgele; o karelerde CPU ≤ 16 ms ve hiçbir pipeline / modül / kaynak oluşturulmuyor. İlk kullanım maliyeti değiller; süre GPU kuyruğunun bitişini beklerken geçiyor. Tek >50 ms kare (51,3 ms, 5,8 m, CPU 1,7 ms) bu türden.
+
+`measure:world-builder` (1 km orman, editör, ilk uçuş 45 sn, son iki koşu): >50 ms kare 16 → 2–3, >100 ms 7 → 0, en kötü 416,8 → 50,2–83,4 ms, donma 2.040 → 100–234 ms, p99 18,9–33,1 ms. Kalan >50 ms kareler tek parça büyük model ayrıştırması (~32 ms, bölünmüyor). Açılış süresi değişmedi (~14,2 s).
+
+`measure:forest` (Derekavak P2, üretilmiş orman):
+
+```text
+Mevsim geçişleri: pipeline +0, modül +0; en uzun kare 4,3–10,4 ms (altı koşunun birinde bir kez 42 ms, ana iş parçacığı)
+6 km ışınlanma, uzaklaşma: en uzun kare 107–157 ms → 18,8–35,7 ms (terrain düzeltmesi)
+Dönüş: ilk dönüşte bir kare 140–190 ms (LoAF'ta 5 ms'yi aşan betik yok), sonraki dönüşler ≤ 55 ms
+Hücre döngüleri: GPU nesne / bellek her döngüde aynı yere döner (sızıntı yok)
+GPU belleği, orman: 453,7 → 470,7 MiB (+17; P0 öncesi 0177214 ile aynı ölçüm)
+```
+
+Bellek farkı: buffer'larda +6,3 MiB tamamen vertex / index (P2'de kameranın hiç ulaşmadığı LOD'ların geometrisi, artık ısınmada yüklenir), dokularda +10,6 MiB aynı nedenden. Takılmayı gidermenin bedeli; `forge.plant` / foliage türü başına sınırlı, dünya çapında değil.
+
+### 11.3 Açık riskler
+
+- Tek parça büyük model ayrıştırması bir karede ~32 ms (World Builder uçuşunda kalan 2–3 kare >50 ms).
+- Işınlanma sonrası ilk dönüşte tek uzun kare (betik dışı); LOD kaynaklı değil, ayrıca incelenmedi.
+- Rastgele 25–50 ms kareler (sıcak rotalarda da): ilk kullanım değil, GPU kuyruğu.
+- Üretim build'inde kare süresi ölçülmedi: ölçüm kancaları (`__forgeDev`) yalnız geliştirmede; değişen kod yolları üretimde aynı. `smoke:dist` işlevsel olarak geçer (kapı).
+- Heap tepe değeri koşudan koşuya 71–105 MiB oynuyor (P0 öncesi tek koşu 67 MiB); GC zamanlamasıyla değişiyor, ayrıca ayrıştırılmadı.
+
+### 11.4 Kapılar
+
+`npm run gate` (typecheck, katmanlar, dosya bütçesi, Node yüklemesi, asset'ler, SDK yüzeyi, projeler, Vitest 3265 test, build, `verify:dist --strict`, `smoke:editor` 124 / 124, `smoke:dist` 5 / 5); `smoke:render` 67 / 67 (WebGPU ve WebGL2); `smoke:editor:webgpu` 124 / 124. Yeni birim testi: aynı karede ayrılan tile'lardan sonra kalanların dikiş normalleri sıfırdan yüklemeyle aynı (`terrainView.test.ts`; düzeltme olmadan kırılır). Kapıdaki üç ağır `tools/` testi ilk koşuda yük altında zaman aşımına düştü; tek başına ve kapının ikinci koşusunda geçti.
+
+P0.6: kullanıcı görsel kabulü 2026-12-08 verildi (World Builder 1 km orman ilk uçuşu, LOD geçişleri, impostor, gölge, uzak bitkiler). P0 kapandı; PG3b başlayabilir. Kod `8bf8d16`, `f1b65f5`.
