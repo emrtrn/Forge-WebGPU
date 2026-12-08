@@ -600,3 +600,17 @@ Kırpmanın GPU maliyeti yok; bellek aynı (2048 × 1024 çift doku), tablo prot
 - *Atlas verisinin kendisi:* Node simülasyonunda LOD 0 yaprakları kare (7, 0) yönünden ekran boyunda 4 × 4 örnekle, impostor zinciri (2 × 2 bake, kırpma, kodlanmış mip'ler, iki eksenli λ ile trilinear) ile karşılaştırıldı. `n.y` deseni %94, `n.x` %100, `n.z` (kameraya dönüklük) %75 korunuyor.
 
 **Açık.** Atlas verisi simülasyonda normal desenini büyük ölçüde taşıyor, tarayıcıda ise ışıkta yarısı kalıyor. Arada kalan farkın adayları: simülasyonun yalnız yaprak katmanı ve bake'in alfa testi (0,5, tam çözünürlük) ile çizilmesi, mesh'in ise malzemenin 0,4'ü ve mip'leriyle; ışığın normale doğrusal olmayan tepkisi (IBL ışıması, Fresnel); `n.z`'deki %25 kayıp. Geçici bir hata ayıklama çekimi (ışığın gördüğü normal emissive olarak) bunu ayırmadı: mesh çekiminde taçtan görünen odun koyu leke olarak ölçüye karışıyordu. Tasarım bu açık noktayla kullanıcıya sunuldu.
+
+### 2026-12-08 — SmartImposter fikirleri ve teşhisin devamı
+
+SmartImposter'dan (MIT, Vulkan RT + DLSS) alınabilecek iki fikir önce ucuz yoldan sınandı: kaplamaya göre ağırlıklı mip'ler ve normal yayılması (texel başına `|ortalama n|`). İkisi de bu kusuru açıklamıyor; uygulanmadı.
+
+- *Kaplamaya ağırlıklı mip'ler (Node, ham bake):* kutu ortalamasından farkı çizilen texel'lerde albedo parlaklığında 1–2,8 / 255, `n.y`'de 0,024, taç ışığında 1–1,5 / 255.
+- *Normal yayılması (Node, 512 px bake, kaba texel'de yaprak başına ışığın ortalaması ile ortalama normalin ışığı):* ortalama normal orta ölçek kontrastını kaybetmiyor, eşit ya da fazla veriyor (Oak 27 / 31, Birch 27 / 35). Ortalama `|n|` 0,88–0,98; kısaltılmış normal kontrastı artırmıyor.
+- *GTAO, TRAA:* `FORGE_IMPOSTOR_PROFILE=medium` (GTAO yok) ve `low` (TRAA yok) koşularında mesh / impostor oranı `high`'daki gibi.
+- *Mip bias −2 (geçici uniform, ışıklı çekim):* impostor'un orta ölçek değeri Oak az0 2×'te 14,2 → 19,6, up15'te 12,3 → 16,2; Birch az0'da 23,3 → 26,1. Bulunan en güçlü kol bu, ama mip 0'da da süper örneklenmiş referansın (Oak 30,7) altında kalıyor. Hareket halinde titreme ve bant genişliği ölçülmedi.
+- *Işıksız normal çıktısı (geçici, dünya normali × 0,5 + 0,5):* impostor'un orta ölçek değeri süper referansın %30–45'i; bias −2 ile %45–55'i.
+- *Atlas verisi:* paketteki KTX2 atlas (Oak_1, 2048 × 1024) Node'da aynı maskeli metrikle, 0,3 kesim ve gökyüzü arka planıyla x1 27,9 / x2 25,5. Dokusuz Node bake'i 32,2 / 28,5. 512 px bake'ten indirgenmiş "mesh" simülasyonu delikli gökyüzü önünde 22,9 / 21,9. Yani atlas karesi Node'da referans kadar desen taşıyor.
+- *Delikler:* taçtaki gökyüzü boşluklarının kenar pikselleri mesh'in metriğini belirgin artırıyor (Node: delikli 22,9, deliksiz arka plan 13,6). Impostor'da 0,3 kesim bunları dolduruyor (tarayıcıda yalnız kaplama: LOD 0 70, impostor 19).
+
+**Açık.** Node'a göre atlas karesi referansla aynı desen gücünde; tarayıcıda ise mip 0'da bile yarısı görünüyor. Arada ton eşlemenin eğimi (Node ölçümü ton eşlemesiz) ve gerçek mesh'in dokulu yaprak boşlukları (Node mesh simülasyonu dokusuz) var. Bu ikisi ayrılmadan kalan farkın yeri kesinleşmiyor. Ölçümdeki `FORGE_IMPOSTOR_PROFILE` kaldı; geçici hata ayıklama uniform'ları geri alındı.
