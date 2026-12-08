@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defineComponent, defineFeature, num, type ActorDoc, type FeatureDef, type LevelId } from "../../core/index.ts";
+import { defineComponent, defineFeature, num, type ActorDoc, type FeatureDef, type LevelId, type PlainActor } from "../../core/index.ts";
 import { actorId, levelId } from "../../core/level/testKit.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { RenderReadinessKey } from "../../engine/world/renderReadiness.ts";
@@ -14,7 +14,7 @@ const Counter = defineComponent("test.counter", 1, {}, { state: { hits: num({ mi
 const components: FeatureDef = defineFeature({ id: "test.components", components: [Counter] });
 const LEVEL: LevelId = levelId("9");
 
-const actor = (seed: string, x: number, z: number, parent: string | null = null): ActorDoc => ({
+const actor = (seed: string, x: number, z: number, parent: string | null = null): PlainActor => ({
   id: actorId(seed), name: seed, parent: parent === null ? null : actorId(parent), spatiallyLoaded: true,
   transform: { p: [x, 0, z], r: [0, 0, 0, 1], s: [1, 1, 1] }, class: null, components: { c: { type: "test.counter@1" } },
 });
@@ -157,9 +157,9 @@ describe("cell streaming in the running game (phase 5b step 4)", () => {
 
   test("dense cell collider churn waits for fixed steps and a re-entry preserves resident actors", async () => {
     const root = actor("a", 10, 10);
-    const dense = [root, ...Array.from({ length: ACTOR_CHUNK * 2 }, (_, index) => {
+    const dense: PlainActor[] = [root, ...Array.from({ length: ACTOR_CHUNK * 2 }, (_, index) => {
       const child = actor((256 + index).toString(16), index % 8, 0, "a");
-      return { ...child, components: { ...child.components, shape: { type: "forge.shape@1", primitive: "cube", collision: true } } };
+      return { ...child, components: { ...child.components, shape: { type: "forge.shape@1" as const, primitive: "cube", collision: true } } };
     })];
     const h = harness({ ...CELLS, "0_0": dense });
     const game = (await bootGame({ ...h.options, features: [components, physics, shape] }))!;
