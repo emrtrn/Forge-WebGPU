@@ -162,7 +162,7 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 - [x] Broadleaf, Oak, Birch, Pine, Conifer ve Poplar için aynı kamera/seed/transform ile LOD2, LOD3 ve referans LOD0 karelerini kaydet. En az bir genç, bir yetişkin varyant dene. (Maple da; `measure:impostor`, §12.)
 - [x] Doğal LOD geçişinde (~250 m ana plan örneği), yakın zorlanmış impostor ve uzak görünümde farkları incele. Mesafelerden ziyade projected screen size, FOV ve çözünürlük de kaydedilsin. (Geçiş T = impostor `screenSize`'ından; 0,5 T ve 2 T.)
 - [x] Azimut 0/90/180/270°, ara açılar, 0/15/30/60° yükseklik, tepeden ve vadiden aşağı/üst yamaç bakışını kapsa. Hemi-oct alt açı sınırlamasını belgeye al. (0 / 22,5 / 45° — 8 × 8'de komşu kareler arası; aşağıdan bakış ölçülmedi, hemi-oct ufkun altını kırpar.)
-- [ ] Yaz, sonbahar, çıplak kış, kar, ıslaklık, gün doğumu/gün batımı ve sabit aydınlatma karşılaştırmaları al. Rüzgârı önce kapat; hareket testi ayrıca yürütülsün. (Rüzgârsız hepsi alındı; rüzgârlı hareket testi açık.)
+- [x] Yaz, sonbahar, çıplak kış, kar, ıslaklık, gün doğumu/gün batımı ve sabit aydınlatma karşılaştırmaları al. Rüzgârı önce kapat; hareket testi ayrıca yürütülsün. (Rüzgârsız hepsi alındı; hareket testi `FORGE_IMPOSTOR_WIND`, §12: impostor sallanmıyor, geçişteki fark rüzgârla en çok 0,016 IoU büyüyor.)
 - [x] Görsel kusurları sınıflandır: frame ghosting, dal kalınlaşması/kopması, coverage kaybı, mip bleed, normal/ışık sıçraması, dither popping, zemin kesişimi, gölge izi (§12).
 - [x] `measure:forest` (güncel repo scriptini teyit et) ile doğal LOD ve zorlanmış impostor koşullarında, gölge açık/kapalı, GPU frame time ve bellek başlangıç ölçümü yap. (`measure:forest` impostor payını ayırmıyor; `measure:impostor` + `measure:impostor:world`, §12.)
 
@@ -174,8 +174,8 @@ Ana planın 1–5 sırası aşağıda korunmuştur. PG3b.0 hazırlık, PG3b.6 ka
 - [x] Sıkı dikdörtgen ve isteğe bağlı 4/8 yatay bant için min/max X ve Y aralıklarını üret. Boş bantlara açık temsil tanımla. (Dikdörtgen; boş kare = sıfırlar. Bantlar PG3b.3'te elendi, §12.)
 - [x] Antialias, dilation, texel filtering, reprojection ve olası sway için konservatif padding hesapla. Alpha eşiği ve padding parametreleri sürümlü olsun. (2 texel pad, alfa eşiği 8 / 255, `tools/procgen/treeOutputs.ts`; sway kartı kaydırmıyor, bütün örnek birlikte döner. Ayrı sürüm alanı yok: değerler değişirse `generatorVersion` artar ve içerik yeniden üretilir.)
 - [x] Her frame'in kaynak projection rect, atlas crop rect ve mapping dönüşümünü kaydet. Odun/yaprak ayrı crop kullanılırsa iki dönüşüm açıkça saklanmalı; varsayılan ortak crop önerilir. (Ortak crop; tek tablo hem kırpma hem kart sınırı: kanonik kare texel kenarları, kenar başına 3 hex basamak. Eşleme kırpmadan türer.)
-- [ ] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin. (Kırpma `bakeImpostorAtlas`'ın `crop` seçeneği; ağaç bake'i ve editör önizlemesi kullanıyor. İçe aktarılan model yolu (worker + `impostorCache.ts`) henüz kırpmıyor, tam kartla çizilir.)
-- [ ] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1). (Atlas başına views × views RGBA32F doku, vertex'te `textureLoad`; tablosuz atlas paylaşılan tam kart dokusunu okur. WebGPU ve WebGL2 `impostors.smoke.ts` ile doğrulandı.)
+- [x] `treeImpostor.ts` ve `modelImpostor.ts` aynı bounds yardımcılarını kullanabilsin. Worker dönüşü ve cache payload'ı güncellensin. (Kırpma `bakeImpostorAtlas`'ın `crop` seçeneği, ortak değerler `IMPOSTOR_CROP`; ağaç bake'i, editör önizlemesi ve içe aktarılan model yolu (`67b71bb`) kullanıyor. Worker atlasın `crops`'unu döndürüyor, `impostorCache.ts` anahtarı bake seçeneklerini içerdiği için eski tam kart kayıtları kendiliğinden yeniden bake edilir.)
+- [x] Bounds tablosunun GPU'ya erişimini test et. Batching'i bozmadan prototip başına paylaşılan kompakt lookup (ör. küçük texture veya uygun buffer) seç; WebGL2 desteğini doğrula. Tablo shader sabiti olarak gömülmez; farklı tablolu prototipler aynı programı paylaşır (§0.1). (Atlas başına views × views RGBA32F doku, vertex'te `textureLoad`; tablosuz atlas paylaşılan tam kart dokusunu okur. WebGPU ve WebGL2 `impostors.smoke.ts` ile doğrulandı.)
 
 **Örnek kavramsal sözleşme** (mevcut gerçek schema değildir; migration sonrası adlandırmayı repo kuralları belirler):
 
@@ -222,15 +222,23 @@ Frame rect koordinatları, texel origin, padding ve katman yerleşimi kesin biç
 - [x] Canonical projection ile cropped frame arasında açık affine mapping kullan. Aspect ratio korunmasa bile dönüşüm tam tersinir olmalı; shader'da doğru UV uygulanmalı. (u = (x − minX) / (maxX − minX), v = (maxY − y) / (maxY − minY), vertex'te; tam kart tablosunda özdeşlik.)
 - [x] Odun ve yaprak katmanları aynı canonical uzayda kalmalı. Coverage, normal, crown lighting ve shedding kanalları birbirleriyle hizalı olmalı. (Ortak crop, aynı rasterize geçişi.)
 - [x] Frame içi dilation ve gutter/padding'i mip zincirinde değerlendir. Atlas genelinde komşu karelerin veya odun/yaprak yarılarının birbirine karışmasını önle. Gerekirse frame-aware mip, LOD clamp veya texture-array deneyleri karşılaştırılsın; platform desteği ve bütçe ölçülmeden format değişmesin. (Kırpılmış karede her kenarda 6 texel boş: iki ağaç arası 12 texel, 32 px mip'e kadar karışmaz. Format değişmedi.)
-- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,3 (kullanıcı kararı 2026-12-08), Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda.)
+- [ ] Alpha coverage koruması, çok ince dal/yaprakların uzak mip'lerde yok olmaması ve halo üretmemesi bakımından ayarlanmalı. Normal/coverage ve yaprak eşiği için kanal semantiğine uygun filtreleme incelenmeli. (Odun / yaprak kesimi tarifte düzenlenebilir: Wood Cutoff 0,3 (kullanıcı kararı 2026-12-08), Leaf Cutoff 0,3; mip bias T'de etkisiz (kareler büyütülüyor). Kış odunu LOD 0'a göre 1,5× kaplama; kesim görsel karar, kullanıcıda. 2T / 4T ölçüldü (§12): halo yok; kışın ince dallar uzak mip'lerde büyük ölçüde kayboluyor, gövde ~1 px kalınlaşıyor. Kalan seçenek bake'te kaplamayı koruyan alfa mip'leri; karar kullanıcıda.)
 - [x] Normal harmanında encoded RG ortalamasının oct seam çevresindeki hatalarını incele. Gerekirse her view normalini decode edip coverage/weight ile birleştir ve normalize et; ek ALU maliyetini ölç. (Decode harmanı denendi: kuşbakışında +0,5–1 ms, dikiş kalktı değil; dikiş atlasın tepe karelerindeki normallerde. Kodlanmış harman kaldı, §12.)
-- [ ] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret. (Sürüm 7, starter ağaçları yeniden üretildi; KTX2'nin eşik / kaplamaya etkisi ayrıca ölçülmedi.)
+- [x] KTX2 transcode, sRGB/linear ayrımı ve sıkıştırmanın shedding threshold ile coverage'a etkisini doğrula. Yeni atlaslar için generator/cache sürümü artır; starter ağaçlarını kontrollü şekilde yeniden üret. (Sürüm 7, starter ağaçları yeniden üretildi. KTX2 etkisi ölçüldü, ihmal edilebilir: kaplama farkı ≤ %0,7, dökülme eşiğinde %0,5 / %0,75'te taşınan texel ≤ %1,4 / %0,8; §12.)
 
 **Beklenti:** Aynı 2048×1024 çift texture düzeninde daha yüksek etkin ağaç çözünürlüğü. Ana planın yaklaşık 2× doğrusal çözünürlük tahmini ağaç ve açıya bağlıdır; ölçülmüş kazanım olarak raporlanmamalıdır. Baseline format/bellek korunur; ek metadata maliyeti de raporlanır.
 
 ### PG3b.5 — Depth-corrected parallax ve pixel depth (ana plan adım 5, koşullu)
 
 PG3b.1 ve PG3b.4 sonrası çift kontur veya zemin kesişimi önemli bir sorun olarak kalıyorsa başlatılır. Yalnızca araştırma referansında bulunduğu için depth zorunlu hale getirilmez.
+
+**Karar (2026-12-08): başlatılmadı, ertelendi.** Başlatma koşulu tutmadı:
+
+- PG3b.1 / PG3b.4 sonrası baskın kusur çift kontur ya da zemin kesişimi değil, taç orta ölçek kontrastı (kusur 2). Derinlik ona dokunmuyor: kusur 2 atlas verisinde değil (§12 teşhis), mip bias ile kısmen kapandı.
+- Uzaktan orman karşılaştırması (§12) uzaktaki topak görüntünün mesh'te de aynı olduğunu gösterdi; derinlik bunu değiştirmez.
+- Maliyeti somut: prototip başına yaklaşık +0,67 MiB derinlik atlası, fragment'te reprojection ALU'su ve yeni bir doku bağı.
+
+PG3b.6 kapanış incelemesinde ya da sonraki bir sahnede çift kontur veya zemin kesişimi görünür sorun olursa yeniden açılır; o zaman aşağıdaki kutular geçerli.
 
 - [ ] Mevcut rasterizer'ın gerçek depth çıktısını `shade` ve diğer kanallardan ayrı olarak üretme seçeneğini tasarla. Normal.B ve Normal.A kesinlikle korunur.
 - [ ] Wood/leaf için ayrı depth katmanlarıyla, tek katmanlı ithal model yolunu da kapsayan düşük maliyetli yardımcı depth atlas deneyleri yap.
@@ -641,3 +649,46 @@ Kullanıcı kararı: bulunan en güçlü kol (mip bias) parametre olarak açıld
 - **300 m:** Doğal çekim (impostor) süper örneklenmiş mesh'ten yumuşak değil, daha keskin ve hafif kumlu. Mesh referansı da yuvarlak, yumuşak taçlar gösteriyor. LOD 0'ın fazladan "ayrıntısı" alias pırıltısı.
 - **600 m:** Zorlanmış LOD 0 impostor'la piksel piksel aynı. O uzaklıktaki ağaçlar foliage batch'inden değil, uzak katmandan çiziliyor; uzak katman da aynı impostor atlasını kullanıyor. 4× referans da aynı görünüyor.
 - **Sonuç:** Uzaktaki topak görüntü impostor'un kaybı değil, o piksel boyutunda mesh'in de görünüşü. PG3b.5 (derinlik) bunu değiştirmez. Uzak ormanın okunurluğu ışık / gölge / ton tarafında (taçlar arası gölge, gölge mesafesi, renk çeşitliliği).
+
+### 2026-12-08 — PG3b.1–4 kalan kutular: model kırpma, KTX2, uzak mip, rüzgâr (`67b71bb`)
+
+**İçe aktarılan modelin impostor'u kırpılıyor (`67b71bb`).** Kırpma değerleri `IMPOSTOR_CROP`'ta (pad 2, gutter 6 texel); ağaç bake'i ve model bake'i aynısını kullanıyor. Worker atlasın `crops`'unu döndürüyor, çizim kare tablosunu ondan kuruyor. Önbellek anahtarı bake seçeneklerini içerdiği için eski tam kart kayıtları kendiliğinden yeniden bake ediliyor. `impostors.smoke` WebGPU ve WebGL2'de geçti.
+
+**KTX2'nin eşik ve kaplamaya etkisi ihmal edilebilir.** Node'da ham atlas ile UASTC + Zstd'den çözülmüş atlas karşılaştırıldı (Oak, Birch, Conifer; mip 0):
+
+| | Odun | Yaprak |
+|---|---|---|
+| Alfa RMS | 5,3–6,7 / 255 | 4,6–9,8 / 255 |
+| 0,3 kesiminde kaplama farkı | +%0,45–0,67 | −%0,03…+%0,13 |
+| Kesimi geçen texel | %0,02–1,7 | %0,5–3,0 |
+| Dökülme eşiği RMS (Normal.A) | — | 8,8–9,7 / 255 |
+
+Dökülme oranı 0,25 / 0,5 / 0,75'te tutulan yaprak payı en çok 1 puan oynuyor; taraf değiştiren texel %3,4–4,9 / %0,9–1,4 / %0,3–0,8, hepsi eşiğin hemen yanındakiler. Taç ışığı (Normal.B) RMS 6–13 / 255, görsel ölçekte fark yok. Yeni sürüm gerekmedi.
+
+**Uzak mip'ler (`measure:impostor`, `FORGE_IMPOSTOR_CASES=T-az0,far-2T,far-4T,far-2T-winter,far-4T-winter`, adaylar `pg3b-far-mips`).**
+
+- Yazın impostor LOD 2'yle 2T'de IoU 0,83–0,93, 4T'de 0,76–0,97. Kaplama oranı 2T'de 1,03–1,29, 4T'de 1,10–1,65 (en çok Conifer).
+- 4T'de zorlanmış LOD 0 referans olamıyor: alt piksel yaprak kartları dağınık noktalara dönüyor (Oak 1 km'de seyrek benekler). Oradaki 3–6× "kaplama" LOD 0'ın kaybı, impostor'un şişmesi değil.
+- Kışın ince dallar uzak mip'lerde büyük ölçüde kayboluyor. 2T'de LOD 0 dal benekleri gösteriyor, impostor gövde ve birkaç dal öbeği; 4T'de gövde ~1 px kalın ve biraz uzun. Açık ya da koyu halo yok.
+- Kalan seçenek: bake'te mip başına alfayı, kesimdeki kaplama mip 0'dakine eşit kalacak biçimde ölçeklemek. Ölçülmedi, görsel karar kullanıcıda.
+
+**Rüzgâr (`FORGE_IMPOSTOR_WIND=0.3`, yön 45°, hamle 0,3, varsayılanlar).** Her durumda LOD 0 ve impostor 3 sn boyunca 12 kez çekildi (15 kare arayla). Ölçüt piksel siluetinin IoU'su; zemindeki gölge de siluete dahil.
+
+| T'de | LOD 0 kendine | Impostor kendine | LOD 0 / impostor, rüzgârsız → rüzgârlı |
+|---|---|---|---|
+| Oak | 0,96 | 1 | 0,890 → 0,885 |
+| Broadleaf | 0,91 | 1 | 0,868 → 0,861 |
+| Poplar | 0,91 | 1 | 0,916 → 0,900 |
+| Conifer | 0,90 | 1 | 0,769 → 0,769 |
+| Maple | 0,86 | 1 | 0,732 → 0,733 |
+| Pine | 0,81 | 1 | 0,503 → 0,494 |
+| Birch | 0,79 | 1 | 0,742 → 0,732 |
+
+- Impostor sallanmıyor (tasarım: `plantDrawing.ts`, "no sway").
+- LOD 0'ın hareketi çoğunlukla yaprak titreşimi. Geçişteki LOD 0 / impostor farkını en çok 0,016 IoU büyütüyor; fark durağan siluette.
+- Piksel IoU'su 4 px blok IoU'sundan çok daha sert: Pine'ın iğneleri piksel düzeyinde seyrek, 0,5 düşük çıkıyor.
+- Uzakta (2T / 4T) aynı tablo; LOD 0'ın kendine IoU'su piksel seyrekliği yüzünden düşüyor, impostor 1.
+- Sonuç: rüzgârla çalkalanan impostor gerekmiyor. Geçişin ölçüsü durağan siluet.
+
+**PG3b.5 kararı:** başlatılmadı, ertelendi. Gerekçe ve yeniden açılma koşulu PG3b.5 bölümünde.
+
