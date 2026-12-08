@@ -3,10 +3,12 @@
 // default `high`; `low` has no shadows), L03, paused and stepped at 60 Hz, headed real WebGPU.
 //
 // - First every route once with no tree: the level's own first views are paid before any tree.
-// - Then one `forge.plant` per family (Broadleaf, then Conifer: a second batch type), spawned out of
-//   view; frames step until its batch's warmup has settled (the host's warmup queue empty, no
-//   pipeline created for 30 frames).
-// - Route: the camera comes from 420 m to 3 m at the tree, looking at it, in ROUTE_STEPS frames
+// - Then one `forge.plant` per family (Broadleaf, then Conifer: a second batch type), and one
+//   generated rock (RockAngular_1 and its two LODs) as a foliage batch warmed through the host's
+//   queue as the level's foliage is (`__forgeDev.gpuDriven.install`), each out of view; frames step
+//   until its batch's warmup has settled (the host's warmup queue empty, no pipeline created for 30
+//   frames).
+// - Route: the camera comes from 420 m to 3 m at the subject, looking at it, in ROUTE_STEPS frames
 //   (geometric distances, so every LOD band gets frames), three times in one session: the first
 //   run is the cold one, the others warm.
 // - Per frame: the scheduler step, then the wait until the GPU queue is done (so a pipeline the
@@ -23,10 +25,17 @@ import { RENDER_REFS, SMOKE_SCENES, SMOKE_VIEWPORT } from "./renderScenes.ts";
 import { installGpuApiLog } from "./gpuApiLog.ts";
 import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 
-/** The starter pack's generated families, each its own batch type (plants.smoke.ts). */
-const TREES = [
-  { name: "broadleaf", family: "ast_e6beb70fb2c3ee3f49dc40b4d332462c", at: [300, 318] as [number, number] },
-  { name: "conifer", family: "ast_07a452d81c19c7908b08569cde5297e9", at: [340, 318] as [number, number] },
+/** The starter pack's generated families (each its own batch type, plants.smoke.ts) and one generated rock with its LODs. */
+type Subject =
+  | { readonly name: string; readonly kind: "plant"; readonly family: string; readonly at: [number, number]; readonly look: number }
+  | { readonly name: string; readonly kind: "rock"; readonly mesh: string; readonly lods: readonly { mesh: string; screenSize: number }[]; readonly at: [number, number]; readonly look: number };
+const TREES: readonly Subject[] = [
+  { name: "broadleaf", kind: "plant", family: "ast_e6beb70fb2c3ee3f49dc40b4d332462c", at: [300, 318], look: 4 },
+  { name: "conifer", kind: "plant", family: "ast_07a452d81c19c7908b08569cde5297e9", at: [340, 318], look: 4 },
+  // content/packs/starter/procgen/rocks/RockAngular/RockAngular_1.foliagetype.json
+  { name: "rock", kind: "rock", mesh: "ast_d0cdcdeb363bbbca741677e961e5a698", lods: [
+    { mesh: "ast_2935d0e845ef38465ca7d8e8ee205b47", screenSize: 0.3 }, { mesh: "ast_ebf5a1148af3e231cc9f41c0bda7dcb1", screenSize: 0.12 },
+  ], at: [320, 340], look: 0.6 },
 ];
 const ROUTE_STEPS = 240;
 const FAR = 420, NEAR = 3;
@@ -37,6 +46,7 @@ interface Dev {
   pause(): void;
   step(ms: number): Promise<{ ran: boolean; cpuMs: number; gpuMs: number | null }>;
   spawn(raw: unknown[]): string[];
+  gpuDriven: { install(types: unknown[], cullScale: number, castShadow: boolean, bundle: boolean, prepare: boolean): Promise<unknown> };
   moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]): void;
   terrainHeights(points: readonly (readonly [number, number])[]): Promise<(number | null)[]>;
   host(): { preparingObjects(): unknown[]; gpuDriven: { stats(): { batches: number } }; renderer: { backend: { device: { queue: { onSubmittedWorkDone(): Promise<void> } } } } } | null;
@@ -98,7 +108,7 @@ function summary(frames: readonly Frame[]) {
 
 test.use({ viewport: SMOKE_VIEWPORT });
 
-test(`LOD hitch: generated trees, cold and warm routes (${PROFILE})`, async ({ page }) => {
+test(`LOD hitch: generated trees and a rock, cold and warm routes (${PROFILE})`, async ({ page }) => {
   test.setTimeout(900_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -113,10 +123,10 @@ test(`LOD hitch: generated trees, cold and warm routes (${PROFILE})`, async ({ p
 
   const away = (tree: [number, number, number]) => forge(page, "(d, a) => d.moveCamera(a[0], a[1], a[2], a[3])", [tree[0], tree[1] + 30, tree[2] - FAR, [tree[0], tree[1] + 30, tree[2] - FAR - 100]]);
   /** One route at `tree`: out of view first (not drawn on the way), then far to near. */
-  const route = async (tree: [number, number, number]): Promise<Frame[]> => {
+  const route = async (tree: [number, number, number], height: number): Promise<Frame[]> => {
     await away(tree);
     for (let i = 0; i < 10; i += 1) await frame(page, null);
-    const look: [number, number, number] = [tree[0], tree[1] + 4, tree[2]];
+    const look: [number, number, number] = [tree[0], tree[1] + height, tree[2]];
     const frames: Frame[] = [];
     for (let i = 0; i < ROUTE_STEPS; i += 1) {
       const distance = FAR * Math.pow(NEAR / FAR, i / (ROUTE_STEPS - 1));
@@ -127,7 +137,7 @@ test(`LOD hitch: generated trees, cold and warm routes (${PROFILE})`, async ({ p
 
   // The level's own first views along every route, before any tree: what is left is the trees'.
   const level = [];
-  for (const [index, entry] of TREES.entries()) level.push({ family: entry.name, ...summary(await route([entry.at[0], grounds[index] ?? 0, entry.at[1]])) });
+  for (const [index, entry] of TREES.entries()) level.push({ family: entry.name, ...summary(await route([entry.at[0], grounds[index] ?? 0, entry.at[1]], entry.look)) });
 
   const trees = [];
   for (const [index, entry] of TREES.entries()) {
@@ -135,11 +145,18 @@ test(`LOD hitch: generated trees, cold and warm routes (${PROFILE})`, async ({ p
     await away(tree);
     for (let i = 0; i < 10; i += 1) await frame(page, null);
     const batchesBefore = await forge<number>(page, "(d) => d.host()?.gpuDriven.stats().batches ?? 0");
-    await forge(page, "(d, a) => d.spawn(a)", [{
-      id: `act_${(0xd0000 + index).toString(16).padStart(32, "0")}`, name: `LOD hitch ${entry.name}`, class: null, parent: null, spatiallyLoaded: true,
-      transform: { p: tree, r: [0, 0, 0, 1], s: [1, 1, 1] },
-      components: { plant: { type: "forge.plant@1", family: entry.family, prototype: 0, seed: 7 } },
-    }]);
+    if (entry.kind === "plant") {
+      await forge(page, "(d, a) => d.spawn(a)", [{
+        id: `act_${(0xd0000 + index).toString(16).padStart(32, "0")}`, name: `LOD hitch ${entry.name}`, class: null, parent: null, spatiallyLoaded: true,
+        transform: { p: tree, r: [0, 0, 0, 1], s: [1, 1, 1] },
+        components: { plant: { type: "forge.plant@1", family: entry.family, prototype: 0, seed: 7 } },
+      }]);
+    } else {
+      // Not awaited: the batch warms through the host's queue, which the stepped frames below pump.
+      const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, tree[0], tree[1], tree[2], 1];
+      await forge(page, "(d, a) => { void d.gpuDriven.install([a], 1, true, false, true); }",
+        { name: `lod-hitch-${entry.name}`, mesh: entry.mesh, lods: entry.lods, cullStart: 0, cullEnd: 0, matrices: matrix });
+    }
     // The warmup: until the tree's batch exists, the host's queue is empty and no pipeline was made for 30 frames.
     const warmup: Frame[] = [];
     let quiet = 0;
@@ -157,7 +174,7 @@ test(`LOD hitch: generated trees, cold and warm routes (${PROFILE})`, async ({ p
     const trace = process.env.FORGE_LOD_HITCH_TRACE === "1" && index === 0 ? page.context().browser() : null;
     if (trace) await trace.startTracing(page, { categories: ["blink.user_timing", "gpu", "gpu.service", "dawn", "disabled-by-default-gpu.dawn", "gpu.dawn", "disabled-by-default-gpu.dawn.validation", "disabled-by-default-gpu.dawn.recording", "disabled-by-default-gpu.dawn.gpu", "disabled-by-default-gpu.service", "toplevel", "viz", "v8.execute", "devtools.timeline"] });
     for (let run = 0; run < RUNS; run += 1) {
-      runs.push({ run, cold: run === 0, ...summary(await route(tree)) });
+      runs.push({ run, cold: run === 0, ...summary(await route(tree, entry.look)) });
       if (trace && run === 0) {
         mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
         writeFileSync(join(RENDER_REFS, "runs", `lod-hitch-trace-${PROFILE}.json`), await trace.stopTracing());

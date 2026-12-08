@@ -22,6 +22,8 @@ export interface DevGpuType {
   readonly cullEnd: number;
   /** 16 column-major floats per instance. */
   readonly matrices: readonly number[];
+  /** LOD 1.. models, as a Foliage Type's `lods` (P0: a rock's LOD route); none by default. */
+  readonly lods?: readonly { readonly mesh: string; readonly screenSize: number }[];
 }
 
 export interface DevGpuInstall {
@@ -49,7 +51,8 @@ export interface DevGpuCheck extends DevGpuViewCheck {
 }
 
 export interface DevGpuDriven {
-  install(types: readonly DevGpuType[], cullScale: number, castShadow?: boolean, bundle?: boolean): Promise<DevGpuInstall>;
+  /** `prepare`: the batches warm through the host's queue before they draw, as the level's foliage does (P0). */
+  install(types: readonly DevGpuType[], cullScale: number, castShadow?: boolean, bundle?: boolean, prepare?: boolean): Promise<DevGpuInstall>;
   /** The last frame's GPU counts beside the CPU reference of the same view: the installed batches, else the level's foliage. */
   check(): Promise<DevGpuCheck[]>;
   /**
@@ -91,7 +94,7 @@ export function createDevGpuDriven(host: () => RenderHost | null): DevGpuDriven 
   };
 
   return {
-    async install(types, cullScale, castShadow = true, bundle = false) {
+    async install(types, cullScale, castShadow = true, bundle = false, prepare = false) {
       remove();
       const current = host();
       const scene = current?.world?.scene;
@@ -103,9 +106,10 @@ export function createDevGpuDriven(host: () => RenderHost | null): DevGpuDriven 
       foliage = createFoliageBatches({
         gpuDriven: current.gpuDriven, resources: current.resources("gpuDrivenDev"), parent: group,
         quality: { cullScale, verticalFov: fov }, bundle,
+        ...(prepare ? { prepare: (objects: readonly Object3D[]) => current.prepare(objects, scene) } : {}),
       });
       for (const type of types) {
-        foliage.set({ id: type.name, mesh: type.mesh, lods: [], castShadow, cullStart: type.cullStart, cullEnd: type.cullEnd }, "smoke", type.matrices);
+        foliage.set({ id: type.name, mesh: type.mesh, lods: type.lods ?? [], castShadow, cullStart: type.cullStart, cullEnd: type.cullEnd }, "smoke", type.matrices);
       }
       await foliage.ready();
       const batches = foliage.batches;

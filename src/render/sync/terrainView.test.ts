@@ -210,6 +210,47 @@ describe("terrain view", () => {
     view.dispose();
   });
 
+  test("tiles leaving in one frame leave their neighbours' seam normals as a fresh upload of the rest has them", () => {
+    const { def, tiles, global } = terrain(8, 8);
+    for (const tile of tiles.values()) {
+      for (let z = 0; z < tile.size; z += 1) {
+        for (let x = 0; x < tile.size; x += 1) {
+          const wx = tile.x * def.tileQuads + x, wz = tile.z * def.tileQuads + z;
+          tile.heights[z * tile.size + x] = 4 * Math.sin(wx * 0.07) + 3 * Math.cos(wz * 0.11);
+        }
+      }
+    }
+    type Inside = { normals: Uint16Array; tileTexels: number; pool: { slotOf(key: string): number | undefined } };
+    const normalsOf = (view: TerrainView, key: string) => {
+      const inside = view as unknown as Inside;
+      const slot = inside.pool.slotOf(key)!;
+      return [...inside.normals.subarray(slot * inside.tileTexels * 2, (slot + 1) * inside.tileTexels * 2)];
+    };
+    const settle = (view: TerrainView, camera: PerspectiveCamera) => {
+      for (let i = 0; i < 4; i += 1) view.update(camera, []);
+    };
+    const camera = middleCamera(def);
+    const live = new Map<string, TerrainTileData>();
+    const view = new TerrainView({ def, global, tiles: live, layers });
+    for (const key of ["3_3", "4_3", "5_3", "3_4", "4_4", "5_4"]) {
+      live.set(key, tiles.get(key)!);
+      view.refreshTile(key);
+    }
+    settle(view, camera);
+    for (const key of ["4_3", "5_3", "5_4"]) {
+      live.delete(key);
+      view.refreshTile(key);
+    }
+    settle(view, camera);
+    const rest = ["3_3", "3_4", "4_4"];
+    const fresh = new TerrainView({ def, global, tiles: new Map(rest.map((key) => [key, tiles.get(key)!])), layers });
+    for (const key of rest) fresh.refreshTile(key);
+    settle(fresh, camera);
+    for (const key of rest) expect(normalsOf(view, key), key).toEqual(normalsOf(fresh, key));
+    view.dispose();
+    fresh.dispose();
+  });
+
   test("Forge's hole filling: a hole takes its valid neighbours' mean, spreading inward; nothing valid takes the fallback", () => {
     const heights = Float32Array.from([1, NaN, 3, NaN, NaN, NaN, 5, NaN, 7]);
     expect([...fillTerrainHoles(heights, 3, 3, 0)]).toEqual([1, 2, 3, 3, 4, 5, 5, 6, 7]);

@@ -62,6 +62,17 @@ export interface RenderQuality extends PerfQuality {
 /** Far plane of the Sky Light capture's cube camera (Forge's CAPTURE_FAR). */
 const ENVIRONMENT_CAPTURE_FAR = 1000;
 
+/**
+ * A last resort: a warmup still compiling after this long lets the queue go on, ms. Under WebGL2
+ * three polls a program's link status until it reports done; a program deleted meanwhile (its
+ * material disposed while it compiled) never does, and compileAsync never settles: the queue, and
+ * the readiness that waits on it, stopped for good (render smoke, WebGL2 boots of Derekavak). The
+ * batches wait for their warmup before they dispose (foliageBatches.ts); this catches any other
+ * owner. Long on purpose: the queue must not go on while a compile still runs, since two
+ * compileAsync calls at once mix their targets and MRT (pipelines for the wrong outputs).
+ */
+const WARMUP_STALL_MS = 60_000;
+
 /** Sky Light captures so far and the CPU time they took. */
 export interface CaptureStats {
   readonly count: number;
@@ -311,15 +322,23 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     work.objects.forEach((object, index) => { object.frustumCulled = culling[index]!; object.visible = shown[index]!; });
     // Then the casters' shadow pass, which compileAsync leaves out (shadowWarmup.ts).
     const preview = previewDraw !== null;
-    void compiled.then(() => (preview || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(() => {
+    let settled = false;
+    const settle = (end: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stall);
       staging.clear();
-      current.resolve();
-    }, (error: unknown) => {
-      staging.clear();
-      if (current.signal?.aborted) {
-        current.resolve();
-      } else current.reject(error);
-    }).finally(() => { compiling = false; });
+      compiling = false;
+      end();
+    };
+    const stall = setTimeout(() => {
+      console.warn(`forge render: a warmup of ${current.objects.length} objects (${current.objects[0]?.name ?? "?"}) did not finish in ${WARMUP_STALL_MS / 1000} s; the queue goes on`);
+      settle(() => current.resolve());
+    }, WARMUP_STALL_MS);
+    void compiled.then(() => (preview || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(
+      () => settle(() => current.resolve()),
+      (error: unknown) => settle(() => (current.signal?.aborted ? current.resolve() : current.reject(error))),
+    );
   };
   const lostListeners: ((message: string) => void)[] = [];
 

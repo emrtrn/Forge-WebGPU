@@ -86,6 +86,8 @@ interface TypeEntry {
   disposed: boolean;
   readonly owners: Map<string, { readonly matrices: Float32Array; handles: number[] | null }>;
   loading: Promise<void>;
+  /** Its batch's warmup while it runs; a batch disposed meanwhile waits for it (foliageBatches.ts). */
+  warming: Promise<void> | null;
 }
 
 const sameType = (a: FarBillboardType, b: FarBillboardType): boolean =>
@@ -159,7 +161,10 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) owned.handles = entry.batch.instances.addMany(owned.matrices, owned.matrices.length / MATRIX_FLOATS);
-      if (options.prepare) await prewarmGpuBatch(entry.batch, false, options.prepare);
+      if (options.prepare) {
+        entry.warming = prewarmGpuBatch(entry.batch, false, options.prepare);
+        try { await entry.warming; } finally { entry.warming = null; }
+      }
       if (entry.look) notify();
     } catch (error) {
       console.warn(`foliage type ${entry.type.id}: far billboards not drawn: ${String(error)}`);
@@ -168,17 +173,22 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
 
   const disposeEntry = (entry: TypeEntry): void => {
     entry.disposed = true;
-    if (entry.batch) options.gpuDriven.removeBatch(entry.batch);
+    const { batch, part, baked, keys } = entry;
     entry.batch = null;
-    if (entry.part) {
-      entry.part.geometry.dispose();
-      for (const material of [entry.part.material].flat()) material.dispose();
-      entry.part = null;
-    }
-    entry.baked?.dispose();
+    entry.part = null;
     entry.baked = null;
-    for (const key of entry.keys) options.resources.release(key);
     types.delete(entry.type.id);
+    const release = (): void => {
+      if (batch) options.gpuDriven.removeBatch(batch);
+      if (part) {
+        part.geometry.dispose();
+        for (const material of [part.material].flat()) material.dispose();
+      }
+      baked?.dispose();
+      for (const key of keys) options.resources.release(key);
+    };
+    if (entry.warming) void entry.warming.then(release, release);
+    else release();
   };
 
   const entryFor = (type: FarBillboardType): TypeEntry => {
@@ -191,7 +201,7 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
     }
     const entry: TypeEntry = {
       type, keys: [], batch: null, part: null, baked: null, look: null, near: { value: new Vector2(NO_CULL_DISTANCE, NO_CULL_DISTANCE) },
-      disposed: false, owners, loading: Promise.resolve(),
+      disposed: false, owners, loading: Promise.resolve(), warming: null,
     };
     applyDistances(entry);
     entry.loading = load(entry);

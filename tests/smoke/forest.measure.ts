@@ -17,7 +17,8 @@
 // - `forest-walk-15mps` in winter: cells built and dropped by the ring while moving, the longest frame;
 // - `cycle`: five times away (6 km: every ring cell unloads) and back, in winter: GPU objects / bytes,
 //   three's geometries / textures and the ring's cells / instances back where they were, the season shown
-//   at once (no transition replayed: the WES state is not moving), the image the same (PV-WES-05);
+//   at once (no transition replayed: the WES state is not moving), the image the same (PV-WES-05), and the
+//   running frames' intervals while leaving and coming back (P0: a teleport and cells reloading);
 // - LOD shots (PV-WES-03; PV-WES-02: a single `forge.plant` of each family stands beside the group): every batch forced to LOD 0 / 1 / 2 / impostor (`__forgeDev.foliageLod`) in
 //   summer / autumn / winter / winter with snow, the share of the image the level's forest covers against
 //   the same LOD without it; candidates for the eye in render-refs/candidates/pg3-wes03-*.png.
@@ -262,11 +263,42 @@ test("forest: G6, season changes, cell cycles and LOD shots on a generated fores
     /** Buffer kinds whose live count changed since the last snapshot. */
     const kindDelta = (next: Record<string, number>) => Object.fromEntries([...new Set([...Object.keys(kinds), ...Object.keys(next)])]
       .map((key) => [key, (next[key] ?? 0) - (kinds[key] ?? 0)] as const).filter(([, n]) => n !== 0));
+    /**
+     * The running frames' intervals (requestAnimationFrame) from a teleport until the ring settled (P0: a cell
+     * leaving or coming back is not a long frame): the longest and those over 50 / 100 ms.
+     */
+    const pacing = async <T>(run: () => Promise<T>) => {
+      await page.evaluate(() => {
+        type Long = { ms: number; scripts: { ms: number; invoker: string; source: string }[] };
+        const w = window as unknown as { __pacing?: { on: boolean; stamps: number[]; long: Long[]; observer: PerformanceObserver } };
+        const log = { on: true, stamps: [] as number[], long: [] as Long[], observer: new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as unknown as { duration: number; scripts: { duration: number; invoker: string; sourceFunctionName: string; sourceURL: string }[] }[]) {
+            if (entry.duration <= 50) continue;
+            log.long.push({ ms: Math.round(entry.duration), scripts: entry.scripts.filter((one) => one.duration > 5).map((one) => ({
+              ms: Math.round(one.duration), invoker: one.invoker, source: `${one.sourceFunctionName} ${one.sourceURL.replace(/^.*\/src\//, "src/").replace(/\?.*$/, "")}` })) });
+          }
+        }) };
+        log.observer.observe({ type: "long-animation-frame", buffered: false });
+        w.__pacing = log;
+        const tick = (time: number) => { if (!log.on) return; log.stamps.push(time); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      });
+      await run();
+      const { stamps, long } = await page.evaluate(() => {
+        const log = (window as unknown as { __pacing: { on: boolean; stamps: number[]; long: unknown[]; observer: PerformanceObserver } }).__pacing;
+        log.on = false; log.observer.disconnect();
+        return { stamps: log.stamps, long: log.long };
+      });
+      const gaps = stamps.slice(1).map((at, index) => at - stamps[index]!);
+      return { frames: gaps.length, longestMs: round(Math.max(0, ...gaps)), p99Ms: round(percentile(gaps, 0.99)), over50: gaps.filter((gap) => gap > 50).length, over100: gaps.filter((gap) => gap > 100).length,
+        /** Long Animation Frames over 50 ms and their scripts over 5 ms. */
+        long };
+    };
     for (let cycle = 0; cycle < CYCLES; cycle += 1) {
       await evaluate(page, (d, arg) => { const [a, b, c] = arg as number[]; d.moveCamera(a!, b!, c!, [a! + 50, b! - 5, c!]); }, [x + AWAY, y, z]);
-      await settle("away");
+      const leave = await pacing(() => settle("away"));
       const away = await snapshot();
-      await home();
+      const enter = await pacing(home);
       const back = await snapshot();
       const image = await shot();
       const changed = await changedShare(page, reference, image);
@@ -275,6 +307,7 @@ test("forest: G6, season changes, cell cycles and LOD shots on a generated fores
         cycle,
         away: { ring: away.ring, gpuObjects: away.gpu.textures + away.gpu.buffers, gpuMiB: mib(away.gpu.liveBytes), three: away.three },
         back: { ring: back.ring, gpuObjects: back.gpu.textures + back.gpu.buffers, gpuMiB: mib(back.gpu.liveBytes), three: back.three, heapMiB: mib(back.heapBytes) },
+        pacing: { leave, enter },
         imageChanged: round(changed), season: state?.season, seasonProgress: state?.seasonProgress ?? null,
         bufferKindsChanged: kindDelta(back.gpu.bufferKinds),
       });
@@ -282,7 +315,9 @@ test("forest: G6, season changes, cell cycles and LOD shots on a generated fores
       kinds = back.gpu.bufferKinds;
       console.log(`cycle ${cycle}: away ${away.ring?.cells} cells / ${mib(away.gpu.liveBytes)} MiB, back ${back.ring?.cells} cells / ${back.ring?.instances} instances / `
         + `${back.gpu.textures} textures / ${back.gpu.buffers} buffers / ${mib(back.gpu.liveBytes)} MiB, three ${back.three.geometries} geometries / ${back.three.textures} textures, `
-        + `image changed ${(changed * 100).toFixed(3)} %, ${state?.season} ${state?.seasonProgress ?? "-"}`);
+        + `image changed ${(changed * 100).toFixed(3)} %, ${state?.season} ${state?.seasonProgress ?? "-"}, `
+        + `frames leaving: longest ${leave.longestMs} ms / >50 ${leave.over50}, coming back: longest ${enter.longestMs} ms / >50 ${enter.over50} / >100 ${enter.over100}`);
+      console.log(`cycle ${cycle} long frames: ${JSON.stringify({ leave: leave.long, enter: enter.long })}`);
     }
     results.push({
       id: "cycle", away: AWAY,

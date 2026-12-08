@@ -127,6 +127,11 @@ interface TypeEntry {
   impostor: GpuBatchPart | null;
   readonly owners: Map<string, Owned>;
   loading: Promise<void>;
+  /**
+   * Its batch's warmup while it runs. A batch disposed meanwhile waits for it: under WebGL2 a program
+   * deleted while it compiles never reports done, and the host's warmup queue stopped for good.
+   */
+  warming: Promise<void> | null;
 }
 
 const sameSway = (a: FoliageSway | null | undefined, b: FoliageSway | null | undefined): boolean =>
@@ -261,7 +266,10 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) addTo(entry.batch, owned);
-      if (options.prepare) await prewarmGpuBatch(entry.batch, entry.type.castShadow, options.prepare);
+      if (options.prepare) {
+        entry.warming = prewarmGpuBatch(entry.batch, entry.type.castShadow, options.prepare);
+        try { await entry.warming; } finally { entry.warming = null; }
+      }
     } catch (error) {
       console.warn(`foliage type ${entry.type.id}: ${String(error)}; not drawn`);
     }
@@ -269,15 +277,20 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
 
   const disposeEntry = (entry: TypeEntry): void => {
     entry.disposed = true;
-    if (entry.batch) options.gpuDriven.removeBatch(entry.batch);
+    const { batch, impostor, keys } = entry;
     entry.batch = null;
-    if (entry.impostor) {
-      entry.impostor.geometry.dispose();
-      for (const material of [entry.impostor.material].flat()) material.dispose();
-      entry.impostor = null;
-    }
-    for (const key of entry.keys) options.resources.release(key);
+    entry.impostor = null;
     types.delete(entry.type.id);
+    const release = (): void => {
+      if (batch) options.gpuDriven.removeBatch(batch);
+      if (impostor) {
+        impostor.geometry.dispose();
+        for (const material of [impostor.material].flat()) material.dispose();
+      }
+      for (const key of keys) options.resources.release(key);
+    };
+    if (entry.warming) void entry.warming.then(release, release);
+    else release();
   };
 
   const entryFor = (type: FoliageTypeDraw): TypeEntry => {
@@ -289,7 +302,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       for (const [owner, owned] of existing.owners) owners.set(owner, { matrices: owned.matrices, seeds: owned.seeds, handles: null });
       disposeEntry(existing);
     }
-    const entry: TypeEntry = { type, keys: [], batch: null, radius: 0, disposed: false, impostor: null, owners, loading: Promise.resolve() };
+    const entry: TypeEntry = { type, keys: [], batch: null, radius: 0, disposed: false, impostor: null, owners, loading: Promise.resolve(), warming: null };
     entry.loading = load(entry);
     types.set(type.id, entry);
     return entry;

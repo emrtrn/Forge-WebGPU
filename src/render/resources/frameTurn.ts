@@ -4,8 +4,9 @@
 // in line and run one per task, so a step's own promise chain is over before
 // the next is let in. A turn lets steps through until it has run for its
 // budget (a level's opening still parses several small models a frame); then
-// the next turn starts after the next frame. A hidden page draws no frames:
-// the timer moves it on.
+// the next turn starts after the next frame. A hidden page draws no frames,
+// so nothing can stutter: steps run at once (the browser also slows a hidden
+// page's timers to one a second, which would load one model a second).
 
 /** Main-thread time one turn may take, ms. */
 const TURN_BUDGET_MS = 8;
@@ -15,6 +16,15 @@ const HIDDEN_TURN_MS = 100;
 const line: (() => void)[] = [];
 let turnStart = -Infinity;
 let scheduled = false;
+
+const hidden = (): boolean => typeof document !== "undefined" && document.hidden;
+
+// Going hidden lets every waiting step through.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) for (const step of line.splice(0)) step();
+  });
+}
 
 const schedule = (step: () => void): void => {
   scheduled = true;
@@ -44,7 +54,7 @@ function grant(): void {
 
 /** Resolves when a step of streamed work may run: call it right before the step, run the step at once. */
 export function frameTurn(): Promise<void> {
-  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
+  if (typeof requestAnimationFrame !== "function" || hidden()) return Promise.resolve();
   return new Promise<void>((resolve) => {
     line.push(resolve);
     // A turn spent (or none yet) waits for the next frame: the caller may be inside a long frame itself.

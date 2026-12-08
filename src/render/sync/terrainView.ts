@@ -268,6 +268,12 @@ export class TerrainView {
   private readonly active = new Set<string>();
   /** Tiles whose slot holds their current data. */
   private readonly uploaded = new Set<string>();
+  /**
+   * Uploaded tiles whose seam normals a neighbour's arrival / departure changed: re-uploaded once at the next
+   * `update`, skipped if they left meanwhile (P0: a teleport's tiles leave one by one in one frame, and each
+   * re-uploaded its neighbours about to leave too: ~120 ms frames).
+   */
+  private readonly seamDirty = new Set<string>();
   private waiting = 0;
   private readonly lastCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
   /** Side planes in selector space: the view camera's, then each shadow caster's; null until the first update. */
@@ -507,14 +513,23 @@ export class TerrainView {
     this.pool.release(key);
     const { x, z } = parseTileKey(key)!;
     if (this.allResident && this.source.tile(x, z)) this.makeResident(key);
-    // A neighbour arriving / leaving changes central differences along the seam.
+    // A neighbour arriving / leaving changes central differences along the seam: re-uploaded at the next update.
     for (let dz = -1; dz <= 1; dz += 1) {
       for (let dx = -1; dx <= 1; dx += 1) {
         const neighbour = tileKey(x + dx, z + dz);
-        if (neighbour !== key && this.uploaded.has(neighbour)) this.uploadTile(neighbour, this.pool.slotOf(neighbour)!);
+        if (neighbour !== key && this.uploaded.has(neighbour)) this.seamDirty.add(neighbour);
       }
     }
     this.selectionDirty = true;
+  }
+
+  /** The seams `refreshTile` left: each still uploaded tile once. */
+  private flushSeams(): void {
+    for (const key of this.seamDirty) {
+      const slot = this.pool.slotOf(key);
+      if (this.uploaded.has(key) && slot !== undefined) this.uploadTile(key, slot);
+    }
+    this.seamDirty.clear();
   }
 
   /**
@@ -562,6 +577,7 @@ export class TerrainView {
   update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true): void {
     this.mesh.updateWorldMatrix(true, false);
     const local = this.mesh.worldToLocal(camera.getWorldPosition(this.cameraScratch)).sub(this.origin);
+    if (this.seamDirty.size > 0) this.flushSeams();
     const residencyChanged = this.allResident ? false : this.updateResidency(local);
     const threshold = this.selector.settings.leafSize * 0.01;
     let viewChanged: boolean;

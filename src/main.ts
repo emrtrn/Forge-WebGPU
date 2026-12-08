@@ -495,7 +495,7 @@ async function start(): Promise<void> {
       },
       /** Phase 5c step 5.1: GPU-driven foliage batches from given instances, their GPU counts against the CPU reference. */
       gpuDriven: {
-        install: async (types: Parameters<DevGpuDriven["install"]>[0], cullScale: number, castShadow?: boolean, bundle?: boolean) => (await devGpuDriven()).install(types, cullScale, castShadow, bundle),
+        install: async (types: Parameters<DevGpuDriven["install"]>[0], cullScale: number, castShadow?: boolean, bundle?: boolean, prepare?: boolean) => (await devGpuDriven()).install(types, cullScale, castShadow, bundle, prepare),
         check: async () => (await devGpuDriven()).check(),
         grow: async () => (await devGpuDriven()).grow(),
         level: async () => (await devGpuDriven()).level(),
