@@ -38,7 +38,7 @@ import { renderCollisionGeometry } from "./render/resources/collisionGeometry.ts
 import { renderDamageGeometry } from "./render/resources/damageGeometry.ts";
 import type { RenderBindingDef } from "./render/sync/renderBinding.ts";
 import { benchmarkSkyCapture } from "./render/host/captureBench.ts";
-import { createLevelViewer } from "./render/viewer/levelViewer.ts";
+import { createLevelViewer, setDevCameraFov } from "./render/viewer/levelViewer.ts";
 import { widgetProjection } from "./render/viewer/widgetProjection.ts";
 import { parseStaticPath } from "./render/triangles/staticPath.ts";
 import { UserSettingsStore } from "./engine/persistence/userSettingsStore.ts";
@@ -330,6 +330,10 @@ async function start(): Promise<void> {
         if (look) viewer.camera.lookAt(look[0], look[1], look[2]);
         viewer.camera.updateMatrixWorld();
       },
+      /** PG3b crown clumps: the game camera's field of view (deg) from the next frame on; null: the usual. */
+      cameraFov(fov: number | null) {
+        setDevCameraFov(fov);
+      },
       /** Plan phase W4: world points as page pixels (CSS) through the game camera; null behind it or off the canvas. */
       project(points: readonly (readonly [number, number, number])[]) {
         const canvas = viewer.host?.canvas;
@@ -516,6 +520,11 @@ async function start(): Promise<void> {
       async impostorCoverage(coverage: { woodScale?: number; leafScale?: number }) {
         const { setImpostorCoverage } = await import("./render/plant/impostorMaterial.ts");
         return setImpostorCoverage(coverage);
+      },
+      /** PG3b crown clumps: switch a crown's shading terms (shade, normal map, light through, direct light on leaves, normals, albedo) on meshes and impostors (A/B; nothing compiles). */
+      async crownTerms(terms: Partial<import("./render/plant/crownShading.ts").CrownTerms>) {
+        const { setCrownTerms } = await import("./render/plant/crownShading.ts");
+        return setCrownTerms(terms);
       },
       /** Plan 5c R9b: the drawn world's zones after the last frame (zones, camera zone, visible, batches hidden / shadow only). */
       zones: () => viewer.host?.world?.zones?.stats() ?? null,

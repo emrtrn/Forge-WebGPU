@@ -32,6 +32,12 @@ export const CAMERA_FOV = 44;
 export const CAMERA_NEAR = 0.1;
 export const CAMERA_FAR = 2000;
 export const READY_FRAMES = 3;
+
+/** Dev only (`__forgeDev.cameraFov`, PG3b crown clumps: a supersampled shot from the same place): the game camera's field of view; null: the usual. */
+let fovOverride: number | null = null;
+export function setDevCameraFov(fov: number | null): void {
+  fovOverride = fov !== null && Number.isFinite(fov) && fov > 0 ? fov : null;
+}
 /** Default framing looks at the level from this direction (up and to the side). */
 const FRAMING_DIRECTION = new Vector3(0.6, 0.55, 1).normalize();
 
@@ -145,7 +151,7 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
         applyCameraPose(camera, controlled);
         framed = true;
       } else if (fly.update(dt)) framed = true;
-      const fov = controlled?.fov ?? CAMERA_FOV;
+      const fov = fovOverride ?? controlled?.fov ?? CAMERA_FOV;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

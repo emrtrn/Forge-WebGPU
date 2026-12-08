@@ -49,6 +49,8 @@ interface Dev {
   foliageLod(lod: number | null): Promise<void>;
   impostorTightCard(on: boolean): Promise<void>;
   impostorCoverage(coverage: { woodScale?: number; leafScale?: number }): Promise<{ woodScale: number; leafScale: number }>;
+  cameraFov(fov: number | null): void;
+  crownTerms(terms: Partial<Record<"shade" | "normalMap" | "through" | "sun" | "normals" | "albedo", number>>): Promise<unknown>;
   spawn(raw: unknown[]): string[];
   destroy(ids: string[]): void;
   gpuDriven: {
@@ -301,11 +303,47 @@ interface Metrics {
    * it) and the mean luma Laplacian over drawn pixels (leaf clumps and their shadows raise it), LOD 0 and impostor.
    */
   fillLod0: number; fillImpostor: number; detailLod0: number; detailImpostor: number;
+  /**
+   * PG3b crown clumps: the luma Laplacian inside the crown only (a block counts when it and its four neighbours
+   * are fully drawn: no silhouette edge, no background), on the image box-reduced 1×, 2× and 4×. 2× / 4× see the
+   * 3-8 px clump light and not the sub-pixel shimmer of far leaf cards.
+   */
+  midLod0: CrownScales; midImpostor: CrownScales;
+}
+interface CrownScales { x1: number; x2: number; x4: number }
+
+/** {@link Metrics.midLod0}: runs in the page (passed as source); `d` and `empty` RGBA of one w × h crop. */
+function crownScales(d: Uint8ClampedArray, empty: Uint8ClampedArray, w: number, h: number): CrownScales {
+  const lum = (p: Uint8ClampedArray, i: number) => 0.2126 * p[i]! + 0.7152 * p[i + 1]! + 0.0722 * p[i + 2]!;
+  const at = (f: number): number => {
+    const bw = Math.floor(w / f), bh = Math.floor(h / f);
+    const luma = new Float32Array(bw * bh), full = new Uint8Array(bw * bh);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      let sum = 0, drawn = 0;
+      for (let y = by * f; y < (by + 1) * f; y++) for (let x = bx * f; x < (bx + 1) * f; x++) {
+        const i = (y * w + x) * 4;
+        sum += lum(d, i);
+        if (Math.abs(lum(d, i) - lum(empty, i)) > 10) drawn += 1;
+      }
+      luma[by * bw + bx] = sum / (f * f);
+      full[by * bw + bx] = drawn === f * f ? 1 : 0;
+    }
+    let detail = 0, count = 0;
+    for (let y = 1; y < bh - 1; y++) for (let x = 1; x < bw - 1; x++) {
+      const k = y * bw + x;
+      if (!full[k] || !full[k - 1] || !full[k + 1] || !full[k - bw] || !full[k + bw]) continue;
+      detail += Math.abs(4 * luma[k]! - luma[k - 1]! - luma[k + 1]! - luma[k - bw]! - luma[k + bw]!);
+      count += 1;
+    }
+    return count ? detail / count : 0;
+  };
+  return { x1: at(1), x2: at(2), x4: at(4) };
 }
 
 /** LOD 0 / LOD 2 / impostor (tight card) / impostor (full card) cropped shots against the empty one: metrics and the side-by-side PNG (base64). */
 async function compare(page: Page, images: Buffer[], scale: number, labels: string[]): Promise<{ metrics: Metrics; png: string }> {
-  return page.evaluate(async ([sources, s, names]) => {
+  return page.evaluate(async ([sources, s, names, scalesSource]) => {
+    const scalesOf = new Function(`return (${scalesSource as string});`)() as typeof crownScales;
     const decoded = await Promise.all((sources as string[]).map(async (base64) => {
       const image = new Image();
       image.src = `data:image/png;base64,${base64}`;
@@ -365,6 +403,7 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       colourStep: both ? step / both : 0, lumaLod2: both ? lumA / both : 0, lumaImpostor: both ? lumB / both : 0,
       cardDiff: cardEither ? cardDiffer / cardEither : 0,
       fillLod0: crownLod0.fill, fillImpostor: crownImpostor.fill, detailLod0: crownLod0.detail, detailImpostor: crownImpostor.detail,
+      midLod0: scalesOf(lod0, empty, w, h), midImpostor: scalesOf(impostor, empty, w, h),
     };
     // Side by side, nearest-upscaled, a label strip on top.
     const scaleBy = s as number, gap = 6, strip = 22, panels = decoded.length - 1;
@@ -379,7 +418,147 @@ async function compare(page: Page, images: Buffer[], scale: number, labels: stri
       ctx.fillText((names as string[])[k]!, k * (w * scaleBy + gap) + 4, 16);
     });
     return { metrics, png: out.toDataURL("image/png").replace(/^data:image\/png;base64,/, "") };
-  }, [images.map((image) => image.toString("base64")), scale, labels] as const);
+  }, [images.map((image) => image.toString("base64")), scale, labels, crownScales.toString()] as const);
+}
+
+/**
+ * `FORGE_IMPOSTOR_TERMS=1` (PG3b crown clumps): every case's LOD 0 and impostor again with one crown shading term
+ * off at a time (`__forgeDev.crownTerms`), then a ladder down to the coverage alone: where the mesh's mid-scale crown contrast comes from.
+ */
+const TERMS = process.env.FORGE_IMPOSTOR_TERMS === "1";
+type Terms = { shade: number; normalMap: number; through: number; sun: number; normals: number; albedo: number };
+const ON: Terms = { shade: 1, normalMap: 1, through: 1, sun: 1, normals: 1, albedo: 1 };
+const FLAT: Terms = { shade: 0, normalMap: 0, through: 0, sun: 0, normals: 1, albedo: 1 };
+/** One term off at a time, then a ladder down to the coverage alone (no light term, normals up, flat green). */
+const TERM_VARIANTS: readonly { id: string; terms: Terms }[] = [
+  { id: "all", terms: ON },
+  { id: "noShade", terms: { ...ON, shade: 0 } },
+  { id: "noSun", terms: { ...ON, sun: 0 } },
+  { id: "noNormals", terms: { ...ON, normals: 0 } },
+  { id: "noAlbedo", terms: { ...ON, albedo: 0 } },
+  { id: "flat", terms: FLAT },
+  { id: "flatUp", terms: { ...FLAT, normals: 0 } },
+  { id: "coverage", terms: { ...FLAT, normals: 0, albedo: 0 } },
+];
+
+/**
+ * The reference without the mesh's sub-pixel shimmer: LOD 0 from the same place through a field of view SUPER times
+ * narrower, box-reduced SUPER × SUPER in linear light to the normal crop (the same perspective, every pixel the mean
+ * of SUPER² samples). `FORGE_IMPOSTOR_SUPER` (default 4; 0 skips it).
+ */
+const SUPER = Number(process.env.FORGE_IMPOSTOR_SUPER ?? 4);
+
+/** A zoomed shot box-reduced by `factor` in linear light (PNG base64 in, PNG Buffer out). */
+async function reduce(page: Page, image: Buffer, factor: number, width: number, height: number): Promise<Buffer> {
+  const png = await page.evaluate(async ([source, f, w, h]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source as string}`;
+    await image.decode();
+    const c = document.createElement("canvas");
+    c.width = image.width; c.height = image.height;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    const src = ctx.getImageData(0, 0, image.width, image.height).data;
+    const toLinear = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    const toSrgb = (x: number) => Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
+    const out = document.createElement("canvas");
+    out.width = w as number; out.height = h as number;
+    const octx = out.getContext("2d")!;
+    const data = octx.createImageData(w as number, h as number);
+    const step = f as number;
+    for (let y = 0; y < (h as number); y++) for (let x = 0; x < (w as number); x++) {
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let j = 0; j < step; j++) for (let i = 0; i < step; i++) {
+        const sx = x * step + i, sy = y * step + j;
+        if (sx >= image.width || sy >= image.height) continue;
+        const k = (sy * image.width + sx) * 4;
+        sum[0]! += toLinear(src[k]!); sum[1]! += toLinear(src[k + 1]!); sum[2]! += toLinear(src[k + 2]!);
+        n += 1;
+      }
+      const k = (y * (w as number) + x) * 4;
+      data.data[k] = toSrgb(sum[0]! / Math.max(n, 1)); data.data[k + 1] = toSrgb(sum[1]! / Math.max(n, 1)); data.data[k + 2] = toSrgb(sum[2]! / Math.max(n, 1));
+      data.data[k + 3] = 255;
+    }
+    octx.putImageData(data, 0, 0);
+    return out.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
+  }, [image.toString("base64"), factor, width, height] as const);
+  return Buffer.from(png, "base64");
+}
+
+/** The term variants' crown metrics per row (LOD 0, LOD 0 supersampled, impostor) and a PNG, one row each. */
+async function compareTerms(page: Page, empty: Buffer, rows: { name: string; shots: Buffer[] }[], scale: number, labels: string[]) {
+  return page.evaluate(async ([emptySource, sources, rowNames, s, names, scalesSource]) => {
+    const scalesOf = new Function(`return (${scalesSource as string});`)() as typeof crownScales;
+    const decode = async (base64: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      return image;
+    };
+    const emptyImage = await decode(emptySource as string);
+    const rows = await Promise.all((sources as string[][]).map((row) => Promise.all(row.map(decode))));
+    const w = emptyImage.width, h = emptyImage.height;
+    const pixelsOf = (image: HTMLImageElement) => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, w, h).data;
+    };
+    const base = pixelsOf(emptyImage);
+    const lum = (d: Uint8ClampedArray, i: number) => 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+    const statsOf = (image: HTMLImageElement) => {
+      const d = pixelsOf(image);
+      let luma = 0, drawn = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(lum(d, i) - lum(base, i)) > 10) { luma += lum(d, i); drawn += 1; }
+      return { luma: drawn ? luma / drawn : 0, ...scalesOf(d, base, w, h) };
+    };
+    // The term's field: the luma difference against the row's first shot (every term on), inside the crown of that
+    // shot; holes and the outline are in both and cancel, what is left is the light pattern the term draws.
+    const fieldOf = (on: Uint8ClampedArray, off: Uint8ClampedArray) => {
+      const at = (f: number) => {
+        const bw = Math.floor(w / f), bh = Math.floor(h / f);
+        const field = new Float32Array(bw * bh), full = new Uint8Array(bw * bh);
+        for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+          let sum = 0, drawn = 0;
+          for (let y = by * f; y < (by + 1) * f; y++) for (let x = bx * f; x < (bx + 1) * f; x++) {
+            const i = (y * w + x) * 4;
+            sum += lum(on, i) - lum(off, i);
+            if (Math.abs(lum(on, i) - lum(base, i)) > 10) drawn += 1;
+          }
+          field[by * bw + bx] = sum / (f * f);
+          full[by * bw + bx] = drawn === f * f ? 1 : 0;
+        }
+        let detail = 0, count = 0;
+        for (let y = 1; y < bh - 1; y++) for (let x = 1; x < bw - 1; x++) {
+          const k = y * bw + x;
+          if (!full[k] || !full[k - 1] || !full[k + 1] || !full[k - bw] || !full[k + bw]) continue;
+          detail += Math.abs(4 * field[k]! - field[k - 1]! - field[k + 1]! - field[k - bw]! - field[k + bw]!);
+          count += 1;
+        }
+        return count ? detail / count : 0;
+      };
+      return { fx1: at(1), fx2: at(2), fx4: at(4) };
+    };
+    const metrics = rows.map((row) => {
+      const on = pixelsOf(row[0]!);
+      return row.map((image, k) => ({ ...statsOf(image), ...(k > 0 ? fieldOf(on, pixelsOf(image)) : {}) }));
+    });
+    const scaleBy = s as number, gap = 6, strip = 22, columns = rows[0]!.length;
+    const out = document.createElement("canvas");
+    out.width = columns * w * scaleBy + (columns - 1) * gap; out.height = rows.length * (h * scaleBy + strip);
+    const ctx = out.getContext("2d")!;
+    ctx.fillStyle = "#202020"; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.imageSmoothingEnabled = false;
+    rows.forEach((row, r) => row.forEach((image, k) => {
+      const x = k * (w * scaleBy + gap), y = r * (h * scaleBy + strip);
+      ctx.drawImage(image, x, y + strip, w * scaleBy, h * scaleBy);
+      ctx.fillStyle = "#e0e0e0"; ctx.font = "14px sans-serif";
+      ctx.fillText(`${(rowNames as string[])[r]!} ${(names as string[])[k]!}`, x + 4, y + 16);
+    }));
+    return { metrics, png: out.toDataURL("image/png").replace(/^data:image\/png;base64,/, "") };
+  }, [empty.toString("base64"), rows.map((row) => row.shots.map((b) => b.toString("base64"))), rows.map((row) => row.name), scale, labels, crownScales.toString()] as const);
 }
 
 test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance and season", async ({ page }) => {
@@ -432,6 +611,7 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   for (const name of FAMILIES) {
     for (const proto of prototypesOf(name)) {
       const cases = casesOf(proto.young);
+      if (cases.length === 0) continue;
       // Without the tree first: each case's camera, environment and crop.
       const empties: { clip: Clip; distance: number; t: number; image: Buffer }[] = [];
       for (const c of cases) {
@@ -468,11 +648,50 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
         const label = `${name}${proto.young ? "-young" : ""}-${c.id}`;
         const { metrics, png } = await compare(page, [empty.image, ...shots], scale, ["LOD 0", "LOD 2", "Impostor", "Impostor (full card)"]);
         writeFileSync(join(CANDIDATES, `${label}.png`), Buffer.from(png, "base64"));
-        const rounded = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, round(value)]));
-        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded });
+        const roundAll = (value: unknown): unknown => (typeof value === "number" ? round(value)
+          : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, roundAll(entry)])) : value);
+        const rounded = roundAll(metrics) as Record<string, number> & { midLod0: CrownScales; midImpostor: CrownScales };
+        let terms: Record<string, unknown> | null = null;
+        if (TERMS) {
+          const lod0Shots: Buffer[] = [], superShots: Buffer[] = [], impostorShots: Buffer[] = [];
+          // The zoomed crop: page pixels scale by SUPER about the canvas centre (the tree's centre is the look point).
+          const cx = canvasBox.x + canvasBox.width / 2, cy = canvasBox.y + canvasBox.height / 2;
+          const zoom = { x: cx + SUPER * (empty.clip.x - cx), y: cy + SUPER * (empty.clip.y - cy), width: SUPER * empty.clip.width, height: SUPER * empty.clip.height };
+          const fits = SUPER > 1 && zoom.x >= canvasBox.x && zoom.y >= canvasBox.y && zoom.x + zoom.width <= canvasBox.x + canvasBox.width && zoom.y + zoom.height <= canvasBox.y + canvasBox.height;
+          if (SUPER > 1 && !fits) console.log(`  (no supersampled reference: ${zoom.width}x${zoom.height} leaves the canvas)`);
+          for (const variant of TERM_VARIANTS) {
+            await evaluate(page, (d, arg) => d.crownTerms(arg as Record<string, number>), variant.terms);
+            for (const [lod, into] of [[0, lod0Shots], [IMPOSTOR_LOD, impostorShots]] as const) {
+              await evaluate(page, (d, arg) => d.foliageLod(arg as number), lod);
+              await steps(page, 24);
+              into.push(await shoot(empty.clip));
+            }
+            if (fits) {
+              await evaluate(page, (d, arg) => d.foliageLod(arg as number), 0);
+              await evaluate(page, (d, arg) => d.cameraFov(arg as number), (2 * Math.atan(tanHalf / SUPER) * 180) / Math.PI);
+              await steps(page, 24);
+              superShots.push(await reduce(page, await page.screenshot({ clip: zoom }), SUPER, empty.clip.width, empty.clip.height));
+              await evaluate(page, (d) => d.cameraFov(null));
+            }
+          }
+          await evaluate(page, (d, arg) => d.crownTerms(arg as Terms), ON);
+          const ids = TERM_VARIANTS.map((v) => v.id);
+          const rows = [{ name: "LOD 0", shots: lod0Shots }, ...(fits ? [{ name: `LOD 0 x${SUPER}`, shots: superShots }] : []), { name: "Impostor", shots: impostorShots }];
+          const compared = await compareTerms(page, empty.image, rows, scale, ids);
+          writeFileSync(join(CANDIDATES, `${name}${proto.young ? "-young" : ""}-${c.id}-terms.png`), Buffer.from(compared.png, "base64"));
+          const keys = ["lod0", ...(fits ? ["super"] : []), "impostor"];
+          terms = Object.fromEntries(ids.map((termId, k) => [termId, roundAll(Object.fromEntries(keys.map((key, r) => [key, compared.metrics[r]![k]])))]));
+          for (const termId of ids) {
+            const entry = terms[termId] as Record<string, CrownScales & { luma: number }>;
+            const field = (e: Record<string, number>) => ("fx2" in e ? ` field ${e.fx1} / ${e.fx2} / ${e.fx4}` : "");
+            console.log(`  ${termId}: ${keys.map((key) => `${key} luma ${entry[key]!.luma} mid ${entry[key]!.x1} / ${entry[key]!.x2} / ${entry[key]!.x4}${field(entry[key] as unknown as Record<string, number>)}`).join("; ")}`);
+          }
+        }
+        results.push({ family: name, prototype: proto.index, young: proto.young, case: c, t: empty.t, distance: empty.distance, cropPx: [empty.clip.width, empty.clip.height], ...rounded, ...(terms ? { terms } : {}) });
         console.log(`${label}: ${empty.distance} m (T ${empty.t} m), IoU ${rounded.iou} (LOD0-LOD2 ${rounded.lod0Iou}), coverage ${rounded.coverage}, colour step ${rounded.colourStep}, `
           + `luma ${rounded.lumaLod2} -> ${rounded.lumaImpostor}, tight / full card diff ${rounded.cardDiff}, against LOD 0: IoU ${rounded.iouLod0}, coverage ${rounded.coverageLod0}, `
-          + `fill ${rounded.fillLod0} -> ${rounded.fillImpostor}, detail ${rounded.detailLod0} -> ${rounded.detailImpostor}, crop ${empty.clip.width}x${empty.clip.height}`);
+          + `fill ${rounded.fillLod0} -> ${rounded.fillImpostor}, detail ${rounded.detailLod0} -> ${rounded.detailImpostor}, `
+          + `mid x1/x2/x4 ${rounded.midLod0.x1}/${rounded.midLod0.x2}/${rounded.midLod0.x4} -> ${rounded.midImpostor.x1}/${rounded.midImpostor.x2}/${rounded.midImpostor.x4}, crop ${empty.clip.width}x${empty.clip.height}`);
       }
       await evaluate(page, (d) => d.foliageLod(null));
       await evaluate(page, (d, arg) => d.destroy([arg as string]), id);
@@ -481,5 +700,5 @@ test("impostor diagnostics: LOD 0 / LOD 2 / impostor per family, view, distance 
   }
   await setEnvironment(casesOf(false)[0]!);
   expect(errors).toEqual([]);
-  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, castShadow: CAST_SHADOW, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
+  writeRecord("PG3b: LOD 2 against the impostor (tight and full card) per family", "impostor-diagnostics", { fov, startHour, coverage, castShadow: CAST_SHADOW, terms: TERMS, tree: TREE, candidates: `candidates/${CANDIDATES_NAME}`, cases: results });
 });

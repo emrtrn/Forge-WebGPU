@@ -1,11 +1,37 @@
 // The shading terms a crown family's meshes and impostor share (vegetation
 // plan PG5b, §9.8; plantDrawing.ts, impostorMaterial.ts).
 
-import { dot, float, hash, max, min, mix, vec3 } from "three/tsl";
+import { cameraViewMatrix, dot, float, hash, max, min, mix, normalize, uniform, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
+/**
+ * Dev A/B of a crown's shading terms (PG3b crown clump diagnosis, `__forgeDev.crownTerms`), 1 on / 0 off, for
+ * meshes and impostors alike: the crown shade, the leaves' normal map, the light let through and the direct light
+ * on leaves, the leaves' normals and their colour. Uniforms: switching compiles nothing.
+ */
+export interface CrownTerms {
+  readonly shade: number; readonly normalMap: number; readonly through: number; readonly sun: number;
+  /** 0: leaves lit as if facing straight up (no normal-dependent light at all). */
+  readonly normals: number;
+  /** 0: leaves one flat green (no texture or per-leaf colour). */
+  readonly albedo: number;
+}
+const TERM_KEYS = ["shade", "normalMap", "through", "sun", "normals", "albedo"] as const;
+export const crownTerms = { shade: uniform(1), normalMap: uniform(1), through: uniform(1), sun: uniform(1), normals: uniform(1), albedo: uniform(1) };
+export function setCrownTerms(terms: Partial<CrownTerms>): CrownTerms {
+  for (const key of TERM_KEYS) if (terms[key] !== undefined) crownTerms[key].value = terms[key];
+  return Object.fromEntries(TERM_KEYS.map((key) => [key, crownTerms[key].value])) as unknown as CrownTerms;
+}
+/** crownTerms.albedo: the leaf colour, or one flat green (sRGB-ish mean of the starter leaves, linear). */
+export const termAlbedo = (rgb: Node<"vec3">): Node<"vec3"> => mix(vec3(0.09, 0.2, 0.05), rgb, crownTerms.albedo);
+/** crownTerms.normals: a world normal, or straight up. */
+export const termNormal = (normal: Node<"vec3">): Node<"vec3"> => mix(vec3(0, 1, 0), normal, crownTerms.normals);
+/** The same for a view-space normal. */
+export const termNormalView = (normal: Node<"vec3">): Node<"vec3"> =>
+  normalize(mix(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, normal, crownTerms.normals));
+
 /** What a place in the crown keeps of its colour: `light` 1 outside, small in the core. */
-export const crownShade = (light: Node<"float">, depth: Node<"float">): Node<"float"> => mix(float(1), light.mul(0.6).add(0.4), depth);
+export const crownShade = (light: Node<"float">, depth: Node<"float">): Node<"float"> => mix(float(1), light.mul(0.6).add(0.4), depth.mul(crownTerms.shade));
 /**
  * The season's colour on a leaf. A tint multiplied into green only darkens it (orange on green is brown): the more
  * saturated the tint, the more it takes the leaf's brightness instead of its colour. White leaves the leaf as it is.

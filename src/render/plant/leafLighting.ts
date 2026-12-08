@@ -6,6 +6,7 @@
 
 import { float, normalView, positionViewDirection } from "three/tsl";
 import { PhysicalLightingModel, type Node, type NodeBuilder, type NodeMaterial } from "three/webgpu";
+import { crownTerms } from "./crownShading.ts";
 
 type DirectInput = Parameters<PhysicalLightingModel["direct"]>[0];
 
@@ -18,10 +19,13 @@ class LeafLightingModel extends PhysicalLightingModel {
   }
 
   override direct(input: DirectInput, builder: NodeBuilder): void {
-    const light = input.lightDirection as Node<"vec3">, color = input.lightColor as Node<"vec3">;
+    // crownTerms.sun: the dev A/B of the direct light on leaves (1 in production).
+    const color = (input.lightColor as Node<"vec3">).mul(crownTerms.sun);
+    input.lightColor = color;
+    const light = input.lightDirection as Node<"vec3">;
     const behind = float(0.5).sub(normalView.dot(light).mul(0.5)).saturate();
     const toward = positionViewDirection.dot(light.negate()).saturate().pow(3);
-    const glow = this.through.mul(color).mul(behind.mul(0.2).add(toward.mul(0.5))).mul(1 / Math.PI);
+    const glow = this.through.mul(color).mul(crownTerms.through).mul(behind.mul(0.2).add(toward.mul(0.5))).mul(1 / Math.PI);
     (input.reflectedLight.directDiffuse as Node<"vec3">).addAssign(glow);
     super.direct(input, builder);
   }

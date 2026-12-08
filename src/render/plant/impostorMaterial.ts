@@ -38,7 +38,7 @@ import {
   type Node, type NodeMaterial, type Texture, type Vector3,
 } from "three/webgpu";
 import type { GpuBatchPart } from "../gpu/gpuDrivenBatch.ts";
-import { crownShade, instanceTone, seasonTint, throughColor } from "./crownShading.ts";
+import { crownShade, instanceTone, seasonTint, termAlbedo, termNormal, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
 import type { InstanceShadingNodes, InstanceShadingResult } from "../gpu/instanceShading.ts";
 
@@ -305,9 +305,9 @@ export function applyImpostor(
 
   const octOf = (sum: V2, cover: Node<"float">): V2 => sum.div(cover.max(1e-4));
   const normalLocal = select(isLeaf, octDecode(octOf(leafOct, leafCover)), octDecode(octOf(woodOct, woodCover)));
-  const normalWorld = normalize(instance.basis.mul(normalLocal));
+  const normalWorld = normalize(look?.crown ? termNormal(instance.basis.mul(normalLocal)) : instance.basis.mul(normalLocal));
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(normalWorld, 0)).xyz);
-  let leafColor: V3 = leafRgb.div(leafCover.max(1e-4));
+  let leafColor: V3 = look?.crown ? termAlbedo(leafRgb.div(leafCover.max(1e-4))) : leafRgb.div(leafCover.max(1e-4));
   let woodColor: V3 = woodRgb.div(woodCover.max(1e-4));
   if (look?.crown) {
     const { depth, translucency } = look.crown;

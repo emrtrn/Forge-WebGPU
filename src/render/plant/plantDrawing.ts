@@ -31,7 +31,7 @@ import { resolvePlantAppearance, type PlantResponseProfile } from "../../engine/
 import { createFoliageWind, type FoliageSway, type FoliageWind } from "../foliage/foliageWind.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
 import { applyImpostor, isImpostor } from "./impostorMaterial.ts";
-import { crownShade, instanceTone, seasonTint, throughColor } from "./crownShading.ts";
+import { crownShade, crownTerms, instanceTone, seasonTint, termAlbedo, termNormalView, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
 
 /** What drawing needs of a `forge.plantFamily`. */
@@ -179,14 +179,15 @@ function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">,
   const keep = clamp(leaf.x.add(jitter), 0.001, 0.999).lessThan(look.foliage);
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(keep) : keep;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(keep) : keep;
-  const { rgb, a } = rgbOf(material);
+  const { rgb: painted, a } = rgbOf(material);
+  const rgb = crown ? termAlbedo(painted) : painted;
   const shade = crown ? crownShade(leaf.y, look.crownDepth) : null;
   const tinted = shade ? seasonTint(rgb, look.tint).mul(instanceTone(seed)).mul(shade) : rgb.mul(look.tint).mul(float(0.85).add(leaf.y.mul(0.3)));
   if (shade && role !== "shadow") {
     const open = material as unknown as Crowned;
     // The crown's normal on both sides of a card, with the painted leaves' own tilt over it.
-    const detail = open.normalNode ? open.normalNode.sub(negateOnBackSide(normalViewGeometry)) : null;
-    open.normalNode = detail ? normalize(normalViewGeometry.add(detail)) : normalViewGeometry;
+    const detail = open.normalNode ? open.normalNode.sub(negateOnBackSide(normalViewGeometry)).mul(crownTerms.normalMap) : null;
+    open.normalNode = termNormalView(detail ? normalize(normalViewGeometry.add(detail)) : normalViewGeometry);
     open.aoNode = open.aoNode ? open.aoNode.mul(shade) : shade;
     lightLeaves(material, throughColor(tinted, look.translucency));
   }
