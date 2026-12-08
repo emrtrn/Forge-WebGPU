@@ -143,8 +143,6 @@ export interface QualitySettings {
   lakeShoreWetnessAllowed: boolean;
   lakeReflectionQuality: "off" | "medium" | "high";
   lakeMaxRipples: number;
-  /** Metres the lake bed surface (PLE-06a) is drawn to, fading out over its last quarter; 0 leaves the bed to the terrain. */
-  lakeBedDistance: number;
 }
 
 /**
@@ -203,7 +201,6 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     lakeShoreWetnessAllowed: true,
     lakeReflectionQuality: "high",
     lakeMaxRipples: 24,
-    lakeBedDistance: 250,
   },
   high: {
     renderScale: 1.0,
@@ -238,7 +235,6 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     lakeShoreWetnessAllowed: true,
     lakeReflectionQuality: "medium",
     lakeMaxRipples: 24,
-    lakeBedDistance: 150,
   },
   medium: {
     renderScale: 0.85,
@@ -273,7 +269,6 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     lakeShoreWetnessAllowed: true,
     lakeReflectionQuality: "off",
     lakeMaxRipples: 12,
-    lakeBedDistance: 80,
   },
   low: {
     renderScale: 0.7,
@@ -308,7 +303,6 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     lakeShoreWetnessAllowed: false,
     lakeReflectionQuality: "off",
     lakeMaxRipples: 8,
-    lakeBedDistance: 0,
   },
 };
 
@@ -481,9 +475,6 @@ function normalizeCustomSettings(value: unknown): Partial<QualitySettings> | nul
   bool("lakeCausticsAllowed");
   bool("lakeFoamAllowed");
   bool("lakeShoreWetnessAllowed");
-  if (typeof raw.lakeBedDistance === "number" && Number.isFinite(raw.lakeBedDistance)) {
-    out.lakeBedDistance = Math.max(0, Math.min(1000, raw.lakeBedDistance));
-  }
   if (typeof raw.lakeMaxRipples === "number" && Number.isFinite(raw.lakeMaxRipples)) {
     out.lakeMaxRipples = Math.max(0, Math.min(24, Math.floor(raw.lakeMaxRipples)));
   }

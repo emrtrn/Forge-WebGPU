@@ -1,5 +1,5 @@
 {
-  "schema": "forge.lakeEcosystemProfile/2",
+  "schema": "forge.lakeEcosystemProfile/3",
   "id": "ast_af28e102746830f0d2ced1e61df8ecab",
   "layers": [
     {
@@ -2604,12 +2604,5 @@
       }
     }
   ],
-  "bed": {
-    "enabled": true,
-    "material": "ast_b6843662e370e3097a6e49ed478bac75",
-    "edgeStart": 0.4,
-    "edgeEnd": 1,
-    "edgeNoiseScale": 1
-  },
   "openWater": 0.7
 }

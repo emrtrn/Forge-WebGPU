@@ -194,28 +194,8 @@ const LakeEcosystemLayer = object({
   stand: text({ default: "", label: "Stand", hint: "Aynı stand adını taşıyan katmanlar tek yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır; kümeli standda her küme tek türü taşır (tek türlü öbekler). Boş: bağımsız katman." }),
 }, { label: "Layer" });
 
-// The lake bed surface (PLE-06a, K-PLE-3): a mesh over the terrain the lake covers, a few centimetres above it,
-// in one material (engine/water/ecosystem/lakeBedMesh.ts). It ends under the water line, between Edge Start and
-// Edge End deep; past the quality profile's distance the terrain's own bed shows. The lake's component can
-// override the edge and the material (user decision 2026-12-02: one material, these defaults).
-export const LAKE_BED_EDGE_DEFAULTS = { start: 0.4, end: 1, noiseScale: 1 } as const;
-const edgeHints = {
-  start: "Dibin en sığ bittiği derinlik, metre. Büyüdükçe dip kıyıdan daha içeride biter; arada terrain'in yatak katmanı görünür.",
-  end: "Düzensiz kenar bandının derin ucu, metre: kenar Edge Start ile bu derinlik arasında gürültüyle biter.",
-  noiseScale: "Kenar düzensizliğinin boyu, metre.",
-};
-
-const LakeBed = object({
-  enabled: bool({ default: false, hint: "Gölün dibine ayrı yüzey: terrain'in birkaç cm üstünde, tek materyal." }),
-  material: assetRef({ assetType: "forge.material", hint: "Dip materyali (terrain katmanı gibi okunur: renk, normal, pürüzlülük dokusu; PNG / WebP, KTX2 değil)." }),
-  edgeStart: num({ min: 0, max: 2, default: LAKE_BED_EDGE_DEFAULTS.start, slider: [0, 1], label: "Edge Start (m)", hint: edgeHints.start }),
-  edgeEnd: num({ min: 0, max: 3, default: LAKE_BED_EDGE_DEFAULTS.end, slider: [0, 1.5], label: "Edge End (m)", hint: edgeHints.end }),
-  edgeNoiseScale: num({ min: 0.05, max: 20, default: LAKE_BED_EDGE_DEFAULTS.noiseScale, slider: [0.1, 4], label: "Edge Noise Scale (m)", hint: edgeHints.noiseScale }),
-}, { label: "Lake Bed", hint: "Göl dibi yüzeyi: tek materyal, su çizgisinin altında biten kenar." });
-
 export const LakeEcosystemProfileFields = {
   layers: array(LakeEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
-  bed: LakeBed,
   openWater: num({ min: 0, max: 1, default: 0.7, slider: [0, 1], label: "Open Water", hint: "Göl yüzeyinin yüzen bitkilerden (nilüfer, su mercimeği) boş kalan en az payı. Yüzen katmanların beklenen örtüsü bunu aşarsa yoğunlukları birlikte düşürülür." }),
   submergedVisibility: num({ min: 0.005, max: 0.5, default: 0.05, slider: [0.01, 0.3], label: "Submerged Visibility", hint: "Submerged bölgesinin bittiği görünürlük: dibin yukarıdan bu paydan az göründüğü derinlikte (gölün Absorption Distance ve Bed Visibility değerinden) su altı katmanları biter, daha derine örnek üretilmez. Büyüdükçe bitkiler daha sığda kalır." }),
 };
@@ -230,11 +210,17 @@ const singleBedMaterial = (data: JsonObject): JsonObject => {
   return { ...data, bed: { ...rest, ...(typeof material === "string" ? { material } : {}) } };
 };
 
+/** Version 2's bed surface (PLE-06a) went with its mesh (user decision 2026-12-09): the terrain's bed is drawn alone. */
+const withoutBedSurface = (data: JsonObject): JsonObject => {
+  const { bed: _bed, ...rest } = data;
+  return rest;
+};
+
 export const LakeEcosystemProfileAssetType = defineJsonAssetType(
   "forge.lakeEcosystemProfile",
-  2,
+  3,
   { suffix: ".lakeecosystem.json", fields: LakeEcosystemProfileFields },
-  { label: "Lake Ecosystem Profile", hint: "Göl ekosistemi profili: bölgelere göre bitki, kaya ve odun katmanları.", migrations: { 1: singleBedMaterial } },
+  { label: "Lake Ecosystem Profile", hint: "Göl ekosistemi profili: bölgelere göre bitki, kaya ve odun katmanları.", migrations: { 1: singleBedMaterial, 2: withoutBedSurface } },
 );
 
 export type LakeEcosystemProfileData = FieldValues<typeof LakeEcosystemProfileFields>;
@@ -259,21 +245,18 @@ const singleLakeBedMaterial = (data: JsonObject): JsonObject => {
   };
 };
 
-export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 2, {
+/** Version 2's per-lake bed switch and overrides went with the bed mesh (user decision 2026-12-09). */
+const withoutLakeBed = (data: JsonObject): JsonObject => {
+  const { bed: _bed, bedMaterial: _material, bedEdge: _edge, ...rest } = data;
+  return rest;
+};
+
+export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
   enabled: bool({ default: true, hint: "Gölün çevresinde prosedürel ekosistem üretilir." }),
   profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
-  bed: bool({ default: true, label: "Lake Bed", hint: "Profilin göl dibi yüzeyi çizilir (profilde açıksa)." }),
-  // Per-lake bed overrides (PLE-06a): the profile's edge and material for this lake only.
-  bedMaterial: assetRef({ assetType: "forge.material", label: "Lake Bed Material", hint: "Bu gölün dip materyali; boş: profilinki. Dokular PNG / WebP olmalı (KTX2 düz renge düşer)." }),
-  bedEdge: object({
-    override: bool({ default: false, label: "Override Edge", hint: "Açıkken profilin kenar ayarları yerine aşağıdakiler kullanılır (yalnız bu göl)." }),
-    start: num({ min: 0, max: 2, default: LAKE_BED_EDGE_DEFAULTS.start, slider: [0, 1], label: "Edge Start (m)", hint: edgeHints.start }),
-    end: num({ min: 0, max: 3, default: LAKE_BED_EDGE_DEFAULTS.end, slider: [0, 1.5], label: "Edge End (m)", hint: edgeHints.end }),
-    noiseScale: num({ min: 0.05, max: 20, default: LAKE_BED_EDGE_DEFAULTS.noiseScale, slider: [0.1, 4], label: "Edge Noise Scale (m)", hint: edgeHints.noiseScale }),
-  }, { label: "Lake Bed Edge", hint: "Dibin kıyıya doğru nerede bittiği." }),
   density: object(categoryDensity, { hint: "Kategori başına yoğunluk çarpanı." }),
-}, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne.", migrations: { 1: singleLakeBedMaterial } });
+}, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne.", migrations: { 1: singleLakeBedMaterial, 2: withoutLakeBed } });
 
 export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
