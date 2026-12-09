@@ -461,7 +461,6 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       }
       const dispatches: ComputeNode[] = [];
       for (const [batch, parent] of batches) {
-        // An empty batch still dispatches: its arguments go back to zero instances.
         if (!inScene(parent, scene)) continue;
         // A hidden zone's batch (R9b): no cull, its meshes stay hidden.
         if (batch.zoneMode === "hidden") continue;

@@ -1,0 +1,60 @@
+import { describe, expect, test } from "vitest";
+import { BoxGeometry, Group, Matrix4, MeshBasicNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import { frustumPlanesOf } from "../../engine/world/instanceCulling.ts";
+import { createGpuDrivenBatch, MAIN_VIEW_LAYER, shadowViewLayer } from "./gpuDrivenBatch.ts";
+
+// A camera at the origin looking down -Z, WebGPU clip depth.
+const f = 1 / Math.tan(Math.PI / 6);
+const projection = [f, 0, 0, 0, 0, f, 0, 0, 0, 0, -1.0001, -1, 0, 0, -0.10001, 0];
+const origin = [0, 0, 0] as [number, number, number];
+const MAIN = { planes: frustumPlanesOf(projection, "zeroToOne"), origin, role: "main" as const, layer: MAIN_VIEW_LAYER };
+// The other way, +Z.
+const SHADOW = { planes: frustumPlanesOf(new Matrix4().fromArray(projection).multiply(new Matrix4().makeRotationY(Math.PI)).elements, "zeroToOne"), origin, role: "shadow" as const, layer: shadowViewLayer(1) };
+const at = (z: number): number[] => new Matrix4().makeTranslation(0, 0, z).toArray();
+const DISPATCHES = 3;
+
+describe("gpu-driven batch", () => {
+  const make = (compileComputeAsync?: () => Promise<void>) => {
+    const batch = createGpuDrivenBatch({ compileComputeAsync } as unknown as WebGPURenderer, {
+      name: "test", parent: new Group(), distanceMode: "origin", bounds: { center: [0, 0, 0], radius: 1 },
+      lods: [[{ geometry: new BoxGeometry(), material: new MeshBasicNodeMaterial(), local: new Matrix4(), name: "part" }]],
+    });
+    batch.setDistances({ fadeStart: 80, cullEnd: 100, lodStarts: [] });
+    return batch;
+  };
+
+  test("a view that draws nothing dispatches its cull once, then not until it draws (ALWR)", async () => {
+    const batch = make();
+    const [handle] = batch.instances.addMany(at(-10), 1);
+    // The first cull of every view runs: its GPU resources are made ahead.
+    expect(batch.prepare([MAIN, SHADOW])).toHaveLength(2 * DISPATCHES);
+    const drawn = batch.prepare([MAIN, SHADOW]);
+    expect(drawn).toHaveLength(DISPATCHES);
+    expect(batch.allMeshes.map((mesh) => mesh.visible)).toEqual([true, false]);
+    expect(await batch.readCounts({} as WebGPURenderer, 1)).toEqual([0]);
+
+    // Behind the camera: the main view's cull stops, the shadow view's starts in the same frame it shows in.
+    batch.instances.move(handle!, at(10));
+    batch.prepare([MAIN, SHADOW]);
+    batch.instances.remove(handle!);
+    const [behind] = batch.instances.addMany(at(10), 1);
+    const shadowed = batch.prepare([MAIN, SHADOW]);
+    expect(batch.allMeshes.map((mesh) => mesh.visible)).toEqual([false, true]);
+    expect(shadowed).toHaveLength(DISPATCHES);
+    expect(shadowed.some((node) => drawn.includes(node))).toBe(false);
+
+    // Nothing left to draw: nothing dispatched.
+    batch.instances.remove(behind!);
+    expect(batch.prepare([MAIN, SHADOW])).toEqual([]);
+  });
+
+  test("a warmup's prepare is not counted: the first frame after it culls every view", async () => {
+    const batch = make(() => Promise.resolve());
+    batch.prepare([MAIN, SHADOW]);
+    const compiling = batch.compileCompute!();
+    expect(batch.prepare([MAIN, SHADOW])).toEqual([]);
+    await compiling;
+    expect(batch.prepare([MAIN, SHADOW])).toHaveLength(2 * DISPATCHES);
+    expect(batch.prepare([MAIN, SHADOW])).toEqual([]);
+  });
+});

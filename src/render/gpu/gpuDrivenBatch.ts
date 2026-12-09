@@ -7,7 +7,10 @@
 //   distance against the cull end, LOD by distance; the same rules as the CPU
 //   reference `engine/world/instanceCulling.ts`) and append its index to its
 //   LOD's visible list with an atomic counter; write each draw's
-//   `instanceCount` from its LOD's counter. No CPU readback.
+//   `instanceCount` from its LOD's counter. No CPU readback. A view whose
+//   every draw the instance tiles rule out (instanceTiles.ts) dispatches
+//   nothing (ALWR): a World Builder forest has ~100 batches, most of them
+//   out of reach of any one view.
 // - Every (LOD, part, material group) is one `drawIndexedIndirect`: a mesh
 //   whose geometry shares the part's attributes and index, with its own
 //   arguments (index count and first index of its group). The vertex stage
@@ -320,7 +323,7 @@ export interface GpuDrivenBatch {
   /** The same for the shadow views (their LOD starts). */
   readonly shadowCullBatch: InstanceCullBatch;
   /**
-   * Uploads instance changes and each view's uniforms; returns the dispatches,
+   * Uploads instance changes and each view's uniforms; returns the dispatches (none for a view that draws nothing),
    * in order. `views[0]` is the main camera; shadow views are skipped without
    * `castShadow`; past the view limit they are ignored, and the meshes of
    * views not prepared do not draw. A slot whose role or layer changed rebuilds.
@@ -436,6 +439,13 @@ interface View {
   meshes: Mesh[];
   materials: Material[];
   built: number;
+  /** None of its draws show this frame: nothing reads its cull, so it is not dispatched. */
+  empty: boolean;
+  /**
+   * Its cull was dispatched since its nodes and buffers were made. The first one always is, even while
+   * the view is empty: the GPU resources it creates must not wait for the frame the view first shows in.
+   */
+  culled: boolean;
 }
 
 /** A storage node's buffer and element count, which three reads at bind time (neither is in the WGSL). */
@@ -504,7 +514,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       planes, planesNode: uniformArray(planes, "vec4"),
       origin, originNode: uniform(origin),
       casterRadii, casterRadiiNode: uniform(casterRadii), casterEnds, casterEndsNode: uniform(casterEnds),
-      visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1,
+      visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1, empty: false, culled: false,
     };
   };
 
@@ -513,7 +523,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     for (const material of view.materials) material.dispose();
     for (const node of view.dispatches) node.dispose();
     view.visible?.dispose();
-    view.meshes = []; view.materials = []; view.dispatches = []; view.visible = null; view.bound = null; view.built = -1;
+    view.meshes = []; view.materials = []; view.dispatches = []; view.visible = null; view.bound = null; view.built = -1; view.culled = false;
     bundleDirty = true;
   };
 
@@ -674,6 +684,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     view.visible?.dispose();
     view.visible = visibleBuffer;
     view.built = instances.generation;
+    view.culled = false;
     // A recorded bundle holds the old bind groups.
     bundleDirty = true;
   };
@@ -760,24 +771,31 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         const starts = depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts;
         // The LODs this view can draw at all (instanceTiles.ts): the others' draws are empty, three skips them.
         const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount) : 0;
+        view.empty = true;
         view.meshes.forEach((mesh, at) => {
           const { lod, material } = draws[at]!;
           const visible = shown && ((occupied >> lod) & 1) === 1 && lodHasRange(starts, lod, distances.cullEnd);
           // A recorded bundle does not see its meshes come and go (5.3).
           if (bundle && visible !== mesh.visible && mesh.parent === bundle) bundleDirty = true;
           mesh.visible = visible;
-          if (mesh.visible) lastDraws += drawPasses(material);
+          if (mesh.visible) { lastDraws += drawPasses(material); view.empty = false; }
         });
-        dispatches.push(...view.dispatches);
+        if (computeCompiling === 0 && (!view.empty || !view.culled)) {
+          view.culled = true;
+          dispatches.push(...view.dispatches);
+        }
       }
       for (let index = prepared; index < views.length; index += 1) for (const mesh of views[index]!.meshes) mesh.visible = false;
       if (bundle && bundleDirty) { bundle.needsUpdate = true; bundleUpdates += 1; }
       bundleDirty = false;
-      return computeCompiling > 0 ? [] : dispatches;
+      return dispatches;
     },
     async compileCompute() {
-      const nodes = views.slice(0, prepared).flatMap((view) => view.dispatches);
+      const compiled = views.slice(0, prepared);
+      const nodes = compiled.flatMap((view) => view.dispatches);
       if (nodes.length === 0) return;
+      // The prepare this follows (prewarmBatch.ts) dispatched nothing.
+      for (const view of compiled) view.culled = false;
       computeCompiling += 1;
       try {
         await renderer.compileComputeAsync(nodes);
@@ -819,7 +837,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     },
     async readCounts(target, view = 0) {
       const source = views[view];
-      if (!source) return new Array<number>(lodCount).fill(0);
+      if (!source || source.empty) return new Array<number>(lodCount).fill(0);
       const buffer = await target.getArrayBufferAsync(source.counters);
       return Array.from(new Uint32Array(buffer).slice(0, lodCount));
     },
