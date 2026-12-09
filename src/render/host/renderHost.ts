@@ -557,7 +557,9 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     capture,
     async gpuTime(type = TimestampQuery.RENDER) {
       if (!proof.timestampQuery || lost) return null;
-      const ms = await renderer.resolveTimestampsAsync(type);
+      // The sampler's resolve of this frame: asking three again while it maps answers with the frame before.
+      const pending = type === TimestampQuery.RENDER ? perf.pendingGpu : null;
+      const ms = await (pending ?? renderer.resolveTimestampsAsync(type));
       return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
     },
     onDeviceLost(listener) {

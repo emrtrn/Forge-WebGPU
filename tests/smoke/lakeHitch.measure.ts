@@ -53,8 +53,8 @@ const frame = (page: Page, camera: { at: [number, number, number]; look: [number
     const objectsFrom = window.__syncObjects?.length ?? 0;
     const asyncFrom = window.__asyncObjects?.length ?? 0;
     if (a) d.moveCamera(a.at[0], a.at[1], a.at[2], a.look);
-    const started = performance.now();
     const step = await d.step(1000 / 60);
+    const started = step.startedAt;
     await d.host()?.renderer.backend.device.queue.onSubmittedWorkDone();
     const wallMs = performance.now() - started;
     await new Promise((r) => setTimeout(r, 0));

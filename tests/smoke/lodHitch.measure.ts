@@ -44,7 +44,7 @@ const PROFILE = process.env.FORGE_LOD_HITCH_PROFILE ?? "high";
 
 interface Dev {
   pause(): void;
-  step(ms: number): Promise<{ ran: boolean; cpuMs: number; gpuMs: number | null }>;
+  step(ms: number): Promise<{ ran: boolean; startedAt: number; cpuMs: number; gpuMs: number | null }>;
   spawn(raw: unknown[]): string[];
   gpuDriven: { install(types: unknown[], cullScale: number, castShadow: boolean, bundle: boolean, prepare: boolean): Promise<unknown> };
   moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]): void;
@@ -69,8 +69,8 @@ const frame = (page: Page, camera: { at: [number, number, number]; look: [number
     // From where the last frame stopped: an async pipeline that settled between frames counts in the next one.
     const log = window.__pipelines; const from = window.__pipelinesSeen ?? 0;
     if (a) d.moveCamera(a.at[0], a.at[1], a.at[2], a.look);
-    const started = performance.now();
     const step = await d.step(1000 / 60);
+    const started = step.startedAt;
     await d.host()?.renderer.backend.device.queue.onSubmittedWorkDone();
     const wallMs = performance.now() - started;
     performance.measure("forge-lod-hitch-frame", { start: started, end: started + wallMs });

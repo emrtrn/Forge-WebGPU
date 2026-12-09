@@ -346,18 +346,30 @@ async function start(): Promise<void> {
           return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height] as [number, number];
         });
       },
-      /** One frame `ms` after the last: its CPU time, GPU time, Sky Light captures and hour. */
+      /**
+       * One frame `ms` after the last: its CPU time, GPU time, Sky Light captures and hour. It waits for the
+       * next animation frame: three draws the scene and shadow passes once per animation frame of its own,
+       * so a second step inside one would draw only the output (ALWR-0). `startedAt` is after that wait.
+       */
       async step(ms: number, sampleCompute = false) {
         const before = viewer.host?.captures ?? { count: 0, cpuMs: 0 };
         const counted = { count: before.count, cpuMs: before.cpuMs };
-        const started = performance.now();
-        const ran = scheduler.step(ms);
-        const cpuMs = performance.now() - started;
+        const { ran, startedAt, cpuMs } = await new Promise<{ ran: boolean; startedAt: number; cpuMs: number }>((resolve, reject) => {
+          requestAnimationFrame(() => {
+            const startedAt = performance.now();
+            try {
+              resolve({ ran: scheduler.step(ms), startedAt, cpuMs: performance.now() - startedAt });
+            } catch (error) {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
+          });
+        });
         const gpuMs = ran ? ((await viewer.host?.gpuTime()) ?? null) : null;
         const computeMs = ran && sampleCompute ? ((await viewer.host?.gpuTime("compute")) ?? null) : null;
         const after = viewer.host?.captures ?? counted;
         return {
           ran,
+          startedAt,
           cpuMs,
           gpuMs,
           computeMs,

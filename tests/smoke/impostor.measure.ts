@@ -8,7 +8,7 @@
 //   and submission. What the impostor and its shadow cost is the difference against the hidden run.
 // - diagnostics: one `forge.plant` of each starter tree family in L03 (adult prototype 0, and the first young
 //   one), wind calm. The impostor starts where the tree's sphere covers the impostor's `screenSize` of the view
-//   height (T); from T at 0 / 22.5 / 45° around, 15 / 30 / 60° up and above, at 0.5 T and 2 T, in autumn /
+//   height (T); from T at 0 / 22.5 / 45Â° around, 15 / 30 / 60Â° up and above, at 0.5 T and 2 T, in autumn /
 //   winter / winter with snow / wet, and at 07:00: LOD 0, LOD 2 and the impostor from the same camera, cropped
 //   to the tree, side by side (nearest-upscaled) in render-refs/candidates/pg3b-baseline/ for the eye; the
 //   silhouette IoU of LOD 2 against the impostor (4 px blocks, what changes against the shot without the
@@ -20,6 +20,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { stepParts, type FrameParts } from "./frameParts.ts";
 import { REPO_ROOT, RENDER_REFS, SMOKE_SCENES, SMOKE_VIEWPORT } from "./renderScenes.ts";
 import { SMOKE_QUALITY } from "./renderPaths.ts";
 import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
@@ -77,7 +78,19 @@ const percentile = (values: readonly number[], p: number): number => {
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? NaN;
 };
 const round = (value: number): number => Math.round(value * 1000) / 1000;
-const summary = (values: readonly number[]) => (values.length ? { mean: round(mean(values)), p50: round(percentile(values, 0.5)), p95: round(percentile(values, 0.95)), max: round(Math.max(...values)) } : null);
+/** The stepped frames' CPU self time by function (`FORGE_PROFILE=<pose>-<on|off>-<variant>`, shadows on / off), to `FORGE_PROFILE_OUT`. */
+async function cpuProfile(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.setSamplingInterval", { interval: 100 });
+  await cdp.send("Profiler.start");
+  await steps(page, 120);
+  const { profile } = await cdp.send("Profiler.stop");
+  await cdp.detach();
+  writeFileSync(process.env.FORGE_PROFILE_OUT ?? "profile.cpuprofile", JSON.stringify(profile));
+}
+
+const summary = (values: readonly number[]) => (values.length ? { mean: round(mean(values)), p5: round(percentile(values, 0.05)), p50: round(percentile(values, 0.5)), p95: round(percentile(values, 0.95)), max: round(Math.max(...values)) } : null);
 
 const collectErrors = (page: Page): string[] => {
   const errors: string[] = [];
@@ -168,6 +181,8 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
     { id: "p2", eye: [x, y, z] as const, look: [tx, ty, tz] as const },
     { id: "overlook", eye: [x, y + 80, z] as const, look: [x + dir[0] * 400, y, z + dir[1] * 400] as const },
   ];
+  /** `FORGE_IMPOSTOR_VARIANTS=hidden,natural`: only these (ALWR-0 experiments). */
+  const only = process.env.FORGE_IMPOSTOR_VARIANTS ? new Set(process.env.FORGE_IMPOSTOR_VARIANTS.split(",").map((v) => v.trim())) : null;
   const variants = [
     { id: "hidden", visible: false, lod: null },
     { id: "natural", visible: true, lod: null },
@@ -189,25 +204,32 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
           transform: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] }, components: { shadows: { type: "forge.shadowSettings@1", enabled: false } } }]), SHADOWS_OFF_ID);
       }
       for (const variant of variants) {
+        if (only && !only.has(variant.id)) continue;
         await evaluate(page, (d, arg) => d.gpuDriven.levelVisible(arg as boolean), variant.visible);
         await evaluate(page, (d, arg) => d.foliageLod(arg as number | null), variant.lod);
         await evaluate(page, (d, arg) => d.impostorTightCard(arg as boolean), !("tight" in variant && variant.tight === false));
         await evaluate(page, (d, arg) => d.impostorMipBias(arg as number), "mipBias" in variant ? variant.mipBias : 0);
         // Forced LODs and the shadow switch may compile programs: twice the warm-up before counting.
         await steps(page, WARM_FRAMES * 2);
-        const sample: Step[] = [];
-        for (let i = 0; i < FRAMES; i += 1) sample.push(await step(page));
+        const sample: FrameParts[] = [];
+        for (let i = 0; i < FRAMES; i += 1) sample.push(await stepParts(page));
+        const part = (read: (s: FrameParts) => number | null) => summary(sample.map((s) => read(s) ?? NaN).filter(Number.isFinite));
+        const last = sample.at(-1)!;
         const stats = await evaluate(page, (d) => d.gpuDriven.stats());
         const result = {
           pose: pose.id, shadows, variant: variant.id,
           instances: stats?.instances ?? 0, gpuDrivenDraws: stats?.draws ?? 0,
-          gpuMs: summary(sample.map((s) => s.gpuMs ?? NaN).filter(Number.isFinite)),
-          cpuMs: summary(sample.map((s) => s.cpuMs)),
-          submitMs: summary(sample.map((s) => s.submitMs ?? NaN).filter(Number.isFinite)),
+          batches: last.batches, views: last.views, dispatches: last.dispatches, draws: last.draws,
+          gpuMs: part((s) => s.gpuMs), gpuComputeMs: part((s) => s.gpuComputeMs),
+          cpuMs: part((s) => s.cpuMs), submitMs: part((s) => s.submitMs),
+          // ALWR-0: the submission's parts (frameParts.ts).
+          cullMs: part((s) => s.cullMs), computeMs: part((s) => s.computeMs), renderMs: part((s) => s.renderMs),
         };
         results.push(result);
         console.log(`${pose.id} shadows ${shadows ? "on" : "off"} ${variant.id}: gpu ${result.gpuMs?.mean ?? "-"} / p95 ${result.gpuMs?.p95 ?? "-"} ms, `
-          + `main ${result.cpuMs?.mean} ms, submit ${result.submitMs?.mean ?? "-"} ms, ${result.instances} instances, ${result.gpuDrivenDraws} draws`);
+          + `main ${result.cpuMs?.mean} ms, submit ${result.submitMs?.mean ?? "-"} ms (cull ${result.cullMs?.mean}, compute ${result.computeMs?.mean}, render ${result.renderMs?.mean}), `
+          + `${result.instances} instances, ${result.batches} batches, ${result.views} views, ${result.dispatches} dispatches, ${result.draws} draws`);
+        if (process.env.FORGE_PROFILE === `${pose.id}-${shadows ? "on" : "off"}-${variant.id}`) await cpuProfile(page);
       }
       if (!shadows) await evaluate(page, (d, id) => d.destroy([id as string]), SHADOWS_OFF_ID);
       await evaluate(page, (d) => d.foliageLod(null));
@@ -321,14 +343,14 @@ interface Metrics {
   fillLod0: number; fillImpostor: number; detailLod0: number; detailImpostor: number;
   /**
    * PG3b crown clumps: the luma Laplacian inside the crown only (a block counts when it and its four neighbours
-   * are fully drawn: no silhouette edge, no background), on the image box-reduced 1×, 2× and 4×. 2× / 4× see the
+   * are fully drawn: no silhouette edge, no background), on the image box-reduced 1Ã—, 2Ã— and 4Ã—. 2Ã— / 4Ã— see the
    * 3-8 px clump light and not the sub-pixel shimmer of far leaf cards.
    */
   midLod0: CrownScales; midImpostor: CrownScales;
 }
 interface CrownScales { x1: number; x2: number; x4: number }
 
-/** {@link Metrics.midLod0}: runs in the page (passed as source); `d` and `empty` RGBA of one w × h crop. */
+/** {@link Metrics.midLod0}: runs in the page (passed as source); `d` and `empty` RGBA of one w Ã— h crop. */
 function crownScales(d: Uint8ClampedArray, empty: Uint8ClampedArray, w: number, h: number): CrownScales {
   const lum = (p: Uint8ClampedArray, i: number) => 0.2126 * p[i]! + 0.7152 * p[i + 1]! + 0.0722 * p[i + 2]!;
   const at = (f: number): number => {
@@ -459,8 +481,8 @@ const TERM_VARIANTS: readonly { id: string; terms: Terms }[] = [
 
 /**
  * The reference without the mesh's sub-pixel shimmer: LOD 0 from the same place through a field of view SUPER times
- * narrower, box-reduced SUPER × SUPER in linear light to the normal crop (the same perspective, every pixel the mean
- * of SUPER² samples). `FORGE_IMPOSTOR_SUPER` (default 4; 0 skips it).
+ * narrower, box-reduced SUPER Ã— SUPER in linear light to the normal crop (the same perspective, every pixel the mean
+ * of SUPERÂ² samples). `FORGE_IMPOSTOR_SUPER` (default 4; 0 skips it).
  */
 const SUPER = Number(process.env.FORGE_IMPOSTOR_SUPER ?? 4);
 
@@ -481,7 +503,7 @@ const SHIMMER_PX = 0.37;
 const SHIMMER_SHOTS = 12;
 
 /**
- * `FORGE_IMPOSTOR_WIND=0.3` (PG3b.1 motion): per case, the world's wind at this strength (direction 45°, gust 0.3, the
+ * `FORGE_IMPOSTOR_WIND=0.3` (PG3b.1 motion): per case, the world's wind at this strength (direction 45Â°, gust 0.3, the
  * defaults) and WIND_SHOTS shots WIND_STEP frames apart of LOD 0 and of the impostor (which does not sway). Silhouette
  * IoU of each shot against the first (how much the tree moves) and of each LOD 0 shot against the impostor's.
  */

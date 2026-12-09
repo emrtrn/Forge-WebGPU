@@ -34,6 +34,8 @@ export interface PerfSampler {
   spikes(): FrameSpikeCounts;
   /** GPU frame times over the last samples; null without timestamp queries or samples yet. */
   gpu(): GpuFrameStats | null;
+  /** The last drawn frame's GPU time while its timestamps resolve; null once they have. */
+  readonly pendingGpu: Promise<number | null> | null;
 }
 
 export function createPerfSampler(
@@ -51,24 +53,21 @@ export function createPerfSampler(
   const started = performance.now();
   let last: number | null = null;
   let nextPublish = 0;
-  let resolving = false;
+  let pending: Promise<number | null> | null = null;
 
   const sampleGpu = (): void => {
-    if (!proof.timestampQuery || resolving) return;
-    resolving = true;
-    renderer
+    if (!proof.timestampQuery || pending) return;
+    pending = renderer
       .resolveTimestampsAsync(TimestampQuery.RENDER)
       .then((ms) => {
-        if (typeof ms === "number" && Number.isFinite(ms) && ms > 0) {
-          gpu.push(ms);
-          if (gpu.length > GPU_SAMPLES) gpu.shift();
-        }
+        if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return null;
+        gpu.push(ms);
+        if (gpu.length > GPU_SAMPLES) gpu.shift();
+        return ms;
       })
-      .catch(() => {
-        // a lost device or a skipped query: no sample this frame
-      })
+      .catch(() => null) // a lost device or a skipped query: no sample this frame
       .finally(() => {
-        resolving = false;
+        pending = null;
       });
   };
 
@@ -107,6 +106,9 @@ export function createPerfSampler(
     },
     metrics: () => monitor.metrics(),
     spikes: () => monitor.spikeCounts(),
+    get pendingGpu() {
+      return pending;
+    },
     gpu: () =>
       gpu.length === 0
         ? null
