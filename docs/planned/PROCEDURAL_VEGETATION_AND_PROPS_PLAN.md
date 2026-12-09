@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.30 · 2026-12-09 (PG7 eğrelti kullanıcı görsel kabulü; LOD1 High'da ~27 m, Forest örtüsü eğrelti tarifine bağlandı, §10).
+**Sürüm:** v0.31 · 2026-12-09 (orman zemini §9.9 kullanıcı görsel kabulüyle kapandı).
+Önceki: v0.30 · 2026-12-09 (PG7 eğrelti kullanıcı görsel kabulü; LOD1 High'da ~27 m, Forest örtüsü eğrelti tarifine bağlandı, §10).
 Önceki: v0.29 · 2026-12-09 (PG3b impostor görünümü ve verimi kullanıcı görsel kabulüyle kapandı, §10).
 Önceki: v0.28 · 2026-12-08 (P0 ilk kullanım LOD takılması kapısı kapandı; PG3b'nin ön koşulu sağlandı, §10).
 Önceki: v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
@@ -1225,6 +1226,11 @@ tekrarlamadı, nedeni bulunmadı. Kullanıcı görsel kabulü: 2026-11-26.
 
 ### 9.9 Orman zemini ve çayır geçişi
 
+**Kabul (kullanıcı, 2026-12-09).** Orman zemininin bütün geçişleri (§9.9 ilk
+ve ikinci uygulama, §9.9.2–9.9.6) kullanıcı görsel kabulüyle kapandı. Aşağıdaki
+"görsel kabul açık" notları bu tarihe kadarki durumu anlatır; ölçülmeyen GPU
+süreleri ölçülmemiş olarak kalır.
+
 [ImageGen hedef görseli](../research/forest-floor/reference.webp) kullanıcının editör
 kadrajından üretildi. Soldaki geniş gövdenin altında humus ve kuru yapraklar
 görülüyor. Açıklıkta ot demetleri arasında toprak seçiliyor. Aradaki eğrelti
@@ -1997,6 +2003,7 @@ kurallarına göre yeniden yazılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-09 | v0.31 | Orman zemini (§9.9, bütün geçişler) kullanıcı görsel kabulüyle kapandı. |
 | 2026-12-09 | v0.30 | PG7 eğrelti kullanıcı görsel kabulü: LOD1 `screenSize` 0,088 (High'da ~27 m), Forest örtüsünün iki eğrelti kuralı `ForestFern` tarifinde. PG7 açık (rozet, mantar oyun isteyince). |
 | 2026-12-09 | v0.29 | PG3b kullanıcı görsel kabulüyle kapandı (PG3b.6: önce / sonra, P0 takılma kapısı, bellek, KTX2 ölçümü; bilinen sınırlar sonraya). |
 | 2026-12-08 | v0.28 | P0 kullanıcı görsel kabulüyle kapandı; PG3b'nin ön koşulu sağlandı. |
