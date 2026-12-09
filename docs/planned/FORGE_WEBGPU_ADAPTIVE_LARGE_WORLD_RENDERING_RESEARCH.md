@@ -25,15 +25,79 @@ Belge `0177214` anlık görüntüsüne ve PV planı v0.26'ya göre yazıldı. So
 
 - **P0 ilk kullanım LOD takılması kapandı** (kullanıcı kabulü 2026-12-08, [P0 belgesi](FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md)). Tür başına sayılar uniform'a taşındı, bütün LOD'lar ve gölge geçişi ısınma kuyruğunda, yeni `measure:lod-hitch` ölçümü eklendi. ALWR'nin getireceği her yeni temsil (voxel, orman proxy'si) aynı kurallara tabidir: prototip başına veri uniform / storage, sınırlı program varyantı, ilk görüşte senkron derleme yok.
 - **PG3b ayrıntılı planı eklendi** ([PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md)) ve P0 sağlandığı için başlayabilir. PV planı v0.28.
-- **PG3b kapandı (2026-12-09, kullanıcı görsel kabulü; PV planı v0.29, PG3b planı §12).** Kabul edilen impostor: sıkı dikdörtgen kart + kırpılmış atlas (8 × 8, 128 px, 2 katman, prototip başına ~5,33 MiB), odun kesimi 0,3, yaprak kesimi 0,3 (Birch 0,6, Poplar 0,5), mip bias −1, ağaç generator 7, PG3b.5 derinlik ertelendi. Referans ölçümler (`render-refs/runs/2026-12-09T08-2*…08-45*`): World Builder 2 km kuşbakışında hepsi impostor +2,7 ms GPU (tam kart +3,6), alçak pozda +4,2 ms (gölge açık); Derekavak ormanı G6 gönderim 1,19 ms, GPU 2,65 ms; orman belleği 470,7 MiB. Bilinen sınırlar: impostor LOD 2'den koyu (Conifer −13,8, Poplar −8,1 luma), tepeden bakış dikişi, kış ince dalları uzak mip'te.
+- **PG3b kapandı (2026-12-09, kullanıcı görsel kabulü; PV planı v0.29, PG3b planı §12).** Kabul edilen impostor: sıkı dikdörtgen kart + kırpılmış atlas (8 × 8, 128 px, 2 katman, prototip başına ~5,33 MiB), odun kesimi 0,3, yaprak kesimi 0,3 (Birch 0,6, Poplar 0,5), mip bias −1, ağaç generator 7, PG3b.5 derinlik ertelendi. Referans ölçümler §0.1'dedir (kapanıştaki GPU ve gönderim ortalamaları ölçüm hatası yüzünden geçersiz); orman belleği 470,7 MiB. Bilinen sınırlar: impostor LOD 2'den koyu (Conifer −13,8, Poplar −8,1 luma), tepeden bakış dikişi, kış ince dalları uzak mip'te.
 
 Bu belgenin önerileri buna göre şöyle bağlanır (aşağıdaki bölümlerle çelişirse bu bölüm geçerlidir):
 
-1. **Sıra:** PG3b.0 + ALWR-0 ortak baseline → PG3b.1–4 → (koşullu PG3b.5 depth) → ALWR-1/2 voxel deneyi → ALWR-3 → ALWR-4. **Güncel (2026-12-09): PG3b.0–4 ve PG3b.6 kapandı, PG3b.5 ertelendi; sıradaki ALWR-1/2, kapanmış impostor'a karşı kıyaslanır.** ALWR-6 (meshlet) ve ALWR-7 (GI) PG3b'ye bağlı olmayan ayrı hatlardır.
+1. **Sıra:** PG3b.0 + ALWR-0 ortak baseline → PG3b.1–4 → (koşullu PG3b.5 depth) → ALWR-1/2 voxel deneyi → ALWR-3 → ALWR-4. **Güncel (2026-12-09): PG3b.0–4 ve PG3b.6 kapandı, PG3b.5 ertelendi, ALWR-0 kapandı. Sıradaki adım §0.1'deki öneridir; ALWR-1/2 onun ölçümünden sonra, kapanmış impostor'a karşı kıyaslanır.** ALWR-6 (meshlet) ve ALWR-7 (GI) PG3b'ye bağlı olmayan ayrı hatlardır.
 2. **Voxel kıyası PG3b sonrası impostor'la yapılır.** Bugünkü impostor kartın %14–20'sini kaplıyor ve harman hayaleti taşıyor; ona karşı kıyas voxeli olduğundan iyi gösterir. PG3b'nin sıkı kartı (fragment ≈ %65–80 az), kırpılmış atlası (≈ 2× etkin çözünürlük) ve gerekirse depth reprojection'ı, §4.1'deki "derinlik / paralaks eksikliği" gerekçesinin bir kısmını karşılar. ALWR-2'nin devam / dur kapısı PG3b'nin kabul edilen B varyantına göredir.
 3. **Tek baseline.** ALWR-0 ile PG3b.0 / PG3b.1 aynı ölçümleri ister; tek kayıt alınır (§11.1). Komut listesine `measure:lod-hitch` eklendi.
 4. **Ortak bellek bütçesi.** PV planı §8 impostor bütçesi PG3b kapanışında sabitlenir; voxel prototipi kalan payla sınırlanır. P0 ölçümünde orman sahnesi 470,7 MiB.
 5. **Uzak foliage gölgesi tek karar.** `farBillboards` `castShadow=false`; PG3b §8 ve ALWR-3 / ALWR-4 aynı soruyu taşıyor. Karar bir kez, ALWR-3 başında, gölge bütçesiyle verilir.
+
+## 0.1 ALWR-0 kapanışı: temel ölçüm (2026-12-09)
+
+**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki adım voxel (ALWR-1/2) değil, **boş görünümlerin cull gönderimini atlamak** (öneri, kullanıcı onayı bekliyor).
+
+### Ölçüm hatası
+
+Adımlı ölçümler (`__forgeDev.step`) kareleri tarayıcının animasyon karesinden hızlı adımlıyordu. three sahne ve gölge geçişlerini kendi animasyon karesi başına bir kez çizer; aynı kare içindeki ikinci adım yalnız çıktı dörtgenini basıyordu. Derekavak P2'de dört adımdan yaklaşık biri sahneyi çiziyordu. Ayrıca okunan GPU süresi bir önceki kareninkiydi.
+
+Düzeltme: `step` artık animasyon karesini bekliyor (`startedAt` beklemeden sonraki andır; `measure:lod-hitch` ve göl takılma ölçümü duvar süresini oradan sayar), `gpuTime` çizilen karenin kendi çözümünü bekliyor. Oyunun kendisi etkilenmiyordu.
+
+| Derekavak P2, foliage'lı | Eski kayıtlar | Düzeltilmiş |
+|---|---:|---:|
+| GPU (render geçişleri), ortalama | 2,4–2,7 ms, iki kümeli (p50 0,13 / p95 5,4) | 5,5–5,7 ms, tek küme (p5 5,4 / p95 5,9) |
+| Render gönderimi, ortalama | 1,0–1,2 ms | 2,9–3,6 ms |
+| Ana iş parçacığı, ortalama | 1,5–1,8 ms | 3,5–4,5 ms |
+
+**Geçersiz sayılan kayıtlar:** 2026-12-09 16:20'den (UTC) önceki adımlı koşuların GPU, gönderim ve ana iş parçacığı *ortalamaları* (`measure:forest`, `foliage`, `gpu-driven`, `impostor`, `weather`, `static-path`, `heavy-props`, `rock-material`, `sky-capture`). Kendi kare hızında koşanlar (`measure:world-builder`, `streaming`, `terrain`) etkilenmedi. Bellek ve pipeline sayıları geçerli. `measure:city` sınırsız kare hızında adımlanır, etkisi ayrıca bakılmadı.
+
+**G6'ya etkisi.** 5c'de "gönderim 1,01 ms, G6 sağlandı" kaydı bu hatayla alınmıştı. Doğru ölçümde Derekavak P2 gönderimi 3 ms sınırının üstünde ya da hemen altında (2,9–3,6 ms); ana iş parçacığı (≤ 6 ms) tutuyor. Gönderimin 2,2–2,6 ms'si foliage gizliyken de var. P0'ın sonucu geçerli: düzeltilmiş `measure:lod-hitch`'te (`high`) senkron pipeline 0, 50 ms'yi aşan kare 0, en kötü 47,3 ms.
+
+### Temel (RTX 3060, 1080p, DPR 1, `high`, gölge açık; `7ee542b3` + ölçüm düzeltmesi)
+
+World Builder 2 km, 102 batch, ~52.000 örnek; iki koşu. GPU ortancası koşular arasında ≤ 0,2 ms oynar, CPU ortalaması %25'e kadar.
+
+| Poz | Koşul | GPU render (p50) | GPU cull | Gönderim | Ana iş parçacığı | Dispatch | Draw |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Alçak | foliage gizli | 2,2 | 0 | 0,7–0,9 | 1,4–1,8 | 0 | 4 |
+| Alçak | doğal | 6,9 | 1,25 | 6,2–6,5 | 6,8–7,3 | 441 | 225 |
+| Alçak | hepsi impostor | 5,7–5,8 | 1,25 | 4,6–4,9 | 5,1–5,7 | 441 | 138 |
+| Kuşbakışı | foliage gizli | 1,5–1,6 | 0 | 0,6–0,8 | 1,3–1,6 | 0 | 4 |
+| Kuşbakışı | doğal | 3,3–3,5 | 1,18 | 3,0–3,8 | 3,6–4,9 | 441 | 18 |
+
+Gönderimin dağılımı (doğal, ms):
+
+| Poz | Batch hazırlığı | Compute gönderimi | Render geçişleri |
+|---|---:|---:|---:|
+| Alçak | 0,5–0,7 | 1,6–1,7 | 4,1 |
+| Kuşbakışı | 0,5–0,8 | 1,6–1,9 | 0,9–1,1 |
+
+- **Kuşbakışında 18 draw için 441 dispatch gönderiliyor.** Her batch, hiçbir şey çizmediği görünümde de üç compute adımı gönderir; bedel hem CPU'da (~1,7 ms) hem GPU'da (~1,2 ms).
+- **Alçak pozda asıl gönderim payı draw'lar** (225 draw, 4,1 ms). Bütün ağaçlar impostor'a zorlanınca bile gönderim 4,6 ms'nin altına inmiyor: uzak temsil değişikliği G6'yı tutturmaz.
+- **Voxelin kazanabileceği üst sınır:** kuşbakışında bütün foliage'ın render payı 1,8–2,0 ms (otlar dahil). Sıkı kartın tam karta göre kazancı düzeltilmiş ölçümde kuşbakışında ~0,45 ms (%18–21), alçak pozda ~0,4 ms (%10); PG3b'nin sonucu değişmez.
+
+Kayıtlar `Games/ForgeReference/render-refs/runs/`: `2026-12-09T16-26-01…`, `16-46-24…` (impostor-cost), `16-31-53…`, `16-51-46…` (impostor-cost-world), 16:38–16:43 arası forest / foliage / gpu-driven / lod-hitch. **`16-36-41…-impostor-cost-world` temel değildir**, aşağıdaki deneyin kaydıdır.
+
+### Deney: boş görünümün cull gönderimini atlamak (geri alındı)
+
+CPU tarafı bir batch'in o görünümde çizecek LOD'u olmadığını zaten biliyor (`occupiedLods`). Bu durumda dispatch'ler gönderilmeyince:
+
+| Poz | Dispatch | Compute gönderimi (CPU) | GPU cull | Toplam gönderim |
+|---|---:|---:|---:|---:|
+| Kuşbakışı | 441 → 42 | 1,6–1,9 → 0,3 ms | 1,18 → 0,13 ms | 3,0–3,8 → 2,3 ms |
+| Alçak | 441 → 255 | 1,6–1,7 → 1,1 ms | 1,25 → 0,79 ms | 6,2–6,5 → 6,2 ms |
+
+Üretime alınırsa görünür sayıları geri okuyan testler (`readCounts`, `gpuCulling.smoke`) boş görünümde eski sayıyı görür; onların sözleşmesi de güncellenmeli.
+
+### Sıra (öneri, kullanıcı onayı bekliyor)
+
+1. Boş görünüm gönderimini atla (yukarıdaki deneyin ürün hali).
+2. Alçak pozdaki draw ve batch sayısını düşür: 102 batch'in neden ayrı kaldığını çıkar, birleştirilebilenleri birleştir.
+3. Yeniden ölç. ALWR-1/2'ye ancak uzak foliage'ın GPU payı hâlâ anlamlıysa geç.
+
+**ALWR-2 devam / dur kapısı (öneri).** Aynı koşuda, kuşbakışı ve alçak pozda, kabul edilen impostor'a karşı: GPU (render + cull) ortancasında 0,3 ms'nin altındaki fark eşit sayılır. Devam için ya kuşbakışında ≥ 0,5 ms kazanç, ya da eşit maliyette kullanıcının kabul ettiği görsel kazanç gerekir. Gönderim artışı ≤ 0,3 ms, prototip başına bellek ≤ 5,33 MiB, P0 takılma kapısı korunur.
 
 ## 1. Yönetici özeti
 

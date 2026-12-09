@@ -763,5 +763,7 @@ Eski 0,3 kesimlerde etki ihmal edilebilir; Birch 0,6 ve Poplar 0,5'te alfa eğim
 5. İmpostor rüzgârla sallanmıyor (tasarım); LOD 0 ↔ impostor geçiş farkını rüzgâr en çok 0,016 IoU büyütüyor.
 6. Tek parça model ayrıştırmasının ~54 ms karesi (P0 açık riski, impostor değil).
 
+**Düzeltme (2026-12-09, ALWR-0).** Adımlı ölçümlerde karelerin bir kısmı sahneyi çizmiyordu; bu belgedeki GPU, gönderim ve ana iş parçacığı ortalamaları (PG3b.0 baseline dahil) geçersizdir. Doğru temel [ALWR §0.1](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md#01-alwr-0-kapanışı-temel-ölçüm-2026-12-09)'dedir. Sonuç değişmez: sıkı kart tam karttan kuşbakışında ~0,45 ms, alçak pozda ~0,4 ms ucuz; görsel denetim, bellek ve takılma sonuçları geçerli.
+
 **Sonuç: PG3b kapandı (kullanıcı görsel kabulü 2026-12-09).** Kabul edilen varyant: sıkı dikdörtgen kart + kırpılmış atlas (8 × 8, 128 px, 2 katman), odun kesimi 0,3, yaprak kesimi 0,3 (Birch 0,6, Poplar 0,5), mip bias −1, ağaç generator 7. ALWR-1/2 (voxel) bu impostor'a karşı kıyaslanır.
 
