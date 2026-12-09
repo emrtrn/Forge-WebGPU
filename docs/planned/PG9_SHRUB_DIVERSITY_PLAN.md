@@ -1,6 +1,6 @@
 # PG9 · Çalı çeşitliliği ve çalılık dağılımı
 
-**9 Aralık 2026 · ÇE1–ÇE3 kullanıcı görsel kabulüyle kapandı. ÇE4 ve ÇE5 isteğe bağlı, açık.**
+**9 Aralık 2026 · ÇE1–ÇE3 ve ÇE4a kullanıcı görsel kabulüyle kapandı. ÇE4 ve ÇE5 isteğe bağlı, açık.**
 
 Arazide çimen ve çiçeklerin üstündeki boy aralığını bugün tek bir çalı
 dolduruyor. Hedef, bu aralığı birkaç çalı türüyle çeşitlendirmek ve çalıları
@@ -151,7 +151,7 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 
   **Kabul (kullanıcı, 9 Aralık 2026).** ÇE1–ÇE3 kabul edildi. Steppe çok seyrek
   bulundu; öbek ve tek çalı yoğunlukları ×2,2 (beklenen ≈ 10–11 çalı / ha).
-- [ ] **ÇE4a · Çiçek ve meyve noktası (kullanıcı, 9 Aralık 2026).** Ağaç
+- [x] **ÇE4a · Çiçek ve meyve noktası (kullanıcı, 9 Aralık 2026).** Ağaç
   tarifinin spreyine `blossom` ve `fruit` alanları: renk, boy, yoğunluk.
   Üretici noktaları sprey atlasına yaprakların üstüne çizer ve hangi pikselin
   çiçek, hangisinin meyve olduğunu bir maskede taşır. Materyal maskeyi WES
@@ -167,6 +167,25 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
   mevsimde, yürüyüş mesafesinde seçiliyor (kullanıcı görsel kabulü); mevsim
   geçişinde oluşturulan pipeline / modül 0; atlas belleği değişmiyor ya da
   artış raporlanıyor; WebGL2 yolunda da aynı görünüm.
+
+  **Uygulama, 9 Aralık 2026.** Yaprak atlası ve normal haritası değişmedi.
+  Noktalar ayrı, yarı çözünürlüklü bir maskede durur (`<ad>_leaf_points.ktx2`:
+  R çiçek, G meyve, B ton, A çiçek göbeği;
+  [sprayPoints.ts](../../src/engine/procgen/texture/sprayPoints.ts)). Aile
+  maskeyi ve renkleri `points` ile, mevsim paylarını `response.blossom` /
+  `response.fruit` ile taşır. Görünürlük dalcık başına açılır; yaprağı dökülmüş
+  dalcıkta yalnız meyve pikselleri çizilir (gölge düşürmez). Impostor nokta
+  çizmez; çalılarda impostor yok. Dört mevsim geçişinde oluşturulan pipeline 0,
+  shader modülü 0. WebGPU ve WebGL2 aynı görünüyor; bunun için WebGL2 yolunda
+  örnek tohumunu pikselden piksele değiştiren eski bir yuvarlama hatası da
+  düzeltildi (`instanceShading.ts`). Maske tür başına
+  0,33 MiB GPU belleği ekler (dört türde 1,33 MiB). Noktası olmayan tariflerin
+  model ve dokuları aynı baytları verir; yeniden üretilirlerse yalnız
+  `plantfamily.json` yeni grupların varsayılanlarını alır. Çekimler
+  `.forge-cache/pg9/ce4a/2026-12-09T18-11-03-805Z/`. Bilinen sınır: sonbaharda
+  kırmızı meyve alıç ve kızılcığın kırmızı yaprağında az seçiliyor.
+
+  **Kabul (kullanıcı, 9 Aralık 2026).**
 - [ ] **ÇE4 (isteğe bağlı) · Ek türler.** Sprey atlasına çiçek / meyve noktası
   (alıç çiçeği, kuşburnu meyvesi, katırtırnağı, funda), yaban mersini, çalı
   söğüdü, kartal eğreltisi yamaları, uzun otlar.
@@ -192,3 +211,4 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 | 2026-12-09 | ÇE1 ve ÇE2 uygulandı (`882784e6`): beş çalı tarifi genç tohumlarla, kümeli `thicket` / `understory`, tür aralığı (`speciesFrom` / `speciesTo`). Ölçüm ve çekimler alındı; kullanıcı görsel kabulü bekliyor. |
 | 2026-12-09 | Ardıç iki biçime ayrıldı ve ÇE3 uygulandı (`1d248acc`). Codex kullanım sınırına takıldığı için Desert çekimi ve kapılar Claude'da tamamlandı. Kullanıcı görsel kabulü bekliyor. |
 | 2026-12-09 | ÇE1–ÇE3 kullanıcı görsel kabulü; Steppe çalı yoğunluğu ×2,2. ÇE4 / ÇE5 isteğe bağlı. |
+| 2026-12-09 | ÇE4a uygulandı: alıç, kuşburnu, kızılcık ve dik ardıçta mevsimlik çiçek / meyve maskesi. Kullanıcı görsel kabulüyle kapandı. |
