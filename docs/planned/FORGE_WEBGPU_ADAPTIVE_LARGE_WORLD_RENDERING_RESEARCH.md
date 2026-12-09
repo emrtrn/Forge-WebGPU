@@ -29,7 +29,7 @@ Belge `0177214` anlık görüntüsüne ve PV planı v0.26'ya göre yazıldı. So
 
 Bu belgenin önerileri buna göre şöyle bağlanır (aşağıdaki bölümlerle çelişirse bu bölüm geçerlidir):
 
-1. **Sıra:** PG3b.0 + ALWR-0 ortak baseline → PG3b.1–4 → (koşullu PG3b.5 depth) → ALWR-1/2 voxel deneyi → ALWR-3 → ALWR-4. **Güncel (2026-12-09): PG3b.0–4 ve PG3b.6 kapandı, PG3b.5 ertelendi, ALWR-0 kapandı. Sıradaki adım §0.1'deki öneridir; ALWR-1/2 onun ölçümünden sonra, kapanmış impostor'a karşı kıyaslanır.** ALWR-6 (meshlet) ve ALWR-7 (GI) PG3b'ye bağlı olmayan ayrı hatlardır.
+1. **Sıra:** PG3b.0 + ALWR-0 ortak baseline → PG3b.1–4 → (koşullu PG3b.5 depth) → ALWR-1/2 voxel deneyi → ALWR-3 → ALWR-4. **Güncel (2026-12-09): PG3b.0–4 ve PG3b.6 kapandı, PG3b.5 ertelendi, ALWR-0 kapandı. §0.1'deki sıra bitti; ALWR-1/2 voxel deneyi ertelendi (kullanıcı kararı). Yeniden açılırsa kapanmış impostor'a karşı kıyaslanır.** ALWR-6 (meshlet) ve ALWR-7 (GI) PG3b'ye bağlı olmayan ayrı hatlardır.
 2. **Voxel kıyası PG3b sonrası impostor'la yapılır.** Bugünkü impostor kartın %14–20'sini kaplıyor ve harman hayaleti taşıyor; ona karşı kıyas voxeli olduğundan iyi gösterir. PG3b'nin sıkı kartı (fragment ≈ %65–80 az), kırpılmış atlası (≈ 2× etkin çözünürlük) ve gerekirse depth reprojection'ı, §4.1'deki "derinlik / paralaks eksikliği" gerekçesinin bir kısmını karşılar. ALWR-2'nin devam / dur kapısı PG3b'nin kabul edilen B varyantına göredir.
 3. **Tek baseline.** ALWR-0 ile PG3b.0 / PG3b.1 aynı ölçümleri ister; tek kayıt alınır (§11.1). Komut listesine `measure:lod-hitch` eklendi.
 4. **Ortak bellek bütçesi.** PV planı §8 impostor bütçesi PG3b kapanışında sabitlenir; voxel prototipi kalan payla sınırlanır. P0 ölçümünde orman sahnesi 470,7 MiB.
@@ -37,7 +37,7 @@ Bu belgenin önerileri buna göre şöyle bağlanır (aşağıdaki bölümlerle 
 
 ## 0.1 ALWR-0 kapanışı: temel ölçüm (2026-12-09)
 
-**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki iş voxel (ALWR-1/2) değil, batch başına maliyeti düşürmek: boş görünümlerin cull gönderimi atlandı (`9923dd32`), aynı bitki ailesinin prototipleri birleşti (`dec31a10`). Alçak pozda gönderim 6,2–6,5 → 3,0–3,1 ms. Sırada voxel kararı (aşağıda, Sıra 3).
+**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki iş voxel (ALWR-1/2) değil, batch başına maliyeti düşürmek: boş görünümlerin cull gönderimi atlandı (`9923dd32`), aynı bitki ailesinin prototipleri birleşti (`dec31a10`). Alçak pozda gönderim 6,2–6,5 → 3,0–3,1 ms. Voxel (ALWR-1/2) ertelendi (aşağıda, Sıra 3).
 
 ### Ölçüm hatası
 
@@ -133,9 +133,9 @@ Kayıtlar: kapalı `2026-12-09T19-45-20…`, `19-49-44…`; açık `19-46-47…`
 
 1. ~~Boş görünüm gönderimini atla.~~ Tamam (`9923dd32`).
 2. ~~Aile birleştirme.~~ Tamam (`dec31a10`).
-3. ~~Yeniden ölç.~~ Tamam (yukarıdaki tablo). **Voxel kararı açık; öneri: ALWR-1/2'yi ertele** (kullanıcı onayı bekliyor). Voxelin yeri olan kuşbakışında karenin tamamı 3,5 ms GPU ve 2,3 ms CPU, bütün foliage'ın payı en çok 2 ms. Alçak pozda uzak ağaçların GPU payı ayrıca ölçülmedi.
+3. ~~Yeniden ölç.~~ Tamam (yukarıdaki tablo). **Karar: ALWR-1/2 (voxel) ertelendi** (kullanıcı, 2026-12-09). Voxelin yeri olan kuşbakışında karenin tamamı 3,5 ms GPU ve 2,3 ms CPU, bütün foliage'ın payı en çok 2 ms. Alçak pozda uzak ağaçların GPU payı ayrıca ölçülmedi.
 
-**ALWR-2 devam / dur kapısı (öneri).** Aynı koşuda, kuşbakışı ve alçak pozda, kabul edilen impostor'a karşı: GPU (render + cull) ortancasında 0,3 ms'nin altındaki fark eşit sayılır. Devam için ya kuşbakışında ≥ 0,5 ms kazanç, ya da eşit maliyette kullanıcının kabul ettiği görsel kazanç gerekir. Gönderim artışı ≤ 0,3 ms, prototip başına bellek ≤ 5,33 MiB, P0 takılma kapısı korunur.
+**ALWR-2 devam / dur kapısı (öneri; ALWR-1/2 yeniden açılırsa).** Aynı koşuda, kuşbakışı ve alçak pozda, kabul edilen impostor'a karşı: GPU (render + cull) ortancasında 0,3 ms'nin altındaki fark eşit sayılır. Devam için ya kuşbakışında ≥ 0,5 ms kazanç, ya da eşit maliyette kullanıcının kabul ettiği görsel kazanç gerekir. Gönderim artışı ≤ 0,3 ms, prototip başına bellek ≤ 5,33 MiB, P0 takılma kapısı korunur.
 
 ## 1. Yönetici özeti
 
