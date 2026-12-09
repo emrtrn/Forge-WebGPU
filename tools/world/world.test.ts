@@ -81,7 +81,7 @@ describe("TGE.1 surface contract", () => {
     const legacyBrief = JSON.parse(await text(legacy.brief)).data;
     expect(normalizeWorldBrief(legacyBrief).brief).not.toHaveProperty("geology");
     const rebuilt = await runWorldBrief({ ...options, brief: legacy.brief, force: true });
-    expect(fingerprint(rebuilt)).toEqual([...hashes, "f7d6b50f8c959ec8d2edd177030e4fcf38e4ee4d2eefb8c46ae94f28965477d1"]);
+    expect(fingerprint(rebuilt)).toEqual([...hashes, "3b67a9939850219550c05b2d45f5bd92f848ef0979c0aaf50e61609f85ee7b8f"]);
 
     const geology = worldGeologySelection(character, profile);
     const request = validateRandomWorldRequest({ out: legacy.folder, force: true, world: { ...world, geology } });

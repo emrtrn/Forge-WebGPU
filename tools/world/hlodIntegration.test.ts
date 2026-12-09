@@ -94,7 +94,8 @@ test("asset verification prints hlod-stale without failing; production copies in
     expect(await readFile(join(out, "forge/files/project/content/levels/test", relative))).toEqual(Buffer.from(source.get(`${FOLDER}/${relative}`)!));
   }
   expect(scanDist(out)).toEqual([]);
-});
+  // Builds the whole engine content: 10 s alone, over 30 s beside the full suite.
+}, 90_000);
 
 test("writer replaces proxies, removes obsolete GLBs only, and respects project write policy", async () => {
   const project = await temp(), policy = createWritePolicy(project);

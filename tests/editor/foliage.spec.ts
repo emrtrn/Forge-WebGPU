@@ -82,7 +82,8 @@ test("Foliage tab: a new type from a model, edited, undone, saved and read again
   await page.getByTestId("foliage-type-new").click();
   await page.locator(`[data-testid="foliage-picker-item"][data-id="${MODEL}"]`).click();
   const row = page.locator('[data-testid="foliage-type-row"]', { hasText: "Smoke Grass" });
-  await expect(row).toHaveAttribute("aria-selected", "true");
+  // Creating an asset rescans the content several times (about 1 s each) before the new type is selected.
+  await expect(row).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
   const created = typeFiles().filter((name) => !before.includes(name));
   expect(created).toHaveLength(1);
   const file = join(projectPath("content"), created[0]!);

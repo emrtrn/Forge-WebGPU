@@ -25,7 +25,7 @@ let temp: string, project: string, server: ViteDevServer, base: string;
 const LEVEL = "content/levels/Smoke";
 const LEVEL_ID = `lvl_${"5".repeat(32)}`, ENVIRONMENT = `act_${"5".repeat(32)}`;
 /** Of the starter pack's recipes: their families and Foliage Types are what the world must name. */
-const PLANTS = ["trees/Broadleaf", "trees/Oak", "trees/Maple", "trees/Birch", "trees/Poplar", "trees/Hazel", "grass/MeadowGrass"].map((name) => join(REPO, "content/packs/starter/procgen", name));
+const PLANTS = ["trees/Broadleaf", "trees/Oak", "trees/Maple", "trees/Birch", "trees/Poplar", "trees/JuniperUpright", "trees/WildRose", "trees/Dogwood", "grass/MeadowGrass"].map((name) => join(REPO, "content/packs/starter/procgen", name));
 const text = (path: string) => readFile(join(project, ...path.split("/")), "utf8");
 
 test.beforeAll(async () => {
@@ -163,7 +163,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   }
   const grown = (terrain.components.foliage!.rules as { foliageType: string }[]).map((rule) => types.get(rule.foliageType));
   expect(grown).not.toContain(undefined);
-  expect(grown).toEqual(expect.arrayContaining(["MeadowGrass_1.foliagetype.json", "MeadowGrass_3.foliagetype.json", "Hazel_2.foliagetype.json", "Poplar_1.foliagetype.json", "Poplar_11_young.foliagetype.json"]));
+  expect(grown).toEqual(expect.arrayContaining(["MeadowGrass_1.foliagetype.json", "MeadowGrass_3.foliagetype.json", "JuniperUpright_1.foliagetype.json", "WildRose_1.foliagetype.json", "Dogwood_1.foliagetype.json", "Poplar_1.foliagetype.json", "Poplar_11_young.foliagetype.json"]));
   const [tree, ...more] = await treesOf();
   expect(more).toEqual([]);
   expect(families.get(tree!.components!.plant!.family as string)).toMatch(/^(Broadleaf|Oak|Maple|Birch)\.plantfamily\.json$/);
