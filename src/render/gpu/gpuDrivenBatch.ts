@@ -143,7 +143,7 @@ import {
 } from "../../engine/world/instanceCulling.ts";
 import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
-import { createGpuInstances, type GpuInstances } from "./gpuInstances.ts";
+import { createGpuInstances, ZONE_MASK_WORDS, type GpuInstances } from "./gpuInstances.ts";
 import { occupiedLods } from "./instanceTiles.ts";
 import { applyGpuInstanceShading, type InstanceShading } from "./instanceShading.ts";
 
@@ -215,14 +215,7 @@ export function reuseView<T extends { role: GpuCullView["role"]; layer: number }
 export const depthOnlyView = (role: GpuCullView["role"]): boolean => role === "shadow" || role === "cover";
 /** The role an instance shading hook sees: the cover is a shadow to it. */
 export const shadingRole = (role: GpuCullView["role"]): "main" | "shadow" | "camera" => (role === "cover" ? "shadow" : role);
-/**
- * u32 words of one zone mask (plan 5c R9b): bit `slot` of the mask says
- * whether zone slot `slot` draws; slot 0 (no zone) always does. The masks
- * buffer holds the main view's mask, then the shadow views' (`gpuDriven.ts`).
- */
-export const ZONE_MASK_WORDS = 64;
-/** Zone slots the masks can tell apart; zones past it get slot 0 (always drawn). */
-export const MAX_ZONE_SLOTS = ZONE_MASK_WORDS * 32;
+export { MAX_ZONE_SLOTS, ZONE_MASK_WORDS } from "./gpuInstances.ts";
 
 /**
  * A view as a batch draws it: `main` the main camera, `shadow` a shadow map
@@ -238,8 +231,8 @@ export interface GpuCullView extends InstanceCullView {
 }
 
 /** u32 arguments of one `drawIndexedIndirect`: index count, instance count, first index, base vertex, first instance. */
-const ARGS = 5;
-const WORKGROUP = 64;
+export const ARGS = 5;
+export const WORKGROUP = 64;
 
 export interface GpuBatchPart {
   readonly geometry: BufferGeometry;
@@ -265,6 +258,8 @@ export interface GpuDrivenBatchOptions {
   readonly precipitationCover?: boolean;
   /** Records the opaque draws in a render bundle (5.3; default false, see the header). */
   readonly bundle?: boolean;
+  /** Batches with this key and parent can share draws when their shading and view settings agree. */
+  readonly group?: string;
   readonly capacity?: number;
   /** Optional source-slot RGB, compacted with the visible list (R7). */
   readonly instanceColors?: InstancedBufferAttribute;
@@ -297,7 +292,7 @@ export interface GpuDrivenBatch {
   /** Draws of the last prepare (every view) that `renderer.info` does not count (all of the GPU path's, none of the CPU path's). */
   readonly uncountedDraws: number;
   readonly instances: GpuInstances;
-  /** The main view's meshes (one per indirect draw on the GPU path), under `parent`. */
+  /** The main view's meshes under `parent`; a grouped mesh can issue several indirect draws. */
   readonly meshes: readonly Mesh[];
   /** Every view's meshes, the main view's first. */
   readonly allMeshes: readonly Mesh[];
@@ -329,6 +324,8 @@ export interface GpuDrivenBatch {
    * views not prepared do not draw. A slot whose role or layer changed rebuilds.
    */
   prepare(views: readonly GpuCullView[]): readonly ComputeNode[];
+  /** A grouped member's main and shadow pipelines, readied without preparing its whole group. */
+  prewarm?(castShadow: boolean, prepare: (objects: readonly Object3D[]) => Promise<void>): Promise<void>;
   /**
    * Compiles the prepared views' compute pipelines off the frame (P0 LOD stutter: three creates a
    * compute pipeline synchronously on its first dispatch, one per compute node). Until it settles
@@ -359,7 +356,7 @@ export interface ReadiedViews {
   attach(): void;
 }
 
-interface Draw {
+export interface Draw {
   readonly lod: number;
   readonly part: GpuBatchPart;
   readonly material: Material;
@@ -374,7 +371,7 @@ export function lodHasRange(starts: readonly number[], lod: number, cullEnd: num
 }
 
 /** The part's draws: one per material group, or the whole index for a single material. */
-function partDraws(lod: number, part: GpuBatchPart): Draw[] {
+export function partDraws(lod: number, part: GpuBatchPart): Draw[] {
   const index = part.geometry.getIndex();
   const total = index ? index.count : part.geometry.getAttribute("position").count;
   const materials = Array.isArray(part.material) ? part.material : [part.material];

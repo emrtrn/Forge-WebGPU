@@ -1,11 +1,24 @@
 import { describe, expect, test } from "vitest";
-import { createGpuInstances } from "./gpuInstances.ts";
+import { EXTRA_FLOATS, MAX_ZONE_SLOTS, ZONE_SLOT_BITS, createGpuInstances } from "./gpuInstances.ts";
 
 const matrix = (x: number): number[] => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
 const xs = (set: ReturnType<typeof createGpuInstances>): number[] =>
   Array.from({ length: set.count }, (_, slot) => set.matrices()[slot * 16 + 12]!);
 
 describe("gpu instances", () => {
+  test("zone changes and slot compaction preserve the packed member", () => {
+    const set = createGpuInstances();
+    const first = set.add(matrix(1));
+    const [other] = set.addMany(matrix(2), 1, undefined, 15);
+    set.setZone(other!, MAX_ZONE_SLOTS - 1);
+    set.remove(first);
+    const packed = () => set.extraBuffer.array[set.slotFor(other!) * EXTRA_FLOATS + 2]!;
+    expect(packed() >>> ZONE_SLOT_BITS).toBe(15);
+    expect(packed() & (MAX_ZONE_SLOTS - 1)).toBe(MAX_ZONE_SLOTS - 1);
+    set.setZone(other!, 0);
+    expect(packed()).toBe(15 * MAX_ZONE_SLOTS);
+  });
+
   test("handles stay valid while removals keep the slots packed", () => {
     const set = createGpuInstances(4);
     const [a, b, c, d] = set.addMany([...matrix(1), ...matrix(2), ...matrix(3), ...matrix(4)], 4, [7, 8, 9, 10]);

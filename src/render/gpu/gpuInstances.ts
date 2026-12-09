@@ -13,8 +13,8 @@
 //   stays valid while the capacity holds (5.3).
 // - Extras are a vec4 per instance: x the instance's own fade (1 drawn fully;
 //   streaming and the editor fade through it later), y the seed's u32 bits
-//   (wind phase, tint variation), z the instance's zone slot as a float value
-//   (plan 5c R9b: 0 in no zone, always drawn; `gpuDriven.ts` zone masks; a
+//   (wind phase, tint variation), z the instance's zone slot and group member
+//   as a float value (zone 0 always draws, ungrouped batches use member 0; a
 //   value, not bits: small integers' bits are denormal floats), w the distance-fade rank (when used).
 // - `tiles`: where the instances are, coarsely (instanceTiles.ts), kept as they come, move and go; a view's
 //   draws of LODs no instance can reach are skipped without the GPU.
@@ -24,6 +24,11 @@ import { addToTile, removeFromTile, type InstanceTile, type InstanceTiles } from
 
 export const MATRIX_FLOATS = 16;
 export const EXTRA_FLOATS = 4;
+/** The masks store the main view's zone bits, then the shadow views' bits. */
+export const ZONE_MASK_WORDS = 64;
+/** Zone slots the masks can tell apart; zones past it get slot 0 (always drawn). */
+export const MAX_ZONE_SLOTS = ZONE_MASK_WORDS * 32;
+export const ZONE_SLOT_BITS = Math.log2(MAX_ZONE_SLOTS);
 const MIN_CAPACITY = 64;
 
 export interface GpuInstances {
@@ -38,9 +43,9 @@ export interface GpuInstances {
   /** Distance-fade rank of a packed slot, in [0, 1). */
   fadeRank(slot: number): number;
   /** Adds an instance from 16 column-major floats at `offset`; returns its handle. */
-  add(matrix: ArrayLike<number>, offset?: number, seed?: number): number;
+  add(matrix: ArrayLike<number>, offset?: number, seed?: number, member?: number): number;
   /** Adds `count` instances from `matrices` (16 floats each); returns their handles in order. */
-  addMany(matrices: ArrayLike<number>, count: number, seeds?: ArrayLike<number>): number[];
+  addMany(matrices: ArrayLike<number>, count: number, seeds?: ArrayLike<number>, member?: number): number[];
   move(handle: number, matrix: ArrayLike<number>, offset?: number): void;
   setFade(handle: number, fade: number): void;
   /** The instance's zone slot (plan 5c R9b; 0: none). */
@@ -55,13 +60,18 @@ export interface GpuInstances {
   dispose(): void;
 }
 
+/** Packed storage behind the batch and grouped member APIs. */
+export interface GpuInstanceStore extends GpuInstances {
+  slotFor(handle: number): number;
+}
+
 function capacityFor(count: number): number {
   let capacity = MIN_CAPACITY;
   while (capacity < count) capacity *= 2;
   return capacity;
 }
 
-export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade = false): GpuInstances {
+export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade = false, trackTiles = true): GpuInstanceStore {
   let capacity = capacityFor(initialCapacity);
   let matrixArray = new Float32Array(capacity * MATRIX_FLOATS);
   let matrixBits = new Uint32Array(matrixArray.buffer);
@@ -109,7 +119,8 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     touch(slot);
   };
 
-  const instances: GpuInstances = {
+  const instances: GpuInstanceStore = {
+    slotFor,
     get count() { return count; },
     get capacity() { return capacity; },
     get generation() { return generation; },
@@ -117,17 +128,17 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     get extraBuffer() { return extraBuffer; },
     tiles() { return tiles.values(); },
     fadeRank(slot) { return extraArray[slot * EXTRA_FLOATS + 3]!; },
-    add(matrix, offset = 0, seed = 0) {
+    add(matrix, offset = 0, seed = 0, member = 0) {
       // Handles index slotOf, which grows with the capacity: a handle never outnumbers it.
       grow(count + 1);
       const handle = freeHandles.pop() ?? nextHandle++;
       const slot = count++;
       slotOf[handle] = slot; handleOf[slot] = handle;
       writeMatrix(slot, matrix, offset);
-      addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
+      if (trackTiles) addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
       extraArray[slot * EXTRA_FLOATS] = 1;
       seedView[slot * EXTRA_FLOATS + 1] = seed >>> 0;
-      extraArray[slot * EXTRA_FLOATS + 2] = 0;
+      extraArray[slot * EXTRA_FLOATS + 2] = member * MAX_ZONE_SLOTS;
       // Position also differentiates procedural placements whose seeds are all zero.
       let rank = 0;
       if (staggeredFade) {
@@ -140,17 +151,17 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
       extraArray[slot * EXTRA_FLOATS + 3] = rank;
       return handle;
     },
-    addMany(matrices, total, seeds) {
+    addMany(matrices, total, seeds, member) {
       grow(count + total);
       const handles: number[] = [];
-      for (let index = 0; index < total; index += 1) handles.push(instances.add(matrices, index * MATRIX_FLOATS, seeds?.[index] ?? 0));
+      for (let index = 0; index < total; index += 1) handles.push(instances.add(matrices, index * MATRIX_FLOATS, seeds?.[index] ?? 0, member));
       return handles;
     },
     move(handle, matrix, offset = 0) {
       const slot = slotFor(handle);
-      removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
+      if (trackTiles) removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
       writeMatrix(slot, matrix, offset);
-      addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
+      if (trackTiles) addToTile(tiles, matrixArray, slot * MATRIX_FLOATS);
     },
     setFade(handle, fade) {
       const slot = slotFor(handle);
@@ -159,13 +170,15 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     },
     setZone(handle, zone) {
       const slot = slotFor(handle);
-      if (extraArray[slot * EXTRA_FLOATS + 2] === zone) return;
-      extraArray[slot * EXTRA_FLOATS + 2] = zone;
+      const at = slot * EXTRA_FLOATS + 2;
+      const packed = (extraArray[at]! & ~(MAX_ZONE_SLOTS - 1)) + zone;
+      if (extraArray[at] === packed) return;
+      extraArray[at] = packed;
       touch(slot);
     },
     remove(handle) {
       const slot = slotFor(handle);
-      removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
+      if (trackTiles) removeFromTile(tiles, matrixArray, slot * MATRIX_FLOATS);
       const last = count - 1;
       if (slot !== last) {
         matrixArray.copyWithin(slot * MATRIX_FLOATS, last * MATRIX_FLOATS, (last + 1) * MATRIX_FLOATS);

@@ -19,6 +19,8 @@ export interface FrameParts {
   readonly renderMs: number | null;
   readonly dispatches: number;
   readonly batches: number;
+  readonly groups: number;
+  readonly objects: number;
   readonly views: number;
   /** Draws of every pass, the indirect ones included. */
   readonly draws: number;
@@ -27,7 +29,7 @@ export interface FrameParts {
 interface Parts { cull: number; compute: number; dispatches: number; computeCalls: number }
 interface Host {
   renderer: { compute(...args: unknown[]): unknown; info: { autoReset: boolean; reset(): void; render: { drawCalls: number } } };
-  gpuDriven: { cull(...args: unknown[]): unknown; lastDraws: number; stats(): { batches: number; views: number } };
+  gpuDriven: { cull(...args: unknown[]): unknown; lastDraws: number; stats(): { batches: number; groups: number; objects: number; views: number } };
 }
 interface PartsWindow {
   __frameParts?: Parts;
@@ -81,7 +83,8 @@ export const stepParts = (page: Page, ms = 1000 / 60): Promise<FrameParts> => pa
       gpuComputeMs: parts.computeCalls === 0 ? 0 : step.computeMs, submitMs: step.submitMs,
       cullMs: parts.cull - parts.compute, computeMs: parts.compute,
       renderMs: step.submitMs === null ? null : step.submitMs - parts.cull,
-      dispatches: parts.dispatches, batches: stats.batches, views: stats.views, draws: info.render.drawCalls + gpuDriven.lastDraws,
+      dispatches: parts.dispatches, batches: stats.batches, groups: stats.groups, objects: stats.objects,
+      views: stats.views, draws: info.render.drawCalls + gpuDriven.lastDraws,
     };
   } finally {
     info.autoReset = true;

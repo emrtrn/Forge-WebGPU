@@ -219,7 +219,8 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
         const result = {
           pose: pose.id, shadows, variant: variant.id,
           instances: stats?.instances ?? 0, gpuDrivenDraws: stats?.draws ?? 0,
-          batches: last.batches, views: last.views, dispatches: last.dispatches, draws: last.draws,
+          batches: last.batches, groups: last.groups, objects: last.objects,
+          views: last.views, dispatches: last.dispatches, draws: last.draws,
           gpuMs: part((s) => s.gpuMs), gpuComputeMs: part((s) => s.gpuComputeMs),
           cpuMs: part((s) => s.cpuMs), submitMs: part((s) => s.submitMs),
           // ALWR-0: the submission's parts (frameParts.ts).
@@ -228,7 +229,7 @@ test("impostor cost: the impostor's and its shadow's share on a generated forest
         results.push(result);
         console.log(`${pose.id} shadows ${shadows ? "on" : "off"} ${variant.id}: gpu ${result.gpuMs?.mean ?? "-"} / p95 ${result.gpuMs?.p95 ?? "-"} ms, `
           + `main ${result.cpuMs?.mean} ms, submit ${result.submitMs?.mean ?? "-"} ms (cull ${result.cullMs?.mean}, compute ${result.computeMs?.mean}, render ${result.renderMs?.mean}), `
-          + `${result.instances} instances, ${result.batches} batches, ${result.views} views, ${result.dispatches} dispatches, ${result.draws} draws`);
+          + `${result.instances} instances, ${result.batches} batches, ${result.groups} groups, ${result.objects} objects, ${result.views} views, ${result.dispatches} dispatches, ${result.draws} draws`);
         if (process.env.FORGE_PROFILE === `${pose.id}-${shadows ? "on" : "off"}-${variant.id}`) await cpuProfile(page);
       }
       if (!shadows) await evaluate(page, (d, id) => d.destroy([id as string]), SHADOWS_OFF_ID);

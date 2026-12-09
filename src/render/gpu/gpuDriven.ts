@@ -68,6 +68,8 @@ import {
   cameraViewLayer, COVER_LAYER, coverViewLayer, createGpuDrivenBatch, MAIN_VIEW_LAYER, MAX_CAMERA_VIEWS, MAX_COVER_VIEWS, MAX_SHADOW_VIEWS, shadowViewLayer, ZONE_MASK_WORDS, ZONE_SHADOW_LAYER,
   type GpuCullView, type GpuDrivenBatch, type GpuDrivenBatchOptions,
 } from "./gpuDrivenBatch.ts";
+import { createGpuDrivenGroup, groupDraws, type GpuDrivenGroup } from "./gpuDrivenGroup.ts";
+import { MAX_GROUP_ROWS } from "./groupMembers.ts";
 
 /**
  * A camera that draws the scene besides the main one (R9a step 1), asked
@@ -130,6 +132,10 @@ export type GpuDrivenBatches = Pick<GpuDrivenDrawing, "createBatch" | "removeBat
 
 export interface GpuDrivenStats {
   readonly batches: number;
+  /** Cull drivers: one per ungrouped batch or family group. */
+  readonly groups: number;
+  /** Mesh objects visible in the last cull, including the shadow and camera views. */
+  readonly objects: number;
   readonly instances: number;
   /** Draws of every view in the last culled frame (counted by three or not). */
   readonly draws: number;
@@ -244,19 +250,24 @@ interface WarmedCamera {
 /** A batch's camera views: the keys it is ready for and the readying under way. */
 interface CameraWarm {
   readonly ready: Set<string>;
+  revision: number;
   pending: Promise<void> | null;
   /** Removed while readying: disposed once it settles (its materials are compiling). */
   removed: boolean;
 }
 
+type CullDriver = GpuDrivenBatch | GpuDrivenGroup;
+
 export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOptions = {}): GpuDrivenDrawing {
   const supported = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
   const batches = new Map<GpuDrivenBatch, Object3D>();
-  const warms = new Map<GpuDrivenBatch, CameraWarm>();
+  const groups = new Set<GpuDrivenGroup>();
+  const groupOf = new Map<GpuDrivenBatch, GpuDrivenGroup>();
+  const warms = new Map<CullDriver, CameraWarm>();
   const compileCameraView = options.compileCameraView ?? null;
 
   /** Readies `batch`'s slots for `cameras` off the frame; they draw once all have compiled. */
-  const startWarm = (batch: GpuDrivenBatch, warm: CameraWarm, cameras: readonly WarmedCamera[], scene: Scene): void => {
+  const startWarm = (batch: CullDriver, warm: CameraWarm, cameras: readonly WarmedCamera[], scene: Scene): void => {
     const readied = batch.readyViews!(cameras.map(({ layer }) => ({ role: "camera" as const, layer })));
     const byTarget = new Map<RenderTarget, { camera: Camera; meshes: Mesh[] }>();
     cameras.forEach(({ camera, target }, index) => {
@@ -264,8 +275,13 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       group.meshes.push(...readied.meshes[index]!);
     });
     // The draws compile in the host's queue, one batch after another; each batch's cull passes follow its draws.
-    warm.pending = Promise.all([...byTarget].map(([target, { camera, meshes }]) => compileCameraView!(meshes, scene, camera, target)))
-      .then(() => readied.compute())
+    warm.pending = Promise.allSettled([...byTarget].map(async ([target, { camera, meshes }]) => {
+      if (meshes.length > 0) await compileCameraView!(meshes, scene, camera, target);
+    })).then(async (results) => {
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+      await readied.compute();
+    })
       // A failed warmup leaves the view to compile on its first draw, as before.
       .catch((error: unknown) => console.warn(`forge render: camera view warmup failed (${batch.name})`, error))
       .then(() => {
@@ -277,10 +293,15 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
   };
 
   /** `views` without the camera views `batch` is not ready for yet; starts readying them. */
-  const readyViewsOf = (batch: GpuDrivenBatch, views: GpuCullView[], cameras: readonly WarmedCamera[], scene: Scene): GpuCullView[] => {
+  const readyViewsOf = (batch: CullDriver, views: GpuCullView[], cameras: readonly WarmedCamera[], scene: Scene): GpuCullView[] => {
     if (cameras.length === 0 || !compileCameraView || !batch.readyViews) return views;
-    const warm = warms.get(batch) ?? { ready: new Set<string>(), pending: null, removed: false };
+    const revision = "cameraRevision" in batch ? batch.cameraRevision : 0;
+    const warm = warms.get(batch) ?? { ready: new Set<string>(), revision, pending: null, removed: false };
     warms.set(batch, warm);
+    if (warm.revision !== revision) {
+      warm.revision = revision;
+      warm.ready.clear();
+    }
     const missing = cameras.filter(({ key }) => !warm.ready.has(key));
     if (missing.length === 0) return views;
     if (!warm.pending) startWarm(batch, warm, missing, scene);
@@ -356,6 +377,17 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
     },
     createBatch(options) {
       const zoned = { ...options, zoneMasks };
+      if (supported && options.group !== undefined && !options.bundle && !options.instanceColors && renderer.hasFeature?.("indirect-first-instance")) {
+        const rows = groupDraws(options);
+        if (rows.length <= MAX_GROUP_ROWS) {
+          let group = [...groups].find((entry) => entry.name === options.group && entry.parent === options.parent && entry.canAdd(options, rows));
+          if (!group) group = createGpuDrivenGroup(renderer, zoned);
+          const member = group.add(zoned, rows);
+          groups.add(group);
+          groupOf.set(member, group);
+          return member;
+        }
+      }
       const batch = supported ? createGpuDrivenBatch(renderer, zoned) : createCpuDrivenBatch(renderer, zoned);
       batches.set(batch, options.parent);
       return batch;
@@ -370,6 +402,17 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       if (changed) zoneMasks.needsUpdate = true;
     },
     removeBatch(batch) {
+      const group = groupOf.get(batch);
+      if (group) {
+        groupOf.delete(batch);
+        batch.dispose();
+        if (group.batches.length === 0) {
+          groups.delete(group);
+          warms.delete(group); // The group holds its resources until readyViews attaches them.
+        }
+        lastBatches = lastBatches.filter((entry) => entry !== batch);
+        return;
+      }
       if (!batches.delete(batch)) return;
       removedUpdates += batch.bundleUpdates;
       lastBatches = lastBatches.filter((entry) => entry !== batch);
@@ -416,7 +459,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       // Each cover camera draws its own view layer and the CPU-drawn covers (plan phase W3).
       const covers = [...coverSources].slice(0, MAX_COVER_VIEWS).map((source, index) => ({ entry: source.view(camera), layer: coverViewLayer(index) }));
       for (const { entry, layer } of covers) if (entry) entry.camera.layers.mask = (1 << layer) | (1 << COVER_LAYER);
-      if (batches.size === 0) return;
+      if (batches.size === 0 && groups.size === 0) return;
       const planes = planesOf(camera);
       if (!planes) return;
       camera.getWorldPosition(position);
@@ -469,6 +512,14 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
         lastDraws += batch.uncountedDraws;
         draws += batch.lastDraws;
       }
+      for (const group of groups) {
+        if (!inScene(group.parent, scene)) continue;
+        group.sync();
+        dispatches.push(...group.prepare(readyViewsOf(group, views, warmed, scene as Scene)));
+        lastBatches.push(...group.batches);
+        lastDraws += group.lastDraws;
+        draws += group.lastDraws;
+      }
       lastViews = views;
       if (dispatches.length > 0) renderer.compute(dispatches);
     },
@@ -482,9 +533,20 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       return lastBatches.length > 0 ? triangles : 0;
     },
     stats() {
-      let instances = 0, bundleUpdates = removedUpdates;
+      let instances = 0, bundleUpdates = removedUpdates, objects = 0;
       for (const batch of batches.keys()) { instances += batch.instances.count; bundleUpdates += batch.bundleUpdates; }
-      return { batches: batches.size, instances, draws, views: lastViews.length, bundleUpdates };
+      for (const member of groupOf.keys()) instances += member.instances.count;
+      const counted = new Set<GpuDrivenGroup>();
+      for (const batch of lastBatches) {
+        const group = groupOf.get(batch);
+        if (group) {
+          if (!counted.has(group)) objects += group.objects;
+          counted.add(group);
+        } else {
+          for (const mesh of batch.allMeshes) if (mesh.visible && mesh.parent) objects += 1;
+        }
+      }
+      return { batches: batches.size + groupOf.size, groups: batches.size + groups.size, objects, instances, draws, views: lastViews.length, bundleUpdates };
     },
     dispose() {
       instancedCasters.clear();
@@ -494,7 +556,10 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
         if (warm?.pending) warm.removed = true;
         else batch.dispose();
       }
+      for (const group of groups) group.dispose();
       batches.clear();
+      groups.clear();
+      groupOf.clear();
       warms.clear();
       cameraSources.clear();
       coverSources.clear();

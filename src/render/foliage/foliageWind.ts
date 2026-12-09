@@ -62,7 +62,8 @@ export function createFoliageWind(): FoliageWind {
   const viewOrigin = uniform(new Vector3());
 
   const common = (instance: InstanceShadingNodes, sway: SwayNodes) => {
-    const fade = sway.fadeEnd ? float(1).sub(smoothstep(sway.fadeEnd.mul(0.75), sway.fadeEnd, distance(instance.origin, viewOrigin))) : float(1);
+    const fadeEnd = instance.fadeEnd ?? sway.fadeEnd;
+    const fade = fadeEnd ? float(1).sub(smoothstep(fadeEnd.mul(0.75), fadeEnd, distance(instance.origin, viewOrigin))) : float(1);
     // A hash of the origin (0..1) shifts each instance's own phases; the gust wave stays coherent.
     const jitter = fract(sin(dot(instance.origin.xz, vec2(12.9898, 78.233))).mul(43758.5453)).mul(sway.instancePhase).mul(TAU);
     const phase = dot(instance.origin.xz, vec2(0.37, 0.23)).add(jitter);

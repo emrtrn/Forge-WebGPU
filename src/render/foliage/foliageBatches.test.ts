@@ -3,7 +3,7 @@ import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicNodeMaterial, type WebGPURe
 import { createCpuDrivenBatch } from "../gpu/cpuDrivenBatch.ts";
 import { MAIN_VIEW_LAYER, type GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
 import type { ModelTemplate, WorldResources } from "../resources/worldResources.ts";
-import { createFoliageBatches, type FoliageTypeDraw } from "./foliageBatches.ts";
+import { createFoliageBatches, foliageGroupKey, type FoliageTypeDraw } from "./foliageBatches.ts";
 
 const at = (x: number): number[] => new Matrix4().makeTranslation(x, 0, 0).toArray();
 
@@ -42,6 +42,39 @@ function harness() {
 }
 
 const GRASS: FoliageTypeDraw = { id: "type-grass", mesh: "model-grass", lods: [], castShadow: true, cullStart: 40, cullEnd: 60 };
+
+test("foliage groups share shading settings while keeping prototype distances and LODs independent", () => {
+  const sway = { amplitude: 0.5, height: 2, frequency: 1, source: "vertex" as const };
+  const windy = { ...GRASS, sway, fadeSpread: 5 };
+  const key = foliageGroupKey(windy, true);
+  expect(key).toBeDefined();
+  expect(foliageGroupKey({ ...windy, sway: { ...sway, height: 8 }, cullEnd: 200, fadeSpread: 20,
+    stand: { lodScale: 2 }, lods: [{ mesh: "other-lod", screenSize: 0.08 }] }, true)).toBe(key);
+  expect(foliageGroupKey({ ...windy, sway: { ...sway, instancePhase: 0.5 } }, true)).not.toBe(key);
+  expect(foliageGroupKey({ ...windy, castShadow: false }, true)).not.toBe(key);
+  expect(foliageGroupKey({ ...windy, fadeSpread: 0 }, true)).not.toBe(key);
+  expect(foliageGroupKey(windy, false)).toBeUndefined();
+  expect(foliageGroupKey({ ...windy, sway: { ...sway, source: "height" } }, true)).toBeUndefined();
+  expect(foliageGroupKey({ ...GRASS, floating: true }, true)).toBeUndefined();
+  expect(foliageGroupKey({ ...GRASS, underwater: { amplitude: 1, height: 2, period: 3 } }, true)).toBeUndefined();
+  expect(foliageGroupKey(GRASS, true, true)).toBeUndefined();
+});
+
+test("plant points distinguish families and only plain types split by impostor presence", () => {
+  const tint = { foliage: 1, tint: "#ffffff" };
+  const plant: NonNullable<FoliageTypeDraw["plant"]> = {
+    id: "family", wood: null, leaf: null, twigTint: [1, 1, 1], crown: true,
+    response: { habit: "evergreen", spring: tint, summer: tint, autumn: tint, winter: tint, windFlex: 1, snow: { wood: 1, leaf: 1 }, wetness: 1 },
+    points: { mask: "dots", blossom: [1, 0, 0], center: [0, 1, 0], fruit: [0, 0, 1] },
+  };
+  const impostor: NonNullable<FoliageTypeDraw["impostor"]> = {
+    albedo: "albedo", normal: "normal", views: 8, screenSize: 0.1, color: null, frames: null, woodCutoff: 0.5, leafCutoff: 0.5, mipBias: 0,
+  };
+  const family = { ...GRASS, plant };
+  expect(foliageGroupKey({ ...family, impostor }, false)).toBe(foliageGroupKey(family, false));
+  expect(foliageGroupKey({ ...family, plant: { ...plant, points: null } }, false)).not.toBe(foliageGroupKey(family, false));
+  expect(foliageGroupKey({ ...GRASS, impostor }, false)).not.toBe(foliageGroupKey(GRASS, false));
+});
 
 describe("foliage on the GPU-driven path (5c R4)", () => {
   test("owners set, replace and remove their instances; instances set while the model loads arrive with the batch", async () => {

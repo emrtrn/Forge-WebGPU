@@ -1,7 +1,8 @@
 // Foliage on the GPU-driven path (plan 5c R4 / step 5.4; decision 5: every
 // foliage type draws GPU-driven, in the shadow cascades too).
 //
-// One GPU-driven batch per `forge.foliageType` in use: LOD 0 its model, LOD
+// One GPU-driven batch (or member of a family group) per `forge.foliageType`
+// in use: LOD 0 its model, LOD
 // 1.. its `lods` models (each LOD the model's parts with its slot
 // materials), the bounding sphere of LOD 0, Forge's foliage fade (distance
 // from the camera to the instance origin, `cullStart` → `cullEnd` × the
@@ -144,6 +145,16 @@ const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   && JSON.stringify(a.underwater ?? null) === JSON.stringify(b.underwater ?? null) && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
 
+/** Only shading and view settings shared by every member belong in this key. */
+export function foliageGroupKey(type: FoliageTypeDraw, hasWindWeights: boolean, bundle = false): string | undefined {
+  const { plant, sway, castShadow } = type;
+  if (type.floating || type.underwater || bundle || (sway && (sway.source !== "vertex" || !hasWindWeights))) return undefined;
+  return JSON.stringify([
+    plant ?? null, sway ? [sway.amplitude, sway.frequency, sway.source, sway.instancePhase ?? 0] : null,
+    castShadow, Boolean(type.fadeSpread), plant ? null : Boolean(type.impostor),
+  ]);
+}
+
 /**
  * A model's parts with its slot materials, and LOD 0's bounding sphere (three's Box3 → sphere, what an impostor's
  * frames span). The resource keys it acquires go to `keys`, released by the caller.
@@ -244,6 +255,8 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       // Plan phase W4: a type without a family (a rock) is a static surface; its impostor is not weathered.
       const weather = entry.type.plant ? null : options.weather ?? null;
       const lods = weather ? loaded.map((lod) => ({ ...lod, parts: lod.parts.map((part) => ({ ...part, material: weather.materials(part.material) })) })) : loaded;
+      const group = foliageGroupKey(entry.type,
+        lods.every(({ parts }) => parts.every(({ geometry }) => geometry.hasAttribute("_wind"))), options.bundle);
       const sphere = lods[0]!.sphere;
       const impostor = entry.type.impostor;
       if (impostor && lods.length < MAX_BATCH_LODS) {
@@ -272,6 +285,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
         ...(options.bundle !== undefined ? { bundle: options.bundle } : {}),
         ...(capacity > 0 ? { capacity } : {}),
         ...(instanceShading ? { instanceShading } : {}),
+        ...(group !== undefined ? { group } : {}),
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) addTo(entry.batch, owned);
