@@ -12,6 +12,12 @@ export const SPRAY_COVERAGE = 0.33;
 export type LeafShape = "ovate" | "lobed" | "palmate" | "needle";
 export const LEAF_SHAPES: readonly LeafShape[] = ["ovate", "lobed", "palmate", "needle"];
 
+export interface SprayDots {
+  density: number;
+  size: number;
+  cluster: number;
+}
+
 export interface SprayParams {
   /** Metres along the twig. */
   length: number;
@@ -29,6 +35,8 @@ export interface SprayParams {
   twigColor: string;
   /** Pixels per spray tile. */
   textureSize: number;
+  blossom: SprayDots;
+  fruit: SprayDots;
 }
 
 export interface CrownLodParams {
@@ -84,6 +92,11 @@ const num = (value: unknown, fallback: number, min: number, max: number): number
   typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 const hex = (value: unknown, fallback: string): string => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback);
 
+function sprayDots(value: unknown, size: number, min: number, max: number): SprayDots {
+  const dots = isRecord(value) ? value : {};
+  return { density: num(dots.density, 0, 0, 1), size: num(dots.size, size, min, max), cluster: Math.round(num(dots.cluster, 1, 1, 12)) };
+}
+
 export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): CrownParams {
   const growth = isRecord(input.growth) ? input.growth : {}, spray = isRecord(input.spray) ? input.spray : {};
   const shrub = isRecord(input.shrub) ? input.shrub : {}, bark = isRecord(input.bark) ? input.bark : {};
@@ -127,6 +140,8 @@ export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): 
       leafColor: hex(spray.leafColor, needle ? "#476b36" : "#668c30"),
       twigColor: hex(spray.twigColor, "#4d3826"),
       textureSize: 2 ** Math.round(Math.log2(num(Number(spray.textureSize), 512, 32, 1024))),
+      blossom: sprayDots(spray.blossom, 0.018, 0.004, 0.15),
+      fruit: sprayDots(spray.fruit, 0.012, 0.003, 0.1),
     },
     sprayMaxGrowth: num(spray.maxGrowth, 5, 1, 5),
     lods: lods.length > 0 ? lods : defaults.map((lod) => ({ ...lod })),

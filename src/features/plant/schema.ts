@@ -39,6 +39,15 @@ const season = (foliage: number, tint: string, label: string) => object(
   { label, hint: `${label} hedefi; mevsim geçişi WES'in zamanlı geçişiyle.` },
 );
 
+const seasonPoints = (label: string, hint: string, spring: number, summer: number, autumn: number, winter: number) => object({
+  spring: num({ min: 0, max: 1, default: spring }),
+  summer: num({ min: 0, max: 1, default: summer }),
+  autumn: num({ min: 0, max: 1, default: autumn }),
+  winter: num({ min: 0, max: 1, default: winter }),
+}, { label, hint });
+
+const BLOSSOM_COLOR = "#ffffff", CENTER_COLOR = "#e8d46a", FRUIT_COLOR = "#a3221f";
+
 const ResponseField = object(
   {
     habit: enumOf(LEAF_HABITS, { default: "deciduous", labels: { deciduous: "Deciduous", evergreen: "Evergreen" }, hint: "Yaprak döken ya da herdem yeşil." }),
@@ -46,6 +55,8 @@ const ResponseField = object(
     summer: season(1, "#ffffff", "Summer"),
     autumn: season(0.7, "#d98b3a", "Autumn"),
     winter: season(0, "#ffffff", "Winter"),
+    blossom: seasonPoints("Blossom", "Mevsime göre çiçek gösteren yapraklı dalcık oranı.", 1, 0, 0, 0),
+    fruit: seasonPoints("Fruit", "Mevsime göre meyve gösteren yapraklı dalcık oranı.", 0, 0, 1, 0),
     windFlex: num({ min: 0, max: 2, default: 1, hint: "Rüzgâr esnekliği çarpanı (0 kıpırdamaz)." }),
     snow: object(
       {
@@ -104,6 +115,12 @@ export const PlantFamilyFields = {
     { hint: "Modellerin iki slotuna verilen materyaller." },
   ),
   twigTint: color({ default: "#ffffff", hint: "İnce dalların kabuk renk çarpanı (tarifin Bark grubundan)." }),
+  points: object({
+    mask: assetRef({ assetType: "forge.texture" }),
+    blossomColor: color({ default: BLOSSOM_COLOR }),
+    centerColor: color({ default: CENTER_COLOR }),
+    fruitColor: color({ default: FRUIT_COLOR }),
+  }, { label: "Points", hint: "Çiçek ve meyve maskesini ve renklerini üretim aracı yazar." }),
   collider: enumOf(PLANT_COLLIDERS, { default: "trunk", labels: { none: "None", trunk: "Trunk Capsule", hull: "Convex Hull" }, hint: "Tekil bitkinin çarpışması; foliage'da türün `collision` ayarı." }),
   sway: object(
     {
@@ -248,6 +265,19 @@ export const TreeRecipeFields = {
     leafColor: color({ default: "#66892f", hint: "Yaz yaprağının rengi; mevsim tonu bununla çarpılır." }),
     twigColor: color({ default: "#4d3826", hint: "Dalcığın rengi." }),
     textureSize: enumOf(SPRAY_TEXTURE_SIZES, { default: "512", labels: { 128: "128", 256: "256", 512: "512", 1024: "1024" }, hint: "Dört kart karosundan birinin kenarı, piksel." }),
+    blossom: object({
+      density: num({ min: 0, max: 1, default: 0, hint: "Çiçeklerin kartın yapraklı alanında kapladığı oran (0: çiçek yok)." }),
+      size: num({ min: 0.004, max: 0.15, default: 0.018, hint: "Bir çiçeğin çapı, metre." }),
+      cluster: num({ min: 1, max: 12, default: 1, step: 1, hint: "Bir öbekteki çiçek sayısı." }),
+      color: color({ default: BLOSSOM_COLOR, hint: "Taç yapraklarının rengi." }),
+      centerColor: color({ default: CENTER_COLOR, hint: "Çiçeğin ortasının rengi." }),
+    }, { label: "Blossom" }),
+    fruit: object({
+      density: num({ min: 0, max: 1, default: 0, hint: "Meyvelerin kartın yapraklı alanında kapladığı oran (0: meyve yok)." }),
+      size: num({ min: 0.003, max: 0.1, default: 0.012, hint: "Bir meyvenin çapı, metre." }),
+      cluster: num({ min: 1, max: 12, default: 1, step: 1, hint: "Bir öbekteki meyve sayısı." }),
+      color: color({ default: FRUIT_COLOR, hint: "Meyvenin rengi." }),
+    }, { label: "Fruit" }),
   }, { label: "Spray", hint: "Tacı dolduran yapraklı dalcıklar; sayıları Growth'taki Fullness'tan çıkar." }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Bu tohum bir prototip üretir." }), { default: [1], hint: "Tohum listesi: her tohum ayrı bir ağaç prototipi." }),
   young: object({

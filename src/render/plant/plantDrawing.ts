@@ -19,11 +19,12 @@
 // darkens, the leaves keep the crown's normals on both sides of a card and let
 // light through (leafLighting.ts).
 // The impostor LOD takes the same appearance per pixel (impostorMaterial.ts).
+// Seasonal blossom and fruit appear on mesh cards only.
 // Season changes move uniforms only: no program is rebuilt and nothing is
 // written back to the family, the level or the placements.
 
-import { attribute, clamp, float, hash, max, mix, negateOnBackSide, normalize, normalViewGeometry, normalWorld, smoothstep, uniform, vec3, vec4 } from "three/tsl";
-import { Color, Vector3, type Node, type NodeMaterial } from "three/webgpu";
+import { attribute, clamp, float, fract, hash, max, mix, negateOnBackSide, normalize, normalViewGeometry, normalWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Color, Vector3, type Node, type NodeMaterial, type Texture } from "three/webgpu";
 import type { RenderWorldView } from "../sync/renderBinding.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
@@ -45,12 +46,24 @@ export interface PlantFamilyDraw {
   /** A crown's thin wood: what its bark's colour is multiplied by (linear). */
   readonly twigTint: readonly [number, number, number];
   readonly response: PlantResponseProfile;
+  readonly points?: PlantPointsDraw | null;
+}
+
+type LinearRgb = readonly [number, number, number];
+export interface PlantPointsDraw {
+  /** Null for a directly supplied editor texture. */
+  readonly mask: string | null;
+  readonly blossom: LinearRgb;
+  readonly center: LinearRgb;
+  readonly fruit: LinearRgb;
 }
 
 const floatUniform = (value: number) => uniform(value);
 const vectorUniform = (value: Vector3) => uniform(value);
 type FloatUniform = ReturnType<typeof floatUniform>;
 type VectorUniform = ReturnType<typeof vectorUniform>;
+type PointsAppearance = { readonly blossom: FloatUniform; readonly fruit: FloatUniform };
+type PointsShading = { readonly map: Texture; readonly blossom: VectorUniform; readonly center: VectorUniform; readonly fruit: VectorUniform; readonly amounts: PointsAppearance };
 
 interface Appearance {
   profile: PlantResponseProfile;
@@ -62,6 +75,7 @@ interface Appearance {
   readonly windFlex: FloatUniform;
   readonly translucency: FloatUniform;
   readonly crownDepth: FloatUniform;
+  points?: PointsAppearance;
 }
 
 /** A lit node material's roughness slot (NodeMaterial does not declare it). */
@@ -73,7 +87,7 @@ export interface PlantWorld {
   /** Once a frame (the first binding to call it wins): wind, clock and every family's appearance. */
   sync(frame: object, dt: number, camera: { x: number; y: number; z: number } | null): void;
   /** The hook of a family's instances (with its sway, if any). */
-  shading(family: PlantFamilyDraw, sway: FoliageSway | null, fadeEnd: number): InstanceShading;
+  shading(family: PlantFamilyDraw, sway: FoliageSway | null, fadeEnd: number, points?: Texture | null): InstanceShading;
   /** A drawn family's response edited (an editor preview): its uniforms follow, no program is rebuilt. */
   setResponse(family: string, response: PlantResponseProfile): void;
 }
@@ -119,6 +133,10 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
       entry.windFlex.value = look.windFlex;
       entry.translucency.value = look.translucency;
       entry.crownDepth.value = look.crownDepth;
+      if (entry.points) {
+        entry.points.blossom.value = look.blossom;
+        entry.points.fruit.value = look.fruit;
+      }
     }
   };
 
@@ -135,8 +153,15 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
       const entry = appearances.get(family);
       if (entry) entry.profile = response;
     },
-    shading(family, sway, fadeEnd) {
+    shading(family, sway, fadeEnd, points) {
       const look = appearanceOf(family);
+      let dots: PointsShading | null = null;
+      if (points && family.points) {
+        const { blossom, center, fruit } = family.points;
+        const color = (rgb: LinearRgb) => vectorUniform(new Vector3(...rgb));
+        const amounts = look.points ??= { blossom: floatUniform(0), fruit: floatUniform(0) };
+        dots = { map: points, blossom: color(blossom), center: color(center), fruit: color(fruit), amounts };
+      }
       resolve();
       const swayHook = sway ? wind.shading(sway, fadeEnd, look.windFlex) : null;
       return (material, instance, role) => {
@@ -150,7 +175,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         const name = (material as { name?: string }).name ?? "";
         const isLeaf = name === family.leaf || (family.leaf === null && name === "Leaf");
         const isWood = name === family.wood || (family.wood === null && name === "Wood");
-        if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role);
+        if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots);
         else if (isWood) woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
         return swayHook?.(material, instance, role);
       };
@@ -171,25 +196,39 @@ function surfaceCover(rgb: Node<"vec3">, snow: Node<"float">, wet: Node<"float">
   return mix(rgb.mul(float(1).sub(wet.mul(0.45))), snowColor, clamp(snow.mul(up), 0, 1));
 }
 
-function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snowColor: Node<"vec3">, crown: boolean, role: "main" | "shadow" | "camera"): void {
+function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snowColor: Node<"vec3">, crown: boolean, role: "main" | "shadow" | "camera", dots: PointsShading | null): void {
   const leaf = attribute("_leaf", "vec2");
   // Which leaves fall first: the cluster's own threshold, shifted per instance so neighbours do not shed alike.
   // Kept inside (0, 1): no leaf at 0 shown (bare winter), every leaf at 1.
   const jitter = hash(seed).sub(0.5).mul(0.24);
   const keep = clamp(leaf.x.add(jitter), 0.001, 0.999).lessThan(look.foliage);
-  material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(keep) : keep;
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(keep) : keep;
   const { rgb: painted, a } = rgbOf(material);
   const rgb = crown ? termAlbedo(painted) : painted;
   const shade = crown ? crownShade(leaf.y, look.crownDepth) : null;
-  const tinted = shade ? seasonTint(rgb, look.tint).mul(instanceTone(seed)).mul(shade) : rgb.mul(look.tint).mul(float(0.85).add(leaf.y.mul(0.3)));
+  let tinted = shade ? seasonTint(rgb, look.tint).mul(instanceTone(seed)).mul(shade) : rgb.mul(look.tint).mul(float(0.85).add(leaf.y.mul(0.3)));
+  let visible = keep, fruitWeight: Node<"float"> | null = null;
+  if (dots && role !== "shadow") {
+    const coords = uv(), compressed = (dots.map as Texture & { isCompressedTexture?: boolean }).isCompressedTexture === true;
+    const sample = texture(dots.map, compressed ? coords : vec2(coords.x, float(1).sub(coords.y)));
+    const pick = fract(leaf.x.mul(57.31).add(hash(seed.add(71))));
+    const blossom = sample.r.mul(float(clamp(pick, 0.001, 0.999).lessThan(dots.amounts.blossom)));
+    const fruit = sample.g.mul(float(clamp(fract(pick.add(0.371)), 0.001, 0.999).lessThan(dots.amounts.fruit)));
+    visible = keep.or(fruit.greaterThan(0.4));
+    fruitWeight = max(fruit, float(keep.not()));
+    const tone = float(0.6).add(sample.b.mul(0.8));
+    const light = shade ? tone.mul(shade) : tone;
+    tinted = mix(tinted, mix(dots.center, dots.blossom, sample.a).mul(light), blossom);
+    tinted = mix(tinted, dots.fruit.mul(light), fruitWeight);
+  }
+  material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(visible) : visible;
   if (shade && role !== "shadow") {
     const open = material as unknown as Crowned;
     // The crown's normal on both sides of a card, with the painted leaves' own tilt over it.
     const detail = open.normalNode ? open.normalNode.sub(negateOnBackSide(normalViewGeometry)).mul(crownTerms.normalMap) : null;
     open.normalNode = termNormalView(detail ? normalize(normalViewGeometry.add(detail)) : normalViewGeometry);
     open.aoNode = open.aoNode ? open.aoNode.mul(shade) : shade;
-    lightLeaves(material, throughColor(tinted, look.translucency));
+    lightLeaves(material, throughColor(fruitWeight ? tinted.mul(float(1).sub(fruitWeight)) : tinted, look.translucency));
   }
   material.colorNode = vec4(surfaceCover(tinted, look.snowLeaf, look.wet, snowColor, 0.15, 0.6), a);
   const lit = material as unknown as Lit;

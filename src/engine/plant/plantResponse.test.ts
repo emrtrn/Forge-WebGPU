@@ -15,7 +15,7 @@ const PROFILE: PlantResponseProfile = {
 const dry = { snowCoverage: 0, wetness: 0 };
 
 test("no WES: the summer target, dry and snowless (the base look)", () => {
-  assert.deepEqual(resolvePlantAppearance(PROFILE, null), { foliage: 1, tint: [1, 1, 1], snowWood: 0, snowLeaf: 0, wet: 0, windFlex: 1.2, translucency: 1, crownDepth: 1 });
+  assert.deepEqual(resolvePlantAppearance(PROFILE, null), { foliage: 1, blossom: 0, fruit: 0, tint: [1, 1, 1], snowWood: 0, snowLeaf: 0, wet: 0, windFlex: 1.2, translucency: 1, crownDepth: 1 });
 });
 
 test("a season change mixes the two targets by WES progress; reached, it is the target", () => {
@@ -40,6 +40,19 @@ test("evergreen keeps its leaves in winter; snow and wetness are independent of 
   // A snowless winter and spring with snow left (PV-WES-04).
   assert.equal(resolvePlantAppearance(PROFILE, { season: "winter", surface: dry }).snowLeaf, 0);
   assert.ok(resolvePlantAppearance(PROFILE, { season: "spring", surface: { snowCoverage: 0.6, wetness: 0 } }).snowWood > 0);
+});
+
+test("blossom and fruit follow season progress even on evergreens and are absent without targets", () => {
+  const state = { season: "summer", seasonFrom: "spring", seasonProgress: 0.5, surface: dry } as const;
+  const profile = {
+    ...PROFILE, habit: "evergreen",
+    blossom: { spring: 1, summer: 0.25, autumn: 0, winter: 0 },
+    fruit: { spring: 0, summer: 0.5, autumn: 1, winter: 0.25 },
+  } as const;
+  const { foliage, blossom, fruit } = resolvePlantAppearance(profile, state);
+  assert.deepEqual([foliage, blossom, fruit], [1, 0.625, 0.25]);
+  const old = resolvePlantAppearance(PROFILE, state);
+  assert.deepEqual([old.blossom, old.fruit], [0, 0]);
 });
 
 test("linearTint decodes sRGB and refuses anything else", () => {

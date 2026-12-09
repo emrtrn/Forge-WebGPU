@@ -14,11 +14,12 @@ import { generatePebblePatch } from "../../engine/procgen/rock/pebblePatch.ts";
 import { generateRock } from "../../engine/procgen/rock/rockGenerator.ts";
 import { bakeHeartwoodTexture } from "../../engine/procgen/texture/heartwoodTexture.ts";
 import { bakeSurfaceRecipe } from "../../engine/procgen/texture/surfaceRecipe.ts";
+import type { SprayPoints } from "../../engine/procgen/texture/sprayPoints.ts";
 import { generateTree } from "../../engine/procgen/tree/treeGenerator.ts";
 import { bakeTreeImpostor, type TreeImpostor } from "../../engine/procgen/tree/treeImpostor.ts";
 import { materialLookOf, treeImpostorSurfaces, type MaterialLook } from "../../engine/procgen/tree/treeLook.ts";
 import type { TreeMesh } from "../../engine/procgen/tree/treeMesh.ts";
-import { treePrototypeRecipe, treeRecipeAtlas, type TreePrototype } from "../../engine/procgen/tree/treeRecipe.ts";
+import { treePrototypeRecipe, treeRecipeAtlas, treeRecipePoints, type TreePrototype } from "../../engine/procgen/tree/treeRecipe.ts";
 
 /** A prototype of the recipe: a tree recipe's young ones have seeds of their own. */
 export type PreviewSeed = Pick<TreePrototype, "seed" | "young" | "key">;
@@ -82,7 +83,7 @@ export interface PreviewPrototype {
 
 export interface RecipeMeshes {
   readonly prototypes: readonly PreviewPrototype[];
-  readonly atlas: { readonly size: number; readonly rgba: Uint8Array; readonly normal: Uint8Array } | null;
+  readonly atlas: { readonly size: number; readonly rgba: Uint8Array; readonly normal: Uint8Array; readonly points: SprayPoints | null } | null;
   readonly heartwood?: { readonly size: number; readonly baseColor: Uint8Array; readonly normal: Uint8Array; readonly orm: Uint8Array } | null;
   readonly milliseconds: number;
 }
@@ -92,11 +93,15 @@ export type RecipePreviewReply =
   | { readonly ticket: number; readonly kind: "impostor"; readonly impostor: TreeImpostor; readonly milliseconds: number }
   | { readonly ticket: number; readonly kind: "error"; readonly error: string };
 
-let cached: { key: string; atlas: ReturnType<typeof treeRecipeAtlas> } | null = null;
+type PreviewAtlas = ReturnType<typeof treeRecipeAtlas> & { readonly points: SprayPoints | null };
+let cached: { key: string; atlas: PreviewAtlas } | null = null;
 
-function atlasOf(recipe: JsonObject, draft: boolean): ReturnType<typeof treeRecipeAtlas> {
+function atlasOf(recipe: JsonObject, draft: boolean): PreviewAtlas {
   const key = JSON.stringify([draft, recipe.habit, recipe.spray, (recipe.variants as number[])[0]]);
-  if (cached?.key !== key) cached = { key, atlas: treeRecipeAtlas(recipe, draft ? 64 : undefined) };
+  if (cached?.key !== key) {
+    const atlas = treeRecipeAtlas(recipe, draft ? 64 : undefined);
+    cached = { key, atlas: { ...atlas, points: treeRecipePoints(recipe, atlas) } };
+  }
   return cached.atlas;
 }
 
@@ -130,7 +135,8 @@ function buildTree(request: MeshRequest): RecipeMeshes {
     }
     return { seed: prototype.seed, key: prototype.key, source, lods, detail: `${counted(tree.stems, "stems")} Â· ${counted(tree.sprays, "sprays")} Â· leaf area index ${(tree.crown.leafArea[0]! / tree.crown.referenceArea).toFixed(1)}`, bytes: bytesOf(lods) };
   });
-  return { prototypes, atlas: { size: atlas.size, rgba: atlas.rgba.slice(), normal: atlas.normal.slice() }, milliseconds: Math.round(performance.now() - started) };
+  const points = atlas.points ? { size: atlas.points.size, rgba: atlas.points.rgba.slice() } : null;
+  return { prototypes, atlas: { size: atlas.size, rgba: atlas.rgba.slice(), normal: atlas.normal.slice(), points }, milliseconds: Math.round(performance.now() - started) };
 }
 
 function buildGrass(request: MeshRequest): RecipeMeshes {
@@ -278,6 +284,7 @@ function reply(request: RecipePreviewRequest): { message: RecipePreviewReply; tr
     : schema.startsWith("forge.litterRecipe/") ? buildLitter(request)
     : buildTree(request);
   const transfer: ArrayBufferLike[] = meshes.atlas ? [meshes.atlas.rgba.buffer, meshes.atlas.normal.buffer] : [];
+  if (meshes.atlas?.points) transfer.push(meshes.atlas.points.rgba.buffer);
   if (meshes.heartwood) transfer.push(meshes.heartwood.baseColor.buffer, meshes.heartwood.normal.buffer, meshes.heartwood.orm.buffer);
   for (const { source, lods } of meshes.prototypes) for (const lod of source ? [source, ...lods] : lods) for (const part of lod.parts) {
     for (const data of [part.mesh.positions, part.mesh.normals, part.mesh.indices, part.mesh.colors, part.uvs, part.wind, part.leaf]) if (data) transfer.push(data.buffer);

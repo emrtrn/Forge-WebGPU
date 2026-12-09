@@ -1,5 +1,6 @@
 import type { JsonObject } from "../../../core/index.ts";
 import { generatedOutputId } from "../recipeOutput.ts";
+import { bakeSprayPoints, type SprayPoints } from "../texture/sprayPoints.ts";
 import { bakeSprayAtlas, SPRAY_CUT, type SprayAtlas } from "../texture/sprayTexture.ts";
 import { normalizeCrownParams } from "./crown/crownParams.ts";
 
@@ -52,4 +53,8 @@ export function treePrototypeRecipe(data: JsonObject, { seed, young }: Pick<Tree
 /** The atlas belongs to the first variant, including when previewing another seed. */
 export function treeRecipeAtlas(data: JsonObject, previewTileLimit?: number): SprayAtlas {
   return bakeSprayAtlas(normalizeCrownParams(data).spray, (data.variants as number[])[0] ?? 1, previewTileLimit);
+}
+
+export function treeRecipePoints(data: JsonObject, atlas: Pick<SprayAtlas, "size" | "rgba">): SprayPoints | null {
+  return bakeSprayPoints(normalizeCrownParams(data).spray, (data.variants as number[])[0] ?? 1, atlas);
 }

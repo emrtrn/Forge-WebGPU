@@ -7,6 +7,8 @@ export interface FamilyMemoryInput {
   readonly atlasSize: number | null;
   /** Textures of that size (the sprays' colour and normals); default 1. */
   readonly atlasTextures?: number;
+  /** Edge of the shared points mask, pixels. */
+  readonly pointsSize?: number;
   /** Two textures per prototype, wood beside leaves; null without impostors. */
   readonly impostor: { readonly views: number; readonly frameSize: number } | null;
   readonly prototypes: number;
@@ -28,7 +30,8 @@ const MIP_CHAIN = 4 / 3;
 const YOUNG_IMPOSTOR = 0.25, YOUNG_MESHES = 0.4;
 
 export function familyMemory(input: FamilyMemoryInput): FamilyMemory {
-  const atlas = input.atlasSize === null ? 0 : Math.round(input.atlasSize ** 2 * MIP_CHAIN * (input.atlasTextures ?? 1));
+  const leafTexels = (input.atlasSize ?? 0) ** 2 * (input.atlasTextures ?? 1);
+  const atlas = Math.round((leafTexels + (input.pointsSize ?? 0) ** 2) * MIP_CHAIN);
   const edge = input.impostor ? input.impostor.views * input.impostor.frameSize : 0;
   const young = input.young ?? 0, mature = input.prototypes - young;
   const impostors = Math.round(2 * (2 * edge) * edge * MIP_CHAIN * (mature + young * YOUNG_IMPOSTOR));

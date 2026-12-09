@@ -70,6 +70,7 @@ export function createPreviewEnvironment(doc: Document, bar: HTMLElement): Previ
 export const NEUTRAL_RESPONSE: PlantResponseProfile = {
   habit: "evergreen", spring: { foliage: 1, tint: "#ffffff" }, summer: { foliage: 1, tint: "#ffffff" }, autumn: { foliage: 1, tint: "#ffffff" },
   winter: { foliage: 1, tint: "#ffffff" }, windFlex: 1, snow: { wood: 0.6, leaf: 0.8 }, wetness: 0.5,
+  blossom: { spring: 0, summer: 0, autumn: 0, winter: 0 }, fruit: { spring: 0, summer: 0, autumn: 0, winter: 0 },
 };
 
 /**

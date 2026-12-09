@@ -164,6 +164,12 @@
     "leaf": "ast_4de786f8f90c7dedb048840c7a665cae"
   },
   "twigTint": "#dfc2ad",
+  "points": {
+    "mask": "ast_b383ac980083665aab1c19fa15c7c7d2",
+    "blossomColor": "#f7f3ea",
+    "centerColor": "#e3cfa0",
+    "fruitColor": "#c8261c"
+  },
   "collider": "none",
   "sway": {
     "amplitude": 0.13,
@@ -186,6 +192,18 @@
     "winter": {
       "foliage": 0,
       "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 0.05,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0.1,
+      "autumn": 1,
+      "winter": 0.08
     },
     "windFlex": 1,
     "snow": {

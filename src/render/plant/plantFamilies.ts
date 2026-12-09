@@ -10,7 +10,7 @@ import { decodeImpostorFrames } from "../../engine/procgen/bake/impostorBounds.t
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
 import type { FoliageTypeDraw } from "../foliage/foliageBatches.ts";
-import type { PlantFamilyDraw } from "./plantDrawing.ts";
+import type { PlantFamilyDraw, PlantPointsDraw } from "./plantDrawing.ts";
 
 /** The fields of a normalised `forge.plantFamily` the renderer reads (features/plant/schema.ts). */
 export interface PlantFamilyFieldsRead {
@@ -22,6 +22,7 @@ export interface PlantFamilyFieldsRead {
   }[];
   readonly materials: { readonly wood: string | null; readonly leaf: string | null };
   readonly twigTint: string;
+  readonly points?: { readonly mask: string | null; readonly blossomColor: string; readonly centerColor: string; readonly fruitColor: string };
   readonly response: PlantResponseProfile;
   readonly sway: { readonly amplitude: number; readonly frequency: number };
 }
@@ -71,10 +72,18 @@ export interface ImpostorRef {
 const srgbChannel = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 
 /** `#rrggbb` (sRGB) as linear RGB; null for anything else. */
-export function linearFromHex(hex: string | null | undefined): [number, number, number] | null {
+export function linearFromHex(hex: unknown): [number, number, number] | null {
   if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return null;
   const value = Number.parseInt(hex.slice(1), 16);
   return [srgbChannel(((value >> 16) & 255) / 255), srgbChannel(((value >> 8) & 255) / 255), srgbChannel((value & 255) / 255)];
+}
+
+export function plantPointColors(blossom: unknown, center: unknown, fruit: unknown): Omit<PlantPointsDraw, "mask"> {
+  return {
+    blossom: linearFromHex(blossom) ?? [1, 1, 1],
+    center: linearFromHex(center) ?? linearFromHex("#e8d46a")!,
+    fruit: linearFromHex(fruit) ?? linearFromHex("#a3221f")!,
+  };
 }
 
 const unreadFrames = (albedo: string): null => {
@@ -108,10 +117,15 @@ export function familyPrototype(family: PlantFamilyFieldsRead, guid: string, pro
   const entry = family.prototypes[Math.max(0, Math.floor(prototype))];
   const chain = (entry?.lods ?? []).flatMap((lod) => (typeof lod.mesh === "string" && lod.mesh.length > 0 ? [{ mesh: lod.mesh, screenSize: lod.screenSize }] : []));
   if (!entry || chain.length === 0) return null;
+  const points = family.points;
   return {
     mesh: chain[0]!.mesh,
     lods: chain.slice(1),
-    plant: { id: guid, wood: family.materials.wood, leaf: family.materials.leaf, crown: family.generatorVersion >= 6, twigTint: linearFromHex(family.twigTint) ?? [1, 1, 1], response: family.response },
+    plant: {
+      id: guid, wood: family.materials.wood, leaf: family.materials.leaf, crown: family.generatorVersion >= 6,
+      twigTint: linearFromHex(family.twigTint) ?? [1, 1, 1], response: family.response,
+      points: points?.mask ? { mask: points.mask, ...plantPointColors(points.blossomColor, points.centerColor, points.fruitColor) } : null,
+    },
     impostor: impostorRef(entry.impostor),
     height: entry.height,
     sway: { amplitude: family.sway.amplitude, height: Math.max(entry.height, 0.01), frequency: family.sway.frequency, source: "vertex" },

@@ -86,7 +86,7 @@ export function createFamilyPreview(ctx: AssetPreviewContext, readers: FamilyPre
       family = value as unknown as PlantFamilyFieldsRead;
       environment.plants.setResponse(ctx.guid, family.response);
       // What the batches are built from; the response only moves uniforms.
-      const next = JSON.stringify([family.prototypes, family.materials, family.sway]);
+      const next = JSON.stringify([family.prototypes, family.materials, family.sway, family.points]);
       if (next === structure) return;
       structure = next;
       const at = Math.max(0, prototype.selectedIndex);

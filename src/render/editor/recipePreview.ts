@@ -24,7 +24,8 @@ import { impostorFrameTable } from "../../engine/procgen/bake/impostorBounds.ts"
 import type { PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
 import { createSurfaceMaterial, surfaceTextureSlots, type SurfaceMaterialData } from "../materials/surfaceMaterial.ts";
 import { impostorPart } from "../plant/impostorMaterial.ts";
-import { linearFromHex } from "../plant/plantFamilies.ts";
+import { linearFromHex, plantPointColors } from "../plant/plantFamilies.ts";
+import type { PlantFamilyDraw } from "../plant/plantDrawing.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
 import type { AssetPreviewContext } from "./assetPreview.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
@@ -54,6 +55,7 @@ const seedLabel = (key: string): string => key.replace("_young", " (young)");
 interface Look {
   readonly body: Material;
   readonly leaf: Material | null;
+  readonly points?: DataTexture | null;
   /** No leaf material: the LODs of cards drawn from both sides say so themselves. */
   readonly leafSideByLod: boolean;
   dispose(): void;
@@ -123,11 +125,17 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     return { amplitude: own.amplitude, frequency: own.frequency, height: Math.max(height, 0.01), source: "vertex" as const };
   };
   /** The slots' names are the GLB's, so the family draw matches by them. */
-  const familyOf = () => ({ id: "preview", wood: null, leaf: null, crown: kind === "tree", twigTint: linearFromHex(String((recipe.bark as JsonObject | undefined)?.twigTint)) ?? [1, 1, 1] as const, response: response() });
-  const shade = (material: NodeMaterial, name: string, origin: Vector3, seed: number, height: number): void => {
+  const familyOf = (points: DataTexture | null): PlantFamilyDraw => {
+    const spray = recipe.spray as { blossom?: JsonObject; fruit?: JsonObject } | undefined;
+    return {
+      id: "preview", wood: null, leaf: null, crown: kind === "tree", twigTint: linearFromHex((recipe.bark as JsonObject | undefined)?.twigTint) ?? [1, 1, 1], response: response(),
+      points: points ? { mask: null, ...plantPointColors(spray?.blossom?.color, spray?.blossom?.centerColor, spray?.fruit?.color) } : null,
+    };
+  };
+  const shade = (material: NodeMaterial, name: string, origin: Vector3, seed: number, height: number, points: DataTexture | null = null): void => {
     if (!plant) return;
     material.name = name;
-    shadePreviewMesh(environment.plants.shading(familyOf(), sway(height), 0), material, origin, seed);
+    shadePreviewMesh(environment.plants.shading(familyOf(points), sway(height), 0, points), material, origin, seed);
   };
 
   interface Column { readonly label: string; readonly lod: PreviewLod | null; readonly seed: number; readonly key: string }
@@ -153,7 +161,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     if (isLeaf && look.leafSideByLod) material.side = lod.doubleSided ? DoubleSide : FrontSide;
     // A grass clump draws both windings itself, as its published GLB does.
     if ((kind === "grass" || kind === "litter") && !(part.doubleSided ?? lod.doubleSided)) material.side = FrontSide;
-    shade(material, isLeaf ? "Leaf" : part.role === "wood" ? "Wood" : "Grass", origin, seed, height);
+    shade(material, isLeaf ? "Leaf" : part.role === "wood" ? "Wood" : "Grass", origin, seed, height, isLeaf ? look.points ?? null : null);
     const geometry = geometryOf(part);
     drawn.push(geometry, material);
     const mesh = new Mesh(geometry, material);
@@ -214,6 +222,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     const bytes = familyMemory({
       atlasSize: shown.draft ? null : shown.meshes.atlas?.size ?? shown.meshes.heartwood?.size ?? null,
       atlasTextures: shown.meshes.heartwood ? 3 : 2,
+      pointsSize: shown.draft ? 0 : shown.meshes.atlas?.points?.size ?? 0,
       impostor: settings?.enabled ? { views: settings.views, frameSize: Number(settings.frameSize) } : null,
       prototypes: seedsOf().length, young: kind === "tree" ? seedsOf().filter((entry) => entry.young).length : 0, meshBytes: first?.bytes ?? 0,
     });
@@ -273,9 +282,15 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
       }
       const ids = recipe.materials as JsonObject;
       const body = typeof ids.wood === "string" ? await resources.material(ids.wood) : own(new MeshStandardNodeMaterial({ color: new Color(0.35, 0.27, 0.2), roughness: 0.9 }));
+      const mask = meshes.atlas?.points;
+      const points = mask ? new DataTexture(mask.rgba, mask.size, mask.size) : null;
+      if (points) {
+        points.generateMipmaps = true; points.magFilter = LinearFilter; points.minFilter = LinearMipmapLinearFilter; points.needsUpdate = true;
+        owned.push(points);
+      }
       const generated = defaultTreeLeafMaterial(ctx.guid, ids.leaf);
       if (!ctx.materialType || (!generated && typeof ids.leaf !== "string")) {
-        return { body, leaf: own(new MeshStandardNodeMaterial({ color: new Color(0.3, 0.45, 0.16), roughness: 0.8 })), leafSideByLod: true, dispose };
+        return { body, leaf: own(new MeshStandardNodeMaterial({ color: new Color(0.3, 0.45, 0.16), roughness: 0.8 })), points, leafSideByLod: true, dispose };
       }
       const checked = normalizeJsonAsset(ctx.materialType, generated ?? await resources.json(String(ids.leaf)), { strict: true });
       if (!checked.ok || !checked.value) throw new Error("Invalid leaf material.");
@@ -289,7 +304,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
         texture.generateMipmaps = true; texture.minFilter = LinearMipmapLinearFilter; texture.needsUpdate = true;
         slots.set(slot, texture); owned.push(texture);
       }
-      return { body, leaf: own(createSurfaceMaterial(fields, slots)), leafSideByLod: false, dispose };
+      return { body, leaf: own(createSurfaceMaterial(fields, slots)), points, leafSideByLod: false, dispose };
     } catch (error) {
       dispose();
       throw error;

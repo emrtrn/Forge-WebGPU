@@ -17,3 +17,9 @@ test("a grass tuft has meshes only", () => {
   assert.equal(memoryText(408), "408 B");
   assert.equal(memoryText(2048), "2 KiB");
 });
+
+test("the points mask adds one shared compressed mip chain to the foliage textures", () => {
+  const memory = familyMemory({ atlasSize: 1024, atlasTextures: 2, pointsSize: 512, impostor: null, prototypes: 3, meshBytes: 0 });
+  assert.equal(memory.atlas, 3 * 1024 ** 2);
+  assert.equal(memory.total, memory.atlas);
+});

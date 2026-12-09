@@ -1,0 +1,21 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_6e36b8c86a42aae97d41873b703ce24e",
+  "type": "forge.texture@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "anisotropy": 4,
+    "mipmaps": true
+  },
+  "generated": {
+    "recipe": "ast_f835fd38d9744b1994326e6660f94875",
+    "generator": "tree",
+    "generatorVersion": 7,
+    "contentHash": "9e01506626bb81573316bbe6eb64a47eedba19657cd156cc6698fed6c435cab5"
+  }
+}

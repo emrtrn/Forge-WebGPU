@@ -47,7 +47,20 @@
     "leafWidth": 0.76,
     "leafColor": "#708935",
     "twigColor": "#513831",
-    "textureSize": "512"
+    "textureSize": "512",
+    "blossom": {
+      "density": 0.28,
+      "size": 0.018,
+      "cluster": 7,
+      "color": "#f7f3ea",
+      "centerColor": "#e3cfa0"
+    },
+    "fruit": {
+      "density": 0.1,
+      "size": 0.015,
+      "cluster": 3,
+      "color": "#c8261c"
+    }
   },
   "lods": [
     {
@@ -89,6 +102,18 @@
     "winter": {
       "foliage": 0,
       "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 0.05,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0.1,
+      "autumn": 1,
+      "winter": 0.08
     },
     "windFlex": 1,
     "snow": {

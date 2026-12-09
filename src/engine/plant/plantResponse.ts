@@ -24,6 +24,8 @@ export interface PlantResponseProfile {
   readonly summer: PlantSeasonTarget;
   readonly autumn: PlantSeasonTarget;
   readonly winter: PlantSeasonTarget;
+  readonly blossom?: Readonly<Record<PlantSeason, number>>;
+  readonly fruit?: Readonly<Record<PlantSeason, number>>;
   readonly windFlex: number;
   readonly snow: { readonly wood: number; readonly leaf: number };
   readonly wetness: number;
@@ -51,6 +53,8 @@ export interface PlantEnvironment {
 export interface PlantAppearance {
   /** Leaves shown: a leaf cluster draws while its shedding threshold is below this. */
   readonly foliage: number;
+  readonly blossom: number;
+  readonly fruit: number;
   /** Linear RGB multiplier of the leaves. */
   readonly tint: readonly [number, number, number];
   readonly snowWood: number;
@@ -73,14 +77,17 @@ export function linearTint(hex: string): [number, number, number] {
 }
 
 export function resolvePlantAppearance(profile: PlantResponseProfile, environment: PlantEnvironment | null): PlantAppearance {
-  const to = profile[environment?.season ?? "summer"];
+  const season = environment?.season ?? "summer", previous = environment?.seasonFrom ?? season;
+  const to = profile[season], from = profile[previous];
   const progress = environment?.seasonFrom !== undefined ? clamp01(environment.seasonProgress ?? 1) : 1;
-  const from = environment?.seasonFrom !== undefined ? profile[environment.seasonFrom] : to;
+  const share = (start: number, end: number) => clamp01(start + (end - start) * progress);
   const a = linearTint(from.tint), b = linearTint(to.tint);
-  const foliage = profile.habit === "evergreen" ? 1 : clamp01(from.foliage + (to.foliage - from.foliage) * progress);
+  const foliage = profile.habit === "evergreen" ? 1 : share(from.foliage, to.foliage);
   const snow = clamp01(environment?.surface.snowCoverage ?? 0);
   return {
     foliage,
+    blossom: share(profile.blossom?.[previous] ?? 0, profile.blossom?.[season] ?? 0),
+    fruit: share(profile.fruit?.[previous] ?? 0, profile.fruit?.[season] ?? 0),
     tint: [a[0] + (b[0] - a[0]) * progress, a[1] + (b[1] - a[1]) * progress, a[2] + (b[2] - a[2]) * progress],
     snowWood: snow * clamp01(profile.snow.wood),
     snowLeaf: snow * clamp01(profile.snow.leaf),

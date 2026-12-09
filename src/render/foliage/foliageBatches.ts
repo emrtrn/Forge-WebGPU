@@ -17,7 +17,7 @@
 // A type with `sway` sways in the world's wind (`foliageWind.ts`, PG2), every
 // view and both paths, through the batch's instance-shading hook.
 
-import { Box3, Sphere, type Object3D } from "three/webgpu";
+import { Box3, Sphere, type Object3D, type Texture } from "three/webgpu";
 import { foliageFadeWindow, lodStartsOfScreenSizes, NO_CULL_DISTANCE } from "../../engine/world/instanceCulling.ts";
 import type { GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
 import type { GpuBatchPart, GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
@@ -202,8 +202,8 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
     });
   };
 
-  const shadingOf = (type: FoliageTypeDraw): InstanceShading | null => {
-    const own = ownShadingOf(type);
+  const shadingOf = (type: FoliageTypeDraw, points: Texture | null): InstanceShading | null => {
+    const own = ownShadingOf(type, points);
     const water = type.floating ? options.floating
       : type.underwater && options.submerged ? options.submerged.shading(type.underwater) : undefined;
     if (!water) return own;
@@ -214,9 +214,9 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
     };
   };
 
-  const ownShadingOf = (type: FoliageTypeDraw): InstanceShading | null => {
+  const ownShadingOf = (type: FoliageTypeDraw, points: Texture | null): InstanceShading | null => {
     const fadeEnd = type.cullEnd * quality.cullScale;
-    if (type.plant && options.plants) return options.plants.shading(type.plant, type.sway ?? null, fadeEnd);
+    if (type.plant && options.plants) return options.plants.shading(type.plant, type.sway ?? null, fadeEnd, points);
     const sway = type.sway && options.wind ? options.wind.shading(type.sway, fadeEnd) : null;
     if (!type.impostor) return sway;
     // A plain type's impostor: the summer look, no sway.
@@ -231,7 +231,15 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
     const world = options.resources;
     const lodParts = (guid: string) => loadModelParts(world, guid, entry.keys);
     try {
-      const loaded = await Promise.all([entry.type.mesh, ...entry.type.lods.map((lod) => lod.mesh)].map(lodParts));
+      const mask = entry.type.plant?.points?.mask;
+      if (mask) entry.keys.push(resourceKey.texture(mask, "linear"));
+      const [loaded, points] = await Promise.all([
+        Promise.all([entry.type.mesh, ...entry.type.lods.map((lod) => lod.mesh)].map(lodParts)),
+        mask ? world.texture(mask, "linear").catch((error: unknown) => {
+          console.warn(`foliage type ${entry.type.id}: points not drawn: ${String(error)}`);
+          return null;
+        }) : null,
+      ]);
       if (entry.disposed) return;
       // Plan phase W4: a type without a family (a rock) is a static surface; its impostor is not weathered.
       const weather = entry.type.plant ? null : options.weather ?? null;
@@ -255,7 +263,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       }
       entry.radius = sphere.radius;
       const capacity = [...entry.owners.values()].reduce((sum, owned) => sum + owned.matrices.length / MATRIX_FLOATS, 0);
-      const instanceShading = shadingOf(entry.type);
+      const instanceShading = shadingOf(entry.type, points);
       entry.batch = options.gpuDriven.createBatch({
         name: `foliage/${entry.type.id}`, parent: options.parent, lods: lods.map((lod) => lod.parts),
         bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius },

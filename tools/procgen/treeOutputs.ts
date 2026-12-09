@@ -4,6 +4,7 @@
 // - `<stem>_leaf.ktx2` and `<stem>_leaf_normal.ktx2`: the spray atlas
 //   (engine/procgen/texture/sprayTexture.ts), stored for the leaf material's V
 //   flip (ktx2.ts);
+// - optional `<stem>_leaf_points.ktx2`: the seasonal blossom and fruit mask;
 // - per seed and LOD `<stem>_<seed>_lod<i>.glb` (meshopt, glbCompress.ts; user
 //   decision 2026-11-25): primitive 0 the wood (slot 0, bark UVs), primitive 1
 //   the spray cards (slot 1, atlas UVs); both carry `_WIND` (trunk bend, branch
@@ -22,7 +23,7 @@
 import type { JsonObject } from "../../src/core/index.ts";
 import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
-import { defaultTreeLeafMaterial, treePrototypeRecipe, treePrototypes, treeRecipeAtlas } from "../../src/engine/procgen/tree/treeRecipe.ts";
+import { defaultTreeLeafMaterial, treePrototypeRecipe, treePrototypes, treeRecipeAtlas, treeRecipePoints } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import { generateTree } from "../../src/engine/procgen/tree/treeGenerator.ts";
 import { bakeTreeImpostor } from "../../src/engine/procgen/tree/treeImpostor.ts";
 import { encodeImpostorFrames } from "../../src/engine/procgen/bake/impostorBounds.ts";
@@ -74,12 +75,24 @@ export async function treeOutputs(
   const leafStarted = performance.now();
   const leafAtlas = treeRecipeAtlas(data);
   // Stored for the leaf material's flip (without one the GLB's own "Leaf", drawn the generated way: flipped).
-  const leafBytes = await encodeRgbaKtx2(leafAtlas.size, leafAtlas.size, leafAtlas.rgba, { srgb: true, flipY: looks.leaf?.flipY ?? true });
+  const flipY = looks.leaf?.flipY ?? true;
+  const leafBytes = await encodeRgbaKtx2(leafAtlas.size, leafAtlas.size, leafAtlas.rgba, { srgb: true, flipY });
   const leafTextureId = outputId(recipeId, "tree/leafTexture");
   binaryWithMeta(outputs, `${folder}/${stem}_leaf.ktx2`, leafTextureId, "forge.texture@2", leafBytes, { anisotropy: 4, mipmaps: true }, generated);
-  const normalBytes = await encodeRgbaKtx2(leafAtlas.size, leafAtlas.size, leafAtlas.normal, { srgb: false, flipY: looks.leaf?.flipY ?? true });
+  const normalBytes = await encodeRgbaKtx2(leafAtlas.size, leafAtlas.size, leafAtlas.normal, { srgb: false, flipY });
   binaryWithMeta(outputs, `${folder}/${stem}_leaf_normal.ktx2`, outputId(recipeId, "tree/leafNormal"), "forge.texture@2", normalBytes, { anisotropy: 4, mipmaps: true }, generated);
   stats.push(`${stem}_leaf.ktx2: ${leafAtlas.size} × ${leafAtlas.size} (sprays + normals), ${leafBytes.length + normalBytes.length} bytes, ${Math.round(performance.now() - leafStarted)} ms`);
+
+  const pointsStarted = performance.now(), points = treeRecipePoints(data, leafAtlas);
+  let familyPoints: JsonObject | null = null;
+  if (points) {
+    const path = `${stem}_leaf_points.ktx2`, mask = outputId(recipeId, "tree/leafPoints");
+    const bytes = await encodeRgbaKtx2(points.size, points.size, points.rgba, { srgb: false, flipY });
+    binaryWithMeta(outputs, `${folder}/${path}`, mask, "forge.texture@2", bytes, { anisotropy: 4, mipmaps: true }, generated);
+    const { blossom, fruit } = data.spray as { blossom: JsonObject; fruit: JsonObject };
+    familyPoints = { mask, blossomColor: blossom.color, centerColor: blossom.centerColor, fruitColor: fruit.color };
+    stats.push(`${path}: ${points.size} × ${points.size}, ${bytes.length} bytes, ${Math.round(performance.now() - pointsStarted)} ms`);
+  }
 
   const impostorLooks = treeImpostorSurfaces(looks, leafAtlas, data);
 
@@ -170,6 +183,7 @@ export async function treeOutputs(
     prototypes,
     materials: { wood: materials.wood, leaf: materials.leaf },
     twigTint: (data.bark as JsonObject).twigTint,
+    ...(familyPoints ? { points: familyPoints } : {}),
     collider: data.collision === "none" ? "none" : "trunk",
     sway: data.sway as JsonObject,
     response: data.response as JsonObject,
