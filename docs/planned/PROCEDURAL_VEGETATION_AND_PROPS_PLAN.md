@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.28 · 2026-12-08 (P0 ilk kullanım LOD takılması kapısı kapandı; PG3b'nin ön koşulu sağlandı, §10).
+**Sürüm:** v0.29 · 2026-12-09 (PG3b impostor görünümü ve verimi kullanıcı görsel kabulüyle kapandı, §10).
+Önceki: v0.28 · 2026-12-08 (P0 ilk kullanım LOD takılması kapısı kapandı; PG3b'nin ön koşulu sağlandı, §10).
 Önceki: v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
 Önceki: v0.25 · 2026-11-26 (orman zemini için görsel hedefler ve ilk uygulama, §9.9.1–9.9.2).
 Önceki: v0.24 · 2026-11-26 (orman zemini çalışması başladı, §9.9).
@@ -21,7 +22,7 @@ taş doku tarifi, triplanar + `variation`, A / C ölçümü).
 
 **Önceki sürüm:** v0.6 · 2026-11-14 (WES ile birleşik bitki ailesi, ortak çalışma
 zamanı davranışı ve 5c ile birlikte ilerleyen üretim dilimi; kullanıcı kararı).
-**Durum:** PG0–PG3 uygulandı (5c ile, 2026-11-17 – 2026-11-19). PG4, çok saplı Hazel ve şerit/demet MeadowGrass için WebGPU doğrulaması ve kullanıcı görsel onayıyla kapandı (2026-11-22, §9.5–9.6). PG5 ve PG5b kapandı (2026-11-26, §9.7–9.8). PG6 uygulandı (2026-12-08, §10). PG3b (impostor görünümü, 2026-11-28 açıldı) ve PG7 açık.
+**Durum:** PG0–PG3 uygulandı (5c ile, 2026-11-17 – 2026-11-19). PG4, çok saplı Hazel ve şerit/demet MeadowGrass için WebGPU doğrulaması ve kullanıcı görsel onayıyla kapandı (2026-11-22, §9.5–9.6). PG5 ve PG5b kapandı (2026-11-26, §9.7–9.8). PG6 uygulandı (2026-12-08, §10). PG3b (impostor görünümü, 2026-11-28 açıldı) kullanıcı görsel kabulüyle kapandı (2026-12-09, §10). PG7 açık.
 Başlama koşulu §2'de.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası; küçük üretim dilimi 5c ile birlikte, tam araçlar 5d ile ilerler),
@@ -1747,7 +1748,7 @@ kullanıcıda).
         sürümleri (1–5) kalktı (`e1891dd`; kabul 2026-11-25).
   - [x] **6 World Builder.** Örtülerde karışık tür, orman yoğunluğu, genç ağaç, orman altı, kenar
         (`8710f0c`; kabul 2026-11-26).
-- [ ] **PG3b Impostor görünümü ve verimi (kullanıcı, 2026-11-28; sonra denenecek).** Bugünkü impostor'un
+- [x] **PG3b Impostor görünümü ve verimi (kullanıcı, 2026-11-28; kapandı 2026-12-09).** Bugünkü impostor'un
       görünümü zayıf; önce o iyileşir, verim aynı değişiklikle gelir.
       *Ön koşul: P0 kapısı* ([ilk kullanım LOD takılması](FORGE_WEBGPU_P0_LOD_STUTTER_ELIMINATION.md),
       yeniden inşa planı §11, 2026-12-08). PG3b yeni impostor biçimleri ve kart varyantları getirir; her biri
@@ -1757,6 +1758,10 @@ kullanıcıda).
       P0, kullanıcı görsel kabulüyle kapanmadan PG3b başlamaz. **Sağlandı:** P0 2026-12-08 kullanıcı kabulüyle kapandı.
       **Durum (2026-12-08):** ayrıntılı plan ve ilerleme [PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md)
       §12'de; PG3b.0–1 baseline / denetim, PG3b.2–3 dikdörtgen sıkı kart (`6ab4980`) ve PG3b.4 kırpılmış atlas + tarifte odun / yaprak kesimi (`457b035f`) yapıldı.
+      **Kapanış (2026-12-09, kullanıcı görsel kabulü):** PG3b.6 önce / sonra ölçümleri, takılma kapısı (senkron pipeline / modül 0, >50 ms kare 0 `lod-hitch`'te),
+      `smoke:render` 68 / 69 + `smoke:editor:webgpu` 127 / 127 ve kapı yeşil; bellek aynı (orman 470,7 MiB, atlas 2 × 2048 × 1024). Kabul edilen varyant: sıkı dikdörtgen kart +
+      kırpılmış atlas, odun 0,3, yaprak 0,3 (Birch 0,6, Poplar 0,5), mip bias −1, ağaç generator 7. Bilinen sınırlar (sonraya): impostor tonu LOD 2'den koyu
+      (Conifer −13,8, Poplar −8,1, Birch −7,2, Pine −6,9, Broadleaf −5,2 luma), tepeden bakış dikişi, kış ince dalları uzak mip'te, PG3b.5 derinlik ertelendi.
       Çıkış noktası, GTA 6 için paylaşılan
       teknik: atlas bizimkiyle aynı (yarım küre 8 × 8, en yakın 3 görüş harmanı), fark karttadır. Tek kare
       yerine siluete oturan 8 quad kullanılıyor; alfa testine giden alan küçülüyor. Atlasta ayrıca derinlik
@@ -1978,6 +1983,7 @@ kurallarına göre yeniden yazılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-09 | v0.29 | PG3b kullanıcı görsel kabulüyle kapandı (PG3b.6: önce / sonra, P0 takılma kapısı, bellek, KTX2 ölçümü; bilinen sınırlar sonraya). |
 | 2026-12-08 | v0.28 | P0 kullanıcı görsel kabulüyle kapandı; PG3b'nin ön koşulu sağlandı. |
 | 2026-12-08 | v0.27 | PG3b'ye ön koşul: P0 ilk kullanım LOD takılması kapısı (impostor sayıları uniform, ısınma ve ölçüm kuralları). Kod P0'da |
 | 2026-11-26 | v0.24 | Orman zemini, kenar bitkileri ve gövde temasını kapsayan çalışma açıldı (§9.9). |

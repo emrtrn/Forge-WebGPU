@@ -2,7 +2,7 @@
 
 > **Belge türü:** Araştırma destekli teknik uygulama planı / PG3b kapsam genişletmesi  
 > **Sürüm:** v1.0 · 2026-12-06  
-> **Durum:** Önerilen uygulama planı; kod değişikliği veya yeni benchmark sonucu değildir.  
+> **Durum:** Kapandı (2026-12-09, kullanıcı görsel kabulüyle; PG3b.5 derinlik ertelendi). İlerleme ve kapanış sonuçları §12'de; aşağıdaki metin planın özgün hâlidir.  
 > **Ana plan:** `docs/planned/PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md` (v0.26, §6.4, §6.7, §8, §10 PG3b)  
 > **Önerilen konum:** `docs/planned/PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md`  
 > **Hedef:** WebGPU / Three.js / TSL; mevcut WebGL2 uyumluluğunu koruyarak.  
@@ -253,13 +253,13 @@ PG3b.6 kapanış incelemesinde ya da sonraki bir sahnede çift kontur veya zemin
 
 ### PG3b.6 — Entegrasyon, regresyon ve kapanış
 
-- [ ] PG3b.1 baseline sahnelerini aynı koşullarda yeniden çalıştır; önce/sonra raporu üret.
-- [ ] `measure:lod-hitch` ve `measure:world-builder` önce / sonra: senkron pipeline / modül 0, en kötü kare ve >50 ms kare sayısı P0 kapanışından kötü değil; yeni impostor kipinin ana ve gölge programları ısınma kuyruğunda (§0.1).
-- [ ] Tekil plant, procedural/painted foliage ve far billboard yollarını; imported GLB fallback'i ve WebGL2 uyumluluğunu doğrula.
-- [ ] PV–WES-03 ile ilgili dökülme, kar, ıslaklık, rüzgâr ve gölge tutarlılığını mevcut planın kapsamına göre tekrar test et. Rüzgâr/uzak gölge davranışı mevcut baseline'da yoksa bunu açıkça raporla; yeni özellik eklenmedikçe test geçti diye sunma.
-- [ ] `impostors.smoke.ts` ve ilgili unit/smoke testlerini koru; yeni regression vakaları ekle. Gerçek WebGPU kabulü WebGL2 sonuçlarıyla ikame edilemez.
-- [ ] Bellek/streaming/cache migration ve asset regeneration sonuçlarını kaydet. Eski atlas yükleme, yeni atlas yükleme, eksik atlas fallback, cache invalidation ve dispose testleri çalışsın.
-- [ ] Kullanıcıya aynı kamera, aynı koşullarda LOD2↔impostor karşılaştırması ve performans raporu sun. Görsel onay alınmadan PG3b kapatılmaz.
+- [x] PG3b.1 baseline sahnelerini aynı koşullarda yeniden çalıştır; önce/sonra raporu üret. (§12, 2026-12-09; World Builder dünyası değişmiş olduğundan aynı koşu içi oranlarla.)
+- [x] `measure:lod-hitch` ve `measure:world-builder` önce / sonra: senkron pipeline / modül 0, en kötü kare ve >50 ms kare sayısı P0 kapanışından kötü değil; yeni impostor kipinin ana ve gölge programları ısınma kuyruğunda (§0.1). (Üretimde tek kip var; senkron 0 / modül 0, §12.)
+- [x] Tekil plant, procedural/painted foliage ve far billboard yollarını; imported GLB fallback'i ve WebGL2 uyumluluğunu doğrula. (`smoke:render` 68 / 69, düşen tek test yağış siperi ölçümünde dalgalanma, tek başına iki kez geçti.)
+- [x] PV–WES-03 ile ilgili dökülme, kar, ıslaklık, rüzgâr ve gölge tutarlılığını mevcut planın kapsamına göre tekrar test et. Rüzgâr/uzak gölge davranışı mevcut baseline'da yoksa bunu açıkça raporla; yeni özellik eklenmedikçe test geçti diye sunma. (Rüzgâr ve uzak gölge baseline'da yok: impostor sallanmıyor, far billboard `castShadow=false`; yeni davranış eklenmedi. Ton kayması, §12.)
+- [x] `impostors.smoke.ts` ve ilgili unit/smoke testlerini koru; yeni regression vakaları ekle. Gerçek WebGPU kabulü WebGL2 sonuçlarıyla ikame edilemez. (Eşikler gevşetilmedi; yeni: boyanmış hücre ve eksik atlas smoke'u `a88963c0`, önbellek anahtarı ve slot testleri, starter slot tutarlılığı `a15f5f68`.)
+- [x] Bellek/streaming/cache migration ve asset regeneration sonuçlarını kaydet. Eski atlas yükleme, yeni atlas yükleme, eksik atlas fallback, cache invalidation ve dispose testleri çalışsın. (§12: hücre döngüleri, KTX2 etkisi.)
+- [x] Kullanıcıya aynı kamera, aynı koşullarda LOD2↔impostor karşılaştırması ve performans raporu sun. Görsel onay alınmadan PG3b kapatılmaz. (Kullanıcı görsel onayı 2026-12-09.)
 
 ## 5. Bellek, kalite ve performans bütçeleri
 
@@ -345,14 +345,14 @@ GPU fragment invocation ölçümü yoksa rasterize edilen konservatif geometrik 
 
 ### 6.3. Kapanış kapıları
 
-- [ ] Görsel kalite: LOD2↔impostor yan yana ve hareketli karşılaştırmalar kullanıcı tarafından kabul edilmiş.
-- [ ] Performans: sıkı geometri ve cropped atlasın katkısı ayrı ayrı ölçülmüş; G6 ve baseline regresyon denetimi tamamlanmış.
-- [ ] Bellek: ana plan §8 bütçesi korunmuş veya değişiklik açıkça onaylanmış.
-- [ ] PV–WES-03 ve mevcut impostor testleri yeniden yürütülmüş; eski eşikler gevşetilmemiş.
-- [ ] Shader, worker, asset metadata, cache ve generator sürümleri tutarlı; legacy asset'ler çalışıyor.
-- [ ] WebGPU gerçek kabul ölçümü mevcut; WebGL2 fallback regresyonu yok.
-- [ ] Kod, test, ölçüm, ekran görüntüleri, bilinen sınırlamalar ve seçilen geometri/atlas varyantı ana plana işlenmiş.
-- [ ] Koşullu depth adımı için uygulanmış/ertelenmiş/reddedilmiş kararı ve gerekçesi kaydedilmiş.
+- [x] Görsel kalite: LOD2↔impostor yan yana karşılaştırmalar kullanıcı tarafından kabul edilmiş (2026-12-09, ton farkları bilinen sınır).
+- [x] Performans: sıkı geometri ve cropped atlasın katkısı ayrı ayrı ölçülmüş (sıkı kart ~%21–24, kırpma GPU maliyeti 0, §12); G6 ve baseline regresyon denetimi tamamlanmış.
+- [x] Bellek: ana plan §8 bütçesi korunmuş (atlas 2 × 2048 × 1024, prototip başına ~5,33 MiB; orman 470,7 MiB, baseline'la aynı).
+- [x] PV–WES-03 ve mevcut impostor testleri yeniden yürütülmüş; eski eşikler gevşetilmemiş.
+- [x] Shader, worker, asset metadata, cache ve generator sürümleri tutarlı; legacy asset'ler çalışıyor (ağaç generator 7, starter slot testi).
+- [x] WebGPU gerçek kabul ölçümü mevcut; WebGL2 fallback regresyonu yok.
+- [x] Kod, test, ölçüm, ekran görüntüleri, bilinen sınırlamalar ve seçilen geometri/atlas varyantı ana plana işlenmiş (PV planı v0.29).
+- [x] Koşullu depth adımı için uygulanmış/ertelenmiş/reddedilmiş kararı ve gerekçesi kaydedilmiş (PG3b.5 ertelendi, yukarıda).
 
 ## 7. Editör desteği — minimum tanı aracı ve ileri kapsam
 
@@ -717,4 +717,51 @@ Kullanıcı kararı: PG3b.6 kapanışı yeni bir oturumda başlar. Kapanışa bi
 - Tepeden bakış dikişi (kusur 3) yalnız havadan görünümde; düzeltmesi tepe karelerinin yaprak normali bake'inde.
 - Conifer'ın kalan koyu tonu kenar piksellerinin karışması; hash'li alfa gerektirir, yapılmadı.
 - PG3b.5 derinlik ertelendi.
+
+### 2026-12-09 — PG3b.6 kapanış: önce / sonra, kapılar, kullanıcı kabulü
+
+**Koşullar.** Commit `0b808302` (temiz ağaç), three `0.187.0`, RTX 3060, gerçek WebGPU, 1920 × 1080, DPR 1, `high`, başlıklı; baseline `aa8a010` (PG3b.0, yukarıda) ile aynı komutlar. Bütün GPU koşuları sırayla. Kayıtlar `Games/ForgeReference/render-refs/runs/2026-12-09T08-2*…08-45*`, çekimler `render-refs/candidates/pg3b6-close/` (LOD 0 / LOD 2 / impostor / tam kartlı impostor, 126 durum).
+
+**Maliyet (`measure:impostor`).** Derekavak P2 (1.640 örnek): bütün foliage farkları gürültü bandında (±0,4 ms). World Builder 2 km: dünya baseline'dan farklı (örnek 72.800 → 51.624, doğal draw 182 → 219; PG6 yoğunluk düşüşü ve jeoloji tabanlı dünya üreticisi), bu yüzden mutlak maliyetler baseline'la karşılaştırılmaz; üç koşunun medyanı, gizliye göre GPU farkı, aynı koşu içi:
+
+| Poz | Gölge | Doğal | Hepsi LOD 2 | Hepsi impostor | Impostor, tam kart |
+|---|---|---:|---:|---:|---:|
+| Alçak, orman üstü | açık | +6,43 | +4,46 | +4,15 | +4,38 |
+| Alçak, orman üstü | kapalı | +4,51 | +3,72 | +3,69 | +3,97 |
+| Kuşbakışı (700 m) | açık | +2,88 | +2,95 | +2,73 | +3,57 |
+| Kuşbakışı (700 m) | kapalı | +2,87 | +2,86 | +2,85 | +3,59 |
+
+Sıkı kart kuşbakışında tam karttan ~0,7–0,8 ms (%21–24) ucuz, alçak pozda 0,2–0,3 ms; impostor her pozda LOD 2'den pahalı değil (PG3b.0'da kuşbakışında 0,1 ms pahalıydı). Kırpmanın GPU maliyeti yok (PG3b.4).
+
+**Takılma (P0 kapısı).** `measure:lod-hitch` (L03, 420 → 3 m, bir soğuk + iki sıcak rota, üç ağaç / kaya): `high` ve `low`'da senkron pipeline, senkron compute, async pipeline ve modül 0, 50 ms'yi aşan kare 0. En kötü kare: `high` soğuk 14,9–16,9, sıcak 9,7–33,5; `low` soğuk 7,3–8,9, sıcak ≤ 31,8 ms (P0 kapanışı 9,0–51,3). Soğuk rotadan impostor katmanı da geçer (420 m'den 3 m'ye), yani ana ve gölge programları ısınmada. Üretimde tek impostor kipi var (sıkı kart ve kırpma atlas başına veri); yeni program yok, `impostorTightCard` yalnız uniform. `measure:world-builder` (2 km, 45 sn uçuş): medyan 17,7, p99 19,1 ms; >50 ms tek kare (54,1 ms; P0 kapanışı 2–3 kare, 50–83 ms): tek parça model ayrıştırması (`setTimeout done chunk` 30,8 ms + kare 21,1 ms, 8,4 MiB yükleme, senkron pipeline / modül 0), impostor'la ilgisiz, P0'ın açık riski. Uçuşta tek senkron `createRenderPipeline` çağrısı, 0,1 ms (PG3b.0'da iki). Açılış ve Play'deki tekil uzun kareler değişmedi (kapsam dışı).
+
+**Diğer ölçümler.** `measure:forest`: G6 gönderim 1,19 / ana iş parçacığı 1,82 ms, GPU 2,65 ms (baseline 2,75), yürüyüş GPU 3,05 (3,63); GPU belleği 470,7 MiB (aynı); mevsim geçişlerinde pipeline +0, modül +0; beş hücre döngüsünde GPU nesne / bayt her döngüde aynı yere dönüyor (sızıntı yok, dispose). `measure:foliage` gönderim 0,99 ms (1,09), yürüyüş GPU 2,73 (3,15); `measure:gpu-driven` foliage-direct GPU 3,06 (3,32). `measure:streaming` bu çalışmanın dışında (başka oturum, §12 PG3b.0 kaydı).
+
+**Görsel denetim (105 ortak durum, LOD 2'ye göre).** Siluet IoU'su değişmedi (yaz 0,81–0,88 → 0,81–0,88); kışta yükseldi (Oak 0,52 → 0,61, Maple 0,39 → 0,43), kış kaplaması 2,4–4,2× → 1,7–2,9×. Birch IoU'su 0,87 → 0,85 (Leaf Cutoff 0,6'nın bedeli), IoU'su 0,03'ten fazla düşen iki durum (Birch T-az45 0,87 → 0,83, far-2T 0,92 → 0,87). Sıkı / tam kart farkı ≤ %2.
+
+**Ton (LOD 2'ye göre luma, yaz ortalaması, impostor − LOD 2): bugünkü başlangıçta olmayan bir davranış.** Ambient örtmesi (`bb97b7b`) Oak'ı (+7,5 → −1,2) ve Birch'i (−14,7 → −7,2, Leaf Cutoff 0,6 ile) düzeltti, ama impostor'u LOD 2'ye göre koyulaştırdı: Broadleaf +2,2 → −5,2, Pine 0 → −6,9, Conifer −10,3 → −13,8, Poplar −5,5 → −8,1, Maple +3,8 → −3,5 (T-az0: Conifer −17,8, Poplar −9,8, Birch −7,1, Pine −4,6). Plan hedefi ≤ ~3: yalnız Oak ve Maple tutuyor. Kullanıcı kararı: bilinen sınır, sonraya (ağaç tarifine impostor ambient şiddeti parametresi; Conifer'ın kalanı hash'li alfa gerektirir).
+
+**Yollar (`smoke:render` 68 / 69, `smoke:editor:webgpu` 127 / 127, kapı yeşil).** Tekil plant (`plants.smoke`, `lodHitch`), boyanmış foliage (`impostors.smoke` painted cell ve eksik atlas), uzak billboard (`foliageFar`, GLB ve family), içe aktarılan GLB (kırpılıyor, `67b71bb`), WebGL2 (impostors, foliageFar, plants, gpuCulling). `smoke:render`'da düşen tek test `precipitationCover`: kulübe kalkınca yağış 0,046 (eşik 0,051), tek başına iki kez 0,085 / 0,138 ile geçti; yağış koduna dokunulmadı, yük altında ölçüm dalgalanması. Rüzgâr ve uzak gölge baseline'da yok: impostor sallanmıyor (tasarım), far billboard `castShadow=false`; yeni özellik eklenmedi, "geçti" diye sunulmuyor.
+
+**Bellek, önbellek, KTX2.** Atlas 2 × 2048 × 1024 (prototip başına ~5,33 MiB, BC7 sınıfı, plan §5.1), değişmedi; starter ağaç atlasları 68 KTX2, diskte 54,6 MiB. Eski önbellek kaydı (kırpmasız) anahtar farkıyla yeniden bake edilir (`impostorCache.test.ts`); kare tablosu olmayan slot tam kartla çizilir (`plantFamilies.test.ts`, `cardDiff` ≤ %2); eksik atlasta son mesh LOD'u kalır (`impostors.smoke`); starter slotlarının tablosu ve kesimleri yeniden üretimde kaymaz (`tools/procgen/starterImpostorSlots.test.ts`). KTX2 (UASTC + Zstd) etkisi Node'da ham bake ile çözülmüş atlas karşılaştırılarak yeniden ölçüldü, bu kez yeni standart kesimlerle (betik kaydedilmedi):
+
+| | Odun alfa RMS / kesimi geçen | Yaprak alfa RMS / kesimi geçen | Dökülme eşiği 0,25 / 0,5 / 0,75'te taraf değiştiren |
+|---|---|---|---|
+| Oak (0,3) | 1,8 / +%0,09 | 3,1 / +%0,59 | %3,4 / 0,9 / 0,3 |
+| Conifer (0,3) | 2,4 / +%0,02 | 3,3 / +%0,54 | %3,7 / 1,3 / 0,6 |
+| Birch (yaprak 0,6) | 2,3 / +%1,75 | 5,7 / **+%3,21** | %4,9 / 1,2 / 0,5 |
+| Poplar (yaprak 0,5) | 2,2 / +%0,03 | 4,1 / **−%3,46** | %4,1 / 1,2 / 0,4 |
+
+Eski 0,3 kesimlerde etki ihmal edilebilir; Birch 0,6 ve Poplar 0,5'te alfa eğimi kesimin yanında dik olduğundan kaplama ±%3'e çıkıyor (taç doluluğu farkı, Birch'in luma açığının yanında küçük). Yeni sürüm gerekmedi.
+
+**Bilinen sınırlar (kullanıcı kararı: hepsi sonraya).**
+
+1. Ton: Conifer −13,8, Poplar −8,1, Birch −7,2, Pine −6,9, Broadleaf −5,2 (yukarıda).
+2. Tepeden bakış dikişi (kusur 3, yalnız havadan görünüm): tepe karelerinin yaprak normali bake'i gerekir, atlaslar yenilenir (ağaç generator 8).
+3. Kış ince dallarının uzak mip'lerde kaybolması (kaplama koruyan alfa mip'leri ertelendi).
+4. PG3b.5 derinlik ertelendi (yukarıda); yeniden açılma koşulu geçerli.
+5. İmpostor rüzgârla sallanmıyor (tasarım); LOD 0 ↔ impostor geçiş farkını rüzgâr en çok 0,016 IoU büyütüyor.
+6. Tek parça model ayrıştırmasının ~54 ms karesi (P0 açık riski, impostor değil).
+
+**Sonuç: PG3b kapandı (kullanıcı görsel kabulü 2026-12-09).** Kabul edilen varyant: sıkı dikdörtgen kart + kırpılmış atlas (8 × 8, 128 px, 2 katman), odun kesimi 0,3, yaprak kesimi 0,3 (Birch 0,6, Poplar 0,5), mip bias −1, ağaç generator 7. ALWR-1/2 (voxel) bu impostor'a karşı kıyaslanır.
 
