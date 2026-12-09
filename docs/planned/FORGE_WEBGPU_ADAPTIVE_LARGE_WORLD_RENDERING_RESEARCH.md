@@ -37,7 +37,7 @@ Bu belgenin önerileri buna göre şöyle bağlanır (aşağıdaki bölümlerle 
 
 ## 0.1 ALWR-0 kapanışı: temel ölçüm (2026-12-09)
 
-**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki iş voxel (ALWR-1/2) değil, batch başına maliyeti düşürmek: boş görünümlerin cull gönderimi atlandı (`9923dd32`), sırada aynı bitki ailesinin prototiplerini birleştirmek var.
+**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki iş voxel (ALWR-1/2) değil, batch başına maliyeti düşürmek: boş görünümlerin cull gönderimi atlandı (`9923dd32`), aynı bitki ailesinin prototipleri birleşti (`dec31a10`). Alçak pozda gönderim 6,2–6,5 → 3,0–3,1 ms. Sırada voxel kararı (aşağıda, Sıra 3).
 
 ### Ölçüm hatası
 
@@ -109,11 +109,31 @@ Alçak pozda toplam kazanç koşular arası oynamanın içinde kaldı. `measure:
 - **Yakından uzağa çizim sırası 0,8 ms GPU değerinde** (6,90 → 7,72 ms, ikişer dönüşümlü koşu). Birleştirme ana görünümde LOD'ları ayrı tutmalı; gölgede sıra önemsiz.
 - Karar (kullanıcı, 2026-12-09): aynı ailenin prototipleri tek GPU grubunda birleşir. Tahmin: 221 → ~125 nesne.
 
+### Adım 2: aile birleştirme (`dec31a10`)
+
+Materyali, salınımı, hava tepkisi, gölgesi ve kademeli solması aynı olan bitki türleri bir GPU grubu kurar (`render/gpu/gpuDrivenGroup.ts`): tek örnek buffer'ı, görünüm başına tek cull, ortak vertex / index havuzu. Ana görünümde yüzey ve LOD başına bir mesh, gölgede yüzey başına bir mesh çizilir. Statikler, uzak billboard'lar, yüzen ve su altı türleri ile WebGL2 eski yolda kalır.
+
+World Builder 2 km, birleştirme kapalı / açık dönüşümlü ikişer koşu (ortalama, ms):
+
+| Poz | Gölge | Gönderim | Ana iş parçacığı | GPU render | GPU cull | Nesne | Dispatch |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Alçak | açık | 5,6–5,8 → 3,0–3,1 | 6,2–6,4 → 3,6–3,7 | 6,9 → 6,9–7,0 | 0,76 → 0,35 | 221 → 106 | 255 → 114 |
+| Alçak | kapalı | 3,4–3,7 → 2,1–2,2 | 4,0–4,3 → 2,6–2,7 | 5,65 → 5,8 | 0,42 → 0,25 | 131 → 75 | 141 → 81 |
+| Kuşbakışı | açık | 1,7 → 1,5–1,7 | 2,4 → 2,1–2,3 | 3,3–3,5 → 3,5 | 0,13 | 14 | 42 |
+
+- Draw sayısı değişmez (225): bir nesne birden çok dolaylı çizim gönderir, three'nin nesne başına işi azalır.
+- Gölge kapalıyken GPU render 0,16 ms artıyor, iki koşuda da aynı.
+- Üretilmiş GLB'lerin sıkıştırılmış konumları LOD'dan LOD'a farklı ölçektedir; birleşmek için Float32'ye açılır (köşe başına 4 bayt). Derekavak ormanında GPU belleği 470,7 → 471,4 MiB.
+- Kuşbakışı çekimleri piksel piksel aynı; alçak pozda fark aynı ayarın iki koşusu arasındaki rüzgâr farkı kadar. `measure:lod-hitch` iki koşuda senkron pipeline 0, 50 ms'yi aşan kare 0; `smoke:render` 69/69.
+- Derekavak P2'de az tür olduğundan etkisi küçüktür: `measure:forest` gönderimi 2,8–3,3 ms, G6 sınırında (3 ms).
+
+Kayıtlar: kapalı `2026-12-09T19-45-20…`, `19-49-44…`; açık `19-46-47…`, `19-48-11…` (impostor-cost-world), `19-56-46…-forest`. `19-32-54…` ilk turun (106 yerine 208 nesne) kaydıdır.
+
 ### Sıra (kullanıcı onayı 2026-12-09)
 
 1. ~~Boş görünüm gönderimini atla.~~ Tamam (`9923dd32`).
-2. Aile birleştirme (sürüyor).
-3. Yeniden ölç. ALWR-1/2'ye ancak uzak foliage'ın GPU payı hâlâ anlamlıysa geç.
+2. ~~Aile birleştirme.~~ Tamam (`dec31a10`).
+3. ~~Yeniden ölç.~~ Tamam (yukarıdaki tablo). **Voxel kararı açık; öneri: ALWR-1/2'yi ertele** (kullanıcı onayı bekliyor). Voxelin yeri olan kuşbakışında karenin tamamı 3,5 ms GPU ve 2,3 ms CPU, bütün foliage'ın payı en çok 2 ms. Alçak pozda uzak ağaçların GPU payı ayrıca ölçülmedi.
 
 **ALWR-2 devam / dur kapısı (öneri).** Aynı koşuda, kuşbakışı ve alçak pozda, kabul edilen impostor'a karşı: GPU (render + cull) ortancasında 0,3 ms'nin altındaki fark eşit sayılır. Devam için ya kuşbakışında ≥ 0,5 ms kazanç, ya da eşit maliyette kullanıcının kabul ettiği görsel kazanç gerekir. Gönderim artışı ≤ 0,3 ms, prototip başına bellek ≤ 5,33 MiB, P0 takılma kapısı korunur.
 
