@@ -16,8 +16,8 @@ const trees = readdirSync(ROOT, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && existsSync(join(ROOT, entry.name, `${entry.name}.plantfamily.json`)))
   .map((entry) => entry.name);
 
-test("the starter pack carries its nine tree families", () => {
-  expect(trees).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Hazel", "Maple", "Oak", "Pine", "Poplar"]);
+test("the starter pack carries its tree and shrub families", () => {
+  expect(trees).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Dogwood", "Hawthorn", "Hazel", "Juniper", "Maple", "Oak", "Pine", "Poplar", "WildRose"]);
 });
 
 for (const name of trees) {
@@ -45,7 +45,9 @@ for (const name of trees) {
   });
 }
 
-test("a shrub (Hazel) has no impostor and so no table to keep", () => {
-  const family = JSON.parse(readFileSync(join(ROOT, "Hazel", "Hazel.plantfamily.json"), "utf8")) as Family;
-  expect(family.prototypes.every((prototype) => !prototype.impostor?.albedo)).toBe(true);
+test("the starter shrubs have no impostors", () => {
+  for (const name of ["Dogwood", "Hawthorn", "Hazel", "Juniper", "WildRose"]) {
+    const family = JSON.parse(readFileSync(join(ROOT, name, `${name}.plantfamily.json`), "utf8")) as Family;
+    expect(family.prototypes.every((prototype) => !prototype.impostor?.albedo)).toBe(true);
+  }
 });

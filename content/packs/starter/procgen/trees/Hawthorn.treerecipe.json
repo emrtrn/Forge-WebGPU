@@ -1,0 +1,115 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+  "generatorVersion": 6,
+  "habit": "shrub",
+  "variants": [
+    1,
+    2,
+    3
+  ],
+  "young": {
+    "age": 0.24,
+    "variants": [
+      11,
+      12
+    ]
+  },
+  "height": 2.47,
+  "trunkRadius": 0.039,
+  "flare": 0.2,
+  "crownStart": 0.17,
+  "irregularity": 0.98,
+  "shrub": {
+    "stemCount": 6,
+    "spread": 0.52
+  },
+  "growth": {
+    "age": 12,
+    "matureAge": 12,
+    "width": 0.91,
+    "widestPoint": 0.65,
+    "fullness": 0.83,
+    "leaderDominance": 0.6,
+    "clumping": 0.91,
+    "droop": 0.06
+  },
+  "bark": {
+    "twigTint": "#dfc2ad",
+    "twigRadius": 0.012
+  },
+  "spray": {
+    "length": 0.5,
+    "aspect": 0.87,
+    "droop": 0.05,
+    "leafShape": "lobed",
+    "leafLength": 0.053,
+    "leafWidth": 0.76,
+    "leafColor": "#708935",
+    "twigColor": "#513831",
+    "textureSize": "512"
+  },
+  "lods": [
+    {
+      "radialSegments": 4,
+      "ringsPerMeter": 3,
+      "minRadius": 0,
+      "leafFraction": 0.68,
+      "screenSize": 1
+    },
+    {
+      "radialSegments": 3,
+      "ringsPerMeter": 2,
+      "minRadius": 0.021,
+      "leafFraction": 0.38,
+      "screenSize": 0.22
+    },
+    {
+      "radialSegments": 3,
+      "ringsPerMeter": 0.5,
+      "minRadius": 0.5,
+      "leafFraction": 0.23,
+      "screenSize": 0.08
+    }
+  ],
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.83,
+      "tint": "#ef704d"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5
+  },
+  "collision": "none",
+  "impostor": {
+    "enabled": false,
+    "views": 8,
+    "frameSize": "128",
+    "screenSize": 0.08
+  },
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": null
+  },
+  "sway": {
+    "amplitude": 0.13,
+    "frequency": 0.44
+  }
+}

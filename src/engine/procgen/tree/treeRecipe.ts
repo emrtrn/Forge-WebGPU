@@ -25,7 +25,7 @@ const seedsOf = (value: unknown): number[] => [...new Set(Array.isArray(value) ?
 
 /** A recipe's prototypes in family order: the mature seeds, then the young ones, so a family's indices hold when it gets young trees. */
 export function treePrototypes(data: Readonly<Record<string, unknown>>): TreePrototype[] {
-  const listed = seedsOf(data.variants), young = data.habit === "shrub" ? [] : seedsOf((data.young as JsonObject | undefined)?.variants);
+  const listed = seedsOf(data.variants), young = seedsOf((data.young as JsonObject | undefined)?.variants);
   return [
     ...(listed.length > 0 ? listed : [1]).map((seed) => ({ seed, young: false, key: treePrototypeKey(seed, false) })),
     ...young.map((seed) => ({ seed, young: true, key: treePrototypeKey(seed, true) })),

@@ -190,6 +190,8 @@ const LandscapeFoliageRule = object(
         enabled: bool({ default: false, hint: "Aynı tohumlu ve yoğunluklu kurallar tek ızgarayı bölüşür: ağaçlar türleri ne olursa olsun aralıklı durur." }),
         from: num({ min: 0, max: 1, default: 0, hint: "Kuralın meşceredeki payının başı." }),
         to: num({ min: 0, max: 1, default: 1, hint: "Payın sonu; yoğunluk bütün meşcerenindir." }),
+        speciesFrom: num({ min: -1, max: 1, default: -1, hint: "Tek tür kümesinin seçtiği tür payının başı (-1 kapalı)." }),
+        speciesTo: num({ min: -1, max: 1, default: -1, hint: "Tür payının sonu. Kümenin içindeki örnekler bu payı paylaşır." }),
         patch: num({ min: 0, max: 1000, default: 0, slider: [0, 200], hint: "Tür yamalarının boyu, metre (0 kapalı); yakın paylar birlikte büyür." }),
         reach: num({ min: 0, max: 5000, default: 0, slider: [0, 1000], hint: "Modeller bu uzaklığa kadar seyrelmeden çizilir, metre (0: türün kendi uzaklıkları). Kalite profili ölçekler." }),
         far: num({ min: 0, max: 20000, default: 0, slider: [0, 5000], hint: "Reach'ten sonra bu uzaklığa kadar kameraya dönük kart, metre (0 kapalı)." }),

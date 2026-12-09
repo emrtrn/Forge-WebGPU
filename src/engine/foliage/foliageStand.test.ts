@@ -125,3 +125,26 @@ test("oneSpecies visits the same ordered slots on either side of a cluster grid 
   expect(collect(-42, border)).toEqual(all.filter(({ x }) => x < border));
   expect(collect(border, 35)).toEqual(all.filter(({ x }) => x >= border));
 });
+
+test("a cluster chooses one species and distributes its slots between ages", () => {
+  const cluster = { spacing: 36, radius: 12, oneSpecies: true };
+  const seed = 1103;
+  const rule: FoliageRuleParams = { layerId: "forest", density: 0.04, minWeight: 0, seed, cluster, stand: { from: 0, to: 1, patch: 0 } };
+  const clusters = new Map<number, Set<number>>();
+  const placed = [0, 1, 2, 3].flatMap((index) => {
+    const speciesFrom = index < 2 ? 0 : 0.5, speciesTo = speciesFrom + 0.5;
+    const stand = { from: index / 4, to: (index + 1) / 4, patch: 0, speciesFrom, speciesTo };
+    const plants = grow({ ...rule, stand }, 32);
+    for (const { x, z } of plants) {
+      const pick = foliageClusterPick(cluster, seed, x, z);
+      expect(pick).toBeGreaterThanOrEqual(speciesFrom);
+      expect(pick).toBeLessThan(speciesTo);
+      const ages = clusters.get(pick) ?? new Set<number>();
+      ages.add(index % 2);
+      clusters.set(pick, ages);
+    }
+    return plants;
+  });
+  expect(sorted(placed)).toEqual(sorted(grow(rule, 64)));
+  expect([...clusters.values()].filter((ages) => ages.size === 2).length).toBeGreaterThan(50);
+});

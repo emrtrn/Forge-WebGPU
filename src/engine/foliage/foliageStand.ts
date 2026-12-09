@@ -10,9 +10,9 @@
 // - `patch` groups species: a slot's pick leans on its patch's (a torn square
 //   of that size), so neighbours in the list of shares grow together. Over the
 //   world the shares stay.
-// - A clustered stand with `oneSpecies` (PG8.5f) picks by cluster instead: every
-//   slot in one cluster leans on that cluster's pick, so each cluster is a drift
-//   of one species (its prototypes, and now and then a neighbour in the list).
+// - A clustered stand with `oneSpecies` (PG8.5f) picks by cluster instead.
+//   With species ranges, the cluster chooses the species and each slot chooses
+//   within that species. Without ranges, slots lean on the cluster's pick.
 
 import { foliageCellSeed } from "./foliageHash.ts";
 import { makeFoliageRng } from "./foliageRoll.ts";
@@ -24,6 +24,9 @@ export interface FoliageStandParams {
   to: number;
   /** Size of a species patch, metres (0: no patches). */
   patch: number;
+  /** If set, the cluster chooses this species range and slots mix within it. */
+  speciesFrom?: number;
+  speciesTo?: number;
 }
 
 /** How far a slot moves off its grid point, in steps: stems under 2.5 m apart stay rare at forest densities. */
@@ -54,6 +57,20 @@ function clusterSharesPick(pick: number, from: number, to: number): boolean {
   return !(start >= to || from >= 1) || !(end < from || to <= 0);
 }
 
+function clusterSelectsRule(pick: number, stand: FoliageStandParams): boolean {
+  return stand.speciesFrom !== undefined && stand.speciesTo !== undefined
+    ? pick >= stand.speciesFrom && pick < stand.speciesTo
+    : clusterSharesPick(pick, stand.from, stand.to);
+}
+
+function clusteredSlotPick(pick: number, roll: number, stand: FoliageStandParams): number {
+  if (stand.speciesFrom !== undefined && stand.speciesTo !== undefined) {
+    return stand.speciesFrom + roll * (stand.speciesTo - stand.speciesFrom);
+  }
+  const mixed = pick + (roll - 0.5) * CLUSTER_SPREAD;
+  return mixed - Math.floor(mixed);
+}
+
 function forEachClusterStandSlot(
   field: FoliageClusterField, seed: number, stand: FoliageStandParams, step: number, rowStep: number,
   minX: number, minZ: number, maxX: number, maxZ: number, visit: (slot: StandSlot) => boolean,
@@ -61,7 +78,7 @@ function forEachClusterStandSlot(
   const reach = JITTER / 2;
   const accepted: (StandSlot & { i: number; j: number })[] = [];
   field.forEachCluster((gx, gz, cx, cz, extentX, extentZ, clusterPick) => {
-    if (!clusterSharesPick(clusterPick, stand.from, stand.to)) return;
+    if (!clusterSelectsRule(clusterPick, stand)) return;
     const left = Math.max(minX, cx - extentX), right = Math.min(maxX, cx + extentX);
     const bottom = Math.max(minZ, cz - extentZ), top = Math.min(maxZ, cz + extentZ);
     if (left > right || bottom > top) return;
@@ -76,8 +93,7 @@ function forEachClusterStandSlot(
         const x = (i + shift + 0.5 + (rng() - 0.5) * JITTER) * step;
         const z = (j + 0.5 + (rng() - 0.5) * JITTER) * rowStep;
         if (x < left || x > right || z < bottom || z > top || x >= maxX || z >= maxZ) continue;
-        let pick = clusterPick + (rng() - 0.5) * CLUSTER_SPREAD;
-        pick -= Math.floor(pick);
+        const pick = clusteredSlotPick(clusterPick, rng(), stand);
         if (pick < stand.from || pick >= stand.to) continue;
         if (!(field.strongest(x, z) > 0) || !field.isStrongestCell(gx, gz)) continue;
         accepted.push({ i, j, x, z, r: rng(), scaleT: rng(), yawT: rng(), offsetT: rng() });
@@ -121,9 +137,8 @@ export function forEachStandSlot(
       let pick = rng();
       if (field) {
         const clusterPick = field.pick(slot.x, slot.z);
-        if (clusterPick < 0) continue;
-        pick = clusterPick + (pick - 0.5) * CLUSTER_SPREAD;
-        pick -= Math.floor(pick);
+        if (clusterPick < 0 || !clusterSelectsRule(clusterPick, stand)) continue;
+        pick = clusteredSlotPick(clusterPick, pick, stand);
       } else if (stand.patch > 0) {
         const px = Math.floor(slot.x / stand.patch + (rng() - 0.5) * PATCH_TEAR), pz = Math.floor(slot.z / stand.patch + (rng() - 0.5) * PATCH_TEAR);
         pick = makeFoliageRng(foliageCellSeed(seed ^ PATCH_SALT, px, pz))() + (pick - 0.5) * PATCH_SPREAD;

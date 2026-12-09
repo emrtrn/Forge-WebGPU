@@ -45,6 +45,8 @@ export interface FoliageStandFields {
   readonly enabled: boolean;
   readonly from: number;
   readonly to: number;
+  readonly speciesFrom?: number;
+  readonly speciesTo?: number;
   readonly patch: number;
   readonly reach: number;
   readonly far: number;
@@ -122,7 +124,12 @@ export function foliageRuleParamsOf(rule: LandscapeFoliageRuleFields): FoliageRu
     ...(rule.groundRadius ? { groundRadius: rule.groundRadius } : {}),
     ...(rule.edge.fadeIn > 0 ? { fadeIn: rule.edge.fadeIn } : {}),
     ...(rule.edge.maxWeight < 1 ? { maxWeight: rule.edge.maxWeight, fadeOut: rule.edge.fadeOut } : {}),
-    ...(rule.stand.enabled ? { stand: { from: rule.stand.from, to: rule.stand.to, patch: rule.stand.patch } } : {}),
+    ...(rule.stand.enabled ? { stand: {
+      from: rule.stand.from, to: rule.stand.to, patch: rule.stand.patch,
+      ...(rule.stand.speciesFrom !== undefined && rule.stand.speciesTo !== undefined
+        && rule.stand.speciesFrom >= 0 && rule.stand.speciesTo > rule.stand.speciesFrom
+        ? { speciesFrom: rule.stand.speciesFrom, speciesTo: rule.stand.speciesTo } : {}),
+    } } : {}),
     ...(rule.cluster?.enabled && rule.cluster.radius > 0 && rule.cluster.spacing > 0 ? { cluster: {
       spacing: rule.cluster.spacing, radius: rule.cluster.radius,
       ...(rule.cluster.invert ? { invert: true } : {}),

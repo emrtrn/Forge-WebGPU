@@ -87,12 +87,25 @@
     "cavity": 0,
     "topColor": "#5b6b3c",
     "top": 0,
-    "topSharpness": 4
+    "topSharpness": 4,
+    "waterline": {
+      "strength": 0,
+      "color": "#3b4226",
+      "above": 0.18,
+      "below": 0.6,
+      "wet": 0.4
+    }
   },
   "sway": {
     "enabled": false,
     "amplitude": 0.15,
     "height": 1,
     "frequency": 0.6
+  },
+  "weather": {
+    "wetting": 1,
+    "porosity": 0.5,
+    "snowAccept": 1,
+    "puddleAccept": 1
   }
 }

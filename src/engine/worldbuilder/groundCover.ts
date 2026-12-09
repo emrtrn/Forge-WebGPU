@@ -726,7 +726,7 @@ export interface CoverPlantRule {
   noiseAmount?: number;
   noiseScale?: number;
   edge?: { fadeIn: number; maxWeight: number; fadeOut: number };
-  stand?: { from: number; to: number; patch: number; reach: number; far: number; tint: number; detail: number };
+  stand?: { from: number; to: number; patch: number; reach: number; far: number; tint: number; detail: number; speciesFrom?: number; speciesTo?: number };
   cluster?: CoverCluster & { invert?: boolean; maskSeed?: number };
 }
 
@@ -760,11 +760,31 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
   });
   const totals = new Map<string, number>(), placed = new Map<string, number>();
   for (const { plant, density } of grown) if (plant.stand) totals.set(plant.stand, (totals.get(plant.stand) ?? 0) + density);
+  // A stand with young plants picks a recipe per cluster, then shares that recipe's slots across ages and seeds.
+  const mixedAge = new Set(grown.flatMap(({ plant }) => plant.age === "young" && plant.stand
+    && cover.stands.find(({ id }) => id === plant.stand)?.cluster?.oneSpecies ? [plant.stand] : []));
+  const speciesOf = (plant: CoverPlant) => `${plant.stand}/${plant.recipe ?? plant.foliageType}`;
+  const species = new Map<string, { density: number; placed: number; range?: { from: number; to: number } }>();
+  for (const { plant, density } of grown) {
+    if (!plant.stand || !mixedAge.has(plant.stand)) continue;
+    const key = speciesOf(plant), entry = species.get(key);
+    if (entry) entry.density += density;
+    else species.set(key, { density, placed: 0 });
+  }
   /** The next `density` of the stand's slots, as a share of the whole. */
   const shareOf = (stand: string, density: number): { from: number; to: number } => {
     const total = totals.get(stand)!, before = placed.get(stand) ?? 0, after = before + density;
     placed.set(stand, after);
     return { from: precise(before / total), to: after > total * (1 - 1e-9) ? 1 : precise(after / total) };
+  };
+  const standSlot = (stand: string, plant: CoverPlant, density: number) => {
+    const entry = species.get(speciesOf(plant));
+    if (!entry) return shareOf(stand, density);
+    const range = entry.range ??= shareOf(stand, entry.density);
+    const slotAt = (offset: number) => precise(range.from + (range.to - range.from) * offset / entry.density);
+    const from = slotAt(entry.placed);
+    entry.placed += density;
+    return { from, to: slotAt(entry.placed), speciesFrom: range.from, speciesTo: range.to };
   };
   const rules = grown.flatMap(({ plant, types, density }) => types.map((foliageTypeId, index): CoverPlantRule => {
     const { fadeIn = 0, maxWeight = 1, fadeOut = 0, edgeScale = 1 } = plant, stand = cover.stands.find((entry) => entry.id === plant.stand);
@@ -781,7 +801,7 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       ...(plant.noise ? { noiseAmount: plant.noise.amount, noiseScale: plant.noise.scale } : {}),
       ...(cluster ? { cluster: { ...cluster } } : {}),
       ...(fadeIn > 0 || maxWeight < 1 ? { edge: { fadeIn, maxWeight, fadeOut } } : {}),
-      ...(stand ? { stand: { ...shareOf(stand.id, density / types.length), patch: stand.patch, reach: plant.reach ?? stand.reach, far, tint: far > 0 ? stand.tint : 0, detail: stand.detail } } : {}),
+      ...(stand ? { stand: { ...standSlot(stand.id, plant, density / types.length), patch: stand.patch, reach: plant.reach ?? stand.reach, far, tint: far > 0 ? stand.tint : 0, detail: stand.detail } } : {}),
     };
   }));
   return { rules, missing, rejected };

@@ -1,0 +1,199 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_331bbe8fc66522a96c54fb363cfecb45",
+  "generatorVersion": 7,
+  "prototypes": [
+    {
+      "seed": 1,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_d65020c86ef21d28592c8c9b8bae957b",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_35a7a81cc7099a7aad7c3803980ca218",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_f6c5aa4e78eff48eaf79503ec196cf72",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 1.16106
+    },
+    {
+      "seed": 2,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_4b5e98959616f05b56d66646e8ba4a1a",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_074e99ee2b92a630f12ccf04534717a7",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_77d80262c10cbccaa1ab8cbd90eadc49",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 1.26037
+    },
+    {
+      "seed": 3,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_cc7698415f7894adbfa8bd92d6a6bb29",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_3e0ec6f574145cb52431e90f07b4bc07",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_175f0e852c11a4bbc14d5a3444f4a34c",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 1.18345
+    },
+    {
+      "seed": 11,
+      "young": true,
+      "lods": [
+        {
+          "mesh": "ast_07fb939d2ba3193ca6abc938c197d710",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_bff7cbef59bcb0278b3706fe7bdf6aaa",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_1723eae4741384ec3cbd00d8ba4325ba",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.76234
+    },
+    {
+      "seed": 12,
+      "young": true,
+      "lods": [
+        {
+          "mesh": "ast_8102ba8680a69b82c7b003feed1a028e",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_9298a13b676abd0c3fb0236bab217efc",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_02baabd67415cfb15c6b5fe2ea0b57ee",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.75685
+    }
+  ],
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": "ast_fa7757756b1b44f5b5fc788536786705"
+  },
+  "twigTint": "#a66e56",
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.18,
+    "frequency": 0.48
+  },
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.8,
+      "tint": "#ff9a42"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}

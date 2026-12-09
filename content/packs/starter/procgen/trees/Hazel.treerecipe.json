@@ -8,6 +8,13 @@
     2,
     3
   ],
+  "young": {
+    "age": 0.24,
+    "variants": [
+      11,
+      12
+    ]
+  },
   "height": 1.65,
   "trunkRadius": 0.03,
   "flare": 0.2,

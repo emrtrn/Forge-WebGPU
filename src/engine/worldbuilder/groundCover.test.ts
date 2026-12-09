@@ -78,8 +78,8 @@ test("a cover's stands: unknown stands, young plants without a recipe and unknow
   const raw = structuredClone(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")) as { data: Record<string, unknown> }).data;
   const { cover, issues } = normalizeGroundCover(raw);
   assert.deepEqual(issues, []);
-  const young = cover!.plants.filter((plant) => plant.age === "young");
-  assert.ok(young.length >= 4 && young.every((plant) => plant.stand === "wood" && plant.far === 0 && plant.seed === cover!.stands[0]!.seed));
+  const youngTrees = cover!.plants.filter((plant) => plant.age === "young" && plant.stand === "wood");
+  assert.ok(youngTrees.length >= 4 && youngTrees.every((plant) => plant.far === 0 && plant.seed === cover!.stands[0]!.seed));
   const trees = cover!.plants.filter((plant) => plant.stand === "wood" && plant.age !== "young");
   assert.ok(trees.length >= 6 && trees.reduce((sum, plant) => sum + plant.density, 0) > 0.01, "a mixed closed forest");
   const plant = { id: "x", layer: "forest", foliageType: null, density: 1, minWeight: 0.5, seed: 1 };
@@ -88,6 +88,34 @@ test("a cover's stands: unknown stands, young plants without a recipe and unknow
   assert.match(refused, /colour: is not a ground cover field/);
   assert.match(refused, /plants\[0\]\.stand: must name one of the cover's stands/);
   assert.match(refused, /young plants need a recipe/);
+});
+
+test("forest and meadow put both ages of a shrub recipe in the same species range", () => {
+  const foliageType = "ast_11111111111111111111111111111111" as const;
+  for (const file of [COVERS.forest, COVERS.meadow]) {
+    const cover = loadCover(file);
+    const { rules } = coverPlantRules(cover, DEFAULT_COVER_DENSITIES, (recipe) => ({
+      recipe, name: "Shrub", state: "built", approval: null, placements: [],
+      foliageTypes: [foliageType], youngFoliageTypes: [foliageType],
+    }));
+    for (const standId of ["understory", "thicket"]) {
+      const stand = cover.stands.find(({ id }) => id === standId)!;
+      assert.ok(stand.cluster?.oneSpecies && stand.cluster.radius / stand.cluster.spacing >= 0.3);
+      const pairs = cover.plants.filter((plant) => plant.stand === standId && plant.age === "young");
+      assert.ok(pairs.length >= 3);
+      for (const plant of pairs) {
+        const mature = cover.plants.find((peer) => peer.stand === standId && peer.age !== "young" && peer.recipe === plant.recipe);
+        assert.ok(mature);
+        const adultSlots = rules.find(({ id }) => id === mature.id)!.stand!;
+        const youngSlots = rules.find(({ id }) => id === plant.id)!.stand!;
+        assert.equal(adultSlots.speciesFrom, adultSlots.from);
+        assert.equal(adultSlots.to, youngSlots.from);
+        assert.equal(youngSlots.to, youngSlots.speciesTo);
+        assert.equal(adultSlots.speciesFrom, youngSlots.speciesFrom);
+        assert.equal(adultSlots.speciesTo, youngSlots.speciesTo);
+      }
+    }
+  }
 });
 
 registerGroundCoverTests(test as unknown as Parameters<typeof registerGroundCoverTests>[0]);

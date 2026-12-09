@@ -5,6 +5,7 @@
   "prototypes": [
     {
       "seed": 1,
+      "young": false,
       "lods": [
         {
           "mesh": "ast_364a3d571e8d5543bafb8870799c7b74",
@@ -24,12 +25,18 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 1.9677
     },
     {
       "seed": 2,
+      "young": false,
       "lods": [
         {
           "mesh": "ast_a715f4eb27e154f5575828e06b562b5e",
@@ -49,12 +56,18 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 2.0974
     },
     {
       "seed": 3,
+      "young": false,
       "lods": [
         {
           "mesh": "ast_844682a3f6ac82c5dafcd9c85f78cc55",
@@ -74,9 +87,76 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 1.97373
+    },
+    {
+      "seed": 11,
+      "young": true,
+      "lods": [
+        {
+          "mesh": "ast_ee50065528b871ee848b4ca952dacf01",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_ce6b55df06bb29fe2e2e499ce1c12247",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_b97bbabb9fa9cfe0447b53ea5e766665",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 1.09541
+    },
+    {
+      "seed": 12,
+      "young": true,
+      "lods": [
+        {
+          "mesh": "ast_0932fe36d19f29aa0de2a63b65495b85",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_7156a87c53ca1ec0efd2d2911f08ef9f",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_a4697ccda5a2ea7c1df268d976aaeffb",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 1.23809
     }
   ],
   "materials": {

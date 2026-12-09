@@ -52,8 +52,8 @@ test("a random world's nature is generated: no placeholder rock, a single tree p
   const rocks = actors.filter((actor) => Object.values(actor.class === null ? actor.components : {}).some((component) => component.role === "prop.rock"));
   expect(rocks.length).toBeGreaterThan(0);
   expect(componentsOf(rocks, "forge.shape")).toEqual([]);
-  // Shrubs and grass: three prototypes each; the cover asks for two of the trees and one of the young ones.
-  expect(build.foliage.map((rule) => rule.id)).toEqual(expect.arrayContaining(["grove-broadleaf", "grove-broadleaf-2", "grove-oak-2", "grove-broadleaf-young", "grove-bush-2", "meadow-grass-3"]));
+  // The cover uses both ages of Hazel and several grass and tree seeds.
+  expect(build.foliage.map((rule) => rule.id)).toEqual(expect.arrayContaining(["grove-broadleaf", "grove-broadleaf-2", "grove-oak-2", "grove-broadleaf-young", "grove-bush-hazel", "grove-bush-hazel-young", "meadow-grass-3"]));
   expect(build.deferred.filter((line) => /foliage|generated/.test(line))).toEqual([]);
   expect(build.review).toEqual([]);
 });
