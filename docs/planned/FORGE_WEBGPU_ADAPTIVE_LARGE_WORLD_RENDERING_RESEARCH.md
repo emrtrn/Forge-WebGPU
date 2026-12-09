@@ -37,7 +37,7 @@ Bu belgenin önerileri buna göre şöyle bağlanır (aşağıdaki bölümlerle 
 
 ## 0.1 ALWR-0 kapanışı: temel ölçüm (2026-12-09)
 
-**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki adım voxel (ALWR-1/2) değil, **boş görünümlerin cull gönderimini atlamak** (öneri, kullanıcı onayı bekliyor).
+**Sonuç.** Ölçüm düzeneğindeki hata düzeltildi, temel yeniden alındı. World Builder ormanında darboğaz uzak ağacın çizimi değil, batch başına yapılan iş. Bu yüzden sıradaki iş voxel (ALWR-1/2) değil, batch başına maliyeti düşürmek: boş görünümlerin cull gönderimi atlandı (`9923dd32`), sırada aynı bitki ailesinin prototiplerini birleştirmek var.
 
 ### Ölçüm hatası
 
@@ -89,12 +89,30 @@ CPU tarafı bir batch'in o görünümde çizecek LOD'u olmadığını zaten bili
 | Kuşbakışı | 441 → 42 | 1,6–1,9 → 0,3 ms | 1,18 → 0,13 ms | 3,0–3,8 → 2,3 ms |
 | Alçak | 441 → 255 | 1,6–1,7 → 1,1 ms | 1,25 → 0,79 ms | 6,2–6,5 → 6,2 ms |
 
-Üretime alınırsa görünür sayıları geri okuyan testler (`readCounts`, `gpuCulling.smoke`) boş görünümde eski sayıyı görür; onların sözleşmesi de güncellenmeli.
+Deney geri alındı, ürün hali aşağıda.
 
-### Sıra (öneri, kullanıcı onayı bekliyor)
+### Adım 1: boş görünümün cull gönderimi atlanıyor (`9923dd32`)
 
-1. Boş görünüm gönderimini atla (yukarıdaki deneyin ürün hali).
-2. Alçak pozdaki draw ve batch sayısını düşür: 102 batch'in neden ayrı kaldığını çıkar, birleştirilebilenleri birleştir.
+Bir görünümün ilk cull'u boşken de koşar, GPU kaynakları ilk göründüğü kareye kalmasın. `readCounts` boş görünümde 0 döndürür. Önce: iki temel koşu, sonra: aynı gün üç koşu (p50).
+
+| Poz | Dispatch | Compute gönderimi (CPU) | GPU cull | Toplam gönderim |
+|---|---:|---:|---:|---:|
+| Kuşbakışı | 441 → 42 | 1,6–1,8 → 0,3 ms | 1,18 → 0,13 ms | 2,9–3,4 → 1,8 ms |
+| Alçak | 441 → 255 | 1,5–1,7 → 1,1 ms | 1,25 → 0,79 ms | 5,9–6,4 → 5,5–6,7 ms |
+
+Alçak pozda toplam kazanç koşular arası oynamanın içinde kaldı. `measure:lod-hitch` değişiklikli ve değişikliksiz beşer dönüşümlü koşuda 50 ms'yi aşan kare 5 / 5, senkron pipeline 0 / 0; `smoke:render` 69/69.
+
+### Adım 2: batch'ler neden ayrı (inceleme)
+
+- 102 batch'in aynı modelden tekrarı yok: 83 bitki türü ve uzak görüntüleri. 13 ağaç / çalı ailesinde prototipler kabuk ve yaprak materyalini paylaşıyor; aile içinde yalnız boy ve mesafeler değişiyor. Çim ve döküntü modellerinin materyali kendi GLB'lerinde.
+- CPU'da three çizilen nesne başına ~16 µs harcıyor (düğüm materyalli her nesneyi her kare baştan yeniler; render bundle bunu azaltmaz). Alçak pozda 221 nesne.
+- **Yakından uzağa çizim sırası 0,8 ms GPU değerinde** (6,90 → 7,72 ms, ikişer dönüşümlü koşu). Birleştirme ana görünümde LOD'ları ayrı tutmalı; gölgede sıra önemsiz.
+- Karar (kullanıcı, 2026-12-09): aynı ailenin prototipleri tek GPU grubunda birleşir. Tahmin: 221 → ~125 nesne.
+
+### Sıra (kullanıcı onayı 2026-12-09)
+
+1. ~~Boş görünüm gönderimini atla.~~ Tamam (`9923dd32`).
+2. Aile birleştirme (sürüyor).
 3. Yeniden ölç. ALWR-1/2'ye ancak uzak foliage'ın GPU payı hâlâ anlamlıysa geç.
 
 **ALWR-2 devam / dur kapısı (öneri).** Aynı koşuda, kuşbakışı ve alçak pozda, kabul edilen impostor'a karşı: GPU (render + cull) ortancasında 0,3 ms'nin altındaki fark eşit sayılır. Devam için ya kuşbakışında ≥ 0,5 ms kazanç, ya da eşit maliyette kullanıcının kabul ettiği görsel kazanç gerekir. Gönderim artışı ≤ 0,3 ms, prototip başına bellek ≤ 5,33 MiB, P0 takılma kapısı korunur.
