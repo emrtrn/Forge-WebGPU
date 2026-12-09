@@ -104,7 +104,8 @@ export function applyCpuInstanceShading(
   const result = hook(material, {
     origin: placement.xyz,
     scale: placement.w,
-    seed: uint(seed),
+    // Rounded: an interpolated seed lands a hair under its integer, and a truncated one differs from pixel to pixel.
+    seed: uint(seed.add(0.5)),
     template: templateOf(partLocal),
     basis: mat3(bx!, by!, bz!),
   }, role);
