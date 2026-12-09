@@ -151,6 +151,22 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 
   **Kabul (kullanıcı, 9 Aralık 2026).** ÇE1–ÇE3 kabul edildi. Steppe çok seyrek
   bulundu; öbek ve tek çalı yoğunlukları ×2,2 (beklenen ≈ 10–11 çalı / ha).
+- [ ] **ÇE4a · Çiçek ve meyve noktası (kullanıcı, 9 Aralık 2026).** Ağaç
+  tarifinin spreyine `blossom` ve `fruit` alanları: renk, boy, yoğunluk.
+  Üretici noktaları sprey atlasına yaprakların üstüne çizer ve hangi pikselin
+  çiçek, hangisinin meyve olduğunu bir maskede taşır. Materyal maskeyi WES
+  mevsimine göre açar: çiçek ilkbahar ve yaz başında, meyve yaz sonundan
+  sonbahar sonuna. Kuşburnu meyvesi yaprak döküldükten sonra da kalabilir.
+  Görünürlük uniform ile değişir; mevsim geçişi yeni pipeline / shader modülü
+  oluşturmaz (P0 kuralı). Mevsim tonu noktayı yaprak gibi boyamaz. Başlangıç
+  türleri: alıç (beyaz çiçek, koyu kırmızı meyve), kuşburnu (açık pembe çiçek,
+  kırmızı-turuncu kuşburnu), kızılcık (krem çiçek kümesi, koyu kırmızı meyve),
+  dik ardıç (çiçeksiz, seyrek mavi-siyah meyve). Fındıkta nokta yok. Alanı
+  boş tariflerin çıktıları aynı baytları verir.
+  *Kabul:* ilkbahar / yaz / sonbahar / kış dizi çekiminde noktalar doğru
+  mevsimde, yürüyüş mesafesinde seçiliyor (kullanıcı görsel kabulü); mevsim
+  geçişinde oluşturulan pipeline / modül 0; atlas belleği değişmiyor ya da
+  artış raporlanıyor; WebGL2 yolunda da aynı görünüm.
 - [ ] **ÇE4 (isteğe bağlı) · Ek türler.** Sprey atlasına çiçek / meyve noktası
   (alıç çiçeği, kuşburnu meyvesi, katırtırnağı, funda), yaban mersini, çalı
   söğüdü, kartal eğreltisi yamaları, uzun otlar.
