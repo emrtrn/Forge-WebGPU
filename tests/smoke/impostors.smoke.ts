@@ -17,6 +17,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { buildLevelFoliage } from "../../src/core/level/foliageCells.ts";
 import { RENDER_REFS, SMOKE_SCENES, SMOKE_VIEWPORT } from "./renderScenes.ts";
 import { isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 
@@ -31,6 +32,7 @@ interface Dev {
   foliageLod(lod: number | null): Promise<void>;
   impostorTightCard(on: boolean): Promise<void>;
   destroy(ids: string[]): void;
+  gpuDriven: { check(): Promise<{ name: string; gpu: number[] }[]> };
 }
 const forge = <T>(page: Page, run: string, arg?: unknown): Promise<T> =>
   page.evaluate(([source, value]) => (new Function("dev", "arg", `return (${source})(dev, arg);`) as (dev: Dev, arg: unknown) => unknown)(
@@ -107,6 +109,58 @@ async function cardDiff(page: Page, empty: Buffer, tight: Buffer, full: Buffer):
 }
 
 test.use({ viewport: SMOKE_VIEWPORT });
+
+for (const atlasAvailable of [true, false]) {
+  const label = atlasAvailable ? "a saved painted cell draws the family's impostor" : "a missing atlas keeps the last mesh LOD in a painted cell";
+  test(`impostors (webgpu): ${label}`, async ({ page }) => {
+    const scene = SMOKE_SCENES.find((entry) => entry.id === "l03")!;
+    const [x, z] = TREE;
+    const type = "ast_424d01f7324122c5f5a0a325141a1be9";
+    const { index, cells } = buildLevelFoliage({
+      level: "lvl_21174ebe1d5d2065897aad2153826865", cellSize: 128,
+      groups: [{ type, instances: [{ position: [x, 0, z], rotation: [0, 0, 0, 1], scale: 1, seed: 7 }] }],
+    });
+    await page.route((url) => url.pathname === "/__forge/read"
+      && (url.searchParams.get("path") ?? "").startsWith(`${scene.level}/foliage`), async (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path")!;
+      if (path === `${scene.level}/foliage.json`) {
+        await route.fulfill({ json: index, headers: { "X-Forge-Revision": "smoke-painted-index" } });
+        return;
+      }
+      const cell = cells.get(path.slice(`${scene.level}/foliage/`.length, -".bin".length));
+      if (cell) await route.fulfill({ body: Buffer.from(cell), contentType: "application/octet-stream" });
+      else await route.fallback();
+    });
+    let misses = 0;
+    const missingAtlas = (url: URL) => url.pathname === "/__forge/read"
+      && (url.searchParams.get("path") ?? "").endsWith("/Broadleaf_1_impostor_albedo.ktx2");
+    if (!atlasAvailable) await page.route(missingAtlas, async (route) => {
+      misses += 1;
+      await route.fulfill({ status: 404 });
+    });
+
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() !== "error" || isOptionalHlodMiss(message)) return;
+      const source = message.location().url;
+      if (!atlasAvailable && source && missingAtlas(new URL(source)) && message.text().includes("404")) return;
+      errors.push(message.text());
+    });
+    await openSmokeLevel(page, scene.level, { id: "painted-tree", position: [x, 5, z + 90], target: [x, 6, z] });
+    await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
+    await forge(page, "(d) => d.pause()");
+    for (const lod of [2, IMPOSTOR_LOD]) {
+      await forge(page, "(d, a) => d.foliageLod(a)", lod);
+      await steps(page, 24);
+      const counts = await forge<number[] | null>(page, "(d, a) => d.gpuDriven.check().then((rows) => rows.find((row) => row.name.includes(a))?.gpu ?? null)", type);
+      const expected = !atlasAvailable ? [0, 0, 1] : lod === 2 ? [0, 0, 1, 0] : [0, 0, 0, 1];
+      expect(counts, `painted tree when LOD ${lod} is requested`).toEqual(expected);
+    }
+    if (!atlasAvailable) expect(misses, "the selected prototype requested the missing atlas").toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+}
 
 for (const backend of ["webgpu", "webgl"] as const) for (const [name, family] of Object.entries(FAMILIES)) {
   test(`impostors (${backend}, ${name}): the impostor keeps the tree's silhouette and season`, async ({ page }) => {

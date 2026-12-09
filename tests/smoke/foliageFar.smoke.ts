@@ -212,6 +212,11 @@ for (const kind of ["glb", "family"] as const) for (const backend of ["webgpu", 
     winter = { added: await changedShare(page, nearWinter, billboardsWinter), billboards: billboardsWinter };
     await forge(page, "(d) => d.setSeason('summer')");
   }
+  await grow(page, NO_FAR, 1, false, kind);
+  await expect.poll(async () => (await forge<Check[]>(page, "(d) => d.gpuDriven.check()"))
+    .filter((check) => check.name.startsWith("foliage-far/"))
+    .reduce((total, check) => total + check.instances, 0),
+  { message: "disabling far foliage releases the instances, including in retained batches" }).toBe(0);
   await forge(page, "(d) => d.resume()");
   for (const guid of CONIFERS) await forge(page, "(d, arg) => d.foliageType(arg, null)", guid);
 

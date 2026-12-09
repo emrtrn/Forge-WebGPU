@@ -92,14 +92,20 @@ async function framesSince(page: Page, from: number) {
  * with none of these is GPU-process or script time of another kind.
  */
 async function hitchCauses(page: Page, frames: { gaps: number[]; ends: number[]; loaf: LongFrame[] }) {
-  const events = await page.evaluate(() => (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? []);
+  const intervals = frames.gaps.flatMap((gap, index) => {
+    const end = frames.ends[index]!;
+    return gap > 50 ? [{ start: end - gap, end, gap }] : [];
+  });
+  const eventsByInterval = await page.evaluate((ranges) => {
+    const events = (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? [];
+    // In a large world the resource log is too large to serialize in full through Playwright.
+    return ranges.map(({ start, end }) => events.filter((event) => event.at >= start && event.at < end));
+  }, intervals);
   const round = (value: number) => Math.round(value * 10) / 10;
-  return frames.gaps.flatMap((gap, index) => {
-    if (gap <= 50) return [];
-    const end = frames.ends[index]!, start = end - gap;
-    const inside = events.filter((event) => event.at >= start && event.at < end);
+  return intervals.map(({ start, end, gap }, index) => {
+    const inside = eventsByInterval[index]!;
     const count = (name: string) => inside.filter((event) => event.name === name).length;
-    return [{
+    return {
       at: round(start), ms: round(gap),
       syncRender: count("createRenderPipeline"), asyncRender: count("createRenderPipelineAsync"),
       syncCompute: count("createComputePipeline"), modules: count("createShaderModule"),
@@ -110,17 +116,19 @@ async function hitchCauses(page: Page, frames: { gaps: number[]; ends: number[];
         at: round(frame.start - start), ms: round(frame.duration), blocking: round(frame.blocking), render: round(frame.renderStart - start),
         scripts: frame.scripts.filter((script) => script.ms >= 2).map((script) => `${round(script.start - start)} +${round(script.ms)} ${script.invoker} ${script.source}`),
       })),
-    }];
+    };
   });
 }
 
 /** The pipelines and shader modules made while flying: when asked, how long until they settled, what. */
 async function flightCompiles(page: Page, frames: { gaps: number[]; ends: number[] }) {
-  const events = await page.evaluate(() => (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? []);
   const start = (frames.ends[0] ?? 0) - (frames.gaps[0] ?? 0), end = frames.ends.at(-1) ?? 0;
   const round = (value: number) => Math.round(value * 10) / 10;
-  return events.filter((event) => event.at >= start && event.at < end && /Pipeline|ShaderModule/.test(event.name))
-    .map((event) => ({ at: round(event.at), ms: round(event.ms), name: event.name, label: event.label }));
+  const events = await page.evaluate(([from, to]) => {
+    const log = (window as unknown as { __pipelines?: GpuApiEvent[] }).__pipelines ?? [];
+    return log.filter((event) => event.at >= from && event.at < to && /Pipeline|ShaderModule/.test(event.name));
+  }, [start, end] as const);
+  return events.map((event) => ({ at: round(event.at), ms: round(event.ms), name: event.name, label: event.label }));
 }
 
 const frameCount = (page: Page) => page.evaluate(() => (window as unknown as { __frames: { gaps: number[] } }).__frames.gaps.length);

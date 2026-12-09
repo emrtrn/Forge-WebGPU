@@ -1,6 +1,7 @@
 // The impostor cache's key (impostorCache.ts): a cached atlas is read back only for the same bake.
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import { IMPOSTOR_CROP } from "../../engine/procgen/bake/impostorAtlas.ts";
 import type { BakeSurface } from "../../engine/procgen/bake/rasterizer.ts";
 import { impostorBakeKey } from "./impostorCache.ts";
 
@@ -28,4 +29,14 @@ test("the impostor cache key is stable for one bake and changes with any of its 
   assert.notEqual(impostorBakeKey([{ ...surface(), doubleSided: false }], OPTIONS), key);
   assert.notEqual(impostorBakeKey([surface()], { ...OPTIONS, frameSize: 64 }), key);
   assert.notEqual(impostorBakeKey([surface(), surface()], OPTIONS), key);
+});
+
+test("a cropped imported model bake cannot reuse an uncropped atlas", () => {
+  const surfaces = [surface()];
+  const cropped = impostorBakeKey(surfaces, { ...OPTIONS, crop: IMPOSTOR_CROP });
+  assert.notEqual(cropped, impostorBakeKey(surfaces, OPTIONS));
+  assert.equal(cropped, impostorBakeKey(surfaces, { ...OPTIONS, crop: { ...IMPOSTOR_CROP } }));
+  assert.notEqual(cropped, impostorBakeKey(surfaces, {
+    ...OPTIONS, crop: { ...IMPOSTOR_CROP, gutter: IMPOSTOR_CROP.gutter + 1 },
+  }));
 });
