@@ -122,9 +122,33 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
   donuk mavi-yeşil görünüyor; zorlanmış LOD2'de sprey kartları seçiliyor; taç
   gölgesinde orta mesafedeki bazı tek çalılar kayboluyor.
 
+  **Ardıç düzeltmesi (kullanıcı, 9 Aralık 2026; `1d248acc`).** İlk ardıç
+  büyük, kareye yakın sprey kartları (0,43 m, `aspect` 0,91) yüzünden geniş
+  yapraklı göründü. İki tarife ayrıldı: `JuniperUpright` (eski GUID; 2–3 m iğne
+  yapraklı sütun) ve `JuniperCreeping` (0,5–0,9 m yüksek, 1,5–2,5 m geniş
+  yaygın tümsek). Kartlar küçük ve iğneli. Tarife `spray.maxGrowth` eklendi
+  (varsayılan 5, önceki davranış); boy, taç genişliği ve kart boyu sınırları
+  genişledi. Diğer ağaçların çıktıları değişmedi. Boy, genişlik ve Hazel
+  üçgen sınırı `crownTree.test.ts`'te. Çekimler `.forge-cache/pg9/ce1-juniper/`.
+  Yakın planda yaygın ardıcın kartları hâlâ biraz kaba.
+
 - [ ] **ÇE3 · Örtü başına karışım.** Farmland, Alpine, Steppe ve Desert
   vahasında tür ve öbek ayarları (ör. Alpine'de ardıç ağırlıklı, su kenarında
   kızılcık). Dört örtüde çekim ve ölçüm, kullanıcı görsel kabulü.
+
+  **Uygulama, 9 Aralık 2026 (`1d248acc`).** Farmland: orman içi fındık +
+  kızılcık, orman kenarı alıç + kuşburnu + fındık, tarla kenarında seyrek
+  öbek ve tek çalı; tarla, nadas, kar ve kaya boyasında çalı yok (yerleşim
+  denetimiyle 0). Alpine ardıç ağırlıklı: açık yamaçta yaygın, kenarda dik.
+  Steppe seyrek dik ardıç + kuşburnu. Desert vahasında kızılcık + kuşburnu.
+  Forest öbekleri iki ardıç biçimini kullanıyor. Hektar başına çalı (tohum
+  37687, medium): Farmland 40,3 → 29,2, Alpine 24,9 → 14,7, Steppe 28,2 → 4,8,
+  Desert 0 → 0,13. Draw sayısı her pozda ±16 içinde; bu koşuda GPU p95 gürültülü
+  (2–17 ms arası), p50 Alpine orta pozda 7,7 → 9,6 ms, diğerlerinde aynı ya da
+  düşük. Alpine yürüyüş pozu ladinlerin içine düştü, çalı göstermiyor. Desert
+  dünyasında vaha çok küçük, karşılaştırma zayıf. Çekimler
+  `.forge-cache/pg9/ce3-captures/2026-12-09T15-25-55-474Z/`. Kullanıcı görsel
+  kabulü bekliyor.
 - [ ] **ÇE4 (isteğe bağlı) · Ek türler.** Sprey atlasına çiçek / meyve noktası
   (alıç çiçeği, kuşburnu meyvesi, katırtırnağı, funda), yaban mersini, çalı
   söğüdü, kartal eğreltisi yamaları, uzun otlar.
@@ -148,3 +172,4 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 |---|---|
 | 2026-12-09 | PG9 açıldı. Dört tür ve üç dağılım deseni kullanıcı kararı. ÇE1 ve ÇE2 Codex'e verildi. |
 | 2026-12-09 | ÇE1 ve ÇE2 uygulandı (`882784e6`): beş çalı tarifi genç tohumlarla, kümeli `thicket` / `understory`, tür aralığı (`speciesFrom` / `speciesTo`). Ölçüm ve çekimler alındı; kullanıcı görsel kabulü bekliyor. |
+| 2026-12-09 | Ardıç iki biçime ayrıldı ve ÇE3 uygulandı (`1d248acc`). Codex kullanım sınırına takıldığı için Desert çekimi ve kapılar Claude'da tamamlandı. Kullanıcı görsel kabulü bekliyor. |
