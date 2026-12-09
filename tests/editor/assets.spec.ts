@@ -500,7 +500,7 @@ test("tree recipe changes Habit to Shrub, previews and publishes the new topolog
   await page.getByTestId("asset-editor-generate").click();
   await expect(page.getByTestId("asset-editor-status")).toContainText("Generated and saved", { timeout: 60000 });
   expect(await json(`${FOLDER}/tree2.treerecipe.json`)).toMatchObject({ generatorVersion: 6, habit: "shrub", shrub: { stemCount: 7 } });
-  expect(await json(`${FOLDER}/tree2/tree2.plantfamily.json`)).toMatchObject({ generatorVersion: 6, collider: "none", prototypes: [{ seed: 7 }] });
+  expect(await json(`${FOLDER}/tree2/tree2.plantfamily.json`)).toMatchObject({ generatorVersion: 7, collider: "none", prototypes: [{ seed: 7 }] });
   await page.getByTestId("asset-editor-reload").click();
   await expect(habit).toHaveValue("shrub");
   await expect(stems).toHaveValue("7");
