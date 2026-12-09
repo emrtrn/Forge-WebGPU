@@ -1,6 +1,6 @@
 # PG9 · Çalı çeşitliliği ve çalılık dağılımı
 
-**9 Aralık 2026 · PG9 açıldı · ÇE1 ve ÇE2 başladı.**
+**9 Aralık 2026 · PG9 açıldı · ÇE1 ve ÇE2 uygulandı (`882784e6`), kullanıcı görsel kabulü bekliyor.**
 
 Arazide çimen ve çiçeklerin üstündeki boy aralığını bugün tek bir çalı
 dolduruyor. Hedef, bu aralığı birkaç çalı türüyle çeşitlendirmek ve çalıları
@@ -70,6 +70,58 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
   deneme kopyasında yürüyüş, orta mesafe ve vadi pozları, önce / sonra.
   *Kabul:* öbekler ve tek çalılar okunuyor (kullanıcı görsel kabulü), GPU p50 /
   p95 ve draw sayısı önce / sonra raporu.
+
+  **Uygulama, 9 Aralık 2026 (`882784e6`).** Beş tarifte olgun tohumlar 1, 2, 3
+  ve genç tohumlar 11, 12; üç LOD, çarpışma ve impostor yok. Çalılar artık genç
+  tohum taşıyabiliyor (`treePrototypes` shrub istisnası kalktı). Bir tür
+  tarifi tohumlar arasında hem alçak hem sütun biçim veremediği için ardıç
+  tek, orta dik biçimde. İkinci üretim 210 dosyada aynı baytları verdi.
+  Olgun tohumların en çok üçgeni (LOD0 / LOD1 / LOD2):
+
+  | Tür | Tarif boyu → olgun mesh boyu | Olgun | Genç |
+  |---|---:|---:|---:|
+  | Hazel | 1,65 → 1,97–2,10 m | 3.319 / 504 / 99 | 1.174 / 182 / 53 |
+  | Juniper | 1,76 → 2,10–2,20 m | 1.901 / 349 / 85 | 640 / 82 / 29 |
+  | Hawthorn | 2,47 → 2,76–2,95 m | 2.875 / 454 / 99 | 883 / 89 / 51 |
+  | WildRose | 1,17 → 1,16–1,26 m | 3.094 / 454 / 99 | 1.165 / 117 / 51 |
+  | Dogwood | 1,84 → 2,38–2,45 m | 1.708 / 319 / 71 | 642 / 86 / 29 |
+
+  Stand'e `speciesFrom` / `speciesTo` eklendi: `oneSpecies` kümesi önce türü
+  (tarifi) seçer, kümenin örnekleri o türün yaşları ve tohumları arasında
+  paylaşılır. World Builder bunu genç kuralı olan kümeli stand'lerde kendisi
+  yazar ([groundCover.ts](../../src/engine/worldbuilder/groundCover.ts),
+  [foliageStand.ts](../../src/engine/foliage/foliageStand.ts)).
+
+  | Örtü / stand | Aralık / yarıçap | Edge Scale | Tür payları |
+  |---|---:|---:|---|
+  | Forest thicket | 24 / 7,8 m | 0,57 | Alıç %28, fındık %27, kuşburnu %20, kızılcık %18, ardıç %7 |
+  | Forest understory | 32 / 10,5 m | 0,64 | Fındık %54, kızılcık %36, ardıç %10 |
+  | Meadow thicket | 36 / 12 m | 0,57 | Alıç %31, kuşburnu %30, fındık %24, kızılcık %15 |
+  | Meadow understory | 38 / 12,5 m | 0,64 | Fındık %48, kızılcık %27, alıç %16, kuşburnu %9 |
+
+  Öbeklerde %68 olgun, %32 genç. Tek çalılar dört türden, taban yoğunluğu
+  Forest'ta 0,00055, Meadow'da 0,00155 / m². Öbek çekirdeğinde çimen beklentisi
+  Forest'ta %73, Meadow'da %63 azaldı. Hektar başına çalı Forest'ta 86,5 → 79,9,
+  Meadow'da 38,0 → 32,0. Öbek büyüklüğü medyanı 5–9, p95 15–23 çalı; bir
+  Meadow öbeği 49'a ulaştı.
+
+  `World_3` (tohum 37687), başlıklı Chrome, gerçek WebGPU, High, 1200 × 800,
+  45 kare ısınma, 120 GPU örneği:
+
+  | Örtü / poz | Görünen çalı | GPU p50 / p95 (ms) | Draw |
+  |---|---:|---:|---:|
+  | Forest yürüyüş | 67 → 78 | 6,488 / 6,619 → 6,160 / 6,357 | 307 → 319 |
+  | Forest orta | 61 → 85 | 2,687 / 2,949 → 2,621 / 2,687 | 220 → 236 |
+  | Forest vadi | 50 → 43 | 4,522 / 4,915 → 4,325 / 4,456 | 174 → 178 |
+  | Meadow yürüyüş | 25 → 68 | 3,867 / 3,932 → 3,867 / 3,932 | 221 → 237 |
+  | Meadow orta | 24 → 35 | 1,638 / 1,704 → 1,638 / 1,704 | 157 → 163 |
+  | Meadow vadi | 22 → 15 | 2,753 / 2,818 → 2,687 / 2,818 | 139 → 145 |
+
+  Çekimler `.forge-cache/pg9/ce1-lineup/` ve `.forge-cache/pg9/ce2-captures/`
+  altında. Bilinen zayıflıklar: ardıç iğne yapraklı yerine geniş yapraklı ve
+  donuk mavi-yeşil görünüyor; zorlanmış LOD2'de sprey kartları seçiliyor; taç
+  gölgesinde orta mesafedeki bazı tek çalılar kayboluyor.
+
 - [ ] **ÇE3 · Örtü başına karışım.** Farmland, Alpine, Steppe ve Desert
   vahasında tür ve öbek ayarları (ör. Alpine'de ardıç ağırlıklı, su kenarında
   kızılcık). Dört örtüde çekim ve ölçüm, kullanıcı görsel kabulü.
@@ -95,3 +147,4 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 | Tarih | Not |
 |---|---|
 | 2026-12-09 | PG9 açıldı. Dört tür ve üç dağılım deseni kullanıcı kararı. ÇE1 ve ÇE2 Codex'e verildi. |
+| 2026-12-09 | ÇE1 ve ÇE2 uygulandı (`882784e6`): beş çalı tarifi genç tohumlarla, kümeli `thicket` / `understory`, tür aralığı (`speciesFrom` / `speciesTo`). Ölçüm ve çekimler alındı; kullanıcı görsel kabulü bekliyor. |
