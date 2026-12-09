@@ -33,7 +33,7 @@ export function frondOutputs(recipeId: string, data: FrondRecipeData, folder: st
       });
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, { optimize: GENERATED_MODEL_OPTIMIZE }, generated);
       stats.push(`${name}.glb: ${mesh.positions.length / 3} vertices, ${mesh.indices.length / 3} triangles`);
-      return { mesh: id, screenSize: lod === 0 ? 1 : 0.055 };
+      return { mesh: id, screenSize: lod === 0 ? 1 : 0.088 };
     });
     prototypes.push({ seed, height, lods });
     documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
