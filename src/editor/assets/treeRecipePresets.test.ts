@@ -14,7 +14,7 @@ const whole = { label: (guid: string) => guid, ofType: () => [] }, bare = { labe
 describe("tree species presets", () => {
   test("every starter species applies whole: the recipe keeps its identity and seeds and matches the species until it is changed", () => {
     const match = createTreeSpeciesMatch(adapter);
-    expect([...TREE_SPECIES.keys()]).toEqual(["Birch", "Broadleaf", "Conifer", "Hazel", "Maple", "Oak", "Pine", "Poplar"]);
+    expect([...TREE_SPECIES.keys()]).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Hazel", "Maple", "Oak", "Pine", "Poplar"]);
     for (const [name, species] of TREE_SPECIES) {
       const value = normalize(treeSpeciesDraft(own, name, whole));
       expect(value).toMatchObject({ id, variants: [7, 9], height: species.height, spray: species.spray, response: species.response });
