@@ -93,6 +93,23 @@
         "far": 3000,
         "tint": 0.5,
         "detail": 0.65
+      },
+      {
+        "id": "thicket",
+        "seed": 1504,
+        "reach": 108,
+        "detail": 0.76,
+        "cluster": {
+          "spacing": 66,
+          "radius": 22,
+          "oneSpecies": true
+        }
+      },
+      {
+        "id": "bank-singles",
+        "seed": 1523,
+        "reach": 108,
+        "detail": 0.76
       }
     ],
     "plants": [
@@ -154,6 +171,7 @@
       },
       {
         "id": "oasis-grass",
+        "avoidCluster": "thicket",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
@@ -162,12 +180,72 @@
         "seed": 503
       },
       {
-        "id": "oasis-bush",
+        "id": "oasis-bush-dogwood",
         "layer": "meadow",
-        "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
-        "density": 0.001,
-        "minWeight": 0.6,
-        "seed": 504
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.000343808,
+        "minWeight": 0.23,
+        "fadeIn": 0.12,
+        "edgeScale": 0.72,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "oasis-bush-dogwood-young",
+        "layer": "meadow",
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.000161792,
+        "minWeight": 0.23,
+        "fadeIn": 0.12,
+        "edgeScale": 0.72,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "oasis-bush-wild-rose",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.000193392,
+        "minWeight": 0.23,
+        "fadeIn": 0.12,
+        "edgeScale": 0.72,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "oasis-bush-wild-rose-young",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.000091008,
+        "minWeight": 0.23,
+        "fadeIn": 0.12,
+        "edgeScale": 0.72,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "oasis-single-dogwood",
+        "layer": "meadow",
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.0000876,
+        "minWeight": 0.27,
+        "fadeIn": 0.12,
+        "stand": "bank-singles",
+        "avoidCluster": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "oasis-single-wild-rose",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.0000324,
+        "minWeight": 0.27,
+        "fadeIn": 0.12,
+        "stand": "bank-singles",
+        "avoidCluster": "thicket",
+        "prototypes": 1
       }
     ],
     "rocks": {

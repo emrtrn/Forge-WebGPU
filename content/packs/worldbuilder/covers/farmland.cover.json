@@ -103,7 +103,14 @@
       },
       {
         "id": "understory",
-        "seed": 1302
+        "seed": 1302,
+        "reach": 112,
+        "detail": 0.76,
+        "cluster": {
+          "spacing": 32,
+          "radius": 10.6,
+          "oneSpecies": true
+        }
       },
       {
         "id": "field-margin-herbs",
@@ -116,7 +123,14 @@
       },
       {
         "id": "thicket",
-        "seed": 1303
+        "seed": 1303,
+        "reach": 112,
+        "detail": 0.76,
+        "cluster": {
+          "spacing": 36,
+          "radius": 10.8,
+          "oneSpecies": true
+        }
       },
       {
         "id": "clump-tone",
@@ -139,6 +153,23 @@
           "radius": 9,
           "oneSpecies": true
         }
+      },
+      {
+        "id": "field-thicket",
+        "seed": 1320,
+        "reach": 112,
+        "detail": 0.76,
+        "cluster": {
+          "spacing": 70,
+          "radius": 21,
+          "oneSpecies": true
+        }
+      },
+      {
+        "id": "margin-singles",
+        "seed": 1322,
+        "reach": 112,
+        "detail": 0.76
       }
     ],
     "plants": [
@@ -226,28 +257,135 @@
         "prototypes": 1
       },
       {
-        "id": "wood-bush",
+        "id": "wood-bush-hazel",
         "layer": "forest",
         "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
-        "density": 0.004,
-        "minWeight": 0.5,
-        "fadeIn": 0.3,
-        "stand": "understory"
+        "density": 0.00155992,
+        "minWeight": 0.6,
+        "fadeIn": 0.26,
+        "stand": "understory",
+        "edgeScale": 0.62,
+        "prototypes": 1
       },
       {
-        "id": "wood-edge-bush",
+        "id": "wood-bush-hazel-young",
         "layer": "forest",
         "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
-        "density": 0.015,
-        "minWeight": 0.12,
-        "fadeIn": 0.12,
-        "maxWeight": 0.5,
-        "fadeOut": 0.25,
-        "edgeScale": 0.7,
-        "stand": "thicket"
+        "density": 0.00073408,
+        "minWeight": 0.6,
+        "fadeIn": 0.26,
+        "stand": "understory",
+        "edgeScale": 0.62,
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "wood-bush-dogwood",
+        "layer": "forest",
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.00095608,
+        "minWeight": 0.6,
+        "fadeIn": 0.26,
+        "stand": "understory",
+        "edgeScale": 0.62,
+        "prototypes": 1
+      },
+      {
+        "id": "wood-bush-dogwood-young",
+        "layer": "forest",
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.00044992,
+        "minWeight": 0.6,
+        "fadeIn": 0.26,
+        "stand": "understory",
+        "edgeScale": 0.62,
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "wood-edge-bush-hawthorn",
+        "layer": "forest",
+        "recipe": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+        "density": 0.0057868,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "wood-edge-bush-hawthorn-young",
+        "layer": "forest",
+        "recipe": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+        "density": 0.0027232,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "wood-edge-bush-wild-rose",
+        "layer": "forest",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.0042772,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "wood-edge-bush-wild-rose-young",
+        "layer": "forest",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.0020128,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "wood-edge-bush-hazel",
+        "layer": "forest",
+        "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
+        "density": 0.002516,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "wood-edge-bush-hazel-young",
+        "layer": "forest",
+        "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
+        "density": 0.001184,
+        "minWeight": 0.505,
+        "fadeIn": 0.095,
+        "maxWeight": 0.68,
+        "fadeOut": 0.22,
+        "edgeScale": 0.66,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
       },
       {
         "id": "wood-grass",
+        "avoidCluster": "thicket",
         "groundVegetation": true,
         "layer": "forest",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
@@ -267,7 +405,7 @@
       },
       {
         "id": "field-margin-low-grass",
-        "avoidCluster": "flower-drift",
+        "avoidCluster": "field-thicket",
         "groundVegetation": true,
         "layer": "meadow",
         "recipe": "ast_d211126da6a24780b326cca19deda603",
@@ -311,12 +449,87 @@
         "stand": "field-margin-herbs"
       },
       {
-        "id": "meadow-bush",
+        "id": "field-margin-bush-hawthorn",
+        "layer": "meadow",
+        "recipe": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+        "density": 0.00017204,
+        "minWeight": 0.6,
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "field-margin-bush-hawthorn-young",
+        "layer": "meadow",
+        "recipe": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+        "density": 0.00008096,
+        "minWeight": 0.6,
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "field-margin-bush-wild-rose",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.00010948,
+        "minWeight": 0.6,
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "field-margin-bush-wild-rose-young",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.00005152,
+        "minWeight": 0.6,
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "field-margin-bush-hazel",
         "layer": "meadow",
         "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
-        "density": 0.0008,
+        "density": 0.00003128,
         "minWeight": 0.6,
-        "seed": 305
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "field-margin-bush-hazel-young",
+        "layer": "meadow",
+        "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
+        "density": 0.00001472,
+        "minWeight": 0.6,
+        "edgeScale": 0.7,
+        "stand": "field-thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "meadow-bush-hawthorn",
+        "layer": "meadow",
+        "recipe": "ast_3ae2aabf839b4d8bb2a500df53cee955",
+        "density": 0.000143,
+        "minWeight": 0.6,
+        "stand": "margin-singles",
+        "avoidCluster": "field-thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "meadow-bush-wild-rose",
+        "layer": "meadow",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.000117,
+        "minWeight": 0.6,
+        "stand": "margin-singles",
+        "avoidCluster": "field-thicket",
+        "prototypes": 1
       },
       {
         "id": "field-margin-clump",

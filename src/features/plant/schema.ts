@@ -226,7 +226,7 @@ export const TreeRecipeFields = {
   growth: object({
     age: num({ min: 1, max: 400, default: 60, step: 1, hint: "Ağacın yaşı, yıl." }),
     matureAge: num({ min: 1, max: 400, default: 60, step: 1, hint: "Ağacın tarifteki boy ve gövde kalınlığına ulaştığı yaş." }),
-    width: num({ min: 0.1, max: 1.6, default: 0.78, hint: "Tacın çapı, ağaç boyuna oranla." }),
+    width: num({ min: 0.1, max: 3.4, default: 0.78, hint: "Tacın çapı, ağaç boyuna oranla." }),
     widestPoint: num({ min: 0.05, max: 0.95, default: 0.45, hint: "Tacın en geniş bölgesinin konumu, alttan tepeye." }),
     fullness: num({ min: 0, max: 1, default: 0.8, hint: "Taç doluluğu: yaprak alanı ve dal yoğunluğu." }),
     leaderDominance: num({ min: 0, max: 1, default: 0.42, hint: "Ana gövdenin baskınlığı. Artırdıkça gövde dikleşir ve yan dallar incelir." }),
@@ -238,7 +238,8 @@ export const TreeRecipeFields = {
     twigRadius: num({ min: 0, max: 0.5, default: 0.04, step: 0.005, hint: "Bu yarıçaptan (metre) ince dallar tonu tam alır; 2,5 katından kalın olanlar almaz." }),
   }, { label: "Bark", hint: "Kabuğun ince dallarda değişimi; kabuğun kendisi Wood materyalinde." }),
   spray: object({
-    length: num({ min: 0.2, max: 3, default: 0.68, hint: "Yapraklı dalcık kartının boyu, metre." }),
+    length: num({ min: 0.12, max: 3, default: 0.68, hint: "Yapraklı dalcık kartının boyu, metre." }),
+    maxGrowth: num({ min: 1, max: 5, default: 5, label: "Max Card Growth", hint: "Seyreltmeden sonra kalan dalcık kartlarının büyüme sınırı." }),
     aspect: num({ min: 0.2, max: 1.5, default: 0.82, hint: "Kartın eni, boyuna oranla." }),
     droop: num({ min: -1, max: 1, default: 0.14, hint: "Dalcıkların sarkması; eksi değer yukarı kaldırır." }),
     leafShape: enumOf(SPRAY_LEAF_SHAPES, { default: "ovate", labels: { ovate: "Ovate", lobed: "Lobed", palmate: "Palmate", needle: "Needle" }, hint: "Yaprak biçimi: oval, loblu (meşe), parmaklı (akçaağaç) ya da iğne." }),
@@ -253,7 +254,7 @@ export const TreeRecipeFields = {
     age: num({ min: 0.05, max: 0.8, default: 0.2, hint: "Genç ağacın yaşı, tarifteki yaşa oranla." }),
     variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Bu tohum bir genç ağaç üretir." }), { default: [], hint: "Genç ağaçların tohumları; aynı ailede, olgunlardan sonra." }),
   }, { label: "Young", hint: "Türün genç ağaçları (yalnız örtülerde, orman altında ve kenarında)." }),
-  height: num({ min: 1, max: 60, default: 12, slider: [2, 40], hint: "Ağacın boyu, metre." }),
+  height: num({ min: 0.5, max: 60, default: 12, slider: [2, 40], hint: "Ağacın boyu, metre." }),
   trunkRadius: num({ min: 0.02, max: 3, default: 0.27, slider: [0.05, 1.5], hint: "Gövdenin tabandaki yarıçapı, metre." }),
   taper: num({ min: 0.01, max: 1, default: 0.08, hint: "Gövdenin tepedeki kalınlığı, tabana oranla." }),
   flare: num({ min: 0, max: 2, default: 0.6, hint: "Kökte genişleme." }),

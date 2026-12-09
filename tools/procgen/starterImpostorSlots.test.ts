@@ -17,7 +17,7 @@ const trees = readdirSync(ROOT, { withFileTypes: true })
   .map((entry) => entry.name);
 
 test("the starter pack carries its tree and shrub families", () => {
-  expect(trees).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Dogwood", "Hawthorn", "Hazel", "Juniper", "Maple", "Oak", "Pine", "Poplar", "WildRose"]);
+  expect(trees).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Dogwood", "Hawthorn", "Hazel", "JuniperCreeping", "JuniperUpright", "Maple", "Oak", "Pine", "Poplar", "WildRose"]);
 });
 
 for (const name of trees) {
@@ -46,7 +46,7 @@ for (const name of trees) {
 }
 
 test("the starter shrubs have no impostors", () => {
-  for (const name of ["Dogwood", "Hawthorn", "Hazel", "Juniper", "WildRose"]) {
+  for (const name of ["Dogwood", "Hawthorn", "Hazel", "JuniperCreeping", "JuniperUpright", "WildRose"]) {
     const family = JSON.parse(readFileSync(join(ROOT, name, `${name}.plantfamily.json`), "utf8")) as Family;
     expect(family.prototypes.every((prototype) => !prototype.impostor?.albedo)).toBe(true);
   }

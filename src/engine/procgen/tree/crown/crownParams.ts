@@ -62,6 +62,8 @@ export interface CrownParams {
   /** Wood thinner than this radius, metres, takes the recipe's twig tint. */
   twigRadius: number;
   spray: SprayParams;
+  /** Maximum enlargement of retained spray cards after thinning. */
+  sprayMaxGrowth: number;
   lods: CrownLodParams[];
 }
 
@@ -101,13 +103,13 @@ export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): 
     seed: Math.trunc(num(input.seed, 1, -2147483648, 4294967295)) >>> 0,
     habit,
     // A young tree is shorter, much thinner, and leafy nearer the ground.
-    height: num(input.height, 12, 1, 60) * (0.12 + 0.88 * Math.sqrt(maturity)),
+    height: num(input.height, 12, 0.5, 60) * (0.12 + 0.88 * Math.sqrt(maturity)),
     trunkRadius: num(input.trunkRadius, 0.3, 0.02, 3) * (0.06 + 0.94 * maturity ** 0.84),
     taper: num(input.taper, 0.08, 0.01, 1),
     flare: num(input.flare, 0.65, 0, 2),
     crownStart: Math.min(0.9, num(input.crownStart, 0.28, 0, 1) * (0.45 + 0.55 * maturity)),
     irregularity: num(input.irregularity, 0.5, 0, 1),
-    width: num(growth.width, needle ? 0.46 : 0.8, 0.1, 1.6) * (0.75 + 0.25 * maturity),
+    width: num(growth.width, needle ? 0.46 : 0.8, 0.1, 3.4) * (0.75 + 0.25 * maturity),
     widestPoint: num(growth.widestPoint, 0.45, 0.05, 0.95),
     fullness: num(growth.fullness, 0.75, 0, 1),
     leaderDominance: num(growth.leaderDominance, 0.55, 0, 1),
@@ -116,7 +118,7 @@ export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): 
     shrub: { stemCount: Math.floor(num(shrub.stemCount, 5, 2, 8)), spread: num(shrub.spread, 0.62, 0.2, 1.2) },
     twigRadius: num(bark.twigRadius, 0.05, 0, 0.5),
     spray: {
-      length: num(spray.length, 0.9, 0.2, 3),
+      length: num(spray.length, 0.9, 0.12, 3),
       aspect: num(spray.aspect, 0.8, 0.2, 1.5),
       droop: num(spray.droop, 0.12, -1, 1),
       leafShape: LEAF_SHAPES.find((shape) => shape === spray.leafShape) ?? (needle ? "needle" : "ovate"),
@@ -126,6 +128,7 @@ export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): 
       twigColor: hex(spray.twigColor, "#4d3826"),
       textureSize: 2 ** Math.round(Math.log2(num(Number(spray.textureSize), 512, 32, 1024))),
     },
+    sprayMaxGrowth: num(spray.maxGrowth, 5, 1, 5),
     lods: lods.length > 0 ? lods : defaults.map((lod) => ({ ...lod })),
   };
 }

@@ -92,6 +92,29 @@
         "far": 3000,
         "tint": 0.5,
         "detail": 0.65
+      },
+      {
+        "id": "thicket",
+        "seed": 1404,
+        "reach": 104,
+        "detail": 0.76,
+        "cluster": {
+          "spacing": 86,
+          "radius": 25,
+          "oneSpecies": true
+        }
+      },
+      {
+        "id": "steppe-singles",
+        "seed": 1422,
+        "reach": 104,
+        "detail": 0.76
+      },
+      {
+        "id": "bank-singles",
+        "seed": 1423,
+        "reach": 104,
+        "detail": 0.76
       }
     ],
     "plants": [
@@ -146,6 +169,7 @@
       },
       {
         "id": "steppe-grass",
+        "avoidCluster": "thicket",
         "groundVegetation": true,
         "layer": "steppe",
         "recipe": "ast_598987d1ddc141e5b8a957d1e3f5fc64",
@@ -154,12 +178,76 @@
         "seed": 401
       },
       {
-        "id": "steppe-bush",
+        "id": "steppe-bush-juniper-upright",
         "layer": "steppe",
-        "recipe": "ast_87bb62bab8604e289363f8780ac6f60e",
-        "density": 0.0006,
+        "recipe": "ast_f835fd38d9744b1994326e6660f94875",
+        "density": 0.000198152,
         "minWeight": 0.55,
-        "seed": 402
+        "edgeScale": 0.65,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "steppe-bush-juniper-upright-young",
+        "layer": "steppe",
+        "recipe": "ast_f835fd38d9744b1994326e6660f94875",
+        "density": 0.000093248,
+        "minWeight": 0.55,
+        "edgeScale": 0.65,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "steppe-bush-wild-rose",
+        "layer": "steppe",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.000121448,
+        "minWeight": 0.55,
+        "edgeScale": 0.65,
+        "stand": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "steppe-bush-wild-rose-young",
+        "layer": "steppe",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.000057152,
+        "minWeight": 0.55,
+        "edgeScale": 0.65,
+        "stand": "thicket",
+        "prototypes": 1,
+        "age": "young"
+      },
+      {
+        "id": "steppe-single-juniper-upright",
+        "layer": "steppe",
+        "recipe": "ast_f835fd38d9744b1994326e6660f94875",
+        "density": 0.0000338,
+        "minWeight": 0.55,
+        "stand": "steppe-singles",
+        "avoidCluster": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "steppe-single-wild-rose",
+        "layer": "steppe",
+        "recipe": "ast_0b7dda47875149a8b382d65087f0be61",
+        "density": 0.0000312,
+        "minWeight": 0.55,
+        "stand": "steppe-singles",
+        "avoidCluster": "thicket",
+        "prototypes": 1
+      },
+      {
+        "id": "riverside-dogwood-dogwood",
+        "layer": "meadow",
+        "recipe": "ast_fd60a28f9dc84f4b8b71b515b262afd7",
+        "density": 0.0002,
+        "minWeight": 0.33,
+        "fadeIn": 0.14,
+        "stand": "bank-singles",
+        "prototypes": 1
       },
       {
         "id": "riverside-grass",

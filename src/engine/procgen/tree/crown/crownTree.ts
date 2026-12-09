@@ -25,8 +25,6 @@ import { buildCrownSkeleton, perpendicularPart, type CrownSkeleton, type SpraySi
 
 /** The spray atlas is GRID × GRID tiles (sprayTexture.ts). */
 export const SPRAY_GRID = 2;
-/** A kept card never grows past this, however few are kept. */
-const MAX_GROWTH = 5;
 const MAX_SPRAYS = 4500;
 
 export interface Spray extends SpraySite { length: number; width: number; base2: CrownSample; tip2: CrownSample }
@@ -156,7 +154,7 @@ export function generateCrownTree(input: Readonly<Record<string, unknown>>, opti
         leaf: [twigOf(radius), tree.lightAt(p).light],
       }));
     }
-    const grow = plan.sprays > 0 ? Math.min(MAX_GROWTH, Math.sqrt(sprays.length / plan.sprays)) : 1;
+    const grow = plan.sprays > 0 ? Math.min(params.sprayMaxGrowth, Math.sqrt(sprays.length / plan.sprays)) : 1;
     let area = 0;
     for (const spray of sprays.slice(0, plan.sprays)) {
       area += addSpray(leaves, tree, spray, grow, lod);

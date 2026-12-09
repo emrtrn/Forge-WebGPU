@@ -5,7 +5,7 @@ import type { JsonObject } from "../../../../core/index.ts";
 import { validateMesh } from "../../mesh.ts";
 import { bakeSprayAtlas } from "../../texture/sprayTexture.ts";
 import { generateTree, type TreeResult } from "../treeGenerator.ts";
-import { treePrototypeRecipe } from "../treeRecipe.ts";
+import { treePrototypeRecipe, treePrototypes } from "../treeRecipe.ts";
 import { CROWN_TRIANGLE_CAPS, normalizeCrownParams, SHRUB_TRIANGLE_CAPS, SPRAY_COVERAGE, type LeafShape } from "./crownParams.ts";
 import { buildCrown } from "./crownTree.ts";
 
@@ -64,6 +64,34 @@ test("the same recipe and seed give the same bytes; another seed another tree", 
   const input = { ...recipe("Broadleaf"), seed: 9 };
   assert.deepStrictEqual(grown(input), grown(input));
   assert.notDeepStrictEqual(grown(input).lods[0]!.wood.positions, grown({ ...input, seed: 10 }).lods[0]!.wood.positions);
+});
+
+test("the juniper forms fit their mature silhouettes within Hazel's triangle budgets", () => {
+  const trees = (name: string) => {
+    const data = recipe(name) as JsonObject;
+    return treePrototypes(data).map((prototype) => ({ ...prototype, tree: grown(treePrototypeRecipe(data, prototype)) }));
+  };
+  const hazel = trees("Hazel");
+  for (const { name, height, width } of [
+    { name: "JuniperUpright", height: [2, 3], width: [0.5, 1.2] },
+    { name: "JuniperCreeping", height: [0.5, 0.9], width: [1.5, 2.5] },
+  ]) {
+    for (const { seed, young, tree } of trees(name)) {
+      const label = `${name} seed ${seed}`;
+      assert.equal(tree.lods.length, 3, label);
+      tree.stats.forEach(({ triangles, leaves }, lod) => {
+        const budget = Math.max(...hazel.filter((p) => p.young === young).map((p) => p.tree.stats[lod]!.triangles));
+        assert.ok(leaves && triangles <= budget, `${label} LOD${lod}: ${triangles} triangles, Hazel budget ${budget}`);
+      });
+      if (young) continue;
+      const { wood, leaves } = tree.stats[0]!;
+      assert.ok(leaves, label);
+      const top = Math.max(wood.bounds.max[1], leaves.bounds.max[1]);
+      const span = Math.max(...[0, 2].map((axis) => Math.max(wood.bounds.max[axis]!, leaves.bounds.max[axis]!) - Math.min(wood.bounds.min[axis]!, leaves.bounds.min[axis]!)));
+      assert.ok(top >= height[0]! && top <= height[1]!, `${label}: ${top} m high`);
+      assert.ok(span >= width[0]! && span <= width[1]!, `${label}: ${span} m wide`);
+    }
+  }
 });
 
 test("a coarse LOD keeps sprays of the finer one, so leaves shed and the crown stands at the same places", () => {
