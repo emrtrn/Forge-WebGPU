@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.29 · 2026-12-09 (PG3b impostor görünümü ve verimi kullanıcı görsel kabulüyle kapandı, §10).
+**Sürüm:** v0.30 · 2026-12-09 (PG7 eğrelti kullanıcı görsel kabulü; LOD1 High'da ~27 m, Forest örtüsü eğrelti tarifine bağlandı, §10).
+Önceki: v0.29 · 2026-12-09 (PG3b impostor görünümü ve verimi kullanıcı görsel kabulüyle kapandı, §10).
 Önceki: v0.28 · 2026-12-08 (P0 ilk kullanım LOD takılması kapısı kapandı; PG3b'nin ön koşulu sağlandı, §10).
 Önceki: v0.26 · 2026-11-28 (PG3b açıldı: impostor görünümü ve sıkı kart, §10).
 Önceki: v0.25 · 2026-11-26 (orman zemini için görsel hedefler ve ilk uygulama, §9.9.1–9.9.2).
@@ -1844,8 +1845,21 @@ kullanıcıda).
     `npm run forge -- generate --pack starter --recipe content/packs/starter/procgen/fronds/ForestFern.frondrecipe.json --force`.
     Aynı tarifle 21 çıktı dosyası bayt düzeyinde eşleşti. Gerçek WebGPU
     editöründe tarif değişikliği, iki LOD'un yan yana önizlemesi ve ailenin
-    yayınlanması doğrulandı. Görsel kabul için sıradaki adım, yürüyüş
-    yüksekliğinde eğrelti siluetini ve LOD geçişini ormanda karşılaştırmak.
+    yayınlanması doğrulandı.
+    **Görsel kabul (kullanıcı, 2026-12-09).** `World_3` (tohum 37687) orman
+    kenarında eski eğrelti modelleriyle yan yana yürüyüş, yakın ve alçak
+    çekimler başlıklı Chrome'da gerçek WebGPU ile alındı (High, 1200 × 800).
+    Bu karşılaştırmada High'ın etkin kesimi 40,1 m, LOD1 ise 43,1 m'de
+    başlıyordu; LOD1 hiç görülmüyordu. LOD1 `screenSize` 0,055'ten 0,088'e
+    çekildi: dört prototipte geçiş 26,9–27,3 m (44° dikey FOV, stand LOD
+    ölçeği 1). İkinci üretim 21 çıktıda aynı baytları verdi. World Builder
+    `Forest` örtüsünün `forest-fern-cluster` ve `forest-fern-pair` kuralları
+    eski modeller yerine `ForestFern` tarifini kullanıyor; katman, ağırlık
+    aralığı ve toplam 0,033 / m² yoğunluk aynı, eğreltiler gölge düşürmüyor.
+    Eski eğrelti asset'leri yerinde. Örtüden yeniden kurulan dünyada yürüyüş
+    pozu 15 eğrelti çizdi; izlenen örnek 26 m'de LOD0, 28 m'de LOD1. Rüzgâr
+    sıfır olduğundan sallanma çekimde denenmedi. Çekimler
+    `.forge-cache/pg7/fern-captures/` altında.
 
 **PV-WES kabul matrisi (uygulama kapıları; bugün test sonucu değildir):**
 
@@ -1983,6 +1997,7 @@ kurallarına göre yeniden yazılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-09 | v0.30 | PG7 eğrelti kullanıcı görsel kabulü: LOD1 `screenSize` 0,088 (High'da ~27 m), Forest örtüsünün iki eğrelti kuralı `ForestFern` tarifinde. PG7 açık (rozet, mantar oyun isteyince). |
 | 2026-12-09 | v0.29 | PG3b kullanıcı görsel kabulüyle kapandı (PG3b.6: önce / sonra, P0 takılma kapısı, bellek, KTX2 ölçümü; bilinen sınırlar sonraya). |
 | 2026-12-08 | v0.28 | P0 kullanıcı görsel kabulüyle kapandı; PG3b'nin ön koşulu sağlandı. |
 | 2026-12-08 | v0.27 | PG3b'ye ön koşul: P0 ilk kullanım LOD takılması kapısı (impostor sayıları uniform, ısınma ve ölçüm kuralları). Kod P0'da |
