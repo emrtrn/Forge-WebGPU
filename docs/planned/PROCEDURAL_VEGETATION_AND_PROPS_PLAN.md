@@ -1867,6 +1867,11 @@ kullanıcıda).
     sıfır olduğundan sallanma çekimde denenmedi. Çekimler
     `.forge-cache/pg7/fern-captures/` altında.
 
+- [ ] **PG9 Çalı çeşitliliği ve çalılık dağılımı (kullanıcı, 2026-12-09).**
+      Hazel'in yanına ardıç, alıç, kuşburnu ve kızılcık; çalılar öbek, tek ve
+      genç / olgun karışımıyla. Ayrıntı ve ilerleme
+      [PG9_SHRUB_DIVERSITY_PLAN.md](PG9_SHRUB_DIVERSITY_PLAN.md).
+
 **PV-WES kabul matrisi (uygulama kapıları; bugün test sonucu değildir):**
 
 | ID | Koşul | Kanıt |
