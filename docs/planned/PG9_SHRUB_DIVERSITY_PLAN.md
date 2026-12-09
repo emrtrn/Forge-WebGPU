@@ -1,6 +1,6 @@
 # PG9 · Çalı çeşitliliği ve çalılık dağılımı
 
-**9 Aralık 2026 · PG9 açıldı · ÇE1 ve ÇE2 uygulandı (`882784e6`), kullanıcı görsel kabulü bekliyor.**
+**9 Aralık 2026 · ÇE1–ÇE3 kullanıcı görsel kabulüyle kapandı. ÇE4 ve ÇE5 isteğe bağlı, açık.**
 
 Arazide çimen ve çiçeklerin üstündeki boy aralığını bugün tek bir çalı
 dolduruyor. Hedef, bu aralığı birkaç çalı türüyle çeşitlendirmek ve çalıları
@@ -55,13 +55,13 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 
 ## Adımlar
 
-- [ ] **ÇE1 · Dört çalı tarifi.** Starter paketinde `procgen/trees/` altında
+- [x] **ÇE1 · Dört çalı tarifi.** Starter paketinde `procgen/trees/` altında
   dört tarif ve üretilmiş çıktıları. Hazel'e genç tohum eklenir (çıktıları
   yeniden üretilir). İkinci üretim aynı baytları verir. Aynı ışıkta Hazel ve
   dört tür yan yana: her türün tohumları, LOD 0 / 1 / 2, yaz ve kış çekimi.
   *Kabul:* türler biçim ve tonla ayrılıyor (kullanıcı görsel kabulü), üçgen
   bütçesi, `verify:assets`, etkilenen testler.
-- [ ] **ÇE2 · Öbek, tek ve boy karışımı.** Forest ve Meadow örtülerinde
+- [x] **ÇE2 · Öbek, tek ve boy karışımı.** Forest ve Meadow örtülerinde
   `thicket` ve `understory` stand'leri kümeli: öbek başına tek ya da iki tür,
   ortada sık, kenarda küçük (Edge Scale). Öbeklerde genç ve olgun karışık.
   Çayırdaki tek çalı kuralı kalır, yoğunluğu öbeklere göre ayarlanır. Öbeğin
@@ -132,7 +132,7 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
   üçgen sınırı `crownTree.test.ts`'te. Çekimler `.forge-cache/pg9/ce1-juniper/`.
   Yakın planda yaygın ardıcın kartları hâlâ biraz kaba.
 
-- [ ] **ÇE3 · Örtü başına karışım.** Farmland, Alpine, Steppe ve Desert
+- [x] **ÇE3 · Örtü başına karışım.** Farmland, Alpine, Steppe ve Desert
   vahasında tür ve öbek ayarları (ör. Alpine'de ardıç ağırlıklı, su kenarında
   kızılcık). Dört örtüde çekim ve ölçüm, kullanıcı görsel kabulü.
 
@@ -147,8 +147,10 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
   (2–17 ms arası), p50 Alpine orta pozda 7,7 → 9,6 ms, diğerlerinde aynı ya da
   düşük. Alpine yürüyüş pozu ladinlerin içine düştü, çalı göstermiyor. Desert
   dünyasında vaha çok küçük, karşılaştırma zayıf. Çekimler
-  `.forge-cache/pg9/ce3-captures/2026-12-09T15-25-55-474Z/`. Kullanıcı görsel
-  kabulü bekliyor.
+  `.forge-cache/pg9/ce3-captures/2026-12-09T15-25-55-474Z/`.
+
+  **Kabul (kullanıcı, 9 Aralık 2026).** ÇE1–ÇE3 kabul edildi. Steppe çok seyrek
+  bulundu; öbek ve tek çalı yoğunlukları ×2,2 (beklenen ≈ 10–11 çalı / ha).
 - [ ] **ÇE4 (isteğe bağlı) · Ek türler.** Sprey atlasına çiçek / meyve noktası
   (alıç çiçeği, kuşburnu meyvesi, katırtırnağı, funda), yaban mersini, çalı
   söğüdü, kartal eğreltisi yamaları, uzun otlar.
@@ -173,3 +175,4 @@ kapalı, çarpışma yok. Üçgen bütçesi Hazel'in LOD'larından fazla olmaz.
 | 2026-12-09 | PG9 açıldı. Dört tür ve üç dağılım deseni kullanıcı kararı. ÇE1 ve ÇE2 Codex'e verildi. |
 | 2026-12-09 | ÇE1 ve ÇE2 uygulandı (`882784e6`): beş çalı tarifi genç tohumlarla, kümeli `thicket` / `understory`, tür aralığı (`speciesFrom` / `speciesTo`). Ölçüm ve çekimler alındı; kullanıcı görsel kabulü bekliyor. |
 | 2026-12-09 | Ardıç iki biçime ayrıldı ve ÇE3 uygulandı (`1d248acc`). Codex kullanım sınırına takıldığı için Desert çekimi ve kapılar Claude'da tamamlandı. Kullanıcı görsel kabulü bekliyor. |
+| 2026-12-09 | ÇE1–ÇE3 kullanıcı görsel kabulü; Steppe çalı yoğunluğu ×2,2. ÇE4 / ÇE5 isteğe bağlı. |
