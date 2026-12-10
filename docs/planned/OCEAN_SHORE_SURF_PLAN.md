@@ -1,6 +1,6 @@
 # Ocean aktörü için sahil dalgası ve köpük planı
 
-**10 Aralık 2026 · Faz 0 kaydı alındı, Faz 1 uygulamada.**
+**10 Aralık 2026 · Faz 0–2 çalışıyor, Faz 3 uygulamada.**
 
 Hedef, sahilden bakarken tek bir dalgayı açık sudaki kabarıklığından kumda bıraktığı ıslak ize kadar takip edebilmek. En ayırt edici an üçüncü videoda görülüyor. Yeni bir tepe kıyıya yaklaşırken önceki dalganın ince köpüğü hâlâ sığlığın üzerinde. İlk oynatılabilir kesit bu anı sade bir kum kıyısında kuracak. Ardından aynı hareket gün batımı ışığında, kaya dibinde ve iskele altında sınanacak.
 
@@ -64,9 +64,11 @@ Aynı CoastBare sahnesinde geçici River şeridi Ocean ile birleştirildi. `rive
 
 ### Faz 2 · Kırılma köpüğü ve önceki dalganın izi
 
-- [ ] Köpüğü üç evrede çiz. Dikleşen tepenin yalnız kırılan bölümü beyazlasın. Kırılan su kıyıya ilerlerken arkasında daha geniş, delikli bir köpük örtüsü taşısın. İncelen örtü suyun geri akış yönünde uzayan, aralarında temiz su görünen parçalara ayrılsın.
-- [ ] İlk uygulamada mevcut köpük dokusunu, dünya koordinatlarını, yerel hareket yönünü ve son iki dalganın zamanını kullan. Aynı noktaya sonraki dalga ulaştığında eski izin gücü yaşına bağlı olsun. Kalite karşılaştırması bu yaklaşımla taşınamayan bir iz gösterirse ancak o zaman sınırlı kıyı alanında geçmiş tutmanın maliyetini ölç.
+- [x] Köpüğü üç evrede çiz. Dikleşen tepenin yalnız kırılan bölümü beyazlasın. Kırılan su kıyıya ilerlerken arkasında daha geniş, delikli bir köpük örtüsü taşısın. İncelen örtü suyun geri akış yönünde uzayan, aralarında temiz su görünen parçalara ayrılsın.
+- [x] İlk uygulamada mevcut köpük dokusunu, dünya koordinatlarını, yerel hareket yönünü ve son iki dalganın zamanını kullan. Aynı noktaya sonraki dalga ulaştığında eski izin gücü yaşına bağlı olsun. Kalite karşılaştırması bu yaklaşımla taşınamayan bir iz gösterirse ancak o zaman sınırlı kıyı alanında geçmiş tutmanın maliyetini ölç.
 - **Çıkış ölçütü.** Üçüncü videonun 10–13. saniyeleriyle yan yana bakıldığında yeni tepe, eski köpük ve aralarındaki açık su tek kompozisyonda seçiliyor. Örtü kıyı boyunca yer yer açılıyor. Üç çevrimlik klipte desenin topluca sıfırlanması, kıyıyı çevreleyen sabit beyaz bant veya kamerayla kayan köpük görülmüyor.
+
+Köpük kaynağı aynı dalganın tepe zamanını ve kırılma derinliğini okuyor. Su üstündeki üç maske kırılan tepeyi, tepenin arkasındaki örtüyü ve önceki geçişten kalan denize doğru akan parçaları çiziyor. Desen dünya koordinatlarından ve mevcut köpük dokusundan geliyor. Eğik, yan ve yürüyüş WebGPU klipleri yerel `.forge-cache/tge/ocean-surf-iy3Wzy/clips/` dizininde. Eğik çekimde ilerleyen kırılma çizgisi ile öndeki iz arasından temiz su görülüyor. Sakin Coast ayarındaki tepe köpüğü referans videodan soluk ve daha sıcak tonlu. Sığ su ışığıyla birlikte Faz 4’te yeniden değerlendirilecek.
 
 ### Faz 3 · Kumsala yayılma, geri çekilme ve ıslak iz
 
@@ -87,4 +89,4 @@ Aynı CoastBare sahnesinde geçici River şeridi Ocean ile birleştirildi. `rive
 - [ ] High profilinde toplam Ocean için ek GPU süresini p95'te **4 ms**, ek kalıcı belleği **64 MiB**, tepe belleği **96 MiB** içinde tut. Faz 7'de RTX 3060 ile ölçülen **1,31 ms / 53,42 MiB / 53,42 MiB** tarihî karşılaştırmadır. Low ve Medium'da önce köpüğün ince ayrıntısı azaltılabilir. Hareketli su kenarı her profilde okunmalı. Mevcut Ocean fragment yolunun 16 örneklenen doku sınırını ve ortak su atlasını hesaba kat. [Faz 7 ölçüm hedefleri](../archive/PHASE_7.md)
 - **Çıkış ölçütü.** Editör ve Play'de üç referans açıdan başlangıç/sonuç klipleri, yakın kıyı maliyet farkı ve toplam Ocean ölçümü birlikte incelenmiş. [Ocean yüzey smoke'u](../../tests/smoke/oceanSurface.smoke.ts) ile su altı ve açık deniz, Coast ile nehir ağzı, paylaşılan kıyı kodu değiştiyse Lake ile kabul edilmiş göl görünümü kontrol edilmiş. Görsel kapanış kullanıcının hareketli çekimleri değerlendirmesiyle yapılır.
 
-**Sıradaki adım**, Faz 2’de yüksek eğik açıdan ve su seviyesinden aynı tepenin kırılma köpüğü ile önceki dalganın izini birlikte değerlendirmek.
+**Sıradaki adım**, suyun kuma erişimini yerel eğime ve dalga gücüne bağlamak, ıslak izin geri çekilmeden sonra sönmesini denetlemek.

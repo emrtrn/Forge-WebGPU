@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
-import { max, select } from "three/tsl";
+import { max, select, uniform } from "three/tsl";
 import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
@@ -171,7 +171,10 @@ export default defineRenderBinding({
       return createWaterMaterial({
         ...(shore ? { shore } : {}),
         appearance: authored.data,
-        ...(ocean && authored.kind === "ocean" ? { ocean: ocean.depth, oceanWaves: authored.data.waves, cascades: ocean.simulation?.textures ?? [] } : {}),
+        ...(ocean && authored.kind === "ocean" ? {
+          ocean: ocean.depth, oceanWaves: authored.data.waves, oceanSun: uniform(ctx.lighting.sunDirection),
+          cascades: ocean.simulation?.textures ?? [],
+        } : {}),
         ...(lake ? { lake } : {}),
         waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
         flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,
