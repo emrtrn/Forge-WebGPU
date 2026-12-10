@@ -34,6 +34,8 @@ test("a class written on disk by another process is known after `changed`; level
   expect(labels[0]).toBe("content");
   expect(labels).toContain("engine:content/packs/starter");
   const before = (await authoring.current()).index;
+  // A scan that finds nothing changed keeps the index.
+  expect((await authoring.rescan()).index).toBe(before);
   expect(authoring.classes.get(CLASS as never)).toBeUndefined();
 
   await mkdir(join(project, "content/classes"), { recursive: true });

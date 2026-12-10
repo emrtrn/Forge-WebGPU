@@ -16,6 +16,11 @@
 //   content pack's manifest, engineContent.ts).
 // - A root that does not exist is listed as missing, not an error: a project
 //   may have no samples, and the engine repo has no content yet.
+// - Opening a file is what a scan costs (about a thousand small JSON files:
+//   over half a second read one by one, a few percent of it parsing), so files
+//   are read `PARALLEL` at a time, and a scanner kept between scans
+//   (`createContentScanner`, the dev server's) only asks an unchanged file
+//   for its size and times.
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
@@ -48,6 +53,41 @@ export interface ScanResult {
    */
   readonly stamps?: ReadonlyMap<string, string>;
 }
+
+/** Files asked for (stat, read) at once. */
+const PARALLEL = 32;
+
+/**
+ * A file written this recently is read again even when its size and times are the ones last seen: two writes
+ * within one tick of the file system's clock look the same (up to 2 s on FAT).
+ */
+const SETTLE_MS = 2000;
+
+/** A file as last read; trusted while its size and times are still these. */
+interface SeenFile {
+  readonly size: number;
+  readonly mtimeMs: number;
+  /** Moves on any write, also one that puts the old modification time back (a copy that keeps times). */
+  readonly ctimeMs: number;
+  readonly file: ContentFile;
+}
+
+/** A file the walk found. */
+interface FoundFile {
+  readonly absolute: string;
+  readonly root: string;
+  readonly path: string;
+}
+
+export interface ContentScannerOptions {
+  /** Reads a file's bytes (tests count the reads). */
+  readonly read?: (absolute: string) => Promise<Buffer>;
+  /** The clock file times are held against, in ms (tests). */
+  readonly now?: () => number;
+}
+
+/** Scans content roots as `scanRoots` does. */
+export type ContentScanner = (roots: readonly ContentRoot[]) => Promise<ScanResult>;
 
 function normalizeRoot(root: string): string {
   return root.replaceAll("\\", "/").replace(/\/+$/, "");
@@ -87,22 +127,69 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-export async function scanRoots(roots: readonly ContentRoot[]): Promise<ScanResult> {
-  checkRoots(roots);
-  const present: string[] = [];
-  const missing: string[] = [];
-  const files: ContentFile[] = [];
-  const folders: string[] = [];
-  const stamps = new Map<string, string>();
-  for (const root of roots) {
-    if (!(await isDirectory(root.dir))) {
-      missing.push(root.label);
-      continue;
+export function scanRoots(roots: readonly ContentRoot[]): Promise<ScanResult> {
+  return createContentScanner()(roots);
+}
+
+/**
+ * A scanner that remembers its last scan: a file whose size and times have not changed is not read again, and a
+ * file with the same content is the same `ContentFile` object in both scans (so the two can be compared by
+ * identity). Parsed JSON is therefore shared between scans and must not be written to.
+ */
+export function createContentScanner(options: ContentScannerOptions = {}): ContentScanner {
+  const read = options.read ?? ((absolute: string) => readFile(absolute));
+  const now = options.now ?? Date.now;
+  let seen: ReadonlyMap<string, SeenFile> = new Map();
+
+  return async (roots) => {
+    checkRoots(roots);
+    const present: string[] = [];
+    const missing: string[] = [];
+    const found: FoundFile[] = [];
+    const folders: string[] = [];
+    for (const root of roots) {
+      if (!(await isDirectory(root.dir))) {
+        missing.push(root.label);
+        continue;
+      }
+      present.push(root.label);
+      await walk(root.dir, "", root.label, found, folders);
     }
-    present.push(root.label);
-    await walk(root.dir, "", root.label, files, folders, stamps);
-  }
-  return { roots: present, missing, files, folders, stamps };
+    const before = seen;
+    const states = await inParallel(found, async ({ absolute, root, path }): Promise<SeenFile> => {
+      const known = before.get(`${root}/${path}`);
+      const start = now();
+      // Asked before the read: a write that comes between is seen by the next scan.
+      const { size, mtimeMs, ctimeMs } = await stat(absolute);
+      const unchanged = known !== undefined && known.size === size && known.mtimeMs === mtimeMs && known.ctimeMs === ctimeMs;
+      if (unchanged && start - Math.max(mtimeMs, ctimeMs) > SETTLE_MS) return known;
+      const file = await readContentFile(absolute, root, path, read, known?.file);
+      return { size, mtimeMs, ctimeMs, file };
+    });
+    const after = new Map<string, SeenFile>();
+    const stamps = new Map<string, string>();
+    for (const state of states) {
+      const label = `${state.file.root}/${state.file.path}`;
+      after.set(label, state);
+      if (!isJsonPath(state.file.path)) stamps.set(label, `${state.size}-${Math.round(state.mtimeMs)}`);
+    }
+    seen = after;
+    return { roots: present, missing, files: states.map((state) => state.file), folders, stamps };
+  };
+}
+
+/** Runs `work` on every item, `PARALLEL` at a time; results in item order. */
+async function inParallel<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const at = next++;
+      out[at] = await work(items[at]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, worker));
+  return out;
 }
 
 /** `roots` are relative to `projectRoot`, with forward slashes. */
@@ -110,7 +197,7 @@ export async function scanContentRoots(projectRoot: string, roots: readonly stri
   return scanRoots(projectContentRoots(projectRoot, roots));
 }
 
-async function walk(directory: string, relative: string, root: string, out: ContentFile[], folders: string[], stamps: Map<string, string>): Promise<void> {
+async function walk(directory: string, relative: string, root: string, out: FoundFile[], folders: string[]): Promise<void> {
   const entries = await readdir(directory, { withFileTypes: true });
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const entry of entries) {
@@ -120,21 +207,23 @@ async function walk(directory: string, relative: string, root: string, out: Cont
     const absolute = join(directory, entry.name);
     if (entry.isDirectory()) {
       folders.push(`${root}/${path}`);
-      await walk(absolute, path, root, out, folders, stamps);
+      await walk(absolute, path, root, out, folders);
     } else if (entry.isFile()) {
-      out.push(await readContentFile(absolute, root, path));
-      if (!path.toLowerCase().endsWith(".json")) {
-        const info = await stat(absolute);
-        stamps.set(`${root}/${path}`, `${info.size}-${Math.round(info.mtimeMs)}`);
-      }
+      out.push({ absolute, root, path });
     }
   }
 }
 
-async function readContentFile(absolute: string, root: string, path: string): Promise<ContentFile> {
-  if (!path.toLowerCase().endsWith(".json")) return { root, path };
-  const bytes = await readFile(absolute);
+function isJsonPath(path: string): boolean {
+  return path.toLowerCase().endsWith(".json");
+}
+
+/** `known` is the file as last read: returned when the content is the same. */
+async function readContentFile(absolute: string, root: string, path: string, read: (absolute: string) => Promise<Buffer>, known?: ContentFile): Promise<ContentFile> {
+  if (!isJsonPath(path)) return known ?? { root, path };
+  const bytes = await read(absolute);
   const revision = fileRevision(bytes);
+  if (known?.revision === revision) return known;
   try {
     return { root, path, json: JSON.parse(bytes.toString("utf8")) as unknown, revision };
   } catch (error) {

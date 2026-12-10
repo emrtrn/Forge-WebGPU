@@ -5,7 +5,9 @@
 //
 // - the write policy, the read-only roots (the engine's content and the
 //   packs, A9) and how a labelled path resolves on disk;
-// - the asset index over every content root (rescanned after a change);
+// - the asset index over every content root (rescanned after a change; a
+//   scan reads only the files that changed, and the index is kept when none
+//   did: one editor operation asks for several scans);
 // - the class store, the document check and the save service (journal,
 //   revisions, the project's save lock), and in engine content mode the
 //   engine repository's own save service;
@@ -20,7 +22,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { buildAssetIndex, type AssetIndex, type SchemaRegistry } from "../../src/core/index.ts";
 import { ENGINE_LABEL_PREFIX } from "../assets/engineContent.ts";
-import { projectContentRoots, scanRoots, type ContentRoot, type ScanResult } from "../assets/scan.ts";
+import { createContentScanner, projectContentRoots, type ContentRoot, type ScanResult } from "../assets/scan.ts";
 import { defaultContentRoots } from "../assets/verify.ts";
 import { createClassStore, createDocumentCheck, type ClassStore } from "../save/documentCheck.ts";
 import { createSaveService, type DocumentCheck, type SaveRequest, type SaveResult, type SaveService } from "../save/transaction.ts";
@@ -139,9 +141,16 @@ export async function openAuthoring(options: AuthoringOptions): Promise<Authorin
     return outside ? resolveReadOnlyPath(outside, path.slice(outside.label.length + 1)) : resolveWritablePath(policy, path).absolute;
   };
   const allRoots = [...projectContentRoots(policy.root, options.contentRoots ?? defaultContentRoots(policy.root)), ...readOnlyRoots];
+  const scanContent = createContentScanner();
+  let indexed: IndexedContent | null = null;
   const indexRoots = async (): Promise<IndexedContent> => {
-    const scan = await scanRoots(allRoots);
-    return { scan, index: buildAssetIndex(scan.files, { strict: false, registry: options.registry }) };
+    const scan = await scanContent(allRoots);
+    // The scanner gives an unchanged file as the same object.
+    const last = indexed;
+    const same = last !== null && last.scan.files.length === scan.files.length && scan.files.every((file, at) => file === last.scan.files[at]);
+    const next = { scan, index: same ? last.index : buildAssetIndex(scan.files, { strict: false, registry: options.registry }) };
+    indexed = next;
+    return next;
   };
   const first = await indexRoots();
   const classes = createClassStore(policy.root, options.registry, first.index, absoluteOf);

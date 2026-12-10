@@ -1,7 +1,7 @@
 // Node side of the asset model, on a temporary copy of tests/fixtures/assets.
 // The fixture itself is never written (A9).
 
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ import {
   writeAssetIndexCache,
 } from "./cache.ts";
 import { loadEngineRegistry, registerExports } from "./engineRegistry.ts";
-import { projectContentRoots, scanContentRoots, scanRoots } from "./scan.ts";
+import { createContentScanner, projectContentRoots, scanContentRoots, scanRoots } from "./scan.ts";
 import { defaultContentRoots, verifyAssets } from "./verify.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -56,6 +56,67 @@ async function editJson(path: string, edit: (json: Record<string, unknown>) => v
 function summary(issues: readonly { severity: string; code: string; file: string; path: string }[]): string[] {
   return issues.map((issue) => `${issue.severity} ${issue.code} ${issue.file} ${issue.path}`.trimEnd());
 }
+
+describe("createContentScanner", () => {
+  const roots = () => projectContentRoots(project, ["content"]);
+  /** A scanner whose clock runs `ahead` ms ahead of the disk's, and the files it read since `reads.length = 0`. */
+  const scanner = (ahead: number) => {
+    const reads: string[] = [];
+    const scan = createContentScanner({
+      now: () => Date.now() + ahead,
+      read: (absolute) => {
+        reads.push(absolute.slice(project.length + 1).replaceAll("\\", "/"));
+        return readFile(absolute);
+      },
+    });
+    return { reads, scan: () => scan(roots()) };
+  };
+
+  test("reads only what changed, and follows files added, removed and rewritten", async () => {
+    const { reads, scan } = scanner(60_000);
+    const first = await scan();
+    expect(reads).toContain("content/classes/car.json");
+    reads.length = 0;
+
+    const again = await scan();
+    expect(reads).toEqual([]);
+    expect(again).toEqual(first);
+    expect(again.files.every((file, at) => file === first.files[at])).toBe(true);
+
+    await writeFile(join(project, "content/new.json"), "{}");
+    await rm(join(project, "content/classes/car.json"));
+    await editJson("content/levels/main/level.json", (json) => (json.name = "changed"));
+    await writeFile(join(project, "content/textures/paint.png"), "other bytes");
+    reads.length = 0;
+    const changed = await scan();
+    expect(reads.sort()).toEqual(["content/levels/main/level.json", "content/new.json"]);
+    expect(changed).toEqual(await scanRoots(roots()));
+    expect(changed.stamps).not.toEqual(first.stamps);
+  });
+
+  test("sees a file rewritten with the same size and its old modification time", async () => {
+    const { scan } = scanner(60_000);
+    const path = join(project, "content/same.json");
+    await writeFile(path, '{"a":1}');
+    const { atime, mtime } = await stat(path);
+    await scan();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await writeFile(path, '{"a":2}');
+    await utimes(path, atime, mtime);
+    expect((await scan()).files.find((file) => file.path === "same.json")?.json).toEqual({ a: 2 });
+  });
+
+  test("a file written moments ago is read again, its times being no proof yet", async () => {
+    const { reads, scan } = scanner(0);
+    await writeFile(join(project, "content/fresh.json"), "{}");
+    const first = await scan();
+    reads.length = 0;
+    const second = await scan();
+    expect(reads).toContain("content/fresh.json");
+    // The same content is still the same file.
+    expect(second.files.every((file, at) => file === first.files[at])).toBe(true);
+  });
+});
 
 describe("scanContentRoots", () => {
   test("lists files in path order, parses JSON and skips dot entries", async () => {
