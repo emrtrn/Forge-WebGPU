@@ -1,6 +1,11 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.24 · 2026-12-09 · PLE-06a göl dibi yüzeyi kaldırıldı (kullanıcı kararı: görsel olarak elzem değil, ilk görünüşü derleme takılması yapıyordu); dip yalnız terrain'in yatak katmanıyla çizilir. Profilin `bed` grubu, bileşenin `bed` / `bedMaterial` / `bedEdge` alanları ve kalite profilinin `lakeBedDistance` alanı silindi (profil v3, bileşen v3, eski veriler göçle temizlenir).
+**Sürüm:** v0.30 · 2026-12-10 · Kullanıcı PLE-09'un kapanışını onayladı; PLE-09 kapandı. G6 gönderim bütçesi ayrı iş oldu.
+Önceki: v0.29 · 2026-12-10 · PLE-09 toplu ölçümü yapıldı (`measure:lake-ecosystem`), yansıma kendi LOD payını aldı. G6 gönderimi ekosistem kapalıyken de aşılıyor; kapı kararı kullanıcıda.
+Önceki: v0.28 · 2026-12-10 · PLE-08 hazır profiller, World Builder, göl başına düzenleme, fırça ve katman raporu.
+Önceki: v0.26 · 2026-12-10 · PLE-07 uygulandı. Temperate Forest Lake profili ölü odun, kıyı ağaçları ve dik kıyıda açıkta kalan kökleri yerleştiriyor.
+Önceki: v0.25 · 2026-12-10 · PLE-07 başladı. Temperate Forest Lake profili PG6 odun modellerini kıyı ve sığ suya yerleştiriyor.
+Önceki: v0.24 · 2026-12-09 · PLE-06a göl dibi yüzeyi kaldırıldı (kullanıcı kararı: görsel olarak elzem değil, ilk görünüşü derleme takılması yapıyordu); dip yalnız terrain'in yatak katmanıyla çizilir. Profilin `bed` grubu, bileşenin `bed` / `bedMaterial` / `bedEdge` alanları ve kalite profilinin `lakeBedDistance` alanı silindi (profil v3, bileşen v3, eski veriler göçle temizlenir).
 Önceki: v0.23 · 2026-12-02 · Kullanıcı PLE-05'i görsel olarak kabul etti; PLE-05 ve C · Yüzey ve su altı grubu kapandı.
 Önceki: v0.22 · 2026-12-02 · PLE-05 (su altı bitkileri ve dip taşları) commit'lendi, teknik kapı geçti; görsel kabul kullanıcıda.
 Önceki: v0.21 · 2026-12-02 · PLE-04 (nilüfer ve su mercimeği) commit'lendi ve kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05.
@@ -90,7 +95,7 @@ Rapordaki mimari şeması motorda şöyle karşılanır:
 | Rapordaki kutu | Motordaki karşılığı (öneri, K-PLE kararlarına bağlı) |
 |---|---|
 | World Builder / Lake | `forge.lake` aktörü (kot, seed, çalışma alanı, yatak). World Builder göl ürettiğinde ekosistem bileşenini de yazar. |
-| Lake Ecosystem Generator | `forge.lakeEcosystem@1` bileşeni (gölün aktöründe): profil referansı, seed, kıyı genişliği, katman başına yoğunluk çarpanı ve açık / kapalı, kullanıcı yasak / boya maskesi. Profil bir JSON asset'idir (`*.lakeecosystem.json`), hazır profiller paket içeriğidir. |
+| Lake Ecosystem Generator | Göl aktöründeki `forge.lakeEcosystem` bileşeni profil, seed, kıyı genişliği, kategori ve katman yoğunluğu, açma/kapama ve fırça maskesini tutar. Hazır `*.lakeecosystem.json` profilleri paket içeriğidir. |
 | Ecological Mask Generator | `src/engine/water/ecosystem/` saf modülü: göl geometrisi + terrain'den derinlik, imzalı kıyı mesafesi, eğim, korunaklılık, nem, zemin türü ve yasak alan kanalları; bölge uygunlukları (Z1–Z5). Deterministik, Node'da yüklenir, testlidir. |
 | Vegetation / Environment Props | Profil katmanları foliage kurallarına derlenir. Kurala isteğe bağlı **su bandı** eklenir: derinlik aralığı, kıyı mesafesi aralığı, geçiş payı ve çapa (`ground` / `waterSurface`). Kümeler PG8.5'in `cluster` / `oneSpecies` / stand düzeniyle. |
 | Landscape | **Göl dibi yüzeyi** (K-PLE-3): gölün kapsadığı terrain yüzlerinden üretilen, terrain'in birkaç cm üstünde duran, kendi materyal karışımını (cobble, dalgalı kum, tortu, çakıl) köşe ağırlıklarıyla taşıyan örgü. Su çizgisinin hemen altında biter. Su çizgisi ve üstü terrain'in mevcut yatak katmanı, kıyı ıslaklığı ve çakıl / taş ayrıntı örnekleriyle kalır. |
@@ -136,8 +141,8 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 | A · Temel | PLE-00, PLE-01 | Çok yüksek |
 | B · Kıyı | PLE-02, PLE-03, PLE-06a, PLE-06b | Çok yüksek / yüksek |
 | C · Yüzey ve su altı | PLE-04, PLE-05 (ikisi de kapandı 2026-12-02) | Yüksek |
-| D · Ayrıntı | PLE-07 | Orta (PG6'ya bağlı) |
-| E · Ürünleştirme | PLE-08, PLE-09 | Yüksek |
+| D · Ayrıntı | PLE-07 (kapandı 2026-12-10) | Orta |
+| E · Ürünleştirme | PLE-08, PLE-09 (kapandı 2026-12-10) | Yüksek |
 | F · Sonraki | PLE-10; nehir / dere (göl bitince, ayrı plan) | Sonraki |
 | G · Su hareketi | PLE-11 (kostik, köpük, kıyı dalgası; okyanusla ortak) | Kapandı (2026-12-02) |
 
@@ -694,26 +699,57 @@ gerekmedi (çıkarıldı). Kostik, köpük ve kıyı dalgasının hareketi PLE-1
 
 ### PLE-07 · Kök, dal ve kuru ağaç gövdesi
 
-- **Bağımlılık:** PG6 (ölü odun, döküntü) üreticisi.
-- [ ] Suya uzanan gövdeler, kırık dallar, sürüklenmiş odun: PG6 tariflerinden; kıyı eğimine
-      ve suya yönelik yerleşim.
-- [ ] Açıkta kalan kökler: orman zemini yüzey kökü üreticisi; erozyonlu (dik) kıyıda, kıyı
-      ağacının konumuna bağlı.
-- [ ] Kıyı ağaçları: **Alnus** (mevcut ağaç üreticisinde ön ayar), **Salix** (sarkık dal biçimi
-      ağaç üreticisine eklenir). Z1'de, mevcut orman ve `waterside` kurallarıyla çakışmadan.
+- **Bağımlılık:** PG6 (ölü odun, döküntü) üreticisi 2026-12-08'de uygulandı.
+- [x] Suya uzanan gövdeler, kırık dallar ve sığda birikmiş odun. Temperate Forest Lake'e iki `PineFallenLog`
+      ve iki `BirchBrokenBranch` çeşidi bağlandı. `deadwood` yoğunluğu kıyıdaki dört katmanı birlikte ayarlar.
+      Katmanların kıyı uzaklığı, derinlik ve eğim bantları ayrıdır. `Toward Water` seçeneği modelin +X ucunu
+      imzalı kıyı mesafesinin arttığı yöne çevirir. Mevcut `alignToNormal` modelleri zeminin eğimine oturtur,
+      `Around` büyük kayaların çevresinde boşluk bırakır. İlk WebGPU yakın çekimine göre iki kütük katmanı
+      `Ground Inset` ile 0,24 m aşağı alındı.
+      Node kontrolünde lake-1, lake-2 ve hand-1'de sırasıyla 55, 63 ve 31 odun örneği yerleşti. 31 kütüğün
+      tamamının iki ucu kıyı çizgisinin farklı taraflarında kaldı. Örnek merkezlerinin hiçbiri kaya boşluğuna girmedi.
+      Gerçek WebGPU'da lake-1 ve hand-1 yakın çekimlerinde kütükler göründü, Play'de iki pozda da ışın
+      kütüğün çarpışma gövdesine değdi ve tarayıcı hata kaydetmedi. Çekimler `.forge-cache/ple/shots-ple07-inset/` altında.
+- [x] Açıkta kalan kökler: orman zemini yüzey kökü üreticisi iki LOD'lu `ShoreRoots` modellerini üretir.
+      `Attach to Stand` kökü `shore-trees` stand'inin kabul edilen ağaç merkezine bağlar. Ağaçla aynı X/Z,
+      yatay yön ve ölçeği kullanır. Kök zeminin normaline döner ve oturma payını kendi ana hattından hesaplar.
+      Kök katmanı yaklaşık 13° ve üzerindeki kıyı eğiminde çalışır. Modeli yeniden üretme komutu
+      `node tools/procgen/shoreRoots.ts`.
+- [x] Kıyı ağaçları: **Alnus** (kızılağaç) ve **Salix** (söğüt) starter bitki ailesi ve editör tür ön ayarıdır.
+      Her türün iki tohumu, üç mesh LOD'u, odun ve yaprağı ayrı impostor atlası ve yaprak döken WES profili var.
+      `Weeping` sarkık biçimde ince dalları aşağı doğru uzatır. Ağaçlar Z1'de tek bir yerleşim ızgarası paylaşır,
+      büyük kayaların dışında kalır ve orman, su kenarı ağaçları ve yol için kullanılan boya katmanlarından kaçınır.
+      Node kontrolünde normal raflı göllerde 18, 10 ve 15 kıyı ağacı yerleşti. 6 m genişlikte, 1,7 m derinlikte
+      rafı olan iki deneme gölünde 28 ağaç ve ağaçlara bağlı 21 kök oluştu.
 - *Kapı:* kök ve kütükler ilişkili ağaç / eğimle tutarlı; Salix ve Alnus için LOD, impostor ve
-  WES tepkisi PV-WES matrisinden geçiyor; görsel kabul kullanıcıda.
+  WES tepkisi PV-WES matrisinden geçiyor. Görsel kabul kullanıcıdan alındı (2026-12-10).
+- **Teknik kontrol (2026-12-10):** İki türün dört tohumu üç LOD'da da üçgen ve yaprak alanı bütçesini
+  karşıladı. Gerçek WebGPU'da yaz, sonbahar, karsız ve karlı kış ile ilkbahar durumları LOD 0/1/2 ve
+  impostor'da çekildi. Yaz–kış farkı dört temsilde de görüldü. İki türde mesh LOD'larının rüzgâr tepkisi
+  kontrol edildi. İmpostor için mevsim ve kar, [PG3b'nin durağan kart davranışıyla](PG3B_ADVANCED_OCTAHEDRAL_IMPOSTOR_PLAN.md) karşılaştırıldı.
+  Dik kıyının yakın çekiminde kök gövdeye oturuyor. Tarayıcı hata kaydetmedi. Çekimler ve raporlar
+  `.forge-cache/ple/shore-trees-acceptance/` ve `.forge-cache/ple/shore-trees-wind/` altında.
 
 ### PLE-08 · Profiller, editör ve katman kontrolü
 
-- [ ] Beş hazır profil: **Temperate Forest Lake**, **Alpine Lake**, **Marsh & Wetland**,
-      **Mediterranean Lake**, **Meadow Pond**. Biyom ön ayarıdır, oyun taksonomisi değildir.
-- [ ] Gölün Details paneli > Ecosystem: Enable, Profile, Seed, Shore Width, katman başına
-      yoğunluk (kıyı bitkileri, sazlık, nilüfer, su altı, su mercimeği, kaya ve taş, kuru gövde,
-      kıyı ağaçları). Kaydırıcı + kutu, Türkçe ipucu, İngilizce ad (editör parametre kuralları).
-      Yüzdeler yoğunluk çarpanıdır, alan örtüsü değildir.
-- [ ] Katman başına yeniden üretim, boyama / silme ve yasak alan fırçası, tek Undo, kalite profili.
-- [ ] World Builder: örtüden varsayılan profil (orman → Temperate Forest, alpin → Alpine,
+- [x] Beş hazır profil: **Temperate Forest Lake**, **Alpine Lake**, **Marsh & Wetland**,
+      **Mediterranean Lake**, **Meadow Pond**. Alpine Lake sığda granit kümeleri ve seyrek kamış,
+      Mediterranean Lake kıyıya paralel kireçtaşı basamakları kullanır. Marsh & Wetland saz ve yüzen bitkileri,
+      Meadow Pond kıyı çiçeklerini ve açık suyu öne çıkarır. Kaya tarifleri `AlpineGranite` ve `CoastalLimestone`.
+      Beş profil üç referans gölde yerleşim üretti. Alpine Lake'te göl başına 27–31 granit kaya,
+      Mediterranean Lake'te 27–30 kireçtaşı bloğu oluştu. Kireçtaşı katmanları ilk çekime göre
+      0,26 m aşağı alındı ve aralık 2,45 m'ye indirildi. Kontrol çekimleri `.forge-cache/ple/profiles08/` altında.
+- [x] Details > Lake Ecosystem: Enable, Profile, Seed, Shore Width; kategori ve tekil katman yoğunluğu.
+      Kaydırıcı ve sayı kutusu 0–2 arası çarpan alır. Aynı katmanda kategori ve katman çarpanları
+      birlikte uygulanır. 0 katmanı kapatır. Paylaşılan bir standın üyeleri yoğunluk paylarını birlikte günceller.
+- [x] Değişen katmanlar ve onlara bağlı yerleşimler yakın hücrelerde ve uzak billboard bloklarında yeniden üretilir.
+      Ortak kurallar profil değişiminde de mevcut örneklerini ve iş kuyruğunu korur.
+- [x] Lake Ecosystem fırçası. **Paint Layer** uygun ekolojik bandın seyrek kısmını doldurur.
+      **Erase Layer** ve **Restore Layer** seçili katmana uygulanır. **Exclude All Layers** ve
+      **Clear Exclusion** gölün bütün katmanlarına uygulanır. Maske araziye sabit 2 m hücreler halinde
+      göl bileşenine kaydedilir. Sürükleme tek Undo adımıdır. Yerleşim, mevcut grafik kalite profilinin
+      foliage çizim mesafesi ve yoğunluğunu kullanır. Çarpışmalı büyük nesnelerin yerleşimi kaliteden bağımsızdır.
+- [x] World Builder: örtüden varsayılan profil (orman → Temperate Forest, alpin → Alpine,
       çayır → Meadow Pond, bozkır / çöl → Mediterranean); World Builder penceresinde seçilebilir.
   - [x] Bağlantı öne alındı (kullanıcı, 2026-12-01; `68bd1a9`). Örtü dosyası göllerinin profilini
         adlandırır (`lakeEcosystem.profile`, isteğe bağlı `shoreWidth`, varsayılan 8 m); orman örtüsü
@@ -724,24 +760,92 @@ gerekmedi (çıkarıldı). Kostik, köpük ve kıyı dalgasının hareketi PLE-1
         bileşen olarak düzenlenir. Kapı: birim testi (iki göl, ayrı ve kararlı tohum; profilsiz build'de
         bileşen yok), World Builder testleri ve pencere spec'i, test projesinde `world:random` (orman, iki
         göl, tohum 1042): iki gölde 2,8 k / 3,2 k örnek, gerçek WebGPU kontrol çekimi 0 hata.
-  - [ ] Öbür örtülerin profilleri (Alpine, Meadow Pond, Mediterranean) ve pencerede profil seçimi:
-        profiller yazılınca; o güne kadar bu örtülerde göl ekosistemi yok.
-- [ ] Ajan: `forge edit set` ile bileşen alanları; `forge stats` göl ekosistemi örnek sayılarını
-      katman başına raporlar.
+  - [x] **Lake Ecosystem** menüsü `Cover Default`, `None` ve projenin kullanılabilir profillerini gösterir.
+        Alpin, çayır, bozkır ve çöl örtülerinin varsayılanları bağlandı. Marsh & Wetland menüden seçilebilir.
+        Eski pencere ayarındaki açık/kapalı seçimi karşılık gelen seçeneğe aktarılır. Gerçek WebGPU editör
+        testinde Alpine örtüsü üstüne Marsh & Wetland seçildi ve seçim brief ile iki gölün kaydına yazıldı.
+- [x] Ajan: `forge edit set` ile yoğunluk ve fırça maskesi kaydedilir. `forge stats` göl toplamını ve
+      her katmanın tam yoğunluktaki örnek sayısını kategorisiyle raporlar. İki göllü referansta ilk gölün sazlarını
+      kapatmak 8.623 → 8.285 örnek, ayrı bir yasak alan denemesi 8.623 → 5.253 örnek verdi.
+      İkinci göl iki denemede de 9.522 örnekte kaldı.
 - *Kapı:* düzenle → kaydet → yeniden aç → Play aynı sonuç; profil değişimi yalnız kirlenen
   katmanları yeniden üretiyor; göl silme / geri alma kaynak bırakmıyor; editör smoke'u.
+  WebGPU smoke'u World Builder seçimini, yoğunluğu, üç fırça işlemini, Undo/Yinele'yi, kayıt ve
+  yeniden açmayı, profil değişimini ve göl silme/geri almayı doğruladı. Play'de iki gölün su
+  yüzeyi hazırlandı ve foliage yerleşimi görüldü. Yakın ve uzak yerleşim testleri değişmeyen
+  kuralların mevcut hücre ve bloklarını koruduğunu, eski işlerin dönünce tekrar çizilmediğini doğruladı.
 
 ### PLE-09 · Animasyon, LOD, culling ve bütçe
 
-- [ ] Uzak temsil: sazlık ve nilüfer yamaları uzakta billboard / birleşik yama tonu; küçük
+- [x] Uzak temsil: sazlık ve nilüfer yamaları uzakta billboard / birleşik yama tonu; küçük
       yapraklar binlerce ayrı nesne yerine instance paketleri.
-- [ ] Gölge ve planar yansıma payı: yoğun sazlığın yansıma ve gölge geçitlerindeki maliyeti,
-      gerekirse yansımada daha düşük LOD; göl dibi yüzeyini yansıma görünümünden çıkarmak (PLE-06a:
-      kırpma düzleminin altında kalıyor ama gönderiliyor).
-- [ ] Toplu ölçüm (`measure:lake-ecosystem` önerisi): iki referans göl × ekosistemsiz / profil
-      başına, 1080p High, 60 Hz adımlı: gönderim, kare CPU, GPU p95, draw, bellek; hücre döngüsünde
-      kaynak sızıntısı yok.
+  - **Uygulama (2026-12-10):** Kamış ve hasır otu, LOD1'deki öbek üyeleri ve rüzgâr fazlarıyla
+    aynı köklerden çıkan sade kartlar kullanır. Nilüferin yaprak merkezleri ve renkleri yatay
+    geometrilerde korunur. LOD2 mevcut foliage ring'inin tür başına GPU paketinde seçilir.
+    LOD'lar aynı matrisleri ve nilüferin su derinliği tohumunu paylaşır. Çizim mesafeleri,
+    PLE-08 yoğunluk ve fırça kuralları ve PLE-04 dalga/kret geçişi korunur.
+  - **Geometri kanıtı:** Sekiz prototipin LOD0/1 GLB'leri bayt düzeyinde aynı. LOD1 → LOD2 üçgen
+    sayıları kamışta 320–344 → 160–184, hasır otunda 136–264 → 48–96, nilüferde 168–219 → 84–96.
+    Dört yatay açı ve üç yükseliş açısında, LOD2'nin LOD1'e göre ortalama izdüşüm kaplaması
+    prototip başına sırasıyla %104, %94–97 ve %99–100.
+  - **WebGPU kanıtı (2026-12-10):** `PleForestLakes` / `Lake lake-1`, Temperate Forest Lake,
+    başlıklı Chrome, NVIDIA Ampere, High, 1600 × 1000, DPR 1, 0 render hatası. 12 m'de LOD0'da
+    35 kamış ve 107 nilüfer. 63 m'de nilüfer LOD1/2 sayısı 157/109, 94 m'de kamış LOD1/2 sayısı
+    14/48 ve hasır otu LOD2 sayısı 13. 112 m'de LOD2'de 34 kamış ve 262 nilüfer. Aynı 63 m
+    pozunda LOD1 ve LOD2 zorlandığında 190 kamış, 24 hasır otu ve 161 nilüfer iki temsilde de
+    görünür. Paketteki dünya konumları ve tohumlar eşit. Yakın, iki geçiş, uzak ve aynı pozdaki
+    LOD1/2 çekimleri ile GPU sayacı kaydı `.forge-cache/ple/ple09/` altında (`report.json`).
+    Yerleşim, yoğunluk, fırça maskesi ve dalga kancası dahil 96 odaklı test geçti.
+- [x] **Gölge ve planar yansıma payı (2026-12-10).** `PleForestLakes` / `Lake lake-1`, Temperate
+      Forest Lake, başlıklı Chrome ve NVIDIA Ampere WebGPU, 1080p High, DPR 1, 60 Hz adımlı.
+      Gölge haritaları açık. Dört kamış ve hasır otu türünün gölge geçitlerine gönderimi sıfır.
+      Aynı karelerde nilüferin gölge örnekleri okundu. Ayrı dip örgüsü `6f23e826` ile kaldırıldı.
+      Dip, terrain'in yatak katmanından çiziliyor.
+
+      Lake-1'in 480 × 270 planar geçidinin kendi GPU zaman damgası ölçüldü. Doğal LOD, zorlanmış
+      LOD2 ve sazlıksız varyantlar dört dönüşümlü blokta, varyant başına 56 yakalama ile karşılaştırıldı.
+      Zorlanmış LOD2 ve gizleme deneme sayfasındaki sazlık batch'lerine uygulandı. Tablodaki süre ve
+      draw sayıları yalnız lake-1'in planar geçidinden. Yerel rapor ve iki referans çekimi
+      `.forge-cache/ple/ple09/passes/` altında. Render hatası 0.
+
+      | Poz | Planar GPU medyanı, doğal / LOD2 / gizli (ms) | Planar draw | Sazlık üçgeni, doğal → LOD2 |
+      |---|---|---|---|
+      | 63 m | 1,049 / 0,918 / 0,786 | 215 / 214 / 210 | 398.648 → 35.224 (209 örnek) |
+      | 94 m | 0,852 / 0,786 / 1,114 | 171 / 170 / 166 | 269.838 → 33.688 (195 örnek) |
+
+      LOD2 varyantı planar geçitte bir draw ve %88–91 sazlık üçgeni azalttı. Dört eşleştirilmiş
+      LOD2 farkı 63 m'de −0,26…+0,20 ms, 94 m'de −0,85…+0,46 ms. Ayrı yansıma LOD'u kararı
+      toplu GPU bütçesi ölçümüne bırakıldı.
+- [x] **Toplu ölçüm (2026-12-10, `npm run measure:lake-ecosystem`).** Ekosistemsiz ve Temperate
+      Forest Lake'li aynı dünya (1 km vadi, orman, iki göl, tohum 1042), başlıklı Chrome ve NVIDIA
+      Ampere WebGPU, 1080p High, 60 Hz adımlı, dev server, altı dönüşümlü blok, 0 render hatası. Poz ve durum
+      başına 240 kare. Yansıma gerçek zamanla 50 ms'de bir yakalandığı için yakalamalı ve yakalamasız
+      kareler ayrı sayıldı. 60 fps'te üç karede bir yakalama var. Kayıt
+      `render-refs/runs/2026-12-10T12-10-40-463Z-lake-ecosystem.json`, çekimler
+      `render-refs/candidates/ple09-*.png`. Değerler ekosistemsiz → ekosistemli, süreler medyan / p95 (ms).
+
+      | Poz | Kare | GPU | Gönderim | Kare CPU'su | Draw |
+      |---|---|---|---|---|---|
+      | lake-1 | yakalamasız | 5,18 / 5,31 → 5,77 / 5,90 | 4,2 / 5,2 → 5,7 / 7,4 | 5,4 / 6,7 → 6,9 / 8,7 | 219 → 300 |
+      | lake-1 | yakalamalı | 7,21 / 7,34 → 8,00 / 8,19 | 9,9 / 11,8 → 12,7 / 17,6 | 11,0 / 13,1 → 13,9 / 19,0 | 402 → 533 |
+      | lake-2 | yakalamasız | 4,13 / 4,19 → 4,92 / 4,98 | 4,2 / 5,7 → 5,5 / 6,1 | 5,2 / 6,9 → 6,5 / 8,3 | 219 → 295 |
+      | lake-2 | yakalamalı | 4,78 / 4,92 → 5,83 / 5,90 | 6,9 / 8,8 → 9,1 / 10,6 | 7,9 / 10,4 → 10,2 / 12,0 | 327 → 434 |
+      | lake-1 kıyısı | yakalamasız | 5,44 / 5,51 → 6,23 / 6,29 | 5,1 / 6,3 → 6,5 / 8,8 | 6,2 / 7,6 → 7,7 / 11,4 | 265 → 357 |
+      | lake-1 kıyısı | yakalamalı | 6,68 / 6,82 → 7,60 / 7,73 | 8,9 / 12,3 → 11,1 / 13,0 | 10,0 / 13,5 → 12,2 / 15,1 | 417 → 538 |
+
+      Ekosistemin payı: GPU p95 yakalamasız karede +0,6…+0,8 ms, yakalamalı karede +0,9…+1,0 ms;
+      gönderim medyanı +1,3…+1,5 ms ve +2,2…+2,8 ms; GPU belleği +38–39 MiB. Beş kez 6 km öteye gidip
+      dönüldü: buffer, doku, geometri, bayt ve örnek sayıları turdan tura sabit, iki durumda da sızıntı yok.
+  - **Yansıma LOD'u:** Planar yakalama ekranın yarısı çözünürlükte (High). LOD eşikleri artık bu
+    çözünürlüğe göre (bütün planar yansımalar: göl, su birikintisi, ayna). Yüzen ve su altı
+    bitkileri yakalamaya girmez. Ekosistemsiz sahnede yakalama draw'u 484 / 359 / 480 → 402 / 327 / 417.
+  - **Kıyı ağacı hücreleri:** Kızılağaç ve söğüdün çizim mesafesi yok, bu yüzden göl kuralları
+    bütün arazide boş hücre planlıyordu (6 km ötede 8.192). Kurallar gölün alanıyla
+    sınırlandı: 8.192 → 392, lake-1 pozunda 16.922 → 5.180. Yerleşim değişmedi.
 - *Kapı:* §6 bütçeleri tutuyor; ölçüm kaydı `render-refs/runs/*-lake-ecosystem.json`.
+  **Kapandı (2026-12-10, kullanıcı kararı):** ek GPU ve draw payı sınırlı, sızıntı yok. G6 gönderimi
+  (≤ 3 ms) tutmuyor: bu sahnede ekosistem kapalıyken de 4,2–5,1 ms (yakalamasız kare). Orman + yansıma
+  gönderim bütçesi göl ekosisteminden ayrı bir iş olarak açık.
 
 ### PLE-10 · Mevsimsel çeşitlilik (sonraki)
 
@@ -811,7 +915,6 @@ yaşayan plan belgesi açılır; o güne kadar yalnız bu not.
 | Yoğun, alfa testli sazlık | Overdraw, gölge ve planar yansımada iki kat maliyet | Küme + boşluk düzeni, yansımada düşük LOD, PLE-09 ölçümü |
 | Yüzen yaprak ile su yüzeyi | Z-fighting, dalgada batma, planar kırpma düzleminde kesilme | PLE-04'te dalga izleme ve küçük kot payı |
 | Maske kurulumu büyük gölde yavaş | Açılışta veya düzenlemede takılma | Worker / işbirlikli iş (`CooperativeWork`), PLE-01 ölçümü |
-| PG6 henüz açılmadı | PLE-07 bekler | PLE-07 sırada sona yakın; diğer fazlar bağımsız |
 
 ## 8. İş bölümü
 
@@ -847,5 +950,10 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-02 | PLE-04 (`6b0e84d`, `af08427`): yüzen nilüfer ve su mercimeği biçimleri ve tarifleri, gölün dalgasını izleyen örnek kancası (uzakta dalga tepesinde durur), profilde Open Water, Temperate Forest Lake'e yedi yüzen katman. Kapı: üç göl × üç dalga durumu WebGPU ve WebGL2 0 hata, uzak yamalar titremiyor, açık su ≥ 0,93; testler, tür denetimi, katman / varlık / Node yükleme / SDK / dosya bütçesi kapıları geçti. Kullanıcı görsel olarak kabul etti; PLE-04 kapandı. Sırada PLE-05 (yeni oturum). |
 | 2026-12-02 | PLE-05 (`11ae71f`, `0d240e3`): su altı hornwort ve milfoil biçimleri ve tarifleri, suyun salınımı ve yüzeyin altına bastırma (örnek kancası, derinlik seed'de), Z4 gölün görünür derinliğinde biter (profilde Submerged Visibility), Z4 varsayılanı 0,6–3 m (Z5 açık), Temperate Forest Lake'e dört bitki ve iki dip taşı katmanı. Kapı: Node tanığı üç göl (görünür derinlikte örnek yok), lake-1 yedi poz WebGPU ve WebGL2 0 hata, 32 m'de salınım titreme eklemiyor, su altı payı +0,26 ms; testler ve kapılar geçti. Görsel kabul kullanıcıda. Şema değişti: dev sunucusu tam yeniden başlatılmalı. |
 | 2026-12-02 | Kullanıcı PLE-05'i görsel olarak kabul etti; PLE-05 ve C · Yüzey ve su altı grubu kapandı. |
+| 2026-12-10 | PLE-07 uygulandı. PG6 odun yerleşimi, Alnus ve Salix ön ayarları ve eğimli kıyıda ağaca bağlı kökler Temperate Forest Lake'e bağlandı. Görsel kabul kullanıcıda. |
 | 2026-12-02 | Nehir ekosistemi kaynağı not edildi (`ForgeWebGPU_Procedural_River_Ecosystem.pdf`): göl bitince, ayrı fazlı planla. Sıra: PLE-04 sonra PLE-05; PLE-11 için yeni oturum istemi yazıldı. |
 | 2026-12-01 | Kullanıcı kayaları gölde inceledi: halka gibi dizilmiş, havada, tek büyük kaya ve çevresinde taşlar. Temperate Forest, Alpine ve Mediterranean göl için referans görseller verdi. PLE-03 revizyonu planlandı (kaya toplulukları ve Packing, gömme, aşınmış biçim); yarın ilk iş. Alpine / Mediterranean ayrıntıları PLE-08'e. Diğer oturum World Builder göl yatağına `M_Sand_Dry` veriyor (PLE-06a ile çakışmaz). |
+| 2026-12-10 | Kullanıcı PLE-07'yi görsel olarak kabul etti. PLE-08'in hazır profilleri, örtü varsayılanları ve World Builder profil seçimi uygulandı. |
+| 2026-12-10 | PLE-08 göle özel yoğunluk, seçici katman üretimi, fırça ve `forge stats` katman sayılarını ekledi. WebGPU editöründe yoğunluk, fırça, Undo/Yinele, kayıt, yeniden açma ve Play doğrulandı. |
+| 2026-12-10 | PLE-09 toplu ölçümü: `measure:lake-ecosystem` yazıldı, iki referans gölde ekosistemin payı ve hücre döngüsü ölçüldü, sızıntı yok. Yansıma kendi LOD eşiklerini aldı, yüzen ve su altı bitkileri yansımadan çıktı, göl kuralları gölün alanıyla sınırlandı. `.forge-cache` altındaki bir projede Vite izleyicisi yalnız o projenin klasörlerini izliyor (sunucu açılışı 120 sn üstünden 7 sn'ye). G6 gönderimi ekosistem kapalıyken de aşılıyor; kapı kararı ve yansımanın görsel kabulü kullanıcıda. |
+| 2026-12-10 | Kullanıcı PLE-09'un kapanışını onayladı; PLE-09 kapandı. G6 gönderimi (orman + yansıma, ekosistem kapalıyken de 3 ms üstünde) ayrı iş. |
