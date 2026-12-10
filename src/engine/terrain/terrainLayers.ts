@@ -35,6 +35,7 @@ export function createTerrainLayerAddition(world: TerrainEditWorld, layer: World
  * unpainted one stays unpainted); a vertex painted only
  * with the removed layer goes to the first remaining one. Later layers shift
  * down a channel, and the weight block count drops with the layer count.
+ * Edges that used the removed layer keep their break-up and lose their band.
  */
 export function createTerrainLayerRemoval(world: TerrainEditWorld, layerId: string): { before: TerrainLayerState; after: TerrainLayerState } {
   const removed = world.def.layers.findIndex((entry) => entry.id === layerId);
@@ -42,7 +43,13 @@ export function createTerrainLayerRemoval(world: TerrainEditWorld, layerId: stri
   if (world.def.layers.length <= 1) throw new Error("A terrain keeps at least one paint layer");
   if (!world.def.tiles.every(({ key }) => world.tiles.has(key))) throw new Error("Load all terrain tiles before removing a layer");
   const before: TerrainLayerState = { layers: [...world.def.layers], weights: new Map() };
-  const after: TerrainLayerState = { layers: world.def.layers.filter((_, index) => index !== removed), weights: new Map() };
+  const layers = before.layers.filter((_, index) => index !== removed).map((layer) => {
+    if (layer.transition?.edgeLayer !== layerId) return layer;
+    const transition = { ...layer.transition };
+    delete transition.edgeLayer;
+    return { ...layer, transition };
+  });
+  const after: TerrainLayerState = { layers, weights: new Map() };
   const kept = after.layers.length;
   const source = new Array<number>(before.layers.length);
   const remainders = new Array<number>(kept);
@@ -78,7 +85,7 @@ export function createTerrainLayerRemoval(world: TerrainEditWorld, layerId: stri
   return { before, after };
 }
 
-/** Keeps layer object identities for earlier material-assignment undo commands. */
+/** Restores the layer state and gives the live tiles their own weight arrays. */
 export function applyTerrainLayerState(world: TerrainEditWorld, state: TerrainLayerState): void {
   world.def.layers = [...state.layers];
   for (const [key, weights] of state.weights) {

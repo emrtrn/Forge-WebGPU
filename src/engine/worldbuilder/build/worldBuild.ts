@@ -9,6 +9,7 @@
  * sites, streets, parcels, land use, buildings) → road and street splines,
  * then building pads, baked into the terrain → stages that follow the finished
  * ground (street furniture, fences) → placements.
+ * Geology v2 also authors a visual transition on the cover's rock paint layer.
  *
  * Boundary (plan 2b, user decisions 2026-11-12): the stages run through
  * `stageRun.ts` (Forge's Stage Runner is not ported); the level and its files
@@ -322,9 +323,16 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     def.origin[1],
     def.origin[2] + (bounds.min[1] + bounds.max[1]) / 2,
   ];
+  const edgeCover = brief.geology?.generatorVersion === 2 ? cover : null;
+  const naturalSoil = edgeCover ? openGroundSoilTransfer(edgeCover, brief) : null;
+  const soil = edgeCover && ((naturalSoil && edgeCover.layers[naturalSoil.soil]?.id)
+    || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
   def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => ({
     ...layer,
     ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
+    ...(layer.id === edgeCover?.roles.rock ? { transition: {
+      amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
+    } } : {}),
   })) ?? structuredClone(ground.ocean ? [...PILOT_TUNING.layers, PILOT_TUNING.beach] : PILOT_TUNING.layers);
   const size = terrain.tileQuads + 1;
   const tiles = def.tiles.map(({ key }) => {

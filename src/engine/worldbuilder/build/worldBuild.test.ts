@@ -5,6 +5,7 @@ import { plantAssetId } from "../../forgeImport/placements.ts";
 import { padWeight } from "../../terrain/terrainPads.ts";
 import { terrainTileLayerWeight } from "../../terrain/terrainTypes.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
+import { normalizeGeologyProfile, worldGeologySelection } from "../geologyProfile.ts";
 import { normalizeGroundCover } from "../groundCover.ts";
 import { randomWorldBrief } from "../randomWorld.ts";
 import { normalizeRegionProfile } from "../regionProfile.ts";
@@ -60,6 +61,23 @@ describe("buildWorldFromBrief", () => {
     expect(Buffer.from(first.globalBytes).equals(Buffer.from(again.globalBytes))).toBe(true);
     expect(first.def.tiles.length).toBe(first.tileBytes.size);
     expect(first.def.layers.map((layer) => layer.id)).toContain("meadow");
+    expect(first.def.layers.every((layer) => layer.transition === undefined)).toBe(true);
+  });
+
+  test("only geology v2 authors a visual rock edge with the cover's soil", () => {
+    const brief = smallBrief();
+    const cover = normalizeGroundCover(packData(brief.cover!.file)).cover!;
+    const v2 = worldGeologySelection("rugged", "granite");
+    const v1 = { ...v2, profile: v2.profile.replace("-v2", "-v1"), profileVersion: 1 as const, generatorVersion: 1 as const };
+    const buildWith = (geology: typeof v1 | typeof v2) => buildWorldFromBrief({
+      brief: { ...brief, geology }, cover, profile: null, assetIdForFile: () => null,
+      geologyProfile: normalizeGeologyProfile(packData(geology.profile)),
+    }).def.layers;
+    expect(buildWith(v1).every((layer) => layer.transition === undefined)).toBe(true);
+    const edges = buildWith(v2).filter((layer) => layer.transition !== undefined);
+    expect(edges).toEqual([expect.objectContaining({
+      id: cover.roles.rock, transition: { amount: 0.75, scale: 6, edgeLayer: cover.roles.pad, edgeWidth: 0.6 },
+    })]);
   });
 
   test("every stage runs once, in order, and the recipe records what each placed", () => {

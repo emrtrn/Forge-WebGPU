@@ -21,7 +21,7 @@
 // far map and each tile read at once (`revisions`), and a tile's raw bytes
 // with theirs (`readTile`), decoded by the editor against its own, possibly
 // wider, definition. Its paint layers may change (5d step 3: added, removed, a
-// material assigned): `layersFor` resolves the inputs of a changed definition.
+// material or edge edited): `layersFor` resolves the inputs of a changed definition.
 
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
@@ -32,7 +32,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlo
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import { decodeTerrainTileForStreaming, type StreamingTerrainTile } from "../../engine/terrain/terrainTileStreaming.ts";
 import type { TerrainHeightFormat } from "../../engine/terrain/terrainTileCodec.ts";
-import { parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
@@ -71,6 +71,8 @@ export interface TerrainLayerInput {
   /** How the layer takes wetness and snow (plan phase W5): its `weather`, else its physical material's default; absent: the defaults. */
   readonly weather?: LayerWeather;
   readonly forestFloorPatchSeed?: number;
+  /** Visual edge with its optional band layer resolved to a paint channel. */
+  readonly transition?: Omit<TerrainLayerTransition, "edgeLayer"> & { readonly edgeIndex?: number };
   /** How the layer's runtime tracks look (phase 8b): its physical material's soft profile; absent: it takes no tracks. */
   readonly tracks?: TerrainLayerTracks;
   /** A different wet preset's track look. Null means the wet preset is firm. */
@@ -236,10 +238,16 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
       };
       const resolveLayers = (target: WorldTerrainDef): Promise<TerrainLayerInput[]> => {
         const width = worldTerrainExtent(target)[0];
+        const layers = target.layers.slice(0, TERRAIN_RENDER_LAYERS);
         return Promise.all(
-        target.layers.slice(0, TERRAIN_RENDER_LAYERS).map(async (layer): Promise<TerrainLayerInput> => {
+        layers.map(async (layer): Promise<TerrainLayerInput> => {
           const own = layer.color ?? "#808080";
           const weather = resolveLayerWeather({ weather: layer.weather, physicalMaterial: layer.physicalMaterial ?? null });
+          const edge = layer.transition;
+          const edgeIndex = edge?.edgeLayer === undefined ? -1 : layers.findIndex(({ id }) => id === edge.edgeLayer);
+          const transition = edge ? { transition: { amount: edge.amount, scale: edge.scale, edgeWidth: edge.edgeWidth,
+            ...(edgeIndex < 0 ? {} : { edgeIndex }),
+          } } : {};
           const tracks = terrainLayerTracks(resolveTerrainPhysicalMaterial(layer.physicalMaterial, layer.physicalMaterialOverrides).deformation);
           const wetPreset = resolveTerrainWetPhysicalMaterial(layer.physicalMaterial, weather.wetPhysicalMaterial);
           const wetTracks = terrainLayerTracks(wetPreset?.deformation);
@@ -250,6 +258,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
           const plain: TerrainLayerInput = {
             color: own, texture: null, scale: terrainLayerScale(width, 0, [1, 1]), roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null, weather,
             ...trackLooks,
+            ...transition,
           };
           if (!layer.material || options.materials === null) return plain;
           try {
@@ -267,6 +276,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
               detail: material.detail,
               weather,
               ...trackLooks,
+              ...transition,
               ...(layer.forestFloorPatchSeed === undefined ? {} : { forestFloorPatchSeed: layer.forestFloorPatchSeed }),
             };
           } catch (error) {

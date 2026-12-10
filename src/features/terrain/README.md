@@ -37,5 +37,10 @@ Yükseklik haritalı arazi (Forge WebGL'deki Landscape aktörü).
   zeminin oyuklarıyla (tile normallerinin ıraksaması) çizilir. Alanlar
   `TerrainLayerWeatherFields` (şema), Landscape > Paint'te etkin katmanın
   Weather'ı; tek Undo.
+- Kenar (TGE.2): boya katmanının `transition`'ı (`amount`, `scale`, `edgeLayer`,
+  `edgeWidth`) sınırını gürültüyle böler, daraltır ve dışında ikinci bir katman
+  gösterir. Yalnız görüntü: kayıtlı ağırlık, fizik ve foliage değişmez
+  (`engine/terrain/terrainLayerTransition.ts`, çizimi
+  `render/materials/terrainComposite.ts`). Landscape > Paint'te Edge; tek Undo.
 - Algoritmalar `src/engine/terrain`'de; üretim kalitesi 5a'da, collider Faz 6'da
   gelir (akış o zaman fizikle paylaşılan bir alt sisteme taşınır).

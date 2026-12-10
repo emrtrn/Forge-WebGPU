@@ -13,7 +13,7 @@
 //   (engine terrainLayers.ts: a removed layer's weight goes to the others):
 //   whole terrain too, the definition and every tile become dirty, and the
 //   terrain is drawn again with its new layers (`layersChanged`).
-// - A layer's material, weather response and physical material (with its
+// - A layer's material, visual edge, weather response and physical material (with its
 //   surface overrides, plan phase 8e) change only the definition: no tile is
 //   loaded.
 //
@@ -29,8 +29,8 @@ import { createTerrainAutoPaintPatches, type TerrainAutoPaintSettings } from "..
 import { createTerrainLayerFillPatches } from "../../engine/terrain/terrainEdit.ts";
 import type { EditableTerrain, TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
 import { applyTerrainLayerState, createTerrainLayerAddition, createTerrainLayerRemoval, type TerrainLayerState } from "../../engine/terrain/terrainLayers.ts";
-import { normalizeTerrainLayerWeather } from "../../engine/terrain/terrainDefinition.ts";
-import { TERRAIN_MAX_LAYERS, type TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
+import { normalizeTerrainLayerTransition, normalizeTerrainLayerWeather } from "../../engine/terrain/terrainDefinition.ts";
+import { TERRAIN_MAX_LAYERS, type TerrainLayerTransition, type TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
 import { normalizeTerrainPhysicalOverrides, TERRAIN_PHYSICS_FIELDS, type TerrainPhysicalMaterialOverrides } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { PHYSICAL_MATERIAL_IDS, PHYSICAL_MATERIALS } from "../../engine/physics/collision.ts";
 import type { EditorSession } from "../session/editorSession.ts";
@@ -50,6 +50,8 @@ export interface LandscapeLayers {
   setMaterial(actor: ActorId, layerId: string, material: string | null): boolean;
   /** Writes the layer's weather response (plan phase W5; undefined clears it to its physical material's default). */
   setWeather(actor: ActorId, layerId: string, weather: TerrainLayerWeather | undefined): boolean;
+  /** Writes the layer's visual edge as one undo step. Zero amount or undefined clears it. */
+  setTransition(actor: ActorId, layerId: string, transition: TerrainLayerTransition | undefined): boolean;
   /**
    * Writes the layer's physical material (a built-in id; null leaves the layer
    * neutral) and its surface overrides (absent fields keep the preset's), one
@@ -279,6 +281,29 @@ export function createLandscapeLayers(options: LandscapeLayersOptions): Landscap
       };
       apply(next);
       editor.pushStep({ label: "Edit Landscape Layer Weather", undo: () => apply(before), redo: () => apply(next) });
+      return true;
+    },
+    setTransition(actor, layerId, transition) {
+      const terrain = terrainOf(actor);
+      const layer = terrain?.session.world.def.layers.find((entry) => entry.id === layerId);
+      if (!terrain || !layer) return false;
+      const { session } = terrain;
+      const normalized = transition === undefined ? undefined : normalizeTerrainLayerTransition(transition, layerId);
+      const next = normalized?.amount ? normalized : undefined;
+      if (next?.edgeLayer !== undefined && !session.world.def.layers.some((entry) => entry.id === next.edgeLayer)) delete next.edgeLayer;
+      const before = layer.transition;
+      if (JSON.stringify(before ?? null) === JSON.stringify(next ?? null)) return false;
+      const apply = (value: TerrainLayerTransition | undefined): void => {
+        const target = session.world.def.layers.find((entry) => entry.id === layerId);
+        if (!target) return;
+        if (value === undefined) delete target.transition;
+        else target.transition = { ...value };
+        session.markDefinitionDirty();
+        const drawn = editing.find(actor);
+        if (drawn?.session === session) void drawn.definitionChanged();
+      };
+      apply(next);
+      editor.pushStep({ label: "Edit Landscape Layer Edge", undo: () => apply(before), redo: () => apply(next) });
       return true;
     },
     setPhysics(actor, layerId, physicalMaterial, overrides) {

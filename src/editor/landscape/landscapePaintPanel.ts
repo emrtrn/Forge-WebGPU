@@ -9,7 +9,8 @@
 // Plan phase W5: below the Material, the active layer's Weather (its
 // wetting, porosity, snow acceptance and the physical material it turns
 // toward when wet), from the terrain schema's fields; one undo step per change.
-// Plan phase 8e: below the Weather, the active layer's Surface: its physical
+// Plan TGE.2: the active layer's Edge, and the terrain's Surface Order.
+// Plan phase 8e: the active layer's Surface: its physical
 // material (the built-in presets) and the vehicle / deformation values the
 // preset has (`TERRAIN_PHYSICS_FIELDS`, the rarer ones under Advanced). A value
 // that differs from the preset is the layer's override; picking another
@@ -34,6 +35,7 @@ import type { TerrainLayerWeather, WorldTerrainLayerDef } from "../../engine/ter
 import { createFormView, type FormUiState, type FormView } from "../ui/formView.ts";
 import { landscapeAutoPaintSettings } from "./landscapeAutoPaint.ts";
 import type { LandscapeLayers } from "./landscapeLayers.ts";
+import { createSurfaceOrder, edgeForm } from "./landscapePaintSurface.ts";
 
 type Status = (message: string, tone?: "info" | "warning" | "error") => void;
 
@@ -137,6 +139,7 @@ const layerLabel = (layers: LandscapeLayers | undefined, layer: { name: string; 
 export function createLayerBlock(doc: Document, editing: TerrainEditing, layers: LandscapeLayers | undefined, status: Status) {
   const element = el(doc, "div");
   element.dataset.testid = "landscape-layers";
+  const surfaceOrder = createSurfaceOrder(doc);
   let shown = "";
   // Advanced starts closed; kept while the panel redraws.
   const physicsUi: FormUiState = { collapsed: new Map([["landscape-layer-physics-section-advanced", true]]), linkedScales: new Set() };
@@ -150,7 +153,8 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     const active = editing.settings.activeLayerId;
     const activeLayer = defLayers.find((layer) => layer.id === active);
     const materials = layers?.materials() ?? [];
-    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null]), active, fill, layers?.busy ?? false, materials.length]);
+    surfaceOrder.draw(terrain);
+    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null, layer.transition ?? null]), active, fill, layers?.busy ?? false, materials.length]);
     if (key === shown) return;
     shown = key;
     const busy = !layers || layers.busy;
@@ -218,18 +222,24 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
         layers?.setWeather(actor, activeLayer.id, next);
       },
     });
+    const edgeHeading = el(doc, "div", "detail-hint", "Edge");
+    edgeHeading.title = "Etkin boya katmanının görsel sınırı.";
+    const edge = edgeForm(doc, activeLayer, defLayers.filter(({ id }) => id !== active).map((layer) => ({ id: layer.id, label: layerLabel(layers, layer) })),
+      busy || !activeLayer, (message) => status(message, "warning"),
+      (transition) => { if (activeLayer) layers?.setTransition(actor, activeLayer.id, transition); });
     const surfaceHeading = el(doc, "div", "detail-hint", "Surface");
     surfaceHeading.title = "Katmanın fizik materyali: araç tutuşu, direnç ve yumuşak zemin izleri (Play'de).";
     const surface = physicsForm(doc, activeLayer, busy || !activeLayer, physicsUi, status,
       (physicalMaterial, overrides) => { if (activeLayer) layers?.setPhysics(actor, activeLayer.id, physicalMaterial, overrides); });
-    const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element, surfaceHeading, surface.element];
+    const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element,
+      edgeHeading, edge.element, surfaceHeading, surface.element];
     if (fill) {
       const fillButton = wideButton(doc, "Fill Layer", "landscape-fill-layer", "Bütün terrain'i etkin katmanla doldurur (tek Undo).", () => void layers?.fill(actor, active));
       fillButton.disabled = busy || !activeLayer;
       parts.push(fillButton);
     }
     for (const part of [add, remove]) part.style.marginTop = "6px";
-    element.replaceChildren(...parts);
+    element.replaceChildren(...parts, surfaceOrder.element);
   };
   return { element, draw };
 }

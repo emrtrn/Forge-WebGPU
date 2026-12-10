@@ -1,0 +1,159 @@
+// Shared static terrain surface (plan TGE.2): paint, visual edges, and detail.
+// Texture reads are unconditional so derivatives stay in uniform control flow.
+
+import * as THREE from "three/webgpu";
+import * as TSLTyped from "three/tsl";
+import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
+import type { TerrainLayerInput } from "../resources/terrains.ts";
+import { detailNoise, terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
+import { terrainForestFloor } from "./terrainForestFloor.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyNode = any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const TSL = TSLTyped as unknown as Record<string, any>;
+const { clamp, dFdx, dFdy, float, int, length, mat2, max, min, mix, normalize, select, smoothstep, texture, uniform, vec2, vec3 } = TSL;
+
+const FAR_TILING_SCALE = 0.23;
+const FAR_TILING_ANGLE = 0.6;
+
+/** The paint textures packed as arrays (terrainLayerArray.ts), shared across material rebuilds. */
+export interface TerrainLayerTextures {
+  readonly albedo: THREE.DataArrayTexture | null;
+  readonly normals: THREE.DataArrayTexture | null;
+  /** Per layer: albedo slice, -1 drawn with its colour. */
+  readonly albedoIndex: readonly number[];
+  /** Per layer: the albedo's alpha is roughness. */
+  readonly roughnessInAlpha: readonly boolean[];
+  /** Per layer: normal map slice, -1 for none. */
+  readonly normalIndex: readonly number[];
+  /** Per layer: detail first slice, -1 for none. */
+  readonly detailIndex: readonly number[];
+  dispose(): void;
+}
+
+/** TSL twin of engine/terrain/terrainLayerTransition.ts. */
+function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode): AnyNode[] {
+  const denominator = select(total.greaterThan(0), total, float(1)).toVar();
+  const weights = raw.map((w) => w.div(denominator).toVar());
+  const footprint = max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
+  layers.forEach(({ transition }, i) => {
+    if (!transition || transition.amount === 0) return;
+    const { amount, scale, edgeIndex, edgeWidth } = transition;
+    const w = weights[i];
+    const offset = vec2(19.19 + i * 37.7, 47.53 + i * 23.3);
+    const fineScale = scale * 0.31;
+    const fine = detailNoise(worldXZ.div(fineScale).add(offset));
+    const fineFade = smoothstep(fineScale * 0.25, fineScale * 0.5, footprint);
+    const noise = detailNoise(worldXZ.div(scale).add(offset)).mul(0.65).add(mix(fine, float(0.5), fineFade).mul(0.35));
+    const v = clamp(w.add(noise.sub(0.5).mul(amount * 4).mul(w).mul(float(1).sub(w))), 0, 1).toVar();
+    const f = 0.5 - 0.4 * amount;
+    const core = mix(w, smoothstep(0.5 - f, 0.5 + f, v), amount).toVar();
+    const band = edgeIndex !== undefined && edgeIndex !== i && edgeIndex >= 0 && edgeIndex < layers.length && edgeWidth > 0
+      ? min(float(1).sub(core), smoothstep(0, 1, v.div(Math.max(0.001, 0.5 * edgeWidth)))
+        .mul(float(1).sub(smoothstep(0.5 - f, 0.5, v))).mul(amount)).toVar()
+      : float(0);
+    const other = float(1).sub(w);
+    const rest = float(1).sub(core).sub(band).div(select(w.lessThan(1), other, float(1))).toVar();
+    weights.forEach((weight, j) => {
+      if (i === j) weights[j] = core;
+      else weights[j] = (j === edgeIndex ? weight.mul(rest).add(band) : weight.mul(rest)).toVar();
+    });
+  });
+  return weights;
+}
+
+/** Composites the paint surface at terrain-local and world X/Z coordinates. `total` is the raw paint sum. */
+export function terrainComposite(
+  layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
+  w0: AnyNode, w1: AnyNode, farT?: AnyNode,
+) {
+  const responses = layers.map((layer) => {
+    const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
+    return uniform(new THREE.Vector3(weather.wetting, weather.porosity, weather.snowAccept));
+  });
+  const defaultResponse = responses[0] ?? vec3(1, 0.5, 1);
+  const weightsOf = (i: number): AnyNode => (i < 4 ? w0.element(int(i)) : w1.element(int(i - 4)));
+  const hasEdges = layers.some((layer) => (layer.transition?.amount ?? 0) > 0);
+  const rawWeights = hasEdges ? layers.map((_, i) => weightsOf(i)) : [];
+  const rawTotal = rawWeights.reduce((sum, w) => sum.add(w), float(0));
+  const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ) : null;
+  const dPx = dFdx(P);
+  const dPy = dFdy(P);
+  // The rotated 0.23x far copy has a different repeat period.
+  const farP = farT === undefined ? null
+    : mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE)).mul(P).mul(FAR_TILING_SCALE);
+  let sum: AnyNode = vec3(0, 0, 0);
+  let total: AnyNode = rawTotal;
+  let rough: AnyNode = float(0);
+  let normalSum: AnyNode = vec3(0, 0, 0);
+  // Wetting and porosity follow the visual layers. Snow keeps the raw paint.
+  let responseSum: AnyNode = vec3(0, 0, 0);
+  const normalMapped = textures.normals !== null;
+  let snowSum: AnyNode = float(0);
+  layers.forEach((layer, i) => {
+    const w = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
+    const scale = vec2(layer.scale[0], layer.scale[1]);
+    const albedoSlice = textures.albedoIndex[i] ?? -1;
+    let forestFloorRelief: AnyNode;
+    let color: AnyNode;
+    let r: AnyNode = float(layer.roughness);
+    if (textures.albedo && albedoSlice >= 0) {
+      let sample = texture(textures.albedo, P.mul(scale)).depth(int(albedoSlice));
+      if (farT !== undefined) {
+        const far = texture(textures.albedo, farP.mul(scale)).depth(int(albedoSlice));
+        sample = mix(sample, sample.add(far).mul(0.5), farT);
+      }
+      color = sample.rgb;
+      if (layer.forestFloorPatchSeed !== undefined) {
+        const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed);
+        color = forestFloor.color;
+        forestFloorRelief = forestFloor.relief;
+      }
+      if (textures.roughnessInAlpha[i]) r = r.mul(sample.a);
+    } else {
+      color = vec3(uniform(new THREE.Color(layer.color)));
+    }
+    if (normalMapped) {
+      const normalSlice = textures.normalIndex[i] ?? -1;
+      let n: AnyNode = normalSlice >= 0 ? texture(textures.normals!, P.mul(scale)).depth(int(normalSlice)).xyz.mul(2).sub(1) : vec3(0, 0, 1);
+      const detailSlice = textures.detailIndex[i] ?? -1;
+      if (layer.detail && detailSlice >= 0) {
+        const d = layer.detail;
+        const params: TerrainDetailParams = {
+          index: detailSlice,
+          grid: d.atlasSize,
+          uv: d.uvTiling,
+          strength: d.strength,
+          coverage: d.coverage,
+          patchSize: d.patchSize,
+          seed: d.seed,
+          direction: (d.direction * Math.PI) / 180,
+          directionVariation: (d.directionVariation * Math.PI) / 180,
+        };
+        n = normalize(vec3(n.xy.mul(d.baseNormalStrength), n.z));
+        const stamp = terrainStaticDetail(textures.normals!, P, dPx, dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params);
+        n = normalize(vec3(n.xy.add(stamp.xy), n.z.mul(stamp.z)));
+        r = mix(r, float(d.roughness), stamp.w);
+      }
+      if (forestFloorRelief) n = normalize(vec3(n.xy.mul(forestFloorRelief), n.z));
+      normalSum = normalSum.add(n.mul(w));
+    }
+    sum = sum.add(color.mul(w));
+    responseSum = responseSum.add(responses[i].mul(w));
+    if (adjusted) snowSum = snowSum.add(responses[i].z.mul(rawWeights[i]));
+    else total = total.add(w);
+    rough = rough.add(r.mul(w));
+  });
+  const painted = total.greaterThan(0.0001);
+  const fallback = vec3(uniform(new THREE.Color(layers[0]?.color ?? "#808080")));
+  const response = adjusted ? vec3(responseSum.xy, snowSum) : responseSum;
+  return {
+    albedo: select(painted, sum.div(total), fallback),
+    roughness: select(painted, rough.div(total), float(1)),
+    normalSum, painted, total,
+    // Snow acceptance follows the raw paint, in both vertex and fragment stages.
+    response: select(painted, response.div(total), defaultResponse),
+    weightsOf, responses, defaultResponse, dPx, dPy,
+  };
+}

@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { ActorId } from "../../core/index.ts";
+import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
 import { createTerrainEditWorld } from "../../engine/terrain/terrainEdit.ts";
 import { createTerrainEditing, type EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { terrainTileLayerWeight } from "../../engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
+import { captureWorldTerrainSave } from "../../engine/terrain/worldTerrainSave.ts";
 import type { EditorSession, SessionStep } from "../session/editorSession.ts";
 import { createLandscapeLayers } from "./landscapeLayers.ts";
 
@@ -97,5 +99,49 @@ describe("Landscape paint layers (plan 5d step 3)", () => {
     steps[0]!.undo();
     expect(session.world.def.layers.map((layer) => layer.id)).toEqual(ids);
     expect(editing.settings.activeLayerId).toBe(ids[0]);
+  });
+
+  test("an edge is one definition edit, survives a save and reload, and clears at zero amount", () => {
+    const { session, layers, steps, calls, tile } = setup();
+    const [rock, soil] = session.world.def.layers;
+    const edge = { amount: 0.75, scale: 6, edgeLayer: soil!.id, edgeWidth: 0.6 };
+    const original = tile().weights.slice();
+    expect(layers.setTransition(ACTOR, rock!.id, edge)).toBe(true);
+    expect(layers.setTransition(ACTOR, rock!.id, { ...edge })).toBe(false);
+    expect(steps).toHaveLength(1);
+    expect(session.dirty).toBe(true);
+    expect(session.dirtyKeys()).toEqual([]);
+    expect(tile().weights).toEqual(original);
+    expect(calls.layers).toBe(1);
+    const snapshot = captureWorldTerrainSave(session.world, session.dirtyKeys(), new Map());
+    expect(snapshot.tiles).toEqual([]);
+    expect(normalizeWorldTerrain(JSON.parse(JSON.stringify(snapshot.def))).layers[0]?.transition).toEqual(edge);
+    steps[0]!.undo();
+    expect(rock!.transition).toBeUndefined();
+    steps[0]!.redo();
+    expect(rock!.transition).toEqual(edge);
+    expect(layers.setTransition(ACTOR, rock!.id, { ...edge, amount: 0 })).toBe(true);
+    expect(rock!.transition).toBeUndefined();
+    steps[1]!.undo();
+    expect(rock!.transition).toEqual(edge);
+  });
+
+  test("removing a referenced layer clears the band and undo restores it", async () => {
+    const { session, layers, steps } = setup();
+    const [rock, soil] = session.world.def.layers;
+    const edge = { amount: 0.75, scale: 6, edgeLayer: soil!.id, edgeWidth: 0.6 };
+    const transition = () => session.world.def.layers[0]?.transition;
+    expect(layers.setTransition(ACTOR, rock!.id, edge)).toBe(true);
+    expect(await layers.remove(ACTOR, soil!.id)).toBe(true);
+    expect(steps).toHaveLength(2);
+    expect(transition()).toEqual({ amount: 0.75, scale: 6, edgeWidth: 0.6 });
+    steps[1]!.undo();
+    expect(transition()).toEqual(edge);
+    steps[0]!.undo();
+    expect(transition()).toBeUndefined();
+    steps[0]!.redo();
+    expect(transition()).toEqual(edge);
+    steps[1]!.redo();
+    expect(transition()).toEqual({ amount: 0.75, scale: 6, edgeWidth: 0.6 });
   });
 });

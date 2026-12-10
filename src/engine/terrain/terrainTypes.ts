@@ -61,6 +61,19 @@ export interface WorldTerrainLayerDef {
   weather?: TerrainLayerWeather;
   /** World seed for visual forest-floor patches. Absent leaves the original layer shading. */
   forestFloorPatchSeed?: number;
+  /** Visual edge treatment for this layer's paint. */
+  transition?: TerrainLayerTransition;
+}
+
+export interface TerrainLayerTransition {
+  /** 0..1: how much the edge is broken up and tightened. */
+  amount: number;
+  /** Size of the break-up, metres (0.5..50). */
+  scale: number;
+  /** Layer shown in the band outside the edge; absent: none. */
+  edgeLayer?: string;
+  /** 0..1: how much of the outer ramp the band takes. */
+  edgeWidth: number;
 }
 
 /** A layer's written weather response: only the fields it overrides. */

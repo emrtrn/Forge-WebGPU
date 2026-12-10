@@ -5,7 +5,7 @@ import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { normalizeTerrainGeology } from "./terrainGeology.ts";
 import {
   isValidTileQuads, parseTileKey, tileKey, TERRAIN_MAX_LAYERS, TERRAIN_MAX_TILES_PER_AXIS,
-  type TerrainLayerWeather, type WorldTerrainDef,
+  type TerrainLayerTransition, type TerrainLayerWeather, type WorldTerrainDef,
 } from "./terrainTypes.ts";
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -43,6 +43,23 @@ export function normalizeTerrainLayerWeather(value: unknown): TerrainLayerWeathe
     out.wetPhysicalMaterial = wet;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Validates the written edge; the terrain resolves the optional layer reference once all ids are known. */
+export function normalizeTerrainLayerTransition(value: unknown, layerId: string): TerrainLayerTransition {
+  const input = record(value, "terrain layer transition");
+  const ranged = (key: string, min: number, max: number): number => {
+    const label = `terrain layer transition.${key}`;
+    const n = finite(input[key], label);
+    if (n < min || n > max) throw new Error(`${label} must be within ${min}..${max}`);
+    return n;
+  };
+  const amount = ranged("amount", 0, 1);
+  const scale = ranged("scale", 0.5, 50);
+  const edgeWidth = ranged("edgeWidth", 0, 1);
+  const edgeLayer = input.edgeLayer === undefined ? undefined : text(input.edgeLayer, "terrain layer transition.edgeLayer");
+  if (edgeLayer === layerId) throw new Error("terrain layer transition.edgeLayer must name another layer");
+  return { amount, scale, ...(edgeLayer === undefined ? {} : { edgeLayer }), edgeWidth };
 }
 
 /** Strict shared runtime/save allowlist. Invalid authored data never becomes a flat terrain. */
@@ -92,12 +109,17 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
     if (patchSeed !== undefined && (!Number.isInteger(patchSeed) || patchSeed < 0 || patchSeed > 0xffffffff)) {
       throw new Error("invalid terrain layer forestFloorPatchSeed");
     }
+    const transition = layer.transition === undefined ? undefined : normalizeTerrainLayerTransition(layer.transition, id);
     return { ...(overrides && Object.keys(overrides).length ? { physicalMaterialOverrides: overrides } : {}), id, name: text(layer.name, "layer name"), color,
       ...(layer.material === null ? { material: null } : layer.material === undefined ? {} : { material: text(layer.material, "layer material") }),
       ...(physicalMaterial === undefined ? {} : { physicalMaterial }),
       ...(weather ? { weather } : {}),
-      ...(patchSeed === undefined ? {} : { forestFloorPatchSeed: patchSeed }) };
+      ...(patchSeed === undefined ? {} : { forestFloorPatchSeed: patchSeed }),
+      ...(transition === undefined ? {} : { transition }) };
   });
+  for (const { transition } of layers) {
+    if (transition?.edgeLayer !== undefined && !ids.has(transition.edgeLayer)) delete transition.edgeLayer;
+  }
   if (!Array.isArray(input.tiles) || input.tiles.length > tilesX * tilesZ) throw new Error("invalid terrain.tiles");
   const keys = new Set<string>();
   const tiles = input.tiles.map((v) => {

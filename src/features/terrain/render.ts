@@ -42,7 +42,7 @@
 //   binding registers the terrain with the editing service: the Landscape
 //   tool writes tiles and calls `changed`, the view re-reads them.
 // - Paint layers (5d step 3): the session's definition may differ from the
-//   cache's (a layer added, removed, a material assigned, saved or not); the
+//   cache's (a layer added, removed, a material or edge edited); the
 //   terrain draws with the session's layers. `definitionChanged` (layers, a
 //   move, an Expand's grid, step 4) rebuilds the far map from the tiles when
 //   all are resident and draws the terrain again from the session. While the
@@ -51,7 +51,7 @@
 //   move lands (landscapeTerrain.ts), which draws it again. The
 //   Landscape view mode (lit / height / slope / layer) is the editing
 //   service's setting, passed to the view each frame; only an editor view has
-//   it compiled in.
+//   it compiled in. Landscape also reads the view's live paint surface state.
 // - Spline meshes (5d step 5, INV-G21): the definition's road meshes are made
 //   when the terrain is drawn (render/sync/roadMeshes.ts), in the game and the
 //   editor alike; `splinesChanged` and edits of the ground under an aligned
@@ -79,6 +79,7 @@ import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
+import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
@@ -159,7 +160,8 @@ function sameLayers(a: WorldTerrainLayers, b: WorldTerrainLayers): boolean {
   return a.length === b.length && a.every((layer, i) => layer.id === b[i]!.id && (layer.material ?? null) === (b[i]!.material ?? null) && layer.color === b[i]!.color
     && (layer.physicalMaterial ?? null) === (b[i]!.physicalMaterial ?? null) && JSON.stringify(layer.weather ?? {}) === JSON.stringify(b[i]!.weather ?? {})
     && JSON.stringify(layer.physicalMaterialOverrides ?? {}) === JSON.stringify(b[i]!.physicalMaterialOverrides ?? {})
-    && layer.forestFloorPatchSeed === b[i]!.forestFloorPatchSeed);
+    && layer.forestFloorPatchSeed === b[i]!.forestFloorPatchSeed
+    && JSON.stringify(layer.transition ?? null) === JSON.stringify(b[i]!.transition ?? null));
 }
 type WorldTerrainLayers = LoadedTerrain["def"]["layers"];
 
@@ -215,6 +217,7 @@ export default defineRenderBinding({
       const global = session?.global ?? terrain.global;
       const document = { def, tiles: session?.world.tiles ?? new Map(terrain.tiles ?? []), globalAttributes: global };
       const quality = ctx.quality();
+      const trackSnow = Boolean(ctx.world.services.get(WorldEnvironmentKey)?.environment);
       const view = new TerrainView({
         def,
         global,
@@ -224,7 +227,7 @@ export default defineRenderBinding({
         farTiling: quality.terrainFarTiling,
         editorViews: session !== null,
         tracks,
-        trackSnow: Boolean(ctx.world.services.get(WorldEnvironmentKey)?.environment),
+        trackSnow,
         trackDetailLevels: quality.terrainTrackDetailLevels,
         ...(ctx.precipitationCover ? {
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
@@ -273,6 +276,7 @@ export default defineRenderBinding({
         }),
       });
       // The foliage ring grows on the live tiles (plan 5c F1).
+      let farTint = false;
       publishTerrainSurface(ctx.scene, actor.id, {
         def, tiles: view.source, existingTiles: new Set(def.tiles.map((tile) => tile.key)), global,
         settled: () => entry.settled,
@@ -282,16 +286,31 @@ export default defineRenderBinding({
           // Tiles it adds are not asked for until the next update: not settled meanwhile.
           if (entry.stream?.requireRange(Math.max(0, ...entry.tileRanges.values()))) entry.settled = false;
         },
-        setFarTint: (tint) => view.setFarTint(tint),
+        setFarTint: (tint) => {
+          view.setFarTint(tint);
+          farTint = tint !== null;
+        },
       });
       const editing = ctx.world.services.get(TerrainEditingKey);
       if (session && editing) {
+        const detailLayers = layers.filter((layer) => layer.detail || (layer.texture && layer.forestFloorPatchSeed !== undefined)).length;
+        const trackLayers = layers.filter((layer) => layer.tracks || layer.wetTracks).length;
+        const acceptsWetness = layers.length === 0 || layers.some((layer) => (layer.weather?.wetting ?? 1) > 0);
+        const acceptsSnow = layers.length === 0 || layers.some((layer) => (layer.weather?.snowAccept ?? 1) > 0);
         const handle: EditableTerrain = {
           actor: actor.id,
           component: key,
           guid,
           session,
           streams: entry.stream !== null,
+          paintSurface: () => {
+            const cover = ctx.surfaceWeather?.input;
+            const snow = !!cover && acceptsSnow && cover.state.snowCoverage > 0 && cover.settings.snowSpread > 0;
+            const wetness = !!cover && acceptsWetness && (cover.state.wetness > 0 || (cover.state.puddleFill > 0 && cover.settings.wetSpread > 0));
+            const snowTracks = !!cover && trackSnow && acceptsSnow && cover.state.snowDepth > 0
+              && snowCoversTerrain(cover.state.snowCoverage, cover.settings.snowSpread);
+            return { detailLayers, farTint, wetness, snow, trackLayers, snowTracks };
+          },
           changed: (dirty) => {
             for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect);
             entry.roads?.groundChanged(dirty.keys());

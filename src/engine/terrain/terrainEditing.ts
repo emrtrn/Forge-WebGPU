@@ -116,6 +116,16 @@ export const DEFAULT_LANDSCAPE_SETTINGS: Readonly<LandscapeSettings> = {
   flattenUseClickedHeight: false,
 };
 
+/** The drawn paint inputs and current cover, for Landscape's Surface Order. */
+export interface TerrainPaintSurface {
+  readonly detailLayers: number;
+  readonly farTint: boolean;
+  readonly wetness: boolean;
+  readonly snow: boolean;
+  readonly trackLayers: number;
+  readonly snowTracks: boolean;
+}
+
 /** One drawn editable terrain, registered by its render binding. */
 export interface EditableTerrain {
   readonly actor: ActorId;
@@ -126,6 +136,8 @@ export interface EditableTerrain {
   readonly session: TerrainEditSession;
   /** True when its tiles stream (a stroke may wait for some). */
   readonly streams: boolean;
+  /** Which parts of the paint surface are active in this view. */
+  paintSurface?(): TerrainPaintSurface;
   /** Tiles changed in the session's world: the view re-reads these rectangles (slots, normals, far map, picking). */
   changed(dirty: ReadonlyMap<string, TerrainDirtyRect>): void;
   /**

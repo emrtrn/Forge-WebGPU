@@ -5,9 +5,9 @@
 // global map), morph between LOD levels, skirts on borders of coarser or
 // missing neighbours. Fragment (Forge's lit layer shader): the paint layers'
 // albedo and normal arrays (terrainLayerArray.ts; one binding each, whatever
-// the layer count), roughness packed in the albedo's alpha, layer normals in
-// the terrain normal's tangent space, static detail stamps (terrainDetail.ts),
-// the quality-gated far tiling break, and the far map's holes cut by
+// the layer count), visual edges, roughness packed in the albedo's alpha,
+// tangent-space normals, static detail and far tiling (terrainComposite.ts),
+// and the far map's holes cut by
 // `maskNode` in every pass.
 //
 // The textures, the instanced patch and its node attributes are the view's
@@ -38,19 +38,19 @@
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
 import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
 import { SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { waterLitSurface } from "./waterLighting.ts";
-import { terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
-import { terrainForestFloor } from "./terrainForestFloor.ts";
+import { terrainComposite, type TerrainLayerTextures } from "./terrainComposite.ts";
 import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
+
+export type { TerrainLayerTextures } from "./terrainComposite.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -59,7 +59,7 @@ const TSL = TSLTyped as unknown as Record<string, any>;
 const {
   Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, distance, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
   positionLocal, positionView, positionWorld, select, smoothstep, sqrt, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
-  vec4, varyingProperty, mat2, modelWorldMatrix,
+  vec4, varyingProperty, modelWorldMatrix,
 } = TSL;
 
 /**
@@ -71,8 +71,6 @@ export const TERRAIN_HEIGHT_PROBE_OFFSET = 8192;
 const SKIRT_RATIO = 0.05;
 const FAR_TILING_START = 25;
 const FAR_TILING_END = 100;
-const FAR_TILING_SCALE = 0.23;
-const FAR_TILING_ANGLE = 0.6;
 
 /** Unit patch with a skirt ring at y = 1 (Forge's createPatchGeometry). */
 export function createTerrainPatchGeometry(patchQuads: number, capacity: number): THREE.InstancedBufferGeometry {
@@ -131,27 +129,6 @@ export function setTerrainInstanceCapacity(geometry: THREE.InstancedBufferGeomet
     attr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, attr);
   }
-}
-
-/**
- * The paint layers' textures as two arrays (Forge's createTerrainMaterials):
- * albedo (sRGB, roughness packed in alpha where the material has a roughness
- * map) and normals (linear: each layer's normal map, then each layer's detail
- * map, a 2 x 2 atlas as four slices). Built once per terrain; a material
- * rebuild (a quality switch) reuses it.
- */
-export interface TerrainLayerTextures {
-  readonly albedo: THREE.DataArrayTexture | null;
-  readonly normals: THREE.DataArrayTexture | null;
-  /** Per layer: albedo slice, -1 drawn with its colour. */
-  readonly albedoIndex: readonly number[];
-  /** Per layer: the albedo's alpha is roughness. */
-  readonly roughnessInAlpha: readonly boolean[];
-  /** Per layer: normal map slice, -1 for none. */
-  readonly normalIndex: readonly number[];
-  /** Per layer: detail first slice, -1 for none. */
-  readonly detailIndex: readonly number[];
-  dispose(): void;
 }
 
 export function createTerrainLayerTextures(input: readonly TerrainLayerInput[]): TerrainLayerTextures {
@@ -322,11 +299,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
   const snowTrack = tracks ? varyingProperty("vec2", "vTerrainSnowTrack") : null; // blend, vertex height correction
-  const responses = layers.map((layer) => {
-    const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
-    return uniform(new THREE.Vector3(weather.wetting, weather.porosity, weather.snowAccept));
-  });
-  const defaultResponse = responses[0] ?? vec3(1, 0.5, 1);
   const normalOf = (xz: AnyNode): AnyNode => vec3(xz.x, sqrt(max(float(1).sub(dot(xz, xz)), 0)), xz.y).normalize();
 
   // Fragment helpers.
@@ -341,83 +313,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const base = normalOf(nXZ);
   const w0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
   const w1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
-  const weightsOf = (i: number): AnyNode => (i < 4 ? w0.element(int(i)) : w1.element(int(i - 4)));
-
-  // The Landscape look (Forge's fragmentColor): each layer's albedo slice or
-  // colour, roughness (times the packed alpha), normal map and static detail,
-  // weighted by its paint. Every read is unconditional (uniform control flow
-  // for derivatives); a layer without a slice compiles no read at all.
-  const { layerTextures: textures } = input;
-  const P = vLocal;
-  const dPx = dFdx(P);
-  const dPy = dFdy(P);
-  // Far tiling break: past 25 m each painted layer also reads a rotated 0.23x
-  // copy and averages the two, whose periods share no multiple.
-  const farT = smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView));
-  const farP = mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE)).mul(P).mul(FAR_TILING_SCALE);
-  let sum: AnyNode = vec3(0, 0, 0);
-  let total: AnyNode = float(0);
-  let rough: AnyNode = float(0);
-  let normalSum: AnyNode = vec3(0, 0, 0);
-  // Each layer's weather response (wetting, porosity, snow acceptance), blended like its colour.
-  let responseSum: AnyNode = vec3(0, 0, 0);
-  const normalMapped = textures.normals !== null;
-  layers.forEach((layer, i) => {
-    const w = weightsOf(i);
-    const scale = vec2(layer.scale[0], layer.scale[1]);
-    const albedoSlice = textures.albedoIndex[i] ?? -1;
-    let forestFloorRelief: AnyNode;
-    let color: AnyNode;
-    let r: AnyNode = float(layer.roughness);
-    if (textures.albedo && albedoSlice >= 0) {
-      let sample = texture(textures.albedo, P.mul(scale)).depth(int(albedoSlice));
-      if (input.farTiling) {
-        const far = texture(textures.albedo, farP.mul(scale)).depth(int(albedoSlice));
-        sample = mix(sample, sample.add(far).mul(0.5), farT);
-      }
-      color = sample.rgb;
-      if (layer.forestFloorPatchSeed !== undefined) {
-        const forestFloor = terrainForestFloor(positionWorld.xz, color, layer.forestFloorPatchSeed);
-        color = forestFloor.color;
-        forestFloorRelief = forestFloor.relief;
-      }
-      if (textures.roughnessInAlpha[i]) r = r.mul(sample.a);
-    } else {
-      color = vec3(uniform(new THREE.Color(layer.color)));
-    }
-    if (normalMapped) {
-      const normalSlice = textures.normalIndex[i] ?? -1;
-      let n: AnyNode = normalSlice >= 0 ? texture(textures.normals!, P.mul(scale)).depth(int(normalSlice)).xyz.mul(2).sub(1) : vec3(0, 0, 1);
-      const detailSlice = textures.detailIndex[i] ?? -1;
-      if (layer.detail && detailSlice >= 0) {
-        const d = layer.detail;
-        const params: TerrainDetailParams = {
-          index: detailSlice,
-          grid: d.atlasSize,
-          uv: d.uvTiling,
-          strength: d.strength,
-          coverage: d.coverage,
-          patchSize: d.patchSize,
-          seed: d.seed,
-          direction: (d.direction * Math.PI) / 180,
-          directionVariation: (d.directionVariation * Math.PI) / 180,
-        };
-        n = normalize(vec3(n.xy.mul(d.baseNormalStrength), n.z));
-        const stamp = terrainStaticDetail(textures.normals!, P, dPx, dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params);
-        n = normalize(vec3(n.xy.add(stamp.xy), n.z.mul(stamp.z)));
-        r = mix(r, float(d.roughness), stamp.w);
-      }
-      if (forestFloorRelief) n = normalize(vec3(n.xy.mul(forestFloorRelief), n.z));
-      normalSum = normalSum.add(n.mul(w));
-    }
-    sum = sum.add(color.mul(w));
-    responseSum = responseSum.add(responses[i].mul(w));
-    total = total.add(w);
-    rough = rough.add(r.mul(w));
-  });
-  const painted = total.greaterThan(0.0001);
-  const fallback = vec3(uniform(new THREE.Color(input.layers[0]?.color ?? "#808080")));
-  const paintedAlbedo = select(painted, sum.div(total), fallback);
+  const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
+  const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
+    weightsOf, responses, defaultResponse, dPx, dPy } =
+    terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT);
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
   const uFarTint = uniform(new THREE.Vector2(0, 0));
@@ -425,7 +324,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const tintFade = smoothstep(uFarTint.x, uFarTint.y, length(positionView));
   const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade));
   let albedo: AnyNode = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
-  let roughness: AnyNode = select(painted, rough.div(total), float(1));
+  let roughness: AnyNode = paintedRoughness;
 
   // Only the snow cover itself is differentiated across the mesh. Track slopes are sampled from the texture.
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
@@ -450,14 +349,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   }
   // Layer normals in the terrain normal's tangent space (Forge's normal block).
   let worldNormal: AnyNode = raisedNormal;
-  if (normalMapped) {
+  if (input.layerTextures.normals !== null) {
     const layerNormal = select(painted, normalize(normalSum.add(vec3(0, 0, 0.00001))), vec3(0, 0, 1));
     const tangent = normalize(vec3(1, 0, 0).sub(raisedNormal.mul(raisedNormal.x)).add(vec3(0, 0, 0.000001)));
     const bitangent = normalize(cross(tangent, raisedNormal));
     worldNormal = normalize(tangent.mul(layerNormal.x).add(bitangent.mul(layerNormal.y)).add(raisedNormal.mul(max(layerNormal.z, float(0.05)))));
   }
 
-  const response = select(painted, responseSum.div(total), defaultResponse);
   // Hollows: where the ground normal converges (negative divergence) over one tile texel.
   const cavity = (): AnyNode => {
     const texel = float(1).div(uTileVertices);
