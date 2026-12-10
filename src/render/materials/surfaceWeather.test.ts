@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGPURenderer } from "three/webgpu";
-import { createSurfaceWeather, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
+import { createSurfaceWeather, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
 import { createTerrainSurfaceSampler } from "./terrainSurfaceSample.ts";
 
@@ -61,6 +61,18 @@ describe("surface weather (plan phase W4)", () => {
     expect(createSurfaceWeather().material(dry)).toBe(dry);
     world.dispose();
     sampler.dispose();
+  });
+
+  test("only a waterline material reads the lake table for weather, including on its batch clone", () => {
+    const world = createSurfaceWeather(), programs = shaderPrograms();
+    const rock = new MeshStandardNodeMaterial();
+    rock.userData[MATERIAL_WATERLINE_KEY] = true;
+    const shore = world.material(rock) as MeshStandardNodeMaterial;
+    const plain = world.material(new MeshStandardNodeMaterial()) as MeshStandardNodeMaterial;
+    expect(programs(plain).fragment).not.toContain("forgeLakeLevel");
+    expect(programs(shore).fragment).toContain("forgeLakeLevel");
+    expect(programs(shore.clone())).toEqual(programs(shore));
+    world.dispose();
   });
 
   test("a glTF material becomes a weathered node material with its own values; its clones stay weathered", () => {

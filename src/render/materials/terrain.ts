@@ -200,6 +200,9 @@ export interface TerrainMaterialInput {
   readonly layerTextures: TerrainLayerTextures;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
   readonly farTiling: boolean;
+  readonly waterLighting?: THREE.Node<"vec4"> | null;
+  readonly submerged?: THREE.Node<"float"> | null;
+  readonly snowMask?: ((xz: THREE.Node<"vec2">) => THREE.Node<"float">) | null;
   /** Compile the Landscape view modes in (the editor's terrains only). */
   readonly editorViews?: boolean;
   /** How covered a world point is from rain and snow (plan phase W3); absent: nothing covers. */
@@ -234,7 +237,6 @@ export interface TerrainFarTint {
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
-  setWaterLighting(lighting: THREE.Node<"vec4"> | null, submerged?: THREE.Node<"float"> | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
   setFarTint(tint: TerrainFarTint | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;
@@ -354,8 +356,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal,
+    ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   });
-  let submerged: THREE.Node<"float"> | null = null;
+  const submerged = input.submerged;
   let rut: ReturnType<TerrainTracks["rutWater"]["surface"]> | null = null;
   if (tracks && trackSurface) {
     const wetFilm = layers.some((layer) => layer.wetTracks !== undefined) ? surfaceCover.wetFilm(base, coverPosition) : float(0);
@@ -443,7 +446,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       // Both tiles must use the same base normal on their shared edge.
       normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));
     });
-    return vec2(surfaceCover.depth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY)), acceptance);
+    const rise = surfaceCover.depth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY));
+    return vec2(input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise, acceptance);
   });
 
   const position = Fn(() => {
@@ -495,21 +499,18 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     material.roughnessNode = mix(material.roughnessNode, rut.roughness, rutMask);
     material.emissiveNode = rutLight;
   }
-  const baseColor = material.colorNode;
-  const baseRoughness = material.roughnessNode;
+  const lighting = input.waterLighting;
+  if (lighting) {
+    const live = vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
+    const lit = waterLitSurface((material.colorNode as AnyNode).rgb, material.roughnessNode, live);
+    material.colorNode = vec4(lit.color, 1);
+    material.roughnessNode = lit.roughness;
+    material.emissiveNode = rutLight ? lit.emissive.add(rutLight) : lit.emissive;
+  }
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   return {
     material,
     setSurfaceCover: (input) => surfaceCover.update(input),
-    setWaterLighting(lighting, nextSubmerged = null) {
-      submerged = nextSubmerged;
-      const live = lighting && vHeight ? lighting.mul(uView.lessThan(0.5).select(1, 0)) : lighting;
-      const lit = live ? waterLitSurface((baseColor as AnyNode).rgb, baseRoughness, live) : null;
-      material.colorNode = lit ? vec4(lit.color, 1) : baseColor;
-      material.roughnessNode = lit ? lit.roughness : baseRoughness;
-      material.emissiveNode = lit && rutLight ? lit.emissive.add(rutLight) : lit?.emissive ?? rutLight;
-      material.needsUpdate = true;
-    },
     setFarTint(tint) {
       (uFarTint.value as THREE.Vector2).set(tint?.start ?? 0, tint ? Math.max(tint.end, tint.start + 1) : 0);
       (uFarTintColor.value as THREE.Color).setRGB(...(tint?.color ?? [0, 0, 0]), THREE.LinearSRGBColorSpace);

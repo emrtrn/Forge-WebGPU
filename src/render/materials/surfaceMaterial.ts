@@ -79,10 +79,10 @@ import {
   Vector2,
 } from "three/webgpu";
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
-import { MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
+import { MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { triplanarProjection } from "./triplanar.ts";
-import { lakeWaterLevel } from "./waterLine.ts";
+import { heightAboveLake } from "./waterLine.ts";
 
 /** Authored emissive 1 -> 1000 (Forge WebGL's scale, matched by its bloom). */
 export const EMISSIVE_INTENSITY_SCALE = 1000;
@@ -221,7 +221,7 @@ function applyVariation(colorRgb: Vec3Node, variation: NonNullable<SurfaceMateri
   if (line && line.strength > 0) {
     // Height over the lake's level (render/materials/waterLine.ts), the line made ragged by the noise.
     const above = Math.max(1e-3, line.above), below = Math.max(1e-3, line.below);
-    const height = positionWorld.y.sub(lakeWaterLevel(positionWorld.x, positionWorld.z)).add(noise.sub(0.5).mul(above * 0.4 + 0.02));
+    const height = heightAboveLake.add(noise.sub(0.5).mul(above * 0.4 + 0.02));
     const band = smoothstep(-below, 0, height).mul(float(1).sub(smoothstep(0, above, height)));
     const submerged = float(1).sub(smoothstep(-0.03, 0.03, height));
     out = out.mul(float(1).sub(submerged.mul(line.wet)));
@@ -285,6 +285,7 @@ export function createSurfaceMaterial(
   const material = data.materialType === "basic" ? new MeshBasicNodeMaterial(shared) : new MeshStandardNodeMaterial(shared);
   material.color = new Color(data.baseColor);
   // The world copy reads these before drawing its ground blend and weather.
+  if (variation?.waterline && variation.waterline.strength > 0) material.userData[MATERIAL_WATERLINE_KEY] = true;
   if (data.weather) material.userData[MATERIAL_WEATHER_KEY] = { ...data.weather };
   if (data.groundBlend?.enabled) material.userData[MATERIAL_GROUND_BLEND_KEY] = { ...data.groundBlend };
   if (baseMap && !triplanar) {

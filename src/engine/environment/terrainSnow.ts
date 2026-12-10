@@ -1,5 +1,8 @@
 import { smoothstep, snowCoversTerrain, snowShare, type SurfacePattern, type SurfaceResponseSettings, type Vec3 } from "./surfaceResponse.ts";
 
+/** Water depth in metres at which a submerged terrain surface sheds all snow. */
+export const SNOW_WATER_DEPTH = 0.3;
+
 export interface TerrainSnowPoint {
   readonly position: Vec3;
   readonly normalY: number;

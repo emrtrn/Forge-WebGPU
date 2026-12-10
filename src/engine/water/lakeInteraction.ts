@@ -2,6 +2,7 @@
 import type { VehicleWheelState } from "../physics/vehicle/vehicleTypes.ts";
 import type { LakeGeometry } from "./terrainLakeWater.ts";
 import { LAKE_WHEEL_RIPPLE_DEFAULTS } from "./lakePlacement.ts";
+import { lakeIceCalm, lakeIceFront } from "./lakeIce.ts";
 import { lakeWaveOffset, type LakeWaveParameters } from "./lakeWaves.ts";
 import { CooperativeWork, finishWork } from "../work/cooperativeWork.ts";
 
@@ -46,10 +47,14 @@ export class LakeSurfaceQuery {
   }
   /** Match GPU vertex displacement followed by triangle interpolation exactly;
    * evaluating the continuous wave at the wheel would disagree on coarse grids. */
-  offsetAt(x: number, z: number, time: number, parameters: LakeWaveParameters): number | null {
+  offsetAt(x: number, z: number, time: number, parameters: LakeWaveParameters, iceAmount = 0): number | null {
     const sample = this.sampleAt(x, z); if (!sample) return null;
     const g = this.geometry;
-    const offset = (i: number) => lakeWaveOffset(g.positions[i * 3]!, g.positions[i * 3 + 2]!, g.depths[i]!, time, parameters);
+    const calm = lakeIceCalm(iceAmount);
+    const offset = (i: number) => {
+      const wave = lakeWaveOffset(g.positions[i * 3]!, g.positions[i * 3 + 2]!, g.depths[i]!, time, parameters);
+      return iceAmount > 0 && g.freezeOrder ? wave * calm * (1 - lakeIceFront(iceAmount, g.freezeOrder[i]!).frozen) : wave;
+    };
     return offset(sample.ia) * (1 - sample.u - sample.v) + offset(sample.ib) * sample.u + offset(sample.ic) * sample.v;
   }
   private sampleAt(x: number, z: number): { depth: number; ia: number; ib: number; ic: number; u: number; v: number } | null {
@@ -87,7 +92,7 @@ type RippleEmitterSettings = Pick<typeof LAKE_WHEEL_RIPPLE_DEFAULTS,
 /** World-space tyre volume versus the water plane. Ground contact is optional:
  * a hanging wheel can cut water; a submerged wheel cannot agitate its surface. */
 export function lakeWheelContact(id: string, wheel: VehicleWheelState, width: number,
-  level: number, query: Pick<LakeSurfaceQuery, "depthAt" | "offsetAt">, waves?: { time: number; parameters: LakeWaveParameters }): LakeWheelContact | null {
+  level: number, query: Pick<LakeSurfaceQuery, "depthAt" | "offsetAt">, waves?: { time: number; parameters: LakeWaveParameters; iceAmount?: number }): LakeWheelContact | null {
   const centre = wheel.worldCenter, axle = wheel.worldAxle;
   if (!centre || !axle || ![...centre, ...axle, width, level, wheel.radius, wheel.rotation, wheel.tractionSlip ?? 0].every(Number.isFinite)
     || wheel.radius <= 0 || width <= 0) return null;
@@ -95,7 +100,7 @@ export function lakeWheelContact(id: string, wheel: VehicleWheelState, width: nu
   const ay = axle[1], vertical = Math.sqrt(Math.max(0, 1 - ay * ay));
   let waterLevel = level;
   if (waves) {
-    const offset = query.offsetAt(centre[0], centre[2], waves.time, waves.parameters);
+    const offset = query.offsetAt(centre[0], centre[2], waves.time, waves.parameters, waves.iceAmount);
     if (offset === null) return null;
     waterLevel += offset;
   }
@@ -118,7 +123,7 @@ export function lakeWheelContact(id: string, wheel: VehicleWheelState, width: nu
     x = centre[0] + axle[0] * offset; z = centre[2] + axle[2] * offset;
     if (query.depthAt(x, z) === null) return null;
     if (!waves) break;
-    const next = query.offsetAt(x, z, waves.time, waves.parameters);
+    const next = query.offsetAt(x, z, waves.time, waves.parameters, waves.iceAmount);
     if (next === null) return null;
     const nextLevel = level + next;
     if (Math.abs(nextLevel - waterLevel) < 1e-6) break;

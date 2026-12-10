@@ -21,7 +21,10 @@ test("the floating table holds the lakes with waves: grid box, level, height, sh
   assert.deepEqual(table[2]!.toArray().slice(0, 2), [109, 13]);
   assert.deepEqual(table[3]!.toArray(), [...lakes[0]!.waves!.parameters.components[0]!]);
   assert.equal(table[6]!.x, 500, "the still lake takes no slot");
+  lakes[0]!.iceAmount = 0.5;
   waves.update(47.5, null);
+  assert.equal(table[2]!.z, 0, "a live freeze stops the ride without a shape notification");
+  assert.equal(table[8]!.z, 1, "the other lake keeps moving");
   assert.equal(table[1]!.w, lakeWaveTime(47.5, lakes[0]!.waves!.parameters));
   assert.equal(table[7]!.w, lakeWaveTime(47.5, lakes[2]!.waves!.parameters));
   lakes = [lakes[2]!];

@@ -29,7 +29,7 @@ export function hash12Node(p: Node): Node {
   return fract(q.x.add(q.y).mul(q.z));
 }
 
-function valueNoiseNode(p: Node): Node {
+export function valueNoiseNode(p: Node): Node {
   const { floor, fract, mix, vec2 } = TSL;
   const i = floor(p);
   const f = fract(p);

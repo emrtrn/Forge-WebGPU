@@ -79,6 +79,7 @@ export interface SurfaceCoverTerrain {
   /** The terrain's base point, even when the drawing is raised by snow. */
   readonly position: Node;
   readonly geometryNormal: Node;
+  readonly snowMask?: () => Node;
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -153,7 +154,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
    * cover read in dry, snowless weather. `wet` is the even darkening (the look takes at least the patch's), `patch` and `puddle` the
    * standing water the point holds by how late it dries (`cavity`: its hollowness) where its slope allows (`poolShare`).
    */
-  const factors = (normal: Node, position: Node, cavity?: CavityNode): Node => {
+  const factors = (normal: Node, position: Node, cavity?: CavityNode, snowMask?: () => Node): Node => {
     const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
       const out = vec4(0, 0, 0, 0).toVar("forgeWeatherFactors");
@@ -166,7 +167,9 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
         const up = normal.y;
         const open = exposure(normal, position);
         const flat = smoothstep(pool.x, pool.y, up).mul(open);
-        const snow = patches.z.mul(snowShape(position, up));
+        const accumulation = patches.z.mul(snowShape(position, up));
+        const snow = snowMask ? accumulation.toVar() : accumulation;
+        if (snowMask) If(amount.x.greaterThan(0), () => snow.mulAssign(snowMask()));
         out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
       });
       return out;
@@ -264,7 +267,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
       const { positionWorld, transformNormalToView, vec4 } = TSL;
       const response = terrain?.response ?? defaultResponseNodes();
       const position = terrain?.position ?? positionWorld;
-      const f = factors(baseNormal, position, terrain?.cavity);
+      const f = factors(baseNormal, position, terrain?.cavity, terrain?.snowMask);
       const c = vec4(color);
       return {
         color: vec4(look.color(c.rgb, f, response), c.a),

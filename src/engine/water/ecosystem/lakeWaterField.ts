@@ -128,25 +128,9 @@ function bilinear(values: Float32Array, width: number, x0: number, z0: number, x
   return top + (bottom - top) * tz;
 }
 
-/** Builds the field in bounded batches of vertices, triangles, shore entries and rays. */
-export function* lakeWaterFieldSteps(input: LakeWaterFieldInput): Generator<void, LakeWaterField> {
-  const { min, nx, nz, spacing, heights, level, wet, shore, maxDistance = 64, maxFetch = 160, shelterStride = 4 } = input;
-  const [minX, minZ] = min;
-  if (!Number.isSafeInteger(nx) || !Number.isSafeInteger(nz) || nx < 1 || nz < 1) {
-    throw new Error("Lake water field nx and nz must be positive integers");
-  }
-  if (!Number.isFinite(spacing) || spacing <= 0) throw new Error("Lake water field spacing must be finite and positive");
-  if (![minX, minZ, minX + nx * spacing, minZ + nz * spacing, level].every(Number.isFinite)) {
-    throw new Error("Lake water field bounds and level must be finite");
-  }
-  if (!Number.isFinite(maxDistance) || maxDistance < 0) throw new Error("Lake water field maxDistance must be finite and nonnegative");
-  if (!Number.isFinite(maxFetch) || maxFetch <= 0) throw new Error("Lake water field maxFetch must be finite and positive");
-  if (!Number.isSafeInteger(shelterStride) || shelterStride < 1) throw new Error("Lake water field shelterStride must be a positive integer");
-  const width = nx + 1, vertexCount = width * (nz + 1);
-  if (heights.length !== vertexCount) throw new Error("Lake water field heights length must match the vertex grid");
-  if (wet.length !== nx * nz * 2) throw new Error("Lake water field wet length must be two triangles per cell");
-  if (shore.length % 4 !== 0) throw new Error("Lake water field shore length must be a multiple of four");
-
+/** Build the shore index once, then query distances in metres from the grid origin. */
+export function* shoreDistanceSteps({ min: [minX, minZ], nx, nz, spacing, shore, maxDistance = 64 }:
+  Pick<LakeWaterFieldInput, "min" | "nx" | "nz" | "spacing" | "shore" | "maxDistance">) {
   const buckets: ShoreBuckets = new Map();
   const bucketSize = Math.max(spacing, maxDistance / 2);
   const reach = maxDistance / bucketSize;
@@ -177,6 +161,31 @@ export function* lakeWaterFieldSteps(input: LakeWaterFieldInput): Generator<void
     if (++work % BATCH_SIZE === 0) yield;
   }
 
+  return (localX: number, localZ: number) =>
+    nearestShore(minX + localX, minZ + localZ, localX, localZ, shore, buckets, bucketSize, maxDistance);
+}
+
+/** Builds the field in bounded batches of vertices, triangles, shore entries and rays. */
+export function* lakeWaterFieldSteps(input: LakeWaterFieldInput): Generator<void, LakeWaterField> {
+  const { min, nx, nz, spacing, heights, level, wet, shore, maxDistance = 64, maxFetch = 160, shelterStride = 4 } = input;
+  const [minX, minZ] = min;
+  if (!Number.isSafeInteger(nx) || !Number.isSafeInteger(nz) || nx < 1 || nz < 1) {
+    throw new Error("Lake water field nx and nz must be positive integers");
+  }
+  if (!Number.isFinite(spacing) || spacing <= 0) throw new Error("Lake water field spacing must be finite and positive");
+  if (![minX, minZ, minX + nx * spacing, minZ + nz * spacing, level].every(Number.isFinite)) {
+    throw new Error("Lake water field bounds and level must be finite");
+  }
+  if (!Number.isFinite(maxDistance) || maxDistance < 0) throw new Error("Lake water field maxDistance must be finite and nonnegative");
+  if (!Number.isFinite(maxFetch) || maxFetch <= 0) throw new Error("Lake water field maxFetch must be finite and positive");
+  if (!Number.isSafeInteger(shelterStride) || shelterStride < 1) throw new Error("Lake water field shelterStride must be a positive integer");
+  const width = nx + 1, vertexCount = width * (nz + 1);
+  if (heights.length !== vertexCount) throw new Error("Lake water field heights length must match the vertex grid");
+  if (wet.length !== nx * nz * 2) throw new Error("Lake water field wet length must be two triangles per cell");
+  if (shore.length % 4 !== 0) throw new Error("Lake water field shore length must be a multiple of four");
+
+  const distanceAt = yield* shoreDistanceSteps(input);
+  let work = 0;
   const incidentWet = new Uint8Array(vertexCount);
   for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
     const a = z * width + x, t = (z * nx + x) * 2;
@@ -190,7 +199,7 @@ export function* lakeWaterFieldSteps(input: LakeWaterFieldInput): Generator<void
     const index = z * width + x, height = heights[index]!;
     if (!Number.isFinite(height)) throw new Error(`Lake water field height at vertex ${index} must be finite`);
     const localX = x * spacing, localZ = z * spacing;
-    const unsigned = nearestShore(minX + localX, minZ + localZ, localX, localZ, shore, buckets, bucketSize, maxDistance);
+    const unsigned = distanceAt(localX, localZ);
     distance[index] = height < level && incidentWet[index] ? unsigned : -unsigned;
     if (index % DISTANCE_BATCH === DISTANCE_BATCH - 1) yield;
   }

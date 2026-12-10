@@ -19,7 +19,7 @@ interface Dev {
   moveCamera(x: number, y: number, z: number, target: Vec): void;
   setWeather(id: string): void; setSeason(season: PlantSeason): void; setHour(hour: number): void;
   setWeatherDrivesSurface(on: boolean): void;
-  setSurface(surface: { snowCoverage: number; wetness: number }): void;
+  setSurface(surface: { snowCoverage: number; wetness?: number; snowDepth?: number }): void;
   transitionSeason(request: { season: PlantSeason; seconds: number }): void;
   environmentState(): { season: PlantSeason; seasonFrom?: PlantSeason; hour: number; surface: { snowCoverage: number } } | null;
   streaming(): { cache?: { pending: number; entries: number }; gpu?: { geometries: number; textures: number } | null };

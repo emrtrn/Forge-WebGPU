@@ -12,6 +12,8 @@ import { LakeSurfaceQuery, LakeRippleState, lakeWheelContact, LAKE_MAX_RIPPLES, 
 import type { VehicleWheelState } from "../physics/vehicle/vehicleTypes.ts";
 import { WaterWheelFoamState } from "./waterWheelInteraction.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "./terrainLakeWater.ts";
+import { lakeWaveParameters } from "./lakeWaves.ts";
+import { LAKE_SURFACE_WAVE_DEFAULTS } from "./lakePlacement.ts";
 import { createLakeFixture } from "./lakeTestFixture.ts";
 const wheel = (patch: Partial<VehicleWheelState> = {}): VehicleWheelState => ({ position: [0, 0, 0], radius: .5,
   suspensionLength: .3, suspensionForce: 0, steering: 0, rotation: 0, inContact: false,
@@ -74,6 +76,11 @@ check("lake interaction: exact clipped wet mesh excludes islands, separate basin
     const data = await buildLakeGeometry(await prepareLakeSnapshot(f, f.lake, async key => f.tiles.get(key)!));
     const q = new LakeSurfaceQuery(data);
     assert.equal(q.depthAt(-20 + dx, -12 + dz), 2);
+    const waves = lakeWaveParameters(LAKE_SURFACE_WAVE_DEFAULTS, dx, dz);
+    const open = q.offsetAt(-20 + dx, -12 + dz, 1, waves)!;
+    assert.ok(Math.abs(open) > 1e-6);
+    assert.ok(Math.abs(q.offsetAt(-20 + dx, -12 + dz, 1, waves, 0.25)! - open / 2) < 1e-8);
+    assert.equal(Math.abs(q.offsetAt(-20 + dx, -12 + dz, 1, waves, 0.5)!), 0);
     assert.equal(q.depthAt(dx, dz), null);
     assert.equal(q.depthAt(30 + dx, dz), null);
     assert.equal(q.depthAt(-20 + dx, -40 + dz), null);

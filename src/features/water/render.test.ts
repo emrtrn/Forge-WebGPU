@@ -1,0 +1,84 @@
+import { expect, test, vi } from "vitest";
+import { Group, Mesh, PerspectiveCamera, Scene, Texture, TextureLoader, WebGPURenderer } from "three/webgpu";
+import { texture } from "three/tsl";
+import { createServices, defaultValue, type WorldActor } from "../../core/index.ts";
+import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
+import { createLakeFixture } from "../../engine/water/lakeTestFixture.ts";
+import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
+import type { createWaterMaterial } from "../../render/water/waterMaterial.ts";
+import binding from "./render.ts";
+import { Lake, type LakeData } from "./schema.ts";
+
+test("live ice edits keep the built lake and its planar warmup on the same uniforms", async () => {
+  const { def, tiles } = createLakeFixture();
+  const services = createServices(), root = new Group();
+  const defaults = Object.fromEntries(Object.entries(Lake.fields).map(([key, field]) => [key, defaultValue(field)])) as LakeData;
+  const actor = (ice: LakeData["ice"]) => ({
+    id: "lake", parent: null, name: "Lake", transform: { p: [-12, 12, -3], r: [0, 0, 0, 1], s: [1, 1, 1] },
+    components: { lake: { ...defaults, type: "forge.lake@1", size: 100, ice } },
+  }) as unknown as WorldActor;
+  const terrain = vi.fn(async () => ({ def, tiles, openTiles: () => ({ dispose() {} }) }));
+  const register = vi.fn<(_mesh: Mesh, _surface: ReturnType<typeof createWaterMaterial>) => void>();
+  const weather = { state: { snowDepth: 0.15, snowCoverage: 0.5 }, settings: { snowSpread: 1 } };
+  const ctx = {
+    world: { services, componentsOf: () => [{ actor: { id: "ground" }, key: "terrain", component: { data: "terrain" } }] },
+    resources: { terrain, busy: () => () => {}, release() {}, hasTexture: () => false },
+    planarReflections: { set: register, remove() {} }, root, surfaceWeather: { input: weather },
+    quality: () => ({ terrainWaterQuality: "medium" }),
+  } as unknown as RenderBindingContext;
+  const loader = vi.spyOn(TextureLoader.prototype, "load").mockReturnValue(new Texture());
+  const instance = binding.create(ctx);
+  const original = actor(defaults.ice);
+  try {
+    instance.actorsAdded!([original]);
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    const [mesh, surface] = register.mock.calls[0]!;
+    const shape = lakeShapes(services).get(original.id)!;
+    const frame = () => instance.sync!({ dt: 0, camera: null });
+    frame();
+    expect(shape.iceAmount).toBe(0);
+    weather.state.snowCoverage = 1;
+    frame();
+    expect(shape.iceAmount).toBe(1);
+    const version = surface.material.version;
+    const edited = actor({ ...defaults.ice, fullSnowDepth: 0.3, reflection: 1.7, color: "#123456" });
+    instance.actorsChanged!([{ actor: edited, previous: original, transformOnly: false }]);
+    frame();
+    expect(shape.iceAmount).toBe(0.5);
+    expect(lakeShapes(services).get(original.id)).toBe(shape);
+    expect(terrain).toHaveBeenCalledTimes(1);
+    expect(surface.material.version).toBe(version);
+
+    const planar = surface.variant({ node: texture(new Texture()), texel: 1 / 512 });
+    try {
+      // Build WGSL without a device. Both graphs must actually bind the same amount node.
+      const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+      renderer.hasFeature = () => false;
+      Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
+      const backend = renderer.backend as unknown as {
+        capabilities: { getUniformBufferLimit(): number };
+        createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): {
+          camera: PerspectiveCamera; scene: Scene; build(): void; fragmentShader: string;
+          uniforms: { fragment: { node: { value?: unknown } }[] };
+        };
+      };
+      Object.assign(backend, { renderer });
+      backend.capabilities.getUniformBufferLimit = () => 65536;
+      const programs = [surface.material, planar.material].map(material => {
+        const builder = backend.createNodeBuilder(new Mesh(mesh.geometry, material), renderer);
+        builder.camera = new PerspectiveCamera();
+        builder.scene = new Scene();
+        builder.build();
+        return builder;
+      });
+      const shared = programs[0]!.uniforms.fragment.map(u => u.node).filter(node =>
+        node.value === 0.5 && programs[1]!.uniforms.fragment.some(u => u.node === node));
+      const thawed = actor({ ...defaults.ice, mode: "never" });
+      instance.actorsChanged!([{ actor: thawed, previous: edited, transformOnly: false }]);
+      frame();
+      expect(shared.some(node => node.value === 0)).toBe(true);
+      expect(shape.iceAmount).toBe(0);
+      expect(surface.material.version).toBe(version);
+    } finally { planar.dispose(); }
+  } finally { instance.dispose!(); loader.mockRestore(); }
+});

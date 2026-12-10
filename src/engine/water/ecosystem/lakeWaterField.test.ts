@@ -17,7 +17,7 @@ const fixture = (async () => {
     heights: snapshot.heights.map(height => height + def.origin[1]),
     shore: geometry.shore.map((coordinate, i) => coordinate + geometry.position[i % 2 === 0 ? 0 : 2]),
   };
-  return { input, field: buildLakeWaterField(input) };
+  return { geometry, input, field: buildLakeWaterField(input) };
 })();
 
 const OPEN_WATER = [-20, -12] as const;
@@ -54,6 +54,20 @@ check("signed distance separates connected lake water, the island, the low dry b
   assert.ok(sample(field, ...FAR_DRY_GROUND).distance < 0);
   const basinIndex = (DRY_BASIN[1] - input.min[1]) * (input.nx + 1) + DRY_BASIN[0] - input.min[0];
   assert.ok(input.heights[basinIndex]! < input.level);
+});
+
+check("the mesh freezes from both the outer bank and the island before the open water", async () => {
+  const { geometry } = await fixture;
+  const order = geometry.freezeOrder!;
+  assert.equal(order.length, geometry.depths.length);
+  const value = (x: number, z: number) => {
+    const index = geometry.depths.findIndex((_, i) => geometry.positions[i * 3] === x && geometry.positions[i * 3 + 2] === z);
+    assert.ok(index >= 0);
+    return order[index]!;
+  };
+  assert.equal(value(-32, 0), 0);
+  assert.equal(value(-6, 0), 0);
+  assert.ok(value(-7, 0) < value(-20, -12));
 });
 
 check("bucketed distances match exact clamped segment distances at 200 deterministic vertices", async () => {

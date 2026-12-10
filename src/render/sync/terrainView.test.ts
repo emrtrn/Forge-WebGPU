@@ -18,6 +18,9 @@ import { fillTerrainHoles, TerrainView, terrainShadowCasters } from "./terrainVi
 import { createTerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { clipSurfaceTile, surfacePageTexels, surfaceTexelAt } from "./terrainSurfaceLayout.ts";
 import { surfacePageBounds } from "../../engine/terrain/terrainSurfacePages.ts";
+import { prepareLocalWaterEffect } from "../water/terrainWaterEffects.ts";
+import { WaterDataPool } from "../water/terrainWaterAtlas.ts";
+import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 
 function terrain(tilesX: number, tilesZ: number) {
@@ -238,6 +241,33 @@ describe("terrain view", () => {
     });
     expect(depths[0]).toBeCloseTo(.3);
     expect(depths.some((depth) => depth > 0 && depth < .29)).toBe(true);
+    view.dispose();
+  });
+
+  test("snow placement follows the water raster between texel centres, including with caustics off", async () => {
+    const { def, tiles, global } = terrain(1, 1);
+    const view = new TerrainView({ def, tiles, global, layers });
+    const [ox, , oz] = def.origin;
+    const pool = new WaterDataPool();
+    const water = await prepareLocalWaterEffect([ox, oz, ox + 2, oz + 2], 1,
+      (x) => x < ox + 1 ? null : { depth: 0.3 }, false, new CooperativeWork(), pool);
+    view.setSurfaceCover({ state: { snowCoverage: 1, snowDepth: 0.4, wetness: 0, puddleFill: 0 },
+      settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+    const read = (x: number) => {
+      const { surface, nodes } = view.visualSurface(true);
+      return surface.snowOffset!(nodes[0]!, x, 0, 1);
+    };
+    const bare = read(1);
+    expect(bare).toBeGreaterThan(0);
+    view.setWaterLighting([water], () => vec4(0), () => null);
+    expect(read(0.5)).toBeCloseTo(bare);
+    expect(read(1)).toBeCloseTo(bare / 2);
+    expect(read(1.5)).toBe(0);
+    expect(read(3)).toBeCloseTo(bare);
+    view.setWaterLighting([], () => vec4(0), () => null);
+    expect(read(1.5)).toBeCloseTo(bare);
+    water.dispose();
+    pool.dispose();
     view.dispose();
   });
 

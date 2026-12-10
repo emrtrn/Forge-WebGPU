@@ -15,6 +15,8 @@ export interface LakeShape {
   readonly terrain: ActorId;
   /** Rises with every rebuild of the lake (moved, re-levelled, terrain edited). */
   readonly version: number;
+  /** Live water binding state, independent of the shape version and its listeners. */
+  iceAmount?: number;
   /** Grid, heights (world), level, connected wet triangles and world shore segments. */
   readonly input: LakeWaterFieldInput;
   /** The lake's surface waves (PLE-04: floating plants ride them); absent: still water. */

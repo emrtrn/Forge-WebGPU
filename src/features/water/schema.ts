@@ -60,6 +60,20 @@ export const Lake = defineComponent("forge.lake", 1, {
   wavePeriod: num({ min: 2, max: 12, default: 5, label: "Wave Period (s)" }),
   waveDirection: num({ min: 0, max: 360, default: 30, label: "Wave Direction (°)" }),
   waveShoreDepth: num({ min: 0.1, max: 2, default: 0.5, label: "Wave Shore Depth (m)" }),
+  ice: object({
+    mode: enumOf(["withSnow", "always", "never"], { default: "withSnow", labels: { withSnow: "With Snow", always: "Always", never: "Never" }, hint: "Göl yerdeki karla, sürekli veya hiç donmaz." }),
+    fullSnowDepth: num({ min: 0.01, max: 2, default: 0.15, label: "Full Freeze Snow Depth (m)", hint: "Gölün tümünü donduran kar kalınlığı." }),
+    color: color({ default: "#8fb3b8", hint: "Sığdaki buzun rengi." }),
+    deepColor: color({ default: "#0b2a33", label: "Deep Color", hint: "Derindeki buzun rengi." }),
+    clarity: num({ min: 0.2, max: 30, default: 4, label: "Clarity (m)", hint: "Işığın buzlu suda ilerleme mesafesi." }),
+    cracks: num({ min: 0, max: 1, default: 0.65, hint: "Buz çatlaklarının belirginliği." }),
+    bubbles: num({ min: 0, max: 1, default: 0.5, hint: "Buz içindeki hava kabarcıklarının yoğunluğu." }),
+    frost: num({ min: 0, max: 1, default: 0.22, hint: "Buz üstündeki kırağı miktarı." }),
+    snowDust: num({ min: 0, max: 1, default: 0.15, label: "Snow Dust", hint: "Rüzgârın buzda bıraktığı ince kar izleri." }),
+    roughness: num({ min: 0.02, max: 1, default: 0.1, hint: "Buz yansımasının bulanıklığı." }),
+    reflection: num({ min: 0, max: 2, default: 0.8, hint: "Buz yüzeyindeki yansımanın gücü." }),
+    detailScale: num({ min: 0.2, max: 5, default: 1, label: "Detail Scale", hint: "Buz deseninin ölçeği." }),
+  }, { label: "Ice" }),
   // The accepted Forge editor's new-lake preset.
   wheelRipples: object({
     enabled: bool({ default: true, hint: "Suya değen hareketli tekerleklerin yaydığı dalgalar." }),

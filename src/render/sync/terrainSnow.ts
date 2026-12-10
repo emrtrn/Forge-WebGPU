@@ -1,6 +1,7 @@
 import { DataUtils } from "three/webgpu";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
-import { terrainSnowNormalY, terrainSnowShare } from "../../engine/environment/terrainSnow.ts";
+import { smoothstep } from "../../engine/environment/surfaceResponse.ts";
+import { SNOW_WATER_DEPTH, terrainSnowNormalY, terrainSnowShare } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS, TERRAIN_WEIGHT_BLOCKS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainDrawnNode } from "../../engine/terrain/terrainVisualHeight.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
@@ -28,6 +29,7 @@ function bilinear(x: number, z: number, grid: SnowGrid, at: (index: number) => n
 }
 
 export interface TerrainSnowSampling {
+  readonly water?: readonly { depthAt?: (x: number, z: number) => number }[];
   readonly origin: readonly [number, number, number];
   readonly tile: Omit<SnowGrid, "normalStride">;
   readonly far: Omit<SnowGrid, "normalStride">;
@@ -70,7 +72,9 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
     const position = [ox + x, oy + y, oz + z] as const;
     const snowAccept = total > 0.0001 ? weighted / total : acceptance[0] ?? 1;
     const rise = snowDepth * terrainSnowShare(snowCoverage, input.cover.settings, { position, normalY, snowAccept });
-    const sample = { rise, snowAccept };
+    let depth = 0;
+    for (const source of input.water ?? []) depth = Math.max(depth, source.depthAt?.(position[0], position[2]) ?? 0);
+    const sample = { rise: rise * (1 - smoothstep(0, SNOW_WATER_DEPTH, depth)), snowAccept };
     cache.set(key, sample);
     return sample;
   };

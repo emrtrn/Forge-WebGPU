@@ -26,6 +26,9 @@ import type { AssetUrls } from "./assetUrls.ts";
 export const DEFAULT_ANISOTROPY = 8;
 // Starter's T_Water_N, available to both lakes and puddles.
 export const STARTER_WATER_NORMAL = "ast_ba29108be0491baf41332b10f16d0494";
+// Starter's lake ice (PLE-12; tools/lake-ice/bake.ts).
+export const STARTER_ICE_DETAIL = "ast_7d0c4e61b9f24a5c8e37a1d25f60b843";
+export const STARTER_ICE_SURFACE = "ast_2be95af07c1643d8a4f6093ed871c52a";
 
 export class TextureNotFoundError extends Error {
   constructor(guid: string) {

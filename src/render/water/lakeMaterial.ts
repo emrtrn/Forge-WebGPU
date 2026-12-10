@@ -1,6 +1,7 @@
 import { DataTexture, DepthTexture, FloatType, RedFormat, UnsignedByteType, UnsignedIntType, ViewportDepthTextureNode, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { LAKE_WAVE_COMPONENTS, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
+import { iceVertexGain, type LakeIce, type LakeIceTextures } from "./lakeIce.ts";
 import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
@@ -14,6 +15,8 @@ const { abs, attribute, cameraProjectionMatrixInverse, cameraViewMatrix, cameraW
   select, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4, viewportSharedTexture } = TSL;
 
 export interface LakeMaterialOptions {
+  readonly iceState: LakeIce;
+  readonly iceTextures: LakeIceTextures | null;
   readonly waves: LakeWaveParameters;
   readonly normal: Texture | null;
   readonly normalScale: number;
@@ -70,7 +73,7 @@ export function createLakeSceneDepth(reversedDepth: boolean) {
   return { capture, sample: texture(depth), available, dispose: () => depth.dispose() };
 }
 
-export function createLakeWaveNodes(params: LakeWaveParameters, time: ShaderNode) {
+export function createLakeWaveNodes(params: LakeWaveParameters, time: ShaderNode, ice: LakeIce) {
   const depth = attribute("waterDepth", "float");
   const wave = Fn(() => {
     const t = clamp(depth.div(params.shoreDepth), 0, 1);
@@ -91,7 +94,7 @@ export function createLakeWaveNodes(params: LakeWaveParameters, time: ShaderNode
     return vec3(height.mul(gain), slope.mul(gain).add(attribute("waterDepthSlope", "vec2").mul(height).mul(gainSlope)));
   })();
   return params.height > 0
-    ? { position: positionGeometry.add(vec3(0, wave.x, 0)), slope: varying(wave.yz) }
+    ? { position: positionGeometry.add(vec3(0, wave.x.mul(iceVertexGain(ice)) as ShaderNode, 0)), slope: varying(wave.yz) }
     : { position: positionGeometry, slope: vec2(0) };
 }
 
@@ -148,6 +151,9 @@ export function lakeMicroSlope(xz: ShaderNode, time: ShaderNode, options: LakeMa
   })();
 }
 
+/** The column's light: what comes through from below, and what the water itself scatters. */
+const Column = TSL.struct({ through: "vec3", scatter: "vec3" });
+
 /** Read the visible bed and use the geometric water depth as the shoreline limit. */
 export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode, level: ShaderNode) {
   const { capture, sample, available } = options.sceneDepth;
@@ -163,7 +169,7 @@ export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode,
   const edge = min(depth, visibleDepth);
   const path = select(available.and(base.behind), length(base.point.sub(positionView)),
     depth.div(max(abs(dot(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, positionViewDirection)), 0.08)));
-  const body = (slope: ShaderNode, shallow: ShaderNode, deep: ShaderNode, absorption: ShaderNode) => Fn(() => {
+  const body = (slope: ShaderNode, shallow: ShaderNode, deep: ShaderNode, absorption: ShaderNode): ShaderNode => (Fn as ShaderNode)(() => {
     const uv = vec2(screenUV).toVar();
     const opticalPath = float(path).toVar();
     if (options.refractionStrength > 0) {
@@ -189,20 +195,22 @@ export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode,
     const shallowWeight = extinction.div(combined).mul(vec3(1).sub(exp(combined.mul(distance).negate())))
       .div(max(vec3(1).sub(optical), 0.00001));
     const scattered = mix(deep, shallow, clamp(shallowWeight, 0, 1));
-    return viewportSharedTexture(uv).rgb.mul(transmitted).add(scattered.mul(vec3(1).sub(transmitted)));
-  })();
+    return Column(viewportSharedTexture(uv).rgb.mul(transmitted), scattered.mul(vec3(1).sub(transmitted)));
+  })().toVar() as ShaderNode;
   return { edge, body };
 }
 
-/** The rough Fresnel lobe mixes captured radiance into the water body. */
+/** The rough Fresnel lobe mixes captured radiance into the water body; `frozen` (0–1) is the share that is ice. */
 export function lakePlanarColor(body: ShaderNode, planar: PuddleReflection, slope: ShaderNode,
-  finalNormal: ShaderNode, roughness: ShaderNode, edge: ShaderNode, strength: ShaderNode): ShaderNode {
+  finalNormal: ShaderNode, roughness: ShaderNode, edge: ShaderNode, strength: ShaderNode, frozen: ShaderNode): ShaderNode {
   const water = body.toVar();
   const distortion = cameraViewMatrix.mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xy.mul(vec2(-1, -1)).mul(0.04);
   const uv = planarReflectionUv(planar).add(distortion).toVar();
   const border = min(uv, vec2(1).sub(uv));
-  const coverage = smoothstep(0, 0.025, min(border.x, border.y));
-  const texel = roughness.mul(planar.texel * 4);
+  // Ice barely bends the image, so its clamped edge shows less than a band without any.
+  const coverage = mix(smoothstep(0, 0.025, min(border.x, border.y)), 1, frozen);
+  const texel = roughness.mul(4).add(frozen.mul(1.2)).mul(planar.texel);
+  const skyShare = mix(0.22, 0.6, frozen);
   const sample = (at: ShaderNode) => {
     const clamped = clamp(at, 0.001, 0.999);
     const rgb = planar.node.sample(clamped).rgb;
@@ -210,7 +218,7 @@ export function lakePlanarColor(body: ShaderNode, planar: PuddleReflection, slop
     // The capture's unoccluded sky is broader and dimmer than a silhouette.
     // Blend each tap so blur crosses the tree and shoreline silhouettes.
     const sky = TSL.isBackgroundDepth(planar.depth.sample(clamped).x);
-    return mix(rgb, mix(water, rgb, 0.22), float(sky));
+    return mix(rgb, mix(water, rgb, skyShare), float(sky));
   };
   const image = sample(uv).mul(0.4)
     .add(sample(uv.add(vec2(texel, 0))).mul(0.15)).add(sample(uv.sub(vec2(texel, 0))).mul(0.15))

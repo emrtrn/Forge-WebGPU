@@ -25,6 +25,7 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
+import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
 
@@ -32,6 +33,7 @@ type Node = any;
 const TSL = TSLTyped as unknown as Record<string, any>;
 
 /** Where a built `forge.material` keeps its `weather` group (surfaceMaterial.ts). */
+export const MATERIAL_WATERLINE_KEY = "forgeWaterline";
 export const MATERIAL_WEATHER_KEY = "forgeWeather";
 
 const WETTING = "forgeWeatherWetting";
@@ -139,20 +141,23 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
   const normal = normalWorldGeometry.mul(faceDirection);
   let blend: ReturnType<typeof createGroundBlend> | undefined;
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
-  const shapes = new Map<"plain" | "ao", { factors: Node; hook: WeatherHook }>();
+  const shapes = new Map<string, { factors: Node; hook: WeatherHook }>();
   const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }) => {
     const aoNode = material.aoNode ?? null;
     const kind = aoNode || material.aoMap ? "ao" : "plain";
+    const waterline = material.userData[MATERIAL_WATERLINE_KEY] === true;
+    const shape = waterline ? `${kind}:waterline` : kind;
+    const key = `${cover.key}:${shape}`;
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
-    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), `${cover.key}:ao`);
-    const existing = shapes.get(kind);
+    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline);
+    const existing = shapes.get(shape);
     if (existing) return existing;
-    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, `${cover.key}:${kind}`);
-    shapes.set(kind, made);
+    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline);
+    shapes.set(shape, made);
     return made;
   };
-  const build = (cavity: (() => Node) | undefined, key: string) => {
-    const factors = cover.factors(normal, positionWorld, cavity);
+  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean) => {
+    const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined);
     const hook: WeatherHook = {
       key,
       diffuse() {

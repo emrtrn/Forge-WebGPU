@@ -15,6 +15,7 @@
 
 import { abs, Break, clamp, dot, float, Fn, If, int, Loop, max, min, mix, sin, smoothstep, uniform, uniformArray, vec2, vec3 } from "three/tsl";
 import { Vector3, Vector4, type Node } from "three/webgpu";
+import { lakeIceCalm } from "../../engine/water/lakeIce.ts";
 import { LAKE_WAVE_COMPONENTS, lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { FLOATING_DEPTH_STEP, FLOATING_LIFT, FLOATING_LIFT_PER_HEIGHT, FLOATING_SLOPE_MAX } from "../../engine/water/ecosystem/lakeFloating.ts";
 import type { LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
@@ -73,7 +74,7 @@ export function createFloatingWaves(source: FloatingLakeSource): FloatingWaves {
       const base = index * SLOTS, { parameters, origin } = shape.waves!;
       table[base]!.set(...box);
       table[base + 1]!.set(shape.input.level, parameters.height, Math.max(parameters.shoreDepth, 1e-4), 0);
-      table[base + 2]!.set(origin[0], origin[1], 0, 0);
+      table[base + 2]!.set(origin[0], origin[1], lakeIceCalm(shape.iceAmount ?? 0), 0);
       parameters.components.forEach((component, c) => table[base + 3 + c]!.set(...component));
     });
     count.value = lakes.length;
@@ -100,7 +101,8 @@ export function createFloatingWaves(source: FloatingLakeSource): FloatingWaves {
         If(origin.x.greaterThanEqual(box.x).and(origin.z.greaterThanEqual(box.y)).and(origin.x.lessThanEqual(box.z)).and(origin.z.lessThanEqual(box.w))
           .and(abs(origin.y.sub(lake.x)).lessThan(ON_LEVEL)), () => {
           // createLakeWaveNodes' height: the shore fade, the depth limit, three weighted components.
-          const local = world.xz.sub(nodes.element(base.add(2)).xy);
+          const anchor = nodes.element(base.add(2));
+          const local = world.xz.sub(anchor.xy);
           const t = clamp(depth.div(lake.z), 0, 1);
           const gain = min(lake.y, depth.mul(0.25)).mul(t.mul(t).mul(t.mul(-2).add(3)));
           let height: Node<"float"> = float(0);
@@ -109,7 +111,7 @@ export function createFloatingWaves(source: FloatingLakeSource): FloatingWaves {
             height = height.add(sin(dot(local, k.xy).sub(lake.w.mul(k.z)).add(k.w)).mul(component[4]));
           });
           // floatingLift: over the water mesh's straight lines between its vertices. Far: the crest (height 1).
-          lift.assign(mix(height, float(1), rest).mul(gain).add(lake.y.mul(FLOATING_LIFT_PER_HEIGHT)));
+          lift.assign(mix(height, float(1), rest).mul(gain).mul(anchor.z).add(lake.y.mul(FLOATING_LIFT_PER_HEIGHT)));
           Break();
         });
       });
@@ -121,7 +123,10 @@ export function createFloatingWaves(source: FloatingLakeSource): FloatingWaves {
   return {
     update(seconds, position) {
       if (position) camera.value.set(position.x, position.y, position.z);
-      lakes.forEach(({ shape }, index) => { table[index * SLOTS + 1]!.w = lakeWaveTime(seconds, shape.waves!.parameters); });
+      lakes.forEach(({ shape }, index) => {
+        table[index * SLOTS + 1]!.w = lakeWaveTime(seconds, shape.waves!.parameters);
+        table[index * SLOTS + 2]!.z = lakeIceCalm(shape.iceAmount ?? 0);
+      });
     },
     shading,
     table,

@@ -1,6 +1,7 @@
 import type { Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import type { ActorId } from "../../core/index.ts";
+import { SNOW_WATER_DEPTH } from "../../engine/environment/terrainSnow.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
 import { causticRidge } from "./shoreSwash.ts";
@@ -9,10 +10,14 @@ import { packedWaterScalars, TerrainWaterAtlas, waterScalar, type WaterDataPool 
 export interface TerrainWaterEffect {
   readonly caustics: boolean;
   readonly ocean?: boolean;
+  readonly calm?: Node<"float">;
   /** Shore field at a point: x wetness, y the swash band coordinate (engine/water/shoreSwash.ts). */
   readonly shore?: (point: Node<"vec3">) => Node<"vec2">;
   /** Depth and valid connected water coverage at world XZ. */
   sample?(xz: Node<"vec2">): Node<"vec2">;
+  /** Continuous connected depth for snow displacement and the drawn-height CPU probe. */
+  readonly smoothDepth?: (xz: Node<"vec2">) => Node<"float">;
+  readonly depthAt?: (x: number, z: number) => number;
   /** The shore wave on the ground at a band coordinate: x wetness, y foam (render/water/shoreSwash.ts). */
   readonly swash?: (point: Node<"vec3">, band: Node<"float">) => Node<"vec2">;
   /** The caustics' sway with the surface waves; without it the caustics flow (the river). */
@@ -55,8 +60,24 @@ export function terrainWaterCoverage(sources: readonly TerrainWaterEffect[], xz:
   return samples.reduce<Node<"float">>((coverage, sample) => TSL.max(coverage, sample(xz).y), TSL.float(0));
 }
 
-/** The existing caustic mask is independent of terrain shore wetness. */
-async function prepareCausticMask(bounds: readonly [number, number, number, number], spacing: number,
+/** Combine overlapping sources by deepest connected water. */
+export function terrainSnowMask(sources: readonly TerrainWaterEffect[]) {
+  const wet = sources.filter(source => source.sample);
+  if (!wet.length) return null;
+  return (xz: Node<"vec2">) => {
+    let depth: Node<"float"> = TSL.float(0);
+    for (const source of wet) {
+      if (source.smoothDepth) depth = TSL.max(depth, source.smoothDepth(xz));
+      else {
+        const hit = source.sample!(xz).toVar();
+        depth = TSL.max(depth, hit.x.mul(hit.y));
+      }
+    }
+    return TSL.smoothstep(0, SNOW_WATER_DEPTH, depth).oneMinus();
+  };
+}
+
+async function prepareDepthMask(bounds: readonly [number, number, number, number], spacing: number,
   sample: (x: number, z: number) => { depth: number } | null, atlas: TerrainWaterAtlas, work: CooperativeWork) {
   const [minX, minZ, maxX, maxZ] = bounds;
   const width = Math.max(1, Math.min(512, Math.ceil((maxX - minX) / spacing)));
@@ -75,13 +96,39 @@ async function prepareCausticMask(bounds: readonly [number, number, number, numb
   }
   await work.run("water-terrain-effect", raster());
   const read = atlas.add(pixels);
-  return (point: Node<"vec2">) => {
-    const uv = point.sub(TSL.vec2(minX, minZ)).div(TSL.vec2(...span)).toVar();
+  const uvAt = (point: Node<"vec2">) => point.sub(TSL.vec2(minX, minZ)).div(TSL.vec2(...span)).toVar();
+  const inside = (uv: Node<"vec2">) => uv.x.greaterThanEqual(0).and(uv.x.lessThan(1)).and(uv.y.greaterThanEqual(0)).and(uv.y.lessThan(1));
+  const nearest = (point: Node<"vec2">) => {
+    const uv = uvAt(point);
     const cell = TSL.ivec2(TSL.floor(uv.mul(TSL.vec2(width, height))).clamp(TSL.vec2(0), TSL.vec2(width - 1, height - 1))).toVar();
     const depth = waterScalar(read, cell.y.mul(width).add(cell.x)).toVar();
-    const valid = uv.x.greaterThanEqual(0).and(uv.x.lessThan(1)).and(uv.y.greaterThanEqual(0)).and(uv.y.lessThan(1));
-    return TSL.vec2(depth, TSL.float(valid.and(depth.greaterThan(0))));
+    return TSL.vec2(depth, TSL.float(inside(uv).and(depth.greaterThan(0))));
   };
+  const smoothDepth = TSL.Fn(([point]: [Node<"vec2">]) => {
+    const uv = uvAt(point);
+    const depth = TSL.float(0).toVar();
+    TSL.If(inside(uv), () => {
+      const last = TSL.vec2(width - 1, height - 1);
+      const grid = uv.mul(TSL.vec2(width, height)).sub(0.5).clamp(TSL.vec2(0), last).toVar();
+      const lo = TSL.ivec2(TSL.floor(grid)), hi = TSL.ivec2(TSL.min(TSL.vec2(lo).add(1), last));
+      const f = TSL.fract(grid);
+      const at = (x: Node<"int">, z: Node<"int">) => waterScalar(read, z.mul(width).add(x));
+      depth.assign(TSL.mix(TSL.mix(at(lo.x, lo.y), at(hi.x, lo.y), f.x), TSL.mix(at(lo.x, hi.y), at(hi.x, hi.y), f.x), f.y));
+    });
+    return depth;
+  });
+  // The CPU height probe reuses the raster so its four samples match the vertex shader even at clipped banks.
+  const depthAt = (x: number, z: number) => {
+    const u = (x - minX) / span[0], v = (z - minZ) / span[1];
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return 0;
+    const gx = Math.max(0, Math.min(width - 1, u * width - 0.5)), gz = Math.max(0, Math.min(height - 1, v * height - 0.5));
+    const x0 = Math.floor(gx), x1 = Math.min(x0 + 1, width - 1);
+    const z0 = Math.floor(gz), z1 = Math.min(z0 + 1, height - 1);
+    const fx = gx - x0, fz = gz - z0;
+    const row = (iz: number) => pixels[iz * width + x0]! * (1 - fx) + pixels[iz * width + x1]! * fx;
+    return row(z0) * (1 - fz) + row(z1) * fz;
+  };
+  return { sample: nearest, smoothDepth, depthAt };
 }
 
 export async function prepareLocalWaterEffect(bounds: readonly [number, number, number, number], spacing: number,
@@ -89,10 +136,10 @@ export async function prepareLocalWaterEffect(bounds: readonly [number, number, 
   prepareShore?: (atlas: TerrainWaterAtlas) => Promise<NonNullable<TerrainWaterEffect["shore"]>>,
 ): Promise<TerrainWaterEffect & { dispose(): void }> {
   const atlas = new TerrainWaterAtlas(pool);
-  const mask = caustics ? await prepareCausticMask(bounds, spacing, sample, atlas, work) : null;
+  const mask = await prepareDepthMask(bounds, spacing, sample, atlas, work);
   const shore = await prepareShore?.(atlas);
   await atlas.prepare(work);
-  return { caustics, ...(mask ? { sample: mask } : {}), ...(shore ? { shore } : {}), dispose: () => atlas.dispose() };
+  return { caustics, ...mask, ...(shore ? { shore } : {}), dispose: () => atlas.dispose() };
 }
 
 /** x ocean wetness, y caustics, z shore wetness, w shore wave foam (render/materials/waterLighting.ts). */
@@ -110,13 +157,16 @@ export function terrainWaterLighting(sources: readonly TerrainWaterEffect[], eff
           shoreWetness.assign(TSL.max(shoreWetness, shore.x));
           band.assign(shore.y);
         }
-        if (source.sample) {
+        if (source.sample && (source.caustics || source.ocean)) {
           const sample = source.sample;
           const hit = sample(point.xz).toVar();
           const underWater = TSL.If(hit.y.greaterThan(0.5), () => {
             if (source.ocean) oceanWetness.assign(TSL.max(oceanWetness, TSL.float(1).sub(TSL.smoothstep(0.05, 1.45, hit.x))));
-            if (source.caustics) caustics.assign(TSL.max(caustics, TSL.smoothstep(0.035, 0.22, hit.x)
-              .mul(TSL.exp(hit.x.mul(-0.48))).mul(causticRidge(point, effects.time, source.sway?.(point.xz) ?? null))));
+            if (source.caustics) {
+              const light = TSL.smoothstep(0.035, 0.22, hit.x).mul(TSL.exp(hit.x.mul(-0.48)))
+                .mul(causticRidge(point, effects.time, source.sway?.(point.xz) ?? null));
+              caustics.assign(TSL.max(caustics, source.calm ? light.mul(source.calm) : light));
+            }
             if (source.ocean) band.assign(hit.x.negate());
           });
           if (source.ocean) underWater.ElseIf(hit.x.greaterThan(-1.4), () => {
@@ -130,7 +180,8 @@ export function terrainWaterLighting(sources: readonly TerrainWaterEffect[], eff
         if (source.swash) {
           const swash = source.swash;
           TSL.If(band.lessThan(1.5), () => {
-            const ground = swash(point, band).toVar();
+            const wave = swash(point, band);
+            const ground = (source.calm ? wave.mul(source.calm) : wave).toVar();
             shoreWetness.assign(TSL.max(shoreWetness, ground.x));
             foam.assign(TSL.max(foam, ground.y));
           });

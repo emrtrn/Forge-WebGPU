@@ -78,7 +78,7 @@ import { terrainSnowSample } from "./terrainSnow.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
-import type { TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
+import { terrainSnowMask, type TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
 
 export { fillTerrainHoles } from "./terrainFarTextures.ts";
 
@@ -173,10 +173,11 @@ export class TerrainView {
 
   setWaterLighting(sources: readonly TerrainWaterEffect[], create: () => Node<"vec4">, coverage: () => Node<"float"> | null): void {
     if (sources === this.waterSources) return;
+    if (!this.waterSources && sources.length === 0) { this.waterSources = sources; return; }
     this.waterSources = sources;
     this.waterLighting = sources.length > 0 ? create() : null;
     this.waterCoverage = coverage();
-    this.terrainMaterial.setWaterLighting(this.waterLighting, this.waterCoverage);
+    this.rebuildMaterial();
   }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
@@ -395,8 +396,8 @@ export class TerrainView {
     const tracks = this.tracks?.texels.window() ? this.tracks.texels.captureOffsets() : null;
     const snowTracks = (this.tracks?.snowCover.value ?? 0) > 0;
     const snowAt = includeSnow && this.snowPadding > 0 && cover ? terrainSnowSample({
-      cover,
-      origin: new THREE.Vector3().setFromMatrixPosition(this.mesh.matrixWorld).add(this.origin).toArray(),
+      cover, water: this.waterSources ?? [],
+      origin: placed.toArray(),
       tileSlot: (x, z) => this.pool.slotOf(`${x}_${z}`) ?? -1,
       layers: this.materialInput.layers,
       tile: { width: this.def.tileQuads + 1, height: this.def.tileQuads + 1, spacing: this.def.spacing, normals: this.normals, weights: this.weights },
@@ -435,12 +436,17 @@ export class TerrainView {
   setFarTiling(enabled: boolean): void {
     if (this.farTiling === enabled) return;
     this.farTiling = enabled;
+    this.rebuildMaterial();
+  }
+
+  private rebuildMaterial(): void {
     const previous = this.mesh.material;
-    const material = createTerrainMaterial({ ...this.materialInput, farTiling: enabled });
+    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+      waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
+    material.setLodCamera(this.lastCamera.x, this.lastCamera.y, this.lastCamera.z);
     this.terrainMaterial = material;
     material.setSurfaceCover(this.cover);
     material.setFarTint(this.farTint);
-    if (this.waterLighting) material.setWaterLighting(this.waterLighting, this.waterCoverage);
     this.applyEditorView();
     this.mesh.material = material.material;
     previous.dispose();

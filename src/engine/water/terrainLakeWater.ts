@@ -1,3 +1,5 @@
+import { shoreDistanceSteps } from "./ecosystem/lakeWaterField.ts";
+import { lakeFreezeOrder } from "./lakeIce.ts";
 // Ported from Forge WebGL engine/terrain/terrainLakeWater.ts @ forge-webgl-final.
 import type { Vec3 } from "../../core/index.ts";
 import { LAKE_LIMITS, type LakePlacement } from "./lakePlacement.ts";
@@ -16,6 +18,7 @@ export interface LakeGeometry {
   depths: Float32Array;
   /** Area-averaged source-depth gradient for smooth geometric-wave shading. */
   depthSlopes?: Float32Array;
+  freezeOrder?: Float32Array;
   uvs: Float32Array;
   indices: Uint32Array;
   /** Local XZ pairs, two endpoints per segment; includes island shores. */
@@ -230,7 +233,7 @@ function* lakeGeometrySteps(snapshot: LakeSnapshot, connected?: (triangles: Uint
   out.indices = indices.slice(0, ic); out.shore = shore.slice(0, sc); out.cuts = cuts.slice(0, bc);
   out.coverage = { min: [...lake.bounds.min], nx, nz, spacing: def.spacing, triangles: wet };
   out.bytes = out.positions.byteLength + out.depths.byteLength + out.uvs.byteLength + out.indices.byteLength + out.shore.byteLength + out.cuts.byteLength + wet.byteLength;
-  out.bytes += vc * 2 * Float32Array.BYTES_PER_ELEMENT;
+  out.bytes += vc * 3 * Float32Array.BYTES_PER_ELEMENT;
   if (out.bytes > LAKE_LIMITS.geometryBytes) return { ...emptyLake(lake, "over-budget", `Lake geometry exceeds ${LAKE_LIMITS.geometryBytes / 1024 ** 2} MiB`), cells: out.cells };
   const slopes = new Float32Array(vc * 2), weights = new Float32Array(vc);
   for (let k = 0; k < ic; k += 3) {
@@ -248,6 +251,21 @@ function* lakeGeometrySteps(snapshot: LakeSnapshot, connected?: (triangles: Uint
     if ((i & 255) === 0) yield;
   }
   out.depthSlopes = slopes;
+  const minX = -nx * def.spacing / 2, minZ = -nz * def.spacing / 2;
+  const distanceAt = yield* shoreDistanceSteps({ min: [minX, minZ], nx, nz, spacing: def.spacing, shore: out.shore });
+  const order = new Float32Array(vc);
+  let maxDistance = 0, maxDepth = 0;
+  for (let i = 0; i < vc; i++) {
+    order[i] = depths[i] === 0 ? 0 : distanceAt(pos[i * 3]! - minX, pos[i * 3 + 2]! - minZ);
+    maxDistance = Math.max(maxDistance, order[i]!);
+    maxDepth = Math.max(maxDepth, depths[i]!);
+    if ((i & 255) === 255) yield;
+  }
+  for (let i = 0; i < vc; i++) {
+    order[i] = lakeFreezeOrder(order[i]!, depths[i]!, maxDistance, maxDepth);
+    if ((i & 4095) === 4095) yield;
+  }
+  out.freezeOrder = order;
   if (level >= escape - EPS) { out.status = "open-boundary"; out.message = `Area opens at world Y ${out.escapeLevel.toFixed(3)}; enlarge area or lower level`; }
   out.buildMs = performance.now() - started;
   return out;

@@ -8,6 +8,7 @@ import type { createOceanDepth } from "./oceanDepth.ts";
 import { LAKE_MAX_RIPPLES, type LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
+import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
 import foamUrl from "./water-foam.png?url";
 
@@ -87,6 +88,9 @@ interface WaterMaterialOptions {
   readonly shore?: ShoreMotion;
 }
 
+/** The ice's scattered light as a lit albedo: about the open water's own brightness under a noon sky. */
+const ICE_SCATTER = 0.2;
+
 /** What a variant needs of a water material: typed apart, so the factory can build its own (`variant`). */
 interface WaterVariantSource { readonly material: Material; setReflection(next: PuddleReflection | null): void; dispose(): void }
 const buildVariant = (options: WaterMaterialOptions): WaterVariantSource => createWaterMaterial(options);
@@ -124,7 +128,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
 
   const world = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
   const meanPosition = varying(world, "waterMeanPosition");
-  const lakeWaves = lake ? createLakeWaveNodes(lake.waves, waveTime) : null;
+  const lakeWaves = lake ? createLakeWaveNodes(lake.waves, waveTime, lake.iceState) : null;
   const depthOf = (at: ShaderNode): ShaderNode => ocean ? ocean.depthAndWet(at.xz) : vec2(attribute("waterDepth", "float"), 1);
   const wavePhase = (at: ShaderNode, rate: number) => (options.river
     ? attribute("waterCourse", "float").mul(rate).sub(time.mul(options.flowSpeed * rate))
@@ -178,7 +182,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const column = lake ? lakeWaterColumn(lake, depth, meanPosition.y) : null;
   const edgeDepth: ShaderNode = column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
-  const normalSlope: ShaderNode = Fn(() => {
+  const waterSlope: ShaderNode = Fn(() => {
     let slope: ShaderNode = vec2(0);
     if (cascades.length) {
       for (const cascade of cascades) {
@@ -196,6 +200,14 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
     return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
   })();
+  const filteredRoughness = lake
+    ? clamp(roughness.add(max(length(TSL.dFdx(waterSlope)), length(TSL.dFdy(waterSlope))).mul(1.25)), 0.04, 1)
+    : roughness;
+  const ice = lake ? lakeIceLook(lake.iceState, lake.iceTextures, meanPosition.xz, depth, motion?.openDirection ?? [1, 0], {
+    slope: waterSlope, shallow, deep, absorption, roughness: filteredRoughness, reflection: reflectionStrength,
+  }) : null;
+  const normalSlope: ShaderNode = ice?.slope ?? waterSlope;
+  const reflectionGain = ice?.reflection ?? reflectionStrength;
   const crest: ShaderNode = Fn(() => {
     if (!cascades.length) return options.river ? attribute("waterFoam", "float") : float(0);
     let white: ShaderNode = float(0);
@@ -239,7 +251,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   })()).mul(0.85).add(0.15).toVar();
   // The shore wave: the backwash uncovers the shallows, the uprush brightens the foam at the moving edge.
   const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz) : null;
-  const retreat: ShaderNode = swash ? swash.retreat.toVar() : float(0);
+  const retreat: ShaderNode = swash ? (ice ? swash.retreat.mul(ice.open) : swash.retreat).toVar() : float(0);
   const shoreEdge: ShaderNode = edgeDepth.sub(retreat);
   const shoreDepth: ShaderNode = depth.sub(retreat);
   const shore = lake
@@ -251,7 +263,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     : sin(depth.mul(4.5).add(time).mul(2).add(grain.mul(3))).mul(0.3).add(0.7);
   const ambient = ocean ? smoothstep(0.65, 0.9, grain.mul(hash12Node(floor(meanPosition.xz.mul(0.23))).mul(0.4).add(0.6)))
     .mul(smoothstep(0.1, 0.6, crest)).mul(0.12) : float(0);
-  const foam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength).add(wheelEffect.z), 0, 1);
+  const waterFoam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength).add(wheelEffect.z), 0, 1);
+  const foam = ice ? waterFoam.mul(ice.open) : waterFoam;
   // Beer–Lambert optical thickness grows for grazing views and deeper beds.
   const opticalPath = max(depth, 0).div(max(abs(dot(normalView, positionViewDirection)), 0.22));
   const transmittance = exp(opticalPath.div(absorption).negate());
@@ -259,17 +272,17 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const finalNormal = normalize(normalView.add(cameraViewMatrix.mul(vec4(slope, 0)).xyz));
   material.normalNode = finalNormal;
   material.maskNode = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
-  const filteredRoughness = lake
-    ? clamp(roughness.add(max(length(TSL.dFdx(normalSlope)), length(TSL.dFdy(normalSlope))).mul(1.25)), 0.04, 1)
-    : roughness;
-  const finalRoughness = mix(filteredRoughness, 0.68, foam);
+  const finalRoughness = mix(ice?.roughness ?? filteredRoughness, 0.68, foam);
   material.roughnessNode = finalRoughness;
-  const lakeBody = column?.body(normalSlope, shallow, deep, absorption) ?? null;
+  const bodyLight = column?.body(normalSlope, ice?.shallow, ice?.deep, ice?.absorption) ?? null;
+  // Open water scatters a light of its own; what the ice scatters, and the white in it (which hides the column), is
+  // lit as a surface (colorNode), so a frozen lake takes the shadows and darkens with the day.
+  const lakeBody = bodyLight && ice ? bodyLight.get("through").add(bodyLight.get("scatter").mul(ice.open)).mul(ice.white.oneMinus()) : null;
   const lakeFoam = (body: ShaderNode) => mix(body, vec3(0.86, 0.94, 0.93), foam);
   if (lakeBody) {
     // The lake already includes the scene below it. Keep PBR's direct glint,
     // with the volume and reflection entering once as scene-linear radiance.
-    material.colorNode = vec3(0);
+    material.colorNode = ice!.whiteColor.mul(ice!.white).add(bodyLight!.get("scatter").mul(ICE_SCATTER).mul(ice!.open.oneMinus()).mul(ice!.white.oneMinus()));
     material.emissiveNode = lakeFoam(lakeBody);
     material.opacityNode = smoothstep(0, 0.065, shoreEdge);
   } else {
@@ -294,9 +307,11 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const setupEnvironment = material.setupEnvironment.bind(material);
     material.setupEnvironment = (builder) => {
       const environment = setupEnvironment(builder);
+      const scene = (builder as unknown as { environmentNode: Node | null }).environmentNode;
+      if (lakeBody && material.envNode !== null && scene) return new DiffuseEnvironmentNode(scene);
       if (environment?.envNode && material.envNode === null) {
         const radiance: ShaderNode = environment.envNode;
-        environment.envNode = radiance.mul(reflectionStrength);
+        environment.envNode = radiance.mul(reflectionGain);
       }
       return environment;
     };
@@ -317,7 +332,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
       if (lakeBody) {
         material.emissiveNode = lakeFoam(next
-          ? lakePlanarColor(lakeBody, next, normalSlope, finalNormal, finalRoughness, edgeDepth, reflectionStrength)
+          ? lakePlanarColor(lakeBody, next, normalSlope, finalNormal, finalRoughness, edgeDepth, reflectionGain, ice!.open.oneMinus())
           : lakeBody);
       } else {
         const fresnel = float(0.02).add(pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 5).mul(0.98));
@@ -341,6 +356,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
         tracks[i]!.set(mark.x, mark.z, mark.age, mark.strength);
       }
     },
+    setIce: lake?.iceState.set,
     setLakeWheelRipples: lakeWheelRipples?.set,
     /**
      * A material of its own, built from the same options, drawing with `reflection`: compiled off the frame

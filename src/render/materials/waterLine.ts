@@ -8,7 +8,7 @@
 // not the shore: a rock beside a lake at the lake's own height inside its box takes the band too (it stands on
 // the shore). Where boxes overlap the last lake wins. Up to MAX_LAKES lakes; more are left out with a warning.
 
-import { float, If, int, Loop, uniformArray } from "three/tsl";
+import { float, Fn, If, int, Loop, positionWorld, uniformArray } from "three/tsl";
 import { Vector4, type Node } from "three/webgpu";
 
 export const WATER_LINE_MAX_LAKES = 16;
@@ -89,6 +89,9 @@ export function lakeWaterLevel(x: Node<"float">, z: Node<"float">): Node<"float"
   });
   return level;
 }
+
+/** Shared by the rock's wet band and its weather response. Build the table loop in the fragment stack. */
+export const heightAboveLake = Fn(() => positionWorld.y.sub(lakeWaterLevel(positionWorld.x, positionWorld.z)))();
 
 /** Test hook: the table's slots as written. */
 export function waterLineTable(): { bounds: readonly Vector4[]; levels: readonly Vector4[] } {

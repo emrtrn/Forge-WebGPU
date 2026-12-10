@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
 import { max, select } from "three/tsl";
 import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
@@ -8,6 +8,8 @@ import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts"
 import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
 import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
+import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
+import { LAKE_ICE_STILL, lakeIceAmount } from "../../engine/water/lakeIce.ts";
 import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts";
 import { lakeWaveParameters, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import { LAKE_MAX_RIPPLES, LakeRippleState, LakeSurfaceQuery, lakeWheelContact, type LakeWheelContact } from "../../engine/water/lakeInteraction.ts";
@@ -24,11 +26,12 @@ import { lakeFieldInput } from "../../engine/water/ecosystem/lakeEcosystemPlacem
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
-import { STARTER_WATER_NORMAL, TextureNotFoundError } from "../../render/resources/textures.ts";
+import { STARTER_ICE_DETAIL, STARTER_ICE_SURFACE, STARTER_WATER_NORMAL, TextureNotFoundError } from "../../render/resources/textures.ts";
 import type { PuddleReflectionSettings } from "../../render/sync/puddleReflections.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { createOceanDepth } from "../../render/water/oceanDepth.ts";
+import { createLakeIce, type LakeIceTextures } from "../../render/water/lakeIce.ts";
 import { createLakeCoverage, createLakeSceneDepth, type LakeMaterialOptions } from "../../render/water/lakeMaterial.ts";
 import { prepareOceanGrid } from "../../render/water/oceanGrid.ts";
 import { prepareOceanSimulation } from "../../render/water/oceanSimulation.ts";
@@ -147,6 +150,23 @@ export default defineRenderBinding({
       } } : {}),
     });
 
+    function iceAmount(data: LakeData): number {
+      const weather = ctx.surfaceWeather?.input;
+      const depth = weather && snowCoversTerrain(weather.state.snowCoverage, weather.settings.snowSpread) ? weather.state.snowDepth : 0;
+      return lakeIceAmount(data.ice.mode, depth, data.ice.fullSnowDepth);
+    }
+
+    /** The starter pack's ice textures, held once per lake; without both (no starter pack) the ice is plain. */
+    async function acquireIceTextures(): Promise<{ textures: LakeIceTextures | null; release(): void }> {
+      const guids = [STARTER_ICE_DETAIL, STARTER_ICE_SURFACE].filter((guid) => ctx.resources.hasTexture?.(guid) !== false);
+      const release = () => { for (const guid of guids) ctx.resources.release(resourceKey.texture(guid, "linear")); };
+      const [detail, surface] = await Promise.all(guids.map((guid) => ctx.resources.texture(guid, "linear").catch((error: unknown) => {
+        if (!(error instanceof TextureNotFoundError)) console.warn("forge render: lake ice", error);
+        return null;
+      })));
+      return { textures: guids.length === 2 && detail && surface ? { detail, surface } : null, release };
+    }
+
     function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions, shore?: ShoreMotion) {
       return createWaterMaterial({
         ...(shore ? { shore } : {}),
@@ -167,7 +187,9 @@ export default defineRenderBinding({
       const { data } = surface.authored;
       reflections?.set(surface.mesh, surface.material, {
         level: surface.mesh.position.y, mode: data.reflectionMode === "planar" ? "planar" : "environment",
-        quality: data.reflectionQuality, planarStrength: data.reflectionStrength, screenRefraction: true,
+        quality: data.reflectionQuality,
+        // The ice has its own live reflection strength even when open water reflects nothing.
+        planarStrength: surface.authored.kind === "lake" ? 1 : data.reflectionStrength, screenRefraction: true,
         captureIntervalMs: data.reflectionRealtime ? 0 : data.reflectionInterval,
         ...(surface.authored.kind === "lake" ? { lake: true } : {}),
         // The ocean spans terrain tiles whose skirts hang below it: clip the capture at the water plane.
@@ -231,7 +253,7 @@ export default defineRenderBinding({
           const snapshot = await prepareLakeSnapshot({ def, tiles: terrain.resident }, lake, terrain.read, signal);
           const shape = await buildLakeGeometry(snapshot, signal, undefined, work);
           if (shape.status === "dry-seed") return null;
-          if (shape.status !== "ready" || !shape.depthSlopes || !shape.coverage) throw new Error(shape.message);
+          if (shape.status !== "ready" || !shape.depthSlopes || !shape.freezeOrder || !shape.coverage) throw new Error(shape.message);
           const query = await LakeSurfaceQuery.create(shape, work);
           const sample: Surface["sample"] = (x, z) => {
             const depth = query.depthAt(x, z);
@@ -247,9 +269,10 @@ export default defineRenderBinding({
               return null;
             })
             : null;
+          const ice = await acquireIceTextures();
           const connected = shape.coverage;
           const coverage = createLakeCoverage(connected);
-          const disposeLake = () => { coverage.dispose(); releaseNormal(); };
+          const disposeLake = () => { coverage.dispose(); releaseNormal(); ice.release(); };
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             signal.throwIfAborted();
@@ -261,14 +284,16 @@ export default defineRenderBinding({
             effect = await prepareLocalWaterEffect([...lake.bounds.min, ...lake.bounds.max],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const geometry = surfaceGeometry(shape.positions, shape.depths, shape.indices);
+            geometry.setAttribute("waterFreeze", new BufferAttribute(shape.freezeOrder, 1));
             geometry.setAttribute("waterDepthSlope", new Float32BufferAttribute(shape.depthSlopes, 2));
             const waves = lakeWaveParameters({
               surfaceWavesEnabled: data.waveHeight > 0, surfaceWaveHeight: data.waveHeight, surfaceWaveLength: data.waveLength,
               surfaceWavePeriod: data.wavePeriod, surfaceWaveDirection: data.waveDirection, surfaceWaveShoreDepth: data.waveShoreDepth,
             }, shape.position[0], shape.position[2]);
             const motion = createLakeShoreMotion(waves, [shape.position[0], shape.position[2]], data.shoreWaves, data.causticSway);
+            const iceState = createLakeIce(data.ice);
             effect = {
-              ...effect,
+              ...effect, calm: iceState.calm,
               ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
               ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz, band) } : {}),
             };
@@ -283,7 +308,7 @@ export default defineRenderBinding({
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
               { effect, disposeLake, lakeShape, lakeRipples: { query, waves, state: new LakeRippleState() }, shore: motion },
-              { ...data, waves, normal, coverage, sceneDepth: lakeDepth });
+              { ...data, iceState, iceTextures: ice.textures, waves, normal, coverage, sceneDepth: lakeDepth });
           } catch (error) {
             effect?.dispose();
             disposeLake();
@@ -371,6 +396,10 @@ export default defineRenderBinding({
           return hit.status === "wet" ? { depth: hit.depth, level: at.y, normal: [0, 1, 0] } : null;
         }, { ocean, shore: motion, effect: {
           ocean: true, caustics: data.caustics, sample: (at) => depth.depthAndWet(at),
+          depthAt: (x, z) => {
+            const hit = sampleOceanCoverage(coverage, x, z);
+            return hit.status === "wet" ? hit.depth : 0;
+          },
           ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
           // On the beach the band ends at its height or its width from the water line, as a lake's wetness band.
           ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz,
@@ -412,7 +441,11 @@ export default defineRenderBinding({
         entry.surface = surface;
         entry.status = surface ? "Hazır." : "Su seviyesi kuru.";
         if (surface) {
-          if (surface.lakeShape) surface.published = shapes.set(surface.lakeShape).version;
+          if (surface.lakeShape && entry.authored.kind === "lake") {
+            const amount = iceAmount(entry.authored.data);
+            surface.material.setIce?.(amount, entry.authored.data.ice);
+            surface.published = shapes.set({ ...surface.lakeShape, iceAmount: amount }).version;
+          }
           ctx.root.add(surface.mesh);
           registerReflection(surface);
           ctx.terrainWaterEffects?.set(surface.terrain, id, surface.effect ?? null);
@@ -446,7 +479,7 @@ export default defineRenderBinding({
       entry.actor = actor;
       entry.authored = authored;
       const at = position(entry);
-      const placement = authored.kind === "lake" ? { ...authored, data: { ...authored.data, wheelRipples: undefined } } : authored;
+      const placement = authored.kind === "lake" ? { ...authored, data: { ...authored.data, wheelRipples: undefined, ice: undefined } } : authored;
       const signature = JSON.stringify([at.toArray(), placement]);
       if (entry.signature === signature) return;
       entry.signature = signature;
@@ -469,11 +502,12 @@ export default defineRenderBinding({
         if (authored.kind !== "lake" || !surface?.lakeRipples) continue;
         const { enabled, strength, interval, lifetime } = authored.data.wheelRipples;
         const { state, query, waves } = surface.lakeRipples;
-        if (!preview || !authored.data.enabled || !enabled || strength <= 0) { state.clear(); continue; }
+        const amount = iceAmount(authored.data);
+        if (!preview || !authored.data.enabled || !enabled || strength <= 0 || amount >= LAKE_ICE_STILL) { state.clear(); continue; }
         state.setSettings({ wheelRipplesEnabled: enabled, wheelRippleStrength: strength, wheelRippleInterval: interval, wheelRippleLifetime: lifetime });
         state.setLimit(limit);
         const contacts: LakeWheelContact[] = [];
-        const motion = waves.height > 0 ? { time, parameters: waves } : undefined;
+        const motion = waves.height > 0 ? { time, parameters: waves, iceAmount: amount } : undefined;
         for (const vehicle of vehicles) for (const [index, wheel] of vehicle.state.wheels.entries()) {
           const width = vehicleWheelWidth(vehicle.definition?.wheels[index] ?? wheel);
           const contact = lakeWheelContact(`${vehicle.id}/${index}`, wheel, width, surface.mesh.position.y, query, motion);
@@ -539,9 +573,13 @@ export default defineRenderBinding({
           if (!surface) continue;
           const { mesh, ocean } = surface;
           mesh.visible = preview;
+          const amount = entry.authored.kind === "lake" ? iceAmount(entry.authored.data) : 0;
           if (entry.authored.kind === "lake" && surface.lakeRipples) {
+            surface.material.setIce?.(amount, entry.authored.data.ice);
+            const shape = shapes.get(entry.actor.id);
+            if (shape && shape.version === surface.published) shape.iceAmount = amount;
             const settings = entry.authored.data.wheelRipples;
-            if (!preview || !entry.authored.data.enabled || !settings.enabled || settings.strength <= 0) surface.lakeRipples.state.clear();
+            if (!preview || !entry.authored.data.enabled || !settings.enabled || settings.strength <= 0 || amount >= LAKE_ICE_STILL) surface.lakeRipples.state.clear();
             surface.material.setLakeWheelRipples?.(surface.lakeRipples.state.ripples, settings);
           }
           if (!preview) continue;
@@ -584,7 +622,7 @@ export default defineRenderBinding({
           surface.material.update(seconds, rain);
           if (surface.wheels && dt > 0) {
             surface.wheels.setLimit(quality === "low" ? 4 : quality === "medium" ? 8 : 12);
-            const contacts = vehicles.flatMap(({ id, state, definition }) => state.wheels.flatMap((wheel, index) => {
+            const contacts = amount >= LAKE_ICE_STILL ? [] : vehicles.flatMap(({ id, state, definition }) => state.wheels.flatMap((wheel, index) => {
               const definitionWheel = definition.wheels[index];
               const contact = definitionWheel && waterWheelContact(`${id}/${index}`, wheel, vehicleWheelWidth(definitionWheel), surface.sample);
               return contact ? [contact] : [];
