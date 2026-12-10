@@ -16,11 +16,17 @@ import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { generatedOutputId } from "../../src/engine/procgen/recipeOutput.ts";
-import { BACKEND, named, openEditor, row, testBudget, watchErrors, writeLevel } from "./support.ts";
+import { BACKEND, named, openEditor, row, testBudget, watchErrors, WEBGPU, writeLevel } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** What the page meets while the server restarts under it. */
 const RESTARTING = [/WebSocket/, /ERR_CONNECTION/, /\[vite\]/, /Failed to fetch/];
+/**
+ * The WebGL2 fallback's hardware limits (16 texture units, 16 vertex attributes): a lake world with the new-level look
+ * (World Environment, SSR) draws terrain and plants past them there, where WebGPU takes the adapter's larger limits.
+ * Only the forced-WebGL run lets them through; the WebGPU run counts them as errors.
+ */
+const WEBGL2_LIMITS = WEBGPU ? [] : [/MAX_TEXTURE_IMAGE_UNITS/, /Attribute location out of range/];
 let temp: string, project: string, server: ViteDevServer, base: string;
 const LEVEL = "content/levels/Smoke";
 const LEVEL_ID = `lvl_${"5".repeat(32)}`, ENVIRONMENT = `act_${"5".repeat(32)}`;
@@ -222,7 +228,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
 test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and Play", async ({ page }) => {
   testBudget(360_000);
   const levelPath = "content/levels/Lakes";
-  const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
+  const errors = await openEditor(page, { base, level: levelPath, allow: [...RESTARTING, ...WEBGL2_LIMITS] });
   await openWindow(page);
   const addPack = page.getByTestId("world-builder-add-pack");
   if (await addPack.isVisible()) {
@@ -261,7 +267,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
       position: [x, y + 36, z + 9], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)], up: [0, 1, 0],
     }));
   }, { level: levelPath, position: lake.transform.p });
-  const reopenedErrors = await openEditor(page, { base, level: levelPath });
+  const reopenedErrors = await openEditor(page, { base, level: levelPath, allow: WEBGL2_LIMITS });
   const selectLake = async (actor: Actor) => {
     // Outliner slots are recycled as streamed actors arrive. Dispatch on the actor row in its current slot.
     await row(page, actor.id).dispatchEvent("click");
@@ -321,7 +327,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
     density: { reeds: 0 }, brushMask: [{ layer: paintId, erase: expect.any(String) }, { layer: "", erase: exclusion }],
   });
 
-  const reloadErrors = await openEditor(page, { base, level: levelPath });
+  const reloadErrors = await openEditor(page, { base, level: levelPath, allow: WEBGL2_LIMITS });
   await selectLake(lake);
   await expect(reeds).toHaveValue("0");
   await expect(excluded).toHaveValue(exclusion);
@@ -348,7 +354,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   const popup = page.context().waitForEvent("page", { timeout: 30_000 });
   await page.getByTestId("editor-play").click();
   const play = await popup;
-  const playErrors = watchErrors(play);
+  const playErrors = watchErrors(play, WEBGL2_LIMITS);
   await expect(play.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => play.evaluate(async (ids) => {
     type Ring = { rings: number; instances: number };
