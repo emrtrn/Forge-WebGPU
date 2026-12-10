@@ -4,7 +4,7 @@
  * One source: the editor's new level template and World Builder's built level
  * (a level with no look of its own) both read it, so a world starts as a new
  * level looks. Pure data; values tuned in content/levels/test (2026-11-16),
- * World Environment as saved in the reference project's L03, with TRAA and SSR
+ * World Environment surface as saved in the reference project's level L01 (2026-12-10), the rest as in L03, with TRAA and SSR
  * (2026-11-27). Only new levels use these overrides; schema defaults also serve
  * existing levels.
  */
@@ -34,14 +34,15 @@ export const NEW_LEVEL_LOOK: readonly NewLevelLookActor[] = [
       hour: 9,
       surface: {
         weatherDrivesSurface: true,
-        snowAccumulationRate: 0.1,
-        snowMeltRate: 0.05,
-        dryingRate: 0.05,
-        puddleFillRate: 0.1,
-        puddleDrainRate: 0.05,
-        snowDepthRate: 0.1,
-        snowDepthMeltRate: 0.05,
-        snowMaxDepth: 1,
+        snowAccumulationRate: 0.05,
+        snowMeltRate: 0.025,
+        wettingRate: 0.05,
+        dryingRate: 0.025,
+        puddleFillRate: 0.01,
+        puddleDrainRate: 0.025,
+        snowDepthRate: 0.05,
+        snowDepthMeltRate: 0.025,
+        snowMaxDepth: 0.5,
         wetSpread: 0.2,
         patchSize: 1.5,
       },
