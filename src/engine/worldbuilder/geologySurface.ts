@@ -3,15 +3,10 @@ import { createGeologySampler, type GeologyCandidate, type TerrainGeology } from
 import type { BriefTerrain } from "./briefTerrain.ts";
 import { briefClearings, paintWeights, PILOT_TUNING } from "./build/temporarySteps.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
+import { planGeologyLandforms } from "./geologyLandforms.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
+import { geologyHash as hash } from "./noise.ts";
 import { briefToWorld, briefWorldBounds, GROUND_VEGETATION_FACTORS, type WorldBrief } from "./worldBrief.ts";
-
-function hash(seed: number, i: number, j: number, channel: number): number {
-  let n = seed ^ Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca77) ^ Math.imul(channel, 0xc2b2ae3d);
-  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
-  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
-  return (n ^ (n >>> 16)) >>> 0;
-}
 
 export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, profile?: GeologyProfile): TerrainGeology | undefined {
   const selection = brief.geology;
@@ -46,7 +41,8 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
       candidates.push({ center: [x, z], radii: [radius, across], angle, rock: params.rock, soil: params.soil, exclusion: params.exclusion });
     }
   }
-  return { selection, seed, cellSize, candidates };
+  const landforms = selection.generatorVersion === 2 ? planGeologyLandforms(brief, terrain, profile, selection, seed) : undefined;
+  return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}) };
 }
 
 /** Shared base paint lattice. The build bakes roads and pads over these exact bytes. */

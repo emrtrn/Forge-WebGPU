@@ -12,6 +12,7 @@ import { COVERS } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { randomWorldPreview } from "../../src/engine/worldbuilder/randomWorldPreview.ts";
 import { normalizeWorldBrief } from "../../src/engine/worldbuilder/worldBrief.ts";
+import type { GeologyLandform } from "../../src/engine/terrain/terrainGeology.ts";
 import { createTerrainSurfaceQuery } from "../../src/engine/terrain/terrainSurface.ts";
 import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
@@ -61,11 +62,11 @@ afterAll(async () => {
 describe("TGE.1 surface contract", () => {
   const reference = [
     {
-      landform: "coast", seed: 1203, character: "rugged", profile: "granite", camera: [-264, 4],
+      landform: "coast", seed: 1203, character: "rugged", profile: "granite-v1.geology.json", camera: [-264, 4],
       hashes: ["ff6f1ef9c0ca5d94a73e1145096d373323c18f40d8a372adf9a8facfe27d78e9", "58e0b881bfe730b469909ea88052a0eb3ffdf068cbb9a70f6f9c4728fb143068", "f4ce83fb2b9bbdef21176840b37d7529dee50b5f3043b33e073b05597cb54ac2"],
     },
     {
-      landform: "valley", seed: 37687, character: "terraced", profile: "sandstone", camera: [132.614, 20.513],
+      landform: "valley", seed: 37687, character: "terraced", profile: "layered-sandstone-v1.geology.json", camera: [132.614, 20.513],
       hashes: ["ec16fe8e589b05f309d63354fdec5791f81e695e9cbc48c33e5f01cb43b9b7cc", "8d999e97240ba6e51b6da98c900c1071a1cf724f596b8b5d5f3da93e729784b7", "0326fb48ea23ad20dbf409cda3c34530399dafcbe7a6e034f76dc4ada6a16a29"],
     },
   ] as const;
@@ -83,7 +84,9 @@ describe("TGE.1 surface contract", () => {
     const rebuilt = await runWorldBrief({ ...options, brief: legacy.brief, force: true });
     expect(fingerprint(rebuilt)).toEqual([...hashes, "3b67a9939850219550c05b2d45f5bd92f848ef0979c0aaf50e61609f85ee7b8f"]);
 
-    const geology = worldGeologySelection(character, profile);
+    const geology = {
+      character, profile: `engine:content/packs/worldbuilder/profiles/${profile}`, profileVersion: 1, generatorVersion: 1 as const,
+    };
     const request = validateRandomWorldRequest({ out: legacy.folder, force: true, world: { ...world, geology } });
     const fromEditor = await run(request.out, { world: request.world, force: request.force });
     const source = normalizeWorldBrief(JSON.parse(await text(fromEditor.brief)).data).brief!;
@@ -163,6 +166,67 @@ describe("TGE.1 surface contract", () => {
     }
   }, 60_000); // Four 1 km builds with project scans and writes under the parallel suite.
 });
+
+function inLandform(form: GeologyLandform, x: number, z: number): boolean {
+  if (form.kind === "bench") {
+    const dx = x - form.center[0], dz = z - form.center[1];
+    const c = Math.cos(form.downhill), s = Math.sin(form.downhill);
+    return ((c * dx + s * dz) / form.radii[1]) ** 2 + ((c * dz - s * dx) / form.radii[0]) ** 2 < 1;
+  }
+  for (let i = 1; i < form.points.length; i += 1) {
+    const a = form.points[i - 1]!, b = form.points[i]!;
+    const dx = b.at[0] - a.at[0], dz = b.at[1] - a.at[1];
+    const ux = x - a.at[0], uz = z - a.at[1];
+    const t = Math.max(0, Math.min(1, (ux * dx + uz * dz) / (dx * dx + dz * dz)));
+    const distance = Math.hypot(ux - dx * t, uz - dz * t);
+    if (distance < Math.max(a.halfWidth, b.halfWidth)) return true;
+  }
+  return false;
+}
+
+test("TGE.3 preview and builds share deterministic landforms and tile edges", async () => {
+  const world: RandomWorldRunOptions["world"] = {
+    ...WORLD, landform: "valley", seed: 37687, mountainHeight: "medium", cover: "meadow", settlements: [],
+  };
+  const geology = worldGeologySelection("terraced", "sandstone");
+  const selection = { ...world, geology };
+  const [{ cover }, profile] = await Promise.all([
+    readFile(COVERS.meadow.slice(7), "utf8").then((json) => normalizeGroundCover(JSON.parse(json).data)),
+    readFile(geology.profile.slice(7), "utf8").then((json) => normalizeGeologyProfile(JSON.parse(json).data)),
+  ]);
+  const preview = randomWorldPreview({ id: "preview", name: "Preview", ...selection }, cover!, 40, profile);
+  const first = await run("content/levels/MesoValley", { world: selection });
+  const repeat = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
+  const neutral = await run("content/levels/MesoNeutral", { world });
+  const { def, tiles, tileBytes } = first.build;
+  expect(preview.geology).toEqual(def.geology);
+  const forms = def.geology!.landforms!;
+  expect(forms.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["bench", "gully"]));
+
+  let changed = 0, unchanged = 0;
+  for (const [key, tile] of tiles) {
+    expect(Buffer.compare(tileBytes.get(key)!, repeat.build.tileBytes.get(key)!)).toBe(0);
+    const { x, z, size, heights } = tile;
+    const east = tiles.get(`${x + 1}_${z}`), south = tiles.get(`${x}_${z + 1}`);
+    const original = neutral.build.tiles.get(key)!.heights;
+    for (let j = 0; j < size; j += 1) {
+      if (east && heights[j * size + size - 1] !== east.heights[j * size]) throw new Error(`east edge mismatch at ${key}`);
+      if (south && heights[(size - 1) * size + j] !== south.heights[j]) throw new Error(`south edge mismatch at ${key}`);
+      for (let i = 0; i < size; i += 1) {
+        if (heights[j * size + i] === original[j * size + i]) {
+          unchanged += 1;
+          continue;
+        }
+        const wx = def.origin[0] + (x * def.tileQuads + i) * def.spacing;
+        const wz = def.origin[2] + (z * def.tileQuads + j) * def.spacing;
+        if (!forms.some((form) => inLandform(form, wx, wz))) throw new Error(`height changed outside landforms at ${wx}, ${wz}`);
+        changed += 1;
+      }
+    }
+  }
+  expect(changed).toBeGreaterThan(0);
+  expect(unchanged).toBeGreaterThan(changed);
+}, 60_000);
 
 describe("world:random", () => {
   test("writes a level folder the project's asset index reads without an issue", async () => {

@@ -197,7 +197,12 @@ export function distanceField(spec: GridSpec, sources: readonly DistanceSource[]
 }
 
 /** Exact distance from one point to a source's surface, as `distanceField` measures it (uncapped). */
-export function sourceDistance([x, z]: WorldPoint, source: DistanceSource): number {
+export function sourceDistance(point: WorldPoint, source: DistanceSource): number;
+export function sourceDistance(x: number, z: number, source: DistanceSource): number;
+export function sourceDistance(pointOrX: WorldPoint | number, sourceOrZ: DistanceSource | number, shape?: DistanceSource): number {
+  const x = typeof pointOrX === "number" ? pointOrX : pointOrX[0];
+  const z = typeof pointOrX === "number" ? sourceOrZ as number : pointOrX[1];
+  const source = shape ?? sourceOrZ as DistanceSource;
   if (source.kind === "point") return Math.max(0, Math.hypot(x - source.position[0], z - source.position[1]) - (source.radius ?? 0));
   if (source.kind === "polygon") {
     if (insidePolygon(x, z, source.polygon)) return 0;

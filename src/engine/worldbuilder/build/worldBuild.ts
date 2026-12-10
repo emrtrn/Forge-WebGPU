@@ -46,6 +46,7 @@ import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../
 import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
+import { shapeBriefTerrain } from "../geologyLandforms.ts";
 import type { GeologyProfile } from "../geologyProfile.ts";
 import { createTerrainSurfaceQuery } from "../../terrain/terrainSurface.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
@@ -290,7 +291,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const generated = input.generated ?? (() => null);
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
   const bounds = briefWorldBounds(brief);
-  const ground = createBriefTerrain(brief);
+  const base = createBriefTerrain(brief);
+  const geology = planTerrainGeology(brief, base, input.geologyProfile);
+  const ground = shapeBriefTerrain(brief, base, geology);
   const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
@@ -313,7 +316,6 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     heightMin: briefElevationToWorld(brief, terrain.heightRange[0]), heightMax: briefElevationToWorld(brief, terrain.heightRange[1]),
   });
   const def = created.def;
-  const geology = planTerrainGeology(brief, ground, input.geologyProfile);
   if (geology) def.geology = geology;
   def.origin = [
     def.origin[0] + (bounds.min[0] + bounds.max[0]) / 2,

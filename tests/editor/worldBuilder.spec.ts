@@ -334,7 +334,7 @@ test("TGE.1 previews geology and builds it in a new level by default", async ({ 
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
   expect(await text(`${source}/level.json`)).toBe(original);
   const definition = JSON.parse(await text(`${destination}/terrain/terrain.terrain.json`));
-  expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 1 });
+  expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 2 });
   expect(definition.data.geology.candidates.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

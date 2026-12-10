@@ -30,11 +30,15 @@ that does not, and the editor's World Builder window adds them.
   geology records the profile file, profile version, generator version and
   character. Keep released profile files and versions available for rebuilds.
   Neutral uses the existing brief and build path.
+  Version 2 profiles terrace the heightfield along broad strata belts and cut
+  branching gullies that widen downstream. Both run before roads are routed,
+  with clearance around water and reserved ground.
 
 World Builder previews the same base paint lattice as the build. Its geology
-overlay shows candidate footprints. The build adds road and pad paint over that
-lattice and queries the CPU exclusion mask for automatic scatter. In an existing
-level, recorded heights and paint are the source for surface queries.
+overlay shows paint ellipses, bench footprints and gully centrelines. The build
+adds road and pad paint over that lattice and queries the CPU exclusion mask for
+automatic scatter. In an existing level, recorded heights and paint are the
+source for surface queries.
 
 Use `world:brief -- --project <project> --brief <brief> --out <fresh-level-folder>`
 to compare a regeneration while preserving the source level and its edits.

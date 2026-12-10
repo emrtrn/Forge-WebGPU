@@ -1,0 +1,24 @@
+{
+  "schema": "forge.geologyProfile/1",
+  "id": "ast_95c313227f604caca607b7a8cf46b6d5",
+  "data": {
+    "version": 2,
+    "cellSize": 96,
+    "characters": {
+      "rugged": {
+        "density": 0.75, "radius": 23, "aspect": 0.65, "rock": 0.72, "soil": 0.52, "exclusion": 0.95,
+        "landforms": {
+          "bench": { "cellSize": 300, "density": 0.5, "radius": 140, "aspect": 0.5, "baseStep": 2.5, "run": 20, "riser": 0.34, "warp": 1.5, "dip": 3, "slope": [8, 30], "smooth": 18, "transition": 28 },
+          "gully": { "density": 0.55, "areaMin": 3000, "areaRef": 20000, "depth": 5, "halfWidth": 8 }
+        }
+      },
+      "terraced": {
+        "density": 0.9, "radius": 23, "aspect": 0.35, "rock": 0.85, "soil": 0.7, "exclusion": 1,
+        "landforms": {
+          "bench": { "cellSize": 280, "density": 0.95, "radius": 190, "aspect": 0.55, "baseStep": 2.5, "run": 20, "riser": 0.32, "warp": 2.4, "dip": 2.5, "slope": [6, 32], "smooth": 20, "transition": 28 },
+          "gully": { "density": 0.26, "areaMin": 8200, "areaRef": 25000, "depth": 3.5, "halfWidth": 7.5 }
+        }
+      }
+    }
+  }
+}

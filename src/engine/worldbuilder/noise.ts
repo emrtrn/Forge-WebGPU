@@ -10,6 +10,14 @@
 const GRADIENT_X = Float64Array.from({ length: 16 }, (_, index) => Math.cos(index * Math.PI / 8));
 const GRADIENT_Z = Float64Array.from({ length: 16 }, (_, index) => Math.sin(index * Math.PI / 8));
 
+/** Independent channels for geology's per-cell choices. */
+export function geologyHash(seed: number, i: number, j: number, channel: number): number {
+  let n = seed ^ Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca77) ^ Math.imul(channel, 0xc2b2ae3d);
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+
 function hash(ix: number, iz: number, seed: number): number {
   let h = Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iz, 0x165667b1) ^ seed;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);

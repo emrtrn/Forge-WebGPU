@@ -18,6 +18,7 @@ import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type Co
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
+import { shapeBriefTerrain } from "./geologyLandforms.ts";
 import type { TerrainGeology } from "../terrain/terrainGeology.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
@@ -76,9 +77,10 @@ export function randomWorldPreview(
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
-  const terrain = createBriefTerrain(brief);
+  const base = createBriefTerrain(brief);
+  const geology = planTerrainGeology(brief, base, profile);
+  const terrain = shapeBriefTerrain(brief, base, geology);
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
-  const geology = planTerrainGeology(brief, terrain, profile);
   const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
   const { min, max } = briefWorldBounds(brief);
   const [width, depth] = [max[0] - min[0], max[1] - min[1]];

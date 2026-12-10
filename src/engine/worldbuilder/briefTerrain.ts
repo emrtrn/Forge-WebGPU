@@ -294,33 +294,44 @@ function centreline(line: WorldPoint[]): { points: WorldPoint[]; anchors: number
   return { points, anchors };
 }
 
-/** The brief's hills and mountains as a height offset, or null without relief. */
-function reliefOffset(brief: WorldBrief, shapes: readonly ValleyShape[]): ((x: number, z: number) => number) | null {
-  const relief = brief.terrain.relief;
-  if (!relief || (!relief.hills && !relief.mountains)) return null;
+/** Shared geometry for macro and local relief protection. */
+export function briefProtectionSources(brief: WorldBrief, shapes = brief.valleys.map((valley) => valleyShape(brief, valley))) {
   const world = (point: [number, number]) => briefToWorld(brief, point);
   const nodes = new Map(brief.roads.nodes.map((node) => [node.id, world(node.at)]));
+  const settlements = brief.settlements.map((settlement): DistanceSource => ({
+    kind: "point", position: world(settlement.center), radius: settlement.radius ?? SETTLEMENT_REACH,
+  }));
+  const pads = brief.landmarks.flatMap((landmark): Array<{ source: DistanceSource; falloff: number }> => landmark.pad ? [{
+    source: { kind: "point", position: world(landmark.at), radius: Math.hypot(...landmark.pad.size) / 2 },
+    falloff: landmark.pad.falloff,
+  }] : []);
+  const roads = brief.roads.edges.flatMap((edge): DistanceSource[] => {
+    const [from, to] = [nodes.get(edge.from), nodes.get(edge.to)];
+    return from && to ? [{ kind: "polyline", points: [from, ...(edge.corridor ?? []).map(world), to] }] : [];
+  });
+  const water = brief.water.map((water): DistanceSource => (water.line
+    ? { kind: "polyline", points: water.line.map(world) }
+    : { kind: "polygon", polygon: lakeOutline(water.polygon!.map(world)) }));
+  const valleyFloors = shapes.map((shape): DistanceSource => ({
+    kind: "polygon",
+    polygon: [...shape.rows.map((row): WorldPoint => [row.floorW, row.z]), ...[...shape.rows].reverse().map((row): WorldPoint => [row.floorE, row.z])],
+  }));
+  return { settlements, pads, roads, water, valleyFloors };
+}
+
+/** The brief's hills and mountains as a height offset, or null without relief. */
+function reliefOffset(brief: WorldBrief, shapes: ValleyShape[]): ((x: number, z: number) => number) | null {
+  const relief = brief.terrain.relief;
+  if (!relief || (!relief.hills && !relief.mountains)) return null;
+  const sources = briefProtectionSources(brief, shapes);
   const protections: ReliefProtection[] = [];
   const protect = (id: keyof typeof relief.clear, sources: DistanceSource[]): void => {
     if (sources.length) protections.push({ id, sources, ...relief.clear[id] });
   };
-  protect("settlements", [
-    ...brief.settlements.map((settlement): DistanceSource => ({ kind: "point", position: world(settlement.center), radius: settlement.radius ?? SETTLEMENT_REACH })),
-    ...brief.landmarks.filter((landmark) => landmark.pad).map((landmark): DistanceSource => ({
-      kind: "point", position: world(landmark.at), radius: Math.hypot(...landmark.pad!.size) / 2,
-    })),
-  ]);
-  protect("roads", brief.roads.edges.flatMap((edge): DistanceSource[] => {
-    const [from, to] = [nodes.get(edge.from), nodes.get(edge.to)];
-    return from && to ? [{ kind: "polyline", points: [from, ...(edge.corridor ?? []).map(world), to] }] : [];
-  }));
-  protect("water", brief.water.map((water): DistanceSource => (water.line
-    ? { kind: "polyline", points: water.line.map(world) }
-    : { kind: "polygon", polygon: lakeOutline(water.polygon!.map(world)) })));
-  protect("valleyFloors", shapes.map((shape): DistanceSource => ({
-    kind: "polygon",
-    polygon: [...shape.rows.map((row): WorldPoint => [row.floorW, row.z]), ...[...shape.rows].reverse().map((row): WorldPoint => [row.floorE, row.z])],
-  })));
+  protect("settlements", [...sources.settlements, ...sources.pads.map(({ source }) => source)]);
+  protect("roads", sources.roads);
+  protect("water", sources.water);
+  protect("valleyFloors", sources.valleyFloors);
   const bounds = briefWorldBounds(brief);
   const mountains = relief.mountains;
   // The bounds reach past the terrain so the mountains stand at full height on its edges.

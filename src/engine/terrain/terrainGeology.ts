@@ -7,7 +7,7 @@ export interface TerrainGeologySelection {
   character: Exclude<TerrainCharacter, "legacy">;
   profile: string;
   profileVersion: number;
-  generatorVersion: 1;
+  generatorVersion: 1 | 2;
   density?: number;
 }
 
@@ -21,12 +21,48 @@ export interface GeologyCandidate {
   exclusion: number;
 }
 
+export interface GeologyBench {
+  kind: "bench";
+  priority: number;
+  center: [number, number];
+  /** Half lengths along the contour and down the slope. */
+  radii: [number, number];
+  /** Downhill from +X towards +Z, in radians. */
+  downhill: number;
+  /** Width of the fade inside the ellipse. */
+  transition: number;
+  step: number;
+  phase: number;
+  /** Bed rise per metre along X and Z. */
+  dip: [number, number];
+  /** Share of a step occupied by the riser. */
+  riser: number;
+  /** Bed height variation in metres. */
+  warp: number;
+  /** Standard deviation of the local height filter, in metres. */
+  smooth: number;
+  /** Slope window in degrees, measured on the filtered ground. */
+  slope: [number, number];
+}
+
+export interface GeologyGully {
+  kind: "gully";
+  priority: number;
+  /** Downstream. No effect past halfWidth from the line. */
+  points: Array<{ at: [number, number]; halfWidth: number; depth: number }>;
+}
+
+export type GeologyLandform = GeologyBench | GeologyGully;
+export const MAX_GEOLOGY_LANDFORMS = 4096;
+export const MAX_GULLY_POINTS = 256;
+
 export interface TerrainGeology {
   selection: TerrainGeologySelection;
   seed: number;
   cellSize: number;
   candidates: GeologyCandidate[];
-  /** Terrain movement since generation in world X/Z metres. Candidates stay in the generation frame: world = candidate + offset. */
+  landforms?: GeologyLandform[];
+  /** Candidates and landforms stay in the generation frame: world = generation point + offset. */
   offset?: [number, number];
 }
 
@@ -51,9 +87,46 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
   if (typeof profile !== "string" || !/^(?:engine:)?[\w .-]+(?:\/[\w .-]+)*\.geology\.json$/.test(profile)
     || profile.split("/").some((part) => part === "." || part === "..")) throw new Error("invalid geology.profile path");
   if (!inRange(profileVersion, 1, 65535) || !Number.isInteger(profileVersion)) throw new Error("invalid geology.profileVersion");
-  if (generatorVersion !== 1) throw new Error("unsupported geology.generatorVersion");
+  if (generatorVersion !== 1 && generatorVersion !== 2) throw new Error("unsupported geology.generatorVersion");
   if (density !== undefined && !inRange(density, 0, 1)) throw new Error("geology.density must be within 0..1");
   return { character, profile, profileVersion, generatorVersion, ...(density === undefined ? {} : { density }) };
+}
+
+function geologyPair(value: unknown, min: number, max: number): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 && inRange(value[0], min, max) && inRange(value[1], min, max);
+}
+
+function normalizeLandform(value: unknown): GeologyLandform {
+  if (!isJsonObject(value) || !inRange(value.priority, 0, 65535) || !Number.isInteger(value.priority)) {
+    throw new Error("invalid geology landform priority");
+  }
+  const { kind, priority } = value;
+  if (kind === "bench") {
+    const { center, radii, downhill, transition, step, phase, dip, riser, warp, smooth, slope } = value;
+    if (Object.keys(value).some((key) => !["kind", "priority", "transition", "center", "radii", "downhill", "step", "phase", "dip", "riser", "warp", "smooth", "slope"].includes(key))
+      || !geologyPair(center, -1e8, 1e8) || !geologyPair(radii, 1, 1024) || !inRange(downhill, -2 * Math.PI, 2 * Math.PI)
+      || !inRange(transition, 0.01, 1024) || !inRange(step, 0.01, 256) || !inRange(phase, -1024, 1024)
+      || !geologyPair(dip, -1, 1) || !inRange(riser, 0.01, 0.99) || !inRange(warp, 0, 64)
+      || !inRange(smooth, 6, 36) || !geologyPair(slope, 1, 62) || slope[0] > slope[1]) {
+      throw new Error("invalid geology bench bounds or fields");
+    }
+    return { kind, priority, center: [...center], radii: [...radii], downhill, transition, step, phase, dip: [...dip], riser, warp, smooth, slope: [...slope] };
+  }
+  if (kind !== "gully") throw new Error("unknown geology landform kind");
+  const { points } = value;
+  if (Object.keys(value).some((key) => !["kind", "priority", "points"].includes(key))
+    || !Array.isArray(points) || points.length < 2 || points.length > MAX_GULLY_POINTS) throw new Error("invalid geology gully points or fields");
+  const normalized: GeologyGully["points"] = [];
+  for (const point of points) {
+    if (!isJsonObject(point) || Object.keys(point).some((key) => !["at", "halfWidth", "depth"].includes(key))
+      || !geologyPair(point.at, -1e8, 1e8) || !inRange(point.halfWidth, 1, 256) || !inRange(point.depth, 0, 256)) {
+      throw new Error("invalid geology gully point bounds or fields");
+    }
+    const previous = normalized.at(-1);
+    if (previous && previous.at[0] === point.at[0] && previous.at[1] === point.at[1]) throw new Error("duplicate geology gully point");
+    normalized.push({ at: [...point.at], halfWidth: point.halfWidth, depth: point.depth });
+  }
+  return { kind, priority, points: normalized };
 }
 
 export function normalizeTerrainGeology(value: unknown): TerrainGeology {
@@ -87,7 +160,12 @@ export function normalizeTerrainGeology(value: unknown): TerrainGeology {
     used.add(key);
     return { center: [x, z], radii: [radii[0], radii[1]], angle, rock, soil, exclusion };
   });
-  return { selection: normalizeTerrainGeologySelection(value.selection), seed, cellSize, candidates: entries,
+  const selection = normalizeTerrainGeologySelection(value.selection);
+  const { landforms } = value;
+  if (landforms !== undefined && (selection.generatorVersion !== 2
+    || !Array.isArray(landforms) || landforms.length > MAX_GEOLOGY_LANDFORMS)) throw new Error("invalid terrain geology landforms");
+  return { selection, seed, cellSize, candidates: entries,
+    ...(landforms === undefined ? {} : { landforms: Array.from(landforms, normalizeLandform) }),
     ...(movement ? { offset: movement } : {}) };
 }
 

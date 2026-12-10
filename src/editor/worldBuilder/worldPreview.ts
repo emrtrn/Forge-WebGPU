@@ -39,9 +39,28 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     const worldScale = size / preview.extent;
     context.strokeStyle = "#ffd58f";
     context.lineWidth = scale;
-    for (const { center: [x, z], radii: [rx, rz], angle } of preview.geology.candidates) {
+    const [ox, oz] = preview.geology.offset ?? [0, 0];
+    const uv = ([x, z]: readonly [number, number]): [number, number] =>
+      [0.5 + (x + ox) / preview.extent, 0.5 + (z + oz) / preview.extent];
+    for (const { center, radii: [rx, rz], angle } of preview.geology.candidates) {
       context.beginPath();
-      context.ellipse(size / 2 + x * worldScale, size / 2 + z * worldScale, rx * worldScale, rz * worldScale, angle, 0, Math.PI * 2);
+      context.ellipse(...at(uv(center)), rx * worldScale, rz * worldScale, angle, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.lineJoin = "round";
+    for (const form of preview.geology.landforms ?? []) {
+      if (form.kind === "bench") {
+        const [x, z] = at(uv(form.center));
+        const [contour, slope] = form.radii, tick = Math.min(12, slope) * worldScale;
+        context.strokeStyle = "#f6a4bc";
+        context.beginPath();
+        context.ellipse(x, z, slope * worldScale, contour * worldScale, form.downhill, 0, 2 * Math.PI);
+        context.moveTo(x, z);
+        context.lineTo(x + Math.cos(form.downhill) * tick, z + Math.sin(form.downhill) * tick);
+      } else {
+        context.strokeStyle = "#9edee8";
+        trace(form.points.map(({ at }) => uv(at)));
+      }
       context.stroke();
     }
   }
