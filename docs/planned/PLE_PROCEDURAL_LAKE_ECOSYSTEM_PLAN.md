@@ -1,6 +1,8 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.32 · 2026-12-10 · Kullanıcı PLE-10'u görsel olarak kabul etti; PLE-10 kapandı. PLE-12 (göl buzu) başladı.
+**Sürüm:** v0.34 · 2026-12-10 · Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı.
+Önceki: v0.33 · 2026-12-10 · PLE-12 (göl buzu) uygulandı, teknik kapı geçti; görsel kabul kullanıcıda.
+Önceki: v0.32 · 2026-12-10 · Kullanıcı PLE-10'u görsel olarak kabul etti; PLE-10 kapandı. PLE-12 (göl buzu) başladı.
 Önceki: v0.31 · 2026-12-10 · PLE-10 (göl bitkilerinde mevsim) uygulandı, teknik kapı geçti; görsel kabul kullanıcıda.
 Önceki: v0.30 · 2026-12-10 · Kullanıcı PLE-09'un kapanışını onayladı; PLE-09 kapandı. G6 gönderim bütçesi ayrı iş oldu.
 Önceki: v0.29 · 2026-12-10 · PLE-09 toplu ölçümü yapıldı (`measure:lake-ecosystem`), yansıma kendi LOD payını aldı. G6 gönderimi ekosistem kapalıyken de aşılıyor; kapı kararı kullanıcıda.
@@ -148,7 +150,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 | E · Ürünleştirme | PLE-08, PLE-09 (kapandı 2026-12-10) | Yüksek |
 | F · Sonraki | PLE-10 (kapandı 2026-12-10); nehir / dere (göl bitince, ayrı plan) | Sonraki |
 | G · Su hareketi | PLE-11 (kostik, köpük, kıyı dalgası; okyanusla ortak) | Kapandı (2026-12-02) |
-| H · Buz | PLE-12 (göl buzu) | Sürüyor |
+| H · Buz | PLE-12 (göl buzu) | Kapandı |
 
 ### PLE-00 · Doğrulama ve referans sahneler
 
@@ -909,8 +911,8 @@ Kıyı dalgası okyanusta da kullanılacak: göl ve okyanus ortak bir kıyı dal
 görünsün. Buz karla kaplanmasın (düz araziye benzer). Öncelik görsel kalite. Bu dilim su görünümünü değiştirir;
 §1 ve §6'daki "su kodu değişmez" sınırı PLE-11'de olduğu gibi yalnız bu dilim için kalkar.
 
-**Durum:** başladı (kullanıcı onayı, 2026-12-10). Uygulama Codex'te (bu işe özel `gpt-6.2-astra`, high), inceleme, ölçüm
-ve docs Claude'da.
+**Durum:** kapandı; teknik kapı geçti, kullanıcı görsel olarak kabul etti (2026-12-10). 12a'yı Codex (`gpt-6.2-astra`, high)
+yazdı; kotası bitince shader'ı, dokuları ve ölçümü Claude tamamladı.
 
 **Kapsam:** yalnız göl. Nehir, okyanus ve su birikintisi donmaz. Buzun üstünde yürüme / sürüş: K-PLE-9.
 
@@ -944,19 +946,20 @@ yansımadan anlaşılır. Arkadan öne katmanlar:
 | Yüzey | Cilalı buz yansıması, hafif dalgalı cam gibi | Mevcut planar yansıma, buzun normali ve pürüzüyle |
 
 - **Işık:** çatlak, kabarcık ve kırağı gerçek difüz yüzeydir (`colorNode`); güneş, gölge ve gece ışığını alır.
-  Saydam gövde bugünkü gibi ışınım olarak kalır. Beyazlar emissive yazılmaz, yoksa gece parlar.
+  Buzun kendi saçtığı renk de ışık alır (ışınım kalırsa gece parlar); yalnız kırılıp geçen sahne ışınımdır.
+  Planar yansıma çizen göl ortamı yalnız difüz olarak alır (`DiffuseEnvironmentNode`).
 - **Kıyı:** arazideki kar su çizgisinde kesilmez, ilk ~0,3 m derinlik boyunca buzun kenarına doğru incelir; buz
   karlı kıyının altından başlar. Sazlar buzun içinden çıkar.
 - **Dipteki kar (bilinen hata):** su altında kalan arazi kar tutmaz (renk ve yükselme), su çizgisi materyalli kaya
   su kotunun altında kar almaz (K-PLE-8'in göl kotu tablosu). Donmadan bağımsız düzelir.
-- **Tekrar:** doku iki ölçekte ve döndürülmüş örneklenir. Paralaks ve kabarcık mesafeyle söner; uzakta yalnız
+- **Tekrar:** her levha dokuyu kendi dönüşü ve kaymasıyla, kırağı iki çapraz ölçekte okur. Paralaks ve kabarcık mesafeyle söner; uzakta yalnız
   levha, kırağı ve yansıma kalır.
 
 #### Dokular
 
 Gürültü tarifi değil, Codex imagegen: üç kaynak (siyah buzda çatlak ağı, kabarcık öbekleri, kırağı). Bir betik
 bunları döşenebilir yapar ve iki dokuya paketler: `T_LakeIce_Detail` (R ana çatlak, G kılcal, B kabarcık, A kırağı)
-ve `T_LakeIce_Surface` (RG normal, B pürüz). 2048, KTX2, starter paketinde; sudaki normal dokusu gibi sabit GUID'le
+ve `T_LakeIce_Surface` (RG eğim, B yükseklik). 1024² (kaynaklar yaklaşık bu çözünürlükte), KTX2, `tools/lake-ice/bake.ts`, starter paketinde; sudaki normal dokusu gibi sabit GUID'le
 okunur, yoksa göl düz saydam buz çizer. Göl materyali parça gölgelendiricide 16 örneklenen doku sınırının altında
 kalır (planar yansıma + gölge + yağış siperi açıkken sayılır); aşarsa iki doku tek dokuya iner.
 
@@ -968,17 +971,22 @@ Scale`. Hepsi uniform: kaydırıcı gölü yeniden kurmaz. Eski level'lar varsay
 
 #### Adımlar
 
-- [ ] **12a · Donma:** `lakeIce.ts` ve testleri (miktar, sıra, cephe), şema, `waterFreeze` niteliği, dalga / köpük /
+- [x] **12a · Donma:** `lakeIce.ts` ve testleri (miktar, sıra, cephe), şema, `waterFreeze` niteliği, dalga / köpük /
       kostik / halkaların sönmesi, yüzen yaprakların CPU ikizi, sade düz buz rengi. Dipteki kar düzeltmesi.
-- [ ] **12b · Dokular:** imagegen kaynakları, paketleme betiği, KTX2, lisans / köken kaydı. Claude dokuları açıp
+- [x] **12b · Dokular:** imagegen kaynakları, paketleme betiği, KTX2, lisans / köken kaydı. Claude dokuları açıp
       ölçer (döşeme dikişi, kanal doluluğu).
-- [ ] **12c · Buz shader'ı:** yukarıdaki katmanlar (`render/water/lakeIceMaterial.ts`; `waterMaterial.ts` büyümez),
+- [x] **12c · Buz shader'ı:** yukarıdaki katmanlar (`render/water/lakeIce.ts`; `waterMaterial.ts` büyümez),
       editör alanları.
-- [ ] **12d · Kapı ve ölçüm** (Claude).
+- [x] **12d · Kapı ve ölçüm** (`npm run measure:lake-ice`).
 - *Kapı:* kar 0 → tam → 0 geçişinde pipeline +0, shader modülü +0; karsız çekim buzdan önceki çekimle aynı; tam
   buzda iki kare arasında su hareketi yok; su altı arazisi karsız; doku sayısı ≤ 16; buzun GPU payı göl kıyısı
   pozunda 1080p `high` ≤ 1,0 ms; WebGL2 hatasız. Çekimler: ilk donma, yarı donmuş, tam buz (yakın / göz hizası /
   yüksek), tam buz 07:00 ve gece. Görsel kabul kullanıcıda.
+- *Sonuç (2026-12-10):* donma ve çözülmede pipeline +0, shader modülü +0, konsol hatası 0 (WebGPU ve WebGL2). Buzun
+  GPU payı (aynı kar, buzsuz / tam buz): göl kıyısı +0,92 ms, göz hizası +0,92 ms, genel bakış +0,98 ms, ekranın
+  tamamı yakın buzken +1,44 ms; gönderim değişmedi. En çok doku okuyan parça gölgelendirici 14 doku örnekliyor. Karsız
+  göl, buzdan önceki mevsim çekimleriyle göze aynı (fark dalga ve rüzgâr zamanı). Çatlak perdeleri ve alt
+  kabarcıklar piksel 10 cm'yi aşınca okunmaz.
 
 ### Sonraki · Nehir ve dere
 
@@ -1058,3 +1066,5 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-10 | Kullanıcı PLE-09'un kapanışını onayladı; PLE-09 kapandı. G6 gönderimi (orman + yansıma, ekosistem kapalıyken de 3 ms üstünde) ayrı iş. |
 | 2026-12-10 | PLE-10: göl bitkileri mevsimi izliyor (`herb` tepki grubu, 11 aile, `measure:lake-seasons`). Teknik kapı geçti: mevsim geçişinde pipeline +0, yerleşim ve kaynaklar sabit. Görsel kabul kullanıcıda. |
 | 2026-12-10 | Kullanıcı PLE-10'u görsel olarak kabul etti; PLE-10 kapandı. Kar yükselince gölün donmasını ve kaliteli bir buz shader'ı istedi; PLE-12 planlandı. |
+| 2026-12-10 | PLE-12: göl kar derinliğiyle kıyıdan ortaya donuyor; saydam buz, çatlak perdeleri, kabarcık, kırağı ve yansıma. Su altındaki arazi kar tutmuyor, kıyı karı buzda inceliyor. Teknik kapı geçti (`measure:lake-ice`): kıyıda +0,92 ms. Görsel kabul kullanıcıda. |
+| 2026-12-10 | Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı. |
