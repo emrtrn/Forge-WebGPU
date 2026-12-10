@@ -65,6 +65,20 @@ export interface GpuInstanceStore extends GpuInstances {
   slotFor(handle: number): number;
 }
 
+/**
+ * Marks slots `low..high` for upload, keeping the ranges an earlier flush left: three drops a range only when it
+ * uploads the buffer, and a flush with no draw or cull between (a view that dispatched nothing) must not lose them.
+ */
+function widenUpdate(buffer: StorageBufferAttribute, floats: number, low: number, high: number): void {
+  for (const { start, count } of buffer.updateRanges) {
+    low = Math.min(low, Math.floor(start / floats));
+    high = Math.max(high, Math.ceil((start + count) / floats) - 1);
+  }
+  buffer.clearUpdateRanges();
+  buffer.addUpdateRange(low * floats, (high - low + 1) * floats);
+  buffer.needsUpdate = true;
+}
+
 function capacityFor(count: number): number {
   let capacity = MIN_CAPACITY;
   while (capacity < count) capacity *= 2;
@@ -207,10 +221,8 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
         replaced = false;
         matrixBuffer.needsUpdate = true; extraBuffer.needsUpdate = true;
       } else if (dirtyHigh >= dirtyLow) {
-        matrixBuffer.clearUpdateRanges(); extraBuffer.clearUpdateRanges();
-        matrixBuffer.addUpdateRange(dirtyLow * MATRIX_FLOATS, (dirtyHigh - dirtyLow + 1) * MATRIX_FLOATS);
-        extraBuffer.addUpdateRange(dirtyLow * EXTRA_FLOATS, (dirtyHigh - dirtyLow + 1) * EXTRA_FLOATS);
-        matrixBuffer.needsUpdate = true; extraBuffer.needsUpdate = true;
+        widenUpdate(matrixBuffer, MATRIX_FLOATS, dirtyLow, dirtyHigh);
+        widenUpdate(extraBuffer, EXTRA_FLOATS, dirtyLow, dirtyHigh);
       }
       dirtyLow = Infinity; dirtyHigh = -1;
     },

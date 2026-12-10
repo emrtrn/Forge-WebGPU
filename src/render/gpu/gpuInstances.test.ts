@@ -44,6 +44,7 @@ describe("gpu instances", () => {
     set.addMany(new Float32Array(64 * 16), 64);
     set.flush();
     const buffer = set.matrixBuffer;
+    buffer.clearUpdateRanges(); // the renderer's upload of the first flush
     set.move(10, matrix(1));
     set.move(12, matrix(2));
     set.flush();
@@ -54,5 +55,22 @@ describe("gpu instances", () => {
     expect(set.generation).toBe(1);
     expect(set.matrixBuffer).not.toBe(buffer);
     expect(xs(set).slice(10, 13)).toEqual([1, 0, 2]);
+  });
+
+  test("a flush keeps the range an earlier flush left until the renderer uploads it", () => {
+    const set = createGpuInstances(64);
+    set.addMany(new Float32Array(64 * 16), 64);
+    set.flush();
+    set.clear();
+    set.addMany(new Float32Array(64 * 16), 64);
+    set.flush();
+    const buffer = set.matrixBuffer, extra = set.extraBuffer;
+    buffer.clearUpdateRanges(); extra.clearUpdateRanges();
+    set.move(2, matrix(1));
+    set.flush(); // nothing drew or culled in between
+    set.move(40, matrix(2));
+    set.flush();
+    expect(buffer.updateRanges).toEqual([{ start: 2 * 16, count: 39 * 16 }]);
+    expect(extra.updateRanges).toEqual([{ start: 2 * 4, count: 39 * 4 }]);
   });
 });
