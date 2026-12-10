@@ -149,6 +149,10 @@ export const LakeBedAuthoringKey = createServiceKey<{
 
 /** The density categories of the lake's Details (the plan's §5 PLE-08 controls). */
 export const LAKE_ECOSYSTEM_CATEGORIES = ["shorePlants", "reeds", "waterLilies", "submerged", "duckweed", "rocks", "deadwood", "shoreTrees"] as const;
+const categoryLabels = {
+  shorePlants: "Shore Plants", reeds: "Reeds", waterLilies: "Water Lilies", submerged: "Submerged Plants",
+  duckweed: "Duckweed", rocks: "Rocks and Stones", deadwood: "Deadwood", shoreTrees: "Shore Trees",
+} satisfies Record<(typeof LAKE_ECOSYSTEM_CATEGORIES)[number], string>;
 /** Ecological zones (plan §1): Z1 wet shore .. Z5 open water. */
 export const LAKE_ECOSYSTEM_ZONES = ["shore", "shallow", "surface", "submerged", "open"] as const;
 
@@ -161,11 +165,13 @@ const band = (unit: string, slider: [number, number], defaults: { min: number; m
 
 const LakeEcosystemLayer = object({
   id: text({ hint: "Katmanın kararlı kimliği: tohum ve yeniden üretim bununla izlenir." }),
-  category: enumOf(LAKE_ECOSYSTEM_CATEGORIES, { default: "shorePlants", hint: "Gölün Details panelindeki hangi yoğunluk kaydırıcısına bağlı." }),
+  category: enumOf(LAKE_ECOSYSTEM_CATEGORIES, { default: "shorePlants", labels: categoryLabels, hint: "Gölün Details panelindeki hangi yoğunluk kaydırıcısına bağlı." }),
   zone: enumOf(LAKE_ECOSYSTEM_ZONES, { default: "shore", hint: "Ekolojik bölge: derinlik ve kıyı mesafesi bandı buradan gelir." }),
   foliageType: assetRef({ assetType: "forge.foliageType", hint: "Bu katmanın yerleştirdiği foliage türü." }),
   density: num({ min: 0, max: 10, default: 0.5, slider: [0, 2], hint: "Bölgenin tam uygun yerinde metrekare başına örnek." }),
   anchor: enumOf(["ground", "surface"], { default: "ground", hint: "Ground: dipte / zeminde köklü. Surface: su yüzeyinde yüzer (nilüfer yaprağı, su mercimeği)." }),
+  orientation: enumOf(["default", "towardWater", "alongShore"], { default: "default", labels: { default: "Default", towardWater: "Toward Water", alongShore: "Along Shore" }, hint: "Modelin +X ucu suya doğru ya da kıyıya paralel döner. Default: foliage türünün dönüş ayarı kullanılır." }),
+  groundInset: num({ min: 0, max: 5, default: 0, slider: [0, 1], label: "Ground Inset (m)", hint: "Ground çapalı modelin zemin temasını iyileştirmek için aşağı indirileceği mesafe, metre." }),
   depth: band("metre", [-5, 10], { min: 0, max: 1, falloff: 0.3 }, "Su yüzeyinin altındaki derinlik bandı (eksi: suyun üstü)."),
   distance: band("metre", [-30, 60], { min: -8, max: 0, falloff: 1.5 }, "Kıyıya imzalı uzaklık bandı (artı: suyun içi)."),
   shelter: band("0..1", [0, 1], { min: 0, max: 1, falloff: 0.1 }, "Korunaklılık bandı (0 açık su, 1 korunaklı koy)."),
@@ -192,6 +198,8 @@ const LakeEcosystemLayer = object({
   }, { hint: "Yoğunluk gürültüsü." }),
   edgeScale: num({ min: 0, max: 1, default: 1, hint: "Bandın kenarında ölçek çarpanı (1 değişmez)." }),
   stand: text({ default: "", label: "Stand", hint: "Aynı stand adını taşıyan katmanlar tek yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır; kümeli standda her küme tek türü taşır (tek türlü öbekler). Boş: bağımsız katman." }),
+  attachToStand: text({ default: "", label: "Attach to Stand", hint: "One per Cluster açık bir stand adı. Bu katman kendi ızgarası yerine standın zemin çapalarına bağlanır (ör. ağacın kökü)." }),
+  avoidPaint: array(text(), { label: "Avoid Paint Layers", hint: "Bu zemin katmanlarından biri %15 veya üstüyse örnek yerleştirilmez." }),
 }, { label: "Layer" });
 
 export const LakeEcosystemProfileFields = {
@@ -228,7 +236,7 @@ export type LakeEcosystemProfileDoc = JsonAssetDoc<typeof LakeEcosystemProfileFi
 export type LakeEcosystemLayerData = LakeEcosystemProfileData["layers"][number];
 
 const categoryDensity = Object.fromEntries(LAKE_ECOSYSTEM_CATEGORIES.map((category) => [category,
-  num({ min: 0, max: 2, default: 1, slider: [0, 2], hint: "Bu kategorideki katmanların yoğunluk çarpanı (1 profilin değeri; alan örtüsü değil)." })])) as
+  num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: categoryLabels[category], hint: "Yoğunluk çarpanı. 0 kapatır, 1 profilin yoğunluğunu kullanır, 2 iki katına çıkarır." })])) as
   Record<(typeof LAKE_ECOSYSTEM_CATEGORIES)[number], ReturnType<typeof num>>;
 
 /**
@@ -252,11 +260,20 @@ const withoutLakeBed = (data: JsonObject): JsonObject => {
 };
 
 export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
-  enabled: bool({ default: true, hint: "Gölün çevresinde prosedürel ekosistem üretilir." }),
+  enabled: bool({ default: true, label: "Enable", hint: "Gölün çevresinde prosedürel ekosistem üretilir." }),
   profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
-  density: object(categoryDensity, { hint: "Kategori başına yoğunluk çarpanı." }),
+  density: object(categoryDensity, { label: "Category Density", hint: "Kategori başına yoğunluk çarpanı." }),
+  layerDensity: array(object({
+    layer: text({ label: "Layer ID", hint: "Profildeki katmanın kimliği. Profil değişirse eşleşen kimlikler uygulanır." }),
+    multiplier: num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: "Density Multiplier", hint: "Kategori yoğunluğuyla birlikte uygulanır. 0 katmanı kapatır, 1 profilin değerini kullanır." }),
+  }, { label: "Layer" }), { label: "Layer Density", hint: "Bu göldeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır." }),
+  brushMask: array(object({
+    layer: text({ label: "Layer ID", hint: "Boş değer bütün katmanların yasak alanıdır." }),
+    paint: text({ multiline: true, label: "Painted Cells" }),
+    erase: text({ multiline: true, label: "Erased Cells" }),
+  }, { label: "Mask" }), { label: "Brush Mask Data", hint: "Fırçanın arazide kaydettiği 2 m hücreler. Hücre koordinatları x,z biçiminde boşlukla ayrılır." }),
 }, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne.", migrations: { 1: singleLakeBedMaterial, 2: withoutLakeBed } });
 
 export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;

@@ -138,8 +138,8 @@ export interface RandomWorldOptions {
   densities?: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>>;
   groundVegetationFactor?: number;
   meadowBaseFactor?: number;
-  /** False: the lakes get no ecosystem; otherwise the cover's profile (PLE-08). */
-  lakeEcosystem?: boolean;
+  /** False disables the ecosystem; an asset ID overrides the cover default. */
+  lakeEcosystem?: boolean | AssetId;
   /** Rivers and lakes, 0–3 each (`randomWater.ts`); none by default. */
   rivers?: number;
   lakes?: number;
@@ -397,7 +397,8 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
         ...Object.fromEntries(Object.entries(options.densities ?? {}).filter(([key, level]) => level && (key === "groundVegetation" || level !== "medium"))),
         ...(options.groundVegetationFactor !== undefined ? { groundVegetationFactor: options.groundVegetationFactor } : {}),
         ...(options.meadowBaseFactor !== undefined ? { meadowBaseFactor: options.meadowBaseFactor } : {}),
-        ...(options.lakeEcosystem === false ? { lakeEcosystem: "none" as const } : {}),
+        ...(options.lakeEcosystem === false ? { lakeEcosystem: "none" as const }
+          : typeof options.lakeEcosystem === "string" ? { lakeEcosystem: options.lakeEcosystem } : {}),
       },
     } : {}),
     valleys: options.landform === "valley" ? [{

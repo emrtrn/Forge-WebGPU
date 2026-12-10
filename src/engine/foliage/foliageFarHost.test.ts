@@ -144,6 +144,34 @@ test("far foliage: an answer for a block unloaded while it was generated is drop
   far.dispose();
 });
 
+test("far foliage: editing one rule preserves other blocks even if their rules move", async () => {
+  const tiles = allTiles();
+  const terrain: FoliageFarTerrain = { id: "ground", def, tiles, existingTiles: null, global: worldGlobalMap(relativeGlobal(tiles), DATUM) };
+  const trees = farRule(terrain);
+  const reeds = { ...trees, id: "reeds", rule: { ...RULE, seed: 42 } };
+  const { drawn, sink } = recordingSink();
+  const center = [10, 10] as const;
+  const far = new FoliageFar({ rules: [reeds, trees], sink, generator: new LocalFoliageCellGenerator() });
+  await settle(far, center, 1, 1);
+  const treeOwner = foliageFarOwner("trees", "0_0"), reedOwner = foliageFarOwner("reeds", "0_0");
+  const originalTrees = drawn.get(treeOwner), originalReeds = drawn.get(reedOwner);
+  assert.ok(originalTrees && originalReeds);
+  far.update(center, 1, 1, Infinity);
+  assert.ok(far.pending > 0);
+  far.setRules([trees, { ...reeds, rule: { ...reeds.rule, density: 0.008 } }]);
+  assert.equal(drawn.get(treeOwner), originalTrees);
+  assert.equal(drawn.has(reedOwner), false);
+  await far.whenIdle();
+  far.flush();
+  assert.equal(drawn.has(reedOwner), false, "stale answers cannot restore the old reeds");
+  await settle(far, center, 1);
+  assert.equal(drawn.get(treeOwner), originalTrees);
+  assert.ok(drawn.get(reedOwner)?.length);
+  assert.notDeepEqual(drawn.get(reedOwner), originalReeds);
+  far.dispose();
+  assert.equal(drawn.size, 0);
+});
+
 test("far foliage: no billboards without a far distance past the cull end; the tint reaches the terrain and clears", () => {
   const tiles = allTiles();
   const global = worldGlobalMap(relativeGlobal(tiles), DATUM);

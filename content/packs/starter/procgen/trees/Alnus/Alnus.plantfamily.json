@@ -1,0 +1,124 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_fc534c3ddb7f5584fa73f3464a8f57ed",
+  "generatorVersion": 7,
+  "prototypes": [
+    {
+      "seed": 1,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_f3badac3f528e1b3c31e266f26f88179",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_1c3708029a8751b09aa46fa19dabebc3",
+          "screenSize": 0.42
+        },
+        {
+          "mesh": "ast_677733e7130bbb1e304dc96432918493",
+          "screenSize": 0.17
+        }
+      ],
+      "impostor": {
+        "albedo": "ast_bdf791516ca56fc6d234d5952b743f62",
+        "normal": "ast_67677c1aa7d0299541697ee38c9b2edc",
+        "views": 8,
+        "screenSize": 0.08,
+        "color": "#5c7338",
+        "frameSize": 128,
+        "frames": "01706900e07201506800e07201406700e07201506700e07201806400e07201d06600e07201c06600e07201b06500e07201906a00e07201706901207101506701307001506701206f01906501206f01c06501207001b06401107101906400e07201b06a00e07201906a01207001706901a06401406801906801b06501806701b06501506401706301107001606100e07201f06900e07201e06801006f01c06901906101706901a06501b06501606701606001506101506001006f01506000e07202006b00e07202006b00f06e02006a01706601b06501606801706901a06401706401506201806201106e01706100e07201f06a00e07201d06900e06f01b06501406101b06501505f01806c01505c01706901406201606701106f01606500e07201c06700e07201b06500d07001a06400e06e01c06700e06d01906b00f06d01906b01006f01706901007001606700e07201b06500e07201a06400e07201a06300e07201c06800e07201906b00e07201906c00e07201806b00e07201706900e072",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": -1
+      },
+      "height": 11.92004
+    },
+    {
+      "seed": 2,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_003112c4c2191e1257836644f34d19e1",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_f4a8790d35455f9e2eb5a19a329d52cb",
+          "screenSize": 0.42
+        },
+        {
+          "mesh": "ast_086a574ae6253d1679aedc63b5988e9c",
+          "screenSize": 0.17
+        }
+      ],
+      "impostor": {
+        "albedo": "ast_cb768067b5c9220a164e54f8471b4996",
+        "normal": "ast_093490e9296be9e6ceb47b45215f69fe",
+        "views": 8,
+        "screenSize": 0.08,
+        "color": "#5c7338",
+        "frameSize": 128,
+        "frames": "01906700e07301906600e07301906300e07301a06000e07301c06200e07301b06200e07301a06400e07301a06700e07301906800e07301906700e07001906500f06f01a06001006d01d06201006d01a06300f06e01a06700e06f01a06800e07301906900e07301906800e07001906701406201906201606401c06201606501906701406301b06900f06e01d06900e07301a06700e07301906700e07001906801506301906701806601906701806801d06901506001e06801006d01d06800e07301806300e07301706200e07001706301906901906701906701906701906501806701606101906701006e01906600e07301706300e07301706500f07101a06701906701e06401906401e06701906301906701606401706700f07001706700e07301806600e07301906600f07201d06601007201e06401107102006601007001b06700e07101906700e07101806700e07301906600e07301c06600e07301e06500e07301e06400e07302006600e07301d06700e07301a06700e07301906700e073",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": -1
+      },
+      "height": 12.15815
+    }
+  ],
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": "ast_8d5de76d0d400348de41b7c11dbfc53d"
+  },
+  "twigTint": "#695849",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
+  "collider": "trunk",
+  "sway": {
+    "amplitude": 0.26,
+    "frequency": 0.31
+  },
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#b9d981"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.67,
+      "tint": "#c1a354"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 1,
+      "winter": 0
+    },
+    "windFlex": 0.9,
+    "snow": {
+      "wood": 0.58,
+      "leaf": 0.78
+    },
+    "wetness": 0.58,
+    "translucency": 1,
+    "crownDepth": 1
+  }
+}

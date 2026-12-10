@@ -2602,6 +2602,462 @@
         "inner": 0.03,
         "outer": 0
       }
+    },
+    {
+      "id": "fallen-log-a",
+      "category": "deadwood",
+      "zone": "shore",
+      "foliageType": "ast_fbb8b9b0e7b20e6bbe31daaa55d7ed22",
+      "density": 0.012,
+      "anchor": "ground",
+      "orientation": "towardWater",
+      "groundInset": 0.24,
+      "depth": {
+        "enabled": true,
+        "min": -0.3,
+        "max": 0.26,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -0.85,
+        "max": 0.9,
+        "falloff": 0.35
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "fallen-logs",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.9,
+        "outer": 0
+      }
+    },
+    {
+      "id": "fallen-log-b",
+      "category": "deadwood",
+      "zone": "shore",
+      "foliageType": "ast_7a3d2ad6c179a3be9dad79e347043d2a",
+      "density": 0.012,
+      "anchor": "ground",
+      "orientation": "towardWater",
+      "groundInset": 0.24,
+      "depth": {
+        "enabled": true,
+        "min": -0.3,
+        "max": 0.26,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -0.85,
+        "max": 0.9,
+        "falloff": 0.35
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "fallen-logs",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.9,
+        "outer": 0
+      }
+    },
+    {
+      "id": "broken-branch",
+      "category": "deadwood",
+      "zone": "shore",
+      "foliageType": "ast_1288213bf0dcfded129ab14342f0315f",
+      "density": 0.026,
+      "anchor": "ground",
+      "orientation": "towardWater",
+      "depth": {
+        "enabled": true,
+        "min": -0.38,
+        "max": 0,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -2.8,
+        "max": -0.25,
+        "falloff": 0.3
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 26,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "shore-branches",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.75,
+        "outer": 0
+      }
+    },
+    {
+      "id": "driftwood",
+      "category": "deadwood",
+      "zone": "shallow",
+      "foliageType": "ast_2bb1e9ac644414703d2565d8f27266ab",
+      "density": 0.029,
+      "anchor": "ground",
+      "orientation": "towardWater",
+      "depth": {
+        "enabled": true,
+        "min": -0.04,
+        "max": 0.22,
+        "falloff": 0.07
+      },
+      "distance": {
+        "enabled": true,
+        "min": -0.35,
+        "max": 1.5,
+        "falloff": 0.3
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 22,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": false,
+        "spacing": 10,
+        "radius": 3,
+        "centre": false
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "stand": "shore-branches",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.75,
+        "outer": 0
+      }
+    },
+    {
+      "id": "shore-alnus-a",
+      "foliageType": "ast_bdc4cd37f47b83566106ff60468f5860",
+      "density": 0.022,
+      "category": "shoreTrees",
+      "zone": "shore",
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -5.2,
+        "max": -1.15,
+        "falloff": 0.5
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 36,
+        "falloff": 3
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "groundInset": 0.16,
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 4,
+        "centre": true
+      },
+      "stand": "shore-trees",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.3,
+        "outer": 0
+      },
+      "avoidPaint": [
+        "forest",
+        "waterside",
+        "asphalt"
+      ]
+    },
+    {
+      "id": "shore-alnus-b",
+      "foliageType": "ast_6b42816fc4780764dec407371e1ab26f",
+      "density": 0.022,
+      "category": "shoreTrees",
+      "zone": "shore",
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -5.2,
+        "max": -1.15,
+        "falloff": 0.5
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 36,
+        "falloff": 3
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "groundInset": 0.16,
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 4,
+        "centre": true
+      },
+      "stand": "shore-trees",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.3,
+        "outer": 0
+      },
+      "avoidPaint": [
+        "forest",
+        "waterside",
+        "asphalt"
+      ]
+    },
+    {
+      "id": "shore-salix-a",
+      "foliageType": "ast_28f2a04f98bf5d3cf1864701f7b4405c",
+      "density": 0.018,
+      "category": "shoreTrees",
+      "zone": "shore",
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -5.2,
+        "max": -1.15,
+        "falloff": 0.5
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 36,
+        "falloff": 3
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "groundInset": 0.16,
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 4,
+        "centre": true
+      },
+      "stand": "shore-trees",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.3,
+        "outer": 0
+      },
+      "avoidPaint": [
+        "forest",
+        "waterside",
+        "asphalt"
+      ]
+    },
+    {
+      "id": "shore-salix-b",
+      "foliageType": "ast_d81acfe1948f24d440e0d49eb1a80a67",
+      "density": 0.018,
+      "category": "shoreTrees",
+      "zone": "shore",
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -5.2,
+        "max": -1.15,
+        "falloff": 0.5
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 0,
+        "max": 36,
+        "falloff": 3
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "groundInset": 0.16,
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 4,
+        "centre": true
+      },
+      "stand": "shore-trees",
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.3,
+        "outer": 0
+      },
+      "avoidPaint": [
+        "forest",
+        "waterside",
+        "asphalt"
+      ]
+    },
+    {
+      "id": "exposed-shore-roots",
+      "foliageType": "ast_9640762561a6b231a00fca00af8906ce",
+      "density": 0.08,
+      "category": "shoreTrees",
+      "zone": "shore",
+      "anchor": "ground",
+      "depth": {
+        "enabled": true,
+        "min": -1.45,
+        "max": -0.23,
+        "falloff": 0.12
+      },
+      "distance": {
+        "enabled": true,
+        "min": -5.2,
+        "max": -1.15,
+        "falloff": 0.5
+      },
+      "shelter": {
+        "enabled": false,
+        "min": 0,
+        "max": 0,
+        "falloff": 0
+      },
+      "slope": {
+        "min": 13,
+        "max": 36,
+        "falloff": 2
+      },
+      "noise": {
+        "amount": 0,
+        "scale": 20
+      },
+      "edgeScale": 1,
+      "cluster": {
+        "enabled": false,
+        "spacing": 8,
+        "radius": 4
+      },
+      "attachToStand": "shore-trees"
     }
   ],
   "openWater": 0.7

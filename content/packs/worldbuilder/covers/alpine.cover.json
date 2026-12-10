@@ -6,6 +6,10 @@
     "type": "groundCover",
     "id": "alpine",
     "name": "Alpine",
+    "lakeEcosystem": {
+      "profile": "ast_cea4368c7db34d9ebb46b1333aebd9bc",
+      "shoreWidth": 10
+    },
     "soilPattern": "natural",
     "layers": [
       {

@@ -42,6 +42,10 @@
     {
       "mesh": "ast_59971ff51f7af659aaac4b08bf04401c",
       "screenSize": 0.03
+    },
+    {
+      "mesh": "ast_eb002c45f5b0d0ac6afa055d863a9abd",
+      "screenSize": 0.019
     }
   ],
   "impostor": {

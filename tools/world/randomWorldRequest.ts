@@ -10,6 +10,7 @@
  *
  * Pure; the dev server and `npm run world:random` both run it.
  */
+import { isId } from "../../src/core/index.ts";
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { MAX_RANDOM_WATER } from "../../src/engine/worldbuilder/randomWater.ts";
 import { SEA_SIDES } from "../../src/engine/worldbuilder/island.ts";
@@ -50,11 +51,6 @@ function onlyKeys(value: Record<string, unknown>, keys: readonly string[], label
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], label: string): T {
   if (typeof value !== "string" || !allowed.includes(value as T)) throw new Error(`${label} must be one of ${allowed.join(", ")}`);
   return value as T;
-}
-
-function flag(value: unknown, label: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${label} must be true or false`);
-  return value;
 }
 
 function count(value: unknown, max: number, label: string): number {
@@ -106,6 +102,10 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     if (isGroundVegetationFactor(factor)) factors[key] = factor;
     else if (factor !== undefined) throw new Error(`world.${key} must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
   }
+  const lakeEcosystem = world.lakeEcosystem;
+  if (lakeEcosystem !== undefined && typeof lakeEcosystem !== "boolean" && !isId(lakeEcosystem, "asset")) {
+    throw new Error("world.lakeEcosystem must be a boolean or a lake ecosystem profile asset id");
+  }
   return {
     out,
     force: input.force === true,
@@ -126,7 +126,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ),
       ...factors,
       ...(world.geology === undefined ? {} : { geology: normalizeTerrainGeologySelection(world.geology) }),
-      ...(world.lakeEcosystem === undefined ? {} : { lakeEcosystem: flag(world.lakeEcosystem, "world.lakeEcosystem") }),
+      ...(lakeEcosystem === undefined ? {} : { lakeEcosystem }),
     },
   };
 }

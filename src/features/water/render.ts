@@ -20,6 +20,7 @@ import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
+import { lakeFieldInput } from "../../engine/water/ecosystem/lakeEcosystemPlacement.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
@@ -272,17 +273,9 @@ export default defineRenderBinding({
               ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz, band) } : {}),
             };
             lakeDepth ??= createLakeSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
-            // World frame for the ecosystem's field: snapshot heights sit on the terrain origin, shore on the lake centre.
-            const heights = new Float32Array(snapshot.heights.length);
-            for (let i = 0; i < heights.length; i += 1) heights[i] = snapshot.heights[i]! + def.origin[1];
-            const worldShore = new Float32Array(shape.shore.length);
-            for (let i = 0; i < worldShore.length; i += 2) {
-              worldShore[i] = shape.shore[i]! + shape.position[0];
-              worldShore[i + 1] = shape.shore[i + 1]! + shape.position[2];
-            }
             const lakeShape: Omit<LakeShape, "version"> = {
               lake: entry.actor.id, terrain: terrain.actor,
-              input: { min: connected.min, nx: connected.nx, nz: connected.nz, spacing: connected.spacing, heights, level: at.y, wet: connected.triangles, shore: worldShore },
+              input: lakeFieldInput(connected, shape, snapshot),
               // Floating plants (PLE-04) ride the same waves, anchored where the surface mesh is.
               ...(waves.height > 0 ? { waves: { parameters: waves, origin: [shape.position[0], shape.position[2]] as const } } : {}),
               // Submerged plants (PLE-05) grow no deeper than the bed shows through this water.

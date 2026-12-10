@@ -1,0 +1,17 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_9640762561a6b231a00fca00af8906ce",
+  "mesh": "ast_759c4e5303c870a9a81e6cef14a5bf5f",
+  "radius": 1.439,
+  "footprint": [1.256, 1.008, 0.964, 0.942, 1.02, 1.332, 1.439, 1.01, 0.881, 0.73, 0.68, 0.742, 0.981, 1.129, 1.104, 1.269],
+  "alignToNormal": true,
+  "collision": false,
+  "lods": [
+    {
+      "mesh": "ast_13fdc6aac558d4d6b9e22a656564c97a",
+      "screenSize": 0.16
+    }
+  ],
+  "cullStart": 32,
+  "cullEnd": 52
+}

@@ -397,6 +397,14 @@ describe("random world request", () => {
     expect(bare.world.densities).toEqual({});
   });
 
+  test("a lake ecosystem override accepts a profile ID and still accepts the legacy toggle", () => {
+    const profile = `ast_${"7".repeat(32)}`;
+    const request = (lakeEcosystem: unknown) => validateRandomWorldRequest({ ...VALID, world: { ...VALID.world, lakeEcosystem } });
+    expect(request(profile).world.lakeEcosystem).toBe(profile);
+    expect(request(false).world.lakeEcosystem).toBe(false);
+    expect(() => request("alpine")).toThrow(/lake ecosystem profile asset id/);
+  });
+
   test("levels are folders inside a content root with plain names", () => {
     for (const out of ["A", "content/../forge.project.json", "/content/A", "C:/x/A", "content//A", "content/A<b>", "content/A ", "content/.A", 5]) {
       refuses((body) => { body.out = out; }, /out/);

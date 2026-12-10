@@ -195,6 +195,11 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     const missing = cover.plants.filter((plant) => plant.foliageType !== null && !project.index.entries.has(plant.foliageType));
     if (missing.length) throw new Error(`ground cover ${brief.cover.file} names foliage type(s) not in the project: ${missing.map((plant) => `${plant.foliageType} (${plant.id})`).join(", ")}`);
   }
+  const lakeProfile = brief.cover?.lakeEcosystem ?? cover?.lakeEcosystem?.profile;
+  if (lakeProfile && lakeProfile !== "none" && brief.water.some(({ kind }) => kind === "lake")
+    && project.index.entries.get(lakeProfile)?.type !== "forge.lakeEcosystemProfile") {
+    throw new Error(`Lake ecosystem profile ${lakeProfile} is not available in the project.`);
+  }
 
   const geologyProfile = brief.geology
     ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))

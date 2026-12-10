@@ -107,6 +107,22 @@ test("wetland palette decodes sRGB in linear space and malformed colours use the
   }
 });
 
+test("distant reed and cattail cards keep the same patch envelope and wind phases", () => {
+  for (const { make, shape } of forms.slice(0, 2)) for (const seed of seeds) {
+    const [, near, far] = generateHerbPatch({ ...shape, youngShoots: 0.2 }, seed, 10, make, undefined, true);
+    assert.ok(far);
+    assert.deepEqual(validateMesh(far.mesh), []);
+    assert.ok(triangles(far.mesh) <= triangles(near.mesh) * 0.6);
+    const envelope = meshBounds(near.mesh), cards = meshBounds(far.mesh);
+    for (const axis of [0, 1, 2]) {
+      assert.ok(Math.abs(envelope.min[axis]! - cards.min[axis]!) < 0.12);
+      assert.ok(Math.abs(envelope.max[axis]! - cards.max[axis]!) < 0.12);
+    }
+    const phases = (wind: Float32Array) => new Set(wind.filter((_, i) => i % 4 === 2));
+    assert.deepEqual(phases(far.wind), phases(near.wind));
+  }
+});
+
 test("short, wide sedge and iris leaves stay above the embedded root plane", () => {
   const shape = { height: 0.08, width: 0.12, bend: 1, shoots: 3, bladeCount: 9, youngShoots: 1 };
   for (const make of [sedgeMesh, irisMesh]) for (const lod of slots) {

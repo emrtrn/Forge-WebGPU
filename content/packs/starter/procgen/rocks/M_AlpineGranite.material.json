@@ -1,0 +1,34 @@
+{
+  "schema": "forge.material/1",
+  "id": "ast_45ac35bf4cda4114abd71aaa5a22ad6d",
+  "materialType": "standard",
+  "baseColor": "#e0e1d9",
+  "baseColorTexture": "ast_5347383002fbd88fd2331907136b4329",
+  "normalTexture": "ast_4115cc59acc0b646020398af53c4a998",
+  "ormTexture": "ast_d26dba43330216efb471f132f2c11a57",
+  "roughness": 0.95,
+  "metalness": 0,
+  "projection": {
+    "mode": "triplanar",
+    "metersPerRepeat": 1.45,
+    "sharpness": 4
+  },
+  "variation": {
+    "enabled": true,
+    "scale": 5,
+    "tint": "#aeaa9c",
+    "strength": 0.28,
+    "cavityColor": "#57554c",
+    "cavity": 0.38,
+    "topColor": "#788058",
+    "top": 0.38,
+    "topSharpness": 4,
+    "waterline": {
+      "strength": 0.45,
+      "color": "#555e49",
+      "above": 0.16,
+      "below": 0.6,
+      "wet": 0.38
+    }
+  }
+}

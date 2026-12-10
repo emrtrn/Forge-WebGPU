@@ -6,6 +6,10 @@
     "type": "groundCover",
     "id": "meadow",
     "name": "Meadow and pasture",
+    "lakeEcosystem": {
+      "profile": "ast_73c0ca5d97c6467e8a98fbaf6a5ef02f",
+      "shoreWidth": 8
+    },
     "soilPattern": "natural",
     "layers": [
       {

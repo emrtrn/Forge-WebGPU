@@ -1,0 +1,55 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_f5728c73bf894f598aae834313a73f15",
+  "generatorVersion": 7,
+  "habit": "broadleaf",
+  "variants": [3, 4],
+  "height": 11,
+  "trunkRadius": 0.34,
+  "flare": 0.58,
+  "crownStart": 0.33,
+  "irregularity": 0.74,
+  "growth": {
+    "age": 45,
+    "matureAge": 45,
+    "width": 1.07,
+    "widestPoint": 0.49,
+    "fullness": 0.7,
+    "leaderDominance": 0.23,
+    "clumping": 0.61,
+    "droop": 0.65,
+    "weeping": 0.88
+  },
+  "bark": { "twigTint": "#a29663", "twigRadius": 0.044 },
+  "spray": {
+    "length": 0.92,
+    "aspect": 0.53,
+    "droop": 0.8,
+    "maxGrowth": 4,
+    "leafShape": "ovate",
+    "leafLength": 0.094,
+    "leafWidth": 0.23,
+    "leafColor": "#89a353",
+    "twigColor": "#756247",
+    "textureSize": "512"
+  },
+  "lods": [
+    { "radialSegments": 11, "ringsPerMeter": 1.8, "minRadius": 0, "leafFraction": 1, "screenSize": 0.5 },
+    { "radialSegments": 7, "ringsPerMeter": 0.8, "minRadius": 0.024, "leafFraction": 0.63, "screenSize": 0.42 },
+    { "radialSegments": 4, "ringsPerMeter": 0.4, "minRadius": 0.065, "leafFraction": 0.2, "screenSize": 0.17 }
+  ],
+  "response": {
+    "habit": "deciduous",
+    "spring": { "foliage": 0.86, "tint": "#c3df83" },
+    "summer": { "foliage": 1, "tint": "#ffffff" },
+    "autumn": { "foliage": 0.72, "tint": "#d9b858" },
+    "winter": { "foliage": 0, "tint": "#ffffff" },
+    "windFlex": 1.38,
+    "snow": { "wood": 0.52, "leaf": 0.73 },
+    "wetness": 0.62
+  },
+  "impostor": { "enabled": true, "views": 8, "frameSize": "128", "screenSize": 0.08 },
+  "materials": { "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c", "leaf": null },
+  "sway": { "amplitude": 0.41, "frequency": 0.32 },
+  "collision": "trunk"
+}

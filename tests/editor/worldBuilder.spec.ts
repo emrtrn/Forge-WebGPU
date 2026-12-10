@@ -16,7 +16,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { generatedOutputId } from "../../src/engine/procgen/recipeOutput.ts";
-import { BACKEND, named, openEditor, row, testBudget, writeLevel } from "./support.ts";
+import { BACKEND, named, openEditor, row, testBudget, watchErrors, writeLevel } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** What the page meets while the server restarts under it. */
@@ -39,6 +39,7 @@ test.beforeAll(async () => {
     components: { sky: { type: "forge.skyAtmosphere@1", turbidity: 7 } },
   }], project);
   writeLevel("content/levels/Meadow", `lvl_${"6".repeat(32)}`, [], project);
+  writeLevel("content/levels/Lakes", `lvl_${"7".repeat(32)}`, [], project);
   server = await createServer({
     root: REPO, configFile: false, logLevel: "error", plugins: [forgeServerPlugin({ projectRoot: project })],
     resolve: { alias: { "@forge/sdk": join(REPO, "src/sdk/index.ts"), "@forge/editor-sdk": join(REPO, "src/editor-sdk/index.ts") } }, server: { host: "127.0.0.1", port: 0 },
@@ -216,6 +217,155 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   expect(again.actors.map((actor) => actor.name)).toContain("Kept Sky");
   expect((JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")) as { data: { cover: { file: string } } }).data.cover.file).toContain("desert");
   expect(errors).toEqual([]);
+});
+
+test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and Play", async ({ page }) => {
+  testBudget(360_000);
+  const levelPath = "content/levels/Lakes";
+  const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
+  await openWindow(page);
+  const addPack = page.getByTestId("world-builder-add-pack");
+  if (await addPack.isVisible()) {
+    await addPack.click();
+    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
+  }
+  await expect(field(page, "lakeEcosystem")).toHaveCount(0);
+  await field(page, "size").selectOption("1km");
+  await field(page, "landform").selectOption("valley");
+  await field(page, "lakes").fill("2");
+  await field(page, "lakes").press("Tab");
+  await field(page, "cover").selectOption("alpine");
+  await field(page, "seed").fill("1042");
+  await field(page, "seed").press("Tab");
+  const select = field(page, "lakeEcosystem");
+  await expect(select).toHaveValue("cover");
+  await expect(select.locator("option")).toHaveText(["Cover Default", "None", "Alpine Lake", "Marsh & Wetland", "Meadow Pond", "Mediterranean Lake", "Temperate Forest Lake"]);
+  const alpine = await select.getByRole("option", { name: "Alpine Lake", exact: true }).getAttribute("value");
+  const profile = await select.selectOption({ label: "Marsh & Wetland" });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await page.getByTestId("random-world-create").click();
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  const brief = JSON.parse(await text(`${levelPath}/Lakes.worldbrief.json`));
+  expect(brief.data.cover.lakeEcosystem).toBe(profile[0]);
+  const savedLevel = async () => JSON.parse(await text(`${levelPath}/level.json`)) as { actors: Actor[] };
+  const level = await savedLevel();
+  const lakes = level.actors.filter((actor) => actor.name.startsWith("Lake "));
+  expect(lakes).toHaveLength(2);
+  expect(lakes.map((actor) => actor.components?.ecosystem?.profile)).toEqual([profile[0], profile[0]]);
+
+  const lake = lakes[0]!;
+  await page.addInitScript(({ level, position }) => {
+    const [x, y, z] = position;
+    const half = Math.atan2(36, 9) / 2;
+    localStorage.setItem(`forge.editor.cameraPose.${encodeURIComponent(`Starter/${level}`)}`, JSON.stringify({
+      position: [x, y + 36, z + 9], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)], up: [0, 1, 0],
+    }));
+  }, { level: levelPath, position: lake.transform.p });
+  const reopenedErrors = await openEditor(page, { base, level: levelPath });
+  const selectLake = async (actor: Actor) => {
+    // Outliner slots are recycled as streamed actors arrive. Dispatch on the actor row in its current slot.
+    await row(page, actor.id).dispatchEvent("click");
+    await expect(page.getByTestId("detail-name")).toHaveValue(actor.name);
+  };
+  await selectLake(lake);
+  await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: 90_000 });
+  const reeds = page.getByTestId("detail-ecosystem-density.reeds");
+  const slider = page.getByTestId("detail-ecosystem-density.reeds-slider");
+  await expect(reeds).toHaveValue("1");
+  await expect(slider).toBeVisible();
+  await slider.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(reeds).toHaveValue("0");
+  await page.getByTestId("editor-undo").click();
+  await expect(reeds).toHaveValue("1");
+  await page.getByTestId("editor-redo").click();
+  await expect(reeds).toHaveValue("0");
+
+  const brush = page.getByTestId("lake-brush-toggle"), brushMode = page.getByTestId("lake-brush-mode");
+  const brushLayer = page.getByTestId("lake-brush-layer");
+  await expect(brushLayer.locator("option").first()).toHaveText(/\S/);
+  const paintId = await brushLayer.inputValue();
+  const drawStroke = async () => {
+    await brush.click();
+    await expect(brush).toHaveText("Finish Brush");
+    const box = (await page.getByTestId("forge-canvas").boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x - 12, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 12, y, { steps: 5 });
+    await page.mouse.up();
+    await brush.click();
+  };
+  await drawStroke();
+  const painted = page.getByTestId("detail-ecosystem-brushMask[0].paint");
+  await expect(painted).toHaveValue(/-?\d+,-?\d+/);
+  await page.getByTestId("editor-undo").click();
+  await expect(painted).toHaveCount(0);
+  await page.getByTestId("editor-redo").click();
+  await expect(painted).toHaveValue(/-?\d+,-?\d+/);
+  await brushMode.selectOption("erase");
+  await brushLayer.selectOption(paintId);
+  await drawStroke();
+  await expect(page.getByTestId("detail-ecosystem-brushMask[0].erase")).toHaveValue(/-?\d+,-?\d+/);
+  await brushMode.selectOption("exclude");
+  await drawStroke();
+  const excluded = page.getByTestId("detail-ecosystem-brushMask[1].erase");
+  await expect(excluded).toHaveValue(/-?\d+,-?\d+/);
+  const exclusion = await excluded.inputValue();
+  await page.getByTestId("editor-save").click();
+  await expect.poll(async () => (await savedLevel()).actors.find(({ id }) => id === lake.id)?.components?.ecosystem).toMatchObject({
+    density: { reeds: 0 }, brushMask: [{ layer: paintId, erase: expect.any(String) }, { layer: "", erase: exclusion }],
+  });
+
+  const reloadErrors = await openEditor(page, { base, level: levelPath });
+  await selectLake(lake);
+  await expect(reeds).toHaveValue("0");
+  await expect(excluded).toHaveValue(exclusion);
+  await selectLake(lakes[1]!);
+  await expect(reeds).toHaveValue("1");
+  await expect(excluded).toHaveCount(0);
+  await selectLake(lake);
+  const profileField = page.getByTestId("detail-ecosystem-profile");
+  await profileField.locator("xpath=..").getByRole("button", { name: "Select asset" }).click();
+  const alpineAsset = page.locator(`[data-testid="asset-picker-item"][data-id="${alpine}"]`);
+  await expect(alpineAsset).toBeVisible();
+  await alpineAsset.click();
+  await expect(profileField).toHaveAttribute("title", alpine!);
+  await page.getByTestId("editor-undo").click();
+  await expect(profileField).toHaveAttribute("title", profile[0]!);
+  await row(page, lake.id).click({ button: "right" });
+  await page.getByTestId("outliner-menu-delete").click();
+  await expect(row(page, lake.id)).toHaveCount(0);
+  await page.getByTestId("editor-undo").click();
+  await selectLake(lake);
+  await expect(excluded).toHaveValue(exclusion);
+  await expect(profileField).toHaveAttribute("title", profile[0]!);
+
+  const popup = page.context().waitForEvent("page", { timeout: 30_000 });
+  await page.getByTestId("editor-play").click();
+  const play = await popup;
+  const playErrors = watchErrors(play);
+  await expect(play.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => play.evaluate(async (ids) => {
+    type Ring = { rings: number; instances: number };
+    const dev = (window as unknown as { __forgeDev?: {
+      waterResult(id: string): Promise<string | undefined>;
+      host(): { world?: { scene: { getObjectByName(name: string): { userData: { forgeDebugFoliage?: { ring(): Ring } } } | undefined } } } | null;
+    } }).__forgeDev;
+    if (!dev) return false;
+    const water = await Promise.all(ids.map((id) => dev.waterResult(id)));
+    const ring = dev.host()?.world?.scene.getObjectByName("foliage")?.userData.forgeDebugFoliage?.ring();
+    return water.every((status) => status === "Hazır.") && (ring?.rings ?? 0) >= 3 && (ring?.instances ?? 0) > 0;
+  }, lakes.map(({ id }) => id)), { timeout: 90_000 }).toBe(true);
+  await play.close();
+  expect(errors).toEqual([]);
+  expect(reopenedErrors).toEqual([]);
+  expect(reloadErrors).toEqual([]);
+  expect(playErrors).toEqual([]);
 });
 
 test("PG8 Meadow builds independently tuned base cover, short grass, clover, wildflowers and dry seed heads", async ({ page }) => {

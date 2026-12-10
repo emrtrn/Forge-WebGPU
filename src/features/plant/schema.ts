@@ -249,6 +249,7 @@ export const TreeRecipeFields = {
     leaderDominance: num({ min: 0, max: 1, default: 0.42, hint: "Ana gövdenin baskınlığı. Artırdıkça gövde dikleşir ve yan dallar incelir." }),
     clumping: num({ min: 0, max: 1, default: 0.5, hint: "Dal kütlelerinin ayrılması: arttıkça taç girintili olur, aralarından gök görünür." }),
     droop: num({ min: -1, max: 1, default: 0, hint: "İnce dalların sarkması (huş, söğüt); eksi değer yukarı kaldırır (servi kavağı)." }),
+    weeping: num({ min: 0, max: 1, default: 0, hint: "Geniş yapraklılarda ince dalların aşağı doğru uzaması. Sarkık söğüt tacı için kullanılır." }),
   }, { label: "Growth", hint: "Yaş ve türe özgü taç biçimi." }),
   bark: object({
     twigTint: color({ default: "#e8dccb", hint: "İnce dalların kabuk renk çarpanı: huşta koyu dal, çamda turuncu üst gövde." }),

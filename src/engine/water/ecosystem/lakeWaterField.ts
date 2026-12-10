@@ -257,3 +257,17 @@ export function sampleLakeWaterField(field: LakeWaterField, x: number, z: number
 export function lakeWaterFieldBytes(field: LakeWaterField): number {
   return field.distance.byteLength + field.shelter.byteLength;
 }
+
+/** World +Y yaw that turns local +X toward wetter ground, or null where the shore field has no gradient. */
+export function shoreInwardYaw(
+  x: number, z: number, distance: number, shoreAt: (x: number, z: number) => number | undefined,
+): number | null {
+  const step = 0.5;
+  const difference = (positive: number | undefined, negative: number | undefined) => {
+    if (positive === undefined) return negative === undefined ? 0 : distance - negative;
+    return negative === undefined ? positive - distance : (positive - negative) * 0.5;
+  };
+  const dx = difference(shoreAt(x + step, z), shoreAt(x - step, z));
+  const dz = difference(shoreAt(x, z + step), shoreAt(x, z - step));
+  return Math.hypot(dx, dz) < 1e-5 ? null : Math.atan2(-dz, dx);
+}

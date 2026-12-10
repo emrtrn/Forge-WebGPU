@@ -1,0 +1,29 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_46c7f473c1fa70a383e79a7c176f9901",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "convex": []
+    }
+  },
+  "generated": {
+    "recipe": "ast_65f93e4197e54edb8d3c51087eee9f92",
+    "generator": "grass",
+    "generatorVersion": 2,
+    "contentHash": "a8d8ab60bb81962cb08f510152b6d47803bab78ccadcaf4e59b208b9bb4ec5b4"
+  }
+}

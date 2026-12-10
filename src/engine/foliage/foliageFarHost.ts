@@ -19,7 +19,7 @@ import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FAR_BLOCK_SIZE, FOLIAGE_RING_BANDS, foliageFullCellSize, foliageRingCellSize, planFarFoliage, type FoliageRingBounds } from "../world/foliageRing.ts";
 import { foliageFadeWindow } from "../world/instanceCulling.ts";
 import type { FoliageCellGenerator } from "./foliageCellGenerator.ts";
-import type { FoliageRingRule, FoliageRingSink, FoliageRingTerrain } from "./foliageRingHost.ts";
+import { sameFoliageRingRule, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
 import {
   foliageFarTintMap, foliageRuleDensity,
   type FoliageFarTintMap, type FoliageFarTintSource, type FoliageGlobalMap,
@@ -85,7 +85,7 @@ interface PendingBlock {
 }
 
 interface ReadyBlock {
-  rule: number;
+  state: RuleState;
   key: string;
   token: number;
   keep: number;
@@ -117,7 +117,8 @@ export function foliageRuleHasFarBillboards(rule: Pick<FoliageFarRule, "cullEnd"
 
 export class FoliageFar {
   private readonly options: FoliageFarOptions;
-  private readonly rules: RuleState[];
+  private rules: RuleState[] = [];
+  private sources: readonly FoliageFarRule[] = [];
   private readonly terrains = new Map<string, FoliageFarTerrain>();
   /** Tint map per terrain (null: none), recomputed on a terrain or look change. */
   private readonly tints = new Map<string, FoliageFarTintMap | null>();
@@ -136,15 +137,33 @@ export class FoliageFar {
   constructor(options: FoliageFarOptions) {
     this.options = options;
     this.warn = options.warn ?? console.warn;
-    this.rules = options.rules.filter(foliageRuleHasFarBillboards).map((source) => ({
-      source,
-      // The ring's cell size: a block is ring cells, so a billboard stands where the ring's model stood.
-      cellSize: source.full ? foliageFullCellSize(source.cullEnd) : foliageRingCellSize(source.cullEnd, foliageRuleDensity(source.rule)),
-      bounds: terrainBounds(source.terrain),
-      blocks: new Map(),
-      pending: new Map(),
-    }));
-    for (const { terrain } of options.rules) this.terrains.set(terrain.id, terrain);
+    this.setRules(options.rules);
+  }
+
+  /** Preserve blocks and pending jobs on the same terrain versions. */
+  setRules(rules: readonly FoliageFarRule[]): void {
+    if (this.disposed) return;
+    this.sources = rules;
+    const previous = new Map(this.rules.map((state) => [state.source.id, state]));
+    for (const { terrain } of rules) {
+      if (!this.terrains.has(terrain.id)) this.terrains.set(terrain.id, terrain);
+    }
+    this.rules = rules.filter(foliageRuleHasFarBillboards).map((source) => {
+      const state = previous.get(source.id);
+      if (state && state.source.farDistance === source.farDistance && sameFoliageRingRule(state.source, source)) {
+        previous.delete(source.id);
+        return state;
+      }
+      return {
+        source,
+        // A billboard stands where the ring's model stood, so the two use the same cell size.
+        cellSize: source.full ? foliageFullCellSize(source.cullEnd) : foliageRingCellSize(source.cullEnd, foliageRuleDensity(source.rule)),
+        bounds: terrainBounds(this.terrains.get(source.terrain.id)!),
+        blocks: new Map(),
+        pending: new Map(),
+      };
+    });
+    for (const state of previous.values()) this.clearRule(state);
     for (const { source } of this.rules) {
       if (!this.synced.has(source.terrain.id)) this.registerTerrain(this.terrains.get(source.terrain.id)!);
     }
@@ -211,12 +230,7 @@ export class FoliageFar {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const state of this.rules) {
-      for (const key of state.blocks.keys()) this.options.sink.remove(foliageFarOwner(state.source.id, key));
-      state.blocks.clear();
-      state.pending.clear();
-    }
-    this.pendingCount = 0;
+    for (const state of this.rules) this.clearRule(state);
     this.ready.length = 0;
     for (const id of this.synced.keys()) this.options.generator.removeTerrain(id);
     this.synced.clear();
@@ -224,12 +238,19 @@ export class FoliageFar {
     this.sent.clear();
   }
 
+  private clearRule(state: RuleState): void {
+    for (const key of state.blocks.keys()) this.options.sink.remove(foliageFarOwner(state.source.id, key));
+    state.blocks.clear();
+    this.pendingCount -= state.pending.size;
+    state.pending.clear();
+  }
+
   private plan(center: readonly [number, number], cullScale: number, density: number, budget: number): void {
     this.syncTiles();
     const maxInFlight = budget === Infinity ? Infinity : this.options.maxInFlight ?? 4;
     // Every species of a stand has its own blocks: together they get one rule's budget.
     let standBudget = budget;
-    for (const [index, state] of this.rules.entries()) {
+    for (const state of this.rules) {
       const { id, rule, type, cullStart, cullEnd, farDistance, full } = state.source;
       // The live terrain (replaceTerrain swaps it), not the one the rule started with.
       const terrain = this.terrains.get(state.source.terrain.id)!;
@@ -277,13 +298,13 @@ export class FoliageFar {
           request: { blockX: block.blockX, blockZ: block.blockZ, cellSize: state.cellSize, cellsPerSide, keepFraction: keep },
         }).then(
           ({ count, matrices, exact }) => {
-            if (!this.disposed) this.ready.push({ rule: index, key, token, keep, resident, matrices, count, exact });
+            if (state.pending.get(key)?.token === token) this.ready.push({ state, key, token, keep, resident, matrices, count, exact });
           },
           (error: unknown) => {
-            if (this.disposed) return;
+            if (state.pending.get(key)?.token !== token) return;
             this.warn(`[foliage] far rule ${id} block ${key}: ${error instanceof Error ? error.message : String(error)}`);
             // Built empty, so a failing block is not asked for again every frame.
-            this.ready.push({ rule: index, key, token, keep, resident: true, matrices: new Float32Array(0), count: 0, exact: true });
+            this.ready.push({ state, key, token, keep, resident: true, matrices: new Float32Array(0), count: 0, exact: true });
           },
         ).finally(() => this.inFlight.delete(job));
         this.inFlight.add(job);
@@ -297,7 +318,7 @@ export class FoliageFar {
   private apply(): void {
     while (this.ready.length > 0) {
       const result = this.ready.shift()!;
-      const state = this.rules[result.rule]!;
+      const { state } = result;
       if (state.pending.get(result.key)?.token !== result.token) continue;
       state.pending.delete(result.key);
       this.pendingCount -= 1;
@@ -353,7 +374,7 @@ export class FoliageFar {
     const terrain = this.terrains.get(terrainId);
     if (!terrain?.global || !this.options.tint) return null;
     const sources: FoliageFarTintSource[] = [];
-    for (const { terrain: of, rule, type, typeId } of this.options.rules) {
+    for (const { terrain: of, rule, type, typeId } of this.sources) {
       if (of.id !== terrainId || !((type.farTint ?? 0) > 0)) continue;
       const look = this.options.look?.(typeId) ?? DEFAULT_LOOK;
       sources.push({ rule, type, color: look.color, footprint: Math.PI * look.radius * look.radius });
@@ -367,7 +388,7 @@ export class FoliageFar {
     if (!hook) return;
     for (const [id, data] of this.tints) {
       let start = Infinity;
-      for (const rule of this.options.rules) {
+      for (const rule of this.sources) {
         if (rule.terrain.id !== id || !((rule.type.farTint ?? 0) > 0)) continue;
         const window = foliageFadeWindow(rule.cullStart, rule.cullEnd, cullScale);
         start = Math.min(start, window ? window[1] : 0);

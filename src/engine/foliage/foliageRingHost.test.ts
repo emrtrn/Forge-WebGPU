@@ -84,6 +84,21 @@ class RecordingGenerator extends LocalFoliageCellGenerator {
   }
 }
 
+test("a rule with an area plans only the cells its ground touches (PLE-09)", async () => {
+  const { terrain } = makeTerrain("ground", 8);
+  const owners = async (area?: FoliageRingRule["area"]): Promise<string[]> => {
+    const sink = new RecordingSink();
+    // Never culls: without an area its ring is the whole terrain.
+    const ring = new FoliageRing({ rules: [{ ...makeRule(terrain, 0), ...(area ? { area } : {}) }], generator: new LocalFoliageCellGenerator(), sink });
+    await ring.prepare(FAR_AWAY, 1, 1);
+    ring.dispose();
+    return sink.sets.map(({ owner }) => owner).sort();
+  };
+  assert.equal((await owners()).length, 8);
+  assert.deepEqual(await owners({ minX: 40, maxX: 90, minZ: -100, maxZ: 100 }), ["ring:grass:1_0", "ring:grass:2_0"]);
+  assert.deepEqual(await owners({ minX: 400, maxX: 500, minZ: 0, maxZ: 10 }), []);
+});
+
 function waitForJobs(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
@@ -118,6 +133,32 @@ test("identical rings give byte-identical matrices per owner", async () => {
 
   assert.equal(buffers[0]!.size, 3);
   assert.deepEqual(buffers[0], buffers[1]);
+});
+
+test("editing one rule retains another rule's cells and drops old replies for the edited rule", async () => {
+  const { terrain } = makeTerrain();
+  const generator = new RecordingGenerator();
+  const sink = new RecordingSink();
+  const grass = makeRule(terrain);
+  const reeds = { ...grass, id: "reeds", rule: { ...grass.rule, seed: 18 } };
+  const ring = new FoliageRing({ rules: [grass, reeds], sink, generator });
+  await ring.prepare(CENTER, 1, 1);
+  const initial = sink.sets.length;
+  const requests = generator.jobs.length;
+  const nextReeds = { ...reeds, rule: { ...reeds.rule, density: 0.25 } };
+  // Change the list order while jobs from a superseded edit are in flight.
+  ring.setRules([grass, { ...reeds, rule: { ...reeds.rule, density: 0.3 } }]);
+  ring.update(CENTER, 1, 1, 0);
+  ring.setRules([nextReeds, grass]);
+  await ring.prepare(CENTER, 1, 1);
+  assert.ok(sink.removes.length > 0);
+  assert.ok(sink.removes.every((owner) => owner.startsWith("ring:reeds:")));
+  assert.equal(sink.sets.length - initial, 3);
+  assert.ok(sink.sets.slice(initial).every(({ owner }) => owner.startsWith("ring:reeds:")));
+  assert.ok(generator.jobs.slice(requests).every(({ rule }) => rule.seed === reeds.rule.seed));
+  const witness = new RecordingSink();
+  await new FoliageRing({ rules: [nextReeds], sink: witness, generator: new LocalFoliageCellGenerator() }).prepare(CENTER, 1, 1);
+  assert.deepEqual(sink.sets.slice(initial), witness.sets);
 });
 
 test("streaming waits for a missing tile in the normal margin and skips terrain holes", async () => {

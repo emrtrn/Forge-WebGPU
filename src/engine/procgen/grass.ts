@@ -3,7 +3,7 @@ import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
 import { generateHerbPatch, herbWind } from "./grassHerbPatch.ts";
 import { bellflowerMesh, cloverMesh, cropSeedHeadMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh, type CropStage } from "./grassHerbs.ts";
 import { cattailMesh, irisMesh, marshMarigoldMesh, reedMesh, rushMesh, sedgeMesh, type WetlandShape } from "./grassWetland.ts";
-import { floatingMeshes, isFloatingForm, type FloatingForm } from "./grassFloating.ts";
+import { floatingMeshes, isFloatingForm, waterLilyMesh, type FloatingForm } from "./grassFloating.ts";
 import { isSubmergedForm, submergedMeshes, type SubmergedForm } from "./grassSubmerged.ts";
 import { createStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
@@ -76,7 +76,9 @@ const HERB_CLUMP_PLANTS = { min: 2, max: 40, default: 16 };
 const HERB_CLUMP_BASE_SALT = 0x3c6ef372;
 const HERB_CLUMP_BASE_WIDTH = 0.018;
 
-function generateHerb(shape: GrassShape, seed: number, form: HerbForm, clump: boolean, tone: number): readonly [GrassLod, GrassLod] {
+type GrassLods = readonly [GrassLod, GrassLod] | readonly [GrassLod, GrassLod, GrassLod];
+
+function generateHerb(shape: GrassShape, seed: number, form: HerbForm, clump: boolean, tone: number): GrassLods {
   // `tone` places a wetland plant in its recipe's colour range (the meadow herbs ignore it).
   const inputs = { ...shape, shoots: Math.round(shape.shoots ?? 3), tone };
   const stage = grassCropStage(shape);
@@ -91,8 +93,9 @@ function generateHerb(shape: GrassShape, seed: number, form: HerbForm, clump: bo
       (seed ^ HERB_CLUMP_BASE_SALT) >>> 0, tone);
     return [{ ...herbs[0], base: base[0] }, { ...herbs[1], base: base[1] }];
   }
+  const cards = form === "reed" || form === "cattail";
   const count = Math.min(12, Math.round(shape.patchPlants ?? 1));
-  if (count > 1) return generateHerbPatch(inputs, seed, count, makeMesh, stage ? [1500, 200] : undefined);
+  if (count > 1) return generateHerbPatch(inputs, seed, count, makeMesh, stage ? [1500, 200] : undefined, cards);
   const phase = createStream(seed, "herb/wind").next();
   const lod = (index: number) => {
     const mesh = makeMesh(inputs, seed, index);
@@ -102,20 +105,21 @@ function generateHerb(shape: GrassShape, seed: number, form: HerbForm, clump: bo
     }
     return { mesh, wind };
   };
-  return [lod(0), lod(1)] as const;
+  return cards ? [lod(0), lod(1), lod(2)] : [lod(0), lod(1)];
 }
 
 /**
  * Grass ribbons or flowering shoots sharing a root zone and a lower-detail silhouette; a clump spreads many
  * tufts over a footprint, `tone` (0..1, `clumpTone`) placing it in its recipe's colour range.
  */
-export function generateGrass(shape: GrassShape, seed: number, tone = 0): readonly [GrassLod, GrassLod] {
+export function generateGrass(shape: GrassShape, seed: number, tone = 0): GrassLods {
   if (shape.form === "clump") return generateGrassClump(shape, seed, tone);
   if (isFloatingForm(shape.form)) {
     // Still meshes: no wind weights (the lake's waves move them).
-    const [near, far] = floatingMeshes(shape.form, shape, seed, Math.min(1, Math.max(0, tone)));
+    const tint = Math.min(1, Math.max(0, tone));
+    const [near, far] = floatingMeshes(shape.form, shape, seed, tint);
     const still = (mesh: GrassLod["mesh"]): GrassLod => ({ mesh, wind: new Float32Array(mesh.positions.length / 3 * 4) });
-    return [still(near), still(far)] as const;
+    return shape.form === "water-lily" ? [still(near), still(far), still(waterLilyMesh(shape, seed, 2, tint))] : [still(near), still(far)];
   }
   if (isSubmergedForm(shape.form)) {
     // No wind weights either: the render sways them in the water.

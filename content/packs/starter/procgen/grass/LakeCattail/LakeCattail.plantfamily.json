@@ -1,7 +1,7 @@
 {
   "schema": "forge.plantFamily/1",
   "id": "ast_66a7bac8ecdd14a5bcb0d64b8a8806e7",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "prototypes": [
     {
       "seed": 5,
@@ -14,6 +14,10 @@
         {
           "mesh": "ast_071910edd31e927aee4551f47e0459e1",
           "screenSize": 0.045
+        },
+        {
+          "mesh": "ast_46c7f473c1fa70a383e79a7c176f9901",
+          "screenSize": 0.042
         }
       ],
       "impostor": {
@@ -36,6 +40,10 @@
         {
           "mesh": "ast_6343c636652efd49fc031b365cfaf3b7",
           "screenSize": 0.045
+        },
+        {
+          "mesh": "ast_8a86f75d207d8b8677cfe743708b9910",
+          "screenSize": 0.042
         }
       ],
       "impostor": {

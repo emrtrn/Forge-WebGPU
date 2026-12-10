@@ -1,0 +1,62 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_90b11a9e5eb65cae619c7958accfffbd",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "materials": ["ast_45ac35bf4cda4114abd71aaa5a22ad6d"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
+      "convex": [
+        {
+          "points": [-1.8712, 0.09198, -0.60832, 1.96233, 0.17056, 0.4395, 0.43445, 0.48627, -1.7068, -0.17988, 0.65636, 1.64596, -0.2176, -0.62923, -0.25831, -1.57368, 0.02965, 1.09136, 0.08604, 1.07176, -0.24951, 1.29734, -0.51722, -0.56022, 0.44421, -0.44915, 1.34721, -1.06755, 0.71887, -1.35864, 1.64637, 0.64612, -0.76007, -1.03311, 1.08425, -0.13704, 0.68095, 0.92433, 1.12879, -0.10087, -0.49655, -1.27708, -1.31361, 0.97496, 0.83526, -0.56387, -0.44779, 1.24891, 1.32418, 0.91131, 0.15679, 1.15285, -0.56969, 0.76034, -1.80358, 0.32534, 0.30566, 0.73977, -0.40429, -1.4701, -0.96282, 0.31352, 1.61243, -0.83318, -0.46643, -0.78757, -0.84634, -0.5614, 0.25673, -0.49355, 1.07478, 0.45715, 0.58127, -0.62054, 0.20537, -0.25582, 0.83119, -1.50312, 1.55092, 0.30156, 1.11009, 0.95037, 0.97192, -0.55396, -1.52706, 0.95725, -0.75554, 1.15353, 0.62498, -1.41382, 0.49022, -0.60054, -0.58857, -0.05575, -0.59609, 0.65173]
+        }
+      ]
+    }
+  },
+  "generated": {
+    "recipe": "ast_1f09d1468d0c4278851920b531f288fd",
+    "generator": "rock",
+    "generatorVersion": 1,
+    "contentHash": "f477bb53c4511df5a50516c7149f3a69d54b1be71ffde8e5ce60e6188e176e27"
+  }
+}

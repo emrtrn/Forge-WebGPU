@@ -20,16 +20,16 @@ const REACH = {
   rosette: { lod: 0.016, start: 27, end: 43, spread: 6 },
   bellflower: { lod: 0.012, start: 35, end: 52, spread: 6 },
   umbel: { lod: 0.012, start: 40, end: 58, spread: 6 },
-  // Lake shore stands (PLE-02): tall reeds read from across a lake; planar reflection draws them again (PLE-09).
-  reed: { lod: 0.05, start: 50, end: 75, spread: 10 },
-  cattail: { lod: 0.045, start: 45, end: 68, spread: 10 },
+  // Lake shore stands: the cards come in while the High profile still draws across the lake.
+  reed: { lod: 0.05, patchLod: 0.044, start: 50, end: 75, spread: 10 },
+  cattail: { lod: 0.045, patchLod: 0.042, start: 45, end: 68, spread: 10 },
   sedge: { lod: 0.025, start: 35, end: 52, spread: 8 },
   rush: { lod: 0.025, start: 35, end: 52, spread: 8 },
   iris: { lod: 0.02, start: 35, end: 52, spread: 8 },
   "marsh-marigold": { lod: 0.015, start: 28, end: 43, spread: 6 },
   // Floating plants (PLE-04): lily pads read from across a lake; a duckweed patch drops its fronds for the
   // blended mat (LOD 1) within a few metres, so the far patches never shimmer.
-  "water-lily": { lod: 0.03, start: 60, end: 90, spread: 10 },
+  "water-lily": { lod: 0.03, patchLod: 0.019, start: 60, end: 90, spread: 10 },
   duckweed: { lod: 0.12, start: 50, end: 75, spread: 8 },
   // Submerged plants (PLE-05): the water hides them within metres of depth; their fine leaves give way to LOD 1's
   // broader ones early, so a leaf a pixel wide does not flicker.
@@ -39,6 +39,11 @@ const REACH = {
 /** A submerged type's slow sway in the water (foliage type `underwaterSway`): tip travel per metre of plant, and the period. */
 const UNDERWATER_SWAY = { amplitude: 0.08, period: 7 };
 const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
+const PATCH_LOD_GENERATOR_VERSION = 2;
+
+export function grassGeneratorVersion(form: GrassRecipeData["form"]): number {
+  return form === "reed" || form === "cattail" || form === "water-lily" ? PATCH_LOD_GENERATOR_VERSION : GENERATOR_VERSIONS.grass;
+}
 
 /** A clump's draw distances follow its height: a short sward fades sooner than a tall mound. */
 function clumpReach(height: number) {
@@ -49,7 +54,6 @@ function clumpReach(height: number) {
 export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: string, stem: string, stats: string[]): Output[] {
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.grass;
-  const generated = { recipe: recipeId, generator: "grass", generatorVersion: version };
   const family = outputId(recipeId, "grass/family");
   const prototypes: JsonObject[] = [];
   const seeds = [...new Set(data.variants)];
@@ -77,6 +81,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
     }
     const height = round(bounds.max[1]);
     const lods = meshes.map(({ mesh, wind, base }, lod) => {
+      // Keep the byte identity and provenance of the original two models.
+      const generatorVersion = lod === 2 ? PATCH_LOD_GENERATOR_VERSION : version;
       const id = outputId(recipeId, `grass/${seed}/lod${lod}`);
       const name = `${stem}_${seed}_lod${lod}`;
       const bytes = writeGlb({
@@ -89,15 +95,16 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
           { name: "Grass", baseColor: [1, 1, 1, 1], roughness: 0.88, doubleSided: form !== "clump" },
           ...(base ? [{ name: "GrassBase", baseColor: [1, 1, 1, 1] as [number, number, number, number], roughness: 0.88, doubleSided: false }] : []),
         ],
-        generator: `Forge procgen grass ${version}`,
+        generator: `Forge procgen grass ${generatorVersion}`,
       });
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, {
         optimize: GENERATED_MODEL_OPTIMIZE, collision: { convex: [] },
-      }, generated);
+      }, { recipe: recipeId, generator: "grass", generatorVersion });
       const vertices = mesh.positions.length / 3 + (base ? base.mesh.positions.length / 3 : 0);
       const triangles = mesh.indices.length / 3 + (base ? base.mesh.indices.length / 3 : 0);
       stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles`);
-      return { mesh: id, screenSize: lod === 0 ? 1 : reach.lod };
+      const screenSize = lod === 0 ? 1 : lod === 2 && "patchLod" in reach ? reach.patchLod : reach.lod;
+      return { mesh: id, screenSize };
     });
     prototypes.push({ seed, height, lods });
     documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
@@ -119,7 +126,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
     });
   }
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
-    schema: "forge.plantFamily/1", id: family, generatorVersion: version, prototypes,
+    schema: "forge.plantFamily/1", id: family, generatorVersion: grassGeneratorVersion(form), prototypes,
     collider: "none", sway, response: { habit: "evergreen" },
   });
   return outputs;

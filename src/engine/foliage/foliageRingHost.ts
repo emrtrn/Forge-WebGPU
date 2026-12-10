@@ -27,6 +27,8 @@ export interface FoliageRingRule {
   readonly cullEnd: number;
   /** A stand with a reach of its own: neither the distance bands nor the quality's foliage density thin it. */
   readonly full?: boolean;
+  /** The only ground the rule can grow on (a lake's field): cells past it are never planned. Absent: the whole terrain. */
+  readonly area?: FoliageRingBounds;
   readonly terrain: FoliageRingTerrain;
 }
 
@@ -58,7 +60,7 @@ interface PendingCell {
 }
 
 interface ReadyCell {
-  rule: number;
+  state: RuleState;
   key: string;
   keep: number;
   token: number;
@@ -80,9 +82,16 @@ export function foliageRingOwner(ruleId: string, cellKey: string): string {
   return `ring:${ruleId}:${cellKey}`;
 }
 
+export function sameFoliageRingRule(a: FoliageRingRule, b: FoliageRingRule): boolean {
+  return a.typeId === b.typeId && a.terrain.id === b.terrain.id
+    && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd && a.full === b.full
+    && JSON.stringify(a.rule) === JSON.stringify(b.rule) && JSON.stringify(a.type) === JSON.stringify(b.type)
+    && JSON.stringify(a.area) === JSON.stringify(b.area);
+}
+
 export class FoliageRing {
   private readonly options: FoliageRingOptions;
-  private readonly rules: RuleState[];
+  private rules: RuleState[] = [];
   private readonly terrains = new Map<string, FoliageRingTerrain>();
   /** Per terrain: the tile objects the generator holds a copy of. */
   private readonly synced = new Map<string, Map<string, TerrainTileData>>();
@@ -99,20 +108,35 @@ export class FoliageRing {
   constructor(options: FoliageRingOptions) {
     this.options = options;
     this.warn = options.warn ?? console.warn;
-    this.rules = options.rules.map((source) => ({
-      source,
-      cellSize: source.full ? foliageFullCellSize(source.cullEnd) : foliageRingCellSize(source.cullEnd, foliageRuleDensity(source.rule)),
-      bounds: terrainBounds(source.terrain.def),
-      built: new Map(),
-      pending: new Map(),
-      warnedCap: false,
-    }));
-    for (const { terrain } of options.rules) {
+    this.setRules(options.rules);
+  }
+
+  /** Preserve cells and pending jobs on the same terrain versions. The next update replans the queue. */
+  setRules(rules: readonly FoliageRingRule[]): void {
+    if (this.disposed) return;
+    const previous = new Map(this.rules.map((state) => [state.source.id, state]));
+    for (const { terrain } of rules) {
       if (this.terrains.has(terrain.id)) continue;
       this.terrains.set(terrain.id, terrain);
       this.synced.set(terrain.id, new Map());
-      options.generator.setTerrain(terrain.id, terrain.def);
+      this.options.generator.setTerrain(terrain.id, terrain.def);
     }
+    this.rules = rules.map((source) => {
+      const state = previous.get(source.id);
+      if (state && sameFoliageRingRule(state.source, source)) {
+        previous.delete(source.id);
+        return state;
+      }
+      return {
+        source,
+        cellSize: source.full ? foliageFullCellSize(source.cullEnd) : foliageRingCellSize(source.cullEnd, foliageRuleDensity(source.rule)),
+        bounds: terrainBounds(this.terrains.get(source.terrain.id)!.def),
+        built: new Map(), pending: new Map(), warnedCap: false,
+      };
+    });
+    for (const state of previous.values()) this.clearRule(state);
+    this.queue = [];
+    this.waiting = 0;
   }
 
   /**
@@ -198,14 +222,16 @@ export class FoliageRing {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const state of this.rules) {
-      for (const key of state.built.keys()) this.options.sink.remove(foliageRingOwner(state.source.id, key));
-      state.built.clear();
-      state.pending.clear();
-    }
+    for (const state of this.rules) this.clearRule(state);
     this.ready.length = 0;
     this.queue = [];
     for (const id of this.terrains.keys()) this.options.generator.removeTerrain(id);
+  }
+
+  private clearRule(state: RuleState): void {
+    for (const key of state.built.keys()) this.options.sink.remove(foliageRingOwner(state.source.id, key));
+    state.built.clear();
+    state.pending.clear();
   }
 
   private plan(center: readonly [number, number], cullScale: number, density: number): void {
@@ -221,7 +247,7 @@ export class FoliageRing {
       for (const [key, { keep }] of state.built) known.set(key, keep);
       for (const [key, { keep }] of state.pending) known.set(key, keep);
       const plan = planFoliageRing({
-        center, radius, density: state.source.full && density > 0 ? 1 : density, bounds: state.bounds, built: known, cellSize: state.cellSize,
+        center, radius, density: state.source.full && density > 0 ? 1 : density, bounds: within(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
         ...(state.source.full ? { bands: FOLIAGE_FULL_BANDS } : {}),
       });
       for (const key of plan.unload) {
@@ -246,13 +272,13 @@ export class FoliageRing {
       if (state.pending.get(cell.key)?.keep === cell.keepFraction) continue;
       const terrain = this.terrains.get(state.source.terrain.id)!;
       if (!this.cellTilesReady(terrain, cell.cellX, cell.cellZ, state.cellSize)) { waiting += 1; kept.push(entry); continue; }
-      this.request(entry.rule, state, terrain, cell);
+      this.request(state, terrain, cell);
     }
     this.queue = kept.concat(this.queue.slice(next));
     this.waiting = waiting;
   }
 
-  private request(index: number, state: RuleState, terrain: FoliageRingTerrain, cell: FoliageRingCell): void {
+  private request(state: RuleState, terrain: FoliageRingTerrain, cell: FoliageRingCell): void {
     const { id, rule, type } = state.source;
     const token = this.nextToken++;
     state.pending.set(cell.key, { keep: cell.keepFraction, token });
@@ -263,14 +289,14 @@ export class FoliageRing {
       request: { cellX: cell.cellX, cellZ: cell.cellZ, cellSize: state.cellSize, keepFraction: cell.keepFraction },
     }).then(
       ({ count, matrices }) => {
-        if (this.disposed) return;
-        this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices, count });
+        if (this.disposed || state.pending.get(cell.key)?.token !== token) return;
+        this.ready.push({ state, key: cell.key, keep: cell.keepFraction, token, matrices, count });
       },
       (error: unknown) => {
-        if (this.disposed) return;
+        if (this.disposed || state.pending.get(cell.key)?.token !== token) return;
         this.warn(`[foliage] rule ${id} cell ${cell.key}: ${error instanceof Error ? error.message : String(error)}`);
         // Built empty, so a failing cell is not retried every frame.
-        this.ready.push({ rule: index, key: cell.key, keep: cell.keepFraction, token, matrices: new Float32Array(0), count: 0 });
+        this.ready.push({ state, key: cell.key, keep: cell.keepFraction, token, matrices: new Float32Array(0), count: 0 });
       },
     ).finally(() => this.inFlight.delete(job));
     this.inFlight.add(job);
@@ -280,7 +306,7 @@ export class FoliageRing {
     let applied = 0;
     while (this.ready.length > 0 && (applied < budget || (more?.() ?? false))) {
       const result = this.ready.shift()!;
-      const state = this.rules[result.rule]!;
+      const { state } = result;
       // Unloaded or re-requested since: drop this answer.
       if (state.pending.get(result.key)?.token !== result.token) continue;
       state.pending.delete(result.key);
@@ -337,5 +363,16 @@ function terrainBounds(def: FoliageGeneratorTerrainDef): FoliageRingBounds {
     maxX: def.origin[0] + def.tilesX * def.tileQuads * def.spacing,
     minZ: def.origin[2],
     maxZ: def.origin[2] + def.tilesZ * def.tileQuads * def.spacing,
+  };
+}
+
+/** The part of `bounds` inside `area`; empty (min past max) when they do not meet. */
+function within(bounds: FoliageRingBounds, area: FoliageRingBounds | undefined): FoliageRingBounds {
+  if (!area) return bounds;
+  return {
+    minX: Math.max(bounds.minX, area.minX),
+    maxX: Math.min(bounds.maxX, area.maxX),
+    minZ: Math.max(bounds.minZ, area.minZ),
+    maxZ: Math.min(bounds.maxZ, area.maxZ),
   };
 }

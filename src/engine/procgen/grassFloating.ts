@@ -156,11 +156,21 @@ function lilyFlower(builder: MeshBuilder, base: Vec3, size: number, cup: number,
   for (let index = 0; index < sides; index++) builder.addTriangle(top, rim[(index + 1) % sides]!, rim[index]!);
 }
 
+/** Flat, coloured hexagon. The leaf keeps its centre and close to the area of the notched fan. */
+function lilyPatchTile(builder: MeshBuilder, centre: Vec3, radius: number, turn: number, tint: Vec3) {
+  const rim = Array.from({ length: 6 }, (_, index) => {
+    const angle = turn + index * TAU / 6;
+    return builder.addVertex(add2(centre, angle, radius), undefined, color(tint, 0.92));
+  });
+  for (let index = 1; index < 5; index++) builder.addTriangle(rim[0]!, rim[index + 1]!, rim[index]!);
+}
+
 export function waterLilyMesh(shape: FloatingShape, seed: number, lod: number, tone = 0): ProcMesh {
   const builder = new MeshBuilder();
   const rng = createStream(seed, "ple/water-lily");
   const colours = palette(shape, tone);
   const detailed = lod === 0;
+  const patch = lod === 2;
   const plants = Math.max(1, Math.min(12, Math.round(shape.patchPlants ?? 1)));
   const leaves = Math.max(5, Math.min(13, Math.round(shape.bladeCount ?? 8)));
   const spread = Math.max(0, shape.footprint ?? 0.45);
@@ -183,12 +193,18 @@ export function waterLilyMesh(shape: FloatingShape, seed: number, lod: number, t
       const pigment = dry ? mix(colours.green(one), colours.dry, 0.75) : colours.green(one);
       // The sinus points roughly back at the rhizome, where the petiole comes from.
       const notch = bearing + Math.PI + one.range(-0.6, 0.6);
-      lilyPad(builder, centre, radius, notch, one.range(0.1, 0.18), curl, scale(pigment, one.range(0.9, 1.08)), MARGIN_RED, one, detailed, dry);
+      const gap = one.range(0.1, 0.18);
+      const tint = scale(pigment, one.range(0.9, 1.08));
+      if (patch) lilyPatchTile(builder, [centre[0], lift + radius * curl * 0.5, centre[2]], radius * 1.04, notch, mix(tint, MARGIN_RED, 0.12));
+      else lilyPad(builder, centre, radius, notch, gap, curl, tint, MARGIN_RED, one, detailed, dry);
     }
     if (plant.next() >= (shape.youngShoots ?? 0)) {
       const flower = plant.fork("flower");
       const at = add2(root, flower.range(0, TAU), shape.width * flower.range(0.2, 0.6));
-      lilyFlower(builder, [at[0], PAD_BASE + PAD_LAYERS * PAD_STEP, at[2]], shape.width * flower.range(0.5, 0.68), clampUnit(shape.bend), colours, flower, detailed);
+      const size = shape.width * flower.range(0.5, 0.68);
+      const base: Vec3 = [at[0], PAD_BASE + PAD_LAYERS * PAD_STEP, at[2]];
+      if (patch) lilyPatchTile(builder, [base[0], base[1] + size * 0.25, base[2]], size * 0.6, flower.range(0, TAU), colours.head);
+      else lilyFlower(builder, base, size, clampUnit(shape.bend), colours, flower, detailed);
     }
   }
   return builder.build();

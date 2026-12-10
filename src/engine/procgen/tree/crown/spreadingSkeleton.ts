@@ -102,14 +102,16 @@ function colonise(params: CrownParams, crown: CrownEnvelope, nodes: Node[], step
 }
 
 /** Thin wood bends down (or up) along itself; what grows on it goes with it. */
-function hang(nodes: Node[], droop: number, thinness: (index: number) => number): void {
-  if (droop === 0) return;
+function hang(nodes: Node[], droop: number, weeping: number, thinness: (index: number) => number): void {
+  if (droop === 0 && weeping === 0) return;
   const bend = new Float64Array(nodes.length), moved = nodes.map((node) => node.p);
   nodes.forEach((node, i) => {
     if (node.parent < 0 || node.main) return;
     const along = sub(node.p, nodes[node.parent]!.p), length = Math.hypot(...along);
     bend[i] = bend[node.parent]! + thinness(i) * 0.16;
-    const p = addScaled(moved[node.parent]!, unit(addScaled(unit(along), [0, -1, 0], droop * Math.min(2.2, bend[i]!))), length);
+    const extension = weeping * Math.min(1, bend[i]!);
+    const down = droop * Math.min(2.2, bend[i]!) + 2 * extension;
+    const p = addScaled(moved[node.parent]!, unit(addScaled(unit(along), [0, -1, 0], down)), length * (1 + 1.6 * extension));
     moved[i] = [p[0], Math.max(p[1], 0.15 * nodes[node.parent]!.p[1]), p[2]];
   });
   nodes.forEach((node, i) => { node.p = moved[i]!; });
@@ -130,7 +132,7 @@ export function spreadingSkeleton(params: CrownParams): CrownSkeletonResult {
   const roots = nodes.flatMap((node, i) => (node.parent < 0 ? [i] : []));
   const root = Math.max(...roots.map((i) => flow[i]!)) ** (1 / E), exponent = root > 1 ? Math.log(params.trunkRadius / tip) / Math.log(root) : 1;
   const pipe = (i: number): number => Math.min(params.trunkRadius, tip * (flow[i]! ** (1 / E)) ** exponent);
-  hang(nodes, params.droop, (i) => clamp(1 - pipe(i) / (0.22 * params.trunkRadius), 0, 1));
+  hang(nodes, params.droop, params.weeping, (i) => clamp(1 - pipe(i) / (0.22 * params.trunkRadius), 0, 1));
 
   const stems: CrownStem[] = [], sites: SpraySite[] = [], thin = Math.max(tip * 2.2, 0.17 * params.trunkRadius);
   const queue: { start: number; from: number; parent: number; level: number; limb: number; attach: number }[] =

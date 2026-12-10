@@ -12,6 +12,7 @@
 import { foliageRuleDensity, foliageWaterMask, type FoliageRuleParams } from "../../foliage/proceduralFoliage.ts";
 import type { LakeWaterField } from "./lakeWaterField.ts";
 import type { LakeEcosystemRule } from "./lakeEcosystemRules.ts";
+import { applyLakePlacementMask } from "./lakeBrushMask.ts";
 
 export interface FloatingCoverRule {
   readonly rule: FoliageRuleParams;
@@ -31,14 +32,19 @@ export const isFloatingRule = (rule: Pick<FoliageRuleParams, "water">): boolean 
 /** The share (0..) of the lake's water the floating rules would cover; 0 for a lake without water vertices. */
 export function lakeFloatingCover(field: LakeWaterField, heights: ArrayLike<number>, rules: readonly FloatingCoverRule[]): number {
   let water = 0, cover = 0;
+  const stride = field.nx + 1;
   const areas = rules.map(({ radius, scaleMin, scaleMax }) => Math.PI * radius * radius * meanSquare(scaleMin, scaleMax));
   for (let v = 0; v < field.distance.length; v++) {
     const distance = field.distance[v]!;
     if (!(distance > 0)) continue;
     water += 1;
     const sample = { level: field.level, distance, shelter: field.shelter[v]! };
+    const x = field.min[0] + (v % stride) * field.spacing;
+    const z = field.min[1] + Math.floor(v / stride) * field.spacing;
     rules.forEach(({ rule }, index) => {
-      if (rule.water) cover += foliageRuleDensity(rule) * foliageWaterMask(rule.water, sample, heights[v]!) * areas[index]!;
+      if (!rule.water) return;
+      const habitat = foliageWaterMask(rule.water, sample, heights[v]!);
+      cover += foliageRuleDensity(rule) * applyLakePlacementMask(rule.lakeMask, x, z, habitat) * areas[index]!;
     });
   }
   return water > 0 ? cover / water : 0;

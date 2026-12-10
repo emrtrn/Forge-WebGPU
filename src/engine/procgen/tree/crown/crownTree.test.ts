@@ -140,6 +140,33 @@ test("droop hangs the thin wood, clumping opens the outline, and a shrub's main 
   }
 });
 
+test("the shore trees keep their LOD budgets and the willow extends its thin wood downward", () => {
+  for (const name of ["Alnus", "Salix"]) {
+    const input = recipe(name);
+    for (const seed of input.variants as number[]) {
+      const tree = grown({ ...input, seed });
+      assert.equal(tree.lods.length, 3);
+      tree.stats.forEach(({ triangles, leaves }, index) => {
+        assert.ok(triangles <= CROWN_TRIANGLE_CAPS[index]!);
+        assert.ok(leaves && tree.crown.leafArea[index]! / tree.crown.referenceArea >= 4);
+        assert.ok(Math.abs(tree.crown.leafArea[index]! / tree.crown.leafArea[0]! - 1) <= 0.2);
+      });
+    }
+  }
+  const willow = recipe("Salix");
+  const stems = (weeping: number) => {
+    const crown = buildCrown(normalizeCrownParams({ ...willow, seed: 3, growth: { ...(willow.growth as object), weeping } }));
+    assert.ok(!("error" in crown));
+    return crown.skeleton.stems;
+  };
+  const hanging = stems(0.88), plain = stems(0);
+  assert.deepEqual(hanging[0]!.points.slice(0, 8), plain[0]!.points.slice(0, 8));
+  const ends = (wood: typeof hanging) => wood.filter((stem) => stem.level >= 2).map((stem) => stem.points.at(-1)![1]);
+  const before = ends(plain), after = ends(hanging);
+  assert.equal(after.length, before.length);
+  assert.ok(after.filter((height, i) => height < before[i]! - 0.3).length > 0.5 * after.length);
+});
+
 test("thin wood takes the twig tint, the trunk does not", () => {
   const { wood } = grown({ ...recipe("Birch"), seed: 1 }).lods[0]!, share = wood.attributes.leaf.filter((_, i) => i % 2 === 0);
   assert.equal(share[0], 0);

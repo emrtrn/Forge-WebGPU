@@ -16,7 +16,7 @@
 // The choices are a per-viewer convenience kept in the page's storage, never
 // in the project; the built level keeps its own brief beside it.
 
-import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
+import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { TERRAIN_CHARACTERS } from "../../engine/terrain/terrainGeology.ts";
 import { GEOLOGY_PROFILES, type GeologyProfileName } from "../../engine/worldbuilder/geologyProfile.ts";
@@ -30,6 +30,7 @@ import {
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
 import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
 import { storeEditorCameraPose } from "../../render/editor/cameraPoseStore.ts";
+import type { AssetCatalog } from "../assets/assetCatalog.ts";
 import { createFormView, type FormView } from "../ui/formView.ts";
 import { createForgeWindow } from "../ui/forgeWindow.ts";
 import { createWorldBuilderClient, type WorldBuilderClient, type WorldBuilderState } from "./worldBuilderClient.ts";
@@ -79,14 +80,14 @@ function shapeFields(choices: RandomWorldChoices): FieldMap {
   };
 }
 
-function detailFields(choices: RandomWorldChoices): FieldMap {
+function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<string, string>>): FieldMap {
   const island = choices.landform === "island";
   const networks = island ? ROAD_NETWORKS.filter((network) => network === "between") : ROAD_NETWORKS;
   return {
     roads: enumOf(networks, { default: "between", labels: of(ROAD_LABELS, networks), label: "Roads", hint: "Between: yollar yalnız yerleşimleri bağlar. Exits: ayrıca iki yol harita kenarına çıkar." }),
     ...(island ? {} : { rivers: water("Rivers", "Nehir sayısı. Nehirler yüksekten başlar, yokuş aşağı akar; yol nehri köprüyle geçer.") }),
     lakes: water("Lakes", "Göl sayısı. Göller önce çanaklara, yoksa nehrin aşağı kısmına konur."),
-    ...(choices.lakes > 0 ? { lakeEcosystem: bool({ default: true, label: "Lake Ecosystem", hint: "Göllere örtünün ekosistem profili verilir: kıyıda saz ve kıyı bitkileri. Gölün Details'inde Lake Ecosystem bölümünden sonra değiştirilir. Profili olmayan örtüde etkisi yok." }) } : {}),
+    ...(choices.lakes > 0 ? { lakeEcosystem: enumOf(Object.keys(profiles), { default: "cover", labels: profiles, label: "Lake Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile göl ekosistemini kapatabilirsin." }) } : {}),
     cover: enumOf(Object.keys(COVERS) as (keyof typeof COVERS)[], {
       default: "forest", labels: { forest: "Forest", meadow: "Meadow", farmland: "Farmland", steppe: "Steppe", desert: "Desert", alpine: "Alpine" }, label: "Cover",
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",
@@ -112,6 +113,7 @@ export interface WorldBuilderOptions {
   readonly storage: Storage | null;
   readonly session: Storage | null;
   readonly client: SaveClient;
+  readonly assets: AssetCatalog;
   readonly projectName: string;
   /** The open level's folder: the world is built into it. */
   readonly level: string;
@@ -384,7 +386,11 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       const apply = (next: Record<string, unknown>): void => change(next as Partial<RandomWorldChoices>);
       const shape = shapeFields(choices);
       showForm(shapeHost, shape, only(shape), apply);
-      const detail = detailFields(choices);
+      const profiles = { cover: "Cover Default", none: "None", ...Object.fromEntries(options.assets.ofType("forge.lakeEcosystemProfile").map(({ guid, name }) => [
+        guid, name === "MarshWetland" ? "Marsh & Wetland" : name.replace(/([a-z])([A-Z])/g, "$1 $2"),
+      ])) };
+      if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
+      const detail = detailFields(choices, profiles);
       showForm(detailHost, detail, only(detail), apply);
       const meadow = choices.cover === "meadow";
       const tuningFields = {

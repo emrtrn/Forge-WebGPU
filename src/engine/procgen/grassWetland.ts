@@ -28,6 +28,7 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const ROOT: Vec3 = [0, -0.05, 0];
 const LEAF_CREASE: Vec3 = [0, -0.24, 0];
 const TWO_SECTIONS = [0, 0.5, 1];
+const CARD_SECTIONS = [0, 1];
 const THREE_SECTIONS = [0, 0.35, 0.7, 1];
 const FOUR_SECTIONS = [0, 0.25, 0.5, 0.75, 1];
 const FIVE_SECTIONS = [0, 0.2, 0.45, 0.68, 0.86, 1];
@@ -169,6 +170,7 @@ export function reedMesh(shape: WetlandShape, seed: number, lod: number): ProcMe
   const rng = createStream(seed, "ple/reed");
   const pigments = palette(shape, "#8c7458");
   const detailed = lod === 0;
+  const cards = lod === 2;
   const phase = rng.range(0, TAU);
   const dryPhase = rng.next();
   for (let index = 0; index < shape.shoots; index++) {
@@ -180,7 +182,7 @@ export function reedMesh(shape: WetlandShape, seed: number, lod: number): ProcMe
     const root = add(ROOT, heading, shoot.range(0.008, 0.044));
     const height = shape.height * shoot.range(0.88, 1.08) * (young ? shoot.range(0.45, 0.7) : 1);
     const reach = height * (0.018 + 0.1 * shape.bend) * shoot.range(0.7, 1);
-    const top = stem(builder, root, heading, reach, height, 0.0045, detailed, pigment);
+    const top = stem(builder, root, heading, reach, height, 0.0045, detailed, pigment, cards ? CARD_SECTIONS : undefined);
 
     const leaves = dry ? shoot.int(3, 5) : shoot.int(5, 7);
     const lastOpposite = leaves - (leaves % 2 === 0 ? 1 : 2);
@@ -193,9 +195,9 @@ export function reedMesh(shape: WetlandShape, seed: number, lod: number): ProcMe
       const length = leaf.range(0.22, 0.4) * Math.sqrt(height / 2.5);
       const lift = leaf.range(35, 55) * Math.PI / 180;
       const droop = Math.sin(lift) * (0.73 + shape.bend * 0.11 + (dry ? 0.12 : 0));
-      ribbon(builder, detailed ? FOUR_SECTIONS : TWO_SECTIONS, bearing + Math.PI / 2, pigment, t => ({
+      ribbon(builder, cards ? CARD_SECTIONS : detailed ? FOUR_SECTIONS : TWO_SECTIONS, bearing + Math.PI / 2, pigment, t => ({
         center: add(base, bearing, length * (Math.cos(lift) * t + 0.14 * t * t), length * t * (Math.sin(lift) - droop * t)),
-        halfWidth: t === 1 ? 0 : shape.width * 0.5 * (0.28 + 1.6 * t) * (1 - t) ** 0.65,
+        halfWidth: t === 1 ? 0 : shape.width * 0.5 * (cards ? 1 : (0.28 + 1.6 * t) * (1 - t) ** 0.65),
       }));
     }
 
@@ -214,6 +216,7 @@ export function cattailMesh(shape: WetlandShape, seed: number, lod: number): Pro
   const rng = createStream(seed, "ple/cattail").fork(String(shape.shoots));
   const pigments = palette(shape, "#4a301c");
   const detailed = lod === 0;
+  const cards = lod === 2;
   const young = isYoung(rng, shape);
   const phase = rng.range(0, TAU);
   const dryPhase = rng.next();
@@ -229,11 +232,11 @@ export function cattailMesh(shape: WetlandShape, seed: number, lod: number): Pro
     const height = shape.height * leaf.range(0.7, 1.05) * (young ? leaf.range(0.45, 0.7) : 1);
     const arch = height * (0.06 + 0.23 * shape.bend + (dry ? 0.12 : 0));
     const twist = leaf.range(-0.35, 0.35);
-    ribbon(builder, detailed ? FIVE_SECTIONS : [0, 0.68, 1], heading + Math.PI / 2, pigment, t => {
+    ribbon(builder, cards ? CARD_SECTIONS : detailed ? FIVE_SECTIONS : [0, 0.68, 1], heading + Math.PI / 2, pigment, t => {
       const upper = Math.max(0, (t - 0.64) / 0.36);
       return {
         center: add(root, heading, height * 0.04 * t + arch * upper ** 1.5, height * t - arch * 0.24 * upper ** 2),
-        halfWidth: t === 1 ? 0 : shape.width * 0.5 * (0.74 + 0.26 * Math.sin(Math.PI * t)) * (1 - upper * 0.4),
+        halfWidth: t === 1 ? 0 : shape.width * 0.5 * (cards ? 1.35 : (0.74 + 0.26 * Math.sin(Math.PI * t)) * (1 - upper * 0.4)),
         twist: twist * t,
         tint: dry ? mix(pigment, brown, upper) : pigment,
       };
@@ -246,11 +249,13 @@ export function cattailMesh(shape: WetlandShape, seed: number, lod: number): Pro
     const reach = height * (0.008 + 0.04 * shape.bend) * stalk.range(0.7, 1);
     const root = add(ROOT, phase, stalk.range(0.003, 0.016));
     const top = stem(builder, root, phase, reach, height, 0.004, detailed,
-      pigments.leaf(stalk, dryPhase < (shape.dryBlades ?? 0), false));
+      pigments.leaf(stalk, dryPhase < (shape.dryBlades ?? 0), false), cards ? CARD_SECTIONS : undefined);
     const length = stalk.range(0.12, 0.22) * shape.height / 2;
     const radius = stalk.range(0.012, 0.018);
     const spikeBase = add(top, phase, -reach * length / height, -length);
-    tube(builder, detailed ? 8 : 4, phase, detailed ? [0, 0.09, 0.22, 0.84, 0.94, 1] : [0, 0.09, 0.94, 1], t => ({
+    // A pair of crossed cards keeps the brown spike visible from any azimuth.
+    if (cards) stem(builder, spikeBase, phase, reach * length / height, length, radius, false, pigments.head, CARD_SECTIONS);
+    else tube(builder, detailed ? 8 : 4, phase, detailed ? [0, 0.09, 0.22, 0.84, 0.94, 1] : [0, 0.09, 0.94, 1], t => ({
       center: add(spikeBase, phase, reach * length / height * t, length * t),
       radius: t === 0 || t === 1 ? 0 : radius * (detailed && (t === 0.09 || t === 0.94) ? 0.72 : 1),
       tint: pigments.head,
@@ -258,7 +263,7 @@ export function cattailMesh(shape: WetlandShape, seed: number, lod: number): Pro
     }));
     const maleLength = stalk.range(0.08, 0.15);
     const straw = mix(pigments.dry, [0.35, 0.18, 0.06], 0.36);
-    stem(builder, top, phase, maleLength * reach / height, maleLength, 0.0019, detailed, straw);
+    stem(builder, top, phase, maleLength * reach / height, maleLength, 0.0019, detailed, straw, cards ? CARD_SECTIONS : undefined);
   }
   return builder.build();
 }

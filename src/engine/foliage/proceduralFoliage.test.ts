@@ -373,6 +373,80 @@ test("a surface-anchored water rule floats its plants on the level, upright", ()
   }
 });
 
+test("water-oriented foliage faces the signed shore gradient and follows the ground slope", () => {
+  const shoreX = -0.6, shoreZ = 0.8;
+  const normal: [number, number, number] = [shoreX * 0.3, Math.sqrt(0.91), shoreZ * 0.3];
+  const lake: FoliageSurface = {
+    ...FLAT,
+    heightAt: (x, z) => -(normal[0] * x + normal[2] * z) / normal[1],
+    normalAt: () => normal,
+    water: (_body, x, z) => ({ level: 0, distance: shoreX * x + shoreZ * z, shelter: 0.5 }),
+  };
+  const type = { ...TYPE, alignToNormal: true, randomYaw: true };
+  for (const cluster of [undefined, { centre: true, spacing: 4, radius: 1 }]) {
+    const rule: FoliageRuleParams = { ...RULE, cluster, water: { body: "lake", orientation: "towardWater" } };
+    const oriented = generateFoliageCell(rule, type, lake, REQUEST);
+    assert.ok(oriented.count > 0);
+    const defaultRule = { ...rule, water: { body: "lake" } };
+    const defaultCell = generateFoliageCell(defaultRule, type, lake, REQUEST);
+    assert.deepEqual(translations(oriented), translations(defaultCell));
+    const inset = generateFoliageCell({ ...rule, water: { ...rule.water!, groundInset: 0.24 } }, type, lake, REQUEST);
+    const parallel = generateFoliageCell({ ...rule, water: { body: "lake", orientation: "alongShore" } }, type, lake, REQUEST);
+    assert.equal(inset.count, oriented.count);
+    assert.deepEqual(translations(parallel), translations(oriented));
+    for (let i = 0; i < oriented.count; i++) {
+      const m = oriented.matrices.subarray(i * 16, i * 16 + 16);
+      const projection = m[0]! * shoreX + m[2]! * shoreZ;
+      assert.ok(projection > 0.9 * Math.hypot(m[0]!, m[2]!), "local +X faces the lake");
+      const tangent = parallel.matrices.subarray(i * 16, i * 16 + 16);
+      assert.ok(Math.abs(tangent[0]! * shoreX + tangent[2]! * shoreZ) < 0.4 * Math.hypot(tangent[0]!, tangent[2]!), "local +X follows the shore");
+      const upLength = Math.hypot(m[4]!, m[5]!, m[6]!);
+      normal.forEach((value, axis) => near(m[4 + axis]! / upLength, value));
+      near(inset.matrices[i * 16 + 13]! + 0.24, m[13]!);
+    }
+    const flatField = { ...lake, water: () => ({ level: 0, distance: 0, shelter: 0.5 }) };
+    assert.deepEqual(generateFoliageCell(rule, type, flatField, REQUEST), defaultCell);
+  }
+});
+
+test("shore roots follow only accepted trees on steep ground, with the same pivots and scales across cell sizes", () => {
+  const lake: FoliageSurface = {
+    ...FLAT,
+    heightAt: (x) => 1 - Math.max(0, x - 8) * 0.3,
+    normalAt: (x) => x > 8 ? [0.3, Math.sqrt(0.91), 0] : [0, 1, 0],
+    water: () => ({ level: -10, distance: -3, shelter: 1 }),
+    layerWeightAt: (id, _x, z) => id === "forest" && z > 12 ? 0.6 : 0,
+  };
+  const tree: FoliageRuleParams = {
+    ...RULE, layerId: "", cluster: { centre: true, spacing: 3, radius: 1.5 }, avoidPaint: ["forest"], water: { body: "lake" },
+  };
+  const treeType = { ...TYPE, alignToNormal: false };
+  const roots: FoliageRuleParams = {
+    ...RULE, layerId: "", slopeMin: 13, water: { body: "lake" }, attached: [{ rule: tree, type: treeType }],
+  };
+  const rootType = { ...TYPE, alignToNormal: true };
+  const at = (cell: GeneratedFoliageCell, read: (m: Float32Array) => void) => {
+    for (let i = 0; i < cell.count; i++) read(cell.matrices.subarray(i * 16, i * 16 + 16));
+  };
+  const kept = new Map<string, number>();
+  at(generateFoliageCell(tree, treeType, lake, REQUEST), (m) => {
+    assert.ok(m[14]! <= 12);
+    if (m[12]! > 8) kept.set(`${m[12]}/${m[14]}`, Math.hypot(m[0]!, m[1]!, m[2]!));
+  });
+  assert.ok(kept.size > 0);
+  const keys = new Set<string>();
+  for (let cellZ = 0; cellZ < 2; cellZ++) for (let cellX = 0; cellX < 2; cellX++) {
+    at(generateFoliageCell(roots, rootType, lake, { ...REQUEST, cellX, cellZ, cellSize: 8 }), (m) => {
+      const key = `${m[12]}/${m[14]}`;
+      assert.ok(!keys.has(key));
+      near(Math.hypot(m[0]!, m[1]!, m[2]!), kept.get(key)!);
+      near(m[4]! / Math.hypot(m[4]!, m[5]!, m[6]!), 0.3);
+      keys.add(key);
+    });
+  }
+  assert.deepEqual(keys, new Set(kept.keys()));
+});
+
 check("foliage terrain store: two lakes at different levels keep their water bands apart", () => {
   // Ground rises 0.25 m per metre along X from -2 m; lake A (level 0) covers x 0..8, lake B (level 1.5) x 8..16.
   const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number], layers: [{ id: "grass" }] };

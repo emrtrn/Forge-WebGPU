@@ -40,8 +40,8 @@ export function strip(builder: MeshBuilder, rows: number[][]) {
   }
 }
 
-export function stem(builder: MeshBuilder, root: Vec3, angle: number, reach: number, height: number, halfWidth: number, detailed: boolean, pigment = stemGreen) {
-  const sections = detailed ? [0, 0.35, 0.72, 1] : [0, 0.60, 1];
+export function stem(builder: MeshBuilder, root: Vec3, angle: number, reach: number, height: number, halfWidth: number, detailed: boolean, pigment = stemGreen,
+  sections = detailed ? [0, 0.35, 0.72, 1] : [0, 0.60, 1]) {
   // Crossed ribbons keep a narrow stem visible when viewed from the side.
   for (const axis of [angle + Math.PI / 2, angle]) {
     strip(builder, sections.map((t) => {

@@ -52,7 +52,7 @@ import { treeOutputs } from "./treeOutputs.ts";
 import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import type { FrondRecipeData, GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { frondOutputs } from "./frondOutputs.ts";
-import { grassOutputs } from "./grassOutputs.ts";
+import { grassGeneratorVersion, grassOutputs } from "./grassOutputs.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
 
@@ -452,7 +452,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       if (draft) publication = result;
     }
     return {
-      recipe: label, generator, generatorVersion: GENERATOR_VERSIONS[generator],
+      recipe: label, generator, generatorVersion: generator === "grass" ? grassGeneratorVersion((doc as GrassRecipeData).form) : GENERATOR_VERSIONS[generator],
       files, removed, stats, warnings, milliseconds: Math.round(performance.now() - started), ...(publication ? { publication } : {}),
     };
   } finally {

@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "vitest";
 import { normalizeJsonAsset, stringifyDocument } from "../../src/core/index.ts";
+import { QUALITY_PROFILES } from "../../src/engine/perf/qualityProfiles.ts";
+import { generateGrass } from "../../src/engine/procgen/grass.ts";
+import { meshBounds } from "../../src/engine/procgen/mesh.ts";
+import { lodStartsOfScreenSizes } from "../../src/engine/world/instanceCulling.ts";
 import { FoliageTypeAssetType } from "../../src/features/foliage/schema.ts";
-import { GrassRecipeAssetType } from "../../src/features/plant/schema.ts";
+import { GrassRecipeAssetType, PlantFamilyAssetType } from "../../src/features/plant/schema.ts";
 import { grassOutputs } from "./grassOutputs.ts";
 
 const starter = "content/packs/starter/procgen/grass";
@@ -37,5 +41,28 @@ test("the grass generator leaves aquatic forms untinted", () => {
     const types = outputs.filter(({ path }) => path.endsWith(".foliagetype.json"));
     expect(types.length).toBeGreaterThan(0);
     for (const type of types) expect(JSON.parse(type.text!)).not.toHaveProperty("groundTint");
+  }
+});
+
+test("the starter lake patches use their third mesh before High quality culls them", () => {
+  const referenceFov = 44;
+  for (const stem of ["LakeReed", "LakeCattail", "LakeWaterLily"]) {
+    const data = recipe(stem), folder = `${starter}/${stem}`;
+    const outputs = grassOutputs(data.id, data, folder, stem, []);
+    const family = normalizeJsonAsset(PlantFamilyAssetType, JSON.parse(readFileSync(`${folder}/${stem}.plantfamily.json`, "utf8")), strict).value!;
+    for (const { seed, lods } of family.prototypes) {
+      const name = `${folder}/${stem}_${seed}`;
+      const type = normalizeJsonAsset(FoliageTypeAssetType, JSON.parse(readFileSync(`${name}.foliagetype.json`, "utf8")), strict).value!;
+      expect(lods).toHaveLength(3);
+      expect(type.lods).toEqual(lods.slice(1));
+      const far = outputs.find(({ path }) => path === `${name}_lod2.glb`)!;
+      expect(lods[2]!.mesh).toBe(far.id);
+      expect(Buffer.from(far.bytes!).equals(readFileSync(far.path))).toBe(true);
+      const { min, max } = meshBounds(generateGrass(data, seed)[0].mesh);
+      const radius = Math.hypot(...max.map((axis, i) => axis - min[i]!)) / 2;
+      const [middle, distant] = lodStartsOfScreenSizes(radius, type.lods.map(({ screenSize }) => screenSize), referenceFov);
+      expect(distant).toBeGreaterThan(middle!);
+      expect(distant).toBeLessThan(0.9 * type.cullEnd * QUALITY_PROFILES.high.foliageCullDistanceScale);
+    }
   }
 });

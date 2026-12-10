@@ -66,6 +66,8 @@ export interface CrownParams {
   clumping: number;
   /** Positive values hang the thin wood, negative ones lift it. */
   droop: number;
+  /** Extra extension of pendant young wood in a spreading tree. */
+  weeping: number;
   shrub: { stemCount: number; spread: number };
   /** Wood thinner than this radius, metres, takes the recipe's twig tint. */
   twigRadius: number;
@@ -128,6 +130,7 @@ export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): 
     leaderDominance: num(growth.leaderDominance, 0.55, 0, 1),
     clumping: num(growth.clumping, 0.45, 0, 1),
     droop: num(growth.droop, 0, -1, 1),
+    weeping: habit === "broadleaf" ? num(growth.weeping, 0, 0, 1) : 0,
     shrub: { stemCount: Math.floor(num(shrub.stemCount, 5, 2, 8)), spread: num(shrub.spread, 0.62, 0.2, 1.2) },
     twigRadius: num(bark.twigRadius, 0.05, 0, 0.5),
     spray: {

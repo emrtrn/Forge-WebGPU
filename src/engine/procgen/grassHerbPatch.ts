@@ -12,7 +12,7 @@ export function herbWind(height: number, plantHeight: number, phase: number) {
 /** Assemble independent plants in centre-to-rim order, with the same root positions in both LODs. */
 export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClumpShape, "footprint" | "aspect" | "dome">,
   seed: number, count: number, makeMesh: (shape: S, seed: number, lod: number) => ProcMesh,
-  [nearBudget, farBudget]: readonly [number, number] = [3000, 400]) {
+  [nearBudget, farBudget]: readonly [number, number] = [3000, 400], includeCards = false) {
   const stream = createStream(seed, "herb-patch");
   const turn = stream.range(0, 2 * Math.PI);
   const turnCos = Math.cos(turn), turnSin = Math.sin(turn);
@@ -39,9 +39,9 @@ export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClum
   const fitCoarse = (budget: number) => {
     for (let shoots = shape.shoots; shoots > 1; shoots--) {
       const meshes = plants.map(({ plantSeed }) => makeMesh({ ...shape, shoots }, plantSeed, 1));
-      if (meshes.reduce((sum, mesh) => sum + triangles(mesh), 0) <= budget) return meshes;
+      if (meshes.reduce((sum, mesh) => sum + triangles(mesh), 0) <= budget) return { meshes, shoots };
     }
-    return plants.map(({ plantSeed }) => makeMesh({ ...shape, shoots: 1 }, plantSeed, 1));
+    return { meshes: plants.map(({ plantSeed }) => makeMesh({ ...shape, shoots: 1 }, plantSeed, 1)), shoots: 1 };
   };
   // If even one shoot per plant is too costly, keep an even sample from centre to rim (as the far LOD below).
   const sample = (meshes: ProcMesh[], budget: number): Set<number> | undefined => {
@@ -49,7 +49,7 @@ export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClum
     const keep = Math.max(1, Math.min(count, Math.floor(budget / Math.max(...meshes.map(triangles)))));
     return new Set(Array.from({ length: keep }, (_, i) => keep === 1 ? 0 : Math.round(i * (count - 1) / (keep - 1))));
   };
-  const near = fitCoarse(nearBudget);
+  const { meshes: near } = fitCoarse(nearBudget);
   const nearVisible = sample(near, nearBudget);
   let remaining = nearBudget - near.reduce((sum, mesh, index) => sum + (!nearVisible || nearVisible.has(index) ? triangles(mesh) : 0), 0);
   for (const [index, { plantSeed }] of plants.entries()) {
@@ -60,7 +60,7 @@ export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClum
     near[index] = detailed;
     remaining -= cost;
   }
-  const far = fitCoarse(farBudget);
+  const { meshes: far, shoots } = fitCoarse(farBudget);
   const farCost = Math.max(...far.map(triangles));
   const keep = Math.min(count, Math.floor(farBudget / farCost));
   const visible = new Set(Array.from({ length: keep }, (_, i) => keep === 1 ? 0 : Math.round(i * (count - 1) / (keep - 1))));
@@ -103,5 +103,9 @@ export function generateHerbPatch<S extends HerbShape>(shape: S & Pick<GrassClum
     }
     return { mesh: builder.build(), wind: new Float32Array(wind) };
   };
-  return [assemble(near, nearVisible), assemble(far, visible)] as const;
+  const lods = [assemble(near, nearVisible), assemble(far, visible)] as const;
+  if (!includeCards) return lods;
+  // Reuse LOD 1's plant selection, shoot count and root transforms in the card mesh.
+  const cards = plants.map(({ plantSeed }) => makeMesh({ ...shape, shoots }, plantSeed, 2));
+  return [...lods, assemble(cards, visible)] as const;
 }

@@ -15,7 +15,10 @@ import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
 import { createFoliageClusterField, foliageClusterBoost, forEachFoliageClusterCentre, type FoliageClusterCentre, type FoliageClusterParams } from "./foliageCluster.ts";
 import type { Vec3 } from "../../core/schema/fields.ts";
 import { sampleLakeWaterField, type LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
+import { applyLakePlacementMask, type LakePlacementMask } from "../water/ecosystem/lakeBrushMask.ts";
 import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
+import { foliageSeatDrop, foliageYaw, UP, writeMatrix } from "./foliagePlacement.ts";
+export { foliageSeatDrop } from "./foliagePlacement.ts";
 
 export interface FoliageSurface {
   /** Exact collider height at world X/Z, or null off-surface / not resident. */
@@ -235,48 +238,6 @@ export class FoliageTerrainStore {
   clear(): void { this.terrains.clear(); this.waters.clear(); }
 }
 
-function writeMatrix(matrices: Float32Array, at: number, x: number, y: number, z: number,
-  normal: Vec3, align: boolean, yaw: number, scale: number, offset: number): void {
-  let [ux, uy, uz]: Vec3 = align ? normal : [0, 1, 0];
-  const length = Math.hypot(ux, uy, uz);
-  if (length * length < 1e-8) { ux = 0; uy = 1; uz = 0; }
-  else { ux = ux / length; uy = uy / length; uz = uz / length; }
-  // setFromUnitVectors((0,1,0), up), including three.js's antiparallel branch.
-  let ax = uz;
-  let ay = 0;
-  let az = -ux;
-  let aw = uy + 1;
-  if (aw < Number.EPSILON) { ax = 0; ay = -uz; az = uy; aw = 0; }
-  const inverse = 1 / Math.hypot(ax, ay, az, aw);
-  ax *= inverse; ay *= inverse; az *= inverse; aw *= inverse;
-  const sy = Math.sin(yaw / 2);
-  const cy = Math.cos(yaw / 2);
-  const qx = ax * cy - az * sy;
-  const qy = ay * cy + aw * sy;
-  const qz = az * cy + ax * sy;
-  const qw = aw * cy - ay * sy;
-  const x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
-  const xx = qx * x2, xy = qx * y2, xz = qx * z2;
-  const yy = qy * y2, yz = qy * z2, zz = qz * z2;
-  const wx = qw * x2, wy = qw * y2, wz = qw * z2;
-  matrices[at] = (1 - (yy + zz)) * scale;
-  matrices[at + 1] = (xy + wz) * scale;
-  matrices[at + 2] = (xz - wy) * scale;
-  matrices[at + 3] = 0;
-  matrices[at + 4] = (xy - wz) * scale;
-  matrices[at + 5] = (1 - (xx + zz)) * scale;
-  matrices[at + 6] = (yz + wx) * scale;
-  matrices[at + 7] = 0;
-  matrices[at + 8] = (xz + wy) * scale;
-  matrices[at + 9] = (yz - wx) * scale;
-  matrices[at + 10] = (1 - (xx + yy)) * scale;
-  matrices[at + 11] = 0;
-  matrices[at + 12] = x + ux * offset;
-  matrices[at + 13] = y + uy * offset;
-  matrices[at + 14] = z + uz * offset;
-  matrices[at + 15] = 1;
-}
-
 /**
  * Generates stable jittered candidates, consuming six random draws before any rejection
  * (a `stand` rule: the stand's slots, foliageStand.ts). The rule's height/slope/noise bands
@@ -301,6 +262,7 @@ export function generateFoliageCell(
   const water = rule.water;
   const noiseSeed = rule.seed | 0;
   const minX = cellX * cellSize, minZ = cellZ * cellSize;
+  if (rule.attached) return generateAttachedCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
   if (rule.cluster?.centre) return generateCentredCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
   const anchors = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, minX + cellSize, minZ + cellSize) : null;
   // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
@@ -315,6 +277,7 @@ export function generateFoliageCell(
   let count = 0;
   const place = (x: number, z: number, r: number, scaleT: number, yawT: number, offsetT: number): void => {
     if (r >= keepFraction) return;
+    if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return;
     // A lake ecosystem rule may have no paint gate.
     const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
@@ -325,14 +288,14 @@ export function generateFoliageCell(
     const ground = surface.heightAt(x, z);
     const groundNormal = surface.normalAt(x, z);
     if (ground === null || groundNormal === null) return;
-    let y = ground, n = groundNormal;
+    let y = ground, n = groundNormal, waterSample: FoliageWaterSample | null = null;
     if (water) {
-      const sample = surface.water?.(water.body, x, z) ?? null;
-      if (!sample) return;
-      mask *= foliageWaterMask(water, sample, ground);
+      waterSample = surface.water?.(water.body, x, z) ?? null;
+      if (!waterSample) return;
+      mask *= applyLakePlacementMask(rule.lakeMask, x, z, foliageWaterMask(water, waterSample, ground));
       if (r >= keepFraction * mask) return;
       // Floating plants sit on the level, upright; the type's filters and the bands read that.
-      if (water.anchor === "surface") { y = sample.level; n = UP; }
+      if (water.anchor === "surface") { y = waterSample.level; n = UP; }
     }
     if (!passesFoliageFilters(type, { position: [x, y, z], normal: n })) return;
     if (bands) {
@@ -341,7 +304,7 @@ export function generateFoliageCell(
     }
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT) * edge;
-    const yaw = type.randomYaw ? yawT * 2 * Math.PI : 0;
+    const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
     // Seat the open trunk base at the downhill rim of its footprint. The
     // normal estimates the local slope without a second, possibly unloaded tile.
@@ -352,7 +315,7 @@ export function generateFoliageCell(
     // (four turns of it), so the stream of draws stays as it was.
     const seat = type.footprint && water?.anchor !== "surface" ? foliageSeatDrop(type, surface, x, y, z, n, yaw, scale) : 0;
     const sink = type.sink ? type.sink * ((yawT * 4) % 1) * scale : 0;
-    writeMatrix(matrices, count * 16, x, y - groundDrop - seat - sink, z, n, type.alignToNormal, yaw, scale, offset);
+    writeMatrix(matrices, count * 16, x, y - groundDrop - seat - sink - (water?.groundInset ?? 0), z, n, type.alignToNormal, yaw, scale, offset);
     count += 1;
   };
   if (rule.stand) {
@@ -389,33 +352,8 @@ interface FoliageCentre {
   grounded: boolean;
 }
 
-/** The seat drop never exceeds this share of the instance's widest outline radius (a rock on a crest stays visible). */
-const SEAT_MAX_DROP = 0.5;
-
-/**
- * How far an instance with a base outline (`type.footprint`) drops so its rim meets the ground (PLE-03
- * revision B): the outline, turned and scaled with the instance, is laid round its seat on the base plane
- * (tilted with the normal when the type aligns to it), and the instance drops by the most the ground falls below
- * that plane at the outline — the trunk `groundRadius` idea along a whole outline. 0 without an outline.
- */
-export function foliageSeatDrop(
-  type: Pick<FoliageTypeParams, "footprint" | "alignToNormal">, surface: Pick<FoliageSurface, "heightAt">,
-  x: number, y: number, z: number, normal: Vec3, yaw: number, scale: number,
-): number {
-  const outline = type.footprint;
-  if (!outline?.length) return 0;
-  const n = type.alignToNormal ? normal : UP, ny = Math.max(n[1], 0.2);
-  let drop = 0, widest = 0;
-  for (let k = 0; k < outline.length; k += 1) {
-    // A model azimuth φ faces world azimuth φ − yaw (foliageAnchorEdge).
-    const angle = k / outline.length * 2 * Math.PI - yaw, radius = outline[k]! * scale;
-    widest = Math.max(widest, radius);
-    const dx = Math.cos(angle) * radius, dz = Math.sin(angle) * radius;
-    const ground = surface.heightAt(x + dx, z + dz);
-    if (ground === null) continue;
-    drop = Math.max(drop, y - (n[0] * dx + n[2] * dz) / ny - ground);
-  }
-  return Math.min(drop, SEAT_MAX_DROP * widest);
+function avoidsPaint(layers: readonly string[], surface: FoliageSurface, x: number, z: number): boolean {
+  return layers.some((id) => (surface.layerWeightAt(id, x, z) ?? 0) >= 0.15);
 }
 
 /**
@@ -424,29 +362,36 @@ export function foliageSeatDrop(
  * thinned with distance nor by the quality's density, so its collision does not change with them, and a rule
  * growing round it can repeat the decision.
  */
-function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre): FoliageCentre | null {
-  const { x, z } = centre;
+function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number) {
+  if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return null;
   const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
   if (weight === null || weight + 1e-6 < rule.minWeight) return null;
   let mask = foliageRuleHasWeightRamps(rule) ? foliageRuleWeightMask(rule, weight) : 1;
   const ground = surface.heightAt(x, z), groundNormal = surface.normalAt(x, z);
   if (ground === null || groundNormal === null) return null;
-  let y = ground, normal = groundNormal;
+  let y = ground, normal = groundNormal, waterSample: FoliageWaterSample | null = null;
   if (rule.water) {
-    const sample = surface.water?.(rule.water.body, x, z) ?? null;
-    if (!sample) return null;
-    mask *= foliageWaterMask(rule.water, sample, ground);
-    if (rule.water.anchor === "surface") { y = sample.level; normal = UP; }
+    waterSample = surface.water?.(rule.water.body, x, z) ?? null;
+    if (!waterSample) return null;
+    mask *= applyLakePlacementMask(rule.lakeMask, x, z, foliageWaterMask(rule.water, waterSample, ground));
+    if (rule.water.anchor === "surface") { y = waterSample.level; normal = UP; }
   }
   if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
   if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
   if (!(mask >= CENTRE_MIN_MASK)) return null;
+  return { y, normal, waterSample };
+}
+
+function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre): FoliageCentre | null {
+  const { x, z } = centre;
+  const site = centreSite(rule, type, surface, x, z);
+  if (!site) return null;
   const scale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size;
   return {
-    x, y, z, normal, scale,
-    yaw: type.randomYaw ? centre.turn * 2 * Math.PI : 0,
+    x, y: site.y, z, normal: site.normal, scale,
+    yaw: foliageYaw(type, centre.turn, surface, x, z, rule.water, site.waterSample),
     offset: type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * centre.lift,
-    sink: (type.sink ?? 0) * centre.sink * scale,
+    sink: (type.sink ?? 0) * centre.sink * scale + (rule.water?.groundInset ?? 0),
     grounded: rule.water?.anchor !== "surface",
   };
 }
@@ -486,6 +431,26 @@ function generateCentredCell(
     // Seated here, not in foliageCentreAt: the rules growing round the instances need only where they stand.
     const seat = at.grounded ? foliageSeatDrop(type, surface, at.x, at.y, at.z, at.normal, at.yaw, at.scale) : 0;
     writeMatrix(matrices, index * 16, at.x, at.y - seat - at.sink, at.z, at.normal, type.alignToNormal, at.yaw, at.scale, at.offset);
+  });
+  return { count: placed.length, matrices };
+}
+
+/** Reuse the accepted stand centres in this cell. The attachment follows the terrain normal at the trunk. */
+function generateAttachedCell(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, cellSize: number, maxInstances: number,
+): GeneratedFoliageCell {
+  const placed: FoliageCentre[] = [];
+  for (const anchor of rule.attached!) {
+    forEachCentre(anchor.rule, anchor.type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
+      if (placed.length >= maxInstances) return;
+      const site = centreSite(rule, type, surface, at.x, at.z);
+      if (site) placed.push({ ...at, y: site.y, normal: site.normal });
+    });
+  }
+  const matrices = new Float32Array(placed.length * 16);
+  placed.forEach(({ x, y, z, normal, yaw, scale }, index) => {
+    const seat = foliageSeatDrop(type, surface, x, y, z, normal, yaw, scale);
+    writeMatrix(matrices, index * 16, x, y - seat - (rule.water?.groundInset ?? 0), z, normal, type.alignToNormal, yaw, scale, 0);
   });
   return { count: placed.length, matrices };
 }
@@ -693,8 +658,14 @@ export interface FoliageRuleParams {
   cluster?: FoliageClusterParams;
   /** The rule grows by a water body only (lake ecosystem, PLE-01); with it `layerId` may be empty (no paint gate). */
   water?: FoliageWaterBand;
+  /** Authored paint, erase and exclusion on the lake's terrain. */
+  lakeMask?: LakePlacementMask;
   /** The rule grows round another rule's cluster centres and never inside them (PLE-03). */
   around?: FoliageAroundParams;
+  /** Place at accepted ground centres of a stand, inheriting their scale and yaw. */
+  attached?: FoliageAroundParams["anchors"];
+  /** Exclude terrain paint at or above 0.15 (forest, waterside, paths). */
+  avoidPaint?: readonly string[];
 }
 
 /**
@@ -729,9 +700,11 @@ export interface FoliageWaterBand {
   shelter?: LakeBand;
   /** "surface": the plant floats on the level, upright (floating leaves). Default "ground". */
   anchor?: "ground" | "surface";
+  /** Turn the model's +X toward the water or tangent to the shoreline. */
+  orientation?: "towardWater" | "alongShore";
+  /** World metres to lower a ground-anchored instance. */
+  groundInset?: number;
 }
-
-const UP: Vec3 = [0, 1, 0];
 
 /** 0..1: how well a point with ground height `ground` fits the band. */
 export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {

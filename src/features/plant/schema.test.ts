@@ -28,7 +28,7 @@ test("a recipe of a removed generator opens as the crown generator's: what it is
     assert.equal(first.lods.length, 3);
     assert.equal(first.growth.age, 60, "only generator 4 read the growth group");
   }
-  assert.deepStrictEqual(read({ schema: "forge.treeRecipe/2", ...old, generatorVersion: 4, growth }).growth, { ...growth, clumping: 0.5, droop: 0 });
+  assert.deepStrictEqual(read({ schema: "forge.treeRecipe/2", ...old, generatorVersion: 4, growth }).growth, { ...growth, clumping: 0.5, droop: 0, weeping: 0 });
   const conifer = read({ schema: "forge.treeRecipe/2", ...old, generatorVersion: 1, habit: "conifer" });
   assert.deepStrictEqual([conifer.habit, conifer.spray.leafShape], ["conifer", "needle"]);
   // Early shrub recipes kept the default habit.

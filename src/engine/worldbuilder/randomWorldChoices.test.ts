@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { randomWorldBrief } from "./randomWorld.ts";
 import {
   asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
   readRandomWorldChoices, settleRandomWorldChoices,
@@ -31,6 +32,17 @@ describe("random world choices", () => {
     expect(randomWorldRequest(bay).islandForm).toBe("shelteredBay");
     expect(randomWorldRequest({ ...bay, landform: "coast" }).islandForm).toBeUndefined();
     expect(readRandomWorldChoices({ landform: "island", islandForm: "obsolete" }).islandForm).toBe("varied");
+  });
+
+  test("lake profile choices preserve legacy toggles and write a selected profile into the brief", () => {
+    expect(readRandomWorldChoices({ lakeEcosystem: true }).lakeEcosystem).toBe("cover");
+    expect(randomWorldRequest(readRandomWorldChoices({ lakeEcosystem: false })).lakeEcosystem).toBe(false);
+    expect(randomWorldRequest(readRandomWorldChoices({ lakeEcosystem: "cover" })).lakeEcosystem).toBeUndefined();
+    const profile = `ast_${"1".repeat(32)}`;
+    const world = randomWorldRequest(readRandomWorldChoices({ size: "1km", lakes: 2, lakeEcosystem: profile }));
+    expect(world.lakeEcosystem).toBe(profile);
+    expect(randomWorldBrief({ id: "lakes", name: "Lakes", ...world }).brief.cover).toMatchObject({ lakeEcosystem: profile });
+    expect(randomWorldBrief({ id: "lakes", name: "Lakes", ...world, lakeEcosystem: false }).brief.cover).toMatchObject({ lakeEcosystem: "none" });
   });
 
   test("the active ground preset uses its edited multiplier, including zero", () => {

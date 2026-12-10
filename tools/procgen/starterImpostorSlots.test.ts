@@ -17,7 +17,7 @@ const trees = readdirSync(ROOT, { withFileTypes: true })
   .map((entry) => entry.name);
 
 test("the starter pack carries its tree and shrub families", () => {
-  expect(trees).toEqual(["Birch", "Broadleaf", "Conifer", "Cypress", "Dogwood", "Hawthorn", "Hazel", "JuniperCreeping", "JuniperUpright", "Maple", "Oak", "Pine", "Poplar", "WildRose"]);
+  expect(trees).toEqual(["Alnus", "Birch", "Broadleaf", "Conifer", "Cypress", "Dogwood", "Hawthorn", "Hazel", "JuniperCreeping", "JuniperUpright", "Maple", "Oak", "Pine", "Poplar", "Salix", "WildRose"]);
 });
 
 for (const name of trees) {

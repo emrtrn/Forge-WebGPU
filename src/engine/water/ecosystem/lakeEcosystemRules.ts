@@ -25,6 +25,7 @@
 import type { FoliageClusterParams } from "../../foliage/foliageCluster.ts";
 import type { FoliageRuleParams, FoliageWaterBand } from "../../foliage/proceduralFoliage.ts";
 import type { FoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
+import { compileLakePlacementMasks, type LakeBrushLayer } from "./lakeBrushMask.ts";
 import { defaultLakeZones, type LakeBand, type LakeZoneBands, type LakeZoneId } from "./lakeZones.ts";
 
 export interface LakeEcosystemBandInput {
@@ -41,6 +42,8 @@ export interface LakeEcosystemLayerInput {
   readonly foliageType: string | null;
   readonly density: number;
   readonly anchor: "ground" | "surface";
+  readonly orientation?: "default" | "towardWater" | "alongShore";
+  readonly groundInset?: number;
   readonly depth: LakeEcosystemBandInput;
   readonly distance: LakeEcosystemBandInput;
   readonly shelter: LakeEcosystemBandInput;
@@ -50,6 +53,8 @@ export interface LakeEcosystemLayerInput {
   readonly edgeScale: number;
   /** Stand name; layers with the same one share a grid and clusters. Empty or absent: on its own. */
   readonly stand?: string;
+  readonly attachToStand?: string;
+  readonly avoidPaint?: readonly string[];
   /** PLE-03: the layer grows round a `centre` layer's instances (its id) and never inside them. */
   readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
 }
@@ -60,6 +65,8 @@ export interface LakeEcosystemInput {
   readonly shoreWidth: number;
   /** Density multiplier per category; a category without one keeps the profile's density. */
   readonly density: Readonly<Record<string, number>>;
+  readonly layerDensity?: readonly { readonly layer: string; readonly multiplier: number }[];
+  readonly brushMask?: readonly LakeBrushLayer[];
 }
 
 export interface LakeEcosystemRule {
@@ -72,6 +79,8 @@ export interface LakeEcosystemRule {
   /** The `forge.foliageType` the rule places. */
   readonly foliageType: string;
   readonly rule: FoliageRuleParams;
+  readonly stand?: string;
+  readonly attachToStand?: string;
   /** The `centre` layer the rule grows round; {@link resolveLakeEcosystemAround} sets `rule.around` once the types are read. */
   readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
 }
@@ -105,12 +114,15 @@ function chosen(zone: LakeBand | undefined, layer: LakeEcosystemBandInput): Lake
 /** The layer's water band over its zone's. */
 export function lakeEcosystemWaterBand(lake: string, zone: LakeZoneBands, layer: LakeEcosystemLayerInput): FoliageWaterBand {
   const depth = chosen(zone.depth, layer.depth), distance = chosen(zone.distance, layer.distance), shelter = chosen(zone.shelter, layer.shelter);
+  const groundInset = layer.groundInset ?? 0;
   return {
     body: lake,
     ...(depth ? { depth } : {}),
     ...(distance ? { distance } : {}),
     ...(shelter ? { shelter } : {}),
     ...(layer.anchor === "surface" ? { anchor: "surface" as const } : {}),
+    ...(layer.orientation && layer.orientation !== "default" ? { orientation: layer.orientation } : {}),
+    ...(layer.anchor === "ground" && groundInset > 0 ? { groundInset } : {}),
   };
 }
 
@@ -118,27 +130,30 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
   const rules: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
   if (!ecosystem.enabled) return { rules, skipped };
   const zones = defaultLakeZones(Math.max(0, ecosystem.shoreWidth));
+  const layerDensity = new Map(ecosystem.layerDensity?.map(({ layer, multiplier }) => [layer.trim(), multiplier]));
+  const placementMask = compileLakePlacementMasks(ecosystem.brushMask ?? []);
   const seen = new Set<string>();
   const placing: { layer: LakeEcosystemLayerInput; foliageType: string; density: number }[] = [];
   for (const layer of layers) {
     if (seen.has(layer.id)) { skipped.push({ layer: layer.id, reason: "duplicate layer id" }); continue; }
     seen.add(layer.id);
     if (!layer.foliageType) { skipped.push({ layer: layer.id, reason: "no foliage type" }); continue; }
-    const density = layer.density * (ecosystem.density[layer.category] ?? 1);
+    const density = layer.density * (ecosystem.density[layer.category] ?? 1) * (layerDensity.get(layer.id) ?? 1);
     if (!(density > 0)) { skipped.push({ layer: layer.id, reason: "zero density" }); continue; }
     placing.push({ layer, foliageType: layer.foliageType, density });
   }
   // A stand's total density, the share each member has taken so far, and its first member's clusters.
   const stands = new Map<string, { total: number; taken: number; cluster: FoliageClusterParams | undefined }>();
   for (const { layer, density } of placing) {
-    const name = layer.stand?.trim();
+    const name = layer.attachToStand?.trim() ? undefined : layer.stand?.trim();
     if (!name) continue;
     const stand = stands.get(name) ?? { total: 0, taken: 0, cluster: layerCluster(layer) };
     stand.total += density;
     stands.set(name, stand);
   }
   for (const { layer, foliageType, density } of placing) {
-    const name = layer.stand?.trim();
+    const attachToStand = layer.attachToStand?.trim();
+    const name = attachToStand ? undefined : layer.stand?.trim();
     const stand = name ? stands.get(name)! : undefined;
     const { slope, noise } = layer;
     let grid: Pick<FoliageRuleParams, "density" | "seed" | "stand" | "cluster">;
@@ -152,24 +167,30 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
         ...(stand.cluster ? { cluster: { ...stand.cluster, oneSpecies: true } } : {}),
       };
     } else {
-      const cluster = layerCluster(layer);
+      const cluster = attachToStand ? undefined : layerCluster(layer);
       grid = { density, seed: lakeEcosystemLayerSeed(ecosystem.seed, lake, layer.id), ...(cluster ? { cluster } : {}) };
     }
+    const avoidPaint = layer.avoidPaint?.map((id) => id.trim()).filter(Boolean);
+    const painted = placementMask(layer.id);
     const rule: FoliageRuleParams = {
       layerId: "",
       minWeight: 0,
       ...grid,
       water: lakeEcosystemWaterBand(lake, zones[layer.zone], layer),
+      ...(painted ? { lakeMask: painted } : {}),
       ...(slope.min > 0 ? { slopeMin: slope.min } : {}),
       ...(slope.max < 90 ? { slopeMax: slope.max } : {}),
       ...(slope.falloff > 0 ? { slopeFalloff: slope.falloff } : {}),
       ...(noise.amount > 0 ? { noiseAmount: noise.amount, noiseScale: noise.scale } : {}),
       ...(layer.edgeScale < 1 ? { edgeScale: layer.edgeScale } : {}),
+      ...(avoidPaint?.length ? { avoidPaint } : {}),
     };
     const around = layer.around?.layer.trim();
     rules.push({
       id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
-      ...(around ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
+      ...(name ? { stand: name } : {}),
+      ...(attachToStand ? { attachToStand } : {}),
+      ...(around && !attachToStand ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
     });
   }
   return { rules, skipped };
@@ -203,6 +224,16 @@ function resolveAround(
 ): LakeEcosystemCompiled {
   const resolved: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
   for (const rule of rules) {
+    if (rule.attachToStand) {
+      const anchors = anchorsFrom.flatMap((member) => {
+        if (member.stand !== rule.attachToStand || !member.rule.cluster?.centre || member.rule.water?.anchor === "surface") return [];
+        const type = typeOf(member.foliageType);
+        return type ? [{ rule: member.rule, type }] : [];
+      });
+      if (anchors.length) resolved.push({ ...rule, rule: { ...rule.rule, attached: anchors } });
+      else skipped.push({ layer: rule.layer, reason: `attached stand ${rule.attachToStand} has no ground centres` });
+      continue;
+    }
     if (!rule.around) { resolved.push(rule); continue; }
     const anchor = anchorsFrom.find((other) => other.layer === rule.around!.layer && other !== rule);
     // A stand's One per Cluster members share its clusters: the layer grows round all of them.

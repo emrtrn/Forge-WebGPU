@@ -60,6 +60,25 @@ test("pad sizes vary within a rhizome: a few diameters", () => {
   assert.ok(Math.max(...radii) / Math.min(...radii) > 1.4, radii.join(", "));
 });
 
+test("the distant lily patch keeps its pad centres and projected cover", () => {
+  const shape = { ...lily, youngShoots: 1 };
+  for (const seed of [3, 11, 29, 41]) {
+    const near = waterLilyMesh(shape, seed, 1), far = waterLilyMesh(shape, seed, 2);
+    assert.deepEqual(validateMesh(far), []);
+    assert.deepEqual(far, waterLilyMesh(shape, seed, 2));
+    assert.ok(triangles(far) <= triangles(near) / 2);
+    const ratio = projectedCover(far, 0.005) / projectedCover(near, 0.005);
+    assert.ok(ratio > 0.9 && ratio < 1.12, `seed ${seed}: cover ratio ${ratio}`);
+    for (let pad = 0; pad < shape.patchPlants * shape.bladeCount; pad++) {
+      for (const axis of [0, 2]) {
+        const vertices = Array.from({ length: 6 }, (_, i) => far.positions[(pad * 6 + i) * 3 + axis]!);
+        const centre = vertices.reduce((a, b) => a + b, 0) / vertices.length;
+        assert.ok(Math.abs(centre - near.positions[pad * 30 + axis]!) < 1e-6);
+      }
+    }
+  }
+});
+
 test("duckweed's far LOD is its mat in the patch's blended tone, lighter than the near mat", () => {
   const near = duckweedMesh(duckweed, 9, 0), far = duckweedMesh(duckweed, 9, 1);
   assert.ok(triangles(far) <= 12);

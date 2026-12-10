@@ -6,6 +6,10 @@
     "type": "groundCover",
     "id": "steppe",
     "name": "Steppe",
+    "lakeEcosystem": {
+      "profile": "ast_7bc96db95e5446e8ac2356693c2c0771",
+      "shoreWidth": 6
+    },
     "layers": [
       {
         "id": "steppe",

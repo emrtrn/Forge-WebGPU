@@ -36,6 +36,7 @@ import { cascadeSliceSphere, computeCascadeSplits, SUN_CASCADE_NEAR, SUN_CASCADE
 import { shapeBoundingRadius, shapeMesh, type ShapePrimitiveName } from "../../src/engine/procgen/shapePrimitives.ts";
 import type { HlodInput } from "../world/hlodInput.ts";
 import { contentPath, resourcePath } from "../world/hlodInput.ts";
+import type { LakeStats } from "./lakeStats.ts";
 
 export interface MaterialFlags { readonly transparent: boolean; readonly doubleSided: boolean }
 
@@ -69,7 +70,7 @@ export interface SceneStats {
   readonly materials: { readonly unique: number; readonly transparent: number; readonly doubleSided: number; readonly transparentDoubleSided: number };
   readonly draws: { readonly staticBatches: number; readonly shapeBatches: number; readonly drawsPerView: number; readonly shadowCastingBatches: number; readonly shadowDrawsPerCascade: number; readonly shadowDrawsByCascade: Readonly<Record<"high" | "ultra", readonly number[]>> };
   readonly triangles: { readonly source: number };
-  readonly foliage: { readonly landscapeRules: number; readonly paintedInstances: number; readonly paintedTypes: number };
+  readonly foliage: { readonly landscapeRules: number; readonly paintedInstances: number; readonly paintedTypes: number; readonly lakeEcosystems?: readonly LakeStats[] };
   readonly hlod: { readonly cells: number; readonly triangles: number; readonly clusters: number; readonly clusterTriangles: number; readonly landmarkTriangles: number } | null;
   readonly models: readonly ModelStats[];
   readonly warnings: readonly string[];
@@ -321,6 +322,10 @@ export function formatSceneStats(stats: SceneStats, top = 10): string {
       `shadow draws by cascade (${profile}, eligible batch estimate) ${draws.map(n).join(" / ")}`),
     `triangles ${n(stats.triangles.source)} source (every placement at full detail)`,
     `foliage ${stats.foliage.landscapeRules} landscape rules, ${n(stats.foliage.paintedInstances)} painted instances of ${stats.foliage.paintedTypes} types`,
+    ...(stats.foliage.lakeEcosystems ?? []).flatMap((lake) => lake.issue
+      ? [`lake ecosystem ${lake.name} (${lake.actor}): ${lake.issue}`]
+      : [`lake ecosystem ${lake.name} (${lake.actor}): ${n(lake.instances)} instances at full density`,
+        ...lake.layers.map((layer) => `  ${layer.id} (${layer.category}): ${n(layer.instances)}`)]),
     `hlod ${stats.hlod ? `${stats.hlod.cells} cells, ${n(stats.hlod.triangles)} triangles; ${stats.hlod.clusters} clusters, ${n(stats.hlod.clusterTriangles)} triangles; landmarks ${n(stats.hlod.landmarkTriangles)} triangles` : "none"}`,
     `top models by placed triangles:`,
     ...stats.models.slice(0, top).map((model) => `  ${model.path ?? model.id}: ${n(model.placements)} × ${n(model.triangles)} = ${n(model.placedTriangles)} tris, ${model.primitives} primitives, ${model.slots} slots (${model.transparentSlots} transparent, ${model.doubleSidedSlots} double-sided), r ${model.radius} m`),
