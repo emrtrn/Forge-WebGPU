@@ -182,6 +182,22 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const column = lake ? lakeWaterColumn(lake, depth, meanPosition.y) : null;
   const edgeDepth: ShaderNode = column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
+  const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz) : null;
+  const lakeDepthSlope = lake ? attribute("waterDepthSlope", "vec2") : null;
+  const lakeCrest = lake && swash && lakeDepthSlope ? Fn(() => {
+    // Measure across the crest in metres over the bed: a fixed depth difference
+    // would spread the foam far from the wave on a flat shore.
+    const bedSlope = length(lakeDepthSlope).toVar();
+    const fromWash = depth.sub(swash.retreat).div(clamp(bedSlope, 0.01, 0.65)).toVar();
+    const lead = swash.offshore.mul(0.15 + lake.foamWidth * 0.21).add(0.095);
+    const width = mix(0.105, 0.16 + lake.foamWidth * 0.038, swash.offshore);
+    const across = fromWash.sub(lead).div(width).toVar();
+    const visible = swash.crestStrength.mul(smoothstep(0.015, 0.17, fromWash))
+      .mul(smoothstep(0.004, 0.024, bedSlope)).toVar();
+    const crest = exp(across.pow2().negate()).mul(visible).toVar();
+    const wake = exp(across.sub(0.9).div(1.35).pow2().negate()).mul(smoothstep(0, 0.95, across)).mul(visible);
+    return vec3(crest, across.mul(crest).mul(-0.17), wake);
+  })().toVar() : null;
   const waterSlope: ShaderNode = Fn(() => {
     let slope: ShaderNode = vec2(0);
     if (cascades.length) {
@@ -193,6 +209,9 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     } else if (lake && lakeWaves) {
       slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge))
         .add(lakeWheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
+      if (lakeCrest && lakeDepthSlope) {
+        slope = slope.add(lakeDepthSlope.mul(lakeCrest.y.div(max(length(lakeDepthSlope), 0.12))));
+      }
     } else {
       const phase = wavePhase(meanPosition, 2.3);
       slope = vec2(cos(phase), cos(phase.add(1.3)).mul(0.55)).mul(options.waveHeight * 2.3);
@@ -216,24 +235,22 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   })();
   const foamScale = lake?.foamScale ?? 1, foamSpeed = lake?.foamSpeed ?? 1;
   const grain: ShaderNode = (motion ? Fn(() => {
-    // PLE-11: the foam flows from open water to the shore along the shore's gradient: the lake's falling depth, the
-    // ocean's falling travel time; out at sea, or where the gradient vanishes, with the waves (or the wind).
-    const open = vec2(...motion.openDirection);
-    let toShore: ShaderNode;
-    let weight: ShaderNode;
+    let direction: ShaderNode;
     if (ocean) {
       const at = meanPosition.xz, step = 2;
       const gradient = vec2(ocean.shoreTravel(at.add(vec2(step, 0))).sub(ocean.shoreTravel(at.sub(vec2(step, 0)))),
         ocean.shoreTravel(at.add(vec2(0, step))).sub(ocean.shoreTravel(at.sub(vec2(0, step))))).negate().toVar();
-      toShore = gradient.div(max(length(gradient), 1e-6));
-      weight = smoothstep(0.004, 0.04, length(gradient).div(step * 2)).mul(float(1).sub(smoothstep(16, 22, ocean.shoreTravel(at))));
+      const toShore = gradient.div(max(length(gradient), 1e-6));
+      const weight = smoothstep(0.004, 0.04, length(gradient).div(step * 2)).mul(float(1).sub(smoothstep(16, 22, ocean.shoreTravel(at))));
+      const mixed = mix(vec2(...motion.openDirection), toShore, weight).toVar();
+      direction = mixed.div(max(length(mixed), 1e-4));
     } else {
-      const slope = attribute("waterDepthSlope", "vec2").negate().toVar();
-      toShore = slope.div(max(length(slope), 1e-6));
-      weight = smoothstep(0.01, 0.05, length(slope));
+      const slope = lakeDepthSlope!.negate().toVar();
+      const steepness = length(slope).toVar();
+      // Flow toward shallower water. Fade the drift where a flat bed gives no reliable direction.
+      direction = slope.div(max(steepness, 1e-6)).mul(smoothstep(0.01, 0.05, steepness));
     }
-    const mixed = mix(open, toShore, weight).toVar();
-    const direction = mixed.div(max(length(mixed), 1e-4)).toVar();
+    direction = direction.toVar();
     // Two-phase flow map: each layer resets while its twin is fully shown, so the texture flows without a seam.
     const layer = (scale: number, seconds: number, shift: number, offset: readonly [number, number]) => {
       const p = meanPosition.xz.mul(scale * foamScale).toVar();
@@ -249,17 +266,24 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     return mix(texture(options.foamTexture, meanPosition.xz.mul(0.31 * foamScale).add(drift)).r,
       texture(options.foamTexture, meanPosition.xz.mul(1.13 * foamScale).sub(drift)).r, 0.36);
   })()).mul(0.85).add(0.15).toVar();
-  // The shore wave: the backwash uncovers the shallows, the uprush brightens the foam at the moving edge.
-  const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz) : null;
   const retreat: ShaderNode = swash ? (ice ? swash.retreat.mul(ice.open) : swash.retreat).toVar() : float(0);
   const shoreEdge: ShaderNode = edgeDepth.sub(retreat);
   const shoreDepth: ShaderNode = depth.sub(retreat);
-  const shore = lake
-    ? float(1).sub(smoothstep(0.045, lake.foamWidth * 0.23, shoreEdge)).mul(smoothstep(0.008, 0.11, shoreEdge))
-      .mul(smoothstep(0.44, 0.77, grain)).mul(0.45)
-    : float(1).sub(smoothstep(0.06, ocean ? 0.9 : 0.45, shoreDepth)).mul(smoothstep(0.005, 0.09, shoreDepth));
-  // The river keeps its depth-paced pulse; the lake and the ocean brighten with the uprush (0.7 is the old mean).
-  const shorePhase = swash ? mix(0.5, 1, swash.uprush) : motion ? float(0.7)
+  const shore = lake ? Fn(() => {
+    if (lakeCrest) {
+      const front = lakeCrest.x.mul(smoothstep(0.31, 0.78, grain)).mul(0.94);
+      const wake = lakeCrest.z.mul(smoothstep(0.52, 0.85, grain)).mul(0.31);
+      return front.add(wake);
+    }
+    const wet = smoothstep(0.006, 0.05, shoreEdge);
+    const center = shoreEdge.sub(0.049).div(0.025 + lake.foamWidth * 0.018);
+    const lip = exp(center.pow2().negate()).mul(smoothstep(0.36, 0.76, grain)).mul(0.58);
+    const wash = float(1).sub(smoothstep(0.065, 0.085 + lake.foamWidth * 0.16, shoreEdge))
+      .mul(smoothstep(0.52, 0.85, grain)).mul(0.32);
+    return lip.add(wash).mul(wet);
+  })() : float(1).sub(smoothstep(0.06, ocean ? 0.9 : 0.45, shoreDepth)).mul(smoothstep(0.005, 0.09, shoreDepth));
+  // The lake crest already accounts for the swash's strength.
+  const shorePhase = lakeCrest ? float(1) : swash ? mix(0.5, 1, swash.uprush) : motion ? float(0.7)
     : sin(depth.mul(4.5).add(time).mul(2).add(grain.mul(3))).mul(0.3).add(0.7);
   const ambient = ocean ? smoothstep(0.65, 0.9, grain.mul(hash12Node(floor(meanPosition.xz.mul(0.23))).mul(0.4).add(0.6)))
     .mul(smoothstep(0.1, 0.6, crest)).mul(0.12) : float(0);
@@ -284,7 +308,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     // with the volume and reflection entering once as scene-linear radiance.
     material.colorNode = ice!.whiteColor.mul(ice!.white).add(bodyLight!.get("scatter").mul(ICE_SCATTER).mul(ice!.open.oneMinus()).mul(ice!.white.oneMinus()));
     material.emissiveNode = lakeFoam(lakeBody);
-    material.opacityNode = smoothstep(0, 0.065, shoreEdge);
+    const waterOpacity = smoothstep(0, 0.065, shoreEdge);
+    material.opacityNode = lakeCrest ? max(waterOpacity, foam.mul(smoothstep(0, 0.016, shoreEdge)).mul(0.9)) : waterOpacity;
   } else {
     material.colorNode = mix(mix(deep, shallow, transmittance), vec3(0.86, 0.94, 0.93), foam);
     const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);

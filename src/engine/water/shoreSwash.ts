@@ -43,21 +43,22 @@ export function swashTop(runup: number, random: number): number {
   return runup * (1 - SWASH_VARIATION * random);
 }
 
+function ease(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
+}
+
 /** The swash front at cycle fraction c ∈ [0, 1]: −1 fully retreated, `top` at the end of the uprush. */
 export function swashReach(cycle: number, top: number): number {
-  if (cycle < SWASH_UPRUSH) {
-    const u = 1 - cycle / SWASH_UPRUSH;
-    return -1 + (top + 1) * (1 - u * u);
-  }
-  const u = (cycle - SWASH_UPRUSH) / (1 - SWASH_UPRUSH);
-  return top - (top + 1) * u * u;
+  if (cycle < SWASH_UPRUSH) return -1 + (top + 1) * ease(cycle / SWASH_UPRUSH);
+  return top - (top + 1) * ease((cycle - SWASH_UPRUSH) / (1 - SWASH_UPRUSH));
 }
 
 /** The cycle fraction at which the backwash uncovers `s`, or null when this wave never reaches it. */
 export function swashUncoverCycle(s: number, top: number): number | null {
   if (s > top) return null;
   const t = Math.min(1, Math.max(0, (top - s) / (top + 1)));
-  return SWASH_UPRUSH + (1 - SWASH_UPRUSH) * Math.sqrt(t);
+  const backwash = t < 0.5 ? Math.sqrt(t * 0.5) : 1 - Math.sqrt((1 - t) * 0.5);
+  return SWASH_UPRUSH + (1 - SWASH_UPRUSH) * backwash;
 }
 
 /** Seconds since the swash last left `s`: 0 while covered, Infinity when neither this nor the previous wave reached it. */
@@ -87,10 +88,10 @@ export function oceanSwayComponents(windSpeed: number, windDirection: number, sw
   });
 }
 
-/** The lake's swash phase: its main wave arriving (rising with time where the crest travels). */
-export function lakeSwashPhase(waves: LakeWaveParameters, x: number, z: number, time: number): number {
-  const [kx, kz, omega, phase] = waves.components[0]!;
-  return omega * time - (x * kx + z * kz + phase);
+/** One phase around the lake: keep its main wave's rhythm at the origin so the swash follows the shore contour. */
+export function lakeSwashPhase(waves: LakeWaveParameters, time: number): number {
+  const [, , omega, phase] = waves.components[0]!;
+  return omega * time - phase;
 }
 
 /** Caustic pattern offset (metres) and the surface height in [−1, 1]: a bounded swing, never a one-way drift. */

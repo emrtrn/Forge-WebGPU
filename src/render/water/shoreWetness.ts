@@ -135,8 +135,10 @@ async function prepareShoreField(bounds: Bounds, options: ShoreWetnessOptions, s
       TSL.If(above.greaterThanEqual(0), () => {
         wet.assign(TSL.float(1).sub(TSL.smoothstep(0, 1, bank.x.mul(2).sub(1)))
           .mul(TSL.float(1).sub(TSL.smoothstep(0.08, SWASH_BAND_HEIGHT, above))).mul(options.shoreWetnessStrength));
-        // The band ends where the wetness does: at its width from the water line or its height above it.
-        band.assign(TSL.max(TSL.max(bank.x.mul(2).sub(1), 0), above.div(SWASH_BAND_HEIGHT)));
+        // The distance texture saturates at the band's outer edge. Treat the saturated region as outside
+        // so the swash front's soft foam edge cannot show across flat ground beyond the authored width.
+        const shore = TSL.max(TSL.max(bank.x.mul(2).sub(1), 0), above.div(SWASH_BAND_HEIGHT)).toVar();
+        band.assign(TSL.select(shore.lessThan(1), shore, TSL.float(SWASH_OUTSIDE)));
       });
     });
     return TSL.vec2(wet, band);

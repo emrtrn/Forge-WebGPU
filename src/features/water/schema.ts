@@ -29,7 +29,7 @@ const shoreMotion = {
     runup: num({ min: 0, max: 1, default: 1, label: "Run-up", hint: "Dalganın kıyı ıslaklık bandının ne kadarına tırmandığı; 1 bandın üst sınırı." }),
     retreat: num({ min: 0.005, max: 0.5, default: 0.06, slider: [0.005, 0.3], label: "Retreat Depth (m)", hint: "Dalga çekilirken su çizgisinin açığa çıkardığı su derinliği." }),
     foam: num({ min: 0, max: 2, default: 1, label: "Left Foam", hint: "Çekilen suyun kıyıda bıraktığı köpüğün gücü." }),
-    foamFade: num({ min: 0.2, max: 10, default: 2.5, label: "Foam Fade (s)", hint: "Bırakılan köpüğün sönme süresi." }),
+    foamFade: num({ min: 0.2, max: 1, default: 0.5, label: "Foam Fade (s)", hint: "Bırakılan köpüğün sönme süresi." }),
   }, { label: "Shore Waves" }),
 };
 

@@ -5,7 +5,7 @@
 import type { Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { lakeWaveTime, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
-import { lakeSwayComponents, OCEAN_SHORE_OMEGA, oceanSwayComponents, SWASH_UPRUSH, SWASH_VARIATION,
+import { lakeSwashPhase, lakeSwayComponents, OCEAN_SHORE_OMEGA, oceanSwayComponents, SWASH_UPRUSH, SWASH_VARIATION,
   type ShoreWaveSettings, type SwayComponent } from "../../engine/water/shoreSwash.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
 
@@ -19,6 +19,7 @@ const TAU = Math.PI * 2;
 const NEVER = 1e4;
 
 export interface ShoreMotion {
+  readonly kind: "lake" | "ocean";
   /** Seconds on the body's own seamless cycle; the lake's surface waves run on the same clock. */
   readonly time: ShaderNode;
   /** Seconds per swash. */
@@ -27,8 +28,8 @@ export interface ShoreMotion {
   /** Unit XZ direction the foam drifts in open water: the main wave's (lake) or the wind's (ocean). */
   readonly openDirection: readonly [number, number];
   update(seconds: number): void;
-  /** Swash phase (radians, rising with time) at world XZ. */
-  phase(xz: ShaderNode): ShaderNode;
+  /** Swash phase (radians, rising with time) and local run-up gain at world XZ. */
+  timing(xz: ShaderNode): ShaderNode;
   /** Caustic offset (world XZ, metres), the surface height and its quarter-period twin (both in [−1, 1]) at world XZ. */
   sway(xz: ShaderNode): ShaderNode;
 }
@@ -49,13 +50,21 @@ function swayNode(local: ShaderNode, time: ShaderNode, components: readonly Sway
 export function createLakeShoreMotion(waves: LakeWaveParameters, origin: readonly [number, number],
   settings: ShoreWaveSettings, causticSway: number): ShoreMotion {
   const time = uniform(0);
-  const [kx, kz, omega, phase] = waves.components[0]!;
+  const phase = uniform(lakeSwashPhase(waves, 0));
+  const [kx, kz] = waves.components[0]!;
   const components = lakeSwayComponents(waves);
   const local = (xz: ShaderNode) => xz.sub(vec2(...origin));
   return {
-    time, period: TAU / omega, settings, openDirection: [kx / (Math.hypot(kx, kz) || 1), kz / (Math.hypot(kx, kz) || 1)],
-    update(seconds) { time.value = lakeWaveTime(seconds, waves); },
-    phase: (xz) => time.mul(omega).sub(TSL.dot(local(xz), vec2(kx, kz)).add(phase)),
+    kind: "lake", time, period: waves.period, settings, openDirection: [kx / (Math.hypot(kx, kz) || 1), kz / (Math.hypot(kx, kz) || 1)],
+    update(seconds) {
+      time.value = lakeWaveTime(seconds, waves);
+      phase.value = lakeSwashPhase(waves, time.value);
+    },
+    timing: (xz) => {
+      // Fixed patches stagger arrivals on the bank without sending a front around the lake.
+      const patch = noise(local(xz).mul(0.16)).toVar();
+      return vec2(phase.add(patch.sub(0.5).mul(TAU * 0.28)), mix(0.65, 1, patch));
+    },
     sway: (xz) => swayNode(local(xz), time, components, causticSway),
   };
 }
@@ -68,34 +77,41 @@ export function createOceanShoreMotion(travel: (xz: Node<"vec2">) => Node<"float
   // 1000 swash periods: the coastal phase is seamless at the wrap.
   const cycle = 1000 * TAU / OCEAN_SHORE_OMEGA;
   return {
-    time, period: TAU / OCEAN_SHORE_OMEGA, settings,
+    kind: "ocean", time, period: TAU / OCEAN_SHORE_OMEGA, settings,
     openDirection: [Math.cos(waves.windDirection * Math.PI / 180), Math.sin(waves.windDirection * Math.PI / 180)],
     update(seconds) { time.value = ((seconds % cycle) + cycle) % cycle; },
-    phase: (xz) => travel(xz).add(time).mul(OCEAN_SHORE_OMEGA),
+    timing: (xz) => vec2(travel(xz).add(time).mul(OCEAN_SHORE_OMEGA), 1),
     sway: (xz) => swayNode(xz, time, components, causticSway),
   };
 }
 
 /** The swash's front at a phase: reach in band units, uprush (1 rushing up, falling to 0 over the backwash), and
  * what is needed to age a point. */
-function swashFront(motion: ShoreMotion, phase: ShaderNode) {
-  const { runup } = motion.settings;
-  const turns = phase.div(TAU).toVar();
+function swashFront(motion: ShoreMotion, xz: ShaderNode) {
+  const timing = motion.timing(xz).toVar();
+  const runup = timing.y.mul(motion.settings.runup);
+  const turns = timing.x.div(TAU).toVar();
   const wave = floor(turns).toVar();
   const cycle = turns.sub(wave).toVar();
-  const top = float(runup).mul(float(1).sub(hash12Node(vec2(wave, 17.13)).mul(SWASH_VARIATION))).toVar();
-  const previousTop = float(runup).mul(float(1).sub(hash12Node(vec2(wave.sub(1), 17.13)).mul(SWASH_VARIATION))).toVar();
-  const up = float(1).sub(cycle.div(SWASH_UPRUSH));
+  const top = runup.mul(float(1).sub(hash12Node(vec2(wave, 17.13)).mul(SWASH_VARIATION))).toVar();
+  const previousTop = runup.mul(float(1).sub(hash12Node(vec2(wave.sub(1), 17.13)).mul(SWASH_VARIATION))).toVar();
+  const up = clamp(cycle.div(SWASH_UPRUSH), 0, 1).toVar();
   const down = clamp(cycle.sub(SWASH_UPRUSH).div(1 - SWASH_UPRUSH), 0, 1).toVar();
   const rushing = cycle.lessThan(SWASH_UPRUSH);
-  const reach = select(rushing, float(-1).add(top.add(1).mul(float(1).sub(up.mul(up)))), top.sub(top.add(1).mul(down.mul(down)))).toVar();
-  return { cycle, top, previousTop, reach, uprush: select(rushing, float(1), float(1).sub(down)) };
+  const ease = (t: ShaderNode) => select(t.lessThan(0.5), t.mul(t).mul(2), float(1).sub(t.oneMinus().pow2().mul(2)));
+  const reach = select(rushing, float(-1).add(top.add(1).mul(ease(up))), top.sub(top.add(1).mul(ease(down)))).toVar();
+  const uprush = smoothstep(0, 0.18, up).mul(float(1).sub(smoothstep(0.04, 0.82, down)));
+  // The lake's active foam crosses the still water line with the front.
+  const onBank = smoothstep(-0.12, 0.16, reach);
+  return { cycle, top, previousTop, reach, uprush, onBank };
 }
 
-/** Water side: the depth the backwash has uncovered here (metres) and the uprush. */
+/** Water side: retreat depth (metres), front position and strength of the crest. */
 export function swashWater(motion: ShoreMotion, xz: ShaderNode) {
-  const front = swashFront(motion, motion.phase(xz));
-  return { retreat: max(front.reach.negate(), 0).mul(motion.settings.retreat), uprush: front.uprush };
+  const front = swashFront(motion, xz);
+  const offshore = max(front.reach.negate(), 0).toVar();
+  const crestStrength = mix(0.13, 1, front.uprush).mul(front.onBank.oneMinus());
+  return { retreat: offshore.mul(motion.settings.retreat), uprush: front.uprush, offshore, crestStrength };
 }
 
 const noise = TSL.Fn(([p]: ShaderNode[]) => {
@@ -114,20 +130,39 @@ const noise = TSL.Fn(([p]: ShaderNode[]) => {
 export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNode): ShaderNode {
   const { retreat, foam, foamFade } = motion.settings;
   const s = select(band.lessThan(0), band.div(retreat), band).toVar();
-  const front = swashFront(motion, motion.phase(xz));
-  const uncover = (top: ShaderNode) => float(SWASH_UPRUSH).add(sqrt(clamp(top.sub(s).div(top.add(1)), 0, 1)).mul(1 - SWASH_UPRUSH));
+  const front = swashFront(motion, xz);
+  const uncover = (top: ShaderNode) => {
+    const t = clamp(top.sub(s).div(top.add(1)), 0, 1).toVar();
+    const backwash = select(t.lessThan(0.5), sqrt(t.mul(0.5)), float(1).sub(sqrt(t.oneMinus().mul(0.5))));
+    return float(SWASH_UPRUSH).add(backwash.mul(1 - SWASH_UPRUSH));
+  };
   const current = uncover(front.top).toVar(), previous = uncover(front.previousTop);
   const covered = s.lessThan(front.reach);
-  const age = select(covered, float(0), select(s.lessThanEqual(front.top).and(front.cycle.greaterThanEqual(current)),
+  const passed = s.lessThanEqual(front.top).and(front.cycle.greaterThanEqual(current)).toVar();
+  const age = select(covered, float(0), select(passed,
     front.cycle.sub(current).mul(motion.period),
     select(s.lessThanEqual(front.previousTop), front.cycle.add(1).sub(previous).mul(motion.period), float(NEVER)))).toVar();
-  const under = front.reach.sub(s);
-  const film = smoothstep(0, 0.06, under);
-  const edge = exp(under.div(0.08).pow(2).negate()).mul(mix(0.35, 1, front.uprush)).mul(float(s.greaterThan(-1.2)));
-  const left = exp(age.div(Math.max(foamFade, 0.01)).negate()).mul(float(1).sub(film));
-  const grain = smoothstep(0.38, 0.78, noise(xz.mul(3.1)).mul(0.6).add(noise(xz.mul(9.7).add(vec2(5.3, 1.7))).mul(0.4)));
-  const wet = max(film, exp(age.div(Math.max(foamFade, 0.01) * 3).negate()));
-  return vec2(wet, clamp(left.add(edge.mul(0.8)).mul(grain).mul(foam), 0, 1));
+  const under = front.reach.sub(s).toVar();
+  const film = smoothstep(0, 0.12, under);
+  const pockets = noise(xz.mul(2.1)).toVar();
+  const grain = mix(pockets, noise(xz.mul(7.6).add(vec2(5.3, 1.7))), 0.42).toVar();
+  const lake = motion.kind === "lake";
+  const edge = lake
+    ? exp(under.sub(0.024).div(mix(0.047, 0.115, pockets)).pow2().negate())
+      .mul(mix(0.2, 0.88, front.uprush)).mul(smoothstep(0.34, 0.75, grain))
+      .mul(front.onBank).mul(smoothstep(-0.06, 0.08, s))
+    : exp(under.div(mix(0.065, 0.17, pockets)).pow2().negate())
+      .mul(mix(0.35, 0.95, front.uprush)).mul(smoothstep(0.34, 0.73, grain)).mul(smoothstep(-1.23, -0.94, s));
+  // Small foam patches break up first, and the backwash leaves progressively less
+  // foam and wetness where the previous wave barely reached.
+  const fadeAge = age.div(Math.max(foamFade, 0.01)).toVar();
+  const deposit = smoothstep(0, 0.22, select(covered.or(passed), front.top, front.previousTop).sub(s));
+  const left = exp(fadeAge.negate()).mul(float(1).sub(film)).mul(deposit)
+    .mul(smoothstep(0.4, 0.73, grain.sub(clamp(fadeAge, 0, 2).mul(0.1))));
+  const wet = max(film, exp(fadeAge.div(-3)).mul(deposit));
+  const shoreFade = float(1).sub(smoothstep(0, 1, s));
+  const residue = lake ? left.mul(smoothstep(0, 0.19, s)).mul(0.42) : left.mul(0.75);
+  return vec2(wet.mul(shoreFade), clamp(residue.add(edge).mul(foam), 0, 1).mul(shoreFade));
 }
 
 /** The caustic ridge, displaced by the sway and focused under crests; without a sway (the river) the flowing pattern. */

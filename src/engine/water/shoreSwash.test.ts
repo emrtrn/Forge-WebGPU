@@ -2,12 +2,15 @@ import { expect, test } from "vitest";
 import { lakeWaveParameters } from "./lakeWaves.ts";
 import { causticSway, lakeSwayComponents, oceanSwayComponents, swashAge, swashReach, swashUncoverCycle, SWASH_UPRUSH } from "./shoreSwash.ts";
 
-test("the swash front is continuous: it retreats fully at the wave boundary and turns at the run-up top", () => {
+test("the swash front slows to a stop at full retreat and at the run-up top", () => {
   for (const top of [0, 0.4, 1]) {
     expect(swashReach(0, top)).toBeCloseTo(-1, 9);
     expect(swashReach(1, top)).toBeCloseTo(-1, 9);
-    expect(swashReach(SWASH_UPRUSH - 1e-9, top)).toBeCloseTo(top, 6);
     expect(swashReach(SWASH_UPRUSH, top)).toBeCloseTo(top, 9);
+    const step = 1e-4;
+    for (const [cycle, extreme] of [[step, -1], [1 - step, -1], [SWASH_UPRUSH - step, top], [SWASH_UPRUSH + step, top]] as const) {
+      expect(Math.abs(swashReach(cycle, top) - extreme) / step).toBeLessThan(0.005);
+    }
     for (let c = 0; c < 1; c += 0.01) {
       const reach = swashReach(c, top);
       expect(reach).toBeGreaterThanOrEqual(-1 - 1e-9);
@@ -35,8 +38,7 @@ test("left foam ages from the backwash, carries over the wave boundary and reset
   // The next wave starts: the same foam keeps ageing until its uprush reaches s.
   const before = swashAge(s, 1 - 1e-6, top, 1, period), after = swashAge(s, 1e-6, nextTop, top, period);
   expect(after).toBeCloseTo(before, 4);
-  const reached = SWASH_UPRUSH * (1 - Math.sqrt(1 - (s + 1) / (nextTop + 1)));
-  expect(swashAge(s, reached + 1e-3, nextTop, top, period)).toBe(0);
+  expect(swashAge(s, SWASH_UPRUSH * 0.9, nextTop, top, period)).toBe(0);
   // Above this wave's top the previous wave's foam still fades; above both no swash ever came.
   expect(swashAge(0.7, 0.9, nextTop, top, period)).toBeGreaterThan(0);
   expect(swashAge(0.9, 0.9, nextTop, top, period)).toBe(Infinity);
