@@ -26,6 +26,11 @@ const allPoses = [
   { id: "rock-pier", position: [-269.8, 1.7, 24], target: [-272.5, 0.25, 37], hour: 12 },
   { id: "shore-walk", position: [-273, 1.7, -5], target: [-273.8, 0.2, 9], hour: 12, travel: [4.5, 0, 15] },
 ];
+const inletPoses = [
+  { id: "river-mouth", ...overhead, hour: 12, travel: [4, 0, -18], fixedTarget: true },
+  { id: "lod-crossing", ...overhead, hour: 12, travel: [36, 3, 0], fixedTarget: true },
+];
+if (poseIds?.some(id => inletPoses.some(pose => pose.id === id))) allPoses.push(...inletPoses);
 assert.ok(!poseIds || poseIds.every(id => allPoses.some(pose => pose.id === id)), "Unknown capture pose.");
 const poses = poseIds ? allPoses.filter(pose => poseIds.includes(pose.id)) : allPoses;
 const { run, projectRoot } = await prepareStarter("ocean-surf-");
@@ -54,6 +59,27 @@ for (const x of [-268.5, -271, -273.5]) for (const z of [37, 39]) {
     shape: { type: "forge.shape@2", primitive: "cube", color: "#675448", castShadow: true, collision: false },
   }));
 }
+let river;
+if (poses.some(pose => inletPoses.includes(pose))) {
+  // A flat mouth on the same shelf exercises the live overlap and fade.
+  const spline = "surf-mouth";
+  const terrainFile = join(folder, "terrain", "terrain.terrain.json");
+  const terrain = JSON.parse(await readFile(terrainFile, "utf8"));
+  (terrain.data.splines ??= []).push({
+    id: spline, name: "Surf mouth", coordinateSpace: "world", smooth: false,
+    points: [
+      { id: "bank", position: [-272, 0.1, 0], width: 3.5, falloff: 2 },
+      { id: "mouth", position: [-292, 0, 0], width: 3.5, falloff: 2 },
+    ],
+    segments: [{ id: "channel", startPointId: "bank", endPointId: "mouth" }],
+  });
+  await writeFile(terrainFile, JSON.stringify(terrain));
+  ocean.components.water.inlets = [spline];
+  river = prop(props.length + 1, "Surf River", [-272, 0.1, 0], [1, 1, 1], {
+    water: { type: "forge.river@1", terrain: ocean.components.water.terrain, spline, foamStrength: noFoam ? 0 : 0.22 },
+  });
+  props.push(river);
+}
 scene.actors.push(...props);
 await writeFile(levelFile, JSON.stringify(scene));
 const output = join(run, "clips");
@@ -74,7 +100,9 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
   const canvas = page.locator("canvas[data-forge-ready='1']");
   report.backend = await requireWebGpu(canvas);
   report.browser = browser.version();
-  await page.waitForFunction(async id => (await window.__forgeDev.waterResult(id)) === "Hazır.", ocean.id, { timeout: 60000 });
+  for (const actor of [ocean, river].filter(Boolean)) {
+    await page.waitForFunction(async id => (await window.__forgeDev.waterResult(id)) === "Hazır.", actor.id, { timeout: 60000 });
+  }
   report.environment = await setCaptureEnvironment(page);
   const xz = Array.from({ length: 33 }, (_, i) => [-287 + 0.5 * i, 0]);
   for (const pose of poses) {
@@ -110,7 +138,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         const dev = window.__forgeDev;
         if (pose.travel) {
           const offset = v => v.map((n, axis) => n + pose.travel[axis] * i / (frames - 1));
-          dev.moveCamera(...offset(pose.position), offset(pose.target));
+          dev.moveCamera(...offset(pose.position), pose.fixedTarget ? pose.target : offset(pose.target));
         }
         return (await dev.step(1000 / fps)).ran;
       }, { pose, i, frames, fps });
