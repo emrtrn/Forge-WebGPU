@@ -6,6 +6,7 @@ import { planarReflectionUv } from "../materials/planarUv.ts";
 import type { OceanCascadeTexture } from "./oceanSimulation.ts";
 import type { createOceanDepth } from "./oceanDepth.ts";
 import type { OceanWaves } from "../../engine/water/oceanSpectrum.ts";
+import { OCEAN_FILM_BLEND_DEPTH } from "../../engine/water/shoreSwash.ts";
 import { createOceanSurf } from "./oceanSurf.ts";
 import { LAKE_MAX_RIPPLES, type LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
@@ -198,10 +199,12 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const sample = (surf ? ocean!.bedSample(meanPosition.xz) : depthOf(meanPosition)).toVar();
   const depth: ShaderNode = sample.x.toVar();
   const shoreTiming: ShaderNode = surf ? ocean!.shoreTiming(meanPosition.xz).toVar() : null;
+  const mouth: ShaderNode = ocean ? ocean.mouthFade(meanPosition.xz).toVar() : null;
   const column = lake ? lakeWaterColumn(lake, depth, meanPosition.y) : null;
   const edgeDepth: ShaderNode = column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
-  const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz) : null;
+  const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz,
+    surf ? { grade: length(sample.zw), fade: mouth } : undefined) : null;
   const lakeDepthSlope = lake ? attribute("waterDepthSlope", "vec2") : null;
   const lakeCrest = lake && swash && lakeDepthSlope ? Fn(() => {
     // Measure across the crest in metres over the bed: a fixed depth difference
@@ -224,7 +227,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
         const fade = float(1).sub(smoothstep(cascade.length * 5, cascade.length * 11, length(positionWorld.sub(cameraPosition))));
         slope = slope.add(texture(cascade.slopes, meanPosition.xz.div(cascade.length)).xy.mul(fade));
       }
-      slope = slope.mul(smoothstep(0, 4, depth)).mul(ocean!.mouthFade(meanPosition.xz));
+      slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     } else if (lake && lakeWaves) {
       slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge))
         .add(lakeWheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
@@ -234,7 +237,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     } else {
       const phase = wavePhase(meanPosition, 2.3);
       slope = vec2(cos(phase), cos(phase.add(1.3)).mul(0.55)).mul(options.waveHeight * 2.3);
-      if (ocean) slope = slope.mul(smoothstep(0, 4, depth)).mul(ocean.mouthFade(meanPosition.xz));
+      if (ocean) slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     }
     if (surfSlope) slope = slope.add(surfSlope);
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
@@ -252,7 +255,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     if (!cascades.length) return options.river ? attribute("waterFoam", "float") : float(0);
     let white: ShaderNode = float(0);
     for (const cascade of cascades) white = max(white, texture(cascade.displacement, meanPosition.xz.div(cascade.length)).w);
-    return white.mul(smoothstep(0.45, 3, depth)).mul(ocean!.mouthFade(meanPosition.xz));
+    return white.mul(smoothstep(0.45, 3, depth)).mul(mouth);
   })();
   const foamScale = lake?.foamScale ?? 1, foamSpeed = lake?.foamSpeed ?? 1;
   const grain: ShaderNode = (motion ? Fn(() => {
@@ -326,8 +329,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const broken = masks.x.mul(smoothstep(0.28, 0.65, grain)).mul(1.5);
     const wash = masks.y.mul(smoothstep(0.37, 0.74, grain)).mul(0.98);
     const residue = masks.z.mul(smoothstep(0.37, 0.72, residueGrain)).mul(motion.settings.foam * 0.85);
-    return broken.add(wash).add(residue).mul(foamStrength.mul(3.5)).mul(ocean!.mouthFade(meanPosition.xz))
-      .mul(smoothstep(0, 0.038, shoreDepth));
+    return broken.add(wash).add(residue).mul(foamStrength.mul(3.5)).mul(mouth)
+      .mul(smoothstep(0, OCEAN_FILM_BLEND_DEPTH, shoreDepth));
   })() : float(0);
   const waterFoam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength)
     .add(surfFoam).add(wheelEffect.z), 0, 1);
@@ -366,7 +369,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       // The sea floor's light passes the water column: red goes first, so a pale bed under shallows reads
       // turquoise instead of a milky film. Opaque enough that the shelf is seen as water.
       const columnTint = exp(opticalPath.mul(vec3(0.34, 0.09, 0.055)).negate());
-      material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam).mul(smoothstep(0, 0.025, shoreDepth));
+      material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam)
+        .mul(smoothstep(0, surf ? OCEAN_FILM_BLEND_DEPTH : 0.025, shoreDepth));
       material.backdropNode = viewportSharedTexture(refractedUv).rgb.mul(columnTint);
       material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.85);
     } else {

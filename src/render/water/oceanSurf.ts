@@ -1,6 +1,6 @@
 import * as TSL from "three/tsl";
 import type { OceanWaves } from "../../engine/water/oceanSpectrum.ts";
-import { OCEAN_SHORE_OMEGA } from "../../engine/water/shoreSwash.ts";
+import { OCEAN_SHORE_CYCLES, OCEAN_SHORE_OMEGA } from "../../engine/water/shoreSwash.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
 
 const { clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, vec2, vec3 } = TSL;
@@ -16,13 +16,24 @@ function smoothSlope(low: ShaderNode, high: ShaderNode, x: ShaderNode) {
   return t.mul(t.oneMinus()).mul(6).div(span);
 }
 
-export function createOceanSurf(waves: OceanWaves) {
-  const radians = waves.swellDirection * Math.PI / 180;
-  const incoming = vec2(Math.cos(radians), Math.sin(radians));
+/** Share wave strength and group ordering between breakers and the swash. */
+export function oceanWaveGroups(waves: Pick<OceanWaves, "windSpeed" | "swellStrength" | "seed">) {
   const seedPhase = (waves.seed % 997) / 997 * TAU;
   const seedGroup = ((waves.seed >>> 10) % 997) + seedPhase;
   const strength = Math.min(1.3, 0.12 + waves.windSpeed * 0.035 + waves.swellStrength * 0.48);
+  return {
+    seedPhase, strength,
+    group(index: ShaderNode) {
+      const wrapped = index.sub(floor(index.div(OCEAN_SHORE_CYCLES)).mul(OCEAN_SHORE_CYCLES));
+      return mix(0.78, 1.15, hash12Node(vec2(wrapped, seedGroup)));
+    },
+  };
+}
 
+export function createOceanSurf(waves: OceanWaves) {
+  const radians = waves.swellDirection * Math.PI / 180;
+  const incoming = vec2(Math.cos(radians), Math.sin(radians));
+  const { seedPhase, strength, group: waveGroup } = oceanWaveGroups(waves);
   const bearingAt = (xz: ShaderNode) => dot(xz, incoming).mul(0.19).add(seedPhase);
   const refractionAt = (depth: ShaderNode) => smoothstep(0.12, 2.5, depth);
   // The bounded offshore phase lead gives way to the coastal travel-time contours.
@@ -30,8 +41,7 @@ export function createOceanSurf(waves: OceanWaves) {
     travel.add(clock).mul(OCEAN_SHORE_OMEGA).add(sin(bearing).mul(refraction).mul(0.9)).div(TAU);
   const breaker = (index: ShaderNode, depth: ShaderNode, bedSlope: ShaderNode) => {
     // Match the shore clock even for the previous wave at the start of its cycle.
-    const wrapped = index.sub(floor(index.div(1000)).mul(1000));
-    const group = mix(0.78, 1.15, hash12Node(vec2(wrapped, seedGroup)));
+    const group = waveGroup(index);
     const incident = group.mul(strength).mul(mix(1, 0.58, smoothstep(0.65, 4.5, depth))).toVar();
     const slope = clamp(length(bedSlope), 0, 0.6);
     const breakerDepth = incident.mul(mix(1.65, 1.1, smoothstep(0.025, 0.3, slope))).toVar();

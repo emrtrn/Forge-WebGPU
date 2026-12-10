@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { encodeTerrainGlobalMap } from "../../src/engine/terrain/terrainGlobalMapFile.ts";
+import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../src/engine/terrain/terrainRenderSource.ts";
+import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
+import { terrainGlobalMapPath, terrainTileHeightRange, terrainTilePath } from "../../src/engine/terrain/terrainTypes.ts";
 import { gpuMemory, installGpuMemory, resetGpuPeak } from "./gpuMemory.ts";
 import { git, openSmokeLevel } from "./smokePage.ts";
 import { moveAndSettle, prepareStarter, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "./tge/shared.mjs";
@@ -30,6 +34,8 @@ const inletPoses = [
   { id: "river-mouth", ...overhead, hour: 12, travel: [4, 0, -18], fixedTarget: true },
   { id: "lod-crossing", ...overhead, hour: 12, travel: [36, 3, 0], fixedTarget: true },
 ];
+const relief = { id: "bank-relief", position: [-264, 8.4, -12], target: [-281, 0, -22], hour: 12, travel: [-2, 0, -16], fixedTarget: true };
+if (poseIds?.includes(relief.id)) allPoses.push(relief);
 if (poseIds?.some(id => inletPoses.some(pose => pose.id === id))) allPoses.push(...inletPoses);
 assert.ok(!poseIds || poseIds.every(id => allPoses.some(pose => pose.id === id)), "Unknown capture pose.");
 const poses = poseIds ? allPoses.filter(pose => poseIds.includes(pose.id)) : allPoses;
@@ -38,6 +44,35 @@ const folder = join(projectRoot, level);
 await cp(source, folder, { recursive: true });
 const levelFile = join(folder, "level.json");
 const scene = JSON.parse(await readFile(levelFile, "utf8"));
+const terrainFile = join(folder, "terrain", "terrain.terrain.json");
+if (poses.includes(relief)) {
+  const terrain = JSON.parse(await readFile(terrainFile, "utf8"));
+  const { data } = terrain;
+  const tiles = new Map();
+  const bump = (x, z, cx, cz, radiusX, radiusZ) => Math.max(0, 1 - ((x - cx) / radiusX) ** 2 - ((z - cz) / radiusZ) ** 2) ** 2;
+  for (const summary of data.tiles) {
+    const file = terrainTilePath(terrainFile, summary.key);
+    const tile = decodeTerrainTile(await readFile(file));
+    tiles.set(summary.key, tile);
+    let changed = false;
+    for (let v = 0; v < tile.heights.length; v++) {
+      const x = data.origin[0] + (tile.x * data.tileQuads + v % tile.size) * data.spacing;
+      const z = data.origin[2] + (tile.z * data.tileQuads + Math.floor(v / tile.size)) * data.spacing;
+      const delta = 1.75 * bump(x, z, -282, -22, 8, 8) - 0.62 * bump(x, z, -264, -22, 5, 5);
+      if (delta === 0) continue;
+      tile.heights[v] += delta;
+      changed = true;
+    }
+    if (changed) {
+      const { min, max } = terrainTileHeightRange(tile);
+      Object.assign(summary, { minHeight: min, maxHeight: max });
+      await writeFile(file, encodeTerrainTile(tile, tile));
+    }
+  }
+  await writeFile(terrainFile, JSON.stringify(terrain));
+  const global = buildTerrainGlobalAttributes(worldTerrainRenderSource(data, tiles));
+  await writeFile(terrainGlobalMapPath(terrainFile), encodeTerrainGlobalMap(data, global));
+}
 const ocean = scene.actors.find(a => a.components.water?.type === "forge.ocean@1");
 assert.equal(ocean?.components.water.waves.seed, 1203);
 assert.deepEqual(ocean.components.water.openEdges, ["west"]);
@@ -63,7 +98,6 @@ let river;
 if (poses.some(pose => inletPoses.includes(pose))) {
   // A flat mouth on the same shelf exercises the live overlap and fade.
   const spline = "surf-mouth";
-  const terrainFile = join(folder, "terrain", "terrain.terrain.json");
   const terrain = JSON.parse(await readFile(terrainFile, "utf8"));
   (terrain.data.splines ??= []).push({
     id: spline, name: "Surf mouth", coordinateSpace: "world", smooth: false,
@@ -129,6 +163,13 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         const pixels = dev.project(points);
         return xz.map(([x,z], i) => ({ x, z, ground: heights[i], pixel: pixels[i] }));
       }, xz);
+    }
+    if (pose === relief) {
+      report.bankHeights = await page.evaluate(points => window.__forgeDev.terrainHeights(points),
+        [[-290, -22], [-284, -22], [-282, -22], [-270, -22], [-264, -22], [-258, -22]]);
+      assert.ok(report.bankHeights.every(Number.isFinite));
+      const [sea, flank, top, westBank, pit, eastBank] = report.bankHeights;
+      assert.ok(sea < 0 && flank > 0.35 && top > flank && westBank > 0 && pit < 0 && eastBank > 0);
     }
     await resetGpuPeak(page);
     const sequence = join(output, pose.id);

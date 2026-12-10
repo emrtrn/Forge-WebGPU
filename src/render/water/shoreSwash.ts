@@ -5,9 +5,12 @@
 import type { Node } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { lakeWaveTime, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
-import { lakeSwashPhase, lakeSwayComponents, OCEAN_SHORE_OMEGA, oceanSwayComponents, SWASH_UPRUSH, SWASH_VARIATION,
+import type { OceanWaves } from "../../engine/water/oceanSpectrum.ts";
+import { lakeSwashPhase, lakeSwayComponents, OCEAN_FILM_BLEND_DEPTH, OCEAN_SHORE_CYCLES, OCEAN_SHORE_OMEGA,
+  oceanSwayComponents, SWASH_UPRUSH, SWASH_VARIATION,
   type ShoreWaveSettings, type SwayComponent } from "../../engine/water/shoreSwash.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
+import { oceanWaveGroups } from "./oceanSurf.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +30,7 @@ export interface ShoreMotion {
   readonly settings: ShoreWaveSettings;
   /** Unit XZ direction the foam drifts in open water: the main wave's (lake) or the wind's (ocean). */
   readonly openDirection: readonly [number, number];
+  readonly oceanGroup?: (index: ShaderNode) => ShaderNode;
   update(seconds: number): void;
   /** Swash phase (radians, rising with time) and local run-up gain at world XZ. */
   timing(xz: ShaderNode): ShaderNode;
@@ -70,31 +74,40 @@ export function createLakeShoreMotion(waves: LakeWaveParameters, origin: readonl
 }
 
 export function createOceanShoreMotion(travel: (xz: Node<"vec2">) => Node<"float">,
-  waves: { readonly windSpeed: number; readonly windDirection: number; readonly swellDirection: number },
+  waves: OceanWaves,
   settings: ShoreWaveSettings, causticSway: number): ShoreMotion {
   const time = uniform(0);
   const components = oceanSwayComponents(waves.windSpeed, waves.windDirection, waves.swellDirection);
+  const { strength, group } = oceanWaveGroups(waves);
+  const reach = Math.min(1, 0.57 + strength * 1.08);
   // 1000 swash periods: the coastal phase is seamless at the wrap.
-  const cycle = 1000 * TAU / OCEAN_SHORE_OMEGA;
+  const cycle = OCEAN_SHORE_CYCLES * TAU / OCEAN_SHORE_OMEGA;
   return {
     kind: "ocean", time, period: TAU / OCEAN_SHORE_OMEGA, settings,
+    oceanGroup: (index) => group(index).div(1.15),
     openDirection: [Math.cos(waves.windDirection * Math.PI / 180), Math.sin(waves.windDirection * Math.PI / 180)],
     update(seconds) { time.value = ((seconds % cycle) + cycle) % cycle; },
-    timing: (xz) => vec2(travel(xz).add(time).mul(OCEAN_SHORE_OMEGA), 1),
+    timing: (xz) => vec2(travel(xz).add(time).mul(OCEAN_SHORE_OMEGA), reach),
     sway: (xz) => swayNode(xz, time, components, causticSway),
   };
 }
 
 /** The swash's front at a phase: reach in band units, uprush (1 rushing up, falling to 0 over the backwash), and
  * what is needed to age a point. */
-function swashFront(motion: ShoreMotion, xz: ShaderNode) {
+type OceanBank = { readonly grade: ShaderNode; readonly fade: ShaderNode };
+
+function swashFront(motion: ShoreMotion, xz: ShaderNode, coast?: OceanBank) {
   const timing = motion.timing(xz).toVar();
-  const runup = timing.y.mul(motion.settings.runup);
+  const grade = coast ? smoothstep(0.024, 0.24, coast.grade) : float(0);
+  const fade = coast?.fade ?? float(1);
+  const runup = timing.y.mul(motion.settings.runup).mul(mix(1, 0.24, grade)).mul(fade);
+  const retreatDepth = mix(1, 0.58, grade).mul(motion.settings.retreat);
   const turns = timing.x.div(TAU).toVar();
   const wave = floor(turns).toVar();
   const cycle = turns.sub(wave).toVar();
-  const top = runup.mul(float(1).sub(hash12Node(vec2(wave, 17.13)).mul(SWASH_VARIATION))).toVar();
-  const previousTop = runup.mul(float(1).sub(hash12Node(vec2(wave.sub(1), 17.13)).mul(SWASH_VARIATION))).toVar();
+  const strength = motion.oceanGroup ?? ((index: ShaderNode) => float(1).sub(hash12Node(vec2(index, 17.13)).mul(SWASH_VARIATION)));
+  const top = runup.mul(strength(wave)).toVar();
+  const previousTop = runup.mul(strength(wave.sub(1))).toVar();
   const up = clamp(cycle.div(SWASH_UPRUSH), 0, 1).toVar();
   const down = clamp(cycle.sub(SWASH_UPRUSH).div(1 - SWASH_UPRUSH), 0, 1).toVar();
   const rushing = cycle.lessThan(SWASH_UPRUSH);
@@ -103,15 +116,15 @@ function swashFront(motion: ShoreMotion, xz: ShaderNode) {
   const uprush = smoothstep(0, 0.18, up).mul(float(1).sub(smoothstep(0.04, 0.82, down)));
   // The lake's active foam crosses the still water line with the front.
   const onBank = smoothstep(-0.12, 0.16, reach);
-  return { cycle, top, previousTop, reach, uprush, onBank };
+  return { cycle, top, previousTop, reach, uprush, onBank, retreatDepth, fade };
 }
 
 /** Water side: retreat depth (metres), front position and strength of the crest. */
-export function swashWater(motion: ShoreMotion, xz: ShaderNode) {
-  const front = swashFront(motion, xz);
+export function swashWater(motion: ShoreMotion, xz: ShaderNode, coast?: OceanBank) {
+  const front = swashFront(motion, xz, coast);
   const offshore = max(front.reach.negate(), 0).toVar();
   const crestStrength = mix(0.13, 1, front.uprush).mul(front.onBank.oneMinus());
-  return { retreat: offshore.mul(motion.settings.retreat), uprush: front.uprush, offshore, crestStrength };
+  return { retreat: offshore.mul(front.retreatDepth).mul(front.fade), uprush: front.uprush, offshore, crestStrength };
 }
 
 const noise = TSL.Fn(([p]: ShaderNode[]) => {
@@ -127,10 +140,11 @@ const noise = TSL.Fn(([p]: ShaderNode[]) => {
  * values, divided here by the retreat depth; band units above it): x the swash's wetness (1 under the film, drying
  * after it leaves), y the foam (the uprush's front and the foam the backwash left, fading).
  */
-export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNode): ShaderNode {
-  const { retreat, foam, foamFade } = motion.settings;
-  const s = select(band.lessThan(0), band.div(retreat), band).toVar();
-  const front = swashFront(motion, xz);
+export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNode, coast?: OceanBank): ShaderNode {
+  const { foam, foamFade } = motion.settings;
+  const front = swashFront(motion, xz, coast);
+  const retreat = front.retreatDepth.mul(front.fade);
+  const s = select(band.lessThan(0), band.div(max(retreat, 1e-4)), band).toVar();
   const uncover = (top: ShaderNode) => {
     const t = clamp(top.sub(s).div(top.add(1)), 0, 1).toVar();
     const backwash = select(t.lessThan(0.5), sqrt(t.mul(0.5)), float(1).sub(sqrt(t.oneMinus().mul(0.5))));
@@ -146,6 +160,27 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
   const film = smoothstep(0, 0.12, under);
   const pockets = noise(xz.mul(2.1)).toVar();
   const grain = mix(pockets, noise(xz.mul(7.6).add(vec2(5.3, 1.7))), 0.42).toVar();
+  if (coast) {
+    const ageSince = (when: ShaderNode, offset: number) => front.cycle.add(offset).sub(when).mul(motion.period);
+    const dryTrace = (when: ShaderNode, top: ShaderNode, offset: number) => {
+      const seconds = ageSince(when, offset).toVar();
+      return smoothstep(-0.12, 0.14, seconds).mul(exp(max(seconds, 0).mul(-0.21)))
+        .mul(smoothstep(motion.period * 1.15, motion.period * 1.5, seconds).oneMinus())
+        .mul(smoothstep(0, 0.28, top.sub(s)));
+    };
+    const damp = max(dryTrace(current, front.top, 0), dryTrace(previous, front.previousTop, 1)).mul(0.66);
+    const foamAge = age.div(Math.max(foamFade, 0.01)).toVar();
+    const rim = exp(under.sub(0.035).div(mix(0.056, 0.14, pockets)).pow2().negate())
+      .mul(smoothstep(-0.12, 0.055, under)).mul(mix(0.32, 0.88, front.uprush))
+      .mul(smoothstep(0.34, 0.73, grain));
+    const foamTrace = exp(foamAge.negate()).mul(film.oneMinus())
+      .mul(smoothstep(0, 0.28, select(covered.or(passed), front.top, front.previousTop).sub(s)))
+      .mul(smoothstep(0.4, 0.74, grain.sub(clamp(foamAge, 0, 2).mul(0.1))));
+    const meshDepth = band.negate().sub(max(front.reach.negate(), 0).mul(retreat));
+    const filmShare = smoothstep(0, OCEAN_FILM_BLEND_DEPTH, meshDepth).oneMinus();
+    const edge = smoothstep(-1.24, -1, s).mul(smoothstep(0.82, 1, s).oneMinus()).mul(front.fade);
+    return vec2(max(film, damp), clamp(rim.add(foamTrace.mul(0.64)).mul(foam), 0, 1).mul(filmShare)).mul(edge);
+  }
   const lake = motion.kind === "lake";
   const edge = lake
     ? exp(under.sub(0.024).div(mix(0.047, 0.115, pockets)).pow2().negate())

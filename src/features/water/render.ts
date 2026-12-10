@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
-import { max, select, uniform } from "three/tsl";
+import { length, max, select, uniform } from "three/tsl";
 import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
@@ -406,7 +406,8 @@ export default defineRenderBinding({
           ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
           // On the beach the band ends at its height or its width from the water line, as a lake's wetness band.
           ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz,
-            select(band.lessThan(0), band, max(band, depth.shoreReach(point.xz).div(OCEAN_SWASH_WIDTH)))) } : {}),
+            select(band.lessThan(0), band, max(band, depth.shoreReach(point.xz).div(OCEAN_SWASH_WIDTH))),
+            { grade: length(depth.bedSample(point.xz).zw), fade: depth.mouthFade(point.xz) }) } : {}),
         } });
       } finally { terrain.release(); }
     }

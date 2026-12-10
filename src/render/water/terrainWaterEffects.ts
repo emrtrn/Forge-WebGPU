@@ -161,7 +161,10 @@ export function terrainWaterLighting(sources: readonly TerrainWaterEffect[], eff
           const sample = source.sample;
           const hit = sample(point.xz).toVar();
           const underWater = TSL.If(hit.y.greaterThan(0.5), () => {
-            if (source.ocean) oceanWetness.assign(TSL.max(oceanWetness, TSL.float(1).sub(TSL.smoothstep(0.05, 1.45, hit.x))));
+            if (source.ocean) {
+              const swashBand = source.swash ? TSL.smoothstep(0.018, 0.085, hit.x) : TSL.float(1);
+              oceanWetness.assign(TSL.max(oceanWetness, TSL.smoothstep(0.05, 1.45, hit.x).oneMinus().mul(swashBand)));
+            }
             if (source.caustics) {
               const light = TSL.smoothstep(0.035, 0.22, hit.x).mul(TSL.exp(hit.x.mul(-0.48)))
                 .mul(causticRidge(point, effects.time, source.sway?.(point.xz) ?? null));
@@ -170,9 +173,11 @@ export function terrainWaterLighting(sources: readonly TerrainWaterEffect[], eff
             if (source.ocean) band.assign(hit.x.negate());
           });
           if (source.ocean) underWater.ElseIf(hit.x.greaterThan(-1.4), () => {
-            const adjacent = TSL.max(TSL.max(sample(point.xz.add(TSL.vec2(0.6, 0))).y, sample(point.xz.sub(TSL.vec2(0.6, 0))).y),
-              TSL.max(sample(point.xz.add(TSL.vec2(0, 0.6))).y, sample(point.xz.sub(TSL.vec2(0, 0.6))).y));
-            oceanWetness.assign(TSL.max(oceanWetness, adjacent.mul(0.44)));
+            if (!source.swash) {
+              const adjacent = TSL.max(TSL.max(sample(point.xz.add(TSL.vec2(0.6, 0))).y, sample(point.xz.sub(TSL.vec2(0.6, 0))).y),
+                TSL.max(sample(point.xz.add(TSL.vec2(0, 0.6))).y, sample(point.xz.sub(TSL.vec2(0, 0.6))).y));
+              oceanWetness.assign(TSL.max(oceanWetness, adjacent.mul(0.44)));
+            }
             // Above the sea the band climbs in height; a dry pit below sea level stays outside it.
             TSL.If(hit.x.lessThanEqual(0), () => { band.assign(hit.x.negate().div(SWASH_BAND_HEIGHT)); });
           });

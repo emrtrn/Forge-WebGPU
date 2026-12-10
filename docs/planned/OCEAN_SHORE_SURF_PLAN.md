@@ -1,6 +1,6 @@
 # Ocean aktörü için sahil dalgası ve köpük planı
 
-**10 Aralık 2026 · Faz 0–2 çalışıyor, Faz 3 uygulamada.**
+**10 Aralık 2026 · Faz 0–3 çalışıyor, Faz 4 uygulamada.**
 
 Hedef, sahilden bakarken tek bir dalgayı açık sudaki kabarıklığından kumda bıraktığı ıslak ize kadar takip edebilmek. En ayırt edici an üçüncü videoda görülüyor. Yeni bir tepe kıyıya yaklaşırken önceki dalganın ince köpüğü hâlâ sığlığın üzerinde. İlk oynatılabilir kesit bu anı sade bir kum kıyısında kuracak. Ardından aynı hareket gün batımı ışığında, kaya dibinde ve iskele altında sınanacak.
 
@@ -72,9 +72,11 @@ Köpük kaynağı aynı dalganın tepe zamanını ve kırılma derinliğini okuy
 
 ### Faz 3 · Kumsala yayılma, geri çekilme ve ıslak iz
 
-- [ ] Kırılmadan çıkan ince su tabakasını mevcut su/arazi ortak saatiyle kıyıya taşı. Tırmanma mesafesini yerel eğim ve dalga gücüyle sınırla. Sığ eğimde yayvan dil, dik kıyıda kısa erişim üret. Dönüşte su kenarı, kalan köpük ve kumun kuruması farklı hızlarda ilerlesin.
-- [ ] Su ağı ile arazi üzerindeki film birleşirken opaklık, köpük yoğunluğu ve parlaklık sürekliliğini kontrol et. Ufak dalganın ardından daha önceki güçlü dalganın ıslak izi görülebilsin. Görsel film denize bağlı kuru kıyı bandıyla sınırlı kalsın.
+- [x] Kırılmadan çıkan ince su tabakasını mevcut su/arazi ortak saatiyle kıyıya taşı. Tırmanma mesafesini yerel eğim ve dalga gücüyle sınırla. Sığ eğimde yayvan dil, dik kıyıda kısa erişim üret. Dönüşte su kenarı, kalan köpük ve kumun kuruması farklı hızlarda ilerlesin.
+- [x] Su ağı ile arazi üzerindeki film birleşirken opaklık, köpük yoğunluğu ve parlaklık sürekliliğini kontrol et. Ufak dalganın ardından daha önceki güçlü dalganın ıslak izi görülebilsin. Görsel film denize bağlı kuru kıyı bandıyla sınırlı kalsın.
 - **Çıkış ölçütü.** İkinci videonun 13–15,5. saniyelerindeki gibi, arkadaki kırılma ile öndeki hareketli su sınırı ayrışıyor. Sabit bir arazi noktasında sırasıyla su, köpüklü geri akış, parlak ıslak kum ve kuruma gözleniyor. Kıyı kesitinde su–arazi birleşiminde çift kenar, kuru çukurda su veya dik yamaçta yukarı sıçrayan film görülmüyor.
+
+Geri çekilme su ağı ve zemin için aynı dalga grubundan ve arazi eğiminden geliyor. Köpük, arazi filmiyle su ağı arasında 4,8 cm derinlik aralığında devrediliyor. Kalan köpükle ıslak izin sönme hızları ayrı. Eğik kum ve yapay dik kıyı klipleri yerel `.forge-cache/tge/ocean-surf-urRM9P/clips/` dizininde. Yassı kumda köpüklü su sınırı ileri uzarken dik kesimin üstü kuru kalıyor. Aynı kesitin CPU bağlantı sorgusunda açık deniz örneği ıslak, deniz kotundan 9,7 cm aşağıdaki kapalı çukur kuru. Yürüyüş ve alçak güneş çekimleri ilk Faz 3 koşusunda alındı.
 
 ### Faz 4 · Sığ su ışığı ve kaya/iskele teması
 
@@ -89,4 +91,4 @@ Köpük kaynağı aynı dalganın tepe zamanını ve kırılma derinliğini okuy
 - [ ] High profilinde toplam Ocean için ek GPU süresini p95'te **4 ms**, ek kalıcı belleği **64 MiB**, tepe belleği **96 MiB** içinde tut. Faz 7'de RTX 3060 ile ölçülen **1,31 ms / 53,42 MiB / 53,42 MiB** tarihî karşılaştırmadır. Low ve Medium'da önce köpüğün ince ayrıntısı azaltılabilir. Hareketli su kenarı her profilde okunmalı. Mevcut Ocean fragment yolunun 16 örneklenen doku sınırını ve ortak su atlasını hesaba kat. [Faz 7 ölçüm hedefleri](../archive/PHASE_7.md)
 - **Çıkış ölçütü.** Editör ve Play'de üç referans açıdan başlangıç/sonuç klipleri, yakın kıyı maliyet farkı ve toplam Ocean ölçümü birlikte incelenmiş. [Ocean yüzey smoke'u](../../tests/smoke/oceanSurface.smoke.ts) ile su altı ve açık deniz, Coast ile nehir ağzı, paylaşılan kıyı kodu değiştiyse Lake ile kabul edilmiş göl görünümü kontrol edilmiş. Görsel kapanış kullanıcının hareketli çekimleri değerlendirmesiyle yapılır.
 
-**Sıradaki adım**, suyun kuma erişimini yerel eğime ve dalga gücüne bağlamak, ıslak izin geri çekilmeden sonra sönmesini denetlemek.
+**Sıradaki adım**, sığ su ışığını ve kırılmayı gündüz ve alçak güneşte ayarlamak, kaya ve iskele temasını sınamak.

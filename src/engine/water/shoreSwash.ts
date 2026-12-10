@@ -17,6 +17,9 @@ export const SWASH_BAND_HEIGHT = 0.35;
 export const OCEAN_SWASH_WIDTH = 4;
 /** The ocean's shallow wave clock (rad/s) over its coastal travel time field (oceanShore.ts). */
 export const OCEAN_SHORE_OMEGA = 2;
+export const OCEAN_SHORE_CYCLES = 1000;
+/** Depth across which the thin shore sheet takes over from the wet terrain. */
+export const OCEAN_FILM_BLEND_DEPTH = 0.048;
 /** A band coordinate that no swash reaches. */
 export const SWASH_OUTSIDE = 1000;
 
