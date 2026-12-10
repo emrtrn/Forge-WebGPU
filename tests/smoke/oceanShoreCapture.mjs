@@ -1,0 +1,132 @@
+// node tests/smoke/oceanShoreCapture.mjs <CoastBare level folder> [--no-foam] [--poses=sand-oblique,sand-side]
+// Headed WebGPU and local ffmpeg. The copied level and captures live in a fresh cache folder.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { gpuMemory, installGpuMemory, resetGpuPeak } from "./gpuMemory.ts";
+import { git, openSmokeLevel } from "./smokePage.ts";
+import { moveAndSettle, prepareStarter, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "./tge/shared.mjs";
+
+const [levelSource, ...flags] = process.argv.slice(2);
+assert.ok(levelSource, "Supply the seed 1203 west CoastBare level folder from tge/prepare.mjs.");
+const source = resolve(levelSource);
+const noFoam = flags.includes("--no-foam");
+const poseIds = flags.find(flag => flag.startsWith("--poses="))?.slice("--poses=".length).split(",");
+assert.ok(flags.every(flag => flag === "--no-foam" || flag.startsWith("--poses=")), "Unrecognized capture option.");
+const level = "content/levels/SurfCoast";
+const fps = 30;
+const frames = 10 * fps;
+const viewport = { width: 1280, height: 720 };
+const overhead = { position: [-268, 7.8, 9], target: [-278, 0, 0] };
+const allPoses = [
+  { id: "sand-oblique", ...overhead, hour: 12 },
+  { id: "sand-side", position: [-279.6, 0.72, 8], target: [-282, 0.18, -7], hour: 12 },
+  { id: "sand-sunset", ...overhead, hour: 17.75 },
+  { id: "rock-pier", position: [-269.8, 1.7, 24], target: [-272.5, 0.25, 37], hour: 12 },
+  { id: "shore-walk", position: [-273, 1.7, -5], target: [-273.8, 0.2, 9], hour: 12, travel: [4.5, 0, 15] },
+];
+assert.ok(!poseIds || poseIds.every(id => allPoses.some(pose => pose.id === id)), "Unknown capture pose.");
+const poses = poseIds ? allPoses.filter(pose => poseIds.includes(pose.id)) : allPoses;
+const { run, projectRoot } = await prepareStarter("ocean-surf-");
+const folder = join(projectRoot, level);
+await cp(source, folder, { recursive: true });
+const levelFile = join(folder, "level.json");
+const scene = JSON.parse(await readFile(levelFile, "utf8"));
+const ocean = scene.actors.find(a => a.components.water?.type === "forge.ocean@1");
+assert.equal(ocean?.components.water.waves.seed, 1203);
+assert.deepEqual(ocean.components.water.openEdges, ["west"]);
+if (noFoam) {
+  ocean.components.water.foamStrength = 0;
+  ocean.components.water.shoreWaves.foam = 0;
+}
+const rockMesh = "ast_a5d7ef70605a40d1fadbaad315fc2e3f"; // starter CoastalLimestone_1
+function prop(index, name, p, s, component) {
+  return { id: "act_5af0" + index.toString(16).padStart(28, "0"), name, spatiallyLoaded: false,
+    transform: { p, r: [0, 0, 0, 1], s }, components: component };
+}
+const props = [
+  prop(1, "Limestone outcrop", [-269.8, -0.22, 32], [1.15, 1.15, 1], { mesh: { type: "forge.staticMesh@2", mesh: rockMesh } }),
+  prop(2, "Limestone outcrop 2", [-271.9, -0.28, 34], [0.68, 0.68, 0.75], { mesh: { type: "forge.staticMesh@2", mesh: rockMesh } }),
+];
+for (const x of [-268.5, -271, -273.5]) for (const z of [37, 39]) {
+  props.push(prop(props.length + 1, "Pier pile", [x, 0.55, z], [0.44, 4.8, 0.44], {
+    shape: { type: "forge.shape@2", primitive: "cube", color: "#675448", castShadow: true, collision: false },
+  }));
+}
+scene.actors.push(...props);
+await writeFile(levelFile, JSON.stringify(scene));
+const output = join(run, "clips");
+await mkdir(output);
+console.log(output);
+const report = { revision: git(["rev-parse", "HEAD"]), source, level, ocean, props, viewport, dpr: 1, profile: "high",
+  fps, frames, dtMs: 1000 / fps, noFoam, poses, results: [] };
+await withCaptureBrowser(run, async (browser, baseURL) => {
+  const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: 1 });
+  const errors = watchPageErrors(page);
+  page.on("console", message => {
+    if (message.type() !== "error" && /GPUValidationError|Error while parsing WGSL|is invalid\b.*pipeline/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  await installGpuMemory(page);
+  await openSmokeLevel(page, level, poses[0]);
+  const canvas = page.locator("canvas[data-forge-ready='1']");
+  report.backend = await requireWebGpu(canvas);
+  report.browser = browser.version();
+  await page.waitForFunction(async id => (await window.__forgeDev.waterResult(id)) === "Hazır.", ocean.id, { timeout: 60000 });
+  report.environment = await setCaptureEnvironment(page);
+  const xz = Array.from({ length: 33 }, (_, i) => [-287 + 0.5 * i, 0]);
+  for (const pose of poses) {
+    await page.evaluate(hour => window.__forgeDev.setHour(hour), pose.hour);
+    await moveAndSettle(page, pose);
+    await page.evaluate(() => window.__forgeDev.pause());
+    const samples = await page.evaluate(async hour => {
+      const d = window.__forgeDev;
+      const values = [];
+      for (let i = 0; i < 90; i++) {
+        const frame = await d.step(1000 / 60, true);
+        if (i >= 30 && frame.ran && frame.gpuMs !== null && frame.computeMs !== null)
+          values.push(frame.gpuMs + frame.computeMs);
+      }
+      if (d.environmentState()?.hour !== hour) throw new Error("Unexpected sun hour");
+      return values;
+    }, pose.hour);
+    assert.equal(samples.length, 60);
+    if (pose.id === "sand-oblique") {
+      report.transect = await page.evaluate(async xz => {
+        const dev = window.__forgeDev;
+        const heights = await dev.terrainHeights(xz);
+        const points = xz.map(([x,z], i) => [x, Math.max(0, heights[i]), z]);
+        const pixels = dev.project(points);
+        return xz.map(([x,z], i) => ({ x, z, ground: heights[i], pixel: pixels[i] }));
+      }, xz);
+    }
+    await resetGpuPeak(page);
+    const sequence = join(output, pose.id);
+    await mkdir(sequence);
+    for (let i = 0; i < frames; i++) {
+      const ran = await page.evaluate(async ({ pose, i, frames, fps }) => {
+        const dev = window.__forgeDev;
+        if (pose.travel) {
+          const offset = v => v.map((n, axis) => n + pose.travel[axis] * i / (frames - 1));
+          dev.moveCamera(...offset(pose.position), offset(pose.target));
+        }
+        return (await dev.step(1000 / fps)).ran;
+      }, { pose, i, frames, fps });
+      assert.ok(ran);
+      await page.screenshot({ path: join(sequence, String(i).padStart(3, "0") + ".jpg"), quality: 92 });
+    }
+    execFileSync("ffmpeg", ["-v", "error", "-framerate", String(fps), "-i", join(sequence, "%03d.jpg"), "-frames:v", String(frames),
+      "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(output, pose.id + ".mp4")]);
+    const { liveBytes, peakBytes, unknownFormats } = await gpuMemory(page);
+    samples.sort((a,b) => a-b);
+    report.results.push({ id: pose.id, samples: samples.length, sceneGpuP95Ms: samples[Math.ceil(samples.length * 0.95)-1],
+      liveBytes, peakBytes, unknownFormats });
+    report.errors = [...errors];
+    await writeFile(join(output, "capture.json"), JSON.stringify(report, null, 2));
+    console.log(pose.id, report.results.at(-1));
+    assert.deepEqual(errors, []);
+    await page.evaluate(() => window.__forgeDev.resume());
+  }
+});

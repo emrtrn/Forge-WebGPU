@@ -5,6 +5,8 @@ import type { PuddleReflection } from "../materials/puddle.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
 import type { OceanCascadeTexture } from "./oceanSimulation.ts";
 import type { createOceanDepth } from "./oceanDepth.ts";
+import type { OceanWaves } from "../../engine/water/oceanSpectrum.ts";
+import { createOceanSurf } from "./oceanSurf.ts";
 import { LAKE_MAX_RIPPLES, type LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
@@ -27,6 +29,7 @@ type ShaderNode = any;
 const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, fract, length, max, mix,
   modelWorldMatrix, normalView, normalize, positionGeometry, positionViewDirection, positionWorld, pow,
   screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying, viewportSharedTexture } = TSL;
+const OceanDisplacement = TSL.struct({ displacement: "vec3", surfSlope: "vec2" });
 
 function createLakeWheelRipples() {
   const rings = Array.from({ length: LAKE_MAX_RIPPLES }, () => new Vector4());
@@ -77,6 +80,7 @@ interface WaterMaterialOptions {
     readonly reflectionStrength: number;
   };
   readonly ocean?: ReturnType<typeof createOceanDepth>;
+  readonly oceanWaves?: OceanWaves;
   readonly lake?: LakeMaterialOptions;
   readonly cascades?: readonly OceanCascadeTexture[];
   readonly waveHeight: number;
@@ -128,6 +132,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
 
   const world = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
   const meanPosition = varying(world, "waterMeanPosition");
+  const surf = ocean && options.oceanWaves && motion?.settings.enabled ? createOceanSurf(options.oceanWaves) : null;
+  const surfSlope = surf ? TSL.varyingProperty("vec2", "waterSurfSlope") : null;
   const lakeWaves = lake ? createLakeWaveNodes(lake.waves, waveTime, lake.iceState) : null;
   const depthOf = (at: ShaderNode): ShaderNode => ocean ? ocean.depthAndWet(at.xz) : vec2(attribute("waterDepth", "float"), 1);
   const wavePhase = (at: ShaderNode, rate: number) => (options.river
@@ -145,15 +151,18 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     }
     return displacement;
   };
-  const oceanWave = (at: ShaderNode, cell: ShaderNode) => {
-    const depth = depthOf(at).x;
+  const oceanWave: ShaderNode = Fn(([at, cell]: ShaderNode[]) => {
+    const sample = (surf ? ocean!.bedSample(at.xz) : depthOf(at)).toVar();
+    const depth = sample.x;
     const taper = smoothstep(0, 4, depth);
-    const nearShore = smoothstep(0, 0.65, depth).mul(float(1).sub(smoothstep(2, 6, depth)));
-    const travel = ocean!.shoreTravel(at.xz);
-    const shoreWave = sin(travel.add(shoreClock).mul(2)).mul(nearShore).mul(float(1).sub(smoothstep(18, 24, travel))).mul(0.075);
+    const shoreWave = vec3(0).toVar();
+    if (surf) TSL.If(depth.greaterThan(0).and(depth.lessThan(6)).and(sample.y.greaterThan(0.5)), () => {
+      shoreWave.assign(surf(at.xz, depth, sample.zw, ocean!.shoreTiming(at.xz), shoreClock, cell));
+    });
     const main = cascades.length ? wave(at.xz, cell) : vec3(0, analyticHeight(at), 0);
-    return main.mul(taper).add(vec3(0, shoreWave, 0)).mul(ocean!.mouthFade(at.xz));
-  };
+    const fade = ocean!.mouthFade(at.xz).toVar();
+    return OceanDisplacement(main.mul(taper).add(vec3(0, shoreWave.x, 0)).mul(fade), shoreWave.yz.mul(fade));
+  });
 
   const material = new MeshPhysicalNodeMaterial({ metalness: 0, ior: 1.333, transparent: true, depthWrite: false, side: DoubleSide });
   material.name = ocean ? "ocean" : options.river ? "river" : "lake";
@@ -161,7 +170,9 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   material.positionNode = ocean ? Fn(() => {
     const cell = attribute("gridStep", "float");
     const blend = attribute("edgeBlend", "float");
-    const displaced = oceanWave(world, cell).toVar();
+    const wave = oceanWave(world, cell).toVar();
+    const displaced = vec3(wave.get("displacement")).toVar();
+    const slope = surfSlope ? vec2(wave.get("surfSlope")).toVar() : null;
     TSL.If(blend.greaterThan(0), () => {
       const coarseStep = cell.mul(2);
       const coarse = positionGeometry.xz.div(coarseStep);
@@ -169,11 +180,17 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       const f = TSL.fract(coarse);
       const corner = (x: number, z: number) => {
         const at = origin.add(vec2(x, z).mul(coarseStep));
-        return oceanWave(vec3(at.x, world.y, at.y), coarseStep);
+        return oceanWave(vec3(at.x, world.y, at.y), coarseStep).toVar();
       };
-      const next = mix(mix(corner(0, 0), corner(1, 0), f.x), mix(corner(0, 1), corner(1, 1), f.x), f.y);
-      displaced.assign(mix(displaced, next, blend));
+      const corners = [corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)];
+      const interpolate = (member: string) => {
+        const [a, b, c, d] = corners.map(value => value.get(member));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      };
+      displaced.assign(mix(displaced, interpolate("displacement"), blend));
+      if (slope) slope.assign(mix(slope, interpolate("surfSlope"), blend));
     });
+    if (surfSlope && slope) surfSlope.assign(slope);
     return positionGeometry.add(displaced);
   })() : lakeWaves?.position ?? positionGeometry.add(vec3(0, analyticHeight(world).mul(smoothstep(0, 0.24, depthOf(world).x)), 0));
 
@@ -215,7 +232,9 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     } else {
       const phase = wavePhase(meanPosition, 2.3);
       slope = vec2(cos(phase), cos(phase.add(1.3)).mul(0.55)).mul(options.waveHeight * 2.3);
+      if (ocean) slope = slope.mul(smoothstep(0, 4, depth)).mul(ocean.mouthFade(meanPosition.xz));
     }
+    if (surfSlope) slope = slope.add(surfSlope);
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
     return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
   })();

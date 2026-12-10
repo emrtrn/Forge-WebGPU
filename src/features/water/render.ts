@@ -171,7 +171,7 @@ export default defineRenderBinding({
       return createWaterMaterial({
         ...(shore ? { shore } : {}),
         appearance: authored.data,
-        ...(ocean ? { ocean: ocean.depth, cascades: ocean.simulation?.textures ?? [] } : {}),
+        ...(ocean && authored.kind === "ocean" ? { ocean: ocean.depth, oceanWaves: authored.data.waves, cascades: ocean.simulation?.textures ?? [] } : {}),
         ...(lake ? { lake } : {}),
         waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
         flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,

@@ -651,6 +651,8 @@ taşındı, Island P3'te ek GPU p95 1,31 ms ve 53,42 MiB; kullanıcı görsel ka
 isteğiyle sonradan da iyileştirilir; göl / nehir / okyanus ekosistemleri
 [PLE planında](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md).
 
+Ocean aktörünün yeni sahil görünümü için video analizi, uygulama sırası ve kabul ölçütleri [Ocean sahil dalgası ve köpük planında](OCEAN_SHORE_SURF_PLAN.md) yer alır.
+
 ### Faz 8 — Terrain deformasyonu ve araç hasarı (kapandı 2026-12-05)
 
 Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları, hasar çizimi ve Doruk K-180 tamamlandı. 8j Offroad WebGPU kaydı 4 Aralık tarihli. Kullanıcı 5 Aralık’ta görsel kabulü verdi. [Faz 8 arşivi](../archive/PHASE_8.md)

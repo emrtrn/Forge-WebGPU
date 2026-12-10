@@ -45,14 +45,28 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     const texel = coastal(cell.shiftRight(1)).toVar();
     return TSL.select(cell.bitAnd(1).equal(0), texel.xy, texel.zw);
   };
-  const coastalAt = TSL.Fn(([point]: [Node<"vec2">]) => {
+  const coastalSize = TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]);
+  const coastalCellScale = TSL.vec2(cw, ch).div(coastalSize);
+  const coastalFootprint = (point: Node<"vec2">) => {
     const uv = point.sub(TSL.vec2(...body.bounds.min))
-      .div(TSL.vec2(body.bounds.max[0] - body.bounds.min[0], body.bounds.max[1] - body.bounds.min[1]));
+      .div(coastalSize);
     const at = uv.mul(TSL.vec2(cw, ch)).sub(0.5).clamp(TSL.vec2(0), TSL.vec2(cw - 1, ch - 1)).toVar();
     const lo = TSL.ivec2(TSL.floor(at)).toVar();
     const hi = TSL.ivec2(TSL.min(TSL.vec2(lo).add(1), TSL.vec2(cw - 1, ch - 1))).toVar();
     const f = TSL.fract(at).toVar();
-    return TSL.mix(TSL.mix(pairAt(lo.x, lo.y), pairAt(hi.x, lo.y), f.x), TSL.mix(pairAt(lo.x, hi.y), pairAt(hi.x, hi.y), f.x), f.y);
+    return { f, a: pairAt(lo.x, lo.y), b: pairAt(hi.x, lo.y), c: pairAt(lo.x, hi.y), d: pairAt(hi.x, hi.y) };
+  };
+  const coastalAt = TSL.Fn(([point]: [Node<"vec2">]) => {
+    const { f, a, b, c, d } = coastalFootprint(point);
+    return TSL.mix(TSL.mix(a, b, f.x), TSL.mix(c, d, f.x), f.y);
+  });
+  // Differentiate the same bilinear travel sample without additional atlas reads.
+  const shoreTiming = TSL.Fn(([point]: [Node<"vec2">]) => {
+    const { f, a, b, c, d } = coastalFootprint(point);
+    const low = TSL.mix(a.x, b.x, f.x).toVar();
+    const high = TSL.mix(c.x, d.x, f.x).toVar();
+    const slope = TSL.vec2(TSL.mix(b.x.sub(a.x), d.x.sub(c.x), f.y), high.sub(low)).mul(coastalCellScale);
+    return TSL.vec3(TSL.mix(low, high, f.y), slope);
   });
   const shoreTravel = (point: Node<"vec2">) => coastalAt(point).x;
   const shoreReach = (point: Node<"vec2">) => coastalAt(point).y;
@@ -72,7 +86,7 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     return fade;
   });
 
-  const depthAndWet = TSL.Fn(([world]: [Node<"vec2">]) => {
+  const bedSample = TSL.Fn(([world]: [Node<"vec2">]) => {
     const xy = world.sub(TSL.vec2(...body.bounds.min)).div(spacing).toVar();
     const boundary = TSL.clamp(xy, TSL.vec2(0), TSL.vec2(nx, nz)).toVar();
     const exterior = TSL.length(xy.sub(boundary)).mul(spacing).toVar();
@@ -80,10 +94,10 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
     const frac = boundary.sub(TSL.vec2(cell)).toVar();
     const first = frac.x.add(frac.y).lessThanEqual(1);
     const bed = (dx: number, dz: number) => scalar(cell.y.add(dz).mul(storage.width).add(cell.x.add(dx)));
-    const b = bed(1, 0), c = bed(0, 1);
+    const a = bed(0, 0).toVar(), b = bed(1, 0).toVar(), c = bed(0, 1).toVar(), d = bed(1, 1).toVar();
     const height = TSL.select(first,
-      bed(0, 0).mul(TSL.float(1).sub(frac.x).sub(frac.y)).add(b.mul(frac.x)).add(c.mul(frac.y)),
-      bed(1, 1).mul(frac.x.add(frac.y).sub(1)).add(b.mul(TSL.float(1).sub(frac.y))).add(c.mul(TSL.float(1).sub(frac.x))),
+      a.mul(TSL.float(1).sub(frac.x).sub(frac.y)).add(b.mul(frac.x)).add(c.mul(frac.y)),
+      d.mul(frac.x.add(frac.y).sub(1)).add(b.mul(TSL.float(1).sub(frac.y))).add(c.mul(TSL.float(1).sub(frac.x))),
     ).toVar();
     const linear = cell.y.mul(nx).add(cell.x).toVar();
     const word = linear.shiftRight(3).add(storage.vertices).toVar();
@@ -104,8 +118,10 @@ export function createOceanDepth(coverage: OceanCoverage, shore: OceanShoreField
       wet.assign(wet.and(outside.or(inRiver.not())));
     }
     const offshore = TSL.mix(TSL.max(depth, 0), body.offshoreDepth, TSL.smoothstep(0, OCEAN_OFFSHORE_TRANSITION, exterior));
-    return TSL.vec2(TSL.select(outside, offshore, depth), TSL.float(wet));
+    const slope = TSL.select(first, TSL.vec2(b.sub(a), c.sub(a)), TSL.vec2(d.sub(c), d.sub(b))).div(spacing);
+    return TSL.vec4(TSL.select(outside, offshore, depth), TSL.float(wet), TSL.select(outside, TSL.vec2(0), slope));
   });
+  const depthAndWet = (point: Node<"vec2">) => bedSample(point).xy;
 
-  return { depthAndWet, mouthFade, shoreTravel, shoreReach, setInlets, dispose() { releaseAtlas(); releaseCoastal(); } };
+  return { bedSample, depthAndWet, mouthFade, shoreTravel, shoreReach, shoreTiming, setInlets, dispose() { releaseAtlas(); releaseCoastal(); } };
 }
