@@ -3,7 +3,7 @@
 // choices, a bird's-eye preview that follows them, and Create. User decisions
 // 2026-11-25:
 //
-// - Create builds into the open level (Forge): the world replaces its terrain,
+// - Create builds into the open level, never a new one (Forge; also with a geology Terrain Character): the world replaces its terrain,
 //   objects and painted foliage; the level's settings and its scene settings
 //   actors (sky, lights, fog, post process; `build/sceneSettings.ts`) stay.
 //   Unsaved edits are saved first, so an unsaved sky stays too. It asks only
@@ -270,10 +270,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const createButton = button("Create", "random-world-create", "Dünyayı açık level'a kur", () => void createWorld(), "forge-btn-primary");
     actions.append(path, createButton);
     const targetNote = el("div", "random-world-hint", undefined, "random-world-target");
-    const replace = el("input", "", undefined, "world-builder-replace");
-    replace.type = "checkbox";
-    const replaceLabel = el("label", "random-world-hint");
-    replaceLabel.append(replace, " Açık level’ın tamamını değiştir");
     const progress = el("div", "random-world-progress", undefined, "random-world-progress");
     const bar = el("progress");
     bar.max = 1;
@@ -295,16 +291,9 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     showError(null);
 
     /** The target line, the pack line and the buttons. */
-    const canCopy = (): boolean => choices.terrainCharacter !== "legacy" && options.replaces();
-    const copyTarget = (): string => `${target}-Geology-${choices.seed}`;
-    const buildInCopy = (): boolean => canCopy() && !replace.checked;
     const syncTarget = (): void => {
-      path.textContent = buildInCopy() ? copyTarget() : target;
-      replaceLabel.hidden = !canCopy();
-      replace.disabled = building;
-      targetNote.textContent = problem ?? (buildInCopy()
-        ? "Jeoloji ayrı bir level’a üretilir. Açık level’daki arazi ve düzenlemeler kalır."
-        : "Dünya açık level'a kurulur: arazi, nesneler ve boyanmış foliage'ın yerini alır; gökyüzü, ışık, ortam ve level ayarları korunur.");
+      path.textContent = target;
+      targetNote.textContent = problem ?? "Dünya açık level'a kurulur: arazi, nesneler ve boyanmış foliage'ın yerini alır; gökyüzü, ışık, ortam ve level ayarları korunur.";
       createButton.disabled = building || problem !== null || !ready();
       pack.hidden = state === null || ready();
       if (state && !ready()) {
@@ -316,8 +305,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       }
     };
 
-    replace.addEventListener("change", syncTarget);
-    targetNote.after(replaceLabel);
     const coverData = (file: string): Promise<unknown> => {
       let pending = covers.get(file);
       if (!pending) {
@@ -459,9 +446,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     };
     const createWorld = async (): Promise<void> => {
       if (building || !ready() || problem !== null) return;
-      const copy = buildInCopy();
-      const out = copy ? copyTarget() : target;
-      if (!copy && options.replaces() && !view.confirm(`Yeni dünya "${target}" level'ındaki tüm araziyi (sculpt, boya ve spline dahil), nesneleri ve boyanmış foliage'ı silip yerine kurulacak. Gökyüzü, ışık, ortam ve level ayarları korunur.\nDevam edilsin mi?`)) {
+      if (options.replaces() && !view.confirm(`Yeni dünya "${target}" level'ındaki tüm araziyi (sculpt, boya ve spline dahil), nesneleri ve boyanmış foliage'ı silip yerine kurulacak. Gökyüzü, ışık, ortam ve level ayarları korunur.\nDevam edilsin mi?`)) {
         root.dataset.createState = "cancelled";
         return;
       }
@@ -477,7 +462,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
           const saved = await options.save();
           if (!saved.ok) throw new Error(saved.message);
         }
-        const done = await api.build({ out, force: !copy, world }, (step) => setProgress((WORLD_BUILD_STEPS.indexOf(step) + 1) / (WORLD_BUILD_STEPS.length + 1), STEP_LABELS[step]));
+        const done = await api.build({ out: target, force: true, world }, (step) => setProgress((WORLD_BUILD_STEPS.indexOf(step) + 1) / (WORLD_BUILD_STEPS.length + 1), STEP_LABELS[step]));
         setProgress(1, `Bitti (${done.seconds} s): ${done.buildings} yapı, ${done.bridges} köprü, ${done.actors} aktör. Level açılıyor…`);
         root.dataset.createState = "done";
         // A new world opens looking over all of it, not at the ground at the origin.

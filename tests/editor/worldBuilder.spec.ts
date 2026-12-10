@@ -451,10 +451,9 @@ test("PG6 Forest builds with starter deadwood, litter and cypress", async ({ pag
   expect(errors).toEqual([]);
 });
 
-test("TGE.1 previews geology and builds it in a new level by default", async ({ page }) => {
+test("TGE.1 previews geology and builds it into the open level", async ({ page }) => {
   testBudget(180_000);
   const source = "content/levels/TGE";
-  const destination = `${source}-Geology-37687`;
   writeLevel(source, `lvl_${"7".repeat(32)}`, [{
     id: `act_${"7".repeat(32)}`, name: "Authored Actor", class: null, parent: null, spatiallyLoaded: false,
     transform: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] }, components: {},
@@ -478,12 +477,12 @@ test("TGE.1 previews geology and builds it in a new level by default", async ({ 
   const overlay = field(page, "geology-overlay");
   await overlay.click();
   await expect(overlay).toHaveAttribute("aria-pressed", "true");
-  await expect(field(page, "replace")).not.toBeChecked();
-  await expect(page.getByTestId("random-world-level")).toHaveText(destination);
+  await expect(page.getByTestId("random-world-level")).toHaveText(source);
+  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByTestId("random-world-create").click();
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
-  expect(await text(`${source}/level.json`)).toBe(original);
-  const definition = JSON.parse(await text(`${destination}/terrain/terrain.terrain.json`));
+  expect(await text(`${source}/level.json`)).not.toBe(original);
+  const definition = JSON.parse(await text(`${source}/terrain/terrain.terrain.json`));
   expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 2 });
   expect(definition.data.geology.candidates.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
