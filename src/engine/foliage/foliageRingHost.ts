@@ -142,6 +142,20 @@ export class FoliageRing {
     return this.waiting;
   }
 
+  /**
+   * How far from the camera the rings read terrain tiles, metres: the widest ring, its outermost cell whole,
+   * with the margin `cellTilesReady` asks for. A cell past the resident tiles is never built.
+   */
+  tileReach(cullScale: number): number {
+    let reach = 0;
+    for (const { source, cellSize, bounds } of this.rules) {
+      const { radius } = foliageRingRadius(source.cullEnd, cullScale, bounds);
+      const { spacing } = this.terrains.get(source.terrain.id)!.def;
+      reach = Math.max(reach, radius + (cellSize + 2 * spacing) * Math.SQRT2);
+    }
+    return reach;
+  }
+
   /** Generates and builds every cell in range with resident tiles at once. */
   async prepare(center: readonly [number, number], cullScale: number, density: number): Promise<void> {
     if (this.disposed) return;

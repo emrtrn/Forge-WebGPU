@@ -29,6 +29,11 @@ export interface TerrainSurface {
    * readiness while this is false, since tiles still arrive.
    */
   settled(): boolean;
+  /**
+   * Keeps tiles streamed in out to `metres` around the camera for `owner` (a foliage placement; 0: no longer):
+   * the stream's range is never under the farthest asked for. No effect on a terrain loaded whole.
+   */
+  requireTiles(owner: ActorId, metres: number): void;
   /** Sets (null: clears) the far foliage tint on this terrain's view (plan 5c F3). */
   setFarTint(tint: (TerrainFarTint & { readonly coverage: Float32Array }) | null): void;
   readonly version: number;

@@ -50,6 +50,7 @@ export class TerrainRuntimeStreaming {
   private sources: readonly StreamingSource[] = [];
   private activations = 0;
   readonly physicsRange: number;
+  private readonly renderRange: number;
 
   // Constructor parameter properties in Forge, spelled out here (this repo
   // allows only erasable TypeScript syntax: Node type stripping).
@@ -76,8 +77,8 @@ export class TerrainRuntimeStreaming {
     const size = terrainTileWorldSize(def);
     this.declared = new Set(def.tiles.map(({ key }) => key));
     this.physicsRange = Math.max(4, size * 0.75);
-    const renderRange = Math.max(8, size * 2);
-    this.settings = { cellSize: size, origin: [def.origin[0], def.origin[2]], loadRange: renderRange, activateRange: renderRange };
+    this.renderRange = Math.max(8, size * 2);
+    this.settings = { cellSize: size, origin: [def.origin[0], def.origin[2]], loadRange: this.renderRange, activateRange: this.renderRange };
     this.bounds = { minX: def.origin[0], minZ: def.origin[2], maxX: def.origin[0] + def.tilesX * size, maxZ: def.origin[2] + def.tilesZ * size };
     const tileBytes = (def.tileQuads + 1) ** 2 * (4 + Math.ceil(def.layers.length / 4) * 4);
     this.world = new WorldStreamingSubsystem({
@@ -146,6 +147,17 @@ export class TerrainRuntimeStreaming {
       }
     }
     this.lastFrameMs = Math.max(0, this.hooks.clock() - started);
+  }
+
+  /**
+   * Tiles out to at least `metres` from a source (not in Forge: what grows on the tiles may reach past two
+   * tiles); 0: the stream's own range. True when the range grew.
+   */
+  requireRange(metres: number): boolean {
+    const range = Math.max(this.renderRange, metres), before = this.settings.loadRange;
+    this.settings.loadRange = range;
+    this.settings.activateRange = range;
+    return range > before;
   }
 
   /** Only declared terrain blocks motion: holes and positions outside it remain traversable. */

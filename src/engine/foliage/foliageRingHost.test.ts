@@ -1,7 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { TerrainTileMap } from "../terrain/terrainHeightQuery.ts";
-import type { TerrainTileData } from "../terrain/terrainTypes.ts";
+import { TerrainRuntimeStreaming } from "../terrain/terrainRuntimeStreaming.ts";
+import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import { LocalFoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import { FoliageRing, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
@@ -352,6 +353,39 @@ test("dispose removes every owner and terrain and suppresses pending and later w
   assert.equal(sink.sets.length, 2);
   assert.deepEqual(warnings, []);
   assert.deepEqual(ring.snapshot(), { cells: 0, instances: 0, pending: 0 });
+});
+
+test("a terrain streamed as far as the ring reads leaves no planned cell without its tiles", async () => {
+  // A 1 km world's 128 m tiles stream to 256 m of their own; a forest stand on High grows to 306 m.
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "stream", tileQuads: 8, spacing: 16, tilesX: 8, tilesZ: 8, origin: [-512, 0, -512],
+    heightMin: 0, heightMax: 20, layers: [{ id: "grass", name: "Grass", color: "#448833" }], collision: false,
+    tiles: Array.from({ length: 64 }, (_, i) => ({ key: tileKey(i % 8, Math.floor(i / 8)), minHeight: 0, maxHeight: 0 })),
+  };
+  const waitingWith = async (center: readonly [number, number], required: boolean): Promise<number> => {
+    const tiles = new Map<string, TerrainTileData>();
+    const stream = new TerrainRuntimeStreaming({ def, tiles }, { id: "a", name: "a", collision: false }, {
+      fetch: async (key) => { const [x, z] = key.split("_").map(Number); return createFlatTerrainTile(def, x!, z!); },
+      changed() {}, addColliders() {}, removeColliders() {}, clock: () => 0, warn: (message) => assert.fail(message),
+    });
+    const terrain: FoliageRingTerrain = { id: "ground", def, tiles: { tile: (x, z) => tiles.get(tileKey(x, z)) }, existingTiles: null };
+    const rule = makeRule(terrain, 360);
+    const ring = new FoliageRing({
+      rules: [{ ...rule, full: true, rule: { ...rule.rule, density: 0.001 } }], sink: new RecordingSink(), generator: new LocalFoliageCellGenerator(),
+    });
+    if (required) assert.equal(stream.requireRange(ring.tileReach(0.85)), true);
+    for (let i = 0; i < 40; i += 1) { stream.update([{ position: center }]); await waitForJobs(); }
+    await ring.prepare(center, 0.85, 1);
+    const waiting = ring.waitingForTiles;
+    ring.dispose();
+    stream.dispose();
+    return waiting;
+  };
+
+  for (const center of [[0, 0], [100, 100], [-60, 127]] as const) {
+    assert.ok(await waitingWith(center, false) > 0);
+    assert.equal(await waitingWith(center, true), 0);
+  }
 });
 
 test("the same-thread generator rejects unknown terrain and rejects after disposal", async () => {

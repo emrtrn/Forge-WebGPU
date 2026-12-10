@@ -132,6 +132,8 @@ interface Placed {
   roads: RoadMeshes | null;
   stream: TerrainRuntimeStreaming | null;
   residency: TerrainResidencyHandle | null;
+  /** How far what grows on this terrain reads its tiles, metres, by owner (`TerrainSurface.requireTiles`). */
+  readonly tileRanges: Map<ActorId, number>;
   /** The sources of the stream's last update. */
   sources: readonly StreamingSource[];
   /** Ends the readiness hold; null while not held. */
@@ -274,6 +276,12 @@ export default defineRenderBinding({
       publishTerrainSurface(ctx.scene, actor.id, {
         def, tiles: view.source, existingTiles: new Set(def.tiles.map((tile) => tile.key)), global,
         settled: () => entry.settled,
+        requireTiles: (owner, metres) => {
+          if (metres > 0) entry.tileRanges.set(owner, metres);
+          else entry.tileRanges.delete(owner);
+          // Tiles it adds are not asked for until the next update: not settled meanwhile.
+          if (entry.stream?.requireRange(Math.max(0, ...entry.tileRanges.values()))) entry.settled = false;
+        },
         setFarTint: (tint) => view.setFarTint(tint),
       });
       const editing = ctx.world.services.get(TerrainEditingKey);
@@ -352,12 +360,13 @@ export default defineRenderBinding({
       entry.stream = null;
       entry.residency = null;
       entry.view = null;
+      entry.tileRanges.clear();
     };
 
     const add = (actor: WorldActor, key: string, data: TerrainData): void => {
       const id = `${actor.id}/${key}`;
       const entry: Placed = {
-        actor: actor.id, view: null, roads: null, stream: null, residency: null, sources: [], busy: null, settled: false, removed: false,
+        actor: actor.id, view: null, roads: null, stream: null, residency: null, tileRanges: new Map(), sources: [], busy: null, settled: false, removed: false,
         key: data.data === null ? null : resourceKey.terrain(data.data),
         session: null, unregister: null, generation: 0, held: new Map(), demands: [],
         latest: actor, placedAt: [...actor.transform.p] as [number, number, number],

@@ -9,7 +9,9 @@
 //
 // - The terrain is the terrain binding's (render/sync/terrainSurfaces.ts):
 //   the ring waits until that actor's terrain is shown, and starts again when
-//   it is shown anew (a reload after an edit).
+//   it is shown anew (a reload after an edit). It keeps the terrain's tiles streamed in as far as its rings
+//   grow (`requireTiles`): the billboards leave that ground to the models, so a ring cell whose tiles never
+//   came was a bare band (1 km worlds: 128 m tiles streamed to 256 m under a forest that reaches 306 m).
 // - Foliage Type assets are read as documents (`json:<guid>`; the editor
 //   evicts the key when it saves one and reloads the actors that use it). A
 //   rule without a type, or whose type fails to read, is left out with a
@@ -60,7 +62,7 @@ import { createFoliageCellGenerator, foliageWorkerCount } from "../../render/res
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { tagFoliage } from "../../render/sync/debugTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
-import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
+import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
 import { LakeEcosystem, LakeEcosystemProfileAssetType, type LakeEcosystemData, type LakeEcosystemProfileData } from "../water/schema.ts";
 import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
@@ -117,6 +119,8 @@ interface Placed {
   ring: FoliageRing | null;
   /** Far billboards and tint over the same terrain; null when no rule has any. */
   far: FoliageFar | null;
+  /** The terrain surface it keeps tiles of (`requireTiles`). */
+  surface: TerrainSurface | null;
   /** The terrain surface version the ring grows on. */
   surfaceVersion: number;
   /** Where and with which quality the ring was last planned, and the frames since. */
@@ -491,6 +495,13 @@ export default defineRenderBinding({
       });
     };
 
+    /** Keeps `surface`'s tiles streamed in as far as the placement's ring reads them; null: no longer. */
+    const requireTiles = (entry: Placed, surface: TerrainSurface | null, metres = 0): void => {
+      if (entry.surface !== surface) entry.surface?.requireTiles(entry.actor, 0);
+      entry.surface = surface;
+      surface?.requireTiles(entry.actor, metres);
+    };
+
     const startRing = (entry: Placed, draws: readonly RuleDraw[], target: FoliageBatches): FoliageRing => {
       const prefix = `${entry.actor}/`;
       const types = new Map(draws.map(({ draw }) => [draw.id, draw]));
@@ -532,7 +543,7 @@ export default defineRenderBinding({
         actors.set(actor.id, actor);
         const entry: Placed = {
           actor: actor.id, rules: [], lake: { data: ecosystem, rules: null, terrain: null, fieldVersion: 0, building: 0, abort: null, openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY },
-          types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
+          types: null, keys: [], ring: null, far: null, surface: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
         placed.set(actor.id, entry);
@@ -543,7 +554,7 @@ export default defineRenderBinding({
       if (!data || data.rules.length === 0) return;
       actors.set(actor.id, actor);
       const entry: Placed = {
-        actor: actor.id, rules: data.rules, types: null, keys: [], ring: null, far: null, surfaceVersion: 0, planned: null, filling: true,
+        actor: actor.id, rules: data.rules, types: null, keys: [], ring: null, far: null, surface: null, surfaceVersion: 0, planned: null, filling: true,
         busy: ctx.resources.busy(), removed: false,
       };
       placed.set(actor.id, entry);
@@ -560,6 +571,7 @@ export default defineRenderBinding({
         entry.lake.abort?.abort();
         setLakeField(id, null);
       }
+      requireTiles(entry, null);
       entry.ring?.dispose();
       entry.ring = null;
       entry.far?.dispose();
@@ -616,6 +628,7 @@ export default defineRenderBinding({
             setLakeField(entry.actor, null);
             lake.fieldVersion = 0;
             lake.terrain = null;
+            requireTiles(entry, null);
             entry.ring?.dispose();
             entry.ring = null;
             entry.far?.dispose();
@@ -646,6 +659,7 @@ export default defineRenderBinding({
           const qualityKey = `${quality.foliageCullDistanceScale}|${quality.grassDensity}`;
           const due = !plan || plan.quality !== qualityKey
             || plan.frames >= REPLAN_FRAMES || Math.hypot(center[0] - plan.x, center[1] - plan.z) >= REPLAN_DISTANCE;
+          if (due) requireTiles(entry, surface, entry.ring.tileReach(quality.foliageCullDistanceScale));
           entry.ring.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : CELLS_PER_FRAME, moreCells, due);
           if (due) {
             entry.far?.update(center, quality.foliageCullDistanceScale, quality.grassDensity, entry.filling ? Infinity : FAR_BLOCKS_PER_PLAN);
