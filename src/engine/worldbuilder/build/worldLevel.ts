@@ -29,6 +29,7 @@ import type { ActorDoc, ActorId, AssetId, DataDocument, LevelDoc, LevelId, Level
 import { LEVEL_SCHEMA, LevelSettingsFields, TerrainAssetType, WorldRecipeAssetType, dataDocument } from "../../../core/index.ts";
 import { NEW_LEVEL_LOOK } from "../../environment/newLevelLook.ts";
 import { eulerDegreesToQuaternion } from "../../math/euler.ts";
+import { exponentialFogDensityFor } from "../../world/viewDistance.ts";
 import { convertLandscapeFoliageRule, LANDSCAPE_FOLIAGE_TAG } from "../../forgeImport/foliage.ts";
 import { stableHex } from "../../forgeImport/ids.ts";
 import { placementGroupActors, playerStartActor, terrainActor } from "../../forgeImport/placements.ts";
@@ -48,8 +49,17 @@ export {
   WORLD_ROLE_TAG,
 } from "../../forgeImport/placements.ts";
 
+/** World Builder's default View Distance (m); the fog is fitted to it, as the editor's Fit to View Distance does. */
+export const WORLD_VIEW_DISTANCE = 6000;
+
+/** Fit to View Distance (`features/height-fog/editor.ts`): exponential, 98 % opaque at the view distance. */
+function fitFog(viewDistance: number): Record<string, unknown> {
+  if (!(viewDistance > 0)) return {};
+  return { mode: "exp", density: Number(exponentialFogDensityFor(viewDistance).toFixed(6)), heightFalloff: 0, startDistance: 0, maxOpacity: 1 };
+}
+
 /** The look of a new level (`NEW_LEVEL_LOOK`), as persistent actors: sky, Sky Light, fog, clouds, World Environment, Post Process, sun. */
-function lookActors(actorId: (key: string) => ActorId, kept: readonly ActorDoc[]): ActorDoc[] {
+function lookActors(actorId: (key: string) => ActorId, kept: readonly ActorDoc[], viewDistance: number): ActorDoc[] {
   // A one-per-level actor the level already has (a fog, say, in a level without a sky) is not doubled.
   const has = (type: string): boolean => kept.some((actor) => actor.class === null && Object.values(actor.components).some((component) => String(component.type).split("@")[0] === type.split("@")[0]));
   return NEW_LEVEL_LOOK.filter((look) => look.component === "light" || !has(look.type)).map((look) => ({
@@ -59,7 +69,7 @@ function lookActors(actorId: (key: string) => ActorId, kept: readonly ActorDoc[]
     parent: null,
     spatiallyLoaded: false,
     transform: { p: [...(look.position ?? [0, 0, 0])], r: eulerDegreesToQuaternion(look.rotation ?? [0, 0, 0]), s: [1, 1, 1] },
-    components: { [look.component]: { type: look.type, ...structuredClone(look.fields ?? {}) } },
+    components: { [look.component]: { type: look.type, ...structuredClone(look.fields ?? {}), ...(look.component === "fog" ? fitFog(viewDistance) : {}) } },
   } as ActorDoc));
 }
 
@@ -180,7 +190,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   }
   const built = new Set(actors.map((actor) => actor.id));
   actors.push(...(keep?.actors ?? []).filter((actor) => !built.has(actor.id)));
-  if (!keep?.look) actors.push(...lookActors(actorId, keep?.actors ?? []));
+  if (!keep?.look) actors.push(...lookActors(actorId, keep?.actors ?? [], keep ? keep.settings.viewDistance : WORLD_VIEW_DISTANCE));
   const { placements, placeholders, meshes } = placed.counts;
 
   const recipe: WorldRecipe = { ...structuredClone(build.recipe), generatedBy: { placements: {}, splines: {} } };
@@ -194,7 +204,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
         killZ: LevelSettingsFields.killZ.default,
         cellSize: options.cellSize ?? WORLD_LEVEL_CELL_SIZE,
         wind: { directionDeg: 45, strength: .3, gust: .3 },
-        viewDistance: LevelSettingsFields.viewDistance.default,
+        viewDistance: WORLD_VIEW_DISTANCE,
         loadRange: LevelSettingsFields.loadRange.default,
         landmarkDistance: LevelSettingsFields.landmarkDistance.default,
       },

@@ -61,7 +61,8 @@ describe("worldLevel", () => {
     const [sky, skyLight, fog, clouds, environment, post, sun] = look.map((actor) => (actor.class === null ? Object.values(actor.components)[0] : null));
     expect(sky).toMatchObject({ type: "forge.skyAtmosphere@1", rayleigh: 1, turbidity: 2 });
     expect(skyLight).toMatchObject({ type: "forge.skyLight@1", intensity: 0.8 });
-    expect(fog).toMatchObject({ type: "forge.heightFog@1" });
+    expect(level.level.settings.viewDistance).toBe(6000);
+    expect(fog).toMatchObject({ type: "forge.heightFog@1", mode: "exp", density: 0.00033, heightFalloff: 0, startDistance: 0, maxOpacity: 1 });
     expect(clouds).toMatchObject({ type: "forge.cloudLayer@1", coverage: 0.4 });
     expect(environment).toMatchObject({ type: "forge.worldEnvironment@3", hour: 9, surface: { weatherDrivesSurface: true } });
     expect(post).toMatchObject({ type: "forge.postProcess@1", antialias: "traa", reflection: "ssr" });
@@ -141,7 +142,7 @@ describe("worldLevel", () => {
     expect(level.terrainFile).toBe("terrain/valley.terrain.json");
     expect(start).toMatchObject({ name: "Player Start", spatiallyLoaded: false,
       components: { playerStart: { type: "forge.playerStart@1" } }, transform: { p: [10, 22, -4] } });
-    expect(level.level.settings).toEqual({ gravity: [0, -9.81, 0], killZ: -20, cellSize: 128, wind: { directionDeg: 45, strength: .3, gust: .3 }, viewDistance: 0, loadRange: 384, landmarkDistance: 0 });
+    expect(level.level.settings).toEqual({ gravity: [0, -9.81, 0], killZ: -20, cellSize: 128, wind: { directionDeg: 45, strength: .3, gust: .3 }, viewDistance: 6000, loadRange: 384, landmarkDistance: 0 });
   });
 
   test("the cover's plant rules are landscape foliage on the terrain actor; none, no component", () => {
