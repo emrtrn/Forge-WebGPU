@@ -43,6 +43,7 @@
     "measure:lod-hitch": "playwright test -c tests/smoke/lodHitchMeasure.config.ts",
     "measure:impostor": "playwright test -c tests/smoke/impostorMeasure.config.ts",
     "measure:impostor:world": "playwright test -c tests/smoke/impostorWorldMeasure.config.ts",
+    "measure:lake-ecosystem": "playwright test -c tests/smoke/lakeEcosystemMeasure.config.ts",
     "measure:weather": "playwright test -c tests/smoke/weatherMeasure.config.ts",
     "measure:ocean": "playwright test -c tests/smoke/oceanMeasure.config.ts",
     "measure:static-path": "playwright test -c tests/smoke/staticPathMeasure.config.ts",
