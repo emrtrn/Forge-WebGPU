@@ -26,6 +26,11 @@ export interface PlantResponseProfile {
   readonly winter: PlantSeasonTarget;
   readonly blossom?: Readonly<Record<PlantSeason, number>>;
   readonly fruit?: Readonly<Record<PlantSeason, number>>;
+  readonly herb?: {
+    readonly enabled: boolean;
+    readonly dryColor: string | null;
+    readonly dry: Readonly<Record<PlantSeason, number>>;
+  };
   readonly windFlex: number;
   readonly snow: { readonly wood: number; readonly leaf: number };
   readonly wetness: number;
@@ -36,7 +41,7 @@ export interface PlantResponseProfile {
 }
 
 export interface PlantSeasonTarget {
-  /** Share of leaves shown, 0..1. */
+  /** Share of leaves or whole herb instances shown, 0..1. */
   readonly foliage: number;
   /** sRGB `#rrggbb` multiplier of the leaves. */
   readonly tint: string;
@@ -51,10 +56,11 @@ export interface PlantEnvironment {
 }
 
 export interface PlantAppearance {
-  /** Leaves shown: a leaf cluster draws while its shedding threshold is below this. */
+  /** Share of leaf clusters or herb instances shown. */
   readonly foliage: number;
   readonly blossom: number;
   readonly fruit: number;
+  readonly dry: number;
   /** Linear RGB multiplier of the leaves. */
   readonly tint: readonly [number, number, number];
   readonly snowWood: number;
@@ -84,10 +90,12 @@ export function resolvePlantAppearance(profile: PlantResponseProfile, environmen
   const a = linearTint(from.tint), b = linearTint(to.tint);
   const foliage = profile.habit === "evergreen" ? 1 : share(from.foliage, to.foliage);
   const snow = clamp01(environment?.surface.snowCoverage ?? 0);
+  const herb = profile.herb;
   return {
     foliage,
     blossom: share(profile.blossom?.[previous] ?? 0, profile.blossom?.[season] ?? 0),
     fruit: share(profile.fruit?.[previous] ?? 0, profile.fruit?.[season] ?? 0),
+    dry: herb?.enabled ? share(herb.dry[previous], herb.dry[season]) : 0,
     tint: [a[0] + (b[0] - a[0]) * progress, a[1] + (b[1] - a[1]) * progress, a[2] + (b[2] - a[2]) * progress],
     snowWood: snow * clamp01(profile.snow.wood),
     snowLeaf: snow * clamp01(profile.snow.leaf),

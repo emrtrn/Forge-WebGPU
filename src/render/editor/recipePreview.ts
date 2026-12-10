@@ -117,7 +117,10 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     for (const texture of impostor?.textures ?? []) texture.dispose();
     impostor = null;
   };
-  const response = (): PlantResponseProfile => kind === "tree" ? recipe.response as unknown as PlantResponseProfile : NEUTRAL_RESPONSE;
+  const response = (): PlantResponseProfile => {
+    const profile = recipe.response as unknown as PlantResponseProfile | undefined;
+    return profile && (kind === "tree" || (kind === "grass" && profile.herb?.enabled)) ? profile : NEUTRAL_RESPONSE;
+  };
   const sway = (height: number) => {
     const own = kind === "tree" ? recipe.sway as { amplitude: number; frequency: number }
       : kind === "frond" ? frondSway(recipe.height as number)
@@ -451,7 +454,9 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
       const shape = (entry: JsonObject) => JSON.stringify({ ...entry, response: null, sway: null, collision: null });
       if (!initial && shown && ready && shape(previous) === shape(recipe)) {
         environment.plants.setResponse("preview", response());
-        if (JSON.stringify(previous.sway) !== JSON.stringify(recipe.sway)) show();
+        const previousResponse = previous.response as unknown as PlantResponseProfile | undefined;
+        if (JSON.stringify(previous.sway) !== JSON.stringify(recipe.sway)
+          || (kind === "grass" && Boolean(previousResponse?.herb?.enabled) !== Boolean(response().herb?.enabled))) show();
         return;
       }
       schedule(!initial);

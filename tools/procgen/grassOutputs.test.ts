@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { test, expect } from "vitest";
 import { normalizeJsonAsset, stringifyDocument } from "../../src/core/index.ts";
 import { QUALITY_PROFILES } from "../../src/engine/perf/qualityProfiles.ts";
@@ -42,6 +43,36 @@ test("the grass generator leaves aquatic forms untinted", () => {
     expect(types.length).toBeGreaterThan(0);
     for (const type of types) expect(JSON.parse(type.text!)).not.toHaveProperty("groundTint");
   }
+});
+
+test("grass generation carries only an opted-in recipe response to the family", () => {
+  const data = recipe("LakeReed");
+  const publish = (response: typeof data.response) =>
+    JSON.parse(grassOutputs(data.id, { ...data, response }, "Reed", "Reed", []).find(({ path }) => path.endsWith(".plantfamily.json"))!.text!);
+  const enabled = publish(data.response);
+  expect(enabled.response).toEqual(data.response);
+  const disabled = publish({ ...data.response, herb: { ...data.response.herb, enabled: false } });
+  expect(disabled).toEqual({ ...enabled, response: { habit: "evergreen" } });
+  expect(publish(recipe("MeadowBaseGrass").response)).toEqual(disabled);
+});
+
+test("only the eleven starter lake grass families opt into seasons and match their recipes", () => {
+  const names = ["LakeCattail", "LakeDuckweed", "LakeHornwort", "LakeIris", "LakeMarshMarigold", "LakeMilfoil",
+    "LakeReed", "LakeRush", "LakeSedge", "LakeWaterLily", "LakeWetGrass"];
+  const found = [];
+  for (const path of readdirSync(starter, { recursive: true, encoding: "utf8" }).filter((p) => p.endsWith(".plantfamily.json"))) {
+    const raw = JSON.parse(readFileSync(join(starter, path), "utf8"));
+    const checked = normalizeJsonAsset(PlantFamilyAssetType, raw, strict);
+    expect(checked.issues, path).toEqual([]);
+    const response = checked.value!.response;
+    if (!response.herb.enabled) continue;
+    const stem = basename(path, ".plantfamily.json");
+    found.push(stem);
+    expect(raw.response, stem).toEqual(recipe(stem).response);
+    if (["LakeWaterLily", "LakeDuckweed", "LakeIris", "LakeMarshMarigold"].includes(stem)) expect(response.winter.foliage, stem).toBe(0);
+    if (["LakeReed", "LakeCattail"].includes(stem)) expect(response.winter.foliage, stem).toBeGreaterThan(0.5);
+  }
+  expect(found.sort()).toEqual(names);
 });
 
 test("the starter lake patches use their third mesh before High quality culls them", () => {

@@ -48,29 +48,36 @@ const seasonPoints = (label: string, hint: string, spring: number, summer: numbe
 
 const BLOSSOM_COLOR = "#ffffff", CENTER_COLOR = "#e8d46a", FRUIT_COLOR = "#a3221f";
 
-const ResponseField = object(
-  {
-    habit: enumOf(LEAF_HABITS, { default: "deciduous", labels: { deciduous: "Deciduous", evergreen: "Evergreen" }, hint: "Yaprak döken ya da herdem yeşil." }),
-    spring: season(0.8, "#9ccf6a", "Spring"),
-    summer: season(1, "#ffffff", "Summer"),
-    autumn: season(0.7, "#d98b3a", "Autumn"),
-    winter: season(0, "#ffffff", "Winter"),
-    blossom: seasonPoints("Blossom", "Mevsime göre çiçek gösteren yapraklı dalcık oranı.", 1, 0, 0, 0),
-    fruit: seasonPoints("Fruit", "Mevsime göre meyve gösteren yapraklı dalcık oranı.", 0, 0, 1, 0),
-    windFlex: num({ min: 0, max: 2, default: 1, hint: "Rüzgâr esnekliği çarpanı (0 kıpırdamaz)." }),
-    snow: object(
-      {
-        wood: num({ min: 0, max: 1, default: 0.6, hint: "Dalların kabul ettiği kar örtüsü oranı." }),
-        leaf: num({ min: 0, max: 1, default: 0.8, hint: "Yaprakların / iğnelerin kabul ettiği kar örtüsü oranı." }),
-      },
-      { hint: "WES kar örtüsüne tepki; maske dal altını beyazlatmaz." },
-    ),
-    wetness: num({ min: 0, max: 1, default: 0.5, hint: "Islaklıkta koyulaşma oranı." }),
-    translucency: num({ min: 0, max: 2, default: 1, hint: "Yaprağın arkasından geçen ışık (0 yok); üretilmiş ağaç ve çalılarda." }),
-    crownDepth: num({ min: 0, max: 1, default: 1, hint: "Tacın içinin kararması (0 yok); üretilmiş ağaç ve çalılarda." }),
-  },
-  { hint: "WES'in mevsim, rüzgâr ve örtü durumuna tepki; aileye geri yazılmaz." },
-);
+const responseFields = {
+  habit: enumOf(LEAF_HABITS, { default: "deciduous", labels: { deciduous: "Deciduous", evergreen: "Evergreen" }, hint: "Yaprak döken ya da herdem yeşil." }),
+  spring: season(0.8, "#9ccf6a", "Spring"),
+  summer: season(1, "#ffffff", "Summer"),
+  autumn: season(0.7, "#d98b3a", "Autumn"),
+  winter: season(0, "#ffffff", "Winter"),
+  blossom: seasonPoints("Blossom", "Mevsime göre çiçek gösteren yapraklı dalcık oranı.", 1, 0, 0, 0),
+  fruit: seasonPoints("Fruit", "Mevsime göre meyve gösteren yapraklı dalcık oranı.", 0, 0, 1, 0),
+  windFlex: num({ min: 0, max: 2, default: 1, hint: "Rüzgâr esnekliği çarpanı (0 kıpırdamaz)." }),
+  snow: object(
+    {
+      wood: num({ min: 0, max: 1, default: 0.6, hint: "Dalların kabul ettiği kar örtüsü oranı." }),
+      leaf: num({ min: 0, max: 1, default: 0.8, hint: "Yaprakların / iğnelerin kabul ettiği kar örtüsü oranı." }),
+    },
+    { hint: "WES kar örtüsüne tepki; maske dal altını beyazlatmaz." },
+  ),
+  wetness: num({ min: 0, max: 1, default: 0.5, hint: "Islaklıkta koyulaşma oranı." }),
+  translucency: num({ min: 0, max: 2, default: 1, hint: "Yaprağın arkasından geçen ışık (0 yok); üretilmiş ağaç ve çalılarda." }),
+  crownDepth: num({ min: 0, max: 1, default: 1, hint: "Tacın içinin kararması (0 yok); üretilmiş ağaç ve çalılarda." }),
+};
+const responseUi = { hint: "WES'in mevsim, rüzgâr ve örtü durumuna tepki; aileye geri yazılmaz." };
+const ResponseField = object(responseFields, responseUi);
+const HerbResponseField = object({
+  ...responseFields,
+  herb: object({
+    enabled: bool({ default: false }),
+    dryColor: color({ default: "#c2a671", hint: "Kuruyan bitkinin rengi." }),
+    dry: seasonPoints("Dry", "Bitkinin mevsime göre kuru renge dönme oranı.", 0, 0, 0.8, 1),
+  }, { label: "Herb", hint: "Enabled açıksa ot üreticisinin ailesi mevsimleri izler: Foliage görünen bitkilerin oranı, Dry bitkilerin Dry Color'a dönme oranıdır. Kar ve ıslaklık da uygulanır." }),
+}, responseUi);
 
 export const PlantFamilyFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Aileyi yazan üreticinin sürümü; üretim aracı yazar." }),
@@ -129,7 +136,7 @@ export const PlantFamilyFields = {
     },
     { hint: "Ailenin rüzgârı: tekil bitki ve foliage aynı salınımı kullanır." },
   ),
-  response: ResponseField,
+  response: HerbResponseField,
 };
 
 export const PlantFamilyAssetType = defineJsonAssetType(
@@ -410,6 +417,7 @@ const GrassRecipeFields = {
   dryColor: color({ default: "#bcad7c", label: "Dry Color", hint: "Sararmış şeritlerin uç rengi." }),
   headColor: color({ default: "#8c7458", label: "Head Color", hint: "Kıyı biçimlerinde başın rengi: kamış püskülü, hasır otu başağı, saz başakçığı, kofa çiçek kümesi, iris ve bataklık nergisi çiçeği, nilüfer taç yaprakları, su civanperçeminin üst yaprak halkaları." }),
   youngShoots: num({ min: 0, max: 1, default: 0, label: "Young Shoots", hint: "Kıyı biçimlerinde genç sürgünlerin payı: daha kısa, daha yeşil, başsız / çiçeksiz. Nilüferde çiçeksiz köksapların payı." }),
+  response: HerbResponseField,
 };
 
 export const GrassRecipeAssetType = defineJsonAssetType(

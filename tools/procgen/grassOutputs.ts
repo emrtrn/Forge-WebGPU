@@ -127,7 +127,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   }
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
     schema: "forge.plantFamily/1", id: family, generatorVersion: grassGeneratorVersion(form), prototypes,
-    collider: "none", sway, response: { habit: "evergreen" },
+    collider: "none", sway, response: data.response?.herb?.enabled ? data.response : { habit: "evergreen" },
   });
   return outputs;
 }

@@ -29,13 +29,14 @@ import { Color, Vector3, type Node, type NodeMaterial, type Texture } from "thre
 import type { RenderWorldView } from "../sync/renderBinding.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
-import { resolvePlantAppearance, type PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
+import { linearTint, resolvePlantAppearance, type PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
 import { createFoliageWind, type FoliageSway, type FoliageWind } from "../foliage/foliageWind.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
 import type { SampleTerrainSurface } from "../materials/terrainSurfaceSample.ts";
 import { applyImpostor, isImpostor } from "./impostorMaterial.ts";
 import { crownShade, crownTerms, instanceTone, seasonTint, termAlbedo, termNormalView, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
+import { herbColor, herbVertex } from "./herbShading.ts";
 
 /** What drawing needs of a `forge.plantFamily`. */
 export interface PlantFamilyDraw {
@@ -65,6 +66,7 @@ const vectorUniform = (value: Vector3) => uniform(value);
 type FloatUniform = ReturnType<typeof floatUniform>;
 type VectorUniform = ReturnType<typeof vectorUniform>;
 type PointsAppearance = { readonly blossom: FloatUniform; readonly fruit: FloatUniform };
+type HerbAppearance = { readonly dry: FloatUniform; readonly dryColor: VectorUniform };
 type PointsShading = { readonly map: Texture; readonly blossom: VectorUniform; readonly center: VectorUniform; readonly fruit: VectorUniform; readonly amounts: PointsAppearance };
 type GroundTint = { readonly sample: SampleTerrainSurface; readonly strength: number; readonly height: number };
 type RootTint = (rgb: Node<"vec3">) => Node<"vec3">;
@@ -80,6 +82,7 @@ interface Appearance {
   readonly translucency: FloatUniform;
   readonly crownDepth: FloatUniform;
   points?: PointsAppearance;
+  herb?: HerbAppearance;
 }
 
 /** A lit node material's roughness slot (NodeMaterial does not declare it). */
@@ -108,6 +111,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
   let lastFrame: object | null = null;
   let seconds = 0;
   const snowColor = vectorUniform(new Vector3(SNOW.r, SNOW.g, SNOW.b));
+  const herbDryColor = (profile: PlantResponseProfile) => linearTint(profile.herb?.dryColor ?? "#c2a671");
 
   const appearanceOf = (family: PlantFamilyDraw): Appearance => {
     let entry = appearances.get(family.id);
@@ -141,6 +145,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         entry.points.blossom.value = look.blossom;
         entry.points.fruit.value = look.fruit;
       }
+      if (entry.herb) entry.herb.dry.value = look.dry;
     }
   };
 
@@ -155,10 +160,16 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
     },
     setResponse(family, response) {
       const entry = appearances.get(family);
-      if (entry) entry.profile = response;
+      if (!entry) return;
+      entry.profile = response;
+      entry.herb?.dryColor.value.set(...herbDryColor(response));
     },
     shading(family, sway, fadeEnd, points, groundTint) {
       const look = appearanceOf(family);
+      const herb = family.response.herb?.enabled
+        ? look.herb ??= { dry: floatUniform(0), dryColor: vectorUniform(new Vector3()) }
+        : null;
+      herb?.dryColor.value.set(...herbDryColor(look.profile));
       let dots: PointsShading | null = null;
       if (points && family.points) {
         const { blossom, center, fruit } = family.points;
@@ -184,9 +195,10 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         // Grass models carry painted vertex colours and no seasonal leaf mask.
         const isGrass = family.leaf === null && (name === "Grass" || name === "GrassBase");
         const swayed = swayHook?.(material, instance, role);
+        const growth = isGrass && herb ? herbVertex(material, instance, look.foliage, swayed?.worldOffset) : null;
         let rootTint: RootTint | null = null;
         if ((isLeaf || isGrass) && role !== "shadow" && groundTint && tintStrength && tintHeight) {
-          const world = instance.origin.add(instance.basis.mul(instance.template)).add(swayed?.worldOffset ?? vec3(0));
+          const world = instance.origin.add(instance.basis.mul(instance.template)).add(growth?.worldOffset ?? swayed?.worldOffset ?? vec3(0));
           const ground = groundTint.sample(world);
           const above = world.y.sub(ground.height);
           const weight = tintStrength.mul(ground.weight).mul(float(1).sub(smoothstep(0, tintHeight, above))).toVar();
@@ -195,7 +207,10 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
           rootTint = (rgb) => rgb.mul(float(1).sub(tint.a)).add(tint.rgb);
         }
         if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots, rootTint);
-        else if (isGrass && rootTint) {
+        else if (growth && herb) {
+          if (role !== "shadow") herbColor(material, paintedLeaf(material), { ...herb, tint: look.tint, snowLeaf: look.snowLeaf, wet: look.wet }, growth.hash, snowColor, rootTint);
+          return { worldOffset: growth.worldOffset };
+        } else if (isGrass && rootTint) {
           const painted = paintedLeaf(material);
           material.colorNode = vec4(rootTint(painted.rgb), painted.a);
         } else if (isWood) woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
