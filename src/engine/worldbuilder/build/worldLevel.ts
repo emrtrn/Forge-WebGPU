@@ -15,23 +15,22 @@
  * - Every placement is in an Outliner folder by its role (`World/Fences`; user
  *   decision 2026-11-25): a label only, so cells stay spatial.
  * - Built into a level that exists (`keep`), its settings and scene settings
- *   actors stay (`sceneSettings.ts`); the greybox look below is then added only
+ *   actors stay (`sceneSettings.ts`); that look is then added only
  *   to a level without a sky, Sky Light or sun.
- * - Forge's greybox look (tools/world/worldBriefBuild.ts `GREYBOX_LOOK`: a sun,
- *   a sky, its Sky Light with Forge's background and ambient world settings)
- *   until the user sets light and colour in the editor; never tuned here. It
- *   goes through the importer's light and environment converters (phase 3
- *   steps 3 and 5), so it is written as Forge would have read it.
+ * - The look of a new level (`environment/newLevelLook.ts`: sky, Sky Light, fog,
+ *   clouds, World Environment, Post Process, sun), the same actors the editor's
+ *   New Level writes; the user sets light and colour in the editor, never
+ *   tuned here.
  * - Ids are derived from the level id: an actor's from its placement id, the
  *   terrain's and the recipe's asset ids from their names. A rebuild of the
  *   same level gives the same GUIDs.
  */
 import type { ActorDoc, ActorId, AssetId, DataDocument, LevelDoc, LevelId, LevelSettings } from "../../../core/index.ts";
 import { LEVEL_SCHEMA, LevelSettingsFields, TerrainAssetType, WorldRecipeAssetType, dataDocument } from "../../../core/index.ts";
-import { environmentActors } from "../../forgeImport/environment.ts";
+import { NEW_LEVEL_LOOK } from "../../environment/newLevelLook.ts";
+import { eulerDegreesToQuaternion } from "../../math/euler.ts";
 import { convertLandscapeFoliageRule, LANDSCAPE_FOLIAGE_TAG } from "../../forgeImport/foliage.ts";
 import { stableHex } from "../../forgeImport/ids.ts";
-import { forgeLightSources, lightActors } from "../../forgeImport/lights.ts";
 import { placementGroupActors, playerStartActor, terrainActor } from "../../forgeImport/placements.ts";
 import { lakeBedDistance } from "../../terrain/lakeBed.ts";
 import { LAKE_LIMITS } from "../../water/lakePlacement.ts";
@@ -49,26 +48,19 @@ export {
   WORLD_ROLE_TAG,
 } from "../../forgeImport/placements.ts";
 
-/** Forge's greybox look (`GREYBOX_LOOK`), in Forge's level fields; never tuned here. */
-export const WORLD_GREYBOX_LOOK = {
-  worldSettings: { backgroundColor: "#a9c9df", ambientColor: "#ece6da", ambientIntensity: 1.1 },
-  skyAtmosphere: { rayleigh: 1.4, turbidity: 3, mie: 0.003, mieDirectionalG: 0.8, skyLightCapture: { intensity: 0.5 } },
-  lights: [{ id: "sun", type: "directional", position: [3, 9, 4], name: "Sun", rotation: [-48, 35, 0], color: "#fff4e6", intensity: 4.2, castShadow: true }],
-} as const;
-
-/**
- * A World Environment World Builder writes lets the weather drive the surface
- * (plan phase W, HK2). The greybox look has none today (the brief's season,
- * weather and hour are not written yet), so this only matters once it does.
- */
-function weatherDrivesSurface(actor: ActorDoc): ActorDoc {
-  if (actor.class !== null) return actor;
-  const entry = Object.entries(actor.components).find(([, component]) => String(component.type).startsWith("forge.worldEnvironment@"));
-  if (!entry) return actor;
-  const [key, component] = entry;
-  const own = (component as Record<string, unknown>).surface;
-  const surface = typeof own === "object" && own !== null ? own as Record<string, unknown> : {};
-  return { ...actor, components: { ...actor.components, [key]: { ...component, surface: { ...surface, weatherDrivesSurface: true } } } };
+/** The look of a new level (`NEW_LEVEL_LOOK`), as persistent actors: sky, Sky Light, fog, clouds, World Environment, Post Process, sun. */
+function lookActors(actorId: (key: string) => ActorId, kept: readonly ActorDoc[]): ActorDoc[] {
+  // A one-per-level actor the level already has (a fog, say, in a level without a sky) is not doubled.
+  const has = (type: string): boolean => kept.some((actor) => actor.class === null && Object.values(actor.components).some((component) => String(component.type).split("@")[0] === type.split("@")[0]));
+  return NEW_LEVEL_LOOK.filter((look) => look.component === "light" || !has(look.type)).map((look) => ({
+    id: actorId(`look/${look.component}`),
+    name: look.name,
+    class: null,
+    parent: null,
+    spatiallyLoaded: false,
+    transform: { p: [...(look.position ?? [0, 0, 0])], r: eulerDegreesToQuaternion(look.rotation ?? [0, 0, 0]), s: [1, 1, 1] },
+    components: { [look.component]: { type: look.type, ...structuredClone(look.fields ?? {}) } },
+  } as ActorDoc));
 }
 
 /** The Outliner folder of everything World Builder places. */
@@ -186,10 +178,9 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
     const role = actor.class === null ? actor.components.role : undefined;
     actors.push({ ...actor, folder: worldFolder(String(role?.role ?? ""), String(role?.stage ?? "")) });
   }
-  const look = structuredClone(WORLD_GREYBOX_LOOK) as unknown as Parameters<typeof environmentActors>[0];
   const built = new Set(actors.map((actor) => actor.id));
   actors.push(...(keep?.actors ?? []).filter((actor) => !built.has(actor.id)));
-  if (!keep?.look) actors.push(...environmentActors(look, actorId).actors.map(weatherDrivesSurface), ...lightActors(forgeLightSources(look, []), actorId).actors);
+  if (!keep?.look) actors.push(...lookActors(actorId, keep?.actors ?? []));
   const { placements, placeholders, meshes } = placed.counts;
 
   const recipe: WorldRecipe = { ...structuredClone(build.recipe), generatedBy: { placements: {}, splines: {} } };

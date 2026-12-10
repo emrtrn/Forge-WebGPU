@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { type ActorDoc, type LevelSettings, isId, TerrainAssetType, WorldRecipeAssetType } from "../../../core/index.ts";
+import { eulerDegreesToQuaternion } from "../../math/euler.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { createFlatWorldTerrain } from "../../terrain/worldTerrainCreate.ts";
 import { createWorldRecipe } from "../recipe.ts";
@@ -52,16 +53,20 @@ describe("worldLevel", () => {
     expect(level.counts).toEqual({ placements: 1, placeholders: 1, meshes: 0 });
   });
 
-  test("Forge's greybox look is written: sky, Sky Light with its background and ambient, the sun; all persistent", () => {
+  test("the look of a new level is written: sky, Sky Light, fog, clouds, World Environment, Post Process, the sun; all persistent", () => {
     const level = worldLevel(buildWith([]), { levelId: LEVEL, terrainId: "valley" });
     const look = level.level.actors.slice(1);
-    expect(look.map((actor) => actor.name)).toEqual(["Sky Atmosphere", "Sky Light", "Sun"]);
+    expect(look.map((actor) => actor.name)).toEqual(["Sky Atmosphere", "Sky Light", "Exponential Height Fog", "Cloud Layer", "World Environment", "Post Process", "Sun"]);
     expect(look.every((actor) => actor.spatiallyLoaded === false)).toBe(true);
-    const [sky, skyLight, sun] = look.map((actor) => (actor.class === null ? Object.values(actor.components)[0] : null));
-    expect(sky).toMatchObject({ type: "forge.skyAtmosphere@1", rayleigh: 1.4, turbidity: 3, mie: 0.003, exposure: 1 });
-    expect(skyLight).toEqual({ type: "forge.skyLight@1", intensity: 0.5, ambientColor: "#ece6da", ambientIntensity: 1.1, backgroundColor: "#a9c9df" });
-    expect(sun).toMatchObject({ type: "forge.directionalLight@1", color: "#fff4e6", intensity: 4.2, castShadow: true, atmosphereSun: true });
-    expect(look[2]!.transform).toMatchObject({ p: [3, 9, 4], r: eulerXyzQuaternion(-48, 35, 0) });
+    const [sky, skyLight, fog, clouds, environment, post, sun] = look.map((actor) => (actor.class === null ? Object.values(actor.components)[0] : null));
+    expect(sky).toMatchObject({ type: "forge.skyAtmosphere@1", rayleigh: 1, turbidity: 2 });
+    expect(skyLight).toMatchObject({ type: "forge.skyLight@1", intensity: 0.8 });
+    expect(fog).toMatchObject({ type: "forge.heightFog@1" });
+    expect(clouds).toMatchObject({ type: "forge.cloudLayer@1", coverage: 0.4 });
+    expect(environment).toMatchObject({ type: "forge.worldEnvironment@3", hour: 9, surface: { weatherDrivesSurface: true } });
+    expect(post).toMatchObject({ type: "forge.postProcess@1", antialias: "traa", reflection: "ssr" });
+    expect(sun).toMatchObject({ type: "forge.directionalLight@1", intensity: 8, castShadow: true, atmosphereSun: true });
+    expect(look[6]!.transform).toMatchObject({ p: [3, 9, 4], r: eulerDegreesToQuaternion([-55, 35, 0]) });
   });
 
   test("built into a level, its settings and scene settings actors stay and no look is added; a look only a dark level gets", () => {
@@ -79,7 +84,7 @@ describe("worldLevel", () => {
       return level.actors.map((actor) => actor.name);
     };
     expect(names(true)).toEqual(["Valley", "My Fog"]);
-    expect(names(false)).toEqual(["Valley", "My Fog", "Sky Atmosphere", "Sky Light", "Sun"]);
+    expect(names(false)).toEqual(["Valley", "My Fog", "Sky Atmosphere", "Sky Light", "Cloud Layer", "World Environment", "Post Process", "Sun"]);
   });
 
   test("placements are in an Outliner folder by role; the terrain and the look are at the root", () => {
@@ -171,7 +176,7 @@ describe("worldLevel", () => {
     const other = worldLevel(buildWith(groups), { levelId: "lvl_ffffffffffffffffffffffffffffffff", terrainId: "valley" });
     const ids = (level: typeof a) => [...level.level.actors.map((actor) => actor.id), level.terrain.id, level.recipe.id];
     expect(ids(a)).toEqual(ids(b));
-    expect(new Set(ids(a)).size).toBe(8);
+    expect(new Set(ids(a)).size).toBe(12);
     expect(ids(a).every((id) => isId(id, "actor") || isId(id, "asset"))).toBe(true);
     expect(ids(other).some((id) => ids(a).includes(id))).toBe(false);
     expect(stableHex("x")).toMatch(/^[0-9a-f]{32}$/);
