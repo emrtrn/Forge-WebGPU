@@ -63,11 +63,11 @@ describe("TGE.1 surface contract", () => {
   const reference = [
     {
       landform: "coast", seed: 1203, character: "rugged", profile: "granite-v1.geology.json", camera: [-264, 4],
-      hashes: ["ff6f1ef9c0ca5d94a73e1145096d373323c18f40d8a372adf9a8facfe27d78e9", "58e0b881bfe730b469909ea88052a0eb3ffdf068cbb9a70f6f9c4728fb143068", "f4ce83fb2b9bbdef21176840b37d7529dee50b5f3043b33e073b05597cb54ac2"],
+      hashes: ["8e00edb4b87d22b35c34b5600e4e628cac678b1c33b9f8e919955191de031d6c", "7069c30026321dbae7f0a7e449f2fe71985745befccc3df6a891234a24a284ce", "f4ce83fb2b9bbdef21176840b37d7529dee50b5f3043b33e073b05597cb54ac2"],
     },
     {
       landform: "valley", seed: 37687, character: "terraced", profile: "layered-sandstone-v1.geology.json", camera: [132.614, 20.513],
-      hashes: ["ec16fe8e589b05f309d63354fdec5791f81e695e9cbc48c33e5f01cb43b9b7cc", "8d999e97240ba6e51b6da98c900c1071a1cf724f596b8b5d5f3da93e729784b7", "0326fb48ea23ad20dbf409cda3c34530399dafcbe7a6e034f76dc4ada6a16a29"],
+      hashes: ["c63e14655b749421a69874fe44a80d0fee461d17b342419629f54cc37e23de9d", "7d121792d4ec68e52860956d57b362769c7b6f3567942af170c95f748705c99c", "0326fb48ea23ad20dbf409cda3c34530399dafcbe7a6e034f76dc4ada6a16a29"],
     },
   ] as const;
 
@@ -82,7 +82,7 @@ describe("TGE.1 surface contract", () => {
     const legacyBrief = JSON.parse(await text(legacy.brief)).data;
     expect(normalizeWorldBrief(legacyBrief).brief).not.toHaveProperty("geology");
     const rebuilt = await runWorldBrief({ ...options, brief: legacy.brief, force: true });
-    expect(fingerprint(rebuilt)).toEqual([...hashes, "3b67a9939850219550c05b2d45f5bd92f848ef0979c0aaf50e61609f85ee7b8f"]);
+    expect(fingerprint(rebuilt)).toEqual([...hashes, "9e5dbb86f62adb0493eb1049309ddf812ef8a52d103fb378f4daec93337ce286"]);
 
     const geology = {
       character, profile: `engine:content/packs/worldbuilder/profiles/${profile}`, profileVersion: 1, generatorVersion: 1 as const,
@@ -259,7 +259,9 @@ describe("world:random", () => {
     const merged = mergeLevelParts(persistent, cells, options);
     expect(merged.ok).toBe(true);
     expect(merged.ok && merged.value.level.actors.length).toBe(result.level.level.actors.length);
-    expect(persistent.actors.map((actor) => actor.name)).toEqual([result.build.def.name, "Sky Atmosphere", "Sky Light", "Sun"]);
+    expect(persistent.actors.map((actor) => actor.name)).toEqual([
+      result.build.def.name, "Sky Atmosphere", "Sky Light", "Exponential Height Fog", "Cloud Layer", "World Environment", "Post Process", "Sun",
+    ]);
     const recipe = JSON.parse(await text("content/levels/plain/plain.worldrecipe.json")) as { data: { generatedBy: unknown } };
     expect(recipe.data.generatedBy).toEqual({ placements: {}, splines: {} });
   });
