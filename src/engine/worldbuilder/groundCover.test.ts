@@ -50,6 +50,7 @@ export function registerGroundCoverTests(check: Check): void {
       assert.ok(cover.layers.some((layer) => layer.id === cover.roles.road), `${file}: the road layer`);
       const coastal = groundCoverForTerrain(cover, true);
       assert.ok(coastal.layers.length <= COVER_MAX_LAYERS);
+      assert.notEqual(coastal.roles.seabed, cover.roles.bed, "lakes and rivers keep their own bed paint on an ocean world");
       assert.ok(cover.beach?.material);
       assert.equal(coastal.layers.find(layer => layer.id === coastal.roles.seabed)?.material, cover.beach.material);
       assert.equal(groundCoverForTerrain(cover, false), cover);
@@ -175,7 +176,8 @@ test("meadow's flower drift: one clustered stand, one species per cluster, grass
 
 test("meadow seed changes connected plant paint without adding cover on rock or in the riverbed", () => {
   const cover = loadCover(COVERS.meadow);
-  const { island, dry } = cover.meadowPatches!;
+  const { island } = cover.meadowPatches!;
+  assert.equal(cover.layers.length, 7, "one paint channel stays free for the ocean's beach sand");
   const at = (layer: string) => cover.layers.findIndex(({ id }) => id === layer);
   const build = (seed: number) => {
     const { brief } = normalizeWorldBrief(randomWorldBrief({ ...OPTIONS, seed, cover: "meadow" }).brief);
@@ -189,26 +191,23 @@ test("meadow seed changes connected plant paint without adding cover on rock or 
   assert.deepEqual(first.samples, build(21).samples);
   assert.notDeepEqual(first.samples, build(42).samples);
   assert.ok(first.samples.some((weights) => weights[at(island)]! > 0.39));
-  assert.ok(first.samples.some((weights) => weights[at(dry)]! > 0.28));
   assert.ok(first.samples.every((weights) => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 1) < 1e-12));
   const rock = first.paint(0, 0, 90, 10);
   assert.equal(rock[at(island)], 0);
-  assert.equal(rock[at(dry)], 0);
   const riverPoint = first.terrain.courses[0]!.points[0]!;
   const bed = first.paint(riverPoint[0], riverPoint[1], 0, 0);
   assert.equal(bed[at(island)], 0);
-  assert.equal(bed[at(dry)], 0);
   const raw = packJson(COVERS.meadow);
   assert.match(normalizeGroundCover({ ...raw, meadowPatches: { island, dry: raw.roles.road } }).issues.join(), /distinct layers outside roles/);
 });
 
 test("natural meadow soil changes the surface without moving islands or dry plant pockets", () => {
   const cover = loadCover(COVERS.meadow);
-  const { island, dry } = cover.meadowPatches!;
+  const { island } = cover.meadowPatches!;
   assert.equal(cover.soilPattern, "natural");
   const at = (id: string) => cover.layers.findIndex((layer) => layer.id === id);
   const [open, soil] = [at(cover.roles.open), at(cover.roles.pad)];
-  for (const id of [island, dry]) assert.equal(cover.layers[at(id)]!.material, cover.layers[open]!.material);
+  for (const id of [island]) assert.equal(cover.layers[at(id)]!.material, cover.layers[open]!.material);
   const { brief } = normalizeWorldBrief(randomWorldBrief({ ...OPTIONS, cover: "meadow" }).brief);
   assert.ok(brief);
   const terrain = createBriefTerrain(brief);
@@ -272,7 +271,7 @@ test("natural soil and diverse ground plants extend to the temperate and alpine 
 
 test("Farmland grows the two crop stages only inside their field paint and keeps fallow cover sparse", () => {
   const cover = loadCover(COVERS.farmland);
-  for (const [id, layer] of [["field-wheat", "field-gold"], ["field-green-crop", "field-green"]]) {
+  for (const [id, layer] of [["field-wheat", "field-gold"], ["field-green-crop", "field-gold"]]) {
     const crop = cover.plants.find((plant) => plant.id === id);
     assert.ok(crop?.recipe && crop.layer === layer && crop.groundVegetation);
     assert.ok(crop.minWeight > 0.5 && crop.fadeIn && crop.density > 1);

@@ -51,14 +51,8 @@
       },
       {
         "id": "field-gold",
-        "name": "Field (grain)",
+        "name": "Field",
         "color": "#c9a94a",
-        "physicalMaterial": "default"
-      },
-      {
-        "id": "field-green",
-        "name": "Field (green crop)",
-        "color": "#86a33f",
         "physicalMaterial": "default"
       }
     ],
@@ -76,7 +70,7 @@
       "bed": "riverbed",
       "pad": "dirt",
       "road": "asphalt",
-      "fields": ["field-gold", "field-green", "dirt"]
+      "fields": ["field-gold", "dirt"]
     },
     "rock": {
       "slope": [34, 46]
@@ -569,7 +563,7 @@
       {
         "id": "field-green-crop",
         "groundVegetation": true,
-        "layer": "field-green",
+        "layer": "field-gold",
         "recipe": "ast_68a779d110ad3b9051f114ce3a3e9a5b",
         "density": 1.5,
         "minWeight": 0.64,

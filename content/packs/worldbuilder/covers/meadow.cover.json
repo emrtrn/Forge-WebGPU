@@ -59,13 +59,6 @@
         "color": "#6f9a4a",
         "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
         "physicalMaterial": "default"
-      },
-      {
-        "id": "meadow-dry",
-        "name": "Dry Meadow",
-        "color": "#6f9a4a",
-        "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
-        "physicalMaterial": "default"
       }
     ],
     "beach": {
@@ -84,8 +77,7 @@
       "road": "asphalt"
     },
     "meadowPatches": {
-      "island": "meadow-islands",
-      "dry": "meadow-dry"
+      "island": "meadow-islands"
     },
     "rock": {
       "slope": [34, 46]
@@ -508,7 +500,7 @@
       {
         "id": "meadow-seed-head",
         "groundVegetation": true,
-        "layer": "meadow-dry",
+        "layer": "meadow-islands",
         "recipe": "ast_0d661e52666b3f915c5f983355367ac5",
         "density": 0.0567,
         "minWeight": 0.28,
@@ -580,7 +572,7 @@
       {
         "id": "meadow-cream-umbel",
         "groundVegetation": true,
-        "layer": "meadow-dry",
+        "layer": "meadow-islands",
         "recipe": "ast_9e6b02d996cef876f8687ca1623c2ea8",
         "density": 0.1067,
         "minWeight": 0.12,

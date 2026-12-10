@@ -176,7 +176,7 @@ export interface GroundCover {
   /** A band beside rivers and lakes painted `roles.waterside`, with trees in it when `trees` > 0. */
   waterside?: { width: number; trees: number };
   /** Seeded plant masks for a meadow's islands and dry pockets. */
-  meadowPatches?: { island: string; dry: string };
+  meadowPatches?: { island: string; dry?: string };
   /** Paint exposed soil in open ground, independently of plant masks. */
   soilPattern?: "natural";
   /** Plots (`size`: width, length in metres) round each settlement, from inside its reach out to `reach` past it, on ground below `maxSlopeDeg`. */
@@ -277,13 +277,14 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     const raw = record(ctx, "meadowPatches", value.meadowPatches) ?? {};
     known(ctx, raw, "meadowPatches", ["island", "dry"]);
     const island = layerRef("meadowPatches.island", raw.island);
-    const dry = layerRef("meadowPatches.dry", raw.dry);
+    // `dry` is optional: a palette short of paint channels leaves the dry pockets as open ground.
+    const dry = raw.dry === undefined ? undefined : layerRef("meadowPatches.dry", raw.dry);
     const used = [open, forestLayer, rockLayer, bed, pad, road, snowLayer, watersideLayer, ...(fieldLayers ?? [])];
-    if (island && dry) {
-      if (island === dry || used.includes(island) || used.includes(dry)) {
+    if (island && (raw.dry === undefined || dry)) {
+      if (island === dry || used.includes(island) || (dry && used.includes(dry))) {
         issue(ctx, "meadowPatches", "island and dry must be distinct layers outside roles");
       } else {
-        meadowPatches = { island, dry };
+        meadowPatches = dry ? { island, dry } : { island };
       }
     }
   }
@@ -541,7 +542,7 @@ export function openGroundSoilTransfer(cover: GroundCover, { seed, terrain }: Wo
   const at = (id: string) => cover.layers.findIndex((layer) => layer.id === id);
   const open = at(cover.roles.open), soil = at(cover.roles.pad);
   const patches = cover.meadowPatches;
-  const grass = patches ? [open, at(patches.island), at(patches.dry)] : [open];
+  const grass = patches ? [open, at(patches.island), ...(patches.dry ? [at(patches.dry)] : [])] : [open];
   // A meadow's old natural soil can return to grass. A fallow field can share
   // the Dirt layer and must keep its own paint.
   const replacesSoil = !!patches && !cover.roles.fields?.includes(cover.roles.pad);
@@ -592,7 +593,7 @@ export function coverPaint(
   const { roles } = cover;
   const beachLayer = at(roles.seabed ?? roles.bed);
   const meadow = cover.meadowPatches && {
-    island: at(cover.meadowPatches.island), dry: at(cover.meadowPatches.dry),
+    island: at(cover.meadowPatches.island), dry: cover.meadowPatches.dry ? at(cover.meadowPatches.dry) : -1,
     sample: meadowWeights(brief.seed, brief.terrain.spacing),
   };
   const surface = context.deferNaturalSoil ? null : openGroundSoilTransfer(cover, brief);
@@ -692,9 +693,11 @@ export function coverPaint(
       const [island, dry, legacySoil] = meadow.sample(x, z);
       const fade = smoothstep(open);
       weights[meadow.island]! += open * fade * island;
-      weights[meadow.dry]! += open * fade * dry;
+      // Without a dry layer the dry pockets stay open ground.
+      const dryPaint = meadow.dry >= 0 ? dry : 0;
+      if (meadow.dry >= 0) weights[meadow.dry]! += open * fade * dry;
       weights[at(roles.pad)]! += open * fade * legacySoil;
-      weights[at(roles.open)]! += open * (1 - fade * (island + dry + legacySoil));
+      weights[at(roles.open)]! += open * (1 - fade * (island + dryPaint + legacySoil));
     } else {
       weights[at(roles.open)]! += open;
     }

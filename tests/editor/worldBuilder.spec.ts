@@ -399,7 +399,7 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
     expect.objectContaining({ id: "meadow-grass-3", layer: "meadow-islands" }),
     expect.objectContaining({ id: "meadow-clover-2", layer: "meadow-islands" }),
     expect.objectContaining({ id: "meadow-wildflower-2", layer: "meadow-islands" }),
-    expect.objectContaining({ id: "meadow-seed-head-2", layer: "meadow-dry" }),
+    expect.objectContaining({ id: "meadow-seed-head-2", layer: "meadow-islands" }),
     // The two prototypes share the recipe's density of 2 scaled by the base multiplier.
     expect.objectContaining({ id: "meadow-base-grass", layer: "meadow", density: 1.25 }),
     expect.objectContaining({ id: "meadow-base-grass-2", layer: "meadow", density: 1.25 }),
