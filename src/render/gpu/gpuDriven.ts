@@ -77,11 +77,13 @@ import { MAX_GROUP_ROWS } from "./groupMembers.ts";
  * `mirror` (unit normal, offset: n·p + c = 0) makes the view the main view
  * reflected through it (a planar reflection: its camera is placed during the
  * render, after the cull); without it the camera's own matrices are culled.
+ * `lodScale`: its target's share of the screen's resolution, so a model's
+ * LOD there has the pixels it would have on screen.
  * `active` false: it will not draw this frame (no view; it still loses the
  * main view's layer).
  */
 export interface CameraViewSource {
-  view(main: Camera): { readonly camera: Camera; readonly mirror?: readonly [number, number, number, number]; readonly active: boolean } | null;
+  view(main: Camera): { readonly camera: Camera; readonly mirror?: readonly [number, number, number, number]; readonly active: boolean; readonly lodScale?: number } | null;
   /** What its camera draws into, for compiling a batch's view before it draws there; absent: the view draws at once. */
   readonly warmup?: CameraViewWarmup;
 }
@@ -264,6 +266,8 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
   const groups = new Set<GpuDrivenGroup>();
   const groupOf = new Map<GpuDrivenBatch, GpuDrivenGroup>();
   const warms = new Map<CullDriver, CameraWarm>();
+  /** Batches no camera view draws (`reflected: false`): nothing to ready. */
+  const unreflected = new WeakSet<CullDriver>();
   const compileCameraView = options.compileCameraView ?? null;
 
   /** Readies `batch`'s slots for `cameras` off the frame; they draw once all have compiled. */
@@ -294,7 +298,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
 
   /** `views` without the camera views `batch` is not ready for yet; starts readying them. */
   const readyViewsOf = (batch: CullDriver, views: GpuCullView[], cameras: readonly WarmedCamera[], scene: Scene): GpuCullView[] => {
-    if (cameras.length === 0 || !compileCameraView || !batch.readyViews) return views;
+    if (cameras.length === 0 || !compileCameraView || !batch.readyViews || unreflected.has(batch)) return views;
     const revision = "cameraRevision" in batch ? batch.cameraRevision : 0;
     const warm = warms.get(batch) ?? { ready: new Set<string>(), revision, pending: null, removed: false };
     warms.set(batch, warm);
@@ -390,6 +394,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       }
       const batch = supported ? createGpuDrivenBatch(renderer, zoned) : createCpuDrivenBatch(renderer, zoned);
       batches.set(batch, options.parent);
+      if (options.reflected === false) unreflected.add(batch);
       return batch;
     },
     setZoneMasks(masks) {
@@ -493,7 +498,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
         if (!own) continue;
         const layer = cameraViewLayer(cameras++);
         entry.camera.layers.enable(layer);
-        views.push({ ...own, role: "camera", layer });
+        views.push({ ...own, role: "camera", layer, ...(entry.lodScale === undefined ? {} : { lodScale: entry.lodScale }) });
         const warmup = registered[at]!.warmup;
         if (warmup) warmed.push({ layer, key: `${layer}|${warmup.key}`, camera: entry.camera, target: warmup.target });
       }

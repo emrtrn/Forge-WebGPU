@@ -34,7 +34,7 @@ import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
 import { EXTRA_FLOATS, MATRIX_FLOATS, createGpuInstances } from "./gpuInstances.ts";
 import { applyCpuInstanceShading, INSTANCE_SEED_MASK, type CpuInstanceShadingAttributes } from "./instanceShading.ts";
 import {
-  cloneNodeMaterial, depthOnlyView, drawPasses, reuseView, shadingRole, maskWithFade, MAIN_VIEW_LAYER, MAX_CAMERA_VIEWS, MAX_COVER_VIEWS, MAX_SHADOW_VIEWS,
+  cloneNodeMaterial, depthOnlyView, viewAccepted, drawPasses, reuseView, shadingRole, maskWithFade, MAIN_VIEW_LAYER, MAX_CAMERA_VIEWS, MAX_COVER_VIEWS, MAX_SHADOW_VIEWS,
   ZONE_MASK_WORDS, type GpuBatchDistances, type GpuCullView, type GpuDrivenBatch, type GpuDrivenBatchOptions, type ZoneMode,
 } from "./gpuDrivenBatch.ts";
 
@@ -175,7 +175,7 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       const fadeStart = Math.min(distances.fadeStart, cull.cullEnd);
       const spread = batch.fadeSpread;
       const fadeOffset = spread > 0 ? (at: number) => instances.fadeRank(at) * spread : undefined;
-      const accepted = list.filter((view) => (view.role !== "shadow" || options.castShadow !== false) && (view.role !== "cover" || options.precipitationCover === true)).slice(0, maxViews);
+      const accepted = list.filter((view) => viewAccepted(view.role, options)).slice(0, maxViews);
       prepared = accepted.length;
       lastDraws = 0;
       for (let index = 0; index < prepared; index += 1) {

@@ -14,7 +14,7 @@
  *   The distance is from the view origin to the instance origin (Forge's
  *   foliage fade), or that ÷ the largest axis scale (Forge's static detail
  *   culling: a bigger copy fades farther);
- * - drawn with LOD k, k the number of `lodStarts` at or below the distance.
+ * - drawn with LOD k, k the number of `lodStarts` (× the view's `lodScale`) at or below the distance.
  *
  * The GPU computes in f32, this in f64: `cullInstanceCounts` also returns,
  * per LOD, how many instances are certainly there and how many could be
@@ -49,6 +49,8 @@ export interface InstanceCullView {
   readonly planes: ArrayLike<number>;
   /** Where distances are measured from (the camera). */
   readonly origin: Readonly<Vec3>;
+  /** The LOD starts × this in the view (default 1): under 1 for a target with fewer pixels than the screen (a reflection). */
+  readonly lodScale?: number;
   readonly minCasterRadius?: number;
   readonly casterProfile?: ShadowCasterProfile;
 }
@@ -190,7 +192,8 @@ export function cullInstanceCounts(
     let lod = 0;
     let lowLod = 0;
     let highLod = 0;
-    for (const start of batch.lodStarts) {
+    for (const lodStart of batch.lodStarts) {
+      const start = lodStart * (view.lodScale ?? 1);
       if (distance >= start) lod += 1;
       const s = side(distance, start);
       if (s === 1) lowLod += 1;

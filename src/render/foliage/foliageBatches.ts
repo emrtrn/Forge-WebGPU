@@ -300,6 +300,8 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
         ...(capacity > 0 ? { capacity } : {}),
         ...(instanceShading ? { instanceShading } : {}),
         ...(group !== undefined ? { group } : {}),
+        // Under the water or flat on it: a lake's reflection does not show it (PLE-09).
+        ...(entry.type.floating || entry.type.underwater ? { reflected: false } : {}),
       });
       applyDistances(entry);
       for (const owned of entry.owners.values()) addTo(entry.batch, owned);

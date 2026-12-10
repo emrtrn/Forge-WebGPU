@@ -95,6 +95,7 @@ import {
   type Node,
   type NodeMaterial,
   type Object3D,
+  type UniformNode,
   type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -254,6 +255,8 @@ export interface GpuDrivenBatchOptions {
   readonly source?: string;
   /** Draws into the shadow views (default true). */
   readonly castShadow?: boolean;
+  /** Draws into other cameras' views (a planar reflection; default true). */
+  readonly reflected?: boolean;
   /** Draws into the precipitation cover views (plan phase W3; statics, not foliage). Default false. */
   readonly precipitationCover?: boolean;
   /** Records the opaque draws in a render bundle (5.3; default false, see the header). */
@@ -320,7 +323,7 @@ export interface GpuDrivenBatch {
   /**
    * Uploads instance changes and each view's uniforms; returns the dispatches (none for a view that draws nothing),
    * in order. `views[0]` is the main camera; shadow views are skipped without
-   * `castShadow`; past the view limit they are ignored, and the meshes of
+   * `castShadow`, camera views without `reflected`; past the view limit they are ignored, and the meshes of
    * views not prepared do not draw. A slot whose role or layer changed rebuilds.
    */
   prepare(views: readonly GpuCullView[]): readonly ComputeNode[];
@@ -362,6 +365,18 @@ export interface Draw {
   readonly material: Material;
   readonly start: number;
   readonly count: number;
+}
+
+/** Whether a batch draws into views of `role`. */
+export function viewAccepted(role: GpuCullView["role"], options: Pick<GpuDrivenBatchOptions, "castShadow" | "precipitationCover" | "reflected">): boolean {
+  if (role === "shadow") return options.castShadow !== false;
+  if (role === "cover") return options.precipitationCover === true;
+  return role !== "camera" || options.reflected !== false;
+}
+
+/** A batch's LOD starts as `view` measures them. */
+export function viewLodStarts(starts: readonly number[], { lodScale = 1 }: Pick<GpuCullView, "lodScale">): readonly number[] {
+  return lodScale === 1 ? starts : starts.map((start) => Math.min(NO_CULL_DISTANCE, start * lodScale));
 }
 
 /** Whether some distance draws LOD `lod` (a start at or under the one before it, or past the cull end, leaves none). */
@@ -425,6 +440,8 @@ interface View {
   readonly planesNode: Node;
   readonly origin: Vector3;
   readonly originNode: Node<"vec3">;
+  /** What a distance is multiplied by before it picks the LOD: 1 / the view's `lodScale`. */
+  readonly lodDistance: UniformNode<"float", number>;
   readonly casterRadii: Vector4;
   readonly casterRadiiNode: Node<"vec4">;
   readonly casterEnds: Vector3;
@@ -509,7 +526,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       counters: new StorageBufferAttribute(new Uint32Array(lodCount), 1),
       args: new IndirectStorageBufferAttribute(argsArray, 1),
       planes, planesNode: uniformArray(planes, "vec4"),
-      origin, originNode: uniform(origin),
+      origin, originNode: uniform(origin), lodDistance: uniform(1),
       casterRadii, casterRadiiNode: uniform(casterRadii), casterEnds, casterEndsNode: uniform(casterEnds),
       visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1, empty: false, culled: false,
     };
@@ -578,7 +595,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       If(keep, () => {
         let lod: Node<"uint"> = uint(0);
         const starts = shadow ? shadowLodStarts : lodStarts;
-        for (let k = 0; k < lodCount - 1; k += 1) lod = lod.add(select(distanceVar.greaterThanEqual([starts.x, starts.y, starts.z][k]!), uint(1), uint(0)));
+        const lodDistance = distanceVar.mul(view.lodDistance);
+        for (let k = 0; k < lodCount - 1; k += 1) lod = lod.add(select(lodDistance.greaterThanEqual([starts.x, starts.y, starts.z][k]!), uint(1), uint(0)));
         const lodVar = lod.toVar();
         const slot = atomicAdd(counters.element(lodVar), uint(1)).toVar();
         visibleWrite.element(lodVar.mul(capacityNode).add(slot)).assign(instanceIndex);
@@ -732,7 +750,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       count.value = instances.count;
       // Every view drawn this frame is built or bound below for this capacity; the others are hidden.
       capacityNode.value = instances.capacity;
-      const accepted = list.filter((view) => (view.role !== "shadow" || options.castShadow !== false) && (view.role !== "cover" || options.precipitationCover === true)).slice(0, maxViews);
+      const accepted = list.filter((view) => viewAccepted(view.role, options)).slice(0, maxViews);
       const next = accepted.length;
       if (next !== prepared) bundleDirty = true;
       prepared = next;
@@ -759,13 +777,14 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
           view.planes[plane]!.set(source.planes[plane * 4]!, source.planes[plane * 4 + 1]!, source.planes[plane * 4 + 2]!, source.planes[plane * 4 + 3]!);
         }
         view.origin.set(...source.origin);
+        view.lodDistance.value = 1 / (source.lodScale ?? 1);
         const profile = source.casterProfile;
         const threshold = (index: number) => (profile?.texels[index] ?? 0) * (profile?.minTexels ?? 0);
         view.casterRadii.set(source.minCasterRadius ?? 0, threshold(1), threshold(2), threshold(3));
         view.casterEnds.set(profile?.splits[0] ?? NO_CULL_DISTANCE, profile?.splits[1] ?? NO_CULL_DISTANCE, profile?.splits[2] ?? NO_CULL_DISTANCE);
         // A zone that only casts draws its shadow views (R9b).
         const shown = zoneMode !== "shadow" || depthOnlyView(view.role);
-        const starts = depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts;
+        const starts = viewLodStarts(depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts, source);
         // The LODs this view can draw at all (instanceTiles.ts): the others' draws are empty, three skips them.
         const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount) : 0;
         view.empty = true;

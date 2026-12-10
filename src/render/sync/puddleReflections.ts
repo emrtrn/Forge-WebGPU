@@ -242,7 +242,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
       // A held image belongs to one camera (editor and Play views have their own targets).
       if (main !== heldFor) { heldFor = main; throttle.refresh(); }
       planned = throttle.due(performance.now());
-      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned };
+      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned, lodScale: SCALE[quality] };
     },
     warmup,
   });

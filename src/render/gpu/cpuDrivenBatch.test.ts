@@ -37,6 +37,24 @@ describe("cpu-driven batch (the WebGL2 twin)", () => {
     for (const batch of [wall, tree]) batch.dispose();
   });
 
+  test("a reflection (PLE-09): its LODs start at the view's scale of them; an unreflected batch is not in it", () => {
+    const geometry = new BoxGeometry(), material = new MeshBasicNodeMaterial(), local = new Matrix4();
+    const make = (reflected: boolean) => createCpuDrivenBatch({} as WebGPURenderer, {
+      name: "plant", parent: new Group(), distanceMode: "origin", bounds: { center: [0, 0, 0], radius: 1 }, reflected,
+      lods: [[{ geometry, material, local, name: "near" }], [{ geometry, material, local, name: "far" }]],
+    });
+    const reed = make(true), pad = make(false);
+    for (const batch of [reed, pad]) { batch.setDistances({ fadeStart: 100, cullEnd: 200, lodStarts: [40] }); batch.instances.addMany([...at(0, 0, -5), ...at(0, 0, -15), ...at(0, 0, -60)], 3); }
+    const reflection = { ...VIEW, role: "camera" as const, layer: cameraViewLayer(0), lodScale: 0.25 };
+    for (const batch of [reed, pad]) batch.prepare([VIEW, reflection]);
+    const counts = (batch: typeof reed, layer: number) => batch.allMeshes.filter((mesh) => mesh.visible && mesh.layers.isEnabled(layer)).map((mesh) => (mesh as InstancedMesh).count);
+    expect(counts(reed, MAIN_VIEW_LAYER)).toEqual([2, 1]);
+    expect(counts(reed, cameraViewLayer(0))).toEqual([1, 2]);
+    expect(counts(pad, MAIN_VIEW_LAYER)).toEqual([2, 1]);
+    expect(counts(pad, cameraViewLayer(0))).toEqual([]);
+    for (const batch of [reed, pad]) batch.dispose();
+  });
+
   test("a CPU mesh marked as cover keeps the cover layer through layer changes", () => {
     const mesh = new Group();
     markCover(mesh);
