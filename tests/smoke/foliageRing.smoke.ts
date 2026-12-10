@@ -3,8 +3,9 @@
 // around the camera through the foliage binding's ring and draw GPU-driven.
 // At P2:
 // - the ring settles with nothing pending and its cells / instances are the
-//   Node generation's for the same camera (`gpuFoliageScene.ts`: Forge's
-//   resident-tile rule, Phase 1 S4's 370 cells / 1,640 instances);
+//   Node generation's for the same camera (`gpuFoliageScene.ts`, tiles
+//   streamed as far as the rings read them: `residency: "stream"`; Forge's
+//   own 2-tile rule gave Phase 1 S4's 370 cells / 1,640 instances);
 // - every foliage batch's GPU visible count is inside the CPU reference's
 //   range for the same view (main view, and the cascades of the types that
 //   cast shadows);
@@ -66,7 +67,7 @@ for (const backend of ["webgpu", "webgl"] as const) test(`foliage ring (${backen
   });
   const scene = SMOKE_SCENES.find((entry) => entry.id === "derekavak")!;
   const p2 = scene.poses.find((pose) => pose.id === "p2")!;
-  const expected = derekavakFoliage([p2.position![0], p2.position![2]]);
+  const expected = derekavakFoliage([p2.position![0], p2.position![2]], { residency: "stream" });
 
   await openSmokeLevel(page, scene.level, p2, webgl ? "&debug&forceWebGL" : "&debug");
   await expect(page.locator(`canvas[data-forge-backend='${webgl ? "webgl2" : "webgpu"}']`)).toBeVisible();
@@ -84,7 +85,8 @@ for (const backend of ["webgpu", "webgl"] as const) test(`foliage ring (${backen
   const within = (label: string, view: ViewCheck): void => view.gpu.forEach((gpu, lod) => {
     expect(gpu, `${label} LOD ${lod}: GPU ${gpu}, CPU ${view.cpu.counts[lod]} (certain ${view.cpu.certain[lod]}, possible ${view.cpu.possible[lod]})`)
       .toBeGreaterThanOrEqual(view.cpu.certain[lod]!);
-    expect(gpu).toBeLessThanOrEqual(view.cpu.possible[lod]!);
+    expect(gpu, `${label} LOD ${lod}: GPU ${gpu}, CPU ${view.cpu.counts[lod]} (certain ${view.cpu.certain[lod]}, possible ${view.cpu.possible[lod]})`)
+      .toBeLessThanOrEqual(view.cpu.possible[lod]!);
   });
   for (const check of checks) {
     within(check.name, check);

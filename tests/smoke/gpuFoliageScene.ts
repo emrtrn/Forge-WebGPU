@@ -7,7 +7,9 @@
 // project. Forge's ring as the Phase 1 S4 count saw it: only the tiles Forge
 // keeps resident (within 2 tile sizes of the camera), a ring cell built only
 // when every tile under it is resident. At P2 that is 370 non-empty cells /
-// 1,640 instances, S4's WebGL count.
+// 1,640 instances, S4's WebGL count. `residency: "stream"` is the engine's own
+// rule since the foliage binding asks its terrain for the tiles its rings read
+// (`FoliageRing.tileReach`): tiles out to the widest ring and its outermost cell.
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -42,7 +44,12 @@ export interface FoliageScene {
 
 const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
-export function derekavakFoliage(camera: readonly [number, number]): FoliageScene {
+export interface FoliageSceneOptions {
+  /** `forge`: tiles within 2 tile sizes (S4's count); `stream`: as far as the engine's rings read them. */
+  readonly residency?: "forge" | "stream";
+}
+
+export function derekavakFoliage(camera: readonly [number, number], options: FoliageSceneOptions = {}): FoliageScene {
   const quality = QUALITY_PROFILES[SMOKE_QUALITY];
   const doc = json(join(LEVEL, "terrain/derekavak.terrain.json")) as { data: unknown };
   const def = normalizeWorldTerrain(doc.data);
@@ -50,16 +57,34 @@ export function derekavakFoliage(camera: readonly [number, number]): FoliageScen
   const resident = new Set<string>();
   const store = new FoliageTerrainStore();
   store.setTerrain("derekavak", def);
+  const bounds = { minX: def.origin[0], maxX: def.origin[0] + def.tilesX * size, minZ: def.origin[2], maxZ: def.origin[2] + def.tilesZ * size };
+  const manifest = json(join(FORGE_PUBLIC, "assets/manifest.json")) as { assets: Array<{ id: string; path: string }> };
+  const rules = (json(join(FORGE_PUBLIC, FOLIAGE)) as { landscapeRules: Array<Record<string, unknown>> }).landscapeRules;
+  const parsed = rules.map((raw) => {
+    const typeId = String(raw.foliageTypeId);
+    const asset = manifest.assets.find((entry) => entry.id === typeId);
+    if (!asset) throw new Error(`${FOLIAGE}: no foliage type ${typeId} in the manifest`);
+    const forgeType = json(join(FORGE_PUBLIC, asset.path)) as Record<string, unknown>;
+    const document = convertForgeFoliageType(forgeType, forgeAssetId(typeId), (id) => forgeAssetId(id)).document as unknown as FoliageTypeAssetFields & { cullStart: number; cullEnd: number; mesh: string };
+    const type = foliageTypeParamsOf(document);
+    const rule = foliageRuleParamsOf(convertLandscapeFoliageRule(raw as never, forgeAssetId(typeId)) as unknown as LandscapeFoliageRuleFields);
+    const cellSize = foliageRingCellSize(document.cullEnd, rule.density);
+    const { radius } = foliageRingRadius(document.cullEnd, quality.foliageCullDistanceScale, bounds);
+    return { typeId, document, type, rule, cellSize, radius };
+  });
+  // The engine streams tiles to 2 tile sizes at least, and as far as a ring reads (`FoliageRing.tileReach`).
+  const reach = options.residency === "stream"
+    ? Math.max(0, ...parsed.map(({ cellSize, radius }) => radius + (cellSize + 2 * def.spacing) * Math.SQRT2))
+    : 0;
   for (const tile of def.tiles) {
     const [tx, tz] = tile.key.split("_").map(Number) as [number, number];
     const x0 = def.origin[0] + tx * size, z0 = def.origin[2] + tz * size;
     const dx = Math.max(x0 - camera[0], 0, camera[0] - (x0 + size));
     const dz = Math.max(z0 - camera[1], 0, camera[1] - (z0 + size));
-    if (Math.hypot(dx, dz) > 2 * size) continue;
+    if (Math.hypot(dx, dz) > Math.max(2 * size, reach)) continue;
     resident.add(tile.key);
     store.setTile("derekavak", decodeTerrainTile(readFileSync(join(LEVEL, `terrain/derekavak.tiles/${tile.key}.tile.bin`))));
   }
-  const bounds = { minX: def.origin[0], maxX: def.origin[0] + def.tilesX * size, minZ: def.origin[2], maxZ: def.origin[2] + def.tilesZ * size };
   const cellReady = (cellX: number, cellZ: number, cellSize: number): boolean => {
     const margin = 2 * def.spacing;
     const span = (min: number, max: number, origin: number, tiles: number): [number, number] =>
@@ -70,20 +95,9 @@ export function derekavakFoliage(camera: readonly [number, number]): FoliageScen
     return true;
   };
 
-  const manifest = json(join(FORGE_PUBLIC, "assets/manifest.json")) as { assets: Array<{ id: string; path: string }> };
-  const rules = (json(join(FORGE_PUBLIC, FOLIAGE)) as { landscapeRules: Array<Record<string, unknown>> }).landscapeRules;
   const byType = new Map<string, FoliageSceneType>();
   let cells = 0, instances = 0;
-  for (const raw of rules) {
-    const typeId = String(raw.foliageTypeId);
-    const asset = manifest.assets.find((entry) => entry.id === typeId);
-    if (!asset) throw new Error(`${FOLIAGE}: no foliage type ${typeId} in the manifest`);
-    const forgeType = json(join(FORGE_PUBLIC, asset.path)) as Record<string, unknown>;
-    const document = convertForgeFoliageType(forgeType, forgeAssetId(typeId), (id) => forgeAssetId(id)).document as unknown as FoliageTypeAssetFields & { cullStart: number; cullEnd: number; mesh: string };
-    const type = foliageTypeParamsOf(document);
-    const rule = foliageRuleParamsOf(convertLandscapeFoliageRule(raw as never, forgeAssetId(typeId)) as unknown as LandscapeFoliageRuleFields);
-    const cellSize = foliageRingCellSize(document.cullEnd, rule.density);
-    const { radius } = foliageRingRadius(document.cullEnd, quality.foliageCullDistanceScale, bounds);
+  for (const { typeId, document, type, rule, cellSize, radius } of parsed) {
     const plan = planFoliageRing({ center: camera, radius, density: quality.grassDensity, bounds, built: new Map(), cellSize });
     let entry = byType.get(typeId);
     if (!entry) {
