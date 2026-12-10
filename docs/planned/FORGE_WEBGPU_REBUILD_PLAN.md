@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.91 · 2026-12-10 — TGE.3 kodu tamam (`fce74432`): katmanlı seki ve drenajı izleyen yarıntı. Görsel kabul bekliyor.
+**Güncelleme** v2.92 · 2026-12-10 — TGE.3 görsel kabulle kapandı. Sırada TGE.2: kaya / toprak geçişi, temas bandı ve kök tonu.
+
+**Önceki güncelleme** v2.91 · 2026-12-10 — TGE.3 kodu tamam (`fce74432`): katmanlı seki ve drenajı izleyen yarıntı. Görsel kabul bekliyor.
 
 **Önceki güncelleme** v2.90 · 2026-12-10 — TGE.1 kapandı (`a6123a39`, `2a990e94`, `eda84b08`). Sırada TGE.3: çıplak arazide doğal seki ve yarıntı.
 
@@ -655,7 +657,7 @@ Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
-**10 Aralık 2026 · TGE.0 ve TGE.1 tamamlandı. TGE.3'ün kodu tamam, görsel kabul bekliyor. Sırada TGE.2.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+**10 Aralık 2026 · TGE.0, TGE.1 ve TGE.3 tamamlandı. TGE.2 sürüyor.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
 
 #### Başlangıç durumu ve yeniden kullanılacak parçalar
 
@@ -690,15 +692,15 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [x] **TGE.0 · Referans ve bütçe** — başlangıç | World Builder ile sabit seed'li 1 km Coast ve iç kesimde Valley/Meadow çalışma kopyası seç. Tohum, brief, kamera rotası, GPU, profil, çözünürlük ve sürümü kaydet. Kıyıda genel, yaya ve tile sınırı pozlarını; vadide kaya ve kök yakın planını çek. | Aynı brief ikinci üretimde aynı tile/yerleşim özetini verir. Çıplak ve örtülü pozlar tekrar çekilebilir. Aşağıdaki ölçüm tablosunda başlangıç değerleri ve hedef cihazın kabul bütçeleri kayıtlıdır. |
 | [x] **TGE.1 · Yüzey ve profil sözleşmesi** — 0 | Brief normalizasyonu, World Builder paketi, terrain sorguları ve debug görünümünü bağla. İlk tüketiciler otomatik kaya/toprak boyası ve yerleşim dışlama maskesi. Profil/seed alt akışı, metre cinsinden koordinatlar ve değişen alanın sınırı ortak olsun. | Eski brief fixture'ı aynı baytları verir. Yeni brief editör ve CLI'da aynı adayları ve ağırlıkları üretir. Tile sınırının iki yanında, cache boşken ve kamera taşındığında CPU sorgusu tutarlıdır. |
 | [ ] **TGE.2 · İlk görsel kesit** — 1 | Mevcut yamaçta eğime göre kaya/toprak geçişini üret. Aynı bileşik yüzeyi küçük bir tile önbelleğinden bir kayanın temas bandına ve bir çayır öbeğinin köküne uygula. Statik katmanlar için renk/normal/pürüzlülük, spline veya stamp ve elle boyanın işlem sırasını Landscape Paint'te görünür kıl. | Aynı pozda açık/kapalı çekimle kaya üst yüzeyinin ayrıntısı, tabandaki geçiş ve kökten uca azalan ton görülür. Fırça veya spline yalnız etkilenen tile, komşu kenar ve gerekli mip'leri yeniler. Geç gelen eski iş son düzenlemeyi ezmez. Undo/redo, kaydet/aç ve Play aynı boyayı gösterir. |
-| [ ] **TGE.3 · Çıplak arazide meso şekiller** — 1 | `briefTerrain`, makro koruma bantları ve preview üzerinden ilk iki operatörü ekle: yönlü doğal seki ve drenaja uyan yarıntı. Adayın footprint'i, düşüş yönü, geçiş genişliği ve önceliği metreyle tanımlanır. Çok dar oluşum elenir. Çözünürlük altı görsel detay materyale, yürünebilir fiziksel çıkıntı mesh'e gider. | Aynı landform, cover ve seed'de nötr ile seçili karakterin farkı propsuz/bitkisiz yakın ve genel pozda okunur. Preview ve build oluşum merkezlerini eşler. Ortak tile köşeleri aynı yükseklikte, su yatağı ve korunan alanlar geçerlidir. |
+| [x] **TGE.3 · Çıplak arazide meso şekiller** — 1 | `briefTerrain`, makro koruma bantları ve preview üzerinden ilk iki operatörü ekle: yönlü doğal seki ve drenaja uyan yarıntı. Adayın footprint'i, düşüş yönü, geçiş genişliği ve önceliği metreyle tanımlanır. Çok dar oluşum elenir. Çözünürlük altı görsel detay materyale, yürünebilir fiziksel çıkıntı mesh'e gider. | Aynı landform, cover ve seed'de nötr ile seçili karakterin farkı propsuz/bitkisiz yakın ve genel pozda okunur. Preview ve build oluşum merkezlerini eşler. Ortak tile köşeleri aynı yükseklikte, su yatağı ve korunan alanlar geçerlidir. |
 | [ ] **TGE.4 · Bölgesel erozyon ve jeolojik boya** — 2, 3 | Fırça çekirdeğini komşu örnekleriyle sınırlı bölgede build sırasında dene. Termal aşınma ile başla, hidrolik modu aynı bütçede ayrıca ölç. Aşınma ve yamaç ayağında birikim verisini mevcut cover rollerine aktar. Yol, taban, kıyı ve elle boya önceliğini son zeminde uygula. | İkinci üretimin yükseklik ve ağırlık özetleri aynı. Tile kenarından geçen yarıntıda kırık yok. Birikim görülen alanın boya ve eğim kesitleri açıklanabiliyor. Sekiz katmanı dolu cover, kıyı yatağı, yol yüzeyi ve bina tabanları kontrol sahnesinde doğru. |
 | [ ] **TGE.5 · Dört yapısal kaya ailesi** — 3, 4 | Önce outcrop ve cliff face, ardından ledge ve shelf. Kaya üreticisinden uygun LOD/bütçe parçalarını kullan. Falezde kesit sürekliliği, platformda ayak basılabilir üst yüzey üret. Öneri: kararlı kimlikli statik model yerleşimi, paylaşılan materyal ve basitleştirilmiş collider. Planlama öncesi footprint ile son zemindeki mesh ankrajı ayrı uygulanır. | Dört aile düzenlenebilir ve kayıt sonrası aynı yerde açılır. Karakter platformda durur, falez geçişi engeller. Kenarda raycast, render ve collider eşleşir. Tile/hücre yükle-boşalt ve LOD geçişinde çift collider, yüzen kaya veya açıklık oluşmaz. Draw, üçgen ve fizik belleği kaydedilir. |
 | [ ] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
 | [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
 
-#### TGE.3 durumu · 10 Aralık 2026
+#### TGE.3 sonucu · 10 Aralık 2026
 
-Kod `fce74432` ile girdi, kutu kullanıcının görsel kabulünü bekliyor. İki operatör makro arazi ve sudan sonra, yol, taban ve yerleşimden önce çalışır:
+Kod `fce74432` ile girdi, kullanıcı karşılaştırma çekimlerini kabul etti. İki operatör makro arazi ve sudan sonra, yol, taban ve yerleşimden önce çalışır:
 
 - **Seki.** Yamacı geniş katman kuşaklarına böler. Basamaklar süzülmüş yüksekliği izler, katmanlar yer yer zayıflayıp kopar. Yalnız profildeki eğim aralığında oluşur.
 - **Yarıntı.** Sekili zeminde su akışını hesaplar, su toplanan hatları oyar. Kollar ana hatta yatak düzeyinde birleşir, hat aşağı indikçe genişler.
@@ -850,7 +852,9 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
-10 Aralık 2026 — v2.91: **TGE.3'ün kodu tamam** (`fce74432`, [durum](#tge3-durumu--10-aralık-2026)). Jeolojinin ikinci sürümü çıplak araziye katmanlı seki ve birleşen yarıntı ağı oyar. İlk tasarım (tek tek elips seki ve tekil yarıntı) doğal görünmediği için değiştirildi. Kutu kullanıcının görsel kabulüyle kapanacak.
+10 Aralık 2026 — v2.92: **TGE.3 kapandı** ([sonuç](#tge3-sonucu--10-aralık-2026)), kullanıcı görsel kabulü verdi. TGE.2 başladı.
+
+10 Aralık 2026 — v2.91: **TGE.3'ün kodu tamam** (`fce74432`, [sonuç](#tge3-sonucu--10-aralık-2026)). Jeolojinin ikinci sürümü çıplak araziye katmanlı seki ve birleşen yarıntı ağı oyar. İlk tasarım (tek tek elips seki ve tekil yarıntı) doğal görünmediği için değiştirildi. Kutu kullanıcının görsel kabulüyle kapanacak.
 
 10 Aralık 2026 — v2.90: **TGE.1 kapandı** ([sonuç](#tge1-sonucu--10-aralık-2026)). Jeoloji profili sözleşmesi ve yüzey sorgusu `a6123a39` ile girmişti; kapanışta arazi taşınınca jeolojinin yerinde kalması düzeltildi (`eda84b08`). Kullanıcı kararıyla TGE.2'den önce TGE.3 yapılıyor.
 
