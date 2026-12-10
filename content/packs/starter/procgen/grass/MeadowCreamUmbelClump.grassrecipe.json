@@ -16,5 +16,6 @@
   "aspect": 1.6,
   "tufts": 12,
   "baseHeight": 0.4,
-  "dome": 0.5
+  "dome": 0.5,
+  "groundTint": 0.65
 }

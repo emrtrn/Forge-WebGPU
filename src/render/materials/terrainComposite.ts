@@ -92,7 +92,7 @@ function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly A
 /** Composites the paint surface at terrain-local and world X/Z coordinates. `total` is the raw paint sum. */
 export function terrainComposite(
   layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
-  w0: AnyNode, w1: AnyNode, farT?: AnyNode,
+  w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
 ) {
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
@@ -118,7 +118,8 @@ export function terrainComposite(
   const normalMapped = textures.normals !== null;
   let snowSum: AnyNode = float(0);
   layers.forEach((layer, i) => {
-    const w = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
+    const shaped = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
+    const w = adjusted && edgesEnabled ? select(edgesEnabled, shaped, weightsOf(i)) : shaped;
     const scale = vec2(layer.scale[0], layer.scale[1]);
     const albedoSlice = textures.albedoIndex[i] ?? -1;
     let forestFloorRelief: AnyNode;

@@ -21,14 +21,25 @@
   },
   "castShadow": false,
   "collision": false,
+  "footprint": [],
+  "sink": 0,
   "cullStart": 32,
   "cullEnd": 60,
+  "groundTint": 0.65,
+  "groundTintHeight": 0.05148,
   "sway": {
     "enabled": true,
     "source": "vertex",
     "amplitude": 0.0264,
     "height": 0.0858,
-    "frequency": 0.72
+    "frequency": 0.72,
+    "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
   },
   "fadeSpread": 14,
   "far": {
@@ -46,6 +57,11 @@
     "normal": null,
     "views": 8,
     "screenSize": 0.03,
-    "color": null
+    "color": null,
+    "frameSize": 0,
+    "frames": "",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": 0
   }
 }

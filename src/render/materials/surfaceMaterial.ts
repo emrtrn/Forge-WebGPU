@@ -80,6 +80,7 @@ import {
 } from "three/webgpu";
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
+import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { triplanarProjection } from "./triplanar.ts";
 import { lakeWaterLevel } from "./waterLine.ts";
 
@@ -152,6 +153,8 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
     /** Absent in older data: off. */
     readonly waterline?: { readonly strength: number; readonly color: string; readonly above: number; readonly below: number; readonly wet: number };
   };
+  /** Absent in older data: off. The terrain contact band is drawn by the world copy. */
+  readonly groundBlend?: GroundBlend;
   /** Absent in older data: the defaults. How the surface takes wetness and snow (plan phase W4, surfaceWeather.ts). */
   readonly weather?: { readonly wetting: number; readonly porosity: number; readonly snowAccept: number; readonly puddleAccept: number };
 }
@@ -281,8 +284,9 @@ export function createSurfaceMaterial(
   };
   const material = data.materialType === "basic" ? new MeshBasicNodeMaterial(shared) : new MeshStandardNodeMaterial(shared);
   material.color = new Color(data.baseColor);
-  // The world's surface weather reads it when it weathers the material (plan phase W4).
+  // The world copy reads these before drawing its ground blend and weather.
   if (data.weather) material.userData[MATERIAL_WEATHER_KEY] = { ...data.weather };
+  if (data.groundBlend?.enabled) material.userData[MATERIAL_GROUND_BLEND_KEY] = { ...data.groundBlend };
   if (baseMap && !triplanar) {
     bakeSources.set(material, { map: baseMap, tiling: data.uvTiling, flipV: data.flipY && (baseMap as Texture & { isCompressedTexture?: boolean }).isCompressedTexture !== true });
   }

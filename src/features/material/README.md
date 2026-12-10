@@ -25,5 +25,8 @@ Yüzey materyali: şemalı JSON asset türü (mimari §4.6, §4.9; Faz 3 karar 5
   `engine/environment/surfaceResponse.ts`'te; çizim dünyanın
   `render/materials/surfaceWeather.ts`'i. Islanma ve kar kabulü 0 ise materyal
   havaya hiç bağlanmaz.
+- `groundBlend` (TGE.2, varsayılan kapalı): yüzeyin araziye değdiği bandı zeminin
+  renk, pürüzlülük ve normaline yaklaştırır (`render/materials/groundBlend.ts`).
+  Rengi arazi yüzey önbelleğinden okur; WebGPU ve arazi yoksa etkisi yoktur.
 - Forge level'larının materyalleri içe aktarıcıyla gelir
   (`src/engine/forgeImport/forgeMaterial.ts`: Forge'un normalize'ı okuyucu).

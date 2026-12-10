@@ -19,5 +19,6 @@
   "dome": 0.3,
   "dryBlades": 0.22,
   "lushColor": "#8a9a4e",
-  "toneColor": "#a7a35d"
+  "toneColor": "#a7a35d",
+  "groundTint": 0.65
 }

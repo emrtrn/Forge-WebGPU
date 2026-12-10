@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createJsonAsset, createSchemaRegistry, installFeatures, normalizeComponent } from "../../core/index.ts";
+import { createJsonAsset, createSchemaRegistry, installFeatures, normalizeComponent, normalizeJsonAsset } from "../../core/index.ts";
 import { foliageRuleParamsOf, foliageTypeParamsOf } from "../../engine/foliage/foliageAsset.ts";
 import { normalizeFoliageTypeParams } from "../../engine/foliage/foliageTypeParams.ts";
 import { landscapeFoliageRuleIsUnbanded } from "../../engine/foliage/proceduralFoliage.ts";
@@ -26,6 +26,15 @@ describe("foliage feature", () => {
     const created = createJsonAsset(FoliageTypeAssetType);
     expect(created.issues).toEqual([]);
     expect(foliageTypeParamsOf(created.value!)).toEqual(normalizeFoliageTypeParams({}));
+  });
+
+  test("ground tint defaults off on old types and keeps authored metres and strength", () => {
+    const old = createJsonAsset(FoliageTypeAssetType).value!;
+    const { groundTint, groundTintHeight, ...legacy } = old;
+    expect({ groundTint, groundTintHeight }).toEqual({ groundTint: 0, groundTintHeight: 0.12 });
+    expect(normalizeJsonAsset(FoliageTypeAssetType, legacy, STRICT).value).toMatchObject({ groundTint: 0, groundTintHeight: 0.12 });
+    const authored = JSON.parse(JSON.stringify({ ...legacy, groundTint: 0.65, groundTintHeight: 0.31 }));
+    expect(normalizeJsonAsset(FoliageTypeAssetType, authored, STRICT).value).toMatchObject({ groundTint: 0.65, groundTintHeight: 0.31 });
   });
 
   test("Forge's optional limits come back only when their group is on", () => {

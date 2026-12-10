@@ -329,6 +329,20 @@ async function start(): Promise<void> {
         stats: () => viewer.host?.world?.terrainSurface?.stats ?? null,
         setEnabled: (enabled: boolean) => viewer.host?.world?.terrainSurface?.setEnabled(enabled),
         read: async (x: number, z: number) => (await viewer.host?.world?.terrainSurface?.read(x, z)) ?? null,
+        async setEdges(enabled: boolean) {
+          const { setDevTerrainEdges } = await import("./render/materials/terrain.ts");
+          setDevTerrainEdges(enabled);
+        },
+        async paintDab(x: number, z: number, layer: string) {
+          const [{ taggedTerrainViews }, { paintSurfaceDab }, { TerrainEditingKey }] = await Promise.all([
+            import("./render/sync/debugTags.ts"), import("./render/sync/terrainSurfaceDev.ts"), import("./engine/terrain/terrainEditing.ts"),
+          ]);
+          const scene = viewer.host?.world?.scene;
+          const tagged = scene ? taggedTerrainViews(scene)[0] : undefined;
+          if (!tagged) throw new Error("No live terrain for the surface paint dab");
+          const edit = booted.world.services.get(TerrainEditingKey)?.find(tagged.actor, tagged.component);
+          return paintSurfaceDab(tagged, edit, x, z, layer);
+        },
       },
       /** Moves the game camera (measure:streaming's route), looking at a point when given. */
       moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]) {

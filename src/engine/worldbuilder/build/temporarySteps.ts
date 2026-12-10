@@ -299,6 +299,20 @@ export function scatterOutcrops(
   return rocks;
 }
 
+/**
+ * Where a rock's origin sits so its downhill rim meets the ground on a slope
+ * (TGE.2), metres. Level ground keeps `height`; a rock sinks at most 0.6 of its scale.
+ */
+export function seatedRockHeight(sampleHeight: (x: number, z: number) => number | null, [x, z]: WorldPoint, height: number, scale: number): number {
+  let lowest = height;
+  for (let step = 0; step < 8; step += 1) {
+    const angle = step * Math.PI / 4;
+    const rim = sampleHeight(x + Math.cos(angle) * scale * 0.9, z + Math.sin(angle) * scale * 0.9);
+    if (rim !== null) lowest = Math.min(lowest, rim);
+  }
+  return Math.max(height - scale * 0.6, Math.min(height, lowest + scale * 0.15));
+}
+
 /** Plant rules on the terrain's paint layers. */
 export function plantRules(terrainId: string): Array<Record<string, unknown>> {
   return PILOT_TUNING.plantRules.map((rule) => ({

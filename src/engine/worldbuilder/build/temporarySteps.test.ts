@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { WorldBrief } from "../worldBrief.ts";
 import type { BriefTerrain } from "../briefTerrain.ts";
-import { scatterRocks } from "./temporarySteps.ts";
+import { scatterRocks, seatedRockHeight } from "./temporarySteps.ts";
 
 // PLE-03: a lake's shore rocks are its ecosystem's (one per cluster, with collision); the cover's water rocks
 // follow rivers only, so a lake never gets both.
@@ -17,4 +17,12 @@ test("water rocks follow rivers, never a lake's shore", () => {
   const byRiver = scatterRocks(brief, terrain([river]), bounds, counts);
   assert.equal(byRiver.length, 30);
   assert.ok(byRiver.every((rock) => rock.id.startsWith("rock-river-")));
+});
+
+test("a rock on a slope sinks until its downhill rim meets the ground, never out of sight", () => {
+  const slope = (rise: number) => (x: number) => 10 + x * rise;
+  assert.equal(seatedRockHeight(slope(0), [0, 0], 10, 2), 10);
+  assert.ok(Math.abs(seatedRockHeight(slope(0.4), [0, 0], 10, 2) - (10 - 0.4 * 1.8 + 0.3)) < 1e-9);
+  assert.equal(seatedRockHeight(slope(3), [0, 0], 10, 2), 10 - 1.2);
+  assert.equal(seatedRockHeight(() => null, [0, 0], 10, 2), 10, "off the terrain's edge");
 });

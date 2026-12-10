@@ -7,5 +7,6 @@
   "width": 0.013,
   "bend": 0.84,
   "bladeCount": 12,
-  "shoots": 3
+  "shoots": 3,
+  "groundTint": 0.65
 }

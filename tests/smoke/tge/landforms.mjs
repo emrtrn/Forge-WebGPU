@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GeologyProfileAssetType, GroundCoverAssetType, RegionProfileAssetType } from "../../../src/core/index.ts";
-import { WORLD_ENVIRONMENT_TAG } from "../../../src/engine/forgeImport/environment.ts";
 import { buildWorldFromBrief } from "../../../src/engine/worldbuilder/build/worldBuild.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { normalizeGroundCover } from "../../../src/engine/worldbuilder/groundCover.ts";
@@ -16,7 +15,7 @@ import { git, openSmokeLevel } from "../smokePage.ts";
 import { baselinePoses } from "./poses.mjs";
 import {
   baselineWorld, moveAndSettle, prepareStarter, requireWebGpu,
-  tileFingerprint, watchPageErrors, withCaptureBrowser, writeBareLevel,
+  setCaptureEnvironment, tileFingerprint, watchPageErrors, withCaptureBrowser, writeBareLevel, writeComparison,
 } from "./shared.mjs";
 
 const scenes = [
@@ -134,57 +133,6 @@ async function prepareScenes(project) {
   return prepared;
 }
 
-async function setCaptureEnvironment(page) {
-  const settings = { hour: 16, season: "summer", weather: "clear", snowCoverage: 0, wetness: 0 };
-  const state = await page.evaluate(({ type, settings }) => {
-    const dev = window.__forgeDev;
-    if (!dev.environmentState()) {
-      // The generated greybox look has a sun and sky but no environment controller.
-      dev.spawn([{
-        id: "act_ffffffffffffffffffffffffffffffa7",
-        spatiallyLoaded: false,
-        components: { environment: { type, hour: settings.hour } },
-      }]);
-    }
-    dev.setHour(settings.hour);
-    dev.setSeason(settings.season);
-    dev.setWeather(settings.weather);
-    dev.setSurface({ snowCoverage: settings.snowCoverage, wetness: settings.wetness });
-    const current = dev.environmentState();
-    return current && { hour: current.hour, season: current.season, weather: current.weather.preset,
-      snowCoverage: current.surface.snowCoverage, wetness: current.surface.wetness };
-  }, { type: WORLD_ENVIRONMENT_TAG, settings });
-  assert.deepEqual(state, settings);
-}
-
-async function writeComparison(page, path, neutral, geology) {
-  const encoded = await page.evaluate(async sources => {
-    const images = await Promise.all(sources.map(async source => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + source;
-      await img.decode();
-      return img;
-    }));
-    const canvas = document.createElement("canvas");
-    const width = 960, height = 540;
-    canvas.width = 2 * width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingQuality = "high";
-    ctx.font = "bold 20px sans-serif";
-    for (const [index, label] of ["Neutral", "Geology"].entries()) {
-      const x = index * width;
-      ctx.drawImage(images[index], x, 0, width, height);
-      ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
-      ctx.fillRect(x + 12, 12, ctx.measureText(label).width + 20, 34);
-      ctx.fillStyle = "white";
-      ctx.fillText(label, x + 22, 36);
-    }
-    return canvas.toDataURL("image/png").split(",")[1];
-  }, [neutral, geology].map(png => png.toString("base64")));
-  await writeFile(path, Buffer.from(encoded, "base64"));
-}
-
 async function captureScenes(run, prepared) {
   await withCaptureBrowser(run, async (browser, baseURL) => {
     for (const { name, poses, levels } of prepared) {
@@ -203,7 +151,7 @@ async function captureScenes(run, prepared) {
             const stem = join(run, `${name}-${pose.id}`);
             const screenshot = await canvas.screenshot({ path: `${stem}-${variant}.png`, timeout: 45000 });
             if (variant === "geology") {
-              await writeComparison(page, stem + ".png", await readFile(stem + "-neutral.png"), screenshot);
+              await writeComparison(page, stem + ".png", [await readFile(stem + "-neutral.png"), screenshot], ["Neutral", "Geology"], 960, 540);
             }
           }
           assert.equal(await canvas.getAttribute("data-forge-resource-errors"), "0", level);

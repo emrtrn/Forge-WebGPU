@@ -12,5 +12,6 @@
   "aspect": 1.15,
   "dome": 0.45,
   "dryBlades": 0.3,
-  "toneSpread": 1
+  "toneSpread": 1,
+  "groundTint": 0.65
 }

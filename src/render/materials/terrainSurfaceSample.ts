@@ -20,6 +20,8 @@ export interface TerrainSurfaceSample {
   readonly weight: Node<"float">;
 }
 
+export type SampleTerrainSurface = (position: Node<"vec3">) => TerrainSurfaceSample;
+
 export function emptyTerrainSurfaceSample(): TerrainSurfaceSample {
   return { albedo: vec3(0), roughness: float(1), normal: vec3(0, 1, 0), height: float(0), weight: float(0) };
 }

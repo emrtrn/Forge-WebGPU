@@ -8,10 +8,8 @@
 // - One cover per world: its uniforms follow the World Environment each frame
 //   (`update`), its shelter is the world's precipitation cover. Weather
 //   changes write uniforms only; nothing compiles.
-// - `material(source)` is the material as this world draws it: a weathered
-//   copy (cached until the source is disposed, or the world goes), or the
-//   source itself when it takes no weather: an unlit material, or a
-//   `forge.material` whose `weather` takes neither wetness nor snow.
+// - `material(source)` makes a world copy for weather or a terrain contact
+//   band, cached until the source or world goes. Ground blend runs first.
 // - The colour is weathered after three's diffuse setup, so a placement's
 //   instance colour and the mesh's vertex colours tint the surface, never the
 //   snow (`setupDiffuseColor`, kept through `clone()` by the class); roughness,
@@ -27,6 +25,8 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
+import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
+import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
 
 type Node = any;
 const TSL = TSLTyped as unknown as Record<string, any>;
@@ -39,6 +39,7 @@ const POROSITY = "forgeWeatherPorosity";
 const SNOW_ACCEPT = "forgeWeatherSnowAccept";
 const PUDDLE_ACCEPT = "forgeWeatherPuddleAccept";
 const RESPONSE_KEYS = [WETTING, POROSITY, SNOW_ACCEPT, PUDDLE_ACCEPT] as const;
+const GROUND_KEYS = ["Height", "Strength", "Breakup", "Normal"].map((part) => `${MATERIAL_GROUND_BLEND_KEY}${part}`);
 
 interface WeatherHook {
   /** The world's cover in the program cache key: the hook's nodes are not node slots three hashes. */
@@ -47,7 +48,7 @@ interface WeatherHook {
   diffuse(): void;
 }
 
-type Weathered = NodeMaterial & { forgeWeather: WeatherHook | null } & Record<string, unknown>;
+type Weathered = NodeMaterial & { forgeWeather: WeatherHook | null; forgeGround: WeatherHook | null } & Record<string, unknown>;
 type NodeMaterialClass = new () => NodeMaterial;
 
 const weatheredClasses = new WeakMap<NodeMaterialClass, NodeMaterialClass>();
@@ -58,18 +59,22 @@ function weatheredClass(Base: NodeMaterialClass): NodeMaterialClass {
   if (existing) return existing;
   const Weathered = class extends (Base as new () => NodeMaterial) {
     forgeWeather: WeatherHook | null = null;
+    forgeGround: WeatherHook | null = null;
     override setupDiffuseColor(builder: Parameters<NodeMaterial["setupDiffuseColor"]>[0]): void {
       super.setupDiffuseColor(builder);
+      this.forgeGround?.diffuse();
       this.forgeWeather?.diffuse();
     }
     override customProgramCacheKey(): string {
-      return `${super.customProgramCacheKey()}|weather:${this.forgeWeather?.key ?? ""}`;
+      return `${super.customProgramCacheKey()}|weather:${this.forgeWeather?.key ?? ""}${this.forgeGround ? `|ground:${this.forgeGround.key}` : ""}`;
     }
     override copy(source: Material): this {
       super.copy(source);
       const from = source as unknown as Record<string, unknown>;
       this.forgeWeather = (from.forgeWeather as WeatherHook | null | undefined) ?? null;
+      this.forgeGround = (from.forgeGround as WeatherHook | null | undefined) ?? null;
       for (const key of RESPONSE_KEYS) (this as unknown as Record<string, unknown>)[key] = from[key];
+      if (this.forgeGround) for (const key of GROUND_KEYS) (this as unknown as Record<string, unknown>)[key] = from[key];
       return this;
     }
   };
@@ -106,11 +111,11 @@ export interface SurfaceWeather {
   update(input: SurfaceCoverInput | null): void;
   /** The last input (`update`): terrain and puddles read the same World Environment, rain and clock. */
   readonly input: SurfaceCoverInput | null;
-  /** `source` as this world draws it: a weathered copy, or `source` itself when it takes no weather. */
+  /** `source` as this world draws it, with weather and ground blend where enabled. */
   material(source: Material): Material;
   /** `material` over a part's material or materials. */
   materials<T extends Material | Material[]>(source: T): T;
-  /** Weathered copies made so far (tests, measurement). */
+  /** World copies made so far (tests, measurement). */
   readonly size: number;
   dispose(): void;
 }
@@ -121,7 +126,7 @@ export function materialWeatherOf(material: Material): MaterialWeather {
   return own ? { ...MATERIAL_WEATHER_DEFAULTS, ...own } : MATERIAL_WEATHER_DEFAULTS;
 }
 
-export function createSurfaceWeather(sheltered?: (position: Node) => Node): SurfaceWeather {
+export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface): SurfaceWeather {
   const cover = createSurfaceCover(sheltered);
   const { diffuseColor, faceDirection, float, materialAO, materialMetalness, materialNormal, materialReference, materialRoughness, normalView, normalWorldGeometry, positionWorld, vec4 } = TSL;
   // One graph for every weathered material of the world: the face's normal (both sides), its acceptance by reference.
@@ -132,6 +137,7 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node): Surf
     puddleAccept: materialReference(PUDDLE_ACCEPT, "float"),
   };
   const normal = normalWorldGeometry.mul(faceDirection);
+  let blend: ReturnType<typeof createGroundBlend> | undefined;
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
   const shapes = new Map<"plain" | "ao", { factors: Node; hook: WeatherHook }>();
   const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }) => {
@@ -166,19 +172,31 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node): Surf
   };
 
   const derive = (source: Material): Material => {
-    // Already weathered (a copy handed back in): drawn as it is.
-    if ((source as Partial<Weathered>).forgeWeather) return source;
+    const derived = source as Partial<Weathered>;
+    if (derived.forgeWeather || derived.forgeGround) return source;
     const weather = materialWeatherOf(source);
-    if (materialTakesNoWeather(weather)) return source;
+    const takesWeather = !materialTakesNoWeather(weather);
+    const ground = source.userData?.[MATERIAL_GROUND_BLEND_KEY] as GroundBlend | undefined;
+    const takesGround = sampleGround && ground?.enabled;
+    if (!takesWeather && !takesGround) return source;
     const copy = weatheredCopy(source);
     if (!copy) return source;
+    const lit = copy as unknown as MeshStandardNodeMaterial;
+    if (sampleGround && ground?.enabled) {
+      blend ??= createGroundBlend(sampleGround);
+      copy.forgeGround = { key: cover.key, diffuse: blend.diffuse };
+      bindGroundBlend(lit, ground);
+      lit.roughnessNode = blend.roughness(lit.roughnessNode ?? materialRoughness);
+      lit.metalnessNode = blend.metalness(lit.metalnessNode ?? materialMetalness);
+      lit.normalNode = blend.normal(lit.normalNode ?? materialNormal);
+    }
+    if (!takesWeather) return copy;
     const { factors, hook } = shapeOf(copy);
     copy.forgeWeather = hook;
     copy[WETTING] = weather.wetting;
     copy[POROSITY] = weather.porosity;
     copy[SNOW_ACCEPT] = weather.snowAccept;
     copy[PUDDLE_ACCEPT] = weather.puddleAccept;
-    const lit = copy as unknown as MeshStandardNodeMaterial;
     lit.roughnessNode = cover.look.roughness(lit.roughnessNode ?? materialRoughness, factors, response);
     lit.metalnessNode = cover.look.metalness(lit.metalnessNode ?? materialMetalness, factors, response);
     // A fine normal is flattened (`materialNormal` is the map's, or the geometry's without one; `normalView` in the

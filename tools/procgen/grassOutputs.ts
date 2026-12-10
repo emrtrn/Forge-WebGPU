@@ -67,6 +67,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   // Wetland stands sway each at their own phase (a foliage type field: the family document stays as it was).
   const instancePhase = grassIsWetland(form) ? 1 : 0;
+  const groundTint = floating || submerged || grassIsWetland(form) ? 0 : data.groundTint;
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));
     const bounds = meshBounds(meshes[0].mesh), baseBounds = meshes[0].base ? meshBounds(meshes[0].base.mesh) : null;
@@ -113,6 +114,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       // Submerged plants sway in the water, not the wind; the sway reaches its full travel at the plant's height.
       ...(submerged ? { underwaterSway: { enabled: true, amplitude: round(UNDERWATER_SWAY.amplitude * data.height), period: UNDERWATER_SWAY.period, height } } : {}),
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
+      ...(groundTint > 0 ? { groundTint, groundTintHeight: round(Math.max(0.01, Math.min(2, height * 0.6))) } : {}),
       sway: { ...sway, enabled: true, source: "vertex", height, instancePhase },
     });
   }

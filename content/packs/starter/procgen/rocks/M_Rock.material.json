@@ -94,5 +94,12 @@
     "amplitude": 0.15,
     "height": 1,
     "frequency": 0.6
+  },
+  "groundBlend": {
+    "enabled": true,
+    "height": 0.4,
+    "strength": 0.85,
+    "breakup": 0.5,
+    "normal": 0.6
   }
 }

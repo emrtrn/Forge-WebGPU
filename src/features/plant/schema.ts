@@ -403,6 +403,7 @@ const GrassRecipeFields = {
   dome: num({ min: 0, max: 1, default: 0.55, label: "Dome", hint: "Öbek kenarındaki bitkilerin merkeze göre ne kadar kısa kaldığı." }),
   dryBlades: num({ min: 0, max: 0.5, default: 0.1, label: "Dry Blades", hint: "Öbekte sararmış şeritlerin payı; kıyı ve yüzen biçimlerde kurumuş sürgün ve yaprakların payı." }),
   toneSpread: num({ min: 0, max: 1, default: 0.6, label: "Tone Spread", hint: "Tohumların Lush Color'dan Tone Color'a yayılan ton aralığı; 0 hepsi aynı ton." }),
+  groundTint: num({ min: 0, max: 1, default: 0, label: "Ground Tint", hint: "Üretilen kara bitkilerinin kökleri arazi rengini bu oranda alır (0 kapalı)." }),
   lushColor: color({ default: "#7ca24b", label: "Lush Color", hint: "Öbek şerit uçlarının canlı ucu; dipler bunun gölgedeki tonu." }),
   toneColor: color({ default: "#9ea459", label: "Tone Color", hint: "Ton aralığının öbür ucu; Tone Spread tohumları bu renge doğru kaydırır." }),
   dryColor: color({ default: "#bcad7c", label: "Dry Color", hint: "Sararmış şeritlerin uç rengi." }),

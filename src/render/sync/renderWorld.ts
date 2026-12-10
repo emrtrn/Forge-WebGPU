@@ -163,7 +163,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         ? createTerrainSurfaceCache({ webgpu: true, resolution: options.quality().terrainSurfaceResolution })
         : undefined;
       // Plan phase W4: every static surface of the world takes the wetness and snow, sheltered by the cover.
-      const surfaceWeather = createSurfaceWeather((position) => cover.coverAt(position));
+      const surfaceWeather = createSurfaceWeather((position) => cover.coverAt(position), terrainSurface?.sample);
       const resources = createWorldResources(options.cache, options.name, options.models, options.materials ?? null, options.terrains ?? null, options.textures ?? null, options.jsonAssets ?? null);
       const view: RenderWorldView = {
         services: ctx.services,

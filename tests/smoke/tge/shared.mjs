@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createId } from "../../../src/core/index.ts";
+import { WORLD_ENVIRONMENT_TAG } from "../../../src/engine/forgeImport/environment.ts";
 import { worldLevel } from "../../../src/engine/worldbuilder/build/worldLevel.ts";
 import { writeWorld } from "../../../tools/world/worldWrite.ts";
 import { REPO_ROOT, SMOKE_PORT } from "../renderPaths.ts";
@@ -95,4 +96,55 @@ export async function moveAndSettle(page, pose, covered = false) {
   await page.waitForTimeout(500);
   await settle(page, covered);
   await page.waitForTimeout(1200);
+}
+
+export async function setCaptureEnvironment(page) {
+  const settings = { hour: 16, season: "summer", weather: "clear", snowCoverage: 0, wetness: 0 };
+  const state = await page.evaluate(({ type, settings }) => {
+    const dev = window.__forgeDev;
+    if (!dev.environmentState()) {
+      // The generated greybox look has a sun and sky but no environment controller.
+      dev.spawn([{
+        id: "act_ffffffffffffffffffffffffffffffa7",
+        spatiallyLoaded: false,
+        components: { environment: { type, hour: settings.hour } },
+      }]);
+    }
+    dev.setHour(settings.hour);
+    dev.setSeason(settings.season);
+    dev.setWeather(settings.weather);
+    dev.setSurface({ snowCoverage: settings.snowCoverage, wetness: settings.wetness });
+    const current = dev.environmentState();
+    return current && { hour: current.hour, season: current.season, weather: current.weather.preset,
+      snowCoverage: current.surface.snowCoverage, wetness: current.surface.wetness };
+  }, { type: WORLD_ENVIRONMENT_TAG, settings });
+  assert.deepEqual(state, settings);
+  return state;
+}
+
+export async function writeComparison(page, path, sources, labels, width, height) {
+  const encoded = await page.evaluate(async ({ images, labels, width, height }) => {
+    const decoded = await Promise.all(images.map(async source => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + source;
+      await img.decode();
+      return img;
+    }));
+    const canvas = document.createElement("canvas");
+    canvas.width = 2 * width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.font = "bold 20px sans-serif";
+    for (const [index, label] of labels.entries()) {
+      const x = index * width;
+      ctx.drawImage(decoded[index], x, 0, width, height);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+      ctx.fillRect(x + 12, 12, ctx.measureText(label).width + 20, 34);
+      ctx.fillStyle = "white";
+      ctx.fillText(label, x + 22, 36);
+    }
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, { images: sources.map(png => png.toString("base64")), labels, width, height });
+  await writeFile(path, Buffer.from(encoded, "base64"));
 }

@@ -304,6 +304,7 @@ export default defineRenderBinding({
         quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: fovOf(camera) }, wind: plants.wind, plants,
         floating: floatingWaves.shading, submerged: submergedFoliage,
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
+        ...(ctx.terrainSurfaceCache ? { sampleGround: ctx.terrainSurfaceCache.sample } : {}),
         ...(prepare ? { prepare } : {}),
       });
       farBillboards = createFarBillboards({

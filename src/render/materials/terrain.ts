@@ -62,6 +62,13 @@ const {
   vec4, varyingProperty, modelWorldMatrix,
 } = TSL;
 
+const devEdges = import.meta.env.DEV ? uniform(1) : null;
+
+/** Development captures can compare both transition states on the same material. */
+export function setDevTerrainEdges(enabled: boolean): void {
+  if (devEdges) devEdges.value = enabled ? 1 : 0;
+}
+
 /**
  * The height probe writes world Y, X, Z plus this: a colour output clamps
  * negatives to 0 (spike S2). In float32 it leaves about 1 mm of precision.
@@ -301,7 +308,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
   const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } =
-    terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT);
+    terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
   const uFarTint = uniform(new THREE.Vector2(0, 0));

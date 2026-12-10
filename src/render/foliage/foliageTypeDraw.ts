@@ -16,6 +16,8 @@ export interface FoliageTypeFieldsRead {
   readonly cullStart: number;
   readonly cullEnd: number;
   readonly fadeSpread: number;
+  readonly groundTint?: number;
+  readonly groundTintHeight?: number;
   readonly sway: { readonly enabled: boolean; readonly amplitude: number; readonly height: number; readonly frequency: number; readonly source: "height" | "vertex"; readonly instancePhase?: number };
   readonly impostor: ImpostorSlot;
   /** PLE-05: a submerged type sways in the water. */
@@ -35,6 +37,7 @@ export function foliageTypeDraw(guid: string, data: FoliageTypeFieldsRead, famil
   return {
     id: guid, mesh, lods, castShadow: data.castShadow, cullStart: data.cullStart, cullEnd: data.cullEnd, fadeSpread: data.fadeSpread,
     sway, plant: family?.plant ?? null, impostor: family ? family.impostor : impostorRef(data.impostor),
+    groundTint: data.groundTint ?? 0, groundTintHeight: data.groundTintHeight ?? 0.12,
     ...(data.underwaterSway?.enabled ? { underwater: { amplitude: data.underwaterSway.amplitude, period: data.underwaterSway.period, height: data.underwaterSway.height } } : {}),
   };
 }

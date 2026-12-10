@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import { BoxGeometry, Group, InstancedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+import { createServices } from "../../core/index.ts";
 import { createCpuDrivenBatch } from "../gpu/cpuDrivenBatch.ts";
 import { MAIN_VIEW_LAYER, type GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
+import { applyCpuInstanceShading } from "../gpu/instanceShading.ts";
+import { createTerrainSurfaceSampler } from "../materials/terrainSurfaceSample.ts";
+import { plantWorld } from "../plant/plantDrawing.ts";
 import type { ModelTemplate, WorldResources } from "../resources/worldResources.ts";
 import { createFoliageBatches, foliageGroupKey, type FoliageTypeDraw } from "./foliageBatches.ts";
 
@@ -74,6 +78,56 @@ test("plant points distinguish families and only plain types split by impostor p
   expect(foliageGroupKey({ ...family, impostor }, false)).toBe(foliageGroupKey(family, false));
   expect(foliageGroupKey({ ...family, plant: { ...plant, points: null } }, false)).not.toBe(foliageGroupKey(family, false));
   expect(foliageGroupKey({ ...GRASS, impostor }, false)).not.toBe(foliageGroupKey(GRASS, false));
+  const roots = { ...family, groundTint: 0.65, groundTintHeight: 0.12 };
+  const key = foliageGroupKey(roots, false);
+  expect(foliageGroupKey({ ...roots, id: "same-tint" }, false)).toBe(key);
+  expect(foliageGroupKey({ ...roots, groundTint: 0.4 }, false)).not.toBe(key);
+  expect(foliageGroupKey({ ...roots, groundTintHeight: 0.2 }, false)).not.toBe(key);
+  expect(foliageGroupKey({ ...roots, groundTint: 0, groundTintHeight: 0.2 }, false)).toBe(foliageGroupKey(family, false));
+});
+
+test("grass draws sample the terrain only in the vertex stage, without adding a shadow or zero-tint shader", () => {
+  const world = plantWorld({ services: createServices(), componentsOf: () => [] });
+  const tint = { foliage: 1, tint: "#ffffff" };
+  const family: NonNullable<FoliageTypeDraw["plant"]> = {
+    id: "grass", wood: null, leaf: null, twigTint: [1, 1, 1], crown: false,
+    response: { habit: "evergreen", spring: tint, summer: tint, autumn: tint, winter: tint, windFlex: 1, snow: { wood: 1, leaf: 1 }, wetness: 1 },
+  };
+  const sampler = createTerrainSurfaceSampler();
+  const instanceAttribute = (...values: number[]) => new InstancedBufferAttribute(new Float32Array(values), values.length);
+  const instance = {
+    placement: instanceAttribute(0, 0, 0, 1), seed: instanceAttribute(1),
+    basis: [instanceAttribute(1, 0, 0), instanceAttribute(0, 1, 0), instanceAttribute(0, 0, 1)] as const,
+  };
+  const local = new Matrix4();
+  const material = new MeshStandardNodeMaterial({ name: "Grass", vertexColors: true });
+  const shadow = material.clone();
+  const shading = world.shading(family, { amplitude: 0.1, frequency: 0.7, height: 0.3, source: "height" }, 60, null,
+    { strength: 0.65, height: 0.2, sample: sampler.sample });
+  applyCpuInstanceShading(world.shading(family, null, 60), material, "main", instance, local);
+  expect(material.colorNode).toBeNull();
+  applyCpuInstanceShading(shading, shadow, "shadow", instance, local);
+  expect(shadow.colorNode).toBeNull();
+  applyCpuInstanceShading(shading, material, "main", instance, local);
+
+  const mesh = new Mesh(new BoxGeometry(), material);
+  const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+  renderer.hasFeature = () => false;
+  Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
+  const backend = renderer.backend as unknown as {
+    capabilities: { getUniformBufferLimit(): number };
+    createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): {
+      camera: PerspectiveCamera; scene: Scene; build(): void; vertexShader: string; fragmentShader: string;
+    };
+  };
+  backend.capabilities.getUniformBufferLimit = () => 65536;
+  const builder = backend.createNodeBuilder(mesh, renderer);
+  builder.camera = new PerspectiveCamera();
+  builder.scene = new Scene();
+  builder.build();
+  expect(builder.vertexShader).toContain("textureLoad(");
+  expect(builder.fragmentShader).not.toContain("textureLoad(");
+  sampler.dispose();
 });
 
 describe("foliage on the GPU-driven path (5c R4)", () => {

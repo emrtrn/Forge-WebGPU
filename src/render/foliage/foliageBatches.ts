@@ -17,6 +17,7 @@
 // The WebGL2 twin comes with the batch (`gpuDriven.ts`), nothing here.
 // A type with `sway` sways in the world's wind (`foliageWind.ts`, PG2), every
 // view and both paths, through the batch's instance-shading hook.
+// A family type can also pick up its root colour from the world's terrain cache.
 
 import { Box3, Sphere, type Object3D, type Texture } from "three/webgpu";
 import { foliageFadeWindow, lodStartsOfScreenSizes, NO_CULL_DISTANCE } from "../../engine/world/instanceCulling.ts";
@@ -31,6 +32,7 @@ import type { PlantFamilyDraw, PlantWorld } from "../plant/plantDrawing.ts";
 import type { ImpostorRef } from "../plant/plantFamilies.ts";
 import { applyImpostor, impostorPart, isImpostor } from "../plant/impostorMaterial.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
+import type { SampleTerrainSurface } from "../materials/terrainSurfaceSample.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
 import { prewarmGpuBatch } from "../gpu/prewarmBatch.ts";
 import type { SubmergedFoliage, UnderwaterSway } from "./submergedFoliage.ts";
@@ -56,6 +58,8 @@ export interface FoliageTypeDraw {
   readonly sway?: FoliageSway | null;
   /** A generated plant family's prototype (PG2): its response shades the instances. */
   readonly plant?: PlantFamilyDraw | null;
+  readonly groundTint?: number;
+  readonly groundTintHeight?: number;
   /** The baked impostor (PG3): drawn as the last LOD from its screen size. */
   readonly impostor?: ImpostorRef | null;
   /** A stand's draw (PG5b): LOD distances × `lodScale`, LODs past the first cast shadows. */
@@ -101,6 +105,7 @@ export interface FoliageBatchesOptions {
   readonly wind?: FoliageWind;
   /** The world's plant drawing (family appearance); without it a family type draws unshaded. */
   readonly plants?: PlantWorld;
+  readonly sampleGround?: SampleTerrainSurface;
   /** The world's wetness and snow (plan phase W4): a type without a plant family (a rock) takes it; a family keeps its own response. */
   readonly weather?: SurfaceWeather;
   /** Compiles a new batch's meshes before it draws (the host's warmup queue); absent: it compiles on its first frame. */
@@ -139,9 +144,13 @@ const sameSway = (a: FoliageSway | null | undefined, b: FoliageSway | null | und
   (a ?? null) === (b ?? null) || (!!a && !!b && a.amplitude === b.amplitude && a.height === b.height && a.frequency === b.frequency && a.source === b.source
     && (a.instancePhase ?? 0) === (b.instancePhase ?? 0));
 
+const groundTintOf = (type: FoliageTypeDraw) => (type.plant && (type.groundTint ?? 0) > 0)
+  ? { strength: type.groundTint!, height: type.groundTintHeight ?? 0.12 } : null;
+
 const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   sameSway(a.sway, b.sway) && JSON.stringify(a.plant ?? null) === JSON.stringify(b.plant ?? null) && JSON.stringify(a.impostor ?? null) === JSON.stringify(b.impostor ?? null) && a.mesh === b.mesh && a.castShadow === b.castShadow && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd
   && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && !a.floating === !b.floating
+  && (a.groundTint ?? 0) === (b.groundTint ?? 0) && (!a.groundTint || (a.groundTintHeight ?? 0.12) === (b.groundTintHeight ?? 0.12))
   && JSON.stringify(a.underwater ?? null) === JSON.stringify(b.underwater ?? null) && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
 
@@ -149,9 +158,10 @@ const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
 export function foliageGroupKey(type: FoliageTypeDraw, hasWindWeights: boolean, bundle = false): string | undefined {
   const { plant, sway, castShadow } = type;
   if (type.floating || type.underwater || bundle || (sway && (sway.source !== "vertex" || !hasWindWeights))) return undefined;
+  const tint = groundTintOf(type);
   return JSON.stringify([
     plant ?? null, sway ? [sway.amplitude, sway.frequency, sway.source, sway.instancePhase ?? 0] : null,
-    castShadow, Boolean(type.fadeSpread), plant ? null : Boolean(type.impostor),
+    castShadow, Boolean(type.fadeSpread), plant ? null : Boolean(type.impostor), ...(tint ? [tint.strength, tint.height] : []),
   ]);
 }
 
@@ -227,7 +237,11 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
 
   const ownShadingOf = (type: FoliageTypeDraw, points: Texture | null): InstanceShading | null => {
     const fadeEnd = type.cullEnd * quality.cullScale;
-    if (type.plant && options.plants) return options.plants.shading(type.plant, type.sway ?? null, fadeEnd, points);
+    if (type.plant && options.plants) {
+      const tint = options.sampleGround ? groundTintOf(type) : null;
+      return options.plants.shading(type.plant, type.sway ?? null, fadeEnd, points,
+        tint && options.sampleGround ? { ...tint, sample: options.sampleGround } : undefined);
+    }
     const sway = type.sway && options.wind ? options.wind.shading(type.sway, fadeEnd) : null;
     if (!type.impostor) return sway;
     // A plain type's impostor: the summer look, no sway.

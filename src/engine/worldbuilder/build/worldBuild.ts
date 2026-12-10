@@ -95,6 +95,7 @@ import {
   PILOT_TUNING,
   scatterOutcrops,
   scatterRocks,
+  seatedRockHeight,
   waterSpline,
   yardFences,
   type ScatterPlacement,
@@ -473,9 +474,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   // Placements: landmarks and props by their model rows, then the temporary scatter.
   progress("placements");
   const groups = new Map<string, LayoutPlacement[]>();
+  // Older worlds keep their bytes.
+  const seatRocks = brief.geology?.generatorVersion === 2;
   const place = (assetId: string, entry: { id: string; role: string; name: string; at: WorldPoint; rotationYDeg: number; scale: number; collision: boolean }): void => {
-    const height = sampleHeight(entry.at[0], entry.at[1]);
-    if (height === null) throw new Error(`placement ${entry.id} is off the terrain`);
+    const ground = sampleHeight(entry.at[0], entry.at[1]);
+    if (ground === null) throw new Error(`placement ${entry.id} is off the terrain`);
+    const height = seatRocks && entry.role === "prop.rock" ? seatedRockHeight(sampleHeight, entry.at, ground, entry.scale) : ground;
     const placement = {
       id: entry.id, role: entry.role, name: entry.name, rotationYDeg: entry.rotationYDeg, scale: entry.scale,
       position: [savedCoordinate(entry.at[0]), savedCoordinate(height), savedCoordinate(entry.at[1])],

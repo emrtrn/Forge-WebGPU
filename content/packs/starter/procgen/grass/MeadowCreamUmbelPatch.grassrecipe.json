@@ -14,5 +14,6 @@
   "patchPlants": 3,
   "footprint": 0.29,
   "aspect": 1.65,
-  "dome": 0.5
+  "dome": 0.5,
+  "groundTint": 0.65
 }

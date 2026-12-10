@@ -30,6 +30,7 @@
 // Plan phase W4, added with neutral defaults (old files read as they are):
 // - `weather`: how the surface takes the World Environment's wetness and snow
 //   (engine/environment/surfaceResponse.ts). `puddleAccept` scales the wet patches, puddles and their ripples (W6).
+// - `groundBlend` (TGE.2): an optional band that picks up the terrain's surface at contact.
 
 import {
   assetRef,
@@ -242,6 +243,13 @@ export const MaterialFields = {
     },
     { hint: "Rüzgâr salınımı (çizimi 5c)." },
   ),
+  groundBlend: object({
+    enabled: bool({ default: false, hint: "Yüzeyin zemine değdiği yerde arazi rengini ve dokusunu harmanlar." }),
+    height: num({ min: 0.02, max: 5, default: 0.35, label: "Height (m)", hint: "Temas bandının zeminden yukarı uzandığı yükseklik, metre." }),
+    strength: unit(0.85, "Temas bandında zeminin görünme payı."),
+    breakup: unit(0.5, "Bandın yüksekliğinin dünya uzayında değişme payı."),
+    normal: unit(0.6, "Yüzey normalinin zemin normaline yaklaşma payı."),
+  }, { label: "Ground Blend", hint: "Kayanın tabanını çevresindeki araziyle birleştirir." }),
   weather: object(
     {
       wetting: unit(1, "Yüzeyin ıslaklıktan aldığı pay: 0 hiç ıslanmaz (kapalı cam, plastik), 1 tam."),

@@ -14,6 +14,7 @@
 //   decision of 2026-11-13).
 // - Wind `sway` names its source: Forge's height falloff, or weights the mesh
 //   carries in its vertices (procedural plants, PG0 contract 2).
+// - `groundTint` fades the terrain colour from plant roots to tips (TGE.2).
 // - `lods` and `impostor` are the slots of PG0 contract 1 (LOD chain, impostor
 //   atlas); empty until PG3 writes them. Forge's runtime billboard is drawn
 //   from `far` (decision 6).
@@ -74,6 +75,8 @@ export const FoliageTypeFields = {
   sink: num({ min: 0, max: 100, default: 0, slider: [0, 1], label: "Sink (m)", hint: "Her örnek zemine 0 ile bu değer arasında rastgele biraz daha gömülür; ölçeği 1 iken metre, örneğin ölçeğiyle büyür (kaya üreticisi yazar). 0 kapalı." }),
   cullStart: num({ min: 0, default: 0, slider: [0, 2000], hint: "Solmanın başladığı uzaklık, metre (0 kapalı)." }),
   cullEnd: num({ min: 0, default: 0, slider: [0, 2000], hint: "Örneklerin kaybolduğu uzaklık, metre (0 hiç kaybolmaz). Kalite profili ölçekler." }),
+  groundTint: num({ min: 0, max: 1, default: 0, label: "Ground Tint", hint: "Bitkinin kök rengini arazi rengine yaklaştırır (0 kapalı)." }),
+  groundTintHeight: num({ min: 0.01, max: 2, default: 0.12, label: "Ground Tint Height (m)", hint: "Zemin renginin kökten yukarıya doğru sıfıra indiği yükseklik, metre." }),
   sway: object(
     {
       enabled: bool({ default: false, hint: "Örnekler rüzgârda salınır (WES rüzgârı)." }),

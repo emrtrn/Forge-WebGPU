@@ -20,10 +20,11 @@
 // light through (leafLighting.ts).
 // The impostor LOD takes the same appearance per pixel (impostorMaterial.ts).
 // Seasonal blossom and fruit appear on mesh cards only.
+// Foliage with root tint samples the terrain at its swayed vertices.
 // Season changes move uniforms only: no program is rebuilt and nothing is
 // written back to the family, the level or the placements.
 
-import { attribute, clamp, float, fract, hash, max, mix, negateOnBackSide, normalize, normalViewGeometry, normalWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, clamp, float, fract, hash, materialColor, max, mix, negateOnBackSide, normalize, normalViewGeometry, normalWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, vertexColor } from "three/tsl";
 import { Color, Vector3, type Node, type NodeMaterial, type Texture } from "three/webgpu";
 import type { RenderWorldView } from "../sync/renderBinding.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
@@ -31,6 +32,7 @@ import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRu
 import { resolvePlantAppearance, type PlantResponseProfile } from "../../engine/plant/plantResponse.ts";
 import { createFoliageWind, type FoliageSway, type FoliageWind } from "../foliage/foliageWind.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import type { SampleTerrainSurface } from "../materials/terrainSurfaceSample.ts";
 import { applyImpostor, isImpostor } from "./impostorMaterial.ts";
 import { crownShade, crownTerms, instanceTone, seasonTint, termAlbedo, termNormalView, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
@@ -64,6 +66,8 @@ type FloatUniform = ReturnType<typeof floatUniform>;
 type VectorUniform = ReturnType<typeof vectorUniform>;
 type PointsAppearance = { readonly blossom: FloatUniform; readonly fruit: FloatUniform };
 type PointsShading = { readonly map: Texture; readonly blossom: VectorUniform; readonly center: VectorUniform; readonly fruit: VectorUniform; readonly amounts: PointsAppearance };
+type GroundTint = { readonly sample: SampleTerrainSurface; readonly strength: number; readonly height: number };
+type RootTint = (rgb: Node<"vec3">) => Node<"vec3">;
 
 interface Appearance {
   profile: PlantResponseProfile;
@@ -87,7 +91,7 @@ export interface PlantWorld {
   /** Once a frame (the first binding to call it wins): wind, clock and every family's appearance. */
   sync(frame: object, dt: number, camera: { x: number; y: number; z: number } | null): void;
   /** The hook of a family's instances (with its sway, if any). */
-  shading(family: PlantFamilyDraw, sway: FoliageSway | null, fadeEnd: number, points?: Texture | null): InstanceShading;
+  shading(family: PlantFamilyDraw, sway: FoliageSway | null, fadeEnd: number, points?: Texture | null, groundTint?: GroundTint): InstanceShading;
   /** A drawn family's response edited (an editor preview): its uniforms follow, no program is rebuilt. */
   setResponse(family: string, response: PlantResponseProfile): void;
 }
@@ -153,7 +157,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
       const entry = appearances.get(family);
       if (entry) entry.profile = response;
     },
-    shading(family, sway, fadeEnd, points) {
+    shading(family, sway, fadeEnd, points, groundTint) {
       const look = appearanceOf(family);
       let dots: PointsShading | null = null;
       if (points && family.points) {
@@ -164,6 +168,8 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
       }
       resolve();
       const swayHook = sway ? wind.shading(sway, fadeEnd, look.windFlex) : null;
+      const tintStrength = groundTint ? floatUniform(groundTint.strength) : null;
+      const tintHeight = groundTint ? floatUniform(groundTint.height) : null;
       return (material, instance, role) => {
         // The impostor LOD (PG3): the same appearance per pixel, no sway.
         if (isImpostor(material)) {
@@ -175,9 +181,25 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         const name = (material as { name?: string }).name ?? "";
         const isLeaf = name === family.leaf || (family.leaf === null && name === "Leaf");
         const isWood = name === family.wood || (family.wood === null && name === "Wood");
-        if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots);
-        else if (isWood) woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
-        return swayHook?.(material, instance, role);
+        // Grass models carry painted vertex colours and no seasonal leaf mask.
+        const isGrass = family.leaf === null && (name === "Grass" || name === "GrassBase");
+        const swayed = swayHook?.(material, instance, role);
+        let rootTint: RootTint | null = null;
+        if ((isLeaf || isGrass) && role !== "shadow" && groundTint && tintStrength && tintHeight) {
+          const world = instance.origin.add(instance.basis.mul(instance.template)).add(swayed?.worldOffset ?? vec3(0));
+          const ground = groundTint.sample(world);
+          const above = world.y.sub(ground.height);
+          const weight = tintStrength.mul(ground.weight).mul(float(1).sub(smoothstep(0, tintHeight, above))).toVar();
+          // Interpolate premultiplied colour so a vertex outside the band contributes no terrain colour.
+          const tint = varying(vec4(ground.albedo.mul(weight), weight));
+          rootTint = (rgb) => rgb.mul(float(1).sub(tint.a)).add(tint.rgb);
+        }
+        if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots, rootTint);
+        else if (isGrass && rootTint) {
+          const painted = paintedLeaf(material);
+          material.colorNode = vec4(rootTint(painted.rgb), painted.a);
+        } else if (isWood) woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
+        return swayed;
       };
     },
   };
@@ -190,20 +212,28 @@ const rgbOf = (material: NodeMaterial): { rgb: Node<"vec3">; a: Node<"float"> } 
   return color ? { rgb: color.xyz as Node<"vec3">, a: color.w as Node<"float"> } : { rgb: vec3(1, 1, 1), a: float(1) };
 };
 
+/** Bring vertex paint into the leaf colour before mixing with the ground. */
+function paintedLeaf(material: NodeMaterial): Node<"vec4"> {
+  const base = vec4((material.colorNode ?? materialColor) as unknown as Node<"vec4">);
+  const painted = material.vertexColors ? base.mul(vertexColor()) : base;
+  material.vertexColors = false;
+  return painted;
+}
+
 /** Snow on up-facing surfaces, then the wet darkening (shared by wood and leaves). */
 function surfaceCover(rgb: Node<"vec3">, snow: Node<"float">, wet: Node<"float">, snowColor: Node<"vec3">, from: number, to: number): Node<"vec3"> {
   const up = smoothstep(from, to, max(normalWorld.y, 0));
   return mix(rgb.mul(float(1).sub(wet.mul(0.45))), snowColor, clamp(snow.mul(up), 0, 1));
 }
 
-function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snowColor: Node<"vec3">, crown: boolean, role: "main" | "shadow" | "camera", dots: PointsShading | null): void {
+function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snowColor: Node<"vec3">, crown: boolean, role: "main" | "shadow" | "camera", dots: PointsShading | null, rootTint: RootTint | null): void {
   const leaf = attribute("_leaf", "vec2");
   // Which leaves fall first: the cluster's own threshold, shifted per instance so neighbours do not shed alike.
   // Kept inside (0, 1): no leaf at 0 shown (bare winter), every leaf at 1.
   const jitter = hash(seed).sub(0.5).mul(0.24);
   const keep = clamp(leaf.x.add(jitter), 0.001, 0.999).lessThan(look.foliage);
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(keep) : keep;
-  const { rgb: painted, a } = rgbOf(material);
+  const { rgb: painted, a } = rootTint ? paintedLeaf(material) : rgbOf(material);
   const rgb = crown ? termAlbedo(painted) : painted;
   const shade = crown ? crownShade(leaf.y, look.crownDepth) : null;
   let tinted = shade ? seasonTint(rgb, look.tint).mul(instanceTone(seed)).mul(shade) : rgb.mul(look.tint).mul(float(0.85).add(leaf.y.mul(0.3)));
@@ -222,6 +252,7 @@ function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">,
     tinted = mix(tinted, dots.fruit.mul(light), fruitWeight);
   }
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(visible) : visible;
+  if (rootTint) tinted = rootTint(tinted);
   if (shade && role !== "shadow") {
     const open = material as unknown as Crowned;
     // The crown's normal on both sides of a card, with the painted leaves' own tilt over it.
