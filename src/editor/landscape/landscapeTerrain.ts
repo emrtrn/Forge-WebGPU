@@ -15,7 +15,7 @@
 //   original tile): moving it is its own edit.
 // - Move: only the terrain. When the level moves a drawn terrain's actor (the
 //   gizmo, Details, undo / redo of either), its definition's origin and
-//   world-frame splines follow by the same offset (`moveWorldTerrain`), the
+//   world-frame splines and geology follow (`moveWorldTerrain`), the
 //   definition becomes dirty, the terrain is drawn again. Tiles never change;
 //   rotation and scale are ignored. Puddles, painted foliage and other actors
 //   stay put.
@@ -116,7 +116,11 @@ export function createLandscapeTerrain(options: LandscapeTerrainOptions): Landsc
       if (isZeroMove(delta)) continue;
       const { session } = terrain;
       const moved = moveWorldTerrain(session.world.def, delta);
-      session.world.def = { ...session.world.def, origin: moved.origin, ...(moved.splines ? { splines: moved.splines } : {}) };
+      session.world.def = {
+        ...session.world.def, origin: moved.origin,
+        ...(moved.splines ? { splines: moved.splines } : {}),
+        ...(moved.geology ? { geology: moved.geology } : {}),
+      };
       session.markDefinitionDirty();
       void terrain.definitionChanged();
     }

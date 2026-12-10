@@ -1,6 +1,7 @@
 // Ported from Forge WebGL tests/engine/worldTerrainMove.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest. The water move checks exercise the new persistent actor hierarchy.
 import assert from "node:assert/strict";
+import { createGeologySampler, NEUTRAL_GEOLOGY, normalizeTerrainGeology, type TerrainGeology } from "./terrainGeology.ts";
 import type { TerrainSpline } from "./terrainTypes.ts";
 import { worldTerrainActorPosition } from "./worldTerrainActor.ts";
 import { isZeroMove, moveWorldTerrain, worldTerrainMoveDelta } from "./worldTerrainMove.ts";
@@ -14,6 +15,12 @@ import { terrainActor } from "../forgeImport/placements.ts";
 type Check = (label: string, fn: () => void) => void;
 
 const DEF = { origin: [-128, 2, -64] as [number, number, number], tileQuads: 64, spacing: 2, tilesX: 2, tilesZ: 1 };
+const GEOLOGY: TerrainGeology = {
+  selection: { character: "rugged", profile: "granite.geology.json", profileVersion: 1, generatorVersion: 1 },
+  seed: 42,
+  cellSize: 32,
+  candidates: [{ center: [16, 16], radii: [6, 4], angle: 0, rock: 1, soil: 0.25, exclusion: 0.75 }],
+};
 
 function spline(id: string, world: boolean, position: [number, number, number]): TerrainSpline {
   return {
@@ -44,6 +51,7 @@ export function registerWorldTerrainMoveTests(check: Check): void {
     assert.deepEqual(result.splines![1]!.points[0]!.position, [5, 6, 7], "centre-local splines already follow the terrain");
     assert.deepEqual(splines, before, "inputs are never mutated");
     assert.equal(moveWorldTerrain({ origin: DEF.origin }, [1, 0, 0]).splines, undefined);
+    assert.equal(moveWorldTerrain({ origin: DEF.origin }, [1, 0, 0]).geology, undefined);
   });
 
   check("world terrain move: moving origin and splines back restores the exact values", () => {
@@ -53,6 +61,32 @@ export function registerWorldTerrainMoveTests(check: Check): void {
     assert.deepEqual(back.origin, [0.1, 0.2, 0.3]);
     assert.deepEqual(back.splines![0]!.points[0]!.position, [0.1, 0.2, 0.3]);
     assert.throws(() => moveWorldTerrain({ origin: [Number.MAX_VALUE, 0, 0] }, [Number.MAX_VALUE, 0, 0]), /overflow/);
+  });
+
+  check("world terrain move: geology follows horizontal moves and returns to its generation frame", () => {
+    const def = { ...DEF, geology: structuredClone(GEOLOGY) };
+    const before = structuredClone(def);
+    const first = moveWorldTerrain(def, [14.1, 2, -16]);
+    const there = moveWorldTerrain(first, [0.2, 0, 0]);
+    assert.deepEqual(first.geology?.offset, [14.1, -16]);
+    assert.deepEqual(there.geology?.offset, [14.3, -16]);
+    assert.deepEqual(there.geology?.candidates, def.geology.candidates);
+    const sample = createGeologySampler(there.geology);
+    assert.deepEqual(sample(30.3, 0), createGeologySampler(def.geology)(16, 16));
+    assert.deepEqual(sample(16, 16), NEUTRAL_GEOLOGY);
+    assert.deepEqual(moveWorldTerrain(there, [0, 5, 0]).geology, there.geology);
+    const back = moveWorldTerrain(there, [-14.3, -2, 16]);
+    assert.deepEqual(back.geology, GEOLOGY);
+    assert.deepEqual(def, before);
+  });
+
+  check("terrain geology: normalization preserves a moved offset and omits zero offsets", () => {
+    const { geology } = moveWorldTerrain({ ...DEF, geology: GEOLOGY }, [14.3, 0, -16]);
+    assert.deepEqual(normalizeTerrainGeology(JSON.parse(JSON.stringify(geology))), geology);
+    assert.equal(JSON.stringify(normalizeTerrainGeology({ ...GEOLOGY, offset: [0, 0] })), JSON.stringify(GEOLOGY));
+    for (const offset of [null, [1], [0, 0, 0], ["1", 0], [Infinity, 0], [0, -1e8 - 1]]) {
+      assert.throws(() => normalizeTerrainGeology({ ...GEOLOGY, offset }), /invalid terrain geology offset/);
+    }
   });
 }
 

@@ -12,7 +12,7 @@ export interface TerrainGeologySelection {
 }
 
 export interface GeologyCandidate {
-  /** Affected ellipse in world metres. Its influence tapers to zero at the boundary. */
+  /** Affected ellipse in generation-frame metres. Its influence tapers to zero at the boundary. */
   center: [number, number];
   radii: [number, number];
   angle: number;
@@ -26,6 +26,8 @@ export interface TerrainGeology {
   seed: number;
   cellSize: number;
   candidates: GeologyCandidate[];
+  /** Terrain movement since generation in world X/Z metres. Candidates stay in the generation frame: world = candidate + offset. */
+  offset?: [number, number];
 }
 
 export interface GeologyInfluence {
@@ -56,9 +58,16 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
 
 export function normalizeTerrainGeology(value: unknown): TerrainGeology {
   if (!isJsonObject(value)) throw new Error("invalid terrain geology");
-  const { cellSize, candidates, seed } = value;
+  const { cellSize, candidates, seed, offset } = value;
   if (!inRange(cellSize, 16, 100_000) || !inRange(seed, 0, 0xffffffff) || !Number.isInteger(seed)
     || !Array.isArray(candidates) || candidates.length > 4096) throw new Error("invalid terrain geology grid");
+  let movement: TerrainGeology["offset"];
+  if (offset !== undefined) {
+    if (!Array.isArray(offset) || offset.length !== 2 || !inRange(offset[0], -1e8, 1e8) || !inRange(offset[1], -1e8, 1e8)) {
+      throw new Error("invalid terrain geology offset");
+    }
+    if (offset[0] !== 0 || offset[1] !== 0) movement = [offset[0], offset[1]];
+  }
   const used = new Set<string>();
   const entries = candidates.map((entry): GeologyCandidate => {
     if (!isJsonObject(entry)) throw new Error("invalid terrain geology candidate");
@@ -78,16 +87,19 @@ export function normalizeTerrainGeology(value: unknown): TerrainGeology {
     used.add(key);
     return { center: [x, z], radii: [radii[0], radii[1]], angle, rock, soil, exclusion };
   });
-  return { selection: normalizeTerrainGeologySelection(value.selection), seed, cellSize, candidates: entries };
+  return { selection: normalizeTerrainGeologySelection(value.selection), seed, cellSize, candidates: entries,
+    ...(movement ? { offset: movement } : {}) };
 }
 
 export function createGeologySampler(geology: TerrainGeology | undefined): (x: number, z: number) => Readonly<GeologyInfluence> {
   if (!geology?.candidates.length) return () => NEUTRAL_GEOLOGY;
   const { cellSize } = geology;
+  const [offsetX, offsetZ] = geology.offset ?? [0, 0];
   const indexed = new Map(geology.candidates.map((candidate) => [
     cellKey(...candidate.center, cellSize), { candidate, c: Math.cos(candidate.angle), s: Math.sin(candidate.angle) },
   ]));
-  return (x, z) => {
+  return (worldX, worldZ) => {
+    const x = worldX - offsetX, z = worldZ - offsetZ;
     const hit = indexed.get(cellKey(x, z, cellSize));
     if (!hit) return NEUTRAL_GEOLOGY;
     const { candidate, c, s } = hit;
