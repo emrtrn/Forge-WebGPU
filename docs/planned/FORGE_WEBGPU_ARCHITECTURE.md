@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.135 · 2026-12-08 — PG8.5f çiçek öbekleri ve tek türlü desenler, WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı.
+**Güncelleme** v1.136 · 2026-12-10 — §4.10 jeoloji sözleşmesi (TGE.1).
+
+**Önceki güncelleme** v1.135 · 2026-12-08 — PG8.5f çiçek öbekleri ve tek türlü desenler, WebGPU ölçümü ve kullanıcı görsel kabulüyle kapandı.
 
 **Önceki güncelleme** v1.134 · 2026-12-05 — 8h hasar editörü (`5564b5f`) görsel kabulle kapandı. Editör ve CLI ikili kırılma verisini üretir, runtime uyumlu çıktıyı yükler.
 
@@ -2855,6 +2857,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 ### 4.10 Kalite altyapısı
 
 - **World Builder arazi referansı (TGE.0).** Kıyı ve vadi için aynı brief iki kez üretilir. Tile baytları, global harita, yerleşimler ve foliage kuralları karşılaştırılır. Çıplak görünüm aynı terrain ve aydınlatmayla, bitki kuralları ve yerleştirilmiş nesneler çıkarılarak oluşturulur. İki görünümde kamera pozları ve ölçüm rotası sabittir. [Ölçüm düzeneği](../../tests/smoke/tge/capture.mjs)
+- **Jeoloji sözleşmesi (TGE.1, 2026-12-10).** Seçim ve sürümler brief'te (`geology`), parametreler World Builder paketindeki `*.geology.json` profilinde, üretilen adaylar terrain tanımında (`def.geology`) durur. Yayımlanmış profil dosyası ve üretici sürümü değiştirilmez; yeni çıktı yeni sürüm alır, alan yoksa eski çıktı baytı baytına korunur. Adaylar üretim çerçevesindedir, taşınan arazi `offset` ile eşlenir. Yüzey sorgusunun tek kapısı `engine/terrain/terrainSurface.ts#createTerrainSurfaceQuery`; arazi dışını ve yüklenmemiş tile'ı ayrı bildirir.
 
 - **Test koşucusu:** Vitest; testler modülün yanında, merkezi kayıt dosyası yok
   (D1: `engine-tests.ts` 29.975 satır). Yavaş testler dosya adıyla
