@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.92 · 2026-12-10 — TGE.3 görsel kabulle kapandı. Sırada TGE.2: kaya / toprak geçişi, temas bandı ve kök tonu.
+**Güncelleme** v2.93 · 2026-12-10 — TGE.2'nin kodu tamam (`14e22213`, `59eb6c0d`, `cdd58c2b`): katman kenarı, yüzey önbelleği, kaya temas bandı ve çim kök tonu. Görsel kabul bekliyor.
+
+**Önceki güncelleme** v2.92 · 2026-12-10 — TGE.3 görsel kabulle kapandı. Sırada TGE.2: kaya / toprak geçişi, temas bandı ve kök tonu.
 
 **Önceki güncelleme** v2.91 · 2026-12-10 — TGE.3 kodu tamam (`fce74432`): katmanlı seki ve drenajı izleyen yarıntı. Görsel kabul bekliyor.
 
@@ -698,6 +700,16 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [ ] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
 | [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
 
+#### TGE.2 ara sonucu · 10 Aralık 2026
+
+Kod tamam, kutu kullanıcının görsel kabulüyle kapanacak.
+
+- **Katman kenarı** (`14e22213`). Boya katmanının `transition` ayarı kenarı gürültüyle kırar, yanına ikinci bir katmanın bandını koyar. Yeni dünyalarda kaya kenarında toprak çıkar. Landscape Paint kenarı düzenler ve yüzeyin işlem sırasını gösterir.
+- **Yüzey önbelleği** (`59eb6c0d`). Kamera çevresinde 64 m ve 256 m'lik iki seviye, statik boyayı (renk, pürüzlülük, normal, yükseklik) sayfa sayfa saklar. Düzenleme yalnız dokunduğu sayfaları yeniler. `high` ve `ultra` 1024, `medium` 512 texel, `low` kapalı; yalnız WebGPU.
+- **Tüketiciler** (`cdd58c2b`). Materyalin Ground Blend grubu kaya tabanını zemine, foliage türünün Ground Tint'i çim kökünü zemin rengine yaklaştırır. Starter kayaları, çimleri ve çayır bitkileri kullanır. Jeoloji v2 dünyalarında yamaç kayaları alt kenarları zemine değene kadar gömülür.
+
+Valley'de 1080p High GPU medyanı, önbellek kapalı / açık: kaya pozu 1,64 / 1,77 ms, kök pozu 3,21 / 3,28 ms. Duran kamera 30 karede hiç sayfa çizmedi, bir fırça darbesi yalnız dokunduğu 10 sayfayı yeniledi. `high`'ta önbellek 40 MiB. Açık / kapalı çekimler ve ölçüm: `tests/smoke/tge/surface.mjs`.
+
 #### TGE.3 sonucu · 10 Aralık 2026
 
 Kod `fce74432` ile girdi, kullanıcı karşılaştırma çekimlerini kabul etti. İki operatör makro arazi ve sudan sonra, yol, taban ve yerleşimden önce çalışır:
@@ -851,6 +863,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+10 Aralık 2026 — v2.93: **TGE.2'nin kodu tamam** (`14e22213`, `59eb6c0d`, `cdd58c2b`, [ara sonuç](#tge2-ara-sonucu--10-aralık-2026)). Kutu kullanıcının görsel kabulüyle kapanacak.
 
 10 Aralık 2026 — v2.92: **TGE.3 kapandı** ([sonuç](#tge3-sonucu--10-aralık-2026)), kullanıcı görsel kabulü verdi. TGE.2 başladı.
 

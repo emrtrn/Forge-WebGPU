@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.137 · 2026-12-10 — §4.10 jeolojinin ikinci sürümü: arazi şekilleri (TGE.3).
+**Güncelleme** v1.138 · 2026-12-10 — §4.10 arazi yüzey önbelleği ve katman kenarı (TGE.2).
+
+**Önceki güncelleme** v1.137 · 2026-12-10 — §4.10 jeolojinin ikinci sürümü: arazi şekilleri (TGE.3).
 
 **Önceki güncelleme** v1.136 · 2026-12-10 — §4.10 jeoloji sözleşmesi (TGE.1).
 
@@ -2861,6 +2863,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 - **World Builder arazi referansı (TGE.0).** Kıyı ve vadi için aynı brief iki kez üretilir. Tile baytları, global harita, yerleşimler ve foliage kuralları karşılaştırılır. Çıplak görünüm aynı terrain ve aydınlatmayla, bitki kuralları ve yerleştirilmiş nesneler çıkarılarak oluşturulur. İki görünümde kamera pozları ve ölçüm rotası sabittir. [Ölçüm düzeneği](../../tests/smoke/tge/capture.mjs)
 - **Jeoloji sözleşmesi (TGE.1, 2026-12-10).** Seçim ve sürümler brief'te (`geology`), parametreler World Builder paketindeki `*.geology.json` profilinde, üretilen adaylar terrain tanımında (`def.geology`) durur. Yayımlanmış profil dosyası ve üretici sürümü değiştirilmez; yeni çıktı yeni sürüm alır, alan yoksa eski çıktı baytı baytına korunur. Adaylar üretim çerçevesindedir, taşınan arazi `offset` ile eşlenir. Yüzey sorgusunun tek kapısı `engine/terrain/terrainSurface.ts#createTerrainSurfaceQuery`; arazi dışını ve yüklenmemiş tile'ı ayrı bildirir.
 - **Jeoloji arazi şekilleri (TGE.3, 2026-12-10).** Üretici sürümü 2, seki ve yarıntıyı `def.geology.landforms` içine planlar ve yükseklik alanına uygular (`engine/worldbuilder/geologyLandforms.ts`). Sıra: makro arazi ve su → seki → yarıntı → koruma ağırlığı → boya, yol, taban, yerleşim. Yarıntı drenajı sekili zeminden hesaplanır. Önizleme ve build aynı `shapeBriefTerrain` fonksiyonunu kullanır. Sürüm 1 yükseklik değiştirmez.
+- **Arazi yüzey önbelleği (TGE.2, 2026-12-10).** Dünya başına tek, yalnız WebGPU'da (`render/sync/terrainSurfaceCache.ts`). Kaya ve bitki zeminin rengini, normalini ve yüksekliğini `TerrainSurfaceCache.sample` ile okur; kapsam dışında `weight` 0'dır ve görünüm eskisi gibi kalır. Yalnız statik boyayı tutar: kar, ıslaklık ve tekerlek izi girmez. Her an atılıp yeniden kurulabilir; oyun, fizik ve kayıt onu okumaz. Katman kenarı (`transition`) da yalnız görseldir: boya ağırlıklarını ve fizik yüzeyini değiştirmez. Arazi materyali ve önbellek aynı `terrainComposite`'i çizer.
 
 - **Test koşucusu:** Vitest; testler modülün yanında, merkezi kayıt dosyası yok
   (D1: `engine-tests.ts` 29.975 satır). Yavaş testler dosya adıyla
