@@ -1,4 +1,4 @@
-import { DataTexture, DepthTexture, FloatType, RedFormat, UnsignedByteType, UnsignedIntType, ViewportDepthTextureNode, type Texture } from "three/webgpu";
+import { DataTexture, RedFormat, UnsignedByteType, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { LAKE_WAVE_COMPONENTS, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import { iceVertexGain, type LakeIce, type LakeIceTextures } from "./lakeIce.ts";
@@ -6,13 +6,14 @@ import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
+import { readWaterSceneDepth, type createWaterSceneDepth } from "./waterSceneDepth.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
-const { abs, attribute, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, clamp, cos, dFdx, dFdy, dot, exp,
+const { abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, exp,
   float, floor, Fn, fract, length, max, min, mix, positionGeometry, positionView, positionViewDirection, pow, screenUV,
-  select, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4, viewportSharedTexture } = TSL;
+  select, sin, smoothstep, texture, varying, vec2, vec3, vec4, viewportSharedTexture } = TSL;
 
 export interface LakeMaterialOptions {
   readonly iceState: LakeIce;
@@ -30,7 +31,7 @@ export interface LakeMaterialOptions {
   readonly foamScale: number;
   readonly foamSpeed: number;
   readonly coverage: ReturnType<typeof createLakeCoverage>;
-  readonly sceneDepth: ReturnType<typeof createLakeSceneDepth>;
+  readonly sceneDepth: ReturnType<typeof createWaterSceneDepth>;
 }
 
 /** The two source faces per cell are distinct, even at a dry island or a disconnected cut. */
@@ -51,26 +52,6 @@ export function createLakeCoverage({ min: origin, nx, nz, spacing, triangles }: 
     },
     dispose: () => atlas.dispose(),
   };
-}
-
-/** Reuse one opaque depth snapshot for the lakes in this view. Three's viewport
- * copy can read a single-sample attachment. Direct MSAA uses the geometry depth. */
-export function createLakeSceneDepth(reversedDepth: boolean) {
-  const depth = new DepthTexture(1, 1, reversedDepth ? FloatType : UnsignedIntType);
-  depth.name = "lake scene depth";
-  const capture = new ViewportDepthTextureNode(screenUV, null, depth);
-  const available = uniform(false);
-  // Keep the snapshot world-owned, including when the active post pipeline changes its target.
-  capture.getTextureForReference = () => depth;
-  const copy = capture.updateBefore.bind(capture);
-  capture.updateBefore = (frame) => {
-    const target = frame.renderer?.getRenderTarget();
-    available.value = target?.samples === 0 && target.depthTexture?.type === depth.type && target.depthTexture.format === depth.format;
-    return available.value ? copy(frame) : undefined;
-  };
-  // The shifted read shares the copy. Sampling the viewport node twice would
-  // create two capture nodes and submit two copies of the same attachment.
-  return { capture, sample: texture(depth), available, dispose: () => depth.dispose() };
 }
 
 export function createLakeWaveNodes(params: LakeWaveParameters, time: ShaderNode, ice: LakeIce) {
@@ -157,14 +138,7 @@ const Column = TSL.struct({ through: "vec3", scatter: "vec3" });
 /** Read the visible bed and use the geometric water depth as the shoreline limit. */
 export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode, level: ShaderNode) {
   const { capture, sample, available } = options.sceneDepth;
-  const read = (uv: ShaderNode, depthSample: ShaderNode) => {
-    const z = depthSample.toVar();
-    const point = TSL.getViewPosition(uv, z, cameraProjectionMatrixInverse).toVar();
-    const world = cameraWorldMatrix.mul(vec4(point, 1)).xyz.toVar();
-    const behind = TSL.isBackgroundDepth(z).not().and(point.z.lessThan(positionView.z.sub(0.001)));
-    return { point, world, behind };
-  };
-  const base = read(screenUV, capture.x);
+  const base = readWaterSceneDepth(screenUV, capture.x);
   const visibleDepth = select(available.and(base.behind), max(0, level.sub(base.world.y)), depth);
   const edge = min(depth, visibleDepth);
   const path = select(available.and(base.behind), length(base.point.sub(positionView)),
@@ -177,7 +151,7 @@ export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode,
       const shifted = screenUV.add(bend.mul(smoothstep(0, 0.35, edge)).mul(0.06 * options.refractionStrength)).toVar();
       TSL.If(available.and(shifted.x.greaterThan(0.001)).and(shifted.x.lessThan(0.999))
         .and(shifted.y.greaterThan(0.001)).and(shifted.y.lessThan(0.999)), () => {
-        const next = read(shifted, sample.sample(shifted).x);
+        const next = readWaterSceneDepth(shifted, sample.sample(shifted).x);
         TSL.If(next.behind.and(next.world.y.lessThan(level.sub(0.003))).and(options.coverage.contains(next.world.xz)), () => {
           uv.assign(shifted);
           opticalPath.assign(length(next.point.sub(positionView)));

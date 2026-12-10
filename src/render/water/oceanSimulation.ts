@@ -8,9 +8,9 @@ const TAU = 2 * Math.PI;
 
 export interface OceanCascadeTexture {
   readonly length: number;
-  /** Horizontal X, height, horizontal Z, crest foam. */
+  /** Horizontal X, height, horizontal Z, spare. */
   readonly displacement: StorageTexture;
-  /** Slope X, slope Z, displacement Jacobian, spare. */
+  /** Slope X, slope Z, displacement Jacobian, crest foam. */
   readonly slopes: StorageTexture;
 }
 
@@ -80,8 +80,8 @@ function createCascade(cascade: ReturnType<typeof oceanCascades>[number], waves:
     const foam = max(history.element(instanceIndex).mul(exp(uDt.mul(-0.85))), float(0.7).sub(jacobian).mul(2).clamp(0, 1)).toVar();
     history.element(instanceIndex).assign(foam);
     const xy = uvec2(instanceIndex.mod(size), instanceIndex.div(size));
-    textureStore(displacement, xy, vec4(wave.x.mul(waves.choppiness), wave.z, wave.y.mul(waves.choppiness), foam));
-    textureStore(slopes, xy, vec4(gradient.x.div(max(xx, 0.2)), gradient.y.div(max(zz, 0.2)), jacobian, 0));
+    textureStore(displacement, xy, vec4(wave.x.mul(waves.choppiness), wave.z, wave.y.mul(waves.choppiness), 0));
+    textureStore(slopes, xy, vec4(gradient.x.div(max(xx, 0.2)), gradient.y.div(max(zz, 0.2)), jacobian, foam));
   })().compute(count);
 
   return {

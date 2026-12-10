@@ -1,6 +1,6 @@
 # Ocean aktörü için sahil dalgası ve köpük planı
 
-**10 Aralık 2026 · Faz 0–3 çalışıyor, Faz 4 uygulamada.**
+**10 Aralık 2026 · Faz 0–4 çalışıyor, Faz 5 doğrulamada.**
 
 Hedef, sahilden bakarken tek bir dalgayı açık sudaki kabarıklığından kumda bıraktığı ıslak ize kadar takip edebilmek. En ayırt edici an üçüncü videoda görülüyor. Yeni bir tepe kıyıya yaklaşırken önceki dalganın ince köpüğü hâlâ sığlığın üzerinde. İlk oynatılabilir kesit bu anı sade bir kum kıyısında kuracak. Ardından aynı hareket gün batımı ışığında, kaya dibinde ve iskele altında sınanacak.
 
@@ -80,9 +80,11 @@ Geri çekilme su ağı ve zemin için aynı dalga grubundan ve arazi eğiminden 
 
 ### Faz 4 · Sığ su ışığı ve kaya/iskele teması
 
-- [ ] Aynı yüzeyi gündüz ve gün batımında ayarla. Gündüz önden görülen sığ suda taban, derinliğe doğru su sütununun rengi ve tepede ışık geçirgenliği okunmalı. Alçak güneşte ince film ışık izini taşımalı, pürüzlü köpük bu izi parçalamalı. Mevcut soğurma, kırılma, pürüzlülük ve planar/çevre yansımasıyla başla.
-- [ ] Araziye işlenmiş kayalık ile bağımsız kaya ve iskele ayağını ayrı çek. Önce mevcut örtülme, sahne derinliği ve yansımayla temasın yeterliliğine bak. Katı mesh'in önüne taşan kırılma örneklerini sınırla. Dar bir temas köpüğü gerekiyorsa dalga o noktaya ulaştığında etkinleşsin. Ekran derinliğine dayanan denemeyi kamera dönerken ve nesne ekran kenarından çıkarken ayrıca karşılaştır.
+- [x] Aynı yüzeyi gündüz ve gün batımında ayarla. Gündüz önden görülen sığ suda taban, derinliğe doğru su sütununun rengi ve tepede ışık geçirgenliği okunmalı. Alçak güneşte ince film ışık izini taşımalı, pürüzlü köpük bu izi parçalamalı. Mevcut soğurma, kırılma, pürüzlülük ve planar/çevre yansımasıyla başla.
+- [x] Araziye işlenmiş kayalık ile bağımsız kaya ve iskele ayağını ayrı çek. Önce mevcut örtülme, sahne derinliği ve yansımayla temasın yeterliliğine bak. Katı mesh'in önüne taşan kırılma örneklerini sınırla. Dar bir temas köpüğü gerekiyorsa dalga o noktaya ulaştığında etkinleşsin. Ekran derinliğine dayanan denemeyi kamera dönerken ve nesne ekran kenarından çıkarken ayrıca karşılaştır.
 - **Çıkış ölçütü.** Birinci videonun 8–11. saniyelerindeki ışık izi, üçüncü videonun 1–4. saniyelerindeki kayalık boşluklar ve ikinci videodaki iskele yansıması eşdeğer açılarda okunuyor. Bağımsız kayanın üstünde su rengi, ayak çevresinde sürekli beyaz halka veya iskele altında ikinci bir siluet oluşmuyor. Sabit renk ayarlarıyla iki ışık koşulu da kabul edilebiliyor.
+
+Ocean ve Lake aynı opak sahne derinliği kopyasını kullanıyor. Sığdaki kaydırılmış kırılma örneği su yüzeyinin gerisinde ve aynı derinlik aralığındaysa geçerli. Doğrudan MSAA çiziminde renk merkezdeki örnekten geliyor. FFT köpüğü eğim dokusunun boş kanalına taşındığı için derinlik okuması Ocean'ın fragment doku bütçesi içinde kalıyor. Tepe köpüğü gün ışığında daha açık, alçak güneşte köpük dokusu yansımayı parçalıyor. Gündüz ve alçak güneş çekimleri `.forge-cache/tge/ocean-surf-TlMLd9/clips/`, nesnelerin kadrajdan çıktığı son SMAA çekimi `.forge-cache/tge/ocean-surf-dWmXnV/clips/rock-turn.mp4` altında. Bağımsız kayanın üstü ve iskele ayaklarının yansıması seçiliyor. Temas için mevcut dalga köpüğü ve örtülme yeterli görüldü. Lake editör/kayıt/Play regresyonu gerçek WebGPU'da geçti.
 
 ### Faz 5 · Aktör ayarları, performans ve son kabul
 
@@ -91,4 +93,4 @@ Geri çekilme su ağı ve zemin için aynı dalga grubundan ve arazi eğiminden 
 - [ ] High profilinde toplam Ocean için ek GPU süresini p95'te **4 ms**, ek kalıcı belleği **64 MiB**, tepe belleği **96 MiB** içinde tut. Faz 7'de RTX 3060 ile ölçülen **1,31 ms / 53,42 MiB / 53,42 MiB** tarihî karşılaştırmadır. Low ve Medium'da önce köpüğün ince ayrıntısı azaltılabilir. Hareketli su kenarı her profilde okunmalı. Mevcut Ocean fragment yolunun 16 örneklenen doku sınırını ve ortak su atlasını hesaba kat. [Faz 7 ölçüm hedefleri](../archive/PHASE_7.md)
 - **Çıkış ölçütü.** Editör ve Play'de üç referans açıdan başlangıç/sonuç klipleri, yakın kıyı maliyet farkı ve toplam Ocean ölçümü birlikte incelenmiş. [Ocean yüzey smoke'u](../../tests/smoke/oceanSurface.smoke.ts) ile su altı ve açık deniz, Coast ile nehir ağzı, paylaşılan kıyı kodu değiştiyse Lake ile kabul edilmiş göl görünümü kontrol edilmiş. Görsel kapanış kullanıcının hareketli çekimleri değerlendirmesiyle yapılır.
 
-**Sıradaki adım**, sığ su ışığını ve kırılmayı gündüz ve alçak güneşte ayarlamak, kaya ve iskele temasını sınamak.
+**Sıradaki adım**, mevcut Ocean ayarlarını editör ve Play'de denetlemek, başlangıç/sonuç kliplerini ve eşleştirilmiş GPU ölçümünü almak.

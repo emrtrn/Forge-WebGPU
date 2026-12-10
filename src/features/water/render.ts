@@ -32,7 +32,8 @@ import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { createOceanDepth } from "../../render/water/oceanDepth.ts";
 import { createLakeIce, type LakeIceTextures } from "../../render/water/lakeIce.ts";
-import { createLakeCoverage, createLakeSceneDepth, type LakeMaterialOptions } from "../../render/water/lakeMaterial.ts";
+import { createLakeCoverage, type LakeMaterialOptions } from "../../render/water/lakeMaterial.ts";
+import { createWaterSceneDepth } from "../../render/water/waterSceneDepth.ts";
 import { prepareOceanGrid } from "../../render/water/oceanGrid.ts";
 import { prepareOceanSimulation } from "../../render/water/oceanSimulation.ts";
 import { createReflectiveSurfaces } from "../../render/water/reflectiveSurfaces.ts";
@@ -125,7 +126,8 @@ export default defineRenderBinding({
     let seconds = 0;
     let preview = true;
     let foamTexture: Texture | null = null;
-    let lakeDepth: ReturnType<typeof createLakeSceneDepth> | null = null;
+    let sceneDepth: ReturnType<typeof createWaterSceneDepth> | null = null;
+    const opaqueDepth = () => sceneDepth ??= createWaterSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
     // Every body's data for the terrain in one texture: one binding however many lakes, rivers and oceans.
     const pool = new WaterDataPool();
     const editing = () => ctx.world.services.get(TerrainEditingKey);
@@ -173,7 +175,7 @@ export default defineRenderBinding({
         appearance: authored.data,
         ...(ocean && authored.kind === "ocean" ? {
           ocean: ocean.depth, oceanWaves: authored.data.waves, oceanSun: uniform(ctx.lighting.sunDirection),
-          cascades: ocean.simulation?.textures ?? [],
+          oceanSceneDepth: opaqueDepth(), cascades: ocean.simulation?.textures ?? [],
         } : {}),
         ...(lake ? { lake } : {}),
         waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
@@ -300,7 +302,6 @@ export default defineRenderBinding({
               ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
               ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz, band) } : {}),
             };
-            lakeDepth ??= createLakeSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
             const lakeShape: Omit<LakeShape, "version"> = {
               lake: entry.actor.id, terrain: terrain.actor,
               input: lakeFieldInput(connected, shape, snapshot),
@@ -311,7 +312,7 @@ export default defineRenderBinding({
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
               { effect, disposeLake, lakeShape, lakeRipples: { query, waves, state: new LakeRippleState() }, shore: motion },
-              { ...data, iceState, iceTextures: ice.textures, waves, normal, coverage, sceneDepth: lakeDepth });
+              { ...data, iceState, iceTextures: ice.textures, waves, normal, coverage, sceneDepth: opaqueDepth() });
           } catch (error) {
             effect?.dispose();
             disposeLake();
@@ -649,7 +650,7 @@ export default defineRenderBinding({
         mirrors.dispose();
         for (const id of [...entries.keys()]) remove(id, false);
         foamTexture?.dispose();
-        lakeDepth?.dispose();
+        sceneDepth?.dispose();
         pool.dispose();
       },
     };

@@ -16,25 +16,32 @@ const [levelSource, ...flags] = process.argv.slice(2);
 assert.ok(levelSource, "Supply the seed 1203 west CoastBare level folder from tge/prepare.mjs.");
 const source = resolve(levelSource);
 const noFoam = flags.includes("--no-foam");
+const depthPass = flags.includes("--depth");
 const poseIds = flags.find(flag => flag.startsWith("--poses="))?.slice("--poses=".length).split(",");
-assert.ok(flags.every(flag => flag === "--no-foam" || flag.startsWith("--poses=")), "Unrecognized capture option.");
+assert.ok(flags.every(flag => flag === "--no-foam" || flag === "--depth" || flag.startsWith("--poses=")), "Unrecognized capture option.");
 const level = "content/levels/SurfCoast";
 const fps = 30;
 const frames = 10 * fps;
 const viewport = { width: 1280, height: 720 };
 const overhead = { position: [-268, 7.8, 9], target: [-278, 0, 0] };
+const pier = { position: [-269.8, 1.7, 24], target: [-272.5, 0.25, 37] };
 const allPoses = [
   { id: "sand-oblique", ...overhead, hour: 12 },
   { id: "sand-side", position: [-279.6, 0.72, 8], target: [-282, 0.18, -7], hour: 12 },
   { id: "sand-sunset", ...overhead, hour: 17.75 },
-  { id: "rock-pier", position: [-269.8, 1.7, 24], target: [-272.5, 0.25, 37], hour: 12 },
+  { id: "rock-pier", ...pier, hour: 12 },
   { id: "shore-walk", position: [-273, 1.7, -5], target: [-273.8, 0.2, 9], hour: 12, travel: [4.5, 0, 15] },
 ];
+const contactPoses = [
+  { id: "rock-sunset", ...pier, hour: 17.75 },
+  { id: "rock-turn", ...pier, hour: 12, aimTravel: [-17, 0, -8] },
+];
+if (poseIds?.some(id => contactPoses.some(pose => pose.id === id))) allPoses.push(...contactPoses);
 const inletPoses = [
   { id: "river-mouth", ...overhead, hour: 12, travel: [4, 0, -18], fixedTarget: true },
   { id: "lod-crossing", ...overhead, hour: 12, travel: [36, 3, 0], fixedTarget: true },
 ];
-const relief = { id: "bank-relief", position: [-264, 8.4, -12], target: [-281, 0, -22], hour: 12, travel: [-2, 0, -16], fixedTarget: true };
+const relief = { id: "bank-relief", position: [-254, 12, -12], target: [-277, 0, -22], hour: 12, travel: [-2, 0, -16], fixedTarget: true };
 if (poseIds?.includes(relief.id)) allPoses.push(relief);
 if (poseIds?.some(id => inletPoses.some(pose => pose.id === id))) allPoses.push(...inletPoses);
 assert.ok(!poseIds || poseIds.every(id => allPoses.some(pose => pose.id === id)), "Unknown capture pose.");
@@ -48,6 +55,8 @@ const terrainFile = join(folder, "terrain", "terrain.terrain.json");
 if (poses.includes(relief)) {
   const terrain = JSON.parse(await readFile(terrainFile, "utf8"));
   const { data } = terrain;
+  const rockLayer = data.layers.findIndex(layer => layer.id === "rock");
+  assert.ok(rockLayer >= 0);
   const tiles = new Map();
   const bump = (x, z, cx, cz, radiusX, radiusZ) => Math.max(0, 1 - ((x - cx) / radiusX) ** 2 - ((z - cz) / radiusZ) ** 2) ** 2;
   for (const summary of data.tiles) {
@@ -58,9 +67,15 @@ if (poses.includes(relief)) {
     for (let v = 0; v < tile.heights.length; v++) {
       const x = data.origin[0] + (tile.x * data.tileQuads + v % tile.size) * data.spacing;
       const z = data.origin[2] + (tile.z * data.tileQuads + Math.floor(v / tile.size)) * data.spacing;
-      const delta = 1.75 * bump(x, z, -282, -22, 8, 8) - 0.62 * bump(x, z, -264, -22, 5, 5);
+      const bank = bump(x, z, -282, -22, 8, 8);
+      const delta = 1.75 * bank - 0.62 * bump(x, z, -264, -22, 5, 5);
       if (delta === 0) continue;
       tile.heights[v] += delta;
+      const stone = Math.min(1, bank * 3);
+      for (let layer = 0; layer < tile.layerCount; layer++) {
+        const slot = (Math.floor(layer / 4) * tile.heights.length + v) * 4 + layer % 4;
+        tile.weights[slot] = Math.round(tile.weights[slot] * (1 - stone) + (layer === rockLayer ? 255 * stone : 0));
+      }
       changed = true;
     }
     if (changed) {
@@ -114,13 +129,20 @@ if (poses.some(pose => inletPoses.includes(pose))) {
   });
   props.push(river);
 }
+if (depthPass) {
+  const post = scene.actors.flatMap(actor => Object.values(actor.components)).find(component => component.type === "forge.postProcess@1");
+  if (post) post.antialias = "smaa";
+  else props.push(prop(props.length + 1, "Surf Post Process", [0, 0, 0], [1, 1, 1], {
+    post: { type: "forge.postProcess@1", antialias: "smaa" },
+  }));
+}
 scene.actors.push(...props);
 await writeFile(levelFile, JSON.stringify(scene));
 const output = join(run, "clips");
 await mkdir(output);
 console.log(output);
 const report = { revision: git(["rev-parse", "HEAD"]), source, level, ocean, props, viewport, dpr: 1, profile: "high",
-  fps, frames, dtMs: 1000 / fps, noFoam, poses, results: [] };
+  fps, frames, dtMs: 1000 / fps, noFoam, depthPass, poses, results: [] };
 await withCaptureBrowser(run, async (browser, baseURL) => {
   const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: 1 });
   const errors = watchPageErrors(page);
@@ -134,6 +156,10 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
   const canvas = page.locator("canvas[data-forge-ready='1']");
   report.backend = await requireWebGpu(canvas);
   report.browser = browser.version();
+  if (depthPass) {
+    await page.waitForFunction(() => JSON.parse(document.querySelector("canvas[data-forge-perf]")?.dataset.forgePerf ?? "{}").pipeline?.includes("smaa"));
+    report.pipeline = JSON.parse(await canvas.getAttribute("data-forge-perf")).pipeline;
+  }
   for (const actor of [ocean, river].filter(Boolean)) {
     await page.waitForFunction(async id => (await window.__forgeDev.waterResult(id)) === "Hazır.", actor.id, { timeout: 60000 });
   }
@@ -177,9 +203,10 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
     for (let i = 0; i < frames; i++) {
       const ran = await page.evaluate(async ({ pose, i, frames, fps }) => {
         const dev = window.__forgeDev;
-        if (pose.travel) {
-          const offset = v => v.map((n, axis) => n + pose.travel[axis] * i / (frames - 1));
-          dev.moveCamera(...offset(pose.position), pose.fixedTarget ? pose.target : offset(pose.target));
+        if (pose.travel || pose.aimTravel) {
+          const offset = (v, delta) => delta ? v.map((n, axis) => n + delta[axis] * i / (frames - 1)) : v;
+          const target = offset(pose.target, pose.aimTravel ?? (pose.fixedTarget ? null : pose.travel));
+          dev.moveCamera(...offset(pose.position, pose.travel), target);
         }
         return (await dev.step(1000 / fps)).ran;
       }, { pose, i, frames, fps });

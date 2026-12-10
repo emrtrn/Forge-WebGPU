@@ -13,6 +13,7 @@ import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
 import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
+import { oceanRefraction, type createWaterSceneDepth } from "./waterSceneDepth.ts";
 import foamUrl from "./water-foam.png?url";
 
 /** Forge WebGL's procedural, repeating foam texture (tools/bake-water-foam.mjs). */
@@ -83,6 +84,7 @@ interface WaterMaterialOptions {
   readonly ocean?: ReturnType<typeof createOceanDepth>;
   readonly oceanWaves?: OceanWaves;
   readonly oceanSun?: Node<"vec3">;
+  readonly oceanSceneDepth?: ReturnType<typeof createWaterSceneDepth>;
   readonly lake?: LakeMaterialOptions;
   readonly cascades?: readonly OceanCascadeTexture[];
   readonly waveHeight: number;
@@ -220,12 +222,15 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const wake = exp(across.sub(0.9).div(1.35).pow2().negate()).mul(smoothstep(0, 0.95, across)).mul(visible);
     return vec3(crest, across.mul(crest).mul(-0.17), wake);
   })().toVar() : null;
+  const spectrum = cascades.map(cascade => ({
+    length: cascade.length, sample: texture(cascade.slopes, meanPosition.xz.div(cascade.length)).toVar(),
+  }));
   const waterSlope: ShaderNode = Fn(() => {
     let slope: ShaderNode = vec2(0);
     if (cascades.length) {
-      for (const cascade of cascades) {
+      for (const cascade of spectrum) {
         const fade = float(1).sub(smoothstep(cascade.length * 5, cascade.length * 11, length(positionWorld.sub(cameraPosition))));
-        slope = slope.add(texture(cascade.slopes, meanPosition.xz.div(cascade.length)).xy.mul(fade));
+        slope = slope.add(cascade.sample.xy.mul(fade));
       }
       slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     } else if (lake && lakeWaves) {
@@ -245,7 +250,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   })();
   const filteredRoughness = lake
     ? clamp(roughness.add(max(length(TSL.dFdx(waterSlope)), length(TSL.dFdy(waterSlope))).mul(1.25)), 0.04, 1)
-    : roughness;
+    : surfSlope ? mix(roughness, max(roughness, 0.26), smoothstep(0.04, 0.28, length(surfSlope))) : roughness;
   const ice = lake ? lakeIceLook(lake.iceState, lake.iceTextures, meanPosition.xz, depth, motion?.openDirection ?? [1, 0], {
     slope: waterSlope, shallow, deep, absorption, roughness: filteredRoughness, reflection: reflectionStrength,
   }) : null;
@@ -254,7 +259,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const crest: ShaderNode = Fn(() => {
     if (!cascades.length) return options.river ? attribute("waterFoam", "float") : float(0);
     let white: ShaderNode = float(0);
-    for (const cascade of cascades) white = max(white, texture(cascade.displacement, meanPosition.xz.div(cascade.length)).w);
+    for (const cascade of spectrum) white = max(white, cascade.sample.w);
     return white.mul(smoothstep(0.45, 3, depth)).mul(mouth);
   })();
   const foamScale = lake?.foamScale ?? 1, foamSpeed = lake?.foamSpeed ?? 1;
@@ -337,8 +342,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const foam = ice ? waterFoam.mul(ice.open) : waterFoam;
   // Diffuse scattering in a layer of bubbles supplies the fill that a
   // planar reflection cannot provide. Let it follow the daylight at dusk.
-  const foamLight = ocean && options.oceanSun ? vec3(0.63, 0.73, 0.78).mul(foam)
-    .mul(smoothstep(-0.08, 0.65, options.oceanSun.y).mul(0.78).add(0.035)) : null;
+  const foamLight = ocean && options.oceanSun ? vec3(0.74, 0.88, 0.93).mul(foam)
+    .mul(smoothstep(-0.12, 0.35, options.oceanSun.y).mul(1.48).add(0.04)) : null;
   // Beer–Lambert optical thickness grows for grazing views and deeper beds.
   const opticalPath = max(depth, 0).div(max(abs(dot(normalView, positionViewDirection)), 0.22));
   const transmittance = exp(opticalPath.div(absorption).negate());
@@ -361,18 +366,23 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const waterOpacity = smoothstep(0, 0.065, shoreEdge);
     material.opacityNode = lakeCrest ? max(waterOpacity, foam.mul(smoothstep(0, 0.016, shoreEdge)).mul(0.9)) : waterOpacity;
   } else {
-    const foamColor = foamLight ? vec3(0.42, 0.48, 0.49) : vec3(0.86, 0.94, 0.93);
+    const foamColor = foamLight ? vec3(0.28, 0.34, 0.35) : vec3(0.86, 0.94, 0.93);
     material.colorNode = mix(mix(deep, shallow, transmittance), foamColor, foam);
     if (foamLight) material.emissiveNode = foamLight;
     const refractedUv = screenUV.add(normalSlope.mul(smoothstep(0, 1.5, depth)).mul(0.007)).clamp(0.001, 0.999);
     if (ocean) {
-      // The sea floor's light passes the water column: red goes first, so a pale bed under shallows reads
-      // turquoise instead of a milky film. Opaque enough that the shelf is seen as water.
-      const columnTint = exp(opticalPath.mul(vec3(0.34, 0.09, 0.055)).negate());
+      const crestDepth = max(depth.add(positionWorld.y.sub(meanPosition.y)), 0);
+      const fallbackPath = crestDepth.div(max(abs(dot(finalNormal, positionViewDirection)), 0.22));
+      const ray = options.oceanSceneDepth ? oceanRefraction(options.oceanSceneDepth, normalSlope, crestDepth, meanPosition.y, fallbackPath) : null;
+      const path = ray?.z ?? fallbackPath;
+      const clear = exp(path.div(absorption).negate());
+      // Red is absorbed more quickly. Short rays through a thin sheet still
+      // show the bed and longer rays through the crest show the water column.
+      const columnTint = exp(path.div(absorption).mul(vec3(2.8, 0.78, 0.41)).negate());
       material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam)
         .mul(smoothstep(0, surf ? OCEAN_FILM_BLEND_DEPTH : 0.025, shoreDepth));
-      material.backdropNode = viewportSharedTexture(refractedUv).rgb.mul(columnTint);
-      material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.85);
+      material.backdropNode = viewportSharedTexture(ray?.xy ?? screenUV).rgb.mul(columnTint);
+      material.backdropAlphaNode = clear.mul(float(1).sub(foam)).mul(0.87);
     } else {
       material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
       material.backdropNode = viewportSharedTexture(refractedUv).rgb;
@@ -414,8 +424,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
           : lakeBody);
       } else {
         const fresnel = float(0.02).add(pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 5).mul(0.98));
+        const reflectionUv = next ? planarReflectionUv(next).add(normalSlope.mul(0.009)) : null;
+        const glossy = ocean ? foam.mul(0.82).oneMinus() : float(1);
         const reflected = next
-          ? next.node.sample(planarReflectionUv(next).add(normalSlope.mul(0.009))).rgb.mul(fresnel).mul(reflectionStrength)
+          ? next.node.sample(ocean ? reflectionUv.clamp(0.004, 0.996) : reflectionUv).rgb.mul(fresnel).mul(glossy).mul(reflectionStrength)
           : null;
         material.emissiveNode = reflected && foamLight ? reflected.add(foamLight) : reflected ?? foamLight;
       }
