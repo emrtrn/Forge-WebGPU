@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.90 · 2026-12-10 — TGE.1 kapandı (`a6123a39`, `2a990e94`, `eda84b08`). Sırada TGE.3: çıplak arazide doğal seki ve yarıntı.
+**Güncelleme** v2.91 · 2026-12-10 — TGE.3 kodu tamam (`fce74432`): katmanlı seki ve drenajı izleyen yarıntı. Görsel kabul bekliyor.
+
+**Önceki güncelleme** v2.90 · 2026-12-10 — TGE.1 kapandı (`a6123a39`, `2a990e94`, `eda84b08`). Sırada TGE.3: çıplak arazide doğal seki ve yarıntı.
 
 **Önceki güncelleme** v2.89 · 2026-12-09 — Aynı ailenin bitki türleri tek GPU grubunda birleşti (`dec31a10`): World Builder alçak pozunda gönderim 5,7 → 3,1 ms, nesne 221 → 106. Voxel (ALWR-1/2) ertelendi (kullanıcı kararı). [ALWR §0.1](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md#01-alwr-0-kapanışı-temel-ölçüm-2026-12-09)
 
@@ -653,7 +655,7 @@ Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
-**10 Aralık 2026 · TGE.0 ve TGE.1 tamamlandı. TGE.3 sürüyor, TGE.2 bekliyor (kullanıcı kararı).** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+**10 Aralık 2026 · TGE.0 ve TGE.1 tamamlandı. TGE.3'ün kodu tamam, görsel kabul bekliyor. Sırada TGE.2.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
 
 #### Başlangıç durumu ve yeniden kullanılacak parçalar
 
@@ -693,6 +695,17 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [ ] **TGE.5 · Dört yapısal kaya ailesi** — 3, 4 | Önce outcrop ve cliff face, ardından ledge ve shelf. Kaya üreticisinden uygun LOD/bütçe parçalarını kullan. Falezde kesit sürekliliği, platformda ayak basılabilir üst yüzey üret. Öneri: kararlı kimlikli statik model yerleşimi, paylaşılan materyal ve basitleştirilmiş collider. Planlama öncesi footprint ile son zemindeki mesh ankrajı ayrı uygulanır. | Dört aile düzenlenebilir ve kayıt sonrası aynı yerde açılır. Karakter platformda durur, falez geçişi engeller. Kenarda raycast, render ve collider eşleşir. Tile/hücre yükle-boşalt ve LOD geçişinde çift collider, yüzen kaya veya açıklık oluşmaz. Draw, üçgen ve fizik belleği kaydedilir. |
 | [ ] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
 | [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
+
+#### TGE.3 durumu · 10 Aralık 2026
+
+Kod `fce74432` ile girdi, kutu kullanıcının görsel kabulünü bekliyor. İki operatör makro arazi ve sudan sonra, yol, taban ve yerleşimden önce çalışır:
+
+- **Seki.** Yamacı geniş katman kuşaklarına böler. Basamaklar süzülmüş yüksekliği izler, katmanlar yer yer zayıflayıp kopar. Yalnız profildeki eğim aralığında oluşur.
+- **Yarıntı.** Sekili zeminde su akışını hesaplar, su toplanan hatları oyar. Kollar ana hatta yatak düzeyinde birleşir, hat aşağı indikçe genişler.
+
+Su, yol, taban, yerleşim, vadi tabanı ve plaj çevresinde etki sıfıra iner. Arazi aralığına göre çok dar kalan yarıntı üretilmez. Yeni dünyalar `granite-v2` ve `layered-sandstone-v2` profillerini kullanır. v1 profilli ve jeolojisiz dünyalar aynı baytları verir.
+
+Doğrulama: World Builder, terrain ve `tools/world` testleri (86 dosya, 580 test) ile editörün World Builder senaryoları geçti. Önizleme ile build aynı şekilleri üretir, ortak tile kenarları eşittir. Nötr / jeoloji karşılaştırma çekimleri `tests/smoke/tge/landforms.mjs` ile alınır.
 
 #### TGE.1 sonucu · 10 Aralık 2026
 
@@ -836,6 +849,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+10 Aralık 2026 — v2.91: **TGE.3'ün kodu tamam** (`fce74432`, [durum](#tge3-durumu--10-aralık-2026)). Jeolojinin ikinci sürümü çıplak araziye katmanlı seki ve birleşen yarıntı ağı oyar. İlk tasarım (tek tek elips seki ve tekil yarıntı) doğal görünmediği için değiştirildi. Kutu kullanıcının görsel kabulüyle kapanacak.
 
 10 Aralık 2026 — v2.90: **TGE.1 kapandı** ([sonuç](#tge1-sonucu--10-aralık-2026)). Jeoloji profili sözleşmesi ve yüzey sorgusu `a6123a39` ile girmişti; kapanışta arazi taşınınca jeolojinin yerinde kalması düzeltildi (`eda84b08`). Kullanıcı kararıyla TGE.2'den önce TGE.3 yapılıyor.
 
