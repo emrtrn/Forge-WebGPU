@@ -10,7 +10,7 @@
 //   MRT budget probed on the device (`data-forge-mrt-probe`) and the badge.
 // - Frames go through the frame pipeline (render/pipeline): rebuilt when the
 //   plan (quality profile, Post Process switches), the world or the camera
-//   changes, never per frame.
+//   changes, never per frame. The world's offscreen caches draw before it.
 // - Size follows the container (ResizeObserver); the pixel ratio is asked
 //   every frame, so a move to another monitor is picked up: the device ratio
 //   capped and scaled by the quality settings (`effectiveDevicePixelRatio`).
@@ -379,6 +379,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   renderer.onDeviceLost = (info) => {
     if (lost) return;
     lost = true;
+    world?.terrainSurface?.setResolution(0);
     const message = `${info.api} device lost: ${info.message}${info.reason ? ` (${info.reason})` : ""}`;
     console.error(`forge render: ${message}`);
     canvas.style.visibility = "hidden";
@@ -541,6 +542,8 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels);
       // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
       world.cover?.render(renderer, world.scene, camera);
+      world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
+      world.terrainSurface?.render(renderer, camera);
       pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
       overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
       // CPU wall time for render traversal / encoding / submission; never GPU execution time.

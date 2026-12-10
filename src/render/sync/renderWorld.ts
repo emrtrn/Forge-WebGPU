@@ -4,6 +4,8 @@
 // `actorsAdded` / `actorsRemoved`, `sync` each frame in `renderSync`) and
 // counts the world's resources in the host's cache. Disposing the world
 // releases those counts and nothing else: another world's resources stay.
+// The host draws the world's precipitation cover and terrain surface cache
+// before presenting the scene.
 //
 // An edit in the editor (`actorsChanged`) reaches each binding through its
 // own hook, or as removed (the previous actors) + added without one.
@@ -29,6 +31,7 @@ import { createWorldResources, type JsonAssetSource, type ModelSource, type Worl
 import type { CameraViews, CoverViewSource, GpuDrivenBatches } from "../gpu/gpuDriven.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { createPrecipitationCover, type PrecipitationCover } from "./precipitationCover.ts";
+import { createTerrainSurfaceCache, type TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { createSurfaceWeather, type SurfaceWeather } from "../materials/surfaceWeather.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { livePrecipitation } from "../../engine/environment/precipitation.ts";
@@ -69,6 +72,7 @@ export interface RenderWorld {
   readonly late?: LateLayer;
   /** Where rain and snow are blocked (plan phase W3); the host draws it after the cull. */
   readonly cover?: PrecipitationCover;
+  readonly terrainSurface?: TerrainSurfaceCache;
   /** Wetness and snow on its static surfaces (plan phase W4). */
   readonly surfaceWeather?: SurfaceWeather;
   readonly underwater?: UnderwaterView;
@@ -155,6 +159,9 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         },
         possible: () => ctx.services.get(WorldEnvironmentKey)?.controller.current() != null,
       });
+      const terrainSurface = options.webgpu && installed.has("forge.terrain")
+        ? createTerrainSurfaceCache({ webgpu: true, resolution: options.quality().terrainSurfaceResolution })
+        : undefined;
       // Plan phase W4: every static surface of the world takes the wetness and snow, sheltered by the cover.
       const surfaceWeather = createSurfaceWeather((position) => cover.coverAt(position));
       const resources = createWorldResources(options.cache, options.name, options.models, options.materials ?? null, options.terrains ?? null, options.textures ?? null, options.jsonAssets ?? null);
@@ -179,6 +186,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(options.computeRenderer ? { computeRenderer: options.computeRenderer } : {}),
           ...(underwater ? { underwater } : {}),
           ...(terrainWaterEffects ? { terrainWaterEffects } : {}),
+          ...(terrainSurface ? { terrainSurfaceCache: terrainSurface } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
           ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(options.prepare!(objects, scene, signal)) } : {}),
           ...(options.triangles ? { triangles: options.triangles } : {}),
@@ -197,6 +205,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       });
       const world: RenderWorld = {
         name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
+        ...(terrainSurface ? { terrainSurface } : {}),
         planarCaptureCount: () => planarReflections.sourceCount,
         ...(underwater ? { underwater } : {}),
         get shadowsEnabled() { return sceneShadowsEnabled(view); },
@@ -283,6 +292,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           late.dispose();
           surfaceWeather.dispose();
           cover.dispose();
+          terrainSurface?.dispose();
           root.clear();
           scene.clear();
         },

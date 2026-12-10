@@ -324,6 +324,12 @@ async function start(): Promise<void> {
       },
       /** Plan phase W3: the precipitation cover's draws so far and in the last frame; null without a world. */
       precipitationCover: () => viewer.host?.world?.cover?.stats ?? null,
+      /** TGE.2 terrain surface atlas and single-texel readback. */
+      terrainSurface: {
+        stats: () => viewer.host?.world?.terrainSurface?.stats ?? null,
+        setEnabled: (enabled: boolean) => viewer.host?.world?.terrainSurface?.setEnabled(enabled),
+        read: async (x: number, z: number) => (await viewer.host?.world?.terrainSurface?.read(x, z)) ?? null,
+      },
       /** Moves the game camera (measure:streaming's route), looking at a point when given. */
       moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]) {
         viewer.camera.position.set(x, y, z);

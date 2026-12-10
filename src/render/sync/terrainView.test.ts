@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { Box3, DirectionalLight, Frustum, Group, Matrix4, PerspectiveCamera, Scene, Vector3, type DataTexture } from "three/webgpu";
+import { Box3, DirectionalLight, Frustum, Group, Matrix4, Mesh, NodeMaterial, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, WebGPURenderer, type DataTexture, type Texture } from "three/webgpu";
+import { mrt, positionGeometry, vec4 } from "three/tsl";
 import { encodeTerrainGlobalMap, validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
 import { TerrainLodSelector } from "../../engine/terrain/terrainLod.ts";
 import {
@@ -14,6 +15,9 @@ import { terrainShaderHeight, terrainVisualSample } from "../../engine/terrain/t
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { TerrainSurfaceSampler, worldTerrainSurfaceSource } from "../../engine/terrain/terrainSurface.ts";
 import { fillTerrainHoles, TerrainView, terrainShadowCasters } from "./terrainView.ts";
+import { createTerrainSurfaceCache } from "./terrainSurfaceCache.ts";
+import { clipSurfaceTile, surfacePageTexels, surfaceTexelAt } from "./terrainSurfaceLayout.ts";
+import { surfacePageBounds } from "../../engine/terrain/terrainSurfacePages.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 
 function terrain(tilesX: number, tilesZ: number) {
@@ -23,6 +27,29 @@ function terrain(tilesX: number, tilesZ: number) {
 }
 
 const layers = [{ color: "#808080", texture: null, scale: [0.1, 0.1] as const, roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null }];
+
+interface ShaderBuilder {
+  camera: PerspectiveCamera;
+  scene: Scene;
+  vertexShader: string;
+  fragmentShader: string;
+  build(): void;
+  getBindings(): { bindings: { isSampledTexture?: boolean; texture: Texture & { image: { width: number } }; update(): boolean }[] }[];
+}
+
+function buildSurfaceShader(renderer: WebGPURenderer, mesh: Mesh, camera: PerspectiveCamera, scene: Scene): ShaderBuilder {
+  const backend = renderer.backend as unknown as {
+    capabilities: { getUniformBufferLimit(): number };
+    createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): ShaderBuilder;
+  };
+  renderer.hasFeature = () => false;
+  backend.capabilities.getUniformBufferLimit = () => 65536;
+  const builder = backend.createNodeBuilder(mesh, renderer);
+  builder.camera = camera;
+  builder.scene = scene;
+  builder.build();
+  return builder;
+}
 
 /** A camera at the middle of an 8 x 8 grid (1024 m), low, looking along +X. */
 function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
@@ -34,6 +61,145 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
+  test("surface quads clip at a shared tile border and keep terrain-local and atlas coordinates aligned", () => {
+    const page = { level: 0, x: -1, z: 0 };
+    const west = { minX: -15, minZ: 1, maxX: -3, maxZ: 13 };
+    const east = { minX: -3, minZ: 1, maxX: 9, maxZ: 13 };
+    const a = clipSurfaceTile(page, 64, west, -15, 1, 2)!;
+    const b = clipSurfaceTile(page, 64, east, -15, 1, 3)!;
+    expect(a).toEqual({
+      texels: { minX: 56, minZ: 1, maxX: 61, maxZ: 8 },
+      local: { minX: 7, minZ: 0, maxX: 12, maxZ: 7 }, tileX: 0, tileZ: 0, slot: 2,
+    });
+    expect(b).toEqual({
+      texels: { minX: 61, minZ: 1, maxX: 64, maxZ: 8 },
+      local: { minX: 12, minZ: 0, maxX: 15, maxZ: 7 }, tileX: 12, tileZ: 0, slot: 3,
+    });
+    expect(clipSurfaceTile({ ...page, x: 0 }, 64, west, -15, 1, 2)).toBeNull();
+    for (const level of [0, 1]) {
+      const address = { level, x: -9, z: 17 };
+      const rect = surfacePageBounds(address);
+      const pixels = surfacePageTexels(address, 512);
+      const step = (rect.maxX - rect.minX) / 64;
+      expect(surfaceTexelAt(level, 512, rect.minX + step * 2.5, rect.minZ + step * 5.5)).toEqual({
+        page: address, column: pixels.minX + 2, row: pixels.minZ + 5,
+      });
+    }
+  });
+
+  test("the surface cache parks missing tiles, wakes on upload and edits, and drops its atlas with the view", async () => {
+    const { def, global, tiles } = terrain(1, 1);
+    const tile = tiles.get("0_0")!;
+    tiles.clear();
+    const cache = createTerrainSurfaceCache({ webgpu: true, resolution: 64 });
+    const view = new TerrainView({ def, global, tiles, layers, surfaceCache: cache });
+    const camera = new PerspectiveCamera();
+    const x = def.origin[0] + 20, z = def.origin[2] + 20;
+    camera.position.set(x, 8, z);
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    const previous = new RenderTarget(16, 16);
+    const outputs = mrt({});
+    renderer.setRenderTarget(previous, 2, 1);
+    renderer.setMRT(outputs);
+    renderer.autoClear = false;
+    renderer.autoClearColor = false;
+    const passes: { clear: boolean; draws: string[] }[] = [];
+    renderer.render = (scene) => {
+      passes.push({ clear: renderer.autoClear, draws: scene.children.filter((object) => object.visible)
+        .map((object) => (object as Mesh).material as NodeMaterial).map((material) => material.name) });
+    };
+    renderer.readRenderTargetPixelsAsync = async (_target, _x, _z, _w, _h, attachment) =>
+      attachment === 0 ? new Uint8Array([128, 0, 255, 51]) : new Float32Array([-3, 0, 0, 1]);
+
+    expect(cache.stats.bytesAllocated).toBe(0);
+    cache.render(renderer, camera);
+    expect(cache.stats.lastFrameDrawn).toBe(16);
+    expect(passes[0]).toEqual({ clear: true, draws: ["terrain-surface-clear"] });
+    for (let i = 0; i < 32; i += 1) cache.render(renderer, camera);
+    expect(cache.stats.drawn).toBe(128);
+    expect(cache.stats.lastFrameDrawn).toBe(0);
+    expect(cache.stats.pending).toBeGreaterThan(0);
+
+    tiles.set("0_0", tile);
+    view.refreshTile("0_0");
+    view.update(camera, [], false);
+    cache.render(renderer, camera);
+    expect(passes.at(-1)).toEqual({ clear: false, draws: ["terrain-surface-clear", "terrain-surface-tile"] });
+    expect(await cache.read(x, z)).toEqual({ albedo: [(128 / 255) ** 2, 0, 1], roughness: 0.2, normal: [0, 1, 0], height: -3, valid: true });
+    view.updateTile("0_0", { x0: 10, x1: 10, z0: 10, z1: 10 });
+    expect((await cache.read(x, z)).valid).toBe(false);
+    cache.render(renderer, camera);
+    expect((await cache.read(x, z)).valid).toBe(true);
+    view.mesh.position.x += 128;
+    cache.plan(camera);
+    expect((await cache.read(x, z)).valid).toBe(false);
+    expect(renderer.getRenderTarget()).toBe(previous);
+    expect(renderer.getActiveCubeFace()).toBe(2);
+    expect(renderer.getActiveMipmapLevel()).toBe(1);
+    expect(renderer.getMRT()).toBe(outputs);
+    expect(renderer.autoClear).toBe(false);
+    expect(renderer.autoClearColor).toBe(false);
+    view.dispose();
+    expect(cache.stats.bytesAllocated).toBe(0);
+    expect(cache.available).toBe(false);
+    cache.dispose();
+    previous.dispose();
+  });
+
+  test("both consumer stages keep their bindings when the terrain atlas replaces the placeholders", () => {
+    const { def, global, tiles } = terrain(1, 1);
+    const cache = createTerrainSurfaceCache({ webgpu: true, resolution: 64 });
+    const camera = new PerspectiveCamera();
+    camera.position.set(def.origin[0] + 20, 8, def.origin[2] + 20);
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    const scene = new Scene();
+    const material = new NodeMaterial();
+    material.fog = false;
+    const sample = cache.sample(positionGeometry);
+    material.vertexNode = vec4(positionGeometry.add(sample.normal.mul(sample.height).mul(sample.weight)), 1);
+    material.fragmentNode = vec4(sample.albedo, sample.roughness.mul(sample.weight));
+    const consumer = new Mesh(new PlaneGeometry(), material);
+    const builder = buildSurfaceShader(renderer, consumer, camera, scene);
+    const bindings = builder.getBindings().flatMap((group) => group.bindings).filter((binding) => binding.isSampledTexture);
+    for (const shader of [builder.vertexShader, builder.fragmentShader]) {
+      expect(shader.match(/: texture_2d<f32>/g)).toHaveLength(2);
+      expect(shader).toContain("textureLoad(");
+      expect(shader).toContain("textureSampleLevel(");
+      expect(shader).not.toContain("textureSample(");
+    }
+    expect(new Set(bindings.map((binding) => binding.texture)).size).toBe(2);
+    expect(bindings.every((binding) => binding.texture.image.width === 1)).toBe(true);
+    const version = material.version;
+    const view = new TerrainView({ def, global, tiles, layers, surfaceCache: cache });
+    renderer.render = (scene) => {
+      for (const mesh of (scene as Scene).children.filter((object) => object.visible) as Mesh[]) {
+        const writer = buildSurfaceShader(renderer, mesh, camera, scene as Scene);
+        expect(writer.fragmentShader.match(/@location\( [01] \) m[01]\s*:\s*vec4<f32>/g)).toHaveLength(2);
+      }
+    };
+    cache.render(renderer, camera);
+    expect(bindings.every((binding) => binding.update() && binding.texture.image.width === 128)).toBe(true);
+    cache.setEnabled(false);
+    expect(cache.available).toBe(false);
+    cache.setEnabled(true);
+    expect(cache.available).toBe(true);
+    expect(material.version).toBe(version);
+    cache.setResolution(128);
+    expect(cache.stats.bytesAllocated).toBe(0);
+    cache.render(renderer, camera);
+    expect(cache.stats.lastFrameDrawn).toBe(16);
+    expect(bindings.every((binding) => binding.update() && binding.texture.image.width === 256)).toBe(true);
+    cache.setResolution(0);
+    cache.render(renderer, camera);
+    expect(cache.stats.bytesAllocated).toBe(0);
+    expect(cache.stats.lastFrameDrawn).toBe(0);
+    expect(bindings.every((binding) => binding.update() && binding.texture.image.width === 1)).toBe(true);
+    view.dispose();
+    cache.dispose();
+    material.dispose();
+    consumer.geometry.dispose();
+  });
+
   test("W8 local snow depth agrees with the W7 CPU probe at the same painted, sloped terrain points", () => {
     const { def, tiles } = terrain(2, 1);
     def.layers[0] = { ...def.layers[0]!, weather: { snowAccept: .75 } };
@@ -321,7 +487,7 @@ describe("terrain view: global map and coverage", () => {
     expect(decoded.map.heights.some(Number.isNaN)).toBe(true);
     const computed = new TerrainView({ def, global: expected, tiles, layers });
     const fromFile = new TerrainView({ def, global: decoded, tiles, layers });
-    const textures = (view: TerrainView) => (view as unknown as { globalTextures: readonly DataTexture[] }).globalTextures;
+    const textures = (view: TerrainView) => (view as unknown as { farTextures: { textures: readonly DataTexture[] } }).farTextures.textures;
     // Precomputed attributes are used directly.
     expect(textures(fromFile)[2]!.image.data).toBe(decoded.weights);
     for (let i = 0; i < 3; i += 1) expect(textures(fromFile)[i]!.image).toEqual(textures(computed)[i]!.image);

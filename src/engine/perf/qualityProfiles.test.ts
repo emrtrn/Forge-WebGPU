@@ -149,6 +149,17 @@ check("quality profiles: effective pixel ratio caps the DPR then folds in render
   assert.ok(effectiveDevicePixelRatio(0, QUALITY_PROFILES.low) > 0);
 });
 
+check("quality profiles: terrain surface cache resolution follows the profile and accepts numeric overrides", () => {
+  assert.deepEqual(QUALITY_LEVELS.map((level) => QUALITY_PROFILES[level].terrainSurfaceResolution), [1024, 1024, 512, 0]);
+  const custom = (terrainSurfaceResolution: unknown) => normalizeGraphicsPreferences({
+    selectedQualityLevel: "custom", customSettings: { terrainSurfaceResolution },
+  }).customSettings;
+  assert.deepEqual(custom(0), { terrainSurfaceResolution: 0 });
+  assert.equal(custom("512"), undefined);
+  assert.equal(custom(Infinity), undefined);
+  assert.equal(resolveQualitySettings("custom", custom(1024)).terrainSurfaceResolution, 1024);
+});
+
 check("adaptive quality: decideAdaptiveStep honours disable, cooldown, window and hysteresis", () => {
   const prefs = defaultGraphicsPreferences(); // adaptive on, 60 FPS, medium
   const gpu = () => ({ type: "gpu" as const, confidence: 0.6, evidence: [] });

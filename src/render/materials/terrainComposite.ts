@@ -1,4 +1,4 @@
-// Shared static terrain surface (plan TGE.2): paint, visual edges, and detail.
+// Shared terrain and surface-cache shading (plan TGE.2): slot height, paint, edges and normals.
 // Texture reads are unconditional so derivatives stay in uniform control flow.
 
 import * as THREE from "three/webgpu";
@@ -12,10 +12,36 @@ import { terrainForestFloor } from "./terrainForestFloor.ts";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { clamp, dFdx, dFdy, float, int, length, mat2, max, min, mix, normalize, select, smoothstep, texture, uniform, vec2, vec3 } = TSL;
+const { clamp, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mat2, max, min, mix, normalize, select, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3 } = TSL;
 
 const FAR_TILING_SCALE = 0.23;
 const FAR_TILING_ANGLE = 0.6;
+
+/** Tile-slot height on the collider's b-c diagonal. */
+export function terrainSlotHeight(heights: THREE.DataArrayTexture, grid: AnyNode, slot: AnyNode, vertices: AnyNode): AnyNode {
+  const base = floor(grid);
+  const fraction = grid.sub(base);
+  const cell = ivec2(base);
+  const last = int(vertices).sub(1);
+  const load = (x: number, z: number): AnyNode =>
+    textureLoad(heights, clamp(cell.add(ivec2(x, z)), ivec2(0), ivec2(last))).depth(slot).r;
+  const a = load(0, 0), b = load(1, 0), c = load(0, 1), d = load(1, 1);
+  const lower = a.add(b.sub(a).mul(fraction.x)).add(c.sub(a).mul(fraction.y));
+  const upper = d.add(c.sub(d).mul(float(1).sub(fraction.x))).add(b.sub(d).mul(float(1).sub(fraction.y)));
+  return select(fraction.x.add(fraction.y).lessThanEqual(1), lower, upper);
+}
+
+export function terrainNormalFromXZ(xz: AnyNode): AnyNode {
+  return normalize(vec3(xz.x, sqrt(max(float(1).sub(dot(xz, xz)), 0)), xz.y));
+}
+
+/** Layer normals in the terrain normal's tangent space. */
+export function terrainLayerWorldNormal(base: AnyNode, normalSum: AnyNode, painted: AnyNode): AnyNode {
+  const layer = select(painted, normalize(normalSum.add(vec3(0, 0, 0.00001))), vec3(0, 0, 1));
+  const tangent = normalize(vec3(1, 0, 0).sub(base.mul(base.x)).add(vec3(0, 0, 0.000001)));
+  const bitangent = normalize(cross(tangent, base));
+  return normalize(tangent.mul(layer.x).add(bitangent.mul(layer.y)).add(base.mul(max(layer.z, float(0.05)))));
+}
 
 /** The paint textures packed as arrays (terrainLayerArray.ts), shared across material rebuilds. */
 export interface TerrainLayerTextures {

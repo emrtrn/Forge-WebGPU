@@ -43,7 +43,7 @@ import { SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, S
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { waterLitSurface } from "./waterLighting.ts";
-import { terrainComposite, type TerrainLayerTextures } from "./terrainComposite.ts";
+import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight, type TerrainLayerTextures } from "./terrainComposite.ts";
 import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
@@ -57,8 +57,8 @@ type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
 const {
-  Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, distance, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
-  positionLocal, positionView, positionWorld, select, smoothstep, sqrt, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
+  Fn, If, abs, attribute, clamp, dFdx, dFdy, distance, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
+  positionLocal, positionView, positionWorld, select, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
   vec4, varyingProperty, modelWorldMatrix,
 } = TSL;
 
@@ -256,10 +256,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nodeB = attribute("terrainNodeB", "vec4");
   const nodeC = attribute("terrainNodeC", "float");
 
-  const tileTexel = (cell: AnyNode, slot: AnyNode): AnyNode => {
-    const last = int(uTileVertices).sub(1);
-    return textureLoad(heightTex, clamp(cell, ivec2(0, 0), ivec2(last, last))).depth(slot).r;
-  };
   const globalTexel = (cell: AnyNode): AnyNode => {
     const last = ivec2(uGlobalSize).sub(ivec2(1, 1));
     return textureLoad(globalHeightTex, clamp(cell, ivec2(0, 0), last)).r;
@@ -267,17 +263,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // Tile slots: the collider's triangle (b-c diagonal); global map bilinear.
   const terrainHeight = Fn(([localXZ, tileOrigin, slotF]: [AnyNode, AnyNode, AnyNode]) => {
     const slot = int(max(slotF, float(0)));
-    const tg = localXZ.sub(tileOrigin).div(uSpacing);
-    const tb = floor(tg);
-    const tf = tg.sub(tb);
-    const tc = ivec2(tb);
-    const ha = tileTexel(tc, slot);
-    const hb = tileTexel(tc.add(ivec2(1, 0)), slot);
-    const hc = tileTexel(tc.add(ivec2(0, 1)), slot);
-    const hd = tileTexel(tc.add(ivec2(1, 1)), slot);
-    const lower = ha.add(hb.sub(ha).mul(tf.x)).add(hc.sub(ha).mul(tf.y));
-    const upper = hd.add(hc.sub(hd).mul(float(1).sub(tf.x))).add(hb.sub(hd).mul(float(1).sub(tf.y)));
-    const tileH = select(tf.x.add(tf.y).lessThanEqual(1), lower, upper);
+    const tileH = terrainSlotHeight(heightTex, localXZ.sub(tileOrigin).div(uSpacing), slot, uTileVertices);
     const gg = localXZ.div(uGlobalSpacing);
     const gb = floor(gg);
     const gf = gg.sub(gb);
@@ -299,7 +285,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
   const snowTrack = tracks ? varyingProperty("vec2", "vTerrainSnowTrack") : null; // blend, vertex height correction
-  const normalOf = (xz: AnyNode): AnyNode => vec3(xz.x, sqrt(max(float(1).sub(dot(xz, xz)), 0)), xz.y).normalize();
 
   // Fragment helpers.
   const slotFrag = floor(vTile.x.add(0.5));
@@ -310,7 +295,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nTile = texture(normalTex, tileUv).depth(slotI).rg;
   const globalNormal = texture(globalNormalTex, globalUv);
   const nXZ = select(useTile, nTile, globalNormal.rg);
-  const base = normalOf(nXZ);
+  const base = terrainNormalFromXZ(nXZ);
   const w0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
   const w1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
@@ -348,13 +333,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     raisedNormal = select(trackSurface.touched, dented, raisedNormal);
   }
   // Layer normals in the terrain normal's tangent space (Forge's normal block).
-  let worldNormal: AnyNode = raisedNormal;
-  if (input.layerTextures.normals !== null) {
-    const layerNormal = select(painted, normalize(normalSum.add(vec3(0, 0, 0.00001))), vec3(0, 0, 1));
-    const tangent = normalize(vec3(1, 0, 0).sub(raisedNormal.mul(raisedNormal.x)).add(vec3(0, 0, 0.000001)));
-    const bitangent = normalize(cross(tangent, raisedNormal));
-    worldNormal = normalize(tangent.mul(layerNormal.x).add(bitangent.mul(layerNormal.y)).add(raisedNormal.mul(max(layerNormal.z, float(0.05)))));
-  }
+  let worldNormal: AnyNode = input.layerTextures.normals === null ? raisedNormal : terrainLayerWorldNormal(raisedNormal, normalSum, painted);
 
   // Hollows: where the ground normal converges (negative divergence) over one tile texel.
   const cavity = (): AnyNode => {
@@ -428,7 +407,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const farUV = xz.div(uGlobalSpacing).add(0.5).div(uGlobalSize);
     const nearNormalAt = (at: AnyNode): AnyNode => texture(normalTex, at).depth(slot).level(0).rg;
     const nearNormal = nearNormalAt(uv);
-    const normal = normalOf(select(useSlot, nearNormal, texture(globalNormalTex, farUV).level(0).rg));
+    const normal = terrainNormalFromXZ(select(useSlot, nearNormal, texture(globalNormalTex, farUV).level(0).rg));
     const edge = min(coord, uTileVertices.sub(1).sub(coord));
     const edgeDistance = min(edge.x, edge.y);
     const wNear0 = texture(weightTex, uv).depth(slot.mul(2)).level(0);
@@ -452,7 +431,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       const weight = (1 - SNOW_SLOPE_CENTRE_WEIGHT) / SNOW_SLOPE_OFFSETS.length;
       let filtered = normalY.mul(SNOW_SLOPE_CENTRE_WEIGHT);
       for (const [x, z] of SNOW_SLOPE_OFFSETS) {
-        filtered = filtered.add(normalOf(nearNormalAt(uv.add(vec2(x, z).mul(radius)))).y.mul(weight));
+        filtered = filtered.add(terrainNormalFromXZ(nearNormalAt(uv.add(vec2(x, z).mul(radius)))).y.mul(weight));
       }
       // Both tiles must use the same base normal on their shared edge.
       normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));

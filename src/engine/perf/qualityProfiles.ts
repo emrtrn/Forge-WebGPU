@@ -125,6 +125,8 @@ export interface QualitySettings {
    * tracks drawn by shading only, the Faz 2 look).
    */
   terrainTrackDetailLevels: number;
+  /** Terrain surface cache texels per level (0 off). */
+  terrainSurfaceResolution: number;
   /**
    * The terrain casts shadows onto itself (ridges onto valleys) as well as
    * receiving them; costs one terrain draw per shadow map / cascade.
@@ -193,6 +195,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 4,
     grassDensity: 1.0,
     terrainTrackDetailLevels: 2,
+    terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
     terrainWaterQuality: "high",
@@ -227,6 +230,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 3,
     grassDensity: 0.8,
     terrainTrackDetailLevels: 2,
+    terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
     terrainWaterQuality: "high",
@@ -261,6 +265,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 2,
     grassDensity: 0.55,
     terrainTrackDetailLevels: 1,
+    terrainSurfaceResolution: 512,
     terrainSelfShadow: false,
     terrainFarTiling: false,
     terrainWaterQuality: "medium",
@@ -295,6 +300,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 1,
     grassDensity: 0.3,
     terrainTrackDetailLevels: 0,
+    terrainSurfaceResolution: 0,
     terrainSelfShadow: false,
     terrainFarTiling: false,
     terrainWaterQuality: "low",
@@ -470,6 +476,7 @@ function normalizeCustomSettings(value: unknown): Partial<QualitySettings> | nul
   num("deformableDentsPerFrame");
   num("grassDensity");
   num("terrainTrackDetailLevels");
+  num("terrainSurfaceResolution");
   bool("terrainSelfShadow");
   bool("terrainFarTiling");
   bool("lakeCausticsAllowed");

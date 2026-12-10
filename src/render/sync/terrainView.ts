@@ -35,6 +35,8 @@
 //   height bounds and the far map (heights with holes filled again, normals,
 //   weights). Uploads stay whole texture layers (r187 has no sub-rectangle
 //   upload); the CPU work is the rectangle's.
+// - The visual surface cache (TGE.2) reads resident slots and gets world
+//   rectangles on uploads, seam edits and evictions.
 //
 // Left for later steps: track detail (8).
 
@@ -73,7 +75,12 @@ import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentContr
 import { terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
+import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
+import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
+import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
 import type { TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
+
+export { fillTerrainHoles } from "./terrainFarTextures.ts";
 
 /** Forge's defaults (terrainRenderer.ts). */
 export const TERRAIN_SLOT_CAPACITY = 64;
@@ -112,41 +119,6 @@ export function terrainShadowCasters(root: THREE.Object3D): TerrainShadowCaster[
   return casters;
 }
 
-/**
- * Global map heights for the GPU: a hole (NaN) takes its nearest valid
- * neighbour's height, so triangles reaching into a discarded hole stay level
- * instead of dropping to the datum where the cut is visible (Forge's fillHoles).
- */
-export function fillTerrainHoles(heights: Float32Array, width: number, height: number, fallback: number): Float32Array {
-  const out = Float32Array.from(heights);
-  for (let pass = 0; pass < width + height; pass += 1) {
-    let missing = 0;
-    const previous = Float32Array.from(out);
-    for (let z = 0; z < height; z += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const index = z * width + x;
-        if (!Number.isNaN(previous[index]!)) continue;
-        let sum = 0;
-        let count = 0;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const nx = x + dx;
-          const nz = z + dz;
-          if (nx < 0 || nz < 0 || nx >= width || nz >= height) continue;
-          const value = previous[nz * width + nx]!;
-          if (Number.isNaN(value)) continue;
-          sum += value;
-          count += 1;
-        }
-        if (count > 0) out[index] = sum / count;
-        else missing += 1;
-      }
-    }
-    if (missing === 0) return out;
-  }
-  for (let index = 0; index < out.length; index += 1) if (Number.isNaN(out[index]!)) out[index] = fallback;
-  return out;
-}
-
 function arrayTexture(data: Float32Array | Uint16Array | Uint8Array, size: number, layers: number, format: THREE.PixelFormat, type: THREE.TextureDataType, filter: THREE.MagnificationTextureFilter): THREE.DataArrayTexture {
   const tex = new THREE.DataArrayTexture(data, size, size, layers);
   tex.format = format;
@@ -181,6 +153,7 @@ export interface TerrainViewOptions {
   readonly trackSnow?: boolean;
   /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
   readonly trackDetailLevels?: number;
+  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate">;
 }
 
 /** 1 m tiles: 0.5 m and 0.25 m vertices near the camera inside the track window. */
@@ -223,7 +196,7 @@ export class TerrainView {
    * the far map normals' spare alpha, start / end / colour into the material; null clears it.
    */
   setFarTint(tint: (TerrainFarTint & { readonly coverage: Float32Array }) | null): void {
-    const texture = this.globalTextures[1]!;
+    const texture = this.farTextures.textures[1];
     const { width, height } = texture.image as { width: number; height: number };
     if (tint && tint.coverage.length !== width * height) throw new Error("terrain: far tint does not match the far map");
     const halves = (texture.image as { data: Uint16Array }).data;
@@ -252,15 +225,14 @@ export class TerrainView {
   private readonly heightTex: THREE.DataArrayTexture;
   private readonly normalTex: THREE.DataArrayTexture;
   private readonly weightTex: THREE.DataArrayTexture;
-  private readonly globalTextures: readonly THREE.Texture[];
   private readonly bounds: TerrainWorldHeightBounds;
   private readonly selector: TerrainLodSelector;
   private readonly pool: TerrainSlotPool;
   private terrainMaterial: TerrainMaterial;
-  /** The far map heights the GPU reads (holes filled). */
-  private readonly globalHeights: Float32Array;
-  /** The far map has holes (a grid gap): an edit fills them again over the whole map. */
-  private readonly globalHoles: boolean;
+  private readonly farTextures: ReturnType<typeof createTerrainFarTextures>;
+  private readonly surfaceCache: TerrainViewOptions["surfaceCache"];
+  private readonly removeSurface: (() => void) | undefined;
+  private readonly surfaceOrigin = new THREE.Vector3();
   private readonly layerTextures: TerrainLayerTextures;
   private readonly materialInput: Omit<TerrainMaterialInput, "farTiling">;
   private farTiling: boolean;
@@ -290,6 +262,7 @@ export class TerrainView {
 
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
+    this.surfaceCache = options.surfaceCache;
     this.def = def;
     this.global = global;
     this.origin = new THREE.Vector3(def.origin[0], def.origin[1], def.origin[2]);
@@ -312,30 +285,8 @@ export class TerrainView {
 
     this.bounds = new TerrainWorldHeightBounds(this.source, TERRAIN_PATCH_QUADS);
     const { map } = global;
-    const globalHeights = fillTerrainHoles(map.heights, map.width, map.height, this.bounds.range().min);
-    this.globalHeights = globalHeights;
-    this.globalHoles = map.heights.some(Number.isNaN);
-    const globalHeightTex = new THREE.DataTexture(globalHeights, map.width, map.height, THREE.RedFormat, THREE.FloatType);
-    globalHeightTex.magFilter = globalHeightTex.minFilter = THREE.NearestFilter;
-    globalHeightTex.needsUpdate = true;
-    // Normal X, normal Z, hole flag; alpha spare (Forge keeps the far foliage tint there, 5c).
-    const gn = new Uint16Array(map.width * map.height * 4);
-    for (let i = 0; i < map.width * map.height; i += 1) {
-      gn[i * 4] = THREE.DataUtils.toHalfFloat(global.normals[i * 3]!);
-      gn[i * 4 + 1] = THREE.DataUtils.toHalfFloat(global.normals[i * 3 + 1]!);
-      gn[i * 4 + 2] = THREE.DataUtils.toHalfFloat(global.normals[i * 3 + 2]!);
-      gn[i * 4 + 3] = 0;
-    }
-    const globalNormalTex = new THREE.DataTexture(gn, map.width, map.height, THREE.RGBAFormat, THREE.HalfFloatType);
-    globalNormalTex.magFilter = globalNormalTex.minFilter = THREE.LinearFilter;
-    globalNormalTex.needsUpdate = true;
-    const globalWeightTex = new THREE.DataArrayTexture(global.weights, map.width, map.height, TERRAIN_WEIGHT_BLOCKS);
-    globalWeightTex.format = THREE.RGBAFormat;
-    globalWeightTex.type = THREE.UnsignedByteType;
-    globalWeightTex.magFilter = globalWeightTex.minFilter = THREE.LinearFilter;
-    globalWeightTex.generateMipmaps = false;
-    globalWeightTex.needsUpdate = true;
-    this.globalTextures = [globalHeightTex, globalNormalTex, globalWeightTex];
+    this.farTextures = createTerrainFarTextures(global, this.bounds.range().min);
+    const [globalHeightTex, globalNormalTex, globalWeightTex] = this.farTextures.textures;
 
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
@@ -374,6 +325,15 @@ export class TerrainView {
     this.mesh.receiveShadow = true;
 
     if (this.allResident) for (const key of this.declared) this.makeResident(key);
+    this.removeSurface = this.surfaceCache?.register({
+      input: this.materialInput, tilesX: def.tilesX, tilesZ: def.tilesZ, tileSize: def.tileQuads * def.spacing,
+      origin: () => this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin),
+      slot: (x, z) => {
+        const key = tileKey(x, z);
+        if (this.uploaded.has(key)) return this.pool.slotOf(key)!;
+        return this.declared.has(key) ? null : undefined;
+      },
+    });
     // Until the first camera update, draw the whole grid from a far viewpoint.
     const [width, depth] = this.source.extent;
     this.select(new THREE.Vector3(width / 2, Number.MAX_SAFE_INTEGER / 4, depth / 2), false);
@@ -442,7 +402,7 @@ export class TerrainView {
       tile: { width: this.def.tileQuads + 1, height: this.def.tileQuads + 1, spacing: this.def.spacing, normals: this.normals, weights: this.weights },
       far: {
         width: map.width, height: map.height, spacing: map.stride * this.def.spacing,
-        normals: (this.globalTextures[1]!.image as { data: Uint16Array }).data, weights: this.global.weights,
+        normals: (this.farTextures.textures[1].image as { data: Uint16Array }).data, weights: this.global.weights,
       },
     }) : undefined;
     return {
@@ -450,7 +410,7 @@ export class TerrainView {
       surface: {
         tileQuads: this.def.tileQuads, spacing: this.def.spacing, extent: this.source.extent, patchQuads: TERRAIN_PATCH_QUADS,
         tiles: this.source,
-        global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.globalHeights },
+        global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.farTextures.heights },
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
         ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
           const { rise, snowAccept } = snowAt(node, x, y, z);
@@ -509,7 +469,7 @@ export class TerrainView {
   refreshTile(key: string): void {
     this.bounds.refreshTile(key);
     this.active.delete(key);
-    this.uploaded.delete(key);
+    if (this.uploaded.delete(key)) this.invalidateSurface(key);
     this.pool.release(key);
     const { x, z } = parseTileKey(key)!;
     if (this.allResident && this.source.tile(x, z)) this.makeResident(key);
@@ -563,7 +523,7 @@ export class TerrainView {
       }
     }
     const globalRect = updateTerrainGlobalAttributes(this.global, this.source, key, rect);
-    if (globalRect) this.writeGlobalTextures(globalRect);
+    if (globalRect) writeTerrainFarTextures(this.global, this.farTextures, globalRect, this.bounds.range().min);
     if (this.editorView.mode === "height") this.applyEditorView();
     this.selectionDirty = true;
   }
@@ -593,11 +553,12 @@ export class TerrainView {
   }
 
   dispose(): void {
+    this.removeSurface?.();
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.layerTextures.dispose();
-    for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.globalTextures]) tex.dispose();
+    for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();
   }
 
   private updateCullPlanes(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], threshold: number): boolean {
@@ -708,7 +669,7 @@ export class TerrainView {
     if (!this.source.tile(coord.x, coord.z)) return false;
     const acquired = this.pool.acquire(key);
     if (!acquired) return false;
-    if (acquired.evictedKey) this.uploaded.delete(acquired.evictedKey);
+    if (acquired.evictedKey && this.uploaded.delete(acquired.evictedKey)) this.invalidateSurface(acquired.evictedKey);
     this.active.add(key);
     if (!acquired.cached || !this.uploaded.has(key)) this.uploadTile(key, acquired.slot);
     return true;
@@ -759,34 +720,17 @@ export class TerrainView {
       this.weightTex.needsUpdate = true;
     }
     this.uploaded.add(key);
+    this.invalidateSurface(key, rect === undefined ? undefined : area);
     this.selectionDirty = true;
   }
 
-  /** The far map's textures inside `rect` (map samples); holes are filled again over the whole map. */
-  private writeGlobalTextures(rect: TerrainVertexRect): void {
-    const { map, normals } = this.global;
-    const [heightTex, normalTex, weightTex] = this.globalTextures as [THREE.DataTexture, THREE.DataTexture, THREE.DataArrayTexture];
-    if (this.globalHoles) {
-      this.globalHeights.set(fillTerrainHoles(map.heights, map.width, map.height, this.bounds.range().min));
-    } else {
-      for (let z = rect.z0; z <= rect.z1; z += 1) {
-        const start = z * map.width + rect.x0;
-        this.globalHeights.set(map.heights.subarray(start, z * map.width + rect.x1 + 1), start);
-      }
-    }
-    const halves = (normalTex.image as { data: Uint16Array }).data;
-    for (let z = rect.z0; z <= rect.z1; z += 1) {
-      for (let x = rect.x0; x <= rect.x1; x += 1) {
-        const sample = z * map.width + x;
-        halves[sample * 4] = THREE.DataUtils.toHalfFloat(normals[sample * 3]!);
-        halves[sample * 4 + 1] = THREE.DataUtils.toHalfFloat(normals[sample * 3 + 1]!);
-        halves[sample * 4 + 2] = THREE.DataUtils.toHalfFloat(normals[sample * 3 + 2]!);
-      }
-    }
-    // The weight array texture reads the far map's own weights (updated in place).
-    heightTex.needsUpdate = true;
-    normalTex.needsUpdate = true;
-    weightTex.needsUpdate = true;
+  private invalidateSurface(key: string, rect?: TerrainVertexRect): void {
+    if (!this.surfaceCache || !this.removeSurface) return;
+    const { x, z } = parseTileKey(key)!;
+    const { tileQuads, spacing } = this.def;
+    const origin = this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin);
+    const tile = surfaceTileBounds(x, z, tileQuads * spacing, origin.x, origin.z);
+    this.surfaceCache.invalidate(rect ? surfaceEditBounds(tile, rect, spacing) : tile);
   }
 
   private select(cameraLocal: THREE.Vector3, cull: boolean): void {

@@ -63,6 +63,8 @@
 //   each frame; inside its window the views refine by the quality profile's
 //   `terrainTrackDetailLevels`. Its texels are the World's
 //   `TerrainTrackTexelsKey` (8d): puddles fill over the same drawn surface.
+// - Each view registers its static paint and resident slots with the visual
+//   surface cache (TGE.2).
 //
 // A terrain whose data fails to load draws nothing; the cache counts it and
 // the host reports it.
@@ -229,6 +231,7 @@ export default defineRenderBinding({
         tracks,
         trackSnow,
         trackDetailLevels: quality.terrainTrackDetailLevels,
+        ...(ctx.terrainSurfaceCache ? { surfaceCache: ctx.terrainSurfaceCache } : {}),
         ...(ctx.precipitationCover ? {
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
         } : {}),
