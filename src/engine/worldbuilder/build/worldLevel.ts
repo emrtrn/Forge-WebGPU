@@ -27,7 +27,7 @@
  */
 import type { ActorDoc, ActorId, AssetId, DataDocument, LevelDoc, LevelId, LevelSettings } from "../../../core/index.ts";
 import { LEVEL_SCHEMA, LevelSettingsFields, TerrainAssetType, WorldRecipeAssetType, dataDocument } from "../../../core/index.ts";
-import { NEW_LEVEL_LOOK } from "../../environment/newLevelLook.ts";
+import { NEW_LEVEL_LOOK, NEW_LEVEL_VIEW_DISTANCE } from "../../environment/newLevelLook.ts";
 import { eulerDegreesToQuaternion } from "../../math/euler.ts";
 import { exponentialFogDensityFor } from "../../world/viewDistance.ts";
 import { convertLandscapeFoliageRule, LANDSCAPE_FOLIAGE_TAG } from "../../forgeImport/foliage.ts";
@@ -50,7 +50,7 @@ export {
 } from "../../forgeImport/placements.ts";
 
 /** World Builder's default View Distance (m); the fog is fitted to it, as the editor's Fit to View Distance does. */
-export const WORLD_VIEW_DISTANCE = 6000;
+export const WORLD_VIEW_DISTANCE = NEW_LEVEL_VIEW_DISTANCE;
 
 /** Fit to View Distance (`features/height-fog/editor.ts`): exponential, 98 % opaque at the view distance. */
 function fitFog(viewDistance: number): Record<string, unknown> {

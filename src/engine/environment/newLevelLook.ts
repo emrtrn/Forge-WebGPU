@@ -1,3 +1,5 @@
+import { exponentialFogDensityFor } from "../world/viewDistance.ts";
+
 /**
  * The look of a new level: the scene settings actors the editor's New Level
  * writes (sky, Sky Light, fog, clouds, World Environment, Post Process, sun).
@@ -8,6 +10,9 @@
  * (2026-11-27). Only new levels use these overrides; schema defaults also serve
  * existing levels.
  */
+
+/** A new level's View Distance (m; user, 2026-11-27); the fog is fitted to it (Fit to View Distance). */
+export const NEW_LEVEL_VIEW_DISTANCE = 6000;
 
 export interface NewLevelLookActor {
   /** The editor's Add Actor entry key. */
@@ -26,7 +31,11 @@ export interface NewLevelLookActor {
 export const NEW_LEVEL_LOOK: readonly NewLevelLookActor[] = [
   { entry: "forge.sky:atmosphere", name: "Sky Atmosphere", component: "sky", type: "forge.skyAtmosphere@1", fields: { rayleigh: 1, turbidity: 2, mie: 0.002, mieDirectionalG: 0.7 } },
   { entry: "forge.sky:light", name: "Sky Light", component: "skyLight", type: "forge.skyLight@1", fields: { intensity: 0.8 } },
-  { entry: "forge.heightFog", name: "Exponential Height Fog", component: "fog", type: "forge.heightFog@1" },
+  {
+    entry: "forge.heightFog", name: "Exponential Height Fog", component: "fog", type: "forge.heightFog@1",
+    // Fit to View Distance: exponential, 98 % opaque at the view distance.
+    fields: { mode: "exp", density: Number(exponentialFogDensityFor(NEW_LEVEL_VIEW_DISTANCE).toFixed(6)), heightFalloff: 0, startDistance: 0, maxOpacity: 1 },
+  },
   { entry: "forge.cloudLayer", name: "Cloud Layer", component: "clouds", type: "forge.cloudLayer@1", fields: { coverage: 0.4, density: 0.4, scale: 8, speed: 0.2 } },
   {
     entry: "forge.worldEnvironment", name: "World Environment", component: "environment", type: "forge.worldEnvironment@3",
