@@ -37,7 +37,7 @@
 //   LOD chain replaces `mesh` / `lods`) shaded by the family's response to
 //   WES, through the world's shared plant drawing (render/plant/), the same
 //   as a single `forge.plant` actor of that family.
-// - Collision (K-PLE-4, PLE-03): a type with `collision` whose model has a convex hull blocks like a static
+// - Collision (K-PLE-4, PLE-03): a type with `collision` and model collision geometry blocks like a static
 //   mesh of that model, for the ring's cells near the possessed pawn (the camera without one) and only where
 //   the world has physics (engine/foliage/foliageCollision.ts). Painted foliage does not collide yet.
 // - Water lines (PLE-03): the binding keeps the materials' lake level table (render/materials/waterLine.ts)
@@ -69,6 +69,8 @@ import { LakeEcosystem, LakeEcosystemProfileAssetType, type LakeEcosystemData, t
 import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { FoliageCollision } from "../../engine/foliage/foliageCollision.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { isModelTriangleMesh, type ModelTriangleMesh } from "../../engine/physics/triangleMeshCollider.ts";
+import type { ModelCollisionSettings } from "../model/schema.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
@@ -205,6 +207,7 @@ export default defineRenderBinding({
     const untrackWaterLines = trackWaterLines(lakeShapes(ctx.world.services));
     // Model-space convex hulls of the colliding types, by type GUID (filled as types are read).
     const hullsByType = new Map<string, readonly ArrayLike<number>[]>();
+    const surfacesByType = new Map<string, { triangles: readonly ModelTriangleMesh[]; physicalMaterial?: string }>();
     let collision: FoliageCollision | null = null;
     const collisionHost = (): FoliageCollision | null => {
       if (collision) return collision;
@@ -212,14 +215,16 @@ export default defineRenderBinding({
       if (!source) return null;
       return collision = new FoliageCollision({
         source, hulls: (typeId) => hullsByType.get(typeId.split("@")[0]!) ?? [],
+        surface: (typeId) => surfacesByType.get(typeId.split("@")[0]!),
         warn: (message) => console.warn(`forge render: ${message}`),
       });
     };
-    /** The model's convex hulls from its import settings (the rock generator writes one); none when collision is off. */
-    const modelHulls = (mesh: string): readonly ArrayLike<number>[] => {
-      const settings = ctx.world.services.get(PreparedPhysicsKey)?.model?.(mesh)?.settings as { enabled?: boolean; convex?: { points?: number[] }[] } | undefined;
-      if (!settings || settings.enabled === false) return [];
-      return (settings.convex ?? []).flatMap(({ points }) => (Array.isArray(points) && points.length >= 12 ? [points] : []));
+    const cacheModelCollision = (guid: string, mesh: string): void => {
+      const settings = ctx.world.services.get(PreparedPhysicsKey)?.model?.(mesh)?.settings as Partial<ModelCollisionSettings> | undefined;
+      if (!settings || settings.enabled === false) return;
+      hullsByType.set(guid, (settings.convex ?? []).flatMap(({ points }) => (Array.isArray(points) && points.length >= 12 ? [points] : [])));
+      const triangles = settings.triangles?.filter(isModelTriangleMesh);
+      if (triangles?.length) surfacesByType.set(guid, { triangles, ...(settings.physicalMaterial ? { physicalMaterial: settings.physicalMaterial } : {}) });
     };
     // Development measurements stop the per-frame work for a baseline (`FoliageProbe.setActive`).
     let active = true;
@@ -350,7 +355,7 @@ export default defineRenderBinding({
             ? await readFamilyPrototype(ctx.resources, data.family, data.prototype, keys, readFamily) : null;
           const draw = foliageTypeDraw(guid, data, family);
           if (!draw) { types.set(guid, null); return; }
-          if (data.collision && typeof data.mesh === "string" && data.mesh) hullsByType.set(guid, modelHulls(data.mesh));
+          if (data.collision && typeof data.mesh === "string" && data.mesh) cacheModelCollision(guid, data.mesh);
           const far: FarBillboardType | null = foliageRuleHasFarBillboards({ cullEnd: data.cullEnd, farDistance: data.far.distance })
             ? { id: guid, mesh: draw.mesh, impostor: draw.impostor ?? null, plant: draw.plant ?? null, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: data.far.distance } : null;
           types.set(guid, { data, far, draw: far ? { ...draw, fadeSpread: 0 } : draw });

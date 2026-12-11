@@ -1,16 +1,16 @@
 /**
- * Collision for foliage instances (K-PLE-4, PLE-03): a type with `collision` whose model carries a convex
- * hull (the rock generator writes one) blocks the player like a static mesh of that model. The bodies follow
+ * Collision for foliage instances: models can carry convex hulls and triangle surfaces. The bodies follow
  * what the ring draws: the ring hands each cell's instances here as well as to its batches, and only cells near
  * the physics focus (the possessed pawn, or the camera without one) hold bodies, one static body per instance
- * and hull, its points baked through the instance's matrix (turn, tilt and scale). A type without a hull (a tree,
- * whose model has none) does not collide here.
+ * and shape, with vertices baked through the instance matrix.
  *
  * Pure apart from the static collision source it is given; loads in Node.
  */
 import type { ActorId, Vec3 } from "../../core/index.ts";
 import type { ColliderPrimitive } from "../physics/colliderTypes.ts";
 import type { StaticCollisionSource } from "../physics/physicsService.ts";
+import type { Mat4 } from "../math/affine.ts";
+import { triangleMeshPrimitive, type ModelTriangleMesh } from "../physics/triangleMeshCollider.ts";
 
 /** Cells within this many metres of the focus hold bodies. */
 export const FOLIAGE_COLLISION_RADIUS = 64;
@@ -63,6 +63,7 @@ export interface FoliageCollisionOptions {
   readonly source: StaticCollisionSource;
   /** A type's model-space convex hulls (flat XYZ each); empty: the type does not collide. */
   readonly hulls: (typeId: string) => readonly ArrayLike<number>[];
+  readonly surface?: (typeId: string) => { triangles: readonly ModelTriangleMesh[]; physicalMaterial?: string } | undefined;
   readonly radius?: number;
   readonly maxBodies?: number;
   readonly warn?: (message: string) => void;
@@ -86,7 +87,7 @@ export class FoliageCollision {
 
   /** Whether the type collides (the ring then hands its cells here). */
   collides(typeId: string): boolean {
-    return this.options.hulls(typeId).length > 0;
+    return this.options.hulls(typeId).length > 0 || (this.options.surface?.(typeId)?.triangles.length ?? 0) > 0;
   }
 
   /** Replaces the instances `owner` places of `typeId` (16 column-major floats each); none removes them. */
@@ -95,9 +96,11 @@ export class FoliageCollision {
     const key = `${owner}\u0000${typeId}`;
     this.drop(key);
     const hulls = this.options.hulls(typeId);
-    if (count <= 0 || hulls.length === 0) return;
+    const triangles = this.options.surface?.(typeId)?.triangles ?? [];
+    if (count <= 0 || (hulls.length === 0 && triangles.length === 0)) return;
     let reach = 0;
     for (const hull of hulls) for (let i = 0; i + 2 < hull.length; i += 3) reach = Math.max(reach, Math.hypot(hull[i]!, hull[i + 2]!));
+    for (const { points } of triangles) for (let i = 0; i + 2 < points.length; i += 3) reach = Math.max(reach, Math.hypot(points[i]!, points[i + 2]!));
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity, scale = 0;
     for (let index = 0; index < count; index += 1) {
       const at = index * 16;
@@ -166,8 +169,9 @@ export class FoliageCollision {
 
   private add(cell: Cell): void {
     const hulls = this.options.hulls(cell.typeId);
+    const surface = this.options.surface?.(cell.typeId);
     const max = this.options.maxBodies ?? FOLIAGE_COLLISION_MAX_BODIES;
-    if (this.count + cell.count * hulls.length > max) {
+    if (this.count + cell.count * (hulls.length + (surface?.triangles.length ?? 0)) > max) {
       if (!this.warned) this.options.warn?.(`foliage collision: over ${max} bodies near the focus; farther cells wait`);
       this.warned = true;
       return;
@@ -182,6 +186,16 @@ export class FoliageCollision {
         this.options.source.add(id, cell.actor, COMPONENT, body.position, body.primitive);
         ids.push(id);
       });
+      if (surface?.triangles.length) {
+        const at = index * 16;
+        const matrix = [...cell.matrices.subarray(at, at + 12), 0, 0, 0, 1] as Mat4;
+        const position: Vec3 = [cell.matrices[at + 12]!, cell.matrices[at + 13]!, cell.matrices[at + 14]!];
+        surface.triangles.forEach(({ points, indices }, part) => {
+          const id = `${base}:${index}.${hulls.length + part}`;
+          this.options.source.add(id, cell.actor, COMPONENT, position, triangleMeshPrimitive(points, indices, matrix), surface.physicalMaterial);
+          ids.push(id);
+        });
+      }
     }
     cell.bodies = ids;
     this.count += ids.length;

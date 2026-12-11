@@ -21,7 +21,8 @@ import { SNOW_FULL_GRIP_DEPTH, terrainSnowNormalY, terrainSnowShare } from "../e
 
 import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
-import { createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
+import { createFormationSampler, createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyFormation,
+  type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import { TERRAIN_RENDER_LAYERS } from "./terrainRenderData.ts";
@@ -40,12 +41,16 @@ export type TerrainSurfaceResult =
     weights: number[];
     geology: TerrainGeologySelection | null;
     influence: Readonly<GeologyInfluence>;
+    /** Generated footprint in the terrain frame. Moving a rock actor leaves the marker in place. */
+    formation?: GeologyFormation["kind"];
     excludesPlacement: boolean;
   };
 
+/** Height, normal and weights describe the ground under the rock. Ask physics for the walkable rock surface. */
 export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDef, tiles: TerrainTileLookup) {
   const declared = new Set(def.tiles.map(({ key }) => key));
   const geologyAt = createGeologySampler(def.geology);
+  const formationAt = createFormationSampler(def.geology);
   return (id: string, x: number, z: number): TerrainSurfaceResult => {
     if (id !== terrainId) return { status: "outside" };
     const address = terrainTileAddressAt(def, x, z, (tx, tz) => declared.has(tileKey(tx, tz)));
@@ -57,6 +62,7 @@ export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDe
     // Stick to the declared owner at a seam so a neighbour entering memory cannot change the normal.
     const owner = { tile: (cx: number, cz: number) => cx === tx && cz === tz ? tile : undefined };
     const influence = geologyAt(x, z);
+    const formation = formationAt(x, z);
     return {
       status: "ready", tile: key,
       height: terrainHeightAt(def, owner, x, z)!,
@@ -64,7 +70,8 @@ export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDe
       weights: terrainLayerWeightsAt(def, owner, x, z)!,
       geology: def.geology?.selection ?? null,
       influence,
-      excludesPlacement: influence.exclusion >= GEOLOGY_EXCLUSION_THRESHOLD,
+      ...(formation ? { formation } : {}),
+      excludesPlacement: formation !== undefined || influence.exclusion >= GEOLOGY_EXCLUSION_THRESHOLD,
     };
   };
 }

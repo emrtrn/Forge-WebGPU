@@ -204,11 +204,16 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const geologyProfile = brief.geology
     ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
     : undefined;
-  const unknown = worldRecipes(brief, cover).filter((recipe) => recipeGenerator(project.index.entries.get(recipe)?.type ?? "") === null);
+  const recipes = worldRecipes(brief, cover, geologyProfile);
+  const unknown = recipes.filter((recipe) => recipeGenerator(project.index.entries.get(recipe)?.type ?? "") === null);
   if (unknown.length) throw new Error(`${briefPath}: no model recipe in the project: ${unknown.join(", ")}`);
+  if ((brief.geology?.generatorVersion ?? 0) >= 4) {
+    const nonRock = Object.values(geologyProfile?.formations?.models ?? {}).filter((id) => project.index.entries.get(id)?.type !== "forge.rockRecipe");
+    if (nonRock.length) throw new Error(`geology profile ${brief.geology!.profile} names non-rock formation recipes: ${nonRock.join(", ")}`);
+  }
   const grown = (cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])).filter((recipe) => project.index.entries.get(recipe)!.type === "forge.rockRecipe");
   if (grown.length) throw new Error(`ground cover ${brief.cover!.file} grows rock recipe(s): ${grown.join(", ")}`);
-  project = await generateMissing(project, options, worldRecipes(brief, cover));
+  project = await generateMissing(project, options, recipes);
   const generated = generatedSources(project.index, sheetsOf(project));
 
   const build = buildWorldFromBrief({

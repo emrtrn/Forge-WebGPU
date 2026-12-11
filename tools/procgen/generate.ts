@@ -19,17 +19,18 @@ import {
   buildAssetIndex,
   fileLabel,
   isJsonAssetType,
+  isJsonObject,
   normalizeAssetMeta,
   normalizeJsonAsset,
   stringifyDocument,
   type AssetId,
   type AssetIndex,
+  type AssetMetaDoc,
   type JsonObject,
   type SchemaRegistry,
 } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generatePebblePatch } from "../../src/engine/procgen/rock/pebblePatch.ts";
-import { generateRock } from "../../src/engine/procgen/rock/rockGenerator.ts";
+import { generateRockRecipe } from "../../src/engine/procgen/rock/rockRecipe.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
@@ -124,25 +125,14 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
   const outputs: Output[] = [];
   const version = GENERATOR_VERSIONS.rock;
   const generated = { recipe: recipeId, generator: "rock", generatorVersion: version };
-  const noise = (data.noise ?? {}) as JsonObject;
-  const patch = data.patch as JsonObject | undefined;
-  const chunks = data.shape === "chunks";
   const material = typeof data.material === "string" ? data.material : null;
   const seeds = [...new Set((data.variants as number[] | undefined) ?? [1])];
   for (const seed of seeds) {
-    const result = !chunks && typeof patch?.count === "number" && patch.count >= 1 ? generatePebblePatch({
-      seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,
-      flatness: patch.flatness, embed: patch.embed,
-      noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves, lods: data.lods,
-    }) : generateRock({
-      ...(chunks ? data.chunks as JsonObject | undefined : undefined),
-      seed, size: data.size, shape: data.shape, cuts: data.cuts, variance: data.variance,
-      noiseAmplitude: noise.amplitude, noiseScale: noise.scale, noiseOctaves: noise.octaves,
-      flattenBottom: data.flattenBottom, embedDepth: data.embedDepth, embedShare: data.embedShare,
-      lods: chunks && Array.isArray(data.lods) ? data.lods.length : data.lods,
-    });
+    const result = generateRockRecipe(data, seed);
     if (!result.ok) throw new Error(`seed ${seed}: ${result.report.message}`);
     const collider = "collider" in result ? result.collider : undefined;
+    const surface = data.collision === "surface" && "collision" in result ? result.collision : undefined;
+    if (data.collision === "surface" && !surface) throw new Error("Surface collision requires Cliff or Outcrop.");
     const lodIds: string[] = [];
     result.lods.forEach((mesh, lod) => {
       const name = `${stem}_${seed}_lod${lod}`;
@@ -153,17 +143,21 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       });
       const id = outputId(recipeId, `rock/${seed}/lod${lod}`);
       lodIds.push(id);
-      const collision = lod === 0 && collider && data.collision === "hull"
-        ? { convex: [{ points: Array.from(collider.points, round) }] }
-        : { convex: [] };
+      let collision: JsonObject = { convex: [] };
+      if (lod === 0 && surface) collision = {
+        triangles: surface.map(({ points, indices }) => ({ points, indices })), physicalMaterial: "stone",
+      };
+      else if (lod === 0 && collider && data.collision === "hull") collision = { convex: [{ points: Array.from(collider.points, round) }] };
       binaryWithMeta(outputs, `${folder}/${name}.glb`, id, "forge.model@2", bytes, {
         materials: [material],
         optimize: GENERATED_MODEL_OPTIMIZE,
         collision,
       }, generated);
       const { vertices, triangles } = result.stats[lod]!;
-      stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles${lod === 0 && collider ? `, collider ${collider.points.length / 3} points` : ""}`);
-      const budget = ROCK_TRIANGLE_BUDGET[lod];
+      const collisionStats = surface ? `, collider ${surface.reduce((n, part) => n + part.indices.length / 3, 0)} triangles`
+        : collider ? `, collider ${collider.points.length / 3} points` : "";
+      stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles${lod === 0 ? collisionStats : ""}`);
+      const budget = data.shape === "cliff" || data.shape === "outcrop" ? undefined : ROCK_TRIANGLE_BUDGET[lod];
       if (budget !== undefined && triangles > budget) warnings.push(`${name}: ${triangles} triangles is over the LOD${lod} budget ${budget}`);
     });
     // The prototype as a foliage type: the 5c LOD contract (LOD0 + lods), with collision for rock hulls.
@@ -172,7 +166,7 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       schema: "forge.foliageType/1",
       id: typeId,
       mesh: lodIds[0]!,
-      collision: collider !== undefined && data.collision === "hull",
+      collision: surface !== undefined || (collider !== undefined && data.collision === "hull"),
       lods: lodIds.slice(1).map((mesh, index) => ({ mesh, screenSize: round(0.3 / 2.5 ** index) })),
       ...placementFoliageFields(data.foliage),
       // Chunk rocks are irregular: the lake ecosystem's Around layers keep out of their outline (older shapes write none).
@@ -182,6 +176,14 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
     outputs.push({ path: `${folder}/${stem}_${seed}.foliagetype.json`, id: typeId, text: stringifyDocument(foliageType) });
   }
   return outputs;
+}
+
+function generatedMetaText(meta: AssetMetaDoc): string {
+  const collision = meta.import.collision;
+  // Keep pre-existing generated models byte-identical after adding the schema default.
+  if (meta.type === "forge.model@2" && isJsonObject(collision) && Array.isArray(collision.triangles) &&
+      collision.triangles.length === 0) delete collision.triangles;
+  return stringifyDocument(meta);
 }
 
 /**
@@ -212,7 +214,7 @@ function canonicalText(registry: SchemaRegistry, path: string, text: string): st
   if (path.endsWith(".meta.json")) {
     const result = normalizeAssetMeta(raw, { strict: true, registry });
     if (!result.value || !result.ok) throw new Error(`${path}: ${result.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
-    return stringifyDocument(result.value);
+    return generatedMetaText(result.value);
   }
   const tag = typeof raw.schema === "string" ? raw.schema.split("/")[0]! : "";
   const def = registry.getAssetType(tag);
@@ -440,9 +442,15 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
         const bytes = await readOrNull(join(target.root, path));
         if (bytes) deletes.push({ path, base: draft ? (bases.get(path) ?? "") : fileRevision(bytes) });
       }
+      const check = createDocumentCheck(target.registry, createClassStore(target.root, target.registry, target.index));
       const service = createSaveService({
         policy: createWritePolicy(target.root, target.writableRoots),
-        check: createDocumentCheck(target.registry, createClassStore(target.root, target.registry, target.index)),
+        check: async (write, context) => {
+          const result = await check(write, context);
+          return planned.has(write.path) && write.path.endsWith(".glb.meta.json") && result.text
+            ? { ...result, text: generatedMetaText(JSON.parse(result.text) as AssetMetaDoc) }
+            : result;
+        },
       });
       const result = await service.commit({ writes, deletes });
       if (result.status === "conflict") throw new RecipeSaveConflict(result.conflicts);

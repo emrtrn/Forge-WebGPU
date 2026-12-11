@@ -7,7 +7,7 @@ export interface TerrainGeologySelection {
   character: Exclude<TerrainCharacter, "legacy">;
   profile: string;
   profileVersion: number;
-  generatorVersion: 1 | 2 | 3;
+  generatorVersion: 1 | 2 | 3 | 4;
   density?: number;
 }
 
@@ -55,6 +55,15 @@ export interface GeologyGully {
 export type GeologyLandform = GeologyBench | GeologyGully;
 export const MAX_GEOLOGY_LANDFORMS = 4096;
 export const MAX_GULLY_POINTS = 256;
+export const MAX_GEOLOGY_FORMATIONS = 4096;
+
+export interface GeologyFormation {
+  kind: "cliff" | "outcrop";
+  center: [number, number];
+  halfExtents: [number, number];
+  /** Engine Y rotation in radians. */
+  yaw: number;
+}
 
 export interface GeologyErosion {
   iterations: number;
@@ -69,7 +78,8 @@ export interface TerrainGeology {
   candidates: GeologyCandidate[];
   landforms?: GeologyLandform[];
   erosion?: GeologyErosion;
-  /** Candidates and landforms stay in the generation frame: world = generation point + offset. */
+  formations?: GeologyFormation[];
+  /** Candidates, landforms and formations use world = generation point + offset. */
   offset?: [number, number];
 }
 
@@ -94,7 +104,9 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
   if (typeof profile !== "string" || !/^(?:engine:)?[\w .-]+(?:\/[\w .-]+)*\.geology\.json$/.test(profile)
     || profile.split("/").some((part) => part === "." || part === "..")) throw new Error("invalid geology.profile path");
   if (!inRange(profileVersion, 1, 65535) || !Number.isInteger(profileVersion)) throw new Error("invalid geology.profileVersion");
-  if (generatorVersion !== 1 && generatorVersion !== 2 && generatorVersion !== 3) throw new Error("unsupported geology.generatorVersion");
+  if (generatorVersion !== 1 && generatorVersion !== 2 && generatorVersion !== 3 && generatorVersion !== 4) {
+    throw new Error("unsupported geology.generatorVersion");
+  }
   if (density !== undefined && !inRange(density, 0, 1)) throw new Error("geology.density must be within 0..1");
   return { character, profile, profileVersion, generatorVersion, ...(density === undefined ? {} : { density }) };
 }
@@ -147,6 +159,16 @@ function normalizeLandform(value: unknown): GeologyLandform {
   return { kind, priority, points: normalized };
 }
 
+function normalizeFormation(value: unknown): GeologyFormation {
+  if (!isJsonObject(value) || Object.keys(value).some((key) => !["kind", "center", "halfExtents", "yaw"].includes(key))) {
+    throw new Error("invalid geology formation fields");
+  }
+  const { kind, center, halfExtents, yaw } = value;
+  if ((kind !== "cliff" && kind !== "outcrop") || !geologyPair(center, -1e8, 1e8)
+    || !geologyPair(halfExtents, 0.5, 32) || !inRange(yaw, -Math.PI, Math.PI)) throw new Error("invalid geology formation bounds");
+  return { kind, center: [...center], halfExtents: [...halfExtents], yaw };
+}
+
 export function normalizeTerrainGeology(value: unknown): TerrainGeology {
   if (!isJsonObject(value)) throw new Error("invalid terrain geology");
   const { cellSize, candidates, seed, offset } = value;
@@ -179,14 +201,52 @@ export function normalizeTerrainGeology(value: unknown): TerrainGeology {
     return { center: [x, z], radii: [radii[0], radii[1]], angle, rock, soil, exclusion };
   });
   const selection = normalizeTerrainGeologySelection(value.selection);
-  const { landforms, erosion } = value;
+  const { landforms, erosion, formations } = value;
   if (landforms !== undefined && (selection.generatorVersion < 2
     || !Array.isArray(landforms) || landforms.length > MAX_GEOLOGY_LANDFORMS)) throw new Error("invalid terrain geology landforms");
-  if (erosion !== undefined && selection.generatorVersion !== 3) throw new Error("geology erosion requires generator 3");
+  if (erosion !== undefined && selection.generatorVersion < 3) throw new Error("geology erosion requires generator 3 or later");
+  if (formations !== undefined && (selection.generatorVersion < 4
+    || !Array.isArray(formations) || formations.length > MAX_GEOLOGY_FORMATIONS)) throw new Error("invalid terrain geology formations");
   return { selection, seed, cellSize, candidates: entries,
     ...(erosion === undefined ? {} : { erosion: normalizeGeologyErosion(erosion, "geology.erosion") }),
     ...(landforms === undefined ? {} : { landforms: Array.from(landforms, normalizeLandform) }),
+    ...(formations === undefined ? {} : { formations: Array.from(formations, normalizeFormation) }),
     ...(movement ? { offset: movement } : {}) };
+}
+
+/** In generation-frame metres, aligned to world X and Z. */
+export function formationBounds({ center: [x, z], halfExtents: [hx, hz], yaw }: GeologyFormation, margin = 0) {
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+  const dx = c * hx + s * hz + margin, dz = s * hx + c * hz + margin;
+  return { min: [x - dx, z - dz] as [number, number], max: [x + dx, z + dz] as [number, number] };
+}
+
+export function createFormationSampler(geology: Pick<TerrainGeology, "formations" | "offset"> | undefined):
+  (x: number, z: number) => GeologyFormation["kind"] | undefined {
+  if (!geology?.formations?.length) return () => undefined;
+  const [ox, oz] = geology.offset ?? [0, 0];
+  const size = 16;
+  const buckets = new Map<string, Array<{ box: GeologyFormation; c: number; s: number }>>();
+  for (const box of geology.formations) {
+    const entry = { box, c: Math.cos(box.yaw), s: Math.sin(box.yaw) };
+    const { min, max } = formationBounds(box);
+    for (let j = Math.floor(min[1] / size); j <= Math.floor(max[1] / size); j += 1) {
+      for (let i = Math.floor(min[0] / size); i <= Math.floor(max[0] / size); i += 1) {
+        const key = cellKey(i * size, j * size, size);
+        const bucket = buckets.get(key);
+        if (bucket) bucket.push(entry);
+        else buckets.set(key, [entry]);
+      }
+    }
+  }
+  return (worldX, worldZ) => {
+    const x = worldX - ox, z = worldZ - oz;
+    for (const { box, c, s } of buckets.get(cellKey(x, z, size)) ?? []) {
+      const dx = x - box.center[0], dz = z - box.center[1];
+      if (Math.abs(c * dx - s * dz) <= box.halfExtents[0] && Math.abs(s * dx + c * dz) <= box.halfExtents[1]) return box.kind;
+    }
+    return undefined;
+  };
 }
 
 export function createGeologySampler(geology: TerrainGeology | undefined): (x: number, z: number) => Readonly<GeologyInfluence> {

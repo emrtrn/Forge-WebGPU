@@ -129,6 +129,9 @@ export const GeologyProfileAssetType = dataDocumentType(
   "Geology Profile",
   "World Builder geology candidate and surface parameters.",
   ".geology.json",
+  [],
+  ["cliff", "cliffLeft", "cliffRight", "outcrop"].map((key) =>
+    ({ path: `formations.models.${key}`, assetType: "forge.rockRecipe" })),
 );
 
 export const DATA_DOCUMENT_TYPES: readonly DocumentAssetTypeDef[] = [

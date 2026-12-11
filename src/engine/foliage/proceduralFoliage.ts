@@ -5,6 +5,7 @@ import {
   type TerrainQueryDef, type TerrainTileLookup,
 } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
+import { createFormationSampler, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import { terrainMaskAt, terrainMaskBand } from "../terrain/terrainMask.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
@@ -27,6 +28,7 @@ export interface FoliageSurface {
   normalAt(x: number, z: number): Vec3 | null;
   /** Layer paint weight 0..1, or null for an unknown layer / off-surface. */
   layerWeightAt(layerId: string, x: number, z: number): number | null;
+  excludesPlacement?(x: number, z: number): boolean;
   /** World X/Z bounds of the surface. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** A water body's field at world X/Z (lake ecosystem rules, `FoliageRuleParams.water`); null off the field or unknown. */
@@ -158,7 +160,16 @@ export function globalFoliageSurface(
 export { foliageCellSeed };
 export const MAX_FOLIAGE_CELL_INSTANCES = 4096;
 
+type FormationRegion = Pick<TerrainGeology, "formations" | "offset">;
+
+function withFormationExclusion(surface: FoliageSurface, region: FormationRegion | undefined): FoliageSurface {
+  if (!region?.formations?.length) return surface;
+  const formationAt = createFormationSampler(region);
+  return { ...surface, excludesPlacement: (x, z) => formationAt(x, z) !== undefined || !!surface.excludesPlacement?.(x, z) };
+}
+
 export interface FoliageCellRequest {
+  formationGeology?: FormationRegion;
   cellX: number;
   cellZ: number;
   /** Covers [cellX*cellSize, (cellX+1)*cellSize) on X, likewise Z; origin 0,0. */
@@ -254,6 +265,7 @@ export function generateFoliageCell(
 ): GeneratedFoliageCell {
   const { cellX, cellZ, cellSize, keepFraction } = request;
   if (rule.density <= 0 || keepFraction <= 0 || cellSize <= 0) return { count: 0, matrices: new Float32Array(0) };
+  surface = withFormationExclusion(surface, request.formationGeology);
   const maxInstances = Math.max(0, Math.floor(request.maxInstances ?? MAX_FOLIAGE_CELL_INSTANCES));
   const bands = landscapeFoliageRuleIsUnbanded(rule) ? null : landscapeFoliageRuleBands(rule);
   const ramped = foliageRuleHasWeightRamps(rule);
@@ -276,7 +288,7 @@ export function generateFoliageCell(
   const matrices = new Float32Array(limit * 16);
   let count = 0;
   const place = (x: number, z: number, r: number, scaleT: number, yawT: number, offsetT: number): void => {
-    if (r >= keepFraction) return;
+    if (r >= keepFraction || surface.excludesPlacement?.(x, z)) return;
     if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return;
     // A lake ecosystem rule may have no paint gate.
     const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
@@ -363,6 +375,7 @@ function avoidsPaint(layers: readonly string[], surface: FoliageSurface, x: numb
  * growing round it can repeat the decision.
  */
 function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number) {
+  if (surface.excludesPlacement?.(x, z)) return null;
   if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return null;
   const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
   if (weight === null || weight + 1e-6 < rule.minWeight) return null;
@@ -467,13 +480,17 @@ export interface FoliageAnchor {
   readonly outer: number;
 }
 
+export function foliageAnchorReach(around: FoliageAroundParams, type: FoliageTypeParams): number {
+  const edge = type.footprint?.length ? Math.max(...type.footprint) : 0;
+  return (edge + Math.max(around.inner, around.outer)) * Math.max(type.scaleMin[0], type.scaleMax[0]);
+}
+
 /** The anchors whose reach touches the rectangle. */
 function foliageAnchorsNear(around: FoliageAroundParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number): FoliageAnchor[] {
   const anchors: FoliageAnchor[] = [];
   for (const { rule, type } of around.anchors) {
     const footprint = type.footprint?.length ? type.footprint : null;
-    const edge = footprint ? Math.max(...footprint) : 0;
-    const reach = (edge + Math.max(around.inner, around.outer)) * Math.max(type.scaleMin[0], type.scaleMax[0]);
+    const reach = foliageAnchorReach(around, type);
     forEachCentre(rule, type, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach, (at) => {
       anchors.push({ x: at.x, z: at.z, yaw: at.yaw, scale: at.scale, footprint, inner: around.inner, outer: around.outer });
     });
@@ -517,6 +534,7 @@ export interface GeneratedFoliageBlock extends GeneratedFoliageCell {
 }
 
 export interface FoliageBlockRequest {
+  formationGeology?: FormationRegion;
   /** Block grid coordinates; a block covers `cellsPerSide²` ring cells. */
   blockX: number;
   blockZ: number;
@@ -538,6 +556,7 @@ export function generateFoliageBlock(
   request: FoliageBlockRequest,
 ): GeneratedFoliageCell {
   const { blockX, blockZ, cellSize, cellsPerSide, keepFraction } = request;
+  surface = withFormationExclusion(surface, request.formationGeology);
   const parts: GeneratedFoliageCell[] = [];
   let count = 0;
   for (let z = 0; z < cellsPerSide; z += 1) {

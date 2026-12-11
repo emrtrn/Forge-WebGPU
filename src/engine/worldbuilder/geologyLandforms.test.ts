@@ -14,8 +14,8 @@ import { COVERS, randomWorldBrief } from "./randomWorld.ts";
 import { briefWorldBounds, normalizeWorldBrief } from "./worldBrief.ts";
 
 const worlds = [
-  { landform: "coast", seed: 1203, selection: worldGeologySelection("rugged", "granite") },
-  { landform: "valley", seed: 37687, selection: worldGeologySelection("terraced", "sandstone") },
+  { landform: "coast", seed: 1203, selection: worldGeologySelection("rugged", "granite", undefined, 3) },
+  { landform: "valley", seed: 37687, selection: worldGeologySelection("terraced", "sandstone", undefined, 3) },
 ] as const;
 
 function version2(selection: (typeof worlds)[number]["selection"]) {

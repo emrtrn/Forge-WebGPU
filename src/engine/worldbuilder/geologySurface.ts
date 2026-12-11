@@ -14,8 +14,9 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   const selection = brief.geology;
   if (!selection) return undefined;
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
+  if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
   const params = profile.characters[selection.character];
-  // Version 3 erodes the same candidates and landforms as version 2.
+  // Later versions use the same candidates and landforms as version 2.
   const seed = hash(brief.seed, 0, 0, 0x544745 + Math.min(selection.generatorVersion, 2));
   const { min, max } = briefWorldBounds(brief);
   const cellSize = Math.max(profile.cellSize, Math.ceil(Math.max(max[0] - min[0], max[1] - min[1]) / 60));
@@ -45,9 +46,9 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
     }
   }
   const landforms = selection.generatorVersion >= 2 ? planGeologyLandforms(brief, terrain, profile, selection, seed) : undefined;
-  const erosion = selection.generatorVersion === 3 ? params.landforms?.erosion : undefined;
-  if (selection.generatorVersion === 3 && !erosion) {
-    throw new Error(`geology generator 3 requires erosion in profile ${selection.profile} for ${selection.character}`);
+  const erosion = selection.generatorVersion >= 3 ? params.landforms?.erosion : undefined;
+  if (selection.generatorVersion >= 3 && !erosion) {
+    throw new Error(`geology generator ${selection.generatorVersion} requires erosion in profile ${selection.profile} for ${selection.character}`);
   }
   return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}), ...(erosion ? { erosion: { ...erosion } } : {}) };
 }

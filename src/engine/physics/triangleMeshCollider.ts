@@ -2,6 +2,13 @@ import type { Vec3 } from "../../core/index.ts";
 import { transformPoint, type Mat4 } from "../math/affine.ts";
 import type { ColliderPrimitive } from "./colliderTypes.ts";
 
+export interface ModelTriangleMesh { readonly points: readonly number[]; readonly indices: readonly number[] }
+
+export function isModelTriangleMesh({ points, indices }: ModelTriangleMesh): boolean {
+  return points.length >= 9 && points.length % 3 === 0 && indices.length >= 3 && indices.length % 3 === 0 &&
+    points.every(Number.isFinite) && indices.every(i => Number.isInteger(i) && i >= 0 && i < points.length / 3);
+}
+
 export function triangleMeshPrimitive(positions: ArrayLike<number>, indices: ArrayLike<number>, transform?: Mat4): ColliderPrimitive {
   const vertices: Vec3[] = [];
   const min: Vec3 = [Infinity, Infinity, Infinity];

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { isId, type AssetId } from "../../../core/index.ts";
 import { plantAssetId } from "../../forgeImport/placements.ts";
+import { SplineCorridorIndex, splineToPolyline } from "../../terrain/landscape.ts";
 import { padWeight } from "../../terrain/terrainPads.ts";
 import { terrainTileLayerWeight } from "../../terrain/terrainTypes.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
@@ -68,7 +69,7 @@ describe("buildWorldFromBrief", () => {
   test("geology v2 and v3 author a visual rock edge with the cover's soil", () => {
     const brief = smallBrief();
     const cover = normalizeGroundCover(packData(brief.cover!.file)).cover!;
-    const v3 = worldGeologySelection("rugged", "granite");
+    const v3 = worldGeologySelection("rugged", "granite", undefined, 3);
     const v2 = { ...v3, profile: v3.profile.replace("-v3", "-v2"), profileVersion: 2, generatorVersion: 2 as const };
     const v1 = { ...v2, profile: v2.profile.replace("-v2", "-v1"), profileVersion: 1 as const, generatorVersion: 1 as const };
     const buildWith = (geology: TerrainGeologySelection) => buildWorldFromBrief({
@@ -97,6 +98,49 @@ describe("buildWorldFromBrief", () => {
     expect(roads.splines.length).toBeGreaterThan(0);
     expect(result.def.splines!.map((spline) => spline.id)).toEqual(expect.arrayContaining(roads.splines.map(({ spline }) => spline.id)));
   });
+
+  test("v4 formations keep the Control world's roads and building pads clear", () => {
+    const geology = worldGeologySelection("rugged", "granite");
+    const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+      id: "Control", name: "Control", seed: 91, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
+      cover: "meadow", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1, geology,
+    }).brief);
+    expect(issues).toEqual([]);
+    const rock = brief!.models.find((model) => model.role === "prop.rock" && model.variant === "high");
+    const build = buildWorldFromBrief({
+      brief: brief!, cover: normalizeGroundCover(packData(brief!.cover!.file)).cover,
+      profile: normalizeRegionProfile(packData(brief!.regionProfile!)).profile,
+      geologyProfile: normalizeGeologyProfile(packData(geology.profile)), assetIdForFile: () => null,
+      generated: (recipe) => rock?.source === "generated" && recipe === rock.recipe ? GENERATED(recipe) : null,
+    });
+    const roadSplines = build.stages.filter(({ stageId }) => stageId === "roads" || stageId === "streets").flatMap(({ splines }) => splines);
+    expect(roadSplines.length).toBeGreaterThan(0);
+    expect(build.recipe.generated.pads.length).toBeGreaterThan(0);
+    const index = new SplineCorridorIndex(roadSplines.flatMap(({ spline }) => splineToPolyline(spline)), 16);
+    const boxes = build.def.geology!.formations!;
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const { center: [x, z], halfExtents: [hx, hz], yaw } of boxes) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      for (const u of [-hx, -hx / 2, 0, hx / 2, hx]) for (const v of [-hz, -hz / 2, 0, hz / 2, hz]) {
+        const px = x + c * u + s * v, pz = z - s * u + c * v;
+        expect(index.sample(px, pz)).toBeNull();
+        expect(build.recipe.generated.pads.some(({ polygon, height }) => padWeight({ polygon, height, falloff: 0 }, px, pz) > 0)).toBe(false);
+      }
+    }
+    const placements = build.groups.flatMap(({ placements }) => placements);
+    const talus = placements.filter(({ role }) => role === "geology.talus");
+    expect(talus.length).toBeGreaterThan(0);
+    for (const { position: [x, y, z] } of talus) {
+      const river = build.ground.water(x, z), lake = build.ground.lake(x, z);
+      expect(index.sample(x, z)).toBeNull();
+      expect(build.recipe.generated.pads.some(({ polygon, height }) => padWeight({ polygon, height, falloff: 0 }, x, z) > 0)).toBe(false);
+      expect(river === null || river.distance > river.course.width / 2).toBe(true);
+      expect(lake === null || lake.inside < 0).toBe(true);
+      expect(y).toBeGreaterThan(build.ground.ocean!.surfaceLevel);
+    }
+    expect(build.groups.find(({ assetId }) => assetId === PLACEHOLDER_ASSET_ID)?.placements.some(({ role }) => role === "geology.cliff")).toBe(true);
+    expect(build.deferred).toContainEqual(expect.stringMatching(/^geology formations placed as placeholders/));
+  }, 20_000);
 
   test("natural Meadow soil trades only grass and dirt bytes in the baked world", () => {
     const brief = smallBrief();

@@ -19,8 +19,8 @@ import {
 } from "./shared.mjs";
 
 const scenes = [
-  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite") },
-  { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone") },
+  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 3) },
+  { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 3) },
 ];
 export const landformVariants = [{ id: "neutral", label: "Neutral" }, { id: "geology", label: "Geology" }];
 
@@ -96,7 +96,7 @@ export function landformPoses(overview, neutral, geology) {
   return poses;
 }
 
-export function buildBareTerrain(project, name, world) {
+export function buildBareTerrain(project, name, world, inputs = {}) {
   const source = randomWorldBrief({ ...world, id: name, name });
   const { brief, issues } = normalizeWorldBrief(source.brief);
   assert.ok(brief && issues.length === 0, issues.join("; "));
@@ -106,7 +106,7 @@ export function buildBareTerrain(project, name, world) {
   const geologyProfile = brief.geology
     ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
     : undefined;
-  return buildWorldFromBrief({ brief, profile, cover, geologyProfile, assetIdForFile: file => project.assetIdOf(file) });
+  return buildWorldFromBrief({ brief, profile, cover, geologyProfile, assetIdForFile: file => project.assetIdOf(file), ...inputs });
 }
 
 async function prepareScenes(project) {

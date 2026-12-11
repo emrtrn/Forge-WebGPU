@@ -1,16 +1,18 @@
-import { isJsonObject } from "../../core/index.ts";
+import { isId, isJsonObject, type AssetId } from "../../core/index.ts";
 import { normalizeGeologyErosion, type GeologyErosion, type TerrainGeologySelection } from "../terrain/terrainGeology.ts";
 
 export const GEOLOGY_PROFILES = {
-  granite: "engine:content/packs/worldbuilder/profiles/granite-v3.geology.json",
-  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v3.geology.json",
+  granite: "engine:content/packs/worldbuilder/profiles/granite-v4.geology.json",
+  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v4.geology.json",
 } as const;
 export type GeologyProfileName = keyof typeof GEOLOGY_PROFILES;
 
 export function worldGeologySelection(
   character: TerrainGeologySelection["character"], profile: GeologyProfileName, density?: number,
+  version: TerrainGeologySelection["generatorVersion"] = 4,
 ): TerrainGeologySelection {
-  return { character, profile: GEOLOGY_PROFILES[profile], profileVersion: 3, generatorVersion: 3, ...(density === undefined ? {} : { density }) };
+  return { character, profile: GEOLOGY_PROFILES[profile].replace("-v4", `-v${version}`),
+    profileVersion: version, generatorVersion: version, ...(density === undefined ? {} : { density }) };
 }
 
 export interface BenchProfile {
@@ -45,12 +47,61 @@ interface GeologyCharacterProfile {
   soil: number;
   exclusion: number;
   landforms?: { bench: BenchProfile; gully: GullyProfile; erosion?: GeologyErosion };
+  formations?: { cliff: number; outcrop: number };
+}
+
+export type FormationModel = "cliff" | "cliffLeft" | "cliffRight" | "outcrop";
+interface FormationDimensions { length: number; depth: number; height: number; density: number; relief: number }
+export interface FormationProfile {
+  models: Record<FormationModel, AssetId>;
+  cliff: FormationDimensions & { spacing: number; maxRelief: number; turn: number; modules: [number, number]; gap: number };
+  outcrop: FormationDimensions & { cellSize: number };
 }
 
 export interface GeologyProfile {
   version: number;
   cellSize: number;
   characters: Record<TerrainGeologySelection["character"], GeologyCharacterProfile>;
+  formations?: FormationProfile;
+}
+
+function profileNumber(n: unknown, path: string, min: number, max: number): number {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max) throw new Error(`invalid geology profile ${path}`);
+  return n;
+}
+
+function formationFields(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
+  if (!isJsonObject(value) || Object.keys(value).some((key) => !keys.includes(key))) throw new Error(`invalid geology profile ${path}`);
+  return value;
+}
+
+function normalizeFormations(value: unknown): FormationProfile {
+  const fields = formationFields(value, "formations", ["models", "cliff", "outcrop"]);
+  const models = formationFields(fields.models, "formations.models", ["cliff", "cliffLeft", "cliffRight", "outcrop"]);
+  const { cliff: mid, cliffLeft, cliffRight, outcrop: stone } = models;
+  if (!isId(mid, "asset") || !isId(cliffLeft, "asset") || !isId(cliffRight, "asset") || !isId(stone, "asset")) {
+    throw new Error("invalid geology profile formations.models asset ids");
+  }
+  const dimensions = ["length", "depth", "height", "density", "relief"];
+  const cliff = formationFields(fields.cliff, "formations.cliff", [...dimensions, "spacing", "maxRelief", "turn", "modules", "gap"]);
+  const outcrop = formationFields(fields.outcrop, "formations.outcrop", [...dimensions, "cellSize"]);
+  const reader = (kind: "cliff" | "outcrop") => (key: string, min: number, max: number): number =>
+    profileNumber((kind === "cliff" ? cliff : outcrop)[key], `formations.${kind}.${key}`, min, max);
+  const c = reader("cliff"), o = reader("outcrop");
+  const shape = (read: typeof c): FormationDimensions => ({
+    length: read("length", 1, 64), depth: read("depth", 1, 64), height: read("height", 1, 64),
+    density: read("density", 0, 1), relief: read("relief", 0.01, 64),
+  });
+  const cliffShape = shape(c);
+  const { modules } = cliff;
+  if (!Array.isArray(modules) || modules.length !== 2 || !modules.every((n) => Number.isInteger(n) && n >= 2 && n <= 12)
+    || modules[0] > modules[1]) throw new Error("invalid geology profile formations.cliff.modules");
+  return {
+    models: { cliff: mid, cliffLeft, cliffRight, outcrop: stone },
+    cliff: { ...cliffShape, spacing: c("spacing", 1, cliffShape.length), maxRelief: c("maxRelief", cliffShape.relief, 64),
+      turn: c("turn", 0, 12), modules: [modules[0], modules[1]], gap: c("gap", 1, 256) },
+    outcrop: { ...shape(o), cellSize: o("cellSize", 16, 512) },
+  };
 }
 
 function normalizeLandformProfile(value: unknown, character: string): NonNullable<GeologyCharacterProfile["landforms"]> {
@@ -91,10 +142,7 @@ function normalizeLandformProfile(value: unknown, character: string): NonNullabl
 
 export function normalizeGeologyProfile(value: unknown): GeologyProfile {
   if (!isJsonObject(value)) throw new Error("geology profile must be an object");
-  const number = (n: unknown, path: string, min: number, max: number): number => {
-    if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max) throw new Error(`invalid geology profile ${path}`);
-    return n;
-  };
+  const number = profileNumber;
   const { characters } = value;
   const version = number(value.version, "version", 1, 65535);
   if (!Number.isInteger(version) || !isJsonObject(characters)) throw new Error("invalid geology profile version or characters");
@@ -102,6 +150,7 @@ export function normalizeGeologyProfile(value: unknown): GeologyProfile {
   const read = (key: TerrainGeologySelection["character"]): GeologyCharacterProfile => {
     const entry = characters[key];
     if (!isJsonObject(entry)) throw new Error(`missing geology profile ${key}`);
+    const factors = entry.formations === undefined ? undefined : formationFields(entry.formations, `${key}.formations`, ["cliff", "outcrop"]);
     return {
       density: number(entry.density, `${key}.density`, 0, 1),
       radius: number(entry.radius, `${key}.radius`, 4, cellSize / 4),
@@ -110,7 +159,12 @@ export function normalizeGeologyProfile(value: unknown): GeologyProfile {
       soil: number(entry.soil, `${key}.soil`, 0, 1),
       exclusion: number(entry.exclusion, `${key}.exclusion`, 0, 1),
       ...(entry.landforms === undefined ? {} : { landforms: normalizeLandformProfile(entry.landforms, key) }),
+      ...(factors ? { formations: {
+        cliff: number(factors.cliff, `${key}.formations.cliff`, 0, 2),
+        outcrop: number(factors.outcrop, `${key}.formations.outcrop`, 0, 2),
+      } } : {}),
     };
   };
-  return { version, cellSize, characters: { rugged: read("rugged"), terraced: read("terraced") } };
+  return { version, cellSize, characters: { rugged: read("rugged"), terraced: read("terraced") },
+    ...(value.formations === undefined ? {} : { formations: normalizeFormations(value.formations) }) };
 }

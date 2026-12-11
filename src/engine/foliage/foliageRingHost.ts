@@ -2,7 +2,7 @@
 import type { TerrainTileLookup } from "../terrain/terrainHeightQuery.ts";
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
-import type { FoliageCellGenerator, FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
+import { foliageFormationRegion, type FoliageCellGenerator, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import { foliageRuleDensity, type FoliageRuleParams } from "./proceduralFoliage.ts";
 
@@ -286,7 +286,8 @@ export class FoliageRing {
       terrainId: terrain.id,
       rule,
       type,
-      request: { cellX: cell.cellX, cellZ: cell.cellZ, cellSize: state.cellSize, keepFraction: cell.keepFraction },
+      request: { cellX: cell.cellX, cellZ: cell.cellZ, cellSize: state.cellSize, keepFraction: cell.keepFraction,
+        ...foliageFormationRegion(terrain.def.geology, rule, cell.cellX * state.cellSize, cell.cellZ * state.cellSize, state.cellSize) },
     }).then(
       ({ count, matrices }) => {
         if (this.disposed || state.pending.get(cell.key)?.token !== token) return;

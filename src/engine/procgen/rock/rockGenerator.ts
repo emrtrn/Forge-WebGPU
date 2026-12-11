@@ -12,8 +12,10 @@ import { icosphere } from "./icosphere.ts";
 import { generateRockChunks } from "./rockChunks.ts";
 import { rockCollider } from "./rockCollider.ts";
 import type { RockCollider } from "./rockCollider.ts";
+import { generateStrataRock } from "./strataRock.ts";
 
 export interface RockOptions { vertexCap?: number }
+export interface RockSurface { points: number[]; indices: number[] }
 export interface RockReport {
   code: "vertex-budget" | "collider-failed" | "hull-failed";
   message: string;
@@ -27,6 +29,7 @@ export type RockResult = {
   collider: RockCollider;
   stats: MeshStats[];
   blocks?: number;
+  collision?: RockSurface[];
 } | { ok: false; report: RockReport };
 
 interface Cut { normal: Vec3; distance: number }
@@ -104,6 +107,7 @@ export function generateRock(input: Readonly<Partial<RockParams>> | Readonly<Rec
   const params = normalizeRockParams({ ...input });
   const vertexCap = Number.isFinite(options.vertexCap)
     ? Math.max(0, Math.min(200000, Math.floor(options.vertexCap!))) : 20000;
+  if (input.shape === "cliff" || input.shape === "outcrop") return generateStrataRock(input.shape, { ...input }, vertexCap);
   for (let lod = 0; lod < params.lods.length; lod++) {
     const vertices = 10 * 4 ** params.lods[lod]! + 2;
     if (vertices > vertexCap) return { ok: false, report: {

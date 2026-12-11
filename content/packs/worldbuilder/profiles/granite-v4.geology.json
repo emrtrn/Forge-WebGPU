@@ -1,0 +1,38 @@
+{
+  "schema": "forge.geologyProfile/1",
+  "id": "ast_15845cd85966ac064fe14a816027c30b",
+  "data": {
+    "version": 4,
+    "cellSize": 80,
+    "formations": {
+      "models": {
+        "cliff": "ast_821b25dd653eabe2c32e2c2c43597427",
+        "cliffLeft": "ast_52fc1a0897fa66c80de303068c66f24e",
+        "cliffRight": "ast_4799a249ef8eecefa1aa22ea428a2657",
+        "outcrop": "ast_f77c2ab96e14a6167b9a64e3ad011d5a"
+      },
+      "cliff": { "length": 8, "depth": 5, "height": 9, "spacing": 7.2, "relief": 2.2, "maxRelief": 6, "turn": 12, "modules": [4, 12], "gap": 34, "density": 1 },
+      "outcrop": { "length": 7, "depth": 4, "height": 4, "cellSize": 55, "density": 0.255, "relief": 0.9 }
+    },
+    "characters": {
+      "rugged": {
+        "formations": { "cliff": 0.9, "outcrop": 1.2 },
+        "density": 0.85, "radius": 19, "aspect": 0.85, "rock": 0.9, "soil": 0.35, "exclusion": 1,
+        "landforms": {
+          "bench": { "cellSize": 320, "density": 0.43, "radius": 155, "aspect": 0.5, "baseStep": 3, "run": 22, "riser": 0.38, "warp": 2.3, "dip": 4, "slope": [8, 30], "smooth": 18, "transition": 30 },
+          "gully": { "density": 0.44, "areaMin": 5700, "areaRef": 20000, "depth": 4.5, "halfWidth": 9 },
+          "erosion": { "iterations": 16, "talus": 30, "strength": 1 }
+        }
+      },
+      "terraced": {
+        "formations": { "cliff": 0.6, "outcrop": 0.75 },
+        "density": 0.7, "radius": 19, "aspect": 0.5, "rock": 0.73, "soil": 0.48, "exclusion": 0.9,
+        "landforms": {
+          "bench": { "cellSize": 300, "density": 0.85, "radius": 170, "aspect": 0.55, "baseStep": 3, "run": 22, "riser": 0.36, "warp": 2.5, "dip": 3, "slope": [7, 32], "smooth": 18, "transition": 30 },
+          "gully": { "density": 0.3, "areaMin": 8000, "areaRef": 25000, "depth": 3.5, "halfWidth": 8 },
+          "erosion": { "iterations": 16, "talus": 30, "strength": 1 }
+        }
+      }
+    }
+  }
+}

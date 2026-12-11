@@ -17,7 +17,7 @@ import {
 } from "./shared.mjs";
 
 const level = "content/levels/ValleySurface";
-const world = { ...baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone") };
+const world = { ...baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 3) };
 const [overview, oldRock, oldRoots] = baselinePoses.Valley;
 const FRAME_MS = 1000 / 60;
 const ROUNDS = 4;

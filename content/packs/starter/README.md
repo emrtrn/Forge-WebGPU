@@ -22,6 +22,9 @@ worldbuilder pack requires this one.
 - `procgen/rocks/`: prosedürel kaya ön ayarları (vegetation plan PG1, PK6):
   `Stone.surfacetexturerecipe.json` (taş dokuları), `M_Rock.material.json`
   (triplanar + `variation`), `RockAngular` / `RockRounded.rockrecipe.json`;
+  `CliffGranite` ve `CliffSandstone` (sol ve sağ uç tarifleriyle birlikte)
+  birleşebilen kaya duvarları, `OutcropGranite` ve `OutcropSandstone` kaya
+  çıkıntıları üretir. Bunlar üçgen yüzey çarpışması kullanır.
   çıktıları yanlarındaki klasörlerde, `npm run forge -- generate --pack starter
   --recipe <dosya> --force` ile yeniden üretilir (aynı baytlar).
 - `procgen/trees/`: prosedürel ağaç ve çalı ön ayarları (vegetation plan PG5b):

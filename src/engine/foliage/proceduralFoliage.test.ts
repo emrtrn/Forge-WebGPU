@@ -31,6 +31,24 @@ function near(actual: number | null, expected: number, epsilon = 1e-5): void {
 }
 
 const check = test;
+  check("formation footprints exclude plants from both the model ring and far blocks", () => {
+    const formationGeology = {
+      formations: [{ kind: "cliff" as const, center: [1, 3.5] as [number, number], halfExtents: [4, 3.5] as [number, number], yaw: 0 }],
+      offset: [3, 0] as [number, number],
+    };
+    const original = generateFoliageCell(RULE, TYPE, FLAT, REQUEST);
+    const cell = generateFoliageCell(RULE, TYPE, FLAT, { ...REQUEST, formationGeology });
+    const block = generateFoliageBlock(RULE, TYPE, FLAT, {
+      blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: REQUEST.cellSize, keepFraction: 1, formationGeology,
+    });
+    assert.ok(cell.count > 0 && cell.count < original.count);
+    assert.deepEqual(cell, block);
+    assert.deepEqual(translations(cell), translations(original).filter((translation) => {
+      const [x, , z] = translation.split(",").map(Number);
+      return x! > 8 || z! > 7;
+    }));
+  });
+
   check("procedural foliage: deterministic matrices and nested density subsets keep exact translations", () => {
     assert.deepEqual(generateFoliageCell(RULE, TYPE, FLAT, REQUEST), generateFoliageCell(RULE, TYPE, FLAT, REQUEST));
     const results = [0.25, 0.5, 1].map((keepFraction) => generateFoliageCell(RULE, TYPE, FLAT, { ...REQUEST, keepFraction }));

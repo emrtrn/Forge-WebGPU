@@ -61,7 +61,7 @@ function checkSeams({ def, ground, tiles }: WorldBuild): void {
 }
 
 test("coastal erosion respects water, the baked road and building pads", () => {
-  const geology = worldGeologySelection("rugged", "granite");
+  const geology = worldGeologySelection("rugged", "granite", undefined, 3);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
     id: "erosion", name: "Erosion", seed: 91, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
     cover: "meadow", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1, geology,

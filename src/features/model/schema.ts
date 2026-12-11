@@ -16,9 +16,8 @@
 //   Added with defaults, so version 2 files read as they are.
 // - `collision` (vegetation plan PG1, user decision 2026-11-18): simple
 //   collision shapes in model space, where Forge WebGL kept `*.collision.json`.
-//   For now only convex hulls (`convex`, flat XYZ point lists), which the rock
-//   generator writes; phase 6 widens the group (Forge's primitives,
-//   complexity) and builds the collider from it. Empty: the physics default.
+//   Primitive shapes, convex hulls and indexed triangle meshes are supported.
+//   Empty uses the physics default.
 // A placement can override the materials (`forge.staticMesh.materials`).
 // Version 1 had no settings; its files migrate to the defaults.
 
@@ -50,6 +49,10 @@ export const ModelCollisionFields = {
   convex: array(object({
     points: array(num({ default: 0 }), { hint: "Kabuğun noktaları, model uzayında X Y Z sırasıyla, metre." }),
   }, { label: "Convex Hull" }), { hint: "Dışbükey çarpışma kabukları (prosedürel kaya yazar)." }),
+  triangles: array(object({
+    points: array(num({ default: 0 }), { hint: "Model uzayındaki köşeler, X Y Z sırasıyla, metre." }),
+    indices: array(num({ min: 0, step: 1, default: 0 }), { hint: "Her üçgen için sıfırdan başlayan üç köşe indeksi." }),
+  }, { label: "Triangle Mesh" }), { default: [], hint: "Model uzayında üçgen çarpışma yüzeyleri." }),
 } as const;
 
 export type ModelCollisionSettings = FieldValues<typeof ModelCollisionFields>;

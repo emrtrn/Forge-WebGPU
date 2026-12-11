@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Euler, Group, Mesh, MeshBasicNodeMaterial,
-  SphereGeometry, type BufferGeometry, Vector3, Quaternion,
+  SphereGeometry, BufferGeometry, Float32BufferAttribute, Vector3, Quaternion,
 } from "three/webgpu";
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
@@ -20,6 +20,12 @@ function geometryFor(primitive: ColliderPrimitive): BufferGeometry {
     case "capsule": return new CapsuleGeometry(radius, Math.max(0, y - radius * 2), 4, 12);
     case "cylinder": return new CylinderGeometry(radius, radius, y, 12);
     case "cone": return new ConeGeometry(radius, y, 12);
+    case "trimesh": {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(primitive.vertices!.flat(), 3));
+      geometry.setIndex([...primitive.indices!]);
+      return geometry;
+    }
     case "convex":
       if (primitive.points && primitive.points.length >= 4) {
         const points = primitive.points.map((point) => new Vector3(...point));
@@ -64,7 +70,7 @@ export default defineEditorRenderBinding({
         const primitives: readonly ColliderPrimitive[] = collider.primitives ?? [collider];
         for (const primitive of primitives) {
           const wire = new Mesh(geometryFor(primitive), collider.isSensor ? sensor : solid);
-          if (primitive.center && primitive.shape !== "convex") wire.position.fromArray(primitive.center);
+          if (primitive.center && primitive.shape !== "convex" && primitive.shape !== "trimesh") wire.position.fromArray(primitive.center);
           const [x, y, z] = primitive.rotation ?? [0, 0, 0];
           wire.rotation.copy(new Euler(x * Math.PI / 180, y * Math.PI / 180, z * Math.PI / 180));
           body.add(wire);

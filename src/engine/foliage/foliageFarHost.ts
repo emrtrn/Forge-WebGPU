@@ -18,7 +18,7 @@
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FAR_BLOCK_SIZE, FOLIAGE_RING_BANDS, foliageFullCellSize, foliageRingCellSize, planFarFoliage, type FoliageRingBounds } from "../world/foliageRing.ts";
 import { foliageFadeWindow } from "../world/instanceCulling.ts";
-import type { FoliageCellGenerator } from "./foliageCellGenerator.ts";
+import { foliageFormationRegion, type FoliageCellGenerator } from "./foliageCellGenerator.ts";
 import { sameFoliageRingRule, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
 import {
   foliageFarTintMap, foliageRuleDensity,
@@ -295,7 +295,8 @@ export class FoliageFar {
         state.pending.set(key, { keep, token });
         const job = this.options.generator.generateBlock({
           terrainId: terrain.id, rule, type,
-          request: { blockX: block.blockX, blockZ: block.blockZ, cellSize: state.cellSize, cellsPerSide, keepFraction: keep },
+          request: { blockX: block.blockX, blockZ: block.blockZ, cellSize: state.cellSize, cellsPerSide, keepFraction: keep,
+            ...foliageFormationRegion(terrain.def.geology, rule, block.blockX * span, block.blockZ * span, span) },
         }).then(
           ({ count, matrices, exact }) => {
             if (state.pending.get(key)?.token === token) this.ready.push({ state, key, token, keep, resident, matrices, count, exact });

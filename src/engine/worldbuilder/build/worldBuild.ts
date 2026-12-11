@@ -32,6 +32,7 @@ import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
 import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
+import { formationBounds } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
 import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
@@ -49,6 +50,7 @@ import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../
 import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
+import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { smoothstep } from "../geologyLandformMath.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
@@ -69,6 +71,7 @@ import {
   LAKE_ECOSYSTEM_SHORE_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
+import { oceanLandDistance } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
@@ -92,6 +95,7 @@ import {
   type WorldBuildStep,
 } from "../worldBrief.ts";
 import { settlementTrees } from "./settlementTrees.ts";
+import { formationObstacles } from "./formationObstacles.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
 import {
   briefClearings,
@@ -218,16 +222,18 @@ function modelResolver(models: readonly BriefModel[], assetIdForFile: (file: str
 }
 
 /** The recipes a brief and its cover name. */
-export function worldRecipes(brief: WorldBrief, cover: GroundCover | null): AssetId[] {
+export function worldRecipes(brief: WorldBrief, cover: GroundCover | null, geologyProfile?: GeologyProfile): AssetId[] {
+  const formations = (brief.geology?.generatorVersion ?? 0) >= 4 ? geologyProfile?.formations : undefined;
   return [...new Set([
     ...brief.models.flatMap((model) => (model.source === "generated" ? [model.recipe] : [])),
     ...(cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])),
+    ...Object.values(formations?.models ?? {}),
   ])];
 }
 
 /** Families the world was built with although the user has not approved them, when the project has a page. */
-function reviewOf(brief: WorldBrief, cover: GroundCover | null, generated: GeneratedSources): string[] {
-  return worldRecipes(brief, cover).flatMap((recipe) => {
+function reviewOf(recipes: AssetId[], generated: GeneratedSources): string[] {
+  return recipes.flatMap((recipe) => {
     const source = generated(recipe);
     return source?.state === "built" && (source.approval === "pending" || source.approval === "changed") ? [`${source.name} (${source.approval})`] : [];
   });
@@ -291,8 +297,7 @@ function applyErosionPaint(
  * (inside the pad, easing out beyond it), blended over the paint already there.
  * Plants grow from the paint, so none stands in a building or its yard.
  */
-function paintPads(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, pads: readonly TerrainPad[], layerId: string): void {
-  const { fade } = PILOT_TUNING.padPaint;
+function paintPads(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, pads: readonly TerrainPad[], layerId: string, fade = PILOT_TUNING.padPaint.fade): void {
   const layer = def.layers.findIndex((entry) => entry.id === layerId);
   if (layer < 0) return;
   const quads = def.tileQuads;
@@ -330,6 +335,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const base = createBriefTerrain(brief);
   const geology = planTerrainGeology(brief, base, input.geologyProfile);
   const ground = shapeBriefTerrain(brief, base, geology);
+  const formationPlan = geology && geology.selection.generatorVersion >= 4
+    ? planFormations(brief, ground, geology, input.geologyProfile!) : [];
   const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
@@ -453,6 +460,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   // Stages: each sees the recipe, the placements and the splines the previous one left.
   def.splines = ground.courses.map(waterSpline);
   let recipe = worldBriefRecipe(brief);
+  const reserves = (modules: typeof formationPlan) => modules.map((module) =>
+    ({ id: module.id, kind: `geology.${module.kind}`, ...formationBounds(formationFootprint(module), 2) }));
+  recipe.protectedRegions.push(...reserves(formationPlan));
   const layoutForStages: StageLayout = { instances: [] };
   const stages: StageRun[] = [];
   const runStages = (list: readonly WorldStage[]): void => {
@@ -498,6 +508,34 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   progress("ground");
   runStages(WORLD_BRIEF_GROUND_STAGES);
 
+  const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
+  const obstacles = formationPlan.length
+    ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads]) : null;
+  const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
+    (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked) : [];
+  if (geology && geology.selection.generatorVersion >= 4) {
+    const plannedIds = new Set(formationPlan.map(({ id }) => id));
+    const seatedIds = new Set(seated.map(({ id }) => id));
+    recipe.protectedRegions = recipe.protectedRegions.filter(({ id }) => !plannedIds.has(id) || seatedIds.has(id));
+    const [ox, oz] = geology.offset ?? [0, 0];
+    geology.formations = seated.map((module) => {
+      const box = formationFootprint(module);
+      return { ...box, center: [box.center[0] - ox, box.center[1] - oz] };
+    });
+    for (const kind of ["cliff", "outcrop"] as const) {
+      const cliff = kind === "cliff";
+      const fade = cliff ? 1 : 0.8;
+      const paint = seated.filter((module) => module.kind === kind).map((module) => {
+        const back = -module.depth + (cliff ? 1.5 : 1);
+        const side = module.length / 2 - (cliff ? 0 : 0.6);
+        const front = cliff ? 0.4 : 0;
+        return { polygon: [formationPoint(module, -side, back), formationPoint(module, side, back),
+          formationPoint(module, side, front), formationPoint(module, -side, front)], height: module.y, falloff: fade };
+      });
+      paintPads(def, world.tiles, paint, cover?.roles.rock ?? "rock", fade);
+    }
+  }
+
   const tileBytes = new Map<string, Uint8Array>();
   for (const summary of def.tiles) {
     const tile = world.tiles.get(summary.key)!;
@@ -513,8 +551,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const groups = new Map<string, LayoutPlacement[]>();
   // Older worlds keep their bytes.
   const seatRocks = (brief.geology?.generatorVersion ?? 1) >= 2;
-  const place = (assetId: string, entry: { id: string; role: string; name: string; at: WorldPoint; rotationYDeg: number; scale: number; collision: boolean }): void => {
-    const ground = sampleHeight(entry.at[0], entry.at[1]);
+  const place = (assetId: string, entry: { id: string; role: string; name: string; at: WorldPoint; rotationYDeg: number; scale: number; collision: boolean; y?: number }): void => {
+    const ground = entry.y ?? sampleHeight(entry.at[0], entry.at[1]);
     if (ground === null) throw new Error(`placement ${entry.id} is off the terrain`);
     const height = seatRocks && entry.role === "prop.rock" ? seatedRockHeight(sampleHeight, entry.at, ground, entry.scale) : ground;
     const placement = {
@@ -548,6 +586,51 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const group of layoutForStages.instances) {
     const kept = group.placements.filter((placement) => placement.role !== PARCEL_MARKER_ROLE);
     if (kept.length) groups.set(group.assetId, [...(groups.get(group.assetId) ?? []), ...structuredClone(kept)]);
+  }
+  const missingFormations = new Map<AssetId, number>();
+  let previousVariant = -1, previousFormation = "";
+  for (const module of seated) {
+    const recipeId = input.geologyProfile!.formations!.models[module.model];
+    const source = generated(recipeId);
+    const variants = source?.state === "built" ? source.placements : [];
+    if (!variants.length) missingFormations.set(recipeId, (missingFormations.get(recipeId) ?? 0) + 1);
+    let variant = Math.floor(stablePick(`${geology!.seed}/${module.id}`) * variants.length);
+    if (module.model === "cliff" && module.formation === previousFormation && variants.length > 1 && variant === previousVariant) {
+      variant = (variant + 1) % variants.length;
+    }
+    previousVariant = module.model === "cliff" ? variant : -1;
+    previousFormation = module.formation;
+    const [kind, number] = module.formation.split("-") as [string, string];
+    recipe.generatedBy.placements[module.id] = { stage: module.formation };
+    place(variants[variant] ?? PLACEHOLDER_ASSET_ID, {
+      id: module.id, role: `geology.${kind}`, name: `${title(kind)} ${number} - ${module.id.split("-").at(-1)}`, at: module.center,
+      y: module.y, rotationYDeg: module.yaw * 180 / Math.PI, scale: 1, collision: true,
+    });
+    const chance = stablePick(`${module.id}/talus-count/${brief.seed}`);
+    const talus = chance < 0.45 ? 0 : module.kind === "cliff" && chance >= 0.8 ? 2 : 1;
+    for (let i = 0; i < talus; i += 1) {
+      const id = `${module.id}-talus-${i + 1}`;
+      const pick = (channel: string): number => stablePick(`${id}/${channel}/${brief.seed}`);
+      // The default brief's high-ground rocks use the angular recipe.
+      const asset = models.assetId("prop.rock", "high", pick("model")) ?? models.assetId("prop.rock", null, pick("model"));
+      if (!asset) break;
+      const side = ((i + pick("side")) / talus - 0.5) * (module.length - 1);
+      const at = formationPoint(module, side, FORMATION_FRONT + 0.9 + 2.3 * pick("front"));
+      const height = sampleHeight(...at);
+      if (height === null || obstacles?.pointBlocked(at)) continue;
+      const river = ground.water(...at), lake = ground.lake(...at);
+      if ((river && river.distance <= river.course.width / 2) || (lake && lake.inside >= 0)
+        || (ground.ocean && (height <= ground.ocean.surfaceLevel || oceanLandDistance(ground.ocean, ...at) <= 0))) continue;
+      const scale = 0.35 + 0.55 * pick("scale") ** 2;
+      recipe.generatedBy.placements[id] = { stage: module.formation };
+      place(asset, { id, role: "geology.talus", name: `${title(kind)} ${number} - talus`, at,
+        y: seatedRockHeight(sampleHeight, at, height, scale), rotationYDeg: pick("yaw") * 360, scale, collision: false });
+    }
+  }
+  if (missingFormations.size) {
+    const counts = [...missingFormations].map(([id, count]) => `${id} (${count})`).join(", ");
+    warnings.push(`geology formations missing generated models: ${counts}`);
+    deferred.push(`geology formations placed as placeholders: ${counts}`);
   }
   const rockCounts = cover ? coverRockCounts(cover, densities) : null;
   const trees = settlementTrees(brief, ground, recipe, (def.splines ?? []).filter((spline) => !waterIds.has(spline.id)));
@@ -605,7 +688,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     sampleHeight,
     warnings,
     deferred,
-    review: reviewOf(brief, cover, generated),
+    review: reviewOf(worldRecipes(brief, cover, input.geologyProfile), generated),
     lakeEcosystem: briefLakeEcosystem(brief, cover),
   };
 }

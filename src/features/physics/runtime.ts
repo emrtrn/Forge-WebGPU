@@ -11,7 +11,7 @@ import {
 import { PhysicsSubsystem } from "../../engine/physics/physicsSubsystem.ts";
 import type { PhysicsBody } from "../../engine/physics/physicsTypes.ts";
 import { collisionInteractionGroups, isCollisionPresetId, resolveCollisionProfile, resolvePhysicalMaterial, type CollisionProfile } from "../../engine/physics/collision.ts";
-import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
+import { isModelTriangleMesh, triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { SHAPE_PLANE_SIZE, SHAPE_SOLID_SIZE } from "../../engine/procgen/shapePrimitives.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
@@ -92,8 +92,17 @@ function modelCollider(
     center: scaledPoint(primitive.center, scale), rotation: primitive.rotation,
   }));
   for (const { points } of settings.convex ?? []) primitives.push(...convexPrimitive(points, scale));
+  const scaleMatrix = () => composeMat4([0, 0, 0], [0, 0, 0, 1], scale);
+  if (settings.triangles?.length) {
+    const matrix = scaleMatrix();
+    for (const mesh of settings.triangles) {
+      if (!isModelTriangleMesh(mesh)) continue;
+      const { points, indices } = mesh;
+      primitives.push(triangleMeshPrimitive(points, indices, matrix));
+    }
+  }
   if (meshes?.length && settings.complexity === "complexAsSimple") {
-    const matrix = composeMat4([0, 0, 0], [0, 0, 0, 1], scale);
+    const matrix = scaleMatrix();
     primitives = meshes.map(({ positions, indices }) => triangleMeshPrimitive(positions, indices, matrix));
   }
   const bounds = asset.bounds;

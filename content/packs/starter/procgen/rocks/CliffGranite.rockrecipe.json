@@ -1,0 +1,35 @@
+{
+  "schema": "forge.rockRecipe/1",
+  "id": "ast_821b25dd653eabe2c32e2c2c43597427",
+  "generatorVersion": 1,
+  "variants": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "size": [
+    8,
+    9,
+    5
+  ],
+  "shape": "cliff",
+  "strata": {
+    "seed": 490,
+    "bedMin": 0.68,
+    "bedMax": 1.23,
+    "relief": 0.06,
+    "jointMin": 1,
+    "jointMax": 2.4,
+    "jointDepth": 0.9,
+    "end": "none",
+    "notch": 0.5
+  },
+  "lods": [
+    3,
+    2,
+    1
+  ],
+  "material": "ast_6480f2ef1d60f4fa8e72f81b0fda351c",
+  "collision": "surface"
+}

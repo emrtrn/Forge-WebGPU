@@ -141,6 +141,24 @@ test("foliage collision bakes the instance's turn and scale into the hull and fo
   assert.equal(added.size, 0);
 });
 
+test("foliage collision registers baked triangle surfaces with their material", () => {
+  const added: unknown[] = [];
+  const triangles = [{ points: [1, 0, 0, 1, -2, 0, 1, 0, 1], indices: [0, 1, 2] }];
+  const collision = new FoliageCollision({
+    source: { add: (_id, _actor, _component, position, primitive, material) => {
+      added.push([position, primitive.vertices, primitive.indices, material]);
+    }, remove: () => {}, ray: () => null },
+    hulls: () => [],
+    surface: typeId => typeId === "cliff" ? { triangles, physicalMaterial: "stone" } : undefined,
+  });
+  const matrix = [0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 10, 1, 20, 1];
+  collision.update([[10, 20]]);
+  assert.equal(collision.collides("cliff"), true);
+  collision.set("terrain" as never, "ring:0", "cliff", matrix, 1);
+  assert.deepEqual(added, [[[10, 1, 20], [[0, 0, -2], [0, -4, -2], [2, 0, -2]], [0, 1, 2], "stone"]]);
+  collision.dispose();
+});
+
 test("a stand's one-per-cluster members deal its clusters, and a rule round the stand keeps out of all of them", () => {
   const member = (from: number, to: number): FoliageRuleParams => ({ ...anchorRule, stand: { from, to, patch: 0 } });
   const a = instances(member(0, 0.4), anchorType, 1, 8), b = instances(member(0.4, 1), anchorType, 1, 8);
