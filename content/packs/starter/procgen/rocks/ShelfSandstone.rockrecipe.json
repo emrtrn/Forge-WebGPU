@@ -1,0 +1,28 @@
+{
+  "schema": "forge.rockRecipe/1",
+  "id": "ast_152b72caec471d4fd77446e13600559a",
+  "generatorVersion": 1,
+  "variants": [
+    1,
+    2,
+    3
+  ],
+  "size": [
+    12,
+    3,
+    8
+  ],
+  "shape": "shelf",
+  "strata": {
+    "bedMin": 0.28,
+    "bedMax": 0.28,
+    "relief": 0.045
+  },
+  "lods": [
+    3,
+    2,
+    1
+  ],
+  "material": "ast_04baf4b0b9f6303ac7da587b6416c7ec",
+  "collision": "surface"
+}

@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import type { AssetId } from "../../core/index.ts";
-import { createFormationSampler, normalizeTerrainGeology } from "../terrain/terrainGeology.ts";
+import { stableHex } from "../forgeImport/ids.ts";
+import { createFormationSampler, normalizeTerrainGeology, type GeologyFormation } from "../terrain/terrainGeology.ts";
 import { createTerrainSurfaceQuery } from "../terrain/terrainSurface.ts";
 import { moveWorldTerrain } from "../terrain/worldTerrainMove.ts";
 import { buildWorldFromBrief, worldRecipes } from "./build/worldBuild.ts";
 import { worldLevel } from "./build/worldLevel.ts";
-import { FORMATION_FRONT, formationPoint, planFormations, seatFormations, type FormationModule } from "./geologyFormations.ts";
+import { benchFootprint } from "./geologyBench.ts";
+import { createLandformBuckets, nearestGully } from "./geologyFootprints.ts";
+import { formationSeat, insideBench } from "./geologyFormationGeometry.ts";
+import { FORMATION_FRONT, formationCorners, formationPoint, planFormations, seatFormations, type FormationModule } from "./geologyFormations.ts";
 import { createClearance } from "./geologyLandforms.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile.ts";
 import { normalizeGroundCover } from "./groundCover.ts";
@@ -20,12 +24,51 @@ const data = (label: string): unknown => JSON.parse(readFileSync(label.slice(7),
 const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(0, -1) + i);
 
 const scenes = [
-  ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5],
-  ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5],
-  ["Control", "coast", 91, "rugged", "granite", [18, 36], 10, 5],
+  ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5, "82c4b04196cd9a7926d37fba92a30a55", [3, 10, 2, 8], [16, 36, 6, 13]],
+  ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
+  ["Control", "coast", 91, "rugged", "granite", [18, 36], 10, 5, "d2bd1d6610b3e6834605375f9663bc24", [2, 8, 1, 7], [8, 30, 4, 12]],
 ] as const;
 
-for (const [name, landform, seed, character, rock, [minModules, maxModules], minOutcrops, longest] of scenes) {
+const acceptedLedges = {
+  Coast: ["7c1bc2a67b42023fc9d6a98979256d51", "06c871ac268ef4591b43da53896773a3"],
+  Valley: ["bde4b48d382942a5d30bd37ee039cd2d", "b948bfc9a30d2697dc7e15e99baf889b"],
+  Control: ["d5e355626c1cbedfb0f19f8bc8c981e1", "0db2f3e90d63a9fa272555a8c9e68926"],
+} as const;
+
+function edgeClearance(a: GeologyFormation, b: GeologyFormation): number {
+  const point = (x: number, z: number) => {
+    const [dx, dz] = [x - b.center[0], z - b.center[1]];
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+    return Math.hypot(Math.max(0, Math.abs(c * dx - s * dz) - b.halfExtents[0]),
+      Math.max(0, Math.abs(s * dx + c * dz) - b.halfExtents[1]));
+  };
+  const [u, v] = a.halfExtents;
+  let nearest = Infinity;
+  for (let i = 0; i <= 30; i += 1) {
+    const f = i / 15 - 1;
+    for (const p of [[u * f, -v], [u * f, v], [-u, v * f], [u, v * f]] as const) {
+      nearest = Math.min(nearest, point(...formationPoint(a, ...p)));
+    }
+  }
+  return nearest;
+}
+
+function assertShelfSeating(part: FormationModule, y: number, ground: (x: number, z: number) => number | null): void {
+  const row = (v: number, inset: number) => [-1, -0.5, 0, 0.5, 1].map((f) => {
+    const h = ground(...formationPoint(part, f * (part.length / 2 - inset), v));
+    assert.notEqual(h, null, part.id);
+    return h!;
+  });
+  const main = y - 0.36, tolerance = 0.001;
+  assert.ok(row(-8, 0).every((h) => h - y >= 0.05 - tolerance && h - y <= 1.5 + tolerance), `${part.id} rear`);
+  assert.ok([-2.6, -1.2].every((v) => row(v, 0.8).every((h) => h <= main - 0.02 + tolerance)), `${part.id} platform`);
+  assert.ok(row(-4.4, 0.8).filter((h) => h <= main - 0.02 + tolerance).length >= 3, `${part.id} mid-platform`);
+  const face = row(0.3, 0.8).map((h) => main - 0.35 - h);
+  assert.ok(face.every((gap) => gap >= 0.1 - tolerance)
+    && face.filter((gap) => gap >= 0.3 - tolerance && gap <= 1.8 + tolerance).length >= 4, `${part.id} face`);
+}
+
+for (const [name, landform, seed, character, rock, [minModules, maxModules], minOutcrops, longest, hash, shelfCounts, ledgeCounts] of scenes) {
   test(`${name} seats structural formations over the shaped ground`, () => {
     const geology = worldGeologySelection(character, rock);
     const options: RandomWorldOptions = {
@@ -44,17 +87,29 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
       generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: models(recipe), foliageTypes: [], youngFoliageTypes: [] }),
     });
     const { def, ground } = build;
+    const plan = planFormations(brief, ground, def.geology!, profile);
+    const original = plan.filter(({ kind }) => kind === "cliff" || kind === "outcrop");
+    assert.equal(stableHex(JSON.stringify(original)), hash);
+    assert.deepEqual(plan.slice(0, original.length), original);
+    assert.deepEqual(plan.slice(original.length).map(({ kind }) => kind),
+      [...plan.filter(({ kind }) => kind === "ledge"), ...plan.filter(({ kind }) => kind === "shelf")].map(({ kind }) => kind));
     const boxes = def.geology!.formations!;
     assert.deepEqual(normalizeTerrainGeology(def.geology), def.geology);
     assert.throws(() => normalizeTerrainGeology({ ...def.geology, selection: { ...geology, generatorVersion: 3 } }), /formations/);
-    assert.deepEqual(worldRecipes(brief, cover, profile).slice(-4), Object.values(recipes));
+    assert.deepEqual(worldRecipes(brief, cover, profile).slice(-6), Object.values(recipes));
     const geologyPlacements = build.groups.flatMap(({ assetId, placements }) =>
       placements.filter(({ role }) => role?.startsWith("geology.")).map((placement) => ({ ...placement, assetId })));
     const placements = geologyPlacements.filter(({ role }) => role !== "geology.talus");
+    const ledgeHashes = [
+      stableHex(JSON.stringify(plan.filter(({ kind }) => kind === "ledge"))),
+      stableHex(JSON.stringify(placements.filter(({ role }) => role === "geology.ledge"))),
+    ];
+    assert.deepEqual(ledgeHashes, acceptedLedges[name]);
     const talus = geologyPlacements.filter(({ role }) => role === "geology.talus");
     const outcrops = placements.filter(({ role }) => role === "geology.outcrop");
     assert.equal(placements.length, boxes.length);
-    assert.equal(build.recipe.protectedRegions.filter(({ kind }) => kind === "geology.cliff" || kind === "geology.outcrop").length, boxes.length);
+    const reserves = build.recipe.protectedRegions.filter(({ kind }) => kind.startsWith("geology."));
+    assert.deepEqual(reserves.map(({ id }) => id).sort(), placements.map(({ id }) => id).sort());
     assert.ok(outcrops.length >= minOutcrops, `${name} outcrops: ${outcrops.length}`);
     const chains = new Map<string, typeof placements>();
     for (const placement of placements) {
@@ -94,6 +149,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     const outcropIds = new Set(outcrops.map(({ id }) => id));
     assert.ok(outcrops.some(({ id }) => id!.endsWith("-2") && outcropIds.has(`${id!.slice(0, -1)}1`)));
     for (const part of placements) {
+      if (part.role !== "geology.cliff" && part.role !== "geology.outcrop") continue;
       const [x, y, z] = part.position;
       const cliff = part.role === "geology.cliff";
       const half = cliff ? 4 : 3.5, depth = cliff ? 5 : 4;
@@ -116,7 +172,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     for (const stone of talus) {
       const [, parentId, ordinal] = /^(geo-.*)-talus-([12])$/.exec(stone.id!)!;
       const parent = parents.get(parentId!)!;
-      assert.ok(parent.role === "geology.cliff" || ordinal === "1");
+      assert.ok(parent.role === "geology.cliff" || parent.role === "geology.shelf" || ordinal === "1");
       const stage = build.recipe.generatedBy.placements[parent.id!]!.stage;
       assert.equal(build.recipe.generatedBy.placements[stone.id!]!.stage, stage);
       assert.equal(stone.name, `${parent.name!.slice(0, parent.name!.lastIndexOf(" - "))} - talus`);
@@ -130,8 +186,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
       assert.ok(y <= ground + 0.002 && y >= ground - 0.6 * stone.scale - 0.002);
     }
     if (name === "Coast") {
-      const first = planFormations(brief, ground, def.geology!, profile);
-      assert.deepEqual(first, planFormations(brief, ground, def.geology!, profile));
+      assert.deepEqual(plan, planFormations(brief, ground, def.geology!, profile));
       const level = worldLevel(build, { levelId: "lvl_0123456789abcdef0123456789abcdef", terrainId: brief.terrain.id }).level;
       assert.ok(level.actors.some((actor) => /^World\/Geology\/Cliff \d{2,}$/.test(actor.folder ?? "")));
       const preview = randomWorldPreview(options, cover, 24, profile);
@@ -139,6 +194,126 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     }
     const tiles = { tile: (x: number, z: number) => build.tiles.get(`${x}_${z}`) };
     const sample = createTerrainSurfaceQuery("ground", def, tiles);
+    const stage = (id: string) => build.recipe.generatedBy.placements[id]!.stage;
+    const placementFor = (part: FormationModule) => placements.find(({ position: [x, , z], role, id }) =>
+      role === `geology.${part.kind}` && id?.startsWith(`geo-${part.formation}-`)
+      && Math.hypot(x - part.center[0], z - part.center[1]) < 0.001);
+    const seated = plan.filter((part) => placementFor(part));
+    const offset = def.geology!.offset ?? [0, 0];
+    const [ox, oz] = offset;
+    const forms = def.geology!.landforms!;
+    const benches = forms.filter((form) => form.kind === "bench").map(benchFootprint);
+    const shapesAt = createLandformBuckets(briefWorldBounds(brief), benches, forms.filter((form) => form.kind === "gully"), ox, oz, 10)!;
+    const gullyDistance = ([x, z]: readonly [number, number]) => Math.min(Infinity,
+      ...(shapesAt(x - ox, z - oz) ?? []).filter(Array.isArray).map((lines) => {
+        const { closest, width } = nearestGully(lines, x - ox, z - oz);
+        return Math.sqrt(closest) - width;
+      }));
+    const local = (frame: FormationModule, a: FormationModule, b: FormationModule) => {
+      const [dx, dz] = [b.center[0] - a.center[0], b.center[1] - a.center[1]];
+      const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw);
+      return [dx * c - dz * s, dx * s + dz * c] as const;
+    };
+    const ordinal = (part: FormationModule) => Number(part.id.split("-").at(-1));
+    const top = (part: FormationModule) => placementFor(part)!.position[1];
+    const rockIndex = def.layers.findIndex(({ id }) => id === cover.roles.rock);
+    for (const part of plan.filter(({ kind }) => kind === "shelf")) {
+      const plannedSeat = formationSeat(part, ground.height);
+      assert.ok(plannedSeat, part.id);
+      assertShelfSeating(part, plannedSeat.top, ground.height);
+    }
+    for (const [kind, [min, max, minGroups, maxGroups]] of [["shelf", shelfCounts], ["ledge", ledgeCounts]] as const) {
+      const parts = seated.filter((part) => part.kind === kind);
+      const stages = new Set(parts.map(({ formation }) => formation));
+      const cells = new Set<string>();
+      assert.ok(parts.length >= min && parts.length <= max, `${name} ${kind}: ${parts.length} pieces`);
+      assert.ok(stages.size >= minGroups && stages.size <= maxGroups, `${name} ${kind}: ${stages.size} groups`);
+      for (const group of stages) {
+        const planned = plan.filter(({ formation }) => formation === group);
+        const members = parts.filter(({ formation }) => formation === group);
+        assert.ok(kind === "shelf" ? members.length <= 3 : members.length >= 2 && members.length <= 5);
+        const first = planned[0]!;
+        const cellSize = profile.formations![kind].cellSize;
+        const cell = first.center.map((axis) => Math.floor(axis / cellSize)).join("/");
+        assert.ok(!cells.has(cell));
+        cells.add(cell);
+        for (const [i, part] of members.entries()) {
+          const placement = placementFor(part)!;
+          const y = top(part);
+          assert.equal(stage(placement.id!), group);
+          assert.equal(placement.id, `geo-${group}-${i + 1}`);
+          assert.ok(models(recipes[kind]).includes(placement.assetId));
+          assert.ok(clearance(...part.center) >= Math.hypot(part.length / 2, part.depth) + 2);
+          const height = (u: number, v: number) => build.sampleHeight(...formationPoint(part, u, v))!;
+          const edge = [-part.length / 2, -part.length / 4, 0, part.length / 4, part.length / 2];
+          if (kind === "shelf") {
+            assertShelfSeating(part, y, build.sampleHeight);
+            const corners = formationCorners(part);
+            assert.ok(benches.some((bench) => corners.every((p) => insideBench(bench, p, offset))));
+            assert.ok([part.center, ...corners].every((p) => gullyDistance(p) >= 4));
+            const previous = members[i - 1];
+            if (previous && ordinal(part) === ordinal(previous) + 1) {
+              const [u, v] = local(previous, previous, part);
+              assert.ok(Math.abs(u) >= 9.499 && Math.abs(u) <= 10.501 && Math.abs(v) <= 1.501);
+              assert.ok(Math.abs(top(previous) - y) >= 0.119 && Math.abs(top(previous) - y) <= 0.401);
+            }
+          } else {
+            for (const u of edge) for (const v of [0, FORMATION_FRONT]) {
+              const face = y - height(u, v);
+              assert.ok(face >= 0.499 && face <= 1.601, `${part.id} face ${face}`);
+            }
+          }
+          assert.ok(edge.every((u) => y - part.height < Math.min(height(u, 0), height(u, FORMATION_FRONT))), part.id);
+          const surface = sample("ground", ...formationPoint(part, 0, kind === "shelf" ? -2.6 : -part.depth / 2));
+          assert.ok(surface.status === "ready" && surface.formation === kind && surface.excludesPlacement && surface.weights[rockIndex]! > 0.5);
+        }
+        if (kind !== "ledge") continue;
+        const upper = members.filter((part) => !part.ledgeBed);
+        assert.ok(upper.length >= 2 && upper.length <= 3);
+        for (const [i, part] of upper.entries()) {
+          assert.ok(Math.abs(local(first, first, part)[1]) <= 0.801, part.id);
+          const previous = upper[i - 1];
+          if (!previous) continue;
+          const [u, v] = local(first, previous, part);
+          assert.ok(Math.abs(u) >= 4.399 && Math.abs(u) <= 5.401 && Math.abs(v) <= 0.801, part.id);
+          const turn = part.yaw - previous.yaw;
+          assert.ok(Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) <= 12 * Math.PI / 180 + 1e-9);
+          for (const other of upper.slice(0, i)) assert.ok(Math.abs(top(part) - top(other)) >= 0.079
+            && Math.abs(top(part) - top(other)) <= 0.351, part.id);
+        }
+        for (const part of members.slice(upper.length)) {
+          const anchor = upper.find((p) => ordinal(p) === part.ledgeBed)!;
+          const adjacent = upper[upper.indexOf(anchor) + 1]!;
+          assert.ok(anchor && adjacent);
+          const [u, v] = local(first, anchor, part);
+          const [span] = local(first, anchor, adjacent);
+          assert.ok(Math.abs(u) >= 1.999 && Math.abs(u) <= 3.201 && v >= 1.999 && v <= 2.601
+            && u / span > 0 && u / span < 1, part.id);
+          assert.ok(upper.every((p) => top(p) - top(part) >= 0.449), part.id);
+        }
+        const shoulder = gullyDistance(first.center);
+        const fall = ground.height(...formationPoint(first, 0, -5)) - ground.height(...formationPoint(first, 0, 2));
+        assert.ok(fall >= profile.formations!.ledge.relief && (shoulder >= 0.5 && shoulder <= 7
+          || benches.some((bench) => insideBench(bench, first.center, offset)) && fall < profile.formations!.cliff.relief));
+      }
+    }
+    const platformBoxes = seated.filter(({ kind }) => kind === "shelf" || kind === "ledge").map((part) => {
+      const [frontX, frontZ] = formationPoint(part, 0, FORMATION_FRONT);
+      const box = boxes.find((candidate) => {
+        if (candidate.kind !== part.kind) return false;
+        const [x, z] = formationPoint(candidate, 0, candidate.halfExtents[1]);
+        return Math.hypot(x + ox - frontX, z + oz - frontZ) < 0.001;
+      });
+      assert.ok(box, part.id);
+      return { part, box };
+    });
+    for (const { part, box } of platformBoxes) {
+      for (const other of boxes) {
+        if (Math.hypot(box.center[0] - other.center[0], box.center[1] - other.center[1]) > 23) continue;
+        const companion = platformBoxes.some((p) => p.part.formation === part.formation && p.box === other);
+        if (!companion) assert.ok(Math.min(edgeClearance(box, other), edgeClearance(other, box)) >= 4 - 1e-9, part.id);
+      }
+    }
     const box = boxes[0]!;
     const ready = sample("ground", ...box.center);
     assert.ok(ready.status === "ready" && ready.formation === box.kind && ready.excludesPlacement);
@@ -159,7 +334,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     assert.ok(positioned.status === "ready" && positioned.formation === box.kind && positioned.excludesPlacement);
     assert.ok(Math.abs(positioned.height - ready.height - delta[1]) < 1e-6);
     assert.equal(createFormationSampler(def.geology)(def.origin[0] + 2, def.origin[2] + 2), undefined);
-  }, 20_000);
+  }, 60_000);
 }
 
 test("seating splits a chain at an obstruction and closes the new ends", () => {

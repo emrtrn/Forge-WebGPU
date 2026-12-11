@@ -237,7 +237,11 @@ test("a v4 level with formations and talus passes strict save normalization", as
   expect(normalized.ok).toBe(true);
   const roles = normalized.value!.actors.flatMap((actor) => actor.class === null ? [actor.components.role] : []);
   expect(roles).toContainEqual(expect.objectContaining({ role: "geology.cliff", stage: expect.stringMatching(/^cliff-\d+$/) }));
-  expect(roles).toContainEqual(expect.objectContaining({ role: "geology.talus", stage: expect.stringMatching(/^(cliff|outcrop)-\d+$/) }));
+  for (const [kind, label] of [["shelf", "Shelf"], ["ledge", "Ledge"]] as const) {
+    expect(roles).toContainEqual(expect.objectContaining({ role: `geology.${kind}`, stage: expect.stringMatching(new RegExp(`^${kind}-\\d+$`)) }));
+    expect(normalized.value!.actors.some((actor) => actor.folder?.startsWith(`World/Geology/${label} `))).toBe(true);
+  }
+  expect(roles).toContainEqual(expect.objectContaining({ role: "geology.talus", stage: expect.stringMatching(/^(cliff|outcrop|shelf|ledge)-\d+$/) }));
 }, 20_000);
 
 function inLandform(form: GeologyLandform, x: number, z: number): boolean {

@@ -20,7 +20,7 @@
 
 import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, vec2, vec3, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
 
-export const ROCK_SHAPES = ["rounded", "angular", "chunks", "cliff", "outcrop"] as const;
+export const ROCK_SHAPES = ["rounded", "angular", "chunks", "cliff", "outcrop", "ledge", "shelf"] as const;
 export const RECIPE_COLLISIONS = ["none", "hull", "surface"] as const;
 
 const foliagePlacementFields = (defaults: { readonly scaleMin?: number; readonly scaleMax?: number; readonly cullStart?: number; readonly cullEnd?: number } = {}) => object({
@@ -37,11 +37,11 @@ export const RockRecipeFields = {
     default: [1],
     hint: "Tohum listesi: her tohum ayrı bir kaya prototipi.",
   }),
-  size: vec3({ default: [2, 2, 2], min: 0.01, max: 1000, step: 0.01, label: "Size (m)", hint: "Cliff ve Outcrop için uzunluk, yükseklik ve derinlik. Diğer biçimler için alt düzlemeden önceki yaklaşık çaplar, metre." }),
+  size: vec3({ default: [2, 2, 2], min: 0.01, max: 1000, step: 0.01, label: "Size (m)", hint: "Cliff, Outcrop, Ledge ve Shelf için sırasıyla uzunluk, yükseklik ve derinlik. Ledge: 6 × 2,5 × 3,2 m. Shelf: 12 × 3 × 8 m. Diğer biçimler için alt düzlemeden önceki yaklaşık çaplar, metre." }),
   shape: enumOf(ROCK_SHAPES, {
     default: "rounded",
-    labels: { rounded: "Rounded", angular: "Angular", chunks: "Chunks", cliff: "Cliff", outcrop: "Outcrop" },
-    hint: "Yuvarlak (alt bölünmüş küre), köşeli (düzlem kesikleri belirgin), bloklar (Chunks: birkaç bloğun birleşimi), yan yana birleşen katmanlı kaya duvarı (Cliff) ya da alçak, basamaklı kaya çıkıntısı (Outcrop).",
+    labels: { rounded: "Rounded", angular: "Angular", chunks: "Chunks", cliff: "Cliff", outcrop: "Outcrop", ledge: "Ledge", shelf: "Shelf" },
+    hint: "Yuvarlak, köşeli, bloklu kaya, birleşebilen kaya duvarı (Cliff), kaya çıkıntısı (Outcrop), kaya basamağı (Ledge) veya alçak basamaklı kaya platformu (Shelf).",
   }),
   cuts: num({ min: 0, max: 64, default: 8, step: 1, hint: "Düzlem kesiği sayısı; köşeli yüzeyler." }),
   variance: num({ min: 0, max: 0.6, default: 0, hint: "Her tohumun eksen oranlarını bu payla değiştirir (0 hepsi aynı oranda)." }),
@@ -55,16 +55,16 @@ export const RockRecipeFields = {
     creaseAngle: num({ min: 0, max: 180, default: 35, label: "Crease Angle", hint: "Bu açıyı aşan kenarlar keskin kalır (derece)." }),
   }, { hint: "Chunks biçiminin ayarları; başka biçimlerde kullanılmaz." }),
   strata: object({
-    seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Uçurumun katman tohumu. Birleşen parçalarda aynı değeri kullanın. Kaya çıkıntısında varyant tohumu kullanılır." }),
-    bedMin: num({ min: 0.3, max: 1000, default: 0.9, label: "Bed Min (m)", hint: "En ince katman, metre." }),
-    bedMax: num({ min: 0.3, max: 1000, default: 2, label: "Bed Max (m)", hint: "En kalın katman, metre." }),
+    seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Uçurumun katman tohumu. Birleşen parçalarda aynı değeri kullanın. Outcrop, Ledge ve Shelf varyant tohumunu kullanır." }),
+    bedMin: num({ min: 0.28, max: 1000, default: 0.9, label: "Bed Min (m)", hint: "En ince katman, metre." }),
+    bedMax: num({ min: 0.28, max: 1000, default: 2, label: "Bed Max (m)", hint: "En kalın katman, metre." }),
     relief: num({ min: 0, max: 0.06, default: 0.06, hint: "Katman yüzeyinin girinti ve çıkıntı payı, metre." }),
     jointMin: num({ min: 1, max: 2.4, default: 1, label: "Joint Min (m)", hint: "Uzun kırık yüzlerinin en kısa boyu, metre." }),
     jointMax: num({ min: 1, max: 2.4, default: 2.4, label: "Joint Max (m)", hint: "Uzun kırık yüzlerinin en uzun boyu, metre." }),
     jointDepth: num({ min: 0, max: 0.9, default: 0.9, hint: "Kırıklı ön yüzün en büyük gerilemesi, metre." }),
     notch: num({ min: 0, max: 1, default: 0.5, hint: "Üst basamakların oyuk oluşturma olasılığı. 0 kapalı, 1 her varyantta." }),
-    end: enumOf(["none", "left", "right"], { default: "none", labels: { none: "None", left: "Left", right: "Right" }, hint: "Uçurumun yamaca dönen ucu. Kaya çıkıntısında iki uç da yamaca döner." }),
-  }, { hint: "Uçurum ve kaya çıkıntısının katman ayarları." }),
+    end: enumOf(["none", "left", "right"], { default: "none", labels: { none: "None", left: "Left", right: "Right" }, hint: "Uçurumun yamaca dönen ucu. Outcrop, Ledge ve Shelf biçimlerinin iki ucu da yamaca döner." }),
+  }, { hint: "Cliff, Outcrop, Ledge ve Shelf biçimlerinin katman ayarları." }),
   noise: object(
     {
       amplitude: num({ min: 0, max: 0.35, default: 0.12, hint: "Yüzey gürültüsünün genliği (birim küre yarıçapına göre)." }),
@@ -87,10 +87,10 @@ export const RockRecipeFields = {
   foliage: foliagePlacementFields(),
   lods: array(num({ min: 0, max: 16, default: 3, step: 1, hint: "Alt bölünme düzeyi." }), {
     default: [3, 2, 1],
-    hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk). Chunks, Cliff ve Outcrop yalnızca listedeki öğe sayısını kullanır.",
+    hint: "LOD başına alt bölünme düzeyi, inceden kabaya (LOD0 ilk). Chunks, Cliff, Outcrop, Ledge ve Shelf yalnızca listedeki öğe sayısını kullanır.",
   }),
   material: assetRef({ assetType: "forge.material", hint: "Kayanın yüzey materyali (boşsa motorun varsayılanı)." }),
-  collision: enumOf(RECIPE_COLLISIONS, { default: "hull", labels: { none: "None", hull: "Convex Hull", surface: "Surface" }, hint: "Uçurum ve kaya çıkıntısında yüzey seçeneği, düz basamaklar ve dik yüzlerden oluşan üçgen çarpışma ağı kullanır." }),
+  collision: enumOf(RECIPE_COLLISIONS, { default: "hull", labels: { none: "None", hull: "Convex Hull", surface: "Surface" }, hint: "Surface seçeneği Cliff, Outcrop, Ledge ve Shelf biçimlerinde düz basamaklar ve dik yüzlerden oluşan üçgen çarpışma ağı kullanır." }),
 };
 
 export const RockRecipeAssetType = defineJsonAssetType(

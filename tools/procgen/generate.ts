@@ -31,6 +31,7 @@ import {
 } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generateRockRecipe } from "../../src/engine/procgen/rock/rockRecipe.ts";
+import { isStrataShape } from "../../src/engine/procgen/rock/strataParams.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
@@ -132,7 +133,7 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
     if (!result.ok) throw new Error(`seed ${seed}: ${result.report.message}`);
     const collider = "collider" in result ? result.collider : undefined;
     const surface = data.collision === "surface" && "collision" in result ? result.collision : undefined;
-    if (data.collision === "surface" && !surface) throw new Error("Surface collision requires Cliff or Outcrop.");
+    if (data.collision === "surface" && !surface) throw new Error("Surface collision requires Cliff, Outcrop, Ledge or Shelf.");
     const lodIds: string[] = [];
     result.lods.forEach((mesh, lod) => {
       const name = `${stem}_${seed}_lod${lod}`;
@@ -157,7 +158,7 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
       const collisionStats = surface ? `, collider ${surface.reduce((n, part) => n + part.indices.length / 3, 0)} triangles`
         : collider ? `, collider ${collider.points.length / 3} points` : "";
       stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles${lod === 0 ? collisionStats : ""}`);
-      const budget = data.shape === "cliff" || data.shape === "outcrop" ? undefined : ROCK_TRIANGLE_BUDGET[lod];
+      const budget = isStrataShape(data.shape) ? undefined : ROCK_TRIANGLE_BUDGET[lod];
       if (budget !== undefined && triangles > budget) warnings.push(`${name}: ${triangles} triangles is over the LOD${lod} budget ${budget}`);
     });
     // The prototype as a foliage type: the 5c LOD contract (LOD0 + lods), with collision for rock hulls.

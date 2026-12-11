@@ -1,11 +1,12 @@
 import { generatePebblePatch } from "./pebblePatch.ts";
 import { generateRock } from "./rockGenerator.ts";
+import { isStrataShape } from "./strataParams.ts";
 
 export function generateRockRecipe(recipe: Readonly<Record<string, unknown>>, seed: number) {
   const noise = recipe.noise as Record<string, unknown> | undefined;
   const patch = recipe.patch as Record<string, unknown> | undefined;
   const chunks = recipe.shape === "chunks";
-  const structural = recipe.shape === "cliff" || recipe.shape === "outcrop";
+  const structural = isStrataShape(recipe.shape);
   const noiseParams = { noiseAmplitude: noise?.amplitude, noiseScale: noise?.scale, noiseOctaves: noise?.octaves };
   if (!chunks && !structural && typeof patch?.count === "number" && patch.count >= 1) return generatePebblePatch({
     seed, count: patch.count, radius: patch.radius, sizeMin: patch.sizeMin, sizeMax: patch.sizeMax,

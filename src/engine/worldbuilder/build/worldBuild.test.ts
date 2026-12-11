@@ -119,6 +119,7 @@ describe("buildWorldFromBrief", () => {
     const index = new SplineCorridorIndex(roadSplines.flatMap(({ spline }) => splineToPolyline(spline)), 16);
     const boxes = build.def.geology!.formations!;
     expect(boxes.length).toBeGreaterThan(0);
+    expect(boxes.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["shelf", "ledge"]));
     for (const { center: [x, z], halfExtents: [hx, hz], yaw } of boxes) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       for (const u of [-hx, -hx / 2, 0, hx / 2, hx]) for (const v of [-hz, -hz / 2, 0, hz / 2, hz]) {

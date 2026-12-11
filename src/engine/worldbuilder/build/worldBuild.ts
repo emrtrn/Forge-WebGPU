@@ -32,7 +32,7 @@ import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
 import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
-import { formationBounds } from "../../terrain/terrainGeology.ts";
+import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
 import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
@@ -51,6 +51,7 @@ import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
+import { shelfSoilLine } from "../geologyFormationGeometry.ts";
 import { smoothstep } from "../geologyLandformMath.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
@@ -125,6 +126,17 @@ export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [furnitureStage,
 
 /** The placeholder a model row without a project asset becomes. */
 export const PLACEHOLDER_ASSET_ID = shapeAssetId("cube");
+
+const FORMATION_PAINT: Record<GeologyFormationKind, { rear: number; side: number; front: number; fade: number }> = {
+  cliff: { rear: 1.5, side: 0, front: 0.4, fade: 1 },
+  outcrop: { rear: 1, side: 0.6, front: 0, fade: 0.8 },
+  shelf: { rear: 0, side: 0, front: FORMATION_FRONT, fade: 0.8 },
+  ledge: { rear: 0.9, side: 1, front: -0.4, fade: 0.6 },
+};
+
+const TALUS: Record<GeologyFormationKind, readonly [first: number, second: number]> = {
+  cliff: [0.45, 0.8], outcrop: [0.45, 1], shelf: [0.6, 0.8], ledge: [0.75, 1],
+};
 
 export interface WorldBuildInput {
   brief: WorldBrief;
@@ -512,23 +524,33 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const obstacles = formationPlan.length
     ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads]) : null;
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
-    (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked) : [];
+    (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked, input.geologyProfile?.formations?.ledge.pieces[0]) : [];
   if (geology && geology.selection.generatorVersion >= 4) {
     const plannedIds = new Set(formationPlan.map(({ id }) => id));
-    const seatedIds = new Set(seated.map(({ id }) => id));
-    recipe.protectedRegions = recipe.protectedRegions.filter(({ id }) => !plannedIds.has(id) || seatedIds.has(id));
-    const [ox, oz] = geology.offset ?? [0, 0];
-    geology.formations = seated.map((module) => {
-      const box = formationFootprint(module);
-      return { ...box, center: [box.center[0] - ox, box.center[1] - oz] };
+    // Keep the reservations paired with the emitted IDs when a group loses pieces.
+    const seatedIds = new Map<string, string>();
+    let previous = "", order = 0;
+    for (const module of seated) {
+      if (module.formation !== previous) { previous = module.formation; order = 0; }
+      const id = module.kind === "shelf" || module.kind === "ledge" ? `geo-${module.formation}-${++order}` : module.id;
+      seatedIds.set(module.id, id);
+      module.id = id;
+    }
+    recipe.protectedRegions = recipe.protectedRegions.flatMap((region) => {
+      const id = seatedIds.get(region.id);
+      return id ? [{ ...region, id }] : plannedIds.has(region.id) ? [] : [region];
     });
-    for (const kind of ["cliff", "outcrop"] as const) {
-      const cliff = kind === "cliff";
-      const fade = cliff ? 1 : 0.8;
-      const paint = seated.filter((module) => module.kind === kind).map((module) => {
-        const back = -module.depth + (cliff ? 1.5 : 1);
-        const side = module.length / 2 - (cliff ? 0 : 0.6);
-        const front = cliff ? 0.4 : 0;
+    const [ox, oz] = geology.offset ?? [0, 0];
+    const footprints = seated.map((module) => {
+      const rear = module.kind === "shelf" ? shelfSoilLine(module, sampleHeight) : -module.depth;
+      return { module, rear, box: formationFootprint(module, rear) };
+    });
+    geology.formations = footprints.map(({ box }) => ({ ...box, center: [box.center[0] - ox, box.center[1] - oz] }));
+    for (const kind of GEOLOGY_FORMATION_KINDS) {
+      const { rear: rearInset, side: inset, front, fade } = FORMATION_PAINT[kind];
+      const paint = footprints.filter(({ module }) => module.kind === kind).map(({ module, rear }) => {
+        const back = rear + rearInset;
+        const side = module.length / 2 - inset;
         return { polygon: [formationPoint(module, -side, back), formationPoint(module, side, back),
           formationPoint(module, side, front), formationPoint(module, -side, front)], height: module.y, falloff: fade };
       });
@@ -607,7 +629,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       y: module.y, rotationYDeg: module.yaw * 180 / Math.PI, scale: 1, collision: true,
     });
     const chance = stablePick(`${module.id}/talus-count/${brief.seed}`);
-    const talus = chance < 0.45 ? 0 : module.kind === "cliff" && chance >= 0.8 ? 2 : 1;
+    const [firstStone, secondStone] = TALUS[module.kind];
+    const talus = chance < firstStone ? 0 : chance < secondStone ? 1 : 2;
     for (let i = 0; i < talus; i += 1) {
       const id = `${module.id}-talus-${i + 1}`;
       const pick = (channel: string): number => stablePick(`${id}/${channel}/${brief.seed}`);

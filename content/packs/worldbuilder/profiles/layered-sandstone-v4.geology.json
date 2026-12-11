@@ -9,14 +9,18 @@
         "cliff": "ast_ad712ea54726b46fde10dbf6e9a14d8a",
         "cliffLeft": "ast_ea37cd719aca31dc9c8875b141e0ba05",
         "cliffRight": "ast_e8e7152d5e461fe455d83a236a714537",
-        "outcrop": "ast_b5009f191ef2bc906d3ba0967610c0e8"
+        "outcrop": "ast_b5009f191ef2bc906d3ba0967610c0e8",
+        "shelf": "ast_152b72caec471d4fd77446e13600559a",
+        "ledge": "ast_dc31993bf3891f66cc70be803ffdc45d"
       },
       "cliff": { "length": 8, "depth": 5, "height": 9, "spacing": 7.2, "relief": 2.2, "maxRelief": 6, "turn": 12, "modules": [5, 12], "gap": 30, "density": 1 },
-      "outcrop": { "length": 7, "depth": 4, "height": 4, "cellSize": 70, "density": 0.23, "relief": 0.9 }
+      "outcrop": { "length": 7, "depth": 4, "height": 4, "cellSize": 70, "density": 0.23, "relief": 0.9 },
+      "shelf": { "length": 12, "depth": 8, "height": 3, "cellSize": 120, "density": 0.18, "relief": 1.2, "maxRelief": 3.2, "pieces": [1, 3] },
+      "ledge": { "length": 6, "depth": 3.2, "height": 2.5, "cellSize": 72, "density": 0.1, "relief": 0.8, "maxRelief": 3.2, "pieces": [2, 5] }
     },
     "characters": {
       "rugged": {
-        "formations": { "cliff": 0.9, "outcrop": 1.2 },
+        "formations": { "cliff": 0.9, "outcrop": 1.2, "shelf": 1, "ledge": 1 },
         "density": 0.75, "radius": 23, "aspect": 0.65, "rock": 0.72, "soil": 0.52, "exclusion": 0.95,
         "landforms": {
           "bench": { "cellSize": 300, "density": 0.5, "radius": 140, "aspect": 0.5, "baseStep": 2.5, "run": 20, "riser": 0.34, "warp": 1.5, "dip": 3, "slope": [8, 30], "smooth": 18, "transition": 28 },
@@ -25,7 +29,7 @@
         }
       },
       "terraced": {
-        "formations": { "cliff": 0.6, "outcrop": 0.75 },
+        "formations": { "cliff": 0.6, "outcrop": 0.75, "shelf": 1, "ledge": 1 },
         "density": 0.9, "radius": 23, "aspect": 0.35, "rock": 0.85, "soil": 0.7, "exclusion": 1,
         "landforms": {
           "bench": { "cellSize": 280, "density": 0.95, "radius": 190, "aspect": 0.55, "baseStep": 2.5, "run": 20, "riser": 0.32, "warp": 2.4, "dip": 2.5, "slope": [6, 32], "smooth": 20, "transition": 28 },

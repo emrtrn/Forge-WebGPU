@@ -79,9 +79,10 @@ export const WORLD_FOLDER = "World";
 /** A placement's Outliner folder, from its role (and its stage, for the props a stage owns). */
 export function worldFolder(role: string, stage: string): string {
   const family = role.split(".")[0];
-  const formation = /^(cliff|outcrop)-(\d+)$/.exec(stage);
+  const formation = /^(cliff|outcrop|shelf|ledge)-(\d+)$/.exec(stage);
   if (family === "geology" && formation) {
-    const label = formation[1] === "cliff" ? "Cliff" : "Outcrop";
+    const kind = formation[1]!;
+    const label = kind.charAt(0).toUpperCase() + kind.slice(1);
     return `${WORLD_FOLDER}/Geology/${label} ${formation[2]!.padStart(2, "0")}`;
   }
   const name = family === "building" || family === "open" ? "Buildings"

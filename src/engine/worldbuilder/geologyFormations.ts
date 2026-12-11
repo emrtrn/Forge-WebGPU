@@ -1,79 +1,25 @@
 import { MAX_GEOLOGY_FORMATIONS, type GeologyFormation, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
 import { benchBox, benchFootprint, createBenchPatch, type BenchFootprint } from "./geologyBench.ts";
+import {
+  FORMATION_FRONT, along, angleDelta, downhill, exposure, footprintEvery, formationCorners,
+  formationSeat, insideBench, isPlatform, roll, strike, type FormationModule, type SampleHeight,
+  type SeatedFormation, type Site,
+} from "./geologyFormationGeometry.ts";
 import { createLandformBuckets, nearestGully } from "./geologyFootprints.ts";
 import { DEG } from "./geologyLandformMath.ts";
 import { createClearance } from "./geologyLandforms.ts";
+import { ledgeStepFits, planPlatforms, shelfStepFits } from "./geologyPlatforms.ts";
 import type { FormationModel, GeologyProfile } from "./geologyProfile.ts";
-import { geologyHash } from "./noise.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 
-export interface FormationModule {
-  id: string;
-  formation: string;
-  kind: GeologyFormation["kind"];
-  model: FormationModel;
-  /** Top front centre, in world metres. */
-  center: WorldPoint;
-  yaw: number;
-  length: number;
-  depth: number;
-  height: number;
-  topLift?: number;
-}
-
-export type SeatedFormation = FormationModule & { y: number };
-type SampleHeight = (x: number, z: number) => number | null;
-type Site = { at: WorldPoint; yaw: number; relief: number };
+export { FORMATION_FRONT, formationFootprint, formationCorners, formationPoint } from "./geologyFormationGeometry.ts";
+export type { FormationModule, SeatedFormation } from "./geologyFormationGeometry.ts";
 
 const distance = (a: WorldPoint, b: WorldPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const angleDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-const downhill = (yaw: number): WorldPoint => [Math.sin(yaw), Math.cos(yaw)];
-const along = ([x, z]: WorldPoint, [dx, dz]: WorldPoint, metres: number): WorldPoint => [x + dx * metres, z + dz * metres];
-const strike = (yaw: number): WorldPoint => [Math.cos(yaw), -Math.sin(yaw)];
-const roll = (seed: number, i: number, j: number, channel: number): number => geologyHash(seed, i, j, channel) / 2 ** 32;
-export const FORMATION_FRONT = 0.5;
-const EDGE_SAMPLES = [-1, -0.5, 0, 0.5, 1];
 /** How far a run's last piece sinks towards the hillside, deepest that fits. */
 const END_DROPS = [1.1, 0.7];
-
-export function formationPoint({ center: [x, z], yaw }: Pick<FormationModule, "center" | "yaw">, u: number, v: number): WorldPoint {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  return [x + c * u + s * v, z - s * u + c * v];
-}
-
-function exposure(
-  module: Pick<FormationModule, "center" | "yaw" | "length" | "depth" | "kind">,
-  height: (x: number, z: number) => number,
-): { back: number; low: number; high: number } {
-  const row = (v: number) => EDGE_SAMPLES.map((u) => height(...formationPoint(module, u * module.length / 2, v)));
-  const front = row(FORMATION_FRONT), mid = Math.max(...row(-module.depth / 2)), back = row(-module.depth);
-  const cliff = module.kind === "cliff";
-  return {
-    back: Math.min(...back),
-    low: Math.max(Math.max(...front) + (cliff ? 1.5 : 1.2), mid + (cliff ? -0.35 : 0.1),
-      cliff ? Math.max(...back) - 2 : -Infinity),
-    high: Math.min(...front) + (cliff ? 7 : 3.2),
-  };
-}
-
-/** Local Z spans the buried back and the protruding face. */
-export function formationFootprint(module: FormationModule): GeologyFormation {
-  return { kind: module.kind, center: formationPoint(module, 0, (FORMATION_FRONT - module.depth) / 2),
-    halfExtents: [module.length / 2, (module.depth + FORMATION_FRONT) / 2], yaw: module.yaw };
-}
-
-export function formationCorners(module: FormationModule): WorldPoint[] {
-  const hx = module.length / 2;
-  return [formationPoint(module, -hx, -module.depth), formationPoint(module, hx, -module.depth),
-    formationPoint(module, hx, FORMATION_FRONT), formationPoint(module, -hx, FORMATION_FRONT)];
-}
-
-function insideBench({ bench, c, s }: BenchFootprint, [x, z]: WorldPoint, [ox, oz]: WorldPoint): boolean {
-  const u = x - ox - bench.center[0], v = z - oz - bench.center[1];
-  return ((c * v - s * u) / bench.radii[0]) ** 2 + ((c * u + s * v) / bench.radii[1]) ** 2 <= 1;
-}
 
 function endModel(i: number, count: number): FormationModel {
   return i === 0 ? "cliffLeft" : i === count - 1 ? "cliffRight" : "cliff";
@@ -98,6 +44,7 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
     return h(...along(p, d, -5)) - h(...along(p, d, 2));
   };
   const nearby = (p: WorldPoint) => footprints?.(p[0] - ox, p[1] - oz) ?? [];
+  const benchAt = (p: WorldPoint) => nearby(p).find((shape): shape is BenchFootprint => !Array.isArray(shape) && insideBench(shape, p, offset));
   const gullyDistance = (p: WorldPoint): number => {
     let distance = Infinity;
     for (const shape of nearby(p)) {
@@ -109,8 +56,8 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   };
   const result: FormationModule[] = [];
   const topLift = (n: number, i: number): number => 0.15 + 0.35 * roll(seed, n, i, 154);
-  const make = (site: Site, kind: GeologyFormation["kind"], n: number, i: number, model: FormationModel): FormationModule => {
-    const { length, depth, height } = kind === "cliff" ? cliff : outcrop;
+  const make = (site: Site, kind: Extract<GeologyFormation["kind"], "cliff" | "outcrop">, n: number, i: number, model: FormationModel): FormationModule => {
+    const { length, depth, height } = profile.formations![kind];
     const formation = `${kind}-${n}`;
     return { id: `geo-${formation}-${i}`, formation, kind, model, center: site.at, yaw: site.yaw, length, depth, height,
       ...(kind === "outcrop" ? { topLift: topLift(n, i) } : {}) };
@@ -120,6 +67,17 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   const contourDeltas = Array.from({ length: 25 }, (_, i) => (i - 12) / 12);
   const backLevel = (at: WorldPoint, yaw: number): number => h(...along(at, downhill(yaw), -cliff.depth));
   const cliffLevels: number[] = [];
+  const patches = new Map<BenchFootprint, ReturnType<typeof createBenchPatch>>();
+  const gradient = new Float64Array(3);
+  const benchYaw = (shape: BenchFootprint, p: WorldPoint): number => {
+    let patch = patches.get(shape);
+    if (!patch) {
+      patch = createBenchPatch(benchBox(shape), 8, (x, z) => h(x + ox, z + oz));
+      patches.set(shape, patch);
+    }
+    patch.sample(p[0] - ox, p[1] - oz, gradient);
+    return Math.atan2(-gradient[1]!, -gradient[2]!);
+  };
   let chain = 0;
   for (const shape of benches) {
     const { bench } = shape;
@@ -127,12 +85,7 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
     const candidates = Math.min(capacity, Math.round(capacity * cliff.density * (factors?.cliff ?? 1) * density));
     if (!candidates) continue;
     const box = benchBox(shape);
-    const patch = createBenchPatch(box, 8, (x, z) => h(x + ox, z + oz));
-    const gradient = new Float64Array(3);
-    const yawAt = (p: WorldPoint): number => {
-      patch.sample(p[0] - ox, p[1] - oz, gradient);
-      return Math.atan2(-gradient[1]!, -gradient[2]!);
-    };
+    const yawAt = (p: WorldPoint): number => benchYaw(shape, p);
     const valid = (site: Site): boolean => {
       const p = site.at;
       if (clearance(...p) < cliffClearance || gullyDistance(p) < 5
@@ -230,7 +183,7 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
       || result.some((module) => distance(module.center, at) < (module.kind === "cliff" ? 18 : 25))) return undefined;
     const [x, z] = at;
     const dx = h(x - 4, z) - h(x + 4, z), dz = h(x, z - 4) - h(x, z + 4);
-    const bench = nearby(at).find((shape) => !Array.isArray(shape) && insideBench(shape, at, offset));
+    const bench = benchAt(at);
     const yaw = heading ?? Math.atan2(dx, dz);
     const d = downhill(yaw);
     const back = h(...along(at, d, -outcrop.depth));
@@ -280,36 +233,27 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
       if (companion) result.push(make(companion, "outcrop", group, 2, "outcrop"));
     }
   }
+  planPlatforms(result, { bounds, seed, h, offset, clearance, benchAt, benchYaw, gullyDistance,
+    profile: profile.formations, factors, density });
   return result;
 }
 
-/** Plan height and final height both sample the terrain lattice. Obstacles test the whole footprint. */
+/** Check the final ground and obstacles before writing the structural placements. */
 export function seatFormations(
   plan: readonly FormationModule[], sampleHeight: SampleHeight, planHeight: SampleHeight,
-  obstacles: (module: FormationModule) => boolean,
+  obstacles: (module: FormationModule) => boolean, minLedgePieces = 2,
 ): SeatedFormation[] {
   const prepared = (module: FormationModule) => {
     if (obstacles(module)) return null;
-    const hx = module.length / 2, depth = module.depth + FORMATION_FRONT;
     const height = (x: number, z: number): number => sampleHeight(x, z) ?? NaN;
-    const nx = Math.ceil(module.length), nz = Math.ceil(depth);
-    let bottom = Infinity;
-    for (let i = 0; i <= nx; i += 1) {
-      for (let j = 0; j <= nz; j += 1) {
-        const p = formationPoint(module, (2 * i / nx - 1) * hx, FORMATION_FRONT - depth * j / nz);
-        const previous = planHeight(...p);
-        const ground = sampleHeight(...p);
-        if (previous === null || ground === null || Math.abs(ground - previous) >= 0.5) return null;
-        bottom = Math.min(bottom, ground);
-      }
-    }
-    const { back, low, high } = exposure(module, height);
-    const foot = Math.min(...EDGE_SAMPLES.flatMap((u) => [0, 0.8, 1.6].map((v) => height(...formationPoint(module, u * hx, v)))));
-    const fits = (y: number): boolean => y >= low && y <= high && foot > y - module.height + 0.5
-      && (module.kind === "cliff" || y - module.height < bottom);
-    return { module, back, fits };
+    if (!isPlatform(module.kind) && !footprintEvery(module, (p) => {
+      const previous = planHeight(...p), ground = sampleHeight(...p);
+      return previous !== null && ground !== null && Math.abs(ground - previous) < 0.5;
+    })) return null;
+    const seat = formationSeat(module, height);
+    return seat && { module, ...seat };
   };
-  type Prepared = NonNullable<ReturnType<typeof prepared>> & { top: number };
+  type Prepared = NonNullable<ReturnType<typeof prepared>>;
   const seated: SeatedFormation[] = [];
   const used = new Set<string>();
   let nextChain = Math.max(0, ...plan.flatMap((module) => module.kind === "cliff" ? [Number(module.formation.slice(6))] : []));
@@ -349,21 +293,50 @@ export function seatFormations(
   };
   let chain: Prepared[] = [];
   let last = "";
-  for (const module of plan) {
+  for (let i = 0; i < plan.length; i += 1) {
+    const module = plan[i]!;
     if (module.formation !== last) {
       seatChain(chain);
       chain = [];
     }
     last = module.formation;
+    if (isPlatform(module.kind)) {
+      const first = i;
+      while (plan[i + 1]?.formation === module.formation) i += 1;
+      const modules = plan.slice(first, i + 1);
+      const pieces = modules.map((part) => {
+        const site = prepared(part);
+        return site?.fits(site.top) ? { ...part, y: site.top } : null;
+      });
+      if (module.kind === "shelf") {
+        const group: SeatedFormation[] = [];
+        for (const [index, piece] of pieces.entries()) {
+          const adjacent = index > 0 && pieces[index - 1] === group.at(-1);
+          if (piece && shelfStepFits(piece, group, adjacent)) group.push(piece);
+        }
+        seated.push(...group);
+      } else {
+        let row: SeatedFormation[] = [], best: SeatedFormation[] = [];
+        for (const [index, piece] of pieces.entries()) {
+          if (modules[index]!.ledgeBed) break;
+          if (!piece || !ledgeStepFits(piece.y, row)) row = [];
+          if (piece) row = [...row, piece];
+          if (row.length > best.length) best = row;
+        }
+        if (best.length < 2) continue;
+        const lower = pieces.filter((piece): piece is SeatedFormation => !!piece?.ledgeBed
+          && best.some(({ id }) => id === modules[piece.ledgeBed! - 1]?.id)
+          && best.some(({ id }) => id === modules[piece.ledgeBed!]?.id)
+          && best.every(({ y }) => y - piece.y >= 0.45 - 1e-9));
+        if (best.length + lower.length >= minLedgePieces) seated.push(...best, ...lower);
+      }
+      continue;
+    }
     const site = prepared(module);
     if (module.kind === "cliff") {
-      const top = (site?.back ?? -Infinity) - 0.05;
-      if (site?.fits(top)) chain.push({ ...site, top });
+      if (site?.fits(site.top)) chain.push(site);
       else { seatChain(chain); chain = []; }
-    } else if (site) {
-      const y = site.back + (module.topLift ?? 0.15);
-      if (site.fits(y)) seated.push({ ...module, y });
-    }
+    } else if (site?.fits(site.top)) seated.push({ ...module, y: site.top });
   }
   seatChain(chain);
   return seated;

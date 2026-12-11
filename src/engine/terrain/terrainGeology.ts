@@ -57,8 +57,11 @@ export const MAX_GEOLOGY_LANDFORMS = 4096;
 export const MAX_GULLY_POINTS = 256;
 export const MAX_GEOLOGY_FORMATIONS = 4096;
 
+export const GEOLOGY_FORMATION_KINDS = ["cliff", "outcrop", "shelf", "ledge"] as const;
+export type GeologyFormationKind = typeof GEOLOGY_FORMATION_KINDS[number];
+
 export interface GeologyFormation {
-  kind: "cliff" | "outcrop";
+  kind: GeologyFormationKind;
   center: [number, number];
   halfExtents: [number, number];
   /** Engine Y rotation in radians. */
@@ -163,8 +166,9 @@ function normalizeFormation(value: unknown): GeologyFormation {
   if (!isJsonObject(value) || Object.keys(value).some((key) => !["kind", "center", "halfExtents", "yaw"].includes(key))) {
     throw new Error("invalid geology formation fields");
   }
-  const { kind, center, halfExtents, yaw } = value;
-  if ((kind !== "cliff" && kind !== "outcrop") || !geologyPair(center, -1e8, 1e8)
+  const { center, halfExtents, yaw } = value;
+  const kind = GEOLOGY_FORMATION_KINDS.find((candidate) => candidate === value.kind);
+  if (!kind || !geologyPair(center, -1e8, 1e8)
     || !geologyPair(halfExtents, 0.5, 32) || !inRange(yaw, -Math.PI, Math.PI)) throw new Error("invalid geology formation bounds");
   return { kind, center: [...center], halfExtents: [...halfExtents], yaw };
 }

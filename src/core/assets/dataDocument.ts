@@ -130,7 +130,7 @@ export const GeologyProfileAssetType = dataDocumentType(
   "World Builder geology candidate and surface parameters.",
   ".geology.json",
   [],
-  ["cliff", "cliffLeft", "cliffRight", "outcrop"].map((key) =>
+  ["cliff", "cliffLeft", "cliffRight", "outcrop", "shelf", "ledge"].map((key) =>
     ({ path: `formations.models.${key}`, assetType: "forge.rockRecipe" })),
 );
 

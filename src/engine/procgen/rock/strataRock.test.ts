@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { CharacterMovementSolver, type CharacterStepInput } from "../../movement/characterMovementSolver.ts";
+import type { Aabb3 } from "../../movement/characterCollision.ts";
+import { classifyStaticTriangle } from "../../physics/staticTriangles.ts";
 import { validateMesh, weldVertices, type ProcMesh } from "../mesh.ts";
 import { cross, dot, pointAt, sub, unit, type Vec3 } from "../vector.ts";
 import { generateRockRecipe } from "./rockRecipe.ts";
+import { strataShape, type StrataShape } from "./strataParams.ts";
 
 type Triangle = [Vec3, Vec3, Vec3];
-type Recipe = { shape: "cliff" | "outcrop"; variants: number[]; size: Vec3; strata: { notch: number; end: "left" | "right" | "none" } };
+type Recipe = { shape: StrataShape; variants: number[]; size: Vec3; strata: { seed?: number; notch?: number; end?: "left" | "right" | "none" } };
 const families = ["Granite", "Sandstone"];
-const recipes = families.flatMap(family => [`Cliff${family}`, `Cliff${family}Left`, `Cliff${family}Right`, `Outcrop${family}`]);
+const recipes = families.flatMap(family => [`Cliff${family}`, `Cliff${family}Left`, `Cliff${family}Right`, `Outcrop${family}`, `Ledge${family}`, `Shelf${family}`]);
 
 function recipeOf(name: string): Recipe {
   const file = new URL(`../../../../content/packs/starter/procgen/rocks/${name}.rockrecipe.json`, import.meta.url);
@@ -52,12 +56,16 @@ const atJoint = (tri: Triangle, half: number, side: number) => tri.every(([x]) =
 function inspectCollision(points: number[], indices: number[], { shape, size: [length, height], strata }: Recipe) {
   const surface = tris(points, indices), tops: Triangle[] = [];
   const fronts = new Map<number, Map<number, number>>();
-  const ends = shape === "outcrop" ? [] : [-1, 1].filter(side => strata.end !== (side < 0 ? "left" : "right"));
+  const ends = strataShape(shape).closed ? [] : [-1, 1].filter(side => strata.end !== (side < 0 ? "left" : "right"));
   expect(points.every(value => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-8)).toBe(true);
   for (const tri of surface) {
     const [a, b, c] = tri;
     const n = cross(sub(b, a), sub(c, a));
     expect(Math.hypot(...n)).toBeGreaterThan(0);
+    if (shape === "shelf" && tri.every(p => p[1] === -height)) {
+      expect(n[1]).toBeLessThan(0);
+      continue;
+    }
     expect(tri.some(p => p[1] > -height)).toBe(true);
     if (n[1] > 0) {
       expect(a[1] === b[1] && b[1] === c[1]).toBe(true);
@@ -78,14 +86,23 @@ function inspectCollision(points: number[], indices: number[], { shape, size: [l
     fronts.set(p[0], column);
   }
   expect(fronts.size).toBeGreaterThanOrEqual(9);
-  expect(fronts.size).toBeLessThanOrEqual(16);
+  expect(fronts.size).toBeLessThanOrEqual(shape === "shelf" ? 24 : 16);
   const topCount = new Set(tops.map(tri => tri[0][1])).size;
   for (const station of fronts.values()) {
     expect(station.size).toBe(topCount);
     const ordered = [...station].sort(([a], [b]) => b - a);
-    for (let i = 1; i < ordered.length; i++) expect(ordered[i]![1] - ordered[i - 1]![1]).toBeGreaterThanOrEqual(0.04 - 1e-9);
+    for (let i = 1; i < ordered.length; i++) {
+      expect(ordered[i]![1] - ordered[i - 1]![1]).toBeGreaterThanOrEqual(shape === "shelf" ? 0 : 0.04 - 1e-9);
+    }
   }
   return { surface, tops, fronts };
+}
+
+function shelfColumn(fronts: Map<number, Map<number, number>>, x: number): number[] {
+  const columns = [...fronts].sort(([a], [b]) => a - b);
+  const right = Math.max(1, columns.findIndex(([at]) => at >= x));
+  const [a, left] = columns[right - 1]!, [b, next] = columns[right]!;
+  return [...left].sort(([y], [z]) => z - y).map(([y, za]) => za + (next.get(y)! - za) * (x - a) / (b - a));
 }
 
 function endDepth(positions: ArrayLike<number>, x: number): number {
@@ -149,15 +166,18 @@ function sampledDistance(from: readonly Triangle[], to: readonly Triangle[]): nu
 
 test.each(recipes)("%s is deterministic, closed, and within its triangle and surface distance budgets", name => {
   const recipe = recipeOf(name);
-  const [, height] = recipe.size;
+  const [, height, depth] = recipe.size;
+  const { shape, strata } = recipe;
+  const config = strataShape(shape);
+  const { triangles, collision: collisionCap, closed } = config;
+  const terrace = shape === "ledge" || shape === "shelf";
   for (const seed of recipe.variants) {
     const built = generate(recipe, seed);
     const { lods, collision, stats } = built;
     expect(generate(recipe, seed)).toEqual(built);
+    if (terrace) expect(generate({ ...recipe, strata: { ...strata, seed: (strata.seed ?? 1) + 1 } }, seed)).toEqual(built);
     const counts = stats.map(lod => lod.triangles);
-    expect(counts[0]).toBeLessThanOrEqual(recipe.shape === "cliff" ? 2600 : 2000);
-    expect(counts[1]).toBeLessThanOrEqual(900);
-    expect(counts[2]).toBeLessThanOrEqual(300);
+    counts.forEach((count, i) => expect(count).toBeLessThanOrEqual(triangles[i]!));
     expect(counts[0]!).toBeGreaterThan(counts[1]!);
     expect(counts[1]!).toBeGreaterThan(counts[2]!);
     for (const lod of lods) {
@@ -165,16 +185,52 @@ test.each(recipes)("%s is deterministic, closed, and within its triangle and sur
       assertClosed(lod);
     }
     expect(collision).toHaveLength(1);
-    expect(collision[0]!.indices.length / 3).toBeLessThanOrEqual(260);
+    expect(collision[0]!.indices.length / 3).toBeLessThanOrEqual(collisionCap);
     const { surface, tops, fronts } = inspectCollision(collision[0]!.points, collision[0]!.indices, recipe);
     const tiers = [...fronts.values()][0]!.size;
-    if (recipe.shape === "outcrop") expect([1, 2]).toContain(tiers);
+    if (shape === "shelf") {
+      expect(tiers).toBe(3);
+      const [upper, main, apron] = [...new Set(tops.map(([p]) => p[1]))].sort((a, b) => b - a);
+      expect(upper).toBe(0);
+      expect(main).toBe(-0.36);
+      expect(main! - apron!).toBeGreaterThanOrEqual(0.25);
+      expect(main! - apron!).toBeLessThanOrEqual(0.30 + 1e-9);
+      assertClosed({ positions: Float32Array.from(collision[0]!.points), indices: Uint32Array.from(collision[0]!.indices),
+        normals: new Float32Array(collision[0]!.points.length) });
+      const area = (y: number) => tops.filter(([p]) => p[1] === y)
+        .reduce((sum, [a, b, c]) => sum + cross(sub(b, a), sub(c, a))[1] / 2, 0);
+      expect(area(main!) / (recipe.size[0] * depth)).toBeGreaterThanOrEqual(0.55);
+      const samples = Array.from({ length: 120 }, (_, i) => {
+        const x = (i + 0.5) / 10 - 6;
+        const [crest, front, toe] = shelfColumn(fronts, x) as [number, number, number];
+        expect(front).toBeGreaterThanOrEqual(-2.2);
+        expect(front).toBeLessThanOrEqual(0.4);
+        expect(toe - front).toBeLessThanOrEqual(2);
+        return { x, patch: crest >= -6.5 && crest <= -2.8, apron: toe - front >= 0.5 };
+      });
+      const patch = samples.filter(p => p.patch), tread = samples.filter(p => p.apron);
+      const centre = (group: typeof samples) => group.reduce((sum, p) => sum + p.x, 0) / group.length;
+      for (const band of [patch, tread]) {
+        expect(band.length / samples.length).toBeGreaterThanOrEqual(0.35);
+        expect(band.length / samples.length).toBeLessThanOrEqual(0.60);
+      }
+      expect(samples.filter(p => p.patch && p.apron).length).toBeLessThan(tread.length / 2);
+      expect(Math.sign(centre(patch) - centre(tread))).toBe(seed === 2 ? 1 : -1);
+      expect(seed === 3 ? Math.abs(centre(patch)) < 1 : Math.abs(centre(patch)) > 2).toBe(true);
+      const difference = shelfColumn(fronts, 6)[1]! - shelfColumn(fronts, -6)[1]!;
+      expect(Math.abs(difference)).toBeGreaterThanOrEqual(2);
+      expect(Math.abs(difference)).toBeLessThanOrEqual(3);
+      expect(Math.sign(difference)).toBe(seed === 2 ? -1 : 1);
+    } else if (shape === "ledge") {
+      expect([1, 2]).toContain(tiers);
+      expect(fronts.get(0)?.get(0)).toBe(0);
+    } else if (shape === "outcrop") expect([1, 2]).toContain(tiers);
     else if (name.includes("Granite")) expect(tiers).toBe(3);
     else expect([4, 5]).toContain(tiers);
 
-    const bluntEnds = recipe.shape === "outcrop" ? [-1, 1] : recipe.strata.end === "none" ? [] : [recipe.strata.end === "left" ? -1 : 1];
-    for (const side of bluntEnds) for (const positions of [...lods.map(mesh => mesh.positions), collision[0]!.points]) {
-      expect(endDepth(positions, side * recipe.size[0] / 2)).toBeGreaterThanOrEqual(recipe.shape === "outcrop" ? 1.4 : 2);
+    const bluntEnds = closed ? [-1, 1] : strata.end === "none" ? [] : [strata.end === "left" ? -1 : 1];
+    if ("bluntEnd" in config) for (const side of bluntEnds) for (const positions of [...lods.map(mesh => mesh.positions), collision[0]!.points]) {
+      expect(endDepth(positions, side * recipe.size[0] / 2)).toBeGreaterThanOrEqual(config.bluntEnd);
     }
 
     const render = lods.map(mesh => tris(mesh.positions, mesh.indices));
@@ -183,12 +239,60 @@ test.each(recipes)("%s is deterministic, closed, and within its triangle and sur
     const tops0 = lod0.filter(tri => heights.some(y => tri.every(p => p[1] <= y + 0.00051 && p[1] >= y - 0.10051)) &&
       cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]))[1] > 0);
     expect(sampledDistance(lod0, surface), `seed ${seed}: collision`).toBeLessThanOrEqual(0.18);
+    if (terrace) expect(sampledDistance(surface, shape === "shelf" ? render[0]! : lod0), `seed ${seed}: render`).toBeLessThanOrEqual(0.18);
     expect(sampledDistance(tops0, tops), `seed ${seed}: caps`).toBeLessThanOrEqual(0.1);
     for (const [a, b] of [[0, 1], [1, 2], [0, 2]] as const) {
       expect(sampledDistance(render[a]!, render[b]!), `seed ${seed}: LOD${a} to LOD${b}`).toBeLessThanOrEqual(0.18);
       expect(sampledDistance(render[b]!, render[a]!), `seed ${seed}: LOD${b} to LOD${a}`).toBeLessThanOrEqual(0.18);
     }
   }
+});
+
+test("a character climbs from the apron to the shelf remnant and stops at a one metre ledge face", () => {
+  const walk = (recipe: Recipe, seed: number, start: Vec3, travel: number, floor?: Aabb3) => {
+    const { points, indices } = generate(recipe, seed).collision[0]!;
+    const classified = tris(points, indices).map(triangle => classifyStaticTriangle(...triangle, undefined));
+    const blockers = classified.flatMap(triangle => "blocker" in triangle ? [triangle.blocker] : []);
+    const surfaces = classified.flatMap(triangle => "surface" in triangle ? [triangle.surface] : []);
+    if (floor) blockers.push(floor);
+    const solver = new CharacterMovementSolver<string>({
+      staticBlockerAabbsNear: () => blockers,
+      staticSurfaceTrianglesNear: () => surfaces,
+      hasStaticGround: () => true,
+    });
+    const input: CharacterStepInput<string> = {
+      actor: "pawn", feet: start, direction: [0, -1], speed: 3, jumpSpeed: 5, gravity: 20,
+      capsule: { radius: 0.32, height: 1.8 }, maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45,
+    };
+    const visited = new Set([start[1]]);
+    let feet = start;
+    for (let i = 0; i < Math.round(travel * 20); i++) {
+      const state = solver.step({ ...input, feet }, 1 / 60);
+      expect(state.grounded).toBe(true);
+      if (!floor) expect(state.feet[2]).toBeLessThan(feet[2]);
+      feet = [...state.feet];
+      visited.add(Math.round(feet[1] * 1000) / 1000);
+    }
+    return { feet, visited };
+  };
+  for (const family of families) {
+    const recipe = recipeOf(`Shelf${family}`);
+    for (const seed of recipe.variants) {
+      const { points, indices } = generate(recipe, seed).collision[0]!;
+      const { fronts, tops } = inspectCollision(points, indices, recipe);
+      const x = [-1.45, 0.26, 1.25][seed - 1]!;
+      const levels = [...new Set(tops.map(([p]) => p[1]))].sort((a, b) => a - b);
+      const [, front, toe] = shelfColumn(fronts, x);
+      const z = (front! + toe!) / 2;
+      const { feet, visited } = walk(recipe, seed, [x, levels[0]!, z], z + 7.1);
+      expect(feet[1]).toBeCloseTo(0);
+      expect([...visited]).toEqual(expect.arrayContaining([...new Set(tops.map(triangle => triangle[0][1]))]));
+    }
+  }
+  const ledge = walk(recipeOf("LedgeGranite"), 1, [0, -1, 1.25], 3, { min: [-4, -2, -3], max: [4, -1, 3] });
+  expect(ledge.feet[1]).toBe(-1);
+  expect(ledge.feet[2]).toBeGreaterThan(0);
+  expect(ledge.feet[2]).toBeLessThan(0.5);
 });
 
 test("a crest notch opens a platform while the joint flats stay in place", () => {
