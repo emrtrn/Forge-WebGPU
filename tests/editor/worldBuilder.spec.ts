@@ -489,7 +489,7 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
   expect(await text(`${source}/level.json`)).not.toBe(original);
   const definition = JSON.parse(await text(`${source}/terrain/terrain.terrain.json`));
-  expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 3 });
+  expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 4 });
   expect(definition.data.geology.candidates.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
