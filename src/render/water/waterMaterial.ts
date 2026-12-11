@@ -13,6 +13,7 @@ import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
 import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
+import type { createWaterSceneColor } from "./waterSceneColor.ts";
 import { oceanRefraction, type createWaterSceneDepth } from "./waterSceneDepth.ts";
 import foamUrl from "./water-foam.png?url";
 
@@ -30,30 +31,39 @@ export function loadWaterFoamTexture(): Texture {
 type ShaderNode = any;
 const { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, exp, float, floor, Fn, fract, length, max, mix,
   modelWorldMatrix, normalView, normalize, positionGeometry, positionViewDirection, positionWorld, pow,
-  screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying, viewportSharedTexture } = TSL;
+  screenUV, sin, smoothstep, texture, vec2, vec3, vec4, uniform, varying } = TSL;
 const OceanDisplacement = TSL.struct({ displacement: "vec3", surfSlope: "vec2" });
 
-function createLakeWheelRipples() {
+function createWheelRipples(ocean: boolean) {
   const rings = Array.from({ length: LAKE_MAX_RIPPLES }, () => new Vector4());
   const ringArray = TSL.uniformArray(rings, "vec4");
   const count = uniform(0, "uint");
   const params = uniform(new Vector4(0, 1, 1, 1));
   const wavelength = uniform(1);
+  const bounds = ocean ? uniform(new Vector4()) : null;
   const slope = Fn(([xz]: ShaderNode[]) => {
     const result = vec2(0).toVar();
     const footprint = max(length(TSL.dFdx(xz)), length(TSL.dFdy(xz)));
     const resolved = float(1).sub(smoothstep(wavelength.mul(.22), wavelength, footprint));
-    TSL.Loop({ start: TSL.uint(0), end: count, type: "uint", condition: "<" }, ({ i }) => {
-      const ring: ShaderNode = ringArray.element(i);
-      const delta = xz.sub(ring.xy).toVar();
-      const distance = length(delta).toVar();
-      const band = distance.sub(ring.z.mul(params.y).add(.15));
-      const spread = band.div(params.z);
-      const ageFade = max(0, float(1).sub(ring.z.div(params.w)));
-      const envelope = exp(spread.mul(spread).negate()).mul(smoothstep(0, .06, ring.z)).mul(ageFade.mul(ageFade));
-      const gradient = cos(band.mul(2 * Math.PI).div(wavelength)).mul(envelope).mul(ring.w).mul(1.6);
-      result.addAssign(delta.div(max(distance, .001)).mul(gradient));
-    });
+    const accumulate = () => {
+      TSL.Loop({ start: TSL.uint(0), end: count, type: "uint", condition: "<" }, ({ i }) => {
+        const ring: ShaderNode = ringArray.element(i);
+        const delta = xz.sub(ring.xy).toVar();
+        const distance = length(delta).toVar();
+        const band = distance.sub(ring.z.mul(params.y).add(.15));
+        const spread = band.div(params.z);
+        const ageFade = max(0, float(1).sub(ring.z.div(params.w)));
+        const envelope = exp(spread.mul(spread).negate()).mul(smoothstep(0, .06, ring.z)).mul(ageFade.mul(ageFade));
+        const gradient = cos(band.mul(2 * Math.PI).div(wavelength)).mul(envelope).mul(ring.w).mul(1.6);
+        result.addAssign(delta.div(max(distance, .001)).mul(gradient));
+      });
+    };
+    if (bounds) {
+      // Ocean fills the horizon; only shade the neighbourhood of live wheel rings.
+      const inside = xz.x.greaterThanEqual(bounds.x).and(xz.x.lessThanEqual(bounds.z))
+        .and(xz.y.greaterThanEqual(bounds.y)).and(xz.y.lessThanEqual(bounds.w));
+      TSL.If(inside, accumulate);
+    } else accumulate();
     return result.mul(resolved).mul(params.x);
   });
   return {
@@ -63,9 +73,15 @@ function createLakeWheelRipples() {
       if (count.value === 0) return;
       params.value.set(settings.strength, settings.speed, settings.width, settings.lifetime);
       wavelength.value = settings.wavelength;
+      const extent = bounds?.value.set(Infinity, Infinity, -Infinity, -Infinity);
       for (let i = 0; i < count.value; i++) {
         const ring = ripples[i]!;
         rings[i]!.set(ring.x, ring.z, ring.age, ring.strength);
+        if (extent) {
+          const radius = ring.age * settings.speed + 0.15 + settings.width * 4;
+          extent.set(Math.min(extent.x, ring.x - radius), Math.min(extent.y, ring.z - radius),
+            Math.max(extent.z, ring.x + radius), Math.max(extent.w, ring.z + radius));
+        }
       }
     },
   };
@@ -85,6 +101,7 @@ interface WaterMaterialOptions {
   readonly oceanWaves?: OceanWaves;
   readonly oceanSun?: Node<"vec3">;
   readonly oceanSceneDepth?: ReturnType<typeof createWaterSceneDepth>;
+  readonly sceneColor: ReturnType<typeof createWaterSceneColor>["capture"];
   readonly lake?: LakeMaterialOptions;
   readonly cascades?: readonly OceanCascadeTexture[];
   readonly waveHeight: number;
@@ -116,7 +133,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const waveTime = lake ? motion?.time ?? uniform(0) : null;
   const shoreClock = motion?.time ?? time;
   const ripple = createWaterRipples();
-  const lakeWheelRipples = lake ? createLakeWheelRipples() : null;
+  const wheelRipples = lake || ocean ? createWheelRipples(Boolean(ocean)) : null;
   const tracks = Array.from({ length: 12 }, () => new Vector4());
   const trackArray = TSL.uniformArray(tracks, "vec4");
   const trackCount = uniform(0, "uint");
@@ -202,7 +219,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const depth: ShaderNode = sample.x.toVar();
   const shoreTiming: ShaderNode = surf ? ocean!.shoreTiming(meanPosition.xz).toVar() : null;
   const mouth: ShaderNode = ocean ? ocean.mouthFade(meanPosition.xz).toVar() : null;
-  const column = lake ? lakeWaterColumn(lake, depth, meanPosition.y) : null;
+  const column = lake ? lakeWaterColumn(lake, depth, meanPosition.y, options.sceneColor) : null;
   const edgeDepth: ShaderNode = column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
   const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz,
@@ -235,7 +252,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     } else if (lake && lakeWaves) {
       slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge))
-        .add(lakeWheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
+        .add(wheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
       if (lakeCrest && lakeDepthSlope) {
         slope = slope.add(lakeDepthSlope.mul(lakeCrest.y.div(max(length(lakeDepthSlope), 0.12))));
       }
@@ -245,6 +262,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       if (ocean) slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     }
     if (surfSlope) slope = slope.add(surfSlope);
+    if (ocean && wheelRipples) slope = slope.add(wheelRipples.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
     return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
   })();
@@ -381,11 +399,11 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       const columnTint = exp(path.div(absorption).mul(vec3(2.8, 0.78, 0.41)).negate());
       material.opacityNode = mix(float(1).sub(transmittance.mul(0.42)), 0.98, foam)
         .mul(smoothstep(0, surf ? OCEAN_FILM_BLEND_DEPTH : 0.025, shoreDepth));
-      material.backdropNode = viewportSharedTexture(ray?.xy ?? screenUV).rgb.mul(columnTint);
+      material.backdropNode = options.sceneColor.sample(ray?.xy ?? screenUV).rgb.mul(columnTint);
       material.backdropAlphaNode = clear.mul(float(1).sub(foam)).mul(0.87);
     } else {
       material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
-      material.backdropNode = viewportSharedTexture(refractedUv).rgb;
+      material.backdropNode = options.sceneColor.sample(refractedUv).rgb;
       material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.4);
     }
   }
@@ -448,7 +466,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
     },
     setIce: lake?.iceState.set,
-    setLakeWheelRipples: lakeWheelRipples?.set,
+    setWheelRipples: wheelRipples?.set,
     /**
      * A material of its own, built from the same options, drawing with `reflection`: compiled off the frame
      * before this surface switches to it (sync/puddleReflections.ts), so the switch finds its pipelines.

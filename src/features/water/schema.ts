@@ -33,6 +33,17 @@ const shoreMotion = {
   }, { label: "Shore Waves" }),
 };
 
+// The accepted Forge editor's new-lake preset, shared with Ocean.
+const wheelRipples = object({
+  enabled: bool({ default: true, hint: "Suya değen hareketli tekerleklerin yaydığı dalgalar." }),
+  strength: num({ min: 0, max: 6, default: 3 }),
+  speed: num({ min: 0.2, max: 5, default: 1.8, label: "Speed (m/s)" }),
+  width: num({ min: 0.1, max: 2, default: 1, label: "Band Width (m)" }),
+  wavelength: num({ min: 0.1, max: 2, default: 0.6, label: "Wavelength (m)" }),
+  lifetime: num({ min: 0.2, max: 4, default: 4, label: "Lifetime (s)" }),
+  interval: num({ min: 0.04, max: 1, default: 0.12, label: "Emission Interval (s)" }),
+}, { label: "Wheel Ripples" });
+
 export const Ocean = defineComponent("forge.ocean", 1, {
   terrain: actorRef({ label: "Terrain" }),
   openEdges: array(enumOf(["west", "east", "north", "south"], { default: "west" }), { default: ["west", "east", "north", "south"] }),
@@ -48,6 +59,7 @@ export const Ocean = defineComponent("forge.ocean", 1, {
     choppiness: num({ min: 0, max: 1.5, default: 0.85 }),
     seed: num({ min: 0, max: 4_294_967_295, default: 1337, step: 1 }),
   }),
+  wheelRipples,
   ...appearance,
   ...shoreMotion,
 }, { label: "Ocean", hint: "Y konumu deniz kotudur. Açık kenarlar denizle bağlantıyı belirler.", spatial: true });
@@ -74,16 +86,7 @@ export const Lake = defineComponent("forge.lake", 1, {
     reflection: num({ min: 0, max: 2, default: 0.8, hint: "Buz yüzeyindeki yansımanın gücü." }),
     detailScale: num({ min: 0.2, max: 5, default: 1, label: "Detail Scale", hint: "Buz deseninin ölçeği." }),
   }, { label: "Ice" }),
-  // The accepted Forge editor's new-lake preset.
-  wheelRipples: object({
-    enabled: bool({ default: true, hint: "Suya değen hareketli tekerleklerin yaydığı dalgalar." }),
-    strength: num({ min: 0, max: 6, default: 3 }),
-    speed: num({ min: 0.2, max: 5, default: 1.8, label: "Speed (m/s)" }),
-    width: num({ min: 0.1, max: 2, default: 1, label: "Band Width (m)" }),
-    wavelength: num({ min: 0.1, max: 2, default: 0.6, label: "Wavelength (m)" }),
-    lifetime: num({ min: 0.2, max: 4, default: 4, label: "Lifetime (s)" }),
-    interval: num({ min: 0.04, max: 1, default: 0.12, label: "Emission Interval (s)" }),
-  }, { label: "Wheel Ripples" }),
+  wheelRipples,
   bed: object({
     outlineSpline: text({ label: "Closed Terrain Spline" }),
     depth: num({ min: 0.1, max: 40, default: 3, label: "Bed Depth (m)" }),

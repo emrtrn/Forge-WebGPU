@@ -6,6 +6,7 @@ import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
+import type { createWaterSceneColor } from "./waterSceneColor.ts";
 import { readWaterSceneDepth, type createWaterSceneDepth } from "./waterSceneDepth.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
@@ -13,7 +14,7 @@ import { readWaterSceneDepth, type createWaterSceneDepth } from "./waterSceneDep
 type ShaderNode = any;
 const { abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, exp,
   float, floor, Fn, fract, length, max, min, mix, positionGeometry, positionView, positionViewDirection, pow, screenUV,
-  select, sin, smoothstep, texture, varying, vec2, vec3, vec4, viewportSharedTexture } = TSL;
+  select, sin, smoothstep, texture, varying, vec2, vec3, vec4 } = TSL;
 
 export interface LakeMaterialOptions {
   readonly iceState: LakeIce;
@@ -136,7 +137,8 @@ export function lakeMicroSlope(xz: ShaderNode, time: ShaderNode, options: LakeMa
 const Column = TSL.struct({ through: "vec3", scatter: "vec3" });
 
 /** Read the visible bed and use the geometric water depth as the shoreline limit. */
-export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode, level: ShaderNode) {
+export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode, level: ShaderNode,
+  sceneColor: ReturnType<typeof createWaterSceneColor>["capture"]) {
   const { capture, sample, available } = options.sceneDepth;
   const base = readWaterSceneDepth(screenUV, capture.x);
   const visibleDepth = select(available.and(base.behind), max(0, level.sub(base.world.y)), depth);
@@ -169,7 +171,7 @@ export function lakeWaterColumn(options: LakeMaterialOptions, depth: ShaderNode,
     const shallowWeight = extinction.div(combined).mul(vec3(1).sub(exp(combined.mul(distance).negate())))
       .div(max(vec3(1).sub(optical), 0.00001));
     const scattered = mix(deep, shallow, clamp(shallowWeight, 0, 1));
-    return Column(viewportSharedTexture(uv).rgb.mul(transmitted), scattered.mul(vec3(1).sub(transmitted)));
+    return Column(sceneColor.sample(uv).rgb.mul(transmitted), scattered.mul(vec3(1).sub(transmitted)));
   })().toVar() as ShaderNode;
   return { edge, body };
 }

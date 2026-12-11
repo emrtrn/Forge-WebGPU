@@ -42,28 +42,35 @@ export function writeBareLevel(project, folder, build) {
   return writeWorld(project, { folder, level, tileBytes: build.tileBytes, globalBytes: build.globalBytes });
 }
 
-export async function withCaptureBrowser(run, capture) {
-  const [{ chromium }, { createServer }] = await Promise.all([import("playwright"), import("vite")]);
+export async function withCaptureServer(run, capture, { engineRoot = REPO_ROOT, port = SMOKE_PORT, cache = "vite" } = {}) {
+  const { createServer } = await import("vite");
   process.env.FORGE_PROJECT_ROOT = join(run, "starter");
-  const server = await createServer({ configLoader: "native", cacheDir: join(run, "vite"),
+  const server = await createServer({ root: engineRoot, configFile: join(engineRoot, "vite.config.ts"),
+    configLoader: "native", cacheDir: join(run, cache),
     optimizeDeps: { entries: ["index.html"] },
-    server: { host: "127.0.0.1", port: SMOKE_PORT, strictPort: true,
+    server: { host: "127.0.0.1", port, strictPort: true,
       watch: { ignored: ["**/.forge-cache/**"] }, hmr: false } });
-  let browser;
   try {
     await server.listen();
-    browser = await chromium.launch({ channel: "chrome", headless: false, args: [
+    return await capture(server.resolvedUrls.local[0]);
+  } finally {
+    await server.close();
+  }
+}
+
+export async function withCaptureBrowser(run, capture, serverOptions) {
+  const { chromium } = await import("playwright");
+  return withCaptureServer(run, async baseURL => {
+    const browser = await chromium.launch({ channel: "chrome", headless: false, args: [
       "--disable-gpu-vsync", "--disable-frame-rate-limit", "--disable-backgrounding-occluded-windows",
       "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
     ] });
-    await capture(browser, server.resolvedUrls.local[0]);
-  } finally {
     try {
-      await browser?.close();
+      return await capture(browser, baseURL);
     } finally {
-      await server.close();
+      await browser.close();
     }
-  }
+  }, serverOptions);
 }
 
 export function watchPageErrors(page) {

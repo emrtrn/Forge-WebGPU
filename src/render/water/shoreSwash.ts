@@ -20,6 +20,8 @@ const { abs, clamp, cos, exp, float, floor, fract, max, mix, select, sin, smooth
 const TAU = Math.PI * 2;
 /** Seconds without a swash: the left foam and wetness are gone. */
 const NEVER = 1e4;
+/** Metres below the moving water edge over which the shore film blends into seabed wetness. */
+const OCEAN_WETNESS_BLEND_DEPTH = 0.2;
 
 export interface ShoreMotion {
   readonly kind: "lake" | "ocean";
@@ -144,7 +146,13 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
   const { foam, foamFade } = motion.settings;
   const front = swashFront(motion, xz, coast);
   const retreat = front.retreatDepth.mul(front.fade);
-  const s = select(band.lessThan(0), band.div(max(retreat, 1e-4)), band).toVar();
+  const bandPosition = select(band.lessThan(0), band.div(max(retreat, 1e-4)), band).toVar();
+  const pockets = noise(xz.mul(2.1)).toVar();
+  // Meter-scale patches vary the reach of the thin film on dry sand, fading to zero at the join with the ocean mesh.
+  const s = coast ? bandPosition.add(
+    mix(noise(xz.mul(0.42)), pockets, 0.25).sub(0.5).mul(0.22)
+      .mul(smoothstep(0.04, 0.42, bandPosition)),
+  ).toVar() : bandPosition;
   const uncover = (top: ShaderNode) => {
     const t = clamp(top.sub(s).div(top.add(1)), 0, 1).toVar();
     const backwash = select(t.lessThan(0.5), sqrt(t.mul(0.5)), float(1).sub(sqrt(t.oneMinus().mul(0.5))));
@@ -158,7 +166,6 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
     select(s.lessThanEqual(front.previousTop), front.cycle.add(1).sub(previous).mul(motion.period), float(NEVER)))).toVar();
   const under = front.reach.sub(s).toVar();
   const film = smoothstep(0, 0.12, under);
-  const pockets = noise(xz.mul(2.1)).toVar();
   const grain = mix(pockets, noise(xz.mul(7.6).add(vec2(5.3, 1.7))), 0.42).toVar();
   if (coast) {
     const ageSince = (when: ShaderNode, offset: number) => front.cycle.add(offset).sub(when).mul(motion.period);
@@ -166,7 +173,7 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
       const seconds = ageSince(when, offset).toVar();
       return smoothstep(-0.12, 0.14, seconds).mul(exp(max(seconds, 0).mul(-0.21)))
         .mul(smoothstep(motion.period * 1.15, motion.period * 1.5, seconds).oneMinus())
-        .mul(smoothstep(0, 0.28, top.sub(s)));
+        .mul(smoothstep(0, mix(0.19, 0.34, pockets), top.sub(s)));
     };
     const damp = max(dryTrace(current, front.top, 0), dryTrace(previous, front.previousTop, 1)).mul(0.66);
     const foamAge = age.div(Math.max(foamFade, 0.01)).toVar();
@@ -178,8 +185,11 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
       .mul(smoothstep(0.4, 0.74, grain.sub(clamp(foamAge, 0, 2).mul(0.1))));
     const meshDepth = band.negate().sub(max(front.reach.negate(), 0).mul(retreat));
     const filmShare = smoothstep(0, OCEAN_FILM_BLEND_DEPTH, meshDepth).oneMinus();
-    const edge = smoothstep(-1.24, -1, s).mul(smoothstep(0.82, 1, s).oneMinus()).mul(front.fade);
-    return vec2(max(film, damp), clamp(rim.add(foamTrace.mul(0.64)).mul(foam), 0, 1).mul(filmShare)).mul(edge);
+    const bankFade = smoothstep(0.82, 1, bandPosition).oneMinus().mul(front.fade);
+    const wetness = max(film, damp).mul(smoothstep(0, OCEAN_WETNESS_BLEND_DEPTH, meshDepth).oneMinus());
+    const edgeFoam = clamp(rim.add(foamTrace.mul(0.64)).mul(foam), 0, 1)
+      .mul(filmShare).mul(smoothstep(-1.24, -1, s));
+    return vec2(wetness, edgeFoam).mul(bankFade);
   }
   const lake = motion.kind === "lake";
   const edge = lake

@@ -1,4 +1,4 @@
-import { DepthTexture, FloatType, UnsignedIntType, ViewportDepthTextureNode } from "three/webgpu";
+import { DepthTexture, FloatType, RenderTarget, UnsignedIntType, ViewportDepthTextureNode } from "three/webgpu";
 import * as TSL from "three/tsl";
 
 const { cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, float, length, min, positionView,
@@ -11,17 +11,20 @@ type ShaderNode = any;
 export function createWaterSceneDepth(reversedDepth: boolean) {
   const depth = new DepthTexture(1, 1, reversedDepth ? FloatType : UnsignedIntType);
   depth.name = "water scene depth";
+  // Keep the shader and bind group single-sampled even if first used in a direct MSAA pass.
+  const snapshot = new RenderTarget(1, 1, { count: 0, depthTexture: depth, samples: 0 });
   const capture = new ViewportDepthTextureNode(screenUV, null, depth);
   const available = uniform(false);
   capture.getTextureForReference = () => depth;
   const copy = capture.updateBefore.bind(capture);
   capture.updateBefore = (frame) => {
+    if (frame.renderId === 0) return false; // Material warmup has no active framebuffer.
     const target = frame.renderer?.getRenderTarget();
     // A direct MSAA attachment cannot be copied as a single-sample depth texture.
     available.value = target?.samples === 0 && target.depthTexture?.type === depth.type && target.depthTexture.format === depth.format;
     return available.value ? copy(frame) : undefined;
   };
-  return { capture, sample: texture(depth), available, dispose: () => depth.dispose() };
+  return { capture, sample: texture(depth), available, dispose: () => snapshot.dispose() };
 }
 
 export function readWaterSceneDepth(uv: ShaderNode, depthSample: ShaderNode) {

@@ -1,24 +1,33 @@
-// node tests/smoke/oceanShoreCapture.mjs <CoastBare level folder> [--no-foam] [--poses=sand-oblique,sand-side]
+// node tests/smoke/oceanShoreCapture.mjs <CoastBare folder> [--poses=sand-oblique,sand-side]
+// [--no-foam] [--depth] [--strong] [--profile=high|medium|low] [--editor] [--engine-root=<checkout>]
 // Headed WebGPU and local ffmpeg. The copied level and captures live in a fresh cache folder.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { WORLD_ENVIRONMENT_TAG } from "../../src/engine/forgeImport/environment.ts";
 import { encodeTerrainGlobalMap } from "../../src/engine/terrain/terrainGlobalMapFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../src/engine/terrain/terrainRenderSource.ts";
 import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { terrainGlobalMapPath, terrainTileHeightRange, terrainTilePath } from "../../src/engine/terrain/terrainTypes.ts";
 import { gpuMemory, installGpuMemory, resetGpuPeak } from "./gpuMemory.ts";
-import { git, openSmokeLevel } from "./smokePage.ts";
+import { git, openSmokeLevel, quaternionOf } from "./smokePage.ts";
 import { moveAndSettle, prepareStarter, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "./tge/shared.mjs";
 
 const [levelSource, ...flags] = process.argv.slice(2);
 assert.ok(levelSource, "Supply the seed 1203 west CoastBare level folder from tge/prepare.mjs.");
 const source = resolve(levelSource);
+const option = key => flags.find(flag => flag.startsWith(key + "="))?.slice(key.length + 1);
 const noFoam = flags.includes("--no-foam");
 const depthPass = flags.includes("--depth");
-const poseIds = flags.find(flag => flag.startsWith("--poses="))?.slice("--poses=".length).split(",");
-assert.ok(flags.every(flag => flag === "--no-foam" || flag === "--depth" || flag.startsWith("--poses=")), "Unrecognized capture option.");
+const strong = flags.includes("--strong");
+const editor = flags.includes("--editor");
+const profile = option("--profile") ?? "high";
+const engineRoot = option("--engine-root") ? resolve(option("--engine-root")) : undefined;
+const poseIds = option("--poses")?.split(",");
+assert.ok(["high", "medium", "low"].includes(profile));
+assert.ok(flags.every(flag => ["--no-foam", "--depth", "--strong", "--editor", "--poses", "--profile", "--engine-root"]
+  .includes(flag.split("=")[0])), "Unrecognized capture option.");
 const level = "content/levels/SurfCoast";
 const fps = 30;
 const frames = 10 * fps;
@@ -46,6 +55,7 @@ if (poseIds?.includes(relief.id)) allPoses.push(relief);
 if (poseIds?.some(id => inletPoses.some(pose => pose.id === id))) allPoses.push(...inletPoses);
 assert.ok(!poseIds || poseIds.every(id => allPoses.some(pose => pose.id === id)), "Unknown capture pose.");
 const poses = poseIds ? allPoses.filter(pose => poseIds.includes(pose.id)) : allPoses;
+assert.ok(!editor || poses.every(pose => !pose.travel && !pose.aimTravel), "Editor video uses fixed camera poses.");
 const { run, projectRoot } = await prepareStarter("ocean-surf-");
 const folder = join(projectRoot, level);
 await cp(source, folder, { recursive: true });
@@ -89,11 +99,19 @@ if (poses.includes(relief)) {
   await writeFile(terrainGlobalMapPath(terrainFile), encodeTerrainGlobalMap(data, global));
 }
 const ocean = scene.actors.find(a => a.components.water?.type === "forge.ocean@1");
-assert.equal(ocean?.components.water.waves.seed, 1203);
-assert.deepEqual(ocean.components.water.openEdges, ["west"]);
+const water = ocean?.components.water;
+assert.equal(water?.waves.seed, 1203);
+assert.deepEqual(water.openEdges, ["west"]);
+// The source predates the schema limit. Keep its effective value without
+// putting a clamp notification over the editor's comparison video.
+water.shoreWaves.foamFade = Math.min(1, water.shoreWaves.foamFade);
+if (strong) {
+  Object.assign(water.waves, { windSpeed: 6.5, swellStrength: 0.55 });
+  water.foamStrength = 0.42;
+}
 if (noFoam) {
-  ocean.components.water.foamStrength = 0;
-  ocean.components.water.shoreWaves.foam = 0;
+  water.foamStrength = 0;
+  water.shoreWaves.foam = 0;
 }
 const rockMesh = "ast_a5d7ef70605a40d1fadbaad315fc2e3f"; // starter CoastalLimestone_1
 function prop(index, name, p, s, component) {
@@ -141,8 +159,51 @@ await writeFile(levelFile, JSON.stringify(scene));
 const output = join(run, "clips");
 await mkdir(output);
 console.log(output);
-const report = { revision: git(["rev-parse", "HEAD"]), source, level, ocean, props, viewport, dpr: 1, profile: "high",
-  fps, frames, dtMs: 1000 / fps, noFoam, depthPass, poses, results: [] };
+const revision = git([...(engineRoot ? ["-C", engineRoot] : []), "rev-parse", "HEAD"]);
+const report = { revision, source, level, ocean, props, viewport, dpr: 1, profile,
+  fps, frames, dtMs: 1000 / fps, noFoam, depthPass, strong, editor, poses, results: [] };
+if (editor) {
+  const manifest = JSON.parse(await readFile(join(projectRoot, "forge.project.json"), "utf8"));
+  let environment = scene.actors.flatMap(actor => Object.values(actor.components)).find(component => component.type === WORLD_ENVIRONMENT_TAG);
+  if (!environment) {
+    environment = { type: WORLD_ENVIRONMENT_TAG };
+    scene.actors.push(prop(props.length + 1, "Surf World Environment", [0, 0, 0], [1, 1, 1], { environment }));
+  }
+  await withCaptureBrowser(run, async (browser, baseURL) => {
+    for (const pose of poses) {
+      environment.hour = pose.hour;
+      await writeFile(levelFile, JSON.stringify(scene));
+      const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: 1, recordVideo: { dir: output, size: viewport } });
+      const page = await context.newPage();
+      const errors = watchPageErrors(page);
+      const video = page.video();
+      try {
+        await page.addInitScript(({ key, camera }) => localStorage.setItem(key, JSON.stringify(camera)), {
+          key: "forge.editor.cameraPose." + encodeURIComponent(manifest.name + "/" + level),
+          camera: { position: pose.position, quaternion: quaternionOf(pose), up: [0, 1, 0] },
+        });
+        await page.goto(`/?editor&level=${encodeURIComponent(level)}`);
+        await page.locator('[data-editor-ready="1"] canvas[data-forge-ready="1"]').waitFor({ timeout: 90000 });
+        report.backend = await requireWebGpu(page.getByTestId("forge-canvas"));
+        await page.getByTestId("quality-button").hover();
+        await page.locator(`[data-quality-choice="${profile}"]`).click();
+        await page.getByTestId("outliner-row").getByText("Ocean", { exact: true }).click();
+        await page.getByTestId("water-status").filter({ hasText: /^Hazır\.$/ }).waitFor({ timeout: 60000 });
+        await page.waitForTimeout(11200);
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+      const raw = join(output, pose.id + ".webm");
+      await video.saveAs(raw);
+      execFileSync("ffmpeg", ["-v", "error", "-sseof", "-10.2", "-i", raw, "-t", "10",
+        "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(output, pose.id + ".mp4")]);
+      report.results.push({ id: pose.id, errors });
+      await writeFile(join(output, "capture.json"), JSON.stringify(report, null, 2));
+      console.log(pose.id, "editor");
+    }
+  }, { engineRoot });
+} else
 await withCaptureBrowser(run, async (browser, baseURL) => {
   const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: 1 });
   const errors = watchPageErrors(page);
@@ -152,7 +213,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
     }
   });
   await installGpuMemory(page);
-  await openSmokeLevel(page, level, poses[0]);
+  await openSmokeLevel(page, level, poses[0], "", profile);
   const canvas = page.locator("canvas[data-forge-ready='1']");
   report.backend = await requireWebGpu(canvas);
   report.browser = browser.version();
@@ -225,4 +286,4 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
     assert.deepEqual(errors, []);
     await page.evaluate(() => window.__forgeDev.resume());
   }
-});
+}, { engineRoot });

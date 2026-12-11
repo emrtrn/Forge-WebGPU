@@ -1,6 +1,6 @@
 # Ocean aktörü için sahil dalgası ve köpük planı
 
-**10 Aralık 2026 · Faz 0–4 çalışıyor, Faz 5 doğrulamada.**
+**11 Aralık 2026 · Faz 5 kıyı görsel kabulü tamamlandı.**
 
 Hedef, sahilden bakarken tek bir dalgayı açık sudaki kabarıklığından kumda bıraktığı ıslak ize kadar takip edebilmek. En ayırt edici an üçüncü videoda görülüyor. Yeni bir tepe kıyıya yaklaşırken önceki dalganın ince köpüğü hâlâ sığlığın üzerinde. İlk oynatılabilir kesit bu anı sade bir kum kıyısında kuracak. Ardından aynı hareket gün batımı ışığında, kaya dibinde ve iskele altında sınanacak.
 
@@ -88,9 +88,38 @@ Ocean ve Lake aynı opak sahne derinliği kopyasını kullanıyor. Sığdaki kay
 
 ### Faz 5 · Aktör ayarları, performans ve son kabul
 
-- [ ] Eski bir `forge.ocean@1` kaydını, editörden eklenen Ocean'ı ve World Builder'ın ürettiği Ocean'ı aç. Önce mevcut `waves` ve `shoreWaves` ayarlarıyla sakin ve güçlü sahili kur. Yeni bir kontrol ancak mevcut ayarların ifade edemediği belirgin bir fark için eklensin. Kaydet/aç, Undo ve Play geçişinde seçilen ayar ve tohum doğrulansın.
-- [ ] [Ocean ölçümünü](../../tests/smoke/ocean.measure.ts) gerçek WebGPU'da Island P3, 1080p High, DPR 1, planar açık ve 300 eşleştirilmiş kareyle tekrarla. Mevcut koşu toplam Ocean açık/kapalı farkını verir. Yeni kıyı etkisinin payı için aynı Ocean açıkken eski/yeni kıyı yolunu yakın sahilde ayrıca karşılaştır. Donanımı, render ve compute sürelerini, kalıcı ve tepe belleği kaydet.
-- [ ] High profilinde toplam Ocean için ek GPU süresini p95'te **4 ms**, ek kalıcı belleği **64 MiB**, tepe belleği **96 MiB** içinde tut. Faz 7'de RTX 3060 ile ölçülen **1,31 ms / 53,42 MiB / 53,42 MiB** tarihî karşılaştırmadır. Low ve Medium'da önce köpüğün ince ayrıntısı azaltılabilir. Hareketli su kenarı her profilde okunmalı. Mevcut Ocean fragment yolunun 16 örneklenen doku sınırını ve ortak su atlasını hesaba kat. [Faz 7 ölçüm hedefleri](../archive/PHASE_7.md)
+- [x] Eski bir `forge.ocean@1` kaydını, editörden eklenen Ocean'ı ve World Builder'ın ürettiği Ocean'ı aç. Önce mevcut `waves` ve `shoreWaves` ayarlarıyla sakin ve güçlü sahili kur. Yeni bir kontrol ancak mevcut ayarların ifade edemediği belirgin bir fark için eklensin. Kaydet/aç, Undo ve Play geçişinde seçilen ayar ve tohum doğrulansın.
+- [x] [Ocean ölçümünü](../../tests/smoke/ocean.measure.ts) gerçek WebGPU'da Island P3, 1080p High, DPR 1, planar açık ve 300 eşleştirilmiş kareyle tekrarla. Mevcut koşu toplam Ocean açık/kapalı farkını verir. Yeni kıyı etkisinin payı için aynı Ocean açıkken eski/yeni kıyı yolunu yakın sahilde ayrıca karşılaştır. Donanımı, render ve compute sürelerini, kalıcı ve tepe belleği kaydet.
+- [x] High profilinde toplam Ocean için ek GPU süresini p95'te **4 ms**, ek kalıcı belleği **64 MiB**, tepe belleği **96 MiB** içinde tut. Faz 7'de RTX 3060 ile ölçülen **1,31 ms / 53,42 MiB / 53,42 MiB** tarihî karşılaştırmadır. Low ve Medium'da önce köpüğün ince ayrıntısı azaltılabilir. Hareketli su kenarı her profilde okunmalı. Mevcut Ocean fragment yolunun 16 örneklenen doku sınırını ve ortak su atlasını hesaba kat. [Faz 7 ölçüm hedefleri](../archive/PHASE_7.md)
 - **Çıkış ölçütü.** Editör ve Play'de üç referans açıdan başlangıç/sonuç klipleri, yakın kıyı maliyet farkı ve toplam Ocean ölçümü birlikte incelenmiş. [Ocean yüzey smoke'u](../../tests/smoke/oceanSurface.smoke.ts) ile su altı ve açık deniz, Coast ile nehir ağzı, paylaşılan kıyı kodu değiştiyse Lake ile kabul edilmiş göl görünümü kontrol edilmiş. Görsel kapanış kullanıcının hareketli çekimleri değerlendirmesiyle yapılır.
 
-**Sıradaki adım**, mevcut Ocean ayarlarını editör ve Play'de denetlemek, başlangıç/sonuç kliplerini ve eşleştirilmiş GPU ölçümünü almak.
+**Karşılaştırma klipleri.** `.forge-cache/tge/ocean-surf-final-comparison/` dizininde `play-*.mp4` ve `editor-*.mp4` dosyaları var. Sol başlangıç, sağ sonuç. Eğik kum kıyısı, aynı kıyıda alçak güneş ve kaya/iskele pozları 10 saniyelik kliplerde. Editörün iki tarafı da High ve gerçek WebGPU. Başlangıç Play görüntüsü Faz 0 kaydından, başlangıç Editör görüntüsü `65456f22` koduyla aynı CoastBare kopyasından.
+
+World Builder'ın 1203 tohumlu Ocean'ı çekimler için kullanıldı. Mevcut ayarlarla sakin sahne ve 6,5 m/sn rüzgâr, 0,55 uzun dalga gücü, 0,42 köpük gücü olan daha hareketli sahne kaydedildi. Güçlü sahne klipleri `.forge-cache/tge/ocean-surf-2eUJdK/clips/` dizininde. Dalgadan ayrı hareketli su sınırı, Low ve Medium çekimlerinde de okunuyor. Sakin profil klipleri `.forge-cache/tge/ocean-surf-HsBJBy/clips/` (Low), `.forge-cache/tge/ocean-surf-rLTUVk/clips/` (Medium) ve `.forge-cache/tge/ocean-surf-sftSqh/clips/` (High) altında.
+
+[Editör testi](../../tests/editor/waterAuthoring.spec.ts), eski Ocean kaydının 1337 varsayılan tohumunu, yeni tohum ve kıyı ayarlarıyla Undo/Redo, Save, yeniden açma ve Play katmanını, ardından Add Actor ile eklenen Ocean'ı doğruluyor. Hızlı düzenlemede iç içe çizimler aynı renk kopyasını yeniden boyutlandırabiliyordu. [Renk kopyası](../../src/render/water/waterSceneColor.ts) render hedefine bağlı ve hedef kapatıldığında bırakılıyor. Renk ve derinlik kopyaları aktif çizim sırasında alınıyor. [Derinlik kopyası](../../src/render/water/waterSceneDepth.ts) tek örnekli bir hedefe ait. Su altına geçişte veya MSAA ile SMAA arasında geçerken bağlama düzeni korunuyor.
+
+**Ölçüm koşulları.** NVIDIA GeForce RTX 3060, sürücü 610.60, Chrome WebGPU, 1920 × 1080 High, DPR 1, planar yansıma ve 300 eşleştirilmiş kare. Island P3 ölçümü Ocean'ın tüm maliyetini, CoastBare SMAA ölçümü aynı Ocean açıkken `65456f22` ile sonuç arasındaki kıyı farkını veriyor. Her iki ölçümde 30 karelik blokların sırası dönüşümlü. Island'da kuru ve sulu sahneler ayrı sekmelerde tutuldu, böylece planar yansıma kareler arasında yeniden kurulmadı. Bileşen p95'leri ve toplam p95, eşleştirilmiş fark serilerinden ayrı hesaplandı.
+
+| Ölçüm | Ek GPU p95 (ms) | Ek render p95 (ms) | Ek compute p95 (ms) | Ek kalıcı / tepe bellek (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Island P3, toplam Ocean | 1,38 | 1,05 | 0,46 | 61,45 / 61,45 |
+| CoastBare, yeni kıyı yolu | 0,72 | 0,79 | 0,26 | 7,91 / 7,91 |
+
+Island kaydı yerel `.forge-cache/tge/ocean-surf-measure-reference/render-refs/runs/2026-12-11T05-02-59.543Z-ocean.json`, Coast kaydı `.forge-cache/tge/ocean-shore-measure-3Jukd9/comparison.json`. Coast karşılaştırması aynı sahne kopyası ve başlangıç revizyonunun çalışma dizini verilerek üretildi. [Coast ölçüm betiği](../../tests/smoke/oceanShoreMeasure.mjs)
+
+Island'da açık deniz, hareketli dalga ve su altı geçişi gerçek WebGPU'da geçti. Ocean ve Lake için editör, kayıt ve Play testleri WebGPU ve WebGL2'de geçti. Coast'ta SMAA açıkken nehir ağzında tepe sönümü ve ilk LOD halkasından geçiş yeniden çekildi. Nehir şeridinin düz kenarı teşhis geometrisine ait. Klipler yerel `.forge-cache/tge/ocean-surf-GSgYZf/clips/` altında.
+
+LandscapeTest'teki Lake 3, `65456f22` ve çalışma ağacında aynı üç açıdan gerçek WebGPU'da çekildi. Su tonu, kaya çevresi ve ağaçların planar yansıması başlangıç revizyonuyla tutarlı. Faz 7 arşiv karesinden daha mavi olan ton başlangıç revizyonunda da mevcut. Karşılaştırma kareleri yerel `.forge-cache/tge/ocean-surf-phase5-lake/phase5-compare-*.jpg` altında.
+
+Görsel değerlendirmede, dalga geri çekilirken ıslak kum sınırında uzun ve köşeli parçalar görüldü. Yatay kıyı mesafesi deniz kotunu kesen, açık denize bağlı arazi üçgenlerinden hesaplanıyor. Kuru kumdaki film erişimi ve ıslak izin geçiş genişliği hafifçe değişiyor. [Kıyı mesafesi hesabı](../../src/engine/water/oceanShore.ts)
+
+Eğik kıyı mesafesi testi geçti ve üç Coast pozu gerçek WebGPU'da çekildi. Eğik kum pozunda 720p High ve 120 eşleştirilmiş kareyle sahne GPU p95'i 1,90 ms'den 2,10 ms'ye çıktı. Kayıt `.forge-cache/tge/ocean-wet-edge-cost-eSji4l/cost.json` altında.
+
+İkinci görsel kontrolde, kıyı boyunca hareketsiz görünen iç çizgi Ocean ağı gizlendiğinde de arazi üzerinde kaldı. Islak film azami geri çekilme derinliğinin hemen altında kesiliyordu. Film ıslaklığı artık o anki su kenarından itibaren 20 cm derinlik boyunca taban ıslaklığına karışıyor. Dört aynı dalga fazında su açıkken ve ağ gizliyken bu geçiş gerçek WebGPU'da karşılaştırıldı. [Islak film hesabı](../../src/render/water/shoreSwash.ts)
+
+Kullanıcı, `.forge-cache/tge/ocean-surf-V8EV4d/clips/shore-line-before-after.mp4` klibindeki kıyı düzeltmesini 11 Aralık'ta görsel olarak kabul etti.
+
+**Araç dalgaları.** Ocean, Lake ile aynı **Wheel Ripples** ayarlarını ve fizik adımında çalışan dalga üreticisini kullanıyor. Eski Ocean kayıtlarında ayar varsayılan olarak açık. Ocean'da tekerlek teması denize bağlı su alanı ve ortalama deniz kotuyla sorgulanıyor. Halkalar tekerlek temasından yayılıyor, araç uzaklaşsa da ömürleri boyunca dünya üzerindeki konumlarını koruyor.
+
+Geçici CoastBare sahnesinde gerçek WebGPU üzerinde Doruk K-180 kuru kumdan denize 17,2 m sürdü. Kuru yaklaşımda halka oluşmadı, suya girişte yayılan halkalar görüldü ve Wheel Ripples kapatıldığında mevcut halkalar temizlendi. Wheel Ripples ayarının kayıt, yeniden açma ve Play'e aktarımı WebGPU ve WebGL2'de geçti. Klip ve koşu kaydı `.forge-cache/tge/ocean-wheel-proof-mBg9yG/` dizininde.

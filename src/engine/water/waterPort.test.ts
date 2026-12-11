@@ -44,6 +44,16 @@ check("Ocean keeps disconnected depressions dry and a live river mouth owns the 
   assert.equal(sampleOceanCoverage(missing, 2, 8).status, "unknown");
 });
 
+check("Ocean run-up reads the sub-cell distance to a diagonal coast", () => {
+  const body: OceanWaterBody = { bounds: { min: [0, 0], max: [16, 16] }, openEdges: ["west"], surfaceLevel: 0,
+    offshoreDepth: 20, offshorePolicy: "connectedBoundary" };
+  const coverage = buildOceanCoverage(body, 1, (x, z) => x + z * 0.5 - 8.25);
+  const { reach, width } = finishWork(oceanShoreSteps(coverage));
+  const row = 3 * width; // Texel centres at z = 7 m.
+  assert.ok(Math.abs(reach[row + 3]! - 2.25 / Math.sqrt(1.25)) < 1e-5);
+  assert.ok(Math.abs(reach[row + 1]! + 1.75 / Math.sqrt(1.25)) < 1e-5);
+});
+
 check("lake quality: ripple caps retain recent waves and continuous wheel-contact history", async () => {
   const state = new LakeRippleState();
   const contacts = (frame: number) => Array.from({ length: 24 }, (_, i) => ({ id: String(i), x: i + frame * .05, y: 12, z: 0, radius: .5, rotation: frame, tractionSlip: .8 }));
