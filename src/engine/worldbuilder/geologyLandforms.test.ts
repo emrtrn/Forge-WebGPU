@@ -4,17 +4,23 @@ import { test } from "vitest";
 import { MAX_GEOLOGY_LANDFORMS, normalizeTerrainGeology, type GeologyGully, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import { createBriefTerrain } from "./briefTerrain.ts";
 import { benchFootprint, prepareBench } from "./geologyBench.ts";
-import { planGeologyLandforms, shapeBriefTerrain } from "./geologyLandforms.ts";
+import { createClearance, planGeologyLandforms, shapeBriefTerrain } from "./geologyLandforms.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile.ts";
-import { planTerrainGeology } from "./geologySurface.ts";
+import { geologyLattice } from "./geologyLattice.ts";
+import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
+import { groundCoverForTerrain, normalizeGroundCover } from "./groundCover.ts";
 import { oceanLandDistance } from "./island.ts";
-import { randomWorldBrief } from "./randomWorld.ts";
-import { normalizeWorldBrief } from "./worldBrief.ts";
+import { COVERS, randomWorldBrief } from "./randomWorld.ts";
+import { briefWorldBounds, normalizeWorldBrief } from "./worldBrief.ts";
 
 const worlds = [
   { landform: "coast", seed: 1203, selection: worldGeologySelection("rugged", "granite") },
   { landform: "valley", seed: 37687, selection: worldGeologySelection("terraced", "sandstone") },
 ] as const;
+
+function version2(selection: (typeof worlds)[number]["selection"]) {
+  return { ...selection, profile: selection.profile.replace("-v3", "-v2"), profileVersion: 2, generatorVersion: 2 as const };
+}
 
 function fixture({ landform, seed, selection }: (typeof worlds)[number]) {
   const { brief: raw } = randomWorldBrief({
@@ -31,7 +37,8 @@ function fixture({ landform, seed, selection }: (typeof worlds)[number]) {
   return { brief, profile, terrain, geology };
 }
 
-for (const world of worlds) {
+for (const v3 of worlds) {
+  const world = { ...v3, selection: version2(v3.selection) };
   test(`${world.landform} landforms repeat, terrace the slopes and drain downhill`, () => {
     const { brief, profile, terrain, geology } = fixture(world);
     const forms = geology.landforms!;
@@ -111,7 +118,7 @@ function gully(...line: GeologyGully["points"][number]["at"][]): GeologyGully {
 }
 
 test("shaping fades to zero on the beach and on reserved ground even inside a footprint", () => {
-  const coast = fixture(worlds[0]);
+  const coast = fixture({ ...worlds[0], selection: version2(worlds[0].selection) });
   const ocean = coast.terrain.ocean!;
   const acrossShore = gully([-500, 0], [500, 0]);
   const shapedCoast = shapeBriefTerrain(coast.brief, coast.terrain, { ...coast.geology, landforms: [acrossShore] });
@@ -173,4 +180,92 @@ test("terrain geology rejects malformed or oversized stored landforms", () => {
     [{ ...channel, points: [{ at: [0, 0], halfWidth: -1, depth: 3 }, channel.points[1]] }],
     Array(MAX_GEOLOGY_LANDFORMS + 1).fill(bench),
   ]) assert.throws(() => normalizeTerrainGeology({ ...geology, landforms: invalid }), /geology landform|geology bench|geology gully/);
+});
+
+for (const world of worlds) {
+  test(`${world.landform} erosion moves soil downslope and keeps gullies draining`, () => {
+    const { brief, terrain, geology } = fixture(world);
+    const selection = version2(world.selection);
+    const profile = normalizeGeologyProfile(JSON.parse(readFileSync(selection.profile.slice(7), "utf8")).data);
+    const v2 = planTerrainGeology({ ...brief, geology: selection }, terrain, profile)!;
+    assert.deepEqual(geology.candidates, v2.candidates);
+    assert.deepEqual(geology.landforms, v2.landforms);
+    assert.deepEqual(normalizeTerrainGeology(geology), geology);
+    const before = shapeBriefTerrain(brief, terrain, v2);
+    const after = shapeBriefTerrain(brief, terrain, geology);
+    assert.equal(before.erosion, undefined);
+    assert.ok(after.erosion);
+    const clearance = createClearance(brief, terrain, briefWorldBounds(brief));
+    const { cover } = normalizeGroundCover(JSON.parse(readFileSync(COVERS.meadow.slice(7), "utf8")).data);
+    const palette = groundCoverForTerrain(cover!, !!terrain.ocean);
+    const soil = palette.layers.findIndex(({ id }) => id === palette.roles.pad);
+    const sources = [palette.roles.open, palette.roles.rock, palette.roles.forest, palette.meadowPatches?.island]
+      .map((id) => palette.layers.findIndex((layer) => layer.id === id));
+    const paint = createGeologyPaint(brief, after, palette, geology);
+    const deferred = createGeologyPaint(brief, after, palette, geology, { deferErosion: true });
+    const { x0, z0, spacing, lastI, lastJ } = geologyLattice(brief);
+    const grade = (height: typeof before.height, x: number, z: number) => Math.hypot(
+      height(x + spacing, z) - height(x - spacing, z),
+      height(x, z + spacing) - height(x, z - spacing),
+    ) / (2 * spacing);
+    let net = 0, gross = 0, gains = 0, losses = 0, depositGrade = 0, wearGrade = 0, painted = 0;
+    for (let j = 0; j <= lastJ; j += 1) {
+      const z = z0 + j * spacing;
+      for (let i = 0; i <= lastI; i += 1) {
+        const x = x0 + i * spacing;
+        const change = after.erosion(x, z);
+        if (clearance(x, z) <= 0) assert.equal(change, 0);
+        net += change;
+        gross += Math.abs(change);
+        if (change < -0.3) {
+          losses += 1;
+          wearGrade += grade(before.height, x, z);
+        }
+        if (change <= 0.3) continue;
+        gains += 1;
+        const slope = grade(after.height, x, z);
+        depositGrade += slope;
+        const original = deferred.atVertex(i, j);
+        if (slope > Math.tan(geology.erosion!.talus * Math.PI / 180) || !sources.some((layer) => original[layer]! >= 3)) continue;
+        assert.ok(paint.atVertex(i, j)[soil]! > original[soil]!, `missing sediment paint at ${x}, ${z}`);
+        painted += 1;
+      }
+    }
+    assert.ok(gains && losses && painted);
+    assert.ok(Math.abs(net) < gross * 1e-7, `net ${net} of gross ${gross}`);
+    assert.ok(depositGrade / gains < wearGrade / losses);
+    assert.equal(after.erosion(x0 - spacing, z0), 0);
+    for (const form of geology.landforms!) {
+      if (form.kind !== "gully") continue;
+      const { points } = form;
+      let last = after.height(...points[0]!.at), low = last;
+      for (let i = 1; i < points.length; i += 1) {
+        const [x, z] = points[i - 1]!.at, [nx, nz] = points[i]!.at;
+        const steps = Math.ceil(Math.hypot(nx - x, nz - z) / 2);
+        for (let j = 1; j <= steps; j += 1) {
+          const h = after.height(x + (nx - x) * j / steps, z + (nz - z) * j / steps);
+          assert.ok(h - last <= 0.1 && h - low <= 0.6, `gully rose ${h - last} m in one step, ${h - low} m above its running low`);
+          last = h;
+          low = Math.min(low, h);
+        }
+      }
+    }
+  }, 20_000);
+}
+
+test("erosion parameters are bounded and require generator 3", () => {
+  const { brief, terrain, geology } = fixture(worlds[0]);
+  const selection = version2(worlds[0].selection);
+  const profile = normalizeGeologyProfile(JSON.parse(readFileSync(selection.profile.slice(7), "utf8")).data);
+  assert.throws(() => planTerrainGeology(brief, terrain, { ...profile, version: 3 }), /generator 3 requires erosion/);
+  assert.throws(() => normalizeTerrainGeology({ ...geology, selection }), /erosion requires generator 3/);
+  for (const patch of [{ iterations: 0 }, { iterations: 65 }, { iterations: 3.5 }, { talus: 4.99 }, { talus: 61 },
+    { strength: -0.01 }, { strength: 1.01 }, { unknown: 1 }]) {
+    const erosion = { ...geology.erosion, ...patch };
+    assert.throws(() => normalizeTerrainGeology({ ...geology, erosion }), /geology.erosion/);
+    const rugged = profile.characters.rugged;
+    assert.throws(() => normalizeGeologyProfile({
+      ...profile, characters: { ...profile.characters, rugged: { ...rugged, landforms: { ...rugged.landforms, erosion } } },
+    }), /landforms.erosion/);
+  }
 });

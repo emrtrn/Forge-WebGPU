@@ -1,7 +1,7 @@
 // Ported from Forge WebGL tests/engine/terrainErosion.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { DEFAULT_TERRAIN_EROSION_SETTINGS, erodeTerrainRegion, type TerrainErosionSettings } from "./terrainErosion.ts";
+import { DEFAULT_TERRAIN_EROSION_SETTINGS, erodeTerrainPatch, erodeTerrainRegion, thermalErosionReach, type TerrainErosionSettings } from "./terrainErosion.ts";
 import { test } from "vitest";
 
 
@@ -84,3 +84,29 @@ export function registerTerrainErosionTests(check: Check): void {
 }
 
 registerTerrainErosionTests(test as unknown as Parameters<typeof registerTerrainErosionTests>[0]);
+
+test("thermal erosion is bit-identical inside a patch with a full halo", () => {
+  const size = 96, iterations = 8, halo = thermalErosionReach(iterations);
+  const settings = { ...DEFAULT_TERRAIN_EROSION_SETTINGS, erosionIterations: iterations };
+  const source = (x: number, z: number) => 4 * Math.sin(x * 0.9) * Math.cos(z * 0.7) + Math.sin(x + z) * 2;
+  const simulate = (x0: number, z0: number, width: number, depth: number) => {
+    const mask = Float64Array.from({ length: width * depth }, (_, index) => {
+      const x = x0 + index % width, z = z0 + Math.floor(index / width);
+      return ((x * 17 + z * 13 + x * z) % 31) / 30;
+    });
+    const heights = Float64Array.from(mask, (weight, index) => weight === 0 ? NaN
+      : source(x0 + index % width, z0 + Math.floor(index / width)));
+    erodeTerrainPatch({ x0, z0, width, depth, spacing: 1, heights, mask, strength: 0.85, settings });
+    return heights;
+  };
+  const whole = simulate(0, 0, size, size);
+  const x0 = 11, z0 = 19, width = 63, depth = 56;
+  const window = simulate(x0, z0, width, depth);
+  const bytes = (samples: Float64Array) => new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  for (let j = halo; j < depth - halo; j += 1) {
+    const from = (z0 + j) * size + x0 + halo;
+    assert.deepEqual(bytes(window.subarray(j * width + halo, (j + 1) * width - halo)),
+      bytes(whole.subarray(from, from + width - 2 * halo)));
+  }
+  assert.ok(whole.some((height, i) => Number.isFinite(height) && height !== source(i % size, Math.floor(i / size))));
+});

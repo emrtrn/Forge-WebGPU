@@ -1,15 +1,17 @@
 // Ported from Forge WebGL tools/world/worldBriefBuild.ts (buildWorldFromBrief: terrain, paint, pads, stages, bake, placements) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Builds a world from a brief, in memory (docs/world-builder/WORLD_BRIEF.md in
- * Forge WebGL). The order and every number are Forge's:
+ * Forge WebGL). The order and every number are Forge's, but for the geology:
  *
  * brief → recipe plan → valley ground and water beds (`briefTerrain.ts`) →
- * paint (a ground cover, or the pilot's temporary paint) → level ground under
- * the landmarks → World Builder stages (roads, then the settlement chain:
- * sites, streets, parcels, land use, buildings) → road and street splines,
- * then building pads, baked into the terrain → stages that follow the finished
- * ground (street furniture, fences) → placements.
- * Geology v2 also authors a visual transition on the cover's rock paint layer.
+ * geology's benches, gullies and erosion (`geologyLandforms.ts`) → paint (a
+ * ground cover, or the pilot's temporary paint) → level ground under the
+ * landmarks → World Builder stages (roads, then the settlement chain: sites,
+ * streets, parcels, land use, buildings) → road and street splines, then
+ * building pads, baked into the terrain → erosion's paint, where none of them
+ * moved the ground (`erosionPaint.ts`) → stages that follow the finished ground
+ * (street furniture, fences) → placements.
+ * Geology v2 and later also author a visual transition on the cover's rock layer.
  *
  * Boundary (plan 2b, user decisions 2026-11-12): the stages run through
  * `stageRun.ts` (Forge's Stage Runner is not ported); the level and its files
@@ -46,6 +48,8 @@ import {
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
 import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
+import { createErosionPaint } from "../erosionPaint.ts";
+import { smoothstep } from "../geologyLandformMath.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
 import type { GeologyProfile } from "../geologyProfile.ts";
@@ -252,6 +256,36 @@ function applyNaturalSoil(tile: TerrainTileData, transfers: Float32Array, surfac
   }
 }
 
+function applyErosionPaint(
+  def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, ground: BriefTerrain, cover: GroundCover | null,
+  slopeAt: (gi: number, gj: number) => number,
+): void {
+  const { erosion } = ground;
+  if (!erosion) return;
+  const paint = createErosionPaint(cover, def.geology!.erosion!.talus);
+  if (!paint) return;
+  const { origin, spacing, tileQuads } = def;
+  const bytes = new Uint8Array(def.layers.length);
+  for (const tile of tiles.values()) {
+    const offsets = def.layers.map((_, layer) => Math.floor(layer / 4) * tile.size * tile.size * 4 + layer % 4);
+    for (let j = 0; j < tile.size; j += 1) {
+      const z = origin[2] + (tile.z * tileQuads + j) * spacing;
+      for (let i = 0; i < tile.size; i += 1) {
+        const x = origin[0] + (tile.x * tileQuads + i) * spacing;
+        const change = erosion(x, z);
+        if (change === 0) continue;
+        const index = j * tile.size + i;
+        const cutOrFill = Math.abs(tile.heights[index]! - Math.fround(ground.height(x, z)));
+        const remaining = change * (1 - smoothstep(cutOrFill / 0.5));
+        if (remaining === 0) continue;
+        for (let layer = 0; layer < bytes.length; layer += 1) bytes[layer] = tile.weights[index * 4 + offsets[layer]!]!;
+        paint(bytes, remaining, slopeAt(tile.x * tileQuads + i, tile.z * tileQuads + j));
+        writeWeights(tile, index, bytes);
+      }
+    }
+  }
+}
+
 /**
  * Paints the settlement ground under every pad with `PILOT_TUNING.padPaint`
  * (inside the pad, easing out beyond it), blended over the paint already there.
@@ -324,7 +358,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     def.origin[1],
     def.origin[2] + (bounds.min[1] + bounds.max[1]) / 2,
   ];
-  const edgeCover = brief.geology?.generatorVersion === 2 ? cover : null;
+  const edgeCover = (brief.geology?.generatorVersion ?? 1) >= 2 ? cover : null;
   const naturalSoil = edgeCover ? openGroundSoilTransfer(edgeCover, brief) : null;
   const soil = edgeCover && ((naturalSoil && edgeCover.layers[naturalSoil.soil]?.id)
     || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
@@ -359,15 +393,18 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       snowLine: coverSnowLine(cover, tiles.flatMap((tile) => Array.from(tile.heights.filter((_, k) => k % 7 === 0)))),
     })
     : paintWeights(brief, ground);
-  const byKey = new Map(tiles.map((tile) => [`${tile.x}_${tile.z}`, tile]));
+  const byKey: ReadonlyMap<string, TerrainTileData> = new Map(tiles.map((tile) => [`${tile.x}_${tile.z}`, tile]));
   const [lastI, lastJ] = [tilesX * terrain.tileQuads, tilesZ * terrain.tileQuads];
-  const gridHeight = (gi: number, gj: number): number => {
+  const gridHeight = (gi: number, gj: number, from = byKey): number => {
     const [ci, cj] = [Math.min(lastI, Math.max(0, gi)), Math.min(lastJ, Math.max(0, gj))];
     const [tx, tz] = [Math.min(tilesX - 1, Math.floor(ci / terrain.tileQuads)), Math.min(tilesZ - 1, Math.floor(cj / terrain.tileQuads))];
-    const tile = byKey.get(`${tx}_${tz}`)!;
+    const tile = from.get(`${tx}_${tz}`)!;
     return tile.heights[(cj - tz * terrain.tileQuads) * size + (ci - tx * terrain.tileQuads)]!;
   };
-  const geologyPaint = geology ? createGeologyPaint(brief, ground, cover, geology, gridHeight) : null;
+  const gridSlope = (gi: number, gj: number, from = byKey): number =>
+    Math.atan(Math.hypot(gridHeight(gi + 1, gj, from) - gridHeight(gi - 1, gj, from), gridHeight(gi, gj + 1, from) - gridHeight(gi, gj - 1, from))
+      / (2 * terrain.spacing)) * 180 / Math.PI;
+  const geologyPaint = geology ? createGeologyPaint(brief, ground, cover, geology, { readHeight: gridHeight, deferErosion: true }) : null;
   for (const [key, tile] of byKey) {
     const transfers = soilSurface ? new Float32Array(size * size) : null;
     for (let j = 0; j < size; j += 1) {
@@ -378,8 +415,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
           writeWeights(tile, vertex, geologyPaint.atVertex(gi, gj));
           continue;
         }
-        const slope = Math.atan(Math.hypot(gridHeight(gi + 1, gj) - gridHeight(gi - 1, gj), gridHeight(gi, gj + 1) - gridHeight(gi, gj - 1))
-          / (2 * terrain.spacing)) * 180 / Math.PI;
+        const slope = gridSlope(gi, gj);
         const x = def.origin[0] + gi * terrain.spacing, z = def.origin[2] + gj * terrain.spacing;
         const paint = weights!(x, z, slope, tile.heights[vertex]!);
         if (soilSurface && transfers) {
@@ -458,6 +494,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (soilSurface) {
     for (const [key, transfers] of soilTransfers) applyNaturalSoil(world.tiles.get(key)!, transfers, soilSurface);
   }
+  applyErosionPaint(def, world.tiles, ground, cover, (gi, gj) => gridSlope(gi, gj, world.tiles));
   progress("ground");
   runStages(WORLD_BRIEF_GROUND_STAGES);
 
@@ -475,7 +512,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   progress("placements");
   const groups = new Map<string, LayoutPlacement[]>();
   // Older worlds keep their bytes.
-  const seatRocks = brief.geology?.generatorVersion === 2;
+  const seatRocks = (brief.geology?.generatorVersion ?? 1) >= 2;
   const place = (assetId: string, entry: { id: string; role: string; name: string; at: WorldPoint; rotationYDeg: number; scale: number; collision: boolean }): void => {
     const ground = sampleHeight(entry.at[0], entry.at[1]);
     if (ground === null) throw new Error(`placement ${entry.id} is off the terrain`);

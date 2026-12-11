@@ -22,7 +22,7 @@ const scenes = [
   { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite") },
   { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone") },
 ];
-const variants = ["neutral", "geology"];
+export const landformVariants = [{ id: "neutral", label: "Neutral" }, { id: "geology", label: "Geology" }];
 
 const offset = ([x, z], [dx, dz], distance) => [x + dx * distance, z + dz * distance];
 const perpendicular = ([x, z]) => [-z, x];
@@ -96,7 +96,7 @@ export function landformPoses(overview, neutral, geology) {
   return poses;
 }
 
-function buildBareTerrain(project, name, world) {
+export function buildBareTerrain(project, name, world) {
   const source = randomWorldBrief({ ...world, id: name, name });
   const { brief, issues } = normalizeWorldBrief(source.brief);
   assert.ok(brief && issues.length === 0, issues.join("; "));
@@ -114,7 +114,7 @@ async function prepareScenes(project) {
   for (const { name, world, geology: selection } of scenes) {
     const builds = {};
     const levels = {};
-    for (const variant of variants) {
+    for (const { id: variant } of landformVariants) {
       const isGeology = variant === "geology";
       const level = `content/levels/${name}${isGeology ? "Geology" : "Neutral"}Bare`;
       const start = performance.now();
@@ -133,10 +133,12 @@ async function prepareScenes(project) {
   return prepared;
 }
 
-async function captureScenes(run, prepared) {
+/** Both variants of every scene at its poses, side by side: the first of `variants` on the left. */
+export async function captureScenes(run, prepared, variants) {
+  const [before, after] = variants;
   await withCaptureBrowser(run, async (browser, baseURL) => {
     for (const { name, poses, levels } of prepared) {
-      for (const variant of variants) {
+      for (const { id: variant } of variants) {
         const { level } = levels[variant];
         const page = await browser.newPage({ baseURL, viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1 });
         const errors = watchPageErrors(page);
@@ -150,8 +152,8 @@ async function captureScenes(run, prepared) {
             await moveAndSettle(page, pose);
             const stem = join(run, `${name}-${pose.id}`);
             const screenshot = await canvas.screenshot({ path: `${stem}-${variant}.png`, timeout: 45000 });
-            if (variant === "geology") {
-              await writeComparison(page, stem + ".png", [await readFile(stem + "-neutral.png"), screenshot], ["Neutral", "Geology"], 960, 540);
+            if (variant === after.id) {
+              await writeComparison(page, stem + ".png", [await readFile(`${stem}-${before.id}.png`), screenshot], [before.label, after.label], 960, 540);
             }
           }
           assert.equal(await canvas.getAttribute("data-forge-resource-errors"), "0", level);
@@ -175,7 +177,7 @@ async function main(args) {
   await writeFile(manifest, JSON.stringify(record, null, 2));
   console.log(run);
   if (args.length === 0) {
-    await captureScenes(run, record.scenes);
+    await captureScenes(run, record.scenes, landformVariants);
     await writeFile(manifest, JSON.stringify(record, null, 2));
   }
 }

@@ -7,7 +7,7 @@ export interface TerrainGeologySelection {
   character: Exclude<TerrainCharacter, "legacy">;
   profile: string;
   profileVersion: number;
-  generatorVersion: 1 | 2;
+  generatorVersion: 1 | 2 | 3;
   density?: number;
 }
 
@@ -56,12 +56,19 @@ export type GeologyLandform = GeologyBench | GeologyGully;
 export const MAX_GEOLOGY_LANDFORMS = 4096;
 export const MAX_GULLY_POINTS = 256;
 
+export interface GeologyErosion {
+  iterations: number;
+  talus: number;
+  strength: number;
+}
+
 export interface TerrainGeology {
   selection: TerrainGeologySelection;
   seed: number;
   cellSize: number;
   candidates: GeologyCandidate[];
   landforms?: GeologyLandform[];
+  erosion?: GeologyErosion;
   /** Candidates and landforms stay in the generation frame: world = generation point + offset. */
   offset?: [number, number];
 }
@@ -87,9 +94,20 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
   if (typeof profile !== "string" || !/^(?:engine:)?[\w .-]+(?:\/[\w .-]+)*\.geology\.json$/.test(profile)
     || profile.split("/").some((part) => part === "." || part === "..")) throw new Error("invalid geology.profile path");
   if (!inRange(profileVersion, 1, 65535) || !Number.isInteger(profileVersion)) throw new Error("invalid geology.profileVersion");
-  if (generatorVersion !== 1 && generatorVersion !== 2) throw new Error("unsupported geology.generatorVersion");
+  if (generatorVersion !== 1 && generatorVersion !== 2 && generatorVersion !== 3) throw new Error("unsupported geology.generatorVersion");
   if (density !== undefined && !inRange(density, 0, 1)) throw new Error("geology.density must be within 0..1");
   return { character, profile, profileVersion, generatorVersion, ...(density === undefined ? {} : { density }) };
+}
+
+export function normalizeGeologyErosion(value: unknown, path: string): GeologyErosion {
+  if (!isJsonObject(value) || Object.keys(value).some((key) => !["iterations", "talus", "strength"].includes(key))) {
+    throw new Error(`invalid ${path} fields`);
+  }
+  const { iterations, talus, strength } = value;
+  if (!inRange(iterations, 1, 64) || !Number.isInteger(iterations) || !inRange(talus, 5, 60) || !inRange(strength, 0, 1)) {
+    throw new Error(`invalid ${path} bounds`);
+  }
+  return { iterations, talus, strength };
 }
 
 function geologyPair(value: unknown, min: number, max: number): value is [number, number] {
@@ -161,10 +179,12 @@ export function normalizeTerrainGeology(value: unknown): TerrainGeology {
     return { center: [x, z], radii: [radii[0], radii[1]], angle, rock, soil, exclusion };
   });
   const selection = normalizeTerrainGeologySelection(value.selection);
-  const { landforms } = value;
-  if (landforms !== undefined && (selection.generatorVersion !== 2
+  const { landforms, erosion } = value;
+  if (landforms !== undefined && (selection.generatorVersion < 2
     || !Array.isArray(landforms) || landforms.length > MAX_GEOLOGY_LANDFORMS)) throw new Error("invalid terrain geology landforms");
+  if (erosion !== undefined && selection.generatorVersion !== 3) throw new Error("geology erosion requires generator 3");
   return { selection, seed, cellSize, candidates: entries,
+    ...(erosion === undefined ? {} : { erosion: normalizeGeologyErosion(erosion, "geology.erosion") }),
     ...(landforms === undefined ? {} : { landforms: Array.from(landforms, normalizeLandform) }),
     ...(movement ? { offset: movement } : {}) };
 }

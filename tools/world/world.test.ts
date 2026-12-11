@@ -8,8 +8,10 @@ import { buildAssetIndex, isId, mergeLevelParts, normalizeLevel, normalizeLevelC
 import { WORLD_BUILD_STEPS } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { worldGeologySelection, normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { createGeologyPaint } from "../../src/engine/worldbuilder/geologySurface.ts";
-import { COVERS } from "../../src/engine/worldbuilder/randomWorld.ts";
+import { COVERS, randomWorldBrief } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
+import { buildWorldFromBrief } from "../../src/engine/worldbuilder/build/worldBuild.ts";
+import { normalizeRegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { randomWorldPreview } from "../../src/engine/worldbuilder/randomWorldPreview.ts";
 import { normalizeWorldBrief } from "../../src/engine/worldbuilder/worldBrief.ts";
 import type { GeologyLandform } from "../../src/engine/terrain/terrainGeology.ts";
@@ -17,7 +19,7 @@ import { createTerrainSurfaceQuery } from "../../src/engine/terrain/terrainSurfa
 import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
 import { TerrainRuntimeStreaming } from "../../src/engine/terrain/terrainRuntimeStreaming.ts";
-import { terrainTileWorldSize } from "../../src/engine/terrain/terrainTypes.ts";
+import { terrainTileLayerWeight, terrainTileWorldSize, type TerrainTileData } from "../../src/engine/terrain/terrainTypes.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
 import { loadEngineRegistry } from "../assets/engineRegistry.ts";
 import { scanRoots } from "../assets/scan.ts";
@@ -40,7 +42,7 @@ const run = (out: string, extra: Partial<RandomWorldRunOptions> = {}) =>
 const text = (path: string) => readFile(join(project, path), "utf8");
 const exists = (path: string) => access(join(project, path)).then(() => true, () => false);
 const hash = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
-const fingerprint = ({ build }: WorldBriefRunResult) => {
+const fingerprint = ({ build }: Pick<WorldBriefRunResult, "build">) => {
   const tiles = [...build.tileBytes].sort(([a], [b]) => a.localeCompare(b)).map(([key, bytes]) => [key, hash(bytes)]);
   return [hash(JSON.stringify(tiles)), hash(build.globalBytes), hash(JSON.stringify(build.groups)), hash(JSON.stringify(build.foliage))];
 };
@@ -167,6 +169,29 @@ describe("TGE.1 surface contract", () => {
   }, 60_000); // Four 1 km builds with project scans and writes under the parallel suite.
 });
 
+test.each([
+  ["coast", 1203, "rugged", "granite",
+    "7751f049a2cf72c86a6853f86460bcdde1ee6ec7a22c253cb599bda0580ad851", "307056593b8e910b5308b33bb3220cbaa92f96e074bc7045279ca8830e53acc5"],
+  ["valley", 37687, "terraced", "sandstone",
+    "dd975f3bb77c1d5d25a18ca206f13d39eaf4bd7de4df47b3d307a11a9da66eed", "8054f45d98f54877cc1e5f6b94cdf69a2ec3ac206f15c6cea465158ec7ed04c5"],
+] as const)("frozen v2 %s %i keeps its tile and global bytes", async (landform, seed, character, profileName, tileHash, globalHash) => {
+  const current = worldGeologySelection(character, profileName);
+  const geology = { ...current, profile: current.profile.replace("-v3", "-v2"), profileVersion: 2, generatorVersion: 2 as const };
+  const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+    ...WORLD, id: landform, name: landform, landform, seed, mountainHeight: "medium", cover: "meadow", settlements: [],
+    ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
+  }).brief);
+  expect(issues).toEqual([]);
+  const data = async (label: string) => JSON.parse(await readFile(label.slice(7), "utf8")).data;
+  const [cover, profile, geologyProfile] = await Promise.all([
+    data(brief!.cover!.file).then((value) => normalizeGroundCover(value).cover),
+    data(brief!.regionProfile!).then((value) => normalizeRegionProfile(value).profile),
+    data(geology.profile).then(normalizeGeologyProfile),
+  ]);
+  const build = buildWorldFromBrief({ brief: brief!, cover, profile, geologyProfile, assetIdForFile: () => null });
+  expect(fingerprint({ build }).slice(0, 2)).toEqual([tileHash, globalHash]);
+}, 20_000);
+
 function inLandform(form: GeologyLandform, x: number, z: number): boolean {
   if (form.kind === "bench") {
     const dx = x - form.center[0], dz = z - form.center[1];
@@ -179,7 +204,7 @@ function inLandform(form: GeologyLandform, x: number, z: number): boolean {
     const ux = x - a.at[0], uz = z - a.at[1];
     const t = Math.max(0, Math.min(1, (ux * dx + uz * dz) / (dx * dx + dz * dz)));
     const distance = Math.hypot(ux - dx * t, uz - dz * t);
-    if (distance < Math.max(a.halfWidth, b.halfWidth)) return true;
+    if (distance < Math.max(a.halfWidth, b.halfWidth) + 16) return true;
   }
   return false;
 }
@@ -203,6 +228,8 @@ test("TGE.3 preview and builds share deterministic landforms and tile edges", as
   const forms = def.geology!.landforms!;
   expect(forms.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["bench", "gully"]));
 
+  const equalVertex = (a: TerrainTileData, i: number, b: TerrainTileData, j: number): boolean =>
+    a.heights[i] === b.heights[j] && def.layers.every((_, layer) => terrainTileLayerWeight(a, layer, i) === terrainTileLayerWeight(b, layer, j));
   let changed = 0, unchanged = 0;
   for (const [key, tile] of tiles) {
     expect(Buffer.compare(tileBytes.get(key)!, repeat.build.tileBytes.get(key)!)).toBe(0);
@@ -210,8 +237,8 @@ test("TGE.3 preview and builds share deterministic landforms and tile edges", as
     const east = tiles.get(`${x + 1}_${z}`), south = tiles.get(`${x}_${z + 1}`);
     const original = neutral.build.tiles.get(key)!.heights;
     for (let j = 0; j < size; j += 1) {
-      if (east && heights[j * size + size - 1] !== east.heights[j * size]) throw new Error(`east edge mismatch at ${key}`);
-      if (south && heights[(size - 1) * size + j] !== south.heights[j]) throw new Error(`south edge mismatch at ${key}`);
+      if (east && !equalVertex(tile, j * size + size - 1, east, j * size)) throw new Error(`east edge mismatch at ${key}`);
+      if (south && !equalVertex(tile, (size - 1) * size + j, south, j)) throw new Error(`south edge mismatch at ${key}`);
       for (let i = 0; i < size; i += 1) {
         if (heights[j * size + i] === original[j * size + i]) {
           unchanged += 1;

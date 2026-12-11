@@ -2,8 +2,8 @@
 /**
  * Bird's-eye preview of a random world (RANDOM_WORLD_PLAN step 5): the same
  * brief the builder gets (`randomWorldBrief`) and the same ground and paint it
- * writes (`createBriefTerrain`, `coverPaint`), sampled on a small grid — not a
- * build. The forest layer alone takes a map colour (`PREVIEW_FOREST_COLORS`).
+ * writes: macro ground and water beds, then benches, gullies, erosion and
+ * geology paint, sampled on a small grid. The forest layer takes a map colour.
  * Mountains, settlements, rivers and lakes sit where the built level
  * will have them; roads are straight lines between the settlements (the builder
  * routes them over the ground), and streets, buildings and plants are left out.
@@ -79,7 +79,8 @@ export function randomWorldPreview(
   const brief = normalized as WorldBrief;
   const base = createBriefTerrain(brief);
   const geology = planTerrainGeology(brief, base, profile);
-  const terrain = shapeBriefTerrain(brief, base, geology);
+  // Past 2 km a default preview pixel spans over 12 m and erosion would double its time.
+  const terrain = shapeBriefTerrain(brief, base, geology, worldExtent(options.size) > 2048);
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
   const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
   const { min, max } = briefWorldBounds(brief);

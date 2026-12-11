@@ -16,6 +16,22 @@ export const DEFAULT_TERRAIN_EROSION_SETTINGS: Readonly<TerrainErosionSettings> 
   erosionRainAmount: 0.5, erosionSedimentCapacity: 4, erosionEvaporation: 0.02, erosionSeed: 1,
 };
 
+export const EROSION_MAX_SAMPLES = 262144;
+
+export interface TerrainErosionPatch {
+  /** Global grid coordinates for the rain seed. */
+  x0: number; z0: number;
+  width: number; depth: number; spacing: number;
+  /** Row-major, changed in place. A hole is NaN. */
+  heights: Float64Array;
+  /** 0..1 per sample. Zero, as at every hole, neither gives nor receives soil. */
+  mask: Float64Array;
+  strength: number; settings: TerrainErosionSettings;
+}
+
+// Incoming transfers depend on all of the sending neighbour's neighbours.
+export const thermalErosionReach = (iterations: number): number => 2 * iterations;
+
 export interface TerrainErosionRegion {
   x0: number; x1: number; z0: number; z1: number;
   originX: number; originZ: number; spacing: number;
@@ -49,10 +65,9 @@ export function erodeTerrainRegion(region: TerrainErosionRegion): Float64Array {
     || ![x0, x1, z0, z1].every(Number.isInteger) || width <= 0 || depth <= 0
     || ![region.x, region.z, region.originX, region.originZ, region.radius, region.strength, region.falloff].every(Number.isFinite)
     || region.radius <= 0 || region.strength < 0 || region.falloff < 0) throw new Error("Invalid terrain erosion settings");
-  if (width * depth > 262144) throw new Error("Erosion brush is too large for this Landscape's spacing; reduce Brush Size");
+  if (width * depth > EROSION_MAX_SAMPLES) throw new Error("Erosion brush is too large for this Landscape's spacing; reduce Brush Size");
   const heights = new Float64Array(width * depth);
   const mask = new Float64Array(heights.length);
-  const active: number[] = [];
   for (let z = 0; z < depth; z++) for (let x = 0; x < width; x++) {
     const i = z * width + x;
     const value = region.sample(x0 + x, z0 + z);
@@ -61,10 +76,17 @@ export function erodeTerrainRegion(region: TerrainErosionRegion): Float64Array {
     if (value === undefined) continue;
     mask[i] = landscapeBrushFalloff(Math.hypot(region.originX + (x0 + x) * spacing - region.x,
       region.originZ + (z0 + z) * spacing - region.z), region.radius, region.falloff);
-    if (mask[i]! > 0) active.push(i);
   }
-  const strength = Math.min(1, region.strength);
-  if (strength === 0 || active.length === 0) return heights;
+  erodeTerrainPatch({ x0, z0, width, depth, spacing, heights, mask, strength: region.strength, settings });
+  return heights;
+}
+
+export function erodeTerrainPatch(patch: TerrainErosionPatch): void {
+  const { x0, z0, width, depth, spacing, heights, mask, settings } = patch;
+  const strength = Math.min(1, patch.strength);
+  const active: number[] = [];
+  mask.forEach((weight, i) => { if (weight > 0) active.push(i); });
+  if (strength === 0 || active.length === 0) return;
   if (!settings.erosionHydraulic) {
     const delta = new Float64Array(heights.length);
     const threshold = Math.tan(settings.erosionTalus * Math.PI / 180) * spacing;
@@ -102,10 +124,10 @@ export function erodeTerrainRegion(region: TerrainErosionRegion): Float64Array {
       for (const i of active) heights[i] = heights[i]! + delta[i]!;
     }
     if (active.some((i) => !Number.isFinite(heights[i]))) throw new Error("Terrain erosion height overflow");
-    return heights;
+    return;
   }
 
-  if (settings.erosionRainAmount === 0 || settings.erosionSedimentCapacity === 0) return heights;
+  if (settings.erosionRainAmount === 0 || settings.erosionSedimentCapacity === 0) return;
   // Reproducible rainfall. Global patch coordinates make this independent of
   // tile partition and tile loading/iteration order, including shared corners.
   let state = (settings.erosionSeed ^ Math.imul(x0, 374761393) ^ Math.imul(z0, 668265263)) >>> 0;
@@ -198,5 +220,4 @@ export function erodeTerrainRegion(region: TerrainErosionRegion): Float64Array {
     if (!runoff) deposit(surface, sediment);
   }
   if (active.some((i) => !Number.isFinite(heights[i]))) throw new Error("Terrain erosion height overflow");
-  return heights;
 }

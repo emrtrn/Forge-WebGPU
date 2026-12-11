@@ -1,16 +1,16 @@
 import { isJsonObject } from "../../core/index.ts";
-import type { TerrainGeologySelection } from "../terrain/terrainGeology.ts";
+import { normalizeGeologyErosion, type GeologyErosion, type TerrainGeologySelection } from "../terrain/terrainGeology.ts";
 
 export const GEOLOGY_PROFILES = {
-  granite: "engine:content/packs/worldbuilder/profiles/granite-v2.geology.json",
-  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v2.geology.json",
+  granite: "engine:content/packs/worldbuilder/profiles/granite-v3.geology.json",
+  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v3.geology.json",
 } as const;
 export type GeologyProfileName = keyof typeof GEOLOGY_PROFILES;
 
 export function worldGeologySelection(
   character: TerrainGeologySelection["character"], profile: GeologyProfileName, density?: number,
 ): TerrainGeologySelection {
-  return { character, profile: GEOLOGY_PROFILES[profile], profileVersion: 2, generatorVersion: 2, ...(density === undefined ? {} : { density }) };
+  return { character, profile: GEOLOGY_PROFILES[profile], profileVersion: 3, generatorVersion: 3, ...(density === undefined ? {} : { density }) };
 }
 
 export interface BenchProfile {
@@ -44,7 +44,7 @@ interface GeologyCharacterProfile {
   rock: number;
   soil: number;
   exclusion: number;
-  landforms?: { bench: BenchProfile; gully: GullyProfile };
+  landforms?: { bench: BenchProfile; gully: GullyProfile; erosion?: GeologyErosion };
 }
 
 export interface GeologyProfile {
@@ -57,8 +57,8 @@ function normalizeLandformProfile(value: unknown, character: string): NonNullabl
   if (!isJsonObject(value) || !isJsonObject(value.bench) || !isJsonObject(value.gully)) {
     throw new Error(`invalid geology profile ${character}.landforms`);
   }
-  const { bench, gully } = value;
-  if (Object.keys(value).some((key) => key !== "bench" && key !== "gully")
+  const { bench, gully, erosion } = value;
+  if (Object.keys(value).some((key) => key !== "bench" && key !== "gully" && key !== "erosion")
     || Object.keys(bench).some((key) => !["cellSize", "density", "radius", "aspect", "baseStep", "run", "riser", "warp", "dip", "slope", "smooth", "transition"].includes(key))
     || Object.keys(gully).some((key) => !["density", "areaMin", "areaRef", "depth", "halfWidth"].includes(key))) {
     throw new Error(`invalid geology profile ${character}.landforms fields`);
@@ -85,6 +85,7 @@ function normalizeLandformProfile(value: unknown, character: string): NonNullabl
       density: g("density", 0, 1), areaMin: g("areaMin", 1, 1e8), areaRef: g("areaRef", 1, 1e8),
       depth: g("depth", 0, 128), halfWidth: g("halfWidth", 1, 256 / 1.4),
     },
+    ...(erosion === undefined ? {} : { erosion: normalizeGeologyErosion(erosion, `geology profile ${character}.landforms.erosion`) }),
   };
 }
 

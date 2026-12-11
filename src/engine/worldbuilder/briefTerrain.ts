@@ -155,8 +155,10 @@ export interface BriefTerrain {
   ocean?: OceanContext;
   /** Valley ground, before the water beds. */
   ground(x: number, z: number): number;
-  /** Final height: ground with every water bed carved in. */
+  /** Ground with water beds carved in, plus any geological shaping. */
   height(x: number, z: number): number;
+  /** Net erosion height change in metres, bilinear on the lattice. Positive means soil gathered. */
+  erosion?(x: number, z: number): number;
   /** The valley whose ground is here, or null without valleys. */
   valleyAt(x: number, z: number): ValleyPosition | null;
   /** The closest water line within reach, or null. */
