@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.139 · 2026-12-11 — §4.10 bölgesel erozyon ve jeolojik boya (TGE.4).
+**Güncelleme** v1.140 · 2026-12-11 — §4.10 yapısal kaya aileleri (TGE.5).
+
+**Önceki güncelleme** v1.139 · 2026-12-11 — §4.10 bölgesel erozyon ve jeolojik boya (TGE.4).
 
 **Önceki güncelleme** v1.138 · 2026-12-10 — §4.10 arazi yüzey önbelleği ve katman kenarı (TGE.2).
 
@@ -2866,6 +2868,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 - **Jeoloji sözleşmesi (TGE.1, 2026-12-10).** Seçim ve sürümler brief'te (`geology`), parametreler World Builder paketindeki `*.geology.json` profilinde, üretilen adaylar terrain tanımında (`def.geology`) durur. Yayımlanmış profil dosyası ve üretici sürümü değiştirilmez; yeni çıktı yeni sürüm alır, alan yoksa eski çıktı baytı baytına korunur. Adaylar üretim çerçevesindedir, taşınan arazi `offset` ile eşlenir. Yüzey sorgusunun tek kapısı `engine/terrain/terrainSurface.ts#createTerrainSurfaceQuery`; arazi dışını ve yüklenmemiş tile'ı ayrı bildirir.
 - **Jeoloji arazi şekilleri (TGE.3, 2026-12-10).** Üretici sürümü 2, seki ve yarıntıyı `def.geology.landforms` içine planlar ve yükseklik alanına uygular (`engine/worldbuilder/geologyLandforms.ts`). Sıra: makro arazi ve su → seki → yarıntı → koruma ağırlığı → boya, yol, taban, yerleşim. Yarıntı drenajı sekili zeminden hesaplanır. Önizleme ve build aynı `shapeBriefTerrain` fonksiyonunu kullanır. Sürüm 1 yükseklik değiştirmez.
 - **Bölgesel erozyon ve jeolojik boya (TGE.4, 2026-12-11).** Üretici sürümü 3, sürüm 2'nin arazi şekillerinden sonra termal erozyon çalıştırır (`engine/worldbuilder/geologyErosion.ts`); parametreler `def.geology.erosion`'dadır. Blok, iterasyon sayısının iki katı komşu örnek okur; sonuç bölünmeye bağlı değildir. Çekirdek Landscape fırçasıyla ortaktır (`engine/terrain/terrainErosion.ts#erodeTerrainPatch`). Net yükseklik değişimi boyaya döner (`erosionPaint.ts`): yalnız zemin rolleri arasında ağırlık taşır; kıyı, su yatağı, yol ve kar katmanına dokunmaz. Sıra: yol ve taban → son zeminde erozyon boyası → yerleşimler. Hidrolik erozyon üretimde kullanılmaz.
+- **Yapısal kaya aileleri (TGE.5, 2026-12-11).** Üretici sürümü 4; falez, outcrop, ledge ve shelf (`engine/worldbuilder/geologyFormations.ts`, `geologyPlatforms.ts`). Parçalar starter kaya tariflerinden gelen paylaşılan statik modellerdir (rol `geology.<aile>`, kararlı kimlik), ölçüleri ve sıklığı jeoloji profilindedir. Plan, arazi şekillendikten sonra ve yollardan önce yapılır, alanını korunan bölge olarak ayırır; son zeminde aynı oturma kuralıyla yeniden sınanır. Çarpışma modelin meta dosyasındaki `import.collision.triangles` ağıdır. Yerleşen kutular `def.geology.formations`'tadır: yüzey sorgusu arazi yüksekliğini ve `formation` işaretini verir, bitki yerleşimi bu alanı dışlar.
 - **Arazi yüzey önbelleği (TGE.2, 2026-12-10).** Dünya başına tek, yalnız WebGPU'da (`render/sync/terrainSurfaceCache.ts`). Kaya ve bitki zeminin rengini, normalini ve yüksekliğini `TerrainSurfaceCache.sample` ile okur; kapsam dışında `weight` 0'dır ve görünüm eskisi gibi kalır. Yalnız statik boyayı tutar: kar, ıslaklık ve tekerlek izi girmez. Her an atılıp yeniden kurulabilir; oyun, fizik ve kayıt onu okumaz. Katman kenarı (`transition`) da yalnız görseldir: boya ağırlıklarını ve fizik yüzeyini değiştirmez. Arazi materyali ve önbellek aynı `terrainComposite`'i çizer.
 
 - **Test koşucusu:** Vitest; testler modülün yanında, merkezi kayıt dosyası yok
