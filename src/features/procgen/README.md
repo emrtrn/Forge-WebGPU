@@ -64,3 +64,18 @@ model ve foliage türü olarak kaydedilir. Diğer bitkiler ayrıca bir bitki
 ailesi alır. Kaya tarifinde `data.collision: "hull"` LOD0 dışbükey
 çarpışmasını üretir. World Builder örtülerinde oluşan foliage türünün
 GUID'i `plants[].foliageType` alanına yazılır.
+
+## English Oak orman adayının ölçümü
+
+PG10 smoke betikleri geçici projelerde çalışır. `treegen-forest.mjs` aynı
+196 yerleşimi ve kamerayı Game, Forest, gölgesiz ve opak kart denemelerinde
+ölçer. `treegen-derekavak.mjs` Derekavak P2'yi referans projenin kopyasında
+çalıştırır. İlk argüman üretilmiş Forest proje raporudur. İkinci argüman
+olarak `treegen-environment.mjs` raporu verilirse yerleşik orman ile WES'li
+TreeGen meşesi aynı yürüyüşte kıyaslanır.
+
+2026-12-12 koşusunda 196 ağaçta GPU p50 Game 3,21 ms, Forest 1,38 ms idi.
+Derekavak P2 yürüyüşünde Game ve Forest ortalama gönderim süreleri sırasıyla
+3,58 ve 3,45 ms idi. Ayrı WES koşusunda yerleşik orman 5,42 ms, WES'li
+TreeGen 6,97 ms verdi. G6'nın 3 ms gönderim sınırı aşıldığı için Forest
+tarifi ölçüm adayı olarak geçici projede kaldı.
