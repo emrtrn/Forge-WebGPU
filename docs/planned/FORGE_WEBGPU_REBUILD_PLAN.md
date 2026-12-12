@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.97 · 2026-12-12 — TGE.6 görsel kabulle kapandı (`2bfb9107`): kayalık kıyı, jeoloji analizi ve Landscape Geology görünümü. Fazda TGE.7 (koşullu ölçek deneyi) kaldı.
+**Güncelleme** v2.98 · 2026-12-12 — TGE.7 ölçek deneyinin kodu ve ölçümü tamam (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT koşulu oluşmadı. Görsel kabul bekliyor.
+
+**Önceki güncelleme** v2.97 · 2026-12-12 — TGE.6 görsel kabulle kapandı (`2bfb9107`): kayalık kıyı, jeoloji analizi ve Landscape Geology görünümü. Fazda TGE.7 (koşullu ölçek deneyi) kaldı.
 
 **Önceki güncelleme** v2.96 · 2026-12-11 — TGE.5 görsel kabulle kapandı (`585d882b`, `4e02c5f1`). Sırada TGE.6: kayalık kıyı MVP ve editör teslimi.
 
@@ -710,6 +712,35 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [x] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
 | [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
 
+#### TGE.7 sonucu · 12 Aralık 2026
+
+Kod `506d4025` ile girdi. Kutu kullanıcının görsel kabulüyle kapanacak. Deney, arazinin kendisinin TGE.2 yüzey önbelleğini okumasını klasik materyalle karşılaştırır. Dev anahtarı `?terrainSurface=` üç varyantı derler:
+
+- `classic`: bugünkü bileşim.
+- `cache`: önbelleğin kapsadığı yerde bileşim atlanır. Kapsam dışında ya da sayfa eksikse açık gradyanla örneklenen klasik bileşime düşer.
+- `bound`: doku okumayan alt sınır. Hiçbir önbellek ya da VT, gölgelemede bundan fazlasını kazandıramaz.
+
+Üretim yolu değişmez.
+
+Sahne 4 km Valley / Meadow'dur: tohum 37687, Terraced kumtaşı v5, köy, yol, bir göl ve bir nehir, yedi boya katmanı. Rota yerde 10 m/s ile 20 sn, 30 m yükseklikte 25 m/s ile 40 sn uçuş ve 1,5 km ışınlanmadan oluşur. Ölçüm 1080p High ve 1440p Ultra, başlıklı WebGPU, RTX 3060, serbest kare hızında alındı. Değerler rotanın bütünüdür:
+
+| 1080p High | Kare ort. / p95 (ms) | GPU ort. (ms) | Işınlanmada dolma |
+|---|---|---:|---:|
+| Örtülü, classic | 14,0 / 30,7 | 7,93 | 587 ms |
+| Örtülü, cache | ≈ classic | 7,97 | 734 ms |
+| Örtülü, bound | ≈ classic | 6,83 | 547 ms |
+| Çıplak, classic / cache / bound | 7,2 / 10,4 (classic) | 5,29 / 5,26 / 4,34 | 394 / 446 / 336 ms |
+
+- **GPU.** Cache klasik yola göre ±0,04 ms içinde kaldı, kazanç yok. Sayfa tablosu ve bilineer yükleme, atlanan katman okumalarını yiyor; uçuşta ekranın büyük kısmı 128 m'lik kapsamın dışında. Gölgelemenin bütün payı (bound farkı) ~1 ms'dir. 1440p Ultra örtülü uçuşta GPU 14,6 / 14,3 ms (classic / cache) ölçüldü.
+- **Kalite.** Beş pozda (yakın, orta, uzak, genel, kaya) cache, klasik görüntüden PSNR 38–58 dB ile ayrılır. Ancak çıplak yakın ve orta pozda keskinlik 0,84 / 0,80'e düşer: 6,25 cm'lik önbellek texeli katman dokularının ayrıntısını taşımaz.
+- **Bellek ve gecikme.** Önbellek her iki yolda 40 MiB'tır, çünkü kaya ve bitki tüketicileri için zaten yerleşiktir. Fırçadan görüntüye 2 kare (~50 ms). Cache'in ışınlanma sonrası dolması 100–150 ms daha uzun.
+- **Bütçe.** Örtülü 4 km dünyada kare p95 bütçeyi aşar (30,7 > 16,6 ms), ortalama sınırdadır (14,0). GPU 8 ms'de kalırken aşım bound varyantında da sürer. Sebep arazi yüzeyi değil CPU tarafıdır (çizim, foliage, akış).
+- **Üretim.** 4 km dünyanın üretimi 21 dakika sürdü (1 km Valley 5,7 sn).
+
+Karar önerisi: mevcut yol sürer. Önbellek arazinin ana gölgelemesine bağlanmaz, kaya ve bitki tüketicilerinde kalır. VT prototipi kurulmaz: bütçe aşımı sayfa yerleşimine bağlanamıyor ve gölgelemenin bütün payı ~1 ms. SVT için gerekçe yok, çünkü arazi döşenen katman dokuları ve 2 m boya ağırlıklarıyla çiziliyor ve benzersiz yüksek çözünürlüklü yüzey içeriği yok. 4 km örtülü dünyadaki CPU kaynaklı p95 aşımı ve üretim süresi bu kutunun dışında, ayrı iş adaylarıdır.
+
+Ölçüm ve çekim: `node tests/smoke/tge/scale.mjs` (`--reuse <klasör>`, `--shots-only`, `--budget`), kayıt `render-refs/runs/2026-12-12T10-15-32-147Z-tge7-scale.json`, karşılaştırmalar `render-refs/candidates/tge7-*.png`.
+
 #### TGE.6 sonucu · 12 Aralık 2026
 
 Kod `2bfb9107` ile girdi, kullanıcı çıplak / örtülü çekimleri kabul etti. Jeolojinin beşinci sürümü Coast dünyasının kıyısını falez, kaya platformu, koy ve kumsal kesimlerine böler. Yeni dünyalar `granite-v5` ve `layered-sandstone-v5` profillerini kullanır. v1–v4 dünyalar ve kıyısı olmayan v5 dünyalar aynı baytları verir.
@@ -933,6 +964,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+12 Aralık 2026 — v2.98: **TGE.7 kodu ve ölçümü tamam** (`506d4025`, [sonuç](#tge7-sonucu--12-aralık-2026)). 4 km iç arazide önbellekli arazi GPU kazandırmadı ve yakında yumuşadı; öneri mevcut yolu sürdürmek, VT kurmamak. Kutu kullanıcının görsel kabulüyle kapanacak.
 
 12 Aralık 2026 — v2.97: **TGE.6 kapandı** (`2bfb9107`, [sonuç](#tge6-sonucu--12-aralık-2026)), kullanıcı görsel kabulü verdi. Jeolojinin beşinci sürümü Coast kıyısında falez, kaya platformu ve koy kurar; Landscape'e üretim analizini gösteren Geology görünümü geldi. Fazda koşullu TGE.7 kaldı.
 
