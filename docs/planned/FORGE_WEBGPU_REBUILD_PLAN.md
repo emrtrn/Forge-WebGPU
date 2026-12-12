@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.96 · 2026-12-11 — TGE.5 görsel kabulle kapandı (`585d882b`, `4e02c5f1`). Sırada TGE.6: kayalık kıyı MVP ve editör teslimi.
+**Güncelleme** v2.97 · 2026-12-12 — TGE.6 görsel kabulle kapandı (`2bfb9107`): kayalık kıyı, jeoloji analizi ve Landscape Geology görünümü. Fazda TGE.7 (koşullu ölçek deneyi) kaldı.
+
+**Önceki güncelleme** v2.96 · 2026-12-11 — TGE.5 görsel kabulle kapandı (`585d882b`, `4e02c5f1`). Sırada TGE.6: kayalık kıyı MVP ve editör teslimi.
 
 **Önceki güncelleme** v2.95 · 2026-12-11 — TGE.4 görsel kabulle kapandı (`d7e36237`). Sırada TGE.5: dört yapısal kaya ailesi.
 
@@ -667,7 +669,7 @@ Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
-**11 Aralık 2026 · TGE.0–TGE.5 tamamlandı. Sırada TGE.6.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+**12 Aralık 2026 · TGE.0–TGE.6 tamamlandı. Kalan TGE.7 koşullu ölçek deneyidir.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
 
 #### Başlangıç durumu ve yeniden kullanılacak parçalar
 
@@ -705,8 +707,31 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [x] **TGE.3 · Çıplak arazide meso şekiller** — 1 | `briefTerrain`, makro koruma bantları ve preview üzerinden ilk iki operatörü ekle: yönlü doğal seki ve drenaja uyan yarıntı. Adayın footprint'i, düşüş yönü, geçiş genişliği ve önceliği metreyle tanımlanır. Çok dar oluşum elenir. Çözünürlük altı görsel detay materyale, yürünebilir fiziksel çıkıntı mesh'e gider. | Aynı landform, cover ve seed'de nötr ile seçili karakterin farkı propsuz/bitkisiz yakın ve genel pozda okunur. Preview ve build oluşum merkezlerini eşler. Ortak tile köşeleri aynı yükseklikte, su yatağı ve korunan alanlar geçerlidir. |
 | [x] **TGE.4 · Bölgesel erozyon ve jeolojik boya** — 2, 3 | Fırça çekirdeğini komşu örnekleriyle sınırlı bölgede build sırasında dene. Termal aşınma ile başla, hidrolik modu aynı bütçede ayrıca ölç. Aşınma ve yamaç ayağında birikim verisini mevcut cover rollerine aktar. Yol, taban, kıyı ve elle boya önceliğini son zeminde uygula. | İkinci üretimin yükseklik ve ağırlık özetleri aynı. Tile kenarından geçen yarıntıda kırık yok. Birikim görülen alanın boya ve eğim kesitleri açıklanabiliyor. Sekiz katmanı dolu cover, kıyı yatağı, yol yüzeyi ve bina tabanları kontrol sahnesinde doğru. |
 | [x] **TGE.5 · Dört yapısal kaya ailesi** — 3, 4 | Önce outcrop ve cliff face, ardından ledge ve shelf. Kaya üreticisinden uygun LOD/bütçe parçalarını kullan. Falezde kesit sürekliliği, platformda ayak basılabilir üst yüzey üret. Öneri: kararlı kimlikli statik model yerleşimi, paylaşılan materyal ve basitleştirilmiş collider. Planlama öncesi footprint ile son zemindeki mesh ankrajı ayrı uygulanır. | Dört aile düzenlenebilir ve kayıt sonrası aynı yerde açılır. Karakter platformda durur, falez geçişi engeller. Kenarda raycast, render ve collider eşleşir. Tile/hücre yükle-boşalt ve LOD geçişinde çift collider, yüzen kaya veya açıklık oluşmaz. Draw, üçgen ve fizik belleği kaydedilir. |
-| [ ] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
+| [x] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
 | [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
+
+#### TGE.6 sonucu · 12 Aralık 2026
+
+Kod `2bfb9107` ile girdi, kullanıcı çıplak / örtülü çekimleri kabul etti. Jeolojinin beşinci sürümü Coast dünyasının kıyısını falez, kaya platformu, koy ve kumsal kesimlerine böler. Yeni dünyalar `granite-v5` ve `layered-sandstone-v5` profillerini kullanır. v1–v4 dünyalar ve kıyısı olmayan v5 dünyalar aynı baytları verir.
+
+Kullanıcı kararları (12 Aralık): Landscape'in jeoloji görünümü üretimde yazılan kalıcı analiz rasterını okur; kıyıda TGE.5'in 9 m falez modülleri kullanılır; kesimlerin sırası ve uzunluğu tohum ve profilden gelir, brief'e alan girmez.
+
+- **Kıyı şekli.** Kesimler makro arazi ve su planından sonra, nehir ve göl oyulmadan önce uygulanır. Her dünyada haritanın içinde en az bir tam falez → platform → koy geçişi vardır. Falez sudan ~9 m dik yükselir, sırt arkadaki arazi ona yetişene kadar aynı seviyede kalır. Platform deniz üstünde ~1 m, ~28 m geniştir ve arkasında bayır vardır. Koy kıyı çizgisini 55 m içeri alır, iki yanındaki kayalık kesimler boynuz oluşturur. Kesimler arası geçiş yürünebilir bir iniştir. Nehir ağzı yalnız koy ya da kumsala düşer; köy ve yollar kıyı mesafelerini korur.
+- **Kaya parçaları.** Falezin dibinde modül sıraları, platformun kıyı kenarında ledge basamakları, koy boynuzlarında outcrop'lar. Kıyı bandı kaya boyalıdır, bitki ve dağınık kaya almaz; yüzey sorgusu kesimin türünü ve kayalık bandı bildirir.
+- **Editör.** World Builder'da Geology Density, çıplak önizleme ve kıyı kesimi katmanı. Landscape'te Geology görünümü: Protection, Deposition, Paint, Footprint. Analiz rasterı (`<ad>.geology.bin`, 4 m, aşınma / birikim ve koruma) üretim anına aittir; sonradan yapılan sculpt onu güncellemez. CLI aynı brief'i üretir.
+
+Ölçüm: 1080p, başlıklı WebGPU, RTX 3060. Kıyı rotası (falez sırtı → iniş → platform → koy) gerçek çarpışma yüzeyleriyle 0,5 m arayla yürütüldü: zemin her noktada var, engel yok, en büyük basamak 0,22 m, en dik eğim 20°. TGE.0 rotasında örtülü kıyı:
+
+| Sahne | Kare ort. / p95 (ms) | GPU (ms) | Draw medyanı | Çarpışma parçası / üçgen | Fizik belleği | Üretim |
+|---|---|---:|---:|---|---:|---:|
+| Coast, TGE.5 (v4) | 10,4 / 12,5 | 5,9 | 55 | 112 / 13.530 | 1,4 MB | 2,2 sn |
+| Coast, TGE.6 (v5) | 11,4 / 13,2 | 6,5 | 95 | 195 / 23.938 | 2,4 MB | 2,7 sn |
+
+Kontrol sahnesinde (köy, çıkış yolları, göl, nehir) göl habitat bölgeleri v4 ile aynı, nehir ağzı koya / kumsala düşer; iç kesim çayırı %0,7 değişti, kayalık bantta bitki yok.
+
+Bilinen sınırlar: çizimle çarpışma farkı TGE.5'teki gibi ledge kenarlarında 18–20 cm, bir falez uç parçasında tek noktada 56 cm. TGE.6'dan önce var olan bir sorun bulundu: World Builder dünyası editörde WebGL2 kipinde çizilince bir shader 17 vertex özniteliği ister (WebGL2 sınırı 16); gerçek WebGPU etkilenmez, ayrı iştir.
+
+Doğrulama: etkilenen 111 dosyada 778 test, tip, varlık ve katman kapıları, World Builder ve Landscape Paint editör smoke'ları. Çekim, rota, parça ve maliyet: `tests/smoke/tge/coast.mjs` (`--budget` bütçeyi zorlar). Elle düzenlenmiş dünyanın editör → Play → yeniden açılış eşleşmesi otomatik denetlenmedi.
 
 #### TGE.5 sonucu · 11 Aralık 2026
 
@@ -800,7 +825,7 @@ Tekrar için depo kökünde `node tests/smoke/tge/prepare.mjs`, ardından `node 
 | GPU yetenekleri | Kurulu three kaynaklarında `TextureNode.level/grad`, `DataArrayTexture` ve `StorageTexture` var. TGE.2'de seçilen formatı, bağlama sayısını, dizi katmanını, mip üretimini ve okuma/yazma geçişlerini gerçek adaptörde dene. TGE.7 açılırsa terrain/mip/x/y anahtarı, sayfa tablosu, fiziksel havuz, sabit kaba mip, kenar payı, sürüm kontrollü yayınlama ve kare başı aktarım bütçesi prototipe girer. Önce kamera istekleri kullanılır, GPU feedback ancak eksikliği ölçülürse eklenir. |
 | Komşu planlar | Faz 5a/5d arazi ve editör temelini, 5c ve [bitki/prop planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md) model/LOD yolunu sağlar. [PG8](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md) ve [PLE](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md) mevcut maske ve habitatların sahibidir. [Nehir](ForgeWebGPU_Procedural_River_Ecosystem.md) ve [okyanus](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) ileride aynı semantik alanları okuyabilir. Faz 7 su görünümü, Faz W hava ve Faz 8 tekerlek deformasyonu kendi kaynaklarına bağlıdır. Model × materyal × görünüm maliyeti [draw bütçesi](LAYERED_DRAW_BUDGET_PLAN.md) ile değerlendirilir. |
 | Ölçek ve geri dönüş | Pilot, `oceanWorldSizeSupported` sınırları içindedir (Coast/Island 1–2 km). Global spacing düşürme, her tile için tam çözünürlükte analiz saklama veya cover'a dokuzuncu katman ekleme planlanmaz. Profil kapalıyken eski üretim, cache bütçeyi aşarsa mevcut materyal kullanılabilir. |
-| Onay bekleyen kararlar | TGE.0 pilotu iki 1 km sahne ve yerel RTX 3060 üzerinde yürütüldü. TGE.1 öncesi profilin paket/brief sahipliği, şema ve elle düzenlemelerin yeniden üretimdeki önceliği; TGE.5 öncesi aktör/asset temsili, collider sahipliği ve çok yüzeyli sorgu davranışı kararlaştırıldı ([TGE.5 sonucu](#tge5-sonucu--11-aralık-2026)). Format, tile/border boyutu, kalıcı erozyon maskesi ihtiyacı ve VT seçimi prototip/ölçümle kesinleşir. |
+| Onay bekleyen kararlar | TGE.0 pilotu iki 1 km sahne ve yerel RTX 3060 üzerinde yürütüldü. TGE.1 öncesi profilin paket/brief sahipliği, şema ve elle düzenlemelerin yeniden üretimdeki önceliği; TGE.5 öncesi aktör/asset temsili, collider sahipliği ve çok yüzeyli sorgu davranışı kararlaştırıldı ([TGE.5 sonucu](#tge5-sonucu--11-aralık-2026)). TGE.6 öncesi kalıcı erozyon maskesi kararı verildi: üretim anının analiz rasterı ([TGE.6 sonucu](#tge6-sonucu--12-aralık-2026)). Format, tile/border boyutu, kalıcı erozyon maskesi ihtiyacı ve VT seçimi prototip/ölçümle kesinleşir. |
 | MVP sonrası | Plato/kanyon/havza, buzul/rüzgâr/karst profilleri, deniz sütunu, bazalt sütunları ve doğal kemer kullanıcı seçimiyle genişletilebilir. Gerçek sarkıt kaya çıkıntısı ve mağara girişi için alt/üst yüzey sorgusu, terrain açıklığı ve collider sürekliliği birlikte kanıtlanmalı. Yeni bitki/prop üretimi, su shader'ı ve voxel dünyası bu teslimatın dışında kalır. |
 
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
@@ -908,6 +933,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+12 Aralık 2026 — v2.97: **TGE.6 kapandı** (`2bfb9107`, [sonuç](#tge6-sonucu--12-aralık-2026)), kullanıcı görsel kabulü verdi. Jeolojinin beşinci sürümü Coast kıyısında falez, kaya platformu ve koy kurar; Landscape'e üretim analizini gösteren Geology görünümü geldi. Fazda koşullu TGE.7 kaldı.
 
 11 Aralık 2026 — v2.96: **TGE.5 kapandı** (`585d882b`, `4e02c5f1`, [sonuç](#tge5-sonucu--11-aralık-2026)), kullanıcı görsel kabulü verdi. Dört kaya ailesi jeolojinin dördüncü sürümünde. Sırada TGE.6.
 
