@@ -61,6 +61,7 @@ import { Transform } from "node:stream";
 import { Worker } from "node:worker_threads";
 import type { GenerateOptions } from "../procgen/generate.ts";
 import { resolveTreeGenSource, treeGenRelease, treeGenStudio } from "../procgen/treegenSource.ts";
+import { treeGenCatalog } from "../procgen/treegenOutputs.ts";
 import { DATA_DOCUMENT_TYPES, type AssetId, type AssetIndex, type JsonObject } from "../../src/core/index.ts";
 import { buildContentListing } from "../assets/contentListing.ts";
 import { planContentOp, type ContentOp, type ContentPlan } from "../assets/contentOps.ts";
@@ -641,6 +642,11 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
       "POST /__forge/save": () => save(req, res),
       "POST /__forge/recipe-bake": () => bakeRecipe(req, res),
       "GET /__forge/treegen-release": async () => send(res, 200, await treeGenRelease()),
+      "GET /__forge/treegen-catalog": async () => {
+        const root = options.engineRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+        const selected = await resolveTreeGenSource(root, Object.fromEntries(url.searchParams));
+        send(res, 200, await treeGenCatalog(root, selected));
+      },
       "GET /__forge/treegen-studio": async () => {
         const root = options.engineRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), "../..");
         const selected = await resolveTreeGenSource(root, Object.fromEntries(url.searchParams));

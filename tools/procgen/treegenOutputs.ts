@@ -1,16 +1,22 @@
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isJsonObject, type JsonObject } from "../../src/core/index.ts";
+import { convexHullCollider } from "../../src/engine/procgen/convexCollider.ts";
 import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
+import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { compressGlb } from "./glbCompress.ts";
 import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, srgbTriple, type Output } from "./outputs.ts";
 import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
-import { resolveTreeGenSource, treegenSourceUrl, withTreeGenSource } from "./treegenSource.ts";
+import { resolveTreeGenSource, TREEGEN_PIN, treegenSourceUrl, withTreeGenSource, type TreeGenSource } from "./treegenSource.ts";
 import { plantChannels, treegenImpostor } from "./treegenEnvironment.ts";
 
 const ADAPTER_VERSION = GENERATOR_VERSIONS.treegen;
 const SLOTS = ["albedo", "normal", "orm"] as const;
+const STATIC_KINDS = new Set(["rock", "fungus", "debris", "moss"]);
+const BUDGETS: Readonly<Record<string, readonly number[]>> = {
+  tree: [40_000, 5_000, 800], shrub: [5_000, 800, 100], grass: [120, 80, 20], rock: [3_000, 600, 120],
+};
 
 interface TreeGenInput {
   readonly recipe: JsonObject;
@@ -67,12 +73,12 @@ function readTreeGenInput(data: JsonObject): TreeGenInput {
   return { recipe, profile, lodFactors: lodFactors as number[], ...extras };
 }
 
-function runWorker(source: string, version: string, input: TreeGenInput): Promise<TreeGenGeometry> {
+function runWorker<T>(source: string, version: string, input: TreeGenInput | { catalog: true }): Promise<T> {
   return new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(new URL("./treegenWorker.mjs", import.meta.url)), [], {
       execArgv: [], serialization: "advanced", stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
-    let reply: { result?: TreeGenGeometry; error?: string } | undefined;
+    let reply: { result?: T; error?: string } | undefined;
     child.once("message", message => { reply = message as typeof reply; });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
@@ -83,12 +89,24 @@ function runWorker(source: string, version: string, input: TreeGenInput): Promis
   });
 }
 
+export async function treeGenCatalog(engineRoot: string, source: TreeGenSource = TREEGEN_PIN) {
+  const records = await withTreeGenSource(engineRoot, source, folder =>
+    runWorker<readonly { name: string; kind: string; tags: readonly string[] }[]>(folder, source.version, { catalog: true }));
+  return { source, assets: records.map(record => ({
+    ...record, output: STATIC_KINDS.has(record.kind) ? "model" : "plant", triangleBudgets: BUDGETS[record.kind] ?? null,
+  })) };
+}
+
 export async function treegenOutputs(
   engineRoot: string, recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[],
 ): Promise<Output[]> {
   const input = readTreeGenInput(data);
   const source = await resolveTreeGenSource(engineRoot, data.source);
-  const { lods: native, surfaces, height, kind, evergreen } = await withTreeGenSource(engineRoot, source, folder => runWorker(folder, source.version, input));
+  const { lods: native, surfaces, height, kind, evergreen } = await withTreeGenSource(engineRoot, source, folder =>
+    runWorker<TreeGenGeometry>(folder, source.version, input));
+  if (data.collision !== undefined && data.collision !== "none" && (data.collision !== "hull" || kind !== "rock")) {
+    throw new Error("TreeGen hull collision is only available for rocks.");
+  }
   const provenance = { license: "MIT", author: "SamG-Coder and contributors", url: treegenSourceUrl(source.commit) };
   const seed = input.recipe.seed as number;
   const outputs: Output[] = [];
@@ -157,9 +175,13 @@ export async function treegenOutputs(
 
   const chain = [];
   const screenSizes = [1, 0.42, 0.17];
-  const budgets = [40_000, 5_000, 800];
+  const budgets = BUDGETS[kind];
   let radius = 0;
-  const environment = input.environment && kind !== "rock";
+  const staticModel = STATIC_KINDS.has(kind);
+  const environment = input.environment && !staticModel;
+  const footprint = kind === "rock" ? rockFootprint(lods[0]!.primitives[0]!.mesh.positions) : undefined;
+  const collider = data.collision === "hull" ? convexHullCollider(lods[0]!.primitives[0]!.mesh.positions) : null;
+  if (data.collision === "hull" && !collider) throw new Error("TreeGen rock has no usable convex hull.");
   for (const [lod, { factor, primitives: original }] of lods.entries()) {
     const name = `${stem}_${seed}_lod${lod}`;
     const cardMaterial = cardMaterials.get(lod);
@@ -169,15 +191,18 @@ export async function treegenOutputs(
     chain.push({ mesh, screenSize: screenSizes[lod]! });
     binaryWithMeta(outputs, `${folder}/${name}.glb`, mesh, "forge.model@2", bytes,
       { materials: primitives.map(part => part.material === 1 && cardMaterial ? cardMaterial : materials[part.material] ?? null),
-        optimize: GENERATED_MODEL_OPTIMIZE }, generated, provenance);
+        optimize: GENERATED_MODEL_OPTIMIZE, ...(lod === 0 && collider ? {
+          collision: { convex: [{ points: Array.from(collider.points, round) }], physicalMaterial: "stone" },
+        } : {}) }, generated, provenance);
     const counts = primitives.map(({ mesh }) => ({ vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3 }));
     const vertices = counts.reduce((total, part) => total + part.vertices, 0);
     const triangles = counts.reduce((total, part) => total + part.triangles, 0);
     const bark = counts[primitives.findIndex(part => part.material === 0)]?.triangles ?? 0;
     stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles (bark ${bark}, leaf ${triangles - bark}, factor ${factor})`);
-    if (input.profile === "game" && triangles > budgets[lod]!) {
-      if (input.forest) throw new Error(`${name}: ${triangles} triangles exceed the forest LOD${lod} budget ${budgets[lod]}`);
-      warnings.push(`${name}: ${triangles} source triangles exceed the experimental LOD${lod} target ${budgets[lod]}`);
+    const budget = budgets?.[lod];
+    if (input.profile === "game" && budget !== undefined && triangles > budget) {
+      if (input.forest) throw new Error(`${name}: ${triangles} triangles exceed the forest LOD${lod} budget ${budget}`);
+      warnings.push(`${name}: ${triangles} source triangles exceed the ${kind} LOD${lod} target ${budget}`);
     }
     if (lod === 0) for (const { mesh: { positions } } of primitives) {
       for (let i = 0; i < positions.length; i += 3) radius = Math.max(radius, Math.hypot(positions[i]!, positions[i + 2]!));
@@ -201,7 +226,7 @@ export async function treegenOutputs(
       views: baked.views, frameSize: baked.frameSize, frames: baked.frames };
   }
   const family = id("family");
-  if (kind !== "rock") documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
+  if (!staticModel) documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
     schema: "forge.plantFamily/1", id: family, generatorVersion: generated.generatorVersion,
     prototypes: [{ seed, height: round(height), lods: chain, ...(impostor ? { impostor } : {}) }],
     materials: { wood: materials[0] ?? null, leaf: materials[1] ?? null,
@@ -213,7 +238,8 @@ export async function treegenOutputs(
   });
   documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
     schema: "forge.foliageType/1", id: id(`${seed}/foliageType`),
-    ...(kind === "rock" ? {} : { family, prototype: 0 }), mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius), collision: false,
+    ...(staticModel ? {} : { family, prototype: 0 }), mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius),
+    collision: collider !== null, ...(footprint ? { footprint } : {}),
     alignToNormal: false, sway: environment ? { enabled: true, source: "vertex", amplitude: 0.22, height: round(height) } : { enabled: false },
     ...(impostor ? { impostor } : {}),
   });

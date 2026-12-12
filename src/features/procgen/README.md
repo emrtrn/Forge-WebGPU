@@ -56,3 +56,11 @@ dökülmesiyle birlikte odun ve yaprağı ayrı katmanlarda tutan Forge impostor
 atlaslarını üretir. `data.condition` ile `dry`, `charred` veya
 `defoliated` şekli ayrı bir tariften kalıcı varlık olarak üretilebilir.
 Yaprak döken meşe ve herdem yeşil çam aynı WES hattını kullanır.
+
+`forge treegen catalog`, sabit kaynaktan tür adlarını, etiketleri,
+Forge çıktı türünü ve tanımlı LOD bütçelerini listeler. Aynı katalog
+tarif editöründeki tür alanından aranabilir. Kaya, mantar, yosun ve döküntü
+model ve foliage türü olarak kaydedilir. Diğer bitkiler ayrıca bir bitki
+ailesi alır. Kaya tarifinde `data.collision: "hull"` LOD0 dışbükey
+çarpışmasını üretir. World Builder örtülerinde oluşan foliage türünün
+GUID'i `plants[].foliageType` alanına yazılır.

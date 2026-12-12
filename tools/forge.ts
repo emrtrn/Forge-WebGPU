@@ -32,6 +32,7 @@ import { statsMain } from "./stats/statsCli.ts";
 import { zonesMain } from "./zones/zonesCli.ts";
 import { generateMain } from "./procgen/generateCli.ts";
 import { stageTreeGenRelease, treeGenRelease } from "./procgen/treegenSource.ts";
+import { treeGenCatalog } from "./procgen/treegenOutputs.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -57,8 +58,12 @@ async function changelogSince(projectSdk: string): Promise<string> {
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (command === "treegen") {
+    if (args.length === 1 && args[0] === "catalog") {
+      console.log(JSON.stringify(await treeGenCatalog(engineRoot), null, 2));
+      return;
+    }
     if (args[0] !== "check" || (args.length > 1 && (args.length !== 2 || args[1] !== "--stage"))) {
-      throw new Error("Usage: forge treegen check [--stage]");
+      throw new Error("Usage: forge treegen check [--stage] | catalog");
     }
     console.log(JSON.stringify(args[1] === "--stage" ? await stageTreeGenRelease(engineRoot) : await treeGenRelease(true), null, 2));
     return;

@@ -22,12 +22,13 @@ function primitive(mesh, material) {
   };
 }
 
-async function generate({ source, version, recipe, profile, lodFactors, condition }) {
+async function generate({ source, version, recipe, profile, lodFactors, condition, catalog }) {
   const pkg = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
   if (pkg.version !== version) throw new Error(`Expected TreeGen ${version}, found ${pkg.version}`);
   const { assetCatalog, createTree, createMeshLOD, planTreeLODs } = await import(pathToFileURL(join(source, "src", "index.js")).href);
+  if (catalog) return assetCatalog.map(({ name, kind, tags }) => ({ name, kind, tags }));
   const record = assetCatalog.find(asset => asset.name === recipe.species);
-  if (!record || !["tree", "fern", "rock"].includes(record.kind)) throw new Error(`Unsupported TreeGen species ${recipe.species}`);
+  if (!record) throw new Error(`Unknown TreeGen species ${recipe.species}`);
   if (condition && record.kind !== "tree") throw new Error("TreeGen damage presets apply to trees.");
   const damage = condition === "dry" ? { leaf: "#987746", tips: "#b79a55", density: (recipe.density ?? 1) * 0.72 }
     : condition === "charred" ? { habit: "charred" } : condition === "defoliated" ? { habit: "winter" } : {};
