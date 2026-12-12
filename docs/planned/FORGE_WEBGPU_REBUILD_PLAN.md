@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.98 · 2026-12-12 — TGE.7 ölçek deneyinin kodu ve ölçümü tamam (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT koşulu oluşmadı. Görsel kabul bekliyor.
+**Güncelleme** v2.99 · 2026-12-12 — TGE.7 görsel kabulle kapandı (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli.
+
+**Önceki güncelleme** v2.98 · 2026-12-12 — TGE.7 ölçek deneyinin kodu ve ölçümü tamam (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT koşulu oluşmadı. Görsel kabul bekliyor.
 
 **Önceki güncelleme** v2.97 · 2026-12-12 — TGE.6 görsel kabulle kapandı (`2bfb9107`): kayalık kıyı, jeoloji analizi ve Landscape Geology görünümü. Fazda TGE.7 (koşullu ölçek deneyi) kaldı.
 
@@ -671,7 +673,7 @@ Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
-**12 Aralık 2026 · TGE.0–TGE.6 tamamlandı. Kalan TGE.7 koşullu ölçek deneyidir.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+**12 Aralık 2026 · TGE.0–TGE.7 tamamlandı.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
 
 #### Başlangıç durumu ve yeniden kullanılacak parçalar
 
@@ -710,11 +712,11 @@ Her kutu ayrı incelenebilir bir teslimattır. İlk görsel inceleme TGE.2'de, b
 | [x] **TGE.4 · Bölgesel erozyon ve jeolojik boya** — 2, 3 | Fırça çekirdeğini komşu örnekleriyle sınırlı bölgede build sırasında dene. Termal aşınma ile başla, hidrolik modu aynı bütçede ayrıca ölç. Aşınma ve yamaç ayağında birikim verisini mevcut cover rollerine aktar. Yol, taban, kıyı ve elle boya önceliğini son zeminde uygula. | İkinci üretimin yükseklik ve ağırlık özetleri aynı. Tile kenarından geçen yarıntıda kırık yok. Birikim görülen alanın boya ve eğim kesitleri açıklanabiliyor. Sekiz katmanı dolu cover, kıyı yatağı, yol yüzeyi ve bina tabanları kontrol sahnesinde doğru. |
 | [x] **TGE.5 · Dört yapısal kaya ailesi** — 3, 4 | Önce outcrop ve cliff face, ardından ledge ve shelf. Kaya üreticisinden uygun LOD/bütçe parçalarını kullan. Falezde kesit sürekliliği, platformda ayak basılabilir üst yüzey üret. Öneri: kararlı kimlikli statik model yerleşimi, paylaşılan materyal ve basitleştirilmiş collider. Planlama öncesi footprint ile son zemindeki mesh ankrajı ayrı uygulanır. | Dört aile düzenlenebilir ve kayıt sonrası aynı yerde açılır. Karakter platformda durur, falez geçişi engeller. Kenarda raycast, render ve collider eşleşir. Tile/hücre yükle-boşalt ve LOD geçişinde çift collider, yüzen kaya veya açıklık oluşmaz. Draw, üçgen ve fizik belleği kaydedilir. |
 | [x] **TGE.6 · Kayalık kıyı MVP ve editör teslimi** — 2–5 | 1 km Coast'ta falez → kaya platformu → korunaklı koy geçişi kur. World Builder'da karakter/profil/yoğunluk, seed ve çıplak arazi önizlemesi; Landscape'te koruma, birikim, boya ve footprint görünümü sun. CLI aynı brief'i üretir. Göl kıyısı, nehir şevi, PG8 çayırı ve yol/pad kesişimini ayrı regresyon noktalarında denetle. | Kıyı aynı pozlarda çıplak ve örtülü olarak kullanıcı görsel kabulünü alır. Oyuncu kıyı rotasını tamamlar. Önizleme, editör, Play ve yeniden açılan level'da şekiller ve elle düzenlenmiş alanlar eşleşir. Göl habitat bölgeleri, nehir yatağı ve deniz seviyesiyle kesişimler tutarlı. Performans TGE.0 bütçelerinde. |
-| [ ] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
+| [x] **TGE.7 · Koşullu ölçek deneyi** — 2 ve 6 ölçümleri | Büyük **iç arazi** rotasında klasik materyal ile basit tile cache'i karşılaştır. Hedef kalitede bütçe aşımı sayfa yerleşimine bağlanabiliyorsa ve kullanıcı onaylarsa runtime VT prototipini aynı rotaya ekle. | Bellek, gecikme ve kalite sonuçlarıyla mevcut yolu sürdürme, basit cache'i kullanma veya VT'ye geçme kararı kaydedilir. Disk/ağdan hazır sayfa akışı (SVT) ayrıca gerçek paket boyutu ve I/O darboğazı gerektirir. |
 
 #### TGE.7 sonucu · 12 Aralık 2026
 
-Kod `506d4025` ile girdi. Kutu kullanıcının görsel kabulüyle kapanacak. Deney, arazinin kendisinin TGE.2 yüzey önbelleğini okumasını klasik materyalle karşılaştırır. Dev anahtarı `?terrainSurface=` üç varyantı derler:
+Kod `506d4025` ile girdi, kullanıcı classic / cache çekimlerini ve kararı kabul etti. Deney, arazinin kendisinin TGE.2 yüzey önbelleğini okumasını klasik materyalle karşılaştırır. Dev anahtarı `?terrainSurface=` üç varyantı derler:
 
 - `classic`: bugünkü bileşim.
 - `cache`: önbelleğin kapsadığı yerde bileşim atlanır. Kapsam dışında ya da sayfa eksikse açık gradyanla örneklenen klasik bileşime düşer.
@@ -737,7 +739,7 @@ Sahne 4 km Valley / Meadow'dur: tohum 37687, Terraced kumtaşı v5, köy, yol, b
 - **Bütçe.** Örtülü 4 km dünyada kare p95 bütçeyi aşar (30,7 > 16,6 ms), ortalama sınırdadır (14,0). GPU 8 ms'de kalırken aşım bound varyantında da sürer. Sebep arazi yüzeyi değil CPU tarafıdır (çizim, foliage, akış).
 - **Üretim.** 4 km dünyanın üretimi 21 dakika sürdü (1 km Valley 5,7 sn).
 
-Karar önerisi: mevcut yol sürer. Önbellek arazinin ana gölgelemesine bağlanmaz, kaya ve bitki tüketicilerinde kalır. VT prototipi kurulmaz: bütçe aşımı sayfa yerleşimine bağlanamıyor ve gölgelemenin bütün payı ~1 ms. SVT için gerekçe yok, çünkü arazi döşenen katman dokuları ve 2 m boya ağırlıklarıyla çiziliyor ve benzersiz yüksek çözünürlüklü yüzey içeriği yok. 4 km örtülü dünyadaki CPU kaynaklı p95 aşımı ve üretim süresi bu kutunun dışında, ayrı iş adaylarıdır.
+Karar (kullanıcı onayı, 12 Aralık): mevcut yol sürer. Önbellek arazinin ana gölgelemesine bağlanmaz, kaya ve bitki tüketicilerinde kalır. VT prototipi kurulmaz: bütçe aşımı sayfa yerleşimine bağlanamıyor ve gölgelemenin bütün payı ~1 ms. SVT için gerekçe yok, çünkü arazi döşenen katman dokuları ve 2 m boya ağırlıklarıyla çiziliyor ve benzersiz yüksek çözünürlüklü yüzey içeriği yok. 4 km örtülü dünyadaki CPU kaynaklı p95 aşımı ve üretim süresi bu kutunun dışında, ayrı iş adaylarıdır.
 
 Ölçüm ve çekim: `node tests/smoke/tge/scale.mjs` (`--reuse <klasör>`, `--shots-only`, `--budget`), kayıt `render-refs/runs/2026-12-12T10-15-32-147Z-tge7-scale.json`, karşılaştırmalar `render-refs/candidates/tge7-*.png`.
 
@@ -964,6 +966,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+12 Aralık 2026 — v2.99: **TGE.7 kapandı** (`506d4025`, [sonuç](#tge7-sonucu--12-aralık-2026)), kullanıcı görsel kabulü ve kararı verdi: mevcut yol sürer, yüzey önbelleği kaya ve bitki tüketicilerinde kalır, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli; faz kapanışı ayrı adım.
 
 12 Aralık 2026 — v2.98: **TGE.7 kodu ve ölçümü tamam** (`506d4025`, [sonuç](#tge7-sonucu--12-aralık-2026)). 4 km iç arazide önbellekli arazi GPU kazandırmadı ve yakında yumuşadı; öneri mevcut yolu sürdürmek, VT kurmamak. Kutu kullanıcının görsel kabulüyle kapanacak.
 
