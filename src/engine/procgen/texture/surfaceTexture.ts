@@ -1,4 +1,5 @@
 import { streamSeed } from "../random.ts";
+import { oakBarkSampler, type OakBarkParams } from "./oakBark.ts";
 import { periodicCellular2, periodicFbm2 } from "./tileNoise.ts";
 
 export const SURFACE_NOISE_KINDS = ["gradient", "ridged", "cellular"] as const;
@@ -35,6 +36,8 @@ export interface SurfaceTextureParams {
   roughness: readonly [number, number];
   aoStrength: number; // 0..1
   metalness: number; // 0..1
+  profile?: "oakBark";
+  oakBark?: OakBarkParams;
 }
 
 export interface SurfaceTextureResult {
@@ -93,6 +96,7 @@ export function normalizeSurfaceTextureParams(input: Readonly<Record<string, unk
     if (colorRamp.length === 8) break;
   }
   const roughness = Array.isArray(input.roughness) ? input.roughness : [];
+  const oak = isRecord(input.oakBark) ? input.oakBark : {};
   return {
     seed: Math.trunc(field(input.seed, 4, -2147483648, 4294967295)) >>> 0,
     size, layers: layers.length ? layers : DEFAULT_LAYERS.map(layer => ({ ...layer })),
@@ -100,6 +104,17 @@ export function normalizeSurfaceTextureParams(input: Readonly<Record<string, unk
     normalStrength: field(input.normalStrength, 4, 0, 16),
     roughness: [field(roughness[0], 0.88), field(roughness[1], 0.65)],
     aoStrength: field(input.aoStrength, 0.65), metalness: field(input.metalness, 0),
+    ...(input.profile === "oakBark" ? {
+      profile: "oakBark",
+      oakBark: {
+        grooveWidth: field(oak.grooveWidth, 0.13, 0.04, 0.28),
+        grooveDepth: field(oak.grooveDepth, 0.72),
+        fiberDensity: Math.round(field(oak.fiberDensity, 62, 20, 100)),
+        wear: field(oak.wear, 0.48),
+        scarFrequency: Math.round(field(oak.scarFrequency, 3, 0, 6)),
+        lichenCoverage: field(oak.lichenCoverage, 0.28),
+      },
+    } : {}),
   };
 }
 
@@ -186,10 +201,30 @@ const toSrgb = (v: number): number => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** 
 const byte = (v: number): number => Math.round(v * 255);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
+function bakeOakBark(size: number, seed: number, params: OakBarkParams) {
+  const sample = oakBarkSampler(seed, params);
+  const height = new Float32Array(size * size);
+  const cavity = new Float32Array(height.length), tone = new Float32Array(height.length);
+  const wear = new Float32Array(height.length), lichen = new Float32Array(height.length);
+  for (let y = 0, i = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++, i++) {
+      const bark = sample((x + 0.5) / size, v);
+      height[i] = bark.height;
+      tone[i] = bark.tone;
+      cavity[i] = bark.cavity;
+      wear[i] = bark.wear;
+      lichen[i] = bark.lichen;
+    }
+  }
+  return { height, tone, cavity, wear, lichen };
+}
+
 export function bakeSurfaceTexture(input: Readonly<Record<string, unknown>> | SurfaceTextureParams): SurfaceTextureResult {
   const params = normalizeSurfaceTextureParams({ ...input });
   const { size, normalStrength, aoStrength, roughness, metalness } = params;
-  const height = bakeHeight(params);
+  const bark = params.oakBark ? bakeOakBark(size, params.seed, params.oakBark) : undefined;
+  const height = bark?.height ?? bakeHeight(params);
   const baseColor = new Uint8Array(height.length * 4);
   const normal = new Uint8Array(baseColor.length);
   const orm = new Uint8Array(baseColor.length);
@@ -198,17 +233,22 @@ export function bakeSurfaceTexture(input: Readonly<Record<string, unknown>> | Su
   const slope = normalStrength * size / 256;
   const blurred = aoStrength > 0 ? blurRows(blurRows(height, size, radius), size, radius) : undefined;
   const ramp = params.colorRamp.map(({ at, color }) => ({ at, color: color.map(toLinear) }));
+  const wornTint = [0.48, 0.46, 0.42].map(toLinear);
+  const lichenTint = [0.49, 0.52, 0.35].map(toLinear);
 
   for (let y = 0, i = 0; y < size; y++) {
     const row = y * size, above = ((y - 1) & mask) * size, below = ((y + 1) & mask) * size;
     for (let x = 0; x < size; x++, i++) {
       const h = height[i]!, offset = i * 4;
+      const tone = bark ? bark.tone[i]! : h;
       let end = 0;
-      while (end < ramp.length && h >= ramp[end]!.at) end++;
+      while (end < ramp.length && tone >= ramp[end]!.at) end++;
       const a = ramp[Math.max(0, end - 1)]!, b = ramp[Math.min(end, ramp.length - 1)]!;
-      const t = a === b ? 0 : (h - a.at) / (b.at - a.at);
+      const t = a === b ? 0 : (tone - a.at) / (b.at - a.at);
       for (let channel = 0; channel < 3; channel++) {
-        baseColor[offset + channel] = byte(toSrgb(lerp(a.color[channel]!, b.color[channel]!, t)));
+        let color = lerp(a.color[channel]!, b.color[channel]!, t);
+        if (bark) color = lerp(lerp(color, wornTint[channel]!, 0.6 * bark.wear[i]!), lichenTint[channel]!, 0.8 * bark.lichen[i]!);
+        baseColor[offset + channel] = byte(toSrgb(color));
       }
 
       const nx = (height[row + ((x - 1) & mask)]! - height[row + ((x + 1) & mask)]!) * slope;
@@ -220,9 +260,10 @@ export function bakeSurfaceTexture(input: Readonly<Record<string, unknown>> | Su
       normal[offset + 2] = byte(invLength * 0.5 + 0.5);
 
       const cavity = blurred ? clamp((blurred[i]! - h) * 4, 0, 1) : 0;
-      orm[offset] = byte(1 - aoStrength * cavity);
-      orm[offset + 1] = byte(lerp(roughness[0], roughness[1], h));
-      orm[offset + 2] = byte(metalness);
+      const rough = lerp(roughness[0], roughness[1], h);
+      orm[offset] = byte(1 - aoStrength * (bark ? Math.max(cavity, bark.cavity[i]!) : cavity));
+      orm[offset + 1] = byte(bark ? clamp(rough - 0.22 * bark.wear[i]! + 0.10 * bark.lichen[i]!, 0, 1) : rough);
+      orm[offset + 2] = byte(bark ? 0 : metalness);
       baseColor[offset + 3] = normal[offset + 3] = orm[offset + 3] = 255;
     }
   }

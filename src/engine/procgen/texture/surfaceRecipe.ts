@@ -9,6 +9,8 @@ export function bakeSurfaceRecipe(data: JsonObject): ReturnType<typeof bakeSurfa
   return bakeSurfaceTexture({
     seed: data.seed,
     size: Number(data.size),
+    profile: data.profile,
+    oakBark: data.oakBark,
     layers: data.layers,
     colorRamp: ((data.colorRamp as JsonObject[] | undefined) ?? []).map((stop) => ({ at: stop.at, color: srgbTriple(String(stop.color)) })),
     normalStrength: data.normalStrength,

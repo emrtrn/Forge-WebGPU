@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { oakBarkSampler } from "./oakBark.ts";
+import { bakeSurfaceRecipe } from "./surfaceRecipe.ts";
 import { periodicCellular2, periodicFbm2, periodicNoise2 } from "./tileNoise.ts";
 import { bakeSurfaceTexture, normalizeSurfaceTextureParams } from "./surfaceTexture.ts";
 
@@ -222,4 +224,37 @@ test("stretch runs the features across the tile and keeps its edges whole; inver
   assert.deepStrictEqual(bake({ stretch: 1, invert: false }), bake({}));
   const plain = bake({}), turned = bake({ invert: true });
   assert.ok(plain.every((value, i) => Math.abs(value + turned[i]! - 1) < 1e-5));
+});
+
+test("the shared recipe bake uses the oak profile and produces a nonmetallic surface", () => {
+  const source = {
+    schema: "forge.surfaceTextureRecipe/1", id: "ast_00000000000000000000000000000001",
+    size: "256", profile: "oakBark", seed: 53, metalness: 1,
+    oakBark: { grooveWidth: 0.18, grooveDepth: 0.65, fiberDensity: 73, wear: 0.55, scarFrequency: 2, lichenCoverage: 0.46 },
+  };
+  const maps = bakeSurfaceRecipe(source);
+  assert.deepEqual(bakeSurfaceRecipe(JSON.parse(JSON.stringify(source))), maps);
+  assert.ok(maps.orm.every((value, index) => index % 4 !== 2 || value === 0));
+  assert.ok(maps.orm.some((value, index) => index % 4 === 0 && value < 200));
+  assert.ok(maps.normal.some((value, index) => index % 4 === 2 && value < 220));
+
+  const { profile: _profile, ...legacy } = source;
+  assert.deepEqual(bakeSurfaceRecipe(legacy), bakeSurfaceRecipe({ ...legacy, profile: "noise" }));
+});
+
+test("oak cracks, fibers and scars repeat through the UV seam at both candidate scales", () => {
+  const params = normalizeSurfaceTextureParams({ profile: "oakBark", oakBark: { scarFrequency: 6, lichenCoverage: 0.7 } });
+  const sample = oakBarkSampler(113, params.oakBark!);
+  let hasLichen = false;
+  for (let i = 0; i < 1024; i++) {
+    const u = (i * 13 % 1024 + 0.5) / 1024, v = (i * 29 % 512 + 0.5) / 512;
+    const point = sample(u, v);
+    for (const shifted of [sample(u + 1, v), sample(u, v - 1)]) {
+      for (const key of ["height", "cavity", "wear", "lichen", "tone"] as const) {
+        assert.ok(Math.abs(point[key] - shifted[key]) < 1e-6, `${key} at ${u}, ${v}`);
+      }
+    }
+    hasLichen ||= point.lichen > 0.5;
+  }
+  assert.ok(hasLichen);
 });

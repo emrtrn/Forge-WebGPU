@@ -127,6 +127,18 @@ export const SurfaceTextureRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Gürültünün tohumu." }),
   size: enumOf(SURFACE_TEXTURE_SIZES, { default: "512", labels: { 256: "256", 512: "512", 1024: "1024", 2048: "2048" }, hint: "Dokunun kenarı, piksel." }),
+  profile: enumOf(["noise", "oakBark"], {
+    default: "noise", labels: { noise: "Noise Layers", oakBark: "Furrowed Oak Bark" },
+    hint: "Yükseklik alanını gürültü katmanlarından veya oluklu meşe kabuğu profilinden üretir.",
+  }),
+  oakBark: object({
+    grooveWidth: num({ min: 0.04, max: 0.28, default: 0.13, step: 0.01, hint: "Kabuk plakaları arasındaki oluk genişliği." }),
+    grooveDepth: num({ min: 0, max: 1, default: 0.72, hint: "Ana olukların rölyef ve ortam kapanması üzerindeki etkisi." }),
+    fiberDensity: num({ min: 20, max: 100, default: 62, step: 1, hint: "Karo boyunca ince kabuk liflerinin yoğunluğu." }),
+    wear: num({ min: 0, max: 1, default: 0.48, hint: "Kabuk plakalarının solmuş, daha düzgün kenarları." }),
+    scarFrequency: num({ min: 0, max: 6, default: 3, step: 1, hint: "Karodaki eski dal izi sayısı." }),
+    lichenCoverage: num({ min: 0, max: 1, default: 0.28, hint: "Kesintili liken adalarının yayılımı." }),
+  }, { label: "Oak Bark", hint: "Oluklu meşe kabuğu profili seçildiğinde kullanılır." }),
   layers: array(noiseLayer, {
     default: [
       { kind: "gradient", scale: 4, stretch: 1, octaves: 5, gain: 0.5, weight: 1, blend: "add", threshold: 0.5, softness: 1, invert: false },
@@ -163,7 +175,7 @@ export const SurfaceTextureRecipeAssetType = defineJsonAssetType(
   "forge.surfaceTextureRecipe",
   1,
   { suffix: ".surfacetexturerecipe.json", fields: SurfaceTextureRecipeFields },
-  { label: "Surface Texture Recipe", hint: "Prosedürel yüzey dokusu tarifi (gürültü yığını): döşenebilir renk, normal ve ORM dokuları üretir." },
+  { label: "Surface Texture Recipe", hint: "Prosedürel yüzey dokusu tarifi: döşenebilir renk, normal ve ORM dokuları üretir." },
 );
 
 export type SurfaceTextureRecipeData = FieldValues<typeof SurfaceTextureRecipeFields>;
