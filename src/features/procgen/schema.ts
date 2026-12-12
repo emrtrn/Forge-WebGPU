@@ -18,7 +18,19 @@
 // ranges). A material refers to the textures; the shader's share of the
 // hybrid path (large-scale variation) is the material's `variation` group.
 
-import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, vec2, vec3, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
+import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, vec2, vec3, type DocumentAssetTypeDef, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
+
+// Keep the upstream recipe as JSON data, without Forge field defaults or migrations.
+export const TreeGenRecipeAssetType = {
+  kind: "assetType",
+  storage: "document",
+  name: "forge.treeGenRecipe",
+  label: "TreeGen Recipe",
+  hint: "Sabit TreeGen kaynağına bağlı CLI üretim tarifi.",
+  schema: "forge.treeGenRecipe/1",
+  idKind: "asset",
+  dataFile: { suffix: ".treegenrecipe.json", parts: [], references: [] },
+} as const satisfies DocumentAssetTypeDef;
 
 export const ROCK_SHAPES = ["rounded", "angular", "chunks", "cliff", "outcrop", "ledge", "shelf"] as const;
 export const RECIPE_COLLISIONS = ["none", "hull", "surface"] as const;

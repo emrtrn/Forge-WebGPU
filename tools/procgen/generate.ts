@@ -17,10 +17,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import {
   buildAssetIndex,
+  documentSuffix,
   fileLabel,
   isJsonAssetType,
   isJsonObject,
   normalizeAssetMeta,
+  normalizeDataDocument,
   normalizeJsonAsset,
   stringifyDocument,
   type AssetId,
@@ -55,6 +57,8 @@ import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecip
 import type { FrondRecipeData, GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { frondOutputs } from "./frondOutputs.ts";
 import { grassGeneratorVersion, grassOutputs } from "./grassOutputs.ts";
+import { TreeGenRecipeAssetType } from "../../src/features/procgen/schema.ts";
+import { treegenOutputs } from "./treegenOutputs.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
 
@@ -275,10 +279,20 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   if (!entry) throw new Error(`no asset at ${label}`);
   if (!target.writableRoots.some((root) => label.startsWith(`${root}/`))) throw new Error(`${label} is not in a writable content root of the target`);
   const def = target.registry.getAssetType(entry.type);
+  const treegen = entry.type === TreeGenRecipeAssetType.name;
   let doc = target.index.jsonAssets.get(entry.id) as JsonObject | undefined;
-  if (!def || !isJsonAssetType(def) || !doc) throw new Error(`${label} is not a readable recipe`);
   const draft = options.editorDraft;
+  if (treegen) {
+    if (draft) throw new Error("Use forge generate to publish a TreeGen recipe.");
+    const raw: unknown = JSON.parse(await readFile(join(target.root, label), "utf8"));
+    const checked = normalizeDataDocument(raw, TreeGenRecipeAssetType, { strict: true });
+    if (!checked.ok || checked.value?.id !== entry.id) throw new Error(`${label} is not a readable TreeGen recipe`);
+    doc = checked.value.data;
+  }
+  const suffix = def?.storage === "document" ? documentSuffix(def) : null;
+  if (!suffix || !doc) throw new Error(`${label} is not a readable recipe`);
   if (draft) {
+    if (!def || !isJsonAssetType(def)) throw new Error(`${label} is not a readable recipe`);
     const drafted = recipeGenerator(entry.type);
     if (!drafted || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
     const checked = normalizeJsonAsset(def, draft.document, { strict: true });
@@ -307,11 +321,10 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       throw new Error("An asset uses this family by prototype index. Keep the published seed order or generate a new recipe.");
     }
   }
-  const suffix = def.json.suffix;
   const dir = posix.dirname(label), stem = posix.basename(label).slice(0, -suffix.length);
   const folder = `${dir}/${stem}`;
   const bases = new Map<string, string>();
-  if (draft) {
+  if (draft || treegen) {
     for (const asset of target.index.entries.values()) {
       const path = fileLabel(asset.root, asset.path);
       if (!path.startsWith(`${folder}/`)) continue;
@@ -347,6 +360,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
         : await materialLook(options, target, materials.leaf ?? null, own, warnings),
     };
     outputs = await treeOutputs(entry.id, doc, folder, stem, stats, looks);
+  } else if (treegen) {
+    generator = "treegen";
+    outputs = await treegenOutputs(options.engineRoot, entry.id, doc, folder, stem, stats, warnings);
   } else if (entry.type === "forge.grassRecipe") {
     generator = "grass";
     outputs = grassOutputs(entry.id, doc as GrassRecipeData, folder, stem, stats);
@@ -415,9 +431,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     let staged = 0;
     for (const output of outputs) {
       const current = await readOrNull(join(target.root, output.path));
-      if (draft && current && !owned.has(output.path)) throw new Error(`Cannot replace unowned output ${output.path}`);
+      if ((draft || treegen) && current && !owned.has(output.path)) throw new Error(`Cannot replace unowned output ${output.path}`);
       const base = current === null ? null : fileRevision(current);
-      if (draft && base !== (bases.get(output.path) ?? null)) throw new Error(`Output changed during generation: ${output.path}`);
+      if ((draft || treegen) && base !== (bases.get(output.path) ?? null)) throw new Error(`Output changed during generation: ${output.path}`);
       const next = output.bytes ?? new TextEncoder().encode(output.text!);
       const same = current !== null && current.length === next.length && current.every((byte, i) => byte === next[i]);
       files.push({ path: output.path, status: current === null ? "new" : same ? "unchanged" : "changed" });

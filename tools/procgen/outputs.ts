@@ -8,7 +8,7 @@ export { generatedOutputId as outputId, srgbTriple } from "../../src/engine/proc
 import { PROJECT_LICENSE } from "../import-forge-webgl/provenance.ts";
 
 /** Bumped with every change to a generator that alters its output (written to the recipe's outputs). */
-export const GENERATOR_VERSIONS = { rock: 1, surfaceTexture: 2, tree: 7, grass: 1, frond: 1, deadwood: 1, litter: 1 } as const;
+export const GENERATOR_VERSIONS = { rock: 1, surfaceTexture: 2, tree: 7, grass: 1, frond: 1, deadwood: 1, litter: 1, treegen: 1 } as const;
 export type GeneratorName = keyof typeof GENERATOR_VERSIONS;
 
 export interface Output {
@@ -19,6 +19,7 @@ export interface Output {
 }
 
 export interface GeneratedRecord { readonly recipe: string; readonly generator: string; readonly generatorVersion: number }
+interface GeneratedProvenance { readonly license: string; readonly author: string; readonly url: string }
 
 /** Model import settings of a generated GLB: no editor optimisation (the generator wrote it as it should be). */
 export const GENERATED_MODEL_OPTIMIZE = { enabled: false, maxTextureSize: 1024, keepNormals: true, meshopt: false, stripTextures: false } as const;
@@ -28,15 +29,15 @@ export const round = (value: number): number => Math.round(value * 1e5) / 1e5;
 
 export function binaryWithMeta(
   outputs: Output[], path: string, id: string, type: string, bytes: Uint8Array,
-  importSettings: JsonObject, generated: GeneratedRecord,
+  importSettings: JsonObject, generated: GeneratedRecord, provenance?: GeneratedProvenance,
 ): void {
   outputs.push({ path, id, bytes });
   const meta = {
     schema: ASSET_META_SCHEMA,
     id,
     type,
-    license: PROJECT_LICENSE,
-    source: { origin: "generated", author: "", url: "" },
+    license: provenance?.license ?? PROJECT_LICENSE,
+    source: { origin: "generated", author: provenance?.author ?? "", url: provenance?.url ?? "" },
     import: importSettings,
     generated: { ...generated, contentHash: sha256(bytes) },
   };

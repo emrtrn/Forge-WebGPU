@@ -1,0 +1,50 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_6e5f1b4580984da1bca5d587d087f22c",
+  "data": {
+    "source": {
+      "version": "2.1.0",
+      "commit": "a9ef045835155df44eb5b3ec6ad1fbef980a5646",
+      "archiveSha256": "e030cc757d765d5caf25b4e1d87e2cfb94f27578d58b01f1c48b6b0f1499eb73"
+    },
+    "adapterVersion": 1,
+    "profile": "game",
+    "recipe": {
+      "seed": 334,
+      "detail": "balanced",
+      "barkType": "furrowed",
+      "weathering": 0.62,
+      "spots": 0.3,
+      "lean": 0,
+      "irregularity": 0.5,
+      "habit": "natural",
+      "height": 10,
+      "radius": 0.39,
+      "bend": 0.75,
+      "flare": 0.65,
+      "branches": 21,
+      "start": 0.235,
+      "spread": 0.615,
+      "lift": 0.52,
+      "twist": 0.77,
+      "forks": 8,
+      "density": 1.33,
+      "leafSize": 0.182,
+      "droop": 0.12,
+      "shape": "oak",
+      "leaf": "#71963a",
+      "tips": "#bdd74e",
+      "bark": "#84634b",
+      "ridges": 1,
+      "barkScale": 1,
+      "scars": 0.38,
+      "lichen": 0.35,
+      "roughness": 0.82,
+      "veins": 0.72,
+      "variation": 0.6,
+      "resolution": 512,
+      "barkResolution": 0,
+      "species": "English Oak"
+    }
+  }
+}
