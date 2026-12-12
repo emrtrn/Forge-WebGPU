@@ -23,6 +23,7 @@ import { COMPONENT_NAME_PATTERN, SchemaDefinitionError, type ActorId, type Compo
 import type { LateLayer } from "../pipeline/lateLayer.ts";
 import type { PrecipitationCover } from "./precipitationCover.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
+import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
 import type { FrameOutput } from "../pipeline/output.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
@@ -123,6 +124,7 @@ export interface RenderBindingContext {
   readonly precipitationCover?: PrecipitationCover;
   /** The WebGPU terrain surface cache (TGE.2) for terrain and its visual consumers. */
   readonly terrainSurfaceCache?: TerrainSurfaceCache;
+  readonly terrainSurfaceShading?: TerrainSurfaceShading;
   /** The world's wetness and snow on static surfaces (plan phase W4): batches draw `material(source)`. Absent in tests. */
   readonly surfaceWeather?: SurfaceWeather;
   /** The host's resource cache, counted for this world. */
@@ -145,6 +147,8 @@ export interface RenderFrame {
 }
 
 export interface RenderBindingInstance {
+  /** The first drawn terrain's effective shading (dev measurement). */
+  terrainShading?(): TerrainSurfaceShading | null;
   isActorReady?(id: ActorId): boolean;
   actorsAdded?(actors: readonly WorldActor[]): void;
   actorsRemoved?(actors: readonly WorldActor[]): void;

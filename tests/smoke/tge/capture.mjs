@@ -7,21 +7,13 @@ import { git, openSmokeLevel } from "../smokePage.ts";
 import { frameWindow, installLoadTiming, loadTiming } from "../measurementPage.ts";
 import { gpuMemory, installGpuMemory } from "../gpuMemory.ts";
 import { routeDeltaX } from "./poses.mjs";
-import { moveAndSettle, requireWebGpu, settle, watchPageErrors, withCaptureBrowser } from "./shared.mjs";
+import { moveAndSettle, requireWebGpu, settle, stats, watchPageErrors, withCaptureBrowser } from "./shared.mjs";
 
 assert.ok(process.argv[2], "supply the prepared directory");
 const run = resolve(process.argv[2]);
 const generation = JSON.parse(await readFile(join(run, "generation.json"), "utf8"));
 const output = join(run, "capture-" + new Date().toISOString().replace(/[:.]/g, "-"));
 await mkdir(output);
-
-function stats(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a,b) => a-b);
-  const percentile = p => sorted[Math.ceil(sorted.length*p)-1];
-  return { samples: sorted.length, mean: values.reduce((a,b) => a+b, 0)/values.length,
-    median: percentile(.5), p95: percentile(.95), p99: percentile(.99), max: sorted.at(-1) };
-}
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
   const report = { commit: git(["rev-parse", "HEAD"]), browser: browser.version(),

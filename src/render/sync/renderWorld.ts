@@ -32,6 +32,7 @@ import type { CameraViews, CoverViewSource, GpuDrivenBatches } from "../gpu/gpuD
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { createPrecipitationCover, type PrecipitationCover } from "./precipitationCover.ts";
 import { createTerrainSurfaceCache, type TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
+import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import { createSurfaceWeather, type SurfaceWeather } from "../materials/surfaceWeather.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { livePrecipitation } from "../../engine/environment/precipitation.ts";
@@ -73,6 +74,7 @@ export interface RenderWorld {
   /** Where rain and snow are blocked (plan phase W3); the host draws it after the cull. */
   readonly cover?: PrecipitationCover;
   readonly terrainSurface?: TerrainSurfaceCache;
+  readonly terrainShading?: TerrainSurfaceShading | null;
   /** Wetness and snow on its static surfaces (plan phase W4). */
   readonly surfaceWeather?: SurfaceWeather;
   readonly underwater?: UnderwaterView;
@@ -91,6 +93,7 @@ export interface RenderFeatureOptions {
   /** The GPU-driven automatic LOD drawing static batches may take (R9.4). */
   readonly triangles?: TriangleDrawing;
   readonly staticPath?: () => StaticPath;
+  readonly terrainSurfaceShading?: TerrainSurfaceShading;
   readonly staticCellSize?: () => number;
   /** Cameras that draw the scene register their GPU-driven views here (R9a step 1). */
   readonly cameraViews?: CameraViews;
@@ -187,6 +190,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(underwater ? { underwater } : {}),
           ...(terrainWaterEffects ? { terrainWaterEffects } : {}),
           ...(terrainSurface ? { terrainSurfaceCache: terrainSurface } : {}),
+          ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
           ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(options.prepare!(objects, scene, signal)) } : {}),
           ...(options.triangles ? { triangles: options.triangles } : {}),
@@ -199,6 +203,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         }),
       );
       const readiness = instances.filter((instance) => instance.isActorReady !== undefined);
+      const terrainBinding = instances.find((instance) => instance.terrainShading !== undefined);
       ctx.services.provide(RenderReadinessKey, {
         get revision() { return readinessRevision; },
         isActorReady: (id) => readiness.every((instance) => instance.isActorReady!(id)),
@@ -206,6 +211,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       const world: RenderWorld = {
         name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
         ...(terrainSurface ? { terrainSurface } : {}),
+        get terrainShading() { return terrainBinding?.terrainShading?.() ?? null; },
         planarCaptureCount: () => planarReflections.sourceCount,
         ...(underwater ? { underwater } : {}),
         get shadowsEnabled() { return sceneShadowsEnabled(view); },

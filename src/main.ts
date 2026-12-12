@@ -41,6 +41,7 @@ import { benchmarkSkyCapture } from "./render/host/captureBench.ts";
 import { createLevelViewer, setDevCameraFov } from "./render/viewer/levelViewer.ts";
 import { widgetProjection } from "./render/viewer/widgetProjection.ts";
 import { parseStaticPath } from "./render/triangles/staticPath.ts";
+import { parseTerrainSurfaceShading } from "./render/materials/terrainSurfaceShading.ts";
 import { UserSettingsStore } from "./engine/persistence/userSettingsStore.ts";
 import { SaveGameStore } from "./engine/persistence/saveGameStore.ts";
 import type { SaveGameDoc } from "./core/index.ts";
@@ -182,6 +183,7 @@ async function start(): Promise<void> {
     forceWebGL,
     // Development measurement (plan 5c R9.0): force the static batches' path.
     ...(import.meta.env.DEV && params.has("staticPath") ? { staticPath: parseStaticPath(params.get("staticPath")) } : {}),
+    ...(import.meta.env.DEV && params.has("terrainSurface") ? { terrainSurfaceShading: parseTerrainSurfaceShading(params.get("terrainSurface")) } : {}),
     ...(import.meta.env.DEV && params.has("staticCell") ? { staticCellSize: Math.max(0, Number(params.get("staticCell")) || 0) } : {}),
     bindings,
     assetUrls: urls,
@@ -326,7 +328,10 @@ async function start(): Promise<void> {
       precipitationCover: () => viewer.host?.world?.cover?.stats ?? null,
       /** TGE.2 terrain surface atlas and single-texel readback. */
       terrainSurface: {
-        stats: () => viewer.host?.world?.terrainSurface?.stats ?? null,
+        stats: () => {
+          const world = viewer.host?.world;
+          return world ? { ...world.terrainSurface?.stats, terrainShading: world.terrainShading ?? null } : null;
+        },
         setEnabled: (enabled: boolean) => viewer.host?.world?.terrainSurface?.setEnabled(enabled),
         read: async (x: number, z: number) => (await viewer.host?.world?.terrainSurface?.read(x, z)) ?? null,
         async setEdges(enabled: boolean) {

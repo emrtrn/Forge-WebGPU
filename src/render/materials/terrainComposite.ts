@@ -1,5 +1,5 @@
 // Shared terrain and surface-cache shading (plan TGE.2): slot height, paint, edges and normals.
-// Texture reads are unconditional so derivatives stay in uniform control flow.
+// The classic path reads unconditionally. The cached terrain's fallback supplies explicit gradients.
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
@@ -59,10 +59,10 @@ export interface TerrainLayerTextures {
 }
 
 /** TSL twin of engine/terrain/terrainLayerTransition.ts. */
-function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode): AnyNode[] {
+function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode, suppliedFootprint?: AnyNode): AnyNode[] {
   const denominator = select(total.greaterThan(0), total, float(1)).toVar();
   const weights = raw.map((w) => w.div(denominator).toVar());
-  const footprint = max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
+  const footprint = suppliedFootprint ?? max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
   layers.forEach(({ transition }, i) => {
     if (!transition || transition.amount === 0) return;
     const { amount, scale, edgeIndex, edgeWidth } = transition;
@@ -93,6 +93,7 @@ function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly A
 export function terrainComposite(
   layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
   w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
+  gradients?: { readonly dPx: AnyNode; readonly dPy: AnyNode; readonly footprint: AnyNode },
 ) {
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
@@ -103,12 +104,15 @@ export function terrainComposite(
   const hasEdges = layers.some((layer) => (layer.transition?.amount ?? 0) > 0);
   const rawWeights = hasEdges ? layers.map((_, i) => weightsOf(i)) : [];
   const rawTotal = rawWeights.reduce((sum, w) => sum.add(w), float(0));
-  const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ) : null;
-  const dPx = dFdx(P);
-  const dPy = dFdy(P);
+  const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint) : null;
+  const dPx = gradients?.dPx ?? dFdx(P);
+  const dPy = gradients?.dPy ?? dFdy(P);
   // The rotated 0.23x far copy has a different repeat period.
-  const farP = farT === undefined ? null
-    : mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE)).mul(P).mul(FAR_TILING_SCALE);
+  const farMatrix = farT === undefined ? null
+    : mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE));
+  const farP = farMatrix?.mul(P).mul(FAR_TILING_SCALE);
+  const farDx = gradients && farMatrix?.mul(dPx).mul(FAR_TILING_SCALE);
+  const farDy = gradients && farMatrix?.mul(dPy).mul(FAR_TILING_SCALE);
   let sum: AnyNode = vec3(0, 0, 0);
   let total: AnyNode = rawTotal;
   let rough: AnyNode = float(0);
@@ -127,13 +131,15 @@ export function terrainComposite(
     let r: AnyNode = float(layer.roughness);
     if (textures.albedo && albedoSlice >= 0) {
       let sample = texture(textures.albedo, P.mul(scale)).depth(int(albedoSlice));
+      if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
       if (farT !== undefined) {
-        const far = texture(textures.albedo, farP.mul(scale)).depth(int(albedoSlice));
+        let far = texture(textures.albedo, farP.mul(scale)).depth(int(albedoSlice));
+        if (gradients) far = far.grad(farDx.mul(scale), farDy.mul(scale));
         sample = mix(sample, sample.add(far).mul(0.5), farT);
       }
       color = sample.rgb;
       if (layer.forestFloorPatchSeed !== undefined) {
-        const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed);
+        const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed, gradients?.footprint);
         color = forestFloor.color;
         forestFloorRelief = forestFloor.relief;
       }
@@ -143,7 +149,12 @@ export function terrainComposite(
     }
     if (normalMapped) {
       const normalSlice = textures.normalIndex[i] ?? -1;
-      let n: AnyNode = normalSlice >= 0 ? texture(textures.normals!, P.mul(scale)).depth(int(normalSlice)).xyz.mul(2).sub(1) : vec3(0, 0, 1);
+      let n: AnyNode;
+      if (normalSlice >= 0) {
+        let sample = texture(textures.normals!, P.mul(scale)).depth(int(normalSlice));
+        if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
+        n = sample.xyz.mul(2).sub(1);
+      } else n = vec3(0, 0, 1);
       const detailSlice = textures.detailIndex[i] ?? -1;
       if (layer.detail && detailSlice >= 0) {
         const d = layer.detail;

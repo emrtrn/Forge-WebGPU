@@ -52,6 +52,7 @@ import { createGpuDriven, type GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
 import { createTriangleDrawing, type TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { createTriangleSource } from "../triangles/triangleSource.ts";
 import type { StaticPath } from "../triangles/staticPath.ts";
+import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 
 /** The effective quality the renderer draws with. */
 export interface RenderQuality extends PerfQuality {
@@ -109,6 +110,7 @@ export interface RenderHostOptions {
   readonly forceWebGL?: boolean;
   /** Which static batches take the GPU-driven automatic LOD path (R9.4; `?staticPath=` measures); default `auto` (R9b S1). */
   readonly staticPath?: StaticPath;
+  readonly terrainSurfaceShading?: TerrainSurfaceShading;
   /** Static batches split by world cell of this size in metres (plan 5c R9a); default 0, off. */
   readonly staticCellSize?: number;
   readonly bindings: readonly RenderBindingDef[];
@@ -493,6 +495,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
         camera: () => camera,
         // The LOD path's readiness waits on compileAsync: only worlds that prepare take it.
         ...(featureOptions?.prepare === false ? {} : { prepare, warm: (work: WarmupWork) => enqueue(work), triangles, staticPath: () => staticPath }),
+        ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
         quality: () => quality.settings,
         viewDistanceMultiplier: () => quality.extensions?.viewDistanceMultiplier ?? 1,
         capture,

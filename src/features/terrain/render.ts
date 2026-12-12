@@ -183,6 +183,10 @@ export default defineRenderBinding({
     ctx.world.services.provide(TerrainTrackTexelsKey, tracks.texels);
     const terrainsOf = (actor: WorldActor) =>
       Object.entries(actor.components).filter(([, component]) => parseComponentTypeTag(component.type)?.name === Terrain.name);
+    const terrainShading = (resolution: number) => {
+      const requested = ctx.terrainSurfaceShading ?? "classic";
+      return requested === "cache" && (!ctx.terrainSurfaceCache || resolution <= 0) ? "classic" : requested;
+    };
 
     /** The editor's session of this terrain (null in a game, or when it cannot be edited), with the map it draws from. */
     const editSession = (guid: string, terrain: LoadedTerrain): TerrainEditSession | null => {
@@ -228,6 +232,7 @@ export default defineRenderBinding({
         layers,
         selfShadow: quality.terrainSelfShadow,
         farTiling: quality.terrainFarTiling,
+        terrainSurfaceShading: terrainShading(quality.terrainSurfaceResolution),
         editorViews: session !== null,
         tracks,
         trackSnow,
@@ -427,6 +432,10 @@ export default defineRenderBinding({
     };
 
     return {
+      terrainShading() {
+        for (const { view } of placed.values()) if (view) return view.terrainShading;
+        return null;
+      },
       actorsAdded(actors) {
         for (const actor of actors) {
           for (const [key, component] of terrainsOf(actor)) add(actor, key, component as unknown as TerrainData);
@@ -463,6 +472,7 @@ export default defineRenderBinding({
         frame.camera.updateMatrixWorld();
         let casters: ReturnType<typeof terrainShadowCasters> | null = null;
         const quality = ctx.quality();
+        const shading = terrainShading(quality.terrainSurfaceResolution);
         // The world's one surface input (render world, before this sync): the World Environment, its wind, rain and clock.
         const cover = ctx.surfaceWeather?.input ?? null;
         const landscape = ctx.world.services.get(TerrainEditingKey)?.settings;
@@ -472,7 +482,7 @@ export default defineRenderBinding({
           if (!view) continue;
           view.setSelfShadow(quality.terrainSelfShadow);
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
-          view.setFarTiling(quality.terrainFarTiling);
+          view.setFarTiling(quality.terrainFarTiling, shading);
           view.setSurfaceCover(cover);
           const waterEffects = ctx.terrainWaterEffects;
           if (waterEffects) {

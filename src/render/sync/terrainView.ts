@@ -69,6 +69,7 @@ import {
   type TerrainMaterial,
   type TerrainMaterialInput,
 } from "../materials/terrain.ts";
+import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
@@ -154,7 +155,8 @@ export interface TerrainViewOptions {
   readonly trackSnow?: boolean;
   /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
   readonly trackDetailLevels?: number;
-  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate">;
+  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate" | "sample">;
+  readonly terrainSurfaceShading?: TerrainSurfaceShading;
 }
 
 /** 1 m tiles: 0.5 m and 0.25 m vertices near the camera inside the track window. */
@@ -239,6 +241,7 @@ export class TerrainView {
   private readonly surfaceOrigin = new THREE.Vector3();
   private readonly layerTextures: TerrainLayerTextures;
   private readonly materialInput: Omit<TerrainMaterialInput, "farTiling">;
+  private surfaceShading: TerrainMaterialInput["surfaceShading"];
   private farTiling: boolean;
   /** Tiles that hold a slot and want it; the pool may still cache released ones. */
   private readonly active = new Set<string>();
@@ -267,6 +270,7 @@ export class TerrainView {
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
     this.surfaceCache = options.surfaceCache;
+    this.surfaceShading = this.shadingInput(options.terrainSurfaceShading);
     this.def = def;
     this.global = global;
     this.origin = new THREE.Vector3(def.origin[0], def.origin[1], def.origin[2]);
@@ -329,7 +333,8 @@ export class TerrainView {
       ...(options.sheltered ? { sheltered: options.sheltered } : {}),
       ...(this.tracks ? { tracks: this.tracks } : {}),
     };
-    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling });
+    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+      ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}) });
     this.terrainMaterial = material;
     const leaves = (def.tilesX * def.tilesZ * def.tileQuads * def.tileQuads) / (TERRAIN_PATCH_QUADS * TERRAIN_PATCH_QUADS);
     this.mesh = new THREE.Mesh(createTerrainPatchGeometry(TERRAIN_PATCH_QUADS, Math.min(leaves, 1024)), material.material);
@@ -445,16 +450,28 @@ export class TerrainView {
     this.selectionDirty = true;
   }
 
-  /** Quality hook: the far tiling break is compiled in or out (a material rebuild, not a per-frame cost). */
-  setFarTiling(enabled: boolean): void {
-    if (this.farTiling === enabled) return;
+  get terrainShading(): TerrainSurfaceShading {
+    return this.surfaceShading?.mode ?? "classic";
+  }
+
+  private shadingInput(mode?: TerrainSurfaceShading): TerrainMaterialInput["surfaceShading"] {
+    if (mode === "bound") return { mode };
+    if (mode === "cache" && this.surfaceCache) return { mode, sample: this.surfaceCache.sample };
+    return undefined;
+  }
+
+  /** The far tiling break and the dev shading variant are compiled into the material. */
+  setFarTiling(enabled: boolean, shading = this.terrainShading): void {
+    if (this.farTiling === enabled && this.terrainShading === shading) return;
     this.farTiling = enabled;
+    this.surfaceShading = this.shadingInput(shading);
     this.rebuildMaterial();
   }
 
   private rebuildMaterial(): void {
     const previous = this.mesh.material;
     const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+      ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
     material.setLodCamera(this.lastCamera.x, this.lastCamera.y, this.lastCamera.z);
     this.terrainMaterial = material;

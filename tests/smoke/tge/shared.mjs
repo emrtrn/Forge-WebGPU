@@ -37,6 +37,14 @@ export function tileFingerprint(build) {
   return { tileCount: tiles.length, tiles: digest(JSON.stringify(tiles)), global: digest(build.globalBytes) };
 }
 
+export function stats(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  return { samples: sorted.length, mean: values.reduce((a, b) => a + b, 0) / values.length,
+    median: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), max: sorted.at(-1) };
+}
+
 export function writeBareLevel(project, folder, build) {
   const level = worldLevel({ ...build, groups: [], foliage: [] }, { levelId: createId("level"), terrainId: "terrain" });
   return writeWorld(project, { folder, level, tileBytes: build.tileBytes, globalBytes: build.globalBytes });

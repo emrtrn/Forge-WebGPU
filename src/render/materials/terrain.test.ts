@@ -3,10 +3,13 @@
 // budget counts" (terrainRender.test.ts, R): there the GLSL's sampler lines
 // were counted, here the textures the fragment nodes read.
 import { describe, expect, test } from "vitest";
+import assert from "node:assert/strict";
 import { DataArrayTexture, DataTexture, Texture, Vector3, type Node } from "three/webgpu";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { TerrainLayerDetail } from "../resources/surfaceMaterials.ts";
-import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures } from "./terrain.ts";
+import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures, type TerrainMaterialInput } from "./terrain.ts";
+import { emptyTerrainSurfaceSample } from "./terrainSurfaceSample.ts";
+import { parseTerrainSurfaceShading } from "./terrainSurfaceShading.ts";
 import { TerrainTracks } from "./terrainTracks.ts";
 
 function rgba(width: number, height: number, fill: readonly number[]): DataTexture {
@@ -40,7 +43,8 @@ function fragmentTextures(nodes: readonly (Node | null)[]): Set<Texture> {
   return textures;
 }
 
-function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false) {
+function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false,
+  surfaceShading?: TerrainMaterialInput["surfaceShading"]) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -52,12 +56,28 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
     layers, layerTextures, farTiling, trackSnow, ...(tracks ? { tracks } : {}),
+    ...(surfaceShading ? { surfaceShading } : {}),
   });
   const m = made.material;
   return { material: m, textures: fragmentTextures([m.colorNode, m.roughnessNode, m.normalNode, m.maskNode]) };
 }
 
 describe("terrain material", () => {
+  for (const shading of [{ mode: "cache", sample: emptyTerrainSurfaceSample }, { mode: "bound" }] as const) {
+    test(`builds with ${shading.mode} surface shading`, () => {
+      const layers = [layer({ texture: rgba(4, 4, [255, 0, 0, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]) })];
+      const textures = createTerrainLayerTextures(layers);
+      const made = material(layers, textures, true, undefined, false, shading);
+      assert.ok(made.material.colorNode && made.material.roughnessNode && made.material.normalNode);
+      made.material.dispose();
+      textures.dispose();
+    });
+  }
+
+  test("unknown terrain surface shading selects classic", () => {
+    assert.equal(parseTerrainSurfaceShading("unknown"), "classic");
+  });
+
   test("layer textures: albedo slices in order, roughness packed where a map exists, normals then detail slices", () => {
     const layers = [
       layer({ texture: rgba(2, 2, [200, 10, 10, 255]) }),

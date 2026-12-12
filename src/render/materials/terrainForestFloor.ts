@@ -13,7 +13,7 @@ const ROTATION = 0.57;
 const SOIL_GRAIN_METRES = 0.032;
 
 /** Modulates the existing litter tile before the terrain's paint layers are blended. */
-export function terrainForestFloor(worldXZ: AnyNode, litter: AnyNode, seed: number): { color: AnyNode; relief: AnyNode } {
+export function terrainForestFloor(worldXZ: AnyNode, litter: AnyNode, seed: number, suppliedFootprint?: AnyNode): { color: AnyNode; relief: AnyNode } {
   const random = createStream(seed, "world-terrain/forest-floor");
   const phase = uniform(new Vector2(random.range(-512, 512), random.range(-512, 512)));
   const c = Math.cos(ROTATION), s = Math.sin(ROTATION);
@@ -27,7 +27,7 @@ export function terrainForestFloor(worldXZ: AnyNode, litter: AnyNode, seed: numb
   const humusColor = litter.mul(vec3(0.56, 0.48, 0.40));
   const leafColor = litter.mul(vec3(1.41, 1.16, 0.89));
   // Exposed soil has fine grain and small clods, with some fine litter still mixed in.
-  const footprint = max(length(dFdx(worldXZ)), length(dFdy(worldXZ)));
+  const footprint = suppliedFootprint ?? max(length(dFdx(worldXZ)), length(dFdy(worldXZ)));
   const grain = mix(detailNoise(p.div(SOIL_GRAIN_METRES)), float(0.5), smoothstep(0.015, 0.036, footprint));
   const clods = detailNoise(p.div(0.31));
   const soilTone = grain.mul(0.65).add(clods.mul(0.35));

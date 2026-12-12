@@ -48,6 +48,7 @@ import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
+import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./terrainSurfaceShading.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 
 export type { TerrainLayerTextures } from "./terrainComposite.ts";
@@ -198,6 +199,7 @@ export interface TerrainMaterialInput {
   readonly patchQuads: number;
   readonly layers: readonly TerrainLayerInput[];
   readonly layerTextures: TerrainLayerTextures;
+  readonly surfaceShading?: TerrainSurfaceShadingInput;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
   readonly farTiling: boolean;
   readonly waterLighting?: THREE.Node<"vec4"> | null;
@@ -309,9 +311,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const w0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
   const w1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
+  const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
+    ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0))
+    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
   const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
-    weightsOf, responses, defaultResponse, dPx, dPy } =
-    terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
+    weightsOf, responses, defaultResponse, dPx, dPy } = composite;
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
   const uFarTint = uniform(new THREE.Vector2(0, 0));
@@ -343,7 +347,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     raisedNormal = select(trackSurface.touched, dented, raisedNormal);
   }
   // Layer normals in the terrain normal's tangent space (Forge's normal block).
-  let worldNormal: AnyNode = input.layerTextures.normals === null ? raisedNormal : terrainLayerWorldNormal(raisedNormal, normalSum, painted);
+  const worldNormal: AnyNode = composite.worldNormal ? composite.worldNormal(raisedNormal)
+    : input.layerTextures.normals === null ? raisedNormal : terrainLayerWorldNormal(raisedNormal, normalSum, painted);
 
   // Hollows: where the ground normal converges (negative divergence) over one tile texel.
   const cavity = (): AnyNode => {
