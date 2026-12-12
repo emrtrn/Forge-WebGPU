@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.141 · 2026-12-12 — §4.10 kayalık kıyı ve jeoloji analizi (TGE.6).
+**Güncelleme** v1.142 · 2026-12-12 — §8 dünya üretimi kararları (DU1–DU10), [dünya üretimi mimarisi](FORGE_WEBGPU_WORLD_PRODUCTION_ARCHITECTURE.md).
+
+**Önceki güncelleme** v1.141 · 2026-12-12 — §4.10 kayalık kıyı ve jeoloji analizi (TGE.6).
 
 **Önceki güncelleme** v1.140 · 2026-12-11 — §4.10 yapısal kaya aileleri (TGE.5).
 
@@ -3202,3 +3204,24 @@ kayıtta yazar. Parça geometrisi, gövdeler ve destek grafiği tek dosyadadır.
 Yükleme sırasında örgü ve bake ayarlarının özeti eşleşirse kaydedilmiş
 parçalar kullanılır. Dosya yoksa veya özet değişmişse yüklemede deterministik
 bake devreye girer.
+
+### Dünya üretimi kararları (DU1–DU10)
+
+**Kapalı (kullanıcı, 2026-12-12; öneriler gibi).** Gerekçe ve ayrıntı
+[dünya üretimi mimarisinde](FORGE_WEBGPU_WORLD_PRODUCTION_ARCHITECTURE.md).
+`Forge-World-Production-Architecture.md` (2026-12-11) projeyle uyumsuz bulunup
+kaldırıldı; yönü bu belgede. Yaşam katmanı (insan, hayvan, trafik) ertelendi,
+ayrıca planlanacak; o güne kadar K12 geçerli.
+
+| ID | Konu | Karar |
+|---|---|---|
+| DU1 | Belgenin yeri | Dünya üretimi mimarisi çerçeve belgesidir; adım, kutu ya da faz açmaz. Kararlar burada, alan ayrıntısı alanın planında |
+| DU2 | Üretim yöneticisi | Ayrı yazılım yok (iş kuyruğu, iş durumları, bütçe motoru). Üretici ajandır; var olan `generated` kaydı önbellektir; komut ve onay sırası ajan oyun kitabında |
+| DU3 | İki yüzey | Dünya üretimine giren her parça editör yüzeyi ve kısa çıktılı CLI yüzeyi taşır (`--json`, yazanlarda `--dry-run`) |
+| DU4 | Yeniden üretim | Bir kez üret, 4. onaydan sonra sahne kullanıcının. Genel kilit / override / sahiplik katmanı yok (2026-11-12 Seçenek B ile aynı); yalnız kendi `generated` çıktısını değiştiren dar araçlar ve aynı baytlı brief kurulumu kalır |
+| DU5 | Varlık kütüphanesi | Var olan asset modeli (A10 meta, asset dizini, paketler, `verify:assets`); yeni kütüphane ya da yaşam döngüsü yok. Eksik alan şemaya alan olarak, ihtiyaç çıkınca |
+| DU6 | Stil | Bölge profili + jeoloji profili + stil kiti (paket ya da proje içeriği); tek stil profili yok, motor stil / kültür sınıflandırması tutmaz |
+| DU7 | Varlık kaynağı | Var olan → tarif → Blender → Tripo / hazır model → insan. Karakter ve hareketli nesne yalnız hazır; doku önce starter, sonra Codex imagegen; Kenney / Quaternius yok |
+| DU8 | Harici araç ve AI izni | Motorun bağımlılığı değil; adaptör girerse `tools/`'ta, editörden dev server ucuyla. Politika kipi yok, harici / ücretli üretimden önce ajan sorar; proje anahtarı yalnız ilk adaptörle |
+| DU9 | Bina | Bina planı kararları geçerli: bütün mesh + karo doku, prototip seti, yalnız dış kabuk; modüler montaj ve iç mekân yok |
+| DU10 | Lisans | Kayıt zorunlu; `LicenseRef-forge-unverified` motor içeriğinde, paketlerde ve referans projelerde kalabilir; sınır oyun paketi (denetimi ilk oyun sürümünden önce) |
