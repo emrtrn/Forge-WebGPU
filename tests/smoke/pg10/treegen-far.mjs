@@ -1,8 +1,7 @@
-// Run with node tests/smoke/pg10/treegen-far.mjs <treegen-cli report.json>.
+// Run with node tests/smoke/pg10/treegen-far.mjs <treegen-cli report.json> [--transition].
 import assert from "node:assert/strict";
 import { copyFile, cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
 import { createId, stringifyDocument } from "../../../src/core/index.ts";
 import { rasterize } from "../../../src/engine/procgen/bake/rasterizer.ts";
 import { readGlb, writeGlb } from "../../../src/engine/procgen/glb.ts";
@@ -18,9 +17,11 @@ import { REPO_ROOT, SMOKE_VIEWPORT } from "../renderPaths.ts";
 import { openSmokeLevel } from "../smokePage.ts";
 import { requireWebGpu, watchPageErrors, withCaptureBrowser } from "../tge/shared.mjs";
 import { makeFarOak } from "./treegen-far-geometry.mjs";
+import { crownLuminance, mask, measureNaturalTransition, overlap, pixels, strip } from "./treegen-far-transition.mjs";
 
-const baselinePath = process.argv[2];
+const [baselinePath, mode] = process.argv.slice(2);
 assert.ok(baselinePath, "Pass report.json from tests/smoke/pg10/treegen-cli.mjs");
+assert.ok(mode === undefined || mode === "--transition", "Unknown option. Use --transition for the paired cards and camera route.");
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
 const baseline = await readJson(baselinePath);
 const [game, lean] = baseline.candidates;
@@ -48,60 +49,72 @@ const pathOf = guid => {
   return `${root}/${path}`;
 };
 const texture = await decodeKtx2Rgba(await readLabelBytes(target, pathOf(leaf.baseColorTexture)));
-const baked = await makeFarOak(join(project, pathOf(chain[0].mesh)),
-  join(project, pathOf(leanFamily.prototypes[0].lods[2].mesh)), { ...texture, rgba: texture.data }, leaf.alphaTest);
-
-const folder = "content/trees/english-oak-334-clusters";
-const candidateLevel = "content/levels/english-oak-334-clusters";
-const id = role => outputId(game.document.id, `far-experiment/${role}`);
 const source = target.index.metas.get(chain[0].mesh);
-const textureBytes = await encodeRgbaKtx2(baked.atlas.width, baked.atlas.height, baked.atlas.rgba, { srgb: true });
-const modelBytes = await compressGlb(writeGlb({
-  generator: "Forge TreeGen cluster card experiment",
-  nodes: [{ name: "English Oak 334 LOD2", primitives: [baked.wood, baked.primitive] }],
-  materials: [{ name: "Wood", doubleSided: true }, { name: "LeafClusters", doubleSided: true }],
-}));
-const glb = readGlb(modelBytes).json;
-const counts = glb.meshes[0].primitives.map(({ attributes, indices }) => ({
-  vertices: glb.accessors[attributes.POSITION].count, triangles: glb.accessors[indices].count / 3,
-}));
-const totals = counts.reduce((sum, part) => ({ vertices: sum.vertices + part.vertices, triangles: sum.triangles + part.triangles }),
-  { vertices: 0, triangles: 0 });
-assert.ok(totals.triangles <= 800, `LOD2 exceeded 800 triangles: ${totals.triangles}`);
-assert.equal(counts[1].triangles, baked.cards * 2);
-
+const foliage = target.index.jsonAssets.get(outputId(game.document.id, "treegen/334/foliageType"));
+const baseLevel = await readJson(join(project, game.level, "level.json"));
 const writes = [];
 function document(path, json) {
   writes.push({ path, base: null, text: stringifyDocument(json) });
 }
-async function binary(name, bytes, guid, type, settings) {
-  const staged = join(run, name);
-  const path = `${folder}/${name}`;
+async function binary(path, bytes, guid, type, settings) {
+  const staged = join(run, `${guid}.bin`);
   await writeFile(staged, bytes);
   writes.push({ path, base: null, staged });
   document(`${path}.meta.json`, {
     schema: "forge.assetMeta/1", id: guid, type, license: source.license, source: source.source, import: settings,
   });
 }
-await binary("clusters.ktx2", textureBytes, id("atlas"), "forge.texture@2", { anisotropy: 4, mipmaps: true });
-await binary("oak_lod2.glb", modelBytes, id("lod2"), "forge.model@2",
-  { materials: [family.materials.wood, id("cardsMaterial")], optimize: GENERATED_MODEL_OPTIMIZE });
-const alphaTest = 0.32;
-document(`${folder}/clusters.material.json`, {
-  schema: "forge.material/1", id: id("cardsMaterial"), materialType: "standard", baseColor: leaf.baseColor,
-  baseColorTexture: id("atlas"), alphaMode: "mask", alphaTest, side: "double", flipY: false,
-  roughness: leaf.roughness, metalness: leaf.metalness,
-});
-const lods = [...chain.slice(0, 2), { ...chain[2], mesh: id("lod2") }];
-document(`${folder}/oak.plantfamily.json`, { ...family, id: id("family"), prototypes: [{ ...family.prototypes[0], lods }] });
-const foliage = target.index.jsonAssets.get(outputId(game.document.id, "treegen/334/foliageType"));
-document(`${folder}/oak.foliagetype.json`, { ...foliage, id: id("foliage"), family: id("family"), lods: lods.slice(1) });
-const level = await readJson(join(project, game.level, "level.json"));
-level.id = createId("level");
-const plant = level.actors.find(actor => actor.components.plant);
-plant.name = "English Oak 334, cluster card experiment";
-plant.components.plant.family = id("family");
-document(`${candidateLevel}/level.json`, level);
+
+async function stageCandidate(name, pairedFaces) {
+  const stem = pairedFaces ? "english-oak-334-paired" : "english-oak-334-clusters";
+  const folder = `content/trees/${stem}`;
+  const levelPath = `content/levels/${stem}`;
+  const id = role => outputId(game.document.id, `far-experiment${pairedFaces ? "-paired" : ""}/${role}`);
+  const baked = await makeFarOak(join(project, pathOf(chain[0].mesh)),
+    join(project, pathOf(leanFamily.prototypes[0].lods[2].mesh)), { ...texture, rgba: texture.data }, leaf.alphaTest, { pairedFaces });
+  const textureBytes = await encodeRgbaKtx2(baked.atlas.width, baked.atlas.height, baked.atlas.rgba, { srgb: true });
+  const modelBytes = await compressGlb(writeGlb({
+    generator: "Forge TreeGen cluster card experiment",
+    nodes: [{ name: "English Oak 334 LOD2", primitives: [baked.wood, baked.primitive] }],
+    materials: [{ name: "Wood", doubleSided: true }, { name: "LeafClusters", doubleSided: !pairedFaces }],
+  }));
+  const glb = readGlb(modelBytes).json;
+  const counts = glb.meshes[0].primitives.map(({ attributes, indices }) => ({
+    vertices: glb.accessors[attributes.POSITION].count, triangles: glb.accessors[indices].count / 3,
+  }));
+  const totals = counts.reduce((sum, part) => ({ vertices: sum.vertices + part.vertices, triangles: sum.triangles + part.triangles }),
+    { vertices: 0, triangles: 0 });
+  assert.ok(totals.triangles <= 800, `LOD2 exceeded 800 triangles: ${totals.triangles}`);
+  assert.equal(counts[1].triangles, baked.cards * (pairedFaces ? 4 : 2));
+  await binary(`${folder}/clusters.ktx2`, textureBytes, id("atlas"), "forge.texture@2", { anisotropy: 4, mipmaps: true });
+  await binary(`${folder}/oak_lod2.glb`, modelBytes, id("lod2"), "forge.model@2",
+    { materials: [family.materials.wood, id("cardsMaterial")], optimize: GENERATED_MODEL_OPTIMIZE });
+  const alphaTest = 0.32;
+  const baseColor = pairedFaces ? "#d2d2d2" : leaf.baseColor;
+  document(`${folder}/clusters.material.json`, {
+    schema: "forge.material/1", id: id("cardsMaterial"), materialType: "standard", baseColor,
+    baseColorTexture: id("atlas"), alphaMode: "mask", alphaTest, side: pairedFaces ? "front" : "double", flipY: false,
+    roughness: leaf.roughness, metalness: leaf.metalness,
+  });
+  const lods = [...chain.slice(0, 2), { ...chain[2], mesh: id("lod2") }];
+  document(`${folder}/oak.plantfamily.json`, { ...family, id: id("family"), prototypes: [{ ...family.prototypes[0], lods }] });
+  document(`${folder}/oak.foliagetype.json`, { ...foliage, id: id("foliage"), family: id("family"), lods: lods.slice(1) });
+  const level = structuredClone(baseLevel);
+  level.id = createId("level");
+  const plant = level.actors.find(actor => actor.components.plant);
+  plant.name = `English Oak 334, ${name}`;
+  plant.components.plant.family = id("family");
+  document(`${levelPath}/level.json`, level);
+  console.log(`${name}: ${totals.vertices} vertices, ${totals.triangles} triangles (${counts[0].triangles} wood + ${counts[1].triangles} cards)`);
+  return { wood: baked.wood, referenceWood: baked.referenceWood, id, report: { name, candidateLevel: levelPath, ...totals, counts,
+    bake: { cards: baked.cards, clusters: baked.clusters, width: baked.atlas.width, height: baked.atlas.height,
+      alphaTest, baseColor, woodError: baked.woodError, pairedFaces },
+    files: { model: { bytes: modelBytes.length, sha256: sha256(modelBytes) }, atlas: { bytes: textureBytes.length, sha256: sha256(textureBytes) } },
+  } };
+}
+
+const candidates = [await stageCandidate("cards-lod2", false)];
+if (mode === "--transition") candidates.push(await stageCandidate("paired-lod2", true));
 const saved = await createSaveService({
   policy: createWritePolicy(project, target.manifest.contentRoots),
   check: createDocumentCheck(target.registry, createClassStore(project, target.registry, target.index)),
@@ -109,9 +122,10 @@ const saved = await createSaveService({
 assert.equal(saved.status, "saved", JSON.stringify(saved));
 const { index } = await openWorldProject(REPO_ROOT, project);
 assert.deepEqual(index.issues, []);
-assert.equal(index.jsonAssets.get(id("family")).prototypes[0].lods[2].mesh, id("lod2"));
-assert.equal(index.metas.get(id("lod2")).import.materials[1], id("cardsMaterial"));
-console.log(`LOD2 ${totals.vertices} vertices, ${totals.triangles} triangles (${counts[0].triangles} wood + ${counts[1].triangles} cards)`);
+for (const { id } of candidates) {
+  assert.equal(index.jsonAssets.get(id("family")).prototypes[0].lods[2].mesh, id("lod2"));
+  assert.equal(index.metas.get(id("lod2")).import.materials[1], id("cardsMaterial"));
+}
 
 const rotate = (pose, angle) => {
   const [x, y, z] = pose.position;
@@ -128,19 +142,8 @@ const variants = [
   { name: "game-lod0", level: game.level, lod: 0 },
   { name: "game-lod2", level: game.level, lod: 2 },
   { name: "lean-lod2", level: lean.level, lod: 2 },
-  { name: "cards-lod2", level: candidateLevel, lod: 2 },
+  ...candidates.map(({ report }) => ({ name: report.name, level: report.candidateLevel, lod: 2 })),
 ];
-
-function overlap(a, b) {
-  let reference = 0, candidate = 0, intersection = 0, union = 0;
-  for (let i = 0; i < a.length; i++) {
-    reference += a[i]; candidate += b[i];
-    intersection += a[i] & b[i];
-    union += a[i] | b[i];
-  }
-  assert.ok(reference > 0 && candidate > 0, "Both masks must contain visible geometry");
-  return { referencePixels: reference, candidatePixels: candidate, iou: intersection / union, coverageRatio: candidate / reference };
-}
 
 function woodMask(primitive, pose) {
   const forward = unit(sub(pose.target, pose.position)), right = unit(cross(forward, [0, 1, 0])), up = cross(right, forward);
@@ -150,18 +153,7 @@ function woodMask(primitive, pose) {
   return image.albedo.filter((_, i) => i % 4 === 3).map(alpha => Number(alpha > 63));
 }
 
-async function pixels(png) {
-  return sharp(png).removeAlpha().raw().toBuffer();
-}
-
-function mask(rgb, background) {
-  return Uint8Array.from({ length: rgb.length / 3 }, (_, i) => {
-    const offset = i * 3;
-    return Number([0, 1, 2].some(channel => Math.abs(rgb[offset + channel] - background[offset + channel]) > 10));
-  });
-}
-
-const comparisons = await withCaptureBrowser(run, async (browser, baseURL) => {
+const captured = await withCaptureBrowser(run, async (browser, baseURL) => {
   async function open(label) {
     const page = await browser.newPage({ baseURL, viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1 });
     const errors = watchPageErrors(page);
@@ -174,6 +166,7 @@ const comparisons = await withCaptureBrowser(run, async (browser, baseURL) => {
   const background = await pixels(await empty.canvas.screenshot());
   assert.deepEqual(empty.errors, []);
   await empty.page.close();
+  const transitions = {};
   for (const item of variants) {
     const { page, canvas, backend, errors } = await open(item.level);
     item.backend = backend;
@@ -193,29 +186,53 @@ const comparisons = await withCaptureBrowser(run, async (browser, baseURL) => {
       await canvas.screenshot({ path });
       item.shots[name] = path;
     }
+    if (mode === "--transition" && candidates.some(({ report }) => report.name === item.name)) {
+      transitions[item.name] = await measureNaturalTransition(page, canvas, poses["far-240"], run, item.name);
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }
   const evidence = {};
   for (const [name, pose] of Object.entries(poses)) {
     const shots = variants.map(item => item.shots[name]);
-    // The full-resolution screenshots are kept, and the strip crops the same rectangle from each.
-    const crop = { left: 720, top: 360, width: 480, height: 360 };
-    const panels = await Promise.all(shots.map(path => sharp(path).extract(crop).png().toBuffer()));
-    const path = join(run, `compare-${name}.png`);
-    await sharp({ create: { width: crop.width * panels.length, height: crop.height, channels: 3, background: baseline.rig.background } })
-      .composite(panels.map((input, i) => ({ input, left: i * crop.width, top: 0 }))).png().toFile(path);
-    const [ref, ...others] = await Promise.all(shots.map(async shot => mask(await pixels(shot), background)));
-    const wood = overlap(woodMask(baked.referenceWood, pose), woodMask(baked.wood, pose));
-    evidence[name] = { path, wood, silhouettes: Object.fromEntries(variants.slice(1).map((item, i) => [item.name, overlap(ref, others[i])])) };
+    const path = await strip(join(run, `compare-${name}.png`), shots, baseline.rig.background);
+    const rgbs = await Promise.all(shots.map(pixels));
+    const [ref, ...others] = rgbs.map(rgb => mask(rgb, background));
+    const refWood = woodMask(candidates[0].referenceWood, pose);
+    evidence[name] = { path, wood: Object.fromEntries(candidates.map(({ report, wood }) => [report.name, overlap(refWood, woodMask(wood, pose))])),
+      silhouettes: Object.fromEntries(variants.slice(1).map((item, i) => [item.name, overlap(ref, others[i])])),
+      crownLuminance: Object.fromEntries(variants.map((item, i) => [item.name, crownLuminance(rgbs[i])])),
+    };
   }
-  return evidence;
+  let transitionStrip;
+  if (mode === "--transition") {
+    const horizontal = ["far", "far-120", "far-240"];
+    const spread = variant => {
+      const tones = horizontal.map(name => evidence[name].crownLuminance[variant].mean);
+      return Math.max(...tones) - Math.min(...tones);
+    };
+    const jump = (variant, i) => {
+      const { from, to } = transitions[variant].switches[i];
+      return Math.abs(to.crownLuminance.mean - from.crownLuminance.mean);
+    };
+    assert.ok(spread("paired-lod2") < spread("cards-lod2"), "Paired faces must reduce the horizontal light variation");
+    for (const i of [0, 1]) assert.ok(jump("paired-lod2", i) < jump("cards-lod2", i), "Paired faces must reduce the LOD switch's light jump");
+    const rows = candidates.flatMap(({ report }) => {
+      const { from, to } = transitions[report.name].switches[0];
+      return [from, to];
+    });
+    transitionStrip = await strip(join(run, "compare-transition.png"), rows.map(row => row.path), baseline.rig.background);
+    for (const item of Object.values(transitions)) for (const change of item.switches) {
+      const [from, to] = await Promise.all([change.from.path, change.to.path].map(pixels));
+      change.silhouette = overlap(mask(from, background), mask(to, background));
+    }
+  }
+  return { comparisons: evidence, transitions, transitionStrip };
 });
 
-const report = { baselinePath, project, candidateLevel, source: game.document.data.source, rig: baseline.rig, poses, variants, comparisons,
-  assetIndex: { entries: index.entries.size, issues: index.issues }, vertices: totals.vertices, triangles: totals.triangles, counts,
-  bake: { cards: baked.cards, clusters: baked.clusters, width: baked.atlas.width, height: baked.atlas.height, alphaTest, woodError: baked.woodError },
-  files: { model: { bytes: modelBytes.length, sha256: sha256(modelBytes) }, atlas: { bytes: textureBytes.length, sha256: sha256(textureBytes) } },
+const report = { baselinePath, project, source: game.document.data.source, rig: baseline.rig, poses, variants, ...captured,
+  assetIndex: { entries: index.entries.size, issues: index.issues },
+  ...candidates[0].report, candidates: candidates.map(({ report }) => report),
 };
 const reportPath = join(run, "report.json");
 await writeFile(reportPath, stringifyDocument(report));

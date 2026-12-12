@@ -8,7 +8,6 @@ import { MeshBuilder } from "../../../src/engine/procgen/mesh.ts";
 import { cross, dot, pointAt, unit } from "../../../src/engine/procgen/vector.ts";
 
 const CLUSTERS = 32;
-const WOOD_TRIANGLES = 600;
 const TILE = 64;
 const COLUMNS = 16;
 const DIRECTIONS = [
@@ -27,8 +26,9 @@ function floats(accessor) {
 async function readModel(io, path) {
   const [node] = (await io.read(path)).getRoot().listNodes();
   const scale = node.getWorldScale(), offset = node.getWorldTranslation();
-  assert.deepEqual(node.getWorldRotation(), [0, 0, 0, 1]);
-  assert.ok(scale.every(value => value === scale[0] && value > 0));
+  const [x, y, z, w] = node.getWorldRotation();
+  assert.ok(Math.hypot(x, y, z) < 1e-10 && Math.abs(Math.abs(w) - 1) < 1e-10, "Expected an unrotated TreeGen model");
+  assert.ok(scale.every(value => Math.abs(value - scale[0]) < 1e-10 && value > 0), "Expected uniform mesh dequantization");
   return node.getMesh().listPrimitives().map(primitive => {
     const read = name => floats(primitive.getAttribute(name));
     const joint = primitive.getAttribute("_TREEGEN_JOINT");
@@ -45,8 +45,8 @@ async function readModel(io, path) {
   });
 }
 
-function simplifyWood(source) {
-  const [indices, error] = MeshoptSimplifier.simplify(source.mesh.indices, source.mesh.positions, 3, WOOD_TRIANGLES * 3, 0.01);
+function simplifyWood(source, triangleBudget) {
+  const [indices, error] = MeshoptSimplifier.simplify(source.mesh.indices, source.mesh.positions, 3, triangleBudget * 3, 0.01);
   const [remap, vertices] = MeshoptSimplifier.compactMesh(indices);
   function compact(data, stride) {
     const output = new Float32Array(vertices * stride);
@@ -103,8 +103,9 @@ function partition(leaves, count) {
   });
   const axis = span.indexOf(Math.max(...span));
   leaves.sort((a, b) => a.center[axis] - b.center[axis]);
-  const mid = Math.floor(leaves.length / 2);
-  return [...partition(leaves.slice(0, mid), count / 2), ...partition(leaves.slice(mid), count / 2)];
+  const left = Math.floor(count / 2), right = count - left;
+  const mid = Math.floor(leaves.length * left / count);
+  return [...partition(leaves.slice(0, mid), left), ...partition(leaves.slice(mid), right)];
 }
 
 function fitCamera(mesh, { right, up }) {
@@ -126,41 +127,82 @@ function fitCamera(mesh, { right, up }) {
   return { center, halfWidth, halfHeight, halfDepth, right, up, forward };
 }
 
-function bakeCards(source, texture, alphaTest) {
-  const clusters = partition(leafGroups(source.mesh), CLUSTERS);
-  const width = COLUMNS * TILE, height = 2 ** Math.ceil(Math.log2(Math.ceil(clusters.length * DIRECTIONS.length / COLUMNS))) * TILE;
+function clusterSource(source, corners) {
+  const remap = new Map();
+  const indices = corners.map(index => {
+    if (!remap.has(index)) remap.set(index, remap.size);
+    return remap.get(index);
+  });
+  const selected = [...remap.keys()];
+  const select = (data, stride) => {
+    const out = new Float32Array(selected.length * stride);
+    selected.forEach((vertex, i) => out.set(data.subarray(vertex * stride, (vertex + 1) * stride), i * stride));
+    return out;
+  };
+  return { mesh: { indices, positions: select(source.mesh.positions, 3), normals: select(source.mesh.normals, 3),
+    colors: select(source.mesh.colors, 4) }, uvs: select(source.uvs, 2) };
+}
+
+function bakeCards(source, texture, alphaTest, pairedFaces, { clusterCount = CLUSTERS, tile = TILE, columns = COLUMNS } = {}) {
+  const clusters = partition(leafGroups(source.mesh), clusterCount);
+  const views = clusters.map(indices => ({ ...clusterSource(source, indices), bases: DIRECTIONS }));
+  if (pairedFaces) {
+    // Two crossed vertical cards per cluster, with an extra horizontal card at the crown top.
+    // Re-invest those saved cards into front-facing geometry for both sides of each retained card.
+    const byHeight = views.map(view => ({ view, y: fitCamera(view.mesh, DIRECTIONS[0]).center[1] })).sort((a, b) => b.y - a.y);
+    for (const { view } of byHeight.slice(Math.floor(views.length / 4))) view.bases = DIRECTIONS.slice(0, 2);
+  }
+  const tileCount = views.reduce((count, view) => count + view.bases.length, 0);
+  const width = columns * tile, height = 2 ** Math.ceil(Math.log2(Math.ceil(tileCount / columns))) * tile;
   const rgba = new Uint8Array(width * height * 4);
   const builder = new MeshBuilder(), uvs = [];
   let cards = 0;
-  for (const indices of clusters) for (const basis of DIRECTIONS) {
-    const mesh = { ...source.mesh, indices };
+  for (const { mesh, uvs: sourceUvs, bases } of views) for (const basis of bases) {
     const camera = fitCamera(mesh, basis);
-    const [layer] = rasterize([{ mesh, uvs: source.uvs, vertexColors: mesh.colors, texture, alphaTest, layer: 0 }],
-      camera, { width: TILE, height: TILE, layers: 1 });
-    dilate(layer, TILE, TILE, 6);
-    const left = (cards % COLUMNS) * TILE, top = Math.floor(cards / COLUMNS) * TILE;
-    for (let y = 0; y < TILE; y++) rgba.set(layer.albedo.subarray(y * TILE * 4, (y + 1) * TILE * 4), ((top + y) * width + left) * 4);
+    const [layer] = rasterize([{ mesh, uvs: sourceUvs, vertexColors: mesh.colors, texture, alphaTest, layer: 0 }],
+      camera, { width: tile, height: tile, layers: 1 });
+    dilate(layer, tile, tile, Math.min(6, tile / 8));
+    const left = (cards % columns) * tile, top = Math.floor(cards / columns) * tile;
+    for (let y = 0; y < tile; y++) rgba.set(layer.albedo.subarray(y * tile * 4, (y + 1) * tile * 4), ((top + y) * width + left) * 4);
     const { center, right, up, forward, halfWidth, halfHeight } = camera;
-    // Tip the shading normal toward the sky on the vertical planes.
-    const normal = unit(forward.map((value, i) => -value + (i === 1 ? 0.5 : 0)));
+    // With front-face culling, both sides can keep the same up-facing normal.
+    // A slight radial tilt gives neighbouring clusters some directional shading.
+    const normal = pairedFaces ? unit([center[0] * 0.055, 1, center[2] * 0.055])
+      : unit(forward.map((value, i) => -value + (i === 1 ? 0.5 : 0)));
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
-      uvs.push((left + (x > 0 ? TILE : 0)) / width, (top + (y > 0 ? 0 : TILE)) / height);
+      uvs.push((left + (x > 0 ? tile : 0)) / width, (top + (y > 0 ? 0 : tile)) / height);
       return builder.addVertex(center.map((value, i) => value + x * halfWidth * right[i] + y * halfHeight * up[i]), normal);
     });
     const [a, b, c, d] = corners;
     builder.addTriangle(a, b, c);
     builder.addTriangle(a, c, d);
+    if (pairedFaces) {
+      builder.addTriangle(a, c, b);
+      builder.addTriangle(a, d, c);
+    }
     cards++;
   }
   return { primitive: { material: 1, mesh: builder.build(), uvs: Float32Array.from(uvs) }, atlas: { width, height, rgba }, cards, clusters: clusters.length };
 }
 
-export async function makeFarOak(lod0, lowLod, leafTexture, alphaTest) {
+async function modelReader() {
   await Promise.all([MeshoptSimplifier.ready, MeshoptDecoder.ready]);
-  const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
+  return new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
     .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+}
+
+export async function makeFarOak(lod0, lowLod, leafTexture, alphaTest, { pairedFaces = false } = {}) {
+  const io = await modelReader();
   const [[referenceWood, leaves], [wood]] = await Promise.all([readModel(io, lod0), readModel(io, lowLod)]);
-  const simplified = simplifyWood(wood);
-  const crown = bakeCards(leaves, leafTexture, alphaTest);
+  const crown = bakeCards(leaves, leafTexture, alphaTest, pairedFaces);
+  const woodBudget = Math.min(600, 800 - crown.primitive.mesh.indices.length / 3);
+  const simplified = simplifyWood(wood, woodBudget);
   return { ...crown, wood: simplified.primitive, referenceWood, woodError: simplified.error };
+}
+
+export async function makeMiddleOak(lod0, nativeLod1, leafTexture, alphaTest) {
+  const io = await modelReader();
+  const [[, leaves], [wood]] = await Promise.all([readModel(io, lod0), readModel(io, nativeLod1)]);
+  const crown = bakeCards(leaves, leafTexture, alphaTest, true, { clusterCount: 384, tile: 32, columns: 32 });
+  return { ...crown, wood: { ...wood, material: 0 } };
 }
