@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.00 · 2026-12-12 — Faz TGE kapandı. Bölüm, kullanıcının sürdüreceği iyileştirmeler için arşive taşınmadan planda kalıyor.
+**Güncelleme** v3.01 · 2026-12-12 — [TGE sonrası doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) için görsel hedefler, uygulama sırası ve karşılaştırma sahneleri eklendi.
+
+**Önceki güncelleme** v3.00 · 2026-12-12 — Faz TGE kapandı. Bölüm, kullanıcının sürdüreceği iyileştirmeler için arşive taşınmadan planda kalıyor.
 
 **Önceki güncelleme** v2.99 · 2026-12-12 — TGE.7 görsel kabulle kapandı (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli.
 
@@ -863,6 +865,72 @@ Tekrar için depo kökünde `node tests/smoke/tge/prepare.mjs`, ardından `node 
 | Onay bekleyen kararlar | TGE.0 pilotu iki 1 km sahne ve yerel RTX 3060 üzerinde yürütüldü. TGE.1 öncesi profilin paket/brief sahipliği, şema ve elle düzenlemelerin yeniden üretimdeki önceliği; TGE.5 öncesi aktör/asset temsili, collider sahipliği ve çok yüzeyli sorgu davranışı kararlaştırıldı ([TGE.5 sonucu](#tge5-sonucu--11-aralık-2026)). TGE.6 öncesi kalıcı erozyon maskesi kararı verildi: üretim anının analiz rasterı ([TGE.6 sonucu](#tge6-sonucu--12-aralık-2026)). Format, tile/border boyutu, kalıcı erozyon maskesi ihtiyacı ve VT seçimi prototip/ölçümle kesinleşir. |
 | MVP sonrası | Plato/kanyon/havza, buzul/rüzgâr/karst profilleri, deniz sütunu, bazalt sütunları ve doğal kemer kullanıcı seçimiyle genişletilebilir. Gerçek sarkıt kaya çıkıntısı ve mağara girişi için alt/üst yüzey sorgusu, terrain açıklığı ve collider sürekliliği birlikte kanıtlanmalı. Yeni bitki/prop üretimi, su shader'ı ve voxel dünyası bu teslimatın dışında kalır. |
 
+### TGE sonrası doğal arazi ve sahil
+
+**12 Aralık 2026 · Uygulama önerisi.** TGE.0–TGE.7 kapalı kalır. [Araştırma ve ölçümler](../research/worldbuilder-naturalness/README.md) · [11 görsel karşılaştırma](../research/worldbuilder-naturalness/index.html) · [Kıyı kesitleri](../research/worldbuilder-naturalness/kiyi-kesitleri.svg)
+
+İlk hedef, yürüyüş boyunca kayalık bir çayırın çalılığa ve orman açıklığına dönüşmesi. İkinci hedef, denizden yaklaşırken iki kayalık burnun arasında korunaklı bir koy, kıyıda yürürken de farklı eğim ve malzemede plajlar görmek. Başarıyı aynı kamerada oluşan fark ve başka tohumlarda tekrarlanması belirler. Parça sayısı, değişen alan ve bitki yoğunluğu karşılaştırmayı açıklayan ölçümlerdir.
+
+**Görsel etki sırası** yamaç ve örtünün birlikte üretilmesi, yakın zeminin ölçeği ve ayrıntısı, kıyı kesitlerinin çeşitlenmesi. Önce karşılaştırma koşullarını sabitle. İlk iki çalışmayı aynı arazide birbirinden bağımsız dene. Kıyı geometrisi kendi başlangıç kaydı hazır olunca çalışılabilir. Son aşamada yalnız görsel karşılaştırmada kazanan değişiklikleri birleştir.
+
+#### Sabit sahneler
+
+| Sahne | Üretim ve kamera | Hangi soruyu yanıtlıyor? |
+|---|---|---|
+| Hills 91 | 1 km, Meadow, Forest High, Rugged, Granite v5, profil yoğunluğu (açık değer gönderme). Yaklaşık 150 m yürüyüş, başlangıç, orta ve son durak. | `terrain/example-1.jpg` içindeki kayalık çayırdan `terrain/example-2.jpg` içindeki açıklığa doğal geçiş var mı? |
+| Hills 1 ve 1203 | Aynı seçimler. İlk tohumda ayar tamamlanana kadar bu iki tohumu ayır. Her birinde aynı seçim kuralıyla rota ve üç sıradan bakış belirle. | Elle müdahale veya özel bir kadraj olmadan aynı nitelik sürüyor mu? |
+| Valley 37687 | Terraced, katmanlı kumtaşı, Meadow. 1 ve 4 km’de aynı materyal örneğini, kamera yüksekliğini, eğimi ve metre işaretini eşleştir. Ayrıca TGE.7 yakın pozunu koru. | Dünya büyürken doku ve taş tanelerinin fiziksel boyu değişiyor mu? |
+| Coast 1203 | 1 km, batı, Meadow, Rugged, Granite v5. İlk falez, platform, koy ve açık plaj. Denizden, burun üstünden, kıyı boyunca ve su hizasından bak. | Koy ile açık plaj, falez ile platform yalnız biçimden ayırt ediliyor mu? |
+| Coast 91 ve diğer kontroller | [Control](../../tests/smoke/tge/coast.mjs) yüksek dağ, köy, çıkış yolu, göl ve nehir içerir. CoastTerraced 1203, Island ve eski brief’leri de koru. | Yeni düzen su ağzını, geçişleri, diğer profilleri veya eski dünyaları bozuyor mu? |
+
+Hills ve Coast ana sahnelerinde yükseklik Medium, yerleşim yok, yol seçimi `between`, nehir ve göl yok. Aksi yazılmadıkça diğer yoğunluklar Medium. Referans adları yerel `Referans Görseller` klasörüne göre verildi. Pano yerel görsellere ve önceki TGE çekimlerine bağlı. Yeni başlangıç çekimleri güncel paketlerle alınır.
+
+#### Uygulama sırası ve görsel kararlar
+
+- [ ] **1 · Karşılaştırmayı sabitle.** [TGE çekim yardımcıları](../../tests/smoke/tge/shared.mjs) ile geçici starter kopyasında Hills 91 ve Coast 1203 üret. Aynı brief’in ikinci üretiminde tile, global harita, oluşum ve bitki kuralı özetlerini karşılaştır. Eksik model veya yer tutucu varsa kayda geçir ve görsel kıyastan önce çöz. Brief, sürüm, içerik özetleri, kamera konumları, bakış yönleri, görüş açısı, ışık, hava ve kalite ayarlarını kaydet. Devam eden PG çalışmalarında varlıklar değişirse iki tarafı da aynı içerikle çek.
+  - Rotayı değişiklikten önce seç. Yaya çekiminde X/Z ve yön aynı kalır, göz yüksekliği yürünebilir yüzeyden 1,65 m olur. Sabit dış kameralarda konum aynı kalır. Orta uzaklık 20–60 m, genel görünüm 150–300 m. Duraklara ek olarak üç sıradan bakışı değişiklikten önce kaydet.
+  - Her ana durakta dört görünüm al. Tek renk yükseklik yüzeyi, boyalı çıplak zemin, yalnız yapısal kayaların eklendiği zemin, tam örtü. Mevcut `writeBareLevel` bütün grupları kaldırır. Kayalı görünüm için yapısal grupları ayrı tut. Aynı üretimin görünüm kopyalarını kullan.
+  - **Teslim** konumları kayıtlı önceki görüntüler, yürüyüş klibi, referansla yan yana sayfa ve ölçüm tablosu. Yalnız başlangıç kaydıyla görsel iyileşme kabul edilmez.
+  - [12 Aralık başlangıç kaydı](../research/worldbuilder-naturalness/BASELINE.md) · Hills 91 ve Coast 1203 için 21 açı ve iki yürüyüş. İki sahne de uçuşta süre hedefini karşıladı. Yaya rotalarında p95 sırasıyla 33,3 ve 33,5 ms. Görsel karar açık.
+
+- [ ] **2 · Önce çıplak yamacı şekillendir.** [Yeryüzü şekilleri](../../src/engine/worldbuilder/geologyLandforms.ts), [drenaj](../../src/engine/worldbuilder/geologyDrainage.ts) ve mevcut sekilerden sırt doğrultusu, akış, yamaç eğriliği ve koruma uzaklığını al. İlk denemede 12–60 m genişliğinde bir omuz, sığ çanak ve yarıntı ağzında açılan birikim eteği oluştur. Yalnız uygun yamaçlarda çalış, arada kesintisiz sakin çayır bırak. Ölçüleri yamaç genişliğine göre dene.
+  - [Üretimde](../../src/engine/worldbuilder/build/worldBuild.ts) makro arazi ve su kısıtlarından sonra, yapısal kaya rezervasyonları ve yol seçimi öncesinde uygula. Dünya koordinatlarında hesapla. Sonradan yapılan yol ve bina düzlemelerini yeniden şekillendirme. Değişen eğim, drenaj ve taban kesitlerini denetle.
+  - **Karar** tek renk görünümde yaya hizasından sırtın ardı yer yer örtülüyor, orta planda omuz ile çukur ayrışıyor ve yukarıdan yan kol ana oluğa bağlanıyor. Düzenli basamak, yapay hendek, kopuk uç veya tile dikişi varsa örtü eklemeden biçimi düzelt.
+
+- [ ] **3 · Kaya, boya ve bitkiyi aynı yamaca bağla.** [Jeoloji boyası](../../src/engine/worldbuilder/geologySurface.ts), [oluşumlar](../../src/engine/worldbuilder/geologyFormations.ts) ve [örtü](../../src/engine/worldbuilder/groundCover.ts) için açık kaya, ince topraklı omuz, birikim eteği ve korunaklı çukur ağırlıklarını ortak hesapla. Bunları yaklaşık uygunluk değerleri olarak kullan. İlk denemede geçici tut. Kaya doğrultusunu sırtla ilişkilendir. Bazı uçları toprağa göm. Ayak izinin dışında kısa ot, çalı ve genç ağaç kümelerine farklı geçiş genişlikleri ver. Yol ve tabanlardan sonra etkilenen yerde eğimi, oturan kayayı ve boyayı yeniden denetle.
+  - Aynı tohumda yalnız örtü karışımını değiştiren kontrol ile yamaca bağlı adayı karşılaştır. Hills 91’de ölçülen %33,29 baskın orman zemini ve 103 yapısal modülü başlangıç al. Gerçek üretimdeki değerleri yeniden kaydet. Orman boyası, görünen ağaç örtüsü, modül ve bitki sayılarını ayrı yaz. Sayılar belirgin ayrışırsa eşit bütçeli karşılaştırma da göster.
+  - **Karar** otlar kapalıyken kaya zeminden çıkıyor, örtü açılınca açıklık çalılarla ormana bağlanıyor. Kaya çevresinde düzenli halka, kopuk oval lekeler ve tüm yüzeyi örten gürültü kabul edilmez. [PG8](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md) ve [PG11](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg11) içeriklerini sabit tut.
+
+- [ ] **4 · Yakın zemini metreyle ölçekle.** İlk kayıttan sonra 2. ve 3. adımlardan bağımsız denenebilir. [Ölçek hesabını](../../src/render/resources/terrains.ts) koruyarak yalnız deneme kopyalarındaki `lt-meadow`, `lt-earth` ve `lt-rock` için `terrainMetersPerRepeat = 8` ve mevcut UV çarpanlarını dene. Böylece 1 km’deki yaklaşık 10 / 6,96 / 13,33 m ana tekrarlar 4 km’de de korunur. Mevcut kum ve orman tabanı zaten sabit ölçeklidir.
+  - İkinci adayda etkin tekrarı çayır ve toprakta 2–4 m, kayada 4–8 m aralığında dene. Ayrı çekimde normal ve pürüzlülük ekle. [Katman bileşimi](../../src/render/materials/terrainComposite.ts), çim kökü ve kaya teması birlikte incelensin. Doku büyüklüğü, uzak tekrar, eğimde uzama ve hareketli kamerada parıldamayı ayrı değerlendir.
+  - **Karar** aynı metre işaretinde tane boyu dünya boyutundan bağımsız kalır. Yakın yüzey ayrışır, uzakta düzenli ızgara oluşmaz. Yeni malzeme kötüleşirse yalnız ölçek düzeltmesini değerlendir. Ortak starter dosyalarını deney sırasında değiştirme.
+
+- [ ] **5 · Kıyı boyunca kesiti değiştir.** [Kıyı planı](../../src/engine/worldbuilder/geologyCoast.ts) ile [kıyı örnekleyicisi](../../src/engine/terrain/coastSampler.ts) üzerinden burunların uzunluğunu, koy derinliğini, üst kotu, platform genişliğini ve plaj ön eğimini kıyı boyunca birlikte değiştir. Mevcut kesim sınırlarında geçişi sürdür. Falez tepesini iç sırtlara, eteğini su altındaki kaya diline bağla. [Modülleri](../../src/engine/worldbuilder/geologyCoastFormations.ts) yeni kesite oturt. Açık plaj ile dar koyun [kum geçişi](../../src/engine/worldbuilder/island.ts) yerel genişliği izlesin.
+  - Önce aynı malzeme ve sabit Ocean ile şekli sınayıp sonra yüzeyi ekle. Kıyıdan 30 m içeride falez kotunu ve %50 kum sınırını ölç. [Başlangıç yöntemiyle](../research/worldbuilder-naturalness/README.md) her tipin orta kesitini −30…+90 m aralığında üst üste çiz. Segment sınırları değişirse hem eski konumlardan hem yeni tip merkezlerinden kesit al.
+  - **Karar** mevcut 12,35–12,38 m falez hattının düz duvar görünümü kırılır. Koy ve açık plajın 62–62,5 m’de biten ortak kum bandı yerini dar cep ve geniş plaja bırakır. Kesitlerin ayrılması kadar kıyı boyunca kesintisiz yürüyüş, deniz tabanının devamı, su çizgisi ve nehir ağzı da değerlendirilir.
+
+- [ ] **6 · Birleşik sürümü karşılaştır.** Hills 91 için mevcut, yalnız yamaç ve örtü, yalnız materyal, ikisi birlikte olmak üzere dört sürümü aynı kadrajlarda göster. Ayrı kazanımlar birleşimde kayboluyorsa ilgili adıma geri dön. Hills 1 ve 1203’te aynı ayarları elle düzeltmeden tekrarla. Kıyıda aşağıdaki altı görünümü ayrı değerlendir. Bir tohumda bulunmayan tip için ikinci bir kayıtlı deneme sahnesi kullan. Her kıyıya altı tipi zorla yerleştirme.
+
+#### Sahil için görsel kabul
+
+| `ocean` hedefi | Görülecek fark | Bakış |
+|---|---|---|
+| Akdeniz tipi kayalık kıyı | Uzunlukları farklı iki burun, arada dar kum cebi ve su altında devam eden kayalar | Yüksekten koy bütünü ve burun üzerinden çapraz bakış |
+| Cliff Coast | Kesintili tepe çizgisi, düşey yarık, eteğinde kopmuş bloklar | Denizden karşı ve kıyıya paralel |
+| Rocky Shore | Dik kaya, kırık platform ve aralıklı taş cepleri | Su hizası ve yürüyüş |
+| Pebble Beach | Eğimli ön yüz, çakıl sırtı ve koyu su kenarı | Yakın taş silüeti ve orta mesafede kıyı yayı |
+| Doğal kumlu sahil | Ot kümelerini taşıyan alçak sırt, gerisinde çukur | Kıyıya enine, yanal ışıkta |
+| Sandy Beach | Sakin geniş yüzey, ince ıslak hat ve otlu arka kıyı | Kıyı boyunca uzun bakış |
+
+Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı için gereken yeni model kalitesini ayrıca kaydet. Mevcut içerikle sağlanamayan öğeyi açık bırak. Su rengini, köpüğü veya gün batımını değiştirerek biçim farkı gösterme.
+
+#### Doğrulama ve yayına alma kararı
+
+- **Uyumluluk.** İlk deney geçici proje kopyasında kalır. Legacy, v1–v5 ve kayıtlı dünyalar aynı girdiden aynı çıktıyı vermeli. Yeni davranış için profil sürümü, yeni dünyadaki seçim ve içerik sahipliği geçişten önce kararlaştırılır. Mevcut seçimler ve elle yapılan düzenlemeler sessizce değiştirilmez. 2 m aralık, sekiz boya katmanı ve mevcut yüzey önbelleği korunur. Yeni kalıcı raster, VT, su shader’ı ve genel yoğunluk artışı bu kapsamda yok.
+- **Üretim ve editör.** Aynı tohum ve sürümde tekrarlanabilirlik, tile sınırı, su kotu, yol ve bina tabanı koruması, ayağı boşta kalan kaya ve geçişi kapatan collider için ilgili kontrolleri çalıştır. [Önizleme](../../src/engine/worldbuilder/randomWorldPreview.ts) ile son üretimde ana şekil ve bölgeler örtüşmeli. 2 km üstünde önizlemenin erozyonu atladığını hesaba kat. Editör ve CLI aynı brief’i kullansın. Kaydet, aç, Play ve elle düzenleme sonrası geri alma akışını denetle.
+- **Ölçüm.** Başlıklı gerçek WebGPU, 1080p High, DPR 1, sabit kalite ve aynı cihaz. 1 km’de TGE.0 ölçüm rotasını yeni yürüyüşten ayrı raporla. Mevcut karşılaştırma bütçesi ortalama ≤14 ms ve p95 ≤16,6 ms. Üretim süresi, CPU, GPU, p99, draw, bellek ve çarpışma sayısını önce ve sonra yaz. 4 km Valley’deki mevcut CPU aşımını ayrıca göster. Bir başarısızlığı diğer sahnelerin ortalamasıyla kapatma.
+- **Teslim.** Her aday için referans, önceki görünüm, aday ve ölçüm farkını yan yana sun. Kalan kusurları sahne bazında yaz. Kullanıcı görsel kararından önce kutuları kapatma veya referans görüntüleri değiştirme.
+
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
 
 Her teknik için: hipotez, küçük deneme, §2.10 ölçümü, geri alma yolu, kullanıcı
@@ -968,6 +1036,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+12 Aralık 2026 — v3.01 · [TGE sonrası çalışma planı](#tge-sonrası-doğal-arazi-ve-sahil) eklendi. İlk üç öncelik yamaç ve örtü, yakın zemin materyalleri ve kıyı kesitleri. İlk iş Hills 91 ve Coast 1203 için karşılaştırma kaydı. Uygulama ve görsel kabul bekliyor.
 
 12 Aralık 2026 — v3.00: **Faz TGE kapandı** (TGE.0–TGE.7, [bölüm](#faz-tge--world-builder-jeolojisi-ve-ortak-arazi-yüzeyi)). Kullanıcı kararıyla bölüm arşive taşınmadı, iyileştirmeler sürecek. Faz dışı açık işler bölümün başında listeli.
 

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Builder · Başlangıç çekimleri</title>
+<style>
+:root{color-scheme:dark;--paper:#f6f2e4;--muted:#b3c5bd;--line:#405550;--accent:#efc580}
+*{box-sizing:border-box}
+body{max-width:1800px;padding:2.5vw 4vw 4vw;margin:auto;background:#10241f;color:var(--paper);font:16px/1.5 "Segoe UI",sans-serif}
+h1,h2{font-family:Georgia,serif;font-weight:400;margin:8px 0 16px;line-height:1.2}
+h1{font-size:clamp(32px,3.4vw,58px)}h2{font-size:32px}
+small,figcaption,footer,.sub{font-size:14px;color:var(--muted)}
+header,.toolbar,nav,.labels{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-size:13px;letter-spacing:.09em;color:var(--accent)}
+nav{justify-content:flex-start;margin:15px 0}
+a{color:var(--accent);text-underline-offset:3px}
+button,select{background:#182f2a;color:var(--paper);border:1px solid #526960;border-radius:7px;padding:9px 13px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);color:#172823;border-color:var(--accent)}
+.group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.toolbar{border-top:1px solid var(--line);padding:16px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+figure{margin:0}img,video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0b1815;border-radius:6px}
+figcaption{display:flex;justify-content:space-between;align-items:center;padding:4px 0 7px}
+.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#pair{display:none}#pair.on{display:grid}.hidden{display:none}
+section{border-top:1px solid var(--line);padding:24px 0;margin-top:20px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+th{color:var(--muted);font-size:14px;font-weight:500}.warn{color:#ffbc83}
+.note{max-width:95ch;color:var(--muted)}#hint{max-width:108ch;margin:16px 0}
+@media(max-width:820px){.grid{grid-template-columns:1fr}body{font-size:15px}header{margin-top:12px}nav{gap:8px}}
+</style>
+<header><span>FORGE WEBGPU &nbsp; / &nbsp; WORLD BUILDER</span><span>01 &nbsp; · &nbsp; BAŞLANGIÇ KAYDI</span></header>
+<h1>Kayalık çayırdan kıyıya</h1>
+<div class="labels"><span class="sub">1.024 × 1.024 m &nbsp; · &nbsp; Granit v5 &nbsp; · &nbsp; 1080p High &nbsp; · &nbsp; Yaz, açık hava, 16.00</span>
+<div class="controls"><a href="#walks">Yürüyüşler</a><a href="#timing">Ölçümler</a></div></div>
+<nav><button id="hills">Hills 91</button><button id="coast">Coast 1203</button>
+<span style="flex:1"></span><button id="four">Dört görünüm</button><button id="two">Hedefle karşılaştır</button></nav>
+<div class="toolbar"><div class="group"><button id="prev" aria-label="Önceki açı">←</button>
+<select id="pose" aria-label="Kamera"></select><button id="next" aria-label="Sonraki açı">→</button>
+</div><span class="sub" id="xyz"></span></div>
+<div class="grid" id="views"></div>
+<div class="grid" id="pair"></div>
+<p id="hint"></p>
+<small>Görseli tam boy açmak için üzerine tıklayın. Klavyedeki oklarla açı değiştirin. Hedefler farklı yerlerden ve farklı ışık koşullarından alınmıştır.</small>
+<section id="walks"><h2>Yaya hizasında iki rota</h2>
+<div class="grid" id="videos"></div>
+<p class="note">Kamera zeminin 1,65 m üzerinde, 4 m/sn hızla ilerliyor. Kayıt sırasında video kodlaması açık. Aşağıdaki ölçümler ayrı bir geçişten geliyor.</p></section>
+<section id="timing"><h2>Kare süreleri</h2>
+<div style="overflow:auto"><table><thead><tr><th>Rota</th><th>Ortalama</th><th>p95</th><th>p99</th><th>GPU ort.</th><th>CPU gönderim ort.</th><th>Draw medyanı</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p class="note">Süreler milisaniye. P95, karelerin %95’inin altında kaldığı süreyi gösterir. Turuncu değerler 14 ms ortalama veya 16,6 ms p95 eşiğini aşar. GPU, kayan zaman damgası ortalamalarından alınır. CPU gönderimi, toplam CPU süresinin bir bölümüdür.</p>
+<p class="note">Her rota öncesi 10 sn ısınma. Uçuş 60 m, 15 sn. TGE.0 kıyı açısı korunuyor. Hills için aynı ölçüm yöntemi yeni bir açıyla kullanılıyor.</p>
+<div id="links" class="controls"></div></section>
+<footer>Görseller ve kayıtlar bu çalışmanın yerel klasöründedir. Hedef fotoğrafları masaüstündeki Referans Görseller klasöründen okunur.</footer>
+<script>
+const data = /*RESULTS*/null;
+const $=id=>document.getElementById(id);
+const labels={overview:"Genel görünüm",middle:"Yamaç",stone:"Kaya teması",start:"Yürüyüş başlangıcı",half:"Ara durak",end:"Yürüyüş sonu",cliff:"Falez",ledge:"Kaya platformu",headland:"Burun",cove:"Koy",beach:"Açık plaj",control1:"Kontrol 1",control2:"Kontrol 2",control3:"Kontrol 3"};
+const layers={clay:"01 · Tek renk zemin",bare:"02 · Boyalı zemin",rock:"03 · Yapısal kayalar",covered:"04 · Tam örtü"};
+const num=(n,d=1)=>n.toLocaleString("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d});
+let name="Hills",compare=false;
+function figure(label,url){
+  const node=document.createElement("figure");
+  const title=document.createElement("figcaption"); title.textContent=label;
+  const link=document.createElement("a"); link.href=url; link.target="_blank";link.rel="noopener";
+  const img=new Image(); img.src=url; img.alt=label; link.append(img);node.append(title,link);return node;
+}
+function scene(key){
+  name=key;
+  $("hills").setAttribute("aria-pressed",key==="Hills");$("coast").setAttribute("aria-pressed",key==="Coast");
+  $("pose").replaceChildren(...data[key].poses.map((p,i)=>new Option(String(i+1).padStart(2,"0")+" · "+labels[p.id],p.id)));
+  $("pose").value=key==="Hills"?"middle":"cliff";
+  render();
+}
+function render(){
+  const id=$("pose").value, p=data[name].poses.find(p=>p.id===id);
+  $("xyz").textContent="X / Y / Z   "+p.position.map(v=>num(v)).join("  /  ")+" m   ·   44°";
+  const src=mode=>"shots/"+name+"-"+mode+"-"+id+".png";
+  $("four").setAttribute("aria-pressed",!compare); $("two").setAttribute("aria-pressed",compare);
+  $("views").classList.toggle("hidden",compare); $("pair").classList.toggle("on",compare);
+  const ref=data[name].targets[id];
+  if(compare){
+    $("pair").replaceChildren(figure("Görsel hedef · "+ref.split("/").at(-1),"../../../../Referans Görseller/"+ref+".jpg"),figure(layers.covered,src("covered")));
+  }else{
+    $("views").replaceChildren(...Object.entries(layers).map(([k,v])=>figure(v,src(k))));
+  }
+  $("hint").textContent=data[name].notes[id]||data[name].notes.control;
+}
+function change(step){
+  const sel=$("pose");sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length;render();
+}
+$("prev").onclick=()=>change(-1); $("next").onclick=()=>change(1);$("pose").onchange=render;
+$("hills").onclick=()=>scene("Hills");$("coast").onclick=()=>scene("Coast");
+$("four").onclick=()=>{compare=false;render()};$("two").onclick=()=>{compare=true;render()};
+document.addEventListener("keydown",e=>{
+  if(["VIDEO","SELECT"].includes(e.target.tagName))return;
+  if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();change(e.key==="ArrowRight"?1:-1)}
+});
+for(const [key,row] of Object.entries(data)){
+  const video=document.createElement("video");video.controls=true;video.preload="none";
+  video.src=key+"-walk.mp4";video.poster="shots/"+key+"-covered-start.png";
+  const el=document.createElement("figure"),caption=document.createElement("figcaption");
+  caption.textContent=row.title+"  ·  "+num(row.metres)+" m";
+  el.append(caption,video);$("videos").append(el);
+  for(const [label,r] of Object.entries(row.routes)){
+    const line=$("metrics").insertRow(),f=r.frameMs;
+    line.insertCell().textContent=row.title+" · "+label;
+    [f.mean,f.p95,f.p99,r.gpuMs.mean,r.renderSubmitMs.mean,r.drawCalls.median].forEach((n,i)=>{
+      const cell=line.insertCell();cell.textContent=num(n,i===5?0:2);
+      if(i===0&&n>14||i===1&&n>16.6)cell.className="warn";
+    });
+  }
+}
+for(const [t,url] of Object.entries({"Üretim kaydı":"generation.json","Kameralar":"cameras.json","Hills ölçümü":"shots/Hills-covered.json","Coast ölçümü":"shots/Coast-covered.json","Hills rota kontrolü":"Hills-walk.json","Coast rota kontrolü":"Coast-walk.json"})){
+  const a=document.createElement("a");a.href=url;a.textContent=t;$("links").append(a);
+}
+scene("Hills");
+</script>
+</html>
