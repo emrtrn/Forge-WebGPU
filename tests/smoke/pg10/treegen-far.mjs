@@ -16,7 +16,7 @@ import { openWorldProject, readLabelBytes } from "../../../tools/world/worldProj
 import { REPO_ROOT, SMOKE_VIEWPORT } from "../renderPaths.ts";
 import { openSmokeLevel } from "../smokePage.ts";
 import { requireWebGpu, watchPageErrors, withCaptureBrowser } from "../tge/shared.mjs";
-import { makeFarOak } from "./treegen-far-geometry.mjs";
+import { makeFarOak } from "../../../tools/procgen/treegenCards.mjs";
 import { crownLuminance, mask, measureNaturalTransition, overlap, pixels, strip } from "./treegen-far-transition.mjs";
 
 const [baselinePath, mode] = process.argv.slice(2);

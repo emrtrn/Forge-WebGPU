@@ -392,6 +392,8 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   const ownsDocument = (path: string, id: string): boolean => {
     if (generator === "tree" && path === `${folder}/${stem}_leaf.material.json` && id === outputId(entry.id, "tree/leafMaterial")) return true;
     if (generator === "deadwood" && path === `${folder}/${stem}_heartwood.material.json` && id === outputId(entry.id, "deadwood/heartwoodMaterial")) return true;
+    if (generator === "treegen" && [1, 2].some(lod => path === `${folder}/${stem}_lod${lod}_cards.material.json` &&
+        id === outputId(entry.id, `treegen/lod${lod}/cards/material`))) return true;
     const prefix = `${folder}/${stem}_`, suffix = ".foliagetype.json";
     const middle = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : "";
     const seed = /^\d+(_young)?$/.test(middle) ? middle : undefined;
@@ -477,7 +479,8 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       if (draft) publication = result;
     }
     return {
-      recipe: label, generator, generatorVersion: generator === "grass" ? grassGeneratorVersion((doc as GrassRecipeData).form) : GENERATOR_VERSIONS[generator],
+      recipe: label, generator, generatorVersion: generator === "grass" ? grassGeneratorVersion((doc as GrassRecipeData).form)
+        : generator === "treegen" ? doc.adapterVersion as number : GENERATOR_VERSIONS[generator],
       files, removed, stats, warnings, milliseconds: Math.round(performance.now() - started), ...(publication ? { publication } : {}),
     };
   } finally {

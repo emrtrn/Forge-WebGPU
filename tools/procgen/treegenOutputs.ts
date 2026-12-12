@@ -7,8 +7,9 @@ import { promisify } from "node:util";
 import { isJsonObject, type JsonObject } from "../../src/core/index.ts";
 import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
 import { compressGlb } from "./glbCompress.ts";
-import { encodeRgbaKtx2 } from "./ktx2.ts";
+import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, sha256, type Output } from "./outputs.ts";
+import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
 
 const VERSION = "2.1.0";
 const COMMIT = "a9ef045835155df44eb5b3ec6ad1fbef980a5646";
@@ -23,6 +24,7 @@ interface TreeGenInput {
   readonly recipe: JsonObject;
   readonly profile: "game" | "full";
   readonly lodFactors?: readonly number[];
+  readonly forest?: true;
 }
 
 interface TreeGenSurface {
@@ -46,10 +48,14 @@ function readTreeGenInput(data: JsonObject): TreeGenInput {
   if (!isJsonObject(source) || source.version !== VERSION || source.commit !== COMMIT || source.archiveSha256 !== ARCHIVE_SHA256) {
     throw new Error(`TreeGen source must be v${VERSION}, commit ${COMMIT}, archive SHA-256 ${ARCHIVE_SHA256}`);
   }
-  if (adapterVersion !== ADAPTER_VERSION) throw new Error(`TreeGen adapterVersion must be ${ADAPTER_VERSION}`);
   if (!isJsonObject(recipe) || recipe.species !== "English Oak" || recipe.seed !== 334 || recipe.asset !== undefined) {
     throw new Error("This TreeGen adapter supports English Oak, seed 334.");
   }
+  if (profile === "forest") {
+    if (adapterVersion !== 2 || lodFactors !== undefined) throw new Error("TreeGen forest profile requires adapterVersion 2 and uses fixed LOD factors.");
+    return { recipe, profile: "game", forest: true, lodFactors: [0.08, 0.00597, 0.0001, 0.12] };
+  }
+  if (adapterVersion !== ADAPTER_VERSION) throw new Error(`TreeGen adapterVersion must be ${ADAPTER_VERSION}`);
   if (profile !== "game" && profile !== "full") throw new Error("TreeGen profile must be game or full");
   if (lodFactors === undefined) return { recipe, profile };
   if (profile !== "game" || !Array.isArray(lodFactors) || lodFactors.length !== 3 ||
@@ -113,18 +119,20 @@ export async function treegenOutputs(
   engineRoot: string, recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[],
 ): Promise<Output[]> {
   const input = readTreeGenInput(data);
-  const { lods, surfaces, height } = await generateGeometry(engineRoot, input);
+  const { lods: native, surfaces, height } = await generateGeometry(engineRoot, input);
   const seed = 334;
   const outputs: Output[] = [];
-  const generated = { recipe: recipeId, generator: "treegen", generatorVersion: ADAPTER_VERSION };
+  const generated = { recipe: recipeId, generator: "treegen", generatorVersion: input.forest ? 2 : ADAPTER_VERSION };
   const id = (role: string): string => outputId(recipeId, `treegen/${role}`);
   const materials = [];
+  let leafAlbedo: Uint8Array | undefined;
   for (const surface of surfaces) {
     const { name, alphaTest, baseColor, roughness, metalness, aoIntensity } = surface;
     const slots = {} as Record<typeof SLOTS[number], string>;
     for (const slot of SLOTS) {
       const { width, height, data: rgba } = surface.maps[slot];
       const bytes = await encodeRgbaKtx2(width, height, rgba, { srgb: slot === "albedo" });
+      if (name === "leaf" && slot === "albedo") leafAlbedo = bytes;
       slots[slot] = id(`${name}/${slot}`);
       binaryWithMeta(outputs, `${folder}/${stem}_${name}_${slot}.ktx2`, slots[slot], "forge.texture@2", bytes,
         { anisotropy: 4, mipmaps: true }, generated, PROVENANCE);
@@ -139,27 +147,60 @@ export async function treegenOutputs(
     });
   }
 
+  const model = async (name: string, lod: number, primitives: GlbPrimitive[], factor: number, cards: boolean): Promise<Uint8Array> =>
+    compressGlb(writeGlb({
+      nodes: [{ name, primitives, extras: { forgeGenerated: { ...generated, seed, lod },
+        treegen: { version: VERSION, commit: COMMIT, profile: input.forest ? "forest" : input.profile, factor,
+          ...(cards ? { leafClusterCards: true } : {}) } } }],
+      materials: surfaces.map(surface => ({ name: surface.name, doubleSided: surface.name === "bark" || !cards })),
+      generator: `TreeGen ${VERSION} / Forge adapter ${generated.generatorVersion}`,
+    }));
+
+  const lods = native.slice(0, 3);
+  const cardMaterials = new Map<number, string>();
+  if (input.forest) {
+    const baselines = await Promise.all([3, 1, 2].map(i => model(`source-lod${i}`, i, native[i]!.primitives, native[i]!.factor, false)));
+    const decoded = await decodeKtx2Rgba(leafAlbedo!);
+    const texture = { width: decoded.width, height: decoded.height, rgba: decoded.data };
+    const leaf = surfaces[1]!;
+    const bakes = [
+      await makeMiddleOak(baselines[0]!, baselines[1]!, texture, leaf.alphaTest),
+      await makeFarOak(baselines[0]!, baselines[2]!, texture, leaf.alphaTest, { pairedFaces: true }),
+    ];
+    for (const [i, bake] of bakes.entries()) {
+      const lod = i + 1, role = `lod${lod}/cards`;
+      const atlas = id(`${role}/atlas`), material = id(`${role}/material`);
+      const bytes = await encodeRgbaKtx2(bake.atlas.width, bake.atlas.height, bake.atlas.rgba, { srgb: true });
+      binaryWithMeta(outputs, `${folder}/${stem}_lod${lod}_cards.ktx2`, atlas, "forge.texture@2", bytes,
+        { anisotropy: 4, mipmaps: true }, generated, PROVENANCE);
+      documentOutput(outputs, `${folder}/${stem}_lod${lod}_cards.material.json`, {
+        schema: "forge.material/1", id: material, materialType: "standard", baseColor: "#d2d2d2",
+        baseColorTexture: atlas, alphaMode: "mask", alphaTest: 0.32, side: "front", flipY: false,
+        roughness: leaf.roughness, metalness: leaf.metalness,
+      });
+      lods[lod] = { ...lods[lod]!, primitives: [bake.wood, bake.primitive] };
+      cardMaterials.set(lod, material);
+    }
+  }
+
   const chain = [];
   const screenSizes = [1, 0.42, 0.17];
   const budgets = [40_000, 5_000, 800];
   let radius = 0;
   for (const [lod, { factor, primitives }] of lods.entries()) {
     const name = `${stem}_${seed}_lod${lod}`;
-    const bytes = await compressGlb(writeGlb({
-      nodes: [{ name, primitives, extras: { forgeGenerated: { ...generated, seed, lod },
-        treegen: { version: VERSION, commit: COMMIT, profile: input.profile, factor } } }],
-      materials: surfaces.map(surface => ({ name: surface.name, doubleSided: true })),
-      generator: `TreeGen ${VERSION} / Forge adapter ${ADAPTER_VERSION}`,
-    }));
+    const cardMaterial = cardMaterials.get(lod);
+    const bytes = await model(name, lod, primitives, factor, cardMaterial !== undefined);
     const mesh = id(`${seed}/lod${lod}`);
     chain.push({ mesh, screenSize: screenSizes[lod]! });
     binaryWithMeta(outputs, `${folder}/${name}.glb`, mesh, "forge.model@2", bytes,
-      { materials, optimize: GENERATED_MODEL_OPTIMIZE }, generated, PROVENANCE);
+      { materials: cardMaterial ? [materials[0]!, cardMaterial] : materials, optimize: GENERATED_MODEL_OPTIMIZE }, generated, PROVENANCE);
     const counts = primitives.map(({ mesh }) => ({ vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3 }));
     const vertices = counts.reduce((total, part) => total + part.vertices, 0);
     const triangles = counts.reduce((total, part) => total + part.triangles, 0);
     stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles (bark ${counts[0]!.triangles}, leaf ${counts[1]!.triangles}, factor ${factor})`);
     if (input.profile === "game" && triangles > budgets[lod]!) {
+      if (input.forest) throw new Error(`${name}: ${triangles} triangles exceed the forest LOD${lod} budget ${budgets[lod]}`);
       warnings.push(`${name}: ${triangles} source triangles exceed the experimental LOD${lod} target ${budgets[lod]}`);
     }
     if (lod === 0) for (const { mesh: { positions } } of primitives) {
@@ -168,7 +209,7 @@ export async function treegenOutputs(
   }
   const family = id("family");
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
-    schema: "forge.plantFamily/1", id: family, generatorVersion: ADAPTER_VERSION,
+    schema: "forge.plantFamily/1", id: family, generatorVersion: generated.generatorVersion,
     prototypes: [{ seed, height: round(height), lods: chain }],
     materials: { wood: materials[0]!, leaf: materials[1]! },
     collider: "none", sway: { amplitude: 0 }, response: { habit: "deciduous" },

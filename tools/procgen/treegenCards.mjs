@@ -1,11 +1,11 @@
-// Experimental LOD2. All geometry and leaf colour come from the CLI's TreeGen outputs.
+// Cluster cards from TreeGen's own leaf geometry and textures.
 import assert from "node:assert/strict";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
-import { dilate, rasterize } from "../../../src/engine/procgen/bake/rasterizer.ts";
-import { MeshBuilder } from "../../../src/engine/procgen/mesh.ts";
-import { cross, dot, pointAt, unit } from "../../../src/engine/procgen/vector.ts";
+import { dilate, rasterize } from "../../src/engine/procgen/bake/rasterizer.ts";
+import { MeshBuilder } from "../../src/engine/procgen/mesh.ts";
+import { cross, dot, pointAt, unit } from "../../src/engine/procgen/vector.ts";
 
 const CLUSTERS = 32;
 const TILE = 64;
@@ -24,7 +24,8 @@ function floats(accessor) {
 }
 
 async function readModel(io, path) {
-  const [node] = (await io.read(path)).getRoot().listNodes();
+  const model = typeof path === "string" ? await io.read(path) : await io.readBinary(path);
+  const [node] = model.getRoot().listNodes();
   const scale = node.getWorldScale(), offset = node.getWorldTranslation();
   const [x, y, z, w] = node.getWorldRotation();
   assert.ok(Math.hypot(x, y, z) < 1e-10 && Math.abs(Math.abs(w) - 1) < 1e-10, "Expected an unrotated TreeGen model");

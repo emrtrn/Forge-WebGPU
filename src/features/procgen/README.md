@@ -29,3 +29,13 @@ Prosedürel üretim tarifleri (bitki ve prop planı PG0 / PG1; kullanıcı karar
   tarifin artık yazmadığı kendi dosyaları silinir, başkasının dosyasına
   dokunulmaz.
 - Başlangıç ön ayarları starter paketinde (PK6, kullanıcı 2026-11-18).
+
+## TreeGen English Oak 334
+
+`*.treegenrecipe.json` tarifleri özgün TreeGen JSON'unu, sabit kaynak
+kimliğini ve Forge adaptör sürümünü taşır. `game` ve `full` profilleri
+TreeGen'in kendi LOD'larını kullanır. `forest` (adaptör 2) 32.362 / 4.884 /
+791 üçgenlik zinciri seçer ve orta ile uzak taç için KTX2 atlasları pişirir.
+İki örnek tarif `tests/smoke/pg10/` içinde. Tarifi proje içerik köküne
+kopyalayıp aynı `forge generate --project <proje> --recipe <tarif>`
+komutunu kullan. `--dry-run` dosya planını gösterir.
