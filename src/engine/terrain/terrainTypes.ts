@@ -139,6 +139,7 @@ export interface WorldTerrainDef {
 export const TERRAIN_DEF_SUFFIX = ".terrain.json";
 export const TERRAIN_TILE_SUFFIX = ".tile.bin";
 export const TERRAIN_GLOBAL_SUFFIX = ".global.bin";
+export const TERRAIN_GEOLOGY_SUFFIX = ".geology.bin";
 
 export function isWorldTerrainPath(path: string): boolean {
   return path.endsWith(TERRAIN_DEF_SUFFIX);

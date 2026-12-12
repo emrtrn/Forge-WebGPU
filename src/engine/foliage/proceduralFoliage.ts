@@ -6,6 +6,7 @@ import {
 } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
 import { createFormationSampler, type TerrainGeology } from "../terrain/terrainGeology.ts";
+import { createCoastSampler } from "../terrain/coastSampler.ts";
 import { terrainMaskAt, terrainMaskBand } from "../terrain/terrainMask.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
@@ -160,12 +161,14 @@ export function globalFoliageSurface(
 export { foliageCellSeed };
 export const MAX_FOLIAGE_CELL_INSTANCES = 4096;
 
-type FormationRegion = Pick<TerrainGeology, "formations" | "offset">;
+type FormationRegion = Pick<TerrainGeology, "formations" | "offset" | "coast">;
 
 function withFormationExclusion(surface: FoliageSurface, region: FormationRegion | undefined): FoliageSurface {
-  if (!region?.formations?.length) return surface;
+  if (!region?.formations?.length && !region?.coast) return surface;
   const formationAt = createFormationSampler(region);
-  return { ...surface, excludesPlacement: (x, z) => formationAt(x, z) !== undefined || !!surface.excludesPlacement?.(x, z) };
+  const coast = region.coast && createCoastSampler(region.coast.shoreSeed, region.coast, region.offset);
+  return { ...surface, excludesPlacement: (x, z) => formationAt(x, z) !== undefined
+    || !!coast?.sample(x, z).rocky || !!surface.excludesPlacement?.(x, z) };
 }
 
 export interface FoliageCellRequest {

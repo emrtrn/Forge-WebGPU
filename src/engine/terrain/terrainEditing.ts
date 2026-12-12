@@ -22,6 +22,7 @@ import { createServiceKey } from "../../core/world/services.ts";
 import type { TerrainDirtyRect } from "./terrainEdit.ts";
 import type { LandscapeWeightBrushMode } from "./landscapeBrush.ts";
 import type { TerrainEditSession } from "./terrainEditSession.ts";
+import type { GeologyView } from "./geologyOverlay.ts";
 import { DEFAULT_TERRAIN_SCULPT_SETTINGS, type TerrainSculptSettings, type TerrainSculptTool } from "./terrainSculpt.ts";
 
 /** Forge's World Terrain sculpt tools, in its order. */
@@ -45,8 +46,8 @@ export type LandscapePaintPanel = "brush" | "auto";
  * preview; `surface` (plan phase 8e, Forge's planned Surface mode) colours each
  * layer by its physical material, blended by the paint weights.
  */
-export type LandscapeViewMode = "lit" | "height" | "slope" | "layer" | "surface";
-export const LANDSCAPE_VIEW_MODES: readonly LandscapeViewMode[] = ["lit", "height", "slope", "layer", "surface"];
+export const LANDSCAPE_VIEW_MODES = ["lit", "height", "slope", "layer", "surface", "geology"] as const;
+export type LandscapeViewMode = typeof LANDSCAPE_VIEW_MODES[number];
 
 /** The Surface view's colour of a physical material (linear RGB); a neutral layer (no physical material) is dark grey. */
 export const SURFACE_VIEW_COLORS: Readonly<Record<string, readonly [number, number, number]>> = {
@@ -76,6 +77,7 @@ export interface LandscapeSettings extends TerrainSculptSettings {
   /** The paint layer's id; one a terrain does not have paints nothing (the panel picks the terrain's first). */
   readonly activeLayerId: string;
   readonly viewMode: LandscapeViewMode;
+  readonly geologyView: GeologyView;
   readonly splineTool: LandscapeSplineTool;
   /** Splines mode's selection (5d step 5, user decision: the page's, never an undo step of its own): the active spline, its active point and segment. */
   readonly activeSplineId: string | null;
@@ -103,6 +105,7 @@ export const DEFAULT_LANDSCAPE_SETTINGS: Readonly<LandscapeSettings> = {
   paintPanel: "brush",
   activeLayerId: "",
   viewMode: "lit",
+  geologyView: "protection",
   splineTool: "draw",
   activeSplineId: null,
   activeSplinePointId: null,

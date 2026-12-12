@@ -20,6 +20,8 @@ import { smoothstep, snowCoversTerrain, wetShare, type SurfacePattern, type Surf
 import { SNOW_FULL_GRIP_DEPTH, terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
+import { createCoastSampler } from "./coastSampler.ts";
+import type { CoastSegmentKind } from "./terrainGeologyCoast.ts";
 import { terrainFaceNormalAt, terrainHeightAt, terrainLayerWeightsAt, terrainTileAddressAt, type TerrainTileLookup } from "./terrainHeightQuery.ts";
 import { createFormationSampler, createGeologySampler, GEOLOGY_EXCLUSION_THRESHOLD, type GeologyFormation,
   type GeologyInfluence, type TerrainGeologySelection } from "./terrainGeology.ts";
@@ -43,6 +45,7 @@ export type TerrainSurfaceResult =
     influence: Readonly<GeologyInfluence>;
     /** Generated footprint in the terrain frame. Moving a rock actor leaves the marker in place. */
     formation?: GeologyFormation["kind"];
+    coast?: { kind: CoastSegmentKind; rocky: boolean };
     excludesPlacement: boolean;
   };
 
@@ -51,6 +54,8 @@ export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDe
   const declared = new Set(def.tiles.map(({ key }) => key));
   const geologyAt = createGeologySampler(def.geology);
   const formationAt = createFormationSampler(def.geology);
+  const shore = def.geology?.coast;
+  const sampler = shore && createCoastSampler(shore.shoreSeed, shore, def.geology?.offset);
   return (id: string, x: number, z: number): TerrainSurfaceResult => {
     if (id !== terrainId) return { status: "outside" };
     const address = terrainTileAddressAt(def, x, z, (tx, tz) => declared.has(tileKey(tx, tz)));
@@ -63,6 +68,7 @@ export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDe
     const owner = { tile: (cx: number, cz: number) => cx === tx && cz === tz ? tile : undefined };
     const influence = geologyAt(x, z);
     const formation = formationAt(x, z);
+    const coast = sampler?.sample(x, z);
     return {
       status: "ready", tile: key,
       height: terrainHeightAt(def, owner, x, z)!,
@@ -71,7 +77,8 @@ export function createTerrainSurfaceQuery(terrainId: string, def: WorldTerrainDe
       geology: def.geology?.selection ?? null,
       influence,
       ...(formation ? { formation } : {}),
-      excludesPlacement: formation !== undefined || influence.exclusion >= GEOLOGY_EXCLUSION_THRESHOLD,
+      ...(coast ? { coast } : {}),
+      excludesPlacement: formation !== undefined || !!coast?.rocky || influence.exclusion >= GEOLOGY_EXCLUSION_THRESHOLD,
     };
   };
 }

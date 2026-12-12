@@ -57,6 +57,8 @@ export class TerrainEditSession {
   documentRevision: string | null;
   /** Revision of the far map part when read; null when it did not exist or is unknown. */
   globalRevision: string | null;
+  /** Immutable generation snapshot. Landscape saves never write or delete this part. */
+  geologyAnalysis: { bytes: Uint8Array; revision: string | null } | null = null;
   /** The far map the editor keeps current per dab; null until a view gives one. */
   global: TerrainGlobalAttributes | null = null;
   private readonly revisions = new Map<string, number>();

@@ -54,6 +54,7 @@ import { TerrainLodSelector, terrainResidentTileKeys, type TerrainLodBox, type T
 import { TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_DEPTH_RANGE } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } from "../../engine/terrain/terrainRenderData.ts";
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
+import { geologyOverlaySize, rasterizeGeologyOverlay, type GeologyView } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainSlotPool } from "../../engine/terrain/terrainSlotPool.ts";
 import { parseTileKey, tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import type { TerrainDrawnNode, TerrainVisualSurface } from "../../engine/terrain/terrainVisualHeight.ts";
@@ -181,7 +182,9 @@ export class TerrainView {
   }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
-  private editorView: { mode: TerrainEditorView["mode"]; layer: number; surface: readonly (readonly [number, number, number])[] } = { mode: "lit", layer: -1, surface: [] };
+  private editorView = { mode: "lit" as TerrainEditorView["mode"], layer: -1, surface: [] as readonly (readonly [number, number, number])[], geologyPaint: false };
+  private overlayKey?: { mode: GeologyView; bytes: Uint8Array | undefined; geology: WorldTerrainDef["geology"]; frame: string };
+  private readonly overlayPixels?: Uint8Array<ArrayBuffer>;
   setSurfaceCover(input: SurfaceCoverInput | null): void {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
@@ -295,6 +298,15 @@ export class TerrainView {
     this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
+    let geologyOverlay: THREE.DataTexture | undefined;
+    if (options.editorViews) {
+      const [width, height] = geologyOverlaySize(def);
+      this.overlayPixels = new Uint8Array(width * height * 4);
+      geologyOverlay = new THREE.DataTexture(this.overlayPixels, width, height);
+      geologyOverlay.name = "terrain-geology";
+      geologyOverlay.minFilter = geologyOverlay.magFilter = THREE.LinearFilter;
+      geologyOverlay.needsUpdate = true;
+    }
     this.materialInput = {
       heights: this.heightTex,
       normals: this.normalTex,
@@ -312,6 +324,7 @@ export class TerrainView {
       layers: options.layers,
       layerTextures: this.layerTextures,
       editorViews: options.editorViews === true,
+      ...(geologyOverlay ? { geologyOverlay } : {}),
       trackSnow: options.trackSnow === true,
       ...(options.sheltered ? { sheltered: options.sheltered } : {}),
       ...(this.tracks ? { tracks: this.tracks } : {}),
@@ -458,11 +471,24 @@ export class TerrainView {
    * layer `layer` preview. Only a view built with `editorViews` shows it; the
    * height view spans the terrain's current height range.
    */
-  setEditorView(mode: TerrainEditorView["mode"], layer: number, surface: readonly (readonly [number, number, number])[] = []): void {
+  setEditorView(mode: TerrainEditorView["mode"], layer: number, surface: readonly (readonly [number, number, number])[] = [],
+    geologyView: GeologyView = "protection", bytes?: Uint8Array): void {
+    const geologyPaint = mode === "geology" && geologyView === "paint";
+    const overlay = this.materialInput.geologyOverlay;
+    if (overlay && this.overlayPixels && mode === "geology" && geologyView !== "paint") {
+      const { geology, origin } = this.def;
+      const frame = `${origin}/${geology?.offset}`;
+      const key = this.overlayKey;
+      if (!key || key.mode !== geologyView || key.bytes !== bytes || key.geology !== geology || key.frame !== frame) {
+        rasterizeGeologyOverlay(this.def, geologyView, bytes, this.overlayPixels);
+        this.overlayKey = { mode: geologyView, bytes, geology, frame };
+        overlay.needsUpdate = true;
+      }
+    }
     const same = surface.length === this.editorView.surface.length
       && surface.every((rgb, i) => rgb.every((value, axis) => value === this.editorView.surface[i]![axis]));
-    if (this.editorView.mode === mode && this.editorView.layer === layer && same) return;
-    this.editorView = { mode, layer, surface };
+    if (this.editorView.mode === mode && this.editorView.layer === layer && same && this.editorView.geologyPaint === geologyPaint) return;
+    this.editorView = { mode, layer, surface, geologyPaint };
     this.applyEditorView();
   }
 
@@ -564,6 +590,7 @@ export class TerrainView {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.layerTextures.dispose();
+    this.materialInput.geologyOverlay?.dispose();
     for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();
   }
 

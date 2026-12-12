@@ -37,7 +37,8 @@ scope.addEventListener("message", ({ data }) => {
     if (!cover) throw new Error(`ground cover: ${issues.join("; ")}`);
     const profile = data.options.geology ? normalizeGeologyProfile(data.geologyProfile) : undefined;
     const preview = randomWorldPreview(data.options, cover, data.resolution, profile);
-    scope.postMessage({ id, preview, milliseconds: Math.round(performance.now() - started) }, [preview.pixels.buffer as ArrayBuffer]);
+    scope.postMessage({ id, preview, milliseconds: Math.round(performance.now() - started) },
+      [preview.pixels.buffer, preview.barePixels.buffer, preview.heights.buffer] as ArrayBuffer[]);
   } catch (error) {
     scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   }

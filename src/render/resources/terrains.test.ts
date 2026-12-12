@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Texture } from "three/webgpu";
 import { encodeTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
+import { encodeGeologyAnalysis } from "../../engine/terrain/geologyAnalysis.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
 import { encodeTerrainTile } from "../../engine/terrain/terrainTileCodec.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
@@ -52,10 +53,26 @@ function fixture(withGlobalMap = false) {
     warn: (message) => warnings.push(message),
     workers: false,
   });
-  return { def, tiles, source, asked, warnings, texture };
+  return { def, tiles, source, asked, warnings, texture, files, document };
 }
 
 describe("terrain source", () => {
+  test("only an editor request reads the optional generation analysis", async () => {
+    const { files, source, asked, document } = fixture(true);
+    const path = FILE.replace(".terrain.json", ".geology.bin");
+    files[path] = encodeGeologyAnalysis({ width: 1, height: 1, origin: [0, 0], data: new Uint8Array([128, 255]) });
+    const older = await source.load(TERRAIN);
+    expect(await older.readGeologyAnalysis!()).toBeNull();
+    Object.assign(document.data as object, { geology: {
+      selection: { character: "rugged", profile: "test.geology.json", profileVersion: 5, generatorVersion: 5 },
+      seed: 0, cellSize: 64, candidates: [],
+    } });
+    const terrain = await source.load(TERRAIN);
+    expect(asked).not.toContain(path);
+    expect((await terrain.readGeologyAnalysis!())?.bytes).toEqual(files[path]);
+    delete files[path];
+    expect(await terrain.readGeologyAnalysis!()).toBeNull();
+  });
   test("without its global map a terrain reads every tile beside it, builds its far map, and the paint layers' materials", async () => {
     const { tiles, source, asked, warnings, texture } = fixture();
     const terrain = await source.load(TERRAIN);

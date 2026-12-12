@@ -6,7 +6,11 @@ Yükseklik haritalı arazi (Forge WebGL'deki Landscape aktörü).
   Forge Landscape'in materyali (`forge.material`). `data`: bir
   `forge.terrain` veri belgesi (`<ad>.terrain.json`). Tile'lar
   (`<ad>.tiles/<x>_<z>.tile.bin`) ve global harita (`<ad>.global.bin`) belgenin
-  metasız parçalarıdır (`src/core/assets/dataDocument.ts`).
+  metasız parçalarıdır (`src/core/assets/dataDocument.ts`). Jeoloji üretici
+  sürümü 5 ile kurulan dünyada üçüncü bir parça, üretim anının analiz rasterı
+  (`<ad>.geology.bin`, `engine/terrain/geologyAnalysis.ts`) da vardır: aşınma /
+  birikim ve koruma, 4 m aralık. Landscape'in Geology görünümü onu okur;
+  sonradan yapılan sculpt onu güncellemez.
   `forge.landscapeAutoPaint@1` (5d adım 3): terrain aktöründe Auto Paint
   kuralları (yükseklik / eğim / gürültü bandı, `engine/terrain/terrainAutoPaint.ts`);
   level'la kaydedilir, ajan `forge edit set` ile yazar. Kurallar kendiliğinden

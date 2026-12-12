@@ -7,6 +7,11 @@ import { outlineDistance, radialIslandRing, smoothShoreRing } from "./islandShap
 import { insidePolygon } from "./field.ts";
 import { firstShoreRadius } from "./islandOutline.ts";
 import { fbm } from "./noise.ts";
+import { coastFrame, shorePhase } from "../terrain/coastSampler.ts";
+
+export { coastFrame } from "../terrain/coastSampler.ts";
+
+export { SEA_SIDES, type SeaSide } from "../terrain/terrainGeologyCoast.ts";
 
 export interface OceanContext {
   surfaceLevel: number;
@@ -31,14 +36,6 @@ export function oceanLandDistance(ocean: OceanContext, x: number, z: number): nu
 }
 
 type IslandBrief = Pick<WorldBrief, "seed" | "frame" | "ocean"> & { terrain: Pick<WorldBrief["terrain"], "island" | "coast"> };
-export const SEA_SIDES = ["west", "east", "north", "south"] as const;
-export type SeaSide = typeof SEA_SIDES[number];
-
-function shorePhase(seed: number): number {
-  let mixed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
-  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x45d9f3b);
-  return ((mixed ^ (mixed >>> 16)) >>> 0) / 4294967296 * Math.PI * 2;
-}
 
 /** The world-space shore ring of a saved outline or radii, corners rounded (`smoothShoreRing`);
  * the one shape distance, shore point and beach all read. Absent for the legacy seeded shoreline. */
@@ -78,6 +75,7 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
   const shape = island ?? coast;
   if (!shape || !ocean) return undefined;
   const [cx, cz] = metricToWorld(shape.center, brief.frame);
+  const coastDistance = coast && coastFrame(brief.seed, coast.seaSide, [cx, cz]).distance;
   // Mix adjacent small seeds too: 11 and 12 should visibly change the coast.
   const phase = shorePhase(brief.seed);
   const ring = islandShoreRing(brief, cx, cz);
@@ -93,12 +91,7 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
     } } : {}),
     ...(coast?.beachWidth !== undefined ? { beachWidth: coast.beachWidth, landClearance: coast.beachWidth * 32 / 25 } : {}),
     distance(x, z) {
-      if (coast) {
-        const axis = coast.seaSide === "west" ? [1, 0] : coast.seaSide === "east" ? [-1, 0] : coast.seaSide === "north" ? [0, 1] : [0, -1];
-        const inland = (x - cx) * axis[0]! + (z - cz) * axis[1]!;
-        const along = -(x - cx) * axis[1]! + (z - cz) * axis[0]!;
-        return inland - 35 * Math.sin(along / 140 + phase) - 20 * Math.sin(along / 310 - phase);
-      }
+      if (coastDistance) return coastDistance(x, z);
       if (polygonDistance) return polygonDistance(x, z);
       const angle = Math.atan2(z - cz, x - cx);
       const radius = island!.radius * (1 + .07 * Math.sin(3 * angle + phase) + .04 * Math.sin(5 * angle - phase * 2));
@@ -107,9 +100,8 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
   };
 }
 
-export function islandHeight(brief: WorldBrief, ocean: OceanContext, x: number, z: number, relief: number): number {
+export function islandHeight(brief: WorldBrief, ocean: OceanContext, x: number, z: number, relief: number, d = ocean.distance(x, z)): number {
   const island = (brief.terrain.island ?? brief.terrain.coast)!;
-  const d = ocean.distance(x, z);
   const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
   if (d < 0) return ocean.surfaceLevel - oceanBedDepth(brief.ocean!, island.shoreWidth, -d);
   // Only the dry ramp stretches; the submerged profile and old explicit shoreWidth stay unchanged.

@@ -19,7 +19,7 @@
 import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { TERRAIN_CHARACTERS } from "../../engine/terrain/terrainGeology.ts";
-import { GEOLOGY_PROFILES, type GeologyProfileName } from "../../engine/worldbuilder/geologyProfile.ts";
+import { GEOLOGY_PROFILES, normalizeGeologyProfile, type GeologyProfile, type GeologyProfileName } from "../../engine/worldbuilder/geologyProfile.ts";
 import { ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
@@ -35,7 +35,7 @@ import { createFormView, type FormView } from "../ui/formView.ts";
 import { createForgeWindow } from "../ui/forgeWindow.ts";
 import { createWorldBuilderClient, type WorldBuilderClient, type WorldBuilderState } from "./worldBuilderClient.ts";
 import { installWorldBuilderStyle } from "./worldBuilderStyle.ts";
-import { createWorldPreviewer, drawWorldPreview, PREVIEW_SIZE, SETTLEMENT_LABELS } from "./worldPreview.ts";
+import { COAST_SEGMENT_COLORS, createWorldPreviewer, drawWorldPreview, PREVIEW_SIZE, SETTLEMENT_LABELS } from "./worldPreview.ts";
 
 const CHOICES_KEY = "forge.worldBuilder.random";
 const WINDOW_KEY = "forge.worldBuilder.window";
@@ -80,7 +80,7 @@ function shapeFields(choices: RandomWorldChoices): FieldMap {
   };
 }
 
-function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<string, string>>): FieldMap {
+function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<string, string>>, geologyDensity: number): FieldMap {
   const island = choices.landform === "island";
   const networks = island ? ROAD_NETWORKS.filter((network) => network === "between") : ROAD_NETWORKS;
   return {
@@ -96,6 +96,8 @@ function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<str
     terrainCharacter: enumOf(TERRAIN_CHARACTERS, { default: "legacy", labels: { legacy: "Neutral / Legacy", rugged: "Rugged", terraced: "Terraced" }, label: "Terrain Character" }),
     ...(choices.terrainCharacter === "legacy" ? {} : {
       geologyProfile: enumOf(Object.keys(GEOLOGY_PROFILES) as GeologyProfileName[], { default: "granite", labels: { granite: "Granite", sandstone: "Layered Sandstone" }, label: "Geology Profile" }),
+      geologyDensity: num({ default: geologyDensity, min: 0, max: 1, step: 0.05, label: "Geology Density",
+        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer seçili profil ve karakterden gelir. 0 kayalık kıyıyı kapatır." }),
     }),
     rocks: density("Rocks", "Kaya sayısı."),
     groundVegetation: density("Ground Vegetation", "Ot, çiçek ve dip örtüsü yoğunluğu."),
@@ -205,6 +207,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     /** Middle of the last preview's ground heights, for the new level's first view. */
     let groundHeight = 0;
     const covers = new Map<string, Promise<unknown>>();
+    const geologyProfiles = new Map<string, GeologyProfile>();
 
     const root = el("div", "random-world", undefined, "random-world-panel");
     const pack = el("div", "random-world-pack", undefined, "world-builder-pack");
@@ -252,17 +255,38 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const summary = el("div", "random-world-summary", "Önizleme hazırlanıyor…", "random-world-summary");
     let visiblePreview: RandomWorldPreview | null = null;
     let geologyDebug = false;
+    let bare = false;
+    const redraw = () => {
+      if (visiblePreview) drawWorldPreview(canvas, visiblePreview, geologyDebug, bare);
+      coastLegend.hidden = !geologyDebug || !visiblePreview?.coast;
+    };
     const geologyOverlay = button("Jeoloji alanları", "world-builder-geology-overlay", "Jeoloji adaylarının etki sınırlarını göster", () => {
       geologyDebug = !geologyDebug;
       geologyOverlay.setAttribute("aria-pressed", String(geologyDebug));
-      if (visiblePreview) drawWorldPreview(canvas, visiblePreview, geologyDebug);
+      redraw();
     });
     geologyOverlay.hidden = true;
     geologyOverlay.setAttribute("aria-pressed", "false");
+    const bareToggle = button("Bare", "world-builder-bare", "Orman harita rengini kapatıp arazi boyasını göster", () => {
+      bare = !bare;
+      bareToggle.setAttribute("aria-pressed", String(bare));
+      redraw();
+    });
+    bareToggle.setAttribute("aria-pressed", "false");
+    const previewActions = el("div", "random-world-add");
+    previewActions.append(geologyOverlay, bareToggle);
+    const coastLegend = el("div", "random-world-add random-world-hint");
+    const coastLabels = { cliff: "Falez", platform: "Kaya platformu", cove: "Koy", beach: "Kumsal" };
+    for (const kind of Object.keys(coastLabels) as Array<keyof typeof coastLabels>) {
+      const label = el("span", "", coastLabels[kind]);
+      label.style.color = COAST_SEGMENT_COLORS[kind];
+      coastLegend.append(label);
+    }
+    coastLegend.hidden = true;
     const notes = el("ul", "random-world-notes");
     const previewError = el("div", "random-world-error");
     previewError.setAttribute("role", "alert");
-    preview.append(canvas, summary, geologyOverlay, el("div", "random-world-hint", "Kuzey yukarıda. Yollar düz çizgiyle gösterilir; gerçek güzergâh kurulumda çizilir. Koyu yeşil ormandır, ton koyulaştıkça orman sıklaşır. Sokak, yapı ve tek tek ağaçlar önizlemede yok."), notes, previewError);
+    preview.append(canvas, summary, previewActions, coastLegend, el("div", "random-world-hint", "Kuzey yukarıda. Yollar düz çizgiyle gösterilir; gerçek güzergâh kurulumda çizilir. Koyu yeşil ormandır, ton koyulaştıkça orman sıklaşır. Sokak, yapı ve tek tek ağaçlar önizlemede yok."), notes, previewError);
 
     const create = el("div", "random-world-create");
     const actions = el("div", "random-world-actions");
@@ -326,7 +350,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       previewError.hidden = true;
       visiblePreview = picture;
       geologyOverlay.hidden = !picture.geology;
-      drawWorldPreview(canvas, picture, geologyDebug);
+      redraw();
       const km = Math.round(picture.extent / 1000);
       const [low, high] = picture.heightRange;
       groundHeight = (low + high) / 2;
@@ -349,8 +373,13 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         const asked = choices;
         const world = randomWorldRequest(asked);
         Promise.all([coverData(COVERS[asked.cover]), world.geology ? coverData(world.geology.profile) : undefined]).then(([cover, profile]) => {
-          if (ticket === wanted) previewer.request({ id: "preview", name: "Preview", ...world }, cover, profile);
-        }, (error: unknown) => {
+          if (ticket !== wanted) return;
+          if (world.geology && !geologyProfiles.has(world.geology.profile)) {
+            geologyProfiles.set(world.geology.profile, normalizeGeologyProfile(profile));
+            syncForms();
+          }
+          previewer.request({ id: "preview", name: "Preview", ...world }, cover, profile);
+        }).catch((error: unknown) => {
           if (ticket === wanted) previewFailed(error instanceof Error ? error.message : String(error));
         });
       }, delay);
@@ -377,7 +406,9 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         guid, name === "MarshWetland" ? "Marsh & Wetland" : name.replace(/([a-z])([A-Z])/g, "$1 $2"),
       ])) };
       if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
-      const detail = detailFields(choices, profiles);
+      const geologyProfile = geologyProfiles.get(GEOLOGY_PROFILES[choices.geologyProfile]);
+      const geologyDensity = choices.terrainCharacter === "legacy" ? 1 : geologyProfile?.characters[choices.terrainCharacter].density ?? 1;
+      const detail = detailFields(choices, profiles, geologyDensity);
       showForm(detailHost, detail, only(detail), apply);
       const meadow = choices.cover === "meadow";
       const tuningFields = {

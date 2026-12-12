@@ -25,6 +25,7 @@
 
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
+import { decodeGeologyAnalysis } from "../../engine/terrain/geologyAnalysis.ts";
 import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
@@ -114,6 +115,8 @@ export interface TerrainData {
   };
   /** One tile's file as it is now, undecoded (the editor's reads). */
   readTile(key: string, signal?: AbortSignal): Promise<TerrainFileRead>;
+  /** Requested only by an editing session. Older terrain has no analysis. */
+  readGeologyAnalysis?(): Promise<TerrainFileRead | null>;
   /** The layer inputs of `def`'s paint layers (an edited definition; the editor's). */
   layersFor(def: WorldTerrainDef): Promise<readonly TerrainLayerInput[]>;
 }
@@ -291,6 +294,19 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         def, global, tiles, layers, openTiles,
         revisions: { document: fetched.revision, global: globalRevision, tiles: tileFiles },
         readTile: (key, signal) => fetchRead(tileUrl(key), urls.headers, signal),
+        async readGeologyAnalysis() {
+          if ((def.geology?.selection.generatorVersion ?? 0) < 5) return null;
+          const path = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}.geology.bin");
+          if (!path) return null;
+          try {
+            const file = await fetchRead(path, urls.headers);
+            decodeGeologyAnalysis(file.bytes);
+            return file;
+          } catch (error) {
+            warn(`Terrain ${guid} has no readable generation analysis`, error);
+            return null;
+          }
+        },
         layersFor: resolveLayers,
       };
     },

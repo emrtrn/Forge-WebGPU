@@ -41,6 +41,7 @@ export interface WorldFiles {
   /** Terrain tiles by key, and the global map. */
   readonly tileBytes: ReadonlyMap<string, Uint8Array>;
   readonly globalBytes: Uint8Array;
+  readonly geologyAnalysisBytes?: Uint8Array;
   /** Other text files to write, folder-relative (the recipe and terrain documents are added here). */
   readonly texts?: ReadonlyArray<{ readonly path: string; readonly text: string; readonly base?: string | null }>;
 }
@@ -129,6 +130,7 @@ export async function writeWorld(project: WorldProject, files: WorldFiles): Prom
   const binaries = new Map<string, Uint8Array>();
   for (const [key, bytes] of files.tileBytes) binaries.set(`${stem}.tiles/${key}.tile.bin`, bytes);
   binaries.set(`${stem}.global.bin`, files.globalBytes);
+  if (files.geologyAnalysisBytes) binaries.set(`${stem}.geology.bin`, files.geologyAnalysisBytes);
 
   const existing = await listFiles(absoluteFolder);
   if (files.freshFolder && existing.length) throw new Error(`${folder} already contains files; choose a fresh output folder`);

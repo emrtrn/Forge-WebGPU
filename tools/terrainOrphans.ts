@@ -4,7 +4,7 @@
 // a tile must be in that definition's explicit tile list. This module never deletes.
 
 import { isJsonObject, type AssetIndex, type ContentFile } from "../src/core/index.ts";
-import { TERRAIN_DEF_SUFFIX, TERRAIN_GLOBAL_SUFFIX, TERRAIN_TILE_SUFFIX } from "../src/engine/terrain/terrainTypes.ts";
+import { TERRAIN_DEF_SUFFIX, TERRAIN_GEOLOGY_SUFFIX, TERRAIN_GLOBAL_SUFFIX, TERRAIN_TILE_SUFFIX } from "../src/engine/terrain/terrainTypes.ts";
 
 /** Every string value in a parsed JSON document; another level can still point at an orphan candidate. */
 export function collectJsonStrings(value: unknown, into = new Set<string>()): Set<string> {
@@ -39,7 +39,9 @@ export function findOrphanedTerrainParts(files: readonly ContentFile[], index: A
   for (const file of files) {
     let stem: string;
     let key: string | null = null;
-    if (file.path.endsWith(TERRAIN_GLOBAL_SUFFIX)) {
+    if (file.path.endsWith(TERRAIN_GEOLOGY_SUFFIX)) {
+      stem = file.path.slice(0, -TERRAIN_GEOLOGY_SUFFIX.length);
+    } else if (file.path.endsWith(TERRAIN_GLOBAL_SUFFIX)) {
       stem = file.path.slice(0, -TERRAIN_GLOBAL_SUFFIX.length);
     } else {
       const match = /^(.*)\.tiles\/([^/]+)\.tile\.bin$/.exec(file.path);

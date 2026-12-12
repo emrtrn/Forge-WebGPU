@@ -43,6 +43,8 @@ import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
+import { createCoastTerrain } from "./geologyCoast.ts";
+import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
   briefElevationToWorld,
   briefToWorld,
@@ -153,6 +155,7 @@ export interface LakeHit {
 
 export interface BriefTerrain {
   ocean?: OceanContext;
+  coastRockMask?(x: number, z: number): number;
   /** Valley ground, before the water beds. */
   ground(x: number, z: number): number;
   /** Ground with water beds carved in, plus any geological shaping. */
@@ -361,7 +364,9 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[]): ((x: number, z:
   };
 }
 
-export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
+export function createBriefTerrain(
+  brief: WorldBrief, { coast, offset }: { coast?: TerrainGeologyCoast; offset?: [number, number] } = {},
+): BriefTerrain {
   const seed = brief.seed;
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
   const datum = briefElevationToWorld(brief, 0);
@@ -374,8 +379,18 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
     for (const shape of shapes) lowest = Math.min(lowest, valleyShapeGround(shape, seed, x, z));
     return lowest;
   };
-  const ocean = islandOcean(brief);
-  const ground = ocean
+  const baseOcean = islandOcean(brief);
+  const rockyCoast = coast && brief.terrain.coast && baseOcean ? (() => {
+    const { settlements, pads } = briefProtectionSources(brief, shapes);
+    return createCoastTerrain(brief, baseOcean, coast, offset, [
+      ...settlements.map((source) => ({ source, margin: 8 })),
+      ...pads.map(({ source, falloff }) => ({ source, margin: falloff })),
+    ]);
+  })() : undefined;
+  const ocean = rockyCoast?.ocean ?? baseOcean;
+  const ground = rockyCoast
+    ? (x: number, z: number): number => rockyCoast.ground(x, z, relief?.(x, z) ?? 0)
+    : ocean
     ? (x: number, z: number): number => islandHeight(brief, ocean, x, z, relief?.(x, z) ?? 0)
     : relief ? (x: number, z: number): number => valleyGround(x, z) + relief(x, z) : valleyGround;
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
@@ -481,7 +496,8 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   const water = (x: number, z: number): WaterHit | null =>
     nearby(x, z).reduce<WaterHit | null>((closest, hit) => (!closest || hit.distance < closest.distance ? hit : closest), null);
 
-  return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(ocean ? { ocean } : {}) };
+  return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(ocean ? { ocean } : {}),
+    ...(rockyCoast ? { coastRockMask: rockyCoast.rockMask } : {}) };
 }
 
 /** A lake's level from the lowest ground (river beds carved) on the ring around its shore. */

@@ -1,5 +1,6 @@
 // Ported from Forge WebGL src/scene/foliageCellGenerator.ts @ forge-webgl-final (04b5fb23); same-thread generator only (the worker one is phase 5c F2, outside src/engine).
 import type { TerrainQueryDef } from "../terrain/terrainHeightQuery.ts";
+import { coastBandNear } from "../terrain/coastSampler.ts";
 import { formationBounds, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { TerrainTileData } from "../terrain/terrainTypes.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
@@ -18,16 +19,21 @@ export type FoliageGeneratorTerrainDef = TerrainQueryDef & {
 /** Send only the footprints a cell or block job can sample, including its anchor search. */
 export function foliageFormationRegion(
   geology: TerrainGeology | undefined, rule: FoliageRuleParams, x: number, z: number, span: number,
-): { formationGeology?: Pick<TerrainGeology, "formations" | "offset"> } {
-  if (!geology?.formations?.length) return {};
+): Pick<FoliageCellRequest, "formationGeology"> {
+  if (!geology?.formations?.length && !geology?.coast) return {};
   const [ox, oz] = geology.offset ?? [0, 0];
   const reach = rule.around ? Math.max(0, ...rule.around.anchors.map(({ type }) => foliageAnchorReach(rule.around!, type))) : 0;
-  const formations = geology.formations.filter((box) => {
+  const formations = geology.formations?.filter((box) => {
     const { min, max } = formationBounds(box);
     return min[0] + ox <= x + span + reach && max[0] + ox >= x - reach
       && min[1] + oz <= z + span + reach && max[1] + oz >= z - reach;
-  });
-  return formations.length ? { formationGeology: { formations, ...(geology.offset ? { offset: geology.offset } : {}) } } : {};
+  }) ?? [];
+  const { offset } = geology;
+  const coast = geology.coast && coastBandNear(geology.coast, x + span / 2 - ox, z + span / 2 - oz, span / 2 + reach)
+    ? geology.coast : undefined;
+  return formations.length || coast ? { formationGeology: {
+    formations, ...(coast ? { coast } : {}), ...(offset ? { offset } : {}),
+  } } : {};
 }
 
 /** One cell generated from the terrain's resident tiles. */

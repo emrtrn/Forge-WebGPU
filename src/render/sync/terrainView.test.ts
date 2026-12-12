@@ -64,6 +64,28 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
+  test("only the editor binds a geology texture, reused across frames and sub-modes", () => {
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
+    const source = terrain(1, 1);
+    for (const editorViews of [false, true]) {
+      const view = new TerrainView({ ...source, layers, editorViews });
+      view.setEditorView("geology", 0, [], "protection");
+      const builder = buildSurfaceShader(renderer, view.mesh, new PerspectiveCamera(), new Scene());
+      const textures = builder.getBindings().flatMap((group) => group.bindings)
+        .filter((binding) => binding.isSampledTexture && binding.texture.name === "terrain-geology");
+      expect(textures.length).toBe(editorViews ? 1 : 0);
+      if (editorViews) {
+        const texture = textures[0]!.texture;
+        const version = texture.version;
+        view.setEditorView("geology", 0, [], "protection");
+        expect(texture.version).toBe(version);
+        view.setEditorView("geology", 0, [], "footprint");
+        expect(texture.version).toBe(version + 1);
+      }
+      view.dispose();
+    }
+  });
   test("surface quads clip at a shared tile border and keep terrain-local and atlas coordinates aligned", () => {
     const page = { level: 0, x: -1, z: 0 };
     const west = { minX: -15, minZ: 1, maxX: -3, maxZ: 13 };

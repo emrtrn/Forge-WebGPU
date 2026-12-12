@@ -25,9 +25,9 @@ const LENGTH = { cliff: 8, outcrop: 7, ledge: 6, shelf: 12 };
 /** How far behind the front edge the tops are probed. */
 const TOP_ROWS = { cliff: [-1.2], outcrop: [-1.2], ledge: [-0.5, -1.2, -2.2], shelf: [-0.4, -1.5, -3, -5, -7] };
 const scenes = [
-  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite"), overview: baselinePoses.Coast[0] },
-  { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone"), overview: baselinePoses.Valley[0] },
-  { name: "Control", geology: worldGeologySelection("rugged", "granite"),
+  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 4), overview: baselinePoses.Coast[0] },
+  { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 4), overview: baselinePoses.Valley[0] },
+  { name: "Control", geology: worldGeologySelection("rugged", "granite", undefined, 4),
     world: { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1 },
     overview: { id: "overview", position: [-420, 260, 420], target: [60, 20, -40] } },
 ];
@@ -50,7 +50,7 @@ export function formationsOf(build) {
     .sort((a, b) => b.pieces.length - a.pieces.length || a.id.localeCompare(b.id));
 }
 
-const place = ({ at: [x, y, z], out, along }, right, up, forward) =>
+export const place = ({ at: [x, y, z], out, along }, right, up, forward) =>
   [x + along[0] * right + out[0] * forward, y + up, z + along[1] * right + out[1] * forward];
 
 function formationPoses(overview, build, formations) {
@@ -105,7 +105,7 @@ function formationPoses(overview, build, formations) {
 }
 
 /** At the pieces: a ray and a capsule from physics against the drawn triangles, along the top and the face. */
-async function checkPieces(page, pieces, assets) {
+export async function checkPieces(page, pieces, assets) {
   return page.evaluate(async ({ pieces, assets, lengths, rows }) => {
     const { Raycaster, Vector3 } = await import("/@id/three/webgpu");
     const dev = window.__forgeDev;
@@ -143,7 +143,7 @@ async function checkPieces(page, pieces, assets) {
 }
 
 /** The streaming queue can read empty before a jump's models are asked for, so wait for the pieces in the picture. */
-const waitForPieces = (page, pieces) => page.waitForFunction(pieces => {
+export const waitForPieces = (page, pieces) => page.waitForFunction(pieces => {
   const meshes = new Map();
   window.__forgeDev.host().world.scene.traverse(object => {
     const id = object.isInstancedMesh && /ast_[0-9a-f]{32}/.exec(object.name)?.[0];
@@ -159,7 +159,7 @@ const blockersAt = (page, pieces) => page.evaluate(async pieces => {
 }, pieces);
 
 /** A Rapier world with nothing but the pieces: what their colliders add when the whole level is resident. */
-async function physicsCost(build) {
+export async function physicsCost(build) {
   await RAPIER.init();
   const folder = join(REPO_ROOT, "content/packs/starter/procgen/rocks");
   const meshes = new Map();
@@ -185,7 +185,7 @@ async function physicsCost(build) {
   return { before: bytes([]), after: bytes(pieces) };
 }
 
-async function frameCost(page) {
+export async function frameCost(page) {
   return page.evaluate(async () => {
     const dev = window.__forgeDev;
     dev.pause();

@@ -7,6 +7,7 @@ import { decodeTerrainTile } from "../../engine/terrain/terrainTileCodec.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import { expandSingleTileWorldTerrain } from "../../engine/terrain/worldTerrainExpand.ts";
 import { createLandscapeSave } from "./landscapeSave.ts";
+import { createLandscapeEditing } from "./landscapeViewSettings.ts";
 
 const GUID = `ast_${"3".repeat(32)}`;
 const DOCUMENT = "content/terrain/hill.terrain.json";
@@ -38,8 +39,17 @@ const onDisk = (files: Map<string, string>) => async (path: string) => {
 };
 
 describe("saving edited terrains (plan 5d step 2)", () => {
+  test("the level remembers both preview choices across reloads without persisting brush edits", () => {
+    const saved = new Map<string, string>();
+    const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) };
+    createLandscapeEditing(storage, "A").update({ viewMode: "geology", geologyView: "deposition", brushSize: 42 });
+    const next = createLandscapeEditing(storage, "A");
+    expect(next.settings).toMatchObject({ viewMode: "geology", geologyView: "deposition", brushSize: 6 });
+    expect(createLandscapeEditing(storage, "B").settings.viewMode).toBe("lit");
+  });
   test("a stroke saves its tiles, the far map and the definition with the revisions they were read with", async () => {
     const edit = session();
+    edit.geologyAnalysis = { bytes: new Uint8Array([1, 2]), revision: "original" };
     const editing = createTerrainEditing();
     editing.session(GUID, () => edit);
     const [ox, , oz] = edit.world.def.origin;
@@ -52,6 +62,8 @@ describe("saving edited terrains (plan 5d step 2)", () => {
     expect(save.dirty()).toBe(1);
     const report = await save.save();
     expect(report).toEqual({ ok: true, files: 3, message: "Saved 3 terrain files" });
+    expect(saves[0]!.deletes).toEqual([]);
+    expect(edit.geologyAnalysis.revision).toBe("original");
     expect(saves[0]!.writes.map((write) => [write.path, write.base])).toEqual([
       ["content/terrain/hill.tiles/0_0.tile.bin", "t0_0"],
       ["content/terrain/hill.global.bin", "g000000000000000"],

@@ -170,7 +170,14 @@ test("Landscape paint: paint, Auto Paint, add and fill a layer, view modes, save
   expect(savedSurface()).toEqual(["mud", { maxDepth: 0.3 }]);
 
   // The view modes are an editor preview: switching them changes nothing to save.
-  for (const mode of ["height", "slope", "layer", "surface", "lit"]) await page.getByTestId("landscape-viewMode").selectOption(mode);
+  for (const mode of ["height", "slope", "layer", "surface"]) await page.getByTestId("landscape-viewMode").selectOption(mode);
+  // TGE.6: the Geology view and its four overlays; this terrain has no generation analysis, so the hint says so.
+  await page.getByTestId("landscape-viewMode").selectOption("geology");
+  for (const view of ["protection", "deposition", "paint", "footprint"]) await page.getByTestId("landscape-geologyView").selectOption(view);
+  await page.getByTestId("landscape-geologyView").selectOption("protection");
+  await expect(page.getByTestId("landscape-geology-hint")).toContainText("üretim analizi yok");
+  await page.getByTestId("landscape-viewMode").selectOption("lit");
+  await expect(page.getByTestId("landscape-geologyView")).toBeHidden();
   expect(readFileSync(projectPath(`${LEVEL}/level.json`), "utf8")).not.toContain("viewMode");
 
   await openEditor(page, { level: LEVEL, drawn: true });

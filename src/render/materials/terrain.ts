@@ -205,6 +205,7 @@ export interface TerrainMaterialInput {
   readonly snowMask?: ((xz: THREE.Node<"vec2">) => THREE.Node<"float">) | null;
   /** Compile the Landscape view modes in (the editor's terrains only). */
   readonly editorViews?: boolean;
+  readonly geologyOverlay?: THREE.DataTexture;
   /** How covered a world point is from rain and snow (plan phase W3); absent: nothing covers. */
   readonly sheltered?: (position: THREE.Node<"vec3">) => THREE.Node<"float">;
   /** The world's runtime tracks. */
@@ -213,12 +214,12 @@ export interface TerrainMaterialInput {
   readonly trackSnow?: boolean;
 }
 
-/** Forge's LandscapeViewMode as the shader's index: lit 0, height 1, slope 2, layer 3, surface 4 (phase 8e). */
-export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3, surface: 4 } as const;
+export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3, surface: 4, geology: 5 } as const;
 
 /** What a Landscape view mode shows (`setEditorView`). */
 export interface TerrainEditorView {
   readonly mode: keyof typeof TERRAIN_VIEW_MODE_INDEX;
+  readonly geologyPaint?: boolean;
   /** Index of the layer the layer view shows; -1 for none. */
   readonly layer: number;
   /** Terrain-local height range the height view spans (relative to the datum). */
@@ -377,6 +378,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // physical material colour, blended by the weights.
   const uSurfaceColors = input.layers.slice(0, TERRAIN_RENDER_LAYERS).map(() => uniform(new THREE.Color(0.5, 0.5, 0.5)));
   const uView = uniform(0);
+  const uGeologyPaint = uniform(0);
   const uViewLayer = uniform(-1);
   const uHeightRange = uniform(new THREE.Vector2(0, 1));
   const rutMask = rut && (vHeight ? rut.mask.mul(uView.lessThan(0.5).select(1, 0)) : rut.mask);
@@ -400,6 +402,12 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     uSurfaceColors.forEach((color, i) => { surfaceShown = surfaceShown.add(vec3(color).mul(clamp(weightsOf(i), 0, 1))); });
     shown = select(uView.lessThan(0.5), albedo, select(uView.lessThan(1.5), heightColor, select(uView.lessThan(2.5), slopeColor,
       select(uView.lessThan(3.5), layerShown, surfaceShown))));
+    if (input.geologyOverlay) {
+      const overlay = texture(input.geologyOverlay, vLocal.div(uExtent));
+      // Paint shares Surface's live weight blend, with a different per-layer palette.
+      const tint = select(uGeologyPaint.greaterThan(0.5), vec4(surfaceShown, 1), overlay);
+      shown = select(uView.equal(TERRAIN_VIEW_MODE_INDEX.geology), mix(albedo, tint.rgb, tint.a.mul(0.6)), shown);
+    }
   }
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
@@ -521,6 +529,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     setEditorView(view) {
       if (!editorViews) return;
       uView.value = TERRAIN_VIEW_MODE_INDEX[view.mode];
+      uGeologyPaint.value = view.geologyPaint ? 1 : 0;
       uViewLayer.value = view.layer;
       (uHeightRange.value as THREE.Vector2).set(view.heightMin, view.heightMax);
       uSurfaceColors.forEach((color, i) => {

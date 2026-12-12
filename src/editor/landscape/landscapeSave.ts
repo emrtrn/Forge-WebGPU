@@ -53,10 +53,10 @@ export interface LandscapeSave extends SessionParticipant {
   diskChanged(files: readonly ChangedFileBody[]): Promise<string[]>;
 }
 
-/** A terrain document's part paths: `{stem}.global.bin`, `{stem}.tiles/<key>.tile.bin`. */
-export function terrainPartPaths(documentPath: string): { readonly global: string; readonly tiles: string; tile(key: string): string } {
+/** The generation analysis is watched for external changes but never part of an edit transaction. */
+export function terrainPartPaths(documentPath: string): { readonly global: string; readonly analysis: string; readonly tiles: string; tile(key: string): string } {
   const stem = documentPath.slice(0, -DOCUMENT_SUFFIX.length);
-  return { global: `${stem}.global.bin`, tiles: `${stem}.tiles/`, tile: (key) => `${stem}.tiles/${key}.tile.bin` };
+  return { global: `${stem}.global.bin`, analysis: `${stem}.geology.bin`, tiles: `${stem}.tiles/`, tile: (key) => `${stem}.tiles/${key}.tile.bin` };
 }
 
 /** Unsaved items of a session: its dirty tiles, at least one when only the definition is. */
@@ -147,6 +147,7 @@ export function createLandscapeSave(options: LandscapeSaveOptions): LandscapeSav
         const held = (file: ChangedFileBody): boolean => {
           if (file.path === path) return file.revision === session.documentRevision;
           if (file.path === parts.global) return file.revision === session.globalRevision;
+          if (file.path === parts.analysis) return file.revision === (session.geologyAnalysis?.revision ?? null);
           if (!file.path.startsWith(parts.tiles) || !file.path.endsWith(".tile.bin")) return true;
           const read = session.files.get(file.path.slice(parts.tiles.length, -".tile.bin".length));
           return read === undefined || file.revision === read.revision;

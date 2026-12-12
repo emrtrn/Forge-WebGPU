@@ -2,18 +2,19 @@ import { isId, isJsonObject, type AssetId } from "../../core/index.ts";
 import {
   GEOLOGY_FORMATION_KINDS, normalizeGeologyErosion, type GeologyErosion, type GeologyFormationKind, type TerrainGeologySelection,
 } from "../terrain/terrainGeology.ts";
+import { normalizeGeologyCoastProfile, type GeologyCoastProfile } from "../terrain/terrainGeologyCoast.ts";
 
 export const GEOLOGY_PROFILES = {
-  granite: "engine:content/packs/worldbuilder/profiles/granite-v4.geology.json",
-  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v4.geology.json",
+  granite: "engine:content/packs/worldbuilder/profiles/granite-v5.geology.json",
+  sandstone: "engine:content/packs/worldbuilder/profiles/layered-sandstone-v5.geology.json",
 } as const;
 export type GeologyProfileName = keyof typeof GEOLOGY_PROFILES;
 
 export function worldGeologySelection(
   character: TerrainGeologySelection["character"], profile: GeologyProfileName, density?: number,
-  version: TerrainGeologySelection["generatorVersion"] = 4,
+  version: TerrainGeologySelection["generatorVersion"] = 5,
 ): TerrainGeologySelection {
-  return { character, profile: GEOLOGY_PROFILES[profile].replace("-v4", `-v${version}`),
+  return { character, profile: GEOLOGY_PROFILES[profile].replace(/-v\d+(?=\.geology\.json$)/, `-v${version}`),
     profileVersion: version, generatorVersion: version, ...(density === undefined ? {} : { density }) };
 }
 
@@ -50,6 +51,7 @@ interface GeologyCharacterProfile {
   exclusion: number;
   landforms?: { bench: BenchProfile; gully: GullyProfile; erosion?: GeologyErosion };
   formations?: Record<GeologyFormationKind, number>;
+  coast?: GeologyCoastProfile;
 }
 
 const FORMATION_MODELS = ["cliff", "cliffLeft", "cliffRight", "outcrop", "shelf", "ledge"] as const;
@@ -185,6 +187,7 @@ export function normalizeGeologyProfile(value: unknown): GeologyProfile {
       ...(entry.landforms === undefined ? {} : { landforms: normalizeLandformProfile(entry.landforms, key) }),
       ...(factors ? { formations: Object.fromEntries(GEOLOGY_FORMATION_KINDS.map((kind) =>
         [kind, number(factors[kind], `${key}.formations.${kind}`, 0, 2)])) as Record<GeologyFormationKind, number> } : {}),
+      ...(version >= 5 || entry.coast !== undefined ? { coast: normalizeGeologyCoastProfile(entry.coast, `geology profile ${key}.coast`) } : {}),
     };
   };
   return { version, cellSize, characters: { rugged: read("rugged"), terraced: read("terraced") },

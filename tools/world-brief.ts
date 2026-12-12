@@ -6,7 +6,7 @@
 
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { refuseEngineFixture } from "./world/worldCli.ts";
+import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts";
 import { runWorldBrief } from "./world/worldBriefRun.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,6 +29,8 @@ async function main(): Promise<void> {
   refuseEngineFixture(engineRoot, projectRoot);
   const started = Date.now();
   const result = await runWorldBrief({ engineRoot, projectRoot, brief, out, force: args.includes("--force") });
+  const analysis = await geologyAnalysisSummary(projectRoot, result);
+  if (analysis) console.log(`[world:brief] ${analysis}`);
   for (const warning of result.build.warnings) console.warn(`[world:brief] ${warning}`);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`[world:brief] ${result.folder}: ${result.level.level.actors.length} actors (${result.level.counts.placeholders} placeholders), `

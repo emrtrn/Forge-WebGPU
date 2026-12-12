@@ -45,6 +45,7 @@ export interface RandomWorldChoices {
   readonly cover: CoverName;
   readonly terrainCharacter: TerrainCharacter;
   readonly geologyProfile: GeologyProfileName;
+  readonly geologyDensity?: number | undefined;
   readonly forest: CoverDensityLevel;
   readonly groundVegetation: CoverDensityLevel;
   readonly groundLow: number;
@@ -98,6 +99,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     ? given.settlements.filter((type): type is SettlementType => typeof type === "string" && Object.hasOwn(SETTLEMENT_TYPES, type)).slice(0, MAX_RANDOM_SETTLEMENTS)
     : [];
   const lakeEcosystem = given.lakeEcosystem;
+  const geologyDensity = given.geologyDensity;
   return settleRandomWorldChoices({
     seed: whole("seed", 0xffffffff, fallback.seed),
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
@@ -112,6 +114,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
     terrainCharacter: pick("terrainCharacter", TERRAIN_CHARACTERS, fallback.terrainCharacter),
     geologyProfile: pick("geologyProfile", Object.keys(GEOLOGY_PROFILES) as GeologyProfileName[], fallback.geologyProfile),
+    geologyDensity: typeof geologyDensity === "number" && geologyDensity >= 0 && geologyDensity <= 1 ? geologyDensity : fallback.geologyDensity,
     forest: pick("forest", COVER_DENSITY_LEVELS, fallback.forest),
     groundVegetation: pick("groundVegetation", COVER_DENSITY_LEVELS, fallback.groundVegetation),
     groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
@@ -131,7 +134,7 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
-    ...(choices.terrainCharacter === "legacy" ? {} : { geology: worldGeologySelection(choices.terrainCharacter, choices.geologyProfile) }),
+    ...(choices.terrainCharacter === "legacy" ? {} : { geology: worldGeologySelection(choices.terrainCharacter, choices.geologyProfile, choices.geologyDensity) }),
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
     ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
     ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false : choices.lakeEcosystem }),

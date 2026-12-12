@@ -21,7 +21,7 @@ import { TERRAIN_CHARACTERS } from "../src/engine/terrain/terrainGeology.ts";
 import { GEOLOGY_PROFILES, worldGeologySelection, type GeologyProfileName } from "../src/engine/worldbuilder/geologyProfile.ts";
 import { validateRandomWorldRequest } from "./world/randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunResult } from "./world/randomWorldRun.ts";
-import { refuseEngineFixture } from "./world/worldCli.ts";
+import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage: npm run world:random -- --project <dir> --out <level folder, e.g. content/levels/My World> [--size 1km|2km|4km|8km|16km] "
@@ -151,6 +151,8 @@ async function main(): Promise<void> {
   for (const note of result.notes) console.warn(`[world:random] ${note}`);
   for (const warning of result.build.warnings) console.warn(`[world:random] ${warning}`);
   const s = summary(result, started);
+  const analysis = await geologyAnalysisSummary(projectRoot, result);
+  if (analysis) console.log(`[world:random] ${analysis}`);
   console.log(`[world:random] ${s.level} (seed ${seed}): ${s.buildings} buildings, ${values.cover} cover, ${s.rivers} river(s), ${s.lakes} lake(s), `
     + `${s.bridges} bridge(s), ${s.actors} actors (${s.placeholders} placeholders), ${s.files} files, ${s.seconds} s. Brief: ${s.brief}. Open it from the Content Browser.`);
   for (const item of s.deferred) console.log(`[world:random] not built yet: ${item}`);

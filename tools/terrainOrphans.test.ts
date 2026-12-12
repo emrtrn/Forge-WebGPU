@@ -31,6 +31,7 @@ test("standalone terrain owns its listed tiles and global map without a level re
   const files: ContentFile[] = [definition(),
     { root: "content", path: "terrain/a.tiles/0_0.tile.bin" },
     { root: "content", path: "terrain/a.global.bin" },
+    { root: "content", path: "terrain/a.geology.bin" },
   ];
   const index = buildAssetIndex(files, { strict: true, registry: registry() });
   expect(index.ok).toBe(true);
@@ -42,12 +43,14 @@ test("unlisted tiles and companions without their same-root definition are repor
     { root: "content", path: "terrain/a.tiles/1_0.tile.bin" },
     { root: "other", path: "terrain/a.tiles/0_0.tile.bin" },
     { root: "content", path: "terrain/gone.global.bin" },
+    { root: "content", path: "terrain/gone.geology.bin" },
     { root: "content", path: "terrain/gone.tiles/0_0.tile.bin" },
     { root: "content", path: "terrain/a.tiles/note.txt" },
   ];
   const index = buildAssetIndex(files, { strict: true, registry: registry() });
   expect(findOrphanedTerrainParts(files, index)).toEqual([
     { file: "content/terrain/a.tiles/1_0.tile.bin", definition: "content/terrain/a.terrain.json", reason: "unlisted-tile" },
+    { file: "content/terrain/gone.geology.bin", definition: "content/terrain/gone.terrain.json", reason: "missing-definition" },
     { file: "content/terrain/gone.global.bin", definition: "content/terrain/gone.terrain.json", reason: "missing-definition" },
     { file: "content/terrain/gone.tiles/0_0.tile.bin", definition: "content/terrain/gone.terrain.json", reason: "missing-definition" },
     { file: "other/terrain/a.tiles/0_0.tile.bin", definition: "other/terrain/a.terrain.json", reason: "missing-definition" },

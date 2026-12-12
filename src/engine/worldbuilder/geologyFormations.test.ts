@@ -70,7 +70,7 @@ function assertShelfSeating(part: FormationModule, y: number, ground: (x: number
 
 for (const [name, landform, seed, character, rock, [minModules, maxModules], minOutcrops, longest, hash, shelfCounts, ledgeCounts] of scenes) {
   test(`${name} seats structural formations over the shaped ground`, () => {
-    const geology = worldGeologySelection(character, rock);
+    const geology = worldGeologySelection(character, rock, undefined, 4);
     const options: RandomWorldOptions = {
       id: name, name, landform, seed, size: "1km", cover: "meadow", mountainHeight: "medium", settlements: [],
       roads: "between", rivers: 0, lakes: 0, ...(landform === "coast" ? { seaSide: "west" } : {}), geology,

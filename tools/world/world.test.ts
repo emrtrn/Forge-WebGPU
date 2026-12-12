@@ -1,4 +1,5 @@
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -9,6 +10,7 @@ import { WORLD_BUILD_STEPS } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { worldGeologySelection, normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { createGeologyPaint } from "../../src/engine/worldbuilder/geologySurface.ts";
 import { COVERS, randomWorldBrief } from "../../src/engine/worldbuilder/randomWorld.ts";
+import { randomWorldRequest, readRandomWorldChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { buildWorldFromBrief } from "../../src/engine/worldbuilder/build/worldBuild.ts";
 import { worldLevel } from "../../src/engine/worldbuilder/build/worldLevel.ts";
@@ -28,7 +30,7 @@ import { createProject } from "../project/create.ts";
 import { validateRandomWorldRequest } from "./randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunOptions } from "./randomWorldRun.ts";
 import { runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
-import { refuseEngineFixture } from "./worldCli.ts";
+import { geologyAnalysisSummary, refuseEngineFixture } from "./worldCli.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 let base: string;
@@ -82,6 +84,7 @@ describe("TGE.1 surface contract", () => {
     const options = { engineRoot, projectRoot: project };
     const name = landform === "coast" ? "Coast" : "Valley";
     const legacy = await run(`content/levels/${name}`, { world });
+    expect(await exists(`${legacy.folder}/terrain/terrain.geology.bin`)).toBe(false);
     const legacyBrief = JSON.parse(await text(legacy.brief)).data;
     expect(normalizeWorldBrief(legacyBrief).brief).not.toHaveProperty("geology");
     const rebuilt = await runWorldBrief({ ...options, brief: legacy.brief, force: true });
@@ -215,7 +218,7 @@ test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
 }, 20_000);
 
 test("a v4 level with formations and talus passes strict save normalization", async () => {
-  const geology = worldGeologySelection("rugged", "granite");
+  const geology = worldGeologySelection("rugged", "granite", undefined, 4);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
     ...WORLD, id: "Coast", name: "Coast", landform: "coast", seed: 1203, mountainHeight: "medium", seaSide: "west",
     cover: "meadow", settlements: [], geology,
@@ -242,6 +245,31 @@ test("a v4 level with formations and talus passes strict save normalization", as
     expect(normalized.value!.actors.some((actor) => actor.folder?.startsWith(`World/Geology/${label} `))).toBe(true);
   }
   expect(roles).toContainEqual(expect.objectContaining({ role: "geology.talus", stage: expect.stringMatching(/^(cliff|outcrop|shelf|ledge)-\d+$/) }));
+}, 20_000);
+
+test("published Coast references keep their pre-v5 tile and global bytes", () => {
+  const references = [
+    [undefined, "a234ef285af9176d5a9c038ef87f2ab548c78f65ac110e591ddfa469c9cba594"],
+    [worldGeologySelection("rugged", "granite", undefined, 4), "3dfca5dcbef9d25011f404f3dc27efae2af8f59403ae59a68b34625c6faf1e54"],
+  ] as const;
+  for (const [geology, expected] of references) {
+    const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+      ...WORLD, id: "Coast", name: "Coast", landform: "coast", seed: 1203, mountainHeight: "medium", seaSide: "west",
+      cover: "meadow", settlements: [], ...(geology ? { geology } : {}),
+    }).brief);
+    expect(issues).toEqual([]);
+    const data = (label: string) => JSON.parse(readFileSync(label.slice(7), "utf8")).data;
+    const build = buildWorldFromBrief({
+      brief: brief!, cover: normalizeGroundCover(data(brief!.cover!.file)).cover,
+      profile: normalizeRegionProfile(data(brief!.regionProfile!)).profile, assetIdForFile: () => null,
+      ...(geology ? { geologyProfile: normalizeGeologyProfile(data(geology.profile)) } : {}),
+      generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: [recipe], foliageTypes: [recipe], youngFoliageTypes: [] }),
+    });
+    expect(build.def.geology?.coast).toBeUndefined();
+    const bytes = createHash("sha256");
+    for (const tile of build.tileBytes.values()) bytes.update(tile);
+    expect(bytes.update(build.globalBytes).digest("hex")).toBe(expected);
+  }
 }, 20_000);
 
 function inLandform(form: GeologyLandform, x: number, z: number): boolean {
@@ -477,6 +505,31 @@ describe("random world request", () => {
     expect(bare.world.rivers).toBe(0);
     expect(bare.world.densities).toEqual({});
   });
+
+  test("v5 Coast choices save the same brief through the window and CLI request", async () => {
+    const choices = readRandomWorldChoices({
+      landform: "coast", size: "1km", seed: 1203, terrainCharacter: "terraced", geologyProfile: "sandstone", geologyDensity: 0.35,
+    });
+    const editorWorld = randomWorldRequest(choices);
+    const geology = worldGeologySelection("terraced", "sandstone", 0.35, 5);
+    expect(editorWorld.geology).toEqual(geology);
+    expect(randomWorldRequest({ ...choices, geologyDensity: 0 }).geology?.density).toBe(0);
+    expect(randomWorldRequest(readRandomWorldChoices({ ...choices, geologyDensity: 2 })).geology?.density).toBeUndefined();
+    const out = "content/levels/Rocky Coast";
+    const request = validateRandomWorldRequest({ out, world: { ...editorWorld, geology } });
+    const saved = await run(request.out, { world: request.world });
+    const editorBrief = normalizeWorldBrief(randomWorldBrief({ ...editorWorld, id: "Rocky_Coast", name: "Rocky Coast" }).brief).brief;
+    const cliBrief = normalizeWorldBrief(JSON.parse(await text(saved.brief)).data).brief;
+    expect(cliBrief).toEqual(editorBrief);
+    expect(saved.build.def.geology?.coast?.segments.length).toBeGreaterThan(0);
+    const analysis = join(project, out, "terrain/terrain.geology.bin");
+    const bytes = await readFile(analysis);
+    expect(await geologyAnalysisSummary(project, saved)).toContain("256 x 256, 131100 bytes");
+    expect(bytes.equals(saved.build.geologyAnalysisBytes!)).toBe(true);
+    await runWorldBrief({ engineRoot, projectRoot: project, brief: saved.brief, force: true });
+    expect((await readFile(analysis)).equals(bytes)).toBe(true);
+    expect(() => validateRandomWorldRequest({ out, world: { ...editorWorld, geology: { ...geology, density: -0.05 } } })).toThrow(/density/);
+  }, 60_000);
 
   test("a lake ecosystem override accepts a profile ID and still accepts the legacy toggle", () => {
     const profile = `ast_${"7".repeat(32)}`;

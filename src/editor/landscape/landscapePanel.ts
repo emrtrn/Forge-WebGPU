@@ -27,6 +27,7 @@
 // the clicked height.
 
 import { bool, enumOf, formFields, num, type ActorId, type FieldMap } from "../../core/index.ts";
+import { GEOLOGY_VIEWS } from "../../engine/terrain/geologyOverlay.ts";
 import {
   LANDSCAPE_PAINT_TOOLS, LANDSCAPE_SCULPT_TOOLS, LANDSCAPE_SPLINE_TOOLS, LANDSCAPE_VIEW_MODES, TerrainEditingKey,
   type EditableTerrain, type LandscapePaintTool, type LandscapeSettings, type LandscapeSplineTool, type LandscapeViewMode, type TerrainEditing,
@@ -46,7 +47,7 @@ const TOOL_LABELS: Record<TerrainSculptTool, string> = {
 };
 
 const PAINT_TOOL_LABELS: Record<LandscapePaintTool, string> = { paint: "Paint", erase: "Erase", smoothWeights: "Weights" };
-const VIEW_LABELS: Record<LandscapeViewMode, string> = { lit: "Lit", height: "Height", slope: "Slope", layer: "Layer", surface: "Surface" };
+const VIEW_LABELS: Record<LandscapeViewMode, string> = { lit: "Lit", height: "Height", slope: "Slope", layer: "Layer", surface: "Surface", geology: "Geology" };
 
 const SPLINE_TOOL_LABELS: Record<LandscapeSplineTool, string> = { draw: "Draw", edit: "Edit Points" };
 const SPLINE_TOOL_HINTS: Record<LandscapeSplineTool, string> = {
@@ -59,7 +60,7 @@ const MODE_FIELDS: FieldMap = {
   mode: enumOf(["sculpt", "paint", "splines"], { default: "sculpt", labels: { sculpt: "Sculpt", paint: "Paint", splines: "Splines" }, label: "Mode", hint: "Sculpt yüksekliği, Paint boya katmanlarını, Splines yolları düzenler." }),
 };
 
-/** The view row under the brush (an editor preview, never saved). */
+/** Preview choices are stored locally, outside the level. */
 const VIEW_FIELDS: FieldMap = {
   viewMode: enumOf(LANDSCAPE_VIEW_MODES, { default: "lit", labels: VIEW_LABELS, label: "View", hint: "Yalnız editör önizlemesi: Height yüksekliği, Slope eğimi, Layer etkin katmanın ağırlığını, Surface katmanların fizik materyalini (çamur kahverengi, kar beyaz, kum sarı; fizik materyali olmayan koyu gri) boyar. Level'a ve Play'e geçmez." }),
 };
@@ -140,7 +141,7 @@ function settingsPatch(value: Record<string, unknown>, tool: TerrainSculptTool):
   if (typeof value.rampWidth === "number" && tool === "ramp") patch.brushSize = value.rampWidth / 2;
   if (value.erosionType !== undefined) patch.erosionHydraulic = value.erosionType === "hydraulic";
   // The tool buttons, Mode and View own these; the brush form never writes them back.
-  for (const key of ["rampWidth", "erosionType", "mode", "tool", "paintTool", "viewMode", "activeLayerId"]) delete patch[key];
+  for (const key of ["rampWidth", "erosionType", "mode", "tool", "paintTool", "viewMode", "geologyView", "activeLayerId"]) delete patch[key];
   return patch as Partial<LandscapeSettings>;
 }
 
@@ -223,6 +224,26 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
     warn: (message) => ctx.status(message, "warning"),
     onChange: (change) => editing.update({ viewMode: change.next.viewMode as LandscapeSettings["viewMode"] }),
   });
+  const geologyForm = createFormView({
+    document: doc,
+    fields: formFields({ geologyView: enumOf(GEOLOGY_VIEWS, {
+      default: "protection", label: "Geology View",
+      labels: { protection: "Protection", deposition: "Deposition", paint: "Paint", footprint: "Footprint" },
+      hint: "Üretimde korunan alanları, toprak hareketini, güncel katmanları veya jeolojik şekilleri gösterir.",
+    }) }),
+    value: { geologyView: editing.settings.geologyView },
+    testIdPrefix: "landscape",
+    warn: (message) => ctx.status(message, "warning"),
+    onChange: (change) => editing.update({ geologyView: change.next.geologyView as LandscapeSettings["geologyView"] }),
+  });
+  const geologyHint = doc.createElement("div");
+  geologyHint.className = "detail-hint";
+  geologyHint.dataset.testid = "landscape-geology-hint";
+  const views = doc.createElement("div");
+  views.className = "details-body";
+  const geologyControls = doc.createElement("div");
+  geologyControls.append(geologyForm.element, geologyHint);
+  views.append(viewForm.element, geologyControls);
   const toolGrid = createToolGrid(doc, editing);
   const paintTabs = createPaintTabs(doc, editing);
   const layerBlock = createLayerBlock(doc, editing, layers, ctx.status);
@@ -262,6 +283,17 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
     const settings = editing.settings;
     modeForm.update({ mode: settings.mode });
     viewForm.update({ viewMode: settings.viewMode });
+    geologyControls.hidden = settings.viewMode !== "geology";
+    if (settings.viewMode === "geology") {
+      geologyForm.update({ geologyView: settings.geologyView });
+      const mode = settings.geologyView;
+      const hasAnalysis = terrainNow().terrain?.session.geologyAnalysis;
+      geologyHint.textContent = mode === "paint" ? "Güncel boya ağırlıkları. Kaya gri, toprak kahverengi, kum sarı, diğer katmanlar yeşil."
+        : mode === "footprint" ? "Üretimdeki kaya parçaları, sekiler, yarıntılar ve kıyı kesimleri. Araziyi şekillendirmek bu izleri değiştirmez."
+        : !hasAnalysis ? "Bu arazide üretim analizi yok. Paint ve Footprint görünümleri kullanılabilir."
+        : (mode === "protection" ? "Kırmızı alanlar üretimde korundu." : "Turuncu aşınmayı, mavi toprak birikimini gösterir.")
+          + " Analiz üretim anına aittir. Araziyi sonradan şekillendirmek analizi güncellemez.";
+    }
     toolGrid.draw();
     paintTabs.draw();
     const key = fieldsKey(settings);
@@ -276,7 +308,7 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
       form = null;
       toolHint.hidden = false;
       toolHint.textContent = "Draw: arazide tıkla; var olan noktaya tıklamak bağlar (kapat, dallandır, birleştir). Edit Points: noktayı seç, gizmo ile taşı.";
-      tools.body.replaceChildren(modeForm.element, toolGrid.element, toolHint, splineBlock.element, viewForm.element);
+      tools.body.replaceChildren(modeForm.element, toolGrid.element, toolHint, splineBlock.element, views);
       drawLayers();
       return;
     }
@@ -290,14 +322,14 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
     });
     if (painting) {
       tools.body.replaceChildren(...(settings.paintPanel === "brush"
-        ? [modeForm.element, paintTabs.element, toolGrid.element, layerBlock.element, form.element, viewForm.element]
-        : [modeForm.element, paintTabs.element, layerBlock.element, autoBlock.element, viewForm.element]));
+        ? [modeForm.element, paintTabs.element, toolGrid.element, layerBlock.element, form.element, views]
+        : [modeForm.element, paintTabs.element, layerBlock.element, autoBlock.element, views]));
       drawLayers();
       return;
     }
     toolHint.textContent = TOOL_HINTS[settings.tool] && settings.tool !== "flatten" ? TOOL_HINTS[settings.tool]! : "";
     toolHint.hidden = toolHint.textContent === "";
-    tools.body.replaceChildren(modeForm.element, toolGrid.element, hint, toolHint, form.element, viewForm.element);
+    tools.body.replaceChildren(modeForm.element, toolGrid.element, hint, toolHint, form.element, views);
   };
 
   const rows = doc.createElement("div");

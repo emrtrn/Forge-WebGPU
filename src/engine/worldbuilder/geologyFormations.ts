@@ -1,5 +1,7 @@
 import { MAX_GEOLOGY_FORMATIONS, type GeologyFormation, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
+import { COAST_ROCK_REACH } from "./geologyCoast.ts";
+import { planCoastFormations } from "./geologyCoastFormations.ts";
 import { benchBox, benchFootprint, createBenchPatch, type BenchFootprint } from "./geologyBench.ts";
 import {
   FORMATION_FRONT, along, angleDelta, downhill, exposure, footprintEvery, formationCorners,
@@ -32,7 +34,11 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   const factors = profile.characters[selection.character].formations;
   const density = selection.density ?? 1;
   const bounds = briefWorldBounds(brief);
-  const clearance = createClearance(brief, ground, bounds);
+  const inland = createClearance(brief, ground, bounds);
+  const ocean = ground.ocean;
+  const clearance = geology.coast && ocean
+    ? (x: number, z: number) => Math.min(inland(x, z), ocean.distance(x, z) - COAST_ROCK_REACH - 10)
+    : inland;
   const offset = geology.offset ?? [0, 0];
   const [ox, oz] = offset;
   const forms = geology.landforms ?? [];
@@ -235,6 +241,9 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   }
   planPlatforms(result, { bounds, seed, h, offset, clearance, benchAt, benchYaw, gullyDistance,
     profile: profile.formations, factors, density });
+  if (selection.generatorVersion >= 5 && geology.coast) {
+    planCoastFormations(result, brief, ground, geology.coast, profile.formations, offset);
+  }
   return result;
 }
 
@@ -246,7 +255,7 @@ export function seatFormations(
   const prepared = (module: FormationModule) => {
     if (obstacles(module)) return null;
     const height = (x: number, z: number): number => sampleHeight(x, z) ?? NaN;
-    if (!isPlatform(module.kind) && !footprintEvery(module, (p) => {
+    if ((module.coastal || !isPlatform(module.kind)) && !footprintEvery(module, (p) => {
       const previous = planHeight(...p), ground = sampleHeight(...p);
       return previous !== null && ground !== null && Math.abs(ground - previous) < 0.5;
     })) return null;
@@ -286,7 +295,7 @@ export function seatFormations(
       used.add(original);
       for (const [i, { entry, y }] of entries.entries()) {
         const end = entries.length > 2 && (i === 0 || i === entries.length - 1);
-        const drop = end && END_DROPS.find((drop) => entry.fits(y - drop)) || 0;
+        const drop = end && !entry.module.coastal && END_DROPS.find((drop) => entry.fits(y - drop)) || 0;
         seated.push({ ...entry.module, formation, model: endModel(i, entries.length), y: y - drop });
       }
     }
@@ -300,7 +309,7 @@ export function seatFormations(
       chain = [];
     }
     last = module.formation;
-    if (isPlatform(module.kind)) {
+    if (!module.coastal && isPlatform(module.kind)) {
       const first = i;
       while (plan[i + 1]?.formation === module.formation) i += 1;
       const modules = plan.slice(first, i + 1);

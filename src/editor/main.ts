@@ -106,7 +106,8 @@ import { createTransformTools, type TransformTools } from "./transformTools.ts";
 import { installShellStyle } from "./shell/shellStyle.ts";
 import { installKitStyle } from "./ui/kitStyle.ts";
 import { createViewportControls } from "./viewportControls.ts";
-import { createTerrainEditing, TerrainEditingKey } from "../engine/terrain/terrainEditing.ts";
+import { TerrainEditingKey } from "../engine/terrain/terrainEditing.ts";
+import { createLandscapeEditing } from "./landscape/landscapeViewSettings.ts";
 import { createLandscapeLayers, LandscapeLayersKey } from "./landscape/landscapeLayers.ts";
 import { createLandscapeTerrain, LandscapeTerrainKey } from "./landscape/landscapeTerrain.ts";
 import { createLakeBedAuthoring } from "./landscape/lakeBedAuthoring.ts";
@@ -304,12 +305,12 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
 
     world = createWorld({ strict: true, registry, resolveClass, features: [...options.features, viewport.feature(options.features), viewport.helperFeature(options.features, EDITOR_HELPER_BINDINGS)], mode: "editor" });
     world.init();
-    const terrainEditing = createTerrainEditing();
+    const levelKey = `${options.projectName}/${options.level}`;
+    const storage = pageStorage(doc);
+    const terrainEditing = createLandscapeEditing(storage, levelKey);
     world.services.provide(TerrainEditingKey, terrainEditing);
     assembleLevel(world, opened.session.level, { strict: true, resolveClass });
     world.beginPlay();
-    const levelKey = `${options.projectName}/${options.level}`;
-    const storage = pageStorage(doc);
     let afterSaved = (): void => {};
     const session = createEditorSession({ level: opened.session, world, client: options.client, read: { strict: true, registry, resolveClass }, hidden: readHidden(storage, levelKey), onSaved: () => afterSaved() });
     editor = session;

@@ -17,6 +17,8 @@ export interface FormationModule {
   depth: number;
   height: number;
   topLift?: number;
+  coastal?: { role: "cliff"; toe: WorldPoint; crest: WorldPoint }
+    | { role: "lip" | "slab" | "horn" | "bluff"; sea: number };
   /** Lower ledge bed, indexed by the first upper slab it tucks under (one-based). */
   ledgeBed?: number;
 }
@@ -161,8 +163,37 @@ function shelfSeat(module: FormationModule, height: Height): FormationSeat | nul
   return seatInRanges(backMin, module.topLift, ranges, foot);
 }
 
+function coastalSeat(module: FormationModule, height: Height): FormationSeat | null {
+  const coast = module.coastal!;
+  const bottom = bodyGround(module, height);
+  const front = heightRow(module, height, FORMATION_FRONT);
+  const back = heightRow(module, height, -module.depth);
+  const rear = Math.min(...back);
+  if (coast.role === "cliff") {
+    const crest = height(...coast.crest);
+    const foot = Math.min(bottom, height(...coast.toe)) + module.height - 0.5;
+    // Keep the open rear inside the face, even where a chain turns round a headland.
+    const high = Math.min(crest, rear, foot - 0.01);
+    const low = Math.max(crest - 0.98, Math.max(...front) + 1.5);
+    return seatInRanges(high, 0, [[low, high]], foot);
+  }
+  if (coast.role === "lip" || coast.role === "slab") {
+    // Closed ledges seat on the dry part of the shelf. The lip overhangs the submerged ramp.
+    const low = Math.max(...back) + 0.15;
+    const high = (coast.role === "lip" ? rear : bottom) + 0.4;
+    if (coast.role === "lip" && Math.min(...front) >= coast.sea) return null;
+    return seatInRanges(rear, undefined, [[low, high]], bottom + module.height - 0.1);
+  }
+  const foot = bottom + module.height - 0.5;
+  // A closed horn can stand above a flat beach. Bluff pieces tuck back into the slope.
+  const high = Math.min(foot - 0.01, coast.role === "horn" ? coast.sea + 1.8 : rear + 0.3);
+  const low = Math.max(coast.sea + 0.3, Math.max(...front) + 0.6);
+  return seatInRanges(high, 0, [[low, high]], foot);
+}
+
 /** Plan and final ground use the same face, rear and burial limits. */
 export function formationSeat(module: FormationModule, height: Height): FormationSeat | null {
+  if (module.coastal) return coastalSeat(module, height);
   if (module.kind === "shelf") return shelfSeat(module, height);
   const rule = SEATING[module.kind];
   const { back, low, high } = exposure({ ...module, kind: module.kind }, height);

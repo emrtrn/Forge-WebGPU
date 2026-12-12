@@ -17,6 +17,8 @@ import { createBriefTerrain } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
+import { createCoastSampler } from "./geologyCoast.ts";
+import type { CoastSegmentKind } from "../terrain/terrainGeologyCoast.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
 import { shapeBriefTerrain } from "./geologyLandforms.ts";
 import type { TerrainGeology } from "../terrain/terrainGeology.ts";
@@ -43,6 +45,10 @@ export interface RandomWorldPreview {
   resolution: number;
   /** RGBA, `resolution`² pixels, row 0 north. */
   pixels: Uint8ClampedArray;
+  /** Same paint and hillshade with the cover's own forest floor colour. */
+  barePixels: Uint8ClampedArray;
+  /** Ground heights at the raster's pixel centres. */
+  heights: Float64Array;
   /** World side length, metres. */
   extent: number;
   settlements: Array<{ id: string; type: string; at: PreviewPoint; radius: number }>;
@@ -54,6 +60,7 @@ export interface RandomWorldPreview {
   /** What could not be done as asked, from the generator. */
   notes: string[];
   geology?: TerrainGeology;
+  coast?: Array<{ kind: CoastSegmentKind; shore: PreviewPoint[]; strip: PreviewPoint[] }>;
 }
 
 function hexColor(value: string): [number, number, number] {
@@ -112,8 +119,11 @@ export function randomWorldPreview(
   const densities = { forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields) };
   // Random worlds have no landmarks, so nothing keeps the ground open but the settlements.
   const paint = coverPaint(cover, brief, terrain, densities, { clearings: [], snowLine: coverSnowLine(cover, heights) });
-  const colors = cover.layers.map((layer) => (layer.id === cover.roles.forest ? PREVIEW_FOREST_COLORS[densities.forest] : hexColor(layer.color)));
+  const colors = cover.layers.map((layer) => hexColor(layer.color));
+  const forestIndex = cover.layers.findIndex(({ id }) => id === cover.roles.forest);
+  const forestColor = PREVIEW_FOREST_COLORS[densities.forest];
   const pixels = new Uint8ClampedArray(n * n * 4);
+  const barePixels = new Uint8ClampedArray(pixels.length);
   // Light from the north-west, a little above the horizon.
   const light = [-0.55, 0.62, -0.55];
   const lightLength = Math.hypot(light[0]!, light[1]!, light[2]!);
@@ -122,18 +132,22 @@ export function randomWorldPreview(
       const k = j * n + i;
       const [x, z] = worldAt(i, j);
       let rgb: [number, number, number];
+      let bare: [number, number, number];
       const lake = terrain.lake(x, z);
       if ((terrain.ocean && terrain.ocean.distance(x, z) < 0) || (lake && lake.inside > 0)) {
-        rgb = [...PREVIEW_WATER_COLOR];
+        rgb = bare = [...PREVIEW_WATER_COLOR];
       } else {
         const weights = geologyPaint ? geologyPaint.weightsAt(x, z) : paint(x, z, slopes[k]!, heights[k]!);
         const total = weights.reduce((sum, w) => sum + w, 0) || 1;
         rgb = [0, 0, 0];
+        bare = [0, 0, 0];
         weights.forEach((w, layer) => {
           const c = colors[layer]!;
-          rgb[0] += (c[0] * w) / total;
-          rgb[1] += (c[1] * w) / total;
-          rgb[2] += (c[2] * w) / total;
+          const map = layer === forestIndex ? forestColor : c;
+          for (let channel = 0; channel < 3; channel += 1) {
+            rgb[channel]! += (map[channel]! * w) / total;
+            bare[channel]! += (c[channel]! * w) / total;
+          }
         });
         // Hillshade: the ground's normal against the light, exaggerated so gentle hills read.
         const [dx, dz] = [gradients[2 * k]! * 2.5, gradients[2 * k + 1]! * 2.5];
@@ -141,19 +155,28 @@ export function randomWorldPreview(
         const lit = (-dx * light[0]! + light[1]! - dz * light[2]!) / (normalLength * lightLength);
         const shade = 0.55 + 0.6 * Math.max(0, lit);
         rgb = [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade];
+        bare = [bare[0] * shade, bare[1] * shade, bare[2] * shade];
       }
       pixels[4 * k] = rgb[0];
       pixels[4 * k + 1] = rgb[1];
       pixels[4 * k + 2] = rgb[2];
       pixels[4 * k + 3] = 255;
+      barePixels[4 * k] = bare[0];
+      barePixels[4 * k + 1] = bare[1];
+      barePixels[4 * k + 2] = bare[2];
+      barePixels[4 * k + 3] = 255;
     }
   }
 
   const nodes = new Map(brief.roads.nodes.map((node) => [node.id, toUv(briefToWorld(brief, node.at))]));
   const extent = worldExtent(options.size);
+  const coast = geology?.coast;
+  const sampler = coast && createCoastSampler(brief.seed, coast, geology?.offset);
   return {
     resolution: n,
     pixels,
+    barePixels,
+    heights,
     extent,
     settlements: brief.settlements.map((settlement) => ({
       id: settlement.id,
@@ -170,5 +193,10 @@ export function randomWorldPreview(
     heightRange: [low, high],
     notes,
     ...(geology ? { geology } : {}),
+    ...(sampler && coast ? { coast: coast.segments.map(({ kind, from, to }) => {
+      const steps = Math.ceil((to - from) / 4);
+      const along = Array.from({ length: steps + 1 }, (_, i) => from + (to - from) * (i / steps));
+      return { kind, shore: along.map((s) => toUv(sampler.shore(s))), strip: along.map((s) => toUv(sampler.shore(s, 6))) };
+    }) } : {}),
   };
 }

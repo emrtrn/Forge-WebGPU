@@ -12,8 +12,9 @@ import type { RandomWorldPreviewRequest, RandomWorldPreviewResponse } from "../.
 export const PREVIEW_SIZE = 320;
 
 export const SETTLEMENT_LABELS: Readonly<Record<SettlementType, string>> = { hamlet: "Hamlet", village: "Village", town: "Town" };
+export const COAST_SEGMENT_COLORS = { cliff: "#ec9d81", platform: "#b8a5ef", cove: "#7ae2c7", beach: "#fee3a0" } as const;
 
-export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview, geologyDebug = false): void {
+export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview, geologyDebug = false, bare = false): void {
   const doc = canvas.ownerDocument;
   const scale = Math.max(1, Math.round(doc.defaultView?.devicePixelRatio || 1));
   const size = PREVIEW_SIZE * scale;
@@ -26,7 +27,7 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
   const source = doc.createElement("canvas");
   source.width = preview.resolution;
   source.height = preview.resolution;
-  source.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(preview.pixels), preview.resolution, preview.resolution), 0, 0);
+  source.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(bare ? preview.barePixels : preview.pixels), preview.resolution, preview.resolution), 0, 0);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, size, size);
@@ -45,6 +46,16 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     for (const { center, radii: [rx, rz], angle } of preview.geology.candidates) {
       context.beginPath();
       context.ellipse(...at(uv(center)), rx * worldScale, rz * worldScale, angle, 0, Math.PI * 2);
+      context.stroke();
+    }
+    for (const { kind, shore, strip } of preview.coast ?? []) {
+      context.strokeStyle = "#e6f7ff";
+      context.lineWidth = scale;
+      trace(shore);
+      context.stroke();
+      context.strokeStyle = COAST_SEGMENT_COLORS[kind];
+      context.lineWidth = 2.5 * scale;
+      trace(strip);
       context.stroke();
     }
     context.lineJoin = "round";

@@ -76,6 +76,7 @@ import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import { raycastTerrain, terrainFaceNormalAt, terrainSmoothNormalAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { createTerrainEditWorld } from "../../engine/terrain/terrainEdit.ts";
 import { surfaceViewColors, TerrainEditingKey, type EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
+import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
@@ -401,6 +402,7 @@ export default defineRenderBinding({
         async (terrain) => {
           if (entry.removed) return;
           const session = editSession(guid, terrain);
+          if (session && terrain.readGeologyAnalysis) session.geologyAnalysis = await terrain.readGeologyAnalysis();
           const layers = await layersOf(terrain, session);
           if (!entry.removed) show(entry.latest, key, entry, terrain, guid, session, layers);
         },
@@ -480,7 +482,10 @@ export default defineRenderBinding({
           }
           if (entry.session && landscape) {
             const layers = entry.session.world.def.layers;
-            view.setEditorView(landscape.viewMode, Math.max(0, layers.findIndex((layer) => layer.id === landscape.activeLayerId)), surfaceViewColors(layers));
+            const geology = landscape.viewMode === "geology" ? landscape.geologyView : undefined;
+            const colors = geology === "paint" ? layers.map(geologyPaintColor) : surfaceViewColors(layers);
+            view.setEditorView(landscape.viewMode, Math.max(0, layers.findIndex((layer) => layer.id === landscape.activeLayerId)),
+              colors, geology, entry.session.geologyAnalysis?.bytes);
           }
           if (stream) {
             entry.sources = [{ position: [camera.x, camera.z] }];

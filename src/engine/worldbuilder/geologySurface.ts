@@ -1,10 +1,11 @@
 import { quantizeTerrainWeights } from "../terrain/terrainEdit.ts";
 import { createGeologySampler, type GeologyCandidate, type TerrainGeology } from "../terrain/terrainGeology.ts";
-import type { BriefTerrain } from "./briefTerrain.ts";
+import { createBriefTerrain, type BriefTerrain } from "./briefTerrain.ts";
 import { briefClearings, paintWeights, PILOT_TUNING } from "./build/temporarySteps.ts";
 import { createErosionPaint } from "./erosionPaint.ts";
 import { geologyLattice } from "./geologyLattice.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
+import { COAST_ROCK_REACH, planGeologyCoast } from "./geologyCoast.ts";
 import { planGeologyLandforms } from "./geologyLandforms.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { geologyHash as hash } from "./noise.ts";
@@ -16,6 +17,10 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
   if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
   const params = profile.characters[selection.character];
+  const coastal = selection.generatorVersion >= 5 && brief.terrain.coast && terrain.ocean && (selection.density ?? params.density ?? 1) > 0;
+  if (coastal && !params.coast) throw new Error(`geology generator ${selection.generatorVersion} requires coast in profile ${selection.profile}`);
+  const coast = coastal ? planGeologyCoast(brief, terrain, params.coast!) : undefined;
+  if (coast) terrain = createBriefTerrain(brief, { coast });
   // Later versions use the same candidates and landforms as version 2.
   const seed = hash(brief.seed, 0, 0, 0x544745 + Math.min(selection.generatorVersion, 2));
   const { min, max } = briefWorldBounds(brief);
@@ -35,7 +40,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
       const across = radius * params.aspect;
       if (across < brief.terrain.spacing || x - radius < min[0] || z - radius < min[1]
         || x + radius > max[0] || z + radius > max[1]) continue;
-      if (terrain.ocean && terrain.ocean.distance(x, z) < radius + 8) continue;
+      if (terrain.ocean && terrain.ocean.distance(x, z) < radius + 8 + (coast ? COAST_ROCK_REACH : 0)) continue;
       const water = terrain.water(x, z), lake = terrain.lake(x, z);
       if ((water && water.distance < water.course.width / 2 + radius + 4) || (lake && lake.inside > -radius - 4)) continue;
       if (reserved.some(({ center, radius: margin }) => Math.hypot(x - center[0], z - center[1]) < margin + radius)) continue;
@@ -50,7 +55,8 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (selection.generatorVersion >= 3 && !erosion) {
     throw new Error(`geology generator ${selection.generatorVersion} requires erosion in profile ${selection.profile} for ${selection.character}`);
   }
-  return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}), ...(erosion ? { erosion: { ...erosion } } : {}) };
+  return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}), ...(erosion ? { erosion: { ...erosion } } : {}),
+    ...(coast ? { coast } : {}) };
 }
 
 /** Shared base paint lattice. The build bakes roads and pads over these exact bytes. */
@@ -78,12 +84,20 @@ export function createGeologyPaint(
   }) : paintWeights(brief, terrain, geologyAt);
   const erosion = deferErosion ? undefined : terrain.erosion;
   const erosionPaint = erosion ? createErosionPaint(cover, geology.erosion!.talus) : null;
+  const rockLayer = cover ? cover.layers.findIndex(({ id }) => id === cover.roles.rock)
+    : PILOT_TUNING.layers.findIndex(({ id }) => id === "rock");
   const atVertex = (i: number, j: number): Uint8Array => {
     const dx = height(Math.min(lastI, i + 1), j) - height(Math.max(0, i - 1), j);
     const dz = height(i, Math.min(lastJ, j + 1)) - height(i, Math.max(0, j - 1));
     const slope = Math.atan(Math.hypot(dx, dz) / (2 * spacing)) * 180 / Math.PI;
     const x = x0 + i * spacing, z = z0 + j * spacing;
-    const bytes = quantizeTerrainWeights(paint(x, z, slope, height(i, j)));
+    const weights = paint(x, z, slope, height(i, j));
+    const coastRock = terrain.coastRockMask?.(x, z) ?? 0;
+    if (coastRock > 0 && rockLayer >= 0) {
+      for (let layer = 0; layer < weights.length; layer += 1) weights[layer] = weights[layer]! * (1 - coastRock);
+      weights[rockLayer]! += coastRock;
+    }
+    const bytes = quantizeTerrainWeights(weights);
     if (erosionPaint) erosionPaint(bytes, erosion!(x, z), slope);
     return bytes;
   };

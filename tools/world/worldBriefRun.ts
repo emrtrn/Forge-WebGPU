@@ -227,6 +227,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     level,
     tileBytes: build.tileBytes,
     globalBytes: build.globalBytes,
+    ...(build.geologyAnalysisBytes ? { geologyAnalysisBytes: build.geologyAnalysisBytes } : {}),
     freshFolder: options.out !== undefined,
     freshLevel: !options.force,
     texts: [

@@ -97,6 +97,7 @@ import {
 } from "../worldBrief.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
+import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
 import {
   briefClearings,
@@ -166,6 +167,7 @@ export interface WorldBuild {
   /** Encoded tiles by key, and the global map. */
   tileBytes: Map<string, Uint8Array>;
   globalBytes: Uint8Array;
+  geologyAnalysisBytes?: Uint8Array;
   /** Every placement of the level, by asset; placeholders under `shape:<type>`. */
   groups: WorldPlacementGroup[];
   /** Plant rules of the ground cover, on the terrain's paint layers. */
@@ -521,7 +523,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   runStages(WORLD_BRIEF_GROUND_STAGES);
 
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
-  const obstacles = formationPlan.length
+  const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
+  const obstacles = formationPlan.length || analysis
     ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads]) : null;
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
     (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked, input.geologyProfile?.formations?.ledge.pieces[0]) : [];
@@ -532,7 +535,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     let previous = "", order = 0;
     for (const module of seated) {
       if (module.formation !== previous) { previous = module.formation; order = 0; }
-      const id = module.kind === "shelf" || module.kind === "ledge" ? `geo-${module.formation}-${++order}` : module.id;
+      const id = module.coastal || module.kind === "shelf" || module.kind === "ledge" ? `geo-${module.formation}-${++order}` : module.id;
       seatedIds.set(module.id, id);
       module.id = id;
     }
@@ -628,6 +631,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       id: module.id, role: `geology.${kind}`, name: `${title(kind)} ${number} - ${module.id.split("-").at(-1)}`, at: module.center,
       y: module.y, rotationYDeg: module.yaw * 180 / Math.PI, scale: 1, collision: true,
     });
+    if (module.coastal) continue;
     const chance = stablePick(`${module.id}/talus-count/${brief.seed}`);
     const [firstStone, secondStone] = TALUS[module.kind];
     const talus = chance < firstStone ? 0 : chance < secondStone ? 1 : 2;
@@ -669,7 +673,11 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     if (!assetId) throw new Error(`temporary scatter: no model row for ${entry.role}${entry.variant ? ` (${entry.variant})` : ""}`);
     place(assetId, entry);
   };
-  yardFences(brief).forEach(placeScatter);
+  for (const fence of yardFences(brief)) {
+    const surface = geology?.coast && surfaceAt?.(terrain.id, ...fence.at);
+    if (surface?.status === "ready" && (surface.coast?.rocky || surface.formation)) continue;
+    placeScatter(fence);
+  }
   for (const entry of scatter) {
     const surface = surfaceAt?.(terrain.id, ...entry.at);
     if (surface?.status === "ready" && surface.excludesPlacement) continue;
@@ -697,6 +705,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     tiles: world.tiles,
     tileBytes,
     globalBytes,
+    ...(analysis && obstacles ? { geologyAnalysisBytes: buildGeologyAnalysis(brief, ground, def, obstacles.pointBlocked) } : {}),
     groups: [...groups].map(([assetId, placements]) => ({ assetId, placements })),
     foliage: plants.rules,
     playerStart: start ? [start[0], savedCoordinate(startHeight! + 2), start[1]] : null,

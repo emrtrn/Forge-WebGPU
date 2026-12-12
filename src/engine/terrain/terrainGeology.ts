@@ -1,4 +1,5 @@
 import { isJsonObject } from "../../core/index.ts";
+import { normalizeGeologyCoast, type TerrainGeologyCoast } from "./terrainGeologyCoast.ts";
 
 export const TERRAIN_CHARACTERS = ["legacy", "rugged", "terraced"] as const;
 export type TerrainCharacter = (typeof TERRAIN_CHARACTERS)[number];
@@ -7,7 +8,7 @@ export interface TerrainGeologySelection {
   character: Exclude<TerrainCharacter, "legacy">;
   profile: string;
   profileVersion: number;
-  generatorVersion: 1 | 2 | 3 | 4;
+  generatorVersion: 1 | 2 | 3 | 4 | 5;
   density?: number;
 }
 
@@ -82,7 +83,8 @@ export interface TerrainGeology {
   landforms?: GeologyLandform[];
   erosion?: GeologyErosion;
   formations?: GeologyFormation[];
-  /** Candidates, landforms and formations use world = generation point + offset. */
+  coast?: TerrainGeologyCoast;
+  /** Candidates, landforms, formations and coast use world = generation point + offset. */
   offset?: [number, number];
 }
 
@@ -107,7 +109,7 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
   if (typeof profile !== "string" || !/^(?:engine:)?[\w .-]+(?:\/[\w .-]+)*\.geology\.json$/.test(profile)
     || profile.split("/").some((part) => part === "." || part === "..")) throw new Error("invalid geology.profile path");
   if (!inRange(profileVersion, 1, 65535) || !Number.isInteger(profileVersion)) throw new Error("invalid geology.profileVersion");
-  if (generatorVersion !== 1 && generatorVersion !== 2 && generatorVersion !== 3 && generatorVersion !== 4) {
+  if (generatorVersion !== 1 && generatorVersion !== 2 && generatorVersion !== 3 && generatorVersion !== 4 && generatorVersion !== 5) {
     throw new Error("unsupported geology.generatorVersion");
   }
   if (density !== undefined && !inRange(density, 0, 1)) throw new Error("geology.density must be within 0..1");
@@ -205,16 +207,18 @@ export function normalizeTerrainGeology(value: unknown): TerrainGeology {
     return { center: [x, z], radii: [radii[0], radii[1]], angle, rock, soil, exclusion };
   });
   const selection = normalizeTerrainGeologySelection(value.selection);
-  const { landforms, erosion, formations } = value;
+  const { landforms, erosion, formations, coast } = value;
   if (landforms !== undefined && (selection.generatorVersion < 2
     || !Array.isArray(landforms) || landforms.length > MAX_GEOLOGY_LANDFORMS)) throw new Error("invalid terrain geology landforms");
   if (erosion !== undefined && selection.generatorVersion < 3) throw new Error("geology erosion requires generator 3 or later");
   if (formations !== undefined && (selection.generatorVersion < 4
     || !Array.isArray(formations) || formations.length > MAX_GEOLOGY_FORMATIONS)) throw new Error("invalid terrain geology formations");
+  if (coast !== undefined && selection.generatorVersion < 5) throw new Error("geology coast requires generator 5 or later");
   return { selection, seed, cellSize, candidates: entries,
     ...(erosion === undefined ? {} : { erosion: normalizeGeologyErosion(erosion, "geology.erosion") }),
     ...(landforms === undefined ? {} : { landforms: Array.from(landforms, normalizeLandform) }),
     ...(formations === undefined ? {} : { formations: Array.from(formations, normalizeFormation) }),
+    ...(coast === undefined ? {} : { coast: normalizeGeologyCoast(coast) }),
     ...(movement ? { offset: movement } : {}) };
 }
 
