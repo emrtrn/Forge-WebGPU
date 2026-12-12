@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v2.99 · 2026-12-12 — TGE.7 görsel kabulle kapandı (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli.
+**Güncelleme** v3.00 · 2026-12-12 — Faz TGE kapandı. Bölüm, kullanıcının sürdüreceği iyileştirmeler için arşive taşınmadan planda kalıyor.
+
+**Önceki güncelleme** v2.99 · 2026-12-12 — TGE.7 görsel kabulle kapandı (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli.
 
 **Önceki güncelleme** v2.98 · 2026-12-12 — TGE.7 ölçek deneyinin kodu ve ölçümü tamam (`506d4025`): mevcut yol sürer, önbellek araziye bağlanmaz, VT koşulu oluşmadı. Görsel kabul bekliyor.
 
@@ -495,7 +497,7 @@ Büyüklükler görelidir (S < M < L < XL); süre tahmini değildir.
 | W | Hava: yağış, ıslanma / kuruma, su birikintisi, kar yüksekliği | L | 5 (6 ile paralel yürüyebilir) | HV-01–13 ve görsel kabul |
 | 7 | Su ve yansımalar | L | 5 | Su görsel kabulü |
 | 8 | Terrain deformasyonu + araç hasarı | L | 5, 6 (araç) | `samples/offroad` deneme sahnesinde senaryolar (F8-I) |
-| TGE | World Builder jeolojisi ve ortak arazi yüzeyi | L | 5a/5c/5d, kıyı için 7 | §4 Faz TGE, kayalık kıyıda çıplak arazi, fizik ve yüzey kabulü |
+| TGE ✓ | World Builder jeolojisi ve ortak arazi yüzeyi | L | 5a/5c/5d, kıyı için 7 | §4 Faz TGE, kayalık kıyıda çıplak arazi, fizik ve yüzey kabulü |
 | 9 | İleri aydınlatma (her teknik ölçümle) | M–L | 5 | Teknik başına ölçüm + kullanıcı kararı |
 | 10 | Ridgebound göçü + sürüm | M | 8 | Ridgebound Forge WebGPU'da tam akışla çalışıyor |
 
@@ -673,7 +675,7 @@ Arazi ve kar izleri, tekerlek batması, iz kalıcılığı, birikinti dalgaları
 
 ### Faz TGE — World Builder jeolojisi ve ortak arazi yüzeyi
 
-**12 Aralık 2026 · TGE.0–TGE.7 tamamlandı.** İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
+**12 Aralık 2026 · Faz kapandı; TGE.0–TGE.7 tamamlandı.** Kullanıcı kararıyla bölüm arşive taşınmadı: üzerine iyileştirmeler yapılacak. Faz dışında kalan açık işler: 4 km örtülü dünyada CPU kaynaklı kare p95 aşımı (30,7 > 16,6 ms, [TGE.7 sonucu](#tge7-sonucu--12-aralık-2026)), 4 km üretimin 21 dakika sürmesi, World Builder dünyasının editörde WebGL2 kipinde 17 vertex özniteliği istemesi ([TGE.6 sonucu](#tge6-sonucu--12-aralık-2026)). Kabul edilmiş sınırlar: ledge kenarlarında 18–20 cm, bir falez ucunda 56 cm çizim / çarpışma farkı; elle düzenlenmiş dünyanın editör → Play → yeniden açılış eşleşmesi otomatik denetlenmiyor. İlk teslimat, aynı tohumla yeniden üretilebilen 1 km'lik bir kayalık kıyıdır. Bitkiler ve dekoratif nesneler gizlendiğinde yarıntı, doğal seki, falez ve kaya platformu okunabilmeli. Oyuncu platforma çıkabilmeli. Kaya ile zemin, yaya kamerasında birleşmeli. İlk ara teslimat daha küçüktür: mevcut bir yamaçta kaya/toprak boyası, bir kayanın temas bandı ve bir çayır öbeğinin kök tonu. İki hedef de mevcut çok parçalı World Terrain üzerinde çalışır. Kaynaklar: [jeoloji araştırması](ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) ve [yüzey sistemi araştırması](FORGEWEBGPU_VIRTUAL_TEXTURING_TERRAIN_SURFACE_RESEARCH.md).
 
 #### Başlangıç durumu ve yeniden kullanılacak parçalar
 
@@ -966,6 +968,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+12 Aralık 2026 — v3.00: **Faz TGE kapandı** (TGE.0–TGE.7, [bölüm](#faz-tge--world-builder-jeolojisi-ve-ortak-arazi-yüzeyi)). Kullanıcı kararıyla bölüm arşive taşınmadı, iyileştirmeler sürecek. Faz dışı açık işler bölümün başında listeli.
 
 12 Aralık 2026 — v2.99: **TGE.7 kapandı** (`506d4025`, [sonuç](#tge7-sonucu--12-aralık-2026)), kullanıcı görsel kabulü ve kararı verdi: mevcut yol sürer, yüzey önbelleği kaya ve bitki tüketicilerinde kalır, VT kurulmaz. Faz TGE'nin bütün kutuları işaretli; faz kapanışı ayrı adım.
 
