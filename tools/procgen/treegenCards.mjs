@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
-import { dilate, rasterize } from "../../src/engine/procgen/bake/rasterizer.ts";
+import { dilate, octDecode, rasterize } from "../../src/engine/procgen/bake/rasterizer.ts";
 import { MeshBuilder } from "../../src/engine/procgen/mesh.ts";
 import { cross, dot, pointAt, unit } from "../../src/engine/procgen/vector.ts";
 
@@ -156,15 +156,29 @@ function bakeCards(source, texture, alphaTest, pairedFaces, { clusterCount = CLU
   const tileCount = views.reduce((count, view) => count + view.bases.length, 0);
   const width = columns * tile, height = 2 ** Math.ceil(Math.log2(Math.ceil(tileCount / columns))) * tile;
   const rgba = new Uint8Array(width * height * 4);
+  const normals = new Uint8Array(width * height * 4);
   const builder = new MeshBuilder(), uvs = [];
   let cards = 0;
   for (const { mesh, uvs: sourceUvs, bases } of views) for (const basis of bases) {
     const camera = fitCamera(mesh, basis);
-    const [layer] = rasterize([{ mesh, uvs: sourceUvs, vertexColors: mesh.colors, texture, alphaTest, layer: 0 }],
+    // Forge's near leaf material samples the atlas without applying TreeGen vertex tint.
+    const [layer] = rasterize([{ mesh, uvs: sourceUvs, texture, alphaTest, layer: 0, keepNormals: true }],
       camera, { width: tile, height: tile, layers: 1 });
     dilate(layer, tile, tile, Math.min(6, tile / 8));
     const left = (cards % columns) * tile, top = Math.floor(cards / columns) * tile;
-    for (let y = 0; y < tile; y++) rgba.set(layer.albedo.subarray(y * tile * 4, (y + 1) * tile * 4), ((top + y) * width + left) * 4);
+    for (let y = 0; y < tile; y++) {
+      const row = ((top + y) * width + left) * 4;
+      rgba.set(layer.albedo.subarray(y * tile * 4, (y + 1) * tile * 4), row);
+      for (let x = 0; x < tile; x++) {
+        const from = (y * tile + x) * 4;
+        const u = layer.normal[from], v = layer.normal[from + 1];
+        const hasLeaf = layer.albedo[from + 3] || layer.albedo[from] || layer.albedo[from + 1] || layer.albedo[from + 2];
+        const normal = hasLeaf ? octDecode(u / 255, v / 255) : [0, 1, 0];
+        const to = row + x * 4;
+        for (let c = 0; c < 3; c++) normals[to + c] = Math.round((normal[c] * 0.5 + 0.5) * 255);
+        normals[to + 3] = 255;
+      }
+    }
     const { center, right, up, forward, halfWidth, halfHeight } = camera;
     // With front-face culling, both sides can keep the same up-facing normal.
     // A slight radial tilt gives neighbouring clusters some directional shading.
@@ -183,7 +197,7 @@ function bakeCards(source, texture, alphaTest, pairedFaces, { clusterCount = CLU
     }
     cards++;
   }
-  return { primitive: { material: 1, mesh: builder.build(), uvs: Float32Array.from(uvs) }, atlas: { width, height, rgba }, cards, clusters: clusters.length };
+  return { primitive: { material: 1, mesh: builder.build(), uvs: Float32Array.from(uvs) }, atlas: { width, height, rgba }, normals, cards, clusters: clusters.length };
 }
 
 async function modelReader() {

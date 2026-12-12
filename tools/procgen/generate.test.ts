@@ -61,7 +61,7 @@ describe("forge generate (rock)", () => {
     const index = buildAssetIndex((await scanRoots(projectIndexRoots(engineRoot, project, manifest))).files, { strict: true, registry });
     expect(index.issues).toEqual([]);
     const meta = JSON.parse(await readFile(join(project, "content/rocks/boulder/boulder_4_lod0.glb.meta.json"), "utf8"));
-    expect(meta).toMatchObject({ license: "LicenseRef-forge-project", source: { origin: "generated" }, generated: { recipe: RECIPE_ID, generator: "rock", generatorVersion: 1 } });
+    expect(meta).toMatchObject({ license: "LicenseRef-forge-project", source: { origin: "generated" }, generated: { recipe: RECIPE_ID, generator: "rock", generatorVersion: 2 } });
     expect(meta.import.collision.convex[0].points.length).toBe(96);
     const glb = readGlb(new Uint8Array(await readFile(join(project, "content/rocks/boulder/boulder_4_lod0.glb"))));
     expect(glb.json.accessors[0].count).toBe(162);

@@ -31,12 +31,13 @@ export function plantChannels(primitive: GlbPrimitive, height: number, isLeaf: b
 export function treegenImpostor(
   primitives: readonly GlbPrimitive[],
   surfaces: readonly { name: string; texture: BakeTexture; alphaTest: number; color: readonly [number, number, number] }[],
+  bakeLeafVertexColors = true,
 ) {
   const layers = primitives.map((primitive): BakeSurface => {
     const surface = surfaces[primitive.material]!;
     const leaf = surface.name === "leaf";
     return {
-      mesh: primitive.mesh, ...(primitive.mesh.colors ? { vertexColors: primitive.mesh.colors } : {}),
+      mesh: primitive.mesh, ...((!leaf || bakeLeafVertexColors) && primitive.mesh.colors ? { vertexColors: primitive.mesh.colors } : {}),
       ...(primitive.uvs ? { uvs: primitive.uvs } : {}), texture: surface.texture, color: surface.color,
       alphaTest: surface.alphaTest, layer: leaf ? 1 : 0,
       ...(leaf ? { keepNormals: true, threshold: primitive.attributes!._LEAF!.data.filter((_, index) => index % 2 === 0) } : {}),

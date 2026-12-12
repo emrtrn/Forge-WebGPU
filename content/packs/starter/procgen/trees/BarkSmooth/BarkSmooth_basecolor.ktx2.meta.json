@@ -2,11 +2,11 @@
   "schema": "forge.assetMeta/1",
   "id": "ast_606b85a7cda026d6503926007f330521",
   "type": "forge.texture@2",
-  "license": "LicenseRef-forge-project",
+  "license": "MIT",
   "source": {
     "origin": "generated",
-    "author": "",
-    "url": ""
+    "author": "SamG-Coder and contributors",
+    "url": "https://github.com/SamG-Coder/ProcThreeTree/tree/0aaa342b00cbe9ac9fd698a60811272d1f5fe778"
   },
   "import": {
     "anisotropy": 8,
@@ -15,7 +15,7 @@
   "generated": {
     "recipe": "ast_c675c8a547d0df00bfad5e980b000786",
     "generator": "surfaceTexture",
-    "generatorVersion": 2,
-    "contentHash": "20d40f6982bbf320b164bd84796ffd2f109f27f5b53b05ffec37132479d5cd0e"
+    "generatorVersion": 3,
+    "contentHash": "0ee177aa5d3b99c3a68519caea4db93fd2fa54534aced2b39f174b26b4d65c22"
   }
 }

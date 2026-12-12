@@ -25,12 +25,15 @@
 // while it has the focus; elsewhere they are the actors'.
 
 import type { ContentOpBody, ContentOpResponseBody } from "../../core/index.ts";
+import { MODEL_RECIPE_TYPES } from "../../engine/procgen/recipeOutputs.ts";
 import { openPicker } from "../details/pickerPopover.ts";
 import type { ContextMenuItem } from "../ui/contextMenu.ts";
 import { isWithin, type ContentAssetItem, type ContentFolderNode, type ContentIndex } from "./contentModel.ts";
 import { openImportDialog } from "./importDialog.ts";
 import type { NewAssetItem } from "./newAssets.ts";
 import type { ContentStore } from "./contentStore.ts";
+
+const PROCEDURAL_RECIPE_TYPES = new Set<string>([...MODEL_RECIPE_TYPES, "forge.surfaceTextureRecipe", "forge.treeGenRecipe"]);
 
 export interface ContentActionsOptions {
   readonly document: Document;
@@ -323,18 +326,19 @@ export function createContentActions(options: ContentActionsOptions): ContentAct
     if (await run({ op: "reimport", item: item.file, staged: answer.id }, `Reimported ${item.name}`)) options.reimported?.(item);
   };
 
-  const newMenu = (folder: ContentFolderNode): ContextMenuItem[] => [
-    { label: "New Folder", enabled: folder.writable, run: () => void newFolder(folder), testId: "content-menu-new-folder" },
-    { separator: true },
-    { label: "Import...", enabled: folder.writable, run: () => void pickFiles(accept(), true).then((files) => importFiles(folder, files)), testId: "content-menu-import" },
-    { separator: true },
-    ...(options.newItems ?? []).map((item) => ({
-      label: item.label,
-      enabled: folder.writable,
-      run: () => void create(folder, item),
-      testId: `content-menu-new-${item.type ?? item.kind}`,
-    })),
-  ];
+  const newMenu = (folder: ContentFolderNode): ContextMenuItem[] => {
+    const items = (options.newItems ?? []).filter((item) => !item.type || !PROCEDURAL_RECIPE_TYPES.has(item.type));
+    return [
+      { label: "New Folder", enabled: folder.writable, run: () => void newFolder(folder), testId: "content-menu-new-folder" },
+      { separator: true },
+      { label: "Import...", enabled: folder.writable, run: () => void pickFiles(accept(), true).then((files) => importFiles(folder, files)), testId: "content-menu-import" },
+      { separator: true },
+      ...items.map((item) => ({
+        label: item.label, enabled: folder.writable, run: () => void create(folder, item),
+        testId: `content-menu-new-${item.type ?? item.kind}`,
+      })),
+    ];
+  };
 
   const targetMenu = (target: ContentTarget): ContextMenuItem[] => {
     const why = locked(target);

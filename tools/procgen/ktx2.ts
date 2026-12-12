@@ -67,8 +67,8 @@ export const isKtx2 = (bytes: Uint8Array): boolean => KTX2_MAGIC.every((value, i
 
 let reader: Promise<Ktx2Module> | undefined;
 
-/** The full-size image of a Basis Universal KTX2 file, rows as stored. For tools that need pixels (HLOD's colours). */
-export async function decodeKtx2Rgba(bytes: Uint8Array): Promise<{ width: number; height: number; data: Uint8Array }> {
+/** An image level of a Basis Universal KTX2 file, rows as stored. Defaults to the full-size image. */
+export async function decodeKtx2Rgba(bytes: Uint8Array, level = 0): Promise<{ width: number; height: number; data: Uint8Array }> {
   // Exported by the package's Node entry; its types leave it out.
   reader ??= new (encoder as unknown as { NodeBasisEncoder: new () => { init(): Promise<Ktx2Module> } }).NodeBasisEncoder().init();
   const basis = await reader;
@@ -76,9 +76,9 @@ export async function decodeKtx2Rgba(bytes: Uint8Array): Promise<{ width: number
   try {
     if (!file.isValid() || !file.startTranscoding()) throw new Error("not a Basis Universal KTX2 texture");
     const format = basis.transcoder_texture_format.cTFRGBA32.value;
-    const data = new Uint8Array(file.getImageTranscodedSizeInBytes(0, 0, 0, format));
-    if (!file.transcodeImage(data, 0, 0, 0, format, 0, -1, -1)) throw new Error("KTX2 texture did not decode");
-    return { width: file.getWidth(), height: file.getHeight(), data };
+    const data = new Uint8Array(file.getImageTranscodedSizeInBytes(level, 0, 0, format));
+    if (!file.transcodeImage(data, level, 0, 0, format, 0, -1, -1)) throw new Error("KTX2 texture did not decode");
+    return { width: Math.max(1, file.getWidth() >> level), height: Math.max(1, file.getHeight() >> level), data };
   } finally {
     file.close();
     file.delete();

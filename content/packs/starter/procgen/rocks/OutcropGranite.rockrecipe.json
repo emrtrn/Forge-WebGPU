@@ -1,7 +1,7 @@
 {
   "schema": "forge.rockRecipe/1",
   "id": "ast_f77c2ab96e14a6167b9a64e3ad011d5a",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "variants": [
     1,
     2,

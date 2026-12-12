@@ -127,9 +127,9 @@ export const SurfaceTextureRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Gürültünün tohumu." }),
   size: enumOf(SURFACE_TEXTURE_SIZES, { default: "512", labels: { 256: "256", 512: "512", 1024: "1024", 2048: "2048" }, hint: "Dokunun kenarı, piksel." }),
-  profile: enumOf(["noise", "oakBark"], {
-    default: "noise", labels: { noise: "Noise Layers", oakBark: "Furrowed Oak Bark" },
-    hint: "Yükseklik alanını gürültü katmanlarından veya oluklu meşe kabuğu profilinden üretir.",
+  profile: enumOf(["noise", "oakBark", "treeGenBark", "treeGenStone"], {
+    default: "noise", labels: { noise: "Noise Layers", oakBark: "Furrowed Oak Bark", treeGenBark: "TreeGen Bark (v2.4.0)", treeGenStone: "TreeGen Stone (v2.4.0)" },
+    hint: "Renk, normal ve ORM haritalarını üreten yüzey profili.",
   }),
   oakBark: object({
     grooveWidth: num({ min: 0.04, max: 0.28, default: 0.13, step: 0.01, hint: "Kabuk plakaları arasındaki oluk genişliği." }),
@@ -139,6 +139,30 @@ export const SurfaceTextureRecipeFields = {
     scarFrequency: num({ min: 0, max: 6, default: 3, step: 1, hint: "Karodaki eski dal izi sayısı." }),
     lichenCoverage: num({ min: 0, max: 1, default: 0.28, hint: "Kesintili liken adalarının yayılımı." }),
   }, { label: "Oak Bark", hint: "Oluklu meşe kabuğu profili seçildiğinde kullanılır." }),
+  treeGenBark: object({
+    barkType: enumOf(["furrowed", "paper", "plate", "mottled", "ringed", "fine", "rainbow"], { default: "furrowed" }),
+    bark: color({ default: "#796955", label: "Bark Tint" }),
+    weathering: num({ min: 0, max: 1, default: 0.62 }),
+    scars: num({ min: 0, max: 1, default: 0.38 }),
+    lichen: num({ min: 0, max: 1, default: 0.35 }),
+    ridges: num({ min: 0.1, max: 2, default: 1 }),
+    roughness: num({ min: 0.25, max: 1, default: 0.82 }),
+    barkDevelopment: num({ min: 0, max: 1, default: 1 }),
+  }, { label: "TreeGen Bark", hint: "TreeGen profili seçildiğinde kullanılır. Varsayılan kabuk ayarları English Oak tarifinden gelir." }),
+  treeGenStone: object({
+    pattern: enumOf(["granite", "diorite", "column", "strata", "iron", "slate", "chert", "folds", "schist", "lava", "pumice", "karst", "clasts", "marble", "serpentine", "river", "glass", "quartz", "flint"], { default: "granite" }),
+    variant: enumOf(["natural", "fractured", "worn", "polished"], { default: "natural" }),
+    matrix: color({ default: "#918b83" }),
+    mineral: color({ default: "#e9d2c1" }),
+    roundness: num({ min: 0, max: 1, default: 0.52 }),
+    fractures: num({ min: 0, max: 1, default: 0.67 }),
+    layers: num({ min: 0, max: 1, default: 0.04 }),
+    pores: num({ min: 0, max: 1, default: 0 }),
+    lichen: num({ min: 0, max: 1, default: 0.31 }),
+    roughness: num({ min: 0.12, max: 1, default: 0.78 }),
+    grain: num({ min: 0.3, max: 3, default: 1 }),
+    relief: num({ min: 0, max: 2, default: 1 }),
+  }, { label: "TreeGen Stone", hint: "TreeGen kaya profili için altı yüzlü atlasın mineral ve yüzey ayarları." }),
   layers: array(noiseLayer, {
     default: [
       { kind: "gradient", scale: 4, stretch: 1, octaves: 5, gain: 0.5, weight: 1, blend: "add", threshold: 0.5, softness: 1, invert: false },

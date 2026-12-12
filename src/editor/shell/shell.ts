@@ -126,6 +126,7 @@ export interface EditorShell {
   attachTools(tools: TransformTools, navigating: () => boolean): void;
   /** Adds the Content Browser's drawer (step 6a). */
   attachContent(panel: ContentPanel): void;
+  attachVegetationStudio(open: () => void): void;
   attachWorldPartition(panel: HTMLElement): void;
   /** Adds a tab beside Details (the Foliage tab, plan 5c F5); the first one turns Details' heading into tabs. */
   attachDetailsTab(label: string, testId: string, panel: HTMLElement, onVisible?: (visible: boolean) => void): void;
@@ -140,6 +141,7 @@ export interface EditorShell {
 }
 
 export function createShell(options: ShellOptions): EditorShell {
+  let openVegetationStudio: (() => void) | null = null;
   const doc = options.document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?: string): HTMLElementTagNameMap[K] => {
     const node = doc.createElement(tag);
@@ -327,6 +329,7 @@ export function createShell(options: ShellOptions): EditorShell {
     viewport,
     status,
     attachWorldPartition(panel) { partitionHost.replaceChildren(panel); },
+    attachVegetationStudio(open) { openVegetationStudio = open; },
     attachViewport(menus) {
       const camera = topbarMenu("camera", TOOLBAR_ICONS.camera, "Camera view", menus.views, (id) => menus.setView(id));
       camera.show(menus.view());
@@ -526,6 +529,7 @@ export function createShell(options: ShellOptions): EditorShell {
             { label: "Open Level…", enabled: contentPanel !== null, run: () => contentPanel?.openLevelDialog(), testId: "main-menu-open-level" },
             { separator: true },
             { label: "World Settings…", run: () => worldSettings.open(), testId: "main-menu-world-settings" },
+            { label: "Vegetation Studio…", enabled: openVegetationStudio !== null, run: () => openVegetationStudio?.(), testId: "main-menu-vegetation-studio" },
           ],
           "main-menu",
         );

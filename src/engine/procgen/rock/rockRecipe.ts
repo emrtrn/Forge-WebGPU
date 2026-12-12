@@ -1,6 +1,15 @@
+import { meshBounds, type ProcMesh } from "../mesh.ts";
 import { generatePebblePatch } from "./pebblePatch.ts";
 import { generateRock } from "./rockGenerator.ts";
 import { isStrataShape } from "./strataParams.ts";
+
+/** The six-face projection uses the same LOD 0 frame at every distance. */
+export function rockAtlasCoordinates(lods: readonly ProcMesh[]): Float32Array[] {
+  const { min, max } = meshBounds(lods[0]!);
+  const center = min.map((lo, axis) => (lo + max[axis]!) * 0.5);
+  const extent = min.map((lo, axis) => Math.max(1e-5, (max[axis]! - lo) * 0.5));
+  return lods.map(mesh => mesh.positions.map((value, index) => (value - center[index % 3]!) / extent[index % 3]!));
+}
 
 export function generateRockRecipe(recipe: Readonly<Record<string, unknown>>, seed: number) {
   const noise = recipe.noise as Record<string, unknown> | undefined;

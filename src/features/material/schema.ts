@@ -50,7 +50,7 @@ export const MATERIAL_SIDES = ["front", "back", "double"] as const;
 export const MATERIAL_ALPHA_MODES = ["opaque", "blend", "mask"] as const;
 export const LAYER_BLEND_DRIVERS = ["constant", "slope", "worldHeight", "maskTexture", "vertexColor"] as const;
 export const VERTEX_COLOR_CHANNELS = ["r", "g", "b", "a"] as const;
-export const MATERIAL_PROJECTIONS = ["uv", "triplanar"] as const;
+export const MATERIAL_PROJECTIONS = ["uv", "triplanar", "stoneAtlas"] as const;
 
 /** Texture slots that hold colour (sRGB); every other slot is data (linear). */
 export const SRGB_TEXTURE_SLOTS: ReadonlySet<string> = new Set(["baseColorTexture", "emissiveTexture"]);
@@ -99,7 +99,13 @@ export const MaterialFields = {
   }),
   baseColor: color({ default: "#ffffff", hint: "Temel renk; renk dokusu varsa onunla çarpılır." }),
   baseColorTexture: texture("Renk dokusu (sRGB). Alfası opaklık olarak kullanılabilir."),
-  normalTexture: texture("Normal haritası (tanjant uzayı)."),
+  normalTexture: texture("Normal haritası."),
+  normalSpace: enumOf(["tangent", "object"], {
+    default: "tangent",
+    label: "Normal Space",
+    labels: { tangent: "Tangent", object: "Object" },
+    hint: "UV ile örneklenen normal haritasındaki yönlerin uzayı.",
+  }),
   maskTexture: texture("Eski maske dokusu: ORM yoksa ORM olarak okunur (Forge kuralı)."),
   roughnessTexture: texture("Pürüzlülük dokusu (G kanalı)."),
   metalnessTexture: texture("Metaliklik dokusu (B kanalı)."),
@@ -205,8 +211,8 @@ export const MaterialFields = {
     {
       mode: enumOf(MATERIAL_PROJECTIONS, {
         default: "uv",
-        labels: { uv: "UV", triplanar: "Triplanar" },
-        hint: "Dokular modelin UV'leriyle ya da model uzayında üç eksenden izdüşümle (UV açılımı gerekmez) örneklenir.",
+        labels: { uv: "UV", triplanar: "Triplanar", stoneAtlas: "Stone Atlas" },
+        hint: "Modelin UV'leri, üç eksenden izdüşüm veya prosedürel kayanın altı yüzlü doku atlası.",
       }),
       metersPerRepeat: num({ min: 0.01, max: 1000, default: 1, slider: [0.1, 20], hint: "Triplanar: bir doku tekrarının boyu, model uzayında metre." }),
       sharpness: num({ min: 1, max: 16, default: 4, hint: "Triplanar: eksenler arası geçişin sertliği (büyük değer daha keskin)." }),

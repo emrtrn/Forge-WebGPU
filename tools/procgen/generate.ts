@@ -33,11 +33,12 @@ import {
   type SchemaRegistry,
 } from "../../src/core/index.ts";
 import { writeGlb } from "../../src/engine/procgen/glb.ts";
-import { generateRockRecipe } from "../../src/engine/procgen/rock/rockRecipe.ts";
+import { generateRockRecipe, rockAtlasCoordinates } from "../../src/engine/procgen/rock/rockRecipe.ts";
 import { isStrataShape } from "../../src/engine/procgen/rock/strataParams.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { recipeGenerator, recipeOutputs } from "../../src/engine/procgen/recipeOutputs.ts";
 import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecipe.ts";
+import { TREEGEN_SURFACE_PROVENANCE } from "../../src/engine/procgen/texture/treegenBarkRecipe.ts";
 import { treePrototypeKey } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import { materialLookOf, type MaterialLook } from "../../src/engine/procgen/tree/treeLook.ts";
 import { engineContentRoots, packWithRequired } from "../assets/engineContent.ts";
@@ -139,10 +140,12 @@ function rockOutputs(recipeId: string, data: JsonObject, folder: string, stem: s
     const surface = data.collision === "surface" && "collision" in result ? result.collision : undefined;
     if (data.collision === "surface" && !surface) throw new Error("Surface collision requires Cliff, Outcrop, Ledge or Shelf.");
     const lodIds: string[] = [];
+    const atlasCoordinates = rockAtlasCoordinates(result.lods);
     result.lods.forEach((mesh, lod) => {
       const name = `${stem}_${seed}_lod${lod}`;
       const bytes = writeGlb({
-        nodes: [{ name, primitives: [{ mesh, material: 0 }], extras: { forgeGenerated: { recipe: recipeId, seed, lod } } }],
+        nodes: [{ name, primitives: [{ mesh, material: 0, attributes: { _STONECOORD: { data: atlasCoordinates[lod]!, size: 3 } } }],
+          extras: { forgeGenerated: { recipe: recipeId, seed, lod } } }],
         materials: [{ name: "Rock", baseColor: [0.5, 0.5, 0.5, 1], roughness: 0.9 }],
         generator: `Forge procgen rock ${version}`,
       });
@@ -205,6 +208,7 @@ function generatedFamilyText(raw: JsonObject): string {
 async function surfaceTextureOutputs(recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[]): Promise<Output[]> {
   const outputs: Output[] = [];
   const generated = { recipe: recipeId, generator: "surfaceTexture", generatorVersion: GENERATOR_VERSIONS.surfaceTexture };
+  const provenance = data.profile === "treeGenBark" || data.profile === "treeGenStone" ? TREEGEN_SURFACE_PROVENANCE : undefined;
   const started = performance.now();
   const baked = bakeSurfaceRecipe(data);
   const bakeMs = performance.now() - started;
@@ -213,7 +217,7 @@ async function surfaceTextureOutputs(recipeId: string, data: JsonObject, folder:
     const png = data.format === "png";
     const bytes = png ? encodeRgbaPng(baked.size, baked.size, pixels) : await encodeRgbaKtx2(baked.size, baked.size, pixels, { srgb: slot === "basecolor" });
     const name = `${stem}_${slot}.${png ? "png" : "ktx2"}`;
-    binaryWithMeta(outputs, `${folder}/${name}`, outputId(recipeId, `surface/${slot}`), "forge.texture@2", bytes, { anisotropy: 8, mipmaps: true }, generated);
+    binaryWithMeta(outputs, `${folder}/${name}`, outputId(recipeId, `surface/${slot}`), "forge.texture@2", bytes, { anisotropy: 8, mipmaps: true }, generated, provenance);
     stats.push(`${name}: ${baked.size} × ${baked.size}, ${bytes.length} bytes`);
   }
   stats.push(`bake ${Math.round(bakeMs)} ms`);

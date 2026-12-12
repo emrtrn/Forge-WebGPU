@@ -25,6 +25,8 @@
   "sink": 0,
   "cullStart": 127.90059,
   "cullEnd": 172.6658,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
   "sway": {
     "enabled": true,
     "source": "vertex",

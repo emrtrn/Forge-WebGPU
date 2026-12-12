@@ -2,13 +2,13 @@
   "schema": "forge.material/1",
   "id": "ast_08878e56f76846b4abbfb5510449988a",
   "materialType": "standard",
-  "baseColor": "#beb49a",
-  "normalTexture": "ast_4115cc59acc0b646020398af53c4a998",
-  "ormTexture": "ast_d26dba43330216efb471f132f2c11a57",
+  "baseColor": "#ffffff",
+  "normalTexture": "ast_def1f599a4f3f00d1f73eb18ec89ed95",
+  "ormTexture": "ast_90f639db0390cc2b1c10eb3fa6a11175",
   "roughness": 0.9,
   "metalness": 0,
   "projection": {
-    "mode": "triplanar",
+    "mode": "stoneAtlas",
     "metersPerRepeat": 1.8,
     "sharpness": 4
   },
@@ -29,5 +29,6 @@
       "below": 0.7,
       "wet": 0.45
     }
-  }
+  },
+  "baseColorTexture": "ast_02fa7b139610dc3239ec7a5df89e834f"
 }

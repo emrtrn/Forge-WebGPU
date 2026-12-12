@@ -7,6 +7,7 @@ interface Cards {
   readonly cards: number;
   readonly clusters: number;
   readonly atlas: BakeTexture;
+  readonly normals: Uint8Array;
 }
 
 type Model = string | Uint8Array;

@@ -10,7 +10,7 @@ import { clumpTone } from "../../engine/procgen/grassClump.ts";
 import { generateLitter } from "../../engine/procgen/litter/litterGenerator.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
-import { generateRockRecipe } from "../../engine/procgen/rock/rockRecipe.ts";
+import { generateRockRecipe, rockAtlasCoordinates } from "../../engine/procgen/rock/rockRecipe.ts";
 import { bakeHeartwoodTexture } from "../../engine/procgen/texture/heartwoodTexture.ts";
 import { bakeSurfaceRecipe } from "../../engine/procgen/texture/surfaceRecipe.ts";
 import type { SprayPoints } from "../../engine/procgen/texture/sprayPoints.ts";
@@ -58,6 +58,8 @@ export interface PreviewPart {
   readonly wind?: Float32Array | undefined;
   /** `_LEAF`, vec2. */
   readonly leaf?: Float32Array | undefined;
+  /** `_STONECOORD`, vec3, in the rock's LOD 0 frame. */
+  readonly stoneCoordinates?: Float32Array | undefined;
 }
 
 export interface PreviewLod {
@@ -74,7 +76,7 @@ export interface PreviewPrototype {
   readonly key: string;
   readonly source: PreviewLod | null;
   readonly lods: readonly PreviewLod[];
-  /** What the generator counts: `295 stems Â· 2,840 sprays`. */
+  /** What the generator counts: `295 stems · 2,840 sprays`. */
   readonly detail: string;
   /** Vertex and index bytes of the LODs. */
   readonly bytes: number;
@@ -107,7 +109,7 @@ function atlasOf(recipe: JsonObject, draft: boolean): PreviewAtlas {
 const treePart = (role: "wood" | "leaf", mesh: TreeMesh): PreviewPart => ({ role, mesh, uvs: mesh.uvs, wind: mesh.attributes.wind, leaf: mesh.attributes.leaf });
 const bytesOf = (lods: readonly PreviewLod[]): number => meshBytes(lods.flatMap((lod) => lod.parts.map((part) => ({
   positions: part.mesh.positions, normals: part.mesh.normals, indices: part.mesh.indices, colors: part.mesh.colors, uvs: part.uvs,
-  attributes: { wind: part.wind, leaf: part.leaf },
+  attributes: { wind: part.wind, leaf: part.leaf, stoneCoordinates: part.stoneCoordinates },
 }))));
 const counted = (value: number, noun: string): string => `${value.toLocaleString("en-US")} ${noun}`;
 
@@ -132,7 +134,7 @@ function buildTree(request: MeshRequest): RecipeMeshes {
       const full = lodsOf({ ...own, lods: [{ ...settings[0], minRadius: 0, leafFraction: 1 }, ...settings.slice(1)] }, [200000]).lods[0]!;
       source = { ...full, name: "Source" };
     }
-    return { seed: prototype.seed, key: prototype.key, source, lods, detail: `${counted(tree.stems, "stems")} Â· ${counted(tree.sprays, "sprays")} Â· leaf area index ${(tree.crown.leafArea[0]! / tree.crown.referenceArea).toFixed(1)}`, bytes: bytesOf(lods) };
+    return { seed: prototype.seed, key: prototype.key, source, lods, detail: `${counted(tree.stems, "stems")} · ${counted(tree.sprays, "sprays")} · leaf area index ${(tree.crown.leafArea[0]! / tree.crown.referenceArea).toFixed(1)}`, bytes: bytesOf(lods) };
   });
   const points = atlas.points ? { size: atlas.points.size, rgba: atlas.points.rgba.slice() } : null;
   return { prototypes, atlas: { size: atlas.size, rgba: atlas.rgba.slice(), normal: atlas.normal.slice(), points }, milliseconds: Math.round(performance.now() - started) };
@@ -146,7 +148,7 @@ function buildGrass(request: MeshRequest): RecipeMeshes {
   const ribbon = !shape.form || shape.form === "ribbon" || shape.form === "ground-mat";
   const plants = Math.round(shape.patchPlants ?? 1);
   const detail = clump ? counted(Math.round(shape.tufts ?? 18), "tufts")
-    : herbClump ? `${counted(Math.min(40, Math.max(2, plants)), "plants")} Â· ${counted(Math.round(shape.tufts ?? 18), "base tufts")}`
+    : herbClump ? `${counted(Math.min(40, Math.max(2, plants)), "plants")} · ${counted(Math.round(shape.tufts ?? 18), "base tufts")}`
     : ribbon ? counted(Math.round(shape.bladeCount), "blades")
     : plants > 1 ? counted(plants, "plants") : counted(Math.round(shape.shoots ?? 3), "shoots");
   const spread = (request.recipe as { toneSpread?: number }).toneSpread ?? 0.6;
@@ -181,7 +183,9 @@ function buildRock(request: MeshRequest): RecipeMeshes {
   const prototypes = request.seeds.map(({ seed, key }): PreviewPrototype => {
     const rock = generateRockRecipe(recipe, seed);
     if (!rock.ok) throw new Error(rock.report.message);
-    const lods = rock.lods.map((mesh, index): PreviewLod => ({ name: `LOD ${index}`, triangles: rock.stats[index]!.triangles, parts: [{ role: "body", mesh }], doubleSided: false }));
+    const stoneCoordinates = rockAtlasCoordinates(rock.lods);
+    const lods = rock.lods.map((mesh, index): PreviewLod => ({ name: `LOD ${index}`, triangles: rock.stats[index]!.triangles,
+      parts: [{ role: "body", mesh, stoneCoordinates: stoneCoordinates[index] }], doubleSided: false }));
     const surface = "collision" in rock && recipe.collision === "surface" ? rock.collision : undefined;
     const detail = "pebbles" in rock ? `${rock.pebbles} pebbles`
       : `${rock.blocks === undefined ? "" : `${rock.blocks} blocks, `}${surface
@@ -276,7 +280,7 @@ function reply(request: RecipePreviewRequest): { message: RecipePreviewReply; tr
   if (meshes.atlas?.points) transfer.push(meshes.atlas.points.rgba.buffer);
   if (meshes.heartwood) transfer.push(meshes.heartwood.baseColor.buffer, meshes.heartwood.normal.buffer, meshes.heartwood.orm.buffer);
   for (const { source, lods } of meshes.prototypes) for (const lod of source ? [source, ...lods] : lods) for (const part of lod.parts) {
-    for (const data of [part.mesh.positions, part.mesh.normals, part.mesh.indices, part.mesh.colors, part.uvs, part.wind, part.leaf]) if (data) transfer.push(data.buffer);
+    for (const data of [part.mesh.positions, part.mesh.normals, part.mesh.indices, part.mesh.colors, part.uvs, part.wind, part.leaf, part.stoneCoordinates]) if (data) transfer.push(data.buffer);
   }
   // A rock level is one shared index array: a buffer is transferred once.
   return { message: { ticket, kind: "meshes", meshes }, transfer: [...new Set(transfer)] };

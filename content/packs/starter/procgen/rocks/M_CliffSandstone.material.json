@@ -2,9 +2,9 @@
   "schema": "forge.material/1",
   "id": "ast_04baf4b0b9f6303ac7da587b6416c7ec",
   "materialType": "standard",
-  "baseColor": "#f2cf9f",
-  "baseColorTexture": "ast_475dca082f2514b1e4176ebf6ea51d89",
-  "normalTexture": null,
+  "baseColor": "#ffffff",
+  "baseColorTexture": "ast_668dc52e3f2b3c5347b138e95298c22f",
+  "normalTexture": "ast_25f782f55060199cbcbbe8c1c41fb208",
   "maskTexture": null,
   "roughnessTexture": null,
   "metalnessTexture": null,
@@ -12,8 +12,11 @@
   "opacityTexture": null,
   "useBaseColorAlphaForOpacity": false,
   "emissiveTexture": null,
-  "ormTexture": null,
-  "uvTiling": [1, 1],
+  "ormTexture": "ast_3e227f86a7775dce4af62edd9b7cadf7",
+  "uvTiling": [
+    1,
+    1
+  ],
   "terrainMetersPerRepeat": 0,
   "flipY": false,
   "roughness": 0.95,
@@ -27,9 +30,18 @@
   "emissiveIntensity": 0,
   "normalMotion": {
     "enabled": false,
-    "primaryVelocity": [0.012, 0.006],
-    "secondaryTiling": [1.37, 1.37],
-    "secondaryVelocity": [-0.009, 0.014],
+    "primaryVelocity": [
+      0.012,
+      0.006
+    ],
+    "secondaryTiling": [
+      1.37,
+      1.37
+    ],
+    "secondaryVelocity": [
+      -0.009,
+      0.014
+    ],
     "strength": 0.65
   },
   "layerBlend": {
@@ -49,7 +61,10 @@
       "emissive": "#000000",
       "emissiveIntensity": 0,
       "aoIntensity": 1,
-      "uvTiling": [1, 1]
+      "uvTiling": [
+        1,
+        1
+      ]
     },
     "driver": "constant",
     "amount": 0.5,
@@ -63,7 +78,10 @@
   "terrainDetail": {
     "normalTexture": null,
     "atlasSize": "1x1",
-    "uvTiling": [1, 1],
+    "uvTiling": [
+      1,
+      1
+    ],
     "strength": 0.65,
     "coverage": 0.55,
     "baseNormalStrength": 1,
@@ -74,7 +92,7 @@
     "roughness": 0.4
   },
   "projection": {
-    "mode": "triplanar",
+    "mode": "stoneAtlas",
     "metersPerRepeat": 3.6,
     "sharpness": 6
   },

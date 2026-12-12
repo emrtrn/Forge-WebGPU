@@ -52,7 +52,7 @@
   "generated": {
     "recipe": "ast_e8e7152d5e461fe455d83a236a714537",
     "generator": "rock",
-    "generatorVersion": 1,
-    "contentHash": "92cd717df966991a24b2a96fd28b2a520d99269d54a58710fbf59ce73245e05b"
+    "generatorVersion": 2,
+    "contentHash": "3529af9397de28d8acd939adc7deb7d70a2ebc5ea5f853645b4ae9f37d0b41ed"
   }
 }

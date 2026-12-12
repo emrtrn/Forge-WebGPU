@@ -9,6 +9,8 @@
     "url": ""
   },
   "import": {
+    "sockets": [],
+    "animationEvents": [],
     "materials": ["ast_d0c42deb03b1f1a655764510f6ebb627"],
     "uvw": {
       "mapType": "none",
@@ -50,7 +52,7 @@
   "generated": {
     "recipe": "ast_9f617c3e01c6981853ef3d96b7812173",
     "generator": "rock",
-    "generatorVersion": 1,
-    "contentHash": "9917b9140c5e3edae59635a82273b3c79cecf75f2d1f60bdf4393969003fc66e"
+    "generatorVersion": 2,
+    "contentHash": "e8af9523b5f5b476edaac73ff46a697de7c7f6cc61d9fae27fe2a450cf74a6d4"
   }
 }

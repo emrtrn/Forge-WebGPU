@@ -9,11 +9,12 @@
 
 import {
   AmbientLight, Box3, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, FrontSide, GridHelper, Group,
-  LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3,
+  LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardNodeMaterial, NoToneMapping, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3,
   type Material, type NodeMaterial, type Texture,
 } from "three/webgpu";
-import { normalizeJsonAsset, type AssetPreviewController, type JsonObject } from "../../core/index.ts";
+import { normalizeJsonAsset, type JsonObject } from "../../core/index.ts";
 import { defaultDeadwoodHeartwoodMaterial } from "../../engine/procgen/deadwood/deadwoodGenerator.ts";
+import { writeGlb } from "../../engine/procgen/glb.ts";
 import { frondSway } from "../../engine/procgen/frond.ts";
 import { grassSwayAmplitude, type GrassShape } from "../../engine/procgen/grass.ts";
 import { generatedOutputId } from "../../engine/procgen/recipeOutput.ts";
@@ -27,7 +28,7 @@ import { impostorPart } from "../plant/impostorMaterial.ts";
 import { linearFromHex, plantPointColors } from "../plant/plantFamilies.ts";
 import type { PlantFamilyDraw } from "../plant/plantDrawing.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
-import type { AssetPreviewContext } from "./assetPreview.ts";
+import type { AssetPreviewContext, StudioAssetPreview } from "./assetPreview.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
 import { createPreviewEnvironment, NEUTRAL_RESPONSE, previewControl, shadePreviewMesh } from "./previewEnvironment.ts";
 import { createPreviewLabels } from "./previewLabels.ts";
@@ -35,7 +36,7 @@ import type { PreviewLod, PreviewMaterial, PreviewPart, PreviewSeed, RecipeMeshe
 
 export type RecipePreviewKind = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter";
 
-function geometryOf({ mesh, uvs, wind, leaf }: PreviewPart): BufferGeometry {
+function geometryOf({ mesh, uvs, wind, leaf, stoneCoordinates }: PreviewPart): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(mesh.positions, 3));
   geometry.setAttribute("normal", new BufferAttribute(mesh.normals, 3));
@@ -44,6 +45,7 @@ function geometryOf({ mesh, uvs, wind, leaf }: PreviewPart): BufferGeometry {
   // The names a GLB's `_WIND` / `_LEAF` load under.
   if (wind) geometry.setAttribute("_wind", new BufferAttribute(wind, 4));
   if (leaf) geometry.setAttribute("_leaf", new BufferAttribute(leaf, 2));
+  if (stoneCoordinates) geometry.setAttribute("_stonecoord", new BufferAttribute(stoneCoordinates, 3));
   geometry.setIndex(new BufferAttribute(mesh.indices, 1));
   return geometry;
 }
@@ -63,7 +65,7 @@ interface Look {
 
 interface Shown { readonly meshes: RecipeMeshes; readonly look: Look; readonly draft: boolean }
 
-export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePreviewKind): AssetPreviewController {
+export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePreviewKind): StudioAssetPreview {
   const doc = ctx.container.ownerDocument;
   const panel = doc.createElement("div"), surface = doc.createElement("div"), bar = doc.createElement("div"), weather = doc.createElement("div");
   const stats = doc.createElement("output"), memory = doc.createElement("output");
@@ -86,9 +88,9 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   ctx.container.append(panel);
 
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.01, 1000);
-  scene.background = new Color(0x272d33);
+  scene.background = new Color(ctx.studio ? 0xe7eeea : 0x272d33);
   const key = new DirectionalLight(0xfff3dc, 2.6); key.position.set(4, 7, 3);
-  const grid = new GridHelper(24, 24, 0x515960, 0x354048);
+  const grid = new GridHelper(24, 24, ctx.studio ? 0xaab9af : 0x515960, ctx.studio ? 0xc9d4cd : 0x354048);
   scene.add(subject, grid, new AmbientLight(0xe3edff, 1.3), key);
   const controls = createAssetPreviewControls(surface, camera, { uvw: () => null, edit() {} });
   const labels = createPreviewLabels(surface);
@@ -97,7 +99,19 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   const release = ctx.host.preview(surface, (renderer, width, height) => {
     camera.aspect = width / height; camera.updateProjectionMatrix();
     environment.sync(1 / 60, camera);
-    renderer.render(scene, camera);
+    if (ctx.studio) {
+      const { toneMapping, toneMappingExposure, outputColorSpace } = renderer;
+      try {
+        renderer.toneMapping = NoToneMapping;
+        renderer.toneMappingExposure = 1;
+        renderer.outputColorSpace = SRGBColorSpace;
+        renderer.render(scene, camera);
+      } finally {
+        renderer.toneMapping = toneMapping;
+        renderer.toneMappingExposure = toneMappingExposure;
+        renderer.outputColorSpace = outputColorSpace;
+      }
+    } else renderer.render(scene, camera);
     labels.place(camera, width, height);
     if (ready) ctx.container.dataset.previewReady = "1";
   });
@@ -462,6 +476,20 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
       schedule(!initial);
     },
     focus: () => controls.frame(subject, view.value !== "single"), setTool() {}, info: () => ({ slots: [], meshes: [] }),
+    exportMesh() {
+      if (!ready || !shown || shown.draft) return null;
+      const seed = selectedSeed();
+      const prototype = shown.meshes.prototypes.find(({ key }) => key === seed.key);
+      const lod = prototype?.lods[Number(levels.value)];
+      if (!lod?.parts.length) return null;
+      return writeGlb({
+        nodes: [{ name: `Seed ${seed.seed} · ${lod.name}`, primitives: lod.parts.map((part, material) => ({
+          mesh: part.mesh, ...(part.uvs ? { uvs: part.uvs } : {}), material,
+          ...(part.stoneCoordinates ? { attributes: { _STONECOORD: { data: part.stoneCoordinates, size: 3 } } } : {}),
+        })) }],
+        materials: lod.parts.map((part) => ({ name: part.role, doubleSided: part.doubleSided ?? lod.doubleSided })),
+      });
+    },
     dispose() {
       disposed = true; ticket++; stop(true); clearMeshes(); dropImpostor(); shown?.look.dispose(); controls.dispose(); labels.dispose();
       grid.dispose(); release(); scene.clear(); panel.remove();

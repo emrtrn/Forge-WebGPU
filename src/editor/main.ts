@@ -62,6 +62,7 @@ import { createThumbnailRenderer } from "../render/editor/thumbnails.ts";
 import type { AssetPreviewRegistration } from "../render/editor/assetPreview.ts";
 import { createAssetPreviews } from "./assets/assetPreviews.ts";
 import { createAssetEditor } from "./assets/assetEditor.ts";
+import { createVegetationStudio } from "./assets/vegetationStudio.ts";
 import { openPicker } from "./details/pickerPopover.ts";
 import { createFoliageEdits } from "./foliage/foliageEdits.ts";
 import { createFoliagePaintPanel } from "./foliage/foliagePaintPanel.ts";
@@ -707,6 +708,12 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     });
     const editableAsset = (item: { file: string; id: string | null; type: string | null; name: string; writable: boolean } | undefined): EditableAsset | null =>
       item?.id && item.type ? { ...item, id: item.id, type: item.type } : null;
+    const previewAsset = createAssetPreviews({
+      host: () => viewport.host, previews: ASSET_PREVIEWS, registry, features: options.features, resolveClass, assetUrls: options.assetUrls, materialType: options.materialType, catalog: assets,
+    });
+    const vegetationStudio = createVegetationStudio({ document: doc, registry, client: options.client,
+      index: () => content.index(), urls: options.assetUrls, thumbnails, preview: previewAsset });
+    shell.attachVegetationStudio(vegetationStudio.open);
     const assetEditor = createAssetEditor({
       document: doc, registry, client: options.client, catalog: assets, editors, modelClipNames,
       ...(options.validateData ? { validateData: options.validateData } : {}),
@@ -724,9 +731,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
         const guid = current?.class ?? Object.values(current?.components ?? {}).find((component) => component.type.startsWith("forge.staticMesh@"))?.mesh;
         return typeof guid === "string" ? editableAsset(content.index().byId(guid)) : null;
       },
-      preview: createAssetPreviews({
-        host: () => viewport.host, previews: ASSET_PREVIEWS, registry, features: options.features, resolveClass, assetUrls: options.assetUrls, materialType: options.materialType, catalog: assets,
-      }),
+      preview: previewAsset,
       beforeSave: (opened) => {
         if (opened.adapter.kind !== "class") return null;
         const result = normalizeActorClass(opened.value(), { strict: true, registry });
@@ -883,7 +888,12 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       const dt = last === null ? 0 : (now - last) / 1000;
       last = now;
       try {
-        if (assetEditor.isOpen()) { viewport.host?.frame(now); view.requestAnimationFrame(frame); return; }
+        if (assetEditor.isOpen() || vegetationStudio.isOpen()) {
+          viewport.host?.frame(now);
+          if (vegetationStudio.isOpen()) thumbnails?.pump();
+          view.requestAnimationFrame(frame);
+          return;
+        }
         for (const listener of [...frameListeners]) listener(dt);
         const pose = viewport.playPose();
         streaming.update([pose.position[0], pose.position[2]], viewport.host?.quality.extensions?.viewDistanceMultiplier ?? 1);

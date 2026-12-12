@@ -3,8 +3,8 @@
   "id": "ast_d0c42deb03b1f1a655764510f6ebb627",
   "materialType": "standard",
   "baseColor": "#ffffff",
-  "baseColorTexture": "ast_5347383002fbd88fd2331907136b4329",
-  "normalTexture": "ast_4115cc59acc0b646020398af53c4a998",
+  "baseColorTexture": "ast_f1d00cda3a71646730fd61e1182fb19c",
+  "normalTexture": "ast_b60c685843b7ea5796caaca32a99008a",
   "maskTexture": null,
   "roughnessTexture": null,
   "metalnessTexture": null,
@@ -12,7 +12,7 @@
   "opacityTexture": null,
   "useBaseColorAlphaForOpacity": false,
   "emissiveTexture": null,
-  "ormTexture": "ast_d26dba43330216efb471f132f2c11a57",
+  "ormTexture": "ast_666bb583d1d45b823f84830da9a9e9c9",
   "uvTiling": [
     1,
     1
@@ -92,7 +92,7 @@
     "roughness": 0.4
   },
   "projection": {
-    "mode": "triplanar",
+    "mode": "stoneAtlas",
     "metersPerRepeat": 1.5,
     "sharpness": 4
   },

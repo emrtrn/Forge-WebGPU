@@ -3,8 +3,8 @@
   "id": "ast_c21ec62d73eb2b115ae713fe7bee348c",
   "materialType": "standard",
   "baseColor": "#ffffff",
-  "baseColorTexture": "ast_5347383002fbd88fd2331907136b4329",
-  "normalTexture": "ast_4115cc59acc0b646020398af53c4a998",
+  "baseColorTexture": "ast_6174aee27984a0b50ce2615507229827",
+  "normalTexture": "ast_909eb732b96b1e52f81d04c39fa63eef",
   "maskTexture": null,
   "roughnessTexture": null,
   "metalnessTexture": null,
@@ -12,8 +12,11 @@
   "opacityTexture": null,
   "useBaseColorAlphaForOpacity": false,
   "emissiveTexture": null,
-  "ormTexture": "ast_d26dba43330216efb471f132f2c11a57",
-  "uvTiling": [1, 1],
+  "ormTexture": "ast_eac61cd565cb72a5e7af45759f0e4f15",
+  "uvTiling": [
+    1,
+    1
+  ],
   "terrainMetersPerRepeat": 0,
   "flipY": false,
   "roughness": 1,
@@ -27,9 +30,18 @@
   "emissiveIntensity": 0,
   "normalMotion": {
     "enabled": false,
-    "primaryVelocity": [0.012, 0.006],
-    "secondaryTiling": [1.37, 1.37],
-    "secondaryVelocity": [-0.009, 0.014],
+    "primaryVelocity": [
+      0.012,
+      0.006
+    ],
+    "secondaryTiling": [
+      1.37,
+      1.37
+    ],
+    "secondaryVelocity": [
+      -0.009,
+      0.014
+    ],
     "strength": 0.65
   },
   "layerBlend": {
@@ -49,7 +61,10 @@
       "emissive": "#000000",
       "emissiveIntensity": 0,
       "aoIntensity": 1,
-      "uvTiling": [1, 1]
+      "uvTiling": [
+        1,
+        1
+      ]
     },
     "driver": "constant",
     "amount": 0.5,
@@ -63,7 +78,10 @@
   "terrainDetail": {
     "normalTexture": null,
     "atlasSize": "1x1",
-    "uvTiling": [1, 1],
+    "uvTiling": [
+      1,
+      1
+    ],
     "strength": 0.65,
     "coverage": 0.55,
     "baseNormalStrength": 1,
@@ -74,7 +92,7 @@
     "roughness": 0.4
   },
   "projection": {
-    "mode": "triplanar",
+    "mode": "stoneAtlas",
     "metersPerRepeat": 1.5,
     "sharpness": 4
   },

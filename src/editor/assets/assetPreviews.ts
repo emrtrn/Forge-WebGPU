@@ -2,8 +2,8 @@
 // editorRender.ts) and the actor class preview get from the editor. One at a
 // time, on the viewport's renderer.
 
-import { normalizeActorClass, normalizeActorDoc, type AssetPreviewController, type ClassResolver, type FeatureDef, type JsonAssetTypeDef, type SchemaRegistry } from "../../core/index.ts";
-import { createAssetPreview, type AssetPreviewContext, type AssetPreviewRegistration, type PreviewClassWorld } from "../../render/editor/assetPreview.ts";
+import { normalizeActorClass, normalizeActorDoc, type ClassResolver, type FeatureDef, type JsonAssetTypeDef, type SchemaRegistry } from "../../core/index.ts";
+import { createAssetPreview, type AssetPreviewContext, type AssetPreviewRegistration, type PreviewClassWorld, type StudioAssetPreview } from "../../render/editor/assetPreview.ts";
 import type { RenderHost } from "../../render/host/renderHost.ts";
 import type { AssetUrls } from "../../render/resources/assetUrls.ts";
 import { createWorld } from "../../runtime/world.ts";
@@ -24,7 +24,7 @@ export interface AssetPreviewsOptions {
   readonly catalog: AssetCatalog;
 }
 
-export type OpenAssetPreview = (key: string, asset: EditableAsset, container: HTMLElement, edit: AssetEditorExtensionContext["edit"], status: (message: string) => void) => AssetPreviewController | null;
+export type OpenAssetPreview = (key: string, asset: EditableAsset, container: HTMLElement, edit: AssetEditorExtensionContext["edit"], status: (message: string) => void, studio?: boolean) => StudioAssetPreview | null;
 
 export function createAssetPreviews(options: AssetPreviewsOptions): OpenAssetPreview {
   const { registry, resolveClass } = options;
@@ -45,11 +45,11 @@ export function createAssetPreviews(options: AssetPreviewsOptions): OpenAssetPre
     } catch (error) { world.dispose(); throw error; }
   };
 
-  return (key, asset, container, edit, status) => {
+  return (key, asset, container, edit, status, studio = false) => {
     const host = options.host();
     if (!host) return null;
     const context: AssetPreviewContext = {
-      host, container, guid: asset.id, urls: options.assetUrls, materialType: options.materialType, readOnly: !asset.writable, status,
+      host, container, guid: asset.id, urls: options.assetUrls, materialType: options.materialType, readOnly: !asset.writable, status, studio,
       edit: (path, value, phase) => edit("Edit in preview", path, value, phase),
       assetsOf: (type) => options.catalog.ofType(type).map((item) => item.guid),
       recipeLinks: fetchRecipeLinks,

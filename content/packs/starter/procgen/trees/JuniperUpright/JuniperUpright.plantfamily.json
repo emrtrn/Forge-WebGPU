@@ -160,7 +160,7 @@
     }
   ],
   "materials": {
-    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "wood": "ast_62b76aede405b4923bb867efa1a99325",
     "leaf": "ast_27dcf03261cecaf50f578e19f2fa9d7f"
   },
   "twigTint": "#968678",
@@ -212,6 +212,16 @@
     },
     "wetness": 0.5,
     "translucency": 1,
-    "crownDepth": 1
+    "crownDepth": 1,
+    "herb": {
+      "enabled": false,
+      "dryColor": "#c2a671",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
   }
 }

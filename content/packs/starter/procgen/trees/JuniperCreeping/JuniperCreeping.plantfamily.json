@@ -160,10 +160,16 @@
     }
   ],
   "materials": {
-    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "wood": "ast_62b76aede405b4923bb867efa1a99325",
     "leaf": "ast_cc3881c6855e649880e40f7772e1c787"
   },
   "twigTint": "#968678",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
   "collider": "none",
   "sway": {
     "amplitude": 0.035,
@@ -187,6 +193,18 @@
       "foliage": 1,
       "tint": "#d3e0d8"
     },
+    "blossom": {
+      "spring": 1,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 1,
+      "winter": 0
+    },
     "windFlex": 0.7,
     "snow": {
       "wood": 0.7,
@@ -194,6 +212,16 @@
     },
     "wetness": 0.5,
     "translucency": 1,
-    "crownDepth": 1
+    "crownDepth": 1,
+    "herb": {
+      "enabled": false,
+      "dryColor": "#c2a671",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
   }
 }

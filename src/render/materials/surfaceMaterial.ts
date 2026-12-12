@@ -28,7 +28,8 @@
 // - Normal motion: two scrolling samples of the normal map, averaged, scaled.
 // - Projection (PG1): `triplanar` samples every slot through three model-space
 //   axis projections (triplanar.ts) instead of the UVs; normal maps get each
-//   projection's derivative frame. Flip Y does not apply.
+//   projection's derivative frame. `stoneAtlas` uses the six padded rock
+//   charts over normalized model coordinates. Flip Y does not apply.
 // - Variation (PG1, the hybrid path's shader share): after the layer blend,
 //   a low-frequency world noise shifts the colour toward `tint`, vertex
 //   colour R (the generator's concavity) darkens cavities, and up-facing
@@ -61,6 +62,7 @@ import {
   smoothstep,
   texture,
   time,
+  transformNormalToView,
   uniform,
   uv,
   vec2,
@@ -81,7 +83,7 @@ import {
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
-import { triplanarProjection } from "./triplanar.ts";
+import { stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
 /** Authored emissive 1 -> 1000 (Forge WebGL's scale, matched by its bloom). */
@@ -118,6 +120,7 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
   readonly alphaMode: "opaque" | "blend" | "mask";
   readonly alphaTest: number;
   readonly side: "front" | "back" | "double";
+  readonly normalSpace?: "tangent" | "object";
   readonly normalMotion: {
     readonly enabled: boolean;
     readonly primaryVelocity: Pair;
@@ -138,7 +141,7 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
     readonly invertVertexColor: boolean;
   };
   /** Absent in older data: UV projection. */
-  readonly projection?: { readonly mode: "uv" | "triplanar"; readonly metersPerRepeat: number; readonly sharpness: number };
+  readonly projection?: { readonly mode: "uv" | "triplanar" | "stoneAtlas"; readonly metersPerRepeat: number; readonly sharpness: number };
   /** Absent in older data: off. */
   readonly variation?: {
     readonly enabled: boolean;
@@ -268,8 +271,10 @@ export function createSurfaceMaterial(
     const flip = data.flipY && (tex as Texture & { isCompressedTexture?: boolean }).isCompressedTexture !== true;
     return flip ? vec2(tiled.x, float(1).sub(tiled.y)) : tiled;
   };
-  const triplanar = data.projection?.mode === "triplanar" ? triplanarProjection(data.projection.metersPerRepeat, data.projection.sharpness) : null;
-  const sample = (tex: Texture, tiling: Pair) => (triplanar ? triplanar.sample(tex, tiling) : texture(tex, uvFor(tex, tiling)));
+  const projection = data.projection;
+  const projected = projection?.mode === "stoneAtlas" ? stoneAtlasProjection()
+    : projection?.mode === "triplanar" ? triplanarProjection(projection.metersPerRepeat, projection.sharpness) : null;
+  const sample = (tex: Texture, tiling: Pair) => (projected ? projected.sample(tex, tiling) : texture(tex, uvFor(tex, tiling)));
   const variation = data.variation?.enabled ? data.variation : null;
 
   const baseMap = map("baseColorTexture");
@@ -288,7 +293,7 @@ export function createSurfaceMaterial(
   if (variation?.waterline && variation.waterline.strength > 0) material.userData[MATERIAL_WATERLINE_KEY] = true;
   if (data.weather) material.userData[MATERIAL_WEATHER_KEY] = { ...data.weather };
   if (data.groundBlend?.enabled) material.userData[MATERIAL_GROUND_BLEND_KEY] = { ...data.groundBlend };
-  if (baseMap && !triplanar) {
+  if (baseMap && !projected) {
     bakeSources.set(material, { map: baseMap, tiling: data.uvTiling, flipV: data.flipY && (baseMap as Texture & { isCompressedTexture?: boolean }).isCompressedTexture !== true });
   }
 
@@ -329,6 +334,7 @@ export function createSurfaceMaterial(
 
   // Normal: the map, or two scrolling samples of it averaged (normal motion), in 0..1 for normalMap.
   const normalTex = map("normalTexture");
+  const objectNormal = !projected && data.normalSpace === "object";
   let normalNode: Vec3Node | null = null;
   if (normalTex) {
     const motion = data.normalMotion;
@@ -346,9 +352,10 @@ export function createSurfaceMaterial(
     }
     const scale = motion.enabled ? motion.strength : 1;
     // Triplanar: each projection's own frame; normal motion scrolls UVs and is not projected.
-    normalNode = triplanar && !motion.enabled
-      ? triplanar.normal(normalTex, data.uvTiling)
-      : (normalMap(packed, vec2(scale, scale)) as unknown as Vec3Node);
+    normalNode = projected && !motion.enabled
+      ? projected.normal(normalTex, data.uvTiling)
+      : objectNormal ? transformNormalToView(packed.mul(2).sub(1))
+        : (normalMap(packed, vec2(scale, scale)) as unknown as Vec3Node);
   }
 
   const blend = data.layerBlend;
@@ -386,7 +393,7 @@ export function createSurfaceMaterial(
     // The layer's normal only over a base normal map (Forge's USE_NORMALMAP_TANGENTSPACE condition).
     const layerNormalMap = layerMap("normalTexture");
     if (normalNode && layerNormalMap) {
-      const layerNormal = triplanar ? triplanar.normal(layerNormalMap, layer.uvTiling) : (normalMap(sample(layerNormalMap, layer.uvTiling).xyz) as unknown as Vec3Node);
+      const layerNormal = projected ? projected.normal(layerNormalMap, layer.uvTiling) : (normalMap(sample(layerNormalMap, layer.uvTiling).xyz) as unknown as Vec3Node);
       normalNode = normalize(mix(normalNode, layerNormal, f));
     }
   }

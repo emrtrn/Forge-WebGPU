@@ -25,6 +25,8 @@
   "sink": 0.19778,
   "cullStart": 240,
   "cullEnd": 300,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
   "sway": {
     "enabled": false,
     "source": "height",

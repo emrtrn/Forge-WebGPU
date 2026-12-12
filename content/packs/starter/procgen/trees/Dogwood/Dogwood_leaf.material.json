@@ -102,6 +102,13 @@
     "height": 1,
     "frequency": 0.6
   },
+  "groundBlend": {
+    "enabled": false,
+    "height": 0.35,
+    "strength": 0.85,
+    "breakup": 0.5,
+    "normal": 0.6
+  },
   "weather": {
     "wetting": 1,
     "porosity": 0.5,

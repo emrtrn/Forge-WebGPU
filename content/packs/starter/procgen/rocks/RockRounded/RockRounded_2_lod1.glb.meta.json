@@ -9,6 +9,8 @@
     "url": ""
   },
   "import": {
+    "sockets": [],
+    "animationEvents": [],
     "materials": ["ast_c21ec62d73eb2b115ae713fe7bee348c"],
     "uvw": {
       "mapType": "none",
@@ -25,13 +27,32 @@
       "stripTextures": false
     },
     "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
       "convex": []
     }
   },
   "generated": {
     "recipe": "ast_2b01db89c1e2f45f79ae6ce5294aa4bc",
     "generator": "rock",
-    "generatorVersion": 1,
-    "contentHash": "a272ccd75dc12cc6037ccd4025e7e614fe8a351463ef43d178b68511632807fd"
+    "generatorVersion": 2,
+    "contentHash": "4bf6775af917cee02549e27390fca5d5f54dd0fb1652314134a228286ebf6b60"
   }
 }

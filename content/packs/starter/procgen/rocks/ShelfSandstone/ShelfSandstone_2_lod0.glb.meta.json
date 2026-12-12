@@ -58,7 +58,7 @@
   "generated": {
     "recipe": "ast_152b72caec471d4fd77446e13600559a",
     "generator": "rock",
-    "generatorVersion": 1,
-    "contentHash": "79b72749f607da249d41e7034b6ba000ab5467758fddacd20df831b7f3e35ee2"
+    "generatorVersion": 2,
+    "contentHash": "fe8999d4d860ce95bbdb708c72dea8feea4cb172089b2efdcd98116b70bd073a"
   }
 }

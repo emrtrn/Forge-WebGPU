@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.34 · 2026-12-12 (TreeGen ikinci üretim yolu olarak planlandı, §9.16).
+**Sürüm:** v0.35 · 2026-12-12 (Forge üreticileri, TreeGen kaynaklı kabuk ve kaya dokuları, ayrı sahil varlıkları, §9.16).
+Önceki: v0.34 · 2026-12-12 (TreeGen ikinci üretim yolu olarak planlandı, §9.16).
 Önceki: v0.33 · 2026-12-12 (TreeGen karşılaştırması beş varlık türüne genişledi, §9.10–9.15).
 Önceki: v0.32 · 2026-12-12 (PG10 ağaç görsel kalitesi planlandı. İlk uygulama meşe kabuğu, §9.10.1).
 Önceki: v0.31 · 2026-12-09 (orman zemini §9.9 kullanıcı görsel kabulüyle kapandı).
@@ -28,17 +29,20 @@ taş doku tarifi, triplanar + `variation`, A / C ölçümü).
 **Önceki sürüm:** v0.6 · 2026-11-14 (WES ile birleşik bitki ailesi, ortak çalışma
 zamanı davranışı ve 5c ile birlikte ilerleyen üretim dilimi; kullanıcı kararı).
 **Durum:** PG0–PG3 uygulandı (5c ile, 2026-11-17 – 2026-11-19). PG4, çok saplı Hazel ve şerit/demet MeadowGrass için WebGPU doğrulaması ve kullanıcı görsel onayıyla kapandı (2026-11-22, §9.5–9.6). PG5 ve PG5b kapandı (2026-11-26, §9.7–9.8). PG6 uygulandı (2026-12-08, §10). PG3b (impostor görünümü, 2026-11-28 açıldı) kullanıcı görsel kabulüyle kapandı (2026-12-09, §10). PG7 açık.
-**Sıradaki uygulama** [TreeGen meşesini `forge generate` hattına bağlamak](#treegen-ilk-adim).
-[TreeGen entegrasyonu](#treegen-entegrasyonu) Forge ve TreeGen üreticilerini tarif
-bazında seçilebilir kılar. Beş türün [ortak kabul düzeni](#pg-kalite) §9.15'te.
+**Sıradaki uygulama** [TreeGen v2.4.0 kabuk üretim kodunu Forge meşesine taşımak](#treegen-ilk-adim).
+World Builder, Forge'un kendi bitki ve kaya tariflerini kullanır. TreeGen bitki
+modelleri Forge üreticisinin görsel referanslarıdır. Kabuk ve kaya dokusu
+üretim kodu kaynak sürümden alınır. Deniz kabukları ve diğer kıyı nesneleri
+ayrı varlık çalışmasında ele alınır. [Kaynak alımı ve kabul sırası](#treegen-entegrasyonu)
 
 | TreeGen varlık türü | Forge çalışması | İlk karşılaştırma |
 |---|---|---|
-| Trees · Ağaçlar | [PG10](#treegen-entegrasyonu) · §9.10 ve §9.16 | English Oak 334, Game profili ve Forge LOD bütçesi |
+| Trees · Ağaçlar | [PG10](#pg10-1) · §9.10 ve §9.16.1 | TreeGen oluklu kabuğunu Forge meşesinde aynı gövdede karşılaştır |
 | Shrubs · Çalılar | [PG12](#pg12) · §9.12 | Kuşburnu dallarının kemeri ve çiçek dağılımı |
 | Grasses · Çimenler ve otlar | [PG13](#pg13) · §9.13 | Aynı çayır öbeğinin yakın şeritleri ve uzak kartları |
 | Wildflowers · Kır çiçekleri | [PG14](#pg14) · §9.14 | Çan çiçeğinde tomurcuk, açık ve solmuş çiçek |
-| Rocks · Kayalar, taşlar ve çakıllar | [PG11](#pg11) · §9.11 | Granitte kırık yüzey ve mineral dokusu |
+| Rocks · Kayalar, taşlar ve çakıllar | [PG11](#pg11) · §9.11 ve §9.16.2 | TreeGen granit dokusunu Forge kaya geometrisinde karşılaştır |
+| Shells and driftwood · Sahil nesneleri | [§9.16.4](#treegen-sahil-nesneleri) | Tarak kabuğu öbeği, ay salyangozu kabuğu ve sürüklenmiş odun |
 
 Başlama koşulu §2'de.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
@@ -1575,8 +1579,8 @@ Görsel kabul açık.
 
 ### 9.10 PG10 · Ağaç görsel kalitesi
 
-**TreeGen pilotu (kullanıcı, 2026-12-12).** TreeGen ikinci üretim yolu olarak
-deneniyor. Kaynak `2.1.0`, commit `a9ef045835155df44eb5b3ec6ad1fbef980a5646`
+**TreeGen model referansı (2026-12-12).** İlk karşılaştırmanın kaynağı
+`2.1.0`, commit `a9ef045835155df44eb5b3ec6ad1fbef980a5646`
 ile sabit. Bu sürümün Effects önizlemesi mevsim, ortam ve hasar durumlarını
 birleştiriyor. Forge pilotu kaynak tarifinin standart model ve PBR çıktısını
 kullanıyor. İlk örnek English Oak, seed 334. Balanced ve Game profilleri
@@ -1607,11 +1611,10 @@ eski dal izleri ışığın yönüne göre okunmalı. Birkaç adım geriden göv
 ana dallar aynı ağacın parçaları gibi görünmeli. Orman mesafesinde PG5b'nin
 taç örtüsü ve PG3b'nin mevsim geçişleri korunmalı.
 
-**İzlenecek yol.** [§9.16](#treegen-entegrasyonu) Forge'un tarif, çıktı ve
-çizim zincirine TreeGen kaynak üreticisini bağlıyor. Buradaki PG10.1 ile
-PG10.2–8, Forge üreticisi için v0.33'te hazırlanan görsel kalite denemesini
-ve olası iyileştirmeleri belgeliyor. Yakın kabuk ve dal yakası kabulünde
-kullanılan v1.4.1 referansları Ek B'de.
+**İzlenecek yol.** [§9.16.1](#treegen-ilk-adim) TreeGen v2.4.0'ın kabuk
+üretim kodunu mevcut Forge meşesinde sınar. Gövde, taç, yaprak geometrisi ve
+LOD zinciri Forge tarifinden gelir. Gövde ve dal yakaları için TreeGen
+örnekleri PG10.2–8'de görsel referans olarak kullanılır.
 
 **Başlangıç ölçüsü (2026-12-12).** Starter paketindeki 16 ağaç ve çalı
 tarifinin 12'si `M_Bark` kullanıyor. `Bark.surfacetexturerecipe.json` iki
@@ -1633,13 +1636,18 @@ yerleşimin gerçek WebGPU ölçümüne dayanır.
 
 <a id="pg10-1"></a>
 
-#### 9.10.1 PG10.1 · Forge meşe kabuğu denemesi
+#### 9.10.1 PG10.1 · Meşe kabuğu denemesi ve yeni aday
 
-**Deneme.** Aynı `Oak_1` gövdesinde mevcut kabuk, yeni 512² kabuk ve
-yeni 1024² kabuk yan yana gösterilir. Önce yalnız doku ve ona ait materyal
-değişir. İskelet, kesitler, UV koordinatları, yapraklar, kamera, ışık,
-LOD eşikleri, rüzgâr ve yerleşim sabit kalır. Yeni geometri, parallax,
-editör tasarımı ve diğer türler bu teslimin dışında.
+**Güncel karar (2026-12-12).** Aşağıdaki 512² ve 1024² `oakBark` denemesi
+karşılaştırma kaydıdır. Forge'a özgü oluk ve plaka üretimi TreeGen kabuk kodunun
+aktarımını içermiyordu. Kullanıcı bu görünümü kabul etmedi. Yeni aday, sabit
+v2.4.0 kaynak koduyla hazırlanır ve aynı Forge meşesinde ölçülür.
+[Uygulama ve kabul sırası](#treegen-ilk-adim)
+
+**İlk denemenin kapsamı.** Aynı `Oak_1` gövdesinde mevcut kabuk, 512² ve
+1024² `oakBark` adayları karşılaştırıldı. Geometri, yaprak, kamera ve ışık
+sabit tutuldu. Aşağıdaki tablo, önceki denemenin uygulama ve doğrulama planını
+kaydeder.
 
 | Sıra | Uygulama | Doğrulama |
 |---|---|---|
@@ -1678,12 +1686,8 @@ ilgisiz çıktıları değiştirme. Toplu starter üretimi yapılmaz.
 | Aynı geometri ve aynı örnek sayısıyla tek meşe ve karışık orman. | Üçgen sayıları yukarıdakiyle aynı. Tek meşede ek draw veya materyal yuvası yok. Ormanda materyal ayrışmasının batch, draw, GPU süresi ve bellek farkını ayrıca raporla. |
 | Doku ve çıktı maliyeti | Üç KTX2 için §8 hesabı 512²'de yaklaşık 1 MiB, 1024²'de 4 MiB. Bunlar tahmindir. Ortak kabuk bellekte kalırken ek maliyeti, dosya boyutunu ve üretim süresini kaydet. |
 
-Karşılaştırmaları `.forge-cache/pg10/oak-bark/` altında aday, tohum, mesafe
-ve ışık yönüyle adlandır. Odaklı üretici ve çıktı kontrollerini, ölçülen
-değerleri, gözlenen kusurları ve kullanıcı görsel kararını ayrı kaydet.
-İki çözünürlük aynı görünüyorsa 512² tercih edilir. İkisi de yetersizse
-önce oluk ölçeğini, renk ve normal tepkisini düzelt. Geometriye geçmeden
-önce materyalin tek başına sağladığı kazanımı göster.
+Karşılaştırmalar `.forge-cache/pg10/oak-bark/` altında aday, tohum, mesafe
+ve ışık yönüyle kayıtlı. Yeni aday aynı pozları kullanır.
 
 **İlk üretim (2026-12-12).** `forge.surfaceTextureRecipe` içindeki `oakBark`
 profili, periyodik ve yönü değişen kabuk plakalarından renk, normal ve ORM
@@ -1709,8 +1713,8 @@ iki yandan ışıkla, olgun 2 ve genç 11 / 12 tohumları 2 m'de çekildi.
 pozlama ve GPU güdümlü çizim sayısı üç sürümde eşleşti. Yeni oluklar
 2 m'de okunuyor. Plakaların düzenli tekrarları özellikle genç gövdede
 hâlâ seçilebiliyor. 1024² en yakın pozda kenarları biraz daha keskin
-gösteriyor. Görsel seçim, hareketli kamera, doğal LOD ve hava geçişleri
-ile karışık orman ölçümü açık.
+gösteriyor. Bu adaylar tarihsel görsel kıyas olarak saklanır. Hareketli
+kamera, doğal LOD, hava geçişleri ve karışık orman kontrolü yeni adaya uygulanır.
 
 #### 9.10.2 PG10.2–8 · Sonraki uygulamalar
 
@@ -1724,7 +1728,7 @@ dağılımını değiştir, taç örtüsünün korunduğunu ayrıca göster.
 |---|---|---|
 | PG10.2 · Gövde ve kök boğazı | Kesitlere düzensizlik ve tabandan yukarı sönümlenen kök çıkıntıları ekle. Kalınlıkla uyumlu UV tekrarını, ana oluklarla eşleşen düşük frekanslı kabartıyı dene. §9.9.6'daki yüzey kökleriyle birleşimi incele. | Düz ve eğimli zeminde çevreden çekimler. Kökler toprağa incelerek girer. Çift kök, havada uç, keskin taban çizgisi ve belirgin doku gerilmesi görülmez. |
 | PG10.3 · Dal yakaları | Kalın ana dalların başlangıcını gövde yüzeyine oturt. Geçiş halkalarında normal ve kabuk yönünü harmanla. İnce veya gövdeye paralel dallarda güvenli mevcut yolu koru. | Yapraksız kışta çatal ve yan dal yakın çekimleri, rüzgârda açıklık kontrolü. Odun aynı çizimde kalır. LOD değişirken bağlantı kopmaz. |
-| PG10.4 · Yakın kabartı deneyi | PG10.1–3 sonrasında kalan derinlik sorununu belirle. Gerekirse ORM alfa kanalında yüksekliği KTX2 sonrası doğrula. TSL'de yakında parallax, ardından ayrı olarak öz gölge dene. Uzakta standart PBR'a dön. | Aynı pozda kapalı / parallax / parallax + gölge GPU süreleri ve eğik bakış çekimleri. Kazanç yetersizse standart PBR korunur ve deney sonucu kaydedilir. |
+| PG10.4 · Yakın kabartı deneyi | PG10.1–3 sonrasında kalan derinlik sorununu belirle. Gerekirse ORM alfa kanalında yüksekliği KTX2 sonrası doğrula. [Kaynak gölgelendirmeyi](#treegen-ilk-adim) Forge TSL'ye eşleyerek yakında parallax ve öz gölgeyi ayrı dene. Uzakta standart PBR kullan. | Aynı pozda kapalı / parallax / parallax + gölge GPU süreleri ve eğik bakış çekimleri. Kazanç yetersizse standart PBR korunur ve deney sonucu kaydedilir. |
 | PG10.5 · Dal ve yaprak profilleri | Meşenin uç sürgünlerini, yaprak loblarını, dallanma yönünü ve küme boşluklarını iyileştir. Ardından iğne yapraklı örnekle dene. | Yakın dal, tam taç ve uzak siluette iki tohum. Yaprak alanı, kart örtüsü, alfa maliyeti ve kış silueti PG5b ile kıyaslanır. |
 | PG10.6 · Yaş | Mevcut yaş ve olgunlaşma parametrelerinden gövde oranı, dal yapısı ve kabuk aşınması türet. Oyun sırasında mevsim değişimi geometri üretmez. | Aynı tohumun genç ve olgun halleriyle büyüme karşılaştırması. Prototip sayısı, doku paylaşımı, bellek ve deterministik üretim kontrolü. |
 | PG10.7 · Vegetation Studio | Mevcut tarif editöründe görsel tür kütüphanesi, etiketler, sabit tohumla karşılaştırma, gövde / çatal / yaprak kameraları, tek ağaç / orman ve LOD / impostor görünümleri tasarla. Işık, WES ve maliyet göstergelerini aynı önizlemede birleştir. | Editörde değiştir, geri al, kaydet, yeniden aç. CLI aynı tariften aynı aileyi üretir. Kamera ve ortam önizlemesi tarife veya level'a yazılmaz. |
@@ -1738,6 +1742,8 @@ dağılımını değiştir, taç örtüsünün korunduğunu ayrıca göster.
 başlayıp yüzey boyunca incelerek devam etmeli. Granitin taneleri, kumtaşının
 tabakaları ve kireçtaşının oyukları yakından farklı okunmalı. Oyuncu
 uzaklaşırken kayanın ana kütlesi ve zemine oturduğu çizgi korunmalı.
+İlk çalışma [PG11.2'nin kaynak doku aktarımıdır](#treegen-kaya-dokusu).
+Kaya kütlesi ve kırık geometrisi PG11.1'de ayrıca ele alınır.
 
 **Mevcut temel.** PG1'in `forge.rockRecipe` yolu, `rockChunks.ts` parçaları,
 `strataPlan.ts` ve `strataRock.ts` katmanları, `pebblePatch.ts` çakıl
@@ -1749,7 +1755,7 @@ yerleşimi ayrı kalır. Önce tek kaya tarifinde çalışılır. Ortak materyal
 | Adım | Deneme | Görsel ve teknik karar |
 |---|---|---|
 | PG11.1 · Kütle ve kırık | Aynı tohumda mevcut granit, köşeli kırık ve aşınmış aday üret. En / boy / derinlik, kesim düzlemleri, eklem aralığı, köşe aşınması ve taban yassılığını ayır. Önce tek renkli ve aynı ışıklı göster. | Önden, yandan ve üstten iri düzlemler, ikincil kırıklar ve ağırlık merkezi okunur. Üç tohumda kopya siluet, havada parça, açık yüzey ve LOD sıçraması kontrol edilir. |
-| PG11.2 · Biçimle uyumlu doku | Büyük kırık ve tabaka yönünü geometri ile aynı tohumlu üç boyutlu alandan türet. İnce yarık, kenar, oyuk ve renk maskelerini bu veriden üret. Önce mevcut köşe verisi ve ortak triplanar karo ile dene. Gerekirse modele özel UV atlasını ayrı aday olarak ölç. | Aynı geometride önceki ve yeni renk / normal / ORM yan yana. Kırıklar köşede kesilmez, oyuk gölgesi kabartıyla çelişmez. Atlas adayında mip dikişi, ek bellek ve materyal sayısı raporlanır. |
+| PG11.2 · Kaynak mineral dokusu | TreeGen v2.4.0 granit üretim kodunu, ortak üç boyutlu alanı ve altı yüzlü atlas düzenini [§9.16.2'ye](#treegen-kaya-dokusu) göre Forge'a taşı. İlk denemede mevcut kaya geometrisini kullan. | Kaynakla ham kanal eşliği. Aynı geometride önceki ve yeni renk / normal / ORM yan yana. Atlas dikişi, mip davranışı, doku belleği ve çizim maliyeti raporlanır. |
 | PG11.3 · Kaya aileleri | Granitte açık feldispat ve koyu mika benekleri, kumtaşında ince tortu şeritleri ve kırılgan kenar, kireçtaşında gözenek ve damar dene. Ardından sütunlu bazalt, gözenekli volkanik kaya ve kuvars damarlı taş adaylarını karşılaştır. | `CliffSandstone` ve `CoastalLimestone` kontrollerinde tabaka yönü ve tane ölçeği boyutla tutarlı. Yeni aile ancak ayırt edilebilir bir biçim veya yüzey kazandırırsa eklenir. |
 | PG11.4 · Yüzey ve çevre | Doğal, kırılmış, aşınmış ve cilalı yüzeyleri aynı tohumda karşılaştır. Liken, yosun, mineral lekesi ve oyukta kir yoğunluğunu ayır. WES ıslaklık ve karı çizim sırasında uygular. | Kuru yamaç, orman tabanı ve kıyıda aynı kaya. Dönüşte desen yüzeye bağlı kalır, kar ve yosun yönü denetlenir. Temas bandı iki kez uygulanmaz. |
 | PG11.5 · Ölçek ve yerleşim | Büyük kaya, tek taş ve çakıl öbeğini `LakeBoulder`, `LakeStone`, `ShoreCobble` ve `ShoreGravel` ile kıyasla. Küçük taşta daha az yüzey ayrıntısı, ortak materyal ve öbek başına toplu geometri dene. | Tekil model ve yoğun kıyı şeridinde çizim, bellek ve GPU farkı. Tarifin `hull`, `surface` veya `none` çarpışma tercihi korunur. Üzerine çıkılabilen katmanlarda yürüme yüzeyi, eğimde gömülme ve LOD sınırı doğrulanır. |
@@ -1814,9 +1820,10 @@ açık taç yapraklı `MeadowWildflower`, üçüncüsü `MeadowCreamUmbel` küme
 
 ### 9.15 Beş tür için ortak araçlar ve kabul
 
-**Öncelik.** İlk uygulama [§9.16.1'deki TreeGen meşesi](#treegen-ilk-adim).
-Sonraki örnekler tür başına ayrı ayrı denenir. Kaya, çalı, çimen ve çiçek
-karşılaştırmaları için mevcut araçlar kullanılabilir.
+**Öncelik.** İlk uygulama [Forge meşesine kaynak kabuk aktarımı](#treegen-ilk-adim).
+Sonraki uygulama [Forge granitine kaynak doku aktarımı](#treegen-kaya-dokusu).
+Çalı, çimen ve çiçek örnekleri mevcut araçlarla tür başına karşılaştırılır.
+[Sahil nesneleri](#treegen-sahil-nesneleri) için ayrı bir kabul sahnesi kullanılır.
 
 **PG10.7'nin ortak kapsamı.** Mevcut asset editöründe ağaç, çalı, çimen,
 kır çiçeği ve kaya filtreleri aynı kütüphaneyi kullanır. Küçük resim,
@@ -1861,123 +1868,117 @@ editörden düzenlenebilir. Üreticiler ortak Forge çıktı biçimlerini kullan
 
 <a id="treegen-entegrasyonu"></a>
 
-### 9.16 TreeGen entegrasyonu
+### 9.16 TreeGen kaynak alımı ve referans kullanımı
 
-**Üretici seçimi.** Tarif bazında Forge veya TreeGen seçilir. Mevcut Forge
-tarifleri kendi üreticileriyle açılır. Aynı projede iki kaynaktan gelen
-varlıklar birlikte kullanılabilir. TreeGen'in geometri, büyüme, hazır tür,+kabuk, yaprak ve PBR üretimi doğrudan kaynak kodundan alınır. Forge ortak
-varlık çıktısını, kayıt ve dağıtımı, WebGPU çizimini, Dünya Oluşturucu'yu ve
-World Environment (WES) tepkilerini yönetir.
+**Karar (kullanıcı, 2026-12-12).** World Builder'ın doğa üretimi Forge'un
+kendi tarifleriyle yürür. TreeGen üretici seçeneği ve otomatik yerleşim
+pilotu kaldırıldı. TreeGen bitkilerinin silüeti, dallanması, taç örtüsü ve
+yakın ayrıntısı Forge modellerini geliştirmek için karşılaştırma malzemesidir.
+Ağaç kabuğu ve kaya dokusunda TreeGen'in kaynak üretim kodu kullanılır.
+Sahil nesneleri Forge'un mevcut model ve materyal varlıkları olarak hazırlanır.
 
-**Üretim sınırı.** TreeGen, sürümü sabit ayrı bir üretim işleminde çalışır.
-Adaptör odun ve yaprak geometrisini, vertex kanallarını, UV'leri, dokuları
-ve LOD verisini Forge'a aktarır. Forge mevcut yazıcılar ve kayıt servisiyle
-GLB, KTX2, materyal, bitki ailesi ve foliage türünü üretir. Kaya ve diğer
-bitki dışı türler uygun Forge varlıklarına eşlenir. Oyun paketi üretilmiş
-dosyaları çevrimdışı açar. TreeGen tarifinin özgün JSON'u, seed'i, seçilen
-profil, kaynak commit'i ve Forge adaptör sürümü tekrar üretim için saklanır.
-Çıktı GUID'i tarif kimliği ve çıktı rolünden türetilir.
+**Sabit kaynak.** ProcThreeTree v2.4.0, commit
+`0aaa342b00cbe9ac9fd698a60811272d1f5fe778`, arşiv SHA-256
+`91351111ac86d16e8d37b048772535b84720719d3a1a099bde3614fc3b2b3a4e`.
+Alınan kaynak dosyaları, çıkarılan ortak bağımlılıklar ve Forge'a uyarlanan
+giriş/çıkış noktaları kaydedilir. Kaynakla gelen MIT lisansı ve telif
+bildirimi taşıma ve dağıtımla birlikte saklanır. Üretilen asset'lerde kaynak
+commit'i ve tarif kaydedilir. [Sürüm](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.4.0) · [MIT lisansı](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/LICENSE)
 
-**Studio ve Forge editörü.** Yerel, sürümü sabit orijinal TreeGen Studio
-Forge'dan açılabilir. Tarif alıp verme, Studio'nun büyüme, Effects,
-karşılaştırma, path tracing ve impostor araçlarını kullanmayı sağlar.
-Forge editörü üretici ve tür seçimini, temel tarif düzenlemelerini, üretimi,
-kaydı ve oyundaki görünümü üstlenir. Yakın kabuk parallax'ı, öz gölge, dal
-yakasındaki doku harmanı ve yaprak aydınlatması için TreeGen'in görüntüsü
-referans alınır. Öncelik pilotta görülen farklardan çıkar. Gerekli malzeme
-etkileri Forge'un TSL yoluna taşınır ve maliyeti ölçülür. [Studio kılavuzu](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.1.0/docs/studio.md) · [Gölgelendirme ve dışa aktarım](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.1.0/docs/rendering.md#bark-at-close-range).
+**Ortak uygulama sırası.**
+
+1. Kaynak commit'te sabit tohum, profil, çözünürlük ve parametrelerle ham
+   renk, normal, ORM ve ilgili yükseklik verisini kaydet.
+2. Doku üreten kaynak işlevleri ve ihtiyaç duydukları gürültü, rastgelelik,
+   renk dönüşümü ve harita hesaplarını Forge'a taşı. Aynı örnekleme, katsayılar
+   ve kanal hesabı kalır. Uyarlama, Forge tarif alanları, dizi/renk
+   biçimleri, mevcut Node ve worker girişi ile KTX2 yazımıyla sınırlıdır.
+   Forge katman sınırı için gerekirse saf hesaplamayı kaynak sarmalayıcısından
+   ayır ve değişen satırları kaydet.
+3. KTX2 öncesinde aynı girdilerin ham kanallarını ve tekrar üretimini
+   karşılaştır. Sayısal fark varsa kanal, işlem ve nedenini belirle.
+   Ardından KTX2 sonrası renk uzayı, normal yönü, ORM kanal sırası,
+   yükseklik alfası ve mip davranışını doğrula.
+4. Aynı Forge geometrisi, kamera, pozlama ve ışıkla mevcut yüzeyi ve yeni
+   adayı gerçek WebGPU'da göster. Tekil modelin ardından yoğun sahnede maliyet
+   ve görsel süreklilik ölçülür. Proje veya starter tariflerine yaygınlaştırma
+   kullanıcı görsel kabulünden sonra ayrı adımda yapılır.
 
 <a id="treegen-ilk-adim"></a>
 
-#### 9.16.1 İlk adım · TreeGen meşesini `forge generate` hattına bağlama
+#### 9.16.1 PG10.1 · Ağaç kabuğu kodunun doğrudan alınması
 
-**Teslim.** TreeGen v2.1.0, commit
-`a9ef045835155df44eb5b3ec6ad1fbef980a5646` ile English Oak, seed `334`
-tarifini `forge generate --project <proje> --recipe <tarif>` üzerinden
-üret. Game varsayılan orman adayı, Full detail görsel referanstır.
-`tests/smoke/pg10/treegen-oak.mjs` mevcut pilotun kaynak okuma ve WebGPU
-karşılaştırma örneğidir. `.forge-cache/pg10/treegen-pilot/report.json`
-yerel ölçüm kaydıdır. CLI çıktısı olağan Forge proje varlıkları olarak
-çözülebilmeli ve geçici bir Forge sahnesinde açılabilmelidir.
+- İlk aday English Oak 334'ün oluklu kabuk parametreleri. Kaynaktan
+  `bark.js` içindeki `barkField` ve `paintBark` ile `maps.js` içindeki
+  normal ve oyuk hesapları alınır. Gereken `noise.js` ve `rules.js`
+  parçaları kaynak davranışıyla taşınır. Kabuk deseninin piksel verisi ve ORM
+  alfa kanalındaki yükseklik korunur. [Kabuk](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/bark.js) · [Haritalar](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/maps.js)
+- Forge tarafında mevcut `forge.surfaceTextureRecipe` yolu ve meşeye özel
+  odun materyali kullanılır. `Oak_1` gövdesi, UV'leri, yaprakları ve LOD
+  geometrisi ilk karşılaştırmanın sabitleridir. Eski starter yüzeyi,
+  `oakBark` denemesi ve kaynak aday 512² ve 1024² için uygun eşli pozlarda
+  gösterilir. 0,5 m, 2 m ve 8 m'de yan ışık, UV dikişi, genç gövde ve uzak
+  impostor tonu kontrol edilir. Kabulden sonra meşe ailesi ve bağlı kütük
+  materyaliyle yaz, kış, kar ve ıslaklık geçişleri doğrulanır.
+- Kaynak dokularla yakın çekimde kalan derinlik farkı için PG10.4 ayrı bir
+  ölçümdür. `bark-shader.js` içindeki yükseklik örnekleme, parallax,
+  yakınlık geçişi ve öz gölgenin ilgili kısmı Forge TSL'ye eşlenir.
+  Standart PBR, parallax ve parallax + öz gölge aynı sahnede ölçülür.
+  [Kaynak gölgelendirici](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/bark-shader.js)
+- Meşe kabulünden sonra çamın plakalı, huşun soyulan ve kavak/akçaağacın
+  düzgün kabukları aynı kaynak yolu üzerinden tür başına değerlendirilir.
 
-| İş | Kabul kanıtı |
-|---|---|
-| Tarif ve kaynak | Özgün TreeGen tarifi ve sabit kaynak kimliği kaydedilip yeniden okunur. CLI mevcut Forge tariflerini kendi üreticisine, TreeGen tarifini adaptöre yönlendirir. |
-| Çıktı ve kayıt | Game meşesinin LOD GLB'leri, KTX2 dokuları, materyalleri, bitki ailesi ve foliage türü varlık dizininde çözülür. `--dry-run` yazmadan planı gösterir. Aynı girdi ikinci üretimde aynı çıktı kimliklerini ve baytları verir. Üretim, mevcut kayıt servisinin sahiplik ve yeniden üretim kurallarını izler. |
-| Çizim ve LOD | Gerçek WebGPU'da tekil meşe açılır. 39.006 ve yaklaşık 32.362 üçgenlik Game LOD0 adayları aynı kamera ve ışıkta kıyaslanır. Uzak seviyeler için mevcut sadeleştirme sınırı ve bir aday raporlanır. Deneyde 5.000 / 800 hedefi sağlanamazsa değer ve silüet farkı yazılır, orman kabulü açık kalır. |
-| Sonuç | Etkilenen üretim ve kayıt kontrolleri, varlık dizini doğrulaması, WebGPU çekimi, vertex / üçgen sayıları ve adayın sınırları raporlanır. |
+<a id="treegen-kaya-dokusu"></a>
 
-İlk adımın sınırı bir tür, bir kaynak sürümü ve CLI'dan açılabilir bir Forge
-ailesidir. Studio köprüsü, katalog aktarımı, otomatik GitHub güncelleme
-kontrolü, iklim ve hasar sonraki adımlardadır. Üretim ve görsel inceleme
-geçici projede yapılır. Kullanıcı kabulüyle starter paketi için aday seçilir.
+#### 9.16.2 PG11.2 · Kaya dokusu kodunun doğrudan alınması
 
-#### 9.16.2 LOD0 ve orman bütçesi
+- İlk kaynak örneği `Granite Boulder`. `rocks/material.js` içindeki
+  `paintStone`, `rocks/field.js` içindeki `stoneField` ve `project` ile
+  kaynak `maps.js` harita zinciri birlikte ele alınır. Mineraller, pürüz,
+  kırık, gözenek ve yüzey bitişi kaynak parametrelerinden gelir.
+  [Kaya materyali](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/rocks/material.js) · [Kaya alanı ve projeksiyonu](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/rocks/field.js)
+- Kaynak doku, ortak üç boyutlu alanın altı yüzeyini 3 × 2 atlas düzenine
+  yazar. `AlpineGranite` yüzeyine eşlerken bu düzen ve kenar payı korunur.
+  İlk testte aynı Forge kaya kütlesi, çarpışması ve yerleşimi kullanılır.
+  Gerekli UV eşlemesi ayrı kaydedilir. Kırık çizgileri, ölçek, dikiş ve
+  filtreleme kuru ve ıslak kaya üzerinde kontrol edilir.
+- Tek kaya ve mevcut kayalık örneğinde draw, GPU p50/p95, doku belleği ve
+  üretim süresi ölçülür. Granit kabulünden sonra kumtaşı, kireçtaşı ve bazalt
+  ele alınır. Kütle, kırık topolojisi ve jeolojik yerleşim PG11.1 ile mevcut
+  Forge jeoloji yolunun konusudur.
 
-| English Oak 334 | LOD0 vertex | LOD0 üçgen | LOD1 üçgen | LOD2 üçgen |
-|---|---:|---:|---:|---:|
-| Full detail, pilot | 275.154 | 216.196 | 52.670 | 24.606 |
-| Game, pilot | 66.095 | 39.006 | 23.184 | 7.096 |
-| Forge orman hedefi (§8) | Ölçülür | ≤40.000 | ≤5.000 | ≤800 |
+#### 9.16.3 Bitki modellerinin referans olarak kullanılması
 
-- **Yakın.** Game ile başla. Aynı tarifte `0.08` katsayısı 32.362 üçgen
-  verdi. Bu adayın görsel kabulü açık. Ana dallar, gövde silueti ve dal
-  yakası kalırken önce ince sürgün ve yaprak geometrisi seyreltilir.
-  Full detail tekil yakın plan ve kaynak karşılaştırması için kullanılabilir.
-- **Orta ve uzak.** LOD1'de TreeGen sadeleştirmesiyle taç örtüsünü ölç.
-  `0.003` katsayısı pilot meşede 3.700 üçgen verdi. `0.0001` denemesinde
-  odun tek başına 1.418 üçgende kaldı. LOD2 için ana dal silueti ve yaprak
-  kümesi kartlarından ayrı bir model dene. Forge impostor'unda odun ve
-  yaprak katmanlarını mevsim geçişleriyle birlikte doğrula.
-- **Orman.** Aynı sayıda örnek, yerleşim, kamera rotası, çözünürlük ve gölge
-  ayarıyla karşılaştır. Vertex / üçgen, çizim sayısı, yaprak alfa örtüşmesi,
-  gölge maliyeti, GPU kare süresi p50 / p95, tepe bellek ve LOD geçişinde
-  silüet ve taç örtüsü ölçülür. Orman yaygınlaştırması §8 ve PV-WES-08
-  bütçeleriyle, görüntü ise kullanıcı kabulüyle kapanır.
+TreeGen Studio'dan seçilen ağaç, çalı, ot, çiçek ve eğrelti örnekleri
+kaynak tarif ve çekimleriyle geçici projelerde karşılaştırılır. Her Forge
+iyileştirmesi kendi geometrisi, tarif parametreleri, WES tepkisi ve LOD
+bütçesiyle ölçülür. İlk başlıklar ağaçta dal yakası ve taç silüeti,
+çalıda sap dağılımı, çimende yakın şerit ve uzak kart, çiçekte açma evresi.
+Önceki TreeGen v2.1.0 meşe ve Derekavak ölçümleri ile v2.4.0 World Builder
+pilotunun görüntüleri tarihsel kayıttır. G6 kararı, yeni bir Forge adayının
+eşli koşusuna dayanır. [Ortak kabul](#pg-kalite)
 
-#### 9.16.3 GitHub sürüm takibi ve yenileme
+<a id="treegen-sahil-nesneleri"></a>
 
-1. GitHub sürümlerini denetle ve editörde yeni sürümü göster. İsteğe bağlı
-   olarak `main` commit'i ayrı bir deneme projesinde açılabilir.
-2. Aday sürümü tam commit ve arşiv SHA-256 özetiyle kaydet. Lisans bildirimini
-   kaynakla birlikte tut. Yeni sürümle aynı tariflerden örnekler üret.
-   Tür kimliklerini, tarif uyumluluğunu, vertex / üçgen ve dosya boyutlarını,
-   WebGPU görüntülerini önceki sabit sürümle karşılaştır.
-3. Aday kabul edilince yeni üretimler için sabit sürümü güncelle. Eski tarif
-   kaynak commit'ini taşır ve tekrar o sürümden üretilebilir. Mevcut varlıklar
-   için yenileme bilinçli bir üretim işlemidir. Önceki sabit sürüm geri dönüş
-   için erişilebilir kalır.
+#### 9.16.4 Sahil nesneleri · Ayrı Forge varlıkları
 
-Başlangıç adayı `v2.1.0`. GitHub sürüm takibi geliştirme ve varlık üretimi
-akışına aittir. [Sabit kaynak](https://github.com/SamG-Coder/ProcThreeTree/tree/a9ef045835155df44eb5b3ec6ad1fbef980a5646) · [MIT lisansı](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.1.0/LICENSE) · [GitHub sürüm API'si](https://docs.github.com/en/rest/releases/releases#list-releases).
+- İlk küme `Scallop Shells` (tarak kabuğu öbeği), `Moon Snail Shell`
+  (ay salyangozu kabuğu) ve `Bleached Driftwood` (sürüklenmiş odun).
+  Katalogdaki diğer kıyı adayları `Cockle Shells`, `Blue Mussel Bed`,
+  `Turritella Shells`, `Barnacle Colony` ve `Storm Wrack` sonraki
+  kabul grubudur. [Kıyı koleksiyonu](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/docs/collections.md#shells-and-driftwood)
+- Kaynak `nature/tideline.js` geometrisi ve `nature/texture.js` yüzeyleri
+  sabit tariflerden üretilir. GLB, KTX2 ve standart Forge materyalleri olarak
+  kaydedilir. Kabuk öbekleri birer prop olarak tutulur. LOD, fizik ölçeği,
+  pivot ve köşe renkleri doğrulanır. Küçük kabuklar çarpışmasızdır. Büyük
+  odun için çarpışma kullanım yerine göre belirlenir.
+  [Kıyı geometrisi](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/nature/tideline.js) · [Yüzeyler](https://github.com/SamG-Coder/ProcThreeTree/blob/v2.4.0/src/nature/texture.js)
+- İlk teslim, Content Browser'dan yerleştirilebilen varlıklar ve kum,
+  su çizgisi, ıslaklık ve yoğun öbek maliyetini gösteren bir kıyı test
+  sahnesidir. Onaylanan nesneler gerektiğinde mevcut Forge kıyı
+  kurallarına kendi asset GUID'leriyle bağlanabilir.
 
-#### 9.16.4 Effects, WES ve hasar
-
-TreeGen v2.1.0 Effects, mevsim, ortam ve hasarı aynı modelde birleştiren
-geçici bir Studio önizlemesidir. Bu seçimler kaynak tarife, GLB'ye ve
-impostor atlasına yazılmaz. Kalıcı biçim için TreeGen'in ayrı Growth form
-ayarları kullanılabilir. [v2.1.0 sürüm notları](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.1.0).
-
-| Kapsam | Forge bağlantısı ve kabul |
-|---|---|
-| Mevsim ve hava | WES bitki ailesinin yapraklılık, renk, kar örtüsü, ıslaklık ve rüzgâr tepkisini sürer. Sis sahne durumudur. Odun / yaprak kanalları ve dökülme eşikleri aktarılır. Tekil aktör, foliage, LOD ve impostor aynı durumu gösterir. |
-| Görsel hasar | Kuruma, yanık ve yaprak kaybı gibi durumlar materyal, maske ve yaprak görünürlüğü üzerinden uygulanır. Tarife yazılan kalıcı biçim ve geçici önizleme ayrı davranır. |
-| Kalıcı hasar | Bir oyun isteği kırılma veya devrilme gerektirirse olay, örnek durumu, kayıt, çarpışma ve uzak temsil birlikte tasarlanır. Hücre boşaltıp yüklemede güncel durum korunur. |
-
-Sağlıklı ve hasarlı durumlar ile yaz, sonbahar, kış ve ilkbahar aynı tohumda
-gösterilir. Yaprak döken meşe ve herdem yeşil çam birlikte denenir. Yakın ve
-uzak görünüm, gölge, zamanlı geçiş ve hücre döngüsünde PV-WES kabul ölçütleri
-kullanılır.
-
-#### 9.16.5 Varlık türlerine açılım
-
-Meşe ile çalışan aktarım yolu önce çam, eğrelti ve kaya ile sınanır. Sonra
-çalı, ot, çiçek, su bitkisi, mantar ve orman döküntüsü TreeGen kataloğundan
-tür tür açılır. Tür başına geometri, materyal, LOD, WES, çarpışma ve World
-Builder desteği kaydedilir. Forge ve TreeGen varlıkları ortak kütüphanede
-kaynak, tür ve bütçe bilgisiyle aranabilir. Studio ve Forge önizlemeleri
-aynı tarife dönerek kaydet / yeniden aç ve CLI tekrar üretimini doğrular.
-Kapsam büyüdükçe §9.15'in ortak kabul düzeni kullanılır.
+---
 
 ## 10. Adımlar
 
@@ -2293,15 +2294,10 @@ kullanıcıda).
       genç / olgun karışımıyla. Ayrıntı ve ilerleme
       [PG9_SHRUB_DIVERSITY_PLAN.md](PG9_SHRUB_DIVERSITY_PLAN.md).
 
-- [ ] **[TreeGen entegrasyonu](#treegen-entegrasyonu)** · Forge yanında seçilebilir üretici (§9.16).
-  - [ ] **[İlk adım](#treegen-ilk-adim)** Sabit v2.1.0 ile English Oak 334'ü `forge generate` üzerinden Forge ailesi olarak üret. Game LOD0 adaylarını ve uzak LOD denemesini kaydet.
-  - [ ] **Orman LOD zinciri (§9.16.2)** Geçiş ve karışık orman bütçesini doğrula.
-  - [ ] **Studio ve GitHub (§9.16, §9.16.3)** Tarif aktarımı ve sabit sürüm yenileme akışı.
-  - [ ] **WES ve hasar (§9.16.4)** Tekil, foliage ve impostor görünümünde ortak tepki.
-  - [ ] **Katalog (§9.16.5)** Tür desteğini ve kabulü aşamalı genişlet.
-- [ ] **PG10 Forge ağaç görsel kalitesi (§9.10).** Önceki uygulama sırası
-      burada kayıtlı. Aktif teslim TreeGen entegrasyonunun ilk adımıdır.
-  - [ ] **PG10.1** [Mevcut meşe / 512² / 1024² denemesi](#pg10-1) çekildi. Aday seçimi ve aileye bağlama beklemede.
+- [x] **World Builder** · TreeGen üretici seçeneği ve otomatik yerleşim
+      pilotu kaldırıldı. [Güncel kapsam](#treegen-entegrasyonu).
+- [ ] **PG10 Forge ağaç görsel kalitesi (§9.10).**
+  - [ ] **PG10.1** [Kaynak kabuk kodunu](#treegen-ilk-adim) Forge meşesine taşı. Ham kanal eşliğini ve WebGPU görünümünü doğrula. [Önceki 512² ve 1024² denemeleri](#pg10-1) karşılaştırma kaydıdır.
   - [ ] **PG10.2** Gövde kesiti, UV ölçeği ve kök boğazı.
   - [ ] **PG10.3** Ana dal yakaları ve kabuk geçişleri.
   - [ ] **PG10.4** Yakın kabartı ve öz gölge için ölçüme dayalı karar.
@@ -2310,8 +2306,8 @@ kullanıcıda).
   - [ ] **PG10.7** Vegetation Studio düzenleme ve karşılaştırma araçları.
   - [ ] **PG10.8** Tür kütüphanesini aşamalı genişletme.
 - [ ] **[PG11 Rocks](#pg11)** · Kaya, taş ve çakıl (§9.11).
+  - [ ] **PG11.2** [Kaynak granit doku kodunu](#treegen-kaya-dokusu) Forge kayasına taşı ve aynı geometride karşılaştır.
   - [ ] **PG11.1** Granit kütlesi, kırık düzlemleri ve aşınma.
-  - [ ] **PG11.2** Kırıklarla uyumlu mineral dokusu ve PBR karşılaştırması.
   - [ ] **PG11.3** Kaya aileleri ve katmanlar.
   - [ ] **PG11.4** Yüzey bitişi, liken, yosun ve çevre tepkisi.
   - [ ] **PG11.5** Taş / çakıl ölçeği, kıyı yerleşimi ve çarpışma.
@@ -2328,8 +2324,12 @@ kullanıcıda).
   - [ ] **PG14.2** Çiçeklenme evreleri.
   - [ ] **PG14.3** 3B çiçekten uzak öbeğe geçiş.
 
-Kütüphane ve önizleme araçları §9.16'nın editör ve katalog adımlarında,
-[ortak kabul düzeni](#pg-kalite) §9.15'te izlenir.
+- [ ] **[Sahil nesneleri](#treegen-sahil-nesneleri)** · Tarak kabuğu öbeğini,
+      ay salyangozu kabuğunu ve sürüklenmiş odunu ayrı Forge varlıkları olarak
+      üret ve kıyı sahnesinde yerleştir.
+
+Kütüphane ve önizleme araçları PG10.7'de, [ortak kabul düzeni](#pg-kalite)
+§9.15'te izlenir.
 
 **PV-WES kabul matrisi (uygulama kapıları; bugün test sonucu değildir):**
 
@@ -2357,8 +2357,10 @@ verilebilir; tasarım, TSL materyalleri, editör paneli ve inceleme Claude'da.
 | Konu | Karar |
 |---|---|
 | Doğa varlıklarının kaynağı | Prosedürel üretim, "modeli kullanıcı getirir" kuralının yerini alır (kullanıcı, 2026-11-11) |
-| PG10 başlangıcı | İlk Forge denemesi meşe kabuğuydu (§9.10.1, 2026-12-12). Güncel ilk teslim TreeGen meşesinin CLI üretimidir (§9.16.1). |
-| TreeGen üretici kaynağı | Sabit v2.1.0 (`a9ef0458`) başlangıç kaynağıdır. Forge ve TreeGen aynı projede tarif bazında seçilebilir. Sürüm takibi ve kabul akışı §9.16.3'te. |
+| PG10.1 meşe kabuğu | Önceki `oakBark` denemesi karşılaştırma kaydıdır. Sıradaki teslim, TreeGen v2.4.0 kabuk üretim kodunun Forge meşesine aktarılmasıdır (§9.16.1, kullanıcı, 2026-12-12). |
+| World Builder ve bitki modelleri | World Builder doğa üretiminde Forge tariflerini kullanır. TreeGen bitki modelleri Forge bitki üreticilerinin görsel ve teknik referansıdır (§9.16.3, kullanıcı, 2026-12-12). |
+| Kaya yüzeyi | TreeGen v2.4.0 mineral doku üretim kodu doğrudan taşınır. İlk eşli kontrol Forge graniti üzerinde yapılır (§9.16.2, kullanıcı, 2026-12-12). |
+| Sahil nesneleri | TreeGen kıyı koleksiyonundaki kabuk, odun ve diğer öğeler ayrı Forge varlıkları olarak ele alınır (§9.16.4, kullanıcı, 2026-12-12). |
 | PG10–14 kapsamı | Trees, Shrubs, Grasses, Wildflowers ve Rocks birlikte değerlendirilir. Forge'a kalite ve kullanım avantajı sağlayan özellikler seçilir (kullanıcı, 2026-12-12). |
 | İlk zamanlama | Yalnız plan; motor ve World Builder sonrası (kullanıcı, 2026-11-11); güncel sıra aşağıdaki 2026-11-14 kararıdır |
 | WES ile birleşme | Bitki ailesi + ortak çevre tepkisi; WES kabul ağaçları prosedürel üretilir, GLB geometri taşıyabilir (kullanıcı, 2026-11-14) |
@@ -2415,9 +2417,9 @@ verilebilir; tasarım, TSL materyalleri, editör paneli ve inceleme Claude'da.
 | 5c sözleşmesi üreticinin çıktısıyla uyuşmaz | PG0'da kodla doğrulama; üretici 5c'ye uyar, tersi değil |
 | Kapsam türden türe büyür | Üretici ailesi başına ayrı adım; PG7 yalnız oyun isteyince |
 | Üretici değişince eski tarifler başka görünür | `generatorVersion` + çıktının kalıcı dosya olması |
-| Yeni TreeGen sürümü tarif veya görünümü değiştirir | Tam kaynak commit'i ve arşiv özeti saklanır. Aynı tariflerle karşılaştırma yapılır ve mevcut varlıklar bilinçli olarak yenilenir (§9.16.3). |
-| TreeGen uzak mesh'leri orman bütçesini aşar | Game LOD0, bağımsız LOD1 ve LOD2 denemeleri ve Forge impostor'u. Eşit yerleşimde görüntü, süre ve bellek birlikte ölçülür (§9.16.2). |
-| TreeGen Effects görünümü oyun LOD'larında tutarsız kalır | Ortak WES tepkisi, hasar durumu ve PV-WES yakın–uzak doğrulaması (§9.16.4). |
+| Kaynak taşıma veya sıkıştırma doku görünümünü değiştirir | Tam kaynak commit'ini sakla. Sabit girdilerle ham kanalları karşılaştır, KTX2 sonrası renk uzayını, normal yönünü, ORM ve yükseklik verisini kontrol et (§9.16). |
+| Kaya atlasında dikiş veya mip izi oluşur | Kaynağın yüzey sırası ve kenar payını koru. Forge UV eşlemesini kuru ve ıslak kaya üzerinde farklı uzaklıklarda doğrula (§9.16.2). |
+| Sahil öbekleri ölçeksiz görünür veya yüksek çizim maliyeti doğurur | Metre ölçeğini, pivotu ve öbek maliyetini su çizgisi boyunca kıyı test sahnesinde doğrula (§9.16.4). |
 | Kışın uzak orman yaz siluetinde kalır | PV-WES-03, PK7; mevsimsel alfa / odun ayrımı, HLOD varsa aynı kabul |
 | Mevsim atlasları belleği veya geçişler kare süresini büyütür | PG3 toplam / tepe bellek ve en uzun kare ölçümü; prototip başına dört atlas varsayılmaz |
 | Sabit saatle birikim karışır veya hücre yüklemesinde mevsim sıfırlanır | Tek WES otoritesi, açık simülasyon süresi ve PV-WES-05/06 |
@@ -2468,12 +2470,12 @@ yeniden açılmadı.
 - `node_modules/three/examples/jsm/generators/` (r187): `TreeGenerator`,
   `ForestGenerator`; yalnız referans (§4).
 
-Bu kaynaklardan kod ya da doku alınmaz; algoritmalar Forge'un katman ve asset
-kurallarına göre yeniden yazılır.
+Yukarıdaki araştırma kaynakları, Forge algoritmalarının tasarımı için kullanılır.
 
-**PG10–14 incelemesi (2026-12-12).** [ProcThreeTree v1.4.1](https://github.com/SamG-Coder/ProcThreeTree/tree/v1.4.1)
-([MIT](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/LICENSE)) aynı
-yaklaşımla teknik ve görsel referans olarak kullanılır.
+**PG10–14 ilk incelemesi (2026-12-12).** Aşağıdaki bağlantılar
+[ProcThreeTree v1.4.1](https://github.com/SamG-Coder/ProcThreeTree/tree/v1.4.1)
+üzerindeki ilk karşılaştırmayı kaydeder. Güncel v2.4.0 kaynakları ve hangi
+parçaların taşınacağı [§9.16'da](#treegen-entegrasyonu) belirtilir.
 
 - [Kabuk üretimi](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/src/bark.js) ve [yan ışık karşılaştırması](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/docs/bark-comparison.webp) (PG10.1).
 - [Gövde](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/src/grow.js), [dal yakası](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/src/junction.js) ve [çatal karşılaştırması](https://github.com/SamG-Coder/ProcThreeTree/blob/v1.4.1/docs/junction.webp) (PG10.2–3).
@@ -2488,6 +2490,7 @@ yaklaşımla teknik ve görsel referans olarak kullanılır.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-12 | v0.35 | World Builder TreeGen pilotu kaldırıldı. v2.4.0 bitki modelleri referans olarak kullanılır. PG10.1 kabuk ve PG11.2 kaya doku kodunu doğrudan alır. Sahil nesneleri ayrı Forge varlıkları olarak planlandı. |
 | 2026-12-12 | v0.34 | TreeGen ikinci üretim yolu olarak planlandı (§9.16). v2.1.0 meşe pilotu doğrulandı. İlk teslim `forge generate` bağlantısı ve Game LOD denemesi. |
 | 2026-12-12 | v0.33 | PG11 kaya, PG12 çalı, PG13 çimen ve PG14 kır çiçeği eklendi. PG10.7 ortak kütüphane ve §9.15 beş türü kapsıyor. İlk hedef PG10.1. |
 | 2026-12-12 | v0.32 | PG10 sekiz adımda planlandı (§9.10). İlk hedef meşe kabuğu. Uygulama, WebGPU ölçümü ve görsel kabul açık. |

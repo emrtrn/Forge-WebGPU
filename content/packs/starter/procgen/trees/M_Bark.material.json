@@ -13,7 +13,10 @@
   "useBaseColorAlphaForOpacity": false,
   "emissiveTexture": null,
   "ormTexture": "ast_b55b32fa8766d6afe2e8abd5e416a2d7",
-  "uvTiling": [2, 0.5],
+  "uvTiling": [
+    4,
+    3
+  ],
   "terrainMetersPerRepeat": 0,
   "flipY": false,
   "roughness": 1,
@@ -27,9 +30,18 @@
   "emissiveIntensity": 0,
   "normalMotion": {
     "enabled": false,
-    "primaryVelocity": [0.012, 0.006],
-    "secondaryTiling": [1.37, 1.37],
-    "secondaryVelocity": [-0.009, 0.014],
+    "primaryVelocity": [
+      0.012,
+      0.006
+    ],
+    "secondaryTiling": [
+      1.37,
+      1.37
+    ],
+    "secondaryVelocity": [
+      -0.009,
+      0.014
+    ],
     "strength": 0.65
   },
   "layerBlend": {
@@ -49,7 +61,10 @@
       "emissive": "#000000",
       "emissiveIntensity": 0,
       "aoIntensity": 1,
-      "uvTiling": [1, 1]
+      "uvTiling": [
+        1,
+        1
+      ]
     },
     "driver": "constant",
     "amount": 0.5,
@@ -63,7 +78,10 @@
   "terrainDetail": {
     "normalTexture": null,
     "atlasSize": "1x1",
-    "uvTiling": [1, 1],
+    "uvTiling": [
+      1,
+      1
+    ],
     "strength": 0.65,
     "coverage": 0.55,
     "baseNormalStrength": 1,

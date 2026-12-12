@@ -1,0 +1,23 @@
+{
+  "schema": "forge.surfaceTextureRecipe/1",
+  "id": "ast_299ec38649c1401e0f0dfdead95491a4",
+  "generatorVersion": 3,
+  "seed": 37845,
+  "size": "1024",
+  "profile": "treeGenStone",
+  "treeGenStone": {
+    "pattern": "karst",
+    "variant": "natural",
+    "matrix": "#b0a998",
+    "mineral": "#dfd7c3",
+    "roundness": 0.17,
+    "fractures": 0.89,
+    "layers": 0.32,
+    "pores": 0.51,
+    "lichen": 0.26,
+    "roughness": 0.89,
+    "grain": 1,
+    "relief": 1
+  },
+  "format": "ktx2"
+}

@@ -11,7 +11,7 @@
   "import": {
     "sockets": [],
     "animationEvents": [],
-    "materials": ["ast_4b4adfbe01f0389bf3a0269a3533244c", "ast_c57204c14455ed8cd754e4b3226495fa"],
+    "materials": ["ast_62b76aede405b4923bb867efa1a99325", "ast_c57204c14455ed8cd754e4b3226495fa"],
     "uvw": {
       "mapType": "none",
       "position": [0, 0, 0],

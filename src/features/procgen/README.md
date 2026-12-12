@@ -62,8 +62,10 @@ Forge çıktı türünü ve tanımlı LOD bütçelerini listeler. Aynı katalog
 tarif editöründeki tür alanından aranabilir. Kaya, mantar, yosun ve döküntü
 model ve foliage türü olarak kaydedilir. Diğer bitkiler ayrıca bir bitki
 ailesi alır. Kaya tarifinde `data.collision: "hull"` LOD0 dışbükey
-çarpışmasını üretir. World Builder örtülerinde oluşan foliage türünün
-GUID'i `plants[].foliageType` alanına yazılır.
+çarpışmasını üretir. Bu yol karşılaştırma projelerinde kullanılabilir.
+World Builder, kendi Forge bitki ve kaya tarifleriyle üretim yapar.
+Güncel [TreeGen kaynak ve referans planı](../../../docs/planned/PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#treegen-entegrasyonu)
+kabuk, kaya dokusu ve sahil nesnelerini kapsar.
 
 ## English Oak orman adayının ölçümü
 

@@ -159,13 +159,16 @@ export async function treegenOutputs(
     ];
     for (const [i, bake] of bakes.entries()) {
       const lod = i + 1, role = `lod${lod}/cards`;
-      const atlas = id(`${role}/atlas`), material = id(`${role}/material`);
+      const atlas = id(`${role}/atlas`), normal = id(`${role}/normal`), material = id(`${role}/material`);
       const bytes = await encodeRgbaKtx2(bake.atlas.width, bake.atlas.height, bake.atlas.rgba, { srgb: true });
       binaryWithMeta(outputs, `${folder}/${stem}_lod${lod}_cards.ktx2`, atlas, "forge.texture@2", bytes,
         { anisotropy: 4, mipmaps: true }, generated, provenance);
+      const normalBytes = await encodeRgbaKtx2(bake.atlas.width, bake.atlas.height, bake.normals, { srgb: false });
+      binaryWithMeta(outputs, `${folder}/${stem}_lod${lod}_cards_normal.ktx2`, normal, "forge.texture@2", normalBytes,
+        { anisotropy: 4, mipmaps: true }, generated, provenance);
       documentOutput(outputs, `${folder}/${stem}_lod${lod}_cards.material.json`, {
-        schema: "forge.material/1", id: material, materialType: "standard", baseColor: "#d2d2d2",
-        baseColorTexture: atlas, alphaMode: "mask", alphaTest: 0.32, side: "front", flipY: false,
+        schema: "forge.material/1", id: material, materialType: "standard", baseColor: leaf.baseColor,
+        baseColorTexture: atlas, normalTexture: normal, normalSpace: "object", alphaMode: "mask", alphaTest: 0.32, side: "front", flipY: false,
         roughness: leaf.roughness, metalness: leaf.metalness,
       });
       lods[lod] = { ...lods[lod]!, primitives: [bake.wood, bake.primitive] };
@@ -216,7 +219,7 @@ export async function treegenOutputs(
         const { data, width, height } = surface.maps.albedo;
         return { name: surface.name, alphaTest: surface.alphaTest, color: srgbTriple(surface.baseColor),
           texture: { rgba: data, width, height } };
-      }));
+      }), !input.forest);
     for (const slot of ["albedo", "normal"] as const) {
       const bytes = await encodeRgbaKtx2(baked.width, baked.height, baked[slot], { srgb: slot === "albedo" });
       binaryWithMeta(outputs, `${folder}/${stem}_impostor_${slot}.ktx2`, id(`impostor/${slot}`), "forge.texture@2", bytes,

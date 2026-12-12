@@ -25,6 +25,8 @@
   "sink": 0.01333,
   "cullStart": 35,
   "cullEnd": 55,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
   "sway": {
     "enabled": false,
     "source": "height",
@@ -32,6 +34,12 @@
     "height": 1,
     "frequency": 0.6,
     "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
   },
   "fadeSpread": 0,
   "far": {
@@ -53,6 +61,11 @@
     "normal": null,
     "views": 8,
     "screenSize": 0.03,
-    "color": null
+    "color": null,
+    "frameSize": 0,
+    "frames": "",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": 0
   }
 }

@@ -1,0 +1,23 @@
+{
+  "schema": "forge.surfaceTextureRecipe/1",
+  "id": "ast_910eb8e68184f214bd0f63fed4ee8b68",
+  "generatorVersion": 3,
+  "seed": 51510,
+  "size": "512",
+  "profile": "treeGenStone",
+  "treeGenStone": {
+    "pattern": "diorite",
+    "variant": "natural",
+    "matrix": "#626569",
+    "mineral": "#dedfda",
+    "roundness": 0.91,
+    "fractures": 0.09,
+    "layers": 0.04,
+    "pores": 0,
+    "lichen": 0,
+    "roughness": 0.58,
+    "grain": 1,
+    "relief": 1
+  },
+  "format": "ktx2"
+}

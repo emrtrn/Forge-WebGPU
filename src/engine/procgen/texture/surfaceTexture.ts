@@ -42,13 +42,13 @@ export interface SurfaceTextureParams {
 
 export interface SurfaceTextureResult {
   size: number;
-  /** Linear 0..1 height, row-major. */
+  /** Linear height, row-major. The TreeGen profile retains its unclamped elevations. */
   height: Float32Array;
   /** sRGB RGBA8. */
   baseColor: Uint8Array;
   /** OpenGL tangent-space normal RGBA8. */
   normal: Uint8Array;
-  /** Linear RGBA8 with occlusion, roughness, and metalness in RGB. */
+  /** Linear RGBA8 with occlusion, roughness, and metalness in RGB. TreeGen stores height in A. */
   orm: Uint8Array;
 }
 

@@ -14,8 +14,8 @@
   "emissiveTexture": null,
   "ormTexture": "ast_1697dfc1a25704d2d89693ec7aff3295",
   "uvTiling": [
-    1,
-    1
+    2,
+    2
   ],
   "terrainMetersPerRepeat": 0,
   "flipY": false,

@@ -21,6 +21,7 @@ import { createDamagePreview, type DamagePreviewConfig } from "./damagePreview.t
 
 export interface PreviewClassWorld { readonly scene: Object3D; frame(dt: number): void; dispose(): void }
 export interface AssetPreviewContext {
+  readonly studio?: boolean;
   readonly host: RenderHost;
   readonly container: HTMLElement;
   readonly guid: string;
@@ -35,14 +36,19 @@ export interface AssetPreviewContext {
   edit(path: readonly (string | number)[], value: unknown, phase: "input" | "commit"): void;
   status(message: string): void;
 }
+export interface StudioAssetPreview extends AssetPreviewController {
+  /** The selected seed and mesh LOD as portable geometry, when ready. */
+  exportMesh?(): Uint8Array | null;
+}
+
 export interface AssetPreviewRegistration {
   readonly key: string;
-  create(context: AssetPreviewContext): AssetPreviewController;
+  create(context: AssetPreviewContext): StudioAssetPreview;
 }
 
 export function createAssetPreview(ctx: AssetPreviewContext, kind: "material" | "model" | "class" | DamagePreviewConfig): AssetPreviewController {
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.001, 10000);
-  scene.background = new Color(0x191b1f);
+  scene.background = new Color(ctx.studio ? 0xe7eeea : 0x191b1f);
   const sun = new DirectionalLight(0xffffff, 2.4); sun.position.set(3, 5, 4);
   scene.add(new AmbientLight(0xffffff, 1.4), sun, subject);
   const resources = ctx.host.resources(`asset-preview:${ctx.guid}`);
