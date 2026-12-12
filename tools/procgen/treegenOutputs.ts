@@ -1,22 +1,13 @@
-import { execFile, fork } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { isJsonObject, type JsonObject } from "../../src/core/index.ts";
 import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
 import { compressGlb } from "./glbCompress.ts";
 import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
-import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, sha256, type Output } from "./outputs.ts";
+import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
 import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
+import { resolveTreeGenSource, treegenSourceUrl, withTreeGenSource } from "./treegenSource.ts";
 
-const VERSION = "2.1.0";
-const COMMIT = "a9ef045835155df44eb5b3ec6ad1fbef980a5646";
-const ARCHIVE_SHA256 = "e030cc757d765d5caf25b4e1d87e2cfb94f27578d58b01f1c48b6b0f1499eb73";
-const SOURCE_URL = `https://github.com/SamG-Coder/ProcThreeTree/tree/${COMMIT}`;
-const ARCHIVE_URL = `https://codeload.github.com/SamG-Coder/ProcThreeTree/zip/${COMMIT}`;
-const PROVENANCE = { license: "MIT", author: "SamG-Coder and contributors", url: SOURCE_URL };
 const ADAPTER_VERSION = GENERATOR_VERSIONS.treegen;
 const SLOTS = ["albedo", "normal", "orm"] as const;
 
@@ -44,10 +35,7 @@ interface TreeGenGeometry {
 }
 
 function readTreeGenInput(data: JsonObject): TreeGenInput {
-  const { source, adapterVersion, recipe, profile = "game", lodFactors } = data;
-  if (!isJsonObject(source) || source.version !== VERSION || source.commit !== COMMIT || source.archiveSha256 !== ARCHIVE_SHA256) {
-    throw new Error(`TreeGen source must be v${VERSION}, commit ${COMMIT}, archive SHA-256 ${ARCHIVE_SHA256}`);
-  }
+  const { adapterVersion, recipe, profile = "game", lodFactors } = data;
   if (!isJsonObject(recipe) || recipe.species !== "English Oak" || recipe.seed !== 334 || recipe.asset !== undefined) {
     throw new Error("This TreeGen adapter supports English Oak, seed 334.");
   }
@@ -66,21 +54,7 @@ function readTreeGenInput(data: JsonObject): TreeGenInput {
   return { recipe, profile, lodFactors: lodFactors as number[] };
 }
 
-async function sourceArchive(engineRoot: string): Promise<Uint8Array> {
-  let archive: Uint8Array;
-  try {
-    archive = await readFile(join(engineRoot, ".forge-cache", "pg10", "treegen-pilot", "source.zip"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    const response = await fetch(ARCHIVE_URL, { signal: AbortSignal.timeout(60_000) });
-    if (!response.ok) throw new Error(`TreeGen archive download: HTTP ${response.status}`);
-    archive = new Uint8Array(await response.arrayBuffer());
-  }
-  if (sha256(archive) !== ARCHIVE_SHA256) throw new Error("TreeGen archive SHA-256 does not match the pinned source");
-  return archive;
-}
-
-function runWorker(source: string, input: TreeGenInput): Promise<TreeGenGeometry> {
+function runWorker(source: string, version: string, input: TreeGenInput): Promise<TreeGenGeometry> {
   return new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(new URL("./treegenWorker.mjs", import.meta.url)), [], {
       execArgv: [], serialization: "advanced", stdio: ["ignore", "ignore", "inherit", "ipc"],
@@ -92,34 +66,17 @@ function runWorker(source: string, input: TreeGenInput): Promise<TreeGenGeometry
       if (code === 0 && reply?.result) resolve(reply.result);
       else reject(new Error(`TreeGen worker: ${reply?.error ?? signal ?? `exit ${code} without geometry`}`));
     });
-    child.send({ source, version: VERSION, ...input });
+    child.send({ source, version, ...input });
   });
-}
-
-async function generateGeometry(engineRoot: string, input: TreeGenInput): Promise<TreeGenGeometry> {
-  const archive = await sourceArchive(engineRoot);
-  const scratch = await mkdtemp(join(tmpdir(), "forge-treegen-"));
-  try {
-    const zip = join(scratch, "source.zip");
-    const sourceFolder = `ProcThreeTree-${COMMIT}`;
-    await writeFile(zip, archive);
-    // Resolve the upstream Three imports against Forge's installed revision, as in the pilot.
-    await symlink(join(engineRoot, "node_modules"), join(scratch, "node_modules"), "junction");
-    const windows = process.platform === "win32";
-    await promisify(execFile)(windows ? "tar.exe" : "unzip", windows
-      ? ["-xf", zip, "-C", scratch, `${sourceFolder}/src`, `${sourceFolder}/package.json`]
-      : ["-q", zip, `${sourceFolder}/src/*`, `${sourceFolder}/package.json`, "-d", scratch]);
-    return await runWorker(join(scratch, sourceFolder), input);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
 }
 
 export async function treegenOutputs(
   engineRoot: string, recipeId: string, data: JsonObject, folder: string, stem: string, stats: string[], warnings: string[],
 ): Promise<Output[]> {
   const input = readTreeGenInput(data);
-  const { lods: native, surfaces, height } = await generateGeometry(engineRoot, input);
+  const source = await resolveTreeGenSource(engineRoot, data.source);
+  const { lods: native, surfaces, height } = await withTreeGenSource(engineRoot, source, folder => runWorker(folder, source.version, input));
+  const provenance = { license: "MIT", author: "SamG-Coder and contributors", url: treegenSourceUrl(source.commit) };
   const seed = 334;
   const outputs: Output[] = [];
   const generated = { recipe: recipeId, generator: "treegen", generatorVersion: input.forest ? 2 : ADAPTER_VERSION };
@@ -135,7 +92,7 @@ export async function treegenOutputs(
       if (name === "leaf" && slot === "albedo") leafAlbedo = bytes;
       slots[slot] = id(`${name}/${slot}`);
       binaryWithMeta(outputs, `${folder}/${stem}_${name}_${slot}.ktx2`, slots[slot], "forge.texture@2", bytes,
-        { anisotropy: 4, mipmaps: true }, generated, PROVENANCE);
+        { anisotropy: 4, mipmaps: true }, generated, provenance);
     }
     const material = id(`${name}/material`);
     materials.push(material);
@@ -150,10 +107,10 @@ export async function treegenOutputs(
   const model = async (name: string, lod: number, primitives: GlbPrimitive[], factor: number, cards: boolean): Promise<Uint8Array> =>
     compressGlb(writeGlb({
       nodes: [{ name, primitives, extras: { forgeGenerated: { ...generated, seed, lod },
-        treegen: { version: VERSION, commit: COMMIT, profile: input.forest ? "forest" : input.profile, factor,
+        treegen: { version: source.version, commit: source.commit, profile: input.forest ? "forest" : input.profile, factor,
           ...(cards ? { leafClusterCards: true } : {}) } } }],
       materials: surfaces.map(surface => ({ name: surface.name, doubleSided: surface.name === "bark" || !cards })),
-      generator: `TreeGen ${VERSION} / Forge adapter ${generated.generatorVersion}`,
+      generator: `TreeGen ${source.version} / Forge adapter ${generated.generatorVersion}`,
     }));
 
   const lods = native.slice(0, 3);
@@ -172,7 +129,7 @@ export async function treegenOutputs(
       const atlas = id(`${role}/atlas`), material = id(`${role}/material`);
       const bytes = await encodeRgbaKtx2(bake.atlas.width, bake.atlas.height, bake.atlas.rgba, { srgb: true });
       binaryWithMeta(outputs, `${folder}/${stem}_lod${lod}_cards.ktx2`, atlas, "forge.texture@2", bytes,
-        { anisotropy: 4, mipmaps: true }, generated, PROVENANCE);
+        { anisotropy: 4, mipmaps: true }, generated, provenance);
       documentOutput(outputs, `${folder}/${stem}_lod${lod}_cards.material.json`, {
         schema: "forge.material/1", id: material, materialType: "standard", baseColor: "#d2d2d2",
         baseColorTexture: atlas, alphaMode: "mask", alphaTest: 0.32, side: "front", flipY: false,
@@ -194,7 +151,7 @@ export async function treegenOutputs(
     const mesh = id(`${seed}/lod${lod}`);
     chain.push({ mesh, screenSize: screenSizes[lod]! });
     binaryWithMeta(outputs, `${folder}/${name}.glb`, mesh, "forge.model@2", bytes,
-      { materials: cardMaterial ? [materials[0]!, cardMaterial] : materials, optimize: GENERATED_MODEL_OPTIMIZE }, generated, PROVENANCE);
+      { materials: cardMaterial ? [materials[0]!, cardMaterial] : materials, optimize: GENERATED_MODEL_OPTIMIZE }, generated, provenance);
     const counts = primitives.map(({ mesh }) => ({ vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3 }));
     const vertices = counts.reduce((total, part) => total + part.vertices, 0);
     const triangles = counts.reduce((total, part) => total + part.triangles, 0);

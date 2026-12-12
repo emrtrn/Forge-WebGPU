@@ -31,6 +31,7 @@ import { hlodMain } from "./world/hlodCli.ts";
 import { statsMain } from "./stats/statsCli.ts";
 import { zonesMain } from "./zones/zonesCli.ts";
 import { generateMain } from "./procgen/generateCli.ts";
+import { stageTreeGenRelease, treeGenRelease } from "./procgen/treegenSource.ts";
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -55,6 +56,13 @@ async function changelogSince(projectSdk: string): Promise<string> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  if (command === "treegen") {
+    if (args[0] !== "check" || (args.length > 1 && (args.length !== 2 || args[1] !== "--stage"))) {
+      throw new Error("Usage: forge treegen check [--stage]");
+    }
+    console.log(JSON.stringify(args[1] === "--stage" ? await stageTreeGenRelease(engineRoot) : await treeGenRelease(true), null, 2));
+    return;
+  }
   if (command === "fracture") {
     const { fractureMain } = await import("./damage/bakeCli.ts");
     process.exitCode = await fractureMain(args, engineRoot);
@@ -82,7 +90,7 @@ async function main(): Promise<void> {
   }
   const project = option(args, "project");
   if ((command !== "check" && command !== "dev" && command !== "build") || project === undefined) {
-    console.error("Usage: npm run forge -- <check|dev|build|edit|fracture|generate|hlod|stats|zones> --project <path>");
+    console.error("Usage: npm run forge -- <check|dev|build|edit|fracture|generate|hlod|stats|zones> --project <path> or treegen check [--stage]");
     process.exitCode = 1;
     return;
   }

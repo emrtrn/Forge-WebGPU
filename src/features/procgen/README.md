@@ -39,3 +39,14 @@ TreeGen'in kendi LOD'larını kullanır. `forest` (adaptör 2) 32.362 / 4.884 /
 İki örnek tarif `tests/smoke/pg10/` içinde. Tarifi proje içerik köküne
 kopyalayıp aynı `forge generate --project <proje> --recipe <tarif>`
 komutunu kullan. `--dry-run` dosya planını gösterir.
+
+Tarifi Forge editöründe açınca **Open TreeGen Studio**, tarifteki sabit
+arşivin yerel Studio sayfasını açar. Studio'dan **Save JSON** ile alınan
+dosya Forge'da **Import Studio JSON** ile taslağa girer. **Generate & Save
+Models** tarifi ve çıktıları tek işlemde kaydeder.
+
+`forge treegen check` GitHub'daki son sürümü ve tam commit'i gösterir.
+`--stage` adayın arşivini, SHA-256 özetini ve lisansını yerel önbelleğe
+kaydeder. Adayı sınamak için ayrı proje ve tarif kopyasında `data.source`
+alanına bu komutun döndürdüğü kimliği koy. Yayındaki tarifler kendi kaynak
+kimlikleriyle yeniden üretilebilir.

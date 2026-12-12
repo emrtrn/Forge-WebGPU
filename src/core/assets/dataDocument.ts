@@ -134,7 +134,15 @@ export const GeologyProfileAssetType = dataDocumentType(
     ({ path: `formations.models.${key}`, assetType: "forge.rockRecipe" })),
 );
 
+export const TreeGenRecipeAssetType = dataDocumentType(
+  "forge.treeGenRecipe",
+  "TreeGen Recipe",
+  "Sabit TreeGen kaynağı ve özgün tarif JSON'u.",
+  ".treegenrecipe.json",
+);
+
 export const DATA_DOCUMENT_TYPES: readonly DocumentAssetTypeDef[] = [
+  TreeGenRecipeAssetType,
   TerrainAssetType,
   WorldBriefAssetType,
   WorldRecipeAssetType,

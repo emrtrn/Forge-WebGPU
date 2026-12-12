@@ -60,6 +60,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { Worker } from "node:worker_threads";
 import type { GenerateOptions } from "../procgen/generate.ts";
+import { resolveTreeGenSource, treeGenRelease, treeGenStudio } from "../procgen/treegenSource.ts";
 import { DATA_DOCUMENT_TYPES, type AssetId, type AssetIndex, type JsonObject } from "../../src/core/index.ts";
 import { buildContentListing } from "../assets/contentListing.ts";
 import { planContentOp, type ContentOp, type ContentPlan } from "../assets/contentOps.ts";
@@ -246,7 +247,7 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
       send(res, 400, { message: "Expected a recipe, path and saved revision." }); return;
     }
     const entry = (await current()).index.entries.get(document.id);
-    if (!entry || recipeGenerator(entry.type) === null || `${entry.root}/${entry.path}` !== path) {
+    if (!entry || (entry.type !== "forge.treeGenRecipe" && recipeGenerator(entry.type) === null) || `${entry.root}/${entry.path}` !== path) {
       send(res, 404, { message: "The recipe no longer exists at this path." }); return;
     }
     if (!writableLabel(entry.root)) { send(res, 403, { message: "This recipe is read-only." }); return; }
@@ -639,6 +640,14 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
     const routes: Readonly<Record<string, () => Promise<void>>> = {
       "POST /__forge/save": () => save(req, res),
       "POST /__forge/recipe-bake": () => bakeRecipe(req, res),
+      "GET /__forge/treegen-release": async () => send(res, 200, await treeGenRelease()),
+      "GET /__forge/treegen-studio": async () => {
+        const root = options.engineRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+        const selected = await resolveTreeGenSource(root, Object.fromEntries(url.searchParams));
+        const html = await treeGenStudio(root, selected);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(html);
+      },
       "POST /__forge/fracture-bake": () => bakeFracture(req, res),
       "GET /__forge/recipe-links": () => recipeLinksOf(url, res),
       "POST /__forge/hlod": () => hlod(req, url, res),

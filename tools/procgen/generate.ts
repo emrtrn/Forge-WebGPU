@@ -25,6 +25,7 @@ import {
   normalizeDataDocument,
   normalizeJsonAsset,
   stringifyDocument,
+  TreeGenRecipeAssetType,
   type AssetId,
   type AssetIndex,
   type AssetMetaDoc,
@@ -57,7 +58,6 @@ import { defaultTreeLeafMaterial } from "../../src/engine/procgen/tree/treeRecip
 import type { FrondRecipeData, GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { frondOutputs } from "./frondOutputs.ts";
 import { grassGeneratorVersion, grassOutputs } from "./grassOutputs.ts";
-import { TreeGenRecipeAssetType } from "../../src/features/procgen/schema.ts";
 import { treegenOutputs } from "./treegenOutputs.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
@@ -281,26 +281,28 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   const def = target.registry.getAssetType(entry.type);
   const treegen = entry.type === TreeGenRecipeAssetType.name;
   let doc = target.index.jsonAssets.get(entry.id) as JsonObject | undefined;
+  let treegenDocument: JsonObject | undefined;
   const draft = options.editorDraft;
+  if (draft) {
+    const revision = fileRevision(await readFile(join(target.root, label)));
+    if (revision !== draft.base) throw new RecipeSaveConflict([{ path: label, base: draft.base, current: revision }]);
+  }
   if (treegen) {
-    if (draft) throw new Error("Use forge generate to publish a TreeGen recipe.");
-    const raw: unknown = JSON.parse(await readFile(join(target.root, label), "utf8"));
+    const raw: unknown = draft?.document ?? JSON.parse(await readFile(join(target.root, label), "utf8"));
     const checked = normalizeDataDocument(raw, TreeGenRecipeAssetType, { strict: true });
     if (!checked.ok || checked.value?.id !== entry.id) throw new Error(`${label} is not a readable TreeGen recipe`);
     doc = checked.value.data;
+    treegenDocument = { ...checked.value };
   }
   const suffix = def?.storage === "document" ? documentSuffix(def) : null;
   if (!suffix || !doc) throw new Error(`${label} is not a readable recipe`);
-  if (draft) {
+  if (draft && !treegen) {
     if (!def || !isJsonAssetType(def)) throw new Error(`${label} is not a readable recipe`);
     const drafted = recipeGenerator(entry.type);
     if (!drafted || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
     const checked = normalizeJsonAsset(def, draft.document, { strict: true });
     if (!checked.ok || !checked.value) throw new Error(checked.issues.map(issue => `${issue.path} ${issue.message}`).join("\n"));
     doc = checked.value as JsonObject;
-    const saved = await readFile(join(target.root, label));
-    const revision = fileRevision(saved);
-    if (revision !== draft.base) throw new RecipeSaveConflict([{ path: label, base: draft.base, current: revision }]);
     const materials = doc.materials as JsonObject | undefined;
     for (const guid of [materials?.wood, materials?.leaf, materials?.heartwood, doc.material]) {
       if (typeof guid === "string" && target.index.entries.get(guid)?.type !== "forge.material") throw new Error(`Missing material ${guid}`);
@@ -426,7 +428,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   }
 
   const files: GeneratedFileReport[] = [];
-  const writes: SaveWrite[] = draft ? [{ path: label, base: draft.base, text: stringifyDocument(doc) }] : [];
+  const writes: SaveWrite[] = draft ? [{ path: label, base: draft.base, text: stringifyDocument(treegenDocument ?? doc) }] : [];
   const staging = options.dryRun ? null : await mkdtemp(join(target.root, ".forge-staging-generate-"));
   let publication: GenerateResult["publication"];
   try {

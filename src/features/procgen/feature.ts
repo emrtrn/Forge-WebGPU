@@ -1,7 +1,7 @@
 import { defineFeature } from "../../core/index.ts";
-import { DeadwoodRecipeAssetType, LitterRecipeAssetType, RockRecipeAssetType, SurfaceTextureRecipeAssetType, TreeGenRecipeAssetType } from "./schema.ts";
+import { DeadwoodRecipeAssetType, LitterRecipeAssetType, RockRecipeAssetType, SurfaceTextureRecipeAssetType } from "./schema.ts";
 
 export default defineFeature({
   id: "forge.procgen",
-  assetTypes: [RockRecipeAssetType, SurfaceTextureRecipeAssetType, DeadwoodRecipeAssetType, LitterRecipeAssetType, TreeGenRecipeAssetType],
+  assetTypes: [RockRecipeAssetType, SurfaceTextureRecipeAssetType, DeadwoodRecipeAssetType, LitterRecipeAssetType],
 });

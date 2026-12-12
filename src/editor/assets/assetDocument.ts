@@ -2,7 +2,7 @@
 // and use the same core normalisers as the server (no editor-only schema).
 import {
   ACTOR_CLASS_SCHEMA, AssetMetaFields, formFields, isJsonAssetType, normalizeActorClass,
-  normalizeAssetMeta, normalizeJsonAsset, object, text,
+  normalizeAssetMeta, normalizeDataDocument, normalizeJsonAsset, object, text,
   type FormField, type NormalizeResult, type SchemaRegistry,
 } from "../../core/index.ts";
 
@@ -33,6 +33,10 @@ export function assetDocumentAdapter(asset: EditableAsset, registry: SchemaRegis
   if (isJsonAssetType(def)) return {
     path: asset.file, kind: "json", fields: formFields(def.json.fields),
     normalize: (raw) => normalizeJsonAsset(def, raw, options) as NormalizeResult<AssetDocument | null>,
+  };
+  if (def.storage === "document" && def.name === "forge.treeGenRecipe") return {
+    path: asset.file, kind: "json", fields: [],
+    normalize: raw => normalizeDataDocument(raw, def, options) as unknown as NormalizeResult<AssetDocument | null>,
   };
   if (def.storage === "binary" && def.name === "forge.model") return {
     path: `${asset.file}.meta.json`, kind: "model",
