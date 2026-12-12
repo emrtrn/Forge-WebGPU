@@ -28,7 +28,26 @@ export function createTreeGenTools(ctx: AssetEditorExtensionContext) {
   profile.disabled = ctx.readOnly;
   profile.addEventListener("change", () => {
     const { lodFactors: _factors, ...current } = data();
-    ctx.edit("Change TreeGen profile", ["data"], { ...current, profile: profile.value, adapterVersion: profile.value === "forest" ? 2 : 1 });
+    ctx.edit("Change TreeGen profile", ["data"], { ...current, profile: profile.value,
+      adapterVersion: profile.value === "forest" || current.environment || current.condition ? 2 : 1 });
+  });
+  const environment = doc.createElement("input");
+  environment.type = "checkbox"; environment.disabled = ctx.readOnly;
+  environment.addEventListener("change", () => {
+    ctx.edit("Change TreeGen environment", ["data"], { ...data(), environment: environment.checked, adapterVersion: 2 });
+  });
+  const envLabel = doc.createElement("label");
+  envLabel.append(environment, " WES and impostor");
+  const condition = doc.createElement("select");
+  condition.setAttribute("aria-label", "Tree condition preset");
+  for (const [value, label] of [["", "Original shape"], ["dry", "Dry"], ["charred", "Charred"], ["defoliated", "Defoliated"]]) {
+    condition.add(new Option(label, value));
+  }
+  condition.disabled = ctx.readOnly;
+  condition.addEventListener("change", () => {
+    const { condition: _previous, ...current } = data();
+    ctx.edit("Change TreeGen condition", ["data"], { ...current, adapterVersion: 2,
+      ...(condition.value ? { condition: condition.value, profile: current.profile === "forest" ? "game" : current.profile } : {}) });
   });
   const button = (label: string, testId: string, action: () => void) => {
     const node = doc.createElement("button");
@@ -42,7 +61,7 @@ export function createTreeGenTools(ctx: AssetEditorExtensionContext) {
     link.href = url; link.download = filename; link.click();
     browser.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
-  root.append(identity, release, profile);
+  root.append(identity, release, profile, envLabel, condition);
   button("Open TreeGen Studio", "treegen-studio", () => {
     const popup = browser.open("about:blank", "_blank");
     if (!popup) { ctx.status("Allow a new tab to open TreeGen Studio."); return; }
@@ -83,6 +102,8 @@ export function createTreeGenTools(ctx: AssetEditorExtensionContext) {
     const recipe = data().recipe as JsonObject, source = data().source as JsonObject;
     identity.textContent = `${recipe.species} · seed ${recipe.seed} · TreeGen ${source.version}`;
     profile.value = String(data().profile ?? "game");
+    environment.checked = data().environment === true;
+    condition.value = String(data().condition ?? "");
   };
   update();
   return { element: root, update };

@@ -22,11 +22,16 @@ function primitive(mesh, material) {
   };
 }
 
-async function generate({ source, version, recipe, profile, lodFactors }) {
+async function generate({ source, version, recipe, profile, lodFactors, condition }) {
   const pkg = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
   if (pkg.version !== version) throw new Error(`Expected TreeGen ${version}, found ${pkg.version}`);
-  const { createTree, createMeshLOD, planTreeLODs } = await import(pathToFileURL(join(source, "src", "index.js")).href);
-  const tree = createTree(recipe);
+  const { assetCatalog, createTree, createMeshLOD, planTreeLODs } = await import(pathToFileURL(join(source, "src", "index.js")).href);
+  const record = assetCatalog.find(asset => asset.name === recipe.species);
+  if (!record || !["tree", "fern", "rock"].includes(record.kind)) throw new Error(`Unsupported TreeGen species ${recipe.species}`);
+  if (condition && record.kind !== "tree") throw new Error("TreeGen damage presets apply to trees.");
+  const damage = condition === "dry" ? { leaf: "#987746", tips: "#b79a55", density: (recipe.density ?? 1) * 0.72 }
+    : condition === "charred" ? { habit: "charred" } : condition === "defoliated" ? { habit: "winter" } : {};
+  const tree = createTree({ ...recipe, ...damage });
   try {
     const surfaces = ["bark", "leaf"].map((name, index) => {
       const { name: part, material } = tree.children[index];
@@ -44,12 +49,14 @@ async function generate({ source, version, recipe, profile, lodFactors }) {
     const lods = factors.map(factor => {
       const level = factor === 1 ? tree : createMeshLOD(tree, factor);
       try {
-        return { factor, primitives: level.children.map(primitive) };
+        const primitives = level.children.flatMap((mesh, material) => mesh.geometry.index.count ? [primitive(mesh, material)] : []);
+        return { factor, primitives };
       } finally {
         if (level !== tree) level.dispose();
       }
     });
-    return { lods, surfaces, height: tree.bounds.max.y };
+    return { lods, surfaces, height: tree.bounds.max.y, kind: record.kind,
+      evergreen: record.tags.some(tag => tag === "evergreen" || tag === "conifer") };
   } finally {
     tree.dispose();
   }

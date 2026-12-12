@@ -44,6 +44,7 @@ export interface PlantFamilyDraw {
   /** Material GUIDs of slot 0 (wood) and slot 1 (leaves); a slot without one keeps the GLB's ("Wood" / "Leaf"). */
   readonly wood: string | null;
   readonly leaf: string | null;
+  readonly leafLods?: readonly string[];
   /** Meshes of the crown generator (version 6): crown light, crown normals, light through the leaves. */
   readonly crown: boolean;
   /** A crown's thin wood: what its bark's colour is multiplied by (linear). */
@@ -190,7 +191,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
           });
         }
         const name = (material as { name?: string }).name ?? "";
-        const isLeaf = name === family.leaf || (family.leaf === null && name === "Leaf");
+        const isLeaf = name === family.leaf || (family.leafLods?.includes(name) ?? false) || (family.leaf === null && name === "Leaf");
         const isWood = name === family.wood || (family.wood === null && name === "Wood");
         // Grass models carry painted vertex colours and no seasonal leaf mask.
         const isGrass = family.leaf === null && (name === "Grass" || name === "GrassBase");

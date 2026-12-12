@@ -4,9 +4,10 @@ import { isJsonObject, type JsonObject } from "../../src/core/index.ts";
 import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
 import { compressGlb } from "./glbCompress.ts";
 import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
-import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
+import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, srgbTriple, type Output } from "./outputs.ts";
 import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
 import { resolveTreeGenSource, treegenSourceUrl, withTreeGenSource } from "./treegenSource.ts";
+import { plantChannels, treegenImpostor } from "./treegenEnvironment.ts";
 
 const ADAPTER_VERSION = GENERATOR_VERSIONS.treegen;
 const SLOTS = ["albedo", "normal", "orm"] as const;
@@ -16,6 +17,8 @@ interface TreeGenInput {
   readonly profile: "game" | "full";
   readonly lodFactors?: readonly number[];
   readonly forest?: true;
+  readonly environment?: true;
+  readonly condition?: "dry" | "charred" | "defoliated";
 }
 
 interface TreeGenSurface {
@@ -32,26 +35,36 @@ interface TreeGenGeometry {
   readonly surfaces: readonly TreeGenSurface[];
   readonly lods: readonly { factor: number; primitives: GlbPrimitive[] }[];
   readonly height: number;
+  readonly kind: string;
+  readonly evergreen: boolean;
 }
 
 function readTreeGenInput(data: JsonObject): TreeGenInput {
-  const { adapterVersion, recipe, profile = "game", lodFactors } = data;
-  if (!isJsonObject(recipe) || recipe.species !== "English Oak" || recipe.seed !== 334 || recipe.asset !== undefined) {
-    throw new Error("This TreeGen adapter supports English Oak, seed 334.");
+  const { adapterVersion, recipe, profile = "game", lodFactors, environment, condition } = data;
+  if (!isJsonObject(recipe) || typeof recipe.species !== "string" || typeof recipe.seed !== "number" ||
+      !Number.isInteger(recipe.seed) || recipe.seed < 0 || recipe.seed > 4294967295) {
+    throw new Error("The TreeGen recipe needs a catalog species and an unsigned 32-bit seed.");
   }
+  if (environment !== undefined && typeof environment !== "boolean") throw new Error("TreeGen environment must be a boolean");
+  if (condition !== undefined && condition !== "dry" && condition !== "charred" && condition !== "defoliated") throw new Error("Unknown TreeGen condition");
+  const extras: Pick<TreeGenInput, "environment" | "condition"> = {
+    ...(environment ? { environment: true } : {}), ...(condition ? { condition } : {}),
+  };
   if (profile === "forest") {
     if (adapterVersion !== 2 || lodFactors !== undefined) throw new Error("TreeGen forest profile requires adapterVersion 2 and uses fixed LOD factors.");
-    return { recipe, profile: "game", forest: true, lodFactors: [0.08, 0.00597, 0.0001, 0.12] };
+    if (recipe.species !== "English Oak" || recipe.seed !== 334 || condition) throw new Error("The clustered forest profile is for healthy English Oak, seed 334.");
+    return { recipe, profile: "game", forest: true, lodFactors: [0.08, 0.00597, 0.0001, 0.12], ...extras };
   }
-  if (adapterVersion !== ADAPTER_VERSION) throw new Error(`TreeGen adapterVersion must be ${ADAPTER_VERSION}`);
+  if (adapterVersion !== ADAPTER_VERSION && adapterVersion !== 2) throw new Error("TreeGen adapterVersion must be 1 or 2");
+  if ((environment || condition) && adapterVersion !== 2) throw new Error("TreeGen environment and shape presets require adapterVersion 2");
   if (profile !== "game" && profile !== "full") throw new Error("TreeGen profile must be game or full");
-  if (lodFactors === undefined) return { recipe, profile };
+  if (lodFactors === undefined) return { recipe, profile, ...extras };
   if (profile !== "game" || !Array.isArray(lodFactors) || lodFactors.length !== 3 ||
       !lodFactors.every((factor, i) => typeof factor === "number" && Number.isFinite(factor) &&
         factor > 0 && factor <= 0.12 && (i === 0 || factor < lodFactors[i - 1]))) {
     throw new Error("TreeGen lodFactors requires three descending Game factors in (0, 0.12]");
   }
-  return { recipe, profile, lodFactors: lodFactors as number[] };
+  return { recipe, profile, lodFactors: lodFactors as number[], ...extras };
 }
 
 function runWorker(source: string, version: string, input: TreeGenInput): Promise<TreeGenGeometry> {
@@ -75,15 +88,17 @@ export async function treegenOutputs(
 ): Promise<Output[]> {
   const input = readTreeGenInput(data);
   const source = await resolveTreeGenSource(engineRoot, data.source);
-  const { lods: native, surfaces, height } = await withTreeGenSource(engineRoot, source, folder => runWorker(folder, source.version, input));
+  const { lods: native, surfaces, height, kind, evergreen } = await withTreeGenSource(engineRoot, source, folder => runWorker(folder, source.version, input));
   const provenance = { license: "MIT", author: "SamG-Coder and contributors", url: treegenSourceUrl(source.commit) };
-  const seed = 334;
+  const seed = input.recipe.seed as number;
   const outputs: Output[] = [];
-  const generated = { recipe: recipeId, generator: "treegen", generatorVersion: input.forest ? 2 : ADAPTER_VERSION };
+  const generated = { recipe: recipeId, generator: "treegen", generatorVersion: data.adapterVersion as number };
   const id = (role: string): string => outputId(recipeId, `treegen/${role}`);
-  const materials = [];
+  const materials: Array<string | null> = [];
+  const active = new Set(native.flatMap(lod => lod.primitives.map(part => part.material)));
   let leafAlbedo: Uint8Array | undefined;
-  for (const surface of surfaces) {
+  for (const [i, surface] of surfaces.entries()) {
+    if (!active.has(i)) { materials.push(null); continue; }
     const { name, alphaTest, baseColor, roughness, metalness, aoIntensity } = surface;
     const slots = {} as Record<typeof SLOTS[number], string>;
     for (const slot of SLOTS) {
@@ -106,10 +121,10 @@ export async function treegenOutputs(
 
   const model = async (name: string, lod: number, primitives: GlbPrimitive[], factor: number, cards: boolean): Promise<Uint8Array> =>
     compressGlb(writeGlb({
-      nodes: [{ name, primitives, extras: { forgeGenerated: { ...generated, seed, lod },
+      nodes: [{ name, primitives: primitives.map((part, i) => ({ ...part, material: i })), extras: { forgeGenerated: { ...generated, seed, lod },
         treegen: { version: source.version, commit: source.commit, profile: input.forest ? "forest" : input.profile, factor,
           ...(cards ? { leafClusterCards: true } : {}) } } }],
-      materials: surfaces.map(surface => ({ name: surface.name, doubleSided: surface.name === "bark" || !cards })),
+      materials: primitives.map(({ material }) => ({ name: surfaces[material]!.name, doubleSided: surfaces[material]!.name === "bark" || !cards })),
       generator: `TreeGen ${source.version} / Forge adapter ${generated.generatorVersion}`,
     }));
 
@@ -144,18 +159,22 @@ export async function treegenOutputs(
   const screenSizes = [1, 0.42, 0.17];
   const budgets = [40_000, 5_000, 800];
   let radius = 0;
-  for (const [lod, { factor, primitives }] of lods.entries()) {
+  const environment = input.environment && kind !== "rock";
+  for (const [lod, { factor, primitives: original }] of lods.entries()) {
     const name = `${stem}_${seed}_lod${lod}`;
     const cardMaterial = cardMaterials.get(lod);
+    const primitives = environment ? original.map(part => plantChannels(part, height, part.material === 1, cardMaterial !== undefined)) : original;
     const bytes = await model(name, lod, primitives, factor, cardMaterial !== undefined);
     const mesh = id(`${seed}/lod${lod}`);
     chain.push({ mesh, screenSize: screenSizes[lod]! });
     binaryWithMeta(outputs, `${folder}/${name}.glb`, mesh, "forge.model@2", bytes,
-      { materials: cardMaterial ? [materials[0]!, cardMaterial] : materials, optimize: GENERATED_MODEL_OPTIMIZE }, generated, provenance);
+      { materials: primitives.map(part => part.material === 1 && cardMaterial ? cardMaterial : materials[part.material] ?? null),
+        optimize: GENERATED_MODEL_OPTIMIZE }, generated, provenance);
     const counts = primitives.map(({ mesh }) => ({ vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3 }));
     const vertices = counts.reduce((total, part) => total + part.vertices, 0);
     const triangles = counts.reduce((total, part) => total + part.triangles, 0);
-    stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles (bark ${counts[0]!.triangles}, leaf ${counts[1]!.triangles}, factor ${factor})`);
+    const bark = counts[primitives.findIndex(part => part.material === 0)]?.triangles ?? 0;
+    stats.push(`${name}.glb: ${vertices} vertices, ${triangles} triangles (bark ${bark}, leaf ${triangles - bark}, factor ${factor})`);
     if (input.profile === "game" && triangles > budgets[lod]!) {
       if (input.forest) throw new Error(`${name}: ${triangles} triangles exceed the forest LOD${lod} budget ${budgets[lod]}`);
       warnings.push(`${name}: ${triangles} source triangles exceed the experimental LOD${lod} target ${budgets[lod]}`);
@@ -164,17 +183,39 @@ export async function treegenOutputs(
       for (let i = 0; i < positions.length; i += 3) radius = Math.max(radius, Math.hypot(positions[i]!, positions[i + 2]!));
     }
   }
+
+  let impostor: JsonObject | undefined;
+  if (environment) {
+    const baked = treegenImpostor(lods[0]!.primitives.map(part => plantChannels(part, height, part.material === 1, false)),
+      surfaces.map(surface => {
+        const { data, width, height } = surface.maps.albedo;
+        return { name: surface.name, alphaTest: surface.alphaTest, color: srgbTriple(surface.baseColor),
+          texture: { rgba: data, width, height } };
+      }));
+    for (const slot of ["albedo", "normal"] as const) {
+      const bytes = await encodeRgbaKtx2(baked.width, baked.height, baked[slot], { srgb: slot === "albedo" });
+      binaryWithMeta(outputs, `${folder}/${stem}_impostor_${slot}.ktx2`, id(`impostor/${slot}`), "forge.texture@2", bytes,
+        { anisotropy: 1, mipmaps: true }, generated, provenance);
+    }
+    impostor = { albedo: id("impostor/albedo"), normal: id("impostor/normal"), screenSize: 0.055,
+      views: baked.views, frameSize: baked.frameSize, frames: baked.frames };
+  }
   const family = id("family");
-  documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
+  if (kind !== "rock") documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
     schema: "forge.plantFamily/1", id: family, generatorVersion: generated.generatorVersion,
-    prototypes: [{ seed, height: round(height), lods: chain }],
-    materials: { wood: materials[0]!, leaf: materials[1]! },
-    collider: "none", sway: { amplitude: 0 }, response: { habit: "deciduous" },
+    prototypes: [{ seed, height: round(height), lods: chain, ...(impostor ? { impostor } : {}) }],
+    materials: { wood: materials[0] ?? null, leaf: materials[1] ?? null,
+      ...(environment && cardMaterials.size ? { leafLods: [...cardMaterials.values()] } : {}) },
+    collider: "none", sway: { amplitude: environment ? 0.22 : 0 }, response: {
+      habit: evergreen ? "evergreen" : "deciduous",
+      ...(environment && evergreen ? { spring: { foliage: 1, tint: "#e7f2de" }, autumn: { foliage: 1, tint: "#f0ead7" } } : {}),
+    },
   });
   documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
     schema: "forge.foliageType/1", id: id(`${seed}/foliageType`),
-    family, prototype: 0, mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius), collision: false,
-    alignToNormal: false, sway: { enabled: false },
+    ...(kind === "rock" ? {} : { family, prototype: 0 }), mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius), collision: false,
+    alignToNormal: false, sway: environment ? { enabled: true, source: "vertex", amplitude: 0.22, height: round(height) } : { enabled: false },
+    ...(impostor ? { impostor } : {}),
   });
   return outputs;
 }

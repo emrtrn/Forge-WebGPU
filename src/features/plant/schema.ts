@@ -118,6 +118,7 @@ export const PlantFamilyFields = {
     {
       wood: assetRef({ assetType: "forge.material", hint: "Gövde ve dalların (kabuk) materyali." }),
       leaf: assetRef({ assetType: "forge.material", hint: "Yaprak / iğne materyali." }),
+      leafLods: array(assetRef({ assetType: "forge.material" }), { hint: "Kendi taç atlasını kullanan LOD yaprak materyalleri." }),
     },
     { hint: "Modellerin iki slotuna verilen materyaller." },
   ),

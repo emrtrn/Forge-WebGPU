@@ -191,6 +191,12 @@ function generatedMetaText(meta: AssetMetaDoc): string {
   return stringifyDocument(meta);
 }
 
+function generatedFamilyText(raw: JsonObject): string {
+  const materials = raw.materials;
+  if (isJsonObject(materials) && Array.isArray(materials.leafLods) && materials.leafLods.length === 0) delete materials.leafLods;
+  return stringifyDocument(raw);
+}
+
 /**
  * Base colour (sRGB), normal and ORM (linear) as KTX2 (ktx2.ts; user decision 2026-11-19, as the tree
  * atlases). Stored as baked: a tiling texture is read by triplanar projection or by a UV material that does
@@ -226,7 +232,7 @@ function canonicalText(registry: SchemaRegistry, path: string, text: string): st
   if (!def || !isJsonAssetType(def)) throw new Error(`${path}: no JSON asset type ${tag}`);
   const result = normalizeJsonAsset(def, raw, { strict: true });
   if (!result.value || !result.ok) throw new Error(`${path}: ${result.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
-  return stringifyDocument(result.value);
+  return tag === "forge.plantFamily" ? generatedFamilyText(result.value as JsonObject) : stringifyDocument(result.value);
 }
 
 /** The file of an index label: `engine:` labels in the engine repo, the rest in the target. */
@@ -396,6 +402,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     if (generator === "deadwood" && path === `${folder}/${stem}_heartwood.material.json` && id === outputId(entry.id, "deadwood/heartwoodMaterial")) return true;
     if (generator === "treegen" && [1, 2].some(lod => path === `${folder}/${stem}_lod${lod}_cards.material.json` &&
         id === outputId(entry.id, `treegen/lod${lod}/cards/material`))) return true;
+    if (generator === "treegen" && path === `${folder}/${stem}.plantfamily.json` && id === outputId(entry.id, "treegen/family")) return true;
+    if (generator === "treegen" && ["bark", "leaf"].some(part => path === `${folder}/${stem}_${part}.material.json` &&
+        id === outputId(entry.id, `treegen/${part}/material`))) return true;
     const prefix = `${folder}/${stem}_`, suffix = ".foliagetype.json";
     const middle = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : "";
     const seed = /^\d+(_young)?$/.test(middle) ? middle : undefined;
@@ -451,7 +460,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       }
     }
     const removed = [...owned.keys()].filter((path) => !planned.has(path)).sort();
-    if (draft) for (const path of removed) {
+    if (draft || treegen) for (const path of removed) {
       if (!path.startsWith(`${folder}/`)) throw new Error(`Generated asset moved outside the family folder: ${path}`);
       if (target.index.referrersOf(owned.get(path)!).some(ref => !owned.has(ref.file))) {
         throw new Error(`${path} is still referenced outside the generated family.`);
@@ -468,6 +477,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
         policy: createWritePolicy(target.root, target.writableRoots),
         check: async (write, context) => {
           const result = await check(write, context);
+          if (planned.has(write.path) && write.path.endsWith(".plantfamily.json") && result.text) {
+            return { ...result, text: generatedFamilyText(JSON.parse(result.text) as JsonObject) };
+          }
           return planned.has(write.path) && write.path.endsWith(".glb.meta.json") && result.text
             ? { ...result, text: generatedMetaText(JSON.parse(result.text) as AssetMetaDoc) }
             : result;

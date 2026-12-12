@@ -20,7 +20,7 @@ export interface PlantFamilyFieldsRead {
     readonly impostor?: ImpostorSlot;
     readonly height: number;
   }[];
-  readonly materials: { readonly wood: string | null; readonly leaf: string | null };
+  readonly materials: { readonly wood: string | null; readonly leaf: string | null; readonly leafLods?: readonly (string | null)[] };
   readonly twigTint: string;
   readonly points?: { readonly mask: string | null; readonly blossomColor: string; readonly centerColor: string; readonly fruitColor: string };
   readonly response: PlantResponseProfile;
@@ -123,6 +123,7 @@ export function familyPrototype(family: PlantFamilyFieldsRead, guid: string, pro
     lods: chain.slice(1),
     plant: {
       id: guid, wood: family.materials.wood, leaf: family.materials.leaf, crown: family.generatorVersion >= 6,
+      ...(family.materials.leafLods?.length ? { leafLods: family.materials.leafLods.filter((material): material is string => material !== null) } : {}),
       twigTint: linearFromHex(family.twigTint) ?? [1, 1, 1], response: family.response,
       points: points?.mask ? { mask: points.mask, ...plantPointColors(points.blossomColor, points.centerColor, points.fruitColor) } : null,
     },

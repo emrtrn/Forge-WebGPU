@@ -50,3 +50,9 @@ Models** tarifi ve çıktıları tek işlemde kaydeder.
 kaydeder. Adayı sınamak için ayrı proje ve tarif kopyasında `data.source`
 alanına bu komutun döndürdüğü kimliği koy. Yayındaki tarifler kendi kaynak
 kimlikleriyle yeniden üretilebilir.
+
+`data.environment: true` (adaptör 2), köşe bazlı rüzgâr ve yaprak
+dökülmesiyle birlikte odun ve yaprağı ayrı katmanlarda tutan Forge impostor
+atlaslarını üretir. `data.condition` ile `dry`, `charred` veya
+`defoliated` şekli ayrı bir tariften kalıcı varlık olarak üretilebilir.
+Yaprak döken meşe ve herdem yeşil çam aynı WES hattını kullanır.
