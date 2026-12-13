@@ -105,7 +105,7 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K9 | Editör | Ayrı yol editörü yok. Tarif, procgen tarif paneliyle ve Details'ta düzenlenir; önizleme World Builder önizlemesi ve tarif önizleme sahnesiyle yapılır. Her parça bir CLI yüzeyi taşır (DU3) |
 | PRI-K10 | Bakım durumu | Üç seviye: `new`, `weathered`, `neglected`. Materyal varyantı ve tohumla gelir |
 | PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar (PRI.3, PRI.4), sonra köy ve off-road. Dört aile: tarla yolu, stabilize çakıl yol, çizgisiz dar asfalt, kilit taşı köy sokağı |
-| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni (bina planı §7.3). Kent büyüyünce ağın ana yolu onun omurgası olur |
+| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni ([PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) PSL.5–PSL.6). Kent büyüyünce ağın ana yolu onun omurgası olur |
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez. Ağ, sınırdan bir kenar bandı kadar içeride kalır, çünkü arazinin kenarının ötesi boş. `exits` seçeneği kalkar; tek yerleşimli dünya da kenara yol almaz. Geri uyumluluk istenmiyor |
 | PRI-K14 | Harita kenarı | Ada dışındaki arazi biçimlerinde kenar bandı rölyefle (dağ, sırt) ve sık ormanla kapanır; sınır ve ötesindeki boşluk görünmez. Ada kıyısıyla zaten kapalı; `coast`'ta okyanus kenarı kıyı olarak kalır. Var olan rölyef ve bitki kurallarıyla yapılır, yeni sistem kurulmaz |
 | PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik, açık dünya oyun haritası gibi. Ana ağda tek kenarı kesilince kopan parça yok; iki nokta arasındaki dolambaç sınırlı. Çıkmaz uç yalnız bir amaçla bulunur: çiftlik, mezra, landmark, bakı noktası, patika sonu. Sınıf ağdaki role göre: ana halka `collector`, bağlantılar `local`, tarla ve orman `track`, landmark'a ve doğaya `path` |
@@ -397,7 +397,7 @@ Kullanıcı görsel kabulü.
 ### Ertelenenler
 
 Kent ve otoyol ailesi (bulvar, refüj, bisiklet yolu, otoyol, rampa, döner ve
-katlı kavşak), tünel, ızgara ve radyal sokak deseni (bina planı §7.3). Bir oyun
+katlı kavşak), tünel. Izgara ve radyal sokak deseni [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md). Bir oyun
 isteyince ayrı adım olarak açılır.
 
 ## 5. Teknik notlar

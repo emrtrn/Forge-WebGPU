@@ -1,6 +1,6 @@
 # Forge WebGPU — Dünya Üretimi Mimarisi
 
-**Sürüm:** v0.2 · 2026-12-13 (E6 yol planı açıldı)
+**Sürüm:** v0.3 · 2026-12-13 (E9 yerleşim düzeni planı açıldı)
 **Durum:** Mimari çerçeve. Kararlar DU1–DU10 kapalı (kullanıcı, 2026-12-12,
 öneriler gibi); kayıtları [mimari rapor §8](FORGE_WEBGPU_ARCHITECTURE.md#dünya-üretimi-kararları-du1du10).
 Yaşam katmanı (insan, hayvan, trafik) ertelendi, bu belge onun için karar
@@ -125,7 +125,7 @@ gösterir.
 | Bitki örtüsü, kaya, doğal döküntü | `engine/procgen`, foliage, `forge generate`, `generatedModels` | [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md) ve PG3b / PG8 / PG9 planları |
 | Uzak görünüm, akış, çizim bütçesi | Hücreler (A11), HLOD, bölgeler, GPU güdümlü çizim, impostor | Faz 5 arşivi, [katmanlı çizim bütçesi](LAYERED_DRAW_BUDGET_PLAN.md), [uyarlanır büyük dünya](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md) |
 | Yollar ve patikalar | `roadProfile`, `roadClass`, `route`, `roadSpline`, `junctions`, `bridges` | [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) (kaynağı [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)) |
-| Yerleşim planı: program, parsel, arazi kullanımı, teras, çit, donatı yeri | `program`, `parcels`, `landUse`, `buildings` (yer tutucu + ped), `terraces`, `fences`, `furniture`, bölge profili | World Builder (taşınmış algoritmalar); eksikler bina planı §7.3 |
+| Yerleşim planı: program, parsel, arazi kullanımı, teras, çit, donatı yeri | `program`, `parcels`, `landUse`, `buildings` (yer tutucu + ped), `terraces`, `fences`, `furniture`, bölge profili | World Builder (taşınmış algoritmalar); yer, rölyef uyumu ve sokak deseni [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) |
 | Bina, çit, duvar, sokak donatısı biçimi | Henüz yok | [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (başlamadı) |
 | Simgesel yapı, köprü gövdesi, özel prop | Blender ya da hazır model | §6 |
 | Yaşam: insan, hayvan, araç trafiği | Motorda yalnız navigasyon (Recast / Detour, yerel kaçınma), algı, karakter hareketi | **Ertelendi** (§4.1) |
@@ -293,6 +293,7 @@ satırla bağlanır.
 | E6 | Yol araştırmasından onaylı plan | Açıldı (2026-12-13): [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |
 | E7 | Meta'da arama alanları (rol, etiket, ölçü), yalnız arama yetmezse | İhtiyaç çıkınca |
 | E8 | Yaşam katmanı planı | Ertelendi (§4.1) |
+| E9 | Yerleşim yeri, rölyef uyumu ve sokak desenleri | Açıldı (2026-12-13): [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) |
 
 ## 12. Kapsam dışı
 
@@ -314,3 +315,6 @@ satırla bağlanır.
   DU1–DU10 kullanıcı tarafından öneriler gibi kapatıldı; yaşam katmanı ertelendi.
 - **v0.2 · 2026-12-13:** E6 açıldı: yol araştırması [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md)
   dönüştü (kararlar PRI-K1…K12, mimari rapor §8). §4 yol satırı plana bağlandı.
+- **v0.3 · 2026-12-13:** E9 açıldı: dağda yerleşimin çukura kurulması ve sokak
+  desenleri [PSL planına](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) dönüştü
+  (kararlar PSL-K1…K8, mimari rapor §8). §4 yerleşim satırı plana bağlandı.

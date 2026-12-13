@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.146 · 2026-12-13 — §8 yol ağı kararları (PRI-K13…K18; PRI-K2, K7, K11, K12 genişledi), [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) v0.4.
+**Güncelleme** v1.147 · 2026-12-13 — §8 yerleşim düzeni kararları (PSL-K1…K8), [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
+
+**Önceki güncelleme** v1.146 · 2026-12-13 — §8 yol ağı kararları (PRI-K13…K18; PRI-K2, K7, K11, K12 genişledi), [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) v0.4.
 
 **Önceki güncelleme** v1.145 · 2026-12-13 — §4.10 World Builder doğal arazi ve kıyı ön ayarları.
 
@@ -3255,10 +3257,26 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
 | PRI-K10 | Bakım | `new`, `weathered`, `neglected` |
 | PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar, sonra köy + off-road: tarla yolu, stabilize çakıl, çizgisiz dar asfalt, kilit taşı köy sokağı |
-| PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi, ızgara / radyal desen; kent büyüyünce ağın ana yolu omurgası olur |
+| PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi; ızgara / radyal desen PSL planında; kent büyüyünce ağın ana yolu omurgası olur |
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez; ağ sınırdan bir kenar bandı kadar içeride kalır; `exits` kalkar |
 | PRI-K14 | Harita kenarı | Ada dışı arazi biçimlerinde kenar bandını rölyef (dağ, sırt) ve sık orman kapatır; var olan rölyef ve bitki kurallarıyla |
 | PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik; ana ağda tek kenarla kopan parça yok, dolambaç sınırlı, çıkmaz yalnız amaçla; sınıf ağdaki role göre |
 | PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ; yoğunluk ve yol türleri arazi biçimi ve cover'dan kendiliğinden; pencerede yol seçimi yok |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, kıyı, orman açıklığı); patikalar onlara ulaşır; brief'in `landmarks` alanı |
+
+### Yerleşim düzeni kararları (PSL-K1…K8)
+
+**Kapalı (kullanıcı, 2026-12-13).** Gerekçe, görevler ve ayrıntı
+[PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
+
+| ID | Konu | Karar |
+|---|---|---|
+| PSL-K1 | Belge | Yerleşimin yeri, araziyle ilişkisi ve sokak deseni PSL'de; yol gövdesi PRI'de, bina biçimi bina planında; bina planı §7.3'ün yerleşim eksikleri PSL'e geçti |
+| PSL-K2 | Yer seçimi | Yerleşim yeri yerleşim koruması uygulanmamış makro rölyefte puanlanır (vadi tabanı, eyer, omuz, etek, nehir kenarı); PRI.3 gelince ağın düğümleriyle birleşir |
+| PSL-K3 | Rölyef uyumu | Yerleşim rölyefi silmez: koruma yerel seviyeye yumuşatmadır, ortalama yükseklik ve eğilim kalır; bant çekirdek + kısa geçiş; çukur oluşmaz |
+| PSL-K4 | Eğimli çekirdek | Her zaman eş yükselti deseni (`contourFollow`), kullanıcı seçiminden bağımsız; serpantin omurga, teras, merdivenli yaya yolu |
+| PSL-K5 | Sığmayan yerleşim | Çekirdek uzar → mahallelere bölünür → kalan program raporlanır; sessizce küçülmez, arazi oyulmaz |
+| PSL-K6 | Düz arazide desen | Pencerede `Settlement Layout`; brief'te yerleşim başına `layout`; profildeki desen ağırlıkları kalkar, `blockSize` kalır |
+| PSL-K7 | Sıra | Önce çukur ve dağda eş yükselti, sonra organik / doğrusal seçimi; ışınsal, ızgara, karma PRI.3 ağından sonra |
+| PSL-K8 | Teras ve merdiven | Var olan `terraces.ts` ve pad hattı; duvar ve merdiven modeli bina planı ve PRI.10'dan |

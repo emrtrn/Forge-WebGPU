@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.6 · 2026-12-13 (v0.5'ten fark: kaldırım, bordür, yol yüzeyi türleri ve işaretleri [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md) geçti; §2 nokta 3, §4.1, §7.3, PB6, Ek B. v0.5, 2026-11-19, v0.4'ten fark: Slop New York'un önceki
+**Sürüm:** v0.7 · 2026-12-13 (v0.6'dan fark: §7.3'ün yerleşim eksikleri [PSL planına](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) geçti; kaldırım PRI.7. v0.6, 2026-12-13, v0.5'ten fark: kaldırım, bordür, yol yüzeyi türleri ve işaretleri [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md) geçti; §2 nokta 3, §4.1, §7.3, PB6, Ek B. v0.5, 2026-11-19, v0.4'ten fark: Slop New York'un önceki
 okumada açılmayan modülleri okundu, Ek A.3 genişledi: çevre ilçelerin
 prosedürel şehri, ada ve parsel çıkarımı, ada ekstrüzyonuyla kaldırım, ada
 kenarı boyunca donatı, yol işaretleri, yangın merdiveni. Notlar §2 nokta 3,
@@ -52,7 +52,7 @@ dokuları. Binanın nereye konacağını World Builder seçer.
 
 | Kapsam dışı | Neden |
 |---|---|
-| Yerleşim planlama: sokak deseni, bölge, ada, parsel, park ve meydan düzeni | World Builder'ın algoritmaları ve ayrı iş (kullanıcı kararı 2026-11-11). Bu işin World Builder'dan istediği iki değişiklik §7.2'de, kalan eksikler §7.3'te |
+| Yerleşim planlama: sokak deseni, bölge, ada, parsel, park ve meydan düzeni | World Builder'ın algoritmaları ve ayrı iş (kullanıcı kararı 2026-11-11); [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (2026-12-13). Bu işin World Builder'dan istediği iki değişiklik §7.2'de, kalan eksikler §7.3'te |
 | Shape grammar dili, PCG grafı, görsel node editörü | §0.0: grafik üstünde yazılan araçlar ve kural dilleri motora girmez |
 | Oyun sırasında üretim | Çıktı kalıcı dosyadır; oyun build'ine üretici kodu girmez |
 | Parsel başına benzersiz bina | Kullanıcı kararı 2026-11-11: prototip seti (§5.3) |
@@ -623,7 +623,9 @@ Merdiven (`structure.stairs`) PB5'e kadar yer tutucu kalır.
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
 Kapsam envanterinin gösterdiği ve Forge'da olmayan yerleşim işleri. Ayrı iştir;
-buraya yalnız bina tarafını etkiledikleri için yazıldı:
+buraya yalnız bina tarafını etkiledikleri için yazıldı. Sokak deseni, ada ve
+parsel çıkarımı ve mahalle karakteri 2026-12-13'ten beri
+[PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (PSL.4–PSL.7):
 
 | Eksik | Bina tarafına etkisi |
 |---|---|
@@ -633,7 +635,7 @@ buraya yalnız bina tarafını etkiledikleri için yazıldı:
 | Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, iç / dış yön ada sınamasıyla, cadde ve sokakta farklı oran, direkler arası en az boşluk, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | Yok |
 | Bitişik nizam ve köşe parseli | PB6: yan duvarı kör, köşede iki cepheli prototip |
 | Park ve meydanın iç düzeni | Yok; varlıkları bitki planı ve PB4 verir |
-| Kaldırım ve bordür | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) PRI.5 (yol tarifinin kesiti) |
+| Kaldırım ve bordür | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) PRI.7 (yol tarifinin kesiti) |
 | Otopark, yükleme alanı | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
 | Otobüs cebi, yol kenarı yük indirme, rögar ve mazgal konumu | Yok; bu yerleşim kararlarının varlık kaynağı §4.1'de açık |
 | Toprak yol ve öteki yol yüzeyi türleri | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |
