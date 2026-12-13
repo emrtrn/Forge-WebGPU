@@ -1,9 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.2 · 13 Aralık 2026
+**Sürüm:** v0.3 · 13 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13). PRI.0'ın referans dünyası,
-çekim betiği ve taban ölçümü hazır; `naturalCover` işi commit'lendi (`d39e2a3f`),
-sıradaki iş PRI.1.
+çekim betiği ve taban ölçümü hazır. PRI.1 (tek `road` boya katmanı) uygulandı;
+sıradaki iş PRI.2.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -124,21 +124,21 @@ World Builder bağlantısı, inceleme, kapılar ve commit Claude'da.
 
 ### PRI.1 · Tek `road` boya katmanı
 
-- [ ] Altı cover'da `asphalt` katmanının yerine `road` gelsin (`id: "road"`,
+- [x] Altı cover'da `asphalt` katmanının yerine `road` gelsin (`id: "road"`,
       `name: "Road"`, nötr yol tabanı materyali, fiziksel materyal); rol
       `road: "road"`.
-- [ ] Sabit yazılı `asphalt` kimliklerini kaldır: `temporarySteps.ts`,
+- [x] Sabit yazılı `asphalt` kimliklerini kaldır: `temporarySteps.ts`,
       `erosionPaint.ts`, `naturalCover.ts`. Bunun yerine `roles.road` okunsun.
-- [ ] `roadSpline.ts` bütün sınıflarda katmanı cover'ın `road` rolünden alsın.
+- [x] `roadSpline.ts` bütün sınıflarda katmanı cover'ın `road` rolünden alsın.
       `RoadSpec.surfaceLayer` kalksın; profil doğrulaması eski alanı açık bir
       hatayla bildirsin. `neutral` profili güncellensin. Geri uyumluluk
       istenmiyor; brief yeniden kurulumunun baytları bir kez değişir, testlerin
       beklenen değerleri güncellenir.
-- [ ] Yol tabanı materyalini seç: önce starter (`lt-earth`, `M_Gravel`). Yoksa
+- [x] Yol tabanı materyalini seç: önce starter (`lt-earth`, `M_Gravel`). Yoksa
       PRI-K4'e göre.
-- [ ] `path` sınıfı yalnız-arazi yol olarak kalsın: `road` boyası, dar
+- [x] `path` sınıfı yalnız-arazi yol olarak kalsın: `road` boyası, dar
       deformasyon, kenarı tohumla düzensiz.
-- [ ] Bitki kurallarının `road` ağırlığında yer vermediğini, yerleşim
+- [x] Bitki kurallarının `road` ağırlığında yer vermediğini, yerleşim
       ağaçlarının (`settlementTrees` `CLEAR.road`) aynı koridoru kullandığını
       doğrula.
 
@@ -347,3 +347,4 @@ için kullanılanlar:
 |---|---|
 | 2026-12-13 | Plan açıldı (v0.1). Araştırma ve referans görseller değerlendirildi; kararlar PRI-K1…K12 kullanıcı tarafından kapatıldı (tek `road` boya katmanı, yüzey mesh'te, kenar karışımı, Poly Haven / Codex doku). Bordür ve kaldırım bina planı PB6'dan bu plana geçti. Kod değişmedi. |
 | 2026-12-13 | PRI.0 (v0.2): `tests/smoke/pri/` — `prepare.mjs` referans dünyayı ve pozları üretir, `poses.mjs` pozları yol verisinden çıkarır (yürüyüş, araç, 40 m'den köy, kavşak, en dik 20 m, nehir geçişi; araç yolunda 600 m sürüş), `capture.mjs` çeker ve sürüşü 25 m/s ölçer (başlıklı Chrome, gerçek WebGPU, `high`, 1080p, 16:00 yaz). Referans dünya `PriVillage`: tohum 1, 2 km `hills`, `farmland`, kasaba + köy + mezra, `exits`, 1 nehir; brief `.forge-cache/pri/baseline/starter/content/levels/PriVillage/`. Köprülü tek tohum buydu (2–9, 12, 23, 41, 2026'da yol nehri geçmiyor). Yanında Derekavak (referans projesi, salt okunur). Başlangıç gözlemi: `collector` `asphalt`, `track` `dirt` boyuyor (köprü açıklığı boyasız), sokaklar (`local`) hiç boyamıyor; çekimde sokak üstü çimenli. **Taban:** `forge stats` PriVillage 3 407 aktör (3 381 greybox küp), 14 statik mesh, görünüm başına 4 draw, 58 492 kaynak üçgen, 72 foliage kuralı; Derekavak 117 aktör, 15 draw, 21 360 üçgen. Sürüş (600 m): PriVillage kare p95 20 ms / medyan 10,5, GPU medyan 7,75 ms, draw medyan 209, açılış 15,7 sn; Derekavak p95 10,3 / 6,6, GPU 5,55 ms, draw 85, açılış 9,0 sn. `measure:world-builder` (pencere varsayılanı, 2 km): editör hazır 6,5 sn, ilk çizim 37,9 sn; uçuş p95 33,4 ms, 50 ms'yi aşan 9 kare, en uzun 100 ms; Play ilk çizim 20,7 sn (kayıt `render-refs/runs/2026-12-13T11-14-14-211Z-world-builder.json`). Taban, World Builder'daki commit'lenmemiş doğallık işinin üstünde alındı (`generation.json` `trackedDiff`); o iş commit'lenince sayılar değişirse PRI.1'den önce `prepare.mjs` yeniden koşulur. |
+| 2026-12-13 | PRI.1 (v0.3): altı cover'da ve pilot paletinde `asphalt` yerine `road` (`Road`, starter `lt-earth`, fiziksel materyal `default`), rol `road: "road"`; `TemperateForestLake` `avoidPaint`'i `road`. Yol katmanı `StageTerrain.roadLayer` ile cover'ın `roles.road`'undan geliyor; `roadSpline` bütün sınıflarda onu boyuyor, profil spec'i olmayan sınıf da. `RoadSpec.surfaceLayer` ve `ResolvedRoadClass.surfaceLayer` kalktı; profilde eski alan "was removed (PRI-K1)" sorunu veriyor (test). `path`: mesh yok, genişliği spline kimliğinden tohumlu gürültüyle ±%35 değişiyor (üreten aşama henüz yok). Erozyon varsayılanı ve `naturalCover` palet kontrolü `road`. `M_Gravel` denendi, uygun değil: `T_Ground_Gravel_D` alfası delikli (13 255 saydam piksel), arazide renkli noktalar bıraktı; çakıl dokusu PRI.3'te. Etkilenen testler: Coast v3 tanım hash'i bir kez değişti (arazi baytları aynı), yol testleri `road` boyasını bekliyor. Referans dünya (`.forge-cache/pri/pri1`): pozlar tabanla aynı, `collector` / `track` / sokak hepsi `road` boyuyor (köprü açıklığı boyasız), cover'lar 7 katmanda; çekimde sokak ve yol üstünde çimen ve ağaç yok. Yerleşim ağacı `CLEAR.road` (8 m, merkez çizgisinden) collector'ın yarı genişliğinden (4,5 m) büyük. |
