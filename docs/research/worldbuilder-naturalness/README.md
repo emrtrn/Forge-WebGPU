@@ -4,13 +4,17 @@
 
 **Aşama 1** · [Güncel başlangıç kaydı ve ölçümler](BASELINE.md) · [Dört görünüm ve iki yürüyüşü aç](../../../.forge-cache/tge/natural-UdsqgC/index.html)
 
+**13 Aralık 2026** · [Aşama 2 yamacı](HILLS_91_SLOPE.md) görsel onay aldı. Kullanıcı [Aşama 3 kaya, boya ve örtü adayını](HILLS_91_COVER.md) şimdilik kabul etti. [Aşama 4 yakın zemin deneyi](HILLS_91_SURFACE.md) için E görsel onay aldı. Yakın ayrıntı ve performans eksikleri sürüyor. Natural Hills 91 artık 2, 3 ve 4’ü birleştirir. E, standart üretime veya kıyı deneylerine taşınmadı.
+
+**Aşama 5 · [Kumlu Coast ve Island burnu](COAST_1203.md)** · [Yerel karşılaştırma](../../../.forge-cache/tge/littoral-6qMoyu/index.html). Kullanıcı yönlendirmesiyle Coast kayasız kumsala, Island’ın korunaklı koyu kayalık burun hedefine ayrıldı. Aşağıdaki ilk araştırma ve sayılar değişiklik öncesini anlatır. Kıyıdaki E kodu bağımsız bir geometri adayıdır. Kullanıcı Coast E ve Island L’yi onayladı. World Builder içinde **Sandy Coast 1203** ve **Sheltered Bay 1203** olarak seçilebilir.
+
 [11 görsel karşılaştırmayı aç](index.html) · [Kıyı kesitlerini büyüt](kiyi-kesitleri.svg) · [TGE araştırması](../../planned/ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) · [TGE kapanış kaydı](../../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-tge--world-builder-jeolojisi-ve-ortak-arazi-yüzeyi)
 
 **İlk yatırım, oyuncunun önündeki 10–150 metrede kaya, toprak ve bitki örtüsünü aynı yamaç biçimine bağlamak olmalı.** `example-1.jpg` içindeki sırtı izleyince büyük kayanın nerede toprağa girdiği, ince taşların nerede kaldığı, otların nerede sıklaştığı görülüyor. `example-2.jpg` içinde aynı ilişki bir açıklığı arka plandaki ormana bağlıyor. World Builder bugün bu öğelerin çoğunu üretebiliyor. Aralarındaki ilişki geniş alanlarda zayıflıyor.
 
 **Sahilde ilk yatırım, kıyı boyunca değişen kesitler olmalı.** Koyun iki burnu, aradaki plaj ve su altındaki devamı tek şekil olarak ele alınmalı. Coast 1203’te koy ve açık plajın orta kesitleri neredeyse çakışıyor. Falez üstündeki çok küçük yükseklik farkı da tekrarlanan kaya parçalarını iyice belirginleştiriyor.
 
-Bu çalışma TGE sonrası araştırma girdisidir. Etki sırası, görsel inceleme ve aşağıdaki mevcut durum ölçümlerine dayanan bir tahmindir. Önerilen değişikliklere ait yeni bir render veya performans sonucu yok.
+Bu sayfadaki etki sırası 12 Aralık tarihli araştırma tahminidir. Sonraki çekimler ve ölçümler yukarıdaki aşama kayıtlarında yer alır.
 
 ## Beklenen görsel etkiye göre sıralama
 
