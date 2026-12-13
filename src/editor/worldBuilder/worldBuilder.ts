@@ -16,16 +16,15 @@
 // The choices are a per-viewer convenience kept in the page's storage, never
 // in the project; the built level keeps its own brief beside it.
 
-import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
+import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
-import { TERRAIN_CHARACTERS } from "../../engine/terrain/terrainGeology.ts";
-import { GEOLOGY_PROFILES, normalizeGeologyProfile, type GeologyProfile } from "../../engine/worldbuilder/geologyProfile.ts";
+import { GEOLOGY_PROFILES, geologyCharacter, normalizeGeologyProfile, type GeologyProfile } from "../../engine/worldbuilder/geologyProfile.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, geologyCharacterOf, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
   naturalHills91, naturalShore1203, randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices,
   supportsNaturalHills, supportsNaturalShore, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
@@ -98,10 +97,11 @@ function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<str
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",
     }),
     forest: density("Forest", "Ormanın yoğunluğu ve köylere ne kadar yaklaştığı."),
-    terrainCharacter: enumOf(TERRAIN_CHARACTERS, { default: "legacy", labels: { legacy: "Neutral / Legacy", rugged: "Rugged", terraced: "Terraced" }, label: "Terrain Character" }),
-    ...(choices.terrainCharacter === "legacy" ? {} : {
+    geology: bool({ default: false, label: "Geology",
+      hint: "Jeoloji: seki, yarıntı, erozyon ve kaya modelleri. Geniş ve düzgün yamaçlar sekili, dik ve kırıklı arazi yarıntılı olur." }),
+    ...(!choices.geology ? {} : {
       geologyDensity: num({ default: geologyDensity, min: 0, max: 1, step: 0.05, label: "Geology Density",
-        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer seçili karakterden gelir. 0 kayalık kıyıyı kapatır." }),
+        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer jeoloji profilinden gelir. 0 kayalık kıyıyı kapatır." }),
     }),
     rocks: density("Rocks", "Kaya sayısı."),
     groundVegetation: density("Ground Vegetation", "Ot, çiçek ve dip örtüsü yoğunluğu."),
@@ -430,7 +430,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       ])) };
       if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
       const geologyProfile = geologyProfiles.get(GEOLOGY_PROFILES.granite);
-      const geologyDensity = choices.terrainCharacter === "legacy" ? 1 : geologyProfile?.characters[choices.terrainCharacter].density ?? 1;
+      const geologyDensity = choices.geology && geologyProfile ? geologyCharacter(geologyProfile, geologyCharacterOf(choices)).density : 1;
       const detail = detailFields(choices, profiles, geologyDensity);
       showForm(detailHost, detail, only(detail), apply);
       const meadow = choices.cover === "meadow";

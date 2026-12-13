@@ -1,11 +1,12 @@
 import { isJsonObject } from "../../core/index.ts";
 import { normalizeGeologyCoast, type TerrainGeologyCoast } from "./terrainGeologyCoast.ts";
 
-export const TERRAIN_CHARACTERS = ["legacy", "rugged", "terraced"] as const;
+/** `auto` mixes the other two by the ground's shape (World Builder's choice). */
+export const TERRAIN_CHARACTERS = ["auto", "rugged", "terraced"] as const;
 export type TerrainCharacter = (typeof TERRAIN_CHARACTERS)[number];
 
 export interface TerrainGeologySelection {
-  character: Exclude<TerrainCharacter, "legacy">;
+  character: TerrainCharacter;
   profile: string;
   profileVersion: number;
   generatorVersion: 1 | 2 | 3 | 4 | 5;
@@ -105,7 +106,7 @@ export function normalizeTerrainGeologySelection(value: unknown): TerrainGeology
   if (!isJsonObject(value) || Object.keys(value).some((key) =>
     !["character", "profile", "profileVersion", "generatorVersion", "density"].includes(key))) throw new Error("invalid geology selection fields");
   const { character, profile, profileVersion, generatorVersion, density } = value;
-  if (character !== "rugged" && character !== "terraced") throw new Error("geology.character must be rugged or terraced");
+  if (character !== "auto" && character !== "rugged" && character !== "terraced") throw new Error("geology.character must be auto, rugged or terraced");
   if (typeof profile !== "string" || !/^(?:engine:)?[\w .-]+(?:\/[\w .-]+)*\.geology\.json$/.test(profile)
     || profile.split("/").some((part) => part === "." || part === "..")) throw new Error("invalid geology.profile path");
   if (!inRange(profileVersion, 1, 65535) || !Number.isInteger(profileVersion)) throw new Error("invalid geology.profileVersion");

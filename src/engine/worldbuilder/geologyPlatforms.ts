@@ -52,12 +52,12 @@ interface PlatformPlanning {
   benchYaw: (bench: BenchFootprint, p: WorldPoint) => number;
   gullyDistance: (p: WorldPoint) => number;
   profile: FormationProfile;
-  factors: Partial<Record<PlatformKind, number>> | undefined;
+  factorsAt: (x: number, z: number) => Partial<Record<PlatformKind, number>> | undefined;
   density: number;
 }
 
 export function planPlatforms(result: FormationModule[], context: PlatformPlanning): void {
-  const { bounds, seed, h, offset, clearance, benchAt, benchYaw, gullyDistance, profile, factors, density } = context;
+  const { bounds, seed, h, offset, clearance, benchAt, benchYaw, gullyDistance, profile, factorsAt, density } = context;
   const occupancy = (parts: readonly FormationModule[]) => parts.map((part) => orientedBox(formationFootprint(part)));
   const occupied = occupancy(result);
   const cliffs = result.filter(({ kind }) => kind === "cliff");
@@ -146,7 +146,7 @@ export function planPlatforms(result: FormationModule[], context: PlatformPlanni
     for (let j = Math.floor(bounds.min[1] / cell); j < bounds.max[1] / cell; j += 1) {
       for (let i = Math.floor(bounds.min[0] / cell); i < bounds.max[0] / cell; i += 1) {
         if (occupied.length + maxPieces > MAX_GEOLOGY_FORMATIONS) return modules;
-        if (roll(seed, i, j, channel) >= chance * (factors?.[kind] ?? 1) * density) continue;
+        if (roll(seed, i, j, channel) >= chance * (factorsAt((i + 0.5) * cell, (j + 0.5) * cell)?.[kind] ?? 1) * density) continue;
         const share = roll(seed, i, j, channel + 1), side = roll(seed, i, j, channel + 2) < 0.5 ? -1 : 1;
         const rowSize = shelf ? minPieces + Math.floor(share * (maxPieces - minPieces + 1)) : Math.min(maxPieces, share < 0.5 ? 2 : 3);
         const nextBed = !shelf && roll(seed, i, j, channel + 3) < 0.55;

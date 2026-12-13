@@ -11,6 +11,7 @@ import {
 import { createLandformBuckets, nearestGully } from "./geologyFootprints.ts";
 import { DEG } from "./geologyLandformMath.ts";
 import { createClearance } from "./geologyLandforms.ts";
+import { createCharacterSampler } from "./geologyRegions.ts";
 import { ledgeStepFits, planPlatforms, shelfStepFits } from "./geologyPlatforms.ts";
 import type { FormationModel, GeologyProfile } from "./geologyProfile.ts";
 import type { WorldPoint } from "./normalize.ts";
@@ -31,9 +32,9 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   if (geology.selection.generatorVersion < 4 || !profile.formations) return [];
   const { cliff, outcrop } = profile.formations;
   const { seed, selection } = geology;
-  const factors = profile.characters[selection.character].formations;
   const density = selection.density ?? 1;
   const bounds = briefWorldBounds(brief);
+  const factorsAt = createCharacterSampler(profile, selection, bounds, ground)((character) => character.formations);
   const inland = createClearance(brief, ground, bounds);
   const ocean = ground.ocean;
   const clearance = geology.coast && ocean
@@ -88,7 +89,8 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   for (const shape of benches) {
     const { bench } = shape;
     const capacity = Math.floor(2 * bench.radii[0] / (cliff.spacing * cliff.modules[1] + cliff.gap));
-    const candidates = Math.min(capacity, Math.round(capacity * cliff.density * (factors?.cliff ?? 1) * density));
+    const factor = factorsAt(bench.center[0] + ox, bench.center[1] + oz)?.cliff ?? 1;
+    const candidates = Math.min(capacity, Math.round(capacity * cliff.density * factor * density));
     if (!candidates) continue;
     const box = benchBox(shape);
     const yawAt = (p: WorldPoint): number => benchYaw(shape, p);
@@ -212,7 +214,7 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
   for (let j = Math.floor(bounds.min[1] / cell); j < bounds.max[1] / cell; j += 1) {
     for (let i = Math.floor(bounds.min[0] / cell); i < bounds.max[0] / cell; i += 1) {
       if (result.length + 2 > MAX_GEOLOGY_FORMATIONS) return result;
-      if (roll(seed, i, j, 141) >= outcrop.density * (factors?.outcrop ?? 1) * density) continue;
+      if (roll(seed, i, j, 141) >= outcrop.density * (factorsAt((i + 0.5) * cell, (j + 0.5) * cell)?.outcrop ?? 1) * density) continue;
       let site: ReturnType<typeof outcropSite>;
       const lift = topLift(group + 1, 1);
       for (let k = 0; k < 20; k += 1) {
@@ -240,7 +242,7 @@ export function planFormations(brief: WorldBrief, ground: BriefTerrain, geology:
     }
   }
   planPlatforms(result, { bounds, seed, h, offset, clearance, benchAt, benchYaw, gullyDistance,
-    profile: profile.formations, factors, density });
+    profile: profile.formations, factorsAt, density });
   if (selection.generatorVersion >= 5 && geology.coast) {
     planCoastFormations(result, brief, ground, geology.coast, profile.formations, offset);
   }

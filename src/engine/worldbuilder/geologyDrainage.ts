@@ -10,8 +10,9 @@ const MIN_LENGTH = 45;
 const BED_GRADE = 0.02;
 const LINE_STEP = 5;
 type GullyPoint = GeologyGully["points"][number];
+type LocalGully = (x: number, z: number) => { profile: GullyProfile; density: number };
 
-function drainageGrid(plan: LandformPlanning, profile: GullyProfile, density: number) {
+function drainageGrid(plan: LandformPlanning, profile: GullyProfile, local: LocalGully) {
   const { bounds: { min, max }, spacing, seed, height, clearance } = plan;
   const cell = Math.max(2.5 * spacing, Math.max(max[0] - min[0], max[1] - min[1]) / 384);
   const cols = Math.ceil((max[0] - min[0]) / cell) + 1;
@@ -79,7 +80,6 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, density: nu
   }
 
   land.sort((a, b) => a - b);
-  const threshold = land[Math.floor((1 - density) * land.length)] ?? Infinity;
   const channel = new Uint8Array(count);
   const hasUpstream = new Uint8Array(count);
   const reach = 12 / cell;
@@ -92,7 +92,9 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, density: nu
     return a + (b - a) * (v - z);
   };
   for (let i = 0; i < count; i += 1) {
-    if (!open[i] || mask[i]! < threshold || area[i]! < profile.areaMin || receiver[i]! < 0) continue;
+    if (!open[i] || receiver[i]! < 0) continue;
+    const here = local(xAt(i), zAt(i));
+    if (mask[i]! < (land[Math.floor((1 - here.density) * land.length)] ?? Infinity) || area[i]! < here.profile.areaMin) continue;
     const x = i % cols, z = Math.floor(i / cols);
     const gx = sample(x + reach, z) - sample(x - reach, z);
     const gz = sample(x, z + reach) - sample(x, z - reach);
@@ -105,7 +107,7 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, density: nu
 
 type Grid = ReturnType<typeof drainageGrid>;
 
-function trace(grid: Grid, head: number, profile: GullyProfile) {
+function trace(grid: Grid, head: number, local: LocalGully) {
   const { channel, receiver, open, ground, area, cell, cols } = grid;
   const cells = [head];
   let distance = 0, runout = 0, outlet = -1, outletDrop = 0;
@@ -117,7 +119,7 @@ function trace(grid: Grid, head: number, profile: GullyProfile) {
       runout = 0;
     } else if (outlet < 0) {
       outlet = a;
-      outletDrop = channelDepth(profile, area[a]!);
+      outletDrop = channelDepth(local(grid.xAt(a), grid.zAt(a)).profile, area[a]!);
     }
     if (outlet >= 0) {
       runout += step;
@@ -203,13 +205,14 @@ function refineBed(plan: LandformPlanning, line: LinePoint[]) {
   return refined;
 }
 
-function cutBranch(plan: LandformPlanning, profile: GullyProfile, line: ReturnType<typeof refineBed>, join?: GullyPoint): GullyPoint[] {
+function cutBranch(plan: LandformPlanning, local: LocalGully, line: ReturnType<typeof refineBed>, join?: GullyPoint): GullyPoint[] {
   const distance = [0];
   for (let i = 1; i < line.length; i += 1) {
     const [x, z] = line[i]!.at, [px, pz] = line[i - 1]!.at;
     distance.push(distance[i - 1]! + Math.hypot(x - px, z - pz));
   }
-  const target = line.map(({ area, height }, i) => height - channelDepth(profile, area) * smoothstep(distance[i]! / 25));
+  const profiles = line.map(({ at }) => local(...at).profile);
+  const target = line.map(({ area, height }, i) => height - channelDepth(profiles[i]!, area) * smoothstep(distance[i]! / 25));
   const bed = new Float64Array(line.length);
   let end = line.length - 1;
   while (distance[end]! >= MIN_LENGTH) {
@@ -224,7 +227,7 @@ function cutBranch(plan: LandformPlanning, profile: GullyProfile, line: ReturnTy
       const height = line[i]!.height;
       bed[i] = Math.min(bed[i]!, height);
       const depth = height - bed[i]!;
-      if (depth > 2 * profile.depth) break;
+      if (depth > 2 * profiles[i]!.depth) break;
       if (depth < 0.15) outlet = i;
       deepest = Math.max(deepest, depth);
       if (i < end) bed[i + 1] = Math.min(bed[i + 1]!, bed[i]! - BED_GRADE * (distance[i + 1]! - distance[i]!));
@@ -239,7 +242,7 @@ function cutBranch(plan: LandformPlanning, profile: GullyProfile, line: ReturnTy
       if (deepest < 1.2) return [];
       return line.slice(0, end + 1).map(({ at, area, height }, i) => ({
         at, depth: height - bed[i]!,
-        halfWidth: Math.max(2.5 * plan.spacing, profile.halfWidth * Math.max(0.55, Math.min(1.4, (area / profile.areaRef) ** 0.3))),
+        halfWidth: Math.max(2.5 * plan.spacing, profiles[i]!.halfWidth * Math.max(0.55, Math.min(1.4, (area / profiles[i]!.areaRef) ** 0.3))),
       }));
     }
     end = i - 1;
@@ -247,13 +250,16 @@ function cutBranch(plan: LandformPlanning, profile: GullyProfile, line: ReturnTy
   return [];
 }
 
-export function planDrainage(plan: LandformPlanning, profile: GullyProfile, density: number, limit: number): GeologyGully[] {
+export function planDrainage(
+  plan: LandformPlanning, profile: GullyProfile, density: number, limit: number,
+  local: LocalGully = () => ({ profile, density }),
+): GeologyGully[] {
   if (limit <= 0 || density <= 0 || profile.halfWidth < 2.5 * plan.spacing || profile.depth < 0.6) return [];
-  const grid = drainageGrid(plan, profile, density);
+  const grid = drainageGrid(plan, profile, local);
   const heads = [];
   for (let i = 0; i < grid.count; i += 1) {
     if (!grid.channel[i] || grid.hasUpstream[i]) continue;
-    const path = trace(grid, i, profile);
+    const path = trace(grid, i, local);
     if (path.distance >= MIN_LENGTH) heads.push(path);
   }
   heads.sort((a, b) => b.distance - a.distance || a.cells[0]! - b.cells[0]!);
@@ -270,7 +276,7 @@ export function planDrainage(plan: LandformPlanning, profile: GullyProfile, dens
     const safe = line.findIndex(({ at }) => plan.clearance(...at) < CLEARANCE_FADE + LINE_STEP / 2);
     if (safe === 0 || safe === 1) continue;
     const refined = refineBed(plan, safe < 0 ? line : line.slice(0, safe));
-    const points = cutBranch(plan, profile, refined, safe < 0 ? join : undefined);
+    const points = cutBranch(plan, local, refined, safe < 0 ? join : undefined);
     if (!points.length) continue;
     const sections = Math.ceil((points.length - 1) / (MAX_GULLY_POINTS - 1));
     if (gullies.length + sections > limit) continue;

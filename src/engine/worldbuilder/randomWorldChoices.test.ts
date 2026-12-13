@@ -11,7 +11,7 @@ describe("random world choices", () => {
       const choices = readRandomWorldChoices(JSON.parse(JSON.stringify(naturalShore1203(landform))));
       expect(randomWorldRequest(choices)).toMatchObject({ naturalShore: 1, landform, seed: 1203, settlements: [] });
       expect(randomWorldRequest({ ...choices, size: "2km", seed: 91 })).toHaveProperty("naturalShore", 1);
-      for (const patch of [{ geologyDensity: 0 }, { terrainCharacter: "legacy" }, { cover: "forest" },
+      for (const patch of [{ geologyDensity: 0 }, { geology: false }, { cover: "forest" },
         { landform: "island", islandForm: "broadBody" }, { landform: "hills" }]) {
         expect(readRandomWorldChoices({ ...choices, ...patch }).naturalShore).toBeUndefined();
       }
@@ -23,7 +23,7 @@ describe("random world choices", () => {
     expect(randomWorldRequest(choices)).toMatchObject({ naturalHills: 1, settlements: [], seed: 91, densities: { forest: "high" } });
     expect(randomWorldRequest({ ...choices, seed: 1 })).toHaveProperty("naturalHills", 1);
     for (const patch of [{ lakes: 1 }, { rivers: 1 }, { settlements: ["hamlet"] }, { size: "4km" }, { cover: "forest" },
-      { landform: "coast" }, { terrainCharacter: "legacy" }, { roads: "exits" }]) {
+      { landform: "coast" }, { geology: false }, { roads: "exits" }]) {
       const other = readRandomWorldChoices({ ...choices, ...patch });
       expect(randomWorldRequest(other)).not.toHaveProperty("naturalHills");
     }

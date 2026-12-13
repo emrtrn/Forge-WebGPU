@@ -1,6 +1,6 @@
 import { isId, isJsonObject, type AssetId } from "../../core/index.ts";
 import {
-  GEOLOGY_FORMATION_KINDS, normalizeGeologyErosion, type GeologyErosion, type GeologyFormationKind, type TerrainGeologySelection,
+  GEOLOGY_FORMATION_KINDS, normalizeGeologyErosion, type GeologyErosion, type GeologyFormationKind, type TerrainCharacter, type TerrainGeologySelection,
 } from "../terrain/terrainGeology.ts";
 import { normalizeGeologyCoastProfile, type GeologyCoastProfile } from "../terrain/terrainGeologyCoast.ts";
 
@@ -41,7 +41,7 @@ export interface GullyProfile {
   depth: number;
 }
 
-interface GeologyCharacterProfile {
+export interface GeologyCharacterProfile {
   density: number;
   /** Maximum radial reach and fraction across the long axis, in world metres and a unit ratio. */
   radius: number;
@@ -70,8 +70,23 @@ export interface FormationProfile {
 export interface GeologyProfile {
   version: number;
   cellSize: number;
-  characters: Record<TerrainGeologySelection["character"], GeologyCharacterProfile>;
+  characters: Record<Exclude<TerrainCharacter, "auto">, GeologyCharacterProfile>;
   formations?: FormationProfile;
+}
+
+/** Every number of `from` moved the share `t` of the way to `to`, the same shape as both. */
+export function blendSettings<T>(from: T, to: T, t: number): T {
+  if (typeof from === "number") return (from + ((to as number) - from) * t) as T;
+  if (Array.isArray(from)) return from.map((value: unknown, i) => blendSettings(value, (to as unknown[])[i], t)) as T;
+  if (typeof from !== "object" || from === null) return from;
+  return Object.fromEntries(Object.entries(from).map(([key, value]) =>
+    [key, blendSettings(value, (to as Record<string, unknown>)[key], t)])) as T;
+}
+
+/** A character's settings for the whole world; `auto` gives the middle of the two. */
+export function geologyCharacter(profile: GeologyProfile, character: TerrainCharacter): GeologyCharacterProfile {
+  return character === "auto" ? blendSettings(profile.characters.rugged, profile.characters.terraced, 0.5)
+    : profile.characters[character];
 }
 
 function profileNumber(n: unknown, path: string, min: number, max: number): number {
@@ -172,7 +187,7 @@ export function normalizeGeologyProfile(value: unknown): GeologyProfile {
   const version = number(value.version, "version", 1, 65535);
   if (!Number.isInteger(version) || !isJsonObject(characters)) throw new Error("invalid geology profile version or characters");
   const cellSize = number(value.cellSize, "cellSize", 32, 512);
-  const read = (key: TerrainGeologySelection["character"]): GeologyCharacterProfile => {
+  const read = (key: keyof GeologyProfile["characters"]): GeologyCharacterProfile => {
     const entry = characters[key];
     if (!isJsonObject(entry)) throw new Error(`missing geology profile ${key}`);
     const factors = version >= 4 || entry.formations !== undefined

@@ -7,7 +7,7 @@ import { geologyLattice } from "./geologyLattice.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
 import { COAST_ROCK_REACH, planGeologyCoast } from "./geologyCoast.ts";
 import { planGeologyLandforms } from "./geologyLandforms.ts";
-import type { GeologyProfile } from "./geologyProfile.ts";
+import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { geologyHash as hash } from "./noise.ts";
 import { briefToWorld, briefWorldBounds, GROUND_VEGETATION_FACTORS, type WorldBrief } from "./worldBrief.ts";
 
@@ -16,7 +16,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (!selection) return undefined;
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
   if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
-  const params = profile.characters[selection.character];
+  const params = geologyCharacter(profile, selection.character);
   const coastal = selection.generatorVersion >= 5 && brief.terrain.coast && terrain.ocean && (selection.density ?? params.density ?? 1) > 0;
   if (coastal && !params.coast) throw new Error(`geology generator ${selection.generatorVersion} requires coast in profile ${selection.profile}`);
   const coast = coastal ? planGeologyCoast(brief, terrain, params.coast!) : undefined;
@@ -30,7 +30,9 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
     ...brief.settlements.map((entry) => ({ center: briefToWorld(brief, entry.center), radius: entry.radius ?? 150 })),
     ...brief.landmarks.flatMap((entry) => entry.pad ? [{ center: briefToWorld(brief, entry.at), radius: Math.hypot(...entry.pad.size) / 2 + entry.pad.falloff }] : []),
   ];
-  for (let j = Math.floor(min[1] / cellSize); j < max[1] / cellSize; j += 1) {
+  // `auto` takes its rock from landforms and models; only a fixed character adds the free-standing ellipses.
+  const scattered = selection.character !== "auto";
+  for (let j = Math.floor(min[1] / cellSize); scattered && j < max[1] / cellSize; j += 1) {
     for (let i = Math.floor(min[0] / cellSize); i < max[0] / cellSize; i += 1) {
       const roll = (channel: number): number => hash(seed, i, j, channel) / 2 ** 32;
       if (roll(0) >= (selection.density ?? params.density)) continue;

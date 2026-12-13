@@ -527,7 +527,7 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("valley");
   await field(page, "cover").selectOption("meadow");
-  await field(page, "terrainCharacter").selectOption("terraced");
+  await field(page, "geology").check();
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
@@ -540,7 +540,8 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
   expect(await text(`${source}/level.json`)).not.toBe(original);
   const definition = JSON.parse(await text(`${source}/terrain/terrain.terrain.json`));
-  expect(definition.data.geology.selection).toMatchObject({ character: "terraced", profileVersion: 5 });
-  expect(definition.data.geology.candidates.length).toBeGreaterThan(0);
+  expect(definition.data.geology.selection).toMatchObject({ character: "auto", profileVersion: 5 });
+  expect(definition.data.geology.candidates).toHaveLength(0);
+  expect(definition.data.geology.landforms.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

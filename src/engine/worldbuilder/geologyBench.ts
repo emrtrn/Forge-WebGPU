@@ -165,9 +165,13 @@ function fitBench(shape: SampledBench, clearance: Height): number {
   return good >= 0.55 * count && open >= 0.7 * count ? Math.tan(sum / count * DEG) : 0;
 }
 
-export function planBenches(plan: LandformPlanning, profile: BenchProfile, density: number): SampledBench[] {
+/** `local` replaces the profile and density cell by cell; the bed grid (cell size, bed height, dip) stays `profile`'s. */
+export function planBenches(
+  plan: LandformPlanning, profile: BenchProfile, density: number,
+  local: (x: number, z: number) => { profile: BenchProfile; density: number } = () => ({ profile, density }),
+): SampledBench[] {
   const { bounds: { min, max }, height, clearance, seed, spacing } = plan;
-  const { cellSize, baseStep, aspect, slope, riser, smooth, transition, warp } = profile;
+  const { cellSize, baseStep, aspect, slope, riser } = profile;
   const accepted: SampledBench[] = [];
   if (density <= 0 || profile.radius * aspect < 12 * spacing || Math.min(riser, 1 - riser) * 3 * baseStep < 2 * spacing * Math.tan(slope[0] * DEG)) return accepted;
   const direction = (geologyHash(seed, 0, 0, 80) / 2 ** 32) * 2 * Math.PI;
@@ -178,9 +182,11 @@ export function planBenches(plan: LandformPlanning, profile: BenchProfile, densi
     for (let i = Math.floor(min[0] / cellSize); i * cellSize < max[0]; i += 1) {
       if (accepted.length === MAX_GEOLOGY_LANDFORMS) return accepted;
       const roll = (channel: number): number => geologyHash(seed, i, j, channel) / 2 ** 32;
-      if (roll(16) >= density) continue;
       const left = Math.max(i * cellSize, min[0]), right = Math.min((i + 1) * cellSize, max[0]);
       const top = Math.max(j * cellSize, min[1]), bottom = Math.min((j + 1) * cellSize, max[1]);
+      const here = local((left + right) / 2, (top + bottom) / 2);
+      if (roll(16) >= here.density) continue;
+      const { aspect, slope, riser, smooth, transition, warp, run, radius: reach } = here.profile;
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const x = left + (right - left) * (0.2 + 0.6 * roll(18 + 2 * attempt));
         const z = top + (bottom - top) * (0.2 + 0.6 * roll(19 + 2 * attempt));
@@ -189,7 +195,7 @@ export function planBenches(plan: LandformPlanning, profile: BenchProfile, densi
         const gz = (height(x, z + 28) - height(x, z - 28)) / 56;
         const angle = Math.atan(Math.hypot(gx, gz)) / DEG;
         if (angle < slope[0] * 0.35 || angle > slope[1] + 12) continue;
-        let radius = profile.radius * (0.87 + 0.13 * roll(17));
+        let radius = reach * (0.87 + 0.13 * roll(17));
         let found = false;
         for (let shrink = 0; shrink <= 2 && radius * aspect >= 12 * spacing; shrink += 1, radius *= 0.8) {
           const bench: GeologyBench = {
@@ -201,7 +207,7 @@ export function planBenches(plan: LandformPlanning, profile: BenchProfile, densi
           const shape = prepareBench(ellipse, height);
           const grade = fitBench(shape, clearance);
           if (grade === 0) continue;
-          bench.step = baseStep * Math.round(Math.max(1, Math.min(3, profile.run * grade / baseStep)));
+          bench.step = baseStep * Math.round(Math.max(1, Math.min(3, run * grade / baseStep)));
           if (Math.min(riser, 1 - riser) * bench.step / grade < 2 * spacing) continue;
           accepted.push(shape);
           found = true;

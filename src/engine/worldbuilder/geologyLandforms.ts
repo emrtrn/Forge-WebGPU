@@ -8,8 +8,9 @@ import { planDrainage } from "./geologyDrainage.ts";
 import { createRegionalErosion } from "./geologyErosion.ts";
 import { createLandformBuckets, nearestGully, type Segment } from "./geologyFootprints.ts";
 import { CLEARANCE_FADE, smoothstep, type Bounds, type Height, type LandformPlanning } from "./geologyLandformMath.ts";
-import type { GeologyProfile } from "./geologyProfile.ts";
+import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { COAST_ROCK_REACH } from "./geologyCoast.ts";
+import { createCharacterSampler } from "./geologyRegions.ts";
 import { oceanLandDistance } from "./island.ts";
 import { fbm } from "./noise.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
@@ -79,17 +80,23 @@ export function planGeologyLandforms(
   brief: WorldBrief, terrain: BriefTerrain, profile: GeologyProfile, selection: TerrainGeologySelection, seed: number,
 ): GeologyLandform[] {
   if (selection.generatorVersion < 2) return [];
-  const params = profile.characters[selection.character].landforms;
+  const params = geologyCharacter(profile, selection.character).landforms;
   if (!params) throw new Error(`geology generator ${selection.generatorVersion} requires landforms in profile ${selection.profile} for ${selection.character}`);
   const bounds = briefWorldBounds(brief);
   const clearance = createClearance(brief, terrain, bounds);
   const plan: LandformPlanning = { height: terrain.height, clearance, bounds, spacing: brief.terrain.spacing, seed };
   // The override scales bench frequency and the share of land eligible for dissection.
   const scale = selection.density === undefined ? 1 : selection.density / 0.5;
-  const benches = planBenches(plan, params.bench, Math.min(1, params.bench.density * scale));
+  const local = createCharacterSampler(profile, selection, bounds, terrain);
+  const scaled = <P extends { density: number }>(at: (x: number, z: number) => P) => (x: number, z: number) => {
+    const settings = at(x, z);
+    return { profile: settings, density: Math.min(1, settings.density * scale) };
+  };
+  const benches = planBenches(plan, params.bench, Math.min(1, params.bench.density * scale),
+    scaled(local((character) => character.landforms!.bench)));
   const height = createLandformHeight(plan.height, bounds, clearance, seed, benches, [], 0, 0);
   const gullies = planDrainage({ ...plan, height }, params.gully, Math.min(1, params.gully.density * scale),
-    MAX_GEOLOGY_LANDFORMS - benches.length);
+    MAX_GEOLOGY_LANDFORMS - benches.length, scaled(local((character) => character.landforms!.gully)));
   return [...benches.map(({ bench }) => bench), ...gullies];
 }
 
