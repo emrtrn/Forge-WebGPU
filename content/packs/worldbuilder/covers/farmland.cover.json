@@ -44,10 +44,11 @@
         "physicalMaterial": "default"
       },
       {
-        "id": "asphalt",
-        "name": "Asphalt",
-        "color": "#3d3d3f",
-        "physicalMaterial": "stone"
+        "id": "road",
+        "name": "Road",
+        "color": "#8f877a",
+        "material": "ast_a44f386e641435b2260732fd15a1f5df",
+        "physicalMaterial": "default"
       },
       {
         "id": "field-gold",
@@ -69,7 +70,7 @@
       "rock": "rock",
       "bed": "riverbed",
       "pad": "dirt",
-      "road": "asphalt",
+      "road": "road",
       "fields": ["field-gold", "dirt"]
     },
     "rock": {

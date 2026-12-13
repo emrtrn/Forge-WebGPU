@@ -2852,7 +2852,7 @@
       "avoidPaint": [
         "forest",
         "waterside",
-        "asphalt"
+        "road"
       ]
     },
     {
@@ -2906,7 +2906,7 @@
       "avoidPaint": [
         "forest",
         "waterside",
-        "asphalt"
+        "road"
       ]
     },
     {
@@ -2960,7 +2960,7 @@
       "avoidPaint": [
         "forest",
         "waterside",
-        "asphalt"
+        "road"
       ]
     },
     {
@@ -3014,7 +3014,7 @@
       "avoidPaint": [
         "forest",
         "waterside",
-        "asphalt"
+        "road"
       ]
     },
     {

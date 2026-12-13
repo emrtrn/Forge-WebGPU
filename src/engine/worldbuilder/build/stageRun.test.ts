@@ -36,7 +36,7 @@ function recipe(): WorldRecipe {
 function terrains(): StageTerrain[] {
   const terrain = (id: string, min: [number, number], max: [number, number], splines: TerrainSpline[] = []): StageTerrain => ({
     id, min, max, locked: false, splines,
-    layers: [{ id: "grass", name: "Grass" }, { id: "asphalt", name: "Asphalt" }, { id: "dirt", name: "Dirt" }],
+    layers: [{ id: "grass", name: "Grass" }, { id: "road", name: "Road" }, { id: "dirt", name: "Dirt" }], roadLayer: "road",
   });
   const manual: TerrainSpline = {
     id: "spline-1", coordinateSpace: "world",
@@ -80,7 +80,7 @@ describe("runStage", () => {
     assert.deepEqual(main.segments[0], {
       id: "s0", startPointId: "p0", endPointId: "p1",
       deform: { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true },
-      paint: { enabled: true, layerId: "asphalt", strength: 1 },
+      paint: { enabled: true, layerId: "road", strength: 1 },
       mesh: { enabled: true, assetId: "mesh:road-asphalt", alignToTerrain: true, deform: true, collision: true },
     });
 
@@ -89,7 +89,7 @@ describe("runStage", () => {
       "guide points are kept as vertices; each leg is split into runs of at most ROUTE_SPACING");
     assert.ok(spur.points.every((point, index) => index === 0
       || Math.hypot(point.position[0] - spur.points[index - 1]!.position[0], point.position[2] - spur.points[index - 1]!.position[2]) <= ROUTE_SPACING));
-    assert.deepEqual(spur.segments[0]!.paint, { enabled: true, layerId: "dirt", strength: 1 });
+    assert.deepEqual(spur.segments[0]!.paint, { enabled: true, layerId: "road", strength: 1 }, "every class paints the one road layer (PRI-K1)");
     assert.equal(spur.segments[0]!.mesh, undefined);
 
     assert.deepEqual(run.recipeAfter.generatedBy.splines, {

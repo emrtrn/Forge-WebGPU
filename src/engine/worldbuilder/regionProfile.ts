@@ -59,8 +59,6 @@ export interface RoadSpec {
   sidewalk?: number;
   maxSlopeDeg: number;
   minTurnRadius: number;
-  /** Terrain paint layer name hint; its physical material drives wheels (T27). */
-  surfaceLayer?: string;
   /** Asset id of the road surface mesh a road spline sweeps (with collision). */
   meshAsset?: string;
 }
@@ -250,8 +248,7 @@ function normalizeRoads(ctx: Ctx, value: unknown): Partial<Record<RoadClass, Roa
       if (sidewalk !== null) road.sidewalk = sidewalk;
     }
     if (spec.surfaceLayer !== undefined) {
-      if (typeof spec.surfaceLayer === "string" && spec.surfaceLayer.trim()) road.surfaceLayer = spec.surfaceLayer;
-      else issue(c, `${p}.surfaceLayer`, "must be a non-empty layer name");
+      issue(c, `${p}.surfaceLayer`, "was removed (PRI-K1): every road paints its ground cover's road layer (roles.road); the field is ignored");
     }
     if (spec.meshAsset !== undefined) {
       if (typeof spec.meshAsset === "string" && spec.meshAsset.trim()) road.meshAsset = spec.meshAsset;

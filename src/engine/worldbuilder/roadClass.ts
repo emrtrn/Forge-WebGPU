@@ -8,11 +8,11 @@ import type { RegionProfile } from "./regionProfile.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
 export interface ResolvedRoadClass {
+  roadClass: RoadClass;
   /** Full width: carriageway + both shoulders, metres. */
   width: number;
   maxSlopeDeg: number;
   minTurnRadius: number;
-  surfaceLayer?: string;
   meshAsset?: string;
   /** false: the region profile has no spec for the class; the values are defaults. */
   specified: boolean;
@@ -29,12 +29,12 @@ const DEFAULTS: Record<RoadClass, { width: number; maxSlopeDeg: number; minTurnR
 
 export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass): ResolvedRoadClass {
   const spec = profile?.roads[roadClass];
-  if (!spec) return { ...DEFAULTS[roadClass], specified: false };
+  if (!spec) return { roadClass, ...DEFAULTS[roadClass], specified: false };
   return {
+    roadClass,
     width: spec.width + 2 * spec.shoulder,
     maxSlopeDeg: spec.maxSlopeDeg,
     minTurnRadius: spec.minTurnRadius,
-    ...(spec.surfaceLayer ? { surfaceLayer: spec.surfaceLayer } : {}),
     ...(spec.meshAsset ? { meshAsset: spec.meshAsset } : {}),
     specified: true,
   };

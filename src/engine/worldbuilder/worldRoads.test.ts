@@ -58,7 +58,7 @@ interface World {
 function world(): World {
   const terrain = (id: string, min: [number, number], max: [number, number], splines: TerrainSpline[] = []): StageTerrain => ({
     id, min, max, locked: false, splines,
-    layers: [{ id: "grass", name: "Grass" }, { id: "asphalt", name: "Asphalt" }, { id: "dirt", name: "Dirt" }],
+    layers: [{ id: "grass", name: "Grass" }, { id: "road", name: "Road" }, { id: "dirt", name: "Dirt" }], roadLayer: "road",
   });
   const manual: TerrainSpline = {
     id: "spline-1", coordinateSpace: "world",
@@ -171,7 +171,8 @@ export function registerWorldRoadsTests(check: Check): void {
     ]);
     const out = spline(state, EAST, "wb-road-out");
     assert.ok(out.points.slice(1).every((point) => point.position[1] === out.points[1]!.position[1]));
-    assert.equal(spline(state, WEST, "wb-road-main").segments[0]!.paint, undefined);
+    assert.deepEqual(spline(state, WEST, "wb-road-main").segments[0]!.paint, { enabled: true, layerId: "road", strength: 1 },
+      "with no profile spec a road still paints the terrain's road layer (PRI-K1)");
 
     const broken = planStage({
       // @ts-expect-error Forge never type-checked its tests: Forge stages carried a generator version, cut with the re-run surface (type-only).

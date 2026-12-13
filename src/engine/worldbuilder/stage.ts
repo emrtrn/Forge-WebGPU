@@ -29,6 +29,8 @@ export interface StageTerrain {
   readonly min: WorldPoint;
   readonly max: WorldPoint;
   readonly layers: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  /** The paint layer every road and street paints: the ground cover's `roles.road` (PRI-K1). Absent: roads carry no paint. */
+  readonly roadLayer?: string;
   /** The definition's splines as they are now. */
   readonly splines: readonly TerrainSpline[];
   /** A locked terrain's splines are never written. */

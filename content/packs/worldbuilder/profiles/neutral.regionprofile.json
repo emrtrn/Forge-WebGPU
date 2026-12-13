@@ -14,8 +14,7 @@
         "shoulder": 1,
         "sidewalk": 1.5,
         "maxSlopeDeg": 10,
-        "minTurnRadius": 30,
-        "surfaceLayer": "Asphalt"
+        "minTurnRadius": 30
       },
       "local": {
         "width": 5,
@@ -27,8 +26,7 @@
         "width": 3.5,
         "shoulder": 0,
         "maxSlopeDeg": 20,
-        "minTurnRadius": 8,
-        "surfaceLayer": "Dirt"
+        "minTurnRadius": 8
       }
     },
     "streetPattern": {

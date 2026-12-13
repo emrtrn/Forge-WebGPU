@@ -101,6 +101,16 @@ export function registerRegionProfileTests(check: Check): void {
     ]);
     assert.equal(profile!.streetPattern.linear, 1);
   });
+
+  check("region profile: a road's old surfaceLayer is reported as removed (PRI-K1)", () => {
+    const input = neutral();
+    input.roads.track.surfaceLayer = "Dirt";
+    const { profile, issues } = normalizeRegionProfile(input);
+    assert.deepEqual(issues, [
+      "roads.track.surfaceLayer: was removed (PRI-K1): every road paints its ground cover's road layer (roles.road); the field is ignored",
+    ]);
+    assert.ok(profile!.roads.track && !("surfaceLayer" in profile!.roads.track));
+  });
 }
 
 registerRegionProfileTests(test as unknown as Parameters<typeof registerRegionProfileTests>[0]);

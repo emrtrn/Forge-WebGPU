@@ -11,7 +11,7 @@ export function createErosionPaint(cover: GroundCover | null, talus: number): ((
   const layers = cover?.layers ?? PILOT_TUNING.layers;
   const roles: CoverRoles = cover?.roles ?? {
     pad: PILOT_TUNING.padPaint.layerId, rock: "rock", open: "meadow", forest: "forest",
-    bed: "riverbed", road: "asphalt",
+    bed: "riverbed", road: PILOT_TUNING.roadLayer,
   };
   const { pad, rock, open, forest, bed, road, seabed, snow, waterside, fields } = roles;
   const protectedLayers = new Set([bed, road, seabed, snow, waterside, ...(fields ?? [])]);

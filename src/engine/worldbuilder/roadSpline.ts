@@ -6,10 +6,16 @@
  * Spline data only (decision 19): the mesh and collision come from the
  * segment `mesh` config (the region profile's `meshAsset`), and the segments
  * carry the deform/paint config the editor's explicit Deform / Paint buttons
- * use. Nothing here edits terrain heights or paint. Dependency-free.
+ * use. Nothing here edits terrain heights or paint. Every class paints the
+ * terrain's one road layer (`StageTerrain.roadLayer`, the ground cover's
+ * `roles.road`; PRI-K1): the road's surface is its mesh, not the paint.
+ * A `path` is a ground-only road: no mesh, and its width wanders with the
+ * spline's id so its edge is not a ruled line. Dependency-free.
  */
 import type { ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "../terrain/landscape.ts";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
+import { hashString } from "../procgen/random.ts";
+import { gradientNoise } from "./noise.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass, type ResolvedRoadClass } from "./roadClass.ts";
 import type { StageInput, StageTerrain } from "./stage.ts";
@@ -17,6 +23,9 @@ import type { RoadClass } from "./vocabulary.ts";
 
 /** Blend distance beyond the road edge for the explicit Deform / Paint buttons, metres. */
 const ROAD_FALLOFF = 3;
+/** A path's width wanders by this share either way, over about this many metres. */
+const PATH_WIDTH_WANDER = 0.35;
+const PATH_WIDTH_WAVELENGTH = 9;
 
 export function roadSpec(
   input: StageInput,
@@ -43,15 +52,19 @@ export function roadSpline(
   /** Segment indices that are bridge spans: they leave the ground and its paint alone and carry no mesh (the deck is the road). */
   bridges: ReadonlySet<number> = new Set(),
 ): WorldTerrainSpline {
+  const path = road.roadClass === "path";
+  const seed = path ? hashString(id) : 0;
   const points: ForgeLandscapeSplinePoint[] = route.map(([x, z], index) => ({
     id: `p${index}`,
     position: [round(x), round(heights[index]!), round(z)],
-    width: round(road.width),
+    width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.width),
     falloff: ROAD_FALLOFF,
   }));
-  const layerId = road.surfaceLayer === undefined ? undefined : paintLayer(terrain, road.surfaceLayer);
-  if (road.surfaceLayer !== undefined && layerId === undefined) {
-    warnOnce(`layer:${terrain.id}:${road.surfaceLayer}`, `terrain ${terrain.id} has no paint layer "${road.surfaceLayer}"; its roads carry no paint`);
+  const layerId = terrain.roadLayer === undefined ? undefined : paintLayer(terrain, terrain.roadLayer);
+  if (layerId === undefined) {
+    warnOnce(`layer:${terrain.id}`, terrain.roadLayer === undefined
+      ? `terrain ${terrain.id} has no road layer; its roads carry no paint`
+      : `terrain ${terrain.id} has no paint layer "${terrain.roadLayer}"; its roads carry no paint`);
   }
   const segments: ForgeLandscapeSplineSegment[] = points.slice(1).map((point, index) => (bridges.has(index) ? {
     id: `s${index}`,
@@ -64,7 +77,7 @@ export function roadSpline(
     endPointId: point.id,
     deform: { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true },
     ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: 1 } }),
-    ...(road.meshAsset === undefined ? {} : {
+    ...(road.meshAsset === undefined || path ? {} : {
       mesh: { enabled: true, assetId: road.meshAsset, alignToTerrain: true, deform: true, collision: true },
     }),
   }));

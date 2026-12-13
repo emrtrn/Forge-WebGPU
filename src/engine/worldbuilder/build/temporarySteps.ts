@@ -45,9 +45,11 @@ export const PILOT_TUNING = {
     { id: "rock", name: "Rock", color: "#8b8a84", material: "ast_a0f2761841bb4a2c535ab90e138a4d06" /* starter: lt-rock */, physicalMaterial: "default" },
     { id: "dirt", name: "Dirt", color: "#8a6441", material: "ast_a44f386e641435b2260732fd15a1f5df" /* starter: lt-earth */, physicalMaterial: "default" },
     { id: "riverbed", name: "River Bed", color: "#6f6a5c", material: "ast_6a568eb7744bd026ed95c740af8767c5" /* starter: M_Sand_Dry */, physicalMaterial: "default" },
-    // Paint of the region profile's collector and arterial roads; no asphalt material yet, the tint stands in.
-    { id: "asphalt", name: "Asphalt", color: "#3d3d3f", physicalMaterial: "stone" },
+    // The one road layer (PRI-K1): every road class paints it; the road's surface is its mesh.
+    { id: "road", name: "Road", color: "#8f877a", material: "ast_a44f386e641435b2260732fd15a1f5df" /* starter: lt-earth */, physicalMaterial: "default" },
   ] satisfies WorldTerrainLayerDef[],
+  /** The pilot palette's road layer: every road paints it (PRI-K1). */
+  roadLayer: "road",
   /** Settlement ground painted under every building pad, so no plant grows there; metres of easing beyond the pad. */
   padPaint: { layerId: "dirt", fade: 1.5 },
   /** Plants grow from the paint, so the road, the river and the clearing stay free of them. */

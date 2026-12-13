@@ -100,7 +100,7 @@ function orient(modules: FormationModule[], sample: SampleHeight, clear: Field, 
 
 function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, write: Write, clear: Field, features: HillFeatures, log: CoverLog) {
   const { spacing, origin: [x0, , z0], tileQuads: q, geology } = def;
-  if (!geology || def.layers.map(l => l.id).join(",") !== "meadow,forest,rock,dirt,riverbed,asphalt,meadow-islands")
+  if (!geology || def.layers.map(l => l.id).join(",") !== "meadow,forest,rock,dirt,riverbed,road,meadow-islands")
     throw Error("Natural Hills requires the Meadow ground cover");
   const w = def.tilesX * q + 1, n = w * w, field = () => new Float32Array(n);
   const heights = field(), wood = field(), stone = field(), apron = field(), edge = field(), drain = field();
