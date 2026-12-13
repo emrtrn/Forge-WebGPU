@@ -79,7 +79,7 @@ function validSource(source: DistanceSource): boolean {
 }
 
 /** Separable box blur, three passes (close to a Gaussian). */
-function blurField(field: Field, radius: number): Field {
+export function blurField(field: Field, radius: number): Field {
   if (radius < 1) return field;
   const { width, depth } = field;
   let values = field.values;

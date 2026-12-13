@@ -22,6 +22,7 @@ import type { RoadClass } from "./vocabulary.ts";
 import { randomWater } from "./randomWater.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
+import { islandBearing } from "./islandRelief.ts";
 
 /**
  * World sizes by edge length in km, every one 2 m between vertices: tiles per side and quads per tile.
@@ -176,6 +177,29 @@ function random(seed: number): () => number {
 const round = (value: number): number => Math.round(value * 10) / 10;
 const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// On small islands an end-to-end road can flatten the entire ridge. Prefer
+// short connections on dry lowlands, away from the deep interior.
+function islandSiteCost(candidate: Point, placed: { at: Point }[], inland: number, shore: (x: number, z: number) => number): number {
+  // Anchor the first site towards an end of the island. A central anchor
+  // forces the road across the ridge even when both centres are low.
+  if (!placed.length) return inland - .45 * Math.hypot(...candidate);
+  const nearest = placed.reduce((a, b) => distance(a.at, candidate) <= distance(b.at, candidate) ? a : b).at;
+  const length = distance(candidate, nearest);
+  const steps = Math.ceil(length / 48);
+  let depth = inland;
+  let clearance = inland;
+  for (let i = 1; i < steps; i++) {
+    const east = candidate[0] + (nearest[0] - candidate[0]) * i / steps;
+    const north = candidate[1] + (nearest[1] - candidate[1]) * i / steps;
+    const d = shore(east, -north);
+    clearance = Math.min(clearance, d);
+    depth = Math.max(depth, d);
+  }
+  // The road planner can bend around a bay. A weak straight connection
+  // should lose to a dry one, never remove a valid settlement.
+  return inland + depth + length * .5 + Math.max(0, 60 - clearance) * 20;
+}
+
 /** World extent of a size, metres. */
 export function worldExtent(size: WorldSize): number {
   return WORLD_SIZES[size].tiles * WORLD_SIZES[size].quads * WORLD_SPACING;
@@ -201,6 +225,15 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const island = options.landform !== "island" ? undefined : form === "shelteredBay"
     ? generateShelteredBay(extent, options.seed) : generateIslandFamily(form, extent, options.seed);
   const bay = form === "shelteredBay" ? island : undefined;
+  // Natural Shore v1 has its own reviewed terrain and cape profile.
+  let bayRidge: number | undefined;
+  if (bay?.headland && !options.naturalShore) {
+    bay.reliefForm = "shelteredBay";
+    bay.headland.height = round(bay.headland.height * { low: .3, medium: .48, high: .68 }[options.mountainHeight]);
+    // The ridge runs across the mainland, perpendicular to the cape.
+    const [east, north] = bay.headland.center;
+    bayRidge = Math.atan2(east - bay.center[0], north - bay.center[1]) - Math.PI / 2;
+  }
   const coastal = options.landform === "coast" ? { center: [0, 0] as Point, seaSide: options.seaSide ?? "west", shoreWidth: 60, landHeight: 12, beachWidth: 62.5 } : undefined;
   const ocean = island || coastal ? { id: "ocean", surfaceElevation: 0, offshoreDepth: 40, shoreProfile: { ...DEFAULT_OCEAN_SHORE_PROFILE } } : undefined;
   if (coastal) {
@@ -248,13 +281,24 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   // A valley with a river: the side of the floor its settlements take, from the water's own stream.
   const settlementSide = valley && (options.rivers ?? 0) > 0 ? (random((options.seed ^ 0x2545f491) >>> 0)() < 0.5 ? -1 : 1) : 0;
   // Settlements: random centres inside the map (and on the valley floor), kept apart.
+  const smallIsland = options.size === "1km" && !!island?.reliefForm;
   const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number }> = [];
   options.settlements.forEach((settlement, index) => {
     const spec = SETTLEMENT_TYPES[settlement.type];
-    const radius = settlement.radius ?? spec.radius;
+    // Fit the default search disk around the built core, retaining the full
+    // 40 m clear band. Custom radii and larger populations keep their reach.
+    const compact = smallIsland && settlement.radius === undefined && (settlement.population ?? spec.population) <= spec.population;
+    const radius = compact ? { village: 140, hamlet: 70, town: spec.radius }[settlement.type] : settlement.radius ?? spec.radius;
+    // A bay village can grow along the inner bank. Keep its centre and
+    // 60 m access road dry even on the smallest mapped shore.
+    const shoreMargin = compact && bay && settlement.type === "village" ? 100 : Math.max(90, radius * .6 + 30);
     const margin = Math.max(radius * 0.6 + 40, 0.1 * extent);
     let at: Point | null = null;
-    for (let attempt = 0; attempt < 400 && !at; attempt += 1) {
+    let best = Infinity;
+    // The strip between the ridge and the inner shore is particularly
+    // narrow in a 1 km bay. Sample it more densely before choosing a site.
+    const attempts = smallIsland && bayRidge !== undefined ? 2400 : 400;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const north = -half + margin + next() * (extent - 2 * margin);
       const [floorW, floorE] = valley ? floorAt(north) : [0, 0];
       // With a river, a valley's settlements keep to one side of its floor and leave the other to the water.
@@ -263,8 +307,18 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
         ? (floorW + floorE) / 2 + (settlementSide === 0 ? across * 0.25 : settlementSide * (0.3 + 0.12 * Math.abs(across))) * (floorE - floorW)
         : -half + margin + next() * (extent - 2 * margin);
       const candidate: Point = [round(east), round(north)];
-      if (coast && oceanLandDistance(coast, candidate[0], -candidate[1]) < Math.max(90, radius * .6 + 30)) continue;
-      if (placed.every((other) => distance(other.at, candidate) >= (other.radius + radius) * 0.9 + 60)) at = candidate;
+      const inland = coast ? oceanLandDistance(coast, candidate[0], -candidate[1]) : Infinity;
+      if (inland < shoreMargin) continue;
+      if (placed.some(other => distance(other.at, candidate) < (other.radius + radius) * 0.9 + 60)) continue;
+      if (!smallIsland && bayRidge === undefined) { at = candidate; break; }
+      let cost = islandSiteCost(candidate, placed, inland, coast!.distance);
+      if (bayRidge !== undefined) {
+        // Leave the rear slope and the rocky tip free. Prefer the low
+        // banks beside the inlet, where a road needs little levelling.
+        const across = east * Math.cos(bayRidge) - north * Math.sin(bayRidge);
+        cost += 2 * Math.abs(across - extent * .04);
+      }
+      if (cost < best) { at = candidate; best = cost; }
     }
     if (!at) {
       notes.push(`settlement ${index + 1} (${settlement.type}): no room left on this map; left out`);
@@ -361,8 +415,21 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   if (options.landform === "hills") relief.hills = { height: hillHeight, wavelength: 320 };
   if (island || coastal) {
     relief.hills = { height: hillHeight * (bay ? .3 : .5), wavelength: 260 };
-    const massif = bay ? .28 : .55;
+    const massif = bay && !bay.reliefForm ? .28 : .55;
     relief.mountains = { ...mountains, height: round(mountains.height * massif), lift: round(mountains.lift * massif) };
+    if (island?.reliefForm && island.outline) {
+      // Keep part of the height as a continuous backbone under the individual crests.
+      const family = island.reliefForm;
+      // A 1 km island has much less space between its beach and the crest.
+      const total = (relief.mountains.height + relief.mountains.lift) * Math.min(1, Math.sqrt(extent / 2048));
+      relief.clear!.settlements.falloff = Math.min(relief.clear!.settlements.falloff, round(extent * .11));
+      if (smallIsland) relief.clear!.roads.falloff = 90;
+      relief.mountains.directionDeg = family === "shelteredBay" ? round(bayRidge! * 180 / Math.PI) : islandBearing(island.outline, family);
+      relief.mountains.spurStretch = family === "longRidge" ? .32 : family === "twoRegions" ? .68 : .5;
+      relief.mountains.wavelength = round(220 + extent * .18);
+      relief.mountains.lift = round(total * (family === "longRidge" ? .48 : .34));
+      relief.mountains.height = round(total - relief.mountains.lift);
+    }
   }
   if (options.landform === "mountains") {
     relief.hills = { height: 8, wavelength: 300 };

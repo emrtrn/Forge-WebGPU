@@ -116,7 +116,12 @@ export function islandHeight(brief: WorldBrief, ocean: OceanContext, x: number, 
   const dryRamp = island.shoreWidth * ((brief.terrain.coast?.beachWidth ?? 25) / 25);
   const base = island.landHeight * smooth(d / dryRamp);
   const inland = Math.max(-island.landHeight * .5, relief);
-  const ordinary = ocean.surfaceLevel + base + inland * smooth((d - dryRamp) / dryRamp);
+  // Family mountains already taper towards the water. Avoid concentrating
+  // their rise in a second steep ramp immediately behind the beach.
+  const form = brief.terrain.island?.reliefForm;
+  const rise = form === "shelteredBay" ? d / (dryRamp * 1.65)
+    : form ? (d - dryRamp * .5) / (dryRamp * 1.5) : (d - dryRamp) / dryRamp;
+  const ordinary = ocean.surfaceLevel + base + inland * smooth(rise);
   if (!exposure) return ordinary;
   // Fractures vary both the angle of the face and its crest. A single continuous
   // rise avoids a level shelf between the coastal ramp and the inland relief.

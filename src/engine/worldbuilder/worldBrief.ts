@@ -16,7 +16,7 @@
  */
 import { isId, type AssetId } from "../../core/index.ts";
 import { metricElevationToWorld, metricToWorld, type MetricFrame } from "./metricFrame.ts";
-import { ISLAND_RADIAL_SAMPLES } from "./islandShape.ts";
+import { ISLAND_FORMS, ISLAND_RADIAL_SAMPLES, type IslandForm } from "./islandShape.ts";
 import { validIslandOutline } from "./islandOutline.ts";
 import { GEOLOGY_PROFILES } from "./geologyProfile.ts";
 import {
@@ -111,6 +111,8 @@ export interface BriefTerrain {
   relief?: BriefRelief;
   /** Shared shoreline. An authored outline uses absolute east/north metres. */
   island?: { center: BriefPoint; radius: number; shoreWidth: number; landHeight: number; radii?: number[]; outline?: BriefPoint[];
+    /** Opt-in for new family outlines. Older outlines retain their original relief. */
+    reliefForm?: IslandForm;
     headland?: { center: BriefPoint; radius: number; height: number } };
   coast?: { center: BriefPoint; seaSide: "west" | "east" | "north" | "south"; shoreWidth: number; landHeight: number; beachWidth?: number };
 }
@@ -460,7 +462,7 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
   if (value.island !== undefined) {
     if (!isRecord(value.island)) return reject(ctx, "terrain.island", "must be an object");
     const raw = value.island;
-    for (const key of Object.keys(raw)) if (!["center", "radius", "shoreWidth", "landHeight", "radii", "outline", "headland"].includes(key)) issue(ctx, `terrain.island.${key}`, "is not an island field");
+    for (const key of Object.keys(raw)) if (!["center", "radius", "shoreWidth", "landHeight", "radii", "outline", "reliefForm", "headland"].includes(key)) issue(ctx, `terrain.island.${key}`, "is not an island field");
     const center = requirePoint(ctx, "terrain.island.center", raw.center);
     const radius = positive(ctx, "terrain.island.radius", raw.radius, 10000);
     const shoreWidth = positive(ctx, "terrain.island.shoreWidth", raw.shoreWidth, 1000);
@@ -484,6 +486,11 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
         if (ring && validIslandOutline(ring, center)) island.outline = ring;
         else if (ring) issue(ctx, "terrain.island.outline", "requires a simple ring with the center in its interior");
       }
+    }
+    if (raw.reliefForm !== undefined) {
+      if (!isOneOf(ISLAND_FORMS, raw.reliefForm) || !island.outline || (raw.reliefForm === "shelteredBay") !== (raw.headland !== undefined)) {
+        issue(ctx, "terrain.island.reliefForm", "requires an outline and a supported form; only shelteredBay requires a headland");
+      } else island.reliefForm = raw.reliefForm;
     }
     if (raw.headland !== undefined) {
       const path = "terrain.island.headland", h = raw.headland;

@@ -43,6 +43,7 @@ import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
+import { islandMountainWeight } from "./islandRelief.ts";
 import { createCoastTerrain } from "./geologyCoast.ts";
 import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
@@ -325,7 +326,7 @@ export function briefProtectionSources(brief: WorldBrief, shapes = brief.valleys
 }
 
 /** The brief's hills and mountains as a height offset, or null without relief. */
-function reliefOffset(brief: WorldBrief, shapes: ValleyShape[]): ((x: number, z: number) => number) | null {
+function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanContext): ((x: number, z: number) => number) | null {
   const relief = brief.terrain.relief;
   if (!relief || (!relief.hills && !relief.mountains)) return null;
   const sources = briefProtectionSources(brief, shapes);
@@ -354,11 +355,16 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[]): ((x: number, z:
     protections,
   });
   const hills = relief.hills;
+  const form = brief.terrain.island?.reliefForm;
+  const islandWeight = form && mountains && ocean
+    ? islandMountainWeight(form, mountains.directionDeg, brief.seed, bounds, ocean, sources.settlements, relief.clear.settlements.inner)
+    : undefined;
   return (x, z) => {
-    let offset = mountains ? macro.displacementAt(x, z) : 0;
+    const weight = islandWeight?.(x, z) ?? 1;
+    let offset = mountains && weight > 0 ? macro.displacementAt(x, z) * weight : 0;
     if (hills && hills.height > 0) {
       const keep = HILLS_KEPT_CLEAR + (1 - HILLS_KEPT_CLEAR) * macro.weightAt(x, z);
-      offset += hills.height * HILLS_GAIN * fbm(x / hills.wavelength, z / hills.wavelength, 4, brief.seed + 7) * keep;
+      offset += hills.height * HILLS_GAIN * fbm(x / hills.wavelength, z / hills.wavelength, 4, brief.seed + 7) * keep * (.5 + .5 * weight);
     }
     return offset;
   };
@@ -371,7 +377,8 @@ export function createBriefTerrain(
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
   const datum = briefElevationToWorld(brief, 0);
   const deferred: string[] = [];
-  const relief = reliefOffset(brief, shapes);
+  const baseOcean = islandOcean(brief);
+  const relief = reliefOffset(brief, shapes, baseOcean);
 
   const valleyGround = (x: number, z: number): number => {
     if (shapes.length === 0) return datum;
@@ -379,7 +386,6 @@ export function createBriefTerrain(
     for (const shape of shapes) lowest = Math.min(lowest, valleyShapeGround(shape, seed, x, z));
     return lowest;
   };
-  const baseOcean = islandOcean(brief);
   const rockyCoast = coast && brief.terrain.coast && baseOcean ? (() => {
     const { settlements, pads } = briefProtectionSources(brief, shapes);
     return createCoastTerrain(brief, baseOcean, coast, offset, [
@@ -391,7 +397,11 @@ export function createBriefTerrain(
   const ground = rockyCoast
     ? (x: number, z: number): number => rockyCoast.ground(x, z, relief?.(x, z) ?? 0)
     : ocean
-    ? (x: number, z: number): number => islandHeight(brief, ocean, x, z, relief?.(x, z) ?? 0)
+    ? (x: number, z: number): number => {
+      // The seabed depends only on distance. Never sample mountain noise there.
+      const d = ocean.distance(x, z);
+      return islandHeight(brief, ocean, x, z, d < 0 ? 0 : relief?.(x, z) ?? 0, d);
+    }
     : relief ? (x: number, z: number): number => valleyGround(x, z) + relief(x, z) : valleyGround;
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
     let best: (ValleyPosition & { plain: number }) | null = null;
@@ -466,7 +476,7 @@ export function createBriefTerrain(
   };
 
   /** Ground with the river beds carved in. */
-  const riverCarved = (x: number, z: number): number => {
+  const riverCarved = !courses.length ? ground : (x: number, z: number): number => {
     let result = ground(x, z);
     for (const hit of nearby(x, z)) {
       const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
@@ -484,16 +494,16 @@ export function createBriefTerrain(
       && z > lake.min[1] - lake.transition && z < lake.max[1] + lake.transition)
     .map((lake) => ({ lake, inside: lakeBedDistance(lake.polygon, x, z) }))
     .filter((hit) => hit.inside > -hit.lake.transition);
-  const height = (x: number, z: number): number => {
+  const height = !lakes.length ? riverCarved : (x: number, z: number): number => {
     let result = riverCarved(x, z);
     for (const { lake, inside } of lakeHits(x, z)) {
       result = Math.min(result, lakeBedTarget(lake.surface, lake.depth, lake.shoreSlopeDeg, lake.transition, inside, lake.shelf));
     }
     return result;
   };
-  const lake = (x: number, z: number): LakeHit | null =>
+  const lake = !lakes.length ? () => null : (x: number, z: number): LakeHit | null =>
     lakeHits(x, z).reduce<LakeHit | null>((best, hit) => (!best || hit.inside > best.inside ? hit : best), null);
-  const water = (x: number, z: number): WaterHit | null =>
+  const water = !courses.length ? () => null : (x: number, z: number): WaterHit | null =>
     nearby(x, z).reduce<WaterHit | null>((closest, hit) => (!closest || hit.distance < closest.distance ? hit : closest), null);
 
   return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(ocean ? { ocean } : {}),

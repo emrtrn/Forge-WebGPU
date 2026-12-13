@@ -3,7 +3,9 @@ import { insidePolygon } from "./field.ts";
 import { gradientNoise } from "./noise.ts";
 import type { BriefTerrain } from "./worldBrief.ts";
 
-export const ISLAND_FORMS = ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"] as const;
+export const ISLAND_FAMILIES = ["broadBody", "longRidge", "twoRegions", "triangular"] as const;
+export type IslandFamily = (typeof ISLAND_FAMILIES)[number];
+export const ISLAND_FORMS = [...ISLAND_FAMILIES, "shelteredBay"] as const;
 export type IslandForm = (typeof ISLAND_FORMS)[number];
 export const DEFAULT_ISLAND_FORM = ISLAND_FORMS[0];
 

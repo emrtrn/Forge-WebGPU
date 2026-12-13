@@ -1,9 +1,8 @@
 import { validIslandOutline } from "./islandOutline.ts";
-import { shoreCurve, smoothShoreRing, type IslandForm } from "./islandShape.ts";
+import { shoreCurve, smoothShoreRing, type IslandFamily } from "./islandShape.ts";
 import { gradientNoise } from "./noise.ts";
 import type { BriefPoint, BriefTerrain } from "./worldBrief.ts";
 
-type Family = Exclude<IslandForm, "shelteredBay">;
 interface Shape {
   land: [number, number];
   examples: number[];
@@ -13,7 +12,7 @@ interface Shape {
 // The reviewed gallery (docs/research/worldbuilder-islands/varied). Anchors are
 // in a 100 x 100 drawing frame, north up. Each family cycles four backbones.
 // Store only the warp seeds for the twelve examples, never the sampled rings.
-const SHAPES: Record<Family, Shape> = {
+const SHAPES: Record<IslandFamily, Shape> = {
   broadBody: {
     land: [0.37, 0.45],
     examples: [10906, 11905, 12904, 13905, 14906, 15905, 16910, 17906, 18908, 19911, 20907, 21909],
@@ -159,7 +158,7 @@ function candidate(shape: Shape, index: number, seed: number, extent: number): B
   if (validIslandOutline(smoothShoreRing(outline), [0, 0])) return outline;
 }
 
-export function generateIslandFamily(form: Family, extent: number, seed: number): NonNullable<BriefTerrain["island"]> {
+export function generateIslandFamily(form: IslandFamily, extent: number, seed: number): NonNullable<BriefTerrain["island"]> {
   const shape = SHAPES[form];
   const index = (seed - 1) >>> 0;
   // Retry folds and underfilled frames on a private stream. A reviewed example
@@ -175,5 +174,5 @@ export function generateIslandFamily(form: Family, extent: number, seed: number)
     outline = candidate(shape, example, shape.examples[example]!, extent);
     if (!outline) throw new Error(`Invalid island example ${form} ${example + 1}`);
   }
-  return { center: [0, 0], radius: Math.round(Math.sqrt(area(outline) / Math.PI) * 1000) / 1000, outline, shoreWidth: 60, landHeight: 12 };
+  return { center: [0, 0], radius: Math.round(Math.sqrt(area(outline) / Math.PI) * 1000) / 1000, outline, reliefForm: form, shoreWidth: 60, landHeight: 12 };
 }

@@ -433,12 +433,20 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     Math.atan(Math.hypot(gridHeight(gi + 1, gj, from) - gridHeight(gi - 1, gj, from), gridHeight(gi, gj + 1, from) - gridHeight(gi, gj - 1, from))
       / (2 * terrain.spacing)) * 180 / Math.PI;
   const geologyPaint = geology ? createGeologyPaint(brief, ground, cover, geology, { readHeight: gridHeight, deferErosion: true }) : null;
+  // With the pilot layers and no inland water or geology, a submerged island
+  // vertex is pure beach. Reuse its bytes without another polygon query.
+  const seabed = terrain.island?.reliefForm && !terrain.island.headland && !cover && !geology && !brief.water.length && ground.ocean?.surfaceLevel === 0
+    ? quantizeTerrainWeights(def.layers.map(layer => layer.id === PILOT_TUNING.beach.id ? 1 : 0)) : null;
   for (const [key, tile] of byKey) {
     const transfers = soilSurface ? new Float32Array(size * size) : null;
     for (let j = 0; j < size; j += 1) {
       for (let i = 0; i < size; i += 1) {
         const [gi, gj] = [tile.x * terrain.tileQuads + i, tile.z * terrain.tileQuads + j];
         const vertex = j * size + i;
+        if (seabed && tile.heights[vertex]! < 0) {
+          writeWeights(tile, vertex, seabed);
+          continue;
+        }
         if (geologyPaint) {
           writeWeights(tile, vertex, geologyPaint.atVertex(gi, gj));
           continue;
