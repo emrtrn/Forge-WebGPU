@@ -1,6 +1,6 @@
 # Forge WebGPU — Dünya Üretimi Mimarisi
 
-**Sürüm:** v0.1 · 2026-12-12
+**Sürüm:** v0.2 · 2026-12-13 (E6 yol planı açıldı)
 **Durum:** Mimari çerçeve. Kararlar DU1–DU10 kapalı (kullanıcı, 2026-12-12,
 öneriler gibi); kayıtları [mimari rapor §8](FORGE_WEBGPU_ARCHITECTURE.md#dünya-üretimi-kararları-du1du10).
 Yaşam katmanı (insan, hayvan, trafik) ertelendi, bu belge onun için karar
@@ -124,7 +124,7 @@ gösterir.
 | Su: göl, nehir, okyanus, kıyı | `engine/water`, su ekosistemi | Ana plan Faz 7, [PLE](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md), [kıyı dalgası](OCEAN_SHORE_SURF_PLAN.md), okyanus ve nehir ekosistemi önerileri |
 | Bitki örtüsü, kaya, doğal döküntü | `engine/procgen`, foliage, `forge generate`, `generatedModels` | [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md) ve PG3b / PG8 / PG9 planları |
 | Uzak görünüm, akış, çizim bütçesi | Hücreler (A11), HLOD, bölgeler, GPU güdümlü çizim, impostor | Faz 5 arşivi, [katmanlı çizim bütçesi](LAYERED_DRAW_BUDGET_PLAN.md), [uyarlanır büyük dünya](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md) |
-| Yollar ve patikalar | `roadProfile`, `roadClass`, `route`, `roadSpline`, `junctions`, `bridges` | [Yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md) (onaylı plan değil) |
+| Yollar ve patikalar | `roadProfile`, `roadClass`, `route`, `roadSpline`, `junctions`, `bridges` | [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) (kaynağı [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)) |
 | Yerleşim planı: program, parsel, arazi kullanımı, teras, çit, donatı yeri | `program`, `parcels`, `landUse`, `buildings` (yer tutucu + ped), `terraces`, `fences`, `furniture`, bölge profili | World Builder (taşınmış algoritmalar); eksikler bina planı §7.3 |
 | Bina, çit, duvar, sokak donatısı biçimi | Henüz yok | [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (başlamadı) |
 | Simgesel yapı, köprü gövdesi, özel prop | Blender ya da hazır model | §6 |
@@ -290,7 +290,7 @@ satırla bağlanır.
 | E3 | Yapı yer tutucusundan modele takas (doğada `generatedModels` var) | Bina planı §7.2 |
 | E4 | Bina, çit, donatı üreticileri | Bina planı (başlama koşulu §2) |
 | E5 | Oyun build'inde lisans denetimi: `LicenseRef-forge-unverified` asset oyun paketine girerse hata | İlk oyun sürümünden önce (Faz 10) |
-| E6 | Yol araştırmasından onaylı plan | Kullanıcı söyleyince |
+| E6 | Yol araştırmasından onaylı plan | Açıldı (2026-12-13): [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |
 | E7 | Meta'da arama alanları (rol, etiket, ölçü), yalnız arama yetmezse | İhtiyaç çıkınca |
 | E8 | Yaşam katmanı planı | Ertelendi (§4.1) |
 
@@ -312,3 +312,5 @@ satırla bağlanır.
   sözleşmeler, yeniden üretim katmanı, modüler bina, karakter üretimi, lisans
   kapısı, gün döngüsü) var olan kararlara ve sistemlere bağlandı. Kararlar
   DU1–DU10 kullanıcı tarafından öneriler gibi kapatıldı; yaşam katmanı ertelendi.
+- **v0.2 · 2026-12-13:** E6 açıldı: yol araştırması [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md)
+  dönüştü (kararlar PRI-K1…K12, mimari rapor §8). §4 yol satırı plana bağlandı.

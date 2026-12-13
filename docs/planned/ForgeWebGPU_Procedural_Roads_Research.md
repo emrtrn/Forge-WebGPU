@@ -4,7 +4,7 @@
 **Tarih:** 3 Aralık 2026\
 **Sürüm:** 1.0\
 **Hedef okuyucu:** Claude / Codex, ForgeWebGPU geliştiricileri\
-**Durum:** Araştırma ve öneri; onaylanmış uygulama planı değildir.\
+**Durum:** Araştırma ve öneri; onaylanmış uygulama planı değildir. Onaylı plan [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) (2026-12-13). Kararlar orada ve mimari rapor §8'de; bu belgenin projeyle çelişen önerilerinin (Road Recipe override zinciri, decal, parametrik köprü, ayrı yol editörü, hybrid arazi yüzeyi) karşılığı planın §6'sında.\
 **Depo:** [emrtrn/Forge-WebGPU](https://github.com/emrtrn/Forge-WebGPU)\
 **İnceleme referansı:** `main` — [`762feb3ec11f725b450c11c5e774815ac418093f`](https://github.com/emrtrn/Forge-WebGPU/tree/762feb3ec11f725b450c11c5e774815ac418093f)
 

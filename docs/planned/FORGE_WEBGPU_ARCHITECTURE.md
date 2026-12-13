@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.143 · 2026-12-12 — §4.10 arazi yüzey önbelleğinin ölçek kararı (TGE.7).
+**Güncelleme** v1.144 · 2026-12-13 — §8 prosedürel yol kararları (PRI-K1…K12), [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md).
+
+**Önceki güncelleme** v1.143 · 2026-12-12 — §4.10 arazi yüzey önbelleğinin ölçek kararı (TGE.7).
 
 **Önceki güncelleme** v1.142 · 2026-12-12 — §8 dünya üretimi kararları (DU1–DU10), [dünya üretimi mimarisi](FORGE_WEBGPU_WORLD_PRODUCTION_ARCHITECTURE.md).
 
@@ -3228,3 +3230,24 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | DU8 | Harici araç ve AI izni | Motorun bağımlılığı değil; adaptör girerse `tools/`'ta, editörden dev server ucuyla. Politika kipi yok, harici / ücretli üretimden önce ajan sorar; proje anahtarı yalnız ilk adaptörle |
 | DU9 | Bina | Bina planı kararları geçerli: bütün mesh + karo doku, prototip seti, yalnız dış kabuk; modüler montaj ve iç mekân yok |
 | DU10 | Lisans | Kayıt zorunlu; `LicenseRef-forge-unverified` motor içeriğinde, paketlerde ve referans projelerde kalabilir; sınır oyun paketi (denetimi ilk oyun sürümünden önce) |
+
+### Prosedürel yol kararları (PRI-K1…K12)
+
+**Kapalı (kullanıcı, 2026-12-13).** Gerekçe, görevler ve ayrıntı
+[PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md); kaynağı
+[yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md).
+
+| ID | Konu | Karar |
+|---|---|---|
+| PRI-K1 | Arazi boyası | Yollar için tek `road` boya katmanı (cover rolü `road`, `asphalt`'ın yerine); bütün yol sınıfları onu boyar, üstünde bitki yok, erozyon dokunmaz. Yüzey türü arazi katmanı istemez (8 katman sınırı) |
+| PRI-K2 | Yüzey | Yol yüzeyi türleri yol mesh'inin kaplamasıdır; yalnız patika arazi boyası + deformasyon |
+| PRI-K3 | Kenar | Opak kenar şeridi, arazi rengine karışım (WebGPU'da arazi yüzey önbelleği), hafif gömülü kenar; saydam kenar varsayılan değil |
+| PRI-K4 | Doku | Starter → Poly Haven (CC0, yalnız API) ya da Codex imagegen; kaynak ve lisans meta'da |
+| PRI-K5 | Kesit | `forge.roadRecipe`, var olan tarif ailesinde (A13); bölge profili sınıf başına tarif seçer, genişlik kesitten türer; override / yeniden üretim katmanı yok (DU4) |
+| PRI-K6 | Çıktı | Düz modül `forge generate` ile kalıcı GLB; kavşak ve geçişler level'ın `generated` geometrisi |
+| PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez ve istinat duvarı doğrusal modül; tünel ertelendi |
+| PRI-K8 | Bordür, kaldırım | Yol kesitinin parçası; bina planı PB6'dan çıktı |
+| PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
+| PRI-K10 | Bakım | `new`, `weathered`, `neglected` |
+| PRI-K11 | İlk dilim | Köy + off-road: tarla yolu, stabilize çakıl, çizgisiz dar asfalt, kilit taşı köy sokağı |
+| PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi, ızgara / radyal desen |

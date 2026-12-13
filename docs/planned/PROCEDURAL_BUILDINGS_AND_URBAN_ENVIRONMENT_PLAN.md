@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.5 · 2026-11-19 (v0.4'ten fark: Slop New York'un önceki
+**Sürüm:** v0.6 · 2026-12-13 (v0.5'ten fark: kaldırım, bordür, yol yüzeyi türleri ve işaretleri [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md) geçti; §2 nokta 3, §4.1, §7.3, PB6, Ek B. v0.5, 2026-11-19, v0.4'ten fark: Slop New York'un önceki
 okumada açılmayan modülleri okundu, Ek A.3 genişledi: çevre ilçelerin
 prosedürel şehri, ada ve parsel çıkarımı, ada ekstrüzyonuyla kaldırım, ada
 kenarı boyunca donatı, yol işaretleri, yangın merdiveni. Notlar §2 nokta 3,
@@ -103,8 +103,9 @@ PG2 ve PG4–PG7 bu işi beklemez, bu iş de onları beklemez.
    meshlet hattı gibi GPU güdümlü bir yol mu? İkincisi üreticinin çıktısına
    kısıt koyar (§6.7) ve ana planın kararıdır, bu planın değil.
 3. Spline boyunca mesh süpürme (Forge'da yol yüzeyinin `meshAsset` yolu) hangi
-   fazda geldi? Bordür ve kaldırım kesiti ona bağlıdır (PB6). Spline'sız bir
-   seçenek var: kaldırım adası çokgeninin ekstrüzyonu (Ek A.3); seçim PB6'da.
+   fazda geldi? Bordür ve kaldırım kesiti 2026-12-13'ten beri bu planda değil,
+   [PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md) (PRI-K8): yol tarifinin
+   kesitinin parçası. Ada ekstrüzyonu seçeneği (Ek A.3) orada referanstır.
 4. 5b'nin HLOD'u girdi olarak kaynak mesh'in en kaba LOD'unu kabul ediyor mu
    (§6.7)?
 5. Asset meta'sında adlandırılmış bağlanma noktası (giriş, levha yüzü) için
@@ -190,7 +191,7 @@ Bu bölüm onları kayda geçirir ve sahipsiz kalmalarını önler; karar BK3'te
 | **Trafik ışığı** | U07 | World Builder (kavşak konumu, `streetFurniture` kuralı) | **açık** | Direk (gövde + kol); lamba kafası sabit topolojiye sığmayabilir. three'nin `city/` klasöründe üreticisi var, okunmadı (Ek A.1) |
 | **Durak** (gölgelik, levha, bank) | U07 | World Builder | **açık** | Direk + Kasa parçalarının birleşimi; sabit topolojiye sığıp sığmadığına bakılmadı |
 | **Hidrant** | U07, U09 | World Builder | **açık** | Döndürme (profil + yan çıkışlar). three'nin `city/` klasöründe üreticisi var, okunmadı |
-| **Yol yüzeyi türleri** (asfalt, kilit taş, parke, çakıl, toprak) ve **yol işaretleri** (şerit çizgisi, ok, kenar çizgisi) | U03 | World Builder'ın yol sistemi | **açık** | Yüzey dokusu ya da decal. Desen ailesinin şaşırtmalı sırası kilit taş ve parkeyi taşıyabilir. İşaretler için üçüncü yol: yol ağından üretilen ince şerit mesh'i, kesik deseni gölgelendiricide; uzakta ekranda genişletilip soldurulur (Slop New York, Ek A.3). Saydam ve derinlik yazmayan materyaldir |
+| **Yol yüzeyi türleri** (asfalt, kilit taş, parke, çakıl, toprak) ve **yol işaretleri** (şerit çizgisi, ok, kenar çizgisi) | U03 | World Builder'ın yol sistemi | **[PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md)** (2026-12-13: yüzey yol mesh'inin kaplaması, çizgi şerit mesh'i; PRI.3, PRI.7) | Yüzey dokusu ya da decal. Desen ailesinin şaşırtmalı sırası kilit taş ve parkeyi taşıyabilir. İşaretler için üçüncü yol: yol ağından üretilen ince şerit mesh'i, kesik deseni gölgelendiricide; uzakta ekranda genişletilip soldurulur (Slop New York, Ek A.3). Saydam ve derinlik yazmayan materyaldir |
 | **Rögar kapağı, mazgal, drenaj ızgarası, menfez** | U06, U09 | World Builder | **açık** | Küçük zemin parçası; Döndürme (disk) ya da decal |
 | **Otobüs cebi, yük indirme alanı, otopark çizgileri** | U06, U11 | World Builder (düzen, §7.3) | **açık** | Düzen World Builder'ın; yüzey işareti yukarıdaki yol işaretleriyle aynı karara bağlı |
 | **Çatı üstü donatı** (klima grubu, anten, güneş paneli, su tankı), **yangın merdiveni**, dış klima ünitesi | U10 | Bina eki olarak prototip içinde | **açık** | Üretici seçilirse bina kabuğunun eki (§6.2). Hazır model seçilirse prototip mesh'inin parçası olamaz; ayrı örnek olarak dizilir ve ayrı çizim çağrısı ister. Yangın merdiveni için dördüncü biçim: tek mesh + örnek başına ölçü niteliği (en, kat sayısı), korkuluk ızgarası gölgelendiricide maskelenir (Ek A.3). O örnekte materyal çift yüzlü ve alfa kaplamalıdır; §6.7'deki hat kısıtına uymaz |
@@ -632,9 +633,10 @@ buraya yalnız bina tarafını etkiledikleri için yazıldı:
 | Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, iç / dış yön ada sınamasıyla, cadde ve sokakta farklı oran, direkler arası en az boşluk, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | Yok |
 | Bitişik nizam ve köşe parseli | PB6: yan duvarı kör, köşede iki cepheli prototip |
 | Park ve meydanın iç düzeni | Yok; varlıkları bitki planı ve PB4 verir |
-| Kaldırım ve bordür | PB6: kesit modülü (§2, nokta 3) |
+| Kaldırım ve bordür | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) PRI.5 (yol tarifinin kesiti) |
 | Otopark, yükleme alanı | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
-| Otobüs cebi, yol kenarı yük indirme, rögar ve mazgal konumu, toprak yol ve öteki yüzey türleri | Yok; bu yerleşim kararlarının varlık kaynağı §4.1'de açık |
+| Otobüs cebi, yol kenarı yük indirme, rögar ve mazgal konumu | Yok; bu yerleşim kararlarının varlık kaynağı §4.1'de açık |
+| Toprak yol ve öteki yol yüzeyi türleri | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |
 
 ### 7.4 Konseptten sahne akışındaki yeri
 
@@ -748,8 +750,8 @@ kabulüdür; kapılar işlevsel ve ölçülebilirdir.
       bitişik nizam ve köşe binası (komşuya bakan duvar kör); yüksek katlı bina
       ve giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın
       arkasında gölgelendiricide sahte oda; uzakta yalnız oda ortalaması);
-      kaldırım ve bordür (kesit süpürmesi ya da kaldırım adası ekstrüzyonu,
-      §2 nokta 3); yeni donatı üreticileri. §4.1'deki açık
+      yeni donatı üreticileri. (Kaldırım ve bordür 2026-12-13'te PRI planına
+      geçti.) §4.1'deki açık
       kaynaklı varlıklardan üretici seçilenler (BK3) buraya ya da PB4'e madde
       olarak eklenir.
 
@@ -1048,7 +1050,7 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 |---|---|
 | U01 Yerleşim planlama | World Builder; kapsam dışı |
 | U02 Bölgeler ve imar | World Builder ve bölge profili; kapsam dışı |
-| U03 Yollar ve ulaşım | World Builder (yol sınıfı, spline, kavşak, köprü Forge'da var); bordür ve kaldırım kesiti PB6; yol yüzeyi türleri ve işaretleri, küçük köprü: kaynak açık (§4.1) |
+| U03 Yollar ve ulaşım | World Builder (yol sınıfı, spline, kavşak, köprü Forge'da var); yol yüzeyi türleri, işaretler, bordür ve kaldırım, menfez ve istinat [PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md); köprü gövdesi Blender (PRI-K7) |
 | U04 Şehir adaları ve parseller | World Builder; kapsam dışı |
 | U05 Prosedürel binalar | Bina kabuğu üreticisi (PB2, PB5); tipoloji oyun verisi |
 | U06 Sokak çevresi | Doğrusal modül (PB1, PB4); yerleşimi World Builder; rögar, mazgal, otobüs cebi, yük indirme: kaynak açık (§4.1) |
@@ -1069,3 +1071,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-11-12 | v0.2 | Üç referansın kodu okundu (three r187 şehir üreticisi ve meshlet hattı, Slop New York); Ek A yeniden yazıldı. Gövdeye girenler: ayna ayrı varyant, parça kimliği niteliği (donatıda da), üçgen sırası, modül hizalama varsayılan, gölge vekili ve meshlet kısıtları kodla düzeltildi. Kapsam envanteri belgesi kaldırıldı (kullanıcı onayı). Uygulama yok |
 | 2026-11-12 | v0.4 | Kullanıcının referans görselden stil kiti fikri §5.5'e işlendi (kültür değişince üslup ve bina türleri değişir; çağ ve kültürü çıkar, tekrar eden varlıkları listele, kaynağını seç, üret). Eklenenler: kaynak seçimi ölçütü, kültürler arası kelime dağarcığı adayları, bileşik tarif, görselden çıkarımın sınırları, kod öncesi sınama önerisi; açık sorular BK4–BK7; iki risk. Kullanıcı: bugün başlanmıyor. Uygulama yok |
 | 2026-11-19 | v0.5 | Slop New York ikinci okuma (aynı commit `2813185`), büyük şehir açısından: çevre ilçelerin prosedürel şehri, ada ve parsel çıkarımı, ada ekstrüzyonuyla kaldırım, ada kenarı boyunca donatı, yol işaretleri, yangın merdiveni (Ek A.3). Notlar §2 nokta 3, §4.1 (iki satır), §6.7, §7.3 (bir satır genişledi, üç satır eklendi), PB6; açık soru BK8 (uzak katmanda gölgelendirici cephe). Uygulama yok |
+| 2026-12-13 | v0.6 | Yol planı açıldı (PRI, kullanıcı kararı): kaldırım ve bordür PB6'dan, yol yüzeyi türleri ve işaretleri §4.1'in açık satırından PRI planına geçti; köprü gövdesi Blender, menfez ve istinat duvarı PB1 masif duvarla ortak doğrusal modül (PRI-K7). Uygulama yok |
