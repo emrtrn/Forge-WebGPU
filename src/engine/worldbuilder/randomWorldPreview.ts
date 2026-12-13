@@ -21,6 +21,7 @@ import { createCoastSampler } from "./geologyCoast.ts";
 import type { CoastSegmentKind } from "../terrain/terrainGeologyCoast.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
 import { shapeBriefTerrain } from "./geologyLandforms.ts";
+import { naturalTerrainPass } from "./naturalTerrain.ts";
 import type { TerrainGeology } from "../terrain/terrainGeology.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
@@ -87,7 +88,10 @@ export function randomWorldPreview(
   const base = createBriefTerrain(brief);
   const geology = planTerrainGeology(brief, base, profile);
   // Past 2 km a default preview pixel spans over 12 m and erosion would double its time.
-  const terrain = shapeBriefTerrain(brief, base, geology, worldExtent(options.size) > 2048);
+  const shaped = shapeBriefTerrain(brief, base, geology, worldExtent(options.size) > 2048);
+  // Use the same relief as Create. Footprints and final paint require the seated models.
+  const pass = naturalTerrainPass(brief, profile);
+  const terrain = pass && geology ? pass.shape(brief, shaped, geology) : shaped;
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
   const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
   const { min, max } = briefWorldBounds(brief);

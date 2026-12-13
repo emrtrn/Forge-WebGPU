@@ -18,6 +18,7 @@ import { isId, type AssetId } from "../../core/index.ts";
 import { metricElevationToWorld, metricToWorld, type MetricFrame } from "./metricFrame.ts";
 import { ISLAND_RADIAL_SAMPLES } from "./islandShape.ts";
 import { validIslandOutline } from "./islandOutline.ts";
+import { GEOLOGY_PROFILES } from "./geologyProfile.ts";
 import {
   arrayOf,
   type Ctx,
@@ -300,6 +301,10 @@ export interface WorldBrief {
   area: BriefArea;
   terrain: BriefTerrain;
   geology?: TerrainGeologySelection;
+  /** Optional versioned relief and cover pass. Absent in standard v1–v5 briefs. */
+  naturalHills?: 1;
+  /** Sandy coast or exposed headland, selected by the terrain in this brief. */
+  naturalShore?: 1;
   /** Public-root-relative `*.regionprofile.json`. */
   regionProfile?: string;
   /** Ground cover (`groundCover.ts`); without one the pilot's paint and plants are used. */
@@ -347,7 +352,7 @@ export interface WorldBriefNormalization {
 }
 
 const TOP_LEVEL_FIELDS = new Set([
-  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "regionProfile", "cover", "reference", "playerStart",
+  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
   "valleys", "regions", "water", "ocean", "roads", "landmarks", "settlements", "props", "environment", "models",
 ]);
 
@@ -843,6 +848,17 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     modelKeys.add(key);
   });
 
+  if (value.naturalShore !== undefined && (value.naturalShore !== 1 || geology?.generatorVersion !== 5 || geology.density === 0 ||
+    !ocean || terrain?.spacing !== 2 || !(terrain.coast || terrain.island?.headland) ||
+    cover?.file !== "engine:content/packs/worldbuilder/covers/meadow.cover.json")) {
+    issue(ctx, "naturalShore", "requires version 1, Coast or a headland island, ocean, 2 m spacing, Meadow and active v5 geology");
+  }
+  if (value.naturalHills !== undefined && (value.naturalHills !== 1 || geology?.generatorVersion !== 5 ||
+    geology.character !== "rugged" || geology.profile !== GEOLOGY_PROFILES.granite || !terrain?.relief?.hills || terrain.spacing !== 2 || !area ||
+    area.east - area.west !== 1024 || area.north - area.south !== 1024 || cover?.file !== "engine:content/packs/worldbuilder/covers/meadow.cover.json" ||
+    settlements.length || nodes.length || water.length || landmarks.length || ocean)) {
+    issue(ctx, "naturalHills", "requires version 1, 1 km Hills, 2 m spacing, Rugged v5, Meadow and no settlements, roads, landmarks or water");
+  }
   if (ctx.issues.length > 0 || id === null || seed === null || !frame || !area || !terrain) {
     return { brief: null, issues: ctx.issues.length > 0 ? ctx.issues : ["brief is incomplete"] };
   }
@@ -850,6 +866,8 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     brief: {
       schema: WORLD_BRIEF_SCHEMA_VERSION, type: "worldBrief", id, ...(name ? { name } : {}), seed, frame, area, terrain,
       ...(geology ? { geology } : {}),
+      ...(value.naturalHills === 1 ? { naturalHills: 1 } : {}),
+      ...(value.naturalShore === 1 ? { naturalShore: 1 } : {}),
       ...(regionProfile ? { regionProfile } : {}), ...(cover ? { cover } : {}), ...(reference ? { reference } : {}), ...(playerStart ? { playerStart } : {}),
       valleys, regions, water, ...(ocean ? { ocean } : {}), roads: { nodes, edges }, landmarks, settlements, props,
       ...(environment ? { environment } : {}), models,

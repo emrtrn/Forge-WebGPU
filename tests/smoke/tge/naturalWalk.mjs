@@ -1,4 +1,4 @@
-// node tests/smoke/tge/naturalWalk.mjs <prepared-run> [Hills|Coast]
+// node tests/smoke/tge/naturalWalk.mjs <prepared-run> [Hills|Coast] [--bare]
 // Real-time clips are recorded separately from frame timing. Requires ffmpeg on PATH.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,11 +8,12 @@ import { drive, openCase } from "./naturalCapture.mjs";
 import { packHashes } from "./naturalPrepare.mjs";
 import { digest, moveAndSettle, withCaptureBrowser } from "./shared.mjs";
 
-async function checkPath(page, frames, eye) {
+const bare=process.argv.includes("--bare");
+export async function checkPath(page, frames, eye) {
   const checks=[];
   for (let i=0;i<frames.length;i+=160) {
     const batch=frames.slice(i,i+161);
-    await moveAndSettle(page,batch[Math.floor(batch.length/2)],true);
+    await moveAndSettle(page,batch[Math.floor(batch.length/2)],!bare);
     const result=await page.evaluate(async({batch,eye})=>{
       const physics=await window.__forgeDev.physics();
       return batch.map(({s,position:[x,y,z]},i)=>{
@@ -34,8 +35,8 @@ async function checkPath(page, frames, eye) {
   return {samples:checks.length,missing,blocked,maxFloorDelta,maxStep};
 }
 
-async function record(page,canvas,route,path) {
-  await moveAndSettle(page,route.frames[0],true);
+export async function record(page,canvas,route,path) {
+  await moveAndSettle(page,route.frames[0],!bare);
   const chunks=[];
   await page.exposeFunction("saveVideoChunk",data=>{chunks.push(Buffer.from(data,"base64"));});
   await canvas.evaluate(canvas=>{
@@ -68,18 +69,20 @@ async function record(page,canvas,route,path) {
   await writeFile(path+".webm",Buffer.concat(chunks));
 }
 
+if (import.meta.main) {
 const run=resolve(process.argv[2]);
 const plan=await readFile(join(run,"cameras.json"));
 const cameras=JSON.parse(plan);
 const generation=JSON.parse(await readFile(join(run,"generation.json")));
 assert.deepEqual(await packHashes(),generation.packs);
-const selected=generation.scenes.filter(s=>!process.argv[3] || s.name===process.argv[3]);
+const selected=generation.scenes.filter(s=>!process.argv[3] || process.argv[3]==="--bare" || s.name===process.argv[3]);
+const suffix=bare?"-bare-walk":"-walk";
 assert.ok(selected.length, "Expected Hills or Coast");
 await withCaptureBrowser(run,async(browser,baseURL)=>{
   for (const {name,levels} of selected) {
     const scene=cameras.scenes[name];
-    const {page,canvas,info}=await openCase(browser,baseURL,levels.covered,scene,cameras.fov);
-    const path=join(run,name+"-walk");
+    const {page,canvas,info}=await openCase(browser,baseURL,bare?levels.bare:levels.covered,scene,cameras.fov);
+    const path=join(run,name+suffix);
     try {
       info.cameraHash=digest(plan);
       info.packs=generation.packs;
@@ -95,8 +98,9 @@ await withCaptureBrowser(run,async(browser,baseURL)=>{
 });
 assert.deepEqual(await packHashes(),generation.packs,"Pack content changed during recording");
 for (const {name} of selected) {
-  const path=join(run,name+"-walk");
+  const path=join(run,name+suffix);
   execFileSync("ffmpeg",["-v","error","-y","-i",path+".webm","-vf","fps=30","-c:v","libx264","-preset","veryfast",
     "-crf","17","-pix_fmt","yuv420p","-movflags","+faststart",path+".mp4"]);
   console.log(path+".mp4");
+}
 }

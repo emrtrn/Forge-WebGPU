@@ -26,6 +26,7 @@ import {
 } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_SETTLEMENTS, plainFolderName, type RandomWorldRequestChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { normalizeTerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
+import { GEOLOGY_PROFILES } from "../../src/engine/worldbuilder/geologyProfile.ts";
 
 export interface RandomWorldRequest {
   /** Project-relative level folder, e.g. `content/levels/My World`. */
@@ -36,7 +37,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -103,6 +104,17 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     else if (factor !== undefined) throw new Error(`world.${key} must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
   }
   const lakeEcosystem = world.lakeEcosystem;
+  const geology = world.geology === undefined ? undefined : normalizeTerrainGeologySelection(world.geology);
+  if (world.naturalShore !== undefined && (world.naturalShore !== 1 || world.cover !== "meadow" ||
+    geology?.generatorVersion !== 5 || geology.density === 0 ||
+    !(world.landform === "coast" || (world.landform === "island" && world.islandForm === "shelteredBay")))) {
+    throw new Error("world.naturalShore requires version 1, a Coast or Sheltered Bay, Meadow and active v5 geology");
+  }
+  if (world.naturalHills !== undefined && (world.naturalHills !== 1 || world.size !== "1km" || world.landform !== "hills" ||
+    world.cover !== "meadow" || geology?.character !== "rugged" || geology.generatorVersion !== 5 || geology.profile !== GEOLOGY_PROFILES.granite ||
+    world.roads !== "between" || settlements.length || world.rivers || world.lakes)) {
+    throw new Error("world.naturalHills requires version 1, 1 km Hills, Meadow, Rugged v5, Between and no settlements or water");
+  }
   if (lakeEcosystem !== undefined && typeof lakeEcosystem !== "boolean" && !isId(lakeEcosystem, "asset")) {
     throw new Error("world.lakeEcosystem must be a boolean or a lake ecosystem profile asset id");
   }
@@ -125,7 +137,9 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),
       ),
       ...factors,
-      ...(world.geology === undefined ? {} : { geology: normalizeTerrainGeologySelection(world.geology) }),
+      ...(geology ? { geology } : {}),
+      ...(world.naturalHills === 1 ? { naturalHills: 1 } : {}),
+      ...(world.naturalShore === 1 ? { naturalShore: 1 } : {}),
       ...(lakeEcosystem === undefined ? {} : { lakeEcosystem }),
     },
   };

@@ -457,6 +457,50 @@ test("PG6 Forest builds with starter deadwood, litter and cypress", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("Natural Hills 91 preset previews and builds the reviewed landscape in an empty level", async ({ page }, info) => {
+  testBudget(240_000);
+  const level = "content/levels/NaturalHills";
+  writeLevel(level, `lvl_${"8".repeat(32)}`, [], project);
+  const errors = await openEditor(page, { base, level, allow: [...RESTARTING, ...WEBGL2_LIMITS] });
+  await openWindow(page);
+  if (await field(page, "add-pack").isVisible()) {
+    await field(page, "add-pack").click();
+    await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
+  }
+  await field(page, "hills91").click();
+  await field(page, "coast1203").click();
+  await expect(field(page, "landform")).toHaveValue("coast");
+  await expect(field(page, "seed")).toHaveValue("1203");
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
+  await field(page, "natural-shore").click();
+  await expect(field(page, "natural-shore")).toHaveText("Use Sandy Coast");
+  await field(page, "bay1203").click();
+  await expect(field(page, "islandForm")).toHaveValue("shelteredBay");
+  await expect(field(page, "natural-shore")).toHaveText("Use Standard");
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
+  await field(page, "hills91").click();
+  await expect(field(page, "natural-shore")).toBeHidden();
+  await expect(field(page, "seed")).toHaveValue("91");
+  await expect(page.getByTestId("random-world-settlement")).toHaveCount(0);
+  await field(page, "natural-hills").click();
+  await expect(field(page, "natural-hills")).toHaveText("Use Natural Hills");
+  await field(page, "add-hamlet").click();
+  await expect(field(page, "natural-hills")).toBeHidden();
+  await page.getByTestId("random-world-remove").click();
+  await field(page, "natural-hills").click();
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
+  await expect(field(page, "natural-hills")).toHaveText("Use Standard");
+  await page.getByTestId("world-builder").screenshot({ path: info.outputPath("natural-hills.png") });
+  await page.getByTestId("random-world-create").click();
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  expect(JSON.parse(await text(`${level}/NaturalHills.worldbrief.json`)).data)
+    .toMatchObject({ naturalHills: 1, seed: 91, settlements: [], water: [], cover: { forest: "high" } });
+  const terrain = JSON.parse(await text(`${level}/terrain/terrain.terrain.json`)).data;
+  expect(terrain.geology.formations).toHaveLength(121);
+  expect(terrain.tiles).toHaveLength(64);
+  expect(errors).toEqual([]);
+});
+
 test("TGE.1 previews geology and builds it into the open level", async ({ page }) => {
   testBudget(180_000);
   const source = "content/levels/TGE";

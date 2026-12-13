@@ -35,7 +35,7 @@ import {
 } from "../../src/core/index.ts";
 import { readSheetEntries } from "../../src/engine/plant/familySheet.ts";
 import { recipeGenerator } from "../../src/engine/procgen/recipeOutputs.ts";
-import { buildWorldFromBrief, worldRecipes, type WorldBuild } from "../../src/engine/worldbuilder/build/worldBuild.ts";
+import { buildWorldFromBrief, worldRecipes, type WorldBuild, type WorldBuildInput } from "../../src/engine/worldbuilder/build/worldBuild.ts";
 import { hasLook, sceneSettingsActors } from "../../src/engine/worldbuilder/build/sceneSettings.ts";
 import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/engine/worldbuilder/build/worldLevel.ts";
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
@@ -47,6 +47,8 @@ import { openWorldProject, type WorldProject } from "./worldProject.ts";
 import { writeWorld } from "./worldWrite.ts";
 
 export interface WorldBriefRunOptions {
+  /** Only supplied by the isolated terrain comparison runner. */
+  readonly terrainExperiment?: WorldBuildInput["terrainExperiment"];
   readonly engineRoot: string;
   readonly projectRoot: string;
   /** Project-relative `*.worldbrief.json`; its folder is the level's. */
@@ -217,6 +219,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const generated = generatedSources(project.index, sheetsOf(project));
 
   const build = buildWorldFromBrief({
+    terrainExperiment: options.terrainExperiment,
     brief, profile, cover, geologyProfile, generated, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
   });
   options.onProgress?.("files");

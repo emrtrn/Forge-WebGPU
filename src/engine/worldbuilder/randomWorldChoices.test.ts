@@ -1,11 +1,35 @@
 import { describe, expect, test } from "vitest";
 import { randomWorldBrief } from "./randomWorld.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, naturalHills91, naturalShore1203, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
   readRandomWorldChoices, settleRandomWorldChoices,
 } from "./randomWorldChoices.ts";
 
 describe("random world choices", () => {
+  test("shore presets persist across reloads and drop out for incompatible terrain", () => {
+    for (const landform of ["coast", "island"] as const) {
+      const choices = readRandomWorldChoices(JSON.parse(JSON.stringify(naturalShore1203(landform))));
+      expect(randomWorldRequest(choices)).toMatchObject({ naturalShore: 1, landform, seed: 1203, settlements: [] });
+      expect(randomWorldRequest({ ...choices, size: "2km", seed: 91 })).toHaveProperty("naturalShore", 1);
+      for (const patch of [{ geologyDensity: 0 }, { terrainCharacter: "legacy" }, { cover: "forest" },
+        { landform: "island", islandForm: "varied" }, { landform: "hills" }]) {
+        expect(readRandomWorldChoices({ ...choices, ...patch }).naturalShore).toBeUndefined();
+      }
+    }
+  });
+
+  test("Natural Hills keeps an empty settlement list across reloads, and exits on incompatible changes", () => {
+    const choices = readRandomWorldChoices(JSON.parse(JSON.stringify(naturalHills91())));
+    expect(randomWorldRequest(choices)).toMatchObject({ naturalHills: 1, settlements: [], seed: 91, densities: { forest: "high" } });
+    expect(randomWorldRequest({ ...choices, seed: 1 })).toHaveProperty("naturalHills", 1);
+    for (const patch of [{ lakes: 1 }, { rivers: 1 }, { settlements: ["hamlet"] }, { size: "4km" }, { cover: "forest" },
+      { landform: "coast" }, { terrainCharacter: "legacy" }, { geologyProfile: "sandstone" }, { roads: "exits" }]) {
+      const other = readRandomWorldChoices({ ...choices, ...patch });
+      expect(randomWorldRequest(other)).not.toHaveProperty("naturalHills");
+    }
+    expect(randomWorldRequest({ ...choices, naturalHills: undefined })).not.toHaveProperty("naturalHills");
+  });
+
   test("an island keeps its roads and has no rivers; an ocean world is 1 km or 2 km", () => {
     const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2, roads: "exits" });
     expect(island).toMatchObject({ size: "1km", rivers: 0, roads: "between" });

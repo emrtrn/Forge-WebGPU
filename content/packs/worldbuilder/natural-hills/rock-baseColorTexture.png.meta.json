@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_4cbbb880f31ed290300b334873086a83",
+  "type": "forge.texture@2",
+  "license": "LicenseRef-forge-unverified",
+  "source": {
+    "origin": "Hills 91 surface study from starter ast_475dca082f2514b1e4176ebf6ea51d89",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

@@ -15,7 +15,7 @@ import { git } from "../smokePage.ts";
 import { digest, prepareStarter, tileFingerprint } from "./shared.mjs";
 
 const jsonHash = value => digest(JSON.stringify(value));
-function fingerprint(build) {
+export function fingerprint(build) {
   return { ...tileFingerprint(build), analysis: digest(build.geologyAnalysisBytes),
     formations: jsonHash(build.def.geology.formations), placements: jsonHash(build.groups), foliage: jsonHash(build.foliage) };
 }
@@ -28,7 +28,11 @@ export async function packHashes() {
     const entries = [];
     for (const f of files) {
       const file = join(f.parentPath, f.name);
-      entries.push([file.slice(dir.length + 1).replaceAll("\\", "/"), digest(await readFile(file))]);
+      const relative = file.slice(dir.length + 1).replaceAll("\\", "/");
+      // Stages 1–5 compare the original shared inputs. The reviewed Hills
+      // surface is local to the study and has separate IDs in the new preset.
+      if (pack === "worldbuilder" && relative.startsWith("natural-hills/")) continue;
+      entries.push([relative, digest(await readFile(file))]);
     }
     result[pack] = { files: entries.length, hash: jsonHash(entries.sort()) };
   }
@@ -63,28 +67,33 @@ async function prepare() {
     console.log(name, scene.counts, scene.modules, scene.rules, warnings, deferred);
     assert.equal(level.counts.placeholders, 0);
     assert.ok(!deferred.some(s => /placeholder|foliage:/.test(s)));
-    const project = await openWorldProject(REPO_ROOT, projectRoot);
-    const structural = build.groups.map(g => ({ ...g, placements: g.placements.filter(p =>
-      /^geology\.(cliff|outcrop|ledge|shelf)$/.test(p.role)) })).filter(g => g.placements.length);
-    assert.equal(structural.reduce((n, g) => n + g.placements.length, 0), scene.modules);
-    for (const mode of ["rock", "bare", "clay"]) {
-      const def = mode === "clay" ? { ...build.def, layers: build.def.layers.map(({ id, name, physicalMaterial }) =>
-        ({ id, name, physicalMaterial, color: "#acacac" })) } : build.def;
-      const variant = worldLevel({ ...build, def, groups: mode === "rock" ? structural : [], foliage: [] },
-        { levelId: createId("level"), terrainId: "terrain" });
-      scene.levels[mode] = folder + "-" + mode;
-      await writeWorld(project, { folder: scene.levels[mode], level: variant, tileBytes: build.tileBytes,
-        globalBytes: build.globalBytes, geologyAnalysisBytes: build.geologyAnalysisBytes });
-    }
-    for (const path of Object.values(scene.levels)) {
-      const dir = join(projectRoot, path, "terrain");
-      for (const [key, bytes] of build.tileBytes) {
-        assert.equal(digest(await readFile(join(dir, "terrain.tiles", key + ".tile.bin"))), digest(bytes));
-      }
-      assert.equal(digest(await readFile(join(dir, "terrain.global.bin"))), original.global);
-    }
+    await writeViews(projectRoot, scene, build);
     data.scenes.push(scene);
     await writeFile(join(run, "generation.json"), JSON.stringify(data, null, 2));
   }
 }
+export async function writeViews(projectRoot, scene, build) {
+  const { levels: { covered: folder }, original } = scene;
+  const project = await openWorldProject(REPO_ROOT, projectRoot);
+  const structural = build.groups.map(g => ({ ...g, placements: g.placements.filter(p =>
+    /^geology\.(cliff|outcrop|ledge|shelf)$/.test(p.role)) })).filter(g => g.placements.length);
+  assert.equal(structural.reduce((n, g) => n + g.placements.length, 0), scene.modules);
+  for (const mode of ["rock", "bare", "clay"]) {
+    const def = mode === "clay" ? { ...build.def, layers: build.def.layers.map(({ id, name, physicalMaterial }) =>
+      ({ id, name, physicalMaterial, color: "#acacac" })) } : build.def;
+    const variant = worldLevel({ ...build, def, groups: mode === "rock" ? structural : [], foliage: [] },
+      { levelId: createId("level"), terrainId: "terrain" });
+    scene.levels[mode] = folder + "-" + mode;
+    await writeWorld(project, { folder: scene.levels[mode], level: variant, tileBytes: build.tileBytes,
+      globalBytes: build.globalBytes, geologyAnalysisBytes: build.geologyAnalysisBytes });
+  }
+  for (const path of Object.values(scene.levels)) {
+    const dir = join(projectRoot, path, "terrain");
+    for (const [key, bytes] of build.tileBytes) {
+      assert.equal(digest(await readFile(join(dir, "terrain.tiles", key + ".tile.bin"))), digest(bytes));
+    }
+    assert.equal(digest(await readFile(join(dir, "terrain.global.bin"))), original.global);
+  }
+}
+
 if (import.meta.main) await prepare();

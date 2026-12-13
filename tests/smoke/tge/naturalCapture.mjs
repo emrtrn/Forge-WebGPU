@@ -25,7 +25,7 @@ export async function drive(page, frames, duration) {
   }, {frames,duration});
 }
 
-async function measure(page, frames, duration, covered) {
+export async function measure(page, frames, duration, covered) {
   await moveAndSettle(page, frames[0], covered);
   await page.waitForTimeout(10000);
   await settle(page, covered);
@@ -69,9 +69,10 @@ async function capture() {
   const packs=await packHashes();
   assert.deepEqual(packs,generation.packs,"Pack content changed before capture");
   await withCaptureBrowser(run,async(browser,baseURL)=>{
-    for (const mode of ["covered","rock","bare","clay"]) for (const {name,levels} of generation.scenes) {
+    const modes=generation.experiment ? ["clay","bare","covered","rock"] : ["covered","rock","bare","clay"];
+    for (const mode of modes) for (const {name,levels} of generation.scenes) {
       const id=name+"-"+mode;
-      if (only && !only.includes(id)) continue;
+      if (!levels[mode] || (only && !only.includes(id))) continue;
       console.log("Opening",id);
       const scene=cameras.scenes[name];
       const {page,canvas,info}=await openCase(browser,baseURL,levels[mode],scene,cameras.fov);

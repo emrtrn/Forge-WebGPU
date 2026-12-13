@@ -26,7 +26,8 @@ import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
   asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
-  randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
+  naturalHills91, naturalShore1203, randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices,
+  supportsNaturalHills, supportsNaturalShore, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
 import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
 import { storeEditorCameraPose } from "../../render/editor/cameraPoseStore.ts";
@@ -245,7 +246,17 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       change({ seed });
     });
     const waterNote = el("div", "random-world-water", "Su aktörleri, terrain yatakları ve kıyıyla birlikte oluşturulur.", "world-builder-water-note");
-    column.append(shapeHost, settlements, detailHost, tuning, roll, waterNote);
+    const preset = el("div", "random-world-add");
+    const hills91 = button("Natural Hills 91", "world-builder-hills91", "1 km yamaç, kaya, bitki ve yakın zemin ayarlarını yükle", () => change(naturalHills91()));
+    const coast = button("Sandy Coast 1203", "world-builder-coast1203", "Batıda deniz, kesintili kumullar ve kumlu koylar", () => change(naturalShore1203("coast")));
+    const bay = button("Sheltered Bay 1203", "world-builder-bay1203", "Kumlu iç koy ve kayalık burun", () => change(naturalShore1203("island")));
+    const shore = button("", "world-builder-natural-shore", "Diğer seçimleri koruyarak kıyı biçimini değiştir", () =>
+      change({ naturalShore: choices.naturalShore ? undefined : 1 }));
+    const toggle = button("", "world-builder-natural-hills", "Mevcut değerleri koruyarak yamaç, kaya ve bitki geçişlerini değiştir", () =>
+      change({ naturalHills: choices.naturalHills ? undefined : 1 }));
+    const modeNote = el("div", "random-world-hint", "", "world-builder-hills-note");
+    preset.append(hills91, coast, bay, toggle, shore);
+    column.append(preset, modeNote, shapeHost, settlements, detailHost, tuning, roll, waterNote);
 
     const preview = el("div", "random-world-preview");
     const canvas = el("canvas", "", undefined, "random-world-preview");
@@ -399,6 +410,15 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     };
     const only = (fields: FieldMap): Record<string, unknown> => Object.fromEntries(Object.keys(fields).map((key) => [key, choices[key as keyof RandomWorldChoices]]));
     const syncForms = (): void => {
+      toggle.hidden = !supportsNaturalHills(choices);
+      toggle.textContent = choices.naturalHills ? "Use Standard" : "Use Natural Hills";
+      shore.hidden = !supportsNaturalShore(choices);
+      const sandy = choices.landform === "coast";
+      shore.textContent = choices.naturalShore ? "Use Standard" : sandy ? "Use Sandy Coast" : "Use Rocky Cape";
+      const active = choices.naturalHills ? "Natural Hills · Yamaç, kaya, bitki ve yakın zemin"
+        : choices.naturalShore ? (sandy ? "Sandy Coast · Kumsal ve kesintili kumullar" : "Sheltered Bay · Kumlu koy ve kayalık burun")
+        : "Standart üretim";
+      modeNote.textContent = active + ". Ön ayarlar yerleşim, göl ve nehir seçimlerini sıfırlar. Create ile uygulanır.";
       const apply = (next: Record<string, unknown>): void => change(next as Partial<RandomWorldChoices>);
       const shape = shapeFields(choices);
       showForm(shapeHost, shape, only(shape), apply);
@@ -420,7 +440,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         const chip = el("span", "random-world-chip", SETTLEMENT_LABELS[type], "random-world-settlement");
         const remove = button("×", "random-world-remove", "Yerleşimi çıkar", () => change({ settlements: choices.settlements.filter((_, at) => at !== index) }));
         remove.setAttribute("aria-label", `Remove ${SETTLEMENT_LABELS[type]}`);
-        remove.disabled = choices.settlements.length <= 1;
         chip.append(remove);
         return chip;
       }));
@@ -428,7 +447,14 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       waterNote.hidden = !asksForWater(choices);
     };
     const change = (patch: Partial<RandomWorldChoices>): void => {
+      const previous = choices;
       choices = settleRandomWorldChoices({ ...choices, ...patch });
+      if (previous.naturalHills && !choices.naturalHills && !("naturalHills" in patch)) {
+        options.status("Natural Hills bu seçimle uyumlu değil. Standart üretime geçildi.", "warning");
+      }
+      if (previous.naturalShore && !choices.naturalShore && !("naturalShore" in patch)) {
+        options.status("Doğal kıyı bu seçimle uyumlu değil. Standart üretime geçildi.", "warning");
+      }
       remember(storage, CHOICES_KEY, JSON.stringify(choices));
       syncForms();
       syncTarget();

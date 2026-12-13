@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hills 91 · Yakın zemin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ecefe8;background:#111715;font:15px/1.5 "Segoe UI",sans-serif}
+main{max-width:1820px;margin:auto;padding:22px 3vw 70px}header,nav,.bar,.buttons,figcaption{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,figcaption{justify-content:space-between}h1,h2,p,figure{margin:0}h1{font-size:clamp(22px,2.3vw,36px);font-weight:540;letter-spacing:-.035em}
+h2{font-weight:550;font-size:21px;margin-top:22px}small,.sub,p,label{color:#b2c2ba}small{font-size:13px}
+.kicker{font-size:11px;font-weight:700;color:#c8dc99;letter-spacing:.16em}nav{margin:22px 0 12px;border-bottom:1px solid #39443d}
+button,select{cursor:pointer;background:#202b26;color:inherit;border:1px solid #414f46;padding:8px 13px;font:inherit;font-size:14px;border-radius:6px}
+button:hover,select:hover{border-color:#d7e7bd}button.active{background:#d6e8af;color:#182316;border-color:#d6e8af}
+nav button{background:none;padding:10px 14px;border:0;border-bottom:3px solid transparent;border-radius:0;color:#bac7bf}
+nav button.active{color:#d6e8af;border-color:#d6e8af;background:none}
+.bar{gap:12px 20px;margin:14px 0}.bar label{font-size:13px;display:flex;align-items:center;gap:8px}
+a{color:#c2daa0;text-decoration:none}a:hover{text-decoration:underline}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:12px}
+figure{background:#1d2521;border:1px solid #354039;overflow:hidden;border-radius:9px}
+figcaption{padding:9px 13px;font-size:14px}figcaption b{font-weight:550}figcaption em{color:#cde298;font-style:normal;margin-right:7px;font-weight:700}
+.frame{aspect-ratio:16/9;overflow:hidden;position:relative;display:block;background:#080d0a}
+.frame>img,video{display:block;width:100%;height:auto}.frame>img{height:100%;object-fit:contain;transform-origin:var(--x,50%) var(--y,50%);transform:scale(var(--zoom,1))}
+.frame svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+[hidden]{display:none!important}p{margin:12px 0;max-width:112ch;font-size:14px}.note{border-left:3px solid #8baf76;padding:4px 14px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px;text-align:right;border-bottom:1px solid #303c36}th{color:#a6baaf;font-weight:500}td:first-child,th:first-child{text-align:left}
+tr:hover{background:#202b26}.warn{color:#ffb28b}input{accent-color:#cde298}footer{margin-top:20px;color:#94a99b;font-size:13px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}body{font-size:14px}nav{gap:2px}nav button{padding:9px 7px}.bar{gap:8px}}
+</style></head><body><main>
+<header><div><div class="kicker">DOĞAL ARAZİ &nbsp; / &nbsp; AŞAMA 4 &nbsp; / &nbsp; GÖRSEL KARAR AÇIK</div>
+<h1>Hills 91 · Yakın zemin</h1></div><small>WebGPU &nbsp; · &nbsp; High &nbsp; · &nbsp; 1920 × 1080 &nbsp; · &nbsp; 44°<br>Yaz &nbsp; · &nbsp; 16.00 &nbsp; · &nbsp; Açık hava &nbsp; · &nbsp; Kuru zemin</small></header>
+<nav id="tabs"></nav>
+<section id="compare">
+<div class="bar"><div class="buttons" id="modes"></div>
+<div class="buttons"><button id="prev" aria-label="Önceki açı">←</button><select id="pose" aria-label="Kamera"></select><button id="next" aria-label="Sonraki açı">→</button></div>
+<label>Görünüm<select id="set">
+<option value="U A B1 C">Mevcut · A · B1 · C</option><option value="U B1 D E">Mevcut · B1 · D · E</option>
+<option value="U E">Mevcut ve E</option><option value="B1 B2">İki sık ölçek</option><option value="B1 C">Haritaların etkisi</option>
+<option value="D E">İki ayrıntı düzeyi</option><option value="U A B1 B2 C D E">Tümü</option><option value="pair">İkisini seç</option></select></label>
+<label>Büyüt<select id="zoom"><option>1</option><option>2</option><option>3</option><option>4</option></select>×</label>
+</div>
+<div class="buttons" id="pair" hidden><select id="left" aria-label="Sol aday"></select><select id="right" aria-label="Sağ aday"></select></div>
+<div id="shots" class="grid"></div>
+<p id="guide" class="note"></p>
+<small>Ok tuşları kamerayı değiştirir. Büyütüp işaretçiyi görselin üzerinde gezdirin. Tüm kareler aynı bölgeyi gösterir. Tıklayınca orijinal dosya açılır.</small>
+</section>
+<section id="meters" hidden>
+<div class="bar"><div class="buttons" id="samples"></div><label><input id="showRuler" type="checkbox" checked>Metreyi göster</label></div>
+<p>Üst sırada mevcut ayar, altta A. Solda 1.024 m ve sağda 4.096 m. İşaret, arazi yüksekliğinde yatay X yönünde 1 m gösterir. Kısa çizgiler 25 cm aralıklı.</p>
+<div id="scaleGrid" class="grid"></div><p id="delta" class="note"></p>
+<p>4 km kopyası aynı başlangıç noktasından doğu ve güney yönünde genişletildi. İlk 64 parça korunup dış alan sınır örnekleriyle dolduruldu. Bu kontrol yalnızca dünya genişliğinin dokuya etkisini sınar. Toprak ve kaya kadrajları karışık boya da içerir.</p>
+</section>
+<section id="walk" hidden><div class="bar"><button id="play">Birlikte oynat</button><button id="pause">Durdur</button><button id="restart">Başa al</button>
+<label>Hız<select id="speed"><option value="1">1×</option><option value=".5">0,5×</option><option value=".25">0,25×</option></select></label>
+<label>Sağ video<select id="movie"><option value="1">Tam örtü</option><option value="2">Yalnız boya</option></select></label></div>
+<div class="grid" id="movies"></div>
+<p>150 m · 4 m/sn · Göz yüksekliği 1,65 m. Sol klip Aşama 3 kaydından. İki kayıt gerçek zamanlı olduğu için aynı saniyede küçük konum farkları olabilir. Soldaki zaman çubuğunu taşıyarak ikisini birlikte konumlandırın.</p>
+<p>İlk 10 saniyede sağdaki ot diplerine, yolun yarısında toprak tanelerine ve son üçte birlik bölümde orman sınırına bakın. İnce titreşimleri değerlendirirken video sıkıştırmasını hesaba katın.</p>
+</section>
+<section id="metrics" hidden><p>Her satır tek koşudur. İlk beş süre ms cinsindendir. Turuncu hücreler 14 ms ortalama veya 16,6 ms p95 hedefini aşıyor. CPU sütunu çizim komutlarının gönderimini gösterir.</p><div id="tables"></div>
+<p>GPU tepe değeri izlenen doku ve tamponların toplamı, doku sütunu rota sonundaki canlı doku belleğidir. Hazır süresi ilk hazır tuvale kadar geçer. Ek PNG yalnız proje içindeki yeni dosyaları sayar. Tarayıcı ve sürücü önbelleği sonuçları etkileyebilir.</p></section>
+<footer><a href="results.json">Ölçüm kaydı</a> &nbsp; · &nbsp; <a href="E/cameras.json">Kameralar</a> &nbsp; · &nbsp; Çayır / toprak / kaya tekrarları metre cinsindendir.</footer>
+</main><script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString("tr-TR",{maximumFractionDigits:2});
+const labels={U:"Mevcut",A:"Sabit metre",B1:"Orta sıklık",B2:"Sık tekrar",C:"B1 + normal ve pürüzlülük",D:"Sap ve mineral taneleri",E:"Yumuşak normal",R1:"Kayalık çayır",R2:"Orman açıklığı"};
+const names={overview:"Genel görünüm",middle:"Yamaç",stone:"Kaya yanı",start:"Başlangıç",half:"75 metre",end:"150 metre",control1:"Kontrol 1",control2:"Kontrol 2",control3:"Kontrol 3",meadow:"Çayır",earth:"Toprak",basalt:"Kaya boyası",steep:"Dik yüz",roots:"Ot dipleri"};
+let mode="bare",sample="meadow",tab="compare";
+const option=(id,text)=>'<option value="'+id+'">'+text+'</option>';
+$("pose").innerHTML=Object.entries(names).map(([id,text])=>option(id,text)).join("");
+$("pose").value="roots";
+$("left").innerHTML=$("right").innerHTML=Object.entries(labels).map(([id,text])=>option(id,id+" · "+text)).join("");
+$("left").value="R1";$("right").value="E";
+function buttons(el,items,key,choose){
+  const render=()=>$(el).replaceChildren(...Object.entries(items).map(([id,label])=>{
+    const b=document.createElement("button");b.textContent=label;b.className=id===key?"active":"";
+    b.onclick=()=>{key=id;render();choose(id)};return b;
+  }));render();
+}
+const tabs={compare:"Karşılaştırma",meters:"1 km / 4 km",walk:"Yürüyüş",metrics:"Ölçümler"};
+buttons("tabs",tabs,tab,id=>{
+  tab=id;
+  for(const key of Object.keys(tabs)) $(key).hidden=key!==id;
+  document.querySelectorAll("video").forEach(v=>v.pause());
+  if(id==="walk"&&!$("movies").children.length) movies();
+  if(id==="meters") scaleGrid();
+});
+buttons("modes",{bare:"Yalnız boya",rock:"Yapısal kaya",covered:"Tam örtü"},mode,id=>{mode=id;show()});
+buttons("samples",{meadow:"Çayır",earth:"Toprak",basalt:"Kaya"},sample,id=>{sample=id;scaleGrid()});
+function card(id,src,title,detail,overlay=""){
+  return '<figure><figcaption><b><em>'+id+'</em>'+title+'</b><small>'+detail+'</small></figcaption><a class="frame" target="_blank" rel="noopener" href="'+src+'"><img alt="'+title+'" src="'+src+'">'+overlay+'</a></figure>';
+}
+function show(){
+  const pose=$("pose").value, pair=$("set").value==="pair";
+  $("pair").hidden=!pair;
+  const ids=pair?[$("left").value,$("right").value]:$("set").value.split(" ");
+  $("shots").innerHTML=ids.map(id=>id.startsWith("R")?card(id,data.refs[Number(id[1])-1],labels[id],"Hedef fotoğraf"):
+    card(id,id+"/shots/"+(mode==="covered"&&pose==="half"?"hold":mode)+"-"+pose+".png",labels[id],data.periods[id].map(fmt).join(" / ")+" m")).join("");
+  $("guide").textContent=pose==="control2"&&mode==="covered"?"Sabit kamera yaprakların içinde. Bu açı için yapısal kaya veya yalnız boya görünümünü kullanın.":
+    pose==="half"&&mode==="covered"?"Bu açıda kamera doğrudan 75. metrede açıldı. Arazi ve bitkiler yüklendikten sonra altı saniye daha beklendi.":
+    pose==="steep"?"Dik yüzde doku yatay düzlemden yansıtılıyor. Ölçek küçülse de eğim boyunca uzamayı izleyin.":
+    "B1 ile C aynı renk ve ölçekte. D ince sap ve mineral ayrıntısı ekliyor. E kabartmayı azaltıyor. Hedef fotoğraflar için İkisini seç seçeneğini kullanın.";
+}
+for(const id of ["pose","set","left","right"]) $(id).onchange=show;
+$("zoom").onchange=()=>{$("shots").style.setProperty("--zoom",$("zoom").value)};
+$("shots").onpointermove=e=>{
+  const a=e.target.closest(".frame");if(!a)return;
+  const r=a.getBoundingClientRect();
+  $("shots").style.setProperty("--x",100*(e.clientX-r.left)/r.width+"%");
+  $("shots").style.setProperty("--y",100*(e.clientY-r.top)/r.height+"%");
+};
+function step(n){const p=$("pose");p.selectedIndex=(p.selectedIndex+n+p.length)%p.length;show()}
+$("next").onclick=()=>step(1);$("prev").onclick=()=>step(-1);
+document.onkeydown=e=>{if(tab==="compare"&&e.target.tagName!=="SELECT"&&["ArrowRight","ArrowLeft"].includes(e.key)) step(e.key==="ArrowRight"?1:-1)};
+function scaleGrid(){
+  const points=data.marks[sample], index=["meadow","earth","basalt"].indexOf(sample);
+  const svg='<svg viewBox="0 0 1920 1080" style="filter:drop-shadow(0 2px 4px black)"><g stroke="#ffdd79" stroke-width="5"><polyline fill="none" points="'+points.map(p=>p.join(",")).join(" ")+'"/>'+
+    points.map(([x,y],i)=>i%2?"":'<path d="M'+x+' '+(y-16)+'v32"/>').join("")+'</g><text x="960" y="488" text-anchor="middle" fill="white" font-size="48" font-weight="600">1 m</text></svg>';
+  $("scaleGrid").innerHTML=["U","U4","A","A4"].map(id=>{
+    const wide=id.endsWith("4");
+    return card(id[0],id+"/shots/"+(wide?"meter":"bare")+"-"+sample+".png",labels[id[0]]+" · "+(wide?"4":"1")+" km",fmt(data.periods[id][index])+" m tekrar",$("showRuler").checked?svg:"");
+  }).join("");
+  const [u,a]=data.change[sample];
+  $("delta").textContent="Merkezdeki 960 × 540 pikselde iki dünya arasındaki ortalama mutlak parlaklık farkı mevcut ayarda "+fmt(u)+", A’da "+fmt(a)+" (0–255).";
+}
+$("showRuler").onchange=scaleGrid;
+function videos(){return [...document.querySelectorAll("video")]}
+function movies(){
+  $("movies").innerHTML=[data.clips[0],data.clips[+$("movie").value]].map(c=>'<figure><figcaption><b>'+c.id+" · "+(c.bare?"Yalnız boya":"Tam örtü")+'</b><a target="_blank" href="'+c.path+'">MP4 ↗</a></figcaption><video muted playsinline preload="metadata" controls src="'+c.path+'"></video></figure>').join("");
+  const [a,b]=videos();a.onseeked=()=>{b.currentTime=a.currentTime};$("speed").onchange();
+}
+$("speed").onchange=()=>videos().forEach(v=>v.playbackRate=+$("speed").value);
+$("play").onclick=()=>{const [a,b]=videos();b.currentTime=a.currentTime;for(const v of videos()) v.play()};
+$("pause").onclick=()=>videos().forEach(v=>v.pause());
+$("restart").onclick=()=>videos().forEach(v=>{v.pause();v.currentTime=0});
+$("movie").onchange=movies;
+for(const [m,title] of [["covered","Tam örtü · 150 m yürüyüş"],["bare","Yalnız boya · 60 m uçuş"]]){
+  const headers=["Aday","Ort.","p95","p99","GPU","CPU","Draw","Tepe MiB","Doku MiB","Hazır ms","Ek PNG MiB"];
+  $("tables").innerHTML+="<h2>"+title+'</h2><div class="scroll"><table><thead><tr>'+headers.map(t=>"<th>"+t+"</th>").join("")+"</tr></thead><tbody>"+
+  data.rows.filter(r=>r.mode===m).map(r=>'<tr><td><a href="'+r.id+'/shots/'+m+'.json">'+r.id+'</a></td>'+r.values.map((v,i)=>'<td class="'+(i<2&&v>[14,16.6][i]?"warn":"")+'">'+fmt(v)+'</td>').join("")+"</tr>").join("")+"</tbody></table></div>";
+}
+show();
+</script></body></html>

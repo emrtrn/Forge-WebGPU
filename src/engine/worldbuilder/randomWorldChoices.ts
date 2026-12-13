@@ -46,6 +46,8 @@ export interface RandomWorldChoices {
   readonly terrainCharacter: TerrainCharacter;
   readonly geologyProfile: GeologyProfileName;
   readonly geologyDensity?: number | undefined;
+  readonly naturalHills?: 1 | undefined;
+  readonly naturalShore?: 1 | undefined;
   readonly forest: CoverDensityLevel;
   readonly groundVegetation: CoverDensityLevel;
   readonly groundLow: number;
@@ -69,6 +71,33 @@ export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
 };
 
+/** The reviewed relief and cover preset. Applying it only changes the form. */
+export function naturalHills91(): RandomWorldChoices {
+  return {
+    ...DEFAULT_RANDOM_WORLD_CHOICES, naturalHills: 1, naturalShore: undefined, seed: 91, size: "1km", settlements: [], roads: "between",
+    cover: "meadow", forest: "high", terrainCharacter: "rugged", geologyDensity: undefined,
+  };
+}
+
+export function naturalShore1203(landform: "coast" | "island"): RandomWorldChoices {
+  return {
+    ...DEFAULT_RANDOM_WORLD_CHOICES, naturalHills: undefined, naturalShore: 1, seed: 1203, size: "1km",
+    landform, islandForm: landform === "island" ? "shelteredBay" : "varied", seaSide: "west",
+    settlements: [], roads: "between", cover: "meadow", terrainCharacter: "rugged", geologyDensity: undefined,
+  };
+}
+
+export function supportsNaturalShore(c: RandomWorldChoices): boolean {
+  return c.cover === "meadow" && c.terrainCharacter !== "legacy" && c.geologyDensity !== 0 &&
+    (c.landform === "coast" || (c.landform === "island" && c.islandForm === "shelteredBay"));
+}
+
+export function supportsNaturalHills(c: RandomWorldChoices): boolean {
+  return c.size === "1km" && c.landform === "hills" && c.cover === "meadow" &&
+    c.terrainCharacter === "rugged" && c.geologyProfile === "granite" && c.roads === "between" &&
+    !c.settlements.length && !c.lakes && !c.rivers;
+}
+
 /** An island or a coast: the world meets the sea. */
 export const isOceanLandform = (landform: Landform): boolean => landform === "island" || landform === "coast";
 
@@ -79,7 +108,10 @@ export const asksForWater = (choices: RandomWorldChoices): boolean => choices.ri
 export function settleRandomWorldChoices(choices: RandomWorldChoices): RandomWorldChoices {
   const island = choices.landform === "island";
   const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size) ? "1km" : choices.size;
-  return { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
+  const settled = { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
+  if (!supportsNaturalHills(settled)) delete settled.naturalHills;
+  if (!supportsNaturalShore(settled)) delete settled.naturalShore;
+  return settled;
 }
 
 /** Stored choices, each field checked; anything unusable falls back to `fallback`. */
@@ -107,7 +139,9 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     islandForm: pick("islandForm", ISLAND_FORMS, fallback.islandForm),
     seaSide: pick("seaSide", SEA_SIDES, fallback.seaSide),
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
-    settlements: settlements.length > 0 ? settlements : fallback.settlements,
+    settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
+    ...(given.naturalHills === 1 ? { naturalHills: 1 } : {}),
+    ...(given.naturalShore === 1 ? { naturalShore: 1 } : {}),
     roads: pick("roads", ROAD_NETWORKS, fallback.roads),
     rivers: whole("rivers", MAX_RANDOM_WATER, fallback.rivers),
     lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
@@ -135,6 +169,8 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
     settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     ...(choices.terrainCharacter === "legacy" ? {} : { geology: worldGeologySelection(choices.terrainCharacter, choices.geologyProfile, choices.geologyDensity) }),
+    ...(choices.naturalHills === 1 && supportsNaturalHills(choices) ? { naturalHills: 1 as const } : {}),
+    ...(choices.naturalShore === 1 && supportsNaturalShore(choices) ? { naturalShore: 1 as const } : {}),
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
     ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
     ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false : choices.lakeEcosystem }),

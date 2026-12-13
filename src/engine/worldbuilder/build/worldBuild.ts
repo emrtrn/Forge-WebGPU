@@ -52,6 +52,8 @@ import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
+import type { TerrainPass } from "../naturalCover.ts";
+import { HILLS_MATERIALS, naturalTerrainPass } from "../naturalTerrain.ts";
 import { smoothstep } from "../geologyLandformMath.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
@@ -150,6 +152,8 @@ export interface WorldBuildInput {
   /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
   cover?: GroundCover | null;
   geologyProfile?: GeologyProfile | undefined;
+  /** In-memory comparison only. Never read from or saved in a world brief. */
+  terrainExperiment?: TerrainPass | undefined;
   /** Told as each build step starts (`WORLD_BUILD_STEPS`); it only reports, the build does not wait. */
   onProgress?: ((step: WorldBuildStep) => void) | undefined;
 }
@@ -348,7 +352,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const bounds = briefWorldBounds(brief);
   const base = createBriefTerrain(brief);
   const geology = planTerrainGeology(brief, base, input.geologyProfile);
-  const ground = shapeBriefTerrain(brief, base, geology);
+  const shaped = shapeBriefTerrain(brief, base, geology);
+  const pass = naturalTerrainPass(brief, input.geologyProfile) ?? input.terrainExperiment;
+  const ground = pass && geology ? pass.shape(brief, shaped, geology) : shaped;
   const formationPlan = geology && geology.selection.generatorVersion >= 4
     ? planFormations(brief, ground, geology, input.geologyProfile!) : [];
   const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
@@ -385,6 +391,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
   def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => ({
     ...layer,
+    ...(brief.naturalHills && HILLS_MATERIALS.has(layer.id) ? { material: HILLS_MATERIALS.get(layer.id)! } : {}),
     ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
     ...(layer.id === edgeCover?.roles.rock ? { transition: {
       amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
@@ -476,6 +483,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   let recipe = worldBriefRecipe(brief);
   const reserves = (modules: typeof formationPlan) => modules.map((module) =>
     ({ id: module.id, kind: `geology.${module.kind}`, ...formationBounds(formationFootprint(module), 2) }));
+  pass?.orient?.(formationPlan, sampleHeight);
   recipe.protectedRegions.push(...reserves(formationPlan));
   const layoutForStages: StageLayout = { instances: [] };
   const stages: StageRun[] = [];
@@ -561,6 +569,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     }
   }
 
+  pass?.paint?.(def, world.tiles, writeWeights);
   const tileBytes = new Map<string, Uint8Array>();
   for (const summary of def.tiles) {
     const tile = world.tiles.get(summary.key)!;
@@ -692,6 +701,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (models.unbuilt.length) deferred.push(`generated models with no output, placed as placeholders: ${models.unbuilt.join("; ")}`);
   if (models.rejected.length) deferred.push(`generated models rejected on a family sheet, placed as placeholders: ${models.rejected.join("; ")}`);
   const plants = cover ? coverPlantRules(cover, densities, generated) : { rules: [], missing: [], rejected: [] };
+  pass?.mix?.(plants.rules);
   if (!cover) deferred.push("foliage: the pilot's plants have no foliage type here; name a ground cover");
   else if (plants.missing.length) deferred.push(`foliage: no foliage type yet for ${plants.missing.join(", ")}`);
   if (plants.rejected.length) deferred.push(`foliage: rejected on a family sheet: ${plants.rejected.join(", ")}`);

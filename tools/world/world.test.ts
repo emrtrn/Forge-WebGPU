@@ -10,7 +10,7 @@ import { WORLD_BUILD_STEPS } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { worldGeologySelection, normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { createGeologyPaint } from "../../src/engine/worldbuilder/geologySurface.ts";
 import { COVERS, randomWorldBrief } from "../../src/engine/worldbuilder/randomWorld.ts";
-import { randomWorldRequest, readRandomWorldChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
+import { naturalHills91, naturalShore1203, randomWorldRequest, readRandomWorldChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { buildWorldFromBrief } from "../../src/engine/worldbuilder/build/worldBuild.ts";
 import { worldLevel } from "../../src/engine/worldbuilder/build/worldLevel.ts";
@@ -63,6 +63,53 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(base, { recursive: true, force: true });
 });
+
+test("Natural Hills 91 reproduces the reviewed terrain, formations and vegetation through the saved brief", async () => {
+  const out = "content/levels/Hills";
+  const world = randomWorldRequest(naturalHills91());
+  expect(() => validateRandomWorldRequest({ out, world: { ...world, lakes: 1 } })).toThrow(/naturalHills/);
+  expect(() => validateRandomWorldRequest({ out, world: { ...world, naturalHills: 2 } })).toThrow(/naturalHills/);
+  const first = await run(out, { world: validateRandomWorldRequest({ out, world }).world });
+  expect(JSON.parse(await text(first.brief)).data.naturalHills).toBe(1);
+  const replay = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
+  expect(fingerprint(replay)).toEqual(fingerprint(first));
+  expect(fingerprint(first)).toEqual([
+    "641b436ddae7cd5cc9a9c78bb3139dc8952a74f5e650ed684fcffb4feea9c640",
+    "3a655e0d3288b32c6b19743f58278ba95f8ed425af49313cd4b934eebeb7d32d",
+    "4086e195cca3242cce187275183e28fa3f2d02975b72c5d3901da32857e3e7b7",
+    "835dce111f5cd5b89732467b34a8ba5fcd86551b7b201624e4d7837a46a6e5cf",
+  ]);
+  expect(first.build.def.geology?.formations).toHaveLength(121);
+  const layers = new Map(first.build.def.layers.map(layer => [layer.id, layer.material]));
+  for (const name of ["meadow", "earth", "rock"]) {
+    const path = join(engineRoot, "content/packs/worldbuilder/natural-hills", "lt-" + name + ".material.json");
+    const material = JSON.parse(await readFile(path, "utf8"));
+    expect(layers.get(name === "earth" ? "dirt" : name)).toBe(material.id);
+    expect(material.terrainMetersPerRepeat / material.uvTiling[0]).toBeCloseTo(name === "rock" ? 5.4 : name === "earth" ? 3.3 : 3.8);
+  }
+  expect(layers.get("meadow-islands")).toBe(layers.get("meadow"));
+}, 120_000);
+
+// Hashes from the reviewed E and L projects, independent of the production generator.
+test.each([
+  { landform: "coast", count: 112, tiles: "2d961e3bc40aca4860f4d3eb9f2fa54daa744896ef6b05c8795dc423bbe4a38e",
+    formations: "357a9cc40bd11954eb1a359936275f09a99011a5b8833578cd29d9570a197e47" },
+  { landform: "island", count: 43, tiles: "02b9e5a648fb7e611dbee7afe0f254798ea1ce56c1a53c1f5b6e20c4134db6ee",
+    formations: "16bbdb73acda2a1b348a6e519e009fd6dc8374836fd71ee3b8b403a9295cad45" },
+] as const)("Natural shore $landform reproduces the approved terrain and replays its brief", async ({ landform, count, tiles, formations }) => {
+  const out = "content/levels/Natural" + landform;
+  const world = randomWorldRequest(naturalShore1203(landform));
+  expect(() => validateRandomWorldRequest({ out, world: { ...world, naturalShore: 2 } })).toThrow(/naturalShore/);
+  const first = await run(out, { world: validateRandomWorldRequest({ out, world }).world });
+  const brief = JSON.parse(await text(first.brief)).data;
+  expect(brief.naturalShore).toBe(1);
+  expect(normalizeWorldBrief({ ...brief, naturalShore: 2 }).brief).toBeNull();
+  expect(fingerprint(first)[0]).toBe(tiles);
+  expect(first.build.def.geology?.formations).toHaveLength(count);
+  expect(hash(JSON.stringify(first.build.def.geology?.formations))).toBe(formations);
+  const replay = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
+  expect(fingerprint(replay)).toEqual(fingerprint(first));
+}, 120_000);
 
 describe("TGE.1 surface contract", () => {
   const reference = [
