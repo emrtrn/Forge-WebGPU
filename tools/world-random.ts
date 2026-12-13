@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import type { WorldSize } from "../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "../src/engine/worldbuilder/islandShape.ts";
 import { TERRAIN_CHARACTERS } from "../src/engine/terrain/terrainGeology.ts";
-import { GEOLOGY_PROFILES, worldGeologySelection, type GeologyProfileName } from "../src/engine/worldbuilder/geologyProfile.ts";
+import { worldGeologySelection } from "../src/engine/worldbuilder/geologyProfile.ts";
 import { validateRandomWorldRequest } from "./world/randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunResult } from "./world/randomWorldRun.ts";
 import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts";
@@ -30,7 +30,7 @@ const usage = "Usage: npm run world:random -- --project <dir> --out <level folde
   + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village,hamlet] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
-  + "[--character legacy|rugged|terraced] [--geology granite|sandstone] [--geology-density 0..1] [--force]";
+  + "[--character legacy|rugged|terraced] [--geology-density 0..1] [--force]";
 const CHOICES: Record<string, readonly string[]> = {
   size: ["1km", "2km", "4km", "8km", "16km"],
   landform: ["plain", "hills", "mountains", "valley", "island", "coast"],
@@ -43,7 +43,6 @@ const CHOICES: Record<string, readonly string[]> = {
   rocks: ["low", "medium", "high"],
   fields: ["low", "medium", "high"],
   character: TERRAIN_CHARACTERS,
-  geology: Object.keys(GEOLOGY_PROFILES),
 };
 
 function summary(result: RandomWorldRunResult, started: number) {
@@ -89,7 +88,7 @@ async function main(): Promise<void> {
   const values: Record<string, string> = {
     size: "2km", landform: "hills", "island-form": DEFAULT_ISLAND_FORM, "sea-side": "west", mountains: "medium", settlements: "village,hamlet", roads: "exits",
     rivers: "0", lakes: "0", cover: "forest", forest: "medium", rocks: "medium", fields: "medium", seed: String(Date.now() % 100000),
-    character: "legacy", geology: "granite", "geology-density": "",
+    character: "legacy", "geology-density": "",
   };
   let out: string | null = null;
   let project: string | null = null;
@@ -150,7 +149,7 @@ async function main(): Promise<void> {
       mountainHeight: level("mountains"), settlements, roads: values.roads as "exits", rivers, lakes,
       seaSide: values["sea-side"] as "west", cover: values.cover as "forest",
       densities: { forest: level("forest"), rocks: level("rocks"), fields: level("fields") },
-      ...(character === "legacy" ? {} : { geology: worldGeologySelection(character, values.geology as GeologyProfileName, geologyDensity) }),
+      ...(character === "legacy" ? {} : { geology: worldGeologySelection(character, "granite", geologyDensity) }),
     },
   });
   for (const note of result.notes) console.warn(`[world:random] ${note}`);

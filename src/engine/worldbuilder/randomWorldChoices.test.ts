@@ -23,7 +23,7 @@ describe("random world choices", () => {
     expect(randomWorldRequest(choices)).toMatchObject({ naturalHills: 1, settlements: [], seed: 91, densities: { forest: "high" } });
     expect(randomWorldRequest({ ...choices, seed: 1 })).toHaveProperty("naturalHills", 1);
     for (const patch of [{ lakes: 1 }, { rivers: 1 }, { settlements: ["hamlet"] }, { size: "4km" }, { cover: "forest" },
-      { landform: "coast" }, { terrainCharacter: "legacy" }, { geologyProfile: "sandstone" }, { roads: "exits" }]) {
+      { landform: "coast" }, { terrainCharacter: "legacy" }, { roads: "exits" }]) {
       const other = readRandomWorldChoices({ ...choices, ...patch });
       expect(randomWorldRequest(other)).not.toHaveProperty("naturalHills");
     }

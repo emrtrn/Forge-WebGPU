@@ -528,7 +528,6 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await field(page, "landform").selectOption("valley");
   await field(page, "cover").selectOption("meadow");
   await field(page, "terrainCharacter").selectOption("terraced");
-  await field(page, "geologyProfile").selectOption("sandstone");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });

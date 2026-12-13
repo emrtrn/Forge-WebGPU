@@ -563,10 +563,10 @@ describe("random world request", () => {
 
   test("v5 Coast choices save the same brief through the window and CLI request", async () => {
     const choices = readRandomWorldChoices({
-      landform: "coast", size: "1km", seed: 1203, terrainCharacter: "terraced", geologyProfile: "sandstone", geologyDensity: 0.35,
+      landform: "coast", size: "1km", seed: 1203, terrainCharacter: "terraced", geologyDensity: 0.35,
     });
     const editorWorld = randomWorldRequest(choices);
-    const geology = worldGeologySelection("terraced", "sandstone", 0.35, 5);
+    const geology = worldGeologySelection("terraced", "granite", 0.35, 5);
     expect(editorWorld.geology).toEqual(geology);
     expect(randomWorldRequest({ ...choices, geologyDensity: 0 }).geology?.density).toBe(0);
     expect(randomWorldRequest(readRandomWorldChoices({ ...choices, geologyDensity: 2 })).geology?.density).toBeUndefined();
