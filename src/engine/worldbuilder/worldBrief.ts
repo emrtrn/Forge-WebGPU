@@ -303,10 +303,12 @@ export interface WorldBrief {
   area: BriefArea;
   terrain: BriefTerrain;
   geology?: TerrainGeologySelection;
+  /** Shared relief, cover and shore generation for all new World Builder landforms. */
+  terrainVersion?: 3;
   /** Optional versioned relief and cover pass. Absent in standard v1–v5 briefs. */
-  naturalHills?: 1;
+  naturalHills?: 1 | 2;
   /** Sandy coast or exposed headland, selected by the terrain in this brief. */
-  naturalShore?: 1;
+  naturalShore?: 1 | 2;
   /** Public-root-relative `*.regionprofile.json`. */
   regionProfile?: string;
   /** Ground cover (`groundCover.ts`); without one the pilot's paint and plants are used. */
@@ -354,7 +356,7 @@ export interface WorldBriefNormalization {
 }
 
 const TOP_LEVEL_FIELDS = new Set([
-  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
+  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "terrainVersion", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
   "valleys", "regions", "water", "ocean", "roads", "landmarks", "settlements", "props", "environment", "models",
 ]);
 
@@ -855,12 +857,25 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     modelKeys.add(key);
   });
 
-  if (value.naturalShore !== undefined && (value.naturalShore !== 1 || geology?.generatorVersion !== 5 || geology.density === 0 ||
+  // Never infer a new pass while replaying an older saved brief.
+  const builtIn = geology?.generatorVersion === 5 && terrain?.spacing === 2 &&
+    /^engine:content\/packs\/worldbuilder\/covers\/(meadow|forest|alpine|farmland|steppe|desert)\.cover\.json$/.test(cover?.file ?? "");
+  if (value.terrainVersion !== undefined && (value.terrainVersion !== 3 || !builtIn || !area ||
+    area.east - area.west !== area.north - area.south || value.naturalHills !== undefined || value.naturalShore !== undefined)) {
+    issue(ctx, "terrainVersion", "requires version 3, square terrain, 2 m spacing, v5 geology and a built-in ground cover");
+  }
+  const current = builtIn && geology?.density !== 0;
+  if (value.naturalShore === 2) {
+    if (!current || !ocean || !(terrain?.coast || terrain?.island)) issue(ctx, "naturalShore", "requires a v5 ocean and a built-in ground cover");
+  } else if (value.naturalShore !== undefined && (value.naturalShore !== 1 || geology?.generatorVersion !== 5 || geology.density === 0 ||
     !ocean || terrain?.spacing !== 2 || !(terrain.coast || terrain.island?.headland) ||
     cover?.file !== "engine:content/packs/worldbuilder/covers/meadow.cover.json")) {
     issue(ctx, "naturalShore", "requires version 1, Coast or a headland island, ocean, 2 m spacing, Meadow and active v5 geology");
   }
-  if (value.naturalHills !== undefined && (value.naturalHills !== 1 || geology?.generatorVersion !== 5 ||
+  if (value.naturalHills === 2) {
+    if (!current || !terrain?.relief?.hills || ocean || !area || area.east - area.west !== area.north - area.south ||
+      area.east - area.west > 4096) issue(ctx, "naturalHills", "requires square v5 Hills up to 4 km and a built-in ground cover");
+  } else if (value.naturalHills !== undefined && (value.naturalHills !== 1 || geology?.generatorVersion !== 5 ||
     geology.character !== "rugged" || geology.profile !== GEOLOGY_PROFILES.granite || !terrain?.relief?.hills || terrain.spacing !== 2 || !area ||
     area.east - area.west !== 1024 || area.north - area.south !== 1024 || cover?.file !== "engine:content/packs/worldbuilder/covers/meadow.cover.json" ||
     settlements.length || nodes.length || water.length || landmarks.length || ocean)) {
@@ -873,8 +888,9 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     brief: {
       schema: WORLD_BRIEF_SCHEMA_VERSION, type: "worldBrief", id, ...(name ? { name } : {}), seed, frame, area, terrain,
       ...(geology ? { geology } : {}),
-      ...(value.naturalHills === 1 ? { naturalHills: 1 } : {}),
-      ...(value.naturalShore === 1 ? { naturalShore: 1 } : {}),
+      ...(value.terrainVersion === 3 ? { terrainVersion: 3 } : {}),
+      ...(value.naturalHills === 1 || value.naturalHills === 2 ? { naturalHills: value.naturalHills } : {}),
+      ...(value.naturalShore === 1 || value.naturalShore === 2 ? { naturalShore: value.naturalShore } : {}),
       ...(regionProfile ? { regionProfile } : {}), ...(cover ? { cover } : {}), ...(reference ? { reference } : {}), ...(playerStart ? { playerStart } : {}),
       valleys, regions, water, ...(ocean ? { ocean } : {}), roads: { nodes, edges }, landmarks, settlements, props,
       ...(environment ? { environment } : {}), models,

@@ -465,9 +465,9 @@ test("PG6 Forest builds with starter deadwood, litter and cypress", async ({ pag
   expect(errors).toEqual([]);
 });
 
-test("Natural Hills 91 preset previews and builds the reviewed landscape in an empty level", async ({ page }, info) => {
+test("World Builder creates an island beach without preset or mode buttons", async ({ page }, info) => {
   testBudget(240_000);
-  const level = "content/levels/NaturalHills";
+  const level = "content/levels/IslandBeach";
   writeLevel(level, `lvl_${"8".repeat(32)}`, [], project);
   const errors = await openEditor(page, { base, level, allow: [...RESTARTING, ...WEBGL2_LIMITS] });
   await openWindow(page);
@@ -475,36 +475,30 @@ test("Natural Hills 91 preset previews and builds the reviewed landscape in an e
     await field(page, "add-pack").click();
     await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
   }
-  await field(page, "hills91").click();
-  await field(page, "coast1203").click();
-  await expect(field(page, "landform")).toHaveValue("coast");
-  await expect(field(page, "seed")).toHaveValue("1203");
+  // Adding the pack restarts the server. A hidden pack prompt can also
+  // mean that the old document has just been unloaded.
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 60_000 });
+  await expect(field(page, "geology")).toBeChecked({ timeout: 60_000 });
+  for (const id of ["hills91", "coast1203", "bay1203", "natural-hills", "natural-shore", "hills-note"]) {
+    await expect(field(page, id)).toHaveCount(0);
+  }
+  await field(page, "size").selectOption("1km");
+  await field(page, "landform").selectOption("island");
+  await field(page, "islandForm").selectOption("shelteredBay");
+  await field(page, "seed").fill("1203");
+  await field(page, "seed").press("Tab");
+  await field(page, "cover").selectOption("meadow");
+  await page.getByTestId("random-world-remove").first().click();
+  await page.getByTestId("random-world-remove").first().click();
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
-  await field(page, "natural-shore").click();
-  await expect(field(page, "natural-shore")).toHaveText("Use Sandy Coast");
-  await field(page, "bay1203").click();
-  await expect(field(page, "islandForm")).toHaveValue("shelteredBay");
-  await expect(field(page, "natural-shore")).toHaveText("Use Standard");
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
-  await field(page, "hills91").click();
-  await expect(field(page, "natural-shore")).toBeHidden();
-  await expect(field(page, "seed")).toHaveValue("91");
-  await expect(page.getByTestId("random-world-settlement")).toHaveCount(0);
-  await field(page, "natural-hills").click();
-  await expect(field(page, "natural-hills")).toHaveText("Use Natural Hills");
-  await field(page, "add-hamlet").click();
-  await expect(field(page, "natural-hills")).toBeHidden();
-  await page.getByTestId("random-world-remove").click();
-  await field(page, "natural-hills").click();
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
-  await expect(field(page, "natural-hills")).toHaveText("Use Standard");
-  await page.getByTestId("world-builder").screenshot({ path: info.outputPath("natural-hills.png") });
+  await page.getByTestId("world-builder").screenshot({ path: info.outputPath("world-builder.png") });
   await page.getByTestId("random-world-create").click();
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
-  expect(JSON.parse(await text(`${level}/NaturalHills.worldbrief.json`)).data)
-    .toMatchObject({ naturalHills: 1, seed: 91, settlements: [], water: [], cover: { forest: "high" } });
+  expect(JSON.parse(await text(`${level}/IslandBeach.worldbrief.json`)).data)
+    .toMatchObject({ terrainVersion: 3, seed: 1203, settlements: [], water: [] });
   const terrain = JSON.parse(await text(`${level}/terrain/terrain.terrain.json`)).data;
-  expect(terrain.geology.formations).toHaveLength(121);
+  expect(terrain.layers).toEqual(expect.arrayContaining([expect.objectContaining({ id: "swash" }), expect.objectContaining({ id: "drift" })]));
+  expect(JSON.parse(await text(`${level}/foliage.json`)).types.length).toBeGreaterThan(12);
   expect(terrain.tiles).toHaveLength(64);
   expect(errors).toEqual([]);
 });

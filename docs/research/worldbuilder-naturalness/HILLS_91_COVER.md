@@ -83,10 +83,10 @@ Deney yalnız bu Hills 91 örneğinde çalıştırıldı. Boya son arazi ve otur
 
 **Geçici kabulün kapsamı** · [Aşama 4](HILLS_91_SURFACE.md) için `cover-JCJpMa` içindeki Hills, Hills-rock ve Hills-bare kopyalandı. Dengelenmiş sürüm ayrı kalıyor. Bu kabul standart üretime geçiş anlamına gelmiyor. Örtü ve yürüyüş maliyeti daha sonra yeniden ele alınabilir.
 
-## Editörde Natural Hills 91
+## World Builder’da doğal yamaç ve örtü
 
-Boş bir level açın. **Add Actor → Terrain → World Builder → Natural Hills 91** ile 1 km, Hills, Medium dağ, Meadow, High orman, Rugged / Granite ve 91 tohumunu yükleyin. Ön ayar yerleşim, göl ve nehir sayısını sıfırlar. **Create** açık level'ın arazisini, nesnelerini ve boyanmış bitkilerini değiştirir.
+**Add Actor → Terrain → World Builder** penceresinde boyut, arazi biçimi, örtü ve tohum seçilir. Yeni dünyalar doğal yüzey ve örtü işlemlerini doğrudan kullanır. Örnek Hills 91, deneyin karşılaştırma sahnesidir.
 
-Önizleme aynı yamaçları kullanır. Son boya, kayalar ve bitki yerleşimi üretim sırasında hesaplanır. Tam Aşama 3 adayı ve [Aşama 4 E yüzeyleri](HILLS_91_SURFACE.md) kullanılır. Dengelenmiş kontrol ayrı deney olarak kaldı. **Use Standard** aynı form değerleriyle standart üretime döner. **Use Natural Hills** uyumlu seçimlerde şekillendirme ve örtüyü yeniden açar. Tohumu değiştirmek modu kapatmaz. Boyut, arazi, örtü, jeoloji, yol, su veya yerleşim ayarları uyumsuz hale gelirse standart moda dönülür.
+Önizleme yamaç biçimini gösterir. Son boya, kayalar ve bitki yerleşimi üretim sırasında hesaplanır. Yola, yerleşime, vadi tabanına ve suya ayrılan bölgeler korunur. Örtüye özgü kar, tarla ve kıyı maskeleri saklanır.
 
-Seçim worldbrief içinde `naturalHills: 1` olarak saklanır. Mevcut dünyalarda bu alan yoksa standart üretim korunur. Editör açık level'ın ışık ve ortamını koruduğundan renkler ve ilk kamera araştırma görüntülerinden farklı olabilir.
+Eski `naturalHills` kayıtları kendi sürümleriyle üretilir. Yeni dünyalar `terrainVersion: 3` kullanır. Açık level’ın ışık ve ortamı korunduğu için görüntü araştırma sahnesinden farklı olabilir.

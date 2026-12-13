@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_f6d5edab20c1afd2bc1654d9f75f4558",
+  "type": "forge.texture@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

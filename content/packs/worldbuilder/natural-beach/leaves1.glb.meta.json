@@ -1,0 +1,21 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_00960b729b83b4907de76c9daeaa103c",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "optimize": {
+      "enabled": false,
+      "keepNormals": true
+    },
+    "collision": {
+      "enabled": false,
+      "convex": []
+    }
+  }
+}

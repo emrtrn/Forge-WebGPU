@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createId } from "../../../src/core/index.ts";
 import { worldLevel } from "../../../src/engine/worldbuilder/build/worldLevel.ts";
 import { randomWorldRequest, DEFAULT_RANDOM_WORLD_CHOICES } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
+import { worldGeologySelection } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { runRandomWorld } from "../../../tools/world/randomWorldRun.ts";
 import { runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
 import { openWorldProject } from "../../../tools/world/worldProject.ts";
@@ -31,7 +32,7 @@ export async function packHashes() {
       const relative = file.slice(dir.length + 1).replaceAll("\\", "/");
       // Stages 1–5 compare the original shared inputs. The reviewed Hills
       // surface is local to the study and has separate IDs in the new preset.
-      if (pack === "worldbuilder" && relative.startsWith("natural-hills/")) continue;
+      if (pack === "worldbuilder" && (relative.startsWith("natural-hills/") || relative.startsWith("natural-beach/"))) continue;
       entries.push([relative, digest(await readFile(file))]);
     }
     result[pack] = { files: entries.length, hash: jsonHash(entries.sort()) };
@@ -46,9 +47,9 @@ async function prepare() {
   const data = { commit: git(["rev-parse", "HEAD"]), trackedDiff: digest(git(["diff", "HEAD", "--", "src", "tools/world"])),
     packs: await packHashes(), scenes: [] };
   for (const [name, seed, landform, forest] of [["Hills", 91, "hills", "high"], ["Coast", 1203, "coast", "medium"]]) {
-    const world = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, landform, forest, size: "1km",
-      cover: "meadow", settlements: [], roads: "between", lakes: 0, rivers: 0, seaSide: "west",
-      terrainCharacter: "rugged", geologyProfile: "granite" });
+    const {terrainVersion, ...settings} = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, landform, forest, size: "1km",
+      cover: "meadow", settlements: [], roads: "between", lakes: 0, rivers: 0, seaSide: "west" });
+    const world = { ...settings, geology: worldGeologySelection("rugged", "granite") };
     assert.equal(world.geology.generatorVersion, 5);
     const folder = "content/levels/" + name;
     const start = performance.now();

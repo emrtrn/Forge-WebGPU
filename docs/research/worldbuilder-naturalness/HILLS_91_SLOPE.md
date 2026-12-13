@@ -52,6 +52,6 @@ node tests/smoke/tge/naturalWalk.mjs $run Hills
 node tests/smoke/tge/naturalSlopeReport.mjs $run
 ```
 
-Bu aşamanın eski deney brief'i normal yolla yeniden üretildiğinde standart v5 verir. World Builder'da sonradan eklenen [Natural Hills 91](HILLS_91_COVER.md) ön ayarı bu yamacı Aşama 3 örtüsüyle birlikte üretir. Deneysel arazi ve medya yerel önbellektedir. Başka tohumlar, su ve yerleşim içeren deneysel sahneler, editör önizlemesi ve oyuncu denetleyicisiyle Play bu karşılaştırmaya dahil edilmedi.
+Eski deney brief’i kendi v5 çıktısını korur. Yeni World Builder dünyalarında aynı yamaç işlemleri [doğal örtüyle](HILLS_91_COVER.md) birlikte uygulanır. Deneysel arazi ve medya yerel önbellektedir.
 
 **Aşama 3** onaylanan yüksekliği koruyarak kaya, boya ve bitkiyi aynı yamaca bağlar. Birikim etekleri, yuvarlak sırtlar ve yürüyüş maliyetiyle ilgili gözlemler geçerliliğini koruyor.

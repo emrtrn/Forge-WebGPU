@@ -1,33 +1,22 @@
 import { describe, expect, test } from "vitest";
 import { randomWorldBrief } from "./randomWorld.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, naturalHills91, naturalShore1203, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
   readRandomWorldChoices, settleRandomWorldChoices,
 } from "./randomWorldChoices.ts";
 
 describe("random world choices", () => {
-  test("shore presets persist across reloads and drop out for incompatible terrain", () => {
-    for (const landform of ["coast", "island"] as const) {
-      const choices = readRandomWorldChoices(JSON.parse(JSON.stringify(naturalShore1203(landform))));
-      expect(randomWorldRequest(choices)).toMatchObject({ naturalShore: 1, landform, seed: 1203, settlements: [] });
-      expect(randomWorldRequest({ ...choices, size: "2km", seed: 91 })).toHaveProperty("naturalShore", 1);
-      for (const patch of [{ geologyDensity: 0 }, { geology: false }, { cover: "forest" },
-        { landform: "island", islandForm: "broadBody" }, { landform: "hills" }]) {
-        expect(readRandomWorldChoices({ ...choices, ...patch }).naturalShore).toBeUndefined();
+  test("all supported landforms and sizes use shared terrain, even with old stored switches", () => {
+    for (const landform of ["plain", "hills", "valley", "mountains", "island", "coast"]) {
+      for (const size of ["1km", "2km", "4km", "8km", "16km"]) {
+        const choices = readRandomWorldChoices({ landform, size, seed: 444, classicTerrain: true, naturalHills: 1, naturalShore: 1 });
+        const world = randomWorldRequest(choices);
+        expect(world).toMatchObject({ terrainVersion: 3, seed: 444, landform, geology: { character: "auto" } });
+        expect(world.naturalHills).toBeUndefined();
+        expect(world.naturalShore).toBeUndefined();
+        expect(randomWorldRequest({ ...choices, geology: false })).toMatchObject({ terrainVersion: 3, geology: { density: 0 } });
       }
     }
-  });
-
-  test("Natural Hills keeps an empty settlement list across reloads, and exits on incompatible changes", () => {
-    const choices = readRandomWorldChoices(JSON.parse(JSON.stringify(naturalHills91())));
-    expect(randomWorldRequest(choices)).toMatchObject({ naturalHills: 1, settlements: [], seed: 91, densities: { forest: "high" } });
-    expect(randomWorldRequest({ ...choices, seed: 1 })).toHaveProperty("naturalHills", 1);
-    for (const patch of [{ lakes: 1 }, { rivers: 1 }, { settlements: ["hamlet"] }, { size: "4km" }, { cover: "forest" },
-      { landform: "coast" }, { geology: false }, { roads: "exits" }]) {
-      const other = readRandomWorldChoices({ ...choices, ...patch });
-      expect(randomWorldRequest(other)).not.toHaveProperty("naturalHills");
-    }
-    expect(randomWorldRequest({ ...choices, naturalHills: undefined })).not.toHaveProperty("naturalHills");
   });
 
   test("4 km stays selected for an island, with internal roads and no rivers, but not for Coast", () => {

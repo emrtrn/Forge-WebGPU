@@ -4,9 +4,11 @@
 
 **Aşama 1** · [Güncel başlangıç kaydı ve ölçümler](BASELINE.md) · [Dört görünüm ve iki yürüyüşü aç](../../../.forge-cache/tge/natural-UdsqgC/index.html)
 
-**13 Aralık 2026** · [Aşama 2 yamacı](HILLS_91_SLOPE.md) görsel onay aldı. Kullanıcı [Aşama 3 kaya, boya ve örtü adayını](HILLS_91_COVER.md) şimdilik kabul etti. [Aşama 4 yakın zemin deneyi](HILLS_91_SURFACE.md) için E görsel onay aldı. Yakın ayrıntı ve performans eksikleri sürüyor. Natural Hills 91 artık 2, 3 ve 4’ü birleştirir. E, standart üretime veya kıyı deneylerine taşınmadı.
+**13 Aralık 2026** · [Aşama 2 yamacı](HILLS_91_SLOPE.md) görsel onay aldı. Kullanıcı [Aşama 3 kaya, boya ve örtü adayını](HILLS_91_COVER.md) kabul etti. [Aşama 4 yakın zemin deneyi](HILLS_91_SURFACE.md) için E görsel onay aldı. Yakın ayrıntı ve performans eksikleri sürüyor. Yeni dünyalar tüm arazi türlerinde doğal yamaçları, örtü geçişlerini ve uygun zemin katmanlarında E materyallerini kullanır. Hills 91 araştırma örneğidir.
 
-**Aşama 5 · [Kumlu Coast ve Island burnu](COAST_1203.md)** · [Yerel karşılaştırma](../../../.forge-cache/tge/littoral-6qMoyu/index.html). Kullanıcı yönlendirmesiyle Coast kayasız kumsala, Island’ın korunaklı koyu kayalık burun hedefine ayrıldı. Aşağıdaki ilk araştırma ve sayılar değişiklik öncesini anlatır. Kıyıdaki E kodu bağımsız bir geometri adayıdır. Kullanıcı Coast E ve Island L’yi onayladı. World Builder içinde **Sandy Coast 1203** ve **Sheltered Bay 1203** olarak seçilebilir.
+**Aşama 5 · [Kumlu Coast ve Island burnu](COAST_1203.md)** · [Yerel karşılaştırma](../../../.forge-cache/tge/littoral-6qMoyu/index.html). Kullanıcı yönlendirmesiyle Coast kayasız kumsala, Island’ın korunaklı koyu kayalık burun hedefine ayrıldı. Aşağıdaki ilk araştırma ve sayılar değişiklik öncesini anlatır. Kıyıdaki E kodu bağımsız bir geometri adayıdır. Kullanıcı Coast E ve Island L’yi onayladı. Değişken kumsal ve kumul kesiti Coast ve tüm ada biçimlerinde uygulanır. Korunaklı koyun kayalık burnu korunur.
+
+**[5.1 kum ve birikimler, 5.2 kumul örtüsü](BEACH_1203.md)** · [Yerel panel](../../../.forge-cache/tge/beach-XNt4PD/index.html). Kullanıcı 5.1 Orta ve 5.2 Tam birleşimini onayladı. Yeni Coast ve Island dünyaları bu ayrıntıları jeoloji yoğunluğundan bağımsız üretir. Eski karşılaştırmaları incelemek için geçici kopyaların hazır level’larını açın.
 
 [11 görsel karşılaştırmayı aç](index.html) · [Kıyı kesitlerini büyüt](kiyi-kesitleri.svg) · [TGE araştırması](../../planned/ForgeWebGPU_Terrain_Geological_Enrichment_Research.md) · [TGE kapanış kaydı](../../planned/FORGE_WEBGPU_REBUILD_PLAN.md#faz-tge--world-builder-jeolojisi-ve-ortak-arazi-yüzeyi)
 

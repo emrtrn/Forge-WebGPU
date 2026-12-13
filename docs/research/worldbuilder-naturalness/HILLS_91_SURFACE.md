@@ -4,7 +4,7 @@
 
 [Karşılaştırma paneli](../../../.forge-cache/tge/surface-i7da2t/index.html) · [Tam örtülü yürüyüş](../../../.forge-cache/tge/surface-i7da2t/E/Hills-walk.mp4) · [Yalnız boya yürüyüşü](../../../.forge-cache/tge/surface-i7da2t/E/Hills-bare-walk.mp4) · [Ölçümler](../../../.forge-cache/tge/surface-i7da2t/results.json) · [Geçici E projesi](../../../.forge-cache/tge/surface-i7da2t/E/starter/forge.project.json)
 
-Çayır 3,8 m, toprak 3,3 m, kaya 5,4 m etkin tekrar ve yeni yüzey haritaları **Natural Hills 91** ön ayarına bağlandı. [World Builder paketi](../../../content/packs/worldbuilder/natural-hills) ayrı kimliklerle aynı üç materyali ve dokuz haritayı taşır. Onay, kaya teması, dik yüzde uzama, uzak tekdüzelik, hareketli görüntü veya yürüyüş maliyetini kapatmıyor. Standart üretim ve Aşama 5 bu materyalleri kullanmıyor.
+Çayır 3,8 m, toprak 3,3 m, kaya 5,4 m etkin tekrar ve yeni yüzey haritaları Hills 91 üzerinde değerlendirildi. [World Builder paketi](../../../content/packs/worldbuilder/natural-hills) ayrı kimliklerle aynı üç materyali ve dokuz haritayı taşır. Onay, kaya teması, dik yüzde uzama, uzak tekdüzelik, hareketli görüntü veya yürüyüş maliyetini kapatmıyor. Yeni doğal Hills dünyaları bu materyalleri eşleşen katmanlarda kullanıyor. Aşama 5 kıyı deneyleri kendi materyallerini koruyor.
 
 ## Görselleri inceleme
 

@@ -1,6 +1,6 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.04 · 2026-12-13 — [TGE sonrası doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) çalışmasında onaylanan üç ön ayar World Builder’a bağlandı.
+**Güncelleme** v3.06 · 2026-12-13 — [Doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) yeni World Builder dünyalarının tamamına uygulandı.
 
 **Önceki güncelleme** v3.00 · 2026-12-12 — Faz TGE kapandı. Bölüm, kullanıcının sürdüreceği iyileştirmeler için arşive taşınmadan planda kalıyor.
 
@@ -900,7 +900,7 @@ Hills ve Coast ana sahnelerinde yükseklik Medium, yerleşim yok, yol seçimi `b
 
 - [x] **3 · Kaya, boya ve bitkiyi aynı yamaca bağla.** [Jeoloji boyası](../../src/engine/worldbuilder/geologySurface.ts), [oluşumlar](../../src/engine/worldbuilder/geologyFormations.ts) ve [örtü](../../src/engine/worldbuilder/groundCover.ts) için açık kaya, ince topraklı omuz, birikim eteği ve korunaklı çukur ağırlıklarını ortak hesapla. Bunları yaklaşık uygunluk değerleri olarak kullan. İlk denemede geçici tut. Kaya doğrultusunu sırtla ilişkilendir. Bazı uçları toprağa göm. Ayak izinin dışında kısa ot, çalı ve genç ağaç kümelerine farklı geçiş genişlikleri ver. Yol ve tabanlardan sonra etkilenen yerde eğimi, oturan kayayı ve boyayı yeniden denetle.
   - Aynı tohumda yalnız örtü karışımını değiştiren kontrol ile yamaca bağlı adayı karşılaştır. Hills 91’de ölçülen %33,29 baskın orman zemini ve 103 yapısal modülü başlangıç al. Gerçek üretimdeki değerleri yeniden kaydet. Orman boyası, görünen ağaç örtüsü, modül ve bitki sayılarını ayrı yaz. Sayılar belirgin ayrışırsa eşit bütçeli karşılaştırma da göster.
-  - 13 Aralık 2026 · Kullanıcı [Hills 91 kaya, boya ve örtü adayını](../research/worldbuilder-naturalness/HILLS_91_COVER.md) şimdilik kabul etti. Aşama 4 için tam örtülü `cover-JCJpMa` sabit tutulur. `budget-NVGhjQ` ayrı bir karşılaştırmadır. World Builder içindeki **Natural Hills 91** ön ayarı Aşama 2, 3 ve 4’ü birlikte uygular. Standart üretim ve eski brief'ler korunur. Yürüyüş kare süresi hedefin üzerinde.
+  - 13 Aralık 2026 · Kullanıcı [Hills 91 kaya, boya ve örtü adayını](../research/worldbuilder-naturalness/HILLS_91_COVER.md) şimdilik kabul etti. Aşama 4 için tam örtülü `cover-JCJpMa` sabit tutulur. `budget-NVGhjQ` ayrı bir karşılaştırmadır. World Builder içindeki **Natural Hills 91** ön ayarı Aşama 2, 3 ve 4’ü birlikte uygular. Eski brief'ler kendi sürümleriyle üretilir. Yürüyüş kare süresi hedefin üzerinde.
   - **Karar** otlar kapalıyken kaya zeminden çıkıyor, örtü açılınca açıklık çalılarla ormana bağlanıyor. Kaya çevresinde düzenli halka, kopuk oval lekeler ve tüm yüzeyi örten gürültü kabul edilmez. [PG8](PG8_PROCEDURAL_MEADOW_GROUND_COVER_PLAN.md) ve [PG11](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg11) içeriklerini sabit tut.
 
 - [x] **4 · Yakın zemini metreyle ölçekle.** İlk kayıttan sonra 2. ve 3. adımlardan bağımsız denenebilir. [Ölçek hesabını](../../src/render/resources/terrains.ts) koruyarak yalnız deneme kopyalarındaki `lt-meadow`, `lt-earth` ve `lt-rock` için `terrainMetersPerRepeat = 8` ve mevcut UV çarpanlarını dene. Böylece 1 km’deki yaklaşık 10 / 6,96 / 13,33 m ana tekrarlar 4 km’de de korunur. Mevcut kum ve orman tabanı zaten sabit ölçeklidir.
@@ -909,12 +909,14 @@ Hills ve Coast ana sahnelerinde yükseklik Medium, yerleşim yok, yol seçimi `b
   - **Karar** aynı metre işaretinde tane boyu dünya boyutundan bağımsız kalır. Yakın yüzey ayrışır, uzakta düzenli ızgara oluşmaz. Yeni malzeme kötüleşirse yalnız ölçek düzeltmesini değerlendir. Ortak starter dosyalarını deney sırasında değiştirme.
 
 - [x] **5 · Kıyı boyunca kesiti değiştir.** 13 Aralık kullanıcı kararıyla iki ayrı hedef var. Coast’ta kıyı boyunca kum, sığlık, kesintili kumul, çukur ve geride bitkili yamaç üret. Kıyı kayalarını kaldır. Island’da yalnız korunaklı koyun burun kısmında değişken falez, basamak ve su altına devam eden ana kaya dene. İç koyda kum kalsın. [Aşama 5 raporu](../research/worldbuilder-naturalness/COAST_1203.md) · [Yerel karşılaştırma](../../.forge-cache/tge/littoral-6qMoyu/index.html) · Kullanıcı Coast E ve Island L adaylarını onayladı.
-  - World Builder → **Sandy Coast 1203** ve **Sheltered Bay 1203** ile ön ayarı yükle. Meadow ve etkin v5 jeolojisi ile Coast veya korunaklı koyda istenen tohumu kullan. **Use Standard** diğer değerleri korur. `naturalShore: 1` kıyı seçimini, `naturalHills: 1` doğal yamaç seçimini kaydeder. Eski brief’lere bu alanlar eklenmez. Kayalık yüzde doku uzaması, blokların dizilimi, kum ayrıntıları ve yürüyüş maliyeti açık.
+  - World Builder’daki yeni dünyalar doğal yamaç, yüzey, boya ve örtü işlemlerini kullanır. Coast ile beş Island biçimi değişken kumsal ve kumul üretir. Sheltered Bay burnu korunur. `terrainVersion: 3` tüm boyutlar için ortaktır. Önceki kayıtlar değişmez. Yüzey uzaması, blok dizilimi ve yürüyüş maliyeti açık.
   - Önce aynı malzeme ve sabit Ocean ile şekli sınayıp sonra yüzeyi ekle. Kıyıdan 30 m içeride falez kotunu ve %50 kum sınırını ölç. [Başlangıç yöntemiyle](../research/worldbuilder-naturalness/README.md) her tipin orta kesitini −30…+90 m aralığında üst üste çiz. Segment sınırları değişirse hem eski konumlardan hem yeni tip merkezlerinden kesit al.
   - **Karar** Coast 1203’te önceki 12,35–12,38 m’lik duvar ve ortak 62–62,5 m kum sınırı kalkmalı. Geniş açık plaj ile dar kumlu koy özellikle yaya hizasında seçilmeli. Island’da üst çizgi, yarık ve platformlar ana kayaya bağlanmalı. Her iki sahnede su çizgisi ve taban, Coast’ta ayrıca yürüyüş ile nehir ağzı incelenir.
 
-- [ ] **5.1 · Kum yüzeyi ve küçük sahil nesneleri.** Coast E üzerinde kuru ve ıslak kum, küçük taşlar, kabuk ve kesintili organik birikimleri ayrı karşılaştır. [Ocean Ecosystem](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) POE-04–06 ve [sahil nesneleri](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#treegen-sahil-nesneleri) ile birlikte ele al.
-- [ ] **5.2 · Kumul bitki örtüsü.** POE-03 ve POE-05 kapsamında ön ve arka kumullarda ot kümeleri, rüzgâr ve çayıra geçişi dene. Küçük nesne ve bitki maliyetini ayrı ölç. Island L iç koyunda sınırı kontrol et.
+- [x] **5.1 · Kum yüzeyi ve küçük sahil nesneleri.** Coast E üzerinde kuru ve ıslak kum, küçük taşlar, kabuk ve kesintili organik birikimleri ayrı karşılaştır. [Ocean Ecosystem](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) POE-04–06 ve [sahil nesneleri](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#treegen-sahil-nesneleri) ile birlikte ele al.
+- [x] **5.2 · Kumul bitki örtüsü.** POE-03 ve POE-05 kapsamında ön ve arka kumullarda ot kümeleri, rüzgâr ve çayıra geçişi dene. Küçük nesne ve bitki maliyetini ayrı ölç. Island L iç koyunda sınırı kontrol et.
+
+  [5.1 ve 5.2 deneyleri](../research/worldbuilder-naturalness/BEACH_1203.md) · [Karşılaştırma](../../.forge-cache/tge/beach-XNt4PD/index.html). E ve L için Aşama 5 geometrisi onaylı. Yürüyüş bütçesi ve önceki görsel eksikler açık. Kullanıcı 5.1 Orta ve 5.2 Tam birleşimini onayladı. World Builder paketi kum yüzeylerini, küçük kıyı nesnelerini ve kumul bitkilerini içerir. Aşama 6 başlamadı.
 
 - [ ] **6 · Birleşik sürümü karşılaştır.** Hills 91 için mevcut, yalnız yamaç ve örtü, yalnız materyal, ikisi birlikte olmak üzere dört sürümü aynı kadrajlarda göster. Ayrı kazanımlar birleşimde kayboluyorsa ilgili adıma geri dön. Hills 1 ve 1203’te aynı ayarları elle düzeltmeden tekrarla. Kıyıda aşağıdaki altı görünümü ayrı değerlendir. Bir tohumda bulunmayan tip için ikinci bir kayıtlı deneme sahnesi kullan. Her kıyıya altı tipi zorla yerleştirme.
 
@@ -1045,6 +1047,10 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+13 Aralık 2026 — v3.06 · Deney düğmeleri ve klasik mod kaldırıldı. Ortak yamaç ve yüzey işlemleri tüm biçimlere, kumul geometrisi bütün adalara uygulandı. Önceki brief sürümleri korunuyor.
+
+13 Aralık 2026 — v3.05 · Doğal arazi ile 5.1 ve 5.2 yeni uyumlu World Builder dünyalarında varsayılan oldu. Kıyı nesneleri ve kumul bitkileri level ile birlikte hücrelere yazılır. Eski tarifler korunur. Aşama 6 ve performans kabulü açık.
 
 13 Aralık 2026 — v3.04 · Kullanıcı Coast E ve Island L’yi onayladı. Natural Hills 91 yüzeyleriyle birlikte üç ön ayar World Builder önizlemesine, üretimine ve brief tekrarına bağlandı. Küçük sahil detayları ve kumul bitkileri sonraki işler.
 

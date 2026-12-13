@@ -17,7 +17,8 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
   if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
   const params = geologyCharacter(profile, selection.character);
-  const coastal = selection.generatorVersion >= 5 && brief.terrain.coast && terrain.ocean && (selection.density ?? params.density ?? 1) > 0;
+  const coastal = selection.generatorVersion >= 5 && brief.terrain.coast && terrain.ocean &&
+    (brief.terrainVersion === 3 || (selection.density ?? params.density ?? 1) > 0);
   if (coastal && !params.coast) throw new Error(`geology generator ${selection.generatorVersion} requires coast in profile ${selection.profile}`);
   const coast = coastal ? planGeologyCoast(brief, terrain, params.coast!) : undefined;
   if (coast) terrain = createBriefTerrain(brief, { coast });

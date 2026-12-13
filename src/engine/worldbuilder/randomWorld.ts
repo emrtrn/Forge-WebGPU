@@ -135,8 +135,9 @@ export interface RandomWorldOptions {
   /** Ground cover; without one the brief names none and the pilot's paint is used (the same look as `forest`). */
   cover?: CoverName;
   geology?: import("../terrain/terrainGeology.ts").TerrainGeologySelection;
-  naturalHills?: 1;
-  naturalShore?: 1;
+  terrainVersion?: 3;
+  naturalHills?: 1 | 2;
+  naturalShore?: 1 | 2;
   /** Density presets of the cover; medium by default. */
   densities?: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>>;
   groundVegetationFactor?: number;
@@ -227,7 +228,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const bay = form === "shelteredBay" ? island : undefined;
   // Natural Shore v1 has its own reviewed terrain and cape profile.
   let bayRidge: number | undefined;
-  if (bay?.headland && !options.naturalShore) {
+  if (bay?.headland && (!options.naturalShore || (options.naturalShore === 2 && options.geology?.character === "auto"))) {
     bay.reliefForm = "shelteredBay";
     bay.headland.height = round(bay.headland.height * { low: .3, medium: .48, high: .68 }[options.mountainHeight]);
     // The ridge runs across the mainland, perpendicular to the cape.
@@ -464,8 +465,9 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     },
     regionProfile: options.regionProfile ?? DEFAULT_REGION_PROFILE,
     ...(options.geology ? { geology: { ...options.geology } } : {}),
-    ...(options.naturalHills === 1 ? { naturalHills: 1 as const } : {}),
-    ...(options.naturalShore === 1 ? { naturalShore: 1 as const } : {}),
+    ...(options.terrainVersion ? { terrainVersion: options.terrainVersion } : {}),
+    ...(options.naturalHills ? { naturalHills: options.naturalHills } : {}),
+    ...(options.naturalShore ? { naturalShore: options.naturalShore } : {}),
     ...(options.cover ? {
       cover: {
         file: COVERS[options.cover],

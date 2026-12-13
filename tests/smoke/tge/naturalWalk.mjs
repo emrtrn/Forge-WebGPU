@@ -38,7 +38,7 @@ export async function checkPath(page, frames, eye) {
 export async function record(page,canvas,route,path) {
   await moveAndSettle(page,route.frames[0],!bare);
   const chunks=[];
-  await page.exposeFunction("saveVideoChunk",data=>{chunks.push(Buffer.from(data,"base64"));});
+  const binding=await page.exposeFunction("saveVideoChunk",data=>{chunks.push(Buffer.from(data,"base64"));});
   await canvas.evaluate(canvas=>{
     const stream=canvas.captureStream(30);
     const recorder=new MediaRecorder(stream,{mimeType:"video/webm;codecs=vp8",videoBitsPerSecond:18000000});
@@ -65,6 +65,8 @@ export async function record(page,canvas,route,path) {
   await drive(page,route.frames,Math.round(route.metres/4*1000));
   await page.waitForTimeout(750);
   const count=await page.evaluate(()=>window.finishWalk());
+  // Release the recorder callback before the next route on the same page.
+  await binding.dispose();
   assert.ok(count>0 && count===chunks.length);
   await writeFile(path+".webm",Buffer.concat(chunks));
 }

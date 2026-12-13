@@ -17,9 +17,14 @@ export interface HillFeatures {
   fans: WorldPoint[];
 }
 export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: TerrainGeology, log: HillFeatures): BriefTerrain {
-  const { x0, z0, lastI, lastJ, spacing: step } = geologyLattice(brief);
-  if (lastI !== 512 || lastJ !== 512 || step !== 2 || geology.offset || !brief.terrain.relief?.hills ||
-    geology.selection.generatorVersion !== 5) throw Error("Natural Hills requires 1 km Hills with 2 m spacing and geology v5");
+  const grid = geologyLattice(brief);
+  const { x0, z0 } = grid;
+  // Cap only the drainage analysis. Large worlds interpolate its offsets
+  // onto the same 2 m vertices, with full-resolution clearance at the end.
+  const stride = Math.max(1, Math.ceil(grid.lastI / 2048));
+  const step = grid.spacing * stride, lastI = grid.lastI / stride, lastJ = grid.lastJ / stride;
+  if (lastI !== lastJ || !Number.isInteger(lastI) || grid.spacing !== 2 || geology.offset ||
+    geology.selection.generatorVersion !== 5) throw Error("Natural terrain requires a square 2 m grid and v5 geology");
   const clearance = createClearance(brief, ground, briefWorldBounds(brief));
   const w = lastI + 1, n = w * (lastJ + 1), seed = geology.seed;
   const X = (k: number) => x0 + step * (k % w), Z = (k: number) => z0 + step * Math.floor(k / w);
@@ -111,14 +116,16 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
   // Search for convex noses and divergent flows across the contour. A broad
   // slope gives a longer spur. One concave flank fades into a sheltered hollow.
   const noses = [];
+  const span = Math.max(1, Math.round(10 / step));
+  const radius = 16 / step;
   for (let k = 10 * w; k < n - 10 * w; k++) {
     if (k % w < 10 || k % w > lastI - 10 || random(k, 2) > .065 || distance[k]! < 13) continue;
     const x = X(k), z = Z(k);
     if (clearance(x, z) < 16) continue;
-    const dx = (height[k - 5]! - height[k + 5]!) / 20, dz = (height[k - 5 * w]! - height[k + 5 * w]!) / 20;
+    const dx = (height[k - span]! - height[k + span]!) / (2 * span * step), dz = (height[k - span * w]! - height[k + span * w]!) / (2 * span * step);
     const grade = Math.hypot(dx, dz);
     if (grade < .065 || grade > .48) continue;
-    const u = dx / grade, v = dz / grade, d = Math.round(u * 8) * w - Math.round(v * 8);
+    const u = dx / grade, v = dz / grade, d = Math.round(u * radius) * w - Math.round(v * radius);
     const crown = height[k]! - (height[k + d]! + height[k - d]!) / 2;
     const exposure = ease((72 - distance[k]!) / 52);
     const score = (grade + .07) * (.45 + unit(crown / 1.7) + exposure) * (.6 + random(k, 3));
@@ -190,7 +197,9 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
       const h = ground.height(x, z);
       if (i < 0 || j < 0 || i >= lastI || j >= lastJ) return h;
       const k = j * w + i, f = a - i, g = b - j;
-      return h + (1 - g) * ((1 - f) * delta[k]! + f * delta[k + 1]!) + g * ((1 - f) * delta[k + w]! + f * delta[k + w + 1]!);
+      const top = (1 - g) * ((1 - f) * delta[k]! + f * delta[k + 1]!);
+      const bottom = g * ((1 - f) * delta[k + w]! + f * delta[k + w + 1]!);
+      return stride === 1 ? h + top + bottom : h + (top + bottom) * ease(clearance(x, z) / 12);
     }
   };
 }

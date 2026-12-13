@@ -2,11 +2,13 @@
 
 13 Aralık 2026 · **Kullanıcı Coast E ve Island L adaylarını onayladı.** [Karşılaştırma paneli](../../../.forge-cache/tge/littoral-6qMoyu/index.html) · [Plan](../../planned/FORGE_WEBGPU_REBUILD_PLAN.md#tge-sonrası-doğal-arazi-ve-sahil) · [Başlangıç](BASELINE.md)
 
+Onay E ve L’nin kıyı biçimini kapsıyor. [5.1 ve 5.2](BEACH_1203.md) için aynı kayıtların kopyalarında geliştirilen kum, birikim ve bitki katmanları da onaylandı. Aşağıdaki yürüyüş maliyeti, ada duvarı ve geçiş sorunları açık kalıyor.
+
 ## World Builder
 
-**Add Actor → Terrain → World Builder** penceresinde **Sandy Coast 1203** E’yi, **Sheltered Bay 1203** L’yi yükler. Ön ayarlar 1 km, Meadow, Rugged, Granite v5 ile başlar. Göl, nehir ve yerleşim seçimleri sıfırlanır. Ayarları değiştirip önizlemeyi kontrol edin. **Create** açık level’ı yeniden üretir. Karşılaştırma için boş bir level kullanın.
+**Add Actor → Terrain → World Builder** penceresinde Coast veya Island seçin. Her iki türde de değişken kumsal, kumul, küçük nesneler ve otlar otomatik üretilir. Sheltered Bay kayalık burnunu korur. **Create** açık level’ı yeniden üretir.
 
-Aynı tohumu koruyarak **Use Standard** ile eski üretime geçilebilir. Meadow, etkin v5 jeoloji ve Coast veya Island / Sheltered Bay seçiminde doğal kıyı tekrar açılabilir. Seçim `naturalShore: 1` alanıyla brief’e yazılır. Alan yoksa önceki davranış korunur. [Kumsal](../../../src/engine/worldbuilder/naturalCoast.ts) ve [burun](../../../src/engine/worldbuilder/naturalIslandCape.ts) hesapları önizleme ve üretimde ortaktır. Son boya, kaya ve bitkiler Create sırasında hesaplanır.
+Yeni dünyalar `terrainVersion: 3` kullanır. Önizleme ve üretim [kumsal](../../../src/engine/worldbuilder/naturalCoast.ts) ve [burun](../../../src/engine/worldbuilder/naturalIslandCape.ts) hesaplarını paylaşır. Son boya, kaya ve bitkiler Create sırasında hesaplanır. Eski `naturalShore` kayıtları kendi sürümünü korur.
 
 ## Görsel karar
 
@@ -98,9 +100,9 @@ Kamera hareketi bir oyuncu denetleyicisiyle Play testi değildir. Rapier kapsül
 
 1. Coast’ta öncelik kumsalın arka eşiği. Sırtlara yer yer kuru ot kümeleri, daha sıcak kum, ince ıslak geçiş ve yüzey ayrıntısı gerekiyor. Bazı ağaçlar fazla doğrudan kuma bağlanıyor.
 2. Island’da 2 m aralıklı tek değerli yüzey dik yarık, oyuk, gerçek çıkma ve ayrık sütun üretemez. Açık renkli yatay bloklar yerine yönlü, tabakalı ve zemine renkçe uyan kapanmış uçlar denenebilir. Düşey yüzeydeki doku uzaması ile uzak çizim izleri ayrıca incelenmeli. Bu oturumda yeni model veya shader yapılmadı.
-3. Standart üretim korunuyor. Onaylı adaylar World Builder’da seçilebilir. Kaydetme, elle düzenleme ve Undo, 4 km maliyeti, ada çevresinde kapsül geçişi ve sahne dışındaki cihazlar doğrulanmadı. Aşama 6 başlamadı.
+3. Onaylı işlemler yeni dünyalarda araziye göre uygulanır. Kaydetme, elle düzenleme ve Undo, 4 km maliyeti, ada çevresinde kapsül geçişi ve sahne dışındaki cihazlar doğrulanmadı. Aşama 6 başlamadı.
 
-[Coast E projesi](../../../.forge-cache/tge/littoral-6qMoyu/E/starter/forge.project.json) · [Island L projesi](../../../.forge-cache/tge/littoral-6qMoyu/L/starter/forge.project.json). Yerel kayıtlar `.forge-cache` temizlenirse kaybolur. Kıyı ve ada aynı klasör adını kullanır. Hazır level’ı açın. Bu eski kopyaların brief’leri doğal kıyı seçimini içermez. Yeniden üretmek için yukarıdaki ön ayarı seçin.
+[Coast E projesi](../../../.forge-cache/tge/littoral-6qMoyu/E/starter/forge.project.json) · [Island L projesi](../../../.forge-cache/tge/littoral-6qMoyu/L/starter/forge.project.json). Yerel kayıtlar `.forge-cache` temizlenirse kaybolur. Karşılaştırma için hazır level’ı açın. Eski kopyaların brief’leri deneysel kıyı biçimini içermez.
 
 ```powershell
 npm.cmd run forge -- dev --project .forge-cache/tge/littoral-6qMoyu/E/starter --port 5566

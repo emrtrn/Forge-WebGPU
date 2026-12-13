@@ -37,6 +37,7 @@ import { lakeBedDistance } from "../../terrain/lakeBed.ts";
 import { LAKE_LIMITS } from "../../water/lakePlacement.ts";
 import { waterActor } from "../../water/waterActor.ts";
 import type { WorldRecipe } from "../recipe.ts";
+import { FoliagePaintSession, type FoliageSaveCapture } from "../../foliage/foliagePaintSession.ts";
 import type { WorldBuild } from "./worldBuild.ts";
 
 export { stableHex } from "../../forgeImport/ids.ts";
@@ -111,6 +112,7 @@ export interface WorldLevelOptions {
 export interface WorldLevel {
   /** Every actor; `tools/world` splits it into the persistent layer and cells. */
   level: LevelDoc;
+  painted?: Pick<FoliageSaveCapture, "index" | "cells">;
   terrain: DataDocument;
   /** File of the terrain definition, relative to the level folder; its parts sit beside it. */
   terrainFile: string;
@@ -199,8 +201,17 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   if (!keep?.look) actors.push(...lookActors(actorId, keep?.actors ?? [], keep ? keep.settings.viewDistance : WORLD_VIEW_DISTANCE));
   const { placements, placeholders, meshes } = placed.counts;
 
+  const cellSize = keep?.settings.cellSize ?? options.cellSize ?? WORLD_LEVEL_CELL_SIZE;
+  let painted;
+  if (build.beach?.size) {
+    const session = new FoliagePaintSession({ level: levelId, cellSize, index: null });
+    for (const [type, items] of build.beach) session.apply(session.adding(type, items), "after");
+    const capture = session.capture();
+    if (capture?.index) painted = { index: capture.index, cells: capture.cells };
+  }
   const recipe: WorldRecipe = { ...structuredClone(build.recipe), generatedBy: { placements: {}, splines: {} } };
   return {
+    ...(painted ? { painted } : {}),
     ...(waterWarnings.length ? { waterWarnings } : {}),
     level: {
       schema: LEVEL_SCHEMA,
@@ -208,7 +219,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
       settings: keep ? structuredClone(keep.settings) : {
         gravity: [...LevelSettingsFields.gravity.default],
         killZ: LevelSettingsFields.killZ.default,
-        cellSize: options.cellSize ?? WORLD_LEVEL_CELL_SIZE,
+        cellSize,
         wind: { directionDeg: 45, strength: .3, gust: .3 },
         viewDistance: WORLD_VIEW_DISTANCE,
         loadRange: LevelSettingsFields.loadRange.default,

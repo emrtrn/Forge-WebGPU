@@ -1962,6 +1962,8 @@ eşli koşusuna dayanır. [Ortak kabul](#pg-kalite)
 
 #### 9.16.4 Sahil nesneleri · Ayrı Forge varlıkları
 
+[5.1 ve 5.2 çalışmasında](../research/worldbuilder-naturalness/BEACH_1203.md) onaylanan tarak, ay salyangozu, çift kabuklu, kırıklar ve sürüklenmiş dal World Builder paketine Forge geometrisiyle eklendi. Taşlar PG1, döküntüler PG11, bitkiler PG8 ve ortak rüzgâr yoluna bağlanır. Bu çalışma aşağıdaki kaynak aktarımını veya paket kabulünü kapatmaz.
+
 - İlk küme `Scallop Shells` (tarak kabuğu öbeği), `Moon Snail Shell`
   (ay salyangozu kabuğu) ve `Bleached Driftwood` (sürüklenmiş odun).
   Katalogdaki diğer kıyı adayları `Cockle Shells`, `Blue Mussel Bed`,

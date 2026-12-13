@@ -51,6 +51,7 @@ import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
+import { buildBeach, type BeachInstances } from "./beach.ts";
 import type { TerrainPass } from "../naturalCover.ts";
 import { HILLS_MATERIALS, naturalTerrainPass } from "../naturalTerrain.ts";
 import { smoothstep } from "../geologyLandformMath.ts";
@@ -175,6 +176,7 @@ export interface WorldBuild {
   groups: WorldPlacementGroup[];
   /** Plant rules of the ground cover, on the terrain's paint layers. */
   foliage: CoverPlantRule[];
+  beach?: BeachInstances;
   /** World position of the Player Start, or null. */
   playerStart: [number, number, number] | null;
   /** The recipe after the stages, `generatedBy` included (the level writer moves it onto the objects). */
@@ -391,7 +393,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
   def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => ({
     ...layer,
-    ...(brief.naturalHills && HILLS_MATERIALS.has(layer.id) ? { material: HILLS_MATERIALS.get(layer.id)! } : {}),
+    ...((brief.terrainVersion === 3 || brief.naturalHills) && HILLS_MATERIALS.has(layer.id) ? { material: HILLS_MATERIALS.get(layer.id)! } : {}),
     ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
     ...(layer.id === edgeCover?.roles.rock ? { transition: {
       amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
@@ -579,6 +581,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   }
 
   pass?.paint?.(def, world.tiles, writeWeights);
+  const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
+    ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
+    : undefined;
   const tileBytes = new Map<string, Uint8Array>();
   for (const summary of def.tiles) {
     const tile = world.tiles.get(summary.key)!;
@@ -727,6 +732,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     ...(analysis && obstacles ? { geologyAnalysisBytes: buildGeologyAnalysis(brief, ground, def, obstacles.pointBlocked) } : {}),
     groups: [...groups].map(([assetId, placements]) => ({ assetId, placements })),
     foliage: plants.rules,
+    ...(beach?.size ? { beach } : {}),
     playerStart: start ? [start[0], savedCoordinate(startHeight! + 2), start[1]] : null,
     recipe,
     stages,

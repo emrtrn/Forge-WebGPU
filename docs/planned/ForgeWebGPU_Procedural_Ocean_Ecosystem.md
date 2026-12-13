@@ -239,6 +239,8 @@ Sonsuz deniz = sonsuz ekosistem değildir. Üretimi yalnız gerekli kıyı ve ta
 
 ## 13 — Aşamalı uygulama planı (POE-01–18)
 
+[Kumlu kıyı deneyi](../research/worldbuilder-naturalness/BEACH_1203.md) POE-04’ün küçük taş kısmını, POE-05’in statik yüzeyini ve POE-06’nın kıyı birikimlerini 5.1’de ele alır. 5.2 aynı arazi ve nem bilgisini POE-03’ün kumul örtüsü için kullanır. Coast E’de büyük kaya yok. Island L’nin kayalık burnu korunur. Onaylanan birleşim World Builder’da yeni kıyı ve ada dünyalarının varsayılanıdır. Bu maddelerin diğer habitat, davranış ve performans ölçütleri açık.
+
 | Kod | İş | Paket / öncelik |
 |---|---|---|
 | POE-01 | Kıyı, derinlik ve taban analizi | 1 / Çok yüksek |

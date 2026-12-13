@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   const values: Record<string, string> = {
     size: "2km", landform: "hills", "island-form": DEFAULT_ISLAND_FORM, "sea-side": "west", mountains: "medium", settlements: "village,hamlet", roads: "exits",
     rivers: "0", lakes: "0", cover: "forest", forest: "medium", rocks: "medium", fields: "medium", seed: String(Date.now() % 100000),
-    geology: "off", "geology-density": "",
+    geology: "on", "geology-density": "",
   };
   let out: string | null = null;
   let project: string | null = null;
@@ -147,7 +147,8 @@ async function main(): Promise<void> {
       mountainHeight: level("mountains"), settlements, roads: values.roads as "exits", rivers, lakes,
       seaSide: values["sea-side"] as "west", cover: values.cover as "forest",
       densities: { forest: level("forest"), rocks: level("rocks"), fields: level("fields") },
-      ...(values.geology === "on" ? { geology: worldGeologySelection("auto", "granite", geologyDensity) } : {}),
+      terrainVersion: 3,
+      geology: worldGeologySelection("auto", "granite", values.geology === "on" ? geologyDensity : 0),
     },
   });
   for (const note of result.notes) console.warn(`[world:random] ${note}`);

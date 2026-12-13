@@ -15,6 +15,7 @@ import {
   CELL_INDEX_FILE,
   CELLS_DIR,
   cellFileOf,
+  foliageCellFileOf,
   FOLIAGE_DIR,
   FOLIAGE_INDEX_FILE,
   HLOD_DIR,
@@ -131,6 +132,11 @@ export async function writeWorld(project: WorldProject, files: WorldFiles): Prom
   for (const [key, bytes] of files.tileBytes) binaries.set(`${stem}.tiles/${key}.tile.bin`, bytes);
   binaries.set(`${stem}.global.bin`, files.globalBytes);
   if (files.geologyAnalysisBytes) binaries.set(`${stem}.geology.bin`, files.geologyAnalysisBytes);
+
+  if (level.painted?.index) {
+    texts.set(FOLIAGE_INDEX_FILE, stringifyDocument(level.painted.index));
+    for (const [key, bytes] of level.painted.cells) binaries.set(foliageCellFileOf(key), bytes);
+  }
 
   const existing = await listFiles(absoluteFolder);
   if (files.freshFolder && existing.length) throw new Error(`${folder} already contains files; choose a fresh output folder`);

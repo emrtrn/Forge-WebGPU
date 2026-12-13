@@ -1,0 +1,20 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_7eb4e6e6a3fb1938666ab4a87d23f0bc",
+  "mesh": "ast_fea895f9eefe4407fa6cf276f33be4d2",
+  "lods": [
+    {
+      "mesh": "ast_19f841b4052468d60a312edc976f5bcb",
+      "screenSize": 0.018
+    }
+  ],
+  "radius": 0.038843732327222824,
+  "scaleMin": 0.6,
+  "scaleMax": 1.2,
+  "alignToNormal": true,
+  "castShadow": false,
+  "collision": false,
+  "cullStart": 14.950000000000001,
+  "cullEnd": 23,
+  "fadeSpread": 3.91
+}

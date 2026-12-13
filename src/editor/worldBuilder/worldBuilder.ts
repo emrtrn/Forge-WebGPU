@@ -24,9 +24,9 @@ import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETW
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, geologyCharacterOf, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
-  naturalHills91, naturalShore1203, randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices,
-  supportsNaturalHills, supportsNaturalShore, worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
+  randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices,
+  worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
 import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
 import { storeEditorCameraPose } from "../../render/editor/cameraPoseStore.ts";
@@ -97,11 +97,11 @@ function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<str
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",
     }),
     forest: density("Forest", "Ormanın yoğunluğu ve köylere ne kadar yaklaştığı."),
-    geology: bool({ default: false, label: "Geology",
+    geology: bool({ default: true, label: "Geology",
       hint: "Jeoloji: seki, yarıntı, erozyon ve kaya modelleri. Geniş ve düzgün yamaçlar sekili, dik ve kırıklı arazi yarıntılı olur." }),
     ...(!choices.geology ? {} : {
       geologyDensity: num({ default: geologyDensity, min: 0, max: 1, step: 0.05, label: "Geology Density",
-        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer jeoloji profilinden gelir. 0 kayalık kıyıyı kapatır." }),
+        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer jeoloji profilinden gelir. 0 jeolojik oluşumları kapatır. Kumsallar ve doğal zemin korunur." }),
     }),
     rocks: density("Rocks", "Kaya sayısı."),
     groundVegetation: density("Ground Vegetation", "Ot, çiçek ve dip örtüsü yoğunluğu."),
@@ -249,17 +249,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       change({ seed });
     });
     const waterNote = el("div", "random-world-water", "Su aktörleri, terrain yatakları ve kıyıyla birlikte oluşturulur.", "world-builder-water-note");
-    const preset = el("div", "random-world-add");
-    const hills91 = button("Natural Hills 91", "world-builder-hills91", "1 km yamaç, kaya, bitki ve yakın zemin ayarlarını yükle", () => change(naturalHills91()));
-    const coast = button("Sandy Coast 1203", "world-builder-coast1203", "Batıda deniz, kesintili kumullar ve kumlu koylar", () => change(naturalShore1203("coast")));
-    const bay = button("Sheltered Bay 1203", "world-builder-bay1203", "Kumlu iç koy ve kayalık burun", () => change(naturalShore1203("island")));
-    const shore = button("", "world-builder-natural-shore", "Diğer seçimleri koruyarak kıyı biçimini değiştir", () =>
-      change({ naturalShore: choices.naturalShore ? undefined : 1 }));
-    const toggle = button("", "world-builder-natural-hills", "Mevcut değerleri koruyarak yamaç, kaya ve bitki geçişlerini değiştir", () =>
-      change({ naturalHills: choices.naturalHills ? undefined : 1 }));
-    const modeNote = el("div", "random-world-hint", "", "world-builder-hills-note");
-    preset.append(hills91, coast, bay, toggle, shore);
-    column.append(preset, modeNote, shapeHost, settlements, detailHost, tuning, roll, waterNote);
+    column.append(shapeHost, settlements, detailHost, tuning, roll, waterNote);
 
     const preview = el("div", "random-world-preview");
     const canvas = el("canvas", "", undefined, "random-world-preview");
@@ -413,15 +403,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     };
     const only = (fields: FieldMap): Record<string, unknown> => Object.fromEntries(Object.keys(fields).map((key) => [key, choices[key as keyof RandomWorldChoices]]));
     const syncForms = (): void => {
-      toggle.hidden = !supportsNaturalHills(choices);
-      toggle.textContent = choices.naturalHills ? "Use Standard" : "Use Natural Hills";
-      shore.hidden = !supportsNaturalShore(choices);
-      const sandy = choices.landform === "coast";
-      shore.textContent = choices.naturalShore ? "Use Standard" : sandy ? "Use Sandy Coast" : "Use Rocky Cape";
-      const active = choices.naturalHills ? "Natural Hills · Yamaç, kaya, bitki ve yakın zemin"
-        : choices.naturalShore ? (sandy ? "Sandy Coast · Kumsal ve kesintili kumullar" : "Sheltered Bay · Kumlu koy ve kayalık burun")
-        : "Standart üretim";
-      modeNote.textContent = active + ". Ön ayarlar yerleşim, göl ve nehir seçimlerini sıfırlar. Create ile uygulanır.";
       const apply = (next: Record<string, unknown>): void => change(next as Partial<RandomWorldChoices>);
       const shape = shapeFields(choices);
       showForm(shapeHost, shape, only(shape), apply);
@@ -430,7 +411,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       ])) };
       if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
       const geologyProfile = geologyProfiles.get(GEOLOGY_PROFILES.granite);
-      const geologyDensity = choices.geology && geologyProfile ? geologyCharacter(geologyProfile, geologyCharacterOf(choices)).density : 1;
+      const geologyDensity = choices.geology && geologyProfile ? geologyCharacter(geologyProfile, "auto").density : 1;
       const detail = detailFields(choices, profiles, geologyDensity);
       showForm(detailHost, detail, only(detail), apply);
       const meadow = choices.cover === "meadow";
@@ -450,14 +431,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       waterNote.hidden = !asksForWater(choices);
     };
     const change = (patch: Partial<RandomWorldChoices>): void => {
-      const previous = choices;
       choices = settleRandomWorldChoices({ ...choices, ...patch });
-      if (previous.naturalHills && !choices.naturalHills && !("naturalHills" in patch)) {
-        options.status("Natural Hills bu seçimle uyumlu değil. Standart üretime geçildi.", "warning");
-      }
-      if (previous.naturalShore && !choices.naturalShore && !("naturalShore" in patch)) {
-        options.status("Doğal kıyı bu seçimle uyumlu değil. Standart üretime geçildi.", "warning");
-      }
       remember(storage, CHOICES_KEY, JSON.stringify(choices));
       syncForms();
       syncTarget();

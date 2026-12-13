@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kıyı defteri · Forge 1203</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1c3433;background:#f4f2eb;font:15px/1.5 'Segoe UI',sans-serif}
+header,main,footer{width:min(96%,1920px);margin:auto}header{display:flex;justify-content:space-between;align-items:center;padding:23px 0 12px}
+h1,h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.035em;line-height:1.15;margin:6px 0 10px}
+h1{font-size:clamp(29px,3.5vw,58px)}h2{font-size:32px}a{color:#18635d}small,.cap{font:600 11px/1.4 'Segoe UI',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#47736d}
+button,select{font:inherit;color:inherit;background:#fffefa;border:1px solid #ccd2c6;border-radius:6px;padding:8px 12px;cursor:pointer}button:hover,select:hover{border-color:#206b60}
+button.active,.solid{background:#18574f;color:white;border-color:#18574f}select{font-weight:600;min-width:125px;max-width:100%}input{accent-color:#22665b;vertical-align:middle}
+nav,.bar,.switch{display:flex;gap:6px;flex-wrap:wrap;align-items:center}nav button{padding:8px 9px}nav{padding:10px 0;border-top:1px solid #c8ccbf}
+.bar{justify-content:space-between;margin-bottom:12px}.switch{gap:9px}
+.stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;background:#182a29;border-radius:10px;overflow:hidden}
+.frame{position:relative;aspect-ratio:16/9;overflow:hidden;touch-action:none;cursor:grab}
+.frame img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;transform-origin:50% 50%}
+.tag{position:absolute;top:12px;left:12px;padding:5px 11px;border-radius:4px;background:#11211ddb;color:white;text-decoration:none;font-size:13px}
+.solo{grid-template-columns:1fr}.solo .frame:first-child{display:none}.solo .frame{max-height:78vh;margin:auto}
+.counters{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.info{border-bottom:1px solid #cbd0c4;padding:13px 6px;margin-bottom:20px;min-width:0}
+.info b{font-size:17px}.muted,p{color:#546665;margin:5px 0 12px}.num{font-variant-numeric:tabular-nums}
+section{margin:26px 0 42px}summary{cursor:pointer;color:#155953}video{width:100%;display:block}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}td,th{border-bottom:1px solid #d8d9d1;padding:8px 10px;text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}tr:hover{background:#e7eae1}th{font-weight:600;background:#e5e9df}
+.scroll{overflow-x:auto}.photos{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}.photos img{width:100%;aspect-ratio:1.6;object-fit:cover;display:block;border-radius:6px;margin-bottom:6px}
+.photos button{padding:0;background:none;border:none;text-align:left;font-size:13px}.photos button:hover{color:#07877a}
+footer{padding:16px 0 50px;border-top:1px solid #c8ccbf}
+@media(max-width:850px){.stage,.counters{grid-template-columns:1fr}.photos{grid-template-columns:repeat(3,1fr)}header{align-items:flex-start;flex-direction:column}button,select{font-size:13px;padding:7px}.solo .frame{width:100%}}
+</style>
+<header><div><small>FORGE &nbsp; / &nbsp; WORLD BUILDER &nbsp; / &nbsp; 1203</small><h1>Kumdan kumula</h1></div>
+<div>13 Aralık 2026 &nbsp;·&nbsp; 5.1 Orta ve 5.2 Tam onaylandı<br><small>WebGPU &nbsp; 1920 × 1080 &nbsp; High &nbsp; 44° &nbsp; Yaz 16.00</small></div></header>
+<main>
+<nav id="tabs"></nav>
+<div class="bar"><div class="switch"><select aria-label="Sol katman" id="a"></select><button id="swap" title="Tarafları değiştir">⇄</button><select aria-label="Sağ katman" id="b"></select></div>
+<div class="switch"><button id="prev">‹</button><select id="cam" aria-label="Kamera"></select><button id="next">›</button></div>
+<div class="switch"><label>Yakınlık <input id="zoom" type="range" min="1" max="5" step=".1" value="1"></label><button id="reset">1×</button><button id="solo">Tek kare</button></div></div>
+<div class="stage" id="shots"><div class="frame"><img id="left" draggable="false"><a target="_blank" class="tag" id="lt"></a></div><div class="frame"><img id="right" draggable="false"><a target="_blank" class="tag" id="rt"></a></div></div>
+<div class="counters num"><div class="info" id="ia"></div><div class="info" id="ib"></div></div>
+<p id="caption"></p>
+<details id="copies" hidden><summary>Son temas düzeltmesini içeren editör projeleri</summary><p>Yaprakların uzak modeli ve üçgen sınırında yönelim düzeltildi. Düzeltilmiş tam adayı “Temas” sekmesinde görebilirsiniz. Süreler ve videolar önceki sürüme ait. Bağlantılar yerel proje klasörlerini açar.</p><div class="switch" id="projectLinks"></div></details>
+<section><small>01 / Fotoğraf arşivi</small><h2>Hedef kıyılar</h2><p>Fotoğrafı solda açmak için seçin. Tam boy görüntü için karenin üstündeki başlığa tıklayın. İki kareyi birlikte sürükleyerek ayrıntıya bakabilirsiniz.</p><div class="photos" id="refs"></div></section>
+<section id="film"><small>02 / Hareket</small><h2>Yürüyüş, yaklaşma ve rüzgâr</h2>
+<div class="bar"><div class="switch"><select id="route" aria-label="Video"></select><button class="solid" id="play">Birlikte oynat</button><button id="rewind">Başa dön</button><button id="cue" disabled></button>
+<label>Hız <select id="speed"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option></select></label></div><span id="stamp"></span></div>
+<div class="stage"><video muted playsinline preload="metadata" id="va"></video><video muted playsinline preload="metadata" id="vb"></video></div>
+<input id="scrub" aria-label="Ortak zaman" type="range" min="0" max="1000" value="0" style="width:100%">
+<div class="bar"><a id="la" target="_blank"></a><a id="lb" target="_blank"></a></div><p>Yürüyüş ve uçuş için solda onaylı E arşivi var. Yere yakın geçiş iki güncel kopyada aynı rotayı kullanır. Rüzgâr karşılaştırmasında kamera sabit, güç 0,08 ve 0,30. Zaman eşlemesi yaklaşık. MP4 çıkışı 30 kare/sn, gerçek zamanlı kayıtta bazı kareler tekrarlanır.</p></section>
+<section><small>03 / Ölçümler</small><div class="bar"><h2>Kare süreleri ve kaynaklar</h2><select id="metric" aria-label="Ölçüm türü"></select></div>
+<div id="measures" class="scroll"></div><p>Video kaydından ayrı ölçüm. CPU çizim komutu gönderimi, GPU kayan ortalama, çizimler medyan. Bellek WebGPU izleyicisinin tepe toplamı ve doku toplamıdır. Sabit kameradaki kısa örnekler rota performansını göstermez.</p>
+<details><summary>Model maliyetleri, sayılar ve eleme</summary><div class="scroll" id="table"></div></details></section>
+</main>
+<footer><a href="../../../docs/research/worldbuilder-naturalness/BEACH_1203.md">Araştırma kaydı</a> &nbsp;·&nbsp; <a href="comparison.json">Ölçüm verisi</a> &nbsp;·&nbsp; <a href="../littoral-6qMoyu/index.html">Aşama 5</a><p>Yerel geçici projeler. Hazır content/levels/Coast level’ını açın. World Builder ile yeniden üretmek deneysel katmanları kaldırabilir.</p></footer>
+<script>
+const {variants:V,photos,metrics,movies,corrected}=/*DATA*/;
+const $=id=>document.getElementById(id),fmt=(v,k=0)=>v==null?'—':v.toLocaleString('tr-TR',{maximumFractionDigits:k,minimumFractionDigits:k});
+for(const [id,title] of Object.entries(corrected)){
+ const a=document.createElement('a');a.href=id+'/starter/';a.target='_blank';a.textContent=title+' ↗';$('projectLinks').append(a);$('copies').hidden=false;
+}
+const terms={macro:'Kum · 16 cm',low:'Yere yakın · 48 cm',along:'Kıyı boyunca',land:'Sudan karaya',sea:'Kumdan denize',meadow:'Kum ve çayır',oblique:'Eğik yaklaşma',shells:'Kabuklar',strandline:'Üst birikim çizgisi',wrackEye:'Birikim · göz hizası',grassEye:'Ot demeti',through:'Otların arasından',foredune:'Ön kumul',edge:'Bitki eşiği',channel:'Kum geçidi',crest:'Kumul sırtı',line:'Uzun plaj',hollow:'Çukur',wind:'Rüzgâr önü',world:'Genel görünüm',pocket:'Dar koy',strand:'Açık plaj',ridge:'Arka sırt',boundary:'Kum ve kaya',bayDune:'Koydaki otlar',bayShell:'Koyda kabuk',bayEye:'İç koy',bayRock:'Burun eşiği',mouth:'Koy ağzı',tip:'Burun',island:'Ada',toe:'Kaya dibi',outer:'Dış yüz',floor:'Su altı',oval:'Yassı taş',minerals:'Mineral kümesi',washed:'Islak taş',scallop:'Tarak kabuğu',snail:'Ay salyangozu',cockle:'Çift kabuklu',chips:'Kabuk kırıkları',twigs:'Dal parçaları',wood:'Aşınmış odun',leaves:'Kuru yaprak',wrack:'Yosun',fibre:'Posidonia lif topu',shoot:'Genç demet',marram:'Dik kumul otu',straw:'Saman renkli ot',runner:'Yayılıcı bitki'};
+for(const name of ['shoot','marram','straw','runner'])for(const n of [1,6])terms[name+n]=terms[name]+(n===1?' · tekil':' · küme');
+Object.assign(terms,{overview:'Kıyı üstü',cliff:'Eski falez',ledge:'Eski platform',cove:'Koy',beach:'Açık plaj',headland:'Koy omzu',control1:'Kontrol 1',control2:'Kontrol 2',control3:'Kontrol 3',start:'Yürüyüş başı',half:'Yürüyüş ortası',end:'Yürüyüş sonu',aerial:'Havadan eğik',face:'Denizden karşı',side:'Yandan',inlet:'Koy içi',cape:'Karadan koy',shelf:'Sahanlık',water:'Su hizası',deep:'Su altı',shallows:'Sığ taban',back:'Plaj gerisi',dune:'Kumul kenarı',foreshore:'Plajdan içeri',swell:'Kum tepeleri'});
+for(const id of ['overview','cliff','ledge','cove','beach','headland','control1','control2','control3','start','half','end'])terms[id+'-local']=terms[id]+' · yerel';
+const presets=[
+ ['Genel','E','full2','line'],['Kuru kum','E','dry2','macro'],['Islak kum','dry2','wet2','along'],['Taş','wet2','stone2','strandline'],['Kabuk','stone2','shell2','shells'],['Birikim','shell2','beach','strandline'],['5.1','E','beach','wrackEye'],['Sadece nesne','E','objects2','strandline'],['Sadece ot','E','plants2','line'],['Yoğunluk','sparse2','dense2','strandline'],['Nesneler',V.catalogue?'catalogue':'catalogue2','catalogue2','leaves'],['Ot modelleri',V.botany?'botany':'botany2','botany2','straw6'],['5.2','beach','full2','crest'],['Ekonomi','full2','eco2','grassEye'],['Rüzgâr','light2','full2','grassEye'],['Temas','full2','fullContact2','grassEye'],['Koy','islandBase','islandFull2','bayEye'],['Kontrol','other2','terraced2','oblique']];
+const cameras=Object.keys(terms),names=Object.keys(V);
+function options(el,rows,value){el.replaceChildren(...rows.map(([id,t])=>new Option(t,id)));if(rows.some(r=>r[0]===value))el.value=value}
+const layers=names.map(id=>[id,V[id].title]);
+options($('a'),layers.concat(photos.map(([t],i)=>['@'+i,t])));options($('b'),layers);
+let dx=0,dy=0,drag,common=[];
+function zoom(){const f=Number($('zoom').value);$('reset').textContent=fmt(f,1)+'×';for(const img of [$('left'),$('right')])img.style.transform='translate('+dx+'px,'+dy+'px) scale('+f+')'}
+function reset(){dx=dy=0;$('zoom').value=1;zoom()}
+function layer(side){
+ const left=side==='a',id=$(side).value,key=$('cam').value,v=V[id],tag=$(left?'lt':'rt'),img=$(left?'left':'right'),box=$('i'+side);
+ const [title,url]=v?[v.title,id+'/shots/'+key+'.jpg']:photos[Number(id.slice(1))];
+ tag.textContent=title+' ↗';tag.href=url;img.src=url;img.alt=title;
+ if(!v){box.textContent='Kullanıcının yerel referans fotoğrafı';return}
+ const m=v.views?.[key],f=v.frames[key];
+ box.innerHTML='<b>'+fmt(v.total)+' ek örnek</b> · '+fmt(v.meshes??0)+' mesh · '+fmt(v.cells??0)+' hücre'+
+ (m?' · görüşte ≈ '+fmt(m.count)+' örnek, '+fmt(m.triangles)+' üçgen · LOD '+m.lods.map(x=>fmt(x)).join(' / '):'')+
+ (f?'<br>Son sayaç · '+fmt(f[0])+' çizim · '+fmt(f[1])+' üçgen · '+fmt(f[2])+' GPU örneği':'')+
+ '<br>Ana üretim (arşiv) '+fmt(v.original/1000,2)+' sn · deney '+(v.ms?fmt(v.ms/1000,2)+' sn':'—')+
+ '<details><summary>Dağılım ve proje</summary>'+Object.entries(v.counts).map(([k,n])=>(terms[k]||k)+' '+fmt(n)).join(' · ')+'<br><a href="'+id+'/starter/forge.project.json">'+id+'/starter</a> · <a href="'+id+'/cameras.json">Kameralar</a></details>';
+}
+function render(){
+ reset();layer('a');layer('b');
+ const a=V[$('a').value],b=V[$('b').value],k=$('cam').value;
+ const note=a&&JSON.stringify(a.poses[k])!==JSON.stringify(b.poses[k])?'Kameralar araziye göre konumlandı. Bakış noktaları farklı. ':'';
+ $('swap').disabled=!a;
+ $('caption').textContent=note+'Görüş sayıları kamera ve mesafe hesabından tahmin edilir. Örtülme ve kademeli kaybolma dahil değildir. GPU sayacı tüm sahneye aittir. Çekimler performans testi sayılmaz.'}
+function update(key){
+ const l=V[$('a').value],r=V[$('b').value];
+ common=r.shots.filter(k=>!l||l.shots.includes(k));
+ if(!common.length)return;
+ common.sort((a,b)=>(cameras.includes(a)?cameras.indexOf(a):1000)-(cameras.includes(b)?cameras.indexOf(b):1000));
+ options($('cam'),common.map(k=>[k,terms[k]||k]),key);render()
+}
+function choose(row){const [title,a,b,k]=row;$('a').value=a;$('b').value=b;update(k);for(const el of $('tabs').children)el.classList.toggle('active',el.textContent===title)}
+for(const p of presets.filter(([,a,b])=>V[a]&&V[b])){const el=document.createElement('button');el.textContent=p[0];el.onclick=()=>choose(p);$('tabs').append(el)}
+for(const side of ['a','b'])$(side).onchange=()=>{
+ const id=$(side).value,other=$(side==='a'?'b':'a'),v=V[id];
+ const compatible=k=>v.group===V[k].group&&v.shots.some(c=>V[k].shots.includes(c));
+ if(v&&V[other.value]&&!compatible(other.value)){
+  const pair=presets.find(([,a,b])=>V[a]&&V[b]&&(a===id||b===id));
+  other.value=pair?(pair[1]===id?pair[2]:pair[1]):names.find(k=>id!==k&&compatible(k))||id;
+ }
+ for(const el of $('tabs').children)el.classList.remove('active');
+ update($('cam').value);
+};
+$('swap').onclick=()=>{if(!V[$('a').value])return;const old=$('a').value;$('a').value=$('b').value;$('b').value=old;render()};
+$('cam').onchange=render;
+function move(i){$('cam').selectedIndex=($('cam').selectedIndex+i+common.length)%common.length;render()}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('zoom').oninput=zoom;$('reset').onclick=reset;
+$('solo').onclick=()=>{$('solo').textContent=$('shots').classList.toggle('solo')?'Yan yana':'Tek kare'};
+$('shots').onpointerdown=e=>{if(e.target.tagName==='A')return;drag=[e.clientX-dx,e.clientY-dy];$('shots').setPointerCapture(e.pointerId)};
+$('shots').onpointermove=e=>{if(drag){dx=e.clientX-drag[0];dy=e.clientY-drag[1];zoom()}};
+$('shots').onlostpointercapture=()=>drag=null;
+photos.forEach(([t,url],i)=>{const el=document.createElement('button');el.innerHTML='<img loading="lazy" alt="" src="'+url+'">'+t;el.onclick=()=>{if($('shots').classList.contains('solo'))$('solo').click();$('a').value='@'+i;update($('cam').value);$('tabs').scrollIntoView()};$('refs').append(el)});
+const va=$('va'),vb=$('vb'),both=[va,vb];
+const routeNames={walk:'Yürüyüş',near:'Kuma yakın',wind:'Kumul rüzgârı',flight:'Denizden yaklaşma',strandline:'Sabit · birikim',grassEye:'Sabit · ot'};
+function stop(){both.forEach(v=>v.pause());$('play').textContent='Birlikte oynat'}
+const highlights={walk:[49,'Çayıra geçiş'],near:[3.6,'Kabuk ve yosun'],wind:[2,'Başak uçları'],flight:[11,'Koy ağzı']};
+function clip(){
+ stop();const r=$('route').value,data=movies[r];if(!data)return;
+ const [time,label]=highlights[r];
+ $('cue').textContent=label+' · '+fmt(time,1)+' sn';$('cue').disabled=true;
+ for(const [i,k] of [r==='wind'?'light2':'E','full2'].entries()){
+  const url=data[k],link=$(i?'lb':'la');link.href=url;link.textContent=(V[k]?.title||k)+' ↗';both[i].src=url;both[i].defaultPlaybackRate=both[i].playbackRate=Number($('speed').value);
+ }$('scrub').value=0;$('stamp').textContent='0,0 sn';
+}
+options($('route'),Object.keys(movies).filter(k=>movies[k].full2&&movies[k][k==='wind'?'light2':'E']).map(k=>[k,routeNames[k]]),'walk');
+for(const v of both)v.onloadedmetadata=()=>$('cue').disabled=!both.every(x=>x.readyState>=1);
+$('cue').onclick=()=>{
+ stop();const fraction=highlights[$('route').value][0]/vb.duration;
+ for(const v of both)v.currentTime=fraction*v.duration;
+};
+$('route').onchange=clip;clip();
+$('play').onclick=async()=>{if(!va.paused){stop();return}if(va.ended||vb.ended)both.forEach(v=>v.currentTime=0);await Promise.all(both.map(v=>v.play()));$('play').textContent='Duraklat'};
+$('rewind').onclick=()=>{stop();both.forEach(v=>v.currentTime=0)};
+$('speed').onchange=()=>both.forEach(v=>v.playbackRate=Number($('speed').value));
+$('scrub').oninput=()=>{for(const v of both)if(v.duration)v.currentTime=$('scrub').value/1000*v.duration};
+va.ontimeupdate=()=>{if(!va.duration||!vb.duration)return;const t=va.currentTime/va.duration;$('scrub').value=t*1000;$('stamp').textContent=fmt(va.currentTime,1)+' sn';if(!va.paused&&Math.abs(vb.currentTime-t*vb.duration)>.16)vb.currentTime=t*vb.duration};
+va.onended=vb.onended=stop;
+const table=(header,rows)=>'<table><thead><tr>'+header.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+options($('metric'),Object.keys(metrics).map(k=>[k,routeNames[k]]),'walk');
+function perf(){
+ const rows=Object.entries(metrics[$('metric').value]||{}).map(([k,arr])=>[V[k].title,...arr.map((v,i)=>fmt(v,i===5?0:2))]);
+ $('measures').innerHTML=table(['Sürüm','Ort. ms','p95','p99','CPU ms','GPU ms','Çizim','Tepe MiB','Doku MiB'],rows);
+}
+$('metric').onchange=perf;perf();
+$('table').innerHTML=table(['Tam aday','Sayı','Ekonomik','LOD 0 üçgen','LOD 1','LOD 2','Eleme (High)'],Object.entries(V.full2?.models||{}).map(([k,m])=>[terms[k],fmt(V.full2.counts[k]),fmt(V.eco2?.counts[k]),...[0,1,2].map(i=>fmt(m.lods[i]?.triangles)),fmt(m.end*.85,1)+' m']));
+if($('tabs').firstChild)$('tabs').firstChild.click();
+</script></html>
