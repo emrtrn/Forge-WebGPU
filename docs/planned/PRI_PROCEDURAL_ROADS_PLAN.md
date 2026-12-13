@@ -1,8 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.1 · 13 Aralık 2026
-**Durum:** Plan. Kararlar kapalı (kullanıcı, 2026-12-13). Uygulama başlamadı;
-kod değişmedi. İlk iş PRI.0.
+**Sürüm:** v0.2 · 13 Aralık 2026
+**Durum:** Kararlar kapalı (kullanıcı, 2026-12-13). PRI.0'ın referans dünyası,
+çekim betiği ve taban ölçümü hazır; `naturalCover` işi commit'lendi (`d39e2a3f`),
+sıradaki iş PRI.1.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -108,14 +109,14 @@ World Builder bağlantısı, inceleme, kapılar ve commit Claude'da.
 
 ### PRI.0 · Hazırlık ve taban ölçüm
 
-- [ ] Başka oturumda süren `naturalCover` / doğallık işi commit'lenene kadar
+- [x] Başka oturumda süren `naturalCover` / doğallık işi commit'lenene kadar
       PRI.1 başlamaz, çünkü cover'ların katman listesi orada sabit yazılı.
-- [ ] Referans dünya seç: `world:random` ile köy + kasaba + nehir içeren,
+- [x] Referans dünya seç: `world:random` ile köy + kasaba + nehir içeren,
       tohumu sabit bir dünya; yanında Derekavak. Brief'i depo dışında,
       `.forge-cache/pri/` altında sakla.
-- [ ] Taban ölçümü al: `forge stats` (aktör, draw, üçgen), `measure:world-builder`
+- [x] Taban ölçümü al: `forge stats` (aktör, draw, üçgen), `measure:world-builder`
       (açılış, uçuş p95). Sonucu ilerleme kaydına yaz.
-- [ ] Çekim betiği yaz (`tests/smoke/pri/capture.mjs`). Pozlar: yürüyüş
+- [x] Çekim betiği yaz (`tests/smoke/pri/capture.mjs`). Pozlar: yürüyüş
       yüksekliğinde yakın çekim, araç kamerası, 40 m yükseklikten köy, kavşak,
       yokuş, nehir geçişi. Port 5283 doluysa `FORGE_SMOKE_PORT`.
 
@@ -345,3 +346,4 @@ için kullanılanlar:
 | Tarih | Not |
 |---|---|
 | 2026-12-13 | Plan açıldı (v0.1). Araştırma ve referans görseller değerlendirildi; kararlar PRI-K1…K12 kullanıcı tarafından kapatıldı (tek `road` boya katmanı, yüzey mesh'te, kenar karışımı, Poly Haven / Codex doku). Bordür ve kaldırım bina planı PB6'dan bu plana geçti. Kod değişmedi. |
+| 2026-12-13 | PRI.0 (v0.2): `tests/smoke/pri/` — `prepare.mjs` referans dünyayı ve pozları üretir, `poses.mjs` pozları yol verisinden çıkarır (yürüyüş, araç, 40 m'den köy, kavşak, en dik 20 m, nehir geçişi; araç yolunda 600 m sürüş), `capture.mjs` çeker ve sürüşü 25 m/s ölçer (başlıklı Chrome, gerçek WebGPU, `high`, 1080p, 16:00 yaz). Referans dünya `PriVillage`: tohum 1, 2 km `hills`, `farmland`, kasaba + köy + mezra, `exits`, 1 nehir; brief `.forge-cache/pri/baseline/starter/content/levels/PriVillage/`. Köprülü tek tohum buydu (2–9, 12, 23, 41, 2026'da yol nehri geçmiyor). Yanında Derekavak (referans projesi, salt okunur). Başlangıç gözlemi: `collector` `asphalt`, `track` `dirt` boyuyor (köprü açıklığı boyasız), sokaklar (`local`) hiç boyamıyor; çekimde sokak üstü çimenli. **Taban:** `forge stats` PriVillage 3 407 aktör (3 381 greybox küp), 14 statik mesh, görünüm başına 4 draw, 58 492 kaynak üçgen, 72 foliage kuralı; Derekavak 117 aktör, 15 draw, 21 360 üçgen. Sürüş (600 m): PriVillage kare p95 20 ms / medyan 10,5, GPU medyan 7,75 ms, draw medyan 209, açılış 15,7 sn; Derekavak p95 10,3 / 6,6, GPU 5,55 ms, draw 85, açılış 9,0 sn. `measure:world-builder` (pencere varsayılanı, 2 km): editör hazır 6,5 sn, ilk çizim 37,9 sn; uçuş p95 33,4 ms, 50 ms'yi aşan 9 kare, en uzun 100 ms; Play ilk çizim 20,7 sn (kayıt `render-refs/runs/2026-12-13T11-14-14-211Z-world-builder.json`). Taban, World Builder'daki commit'lenmemiş doğallık işinin üstünde alındı (`generation.json` `trackedDiff`); o iş commit'lenince sayılar değişirse PRI.1'den önce `prepare.mjs` yeniden koşulur. |
