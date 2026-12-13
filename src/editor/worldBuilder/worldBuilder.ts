@@ -68,9 +68,9 @@ const water = (label: string, hint: string) => num({ default: 0, min: 0, max: MA
 
 /** The form above the settlements, and the one below; an island or a coast narrows them. */
 function shapeFields(choices: RandomWorldChoices): FieldMap {
-  const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => !isOceanLandform(choices.landform) || oceanWorldSizeSupported(size));
+  const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => !isOceanLandform(choices.landform) || oceanWorldSizeSupported(size, choices.landform));
   return {
-    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu; her boyutta tepe aralığı 2 m. Island ve Coast en çok 2 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
+    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu. Her boyutta arazi örnekleme aralığı 2 m. Island en çok 4 km, Coast en çok 2 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
     landform: enumOf(LANDFORMS, {
       default: "hills", labels: { plain: "Plain", hills: "Hills", mountains: "Mountains", valley: "Valley", island: "Island", coast: "Coast" }, label: "Landform",
       hint: "Arazinin genel şekli. Plain: düze yakın; Hills: tepeler; Mountains: sırtlı dağlar; Valley: haritayı kuzeyden güneye geçen vadi; Island: denizle çevrili ada; Coast: bir yanı deniz.",

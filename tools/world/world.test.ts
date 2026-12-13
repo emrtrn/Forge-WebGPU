@@ -541,9 +541,11 @@ describe("random world request", () => {
     expect(validateRandomWorldRequest(island).world.landform).toBe("island");
     expect(validateRandomWorldRequest(island).world.islandForm).toBeUndefined();
     for (const islandForm of ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"]) {
-      expect(validateRandomWorldRequest({ ...island, world: { ...island.world, islandForm } }).world.islandForm).toBe(islandForm);
+      const world = { ...island.world, islandForm, size: "4km" };
+      expect(validateRandomWorldRequest({ ...island, world }).world).toMatchObject({ islandForm, size: "4km" });
     }
     expect(() => validateRandomWorldRequest({ ...island, world: { ...island.world, islandForm: "unknown" } })).toThrow(/islandForm/);
+    expect(() => validateRandomWorldRequest({ ...island, world: { ...island.world, size: "8km" } })).toThrow(/Ocean terrain budget/);
     expect(() => validateRandomWorldRequest({ ...island, world: { ...island.world, rivers: 1 } })).toThrow(/river-mouth/);
   });
 

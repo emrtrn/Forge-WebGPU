@@ -44,6 +44,20 @@ check("Ocean keeps disconnected depressions dry and a live river mouth owns the 
   assert.equal(sampleOceanCoverage(missing, 2, 8).status, "unknown");
 });
 
+check("Ocean covers the far corner of a 4 km island and keeps four-metre shore samples", () => {
+  const body: OceanWaterBody = { bounds: { min: [-2048, -2048], max: [2048, 2048] }, openEdges: ["east"], surfaceLevel: 0,
+    offshoreDepth: 40, offshorePolicy: "all" };
+  const coverage = buildOceanCoverage(body, 2, x => 2040 - x);
+  assert.equal(sampleOceanCoverage(coverage, 2047, 2047).status, "wet");
+  assert.equal(sampleOceanCoverage(coverage, 2039, 2047).status, "dry");
+  const field = finishWork(oceanShoreSteps(coverage));
+  assert.equal(field.width, 1024);
+  assert.equal(field.height, 1024);
+  assert.equal(field.reach.at(-2), -2);
+  assert.equal(field.reach.at(-3), 2);
+  assert.throws(() => buildOceanCoverage(body, 1, () => 0), /bounded terrain grid/);
+});
+
 check("Ocean run-up reads the sub-cell distance to a diagonal coast", () => {
   const body: OceanWaterBody = { bounds: { min: [0, 0], max: [16, 16] }, openEdges: ["west"], surfaceLevel: 0,
     offshoreDepth: 20, offshorePolicy: "connectedBoundary" };

@@ -354,7 +354,8 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   check("random world: every landform and size gives a valid brief; the same seed the same brief", () => {
     for (const landform of LANDFORMS) {
       for (const size of ["1km", "2km", "4km", "8km", "16km"] as const) {
-        if ((landform === "island" || landform === "coast") && size !== "1km" && size !== "2km") {
+        if ((landform === "coast" && size !== "1km" && size !== "2km")
+          || (landform === "island" && (size === "8km" || size === "16km"))) {
           assert.throws(() => brief({ landform, size }), /Ocean terrain budget/);
           continue;
         }

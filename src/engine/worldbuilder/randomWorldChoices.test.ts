@@ -30,9 +30,12 @@ describe("random world choices", () => {
     expect(randomWorldRequest({ ...choices, naturalHills: undefined })).not.toHaveProperty("naturalHills");
   });
 
-  test("an island keeps its roads and has no rivers; an ocean world is 1 km or 2 km", () => {
+  test("4 km stays selected for an island, with internal roads and no rivers, but not for Coast", () => {
     const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2, roads: "exits" });
-    expect(island).toMatchObject({ size: "1km", rivers: 0, roads: "between" });
+    expect(island).toMatchObject({ size: "4km", rivers: 0, roads: "between" });
+    expect(randomWorldRequest(readRandomWorldChoices(island)).size).toBe("4km");
+    expect(settleRandomWorldChoices({ ...island, landform: "coast" }).size).toBe("1km");
+    expect(settleRandomWorldChoices({ ...island, size: "8km" }).size).toBe("1km");
     expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "2km", rivers: 2, roads: "exits" });
     expect(asksForWater(DEFAULT_RANDOM_WORLD_CHOICES)).toBe(false);
     expect(asksForWater(island)).toBe(true);

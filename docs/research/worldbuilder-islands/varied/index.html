@@ -17,7 +17,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #c66722;outline-offset:2p
 nav{gap:6px}nav button{font-size:14px}#sizes button{padding-inline:11px}
 .legend{padding:16px 0 0;font-size:14px;color:#42615f;gap:10px 20px}.legend b{color:#164c47}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;background:#205b50}
-#note{font-weight:600;color:#924812}#selections{padding:10px 0 0;overflow-wrap:anywhere}
+#selections{padding:10px 0 0;overflow-wrap:anywhere}
 section{padding:25px 0 32px;border-bottom:1px solid #cddbd6}section p,footer,.sub{color:#456564}
 section .row{margin-bottom:16px}section h2 span{font-weight:500;color:#547977;margin-right:16px}
 .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px 16px}
@@ -41,13 +41,13 @@ dialog .row{gap:8px}dialog p{text-align:center;margin:9px 0 16px}dialog h2{font-
 <div><p class="eyebrow">4 aile &nbsp; · &nbsp; 48 taslak</p><a href="ada-siluetleri.png">Tümünü tek görselde aç ↗</a></div></header>
 <p style="margin-bottom:18px">World Builder’da ada biçimini seçip kodun sayısını Seed alanına yazın. Örneğin B06 için Uzun Sırt ve 6 seçin.</p>
 <div class="tools"><nav id="filters" aria-label="Ada ailesi"></nav><nav id="sizes" aria-label="Harita ölçeği"></nav></div>
-<div class="legend"><span id="scale"></span><span><i class="dot" style="background:#91b68d"></i>Kıyıdan ilk 150 m</span><span><i class="dot"></i>İç alan</span><span>Yüzdeler tüm haritaya göredir.</span><span id="note"></span></div>
+<div class="legend"><span id="scale"></span><span><i class="dot" style="background:#91b68d"></i>Kıyıdan ilk 150 m</span><span><i class="dot"></i>İç alan</span><span>Yüzdeler tüm haritaya göredir.</span></div>
 <div id="selections" aria-live="polite" class="sub" hidden></div>
 <div id="list"></div>
 <footer><b>Nasıl okunur?</b>
 <p>Her kare aynı ölçekte, kuzey yukarıda. Ayrıntıları açmak için bir adaya tıklayın. Yıldızla seçtiğiniz adaları “Seçtiklerim” görünümünde karşılaştırabilirsiniz. Seçimler bu tarayıcıda saklanır.</p>
 <p>150 m, varsayılan köy merkezinin denize asgari uzaklığıdır. İç alan, 256 × 256 örnekleme ızgarasında bu mesafeyi sağlayan kara noktalarından hesaplandı. Eğim, yollar, göller ve yerleşimlerin birbirine uzaklığı hesaba katılmadı.</p>
-<p>Galeri dört yeni ada biçimini gösterir. Korunaklı Koy ayrı bir seçenektir. 4 km yalnızca karşılaştırma içindir.</p></footer>
+<p>Galeri dört yeni ada biçimini gösterir. Korunaklı Koy ayrı bir seçenektir. Beş biçim de 1, 2 ve 4 km haritalarda kullanılabilir.</p></footer>
 </main>
 <dialog id="zoom" aria-labelledby="title">
 <div class="row"><h2 id="title"></h2><button id="close">Kapat ×</button></div>
@@ -64,7 +64,7 @@ function controls(id,labels,selected,action){
  const box=$(id);box.replaceChildren();
  for(const [key,label] of labels){const el=document.createElement('button');el.textContent=label;el.setAttribute('aria-pressed',key===selected);el.onclick=()=>action(key);box.append(el)}
 }
-function sizing(id){controls(id,[[0,'1 km'],[1,'2 km'],[2,'4 km · taslak']],size,n=>{size=n;render();if(zoom.open)detail()})}
+function sizing(id){controls(id,[[0,'1 km'],[1,'2 km'],[2,'4 km']],size,n=>{size=n;render();if(zoom.open)detail()})}
 function figure(d,large=false){
  const extent=1024*2**size,k='p'+d.id+(large?'x':''),line=large?390:820;
  const xy=d.xy.join(' '),bar=204800*250*2**size/extent;
@@ -81,7 +81,6 @@ function toggle(id){if(fav.has(id))fav.delete(id);else fav.add(id);
 function render(){
  controls('filters',[['all','Tümü'],...families.map((f,i)=>[keys[i],f[0]]),['fav','★ Seçtiklerim ('+fav.size+')']],scope,k=>{scope=k;render()});sizing('sizes');
  const L=(1024*2**size).toLocaleString('tr-TR');$('scale').innerHTML='<b>'+L+' × '+L+' m</b>';
- $('note').textContent=size===2?'4 km yalnızca ölçek karşılaştırmasıdır.':'';
  $('selections').hidden=!fav.size;$('selections').textContent='Seçilenler · '+[...fav].sort().join(', ');
  const arr=data.filter(d=>scope==='all'||d.id[0]===scope||scope==='fav'&&fav.has(d.id));
  $('list').innerHTML=arr.length?'':'<p id="empty">Henüz bir ada seçmediniz. Tümü görünümünde yıldızla seçim yapabilirsiniz.</p>';

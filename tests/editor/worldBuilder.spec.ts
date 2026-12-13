@@ -118,7 +118,11 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(page.getByTestId("world-builder-water-note")).toBeVisible();
   await expect(field(page, "roads")).toHaveValue("between");
   await expect(field(page, "rivers")).toHaveCount(0);
-  await expect(field(page, "size").locator("option")).toHaveCount(2);
+  await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km", "4 km"]);
+  await field(page, "size").selectOption("4km");
+  await expect(page.getByTestId("random-world-summary")).toContainText("4 × 4 km", { timeout: 30_000 });
+  await field(page, "landform").selectOption("coast");
+  await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km"]);
   await field(page, "landform").selectOption("plain");
   await field(page, "size").selectOption("1km");
   await field(page, "cover").selectOption("steppe");

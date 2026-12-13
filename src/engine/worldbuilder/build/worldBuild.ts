@@ -47,7 +47,6 @@ import {
   type WorldTerrainSpline,
 } from "../../terrain/terrainTypes.ts";
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
-import { OCEAN_LIMITS } from "../../water/oceanBudget.ts";
 import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
@@ -74,7 +73,7 @@ import {
   LAKE_ECOSYSTEM_SHORE_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
-import { oceanLandDistance } from "../island.ts";
+import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
@@ -372,8 +371,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const tileSpan = terrain.tileQuads * terrain.spacing;
   const tilesX = Math.ceil((bounds.max[0] - bounds.min[0]) / tileSpan - 1e-9);
   const tilesZ = Math.ceil((bounds.max[1] - bounds.min[1]) / tileSpan - 1e-9);
-  if (brief.ocean && (tilesX * tilesZ * terrain.tileQuads ** 2 > OCEAN_LIMITS.cells
-    || Math.max(tilesX, tilesZ) * terrain.tileQuads > OCEAN_LIMITS.axisCells)) throw new Error("Ocean terrain exceeds the preparation grid limit");
+  if (brief.ocean && !worldOceanGridFits(tilesX * terrain.tileQuads, tilesZ * terrain.tileQuads, terrain.coast ? "coast" : "island")) {
+    throw new Error("Ocean terrain exceeds the preparation grid limit");
+  }
   const created = createFlatWorldTerrain({
     name: terrain.name, tilesX, tilesZ, tileQuads: terrain.tileQuads, spacing: terrain.spacing, baseHeight: 0, maxVertices: WORLD_TERRAIN_BUILD_MAX_VERTICES,
     heightMin: briefElevationToWorld(brief, terrain.heightRange[0]), heightMax: briefElevationToWorld(brief, terrain.heightRange[1]),

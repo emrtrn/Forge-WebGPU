@@ -8,10 +8,17 @@ import { insidePolygon } from "./field.ts";
 import { firstShoreRadius } from "./islandOutline.ts";
 import { fbm } from "./noise.ts";
 import { coastFrame, shorePhase } from "../terrain/coastSampler.ts";
+import { OCEAN_LIMITS } from "../water/oceanBudget.ts";
 
 export { coastFrame } from "../terrain/coastSampler.ts";
 
 export { SEA_SIDES, type SeaSide } from "../terrain/terrainGeologyCoast.ts";
+
+/** Only islands use the expanded grid. Coast keeps its river-mouth budget. */
+export function worldOceanGridFits(nx: number, nz: number, form: "island" | "coast"): boolean {
+  const cells = form === "coast" ? 1024 * 1024 : OCEAN_LIMITS.cells;
+  return Math.max(nx, nz) <= OCEAN_LIMITS.axisCells && nx * nz <= cells;
+}
 
 export interface OceanContext {
   surfaceLevel: number;

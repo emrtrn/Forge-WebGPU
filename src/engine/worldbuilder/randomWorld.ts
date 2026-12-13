@@ -17,10 +17,9 @@
  */
 import type { AssetId } from "../../core/index.ts";
 import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
-import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, type SeaSide } from "./island.ts";
+import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, worldOceanGridFits, type SeaSide } from "./island.ts";
 import type { RoadClass } from "./vocabulary.ts";
 import { randomWater } from "./randomWater.ts";
-import { OCEAN_LIMITS } from "../water/oceanBudget.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
 
@@ -183,14 +182,16 @@ export function worldExtent(size: WorldSize): number {
 }
 
 /** The UI, request boundary and generator share the native Ocean cell cap. */
-export function oceanWorldSizeSupported(size: unknown): size is WorldSize {
+export function oceanWorldSizeSupported(size: unknown, form: "island" | "coast"): size is WorldSize {
   if (typeof size !== "string" || !Object.hasOwn(WORLD_SIZES, size)) return false;
   const axis = WORLD_SIZES[size as WorldSize].tiles * WORLD_SIZES[size as WorldSize].quads;
-  return axis <= OCEAN_LIMITS.axisCells && axis * axis <= OCEAN_LIMITS.cells;
+  return worldOceanGridFits(axis, axis, form);
 }
 
+export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km, Coast supports 1 and 2 km (Ocean terrain budget)";
+
 export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
-  if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size)) throw new Error("Island/Coast supports 1 km and 2 km worlds only (Ocean terrain budget)");
+  if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size, options.landform)) throw new Error(OCEAN_SIZE_ERROR);
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
   const notes: string[] = [];
   const next = random(options.seed);

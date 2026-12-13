@@ -99,7 +99,7 @@ export function supportsNaturalHills(c: RandomWorldChoices): boolean {
 }
 
 /** An island or a coast: the world meets the sea. */
-export const isOceanLandform = (landform: Landform): boolean => landform === "island" || landform === "coast";
+export const isOceanLandform = (landform: Landform): landform is "island" | "coast" => landform === "island" || landform === "coast";
 
 /** Whether the generated world contains Lake, River or Ocean actors. */
 export const asksForWater = (choices: RandomWorldChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
@@ -107,7 +107,7 @@ export const asksForWater = (choices: RandomWorldChoices): boolean => choices.ri
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */
 export function settleRandomWorldChoices(choices: RandomWorldChoices): RandomWorldChoices {
   const island = choices.landform === "island";
-  const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size) ? "1km" : choices.size;
+  const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size, choices.landform) ? "1km" : choices.size;
   const settled = { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
   if (!supportsNaturalHills(settled)) delete settled.naturalHills;
   if (!supportsNaturalShore(settled)) delete settled.naturalShore;

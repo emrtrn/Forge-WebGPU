@@ -75,7 +75,9 @@ function* oceanShoreReach(coverage: OceanCoverage, width: number, height: number
  * Fast sweeping solves |gradient(time)| = 1 / shallow-water wave speed. */
 export function* oceanShoreSteps(coverage: OceanCoverage): Generator<void, OceanShoreField> {
   const { nx, nz, body, spacing } = coverage;
-  const stride = Math.max(2, Math.ceil(Math.max(nx, nz) / 512));
+  // Keep 4 m shore samples on 4 km islands too. An 8 m step would exceed
+  // the full swash reach. Preserve the original sizing on older rectangular grids.
+  const stride = nx * nz > 1024 * 1024 ? 2 : Math.max(2, Math.ceil(Math.max(nx, nz) / 512));
   const width = Math.ceil(nx / stride), height = Math.ceil(nz / stride);
   const count = width * height;
   const travel = new Float32Array(count).fill(MAX_TRAVEL);
