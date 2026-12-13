@@ -111,6 +111,10 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(page.getByTestId("random-world-summary")).toContainText("2 × 2 km");
   await expect(page.getByTestId("world-builder-water-note")).toBeHidden();
   await field(page, "landform").selectOption("island");
+  await expect(field(page, "islandForm").locator("option")).toHaveText([
+    "Geniş Gövde", "Uzun Sırt", "İki Bölge", "Üçgensi Ada", "Korunaklı Koy",
+  ]);
+  await expect(field(page, "islandForm")).toHaveValue("broadBody");
   await expect(page.getByTestId("world-builder-water-note")).toBeVisible();
   await expect(field(page, "roads")).toHaveValue("between");
   await expect(field(page, "rivers")).toHaveCount(0);

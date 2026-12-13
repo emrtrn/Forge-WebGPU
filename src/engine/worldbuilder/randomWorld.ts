@@ -21,7 +21,8 @@ import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, type SeaSi
 import type { RoadClass } from "./vocabulary.ts";
 import { randomWater } from "./randomWater.ts";
 import { OCEAN_LIMITS } from "../water/oceanBudget.ts";
-import { generateIslandRadii, generateShelteredBay, type IslandForm } from "./islandShape.ts";
+import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
+import { generateIslandFamily } from "./islandFamilies.ts";
 
 /**
  * World sizes by edge length in km, every one 2 m between vertices: tiles per side and quads per tile.
@@ -145,7 +146,7 @@ export interface RandomWorldOptions {
   /** Rivers and lakes, 0–3 each (`randomWater.ts`); none by default. */
   rivers?: number;
   lakes?: number;
-  /** Shoreline family for an Island world. Omitted keeps the varied radial forms. */
+  /** Shoreline family for an Island world. Defaults to a broad body. */
   islandForm?: IslandForm;
   /** Which side of a Coast world faces the open sea. */
   seaSide?: SeaSide;
@@ -195,9 +196,10 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const next = random(options.seed);
   const extent = worldExtent(options.size);
   const half = extent / 2;
-  const bay = options.landform === "island" && options.islandForm === "shelteredBay" ? generateShelteredBay(extent, options.seed) : undefined;
-  const island = bay ?? (options.landform === "island" ? { center: [0, 0] as Point, radius: round(extent * .37), shoreWidth: 60, landHeight: 12,
-    radii: generateIslandRadii(round(extent * .37), extent, options.seed) } : undefined);
+  const form = options.islandForm ?? DEFAULT_ISLAND_FORM;
+  const island = options.landform !== "island" ? undefined : form === "shelteredBay"
+    ? generateShelteredBay(extent, options.seed) : generateIslandFamily(form, extent, options.seed);
+  const bay = form === "shelteredBay" ? island : undefined;
   const coastal = options.landform === "coast" ? { center: [0, 0] as Point, seaSide: options.seaSide ?? "west", shoreWidth: 60, landHeight: 12, beachWidth: 62.5 } : undefined;
   const ocean = island || coastal ? { id: "ocean", surfaceElevation: 0, offshoreDepth: 40, shoreProfile: { ...DEFAULT_OCEAN_SHORE_PROFILE } } : undefined;
   if (coastal) {
@@ -280,10 +282,11 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     const dx = east - settlement.at[0], dy = north - settlement.at[1];
     const length = Math.hypot(dx, dy);
     const heading: Point = length > 1 ? [dx / length, dy / length] : [1, 0];
-    // The settlement is at least 90 m from the shoreline. A 60 m stub
-    // leaves clearance even if it points towards the concave side of a bay.
-    const reach = bay ? 60 : 120;
-    const at: Point = [round(settlement.at[0] + heading[0] * reach), round(settlement.at[1] + heading[1] * reach)];
+    const access = (reach: number): Point => [round(settlement.at[0] + heading[0] * reach), round(settlement.at[1] + heading[1] * reach)];
+    // If both ends are 90 m inland, every point of the 120 m road is at
+    // least ~30 m inland. Otherwise stay within 60 m of the dry settlement.
+    let at = access(bay ? 60 : 120);
+    if (!bay && oceanLandDistance(coast!, at[0], -at[1]) < 90) at = access(60);
     nodes.push({ id: "island-access", at, kind: "end" });
     edges.push({ id: `${settlement.id}-island-access`, from: settlement.id, to: "island-access", roadClass: "local" });
   }

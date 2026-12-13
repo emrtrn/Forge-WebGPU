@@ -16,7 +16,7 @@ import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeigh
 import { groundCoverForTerrain, coverPaint, normalizeGroundCover } from "./groundCover.ts";
 import { oceanMask } from "./masks.ts";
 import { paintWeights } from "./build/temporarySteps.ts";
-import { radialIslandArea, radialIslandRing } from "./islandShape.ts";
+import { generateIslandRadii, radialIslandArea, radialIslandRing } from "./islandShape.ts";
 import { RIVER_SIZES, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_REGION_PROFILE, LAKE_SHELVES, LANDFORMS, randomWorldBrief, type RandomWorldOptions, worldExtent } from "./randomWorld.ts";
 import { briefToWorld, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
@@ -55,13 +55,19 @@ function waterGaps(world: WorldBrief): Array<{ id: string; gap: number }> {
 }
 
 export async function registerRandomWorldTests(check: Check, checkSlowAsync: CheckAsync): Promise<void> {
-  check("random world island A3: balanced area, saved seed forms, exact shore distances and safe frame band", () => {
+  check("legacy island A3: balanced area, saved seed forms, exact shore distances and safe frame band", () => {
+    const radialBrief = (size: "1km" | "2km", seed: number) => {
+      const world = brief({ size, seed, landform: "island", settlements: [], roads: "between" });
+      const extent = worldExtent(size), radius = Math.round(extent * .37 * 10) / 10;
+      world.terrain.island = { center: [0, 0], radius, shoreWidth: 60, landHeight: 12, radii: generateIslandRadii(radius, extent, seed) };
+      return world;
+    };
     const signatures = new Set<string>();
     for (const size of ["1km", "2km"] as const) for (const seed of [4, 11, 12, 29, 48213, 0xffffffff]) {
-      const world = brief({ size, seed, landform: "island", settlements: [], roads: "between" }), shape = world.terrain.island!;
+      const world = radialBrief(size, seed), shape = world.terrain.island!;
       const radius = shape.radius, half = worldExtent(size) / 2, ocean = islandOcean(world)!;
       assert.equal(shape.radii!.length, 128);
-      assert.deepEqual(world, brief({ size, seed, landform: "island", settlements: [], roads: "between" }));
+      assert.deepEqual(world, radialBrief(size, seed));
       assert.deepEqual(normalizeWorldBrief(JSON.parse(JSON.stringify(world))).brief, world);
       assert.ok(Math.abs(radialIslandArea(shape.radii!) / (Math.PI * radius ** 2 * 1.00325) - 1) < .00001, "same total area as legacy island");
       const points = shape.radii!.map((_, i) => islandShorePoint(world, -i * 2 * Math.PI / 128));
@@ -97,8 +103,8 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     }
     assert.ok(signatures.size >= 6, "six seeds produce distinct main forms");
     for (const radii of [[], [1], Array(128).fill(0), Array(128).fill(Infinity), Array(128).fill(10000)]) {
-      const raw = randomWorldBrief({ ...OPTIONS, landform: "island" }).brief;
-      (raw.terrain as { island: { radii: unknown } }).island.radii = radii;
+      const raw = radialBrief("1km", OPTIONS.seed);
+      raw.terrain.island!.radii = radii;
       assert.equal(normalizeWorldBrief(raw).brief, null, "invalid or out-of-map outlines are rejected");
     }
   });

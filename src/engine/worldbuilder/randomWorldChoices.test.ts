@@ -12,7 +12,7 @@ describe("random world choices", () => {
       expect(randomWorldRequest(choices)).toMatchObject({ naturalShore: 1, landform, seed: 1203, settlements: [] });
       expect(randomWorldRequest({ ...choices, size: "2km", seed: 91 })).toHaveProperty("naturalShore", 1);
       for (const patch of [{ geologyDensity: 0 }, { terrainCharacter: "legacy" }, { cover: "forest" },
-        { landform: "island", islandForm: "varied" }, { landform: "hills" }]) {
+        { landform: "island", islandForm: "broadBody" }, { landform: "hills" }]) {
         expect(readRandomWorldChoices({ ...choices, ...patch }).naturalShore).toBeUndefined();
       }
     }
@@ -52,10 +52,12 @@ describe("random world choices", () => {
   });
 
   test("the island form survives stored choices and is only sent for an island", () => {
-    const bay = readRandomWorldChoices({ landform: "island", islandForm: "shelteredBay" });
-    expect(randomWorldRequest(bay).islandForm).toBe("shelteredBay");
-    expect(randomWorldRequest({ ...bay, landform: "coast" }).islandForm).toBeUndefined();
-    expect(readRandomWorldChoices({ landform: "island", islandForm: "obsolete" }).islandForm).toBe("varied");
+    for (const islandForm of ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"]) {
+      const choices = readRandomWorldChoices({ landform: "island", islandForm });
+      expect(randomWorldRequest(choices).islandForm).toBe(islandForm);
+      expect(randomWorldRequest({ ...choices, landform: "coast" }).islandForm).toBeUndefined();
+    }
+    expect(readRandomWorldChoices({ landform: "island", islandForm: "varied" }).islandForm).toBe("broadBody");
   });
 
   test("lake profile choices preserve legacy toggles and write a selected profile into the brief", () => {

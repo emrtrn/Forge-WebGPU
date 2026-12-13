@@ -5,6 +5,26 @@ import { validIslandOutline } from "./islandOutline.ts";
 import { randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
 import { normalizeWorldBrief, type BriefPoint } from "./worldBrief.ts";
 
+test.each(["broadBody", "longRidge", "twoRegions", "triangular"] as const)("%s saves distinct, repeatable shores with dry access", islandForm => {
+  const signatures = new Set<string>();
+  for (const size of ["1km", "2km"] as const) for (const seed of [1, 6, 12, 19, 0xffffffff]) {
+    const options: RandomWorldOptions = { id: "family", name: "Family", size, seed, landform: "island", islandForm,
+      mountainHeight: "medium", settlements: [{ type: "hamlet" }], roads: "between" };
+    const result = randomWorldBrief(options);
+    const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(result.brief)));
+    expect(issues).toEqual([]);
+    expect(result).toEqual(randomWorldBrief(options));
+    const { outline, center, headland } = brief!.terrain.island!;
+    expect(headland).toBeUndefined();
+    expect(validIslandOutline(smoothShoreRing(outline!), center)).toBe(true);
+    signatures.add(JSON.stringify(outline));
+    const ocean = islandOcean(brief!)!;
+    expect(brief!.roads.nodes).toHaveLength(2);
+    for (const { at } of brief!.roads.nodes) expect(ocean.distance(at[0], -at[1])).toBeGreaterThan(29);
+  }
+  expect(signatures.size).toBe(10);
+});
+
 test("an outlined island keeps the inlet open after saving and uses local headland relief", () => {
   const raw = randomWorldBrief({ id: "bay", name: "Bay", size: "1km", seed: 5, landform: "island",
     mountainHeight: "low", settlements: [], roads: "between" }).brief;

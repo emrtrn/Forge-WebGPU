@@ -8,7 +8,7 @@ import { isId, type AssetId, type JsonObject } from "../../core/index.ts";
 import { TERRAIN_CHARACTERS, type TerrainCharacter } from "../terrain/terrainGeology.ts";
 import { GEOLOGY_PROFILES, worldGeologySelection, type GeologyProfileName } from "./geologyProfile.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
-import { ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
+import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { MAX_RANDOM_WATER } from "./randomWater.ts";
 import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
@@ -63,7 +63,7 @@ export interface RandomWorldChoices {
 
 /** Forge's default selection starts with no river. */
 export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
-  seed: 1, size: "2km", landform: "hills", islandForm: "varied", seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
+  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
   rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium", lakeEcosystem: "cover",
   terrainCharacter: "legacy", geologyProfile: "granite",
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
@@ -82,7 +82,7 @@ export function naturalHills91(): RandomWorldChoices {
 export function naturalShore1203(landform: "coast" | "island"): RandomWorldChoices {
   return {
     ...DEFAULT_RANDOM_WORLD_CHOICES, naturalHills: undefined, naturalShore: 1, seed: 1203, size: "1km",
-    landform, islandForm: landform === "island" ? "shelteredBay" : "varied", seaSide: "west",
+    landform, islandForm: landform === "island" ? "shelteredBay" : DEFAULT_ISLAND_FORM, seaSide: "west",
     settlements: [], roads: "between", cover: "meadow", terrainCharacter: "rugged", geologyDensity: undefined,
   };
 }

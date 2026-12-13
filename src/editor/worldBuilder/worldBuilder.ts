@@ -20,7 +20,7 @@ import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../c
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { TERRAIN_CHARACTERS } from "../../engine/terrain/terrainGeology.ts";
 import { GEOLOGY_PROFILES, normalizeGeologyProfile, type GeologyProfile, type GeologyProfileName } from "../../engine/worldbuilder/geologyProfile.ts";
-import { ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
+import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
@@ -75,7 +75,11 @@ function shapeFields(choices: RandomWorldChoices): FieldMap {
       default: "hills", labels: { plain: "Plain", hills: "Hills", mountains: "Mountains", valley: "Valley", island: "Island", coast: "Coast" }, label: "Landform",
       hint: "Arazinin genel şekli. Plain: düze yakın; Hills: tepeler; Mountains: sırtlı dağlar; Valley: haritayı kuzeyden güneye geçen vadi; Island: denizle çevrili ada; Coast: bir yanı deniz.",
     }),
-    ...(choices.landform === "island" ? { islandForm: enumOf(ISLAND_FORMS, { default: "varied", labels: { varied: "Çeşitli", shelteredBay: "Korunaklı Koy" }, label: "Ada Biçimi", hint: "Korunaklı Koy, alçak bir iç kıyıyı açık denize bakan kayalık bir yarımadayla çevreler." }) } : {}),
+    ...(choices.landform === "island" ? { islandForm: enumOf(ISLAND_FORMS, {
+      default: DEFAULT_ISLAND_FORM, label: "Ada Biçimi",
+      labels: { broadBody: "Geniş Gövde", longRidge: "Uzun Sırt", twoRegions: "İki Bölge", triangular: "Üçgensi Ada", shelteredBay: "Korunaklı Koy" },
+      hint: "İlk dört biçimde 1–12 arası tohumlar galerideki örnekleri verir. Korunaklı Koy, alçak bir iç kıyıyı kayalık bir yarımadayla çevreler.",
+    }) } : {}),
     ...(choices.landform === "coast" ? { seaSide: enumOf(SEA_SIDES, { default: "west", labels: { west: "West", east: "East", north: "North", south: "South" }, label: "Sea Side", hint: "Denizin haritanın hangi tarafında olacağı. Yol çıkışları karada kalır." }) } : {}),
     mountainHeight: enumOf(MOUNTAIN_HEIGHTS, { default: "medium", labels: DENSITY_LABELS, label: "Mountains", hint: "Dağların ve tepelerin yüksekliği; küçük dünyada kendiliğinden alçalır." }),
   };

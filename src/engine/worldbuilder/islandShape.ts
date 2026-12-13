@@ -3,8 +3,9 @@ import { insidePolygon } from "./field.ts";
 import { gradientNoise } from "./noise.ts";
 import type { BriefTerrain } from "./worldBrief.ts";
 
-export const ISLAND_FORMS = ["varied", "shelteredBay"] as const;
+export const ISLAND_FORMS = ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"] as const;
 export type IslandForm = (typeof ISLAND_FORMS)[number];
+export const DEFAULT_ISLAND_FORM = ISLAND_FORMS[0];
 
 /** A3 radial polygon: bounded, area-balanced main forms and exact metre distances.
  * Stored radii are metric angles east -> north; no renderer dependencies. */
@@ -33,7 +34,7 @@ export function radialIslandArea(radii: readonly number[]): number {
   return .5 * Math.sin(TAU / radii.length) * radii.reduce((sum, r, i) => sum + r * radii[(i + 1) % radii.length]!, 0);
 }
 
-/** Only new random briefs call this. Explicit radii freeze the generated shape. */
+/** Legacy A3 generator, retained for regression checks on saved radial briefs. */
 export function generateIslandRadii(radius: number, extent: number, seed: number): number[] {
   const next = random(seed), kind = Math.floor(next() * 4), rotation = next() * TAU;
   const aspect = kind === 0 ? 1.4 + next() * .35 : 1.0 + next() * .25;
@@ -78,7 +79,7 @@ export function generateIslandRadii(radius: number, extent: number, seed: number
 
 type ShorePoint = [number, number];
 
-function shoreCurve(a: number, b: number, c: number, d: number, t: number): number {
+export function shoreCurve(a: number, b: number, c: number, d: number, t: number): number {
   return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
