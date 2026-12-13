@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.145 · 2026-12-13 — §4.10 World Builder doğal arazi ve kıyı ön ayarları.
+**Güncelleme** v1.146 · 2026-12-13 — §8 yol ağı kararları (PRI-K13…K18; PRI-K2, K7, K11, K12 genişledi), [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) v0.4.
+
+**Önceki güncelleme** v1.145 · 2026-12-13 — §4.10 World Builder doğal arazi ve kıyı ön ayarları.
 
 **Önceki güncelleme** v1.144 · 2026-12-13 — §8 prosedürel yol kararları (PRI-K1…K12), [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md).
 
@@ -3234,7 +3236,7 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | DU9 | Bina | Bina planı kararları geçerli: bütün mesh + karo doku, prototip seti, yalnız dış kabuk; modüler montaj ve iç mekân yok |
 | DU10 | Lisans | Kayıt zorunlu; `LicenseRef-forge-unverified` motor içeriğinde, paketlerde ve referans projelerde kalabilir; sınır oyun paketi (denetimi ilk oyun sürümünden önce) |
 
-### Prosedürel yol kararları (PRI-K1…K12)
+### Prosedürel yol kararları (PRI-K1…K18)
 
 **Kapalı (kullanıcı, 2026-12-13).** Gerekçe, görevler ve ayrıntı
 [PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md); kaynağı
@@ -3243,14 +3245,20 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | ID | Konu | Karar |
 |---|---|---|
 | PRI-K1 | Arazi boyası | Yollar için tek `road` boya katmanı (cover rolü `road`, `asphalt`'ın yerine); bütün yol sınıfları onu boyar, üstünde bitki yok, erozyon dokunmaz. Yüzey türü arazi katmanı istemez (8 katman sınırı) |
-| PRI-K2 | Yüzey | Yol yüzeyi türleri yol mesh'inin kaplamasıdır; yalnız patika arazi boyası + deformasyon |
+| PRI-K2 | Yüzey | Yol yüzeyi türleri yol mesh'inin kaplamasıdır; yalnız patika arazi boyası + deformasyon; patikanın basamak ve tahta platform parçaları doğrusal modül |
 | PRI-K3 | Kenar | Opak kenar şeridi, arazi rengine karışım (WebGPU'da arazi yüzey önbelleği), hafif gömülü kenar; saydam kenar varsayılan değil |
 | PRI-K4 | Doku | Starter → Poly Haven (CC0, yalnız API) ya da Codex imagegen; kaynak ve lisans meta'da |
 | PRI-K5 | Kesit | `forge.roadRecipe`, var olan tarif ailesinde (A13); bölge profili sınıf başına tarif seçer, genişlik kesitten türer; override / yeniden üretim katmanı yok (DU4) |
 | PRI-K6 | Çıktı | Düz modül `forge generate` ile kalıcı GLB; kavşak ve geçişler level'ın `generated` geometrisi |
-| PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez ve istinat duvarı doğrusal modül; tünel ertelendi |
+| PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez, istinat duvarı, basamak ve ahşap yürüyüş platformu doğrusal modül; tünel ertelendi |
 | PRI-K8 | Bordür, kaldırım | Yol kesitinin parçası; bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
 | PRI-K10 | Bakım | `new`, `weathered`, `neglected` |
-| PRI-K11 | İlk dilim | Köy + off-road: tarla yolu, stabilize çakıl, çizgisiz dar asfalt, kilit taşı köy sokağı |
-| PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi, ızgara / radyal desen |
+| PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar, sonra köy + off-road: tarla yolu, stabilize çakıl, çizgisiz dar asfalt, kilit taşı köy sokağı |
+| PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi, ızgara / radyal desen; kent büyüyünce ağın ana yolu omurgası olur |
+| PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez; ağ sınırdan bir kenar bandı kadar içeride kalır; `exits` kalkar |
+| PRI-K14 | Harita kenarı | Ada dışı arazi biçimlerinde kenar bandını rölyef (dağ, sırt) ve sık orman kapatır; var olan rölyef ve bitki kurallarıyla |
+| PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik; ana ağda tek kenarla kopan parça yok, dolambaç sınırlı, çıkmaz yalnız amaçla; sınıf ağdaki role göre |
+| PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur |
+| PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ; yoğunluk ve yol türleri arazi biçimi ve cover'dan kendiliğinden; pencerede yol seçimi yok |
+| PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, kıyı, orman açıklığı); patikalar onlara ulaşır; brief'in `landmarks` alanı |

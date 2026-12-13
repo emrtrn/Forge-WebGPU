@@ -1,9 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.3 · 13 Aralık 2026
-**Durum:** Kararlar kapalı (kullanıcı, 2026-12-13). PRI.0'ın referans dünyası,
-çekim betiği ve taban ölçümü hazır. PRI.1 (tek `road` boya katmanı) uygulandı;
-sıradaki iş PRI.2.
+**Sürüm:** v0.4 · 13 Aralık 2026
+**Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
+PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı, PRI.2 sürüyor. Sıradaki faz
+PRI.3 (yol ağı). v0.4 iki faz ekledi; eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -15,11 +15,15 @@ alındı, şartname olarak değil. Projeyle çelişen önerilerinin neye dönü�
 (bordür ve kaldırım bu plana geçti), [bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md)
 (tarif, bake ve doku kararları burada da geçerli).
 
-> **Hedef:** World Builder'ın planladığı her yol, sahnede kullanılabilir bir
-> yol olarak çıksın. Altında tek bir `road` arazi boyası, üstünde prosedürel
-> üretilmiş, kaplamalı ve collision'lı bir yol mesh'i olsun. Mesh'in kenarı
-> araziye görünür bir dikiş bırakmadan karışsın. İlk hedef köy sokakları ve
-> off-road yollar; kent ve otoyol daha sonra gelecek.
+> **Hedef:** World Builder, yerleşim seçilsin ya da seçilmesin, araziden
+> kapalı ve döngülü bir yol ağı kursun. Ana yollar, arazi yolları ve patikalar
+> harita içinde birbirine bağlansın; hiçbiri haritanın kenarında bitmesin.
+> Yerleşimler bu ağın üstüne kurulsun. Ağdaki her yol sahnede kullanılabilir
+> bir yol olarak çıksın: altında tek bir `road` arazi boyası, üstünde
+> prosedürel üretilmiş, kaplamalı ve collision'lı bir yol mesh'i (patikada
+> yalnız arazi). Mesh'in kenarı araziye görünür bir dikiş bırakmadan karışsın.
+> İlk hedef ağın kendisi, patikalar, köy sokakları ve off-road yollar; kent ve
+> otoyol daha sonra gelecek.
 
 ---
 
@@ -59,6 +63,31 @@ Araştırmanın §1'deki dosya bulguları geçerli. Ek olarak:
   taşıyabiliyor. Yol mesh collider'ının bunu nereden alacağı PRI.2'de
   doğrulanacak.
 
+### 1.1 Yol ağı (v0.4'te eklendi)
+
+- **Ağ yerleşimlerden türüyor.** [randomWorld.ts](../../src/engine/worldbuilder/randomWorld.ts)
+  yerleşimleri en kısa ağaçla (Prim) bağlıyor. Ağda döngü yok; iki yerleşim
+  arasında tek yol var. Yerleşim seçilmezse hiç yol yok.
+- **Yollar haritadan çıkıyor.** `roads: "exits"` iki yolu harita kenarına
+  götürüyor. `between` seçiliyken de tek yerleşimli dünya kenara bir yol
+  alıyor. Yalnız adada çıkış yok. World Builder penceresinin `Roads` seçimi
+  `between` / `exits` (`ROAD_NETWORKS`).
+- **`path` sınıfını üreten aşama yok.** Rastgele dünya landmark da üretmiyor
+  (`landmarks: []`). Brief'in `landmarks` alanı (`role`, `at`, `pad`) zaten
+  var: `planBlockout` işaretçi koyuyor, build model satırını yerleştiriyor.
+- **Yerleşim merkezi ağdan önce sabitleniyor.** Aşama sırası
+  `roads → settlementSites` ve `siteSelection` yola yakınlığı ödüllendiriyor
+  (ağırlık 0,25). Ama rastgele dünya merkezleri önce seçip ağı onlardan
+  kuruyor; `settlementSites` plan elemanlarını taşımıyor.
+- **Rölyef ağa uyuyor.** `briefTerrain` dağları yol çizgilerinden
+  (`clear.roads`) uzak tutuyor; iki köy arasındaki yol bir geçitten geçiyor.
+- **Güzergâh çözücüsü serpantin çözüyor.** `route.ts`, dik yamaçta uzun
+  traversleri firketelerle bağlıyor. Dağ yolu ve yamaç patikası için yeni
+  çözücü gerekmez.
+- **Harita kenarı açık (kullanıcı gözlemi).** Ada dışındaki arazi
+  biçimlerinde arazinin kenarı ve ötesindeki boşluk görünüyor; kenarı kapatan
+  rölyef ya da orman yok.
+
 ## 2. Kararlar (kullanıcı, 2026-12-13)
 
 Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
@@ -66,46 +95,62 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | ID | Konu | Karar |
 |---|---|---|
 | PRI-K1 | Arazi boyası | Yollar için **tek `road` katmanı** var. Cover'lardaki `asphalt` katmanının yerini alır (rol `road`). Bütün yol sınıfları bu katmanı boyar; yollar artık `dirt` boyamaz, `dirt` yerleşim tabanı ve doğal toprak olarak kalır. Katman, nötr bir yol tabanı görünümü taşır (sıkışmış toprak / ince çakıl). Üstünde çimen çıkmaz, erozyon ona dokunmaz. Yeni yüzey türleri arazi katmanı istemez |
-| PRI-K2 | Yüzey | Asfalt, beton, kilit taşı, arnavut kaldırımı, tuğla, çakıl, tahta: hepsi yol mesh'inin kaplamasıdır. Arazi boyası yüzey türü taşımaz. Yalnız-arazi yol (patika) `road` boyası ve deformasyondan oluşur |
+| PRI-K2 | Yüzey | Asfalt, beton, kilit taşı, arnavut kaldırımı, tuğla, çakıl, tahta: hepsi yol mesh'inin kaplamasıdır. Arazi boyası yüzey türü taşımaz. Yalnız-arazi yol (patika) `road` boyası ve deformasyondan oluşur; patikanın basamak ve tahta platform gibi yapılı parçaları doğrusal modüldür (PRI-K7) |
 | PRI-K3 | Kenar | Mesh kenarı araziye görsel bir geçişle karışır: opak kenar şeridi, arazi rengine karışım, araziye hafif gömülü kenar. Saydam / dither kenar varsayılan değildir (§5.2) |
 | PRI-K4 | Doku kaynağı | Önce starter materyali. Yoksa [Poly Haven](https://polyhaven.com/textures) (CC0; otomatik indirme yalnız `api.polyhaven.com` ile, site kazınmaz) ya da Codex imagegen. Kaynak ve lisans meta'ya yazılır. Gürültü tarifi görünür doku için varsayılan değildir |
 | PRI-K5 | Kesit verisi | Kesit `forge.roadRecipe` tarifinde tutulur. Bu, var olan prosedürel tarif ailesinin (A13; kaya, ağaç, çimen) yeni bir türüdür; ayrı kütüphane, override zinciri ya da yeniden üretim katmanı değildir (DU4, DU5). Bölge profili sınıf başına bir tarif seçer; genişlik, banket ve kaldırım tarifin kesitinden türetilir, iki yerde yazılmaz |
 | PRI-K6 | Çıktı | İki tür çıktı var. Birincisi tekrar kullanılan düz modül: `forge generate` ile kalıcı GLB + meta + collision, pakette ya da projede durur. İkincisi güzergâha özel geometri: kavşak, genişlik ve yüzey geçişi. Bu, World Builder build'inde level'ın `generated` çıktısı olarak üretilir |
-| PRI-K7 | Köprü ve tünel | Köprü gövdesi Blender ya da hazır model (dünya üretimi §6). Menfez, istinat duvarı ve küçük tahta köprü doğrusal modüldür (bina planı PB1 masif duvarla ortak). Tünel ertelendi |
+| PRI-K7 | Köprü ve tünel | Köprü gövdesi Blender ya da hazır model (dünya üretimi §6). Menfez, istinat duvarı, küçük tahta köprü, basamak ve ahşap yürüyüş platformu doğrusal modüldür (bina planı PB1 masif duvarla ortak). Tünel ertelendi |
 | PRI-K8 | Bordür ve kaldırım | Bu planda, kesitin parçası olarak. Bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok. Tarif, procgen tarif paneliyle ve Details'ta düzenlenir; önizleme World Builder önizlemesi ve tarif önizleme sahnesiyle yapılır. Her parça bir CLI yüzeyi taşır (DU3) |
 | PRI-K10 | Bakım durumu | Üç seviye: `new`, `weathered`, `neglected`. Materyal varyantı ve tohumla gelir |
-| PRI-K11 | İlk dilim | Köy ve off-road. Dört aile: tarla yolu, stabilize çakıl yol, çizgisiz dar asfalt, kilit taşı köy sokağı |
-| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni (bina planı §7.3) |
+| PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar (PRI.3, PRI.4), sonra köy ve off-road. Dört aile: tarla yolu, stabilize çakıl yol, çizgisiz dar asfalt, kilit taşı köy sokağı |
+| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni (bina planı §7.3). Kent büyüyünce ağın ana yolu onun omurgası olur |
+| PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez. Ağ, sınırdan bir kenar bandı kadar içeride kalır, çünkü arazinin kenarının ötesi boş. `exits` seçeneği kalkar; tek yerleşimli dünya da kenara yol almaz. Geri uyumluluk istenmiyor |
+| PRI-K14 | Harita kenarı | Ada dışındaki arazi biçimlerinde kenar bandı rölyefle (dağ, sırt) ve sık ormanla kapanır; sınır ve ötesindeki boşluk görünmez. Ada kıyısıyla zaten kapalı; `coast`'ta okyanus kenarı kıyı olarak kalır. Var olan rölyef ve bitki kurallarıyla yapılır, yeni sistem kurulmaz |
+| PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik, açık dünya oyun haritası gibi. Ana ağda tek kenarı kesilince kopan parça yok; iki nokta arasındaki dolambaç sınırlı. Çıkmaz uç yalnız bir amaçla bulunur: çiftlik, mezra, landmark, bakı noktası, patika sonu. Sınıf ağdaki role göre: ana halka `collector`, bağlantılar `local`, tarla ve orman `track`, landmark'a ve doğaya `path` |
+| PRI-K16 | Önce ağ | Ağın iskeleti araziden kurulur, yerleşimden bağımsızdır. İstenen yerleşimler iskeletin uygun düğümlerine (kavşak, köprü başı, vadi ağzı, kıyı düzlüğü) oturur; bağlantıları sonra eklenir. İç sokaklar ana yoldan büyümeye devam eder (`streets.ts`) |
+| PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ var. Ağın yoğunluğu ve yol türleri arazi biçiminden ve cover'dan kendiliğinden çıkar (§5.4). Pencerede yol seçimi yok; `roads` seçeneği kalkar |
+| PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, göl ve nehir kıyısı, orman açıklığı); patikalar bunlara ulaşır. Brief'in var olan `landmarks` alanı kullanılır |
 
 ## 3. Yol aileleri
 
 Aile, tarif ile bölge profili seçiminin bileşimidir. Her aile için ayrı
 üretici yazılmaz. Sınıf (`roadClass`) işlevi belirler, tarif kesiti ve
-kaplamayı belirler.
+kaplamayı belirler. Ağdaki yeri (hangi ailenin nerede çıktığı) PRI.3'ün sınıf
+ataması ve arazi biçimi / cover belirler.
 
 | Aile | Sınıf | Kip | Kesit (özet) | Faz |
 |---|---|---|---|---|
-| Tarla / çiftlik yolu | `track` | Mesh (iki iz) + boya | İki tekerlek izi, ortası çimenli, banketsiz | PRI.3 |
-| Stabilize çakıl yol | `track` / `local` | Mesh | Çakıl, hafif bombe, toprak banket | PRI.3 |
-| Çizgisiz dar asfalt | `local` / `collector` | Mesh | Asfalt, çimenli banket | PRI.3 |
-| Kilit taşı köy sokağı | `local` (sokak) | Mesh | Kilit taşı, kenar taşı, banketsiz | PRI.3 |
-| Doğal patika | `path` | Yalnız arazi | `road` boyası, hafif çukur, düzensiz kenar | PRI.1 |
-| Toprak köy sokağı | `local` (sokak) | Mesh | Sıkışmış toprak, değişken genişlik | PRI.5 |
-| Arnavut kaldırımı sokak | `local` (sokak) | Mesh | Doğal taş, oluk | PRI.5 |
-| Kaldırımlı mahalle sokağı | `local` / `collector` | Mesh | Asfalt + bordür + kaldırım | PRI.5 |
-| İki şeritli kırsal yol | `collector` | Mesh | Asfalt, çizgi, banket | PRI.7 |
-| Beton kırsal yol | `local` | Mesh | Plaka ve derz | PRI.7 |
-| Çamurlu / kayalık off-road | `track` | Mesh + makro collision | İz çukuru, taş | PRI.6 |
-| Dağ yolu (bariyerli) | `collector` | Mesh | Asfalt, istinat, bariyer | PRI.8 |
+| Doğal patika | `path` | Yalnız arazi | `road` boyası, hafif çukur, düzensiz kenar | PRI.1 (boya), PRI.4 (ağ) |
+| Orman patikası | `path` | Yalnız arazi | Dar, kök ve yaprak örtüsü kenarda (foliage) | PRI.4 |
+| Dağ ve yamaç patikası | `path` | Yalnız arazi | Serpantin, taşlı kenar (kaya kuralları) | PRI.4 |
+| Göl ve nehir kıyısı yürüyüş yolu | `path` | Yalnız arazi | Kıyıyı izler, sıkışmış toprak | PRI.4 |
+| Tarla / çiftlik yolu | `track` | Mesh (iki iz) + boya | İki tekerlek izi, ortası çimenli, banketsiz | PRI.5 |
+| Stabilize çakıl yol | `track` / `local` | Mesh | Çakıl, hafif bombe, toprak banket | PRI.5 |
+| Çizgisiz dar asfalt | `local` / `collector` | Mesh | Asfalt, çimenli banket | PRI.5 |
+| Kilit taşı köy sokağı | `local` (sokak) | Mesh | Kilit taşı, kenar taşı, banketsiz | PRI.5 |
+| Toprak köy sokağı | `local` (sokak) | Mesh | Sıkışmış toprak, değişken genişlik | PRI.7 |
+| Arnavut kaldırımı sokak | `local` (sokak) | Mesh | Doğal taş, oluk | PRI.7 |
+| Kaldırımlı mahalle sokağı | `local` / `collector` | Mesh | Asfalt + bordür + kaldırım | PRI.7 |
+| Çamurlu / kayalık off-road | `track` | Mesh + makro collision | İz çukuru, taş | PRI.8 |
+| Orman araç yolu | `track` | Mesh | Toprak / çakıl, ağaç koridoru | PRI.8 |
+| Virajlı toprak dağ yolu | `track` | Mesh | Serpantin, sıkışmış toprak, açık şev | PRI.8 |
+| Kumlu çöl yolu | `track` | Mesh + boya | Kum, gevşek kenar (`desert`, `steppe`) | PRI.8 |
+| İki şeritli kırsal yol | `collector` | Mesh | Asfalt, çizgi, banket | PRI.9 |
+| Beton kırsal yol | `local` | Mesh | Plaka ve derz | PRI.9 |
+| Dağ yolu (bariyerli) | `collector` | Mesh | Asfalt, istinat, bariyer | PRI.10 |
+| Basamaklı yaya yolu | `path` | Modül + arazi | Dik kesimde taş / ahşap basamak | PRI.10 |
+| Ahşap yürüyüş platformu | `path` | Modül | Islak zeminde ve kıyıda tahta tabliye | PRI.10 |
 
 ## 4. Fazlar ve görevler
 
 Doğrulama değişikliğin kapsamıyla orantılıdır (depo `CLAUDE.md`). Her fazın
 sonunda kullanıcı görsel kabulü vardır; kabul görsel olduğu için ışık ve renk
-ayarı kullanıcıdadır. İş bölümü: kesit → mesh üreticisi ve kavşak çokgeni gibi
-saf, iyi tanımlı parçalar imza ve kabul ölçütüyle Codex'e; tasarım, materyal,
-World Builder bağlantısı, inceleme, kapılar ve commit Claude'da.
+ayarı kullanıcıdadır. İş bölümü: kesit → mesh üreticisi, ağ iskeleti ve kavşak
+çokgeni gibi saf, iyi tanımlı parçalar imza ve kabul ölçütüyle Codex'e;
+tasarım, materyal, World Builder bağlantısı, inceleme, kapılar ve commit
+Claude'da.
 
 ### PRI.0 · Hazırlık ve taban ölçüm
 
@@ -179,7 +224,84 @@ Dikey dilimin çekirdeği. Runtime render hattı değişmez.
 dikiş ve z-fighting yok. Hücre sınırında UV ve geometri sürekli. Aynı tarif
 aynı baytları veriyor. `forge stats` taban ölçümüyle karşılaştırılmış.
 
-### PRI.3 · Kaplamalar ve ilk dört aile
+### PRI.3 · Yol ağı
+
+Ağın iskeleti (PRI-K13, K15, K16, K17). Mesh'ten bağımsızdır. Yollar bu
+fazda `road` boyası ve deformasyonla görünür; PRI.2'nin tarifi bağlıysa
+`local` mesh'iyle de.
+
+- [ ] Ağ üreticisi (`engine/worldbuilder/roadNetwork.ts`, saf ve
+      deterministik). Girdi: brief'in makro rölyefi (yol bandı temizlenmeden),
+      su, okyanus, korunan alan, kenar bandı, arazi biçimi, cover, landmark'lar
+      ve tohum. Çıktı: brief'in `roads.nodes` / `roads.edges`'i (sınıf ve
+      kılavuz çizgisiyle). Adımlar:
+      1. Aday düğümler: vadi tabanı ve ağzı, eyer / geçit, kıyı düzlüğü,
+         nehir geçiş yeri, göl kıyısı.
+      2. Komşuluk grafı.
+      3. Kenar maliyeti: `route.ts`'in eğim ve su maliyeti.
+      4. En kısa ağaç.
+      5. Döngü kapatan kenarlar: dolambaç oranı eşiği aşan çiftlere kısayol.
+      6. Sınıf ataması (PRI-K15).
+
+      Codex'e imza ve kabul ölçütüyle verilir.
+- [ ] Kenar bandı (PRI-K13): hiçbir düğüm ve güzergâh noktası bandın içine
+      girmez; `route.ts` bandı duvar sayar. Bant genişliği bu fazda seçilir ve
+      ilerleme kaydına yazılır.
+- [ ] Rastgele dünya (`randomWorld.ts`): önce ağ, sonra yerleşim (PRI-K16).
+      İstenen yerleşimler iskeletin düğümlerine `siteSelection` ölçütleriyle
+      puanlanarak oturur; sığmayan yerleşim not olarak raporlanır. Bağlantı
+      kenarları ağın kurallarıyla eklenir; ayrı Prim adımı kalkar. `exits`,
+      `ROAD_NETWORKS` ve pencerenin `Roads` seçimi kalkar (PRI-K13, K17).
+      Adadaki `island-access` saplaması ağın parçası olur.
+- [ ] Arazi biçimine ve cover'a göre yoğunluk (PRI-K17, §5.4). Yerleşimsiz
+      dünyada da ağ çıkar.
+- [ ] Rölyef: dağların yol bandından çekilmesi (`clear.roads`) yeni ağla da
+      çalışsın.
+- [ ] Ağ ölçütleri (makine denetimli; `sceneCheck` ve `world:random --json`
+      raporu). Her brief'te çalışırlar, ajanın elle yazdığı brief'te de:
+      - sınıra değen ya da bandın içinde kalan uç sayısı 0,
+      - ana ağda tek kenarla kopan parça yok,
+      - en büyük dolambaç oranı,
+      - amaçsız çıkmaz sayısı 0,
+      - km² başına yol uzunluğu, sınıfa göre,
+      - yerleşimsiz dünyada yol uzunluğu 0'dan büyük.
+- [ ] Referans dünyalar: `PriVillage` `exits` olmadan yeniden kurulur (aynı
+      tohum; köprünün kaldığına bakılır). İkinci referans `PriWild`:
+      yerleşimsiz; `hills` ya da `mountains`, orman, göl ve nehir.
+      `prepare.mjs`'in pozları ve taban ölçümü yeniden alınır.
+
+**Kabul:** Altı arazi biçiminde (`plain`, `hills`, `mountains`, `valley`,
+`island`, `coast`), yerleşimli ve yerleşimsiz dünyalarda ölçütler geçiyor.
+40 m'den ve yürüyüş yüksekliğinden çekimlerde ağ dünyanın içinde kapalı.
+Kullanıcı görsel kabulü.
+
+### PRI.4 · Doğal yollar: landmark, patika ve harita kenarı
+
+- [ ] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar
+      bandında rölyef yükselir (dağ ya da sırt; `macroRelief` ve vadinin
+      kapanan uçlarıyla aynı dil) ve band sık ormanla örtülür (var olan
+      foliage kuralları, bant maskesi). `coast`'un okyanus kenarı kıyı kalır.
+- [ ] Landmark üretimi (PRI-K18): rastgele dünya araziden landmark seçer:
+      tepe (yerel en yüksek nokta), bakı noktası (açık görüşlü yamaç kenarı ya
+      da kıyı yüksekliği), göl ve nehir kıyısı, orman açıklığı. Brief'in
+      `landmarks` alanına `role` ve gerekirse `pad` ile yazılır. Sayısı arazi
+      biçimine göre değişir.
+- [ ] Patika ağı: `path` sınıfını üreten adım (PRI.1'de açık kalan boşluk).
+      Patikalar ağdan landmark'lara ulaşır, kıyıları izler, ormanda halka
+      yapar; çıkmaz ucu bir landmark'tır. Dik yamaçta serpantin `route.ts`'ten
+      gelir.
+- [ ] Patika aileleri (§3): orman patikası, dağ ve yamaç patikası, kıyı
+      yürüyüş yolu, doğal yaya patikası. Yalnız arazi (PRI-K2): `road`
+      boyası, dar deformasyon, tohumla düzensiz kenar. Kenar ayrıntısı var
+      olan foliage ve kaya kurallarıyla gelir.
+- [ ] Bitki koridoru: patika üstünde ağaç ve çalı yok. Ormanda tepe örtüsü
+      patikanın üstünü kapatabilir; gövde patikaya girmez.
+
+**Kabul:** `PriWild`'da patikalar landmark'lara ulaşıyor; ormanda ve kıyıda
+doğal görünüyor. Harita kenarı yürüyüş yüksekliğinden ve yollardan
+görünmüyor. Kullanıcı görsel kabulü.
+
+### PRI.5 · Kaplamalar ve ilk dört aile
 
 - [ ] Dokular: yeni ve eskimiş asfalt, kilit taşı, stabilize çakıl,
       sıkışmış toprak. Starter yoksa Poly Haven ya da Codex imagegen kullan.
@@ -191,18 +313,19 @@ aynı baytları veriyor. `forge stats` taban ölçümüyle karşılaştırılmı
 - [ ] `neutral` profil: `track` tarla yolu, `local` dar asfalt, yerleşim içi
       sokaklar kilit taşı. Bir ikinci profil ya da varyant stabilize çakılı
       seçsin.
-- [ ] Referans dünyada çekim ve ölçüm.
+- [ ] Referans dünyalarda çekim ve ölçüm.
 
 **Kabul:** Dört aile yakın ve araç kamerasından ayırt ediliyor. Tekrar deseni
 rahatsız etmiyor. Kullanıcı görsel kabulü.
 
-### PRI.4 · Kavşak ve geçiş
+### PRI.6 · Kavşak ve geçiş
 
 En büyük teknik risk. Önce deneme (spike) yapılır.
 
 - [ ] Spike: T, Y ve X kavşağında kolların uç kesitlerinden (port) kavşak
       çokgeni → üçgenleme. Farklı genişlik, 30°'ye kadar dar açı, eğimli
-      kavşak. Kabul edilmezse yöntem değişir.
+      kavşak. Sahne PRI.3 ağının gerçek kavşak dağılımı. Kabul edilmezse
+      yöntem değişir.
 - [ ] Kavşak yüzeyi güzergâha özel mesh (PRI-K6). Kolların kaplaması,
       bordürü ve banketi kavşakta birleşir; kavşak, en yüksek sınıflı kolun
       kaplamasını alır. `road` boyası kavşağı kapsar.
@@ -215,7 +338,7 @@ En büyük teknik risk. Önce deneme (spike) yapılır.
 **Kabul:** T / Y / X kavşaklarında boşluk, örtüşme, z-fighting ve çatlak
 yok. Bordür ve banket köşeleri bağlı. Kullanıcı görsel kabulü.
 
-### PRI.5 · Kesit ayrıntısı, kenar ve yerleşim
+### PRI.7 · Kesit ayrıntısı, kenar ve yerleşim
 
 - [ ] Bordür, oluk ve kaldırım (PRI-K8). Avlu ve garaj girişinde rampa;
       parsel girişleri yol verisinden.
@@ -230,18 +353,20 @@ yok. Bordür ve banket köşeleri bağlı. Kullanıcı görsel kabulü.
 **Kabul:** Köyde sokak, avlu girişi ve meydan bağlantısı doğal görünüyor.
 Bina, yol ve bitki çakışması yok (`sceneCheck`). Kullanıcı görsel kabulü.
 
-### PRI.6 · Off-road
+### PRI.8 · Off-road
 
 - [ ] İz ve tümsek makro geometrisi, collision'da da (araç için).
 - [ ] Çamur ve kum: WES ıslaklığı ve su birikintisi var olan hava sisteminden;
       yeni hava sistemi kurulmaz. Fiziksel materyal T27.
 - [ ] Kayalık off-road: var olan kaya tarifleri yol kenarına ve içine.
+- [ ] Aileler: orman araç yolu, virajlı toprak dağ yolu (serpantin
+      `route.ts`'ten), kumlu çöl yolu (`desert`, `steppe` cover'ları).
 - [ ] `samples/offroad` ya da referans dünyada sürüş denemesi (Faz 8 araç).
 
 **Kabul:** Araç izlere oturuyor. Collider görünen yüzeyi temsil ediyor.
 Kullanıcı sürüş ve görsel kabulü.
 
-### PRI.7 · Aşınma ve yol çizgileri
+### PRI.9 · Aşınma ve yol çizgileri
 
 - [ ] Üç bakım seviyesi (PRI-K10): çatlak, yama, kenar bozulması, aşınmış
       çizgi; materyal varyantı ve tohumla. Her yolda aynı desen olmasın.
@@ -253,7 +378,7 @@ Kullanıcı sürüş ve görsel kabulü.
 **Kabul:** Yeni / eskimiş / bakımsız yollar anlamlı biçimde ayrışıyor. Uzakta
 çizgi titremesi yok. Kullanıcı görsel kabulü.
 
-### PRI.8 · Yol yapıları
+### PRI.10 · Yol yapıları
 
 - [ ] Menfez ve sığ su geçişi (ford): `bridges.ts`'in küçük açıklıkları için.
 - [ ] İstinat duvarı: kot farkında değişken yükseklik; bina planı PB1'in
@@ -262,9 +387,12 @@ Kullanıcı sürüş ve görsel kabulü.
       `bridges.ts`'in greybox tabliyesinin yerine model.
 - [ ] Yol dolgusu ve yarma şevi: TGE jeolojisiyle (açık kaya, şev boyası).
 - [ ] Dağ yolu ailesi: istinat + bariyer.
+- [ ] Patika yapıları (PRI-K2, K7): dik patika kesiminde taş / ahşap basamak,
+      ıslak zeminde ve kıyıda ahşap yürüyüş platformu; doğrusal modül.
 
 **Kabul:** Nehir geçişi su yatağını kapatmıyor. Çözülemeyen geçiş uyarı
-veriyor. Kullanıcı görsel kabulü.
+veriyor. Basamak ve platform patikanın arazi kesimine dikişsiz bağlanıyor.
+Kullanıcı görsel kabulü.
 
 ### Ertelenenler
 
@@ -308,20 +436,47 @@ modül tekrarlandığı için benzersiz geometri yalnız kavşak ve geçişlerde
 oluşur. Her faz `forge stats` ve `measure:world-builder` ile taban ölçümle
 karşılaştırılır. Ölçülmemiş bir eşik hedef gibi yazılmaz.
 
+### 5.4 Yol ağı
+
+- Ağ brief'e bir kez yazılır (DU: bir kez üret). Build aynı brief'ten aynı
+  baytları üretir. Ajan brief'i elle de yazabilir; ağ ölçütleri her brief'te
+  çalışır, ağ üreticisi yalnız rastgele dünyanın bir adımıdır.
+- İskelet, yol bandı temizlenmemiş makro rölyefte seçilir; ardından
+  `clear.roads` dağları yoldan çeker. Bugün de yol çizgisi rölyeften önce
+  biliniyor, sıra değişmez.
+- Kenar bandı (PRI-K13) ağın ve rölyefin ortak girdisidir: ağ içine girmez,
+  rölyef ve orman onu kapatır (PRI-K14).
+- Ağın arazi biçimine göre karakteri (PRI-K17). Sayısal yoğunluk ölçülmeden
+  yazılmaz; PRI.3'te seçilip ilerleme kaydına girer.
+
+| Biçim | Ana ağ | Doğal yollar |
+|---|---|---|
+| `plain` | Gevşek halka ve çapraz bağlantılar | Tarla sınırında tarla yolları, ormanda orman araç yolu |
+| `hills` | Tepeler arasındaki düzlüklerden geçen halka | Tepe ve bakı noktası patikaları |
+| `mountains` | Vadi tabanında seyrek omurga, geçitlerden serpantin | Yamaç ve zirve patikası; yoğunluk en düşük |
+| `valley` | Vadi tabanı boyunca; nehir varsa iki yaka köprülerle halka olur | Yan vadilere arazi yolu, yamaç patikası |
+| `island` | Kıyıya paralel halka | İç kesimde tepeye patika, kıyı yürüyüş yolu |
+| `coast` | Kıyıya paralel yol ve iç halka | Kıyı yürüyüş yolu, bakı noktası |
+
+Cover türleri sınıfın ailesini seçer: `farmland` tarla yolu, `forest` orman
+araç yolu ve orman patikası, `alpine` dağ patikası, `desert` / `steppe` kumlu
+ya da toprak yol, `meadow` doğal patika.
+
 ## 6. Araştırma önerilerinin karşılığı
 
 | Araştırma önerisi | Bu plandaki karşılığı |
 |---|---|
 | Beş eksen (işlev, yüzey, kesit, bağlam, bakım) | Sınıf + tarif + profil seçimi; bağlam bölge profilinde (DU6) |
+| Planning katmanı (roadGraph, ağ hiyerarşisi) | Ağ üreticisi ve ağ ölçütleri (PRI.3); brief'e bir kez yazılır |
 | Terrain / mesh / hybrid kipleri | Yalnız-arazi (patika) ve mesh; yüzey her zaman mesh (PRI-K1, K2) |
 | Road Recipe, yerel override zinciri, `generatedBy`, korumalı alan, kısmi yeniden üretim | `forge.roadRecipe` var olan tarif ailesinde; override ve yeniden üretim yok (DU4) |
 | Prosedürel PBR doku | Starter → Poly Haven / Codex imagegen (PRI-K4) |
 | Decal ile aşınma ve çizgi | Materyal varyantı ve şerit mesh'i; decal sistemi yok |
-| Parametrik köprüler (PR7) | Blender ailesi; menfez ve istinat doğrusal modül (PRI-K7) |
+| Parametrik köprüler (PR7) | Blender ailesi; menfez, istinat, basamak ve platform doğrusal modül (PRI-K7) |
 | Procedural Road Editor (8 panel) | Var olan tarif paneli + Details + önizleme (PRI-K9) |
 | Altı bakım seviyesi | Üç (PRI-K10) |
 | Otoyol, döner kavşak, tünel, kent | Ertelendi (PRI-K12) |
-| PR1–PR11 sırası | PRI.0–PRI.8 |
+| PR1–PR11 sırası | PRI.0–PRI.10 |
 
 ## 7. Referans görseller
 
@@ -329,12 +484,16 @@ karşılaştırılır. Ölçülmemiş bir eşik hedef gibi yazılmaz.
 belirsiz web görselleri, yalnız referans). Kabul çekimlerinde karşılaştırma
 için kullanılanlar:
 
+- **Doğal yollar:** `İşlevlerine Göre Yollar/Doğal Yollar/*`: orman
+  patikası, dağ ve yamaç patikası, göl ve park yürüyüş yolu, doğal yaya
+  patikası, basamaklı yaya yolu, ahşap yürüyüş platformu.
 - **Köy:** `Köy Yolları/Toprak köy sokağı`, `Kilit taş döşeli köy yolu`,
   `Evler arası dar geçit`, `Köy içi ana asfalt yol`.
 - **Kırsal:** `Kırsal Yollar/Stabilize çakıl yol`, `Çizgisiz dar asfalt yol`,
   `Beton kırsal yol`.
-- **Off-road:** `Arazi Yolları/Tarla ve çiftlik yolu`, `Çamurlu ve tekerlek
-  izli yol`, `Kayalık engebeli araç yolu`.
+- **Off-road:** `Arazi Yolları/*`: tarla ve çiftlik yolu, çamurlu ve
+  tekerlek izli yol, kayalık engebeli araç yolu, orman araç yolu, virajlı dağ
+  ulaşım yolu, kumlu çöl yolu.
 - **Yapı:** `Özel Yol Yapıları/Menfez`, `İstinat duvarı`, `Sığ su geçişi`.
 - **Kavşak ve kesit şemaları:** `Kavşak ve yol bağlantısı.png`,
   `Yol kesiti örnekleri.svg`.
@@ -347,4 +506,5 @@ için kullanılanlar:
 |---|---|
 | 2026-12-13 | Plan açıldı (v0.1). Araştırma ve referans görseller değerlendirildi; kararlar PRI-K1…K12 kullanıcı tarafından kapatıldı (tek `road` boya katmanı, yüzey mesh'te, kenar karışımı, Poly Haven / Codex doku). Bordür ve kaldırım bina planı PB6'dan bu plana geçti. Kod değişmedi. |
 | 2026-12-13 | PRI.0 (v0.2): `tests/smoke/pri/` — `prepare.mjs` referans dünyayı ve pozları üretir, `poses.mjs` pozları yol verisinden çıkarır (yürüyüş, araç, 40 m'den köy, kavşak, en dik 20 m, nehir geçişi; araç yolunda 600 m sürüş), `capture.mjs` çeker ve sürüşü 25 m/s ölçer (başlıklı Chrome, gerçek WebGPU, `high`, 1080p, 16:00 yaz). Referans dünya `PriVillage`: tohum 1, 2 km `hills`, `farmland`, kasaba + köy + mezra, `exits`, 1 nehir; brief `.forge-cache/pri/baseline/starter/content/levels/PriVillage/`. Köprülü tek tohum buydu (2–9, 12, 23, 41, 2026'da yol nehri geçmiyor). Yanında Derekavak (referans projesi, salt okunur). Başlangıç gözlemi: `collector` `asphalt`, `track` `dirt` boyuyor (köprü açıklığı boyasız), sokaklar (`local`) hiç boyamıyor; çekimde sokak üstü çimenli. **Taban:** `forge stats` PriVillage 3 407 aktör (3 381 greybox küp), 14 statik mesh, görünüm başına 4 draw, 58 492 kaynak üçgen, 72 foliage kuralı; Derekavak 117 aktör, 15 draw, 21 360 üçgen. Sürüş (600 m): PriVillage kare p95 20 ms / medyan 10,5, GPU medyan 7,75 ms, draw medyan 209, açılış 15,7 sn; Derekavak p95 10,3 / 6,6, GPU 5,55 ms, draw 85, açılış 9,0 sn. `measure:world-builder` (pencere varsayılanı, 2 km): editör hazır 6,5 sn, ilk çizim 37,9 sn; uçuş p95 33,4 ms, 50 ms'yi aşan 9 kare, en uzun 100 ms; Play ilk çizim 20,7 sn (kayıt `render-refs/runs/2026-12-13T11-14-14-211Z-world-builder.json`). Taban, World Builder'daki commit'lenmemiş doğallık işinin üstünde alındı (`generation.json` `trackedDiff`); o iş commit'lenince sayılar değişirse PRI.1'den önce `prepare.mjs` yeniden koşulur. |
-| 2026-12-13 | PRI.1 (v0.3): altı cover'da ve pilot paletinde `asphalt` yerine `road` (`Road`, starter `lt-earth`, fiziksel materyal `default`), rol `road: "road"`; `TemperateForestLake` `avoidPaint`'i `road`. Yol katmanı `StageTerrain.roadLayer` ile cover'ın `roles.road`'undan geliyor; `roadSpline` bütün sınıflarda onu boyuyor, profil spec'i olmayan sınıf da. `RoadSpec.surfaceLayer` ve `ResolvedRoadClass.surfaceLayer` kalktı; profilde eski alan "was removed (PRI-K1)" sorunu veriyor (test). `path`: mesh yok, genişliği spline kimliğinden tohumlu gürültüyle ±%35 değişiyor (üreten aşama henüz yok). Erozyon varsayılanı ve `naturalCover` palet kontrolü `road`. `M_Gravel` denendi, uygun değil: `T_Ground_Gravel_D` alfası delikli (13 255 saydam piksel), arazide renkli noktalar bıraktı; çakıl dokusu PRI.3'te. Etkilenen testler: Coast v3 tanım hash'i bir kez değişti (arazi baytları aynı), yol testleri `road` boyasını bekliyor. Referans dünya (`.forge-cache/pri/pri1`): pozlar tabanla aynı, `collector` / `track` / sokak hepsi `road` boyuyor (köprü açıklığı boyasız), cover'lar 7 katmanda; çekimde sokak ve yol üstünde çimen ve ağaç yok. Yerleşim ağacı `CLEAR.road` (8 m, merkez çizgisinden) collector'ın yarı genişliğinden (4,5 m) büyük. |
+| 2026-12-13 | PRI.1 (v0.3): altı cover'da ve pilot paletinde `asphalt` yerine `road` (`Road`, starter `lt-earth`, fiziksel materyal `default`), rol `road: "road"`; `TemperateForestLake` `avoidPaint`'i `road`. Yol katmanı `StageTerrain.roadLayer` ile cover'ın `roles.road`'undan geliyor; `roadSpline` bütün sınıflarda onu boyuyor, profil spec'i olmayan sınıf da. `RoadSpec.surfaceLayer` ve `ResolvedRoadClass.surfaceLayer` kalktı; profilde eski alan "was removed (PRI-K1)" sorunu veriyor (test). `path`: mesh yok, genişliği spline kimliğinden tohumlu gürültüyle ±%35 değişiyor (üreten aşama henüz yok). Erozyon varsayılanı ve `naturalCover` palet kontrolü `road`. `M_Gravel` denendi, uygun değil: `T_Ground_Gravel_D` alfası delikli (13 255 saydam piksel), arazide renkli noktalar bıraktı; çakıl dokusu PRI.3'te (v0.4 numarasıyla PRI.5). Etkilenen testler: Coast v3 tanım hash'i bir kez değişti (arazi baytları aynı), yol testleri `road` boyasını bekliyor. Referans dünya (`.forge-cache/pri/pri1`): pozlar tabanla aynı, `collector` / `track` / sokak hepsi `road` boyuyor (köprü açıklığı boyasız), cover'lar 7 katmanda; çekimde sokak ve yol üstünde çimen ve ağaç yok. Yerleşim ağacı `CLEAR.road` (8 m, merkez çizgisinden) collector'ın yarı genişliğinden (4,5 m) büyük. |
+| 2026-12-13 | v0.4: yol ağı plana girdi (kullanıcı, 2026-12-13). Yollar yalnız yerleşimleri bağlamayacak: yerleşimsiz dünyada da doğal yollar ve arazi yolları olacak, ağ kapalı ve döngülü olacak (açık dünya oyun haritası gibi), yerleşim ağın üstüne kurulacak. Kararlar PRI-K13…K18 (kapalı ağ ve kenar bandı, harita kenarını rölyef + orman kapatır, döngülü hiyerarşik ağ, önce ağ, yoğunluk arazi biçiminden kendiliğinden, landmark üretimi); PRI-K2, K7, K11, K12 genişledi. §1.1 ağın kod durumu (Prim ağacı, `exits`, `path` üretilmiyor, landmark yok). Yeni fazlar PRI.3 (yol ağı) ve PRI.4 (landmark, patika, harita kenarı) PRI.2'nin ardından; eski PRI.3–PRI.8 → PRI.5–PRI.10. §3'e doğal yol ve arazi yolu aileleri, §5.4 ağ notu. Kod değişmedi. |
