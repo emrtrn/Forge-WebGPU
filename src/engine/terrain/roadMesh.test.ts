@@ -100,6 +100,15 @@ test("deformRoadPart continues the UV component that follows the source path", (
   assert.deepEqual(component(bent, "uv", 1), [0, 1, 0, 1]);
 });
 
+test("deformRoadPart keeps a model's own UV density along its length (metres stay metres)", () => {
+  const metres = strip([-5, 5], 1, "v");
+  const uv = metres.attributes.uv!.values;
+  for (let i = 1; i < uv.length; i += 2) uv[i] = uv[i]! * 10;
+  const bent = deformRoadPart(metres, path([[0, 0, 0], [0, 0, 10], [0, 0, 20]], { distanceStart: 10, pathDistanceStart: 10, pathDistanceEnd: 20 }), flatNormal);
+  assert.ok(bent);
+  assert.deepEqual(component(bent, "uv", 1), [10, 10, 20, 20]);
+});
+
 test("end rings snap to one incoming frame at authored segment joins", () => {
   const part = strip([-5, 5], 2);
   part.attributes.position!.values[8] = 5 - 0.00004;

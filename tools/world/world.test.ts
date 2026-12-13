@@ -1,5 +1,5 @@
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { naturalHills91, naturalShore1203, randomWorldRequest, readRandomWorldCh
 import { groundCoverForTerrain, normalizeGroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { buildWorldFromBrief } from "../../src/engine/worldbuilder/build/worldBuild.ts";
 import { worldLevel } from "../../src/engine/worldbuilder/build/worldLevel.ts";
-import { normalizeRegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "../../src/engine/worldbuilder/regionProfileTestFixture.ts";
 import { randomWorldPreview } from "../../src/engine/worldbuilder/randomWorldPreview.ts";
 import { normalizeWorldBrief } from "../../src/engine/worldbuilder/worldBrief.ts";
 import type { GeologyLandform } from "../../src/engine/terrain/terrainGeology.ts";
@@ -31,6 +31,10 @@ import { validateRandomWorldRequest } from "./randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunOptions } from "./randomWorldRun.ts";
 import { runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
 import { geologyAnalysisSummary, refuseEngineFixture } from "./worldCli.ts";
+
+/** The worldbuilder pack's road recipes, which its profile names (PRI.2). */
+const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file) => file.endsWith(".roadrecipe.json"))
+  .map((file) => JSON.parse(readFileSync(`${PACK_ROAD_RECIPES}/${file}`, "utf8")));
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 let base: string;
@@ -235,7 +239,7 @@ test.each([
   const data = async (label: string) => JSON.parse(await readFile(label.slice(7), "utf8")).data;
   const [cover, profile, geologyProfile] = await Promise.all([
     data(brief!.cover!.file).then((value) => normalizeGroundCover(value).cover),
-    data(brief!.regionProfile!).then((value) => normalizeRegionProfile(value).profile),
+    data(brief!.regionProfile!).then((value) => resolvedRegionProfile(value, roadRecipes())),
     data(geology.profile).then(normalizeGeologyProfile),
   ]);
   const build = buildWorldFromBrief({ brief: brief!, cover, profile, geologyProfile, assetIdForFile: () => null });
@@ -252,7 +256,7 @@ test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
   const data = async (label: string) => JSON.parse(await readFile(label.slice(7), "utf8")).data;
   const [cover, profile, geologyProfile] = await Promise.all([
     data(brief!.cover!.file).then((value) => normalizeGroundCover(value).cover),
-    data(brief!.regionProfile!).then((value) => normalizeRegionProfile(value).profile),
+    data(brief!.regionProfile!).then((value) => resolvedRegionProfile(value, roadRecipes())),
     data(geology.profile).then(normalizeGeologyProfile),
   ]);
   const build = buildWorldFromBrief({ brief: brief!, cover, profile, geologyProfile, assetIdForFile: () => null });
@@ -308,7 +312,7 @@ test("published Coast references keep their pre-v5 tile and global bytes", () =>
     const data = (label: string) => JSON.parse(readFileSync(label.slice(7), "utf8")).data;
     const build = buildWorldFromBrief({
       brief: brief!, cover: normalizeGroundCover(data(brief!.cover!.file)).cover,
-      profile: normalizeRegionProfile(data(brief!.regionProfile!)).profile, assetIdForFile: () => null,
+      profile: resolvedRegionProfile(data(brief!.regionProfile!), roadRecipes()), assetIdForFile: () => null,
       ...(geology ? { geologyProfile: normalizeGeologyProfile(data(geology.profile)) } : {}),
       generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: [recipe], foliageTypes: [recipe], youngFoliageTypes: [] }),
     });

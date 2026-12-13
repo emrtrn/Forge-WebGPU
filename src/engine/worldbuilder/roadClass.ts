@@ -9,8 +9,10 @@ import type { RoadClass } from "./vocabulary.ts";
 
 export interface ResolvedRoadClass {
   roadClass: RoadClass;
-  /** Full width: carriageway + both shoulders, metres. */
+  /** Full width: carriageway + both shoulders, or a recipe's corridor, metres. */
   width: number;
+  /** The spline's paint and deform width: a recipe's mesh plus its paint margin, else `width`. */
+  paintWidth: number;
   maxSlopeDeg: number;
   minTurnRadius: number;
   meshAsset?: string;
@@ -29,10 +31,15 @@ const DEFAULTS: Record<RoadClass, { width: number; maxSlopeDeg: number; minTurnR
 
 export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass): ResolvedRoadClass {
   const spec = profile?.roads[roadClass];
-  if (!spec) return { roadClass, ...DEFAULTS[roadClass], specified: false };
+  if (!spec) return { roadClass, ...DEFAULTS[roadClass], paintWidth: DEFAULTS[roadClass].width, specified: false };
+  if (spec.recipe && spec.paintWidth === undefined) {
+    throw new Error(`region profile road class ${roadClass}: its recipe is not resolved (resolveRegionProfileRoads)`);
+  }
+  const width = spec.width + 2 * spec.shoulder;
   return {
     roadClass,
-    width: spec.width + 2 * spec.shoulder,
+    width,
+    paintWidth: spec.paintWidth ?? width,
     maxSlopeDeg: spec.maxSlopeDeg,
     minTurnRadius: spec.minTurnRadius,
     ...(spec.meshAsset ? { meshAsset: spec.meshAsset } : {}),

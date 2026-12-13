@@ -34,7 +34,7 @@ import { createPreviewEnvironment, NEUTRAL_RESPONSE, previewControl, shadePrevie
 import { createPreviewLabels } from "./previewLabels.ts";
 import type { PreviewLod, PreviewMaterial, PreviewPart, PreviewSeed, RecipeMeshes, RecipePreviewReply, RecipePreviewRequest } from "./recipePreview.worker.ts";
 
-export type RecipePreviewKind = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter";
+export type RecipePreviewKind = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter" | "road";
 
 function geometryOf({ mesh, uvs, wind, leaf, stoneCoordinates }: PreviewPart): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -259,6 +259,11 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
       if (kind === "grass" || kind === "frond") return { body: own(new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.88 })), leaf: null, leafSideByLod: false, dispose };
       if (kind === "rock") {
         const body = typeof recipe.material === "string" ? await resources.material(recipe.material) : own(new MeshStandardNodeMaterial({ color: new Color(0.5, 0.5, 0.5), roughness: 0.9 }));
+        return { body, leaf: null, leafSideByLod: false, dispose };
+      }
+      if (kind === "road") {
+        const ref = ((recipe.carriageway ?? {}) as JsonObject).material;
+        const body = typeof ref === "string" ? await resources.material(ref) : own(new MeshStandardNodeMaterial({ color: new Color(0.45, 0.43, 0.4), roughness: 0.9 }));
         return { body, leaf: null, leafSideByLod: false, dispose };
       }
       if (kind === "litter") {

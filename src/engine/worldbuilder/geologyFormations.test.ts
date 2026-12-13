@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 import type { AssetId } from "../../core/index.ts";
 import { stableHex } from "../forgeImport/ids.ts";
@@ -17,10 +17,12 @@ import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile
 import { normalizeGroundCover } from "./groundCover.ts";
 import { randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
 import { randomWorldPreview } from "./randomWorldPreview.ts";
-import { normalizeRegionProfile } from "./regionProfile.ts";
+import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "./regionProfileTestFixture.ts";
 import { briefWorldBounds, normalizeWorldBrief } from "./worldBrief.ts";
 
 const data = (label: string): unknown => JSON.parse(readFileSync(label.slice(7), "utf8")).data;
+const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file) => file.endsWith(".roadrecipe.json"))
+  .map((file) => JSON.parse(readFileSync(`${PACK_ROAD_RECIPES}/${file}`, "utf8")));
 const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(0, -1) + i);
 
 const scenes = [
@@ -83,7 +85,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     const cover = normalizeGroundCover(data(brief.cover!.file)).cover!;
     const recipes = profile.formations!.models;
     const build = buildWorldFromBrief({ brief, geologyProfile: profile,
-      profile: normalizeRegionProfile(data(brief.regionProfile!)).profile, cover, assetIdForFile: () => null,
+      profile: resolvedRegionProfile(data(brief.regionProfile!), roadRecipes()), cover, assetIdForFile: () => null,
       generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: models(recipe), foliageTypes: [], youngFoliageTypes: [] }),
     });
     const { def, ground } = build;

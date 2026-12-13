@@ -248,7 +248,7 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
       send(res, 400, { message: "Expected a recipe, path and saved revision." }); return;
     }
     const entry = (await current()).index.entries.get(document.id);
-    if (!entry || (entry.type !== "forge.treeGenRecipe" && recipeGenerator(entry.type) === null) || `${entry.root}/${entry.path}` !== path) {
+    if (!entry || (entry.type !== "forge.treeGenRecipe" && entry.type !== "forge.roadRecipe" && recipeGenerator(entry.type) === null) || `${entry.root}/${entry.path}` !== path) {
       send(res, 404, { message: "The recipe no longer exists at this path." }); return;
     }
     if (!writableLabel(entry.root)) { send(res, 403, { message: "This recipe is read-only." }); return; }

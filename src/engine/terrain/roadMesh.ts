@@ -168,9 +168,19 @@ function sampleDeformPathAtDistance(path: SampledPath, requestedDistance: number
   return null;
 }
 
-function resolveLongitudinalSplineUvComponent(positions: Float32Array, uv: RoadMeshAttribute, extent: Extent): 0 | 1 {
+/** A part whose longitudinal UV spans one tile within this share keeps the model-wide 0..1 mapping. */
+const UV_TILE_SNAP = 1e-3;
+
+/**
+ * The UV component that runs along the model, and its density. A part that spans one UV tile over its own
+ * length (Forge's 0..1 road models) continues per model length as before (`perMetre` null); any other density
+ * (a generated module authored in metres) is kept per metre.
+ */
+function resolveLongitudinalSplineUv(positions: Float32Array, uv: RoadMeshAttribute, extent: Extent): { component: 0 | 1; perMetre: number | null } {
   const count = positions.length / 3;
-  if (uv.size < 2 || uv.values.length !== count * uv.size || count === 0) return 1;
+  if (uv.size < 2 || uv.values.length !== count * uv.size || count === 0) return { component: 1, perMetre: null };
+  let partMin = Infinity;
+  let partMax = -Infinity;
   let sumT = 0;
   let sumU = 0;
   let sumV = 0;
@@ -181,7 +191,10 @@ function resolveLongitudinalSplineUvComponent(positions: Float32Array, uv: RoadM
   let sumVV = 0;
   const length = extent.max - extent.min;
   for (let i = 0; i < count; i += 1) {
-    const t = (positions[i * 3 + 2]! - extent.min) / length;
+    const z = positions[i * 3 + 2]!;
+    partMin = Math.min(partMin, z);
+    partMax = Math.max(partMax, z);
+    const t = (z - extent.min) / length;
     const u = uv.values[i * uv.size]!;
     const v = uv.values[i * uv.size + 1]!;
     sumT += t;
@@ -199,7 +212,11 @@ function resolveLongitudinalSplineUvComponent(positions: Float32Array, uv: RoadM
   const varV = covariance(sumVV, sumV, sumV);
   const scoreU = varT > 1e-8 && varU > 1e-8 ? Math.abs(covariance(sumTU, sumT, sumU)) / Math.sqrt(varT * varU) : 0;
   const scoreV = varT > 1e-8 && varV > 1e-8 ? Math.abs(covariance(sumTV, sumT, sumV)) / Math.sqrt(varT * varV) : 0;
-  return scoreU > scoreV ? 0 : 1;
+  const component = scoreU > scoreV ? 0 : 1;
+  // Least-squares slope of the chosen component per metre, and the tiles it spans over the part's own length.
+  const perMetre = varT > 1e-8 ? Math.abs(covariance(component === 0 ? sumTU : sumTV, sumT, component === 0 ? sumU : sumV)) / varT / length : 0;
+  const tiles = perMetre * (partMax - partMin);
+  return { component, perMetre: !(tiles > 1e-6) || Math.abs(tiles - 1) < UV_TILE_SNAP ? null : perMetre };
 }
 
 /** Bends one part with a shared or part-local yawed Z extent. Drops stale normals and tangents. */
@@ -232,7 +249,7 @@ function deformPart(
     values[i] = x * yaw.cosine + z * yaw.sine;
     values[i + 2] = z * yaw.cosine - x * yaw.sine;
   }
-  const longitudinalUv = uv ? resolveLongitudinalSplineUvComponent(values, uv, extent) : 1;
+  const longitudinalUv = uv ? resolveLongitudinalSplineUv(values, uv, extent) : { component: 1, perMetre: null };
   const uvValues = uv?.values.slice();
   const distanceStart = path.distanceStart ?? 0;
   const bank = Math.abs(path.bank) > MIN_LENGTH ? rotation(path.bank) : null;
@@ -263,7 +280,9 @@ function deformPart(
     values[i] = centre[0] + right[0] * x + up[0] * y + path.offset[0];
     values[i + 1] = centre[1] + right[1] * x + up[1] * y + path.offset[1];
     values[i + 2] = centre[2] + right[2] * x + up[2] * y + path.offset[2];
-    if (uv && uvValues) uvValues[i / 3 * uv.size + longitudinalUv] = (distanceStart + distance) / sourceLength;
+    if (uv && uvValues) uvValues[i / 3 * uv.size + longitudinalUv.component] = longitudinalUv.perMetre === null
+      ? (distanceStart + distance) / sourceLength
+      : (distanceStart + distance) * longitudinalUv.perMetre;
   }
 
   const attributes = { ...otherAttributes, position: { size: 3, values }, ...(uv && uvValues ? { uv: { size: uv.size, values: uvValues } } : {}) };

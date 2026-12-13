@@ -20,7 +20,7 @@ export interface GlbPrimitive {
    * Application-specific float attributes (glTF: names start with "_"; three's
    * loader keeps them lower-cased, `_WIND` -> `_wind`), `size` floats per vertex.
    */
-  attributes?: Readonly<Record<string, { readonly data: Float32Array; readonly size: 2 | 3 | 4 }>>;
+  attributes?: Readonly<Record<string, { readonly data: Float32Array; readonly size: 1 | 2 | 3 | 4 }>>;
   /** Index into GlbInput.materials. */
   material: number;
 }
@@ -83,11 +83,12 @@ export function writeGlb(input: GlbInput): Uint8Array {
   const accessors: { bufferView: number; componentType: number; count: number; type: AccessorType; min?: number[]; max?: number[] }[] = [];
   let binLength = 0;
 
-  function addAccessor(data: AccessorData, type: AccessorType, bounds?: { min: number[]; max: number[] }): number {
+  function addAccessor(data: AccessorData, kind: AccessorType | "INDICES", bounds?: { min: number[]; max: number[] }): number {
     const index = arrays.length;
     const byteOffset = align4(binLength);
-    const componentType = type !== "SCALAR" ? 5126 : data.BYTES_PER_ELEMENT === 2 ? 5123 : 5125;
-    const target = type === "SCALAR" ? 34963 : 34962;
+    const type = kind === "INDICES" ? "SCALAR" : kind;
+    const componentType = kind !== "INDICES" ? 5126 : data.BYTES_PER_ELEMENT === 2 ? 5123 : 5125;
+    const target = kind === "INDICES" ? 34963 : 34962;
     bufferViews.push({ buffer: 0, byteOffset, byteLength: data.byteLength, target });
     accessors.push({ bufferView: index, componentType, count: data.length / COMPONENTS[type], type, ...bounds });
     arrays.push(data);
@@ -107,9 +108,9 @@ export function writeGlb(input: GlbInput): Uint8Array {
       if (mesh.colors) attributes.COLOR_0 = addAccessor(mesh.colors, "VEC4");
       if (uvs) attributes.TEXCOORD_0 = addAccessor(uvs, "VEC2");
       for (const [name, { data, size }] of Object.entries(primitive.attributes ?? {})) {
-        attributes[name] = addAccessor(data, `VEC${size}` as AccessorType);
+        attributes[name] = addAccessor(data, size === 1 ? "SCALAR" : `VEC${size}`);
       }
-      const indices = addAccessor(vertices <= 65535 ? new Uint16Array(mesh.indices) : mesh.indices, "SCALAR");
+      const indices = addAccessor(vertices <= 65535 ? new Uint16Array(mesh.indices) : mesh.indices, "INDICES");
       return { attributes, indices, material };
     });
     return { name, primitives: gltfPrimitives };

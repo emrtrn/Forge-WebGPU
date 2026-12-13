@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { isId, type AssetId } from "../../../core/index.ts";
 import { plantAssetId } from "../../forgeImport/placements.ts";
@@ -10,7 +10,7 @@ import type { TerrainGeologySelection } from "../../terrain/terrainGeology.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "../geologyProfile.ts";
 import { normalizeGroundCover } from "../groundCover.ts";
 import { randomWorldBrief } from "../randomWorld.ts";
-import { normalizeRegionProfile } from "../regionProfile.ts";
+import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "../regionProfileTestFixture.ts";
 import { normalizeWorldBrief, type WorldBrief, type WorldBuildStep } from "../worldBrief.ts";
 import { buildWorldFromBrief, PLACEHOLDER_ASSET_ID, WORLD_BRIEF_GROUND_STAGES, WORLD_BRIEF_STAGES, type WorldBuild } from "./worldBuild.ts";
 import { worldLevel } from "./worldLevel.ts";
@@ -19,6 +19,10 @@ import { worldLevel } from "./worldLevel.ts";
 function packData(label: string): unknown {
   return (JSON.parse(readFileSync(label.replace(/^engine:/, ""), "utf8")) as { data: unknown }).data;
 }
+
+/** The worldbuilder pack's road recipes, which its profile names (PRI.2). */
+const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file) => file.endsWith(".roadrecipe.json"))
+  .map((file) => JSON.parse(readFileSync(`${PACK_ROAD_RECIPES}/${file}`, "utf8")));
 
 function smallBrief(): WorldBrief {
   const { brief: raw } = randomWorldBrief({
@@ -43,7 +47,7 @@ function build(brief: WorldBrief, generated: GeneratedSources = () => null, onPr
   return buildWorldFromBrief({
     generated,
     brief,
-    profile: normalizeRegionProfile(packData(brief.regionProfile!)).profile,
+    profile: resolvedRegionProfile(packData(brief.regionProfile!), roadRecipes()),
     cover: normalizeGroundCover(packData(brief.cover!.file)).cover,
     assetIdForFile: () => null,
     ...(onProgress ? { onProgress } : {}),
@@ -109,7 +113,7 @@ describe("buildWorldFromBrief", () => {
     const rock = brief!.models.find((model) => model.role === "prop.rock" && model.variant === "high");
     const build = buildWorldFromBrief({
       brief: brief!, cover: normalizeGroundCover(packData(brief!.cover!.file)).cover,
-      profile: normalizeRegionProfile(packData(brief!.regionProfile!)).profile,
+      profile: resolvedRegionProfile(packData(brief!.regionProfile!), roadRecipes()),
       geologyProfile: normalizeGeologyProfile(packData(geology.profile)), assetIdForFile: () => null,
       generated: (recipe) => rock?.source === "generated" && recipe === rock.recipe ? GENERATED(recipe) : null,
     });
@@ -149,7 +153,7 @@ describe("buildWorldFromBrief", () => {
     delete cover.soilPattern;
     const before = buildWorldFromBrief({
       brief,
-      profile: normalizeRegionProfile(packData(brief.regionProfile!)).profile,
+      profile: resolvedRegionProfile(packData(brief.regionProfile!), roadRecipes()),
       cover,
       assetIdForFile: () => null,
     });

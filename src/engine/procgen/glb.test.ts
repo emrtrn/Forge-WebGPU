@@ -130,6 +130,19 @@ test("round trips colored geometry, UVs, 32-bit indices, materials, and extras",
   assert.strictEqual(glbAccessor(glb, small.indices)[0], tetra.mesh.indices[1]);
 });
 
+test("round trips _GROUNDBLEND as a scalar float vertex attribute", () => {
+  const input = tetraInput();
+  const data = new Float32Array([0, 0.25, 0.75, 1]);
+  input.nodes[0]!.primitives[0]!.attributes = { _GROUNDBLEND: { data, size: 1 } };
+  const glb = readGlb(writeGlb(input));
+  const index = glb.json.meshes[0].primitives[0].attributes._GROUNDBLEND;
+  const accessor = glb.json.accessors[index];
+  assert.strictEqual(accessor.componentType, 5126);
+  assert.strictEqual(accessor.type, "SCALAR");
+  assert.strictEqual(glb.json.bufferViews[accessor.bufferView].target, 34962);
+  assert.deepStrictEqual(glbAccessor(glb, index), data);
+});
+
 test("writes deterministic bytes and reflects a position change", () => {
   const input = tetraInput();
   const before = writeGlb(input);

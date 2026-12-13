@@ -18,7 +18,7 @@
 // ranges). A material refers to the textures; the shader's share of the
 // hybrid path (large-scale variation) is the material's `variation` group.
 
-import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, vec2, vec3, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
+import { array, assetRef, bool, color, defineJsonAssetType, enumOf, num, object, text, vec2, vec3, type FieldValues, type JsonAssetDoc } from "../../core/index.ts";
 
 export const ROCK_SHAPES = ["rounded", "angular", "chunks", "cliff", "outcrop", "ledge", "shelf"] as const;
 export const RECIPE_COLLISIONS = ["none", "hull", "surface"] as const;
@@ -308,3 +308,63 @@ export const LitterRecipeAssetType = defineJsonAssetType(
 );
 
 export type LitterRecipeData = FieldValues<typeof LitterRecipeFields>;
+
+// `forge.roadRecipe` (roads plan PRI.2, PRI-K5 / K6): a road's cross-section, left to right. The carriageway
+// sits on the spline; strips go outward from its edges; an edge strip blends the mesh into the ground. The
+// generator (engine/procgen/road/) writes one straight module a road spline repeats; the region profile picks a
+// recipe per road class and the spline's paint / deform width comes from this section, never written twice.
+
+export const ROAD_STRIP_KINDS = ["shoulder", "gutter", "kerb", "sidewalk", "verge", "ditch"] as const;
+export const ROAD_CONDITIONS = ["new", "weathered", "neglected"] as const;
+
+const roadStrip = object({
+  kind: enumOf(ROAD_STRIP_KINDS, {
+    default: "shoulder",
+    labels: { shoulder: "Shoulder", gutter: "Gutter", kerb: "Kerb", sidewalk: "Sidewalk", verge: "Verge", ditch: "Ditch" },
+    hint: "Şeridin türü. Verge (yeşil şerit) ve Ditch (hendek) mesh almaz, yalnız koridoru genişletir; mesh'li şeritlerden sonra gelmeli.",
+  }),
+  width: num({ min: 0.05, max: 20, default: 0.5, slider: [0.1, 4], label: "Width (m)", hint: "Şeridin genişliği, metre." }),
+  height: num({ min: -1, max: 0.5, default: 0, slider: [-0.3, 0.3], label: "Height (m)", hint: "Şeridin üstü, taşıt yolunun kenarına göre (bordür +0,15, oluk −0,05), metre." }),
+  material: assetRef({ assetType: "forge.material", hint: "Şeridin materyali; boşsa taşıt yolununki." }),
+}, { label: "Strip" });
+
+export const RoadRecipeFields = {
+  generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
+  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Tohum (bakım durumu ve aşınma; PRI.7)." }),
+  condition: enumOf(ROAD_CONDITIONS, {
+    default: "new", labels: { new: "New", weathered: "Weathered", neglected: "Neglected" },
+    hint: "Bakım durumu (PRI-K10): materyal varyantı ve tohumla gelir.",
+  }),
+  carriageway: object({
+    lanes: num({ min: 1, max: 4, default: 1, step: 1, hint: "Şerit sayısı." }),
+    laneWidth: num({ min: 1, max: 6, default: 3, slider: [2, 4.5], label: "Lane Width (m)", hint: "Bir şeridin genişliği, metre." }),
+    crown: num({ min: 0, max: 0.06, default: 0.02, step: 0.005, hint: "Bombe: ortadan kenara enine eğim (yükselme / yatay; 0,02 = %2)." }),
+    material: assetRef({ assetType: "forge.material", hint: "Taşıt yolunun kaplaması (boşsa motorun varsayılanı)." }),
+    physicalMaterial: text({ default: "default", hint: "Yol collider'ının fiziksel materyali (tekerlek tutuşu, T27): default, stone, sand, mud, snow…" }),
+  }, { hint: "Ortadaki taşıt yolu." }),
+  left: array(roadStrip, {
+    default: [{ kind: "shoulder", width: 0.5, height: 0, material: null }],
+    hint: "Taşıt yolunun sol kenarından dışa doğru şeritler.",
+  }),
+  mirror: bool({ default: true, hint: "Sağ taraf solun aynası; kapalıyken Right listesi kullanılır." }),
+  right: array(roadStrip, { default: [], hint: "Sağ kenardan dışa doğru şeritler (Mirror kapalıyken)." }),
+  edge: object({
+    width: num({ min: 0.05, max: 2, default: 0.4, slider: [0.1, 1], label: "Width (m)", hint: "Kenar karışım şeridinin genişliği: kaplama burada araziye geçer, metre." }),
+    embed: num({ min: 0, max: 0.3, default: 0.05, label: "Embed (m)", hint: "Kenar şeridinin dış ucunun zemine gömüldüğü derinlik, metre." }),
+    lift: num({ min: 0, max: 0.1, default: 0.02, label: "Lift (m)", hint: "Taşıt yolu kenarının düzlenmiş zeminden yüksekliği, metre." }),
+  }, { hint: "Kenar karışımı (PRI-K3): opak şerit, arazi rengine geçiş, hafif gömülü kenar." }),
+  module: object({
+    length: num({ min: 1, max: 64, default: 8, slider: [2, 32], label: "Length (m)", hint: "Düz modülün boyu; spline boyunca tekrarlanır, metre." }),
+    ringSpacing: num({ min: 0.25, max: 8, default: 1, slider: [0.25, 4], label: "Ring Spacing (m)", hint: "Kesit halkaları arası; virajda bükülme çözünürlüğü, metre." }),
+  }, { hint: "Üretilen düz modül." }),
+  paintMargin: num({ min: 0, max: 5, default: 0.5, slider: [0, 2], label: "Paint Margin (m)", hint: "Yol boyasının mesh kenarından taştığı pay; kenarın altında boşluk kalmaz, metre." }),
+};
+
+export const RoadRecipeAssetType = defineJsonAssetType(
+  "forge.roadRecipe",
+  1,
+  { suffix: ".roadrecipe.json", fields: RoadRecipeFields },
+  { label: "Road Recipe", hint: "Prosedürel yol tarifi: kesit, kaplama ve kenar; çıktısı yanındaki düz yol modülü." },
+);
+
+export type RoadRecipeData = FieldValues<typeof RoadRecipeFields>;

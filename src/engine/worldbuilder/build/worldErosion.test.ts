@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 import { SplineCorridorIndex, splineToPolyline } from "../../terrain/landscape.ts";
 import { padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
@@ -11,11 +11,13 @@ import { groundCoverForTerrain, normalizeGroundCover } from "../groundCover.ts";
 import { oceanBeachWeight } from "../island.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
 import { COVERS, randomWorldBrief } from "../randomWorld.ts";
-import { normalizeRegionProfile } from "../regionProfile.ts";
+import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "../regionProfileTestFixture.ts";
 import { normalizeWorldBrief } from "../worldBrief.ts";
 import { buildWorldFromBrief, type WorldBuild } from "./worldBuild.ts";
 
 const data = (label: string): unknown => JSON.parse(readFileSync(label.slice(7), "utf8")).data;
+const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file) => file.endsWith(".roadrecipe.json"))
+  .map((file) => JSON.parse(readFileSync(`${PACK_ROAD_RECIPES}/${file}`, "utf8")));
 
 function checkSeams({ def, ground, tiles }: WorldBuild): void {
   const equal = (a: TerrainTileData, i: number, b: TerrainTileData, j: number) =>
@@ -75,7 +77,7 @@ test("coastal erosion respects water, the baked road and building pads", () => {
   assert.ok(base.ocean);
   const { cover } = normalizeGroundCover(data(COVERS.meadow));
   const input = {
-    brief, cover, profile: normalizeRegionProfile(data(brief.regionProfile!)).profile,
+    brief, cover, profile: resolvedRegionProfile(data(brief.regionProfile!), roadRecipes()),
     geologyProfile: normalizeGeologyProfile(data(geology.profile)), assetIdForFile: () => null,
   };
   const build = buildWorldFromBrief(input);

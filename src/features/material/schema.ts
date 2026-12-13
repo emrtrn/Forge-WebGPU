@@ -30,7 +30,9 @@
 // Plan phase W4, added with neutral defaults (old files read as they are):
 // - `weather`: how the surface takes the World Environment's wetness and snow
 //   (engine/environment/surfaceResponse.ts). `puddleAccept` scales the wet patches, puddles and their ripples (W6).
-// - `groundBlend` (TGE.2): an optional band that picks up the terrain's surface at contact.
+// - `groundBlend` (TGE.2): an optional band that picks up the terrain's surface at contact. Its `mask`
+//   (PRI.2, default `height`) reads the band from a model's `_GROUNDBLEND` vertex attribute instead:
+//   a road module's edge strip.
 
 import {
   assetRef,
@@ -255,7 +257,11 @@ export const MaterialFields = {
     strength: unit(0.85, "Temas bandında zeminin görünme payı."),
     breakup: unit(0.5, "Bandın yüksekliğinin dünya uzayında değişme payı."),
     normal: unit(0.6, "Yüzey normalinin zemin normaline yaklaşma payı."),
-  }, { label: "Ground Blend", hint: "Kayanın tabanını çevresindeki araziyle birleştirir." }),
+    mask: enumOf(["height", "vertex"], {
+      default: "height", labels: { height: "Height Above Ground", vertex: "Vertex Mask" },
+      hint: "Bandın ağırlığı: zeminden yükseklik (kaya tabanı) ya da modelin _GROUNDBLEND köşe özniteliği (yol modülünün kenar şeridi, PRI-K3). Vertex Mask'ta Height kullanılmaz.",
+    }),
+  }, { label: "Ground Blend", hint: "Kayanın tabanını ya da yol kenarını çevresindeki araziyle birleştirir (yalnız WebGPU)." }),
   weather: object(
     {
       wetting: unit(1, "Yüzeyin ıslaklıktan aldığı pay: 0 hiç ıslanmaz (kapalı cam, plastik), 1 tam."),

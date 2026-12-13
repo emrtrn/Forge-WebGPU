@@ -4,11 +4,14 @@
  * (`roads` for plan edges, `streets` for a settlement's inner streets).
  *
  * Spline data only (decision 19): the mesh and collision come from the
- * segment `mesh` config (the region profile's `meshAsset`), and the segments
+ * segment `mesh` config (the region profile's `meshAsset`, or its road
+ * recipe's module, PRI-K6), and the segments
  * carry the deform/paint config the editor's explicit Deform / Paint buttons
  * use. Nothing here edits terrain heights or paint. Every class paints the
  * terrain's one road layer (`StageTerrain.roadLayer`, the ground cover's
- * `roles.road`; PRI-K1): the road's surface is its mesh, not the paint.
+ * `roles.road`; PRI-K1): the road's surface is its mesh, not the paint. With a
+ * recipe the paint and deform width is the recipe's mesh plus its paint margin,
+ * so the paint runs on under the mesh's edge strip (PRI.2).
  * A `path` is a ground-only road: no mesh, and its width wanders with the
  * spline's id so its edge is not a ruled line. Dependency-free.
  */
@@ -57,7 +60,7 @@ export function roadSpline(
   const points: ForgeLandscapeSplinePoint[] = route.map(([x, z], index) => ({
     id: `p${index}`,
     position: [round(x), round(heights[index]!), round(z)],
-    width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.width),
+    width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.paintWidth),
     falloff: ROAD_FALLOFF,
   }));
   const layerId = terrain.roadLayer === undefined ? undefined : paintLayer(terrain, terrain.roadLayer);

@@ -558,8 +558,8 @@ const CORRIDOR_INDEX_MAX_BUCKETS = 1 << 18;
  * network on every commit turned a large one into a multi-second freeze. A
  * sub-segment outside its own reach box contributes zero influence and could never
  * win the scan, so restricting candidates to the sampled vertex's bucket returns
- * the identical sample; ties still resolve to the earliest sub-segment because
- * buckets keep insertion (i.e. polyline) order.
+ * the identical sample; ties go to the nearest sub-segment and then
+ * to the earliest, because buckets keep insertion (i.e. polyline) order.
  */
 export class SplineCorridorIndex {
   private readonly buckets: (LandscapeSplineSubSegment[] | undefined)[];
@@ -650,6 +650,7 @@ export class SplineCorridorIndex {
     const candidates = this.buckets[bz * this.gridX + bx];
     if (!candidates) return null;
     let best: SplineCorridorSample | null = null;
+    let bestDistance = Infinity;
     for (const { segment, start, end } of candidates) {
       const ax = start.position[0];
       const az = start.position[2];
@@ -664,7 +665,12 @@ export class SplineCorridorIndex {
       const falloff = start.falloff + (end.falloff - start.falloff) * t;
       const influence = corridorInfluence(distance, halfWidth, falloff);
       if (influence <= 0) continue;
-      if (!best || influence > best.influence) best = { influence, t, segment, start, end };
+      // Inside the full-strength core several pieces tie at 1: the nearest one gives the height,
+      // or a slope flattens into steps at each piece's end (a deform takes `t` from the winner).
+      if (!best || influence > best.influence || (influence === best.influence && distance < bestDistance)) {
+        best = { influence, t, segment, start, end };
+        bestDistance = distance;
+      }
     }
     return best;
   }

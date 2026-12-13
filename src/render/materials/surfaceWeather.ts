@@ -26,7 +26,7 @@ import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { heightAboveLake } from "./waterLine.ts";
-import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
+import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
 
 type Node = any;
@@ -139,7 +139,8 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     puddleAccept: materialReference(PUDDLE_ACCEPT, "float"),
   };
   const normal = normalWorldGeometry.mul(faceDirection);
-  let blend: ReturnType<typeof createGroundBlend> | undefined;
+  /** One ground blend graph per mask, shared by every material of the world that uses it. */
+  const blends = new Map<GroundBlendMask, ReturnType<typeof createGroundBlend>>();
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
   const shapes = new Map<string, { factors: Node; hook: WeatherHook }>();
   const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }) => {
@@ -188,8 +189,10 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     if (!copy) return source;
     const lit = copy as unknown as MeshStandardNodeMaterial;
     if (sampleGround && ground?.enabled) {
-      blend ??= createGroundBlend(sampleGround);
-      copy.forgeGround = { key: cover.key, diffuse: blend.diffuse };
+      const mask = ground.mask ?? "height";
+      let blend = blends.get(mask);
+      if (!blend) blends.set(mask, (blend = createGroundBlend(sampleGround, mask)));
+      copy.forgeGround = { key: `${cover.key}:${mask}`, diffuse: blend.diffuse };
       bindGroundBlend(lit, ground);
       lit.roughnessNode = blend.roughness(lit.roughnessNode ?? materialRoughness);
       lit.metalnessNode = blend.metalness(lit.metalnessNode ?? materialMetalness);

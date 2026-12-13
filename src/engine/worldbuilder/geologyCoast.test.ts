@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 import { foliageFormationRegion } from "../foliage/foliageCellGenerator.ts";
 import { normalizeFoliageTypeParams } from "../foliage/foliageTypeParams.ts";
@@ -23,7 +23,7 @@ import { groundCoverForTerrain, normalizeGroundCover } from "./groundCover.ts";
 import { oceanLandDistance } from "./island.ts";
 import { COVERS, randomWorldBrief, type RandomWorldOptions } from "./randomWorld.ts";
 import { randomWorldPreview } from "./randomWorldPreview.ts";
-import { normalizeRegionProfile } from "./regionProfile.ts";
+import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "./regionProfileTestFixture.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
@@ -34,6 +34,8 @@ const BASELINE = {
 } satisfies RandomWorldOptions;
 
 const pack = (label: string) => JSON.parse(readFileSync(label.slice(7), "utf8"));
+const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file) => file.endsWith(".roadrecipe.json"))
+  .map((file) => JSON.parse(readFileSync(`${PACK_ROAD_RECIPES}/${file}`, "utf8")));
 const cover = normalizeGroundCover(pack(COVERS.meadow).data).cover!;
 const triangles = new Map<string, number>();
 const variants = new Map<string, string[]>();
@@ -98,7 +100,7 @@ function checkParts(world: WorldBuild, brief: WorldBrief) {
       assert.ok(!sampler.sample(x, z).rocky && !(sampler.distance(x, z) < 60 && partAt(x, z)), id);
     }
   }
-  const profile = normalizeRegionProfile(pack(brief.regionProfile!).data).profile;
+  const profile = resolvedRegionProfile(pack(brief.regionProfile!).data, roadRecipes());
   const roads = world.stages.filter(({ stageId }) => stageId === "roads" || stageId === "streets").flatMap(({ splines }) => splines);
   const pads = world.recipe.generated.pads;
   if (brief.settlements.length) assert.ok(roads.length && pads.length);
@@ -217,7 +219,7 @@ function build(options: RandomWorldOptions) {
   return {
     brief, geologyProfile,
     world: buildWorldFromBrief({
-      brief, cover, geologyProfile, profile: normalizeRegionProfile(pack(brief.regionProfile!).data).profile, assetIdForFile: () => null,
+      brief, cover, geologyProfile, profile: resolvedRegionProfile(pack(brief.regionProfile!).data, roadRecipes()), assetIdForFile: () => null,
       generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: variants.get(recipe) ?? [recipe], foliageTypes: [recipe], youngFoliageTypes: [] }),
     }),
   };

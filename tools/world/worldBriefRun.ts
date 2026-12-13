@@ -41,7 +41,8 @@ import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/e
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
-import { normalizeRegionProfile, regionProfileAssetIds, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { openWorldProject, type WorldProject } from "./worldProject.ts";
 import { writeWorld } from "./worldWrite.ts";
@@ -119,6 +120,22 @@ async function existingLevel(project: WorldProject, folder: string): Promise<Exi
   return { id: persistent.id, keep: { settings: persistent.settings, actors: kept, look: hasLook(kept, options) } };
 }
 
+/**
+ * Generates the straight module of each road recipe the profile names that is the project's own and has none
+ * yet (PRI-K6). A pack's recipe ships its module; a missing one is reported by the asset check.
+ */
+async function generateRoadModules(project: WorldProject, options: WorldBriefRunOptions, profile: RegionProfile): Promise<WorldProject> {
+  const labels = [...new Set(Object.values(profile.roads).flatMap((road) => (road?.recipe ? [road.recipe] : [])))].flatMap((recipe) => {
+    const entry = project.index.entries.get(recipe);
+    if (entry?.type !== "forge.roadRecipe" || !project.manifest.contentRoots.includes(entry.root) || project.index.entries.has(roadModuleId(recipe))) return [];
+    return [fileLabel(entry.root, entry.path)];
+  });
+  if (labels.length === 0) return project;
+  const { generateFromRecipe } = await import("../procgen/generate.ts");
+  for (const recipe of labels) await generateFromRecipe({ engineRoot: options.engineRoot, projectRoot: options.projectRoot, recipe });
+  return openWorldProject(options.engineRoot, options.projectRoot);
+}
+
 /** The entries of every family sheet of the project (its packs' too). */
 const sheetsOf = (project: WorldProject) =>
   [...project.index.entries.values()].filter((entry) => entry.type === "forge.familySheet").map((entry) => readSheetEntries(project.index.jsonAssets.get(entry.id)));
@@ -183,6 +200,12 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
       throw new Error(`region profile ${brief.regionProfile}: ${normalized.issues.join("; ")}`);
     }
     profile = normalized.profile;
+    project = await generateRoadModules(project, options, profile);
+    const roadProblems = resolveRegionProfileRoads(profile, (recipe) => {
+      const doc = project.index.jsonAssets.get(recipe);
+      return project.index.entries.get(recipe)?.type === "forge.roadRecipe" && doc ? roadRecipeSummary(recipe, doc as unknown as RoadRecipeDocument) : null;
+    });
+    if (roadProblems.length) throw new Error(`region profile ${brief.regionProfile}: ${roadProblems.join("; ")}`);
     // A level naming an asset the project lacks does not start: refuse to build one.
     const missing = regionProfileAssetIds(profile).filter(({ id }) => !project.index.entries.has(id));
     if (missing.length) {

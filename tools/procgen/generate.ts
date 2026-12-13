@@ -60,6 +60,8 @@ import type { FrondRecipeData, GrassRecipeData } from "../../src/features/plant/
 import { frondOutputs } from "./frondOutputs.ts";
 import { grassGeneratorVersion, grassOutputs } from "./grassOutputs.ts";
 import { treegenOutputs } from "./treegenOutputs.ts";
+import { roadOutputs } from "./roadOutputs.ts";
+import type { RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
 
@@ -308,13 +310,15 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   if (!suffix || !doc) throw new Error(`${label} is not a readable recipe`);
   if (draft && !treegen) {
     if (!def || !isJsonAssetType(def)) throw new Error(`${label} is not a readable recipe`);
+    const road = entry.type === "forge.roadRecipe";
     const drafted = recipeGenerator(entry.type);
-    if (!drafted || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
+    if ((!drafted && !road) || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
     const checked = normalizeJsonAsset(def, draft.document, { strict: true });
     if (!checked.ok || !checked.value) throw new Error(checked.issues.map(issue => `${issue.path} ${issue.message}`).join("\n"));
     doc = checked.value as JsonObject;
     const materials = doc.materials as JsonObject | undefined;
-    for (const guid of [materials?.wood, materials?.leaf, materials?.heartwood, doc.material]) {
+    const roadMaterials = road ? [(doc.carriageway as JsonObject).material, ...[...(doc.left as JsonObject[]), ...(doc.right as JsonObject[])].map((strip) => strip.material)] : [];
+    for (const guid of [materials?.wood, materials?.leaf, materials?.heartwood, doc.material, ...roadMaterials]) {
       if (typeof guid === "string" && target.index.entries.get(guid)?.type !== "forge.material") throw new Error(`Missing material ${guid}`);
     }
     if (typeof doc.linked === "string") {
@@ -323,14 +327,16 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       if (!linkedType || !allowed.includes(linkedType)) throw new Error(`Missing linked recipe ${doc.linked}`);
     }
     // A directly placed family can name a prototype by index. Generated foliage types are updated in this transaction.
-    const familyId = outputId(entry.id, `${drafted}/family`);
-    const family = target.index.jsonAssets.get(familyId) as JsonObject | undefined;
-    const published = (family?.prototypes as JsonObject[] | undefined) ?? [];
-    const keyOf = (p: JsonObject): string => treePrototypeKey(p.seed as number, p.young === true);
-    const types = new Set(published.map(p => outputId(entry.id, `${drafted}/${keyOf(p)}/foliageType`)));
-    const drawn = recipeOutputs(entry.id as AssetId, entry.type, doc)!.prototypes.map(p => treePrototypeKey(p.seed, p.young));
-    if (published.some((prototype, i) => keyOf(prototype) !== drawn[i]) && target.index.referrersOf(familyId).some(ref => !types.has(ref.from))) {
-      throw new Error("An asset uses this family by prototype index. Keep the published seed order or generate a new recipe.");
+    if (drafted) {
+      const familyId = outputId(entry.id, `${drafted}/family`);
+      const family = target.index.jsonAssets.get(familyId) as JsonObject | undefined;
+      const published = (family?.prototypes as JsonObject[] | undefined) ?? [];
+      const keyOf = (p: JsonObject): string => treePrototypeKey(p.seed as number, p.young === true);
+      const types = new Set(published.map(p => outputId(entry.id, `${drafted}/${keyOf(p)}/foliageType`)));
+      const drawn = recipeOutputs(entry.id as AssetId, entry.type, doc)!.prototypes.map(p => treePrototypeKey(p.seed, p.young));
+      if (published.some((prototype, i) => keyOf(prototype) !== drawn[i]) && target.index.referrersOf(familyId).some(ref => !types.has(ref.from))) {
+        throw new Error("An asset uses this family by prototype index. Keep the published seed order or generate a new recipe.");
+      }
     }
   }
   const dir = posix.dirname(label), stem = posix.basename(label).slice(0, -suffix.length);
@@ -393,6 +399,9 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
       linked?.type === "forge.treeRecipe" ? linked.doc : null,
       linked?.type === "forge.rockRecipe" ? linked.doc : null,
     );
+  } else if (entry.type === "forge.roadRecipe") {
+    generator = "road";
+    outputs = roadOutputs(entry.id, doc as unknown as RoadRecipeDocument, folder, stem, stats);
   } else if (entry.type === "forge.surfaceTextureRecipe") {
     generator = "surfaceTexture";
     outputs = await surfaceTextureOutputs(entry.id, doc, folder, stem, stats);
@@ -412,7 +421,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     const prefix = `${folder}/${stem}_`, suffix = ".foliagetype.json";
     const middle = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : "";
     const seed = /^\d+(_young)?$/.test(middle) ? middle : undefined;
-    return generator !== "surfaceTexture" && seed !== undefined && id === outputId(entry.id, `${generator}/${seed}/foliageType`);
+    return generator !== "surfaceTexture" && generator !== "road" && seed !== undefined && id === outputId(entry.id, `${generator}/${seed}/foliageType`);
   };
 
   // The save writes documents canonically (every field, schema order): compare and write that text.

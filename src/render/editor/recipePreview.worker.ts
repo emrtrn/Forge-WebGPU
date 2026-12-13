@@ -11,6 +11,9 @@ import { generateLitter } from "../../engine/procgen/litter/litterGenerator.ts";
 import type { ProcMesh } from "../../engine/procgen/mesh.ts";
 import { meshBytes } from "../../engine/procgen/recipeMemory.ts";
 import { generateRockRecipe, rockAtlasCoordinates } from "../../engine/procgen/rock/rockRecipe.ts";
+import { generateRoadModule } from "../../engine/procgen/road/roadModule.ts";
+import { roadPreviewStrips } from "../../engine/procgen/road/roadPreview.ts";
+import { roadRecipeInput, type RoadRecipeDocument } from "../../engine/procgen/road/roadRecipe.ts";
 import { bakeHeartwoodTexture } from "../../engine/procgen/texture/heartwoodTexture.ts";
 import { bakeSurfaceRecipe } from "../../engine/procgen/texture/surfaceRecipe.ts";
 import type { SprayPoints } from "../../engine/procgen/texture/sprayPoints.ts";
@@ -196,6 +199,22 @@ function buildRock(request: MeshRequest): RecipeMeshes {
   return { prototypes, atlas: null, milliseconds: Math.round(performance.now() - started) };
 }
 
+/** A road recipe's straight module (PRI.2): one level, one part per surface material, metre UVs. */
+function buildRoad(request: MeshRequest): RecipeMeshes {
+  const started = performance.now();
+  const road = generateRoadModule(roadRecipeInput(request.recipe as unknown as RoadRecipeDocument));
+  const { section } = road;
+  // The module, then the same module bent along a straight, a curved and a sloped path (Side by Side shows all four).
+  const lods: PreviewLod[] = [{ name: "Module", triangles: road.triangles, doubleSided: false,
+    parts: road.parts.map((part) => ({ role: "body" as const, mesh: part.mesh, uvs: part.uvs })) },
+  ...roadPreviewStrips(road).map((strip): PreviewLod => ({ name: strip.name, triangles: strip.triangles, doubleSided: false,
+    parts: strip.parts.map((part) => ({ role: "body" as const, mesh: part.mesh, uvs: part.uvs })) }))];
+  const metres = (value: number): string => `${Math.round(value * 100) / 100} m`;
+  const detail = `mesh ${metres(section.meshExtent[1] - section.meshExtent[0])} · paint ${metres(section.paintWidth)} · corridor ${metres(section.corridorWidth)}`;
+  const { seed, key } = request.seeds[0] ?? { seed: 1, key: "1" };
+  return { prototypes: [{ seed, key, source: null, lods, detail, bytes: bytesOf(lods) }], atlas: null, milliseconds: Math.round(performance.now() - started) };
+}
+
 function buildDeadwood(request: MeshRequest): RecipeMeshes {
   const started = performance.now();
   const { recipe, linked } = request;
@@ -275,6 +294,7 @@ function reply(request: RecipePreviewRequest): { message: RecipePreviewReply; tr
     : schema.startsWith("forge.rockRecipe/") ? buildRock(request)
     : schema.startsWith("forge.deadwoodRecipe/") ? buildDeadwood(request)
     : schema.startsWith("forge.litterRecipe/") ? buildLitter(request)
+    : schema.startsWith("forge.roadRecipe/") ? buildRoad(request)
     : buildTree(request);
   const transfer: ArrayBufferLike[] = meshes.atlas ? [meshes.atlas.rgba.buffer, meshes.atlas.normal.buffer] : [];
   if (meshes.atlas?.points) transfer.push(meshes.atlas.points.rgba.buffer);

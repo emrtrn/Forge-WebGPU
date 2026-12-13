@@ -43,9 +43,9 @@ describe("forge.material", () => {
   test("ground blend defaults off on old materials and retains authored settings", () => {
     const old = { schema: "forge.material/1", id: ID };
     expect(normalizeJsonAsset(MaterialAssetType, old, STRICT).value?.groundBlend).toEqual({
-      enabled: false, height: 0.35, strength: 0.85, breakup: 0.5, normal: 0.6,
+      enabled: false, height: 0.35, strength: 0.85, breakup: 0.5, normal: 0.6, mask: "height",
     });
-    const groundBlend = { enabled: true, height: 0.42, strength: 0.7, breakup: 0.2, normal: 0.4 };
+    const groundBlend = { enabled: true, height: 0.42, strength: 0.7, breakup: 0.2, normal: 0.4, mask: "vertex" as const };
     const authored = createJsonAsset(MaterialAssetType, { groundBlend }, ID);
     expect(authored.issues).toEqual([]);
     expect(normalizeJsonAsset(MaterialAssetType, JSON.parse(JSON.stringify(authored.value)), STRICT).value?.groundBlend).toEqual(groundBlend);

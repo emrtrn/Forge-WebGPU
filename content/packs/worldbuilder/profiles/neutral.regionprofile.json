@@ -17,8 +17,7 @@
         "minTurnRadius": 30
       },
       "local": {
-        "width": 5,
-        "shoulder": 0.5,
+        "recipe": "ast_bedebc40c980ded67d241cf207c5c0ed",
         "maxSlopeDeg": 14,
         "minTurnRadius": 12
       },

@@ -52,15 +52,30 @@ export type EntranceRule = (typeof ENTRANCE_RULES)[number];
 export const FURNITURE_PLACEMENTS = ["gate", "junction", "interval"] as const;
 export type FurniturePlacement = (typeof FURNITURE_PLACEMENTS)[number];
 
-/** Cross-section and drivability limits of one road class, metres/degrees. */
+/**
+ * Cross-section and drivability limits of one road class, metres/degrees. With a `recipe` (PRI-K5) the profile
+ * writes only the limits: the widths and the mesh come from the recipe's section (`resolveRegionProfileRoads`).
+ */
 export interface RoadSpec {
+  /** Carriageway width; with a recipe, its corridor once resolved (0 before). */
   width: number;
   shoulder: number;
   sidewalk?: number;
   maxSlopeDeg: number;
   minTurnRadius: number;
-  /** Asset id of the road surface mesh a road spline sweeps (with collision). */
+  /** Asset id of the road surface mesh a road spline sweeps (with collision); with a recipe, its module. */
   meshAsset?: string;
+  /** `forge.roadRecipe` GUID: the class's cross-section, surface and mesh. */
+  recipe?: string;
+  /** With a resolved recipe: the spline's paint and deform width (mesh plus paint margin), metres. */
+  paintWidth?: number;
+}
+
+/** What a road class reads from its recipe (engine/procgen/road/roadRecipe.ts). */
+export interface RoadRecipeSummary {
+  readonly corridorWidth: number;
+  readonly paintWidth: number;
+  readonly meshAsset: string;
 }
 
 /** Relative weights of the street patterns a generator mixes, plus block size. */
@@ -165,7 +180,8 @@ export interface RegionProfile {
 export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: string; where: string }> {
   const ids: Array<{ id: string; where: string }> = [];
   for (const [roadClass, road] of Object.entries(profile.roads)) {
-    if (road?.meshAsset) ids.push({ id: road.meshAsset, where: `roads.${roadClass}.meshAsset` });
+    if (road?.recipe) ids.push({ id: road.recipe, where: `roads.${roadClass}.recipe` });
+    if (road?.meshAsset) ids.push({ id: road.meshAsset, where: road.recipe ? `roads.${roadClass}.recipe (module)` : `roads.${roadClass}.meshAsset` });
   }
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
@@ -237,6 +253,10 @@ function normalizeTraffic(ctx: Ctx, value: unknown): TrafficSide {
 function normalizeRoads(ctx: Ctx, value: unknown): Partial<Record<RoadClass, RoadSpec>> {
   const roads = keyedEntries(ctx, "roads", value, isRoadClass, "a road class", (c, p, spec) => {
     if (!isRecord(spec)) return reject(c, p, "must be an object");
+    if (spec.surfaceLayer !== undefined) {
+      issue(c, `${p}.surfaceLayer`, "was removed (PRI-K1): every road paints its ground cover's road layer (roles.road); the field is ignored");
+    }
+    if (spec.recipe !== undefined) return normalizeRecipeRoad(c, p, spec);
     const width = requireNumber(c, `${p}.width`, spec.width, 0.5, 100);
     const shoulder = requireNumber(c, `${p}.shoulder`, spec.shoulder, 0, 50);
     const maxSlopeDeg = requireNumber(c, `${p}.maxSlopeDeg`, spec.maxSlopeDeg, 1, 60);
@@ -247,9 +267,6 @@ function normalizeRoads(ctx: Ctx, value: unknown): Partial<Record<RoadClass, Roa
       const sidewalk = requireNumber(c, `${p}.sidewalk`, spec.sidewalk, 0, 20);
       if (sidewalk !== null) road.sidewalk = sidewalk;
     }
-    if (spec.surfaceLayer !== undefined) {
-      issue(c, `${p}.surfaceLayer`, "was removed (PRI-K1): every road paints its ground cover's road layer (roles.road); the field is ignored");
-    }
     if (spec.meshAsset !== undefined) {
       if (typeof spec.meshAsset === "string" && spec.meshAsset.trim()) road.meshAsset = spec.meshAsset;
       else issue(c, `${p}.meshAsset`, "must be a non-empty asset id");
@@ -258,6 +275,41 @@ function normalizeRoads(ctx: Ctx, value: unknown): Partial<Record<RoadClass, Roa
   });
   if (Object.keys(roads).length === 0) issue(ctx, "roads", "must define at least one road class");
   return roads;
+}
+
+/** A class that takes its section from a recipe: only the limits are written here (PRI-K5). */
+function normalizeRecipeRoad(ctx: Ctx, path: string, spec: Record<string, unknown>): RoadSpec | null {
+  const maxSlopeDeg = requireNumber(ctx, `${path}.maxSlopeDeg`, spec.maxSlopeDeg, 1, 60);
+  const minTurnRadius = requireNumber(ctx, `${path}.minTurnRadius`, spec.minTurnRadius, 0.5, 10_000);
+  if (typeof spec.recipe !== "string" || !spec.recipe.trim() || spec.recipe.length > ASSET_ID_MAX_LENGTH) {
+    return reject(ctx, `${path}.recipe`, "must be a road recipe asset id");
+  }
+  for (const derived of ["width", "shoulder", "sidewalk", "meshAsset"]) {
+    if (spec[derived] !== undefined) issue(ctx, `${path}.${derived}`, `is derived from ${path}.recipe (PRI-K5); write the recipe or the width, not both`);
+  }
+  if (maxSlopeDeg === null || minTurnRadius === null) return null;
+  return { width: 0, shoulder: 0, maxSlopeDeg, minTurnRadius, recipe: spec.recipe };
+}
+
+/**
+ * Fills the recipe classes' widths and mesh from their recipes; returns a problem per recipe it cannot read.
+ * A profile is resolved once, by the code that has the asset index (tools/world/worldBriefRun.ts).
+ */
+export function resolveRegionProfileRoads(profile: RegionProfile, summary: (recipe: string) => RoadRecipeSummary | null): string[] {
+  const problems: string[] = [];
+  for (const [roadClass, road] of Object.entries(profile.roads)) {
+    if (!road?.recipe) continue;
+    const resolved = summary(road.recipe);
+    if (!resolved) {
+      problems.push(`roads.${roadClass}.recipe: ${road.recipe} is not a readable road recipe`);
+      continue;
+    }
+    road.width = resolved.corridorWidth;
+    road.shoulder = 0;
+    road.paintWidth = resolved.paintWidth;
+    road.meshAsset = resolved.meshAsset;
+  }
+  return problems;
 }
 
 function normalizeStreetPattern(ctx: Ctx, value: unknown): StreetPatternSpec {

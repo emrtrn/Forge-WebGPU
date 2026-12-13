@@ -1,0 +1,149 @@
+import assert from "node:assert";
+import { test } from "vitest";
+import { writeGlb } from "../glb.ts";
+import { cross, pointAt, sub } from "../vector.ts";
+import { generateRoadModule } from "./roadModule.ts";
+import type { RoadModule } from "./roadModule.ts";
+import type { RoadRecipeInput } from "./roadSection.ts";
+
+const recipe: RoadRecipeInput = {
+  carriageway: { lanes: 1, laneWidth: 4, crown: 0.02, material: "road" },
+  left: [{ kind: "kerb", width: 0.2, height: 0.15, material: "K" }],
+  right: [],
+  mirror: true,
+  edge: { width: 0.4, embed: 0.05, lift: 0.02 },
+  module: { length: 8, ringSpacing: 1 },
+  paintMargin: 0.5,
+};
+
+test("rings include exact ends and divide the length evenly for each part", () => {
+  for (const [ringSpacing, count] of [[1, 9], [3, 4], [12, 2]] as const) {
+    const road = generateRoadModule({ ...recipe, module: { length: 8, ringSpacing } });
+    assert.strictEqual(road.rings, count);
+    assert.strictEqual(road.length, 8);
+    for (const { mesh } of road.parts) {
+      const zs = new Set<number>();
+      for (let i = 2; i < mesh.positions.length; i += 3) zs.add(mesh.positions[i]!);
+      const rings = [...zs];
+      assert.strictEqual(rings.length, count);
+      assert.strictEqual(rings[0], -4);
+      assert.strictEqual(rings.at(-1), 4);
+      for (let i = 1; i < count; i++) {
+        assert.ok(Math.abs(rings[i]! - rings[i - 1]! - 8 / (count - 1)) < 1e-6);
+      }
+    }
+  }
+});
+
+test("tops face up and both kerbs own separate vertical faces toward the carriageway", () => {
+  const road = generateRoadModule(recipe);
+  assert.deepStrictEqual(road.parts.map(p => road.section.materials[p.material]), ["K", "road"]);
+  // Four two-point tops, the three-point crown and two separate two-point steps.
+  assert.strictEqual(road.vertices, 15 * road.rings);
+  assert.strictEqual(road.triangles, 16 * (road.rings - 1));
+  const steps: number[] = [];
+  for (const { material, mesh } of road.parts) {
+    const { positions, indices, normals } = mesh;
+    assert.strictEqual(mesh.colors, undefined);
+    assert.strictEqual(normals.length, positions.length);
+    let seenStep = false;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = pointAt(positions, indices[i]!);
+      const b = pointAt(positions, indices[i + 1]!);
+      const c = pointAt(positions, indices[i + 2]!);
+      const [nx, ny, nz] = cross(sub(b, a), sub(c, a));
+      if (ny !== 0) {
+        assert.ok(ny > 0);
+        assert.ok(!seenStep);
+        for (let j = i; j < i + 3; j++) assert.ok(normals[3 * indices[j]! + 1]! > 0);
+        continue;
+      }
+      seenStep = true;
+      assert.strictEqual(road.section.materials[material], "K");
+      assert.ok(nx * a[0] < 0 && nz === 0);
+      for (let j = i; j < i + 3; j++) {
+        const normal = pointAt(normals, indices[j]!);
+        assert.strictEqual(normal[0], -Math.sign(a[0]));
+        assert.ok(normal[1] === 0 && normal[2] === 0);
+      }
+      steps.push(a[0]);
+    }
+  }
+  const perSide = 2 * (road.rings - 1);
+  assert.deepStrictEqual(steps, [...Array(perSide).fill(-2), ...Array(perSide).fill(2)]);
+});
+
+test("sub-micrometre differences skip the step and a deeper gutter gives it to the road", () => {
+  function gutter(height: number) {
+    return generateRoadModule({
+      ...recipe, mirror: false, left: [],
+      right: [{ kind: "gutter", width: 0.25, height, material: "drain" }],
+    });
+  }
+  const shallow = gutter(-0.5e-6);
+  const deep = gutter(-0.05);
+  assert.strictEqual(shallow.triangles, 10 * (shallow.rings - 1));
+  assert.strictEqual(deep.triangles - shallow.triangles, 2 * (deep.rings - 1));
+  assert.strictEqual(deep.parts[1]!.mesh.indices.length, shallow.parts[1]!.mesh.indices.length);
+  assert.strictEqual(deep.parts[0]!.mesh.normals.at(-3), 1);
+});
+
+test("UVs are in metres and only the outer edge vertices blend with terrain", () => {
+  const road = generateRoadModule({ ...recipe, module: { length: 8, ringSpacing: 3 } });
+  const [left, right] = road.section.meshExtent.map(Math.fround);
+  let blended = 0;
+  for (const { mesh, uvs, groundBlend } of road.parts) {
+    const count = mesh.positions.length / 3;
+    assert.strictEqual(uvs.length, count * 2);
+    assert.strictEqual(groundBlend.length, count);
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const [x, , z] = pointAt(mesh.positions, i);
+      const v = uvs[2 * i + 1]!;
+      assert.strictEqual(uvs[2 * i], x);
+      assert.ok(Math.abs(v - (z + road.length / 2)) < 1e-6);
+      minV = Math.min(minV, v);
+      maxV = Math.max(maxV, v);
+      assert.strictEqual(groundBlend[i], x === left || x === right ? 1 : 0);
+      blended += groundBlend[i]!;
+    }
+    assert.strictEqual(minV, 0);
+    assert.strictEqual(maxV, road.length);
+  }
+  assert.strictEqual(blended, 2 * road.rings);
+});
+
+test("collision concatenates the part vertices and offsets each triangle", () => {
+  const { collision, parts, vertices, triangles } = generateRoadModule(recipe);
+  assert.deepStrictEqual(collision.points, parts.flatMap(p => [...p.mesh.positions]));
+  assert.strictEqual(collision.points.length, vertices * 3);
+  assert.strictEqual(collision.indices.length, triangles * 3);
+  assert.ok(collision.indices.every(i => Number.isInteger(i) && i >= 0 && i < vertices));
+  let offset = 0;
+  let cursor = 0;
+  for (const { mesh } of parts) {
+    for (const index of mesh.indices) assert.strictEqual(collision.indices[cursor++], offset + index);
+    offset += mesh.positions.length / 3;
+  }
+  assert.strictEqual(cursor / 3, triangles);
+});
+
+function roadGlb(road: RoadModule): Uint8Array {
+  return writeGlb({
+    nodes: [{
+      name: "Road",
+      primitives: road.parts.map(({ mesh, material, uvs, groundBlend }) => ({
+        mesh, material, uvs, attributes: { _GROUNDBLEND: { data: groundBlend, size: 1 } },
+      })),
+    }],
+    materials: road.section.materials.map(name => ({ name: name ?? "Default" })),
+  });
+}
+
+test("repeated generation gives identical arrays and GLB bytes", () => {
+  const first = generateRoadModule(recipe);
+  const second = generateRoadModule(recipe);
+  assert.deepStrictEqual(first, second);
+  assert.deepStrictEqual(roadGlb(first), roadGlb(second));
+});
