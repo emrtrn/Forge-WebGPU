@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.4 · 14 Aralık 2026
-**Durum:** PSL.1R doğal zemin görsel kabulü tamamlandı. Nüfus varsayılanları güncellendi. Sırada PSL.2 var.
+**Sürüm:** v0.5 · 14 Aralık 2026
+**Durum:** PSL.1C tamamlandı. Ova referansı bitmiş geometride 60 konut ve diğer 5 program öğesine ulaştı. Kullanıcı görsel sonucu onayladı. Sırada PSL.2 var.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -75,7 +75,7 @@ Mimari rapor §8'de "PSL kararları" olarak kayıtlı.
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
 | PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
-| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.2 analiz ve seçim → PSL.3 yol ve büyüme → PSL.4 parsel ve teras → PSL.5 kapasite → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
 
@@ -105,7 +105,8 @@ Kullanıcı kararıyla temel nüfus ayarı PSL.5'ten öne alındı. Yeni rastgel
 dünyalarda nüfus belirtilmediyse bu değerler kullanılır. Açıkça belirtilen
 nüfus ve program korunur. Nötr profil konut başına üç kişi kabul ediyor.
 Okul eşiği 300 kişide kaldığı için varsayılan Town okul istemez. Bunlar
-taleptir. Arazide gerçekleşen kapasite ve çok haneli yapılar PSL.5'te ölçülür.
+taleptir. Tek çekirdekte gerçekleşen konut ve program PSL.1C'de ölçülür.
+Çok haneli yapıların kapasitesi ve mahalleler PSL.5'te ele alınır.
 
 ## 4. Fazlar ve görevler
 
@@ -138,6 +139,28 @@ yapay geçit yok. Doğal bir vadinin yüksek çevre payı tek başına kusur say
 Yol kazısı, dolgu, kaybolan yerleşim ve çakışma ayrıca raporlanır. Önceki
 çekimler saklanır. Görsel karşılaştırmada önceki nüfuslar kullanıldı. PRI.3 ve yeni desenler bu fazın dışında.
 
+### PSL.1C · Yerleşim kapasitesi ve sokak büyümesi
+
+- [x] Uzaklaşan karşı kolları paralel koridor kontrolünden ayır. Yakın,
+      aynı doğrultuda ilerleyen sokakların güvenli aralığını koru.
+- [x] Tek yerleşimin merkezinde biten ana yolun, açık program varsa ve
+      arazi uygunsa, merkez ötesine devam etmesini dene.
+- [x] Tahmini cepheyi sokak aramasında kullan. Gerçek kullanılabilir cepheyi,
+      parsel kayıplarını ve sığan programı ölçerek ihtiyaç kadar yeni bağlar ve
+      yapılaşabilir çekirdek alanı dene. Aramayı tohum, eğim, su, koruma ve
+      çalışma sınırları içinde tut. Sığmayan öğeleri gerekçesiyle raporla.
+- [x] Ova 97218 tek kasabada 60 konutu ve diğer beş program öğesini bitmiş
+      binalarda doğrula. Ek ova tohumlarını, mezra ve köyü, tepe, vadi ve
+      dağ denetimlerini aynı nüfuslarla karşılaştır.
+- [x] Aynı kamera ile önce ve sonra çekimlerini hazırla. Yol, temel ve bina
+      çakışmalarını ve doğal yüzeydeki değişimi ölç.
+- [x] Kullanıcı 14 Aralık 2026 tarihinde önce ve sonra çekimlerini onayladı.
+
+**Başlangıç ölçüsü.** Ova, 2 km, tohum 97218, tek kasaba ve `between`
+yol seçimi. 180 kişi için 60 konut isteniyor, 20 konut yerleşiyor.
+144 m çekirdekte 3 iç sokak (264 m), 1.729 m tahmini gereksinime karşı
+613 m tahmini cephe ve 27 parsel var. Eğimden elenen parsel yok.
+
 ### PSL.2 · Topoğrafya ve otomatik plan seçimi
 
 - [ ] Doğal XZ yüzeyinde yükseklik, eğim, bakı, engebe, su ve bağlantılı
@@ -150,10 +173,10 @@ Yol kazısı, dolgu, kaybolan yerleşim ve çakışma ayrıca raporlanır. Önce
 **Kabul.** Eğimli mahallede eş yükselti zorunlu, dağda ızgara ve ışınsal yok.
 Aynı brief aynı kararı verir. Kullanıcı seçiminin sınırları raporda görünür.
 
-### PSL.3 · Yol cephesinden büyüme
+### PSL.3 · Eğimli arazide yol bağlantıları
 
-- [ ] Ana yolun elverişli kesimine merkez ve ticaret yerleştir. Kullanılabilir
-      cepheyi say, gerektikçe iki yanda yeni sokaklar aç. Dairesel alan doldurma.
+- [ ] Ana yolun elverişli kesimine merkez ve ticaret yerleştir. PSL.1C'nin
+      tek çekirdek büyümesini PSL.2'nin yerel topoğrafya sonuçlarıyla yönlendir.
 - [ ] `route.ts` yönlü A* ile çapraz tırmanış ve firkete, `streets.ts` ile
       eş yükselti kolları üret. Her parçanın boyuna eğimini, dönüş yarıçapını
       ve kazı / dolguyu kontrol et. Uymayan bağlantıyı tekrar ara veya raporla.
@@ -177,13 +200,14 @@ Contour Following referansıyla karşılaştırılır. Her sokak ağa erişir.
 **Kabul.** Bina, yol ve temel kesişimi yok. Girişler erişilebilir.
 Duvar ve basamak sayıları raporlanır.
 
-### PSL.5 · Kapasite ve mahalleler
+### PSL.5 · Mahalle ve hane kapasitesi
 
 - [x] §3 başlangıç nüfuslarını uygula. Bu adım PSL.1R kabulünün ardından öne alındı.
-- [ ] §3 ölçeklerini gerçekleşen kapasiteyle kalibre et. Hane kapasitesini bina türüyle ilişkilendir.
-      Kamusal ihtiyaçlar nüfusla, parsel ihtiyacı bina sayısıyla hesaplansın.
-- [ ] Önce vadi ya da yamaç boyunca uzat. Yetmezse yakında yol bağlantılı
-      ikinci çekirdek kur. Ortak kimliği ve toplam programı koru.
+- [ ] PSL.1C'nin bina ve program sayımlarına hane kapasitesini ekle. Hane
+      kapasitesini bina türüyle ilişkilendir. Kamusal ihtiyaçları nüfusla,
+      parsel ihtiyacını bina sayısıyla hesapla.
+- [ ] PSL.1C'nin tek çekirdeği yetmezse yakında yol bağlantılı ikinci çekirdek
+      kur. Ortak kimliği ve toplam programı koru.
 
 **Kabul.** İstenen ve gerçekleşen bina, hane, nüfus kapasitesi ve rol
 eksikleri ayrı raporlanır. Mahalle bölünmesi ortak tesisleri çoğaltmaz.
@@ -219,6 +243,11 @@ desen → cadde ve sokaklar → cephe ve parsel → temel, bina ve teras → çe
 PRI.3 gelene kadar mevcut Prim ve çıkışlar kullanılır. Brief bir kez yazılır.
 Aynı girdilerle tekrar üretim kararlı olmalıdır.
 
+PSL.1C, mevcut yol ve yer seçiminden sonra, yol ve temel zemine
+uygulanmadan önce çalışır. Parsel ve program değerlendirmesi bitmiş
+sahnenin kullandığı kuralları paylaşır. Ek sokaklar ve çekirdek seçimi
+üretilen veriye girer. PRI.3 ağ iskeletinin sırası PRI-K16'da kalır.
+
 Plan XZ düzleminde büyürken her adımda zemini örnekler. Önceden çizilmiş
 düz sokakları dik yamaca doğrudan yansıtmak boyuna eğimi garanti etmez.
 Kalıcı değişiklikler yalnız gerçek inşaat alanında yapılır. Araziyi karşılaştırırken
@@ -252,6 +281,8 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-14 | v0.3. Kullanıcı yapay yükseltiyi reddetti. İlk kasabanın doğu kılavuzunda 235–355 m arasında doğal kot 141,1 → 180,3 m iken PSL.1 makro yüzeyi 152,4 → −0,2 m. Yol bandı dağın yüksekliğini sıfırlarken yerleşim filtresi merkezde geri getiriyor. PSL-K2…K7 revize edildi, K9 ve PSL.1R eklendi. |
 | 2026-12-14 | PSL.1R (`15bfef83`) uygulandı. Dağda yol ve temel geçişleri dışında kot değişmedi. Dört dünya için karşılaştırma hazırlandı. |
 | 2026-12-14 | Kullanıcı PSL.1R doğal zemin sonucunu onayladı. v0.4 ile başlangıç nüfusları güncellendi (`7f4f5a49`). Sıradaki iş PSL.2. |
+| 2026-12-14 | Kullanıcı PSL.1C'yi PSL.2 öncesinde onayladı. v0.5 tek çekirdekte kapasiteyi PSL.1C'ye alıyor. PSL.3 eğimli bağlantılara, PSL.5 hane kapasitesine ve ikinci çekirdeğe odaklanıyor. |
+| 2026-12-14 | PSL.1C (`037180b2`) dört ova kasabasında, mezrada, köyde ve vadide hedef programı tamamladı. Tepede 16/60, dağda 4/60 konut yerleşti. Kullanıcı aynı kameralı WebGPU karşılaştırmasını onayladı. Sırada PSL.2 var. |
 
 ### PSL.0 → PSL.1 · 14 Aralık 2026
 
@@ -395,6 +426,51 @@ tohumla yerleşim merkezleri de değişebilir. Nötr profille toplam program
 209 öğe korunuyor. Kıyıdaki Control testleri sabit geometri için eski 180
 kişilik köyü açıkça istiyor. Etkilenen 15 test geçti.
 
-PSL.1R çekimleri ve yukarıdaki ölçümler **eski nüfuslara** aittir. Yeni
-nüfusların yerleşen konut sayıları henüz ölçülmedi. PSL.2'de desen etkisini
-ölçerken aynı nüfuslarla karşılaştır. Eski kayıtları koru.
+PSL.1R çekimleri ve yukarıdaki ölçümler **eski nüfuslara** aittir. PSL.1C
+önce ve sonra ölçümlerinde güncel nüfusları sabit tutar. Eski kayıtlar korunur.
+
+### PSL.1C · Kapasite ve aynı kameralı karşılaştırma · 14 Aralık 2026
+
+Ova 97218 kaydedilmiş Main brief'inin kopyasından üretildi. Diğer 2 km
+dünyalar tek yerleşim ve `between` ile üretildi. Vadi bir nehir içeriyor.
+Kapasite araması yerleşim başına en çok altı aday ve aday başına en çok 160
+sokak kolu deniyor. Çekirdek yayılımı bağlantılı yapılaşabilir alan, yerleşim
+erişimi, komşu merkezlere uzaklık ve ilk alanın 3,4 katıyla sınırlı. Mevcut
+parsel, kullanım ve bina kuralları her adayı değerlendiriyor.
+
+Tabloda ölçüler **önce → sonra**. Cephede tahmini uzunluklar ve ilgili hedef
+metre cinsinden. Kullanılabilir cephe, son koşuda eğim sınırına uyan
+parsellerin cephe uzunluklarının toplamı. Son dört sayı sırasıyla yol-temel
+kesişimi, giriş kot farkı, temel çifti ve bina çiftidir.
+
+| Dünya | Konut / hedef | Parsel | İç sokak | Tahmini cephe / hedef, m | Kullanılabilir, m | Eksik program | Son geometri uyarısı |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Ova 97218 kasaba | 20 → 60/60 | 27 → 70 | 3 → 15 | 613 → 1.799 / 1.729 | 1.286 | 40 → 0 | 0/0/0/0 |
+| Ova 1 kasaba | 12 → 60/60 | 19 → 68 | 1 → 15 | 376 → 1.899 / 1.729 | 1.255 | 48 → 0 | 0/0/0/0 |
+| Ova 41 kasaba | 11 → 60/60 | 18 → 83 | 1 → 15 | 375 → 2.113 / 1.729 | 1.493 | 49 → 0 | 0/0/0/0 |
+| Ova 1903 kasaba | 18 → 60/60 | 25 → 74 | 3 → 10 | 632 → 1.799 / 1.729 | 1.393 | 42 → 0 | 0/0/0/0 |
+| Ova 97218 mezra | 4 → 8/8 | 6 → 12 | 0 → 0 | 120 → 232 / 266 | 221 | 4 → 0 | 0/0/0/0 |
+| Ova 97218 köy | 4 → 25/25 | 9 → 33 | 1 → 5 | 259 → 979 / 771 | 606 | 21 → 0 | 0/0/0/0 |
+| Tepe 97218 kasaba | 8 → 16/60 | 13 → 21 | 1 → 1 | 477 → 509 / 1.729 | 385 | 52 → 44 | 0/0/0/0 |
+| Vadi 97218 kasaba | 19 → 60/60 | 27 → 81 | 4 → 12 | 634 → 1.818 / 1.729 | 1.480 | 41 → 0 | 0/0/0/0 |
+| Dağ 97218 kasaba | 4 → 4/60 | 10 → 10 | 0 → 0 | 335 → 335 / 1.729 | 178 | 56 → 56 | 1/0/0/0 |
+
+Dokuz dünyanın her birinde konut dışı program tamamlandı. Ana referansta
+1.175 m iç sokak ve 160 m ana cadde uzantısı var. Çekirdek 144 m’den
+170 m’ye çıktı. Bütün yeni yolların kayıtlı kontrol noktaları kendi sınıfının
+boyuna eğim ve dönüş yarıçapı sınırlarını karşıladı. Tepenin ve dağın büyüme
+aramasında eğim ve erişim sınırları baskın çıktı. Dağda başlangıçtaki
+`p6` yol-temel kesişimi (1,40 m) sürüyor. Keskin virajda parsel ile temel
+ilişkisi PSL.4 kapsamında.
+
+Dağ kontrolü aynı brief'in yolsuz ve yerleşimsiz halini her arazi
+örneğinde karşılaştırdı. 1.050.625 noktadan 4.131'i değişti. Yol ve temel
+etki alanı dışında değişen nokta sıfır. Bütün haritada en büyük kazı
+4,44 m, dolgu 2,82 m. Ova 97218 ve dağın tekrar üretiminde tile, global
+harita, spline ve yerleşim özetleri ile yerleşim raporu eşleşti.
+
+Yerel karşılaştırma `.forge-cache/psl/psl1c-compare.html`. Ana referansın
+dört pozu ve tepe, vadi, dağ için birer genel görünüm 1920 × 1080 gerçek
+WebGPU ile kaydedildi. Sayısal kayıt `.forge-cache/psl/psl1c-results.json`.
+Etkilenen 57 Vitest kontrolü ve araç ile test TypeScript yapılandırmaları
+geçti. Kod commit'i `037180b2`.

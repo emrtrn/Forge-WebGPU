@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.151 · 2026-12-14 — §8 PSL.1R kabulü ve rastgele yerleşim nüfusları.
+**Güncelleme** v1.152 · 2026-12-14 — §8 PSL.1C çekirdek kapasitesi ve sokak büyümesi.
+
+**Önceki güncelleme** v1.151 · 2026-12-14 — §8 PSL.1R kabulü ve rastgele yerleşim nüfusları.
 
 **Önceki güncelleme** v1.150 · 2026-12-14 — §8 PSL.1R, doğal zemin ve araziye göre büyüme.
 
@@ -3284,9 +3286,17 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
 | PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
-| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.2 analiz ve seçim → PSL.3 yol ve büyüme → PSL.4 parsel ve teras → PSL.5 kapasite → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+
+**PSL.1C uygulaması** (`037180b2`). Rastgele dünya üretiminde sokak aşaması, yolu ve
+çekirdeği sınırlı adaylarla değerlendirir. Parsel, kullanım ve bina
+planı hangi adayın tutulacağını belirler. Tek merkezde biten ana erişim yolu
+gerektiğinde kendi sınıfıyla devam eder. Plan daha sonra olağan aşamalardan
+geçer. Terrain bake seçilen gerçek yol ve temeller üzerinde çalışır.
+İstenen ve biten konut, kullanılabilir cephe, açık program ve geometri
+sonuçları yerleşim raporundadır.
 
 **PSL.1R uygulaması** (`15bfef83`). Drenaj yerleşimlerden önce sabitlenir.
 Önizleme ve üretim jeolojiyi yol ve yerleşim içermeyen girdiden hesaplar.
