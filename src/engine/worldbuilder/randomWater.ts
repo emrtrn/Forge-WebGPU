@@ -1,12 +1,12 @@
 // Ported from Forge WebGL engine/worldbuilder/randomWater.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Random rivers and lakes (RANDOM_WORLD_PLAN step 3), added to a random world
- * brief after its settlements, roads and relief are laid out, with a random
- * stream of their own: the same seed with water is the same world plus water.
+ * brief on a separate random stream. PSL.1 also samples prospective drainage
+ * before siting, then runs the final pass with roads and settlements.
  *
  * Order:
  * 1. The brief's ground without water (`createBriefTerrain`: valley, hills,
- *    mountains, kept low round the settlements and roads) is sampled on a grid.
+ *    mountains, settlement smoothing and road clearances) is sampled on a grid.
  * 2. Water drains over it (priority flood from the map edge): every cell knows
  *    the cell it flows to, and the pits it would fill. Settlements, with a
  *    margin, are not ground water may cross, so rivers flow round them.
@@ -188,6 +188,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
       for (const reach of [0.85 * radius, 1.25 * radius + LAKE_TRANSITION]) {
         const value = terrain.ground(cx + reach * Math.cos(angle), cz + reach * Math.sin(angle));
         [low, high] = [Math.min(low, value), Math.max(high, value)];
+        if (high - low > LAKE_RING_RISE) return high - low;
       }
     }
     return high - low;
@@ -211,13 +212,17 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     });
   const addLake = (centre: WorldPoint, radius: number): void => {
     // Two lobe waves and a little noise; the terrain rounds the points into a curve (`lakeOutline`).
+    // The fit check uses the nominal radius. A lobe must not enter
+    // the settlement gap even when the nominal circle just fits.
+    const clearance = settlementGap(centre, "lake");
     const phase = next() * Math.PI * 2;
     const lobes = 2 + Math.floor(next() * 3);
     const detailPhase = next() * Math.PI * 2;
     const detail = lobes + 2 + Math.floor(next() * 2);
     const polygon = Array.from({ length: 16 }, (_, k): WorldPoint => {
       const angle = (k / 16) * Math.PI * 2;
-      const r = radius * (1 + 0.14 * Math.sin(lobes * angle + phase) + 0.06 * Math.sin(detail * angle + detailPhase) + 0.08 * (next() - 0.5));
+      const r = Math.min(clearance, radius * (1 + 0.14 * Math.sin(lobes * angle + phase)
+        + 0.06 * Math.sin(detail * angle + detailPhase) + 0.08 * (next() - 0.5)));
       return [centre[0] + r * Math.cos(angle), centre[1] + r * Math.sin(angle)];
     });
     lakes.push({ id: `lake-${lakes.length + 1}`, centre, radius, polygon });

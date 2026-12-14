@@ -397,7 +397,7 @@ function describeLots(request: LandUseRequest, random: () => number): Lot[] {
   });
 }
 
-function residentialRole(profile: RegionProfile | null): string {
+export function residentialRole(profile: RegionProfile | null): string {
   if (!profile) return DEFAULT_DWELLING_ROLE;
   return Object.keys(profile.roles).find((role) => profile.roles[role]!.landUse === "residential") ?? DEFAULT_DWELLING_ROLE;
 }

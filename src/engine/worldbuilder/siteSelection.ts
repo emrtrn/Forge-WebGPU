@@ -74,6 +74,8 @@ const MAX_SITE_CELLS = 256;
 const WEIGHTS = { slope: 0.45, water: 0.2, road: 0.25, aspect: 0.1, height: 0.35, shift: 0.15 } as const;
 
 export interface SiteOptions {
+  /** A prepared core already accounts for its surroundings. Slide only on an exclusion. */
+  preferPlanned?: boolean;
   /** Default: the settlement's `radius`, else `DEFAULT_SEARCH_RADIUS`. */
   searchRadius?: number;
   /** Default: the region profile's local-road `maxSlopeDeg`. */
@@ -202,6 +204,9 @@ export function selectSite(
 
   const planIndex = cellIndex(spec, cx, cz);
   const planEval = evaluate(planIndex);
+  if (options.preferPlanned && typeof planEval !== "string") {
+    return { center: [cx, cz], shift: 0, coreRadius, planScore: round(planEval.score), ...planEval.detail };
+  }
   if (planEval === "steep") intendedHeight = context.sampleHeight(cx, cz);
   const counts: Record<Exclusion, number> = { steep: 0, flood: 0, water: 0, protected: 0, offTerrain: 0 };
   let candidates = 0;

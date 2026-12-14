@@ -1,4 +1,4 @@
-import { cellCenter, fieldAt, gridSpecForBounds, heightField, sourceDistance, type DistanceSource } from "./field.ts";
+import { cellCenter, fieldAt, gridSpecForBounds, heightField } from "./field.ts";
 import type { OceanContext } from "./island.ts";
 import type { IslandFamily, IslandForm } from "./islandShape.ts";
 import { blurField } from "./macroRelief.ts";
@@ -40,7 +40,7 @@ function smooth(value: number): number {
 /** A low-frequency mountain envelope. The exact shoreline and the macro
  * protections for settlements, roads and water are applied independently. */
 export function islandMountainWeight(form: IslandForm, directionDeg: number, seed: number,
-  bounds: { min: BriefPoint; max: BriefPoint }, ocean: OceanContext, settlements: readonly DistanceSource[], clearance: number) {
+  bounds: { min: BriefPoint; max: BriefPoint }, ocean: OceanContext) {
   const span = Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
   const spec = gridSpecForBounds(bounds, span / 96);
   // Blurring the inland distance softens the sharp divides where distances
@@ -55,9 +55,8 @@ export function islandMountainWeight(form: IslandForm, directionDeg: number, see
     const [x, z] = cellCenter(spec, k % spec.width, Math.floor(k / spec.width));
     along[k] = ((x - cx) * dx + (z - cz) * dz) / span;
     across[k] = ((z - cz) * dx - (x - cx) * dz) / span;
-    // A lake is placed after the initial terrain pass. Its clearance must
-    // never flip the mountain range to the other side of the island.
-    if (form === "broadBody" && inland.values[k]! > 0 && !settlements.some(site => sourceDistance(x, z, site) <= clearance)) {
+    // The range must stay on the same flank when settlements or lakes are added.
+    if (form === "broadBody" && inland.values[k]! > 0) {
       const room = inland.values[k]! ** 2;
       if (across[k]! < 0) left += room;
       else right += room;

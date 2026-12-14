@@ -79,6 +79,7 @@ import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
 import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
+import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
 import { fencesStage } from "../stages/fences.ts";
 import { furnitureColor, furnitureStage } from "../stages/furniture.ts";
@@ -182,6 +183,7 @@ export interface WorldBuild {
   /** The recipe after the stages, `generatedBy` included (the level writer moves it onto the objects). */
   recipe: WorldRecipe;
   stages: StageRun[];
+  settlements: ReturnType<typeof checkSettlements>;
   /** Valley ground and water courses (`briefTerrain.ts`). */
   ground: BriefTerrain;
   ocean?: { readonly openEdges: readonly string[]; readonly offshoreDepth: number; readonly seed: number };
@@ -508,7 +510,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         splines: def.splines ?? [],
         locked: false,
       };
-      const run = runStage(stage, { recipe, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
+      const run = runStage(stage, { recipe, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
       // The build bakes the pads itself, before the stages that follow the ground.
       warnings.push(...run.warnings.filter((warning) => !warning.includes("run this stage after Apply Pads")).map((warning) => `${stage.id}: ${warning}`));
@@ -736,6 +738,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     playerStart: start ? [start[0], savedCoordinate(startHeight! + 2), start[1]] : null,
     recipe,
     stages,
+    settlements: checkSettlements(brief, recipe, profile, sampleHeight, stages.flatMap(run => run.streetPatterns ?? [])),
     ground,
     ...(brief.ocean ? { ocean: {
       openEdges: brief.terrain.coast ? [brief.terrain.coast.seaSide] : ["west", "east", "north", "south"],

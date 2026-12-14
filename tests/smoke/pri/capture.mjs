@@ -110,7 +110,7 @@ async function captureLevel(browser, baseURL, name, scene, fov, out, withDrive) 
   }
 }
 
-async function capture() {
+export async function capture() {
   const run = resolve(process.argv[2]);
   const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
   const withDrive = !process.argv.includes("--no-drive");

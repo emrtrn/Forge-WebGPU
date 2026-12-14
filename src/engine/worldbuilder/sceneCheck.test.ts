@@ -6,7 +6,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { type WorldPoint } from "./normalize.ts";
-import { checkScene, type CheckPad, type CheckRoad } from "./sceneCheck.ts";
+import { checkScene, settlementGround, type CheckPad, type CheckRoad } from "./sceneCheck.ts";
 import { test } from "vitest";
 
 
@@ -46,3 +46,18 @@ export function registerSceneCheckTests(check: Check): void {
 }
 
 registerSceneCheckTests(test as unknown as Parameters<typeof registerSceneCheckTests>[0]);
+
+test("settlement metrics follow the built outline, ignore off-map samples and keep signed differences", () => {
+  const site = { settlement: "test", center: [0, 0] as WorldPoint, coreRadius: 180, dwellings: 0, program: [],
+    core: [[-12, -12], [12, -12], [12, 12], [-12, 12]] as WorldPoint[] };
+  const report = settlementGround(site, (x, z) => {
+    if (Math.abs(x) > 120 || Math.abs(z) > 120) return null;
+    if (Math.abs(x) <= 16 && Math.abs(z) <= 16) return 20;
+    return x > 0 ? 32 : x < 0 ? 8 : 20;
+  }, () => 23)!;
+  assert.equal(report.reliefLossM.core, 3);
+  assert.equal(report.pit!.meanDeltaM, 0);
+  assert.ok(report.pit!.higherShare > .48 && report.pit!.higherShare <= .5);
+  assert.ok(report.pit!.meanRiseM > 5);
+  assert.equal(report.slopeDeg.max, 0);
+});

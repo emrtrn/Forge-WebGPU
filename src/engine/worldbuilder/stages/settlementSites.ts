@@ -71,7 +71,7 @@ export const settlementSitesStage: WorldStage = {
           program: program.lines,
         };
       } else {
-        const chosen = selectSite(input, settlement, coreRadius, profile);
+        const chosen = selectSite(input, settlement, coreRadius, profile, { preferPlanned: !!input.preparedCores });
         if (!chosen.center) {
           warnings.push(`${name}: ${chosen.reason}; it gets no site — move its centre or widen its radius`);
           continue;

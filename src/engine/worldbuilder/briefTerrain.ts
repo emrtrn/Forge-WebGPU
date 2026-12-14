@@ -11,7 +11,7 @@
  *
  * Relief (`terrain.relief`): rolling hills over the whole area and ridged
  * mountains (`macroRelief.ts`) added to the valley ground. The mountains stay
- * off the ground the brief keeps clear — settlements, road lines, water and
+ * off the ground the brief keeps clear — pads, road lines, water and
  * valley floors — within each band's `inner` distance and reach full height
  * `falloff` further out, so a road between two villages runs through a pass.
  * Hills keep `HILLS_KEPT_CLEAR` of their height on that clear ground.
@@ -39,7 +39,7 @@
  */
 import type { WorldPoint } from "./normalize.ts";
 import type { DistanceSource } from "./field.ts";
-import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
+import { planningCore, smoothSettlementRelief, createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
@@ -334,7 +334,7 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
   const protect = (id: keyof typeof relief.clear, sources: DistanceSource[]): void => {
     if (sources.length) protections.push({ id, sources, ...relief.clear[id] });
   };
-  protect("settlements", [...sources.settlements, ...sources.pads.map(({ source }) => source)]);
+  protect("pads", sources.pads.map(({ source }) => source));
   protect("roads", sources.roads);
   protect("water", sources.water);
   protect("valleyFloors", sources.valleyFloors);
@@ -357,9 +357,9 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
   const hills = relief.hills;
   const form = brief.terrain.island?.reliefForm;
   const islandWeight = form && mountains && ocean
-    ? islandMountainWeight(form, mountains.directionDeg, brief.seed, bounds, ocean, sources.settlements, relief.clear.settlements.inner)
+    ? islandMountainWeight(form, mountains.directionDeg, brief.seed, bounds, ocean)
     : undefined;
-  return (x, z) => {
+  const displacement = (x: number, z: number) => {
     const weight = islandWeight?.(x, z) ?? 1;
     let offset = mountains && weight > 0 ? macro.displacementAt(x, z) * weight : 0;
     if (hills && hills.height > 0) {
@@ -368,6 +368,7 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
     }
     return offset;
   };
+  return displacement;
 }
 
 export function createBriefTerrain(
@@ -386,6 +387,18 @@ export function createBriefTerrain(
     for (const shape of shapes) lowest = Math.min(lowest, valleyShapeGround(shape, seed, x, z));
     return lowest;
   };
+  const raw = baseOcean ? relief : relief ? (x: number, z: number) => valleyGround(x, z) + relief(x, z) : valleyGround;
+  // The smoothing target is the site before the road through its centre was
+  // cut. Outside the patch the full protected signal is returned unchanged.
+  const smoothing = brief.terrain.relief?.settlementSmoothing;
+  const surface = !raw || !smoothing || !brief.settlements.length ? raw : (() => {
+    const open = brief.roads.edges.length
+      ? reliefOffset({ ...brief, roads: { nodes: [], edges: [] } }, shapes, baseOcean) : relief;
+    const target = baseOcean ? open : open ? (x: number, z: number) => valleyGround(x, z) + open(x, z) : valleyGround;
+    return smoothSettlementRelief(raw, brief.settlements.map(s => ({
+      center: briefToWorld(brief, s.center), radius: planningCore(s),
+    })), smoothing.transition, briefWorldBounds(brief), target ?? raw);
+  })();
   const rockyCoast = coast && brief.terrain.coast && baseOcean ? (() => {
     const { settlements, pads } = briefProtectionSources(brief, shapes);
     return createCoastTerrain(brief, baseOcean, coast, offset, [
@@ -395,14 +408,14 @@ export function createBriefTerrain(
   })() : undefined;
   const ocean = rockyCoast?.ocean ?? baseOcean;
   const ground = rockyCoast
-    ? (x: number, z: number): number => rockyCoast.ground(x, z, relief?.(x, z) ?? 0)
+    ? (x: number, z: number): number => rockyCoast.ground(x, z, surface?.(x, z) ?? 0)
     : ocean
     ? (x: number, z: number): number => {
       // The seabed depends only on distance. Never sample mountain noise there.
       const d = ocean.distance(x, z);
-      return islandHeight(brief, ocean, x, z, d < 0 ? 0 : relief?.(x, z) ?? 0, d);
+      return islandHeight(brief, ocean, x, z, d < 0 ? 0 : surface?.(x, z) ?? 0, d);
     }
-    : relief ? (x: number, z: number): number => valleyGround(x, z) + relief(x, z) : valleyGround;
+    : surface ?? valleyGround;
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
     let best: (ValleyPosition & { plain: number }) | null = null;
     for (const shape of shapes) {

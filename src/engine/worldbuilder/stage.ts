@@ -47,6 +47,7 @@ export interface StageLayout {
 }
 
 export interface StageInput {
+  readonly preparedCores?: boolean;
   /** Shared coastline of a generated island, with its actual sea level. */
   readonly ocean?: OceanContext;
   readonly recipe: WorldRecipe;
@@ -76,7 +77,16 @@ export interface GeneratedSpline {
   edge?: string;
 }
 
+/** Actual street choices, before the spline bake drops the pattern. */
+export interface StreetPatterns {
+  settlement: string;
+  organic: number;
+  contourFollow: number;
+  linear: boolean;
+}
+
 export interface StageOutput {
+  streetPatterns?: StreetPatterns[];
   placements: GeneratedPlacement[];
   splines?: GeneratedSpline[];
   /** Replaces the named `recipe.generated` sections. */

@@ -20,7 +20,7 @@
  * First used for the Derekavak greybox (Ridgebound), where this replaced an
  * earlier value-noise kernel that read as blobs at mountain scale.
  */
-import { distanceField, fieldAt, gridSpecForBounds, type DistanceSource, type Field, type GridSpec } from "./field.ts";
+import { distanceField, fieldAt, gridSpecForBounds, heightField, type DistanceSource, type Field, type GridSpec } from "./field.ts";
 import { gradientNoise } from "./noise.ts";
 import type { WorldPoint } from "./normalize.ts";
 
@@ -195,4 +195,69 @@ export function createMacroRelief(options: MacroReliefOptions) {
   }
 
   return { weightAt, displacementAt };
+}
+
+/** PSL-K3. Filter the existing displacement, including lift, in a local
+ * window. The caller supplies the local terrain the site was scored on.
+ * Three box passes preserve affine trends. Only the core and its short
+ * transition are blended back. No whole-world smoothing grid. */
+export function smoothSettlementRelief(
+  displacement: (x: number, z: number) => number,
+  cores: readonly { center: WorldPoint; radius: number }[],
+  transition: number,
+  bounds: { min: WorldPoint; max: WorldPoint },
+  localHeight = displacement,
+) {
+  if (!cores.length) return displacement;
+  const patches = cores.map(({ center: [x, z], radius }) => {
+    const outer = radius + transition;
+    const cell = Math.max(6, outer / 32);
+    const blur = Math.max(1, Math.round(.85 * radius / cell));
+    const reach = outer + (blur * 3 + 1) * cell;
+    const spec = gridSpecForBounds({ min: [x - reach, z - reach], max: [x + reach, z + reach] }, cell);
+    const raw = heightField(spec, (a, b) => localHeight(
+      Math.max(bounds.min[0], Math.min(bounds.max[0], a)),
+      Math.max(bounds.min[1], Math.min(bounds.max[1], b))));
+    const filtered = blurField(raw, blur);
+    // Limit the gradient of the interpolated patch, not the altitude.
+    // A bilinear cell's largest gradient occurs at one of its corners.
+    const { values, width } = filtered;
+    let steepest = 0;
+    for (let k = 0; k < values.length - width - 1; k++) {
+      if (k % width === width - 1) continue;
+      const dx = spec.origin[0] + (k % width + 1) * cell - x;
+      const dz = spec.origin[1] + (Math.floor(k / width) + 1) * cell - z;
+      if (dx * dx + dz * dz > (radius + cell) ** 2) continue;
+      const a = values[k]!, b = values[k + 1]!, c = values[k + width]!, d = values[k + width + 1]!;
+      steepest = Math.max(steepest, Math.hypot(Math.max(Math.abs(b - a), Math.abs(d - c)), Math.max(Math.abs(c - a), Math.abs(d - b))) / cell);
+    }
+    const limit = Math.tan(10 * Math.PI / 180);
+    if (steepest > limit) {
+      const level = fieldAt(filtered, x, z);
+      for (let k = 0; k < values.length; k++) values[k] = level + (values[k]! - level) * (limit / steepest);
+    }
+    return { x, z, outer, filtered };
+  });
+  return (x: number, z: number): number => {
+    let total = 0, sum = 0, keep = 1;
+    for (const p of patches) {
+      const dx = x - p.x, dz = z - p.z;
+      if (Math.abs(dx) >= p.outer || Math.abs(dz) >= p.outer) continue;
+      const d = Math.hypot(dx, dz);
+      if (d >= p.outer) continue;
+      const weight = smooth((p.outer - d) / transition);
+      sum += fieldAt(p.filtered, x, z) * weight;
+      total += weight;
+      keep *= 1 - weight;
+    }
+    if (!total) return displacement(x, z);
+    const local = sum / total;
+    return keep === 0 ? local : local + (displacement(x, z) - local) * keep;
+  };
+}
+
+// Before the profile is loaded, approximate the demand of the neutral program
+// (69 / 133 / 234 m). The search radius never changes the requested population.
+export function planningCore({ radius = 150, population }: { radius?: number; population?: number }): number {
+  return population === undefined ? radius * .72 : Math.min(radius, Math.sqrt(1200 + 90 * population));
 }

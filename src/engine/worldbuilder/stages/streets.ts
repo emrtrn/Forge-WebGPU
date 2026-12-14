@@ -54,6 +54,7 @@ export const streetsStage: WorldStage = {
     const { recipe, profile } = input;
     const warnings: string[] = [];
     const splines: GeneratedSpline[] = [];
+    const streetPatterns: import("../stage.ts").StreetPatterns[] = [];
     if (recipe.plan.settlements.length > 0 && recipe.generated.sites.length === 0) {
       warnings.push("no settlement has a site yet; run Settlement sites first");
       return { placements: [], splines, warnings };
@@ -90,6 +91,8 @@ export const streetsStage: WorldStage = {
         splines.push(...keptStreets(input, settlement.id));
         continue;
       }
+      const counts = { settlement: settlement.id, linear: linearOnly, organic: 0, contourFollow: 0 };
+      streetPatterns.push(counts);
       if (linearOnly) {
         warnings.push(`${name}: the street pattern is linear only; no inner streets`);
         continue;
@@ -126,6 +129,7 @@ export const streetsStage: WorldStage = {
         }
         splines.push({ landscapeId: terrain.id, spline: roadSpline(street.id, street.id, street.points, heights.values, spec, terrain, warnOnce) });
         lines.push({ id: street.id, roadClass: "local", points: street.points, halfWidths: street.points.map(() => spec.width / 2) });
+        counts[street.pattern]++;
         length += polylineLength(street.points);
       }
       const byPattern = (["organic", "contourFollow"] as const)
@@ -140,7 +144,7 @@ export const streetsStage: WorldStage = {
         warnings.push(`${name}: no room for more streets in its ${site.coreRadius} m core (steep ground, water or the core edge); short of ${Math.round(target - result.frontage.after)} m frontage`);
       }
     }
-    return { placements: [], splines, warnings };
+    return { placements: [], splines, warnings, streetPatterns };
   },
 };
 

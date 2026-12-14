@@ -27,6 +27,7 @@ import { normalizeWorldRecipe, type WorldRecipe } from "../recipe.ts";
 import type { GeneratedPlacement, StageInput, StageLayout, StageOutput, WorldStage } from "../stage.ts";
 
 export interface StageRun {
+  streetPatterns?: import("../stage.ts").StreetPatterns[];
   stageId: string;
   /** Validated and rounded, in output order. */
   placements: GeneratedPlacement[];
@@ -54,6 +55,7 @@ export function runStage(stage: WorldStage, input: StageInput): StageRun {
     return run;
   }
   const output = stage.run(input);
+  if (output.streetPatterns) run.streetPatterns = output.streetPatterns;
   run.warnings.push(...output.warnings);
 
   const existing = new Set<string>();

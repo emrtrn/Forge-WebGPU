@@ -66,13 +66,13 @@ export async function loadTerrain(projectRoot, level) {
   return { def, sampleHeight: (x, z) => terrainHeightAt(def, tiles, x, z) };
 }
 
-const fingerprint = (build) => ({
+export const fingerprint = (build) => ({
   tiles: digest(JSON.stringify([...build.tileBytes].sort(([a], [b]) => a.localeCompare(b)).map(([k, b]) => [k, digest(b)]))),
   global: digest(build.globalBytes), splines: digest(JSON.stringify(build.def.splines ?? [])),
   placements: digest(JSON.stringify(build.groups)),
 });
 
-async function prepareStarter(run) {
+export async function prepareStarter(run) {
   const projectRoot = join(run, "starter");
   await cp(join(REPO_ROOT, "samples", "starter"), projectRoot, {
     recursive: true, filter: (path) => !/[\\/](\.forge(?:-cache|-journal|-staging|-session)?|node_modules)([\\/]|$)/.test(path),

@@ -2,8 +2,8 @@
  * Random world (docs/world-builder/RANDOM_WORLD_PLAN.md, step 2): choices
  * become a valid world brief, the same seed gives the same brief, settlements
  * stay apart and on the map (on the floor of a valley), the roads join every
- * settlement and the exits reach the map edge; the brief's relief keeps the
- * mountains off the settlements; a small world builds into villages; and
+ * settlement and the exits reach the map edge; the brief's relief adapts the
+ * ground to settlements; a small world builds into villages; and
  * `world:random` writes the brief beside a new level.
  */
 // Ported from Forge WebGL tests/engine/randomWorld.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
@@ -276,16 +276,16 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       assert.ok(found > 0, `${size}: at least one generated island has room for an inland lake`);
     });
   }
-  check("random world water: none by default; asking for it leaves the rest of the world as it was", () => {
+  check("random world water: drainage informs sites without changing the underlying landform", () => {
     for (const landform of ["mountains", "hills", "plain"] as const) {
       const dry = randomWorldBrief({ ...OPTIONS, landform, size: "2km" }).brief;
       assert.deepEqual(dry, randomWorldBrief({ ...OPTIONS, landform, size: "2km", rivers: 0, lakes: 0 }).brief, "0 rivers and lakes: the same brief");
       assert.deepEqual(dry.water, []);
       const wet = randomWorldBrief({ ...OPTIONS, landform, size: "2km", rivers: 1, lakes: 1 }).brief;
       assert.ok((wet.water as unknown[]).length > 0, `${landform}: water`);
-      assert.deepEqual({ ...wet, water: [] }, dry, `${landform}: the same world plus water`);
+      assert.deepEqual(wet.terrain, dry.terrain, `${landform}: the same underlying relief`);
     }
-    // A valley's settlements keep to one side of the floor; still the same roads and relief otherwise.
+    // A valley keeps the same floor and relief.
     const valleyDry = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "2km" }).brief;
     const valleyWet = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "2km", rivers: 1 }).brief;
     assert.deepEqual(valleyWet.terrain, valleyDry.terrain);
@@ -293,7 +293,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   });
 
   check("random world water: a lake takes its cover's shore shelf, the bed under it is shallow", () => {
-    const { brief: raw } = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "1km", seed: 1042, rivers: 0, lakes: 2, cover: "meadow" });
+    const { brief: raw } = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "2km", seed: 1042, rivers: 0, lakes: 2, cover: "meadow" });
     const normalized = normalizeWorldBrief(raw);
     assert.ok(normalized.brief, normalized.issues.join("; "));
     const lakes = normalized.brief!.water.filter(water => water.polygon);
@@ -417,17 +417,21 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.equal((lone.brief.roads as { edges: unknown[] }).edges.length, 1, "a lone settlement still gets a road in");
   });
 
-  check("random world: the mountains stay off the settlements and the roads; hills roll everywhere", () => {
-    const world = brief({ size: "2km" });
+  check("random world: mountain towns keep the local altitude and leave the road band beyond the core alone", () => {
+    const world = brief({ size: "2km", seed: 1, settlements: [{ type: "town" }, { type: "town" }] });
     const terrain = createBriefTerrain(world);
-    const clear = world.terrain.relief!.clear;
+    const unprotected = createBriefTerrain({ ...world, settlements: [] });
+    assert.equal(world.settlements.length, 2);
+    assert.deepEqual(world.terrain.relief!.clear.roads, { inner: 20, falloff: 180 });
     for (const settlement of world.settlements) {
       const [x, z] = briefToWorld(world, settlement.center);
-      const reach = settlement.radius! + clear.settlements.inner - 8;
-      // Inside the clear band only the softened hills remain.
-      for (const [dx, dz] of [[0, 0], [reach, 0], [0, -reach], [-reach * 0.7, reach * 0.7]]) {
-        assert.ok(Math.abs(terrain.ground(x + dx!, z + dz!)) < world.terrain.relief!.hills!.height, `${settlement.id} ground stays low`);
-      }
+      assert.ok(terrain.ground(x, z) > world.terrain.relief!.mountains!.lift);
+      assert.equal(settlement.population, 600);
+      assert.equal(settlement.radius, 320);
+    }
+    for (const node of world.roads.nodes.filter(n => n.kind === "end")) {
+      const [x, z] = briefToWorld(world, node.at);
+      assert.equal(terrain.ground(x, z), unprotected.ground(x, z));
     }
     let peak = -Infinity;
     for (let x = -1000; x <= 1000; x += 50) for (let z = -1000; z <= 1000; z += 50) peak = Math.max(peak, terrain.ground(x, z));

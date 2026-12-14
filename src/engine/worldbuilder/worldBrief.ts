@@ -135,7 +135,7 @@ export interface BriefReliefBand {
 /**
  * Relief added to the ground of the whole area. Hills roll everywhere (softer
  * where the mountains stay off); mountains are ridged and stay off the ground
- * listed in `clear`, so settlements, roads, water and valley floors keep a
+ * listed in `clear`, so pads, roads, water and valley floors keep a
  * gentle ground and the roads run through passes.
  */
 export interface BriefRelief {
@@ -152,11 +152,15 @@ export interface BriefRelief {
     /** Crest direction, degrees clockwise from north. */
     directionDeg: number;
   };
-  clear: { settlements: BriefReliefBand; roads: BriefReliefBand; water: BriefReliefBand; valleyFloors: BriefReliefBand };
+  /** Local smoothing around the population-sized core. Transition in metres. */
+  settlementSmoothing: { transition: number };
+  clear: { pads: BriefReliefBand; roads: BriefReliefBand; water: BriefReliefBand; valleyFloors: BriefReliefBand };
 }
 
+export const DEFAULT_SETTLEMENT_TRANSITION = 120;
+
 export const DEFAULT_RELIEF_CLEAR: Readonly<BriefRelief["clear"]> = {
-  settlements: { inner: 40, falloff: 260 },
+  pads: { inner: 40, falloff: 260 },
   roads: { inner: 20, falloff: 160 },
   water: { inner: 25, falloff: 200 },
   valleyFloors: { inner: 10, falloff: 200 },
@@ -528,14 +532,21 @@ function normalizeRelief(ctx: Ctx, value: unknown): BriefRelief | null {
   const known = (entry: Record<string, unknown>, at: string, keys: readonly string[]): void => {
     for (const key of Object.keys(entry)) if (!keys.includes(key)) issue(ctx, `${at}.${key}`, "is not a relief field");
   };
-  known(value, path, ["hills", "mountains", "clear"]);
+  known(value, path, ["hills", "mountains", "clear", "settlementSmoothing"]);
   let failed = false;
   const number = (at: string, raw: unknown, min: number, max: number): number => {
     const result = requireNumber(ctx, at, raw, min, max);
     if (result === null) failed = true;
     return result ?? 0;
   };
-  const relief: BriefRelief = { clear: structuredClone(DEFAULT_RELIEF_CLEAR) as BriefRelief["clear"] };
+  const smoothing = value.settlementSmoothing;
+  if (smoothing !== undefined) {
+    if (!isRecord(smoothing)) return reject(ctx, path + ".settlementSmoothing", "must be an object");
+    known(smoothing, path + ".settlementSmoothing", ["transition"]);
+  }
+  const transition = smoothing?.transition === undefined ? DEFAULT_SETTLEMENT_TRANSITION
+    : number(path + ".settlementSmoothing.transition", smoothing.transition, 1, 1000);
+  const relief: BriefRelief = { clear: structuredClone(DEFAULT_RELIEF_CLEAR), settlementSmoothing: { transition } };
   if (value.hills !== undefined) {
     if (!isRecord(value.hills)) return reject(ctx, `${path}.hills`, "must be an object");
     known(value.hills, `${path}.hills`, ["height", "wavelength"]);

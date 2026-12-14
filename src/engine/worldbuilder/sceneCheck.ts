@@ -13,6 +13,17 @@
  *
  * Pure and deterministic; dependency-free.
  */
+import { createBriefTerrain } from "./briefTerrain.ts";
+import { sourceDistance, type DistanceSource } from "./field.ts";
+import { planningCore } from "./macroRelief.ts";
+import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
+import { residentialRole } from "./landUse.ts";
+import { deriveSettlementProgram } from "./program.ts";
+import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
+import type { RegionProfile } from "./regionProfile.ts";
+import type { StreetPatterns } from "./stage.ts";
+import { STEP_RISE } from "./terraces.ts";
+import type { WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 
 /** A road surface overlapping a pad by more than this counts as crossing it, metres. */
@@ -121,4 +132,99 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
     }
   }
   return issues;
+}
+
+type Height = (x: number, z: number) => number | null;
+
+/** Equal-area samples, clipped at the map edge. The ring follows the grown outline,
+ * not the brief search radius. Missing ground is never counted as sea level. */
+export function settlementGround(site: GeneratedSite, height: Height, macro: (x: number, z: number) => number) {
+  const shape: DistanceSource = site.core ? { kind: "polygon", polygon: site.core }
+    : { kind: "point", position: site.center, radius: site.coreRadius };
+  const step = Math.max(6, site.coreRadius / 64);
+  const reach = Math.ceil((site.coreRadius + 300) / step);
+  let core = 0, elevation = 0, deviation = 0, slope = 0, maxSlope = 0, ringDeviation = 0;
+  const ring: number[] = [];
+  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
+    const x = site.center[0] + i * step, z = site.center[1] + j * step;
+    const d = sourceDistance(x, z, shape);
+    if ((d > 0 && d < 50) || d > 300) continue;
+    const y = height(x, z);
+    if (y === null) continue;
+    const loss = Math.abs(y - macro(x, z));
+    if (d > 0) {
+      ring.push(y);
+      ringDeviation += loss;
+      continue;
+    }
+    core++;
+    elevation += y;
+    deviation += loss;
+    const dx = (height(x + 2, z) ?? y) - (height(x - 2, z) ?? y);
+    const dz = (height(x, z + 2) ?? y) - (height(x, z - 2) ?? y);
+    const deg = Math.atan(Math.hypot(dx, dz) / 4) * 180 / Math.PI;
+    slope += deg;
+    maxSlope = Math.max(maxSlope, deg);
+  }
+  if (!core) return null;
+  const level = elevation / core;
+  let higher = 0, difference = 0, positive = 0;
+  for (const y of ring) {
+    if (y > level) higher++;
+    difference += y - level;
+    positive += Math.max(0, y - level);
+  }
+  return {
+    coreSamples: core, ringSamples: ring.length, levelM: round(level),
+    pit: ring.length ? {
+      higherShare: Number((higher / ring.length).toFixed(4)),
+      meanDeltaM: round(difference / ring.length), meanRiseM: round(positive / ring.length),
+    } : null,
+    reliefLossM: { core: round(deviation / core), ring: ring.length ? round(ringDeviation / ring.length) : null },
+    slopeDeg: { mean: round(slope / core), max: round(maxSlope) },
+  };
+}
+
+/** PSL.0. Compare the finished terrain (roads and pads baked) with the same
+ * macro terrain without settlements. Road, water and valley bands stay on. */
+export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile: RegionProfile | null,
+  height: Height, patterns: readonly StreetPatterns[]) {
+  if (!recipe.plan.settlements.length) return [];
+  const macro = createBriefTerrain({ ...brief, settlements: [] }).ground;
+  const landscape = siteLandscape(brief);
+  const { sites, pads, parcels } = recipe.generated;
+  return recipe.plan.settlements.map(settlement => {
+    const { id, type } = settlement;
+    const site = sites.find(s => s.settlement === id);
+    const own = pads.filter(p => p.settlement === id);
+    const terraced = new Set(own.flatMap(p => p.building ? [p.building] : []));
+    const program = deriveSettlementProgram(settlement, profile);
+    const wanted = new Map<string, number>();
+    if (program.dwellings) wanted.set(residentialRole(profile), program.dwellings);
+    for (const { role, count } of program.lines) wanted.set(role, (wanted.get(role) ?? 0) + count);
+    const built = new Map<string, number>();
+    for (const p of parcels) {
+      if (p.settlement === id && p.role && p.placement) built.set(p.role, (built.get(p.role) ?? 0) + 1);
+    }
+    const unmet = [...wanted].flatMap(([role, count]) => {
+      const missing = count - (built.get(role) ?? 0);
+      return missing > 0 ? [{ role, count, missing }] : [];
+    });
+    const streets = patterns.find(p => p.settlement === id);
+    return {
+      siteScore: scoreSettlementSite(landscape, settlement.center, {
+        radius: settlement.radius ?? 150, core: planningCore(settlement), shoreMargin: 0,
+        neighbours: recipe.plan.settlements.filter(other => other !== settlement)
+          .map(other => ({ center: other.center, radius: other.radius ?? 150 })),
+        maxSlopeDeg: profile?.roads.local?.maxSlopeDeg ?? 14,
+      }),
+      id, type, center: site?.center ?? null, coreRadius: site?.coreRadius ?? null,
+      ground: site ? settlementGround(site, height, macro) : null,
+      pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow } : null,
+      terraces: own.filter(p => terraced.has(p.building ?? p.id)).length,
+      walls: own.reduce((n, p) => n + (p.walls?.length ?? 0), 0),
+      steps: own.flatMap(p => p.stairs ?? []).reduce((n, s) => n + Math.max(1, Math.ceil((s.high - s.low) / STEP_RISE - 1e-9)), 0),
+      requested: [...wanted.values()].reduce((sum, count) => sum + count, 0), unmet,
+    };
+  });
 }

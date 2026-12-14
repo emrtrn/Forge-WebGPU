@@ -2,7 +2,7 @@
 //   [--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high]
 //   [--island-form broadBody|longRidge|twoRegions|triangular|shelteredBay]
 //   [--settlements village,hamlet,...] [--roads between|exits] [--rivers 0-3] [--lakes 0-3]
-//   [--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] [--force]
+//   [--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] [--force] [--json]
 //
 // Builds a whole greybox world from a few choices into a level folder of a game
 // project (plan 2b `tools/world`; Forge WebGL tools/world/build-random-world.mjs).
@@ -29,7 +29,7 @@ const usage = "Usage: npm run world:random -- --project <dir> --out <level folde
   + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village,hamlet] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
-  + "[--geology on|off] [--geology-density 0..1] [--force]";
+  + "[--geology on|off] [--geology-density 0..1] [--force] [--json]";
 const CHOICES: Record<string, readonly string[]> = {
   size: ["1km", "2km", "4km", "8km", "16km"],
   landform: ["plain", "hills", "mountains", "valley", "island", "coast"],
@@ -57,7 +57,11 @@ function summary(result: RandomWorldRunResult, started: number) {
     placeholders: result.level.counts.placeholders,
     files: result.written.length,
     seconds: Number(((Date.now() - started) / 1000).toFixed(1)),
-    notes: result.notes,
+    notes: [...result.notes, ...result.build.settlements.flatMap(s => {
+      const missing = s.unmet.reduce((sum, line) => sum + line.missing, 0);
+      if (!s.center) return [s.id + " (" + s.type + "): no buildable site"];
+      return missing ? [s.id + " (" + s.type + "): " + missing + " of " + s.requested + " program needs could not be placed"] : [];
+    })],
     deferred: result.build.deferred,
     review: result.build.review,
   };
@@ -92,9 +96,11 @@ async function main(): Promise<void> {
   let out: string | null = null;
   let project: string | null = null;
   let force = false;
+  let json = false;
   let requestMode = false;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
+    if (arg === "--json") { json = true; continue; }
     if (arg === "--force") {
       force = true;
       continue;
@@ -151,6 +157,10 @@ async function main(): Promise<void> {
       geology: worldGeologySelection("auto", "granite", values.geology === "on" ? geologyDensity : 0),
     },
   });
+  if (json) {
+    console.log(JSON.stringify({ ...summary(result, started), seed, settlements: result.build.settlements, warnings: result.build.warnings }));
+    return;
+  }
   for (const note of result.notes) console.warn(`[world:random] ${note}`);
   for (const warning of result.build.warnings) console.warn(`[world:random] ${warning}`);
   const s = summary(result, started);

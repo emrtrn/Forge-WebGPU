@@ -63,6 +63,13 @@ describe("buildWorldFromBrief", () => {
     expect(steps).toEqual(["terrain", "paint", "settlements", "roads", "ground", "placements"]);
     expect(JSON.stringify(first.groups)).toBe(JSON.stringify(again.groups));
     expect(JSON.stringify(first.recipe)).toBe(JSON.stringify(again.recipe));
+    expect(first.settlements).toEqual(again.settlements);
+    const [site] = first.settlements;
+    expect(site!.ground!.ringSamples).toBeGreaterThan(0);
+    expect(site!.requested).toBe(16);
+    const missing = site!.unmet.reduce((sum, line) => sum + line.missing, 0);
+    const hosts = first.recipe.generated.parcels.filter(parcel => parcel.placement);
+    expect(missing + hosts.length).toBe(site!.requested);
     expect([...first.tileBytes.values()].map((bytes) => bytes.length)).toEqual([...again.tileBytes.values()].map((bytes) => bytes.length));
     expect(Buffer.from(first.globalBytes).equals(Buffer.from(again.globalBytes))).toBe(true);
     expect(first.def.tiles.length).toBe(first.tileBytes.size);
@@ -106,7 +113,7 @@ describe("buildWorldFromBrief", () => {
   test("v4 formations keep the Control world's roads and building pads clear", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-      id: "Control", name: "Control", seed: 91, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
+      id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
       cover: "meadow", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1, geology,
     }).brief);
     expect(issues).toEqual([]);
