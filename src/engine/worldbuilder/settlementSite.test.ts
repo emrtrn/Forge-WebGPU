@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { smoothSettlementRelief } from "./macroRelief.ts";
 import { scoreSettlementSite } from "./settlementSite.ts";
 
 test("the same candidate can be scored for a future node, respecting water, shore and spacing", () => {
@@ -14,21 +13,12 @@ test("the same candidate can be scored for a future node, respecting water, shor
   expect(scoreSettlementSite({ height }, [0, 0], { ...request, neighbours: [{ center: [80, 0], radius: 50 }] })).toBeNull();
 });
 
-test("smoothing preserves a lifted incline, filters ridges and leaves distant terrain exact", () => {
-  const terrain = (x: number, z: number) => 145 + .1 * x + 8 * Math.sin(z / 7);
-  const smooth = smoothSettlementRelief(terrain, [{ center: [0, 0], radius: 130 }], 90,
-    { min: [-1024, -1024], max: [1024, 1024] });
-  expect(smooth(0, 0)).toBeCloseTo(145, 2);
-  expect(smooth(90, 10) - smooth(-90, 10)).toBeCloseTo(18, 2);
-  expect(Math.abs(smooth(0, 10) - smooth(0, -10))).toBeLessThan(.1);
-  expect(smooth(220, 6)).toBe(terrain(220, 6));
-});
-
-test("a steep shoulder keeps its uphill direction and level within the core grade limit", () => {
-  const smooth = smoothSettlementRelief((x, z) => 200 + .5 * x - .5 * z, [{ center: [0, 0], radius: 130 }], 120,
-    { min: [-1024, -1024], max: [1024, 1024] });
-  expect(smooth(0, 0)).toBeCloseTo(200, 2);
-  const grade = (smooth(70, -70) - smooth(-70, 70)) / Math.hypot(140, 140);
-  expect(grade).toBeGreaterThan(0);
-  expect(Math.atan(grade) * 180 / Math.PI).toBeCloseTo(10, 2);
+test("a gentle outer ring cannot conceal a steep approach to the town centre", () => {
+  const request = { radius: 320, core: 235, shoreMargin: 0, neighbours: [] };
+  const open = scoreSettlementSite({ height: () => 150 }, [0, 0], request)!;
+  const rim = scoreSettlementSite({
+    height: (x, z) => 150 + Math.max(0, 20 - Math.abs(Math.hypot(x, z) - 32)),
+  }, [0, 0], request)!;
+  expect(rim.suitableShare).toBe(open.suitableShare);
+  expect(rim.score).toBeLessThan(open.score);
 });

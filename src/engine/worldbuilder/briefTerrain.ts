@@ -11,9 +11,8 @@
  *
  * Relief (`terrain.relief`): rolling hills over the whole area and ridged
  * mountains (`macroRelief.ts`) added to the valley ground. The mountains stay
- * off the ground the brief keeps clear — pads, road lines, water and
- * valley floors — within each band's `inner` distance and reach full height
- * `falloff` further out, so a road between two villages runs through a pass.
+ * off explicit landmark pads, water and valley floors. Roads and buildings
+ * modify the finished surface locally after routing and placement.
  * Hills keep `HILLS_KEPT_CLEAR` of their height on that clear ground.
  *
  * Water lines (`water[].line`, listed downstream) carve a bed along a smoothed
@@ -39,7 +38,7 @@
  */
 import type { WorldPoint } from "./normalize.ts";
 import type { DistanceSource } from "./field.ts";
-import { planningCore, smoothSettlementRelief, createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
+import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
@@ -300,6 +299,12 @@ function centreline(line: WorldPoint[]): { points: WorldPoint[]; anchors: number
   return { points, anchors };
 }
 
+/** PSL.1R: shaping, drainage and geology see only the natural landscape.
+ * Keep the full brief for objects, road splines, vegetation and building pads. */
+export function naturalLandscape(brief: WorldBrief): WorldBrief {
+  return { ...brief, settlements: [], roads: { nodes: [], edges: [] } };
+}
+
 /** Shared geometry for macro and local relief protection. */
 export function briefProtectionSources(brief: WorldBrief, shapes = brief.valleys.map((valley) => valleyShape(brief, valley))) {
   const world = (point: [number, number]) => briefToWorld(brief, point);
@@ -335,7 +340,6 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
     if (sources.length) protections.push({ id, sources, ...relief.clear[id] });
   };
   protect("pads", sources.pads.map(({ source }) => source));
-  protect("roads", sources.roads);
   protect("water", sources.water);
   protect("valleyFloors", sources.valleyFloors);
   const bounds = briefWorldBounds(brief);
@@ -387,18 +391,7 @@ export function createBriefTerrain(
     for (const shape of shapes) lowest = Math.min(lowest, valleyShapeGround(shape, seed, x, z));
     return lowest;
   };
-  const raw = baseOcean ? relief : relief ? (x: number, z: number) => valleyGround(x, z) + relief(x, z) : valleyGround;
-  // The smoothing target is the site before the road through its centre was
-  // cut. Outside the patch the full protected signal is returned unchanged.
-  const smoothing = brief.terrain.relief?.settlementSmoothing;
-  const surface = !raw || !smoothing || !brief.settlements.length ? raw : (() => {
-    const open = brief.roads.edges.length
-      ? reliefOffset({ ...brief, roads: { nodes: [], edges: [] } }, shapes, baseOcean) : relief;
-    const target = baseOcean ? open : open ? (x: number, z: number) => valleyGround(x, z) + open(x, z) : valleyGround;
-    return smoothSettlementRelief(raw, brief.settlements.map(s => ({
-      center: briefToWorld(brief, s.center), radius: planningCore(s),
-    })), smoothing.transition, briefWorldBounds(brief), target ?? raw);
-  })();
+  const surface = baseOcean ? relief : relief ? (x: number, z: number) => valleyGround(x, z) + relief(x, z) : valleyGround;
   const rockyCoast = coast && brief.terrain.coast && baseOcean ? (() => {
     const { settlements, pads } = briefProtectionSources(brief, shapes);
     return createCoastTerrain(brief, baseOcean, coast, offset, [

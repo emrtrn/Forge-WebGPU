@@ -86,7 +86,7 @@ function checkParts(world: WorldBuild, brief: WorldBrief) {
   assert.ok(all.triangles > coastal.triangles);
   assert.deepEqual(coastal, brief.seed === 1203
     ? { cliff: 67, ledge: 12, shelf: 0, outcrop: 5, triangles: 10494 }
-    : { cliff: 20, ledge: 67, shelf: 0, outcrop: 11, triangles: 9385 });
+    : { cliff: 37, ledge: 18, shelf: 0, outcrop: 5, triangles: 6900 });
   assert.ok(coastal.cliff > 0 && lip > 0 && slabs > 0 && bluff > 0);
   for (const { kind, from, to } of coast.segments) {
     if (kind !== "cove") continue;
@@ -391,11 +391,14 @@ test("seed 1203 builds a deterministic rocky shore with a walkable descent and m
 }, 30_000);
 
 test("Control keeps the river mouth and protected points clear of coastal rock", () => {
+  // Without a road-cut pass, seed 107 has no natural lake basin. Use the
+  // same high coast with a lake, river mouth and village as the v4 Control.
   const options = {
-    ...BASELINE, id: "Control", name: "Control", seed: 107, mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1,
+    ...BASELINE, id: "Control", name: "Control", seed: 111, mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1,
   } satisfies RandomWorldOptions;
   const { brief, world } = build(options);
   const { ground } = world;
+  assert.equal(brief.settlements.length, 1);
   checkParts(world, brief);
   const v4 = build({ ...options, geology: worldGeologySelection("rugged", "granite", undefined, 4) }).world;
   const before = meadow(v4), after = meadow(world);

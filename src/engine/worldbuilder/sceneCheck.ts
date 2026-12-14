@@ -13,7 +13,6 @@
  *
  * Pure and deterministic; dependency-free.
  */
-import { createBriefTerrain } from "./briefTerrain.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
@@ -138,20 +137,27 @@ type Height = (x: number, z: number) => number | null;
 
 /** Equal-area samples, clipped at the map edge. The ring follows the grown outline,
  * not the brief search radius. Missing ground is never counted as sea level. */
-export function settlementGround(site: GeneratedSite, height: Height, macro: (x: number, z: number) => number) {
+export function settlementGround(site: GeneratedSite, height: Height, natural: Height) {
   const shape: DistanceSource = site.core ? { kind: "polygon", polygon: site.core }
     : { kind: "point", position: site.center, radius: site.coreRadius };
   const step = Math.max(6, site.coreRadius / 64);
   const reach = Math.ceil((site.coreRadius + 300) / step);
   let core = 0, elevation = 0, deviation = 0, slope = 0, maxSlope = 0, ringDeviation = 0;
   const ring: number[] = [];
+  let maxCut = 0, maxFill = 0, changed = 0, samples = 0;
   for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
     const x = site.center[0] + i * step, z = site.center[1] + j * step;
     const d = sourceDistance(x, z, shape);
-    if ((d > 0 && d < 50) || d > 300) continue;
+    if (d > 300) continue;
     const y = height(x, z);
-    if (y === null) continue;
-    const loss = Math.abs(y - macro(x, z));
+    const before = natural(x, z);
+    if (y === null || before === null) continue;
+    const loss = Math.abs(y - before);
+    samples++;
+    if (loss > .01) changed++;
+    maxCut = Math.max(maxCut, before - y);
+    maxFill = Math.max(maxFill, y - before);
+    if (d > 0 && d < 50) continue;
     if (d > 0) {
       ring.push(y);
       ringDeviation += loss;
@@ -180,17 +186,17 @@ export function settlementGround(site: GeneratedSite, height: Height, macro: (x:
       higherShare: Number((higher / ring.length).toFixed(4)),
       meanDeltaM: round(difference / ring.length), meanRiseM: round(positive / ring.length),
     } : null,
+    earthwork: { samples, changedOver1cm: changed, maxCutM: round(maxCut), maxFillM: round(maxFill) },
     reliefLossM: { core: round(deviation / core), ring: ring.length ? round(ringDeviation / ring.length) : null },
     slopeDeg: { mean: round(slope / core), max: round(maxSlope) },
   };
 }
 
-/** PSL.0. Compare the finished terrain (roads and pads baked) with the same
- * macro terrain without settlements. Road, water and valley bands stay on. */
+/** Compare the same tiled surface before and after local road and pad edits.
+ * The natural sample includes the same geology, water beds and interpolation. */
 export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile: RegionProfile | null,
-  height: Height, patterns: readonly StreetPatterns[]) {
+  height: Height, natural: Height, patterns: readonly StreetPatterns[]) {
   if (!recipe.plan.settlements.length) return [];
-  const macro = createBriefTerrain({ ...brief, settlements: [] }).ground;
   const landscape = siteLandscape(brief);
   const { sites, pads, parcels } = recipe.generated;
   return recipe.plan.settlements.map(settlement => {
@@ -219,7 +225,7 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
         maxSlopeDeg: profile?.roads.local?.maxSlopeDeg ?? 14,
       }),
       id, type, center: site?.center ?? null, coreRadius: site?.coreRadius ?? null,
-      ground: site ? settlementGround(site, height, macro) : null,
+      ground: site ? settlementGround(site, height, natural) : null,
       pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow } : null,
       terraces: own.filter(p => terraced.has(p.building ?? p.id)).length,
       walls: own.reduce((n, p) => n + (p.walls?.length ?? 0), 0),

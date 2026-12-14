@@ -28,13 +28,13 @@ const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(
 const scenes = [
   ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5, "82c4b04196cd9a7926d37fba92a30a55", [3, 10, 2, 8], [16, 36, 6, 13]],
   ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
-  ["Control", "coast", 111, "rugged", "granite", [18, 36], 9, 5, "2092f22fb22b74b9855c5848f65ea552", [2, 8, 1, 7], [8, 30, 4, 12]],
+  ["Control", "coast", 111, "rugged", "granite", [39, 57], 9, 5, "0ee92a92351d3e8fd0fc9833d3c3c731", [2, 8, 1, 7], [8, 30, 4, 12]],
 ] as const;
 
 const acceptedLedges = {
   Coast: ["7c1bc2a67b42023fc9d6a98979256d51", "06c871ac268ef4591b43da53896773a3"],
   Valley: ["bde4b48d382942a5d30bd37ee039cd2d", "b948bfc9a30d2697dc7e15e99baf889b"],
-  Control: ["4b647a152241c89f55c45089414b9802", "c75e0ae9d3b60cf24a2decd70f2527b8"],
+  Control: ["9fc98346a59c554e9c3d7055a200804e", "1fb414c63bed936cbe8a47336fc848e6"],
 } as const;
 
 function edgeClearance(a: GeologyFormation, b: GeologyFormation): number {

@@ -1,6 +1,6 @@
 // PSL.1. World XZ throughout. A future road graph can supply its node positions
 // instead of the stratified grid. Scoring neither lays roads nor consumes RNG.
-import { briefProtectionSources, createBriefTerrain } from "./briefTerrain.ts";
+import { briefProtectionSources, createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { sourceDistance } from "./field.ts";
 import { oceanLandDistance } from "./island.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
@@ -49,6 +49,19 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
   const flat = Math.tan(CONTOUR_MIN_SLOPE_DEG * Math.PI / 180);
   const slope = (a: number, b: number) => Math.hypot(h(a + 8, b) - h(a - 8, b), h(a, b + 8) - h(a, b - 8)) / 16;
   const central = slope(x, z);
+  // The first equal-area ring of a town starts ~96 m from its centre.
+  // Without a smoothed pad, a good ring can surround an unusable junction.
+  // Probe uninterrupted, street-sized runs through the first two lot depths.
+  let approach = 0;
+  const step = Math.min(16, core / 5);
+  for (const [dx, dz] of directions) {
+    for (let k = 1; k <= 5; k++) {
+      const g = slope(x + k * step * dx, z + k * step * dz);
+      if (g > grade) break;
+      approach += 1 - .5 * g / grade;
+    }
+  }
+  const access = approach / (5 * directions.length);
   let suitable = 0, gentle = 0, width = 0, level = 0;
   const rim: number[] = [];
   for (const [dx, dz] of directions) {
@@ -83,12 +96,12 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
     : lower >= 4 ? "shoulder" : higher >= 4 ? "foot" : "plain";
   const terrain = { valleyFloor: 1, riverbank: 1, saddle: .8, shoulder: .7, foot: .6, plain: .5, summit: -1 };
   const enclosure = Math.max(0, delta.reduce((a, b) => a + b, 0) / delta.length);
-  const score = (4 * suitable + gentle + 2 * width) / count
+  const score = 6 * access + (4 * suitable + gentle + 2 * width) / count
     - Math.min(2, central / grade) - Math.min(2, enclosure / 20)
     + .45 * terrain[kind] + .2 * Math.min(1, spacing / 300)
     + .3 * Math.max(0, 1 - Math.abs(water - core - 80) / 300)
     + .2 * Math.max(0, 1 - (inland - shoreMargin) / 300);
-  return { center, score, kind, suitableShare: suitable / count, flatShare: gentle / count, widthM: 2 * core * width / count };
+  return { center, score, kind, access, suitableShare: suitable / count, flatShare: gentle / count, widthM: 2 * core * width / count };
 }
 
 /** Stratified grid in world space with a seed-dependent phase. Narrow valleys
@@ -110,8 +123,8 @@ export function* settlementCandidates(half: number, margin: number, phase: World
 }
 
 /** Same unprotected macro surface for generated and authored sites. */
-export function siteLandscape(brief: WorldBrief): SiteLandscape {
-  const open = { ...brief, settlements: [], roads: { nodes: [], edges: [] } };
+export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height } {
+  const open = naturalLandscape(brief);
   const terrain = createBriefTerrain(open);
   const { min, max } = briefWorldBounds(open);
   const { water } = briefProtectionSources(open);

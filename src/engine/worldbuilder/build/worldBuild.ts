@@ -47,7 +47,7 @@ import {
   type WorldTerrainSpline,
 } from "../../terrain/terrainTypes.ts";
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
-import { createBriefTerrain, type BriefTerrain } from "../briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
@@ -353,11 +353,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const generated = input.generated ?? (() => null);
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
   const bounds = briefWorldBounds(brief);
-  const base = createBriefTerrain(brief);
-  const geology = planTerrainGeology(brief, base, input.geologyProfile);
-  const shaped = shapeBriefTerrain(brief, base, geology);
+  const landscape = naturalLandscape(brief);
+  const base = createBriefTerrain(landscape);
+  const geology = planTerrainGeology(landscape, base, input.geologyProfile);
+  const shaped = shapeBriefTerrain(landscape, base, geology);
   const pass = naturalTerrainPass(brief, input.geologyProfile) ?? input.terrainExperiment;
-  const ground = pass && geology ? pass.shape(brief, shaped, geology) : shaped;
+  const ground = pass && geology ? pass.shape(landscape, shaped, geology) : shaped;
   const formationPlan = geology && geology.selection.generatorVersion >= 4
     ? planFormations(brief, ground, geology, input.geologyProfile!) : [];
   const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
@@ -738,7 +739,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     playerStart: start ? [start[0], savedCoordinate(startHeight! + 2), start[1]] : null,
     recipe,
     stages,
-    settlements: checkSettlements(brief, recipe, profile, sampleHeight, stages.flatMap(run => run.streetPatterns ?? [])),
+    settlements: checkSettlements(brief, recipe, profile, sampleHeight, (x, z) => terrainHeightAt(def, plannedTiles, x, z),
+      stages.flatMap(run => run.streetPatterns ?? [])),
     ground,
     ...(brief.ocean ? { ocean: {
       openEdges: brief.terrain.coast ? [brief.terrain.coast.seaSide] : ["west", "east", "north", "south"],

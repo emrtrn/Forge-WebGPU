@@ -56,6 +56,9 @@ test("settlement metrics follow the built outline, ignore off-map samples and ke
     return x > 0 ? 32 : x < 0 ? 8 : 20;
   }, () => 23)!;
   assert.equal(report.reliefLossM.core, 3);
+  assert.equal(report.earthwork.maxCutM, 15);
+  assert.equal(report.earthwork.maxFillM, 9);
+  assert.equal(report.earthwork.changedOver1cm, report.earthwork.samples);
   assert.equal(report.pit!.meanDeltaM, 0);
   assert.ok(report.pit!.higherShare > .48 && report.pit!.higherShare <= .5);
   assert.ok(report.pit!.meanRiseM > 5);

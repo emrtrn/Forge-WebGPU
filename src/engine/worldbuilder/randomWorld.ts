@@ -9,19 +9,18 @@
  * camera. The brief it writes is an ordinary `*.worldbrief.json`, so a random
  * world can be kept, read and edited like a planned one.
  *
- * Rivers and lakes have a separate random stream. Estimated drainage
- * informs settlement selection before the final water pass.
+ * Rivers and lakes are fixed before sites and roads are chosen.
  *
  * Pure and deterministic; dependency-free. Placement on the ground is the
  * builder's: this module only lays out where things go.
  */
 import type { AssetId } from "../../core/index.ts";
-import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, DEFAULT_SETTLEMENT_TRANSITION, normalizeWorldBrief, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
+import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
 import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, worldOceanGridFits, type SeaSide } from "./island.ts";
 import type { RoadClass } from "./vocabulary.ts";
 import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, settlementCandidates, siteLandscape, type SiteRequest } from "./settlementSite.ts";
-import { randomWater } from "./randomWater.ts";
+import { randomWater, SETTLEMENT_WATER_GAP, EXIT_GAP } from "./randomWater.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
 import { islandBearing } from "./islandRelief.ts";
@@ -282,13 +281,12 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   };
 
   const smallIsland = options.size === "1km" && !!island?.reliefForm;
+  const compactShore = smallIsland || (options.size === "1km" && !!coastal);
   // Relief: the landform's hills and mountains; the valley keeps its floor.
   const relief: Partial<BriefRelief> = {
-    settlementSmoothing: { transition: smallIsland ? 48 : DEFAULT_SETTLEMENT_TRANSITION },
     clear: {
       ...structuredClone(DEFAULT_RELIEF_CLEAR),
       pads: { inner: 40, falloff: round(200 + 200 * scale) },
-      roads: { inner: 20, falloff: round(120 + 120 * scale) },
     },
   };
   const mountains = {
@@ -309,7 +307,6 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       const family = island.reliefForm;
       // A 1 km island has much less space between its beach and the crest.
       const total = (relief.mountains.height + relief.mountains.lift) * Math.min(1, Math.sqrt(extent / 2048));
-      if (smallIsland) relief.clear!.roads.falloff = 90;
       relief.mountains.directionDeg = family === "shelteredBay" ? round(bayRidge! * 180 / Math.PI) : islandBearing(island.outline, family);
       relief.mountains.spurStretch = family === "longRidge" ? .32 : family === "twoRegions" ? .68 : .5;
       relief.mountains.wavelength = round(220 + extent * .18);
@@ -383,14 +380,14 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     rivers: options.rivers ?? 0, lakes: options.lakes ?? 0, seed: options.seed, size: options.size,
     shelf: LAKE_SHELVES[options.cover ?? "forest"],
   };
-  // Estimate drainage before siting. The final water pass still honours the
-  // chosen sites and exits, including the existing flood safety distances.
+  // Settle around existing water. Never reroute a river to accommodate a town.
+  brief.water = randomWater(brief, waterOptions, notes);
+  if (!options.settlements.length) return { brief, notes };
+  const normalized = normalizeWorldBrief(brief);
+  if (!normalized.brief) throw new Error(normalized.issues.join("; "));
+  const land = siteLandscape(normalized.brief);
   const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number }> = [];
-  if (options.settlements.length) {
-    const preview = randomWater(brief, waterOptions, []);
-    const normalized = normalizeWorldBrief({ ...brief, water: preview });
-    if (!normalized.brief) throw new Error(normalized.issues.join("; "));
-    const land = siteLandscape(normalized.brief);
+  {
     const neighbours: SiteRequest["neighbours"][number][] = [];
     options.settlements.forEach((settlement, index) => {
       const spec = SETTLEMENT_TYPES[settlement.type];
@@ -399,19 +396,37 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       const core = planningCore({ radius, population });
       const shoreMargin = smallIsland ? Math.max(90, core * .75) : Math.max(90, radius * .6 + 30);
       // Leave extra runout to the edge for high mountain passes.
-      const runout = options.landform === "mountains" ? Math.min(.21 * extent, core + DEFAULT_SETTLEMENT_TRANSITION + 120) : 0;
+      const runout = options.landform === "mountains" ? Math.min(.21 * extent, core + 240) : 0;
       const margin = Math.max(radius * .6 + 40, .1 * extent, core + 10, runout);
       // On a compact island allow searches to overlap. Keep the actual
       // cores apart without reducing either search radius or population.
       const spacingRadius = smallIsland ? core / .9 : radius;
       const request = { radius: spacingRadius, core, shoreMargin, neighbours };
       let best: ReturnType<typeof scoreSettlementSite> = null;
-      for (const center of settlementCandidates(half, margin, [next(), next()], smallIsland, valley ? floorAt : undefined)) {
+      const phase: Point = [next(), next()];
+      const gap = radius * SETTLEMENT_WATER_GAP.share;
+      // A river can occupy the whole valley floor. Try the adjoining foot
+      // slopes before reporting a shortfall, without consuming another seed.
+      const candidates = function* () {
+        yield* settlementCandidates(half, margin, phase, compactShore || options.landform === "mountains", valley ? floorAt : undefined);
+        if (!best && valley && (waterOptions.rivers || waterOptions.lakes)) {
+          yield* settlementCandidates(half, margin, phase, true, north => {
+            const [west, east] = floorAt(north);
+            return [west - core, east + core];
+          });
+        }
+      };
+      for (const center of candidates()) {
+        if (land.river(...center) < gap + SETTLEMENT_WATER_GAP.river ||
+            land.lake(...center) < gap + SETTLEMENT_WATER_GAP.lake) continue;
         const site = scoreSettlementSite(land, center, request);
         if (!site) continue;
         if (smallIsland || bayRidge !== undefined) {
           const [x, z] = center;
-          if (smallIsland) site.score -= land.height(x, z) / 8;
+          // On short islands a broad summit can look more accessible than
+          // the lower shore. Keep the low-ground preference at the scale
+          // of the added local access score (six points over 18 m).
+          if (smallIsland) site.score -= land.height(x, z) / 3;
           site.score -= islandSiteCost([x, -z], placed, oceanLandDistance(coast!, x, z), coast!.distance) / 100;
           if (bayRidge !== undefined) {
             const across = x * Math.cos(bayRidge) + z * Math.sin(bayRidge);
@@ -494,13 +509,30 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     const exits: Array<[typeof largest, number]> = (placed.length === 1 && options.roads === "between") || opposite === first ? [[largest, first]] : [[largest, first], [second, opposite]];
     exits.forEach(([settlement, side], index) => {
       const id = `exit-${index + 1}`;
-      nodes.push({ id, at: border(settlement.at, side), kind: "end" });
+      const at = border(settlement.at, side);
+      const axis = side % 2 === 0 ? 0 : 1;
+      const start = at[axis];
+      const dry = () => land.river(at[0], -at[1]) >= EXIT_GAP && land.lake(at[0], -at[1]) >= EXIT_GAP &&
+        (!coast || oceanLandDistance(coast, at[0], -at[1]) > 80);
+      // Search both ways along this edge instead of moving the water.
+      for (let shift = 16; !dry() && shift < extent; shift += 16) {
+        for (const sign of [1, -1]) {
+          const value = start + sign * shift;
+          if (Math.abs(value) > half - inset) continue;
+          at[axis] = value;
+          if (dry()) break;
+        }
+      }
+      if (!dry()) {
+        notes.push("road " + id + ": no dry exit along this edge; left out");
+        return;
+      }
+      nodes.push({ id, at, kind: "end" });
       edges.push({ id: `${settlement.id}-${id}`, from: settlement.id, to: id, roadClass: settlement.type === "hamlet" ? "local" : "collector" });
     });
   }
 
   brief.settlements = placed.map((entry) => ({ id: entry.id, type: entry.type, center: entry.at, radius: entry.radius, population: entry.population }));
   brief.roads = { nodes, edges };
-  brief.water = randomWater(brief, waterOptions, notes);
   return { brief, notes };
 }

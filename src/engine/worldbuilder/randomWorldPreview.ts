@@ -13,7 +13,7 @@
  *
  * Pure and deterministic; dependency-free.
  */
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
@@ -85,13 +85,14 @@ export function randomWorldPreview(
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
-  const base = createBriefTerrain(brief);
-  const geology = planTerrainGeology(brief, base, profile);
+  const landscape = naturalLandscape(brief);
+  const base = createBriefTerrain(landscape);
+  const geology = planTerrainGeology(landscape, base, profile);
   // Past 2 km a default preview pixel spans over 12 m and erosion would double its time.
-  const shaped = shapeBriefTerrain(brief, base, geology, worldExtent(options.size) > 2048);
+  const shaped = shapeBriefTerrain(landscape, base, geology, worldExtent(options.size) > 2048);
   // Use the same relief as Create. Footprints and final paint require the seated models.
   const pass = naturalTerrainPass(brief, profile);
-  const terrain = pass && geology ? pass.shape(brief, shaped, geology) : shaped;
+  const terrain = pass && geology ? pass.shape(landscape, shaped, geology) : shaped;
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
   const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
   const { min, max } = briefWorldBounds(brief);

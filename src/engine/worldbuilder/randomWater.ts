@@ -1,12 +1,12 @@
 // Ported from Forge WebGL engine/worldbuilder/randomWater.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Random rivers and lakes (RANDOM_WORLD_PLAN step 3), added to a random world
- * brief on a separate random stream. PSL.1 also samples prospective drainage
- * before siting, then runs the final pass with roads and settlements.
+ * brief on a separate random stream before random roads and settlements.
+ * Callers supplying existing sites receive the original clearance checks.
  *
  * Order:
  * 1. The brief's ground without water (`createBriefTerrain`: valley, hills,
- *    mountains, settlement smoothing and road clearances) is sampled on a grid.
+ *    mountains) is sampled on a grid.
  * 2. Water drains over it (priority flood from the map edge): every cell knows
  *    the cell it flows to, and the pits it would fill. Settlements, with a
  *    margin, are not ground water may cross, so rivers flow round them.
@@ -54,7 +54,7 @@ export const SETTLEMENT_WATER_GAP = { share: 0.5, river: 170, lake: 100 };
  */
 export const LAKE_RING_RISE = 6;
 /** Rivers do not reach the map edge this close to a road leaving it, metres. */
-const EXIT_GAP = 80;
+export const EXIT_GAP = 80;
 /** Most rivers and lakes a random world asks for. */
 export const MAX_RANDOM_WATER = 3;
 
@@ -181,14 +181,14 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   const [minRadius, maxRadius] = LAKE_RADII[options.size];
   const lakes: Lake[] = [];
   /** How much the ground rises round a shore of `radius` (its irregular outline reaches 1.25 × radius). */
-  const ringRise = ([cx, cz]: WorldPoint, radius: number): number => {
+  const ringRise = ([cx, cz]: WorldPoint, radius: number, limit = LAKE_RING_RISE): number => {
     let [low, high] = [Infinity, -Infinity];
     for (let k = 0; k < 24; k += 1) {
       const angle = (k / 24) * Math.PI * 2;
       for (const reach of [0.85 * radius, 1.25 * radius + LAKE_TRANSITION]) {
         const value = terrain.ground(cx + reach * Math.cos(angle), cz + reach * Math.sin(angle));
         [low, high] = [Math.min(low, value), Math.max(high, value)];
-        if (high - low > LAKE_RING_RISE) return high - low;
+        if (high - low > limit) return high - low;
       }
     }
     return high - low;
@@ -345,8 +345,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     // Every spot is tried at full size before any at a smaller one, so a lake shrinks only where none fits.
     while (lakes.length < lakeCount) {
       const wanted = minRadius + next() * (maxRadius - minRadius) * 0.5;
-      const placed = FIT_SCALES.some((scale) => gentle.some((cell) => {
-        const centre = at(cell);
+      const place = (centre: WorldPoint, scale: number) => {
         const radius = fitRadius(centre, wanted, [scale]);
         if (radius === null || !courses.every((course) => course.cells.every((index) => {
           const [x, z] = at(index);
@@ -354,7 +353,22 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
         }))) return false;
         addLake(centre, radius);
         return true;
-      }));
+      };
+      let placed = FIT_SCALES.some(scale => gentle.some(index => place(at(index), scale)));
+      // A natural basin can lie between drainage cells. Refine only near misses
+      // at the existing minimum radius, retaining the full shore-rise test.
+      if (!placed && brief.terrain.relief?.hills && !brief.terrain.relief.mountains && !terrain.ocean) {
+        const radius = .35 * minRadius;
+        const near = LAKE_RING_RISE + cell / 4;
+        placed = gentle.some(index => {
+          const centre = at(index);
+          if (!lakeFits(centre, radius) || ringRise(centre, radius, near) > near) return false;
+          for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) {
+            if (place([centre[0] + i * cell / 8, centre[1] + j * cell / 8], 0)) return true;
+          }
+          return false;
+        });
+      }
       if (!placed) break;
     }
   }
