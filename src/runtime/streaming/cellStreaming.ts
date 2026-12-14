@@ -20,6 +20,7 @@
 //   captures their final state in the ledger. In a physics world, additions
 //   and removals share one chunk between fixed steps: Rapier processes their
 //   collider changes in the next step. Actors and their colliders leave together.
+//   Actor trees claimed by vehicle entry stay in the world for this play session.
 // - Readiness: while cells are in flight or waiting to activate, a `busy`
 //   hold keeps the page from reporting ready (data-forge-ready).
 //
@@ -117,6 +118,8 @@ export interface CellStreaming {
   isCellActive(key: string): boolean;
   /** Every listed cell near a point has finished adding its actors. */
   isAreaActive(position: readonly [number, number], radius: number): boolean;
+  /** Keeps these loaded root actors and their children for this play session. False while a tree's cell is joining or leaving. */
+  retainActorTrees(roots: readonly ActorId[]): boolean;
   /** Every cell the subsystem tracks; an untracked listed cell is Unloaded. */
   forEachCell(visit: (key: string, state: WorldCellState, failed: boolean) => void): void;
   /** Resolves once every cell within `radius` of the position is active (a later update). */
@@ -155,6 +158,8 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
   const stopFixedStep = physics?.onFixedStep(() => { actorTurn = true; });
   /** Cell -> its resident actors in assembly order (parents first). */
   const live = new Map<string, ActorId[]>();
+  /** Claimed actors keep their authored state for checkpoints, independently of their source cells. */
+  const retained = new Set<ActorId>();
   /** Cells whose actors are still joining, in activation order: the documents left to add. */
   const joining = new Map<string, ActorDoc[]>();
   /** Cells that left range and still have actors to unload. */
@@ -179,7 +184,7 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
     const ctx = createContext({ strict: false });
     const docs: ActorDoc[] = [];
     for (const doc of payload.actors) {
-      if (resident.has(doc.id) || ledger.isRemoved(doc.id)) continue;
+      if (resident.has(doc.id) || retained.has(doc.id) || ledger.isRemoved(doc.id)) continue;
       const cls = doc.class === null ? undefined : options.resolveClass(doc.class);
       const authoredState: ActorStateSnapshot = { transform: doc.transform, components: effectiveComponents(doc, cls) };
       authored.set(doc.id, authoredState);
@@ -377,6 +382,22 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
       }
       return true;
     },
+    retainActorTrees(roots) {
+      const requested = new Set(roots);
+      const cells = [...live].filter(([, ids]) => ids.some((id) => requested.has(id)));
+      if (cells.some(([key]) => joining.has(key) || leaving.has(key))) return false;
+      for (const [key, ids] of cells) {
+        // The cell's assembly order visits ancestors before their children.
+        live.set(key, ids.filter((id) => {
+          const parent = world.context.actor(id)?.parent;
+          if (!requested.has(id) && (!parent || !retained.has(parent))) return true;
+          retained.add(id);
+          return false;
+        }));
+        renderReady.delete(key);
+      }
+      return true;
+    },
     forEachCell: (visit) => subsystem.forEachCell(visit),
     waitForArea: (position, radius) => subsystem.waitForArea(position, radius),
     dispose() {
@@ -385,6 +406,8 @@ export function createCellStreaming(options: CellStreamingOptions): CellStreamin
       stopFixedStep?.();
       subsystem.dispose();
       for (const key of leaving) unload(key, Infinity);
+      if (retained.size > 0) world.removeActors([...retained]);
+      retained.clear();
       hold?.();
       hold = null;
     },

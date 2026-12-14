@@ -624,6 +624,24 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     ];
   }
 
+  /** Closest point on any enabled solid collider of these bodies, in world space. */
+  closestColliderPoint(entityIds: Iterable<string>, point: Vec3, maxDistance: number): { point: Vec3; distance: number } | null {
+    const origin = vectorFromVec3(point);
+    let nearest: { point: Vec3; distance: number } | null = null;
+    for (const id of entityIds) {
+      for (const collider of this.rapierBodies.get(id)?.colliders ?? []) {
+        if (!collider.isEnabled() || collider.isSensor()) continue;
+        const projection = collider.projectPoint(origin, true);
+        if (!projection) continue;
+        if (projection.isInside) return { point, distance: 0 };
+        const { x, y, z } = projection.point;
+        const distance = Math.hypot(x - origin.x, y - origin.y, z - origin.z);
+        if (distance <= maxDistance && (!nearest || distance < nearest.distance)) nearest = { point: [x, y, z], distance };
+      }
+    }
+    return nearest;
+  }
+
   /**
    * World-space linear velocity (units/s) of a simulated body, backing the
    * runtime `world.velocityOf` (A6). Only meaningful for a live Rapier dynamic

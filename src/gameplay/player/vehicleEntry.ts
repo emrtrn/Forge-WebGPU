@@ -1,5 +1,5 @@
 import type { ActorId, SubsystemContext, Vec3, WorldActor } from "../../core/index.ts";
-import { length, rotate } from "../../engine/math/affine.ts";
+import { length, rotate, sub } from "../../engine/math/affine.ts";
 import { PhysicsRuntimeKey, PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { NEUTRAL_VEHICLE_INPUT, type VehicleMotionState, type VehicleState } from "../../engine/physics/vehicle/vehicleTypes.ts";
 import { VehicleServiceKey, type VehicleEntryService } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -46,21 +46,20 @@ export function createVehicleEntry(
           !world.componentsOf("forge.characterMovement").some(({ actor }) => actor.id === pawn.id)) return null;
       let nearest: ActorId | null = null;
       let bestDistance = ENTER_RADIUS;
-      const from = pawn.transform.p;
+      const [x, y, z] = pawn.transform.p;
+      const from: Vec3 = [x, y + 0.85, z];
       for (const car of candidates()) {
         if (car.id === pawn.id || car.parent !== null || !vehicles()?.state(car.id)) continue;
-        const to = car.transform.p;
-        const distance = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-        if (distance > bestDistance || (distance === bestDistance && nearest !== null)) continue;
-        const blocked = query.castRay({
-          origin: [from[0], from[1] + 0.85, from[2]], direction: [to[0] - from[0], to[1] - from[1] - 0.85, to[2] - from[2]],
-          distance: Math.hypot(to[0] - from[0], to[1] - from[1] - 0.85, to[2] - from[2]),
+        const target = physics.physics.closestColliderPoint(physics.ids(car.id), from, bestDistance);
+        if (!target || (target.distance === bestDistance && nearest !== null)) continue;
+        const blocked = target.distance > 0 && query.castRay({
+          origin: from, direction: sub(target.point, from), distance: target.distance,
         }, { physicalChannel: "pawn", ignore: [pawn.id, car.id] });
         if (blocked) continue;
         nearest = car.id;
-        bestDistance = distance;
+        bestDistance = target.distance;
       }
-      if (!nearest) return null;
+      if (!nearest || world.services.get(CellStreamingKey)?.retainActorTrees([nearest, pawn.id]) === false) return null;
       session = { pawn: pawn.id, car: nearest, restoreCollision: physics.suspendCollision(pawn.id), exiting: false };
       player.possess(nearest);
       return nearest;
