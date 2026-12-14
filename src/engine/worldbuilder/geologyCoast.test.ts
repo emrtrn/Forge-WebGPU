@@ -394,7 +394,7 @@ test("Control keeps the river mouth and protected points clear of coastal rock",
   // Without a road-cut pass, seed 107 has no natural lake basin. Use the
   // same high coast with a lake, river mouth and village as the v4 Control.
   const options = {
-    ...BASELINE, id: "Control", name: "Control", seed: 111, mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1,
+    ...BASELINE, id: "Control", name: "Control", seed: 111, mountainHeight: "high", settlements: [{ type: "village", population: 180 }], roads: "exits", lakes: 1, rivers: 1,
   } satisfies RandomWorldOptions;
   const { brief, world } = build(options);
   const { ground } = world;

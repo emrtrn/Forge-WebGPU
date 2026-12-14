@@ -198,7 +198,7 @@ export function createMacroRelief(options: MacroReliefOptions) {
 }
 
 // Before the profile is loaded, approximate the demand of the neutral program
-// (69 / 133 / 234 m). The search radius never changes the requested population.
+// from population. The search radius caps the estimate, not the population.
 export function planningCore({ radius = 150, population }: { radius?: number; population?: number }): number {
   return population === undefined ? radius * .72 : Math.min(radius, Math.sqrt(1200 + 90 * population));
 }

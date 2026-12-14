@@ -76,7 +76,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     const options: RandomWorldOptions = {
       id: name, name, landform, seed, size: "1km", cover: "meadow", mountainHeight: "medium", settlements: [],
       roads: "between", rivers: 0, lakes: 0, ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
-      ...(name === "Control" ? { mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1 } : {}),
+      ...(name === "Control" ? { mountainHeight: "high", settlements: [{ type: "village", population: 180 }], roads: "exits", rivers: 1, lakes: 1 } : {}),
     };
     const normalized = normalizeWorldBrief(randomWorldBrief(options).brief);
     assert.deepEqual(normalized.issues, []);

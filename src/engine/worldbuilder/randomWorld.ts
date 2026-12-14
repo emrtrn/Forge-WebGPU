@@ -48,9 +48,9 @@ export type MountainHeight = (typeof MOUNTAIN_HEIGHTS)[number];
 
 /** Default population and reach of each settlement type. */
 export const SETTLEMENT_TYPES = {
-  hamlet: { population: 40, radius: 90 },
-  village: { population: 180, radius: 200 },
-  town: { population: 600, radius: 320 },
+  hamlet: { population: 24, radius: 90 },
+  village: { population: 75, radius: 200 },
+  town: { population: 180, radius: 320 },
 } as const;
 export type SettlementType = keyof typeof SETTLEMENT_TYPES;
 

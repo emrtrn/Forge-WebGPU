@@ -234,7 +234,8 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       })]));
     const settlements = el("div", "detail-row");
     const settlementLabel = el("span", "", "Settlements");
-    settlementLabel.title = "Yerleşimler ve türleri. Hamlet: mezra (~40 kişi), Village: köy (~180), Town: kasaba (~600). Yer kalmazsa yerleşim çıkarılır.";
+    settlementLabel.title = `Hamlet (mezra) ${SETTLEMENT_TYPES.hamlet.population} kişi, Village (köy) ${SETTLEMENT_TYPES.village.population} kişi, `
+      + `Town (kasaba) ${SETTLEMENT_TYPES.town.population} kişi. Yer kalmazsa yerleşim çıkarılır.`;
     const settlementBox = el("div", "random-world-settlements");
     const chips = el("div", "random-world-chips");
     const adders = el("div", "random-world-add");

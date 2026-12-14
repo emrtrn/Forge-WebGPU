@@ -49,7 +49,7 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
   const flat = Math.tan(CONTOUR_MIN_SLOPE_DEG * Math.PI / 180);
   const slope = (a: number, b: number) => Math.hypot(h(a + 8, b) - h(a - 8, b), h(a, b + 8) - h(a, b - 8)) / 16;
   const central = slope(x, z);
-  // The first equal-area ring of a town starts ~96 m from its centre.
+  // The first equal-area ring starts about 41% of the core radius from the centre.
   // Without a smoothed pad, a good ring can surround an unusable junction.
   // Probe uninterrupted, street-sized runs through the first two lot depths.
   let approach = 0;

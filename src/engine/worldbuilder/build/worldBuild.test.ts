@@ -114,7 +114,7 @@ describe("buildWorldFromBrief", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
-      cover: "meadow", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1, geology,
+      cover: "meadow", settlements: [{ type: "village", population: 180 }], roads: "exits", rivers: 1, lakes: 1, geology,
     }).brief);
     expect(issues).toEqual([]);
     const rock = brief!.models.find((model) => model.role === "prop.rock" && model.variant === "high");
