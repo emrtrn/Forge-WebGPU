@@ -65,6 +65,8 @@ export interface PlannedParcel {
   edge?: string;
   /** Mean ground slope, degrees. */
   slopeDeg: number;
+  /** Arc length of this parcel's usable road front, metres. */
+  frontageM: number;
   /** Steeper than the limit: open land. */
   steep: boolean;
 }
@@ -139,6 +141,7 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
           street: street.id,
           ...(street.edge === undefined ? {} : { edge: street.edge }),
           slopeDeg: Number(slopeDeg.toFixed(1)),
+          frontageM: end - slot,
           steep: slopeDeg > request.maxSlopeDeg,
         });
       }

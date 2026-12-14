@@ -38,8 +38,9 @@ import { roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
-import { checkScene, type CheckRoad } from "../sceneCheck.ts";
+import { checkOverlaps, checkScene } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
+import { streetLines } from "../masks.ts";
 import { retainPad, STEP_RISE, terracePad, WALL_FALLOFF, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
 import { LAND_USES, type LandUse } from "../vocabulary.ts";
 import { hashSeed } from "./parcels.ts";
@@ -176,27 +177,36 @@ export const buildingsStage: WorldStage = {
       const { placement: _old, ...rest } = parcel;
       return placement === undefined ? rest : { ...rest, placement };
     });
-    warnings.push(...sceneWarnings(input, pads));
-    return { placements, generated: { parcels, pads }, warnings };
+    const roads = streetLines(input).lines.flatMap(line => line.heights ? [{
+      id: line.id, width: 2 * Math.max(...line.halfWidths),
+      points: line.points.map(([x, z], i): [number, number, number] => [x, line.heights![i]!, z]),
+    }] : []);
+    const roadIssues = checkScene(roads, pads);
+    const padOverlaps = checkOverlaps("padOverlap", pads.map(pad => ({ ...pad, group: pad.building ?? pad.id })));
+    const padById = new Map(pads.map(pad => [pad.id, pad]));
+    const footprints = placements.flatMap(({ placement }) => {
+      const pad = padById.get(placement.id);
+      if (!pad || !Array.isArray(placement.scale)) return [];
+      const [x, , z] = placement.position;
+      const halfWidth = placement.scale[0] * SHAPE_PRIMITIVE_SIZE / 2;
+      const halfDepth = placement.scale[2] * SHAPE_PRIMITIVE_SIZE / 2;
+      const yaw = (placement.rotation?.[1] ?? 0) * Math.PI / 180;
+      const corners: WorldPoint[] = [[-halfWidth, -halfDepth], [halfWidth, -halfDepth], [halfWidth, halfDepth], [-halfWidth, halfDepth]];
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const polygon = corners.map(([a, b]): WorldPoint => [x + a * c + b * s, z - a * s + b * c]);
+      return [{ id: placement.id, polygon, group: pad.building ?? pad.id }];
+    });
+    const buildingOverlaps = checkOverlaps("buildingOverlap", footprints);
+    const sceneIssues = [...roadIssues, ...padOverlaps, ...buildingOverlaps];
+    warnings.push(...roadIssues.slice(0, SCENE_ISSUES_LISTED).map(issue => `scene: ${issue.message}`));
+    if (roadIssues.length > SCENE_ISSUES_LISTED) warnings.push(`scene: ${roadIssues.length - SCENE_ISSUES_LISTED} more road/pad issues`);
+    if (buildingOverlaps.length) warnings.push(`scene: ${buildingOverlaps.length} overlapping building pairs`);
+    return { placements, generated: { parcels, pads }, warnings, sceneIssues };
   },
 };
 
 /** At most this many scene issues are listed one by one; the rest are counted. */
 const SCENE_ISSUES_LISTED = 8;
-
-/** Roads and streets (every world-space terrain spline) checked against the pads (`sceneCheck.ts`). */
-function sceneWarnings(input: StageInput, pads: readonly GeneratedPad[]): string[] {
-  const roads: CheckRoad[] = input.terrains.flatMap((terrain) => terrain.splines.flatMap((spline) => (
-    spline.coordinateSpace === "world" && spline.points.length > 0
-      ? [{ id: spline.id, points: spline.points.map((point) => point.position), width: spline.points[0]!.width }]
-      : []
-  )));
-  const issues = checkScene(roads, pads);
-  if (issues.length === 0) return [];
-  const listed = issues.slice(0, SCENE_ISSUES_LISTED).map((issue) => `scene: ${issue.message}`);
-  if (issues.length > SCENE_ISSUES_LISTED) listed.push(`scene: ${issues.length - SCENE_ISSUES_LISTED} more road/pad issues`);
-  return listed;
-}
 
 /**
  * Pads that overlap (corner lots on two streets) would ask for two levels on

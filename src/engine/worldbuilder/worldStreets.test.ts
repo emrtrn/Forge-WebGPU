@@ -223,3 +223,13 @@ export function registerWorldStreetTests(check: Check): void {
 }
 
 registerWorldStreetTests(test as unknown as Parameters<typeof registerWorldStreetTests>[0]);
+
+test("an opposite street can grow away from the end of an existing street", () => {
+  const access: StreetLine = { id: "access", points: [[0, -48], [0, 8]], halfWidths: [4.5, 4.5] };
+  const opposite: StreetLine = { id: "opposite", points: [[-85, 0], [-5, 0]], halfWidths: [2.5, 2.5] };
+  const result = growInnerStreets(request({
+    streets: [access, opposite], spacing: 48, length: [40, 55], coreRadius: 72,
+    blockedAt: ([x, z]) => x < 0 || Math.abs(z) > 30,
+  }));
+  assert.ok(result.streets.some(street => street.points.at(-1)![0] > 48));
+});

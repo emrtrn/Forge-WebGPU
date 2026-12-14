@@ -66,7 +66,7 @@ describe("buildWorldFromBrief", () => {
     expect(first.settlements).toEqual(again.settlements);
     const [site] = first.settlements;
     expect(site!.ground!.ringSamples).toBeGreaterThan(0);
-    expect(site!.requested).toBe(16);
+    expect(site!.requested).toBe(10);
     const missing = site!.unmet.reduce((sum, line) => sum + line.missing, 0);
     const hosts = first.recipe.generated.parcels.filter(parcel => parcel.placement);
     expect(missing + hosts.length).toBe(site!.requested);
@@ -109,6 +109,22 @@ describe("buildWorldFromBrief", () => {
     expect(roads.splines.length).toBeGreaterThan(0);
     expect(result.def.splines!.map((spline) => spline.id)).toEqual(expect.arrayContaining(roads.splines.map(({ spline }) => spline.id)));
   });
+
+  test("a single Plain town grows across the centre and builds all 60 homes", () => {
+    const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+      id: "Main", name: "Main", seed: 97218, size: "2km", landform: "plain", mountainHeight: "medium",
+      settlements: [{ type: "town" }], roads: "between", rivers: 0, lakes: 0, cover: "forest", densities: {},
+    }).brief);
+    expect(issues).toEqual([]);
+    const result = build(brief!);
+    const [town] = result.settlements;
+    expect(town!.dwellings).toEqual({ requested: 60, built: 60 });
+    expect(town!.requested).toBe(65);
+    expect(town!.unmet).toEqual([]);
+    expect(town!.collisions).toEqual({ roadPad: 0, entranceStep: 0, padPairs: 0, buildingPairs: 0 });
+    expect(town!.capacity!.avenueLengthM).toBeGreaterThan(0);
+    expect(result.recipe.plan.roadGraph.edges).toHaveLength(1);
+  }, 45_000);
 
   test("v4 formations keep the Control world's roads and building pads clear", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);

@@ -21,7 +21,7 @@ import { sourceDistance, type DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { parcelBox, subdivideStreets, type ParcelDropReason } from "../parcels.ts";
-import type { GeneratedParcel, PlanSettlement, WorldRecipe } from "../recipe.ts";
+import type { GeneratedParcel, GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { resolveRoadClass } from "../roadClass.ts";
 import { oceanLandDistance } from "../island.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
@@ -60,9 +60,7 @@ export const parcelsStage: WorldStage = {
     const streets = streetLines(input);
     warnings.push(...streets.warnings);
     const water = waterSources(input).sources;
-    const spec = profile?.parcels.residential ?? DEFAULT_PARCEL;
     if (!profile?.parcels.residential) warnings.push(`no residential parcel spec in the region profile; using ${DEFAULT_PARCEL.frontage.join("–")} m frontage, ${DEFAULT_PARCEL.depth.join("–")} m depth`);
-    const maxSlopeDeg = resolveRoadClass(profile, "local").maxSlopeDeg;
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -75,34 +73,12 @@ export const parcelsStage: WorldStage = {
       if (settlement.protected) {
         own = recipe.generated.parcels.filter((parcel) => parcel.settlement === settlement.id);
       } else {
-        const reach = site.coreRadius + spec.depth[1] + 20;
-        const blocked = blocker(nearby(streets.lines, site.center, reach), water, protectedAreas(recipe, settlement));
-        const result = subdivideStreets({
-          settlement: settlement.id,
-          center: site.center,
-          coreRadius: site.coreRadius,
-          ...(site.core ? { coreOutline: site.core } : {}),
-          streets: streets.lines,
-          frontage: spec.frontage,
-          depth: spec.depth,
-          maxSlopeDeg,
-          seed: settlement.seed ?? hashSeed(recipe.seed, settlement.id),
-          sampleHeight: input.sampleHeight,
-          blockedAt: (point) => input.ocean && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE ? "water"
-            : blocked(point),
-        });
-        own = result.parcels.map((parcel): GeneratedParcel => ({
-          id: parcel.id,
-          settlement: settlement.id,
-          polygon: parcel.polygon,
-          ...(parcel.edge === undefined ? {} : { frontage: parcel.edge }),
-          ...(parcel.steep ? { landUse: "open" as const } : {}),
-        }));
-        const steep = result.parcels.filter((parcel) => parcel.steep).length;
+        const { parcels, dropped: losses, steep } = planSettlementParcels(input, settlement, site, streets.lines, water);
+        own = parcels;
         const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
-        const dropped = (Object.keys(result.dropped) as ParcelDropReason[])
-          .filter((reason) => result.dropped[reason] > 0)
-          .map((reason) => `${result.dropped[reason]} ${DROP_TEXT[reason]}`);
+        const dropped = (Object.keys(losses) as ParcelDropReason[])
+          .filter((reason) => losses[reason] > 0)
+          .map((reason) => `${losses[reason]} ${DROP_TEXT[reason]}`);
         warnings.push(`${name}: ${own.length} parcels (${steep} too steep, kept as open land) for ${needs} program needs${dropped.length > 0 ? `; dropped ${dropped.join(", ")}` : ""}`);
         if (own.length === 0) {
           warnings.push(`${name}: no street runs through its ${site.coreRadius} m core; connect it with a road edge`);
@@ -116,6 +92,38 @@ export const parcelsStage: WorldStage = {
     return { placements, generated: { parcels }, warnings };
   },
 };
+
+export function planSettlementParcels(input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
+  streets: readonly StreetLine[], water: readonly DistanceSource[]) {
+  const spec = input.profile?.parcels.residential ?? DEFAULT_PARCEL;
+  const reach = site.coreRadius + spec.depth[1] + 20;
+  const blocked = blocker(nearby(streets, site.center, reach), water, protectedAreas(input.recipe, settlement));
+  const result = subdivideStreets({
+    settlement: settlement.id,
+    center: site.center,
+    coreRadius: site.coreRadius,
+    ...(site.core ? { coreOutline: site.core } : {}),
+    streets,
+    frontage: spec.frontage,
+    depth: spec.depth,
+    maxSlopeDeg: resolveRoadClass(input.profile, "local").maxSlopeDeg,
+    seed: settlement.seed ?? hashSeed(input.recipe.seed, settlement.id),
+    sampleHeight: input.sampleHeight,
+    blockedAt: (point) => input.ocean && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE ? "water" : blocked(point),
+  });
+  return {
+    parcels: result.parcels.map((parcel): GeneratedParcel => ({
+      id: parcel.id,
+      settlement: settlement.id,
+      polygon: parcel.polygon,
+      ...(parcel.edge === undefined ? {} : { frontage: parcel.edge }),
+      ...(parcel.steep ? { landUse: "open" } : {}),
+    })),
+    steep: result.parcels.filter((parcel) => parcel.steep).length,
+    usableFrontage: result.parcels.reduce((sum, parcel) => sum + (parcel.steep ? 0 : parcel.frontageM), 0),
+    dropped: result.dropped,
+  };
+}
 
 /** Street lines with at least one point within `reach` of the centre. */
 function nearby(lines: readonly StreetLine[], center: WorldPoint, reach: number): DistanceSource[] {

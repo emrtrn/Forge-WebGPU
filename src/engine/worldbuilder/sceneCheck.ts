@@ -18,6 +18,7 @@ import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
 import { residentialRole } from "./landUse.ts";
 import { deriveSettlementProgram } from "./program.ts";
+import { polygonsOverlap } from "./parcels.ts";
 import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import type { StreetPatterns } from "./stage.ts";
@@ -52,6 +53,26 @@ export interface SceneIssue {
   message: string;
 }
 
+export interface SceneOverlap {
+  kind: "padOverlap" | "buildingOverlap";
+  first: string;
+  second: string;
+}
+
+export function checkOverlaps(kind: SceneOverlap["kind"],
+  objects: readonly { id: string; polygon: readonly WorldPoint[]; group?: string }[]): SceneOverlap[] {
+  const overlaps: SceneOverlap[] = [];
+  for (const [i, a] of objects.entries()) {
+    for (let j = i + 1; j < objects.length; j++) {
+      const b = objects[j]!;
+      if ((a.group === undefined || a.group !== b.group) && polygonsOverlap(a.polygon, b.polygon)) {
+        overlaps.push({ kind, first: a.id, second: b.id });
+      }
+    }
+  }
+  return overlaps;
+}
+
 function inside([x, z]: WorldPoint, polygon: readonly WorldPoint[]): boolean {
   let result = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
@@ -80,8 +101,20 @@ function padDistance(p: WorldPoint, polygon: readonly WorldPoint[]): number {
 
 const round = (value: number): number => Math.round(value * 100) / 100;
 
+function bounds(points: readonly WorldPoint[]): [number, number, number, number] {
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const [x, z] of points) {
+    minX = Math.min(minX, x);
+    minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x);
+    maxZ = Math.max(maxZ, z);
+  }
+  return [minX, minZ, maxX, maxZ];
+}
+
 export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[]): SceneIssue[] {
   const issues: SceneIssue[] = [];
+  const padBounds = pads.map(pad => bounds(pad.polygon));
   for (const road of roads) {
     if (road.points.length === 0) continue;
     const half = road.width / 2;
@@ -105,7 +138,9 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
       return [(b[0] - a[0]) / len, (b[2] - a[2]) / len];
     };
-    for (const pad of pads) {
+    for (const [index, pad] of pads.entries()) {
+      const [minX, minZ, maxX, maxZ] = padBounds[index]!;
+      const margin = half + ENTRANCE_REACH;
       // An end at this pad's edge, heading towards it, is its entrance; the road's last metres there may touch the pad.
       const centre = pad.polygon.reduce<WorldPoint>((sum, p) => [sum[0] + p[0] / pad.polygon.length, sum[1] + p[1] / pad.polygon.length], [0, 0]);
       const entrances = ends.filter(([x, , z], index) => {
@@ -118,7 +153,12 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
         const fromEnd = end === ends[0] ? fromStart : travelled - fromStart;
         return fromEnd <= half + ENTRANCE_REACH + CROSSING_OVERLAP;
       });
-      const deepest = samples.reduce((best, sample) => (exempt(sample.fromStart) ? best : Math.min(best, padDistance(sample.p, pad.polygon) - half)), Infinity);
+      let deepest = Infinity;
+      for (const sample of samples) {
+        const [x, z] = sample.p;
+        if (x < minX - margin || x > maxX + margin || z < minZ - margin || z > maxZ + margin || exempt(sample.fromStart)) continue;
+        deepest = Math.min(deepest, padDistance(sample.p, pad.polygon) - half);
+      }
       if (deepest < -CROSSING_OVERLAP) {
         issues.push({ kind: "roadCrossesPad", road: road.id, pad: pad.id, message: `road ${road.id} runs ${round(-deepest)} m into pad ${pad.id}` });
       }
@@ -195,7 +235,8 @@ export function settlementGround(site: GeneratedSite, height: Height, natural: H
 /** Compare the same tiled surface before and after local road and pad edits.
  * The natural sample includes the same geology, water beds and interpolation. */
 export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile: RegionProfile | null,
-  height: Height, natural: Height, patterns: readonly StreetPatterns[]) {
+  height: Height, natural: Height, patterns: readonly StreetPatterns[],
+  geometry: readonly (SceneIssue | SceneOverlap)[] = []) {
   if (!recipe.plan.settlements.length) return [];
   const landscape = siteLandscape(brief);
   const { sites, pads, parcels } = recipe.generated;
@@ -217,6 +258,10 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
       return missing > 0 ? [{ role, count, missing }] : [];
     });
     const streets = patterns.find(p => p.settlement === id);
+    const owned = new Set(own.map(p => p.id));
+    const issues = geometry.filter(issue => "pad" in issue ? owned.has(issue.pad)
+      : owned.has(issue.first) || owned.has(issue.second));
+    const dwellingRole = residentialRole(profile);
     return {
       siteScore: scoreSettlementSite(landscape, settlement.center, {
         radius: settlement.radius ?? 150, core: planningCore(settlement), shoreMargin: 0,
@@ -227,6 +272,15 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
       id, type, center: site?.center ?? null, coreRadius: site?.coreRadius ?? null,
       ground: site ? settlementGround(site, height, natural) : null,
       pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow } : null,
+      capacity: streets?.capacity ?? null,
+      dwellings: { requested: program.dwellings, built: built.get(dwellingRole) ?? 0 },
+      parcels: parcels.filter(parcel => parcel.settlement === id).length,
+      collisions: {
+        roadPad: issues.filter(issue => issue.kind === "roadCrossesPad").length,
+        entranceStep: issues.filter(issue => issue.kind === "entranceStep").length,
+        padPairs: issues.filter(issue => issue.kind === "padOverlap").length,
+        buildingPairs: issues.filter(issue => issue.kind === "buildingOverlap").length,
+      },
       terraces: own.filter(p => terraced.has(p.building ?? p.id)).length,
       walls: own.reduce((n, p) => n + (p.walls?.length ?? 0), 0),
       steps: own.flatMap(p => p.stairs ?? []).reduce((n, s) => n + Math.max(1, Math.ceil((s.high - s.low) / STEP_RISE - 1e-9)), 0),

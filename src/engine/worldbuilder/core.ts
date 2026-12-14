@@ -64,6 +64,8 @@ export interface CoreGrowth {
 
 export interface CoreGrowthOptions {
   maxSlopeDeg: number;
+  /** Furthest walking distance when retrying a settlement with a shortfall. */
+  maxReach?: number;
   /** Height kept above nearby water, metres; default by the water's kind. */
   floodMargin?: number;
 }
@@ -80,7 +82,7 @@ export function growCore(
   targetArea: number,
   options: CoreGrowthOptions,
 ): CoreGrowth {
-  const maxReach = CORE_MAX_REACH_FACTOR * Math.sqrt(targetArea / Math.PI);
+  const maxReach = options.maxReach ?? CORE_MAX_REACH_FACTOR * Math.sqrt(targetArea / Math.PI);
   const ground = coreGround(context, center, maxReach, options);
   const { spec, blocked } = ground;
   const cellArea = spec.cellSize * spec.cellSize;

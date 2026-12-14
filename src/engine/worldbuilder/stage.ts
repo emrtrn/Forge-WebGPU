@@ -20,6 +20,8 @@ import type { WorldPoint } from "./normalize.ts";
 import type { ProgramExtension } from "./program.ts";
 import type { WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
+import type { SceneIssue, SceneOverlap } from "./sceneCheck.ts";
+import type { SettlementCapacity } from "./settlementCapacity.ts";
 
 /** A World Terrain of the level, as stages see it. */
 export interface StageTerrain {
@@ -83,10 +85,17 @@ export interface StreetPatterns {
   organic: number;
   contourFollow: number;
   linear: boolean;
+  capacity?: SettlementCapacity & {
+    streetLengthM: number;
+    avenueLengthM: number;
+    estimatedFrontageM: number;
+    targetFrontageM: number;
+  };
 }
 
 export interface StageOutput {
   streetPatterns?: StreetPatterns[];
+  sceneIssues?: Array<SceneIssue | SceneOverlap>;
   placements: GeneratedPlacement[];
   splines?: GeneratedSpline[];
   /** Replaces the named `recipe.generated` sections. */

@@ -21,9 +21,11 @@
  * no level; the ground is read there.
  */
 import { assignLandUse, coreEntrances, landUseBase, type UnmetReason } from "../landUse.ts";
+import type { DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
-import type { GeneratedParcel } from "../recipe.ts";
+import type { GeneratedParcel, GeneratedSite, PlanSettlement } from "../recipe.ts";
+import type { RoadClass } from "../vocabulary.ts";
 import type { StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { LAND_USES } from "../vocabulary.ts";
 import { hashSeed } from "./parcels.ts";
@@ -65,19 +67,7 @@ export const landUseStage: WorldStage = {
         warnings.push(`${name} has parcels but no site; its parcels keep their land use`);
         continue;
       }
-      const result = assignLandUse({
-        center: site.center,
-        coreRadius: site.coreRadius,
-        parcels: own.map(landUseBase),
-        dwellings: site.dwellings,
-        program: site.program,
-        profile,
-        edgeClass: (edge) => edges.get(edge),
-        entrances: coreEntrances(streets, site.center, site.coreRadius, site.core),
-        water,
-        sampleHeight: (x, z) => streetLevel(streets, [x, z]) ?? input.sampleHeight(x, z),
-        seed: ((settlement.seed ?? hashSeed(recipe.seed, settlement.id)) ^ SEED_SALT) >>> 0,
-      });
+      const result = planSettlementLandUse(input, settlement, site, own, streets, water, edges);
       for (const parcel of result.parcels) rewritten.set(parcel.id, parcel);
 
       const split = LAND_USES
@@ -102,6 +92,24 @@ export const landUseStage: WorldStage = {
     return { placements: [], generated: { parcels }, warnings };
   },
 };
+
+export function planSettlementLandUse(input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
+  parcels: readonly GeneratedParcel[], streets: readonly StreetLine[], water: readonly DistanceSource[],
+  edges: ReadonlyMap<string, RoadClass>) {
+  return assignLandUse({
+    center: site.center,
+    coreRadius: site.coreRadius,
+    parcels: parcels.map(landUseBase),
+    dwellings: site.dwellings,
+    program: site.program,
+    profile: input.profile,
+    edgeClass: (edge) => edges.get(edge),
+    entrances: coreEntrances(streets, site.center, site.coreRadius, site.core),
+    water,
+    sampleHeight: (x, z) => streetLevel(streets, [x, z]) ?? input.sampleHeight(x, z),
+    seed: ((settlement.seed ?? hashSeed(input.recipe.seed, settlement.id)) ^ SEED_SALT) >>> 0,
+  });
+}
 
 /** A street front is this close to its parcels' centres, metres; farther lines are another street's. */
 const STREET_REACH = 60;

@@ -59,6 +59,9 @@ export interface InnerStreetRequest {
   streets: readonly StreetLine[];
   width: number;
   maxSlopeDeg: number;
+  minTurnRadius?: number;
+  /** Limit the work done when testing capacity at this core size. */
+  maxAttempts?: number;
   /** Distance kept between streets running alongside each other, metres. */
   spacing: number;
   /** Length range of one street (the profile's block size), metres. */
@@ -120,7 +123,9 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
   lines.forEach((_, index) => addBranches(index));
 
   const streets: PlannedStreet[] = [];
-  while (frontage < request.targetFrontage && pool.length > 0 && totalWeight > 0) {
+  let attempts = 0;
+  while (frontage < request.targetFrontage && pool.length > 0 && totalWeight > 0 && attempts < (request.maxAttempts ?? Infinity)) {
+    attempts++;
     pool.sort((a, b) => a.rank - b.rank);
     const branch = pool.shift()!;
     const wanted = random() * totalWeight < request.weights.organic ? "organic" : "contourFollow";
@@ -190,10 +195,12 @@ function grow(
     if (!contour || dot(contour, branch.heading) < Math.cos((60 * Math.PI) / 180)) return null;
     heading = contour;
   }
+  if (!inCore(coreOf(request), branch.start) || request.blockedAt(branch.start)) return null;
   const points: WorldPoint[] = [branch.start];
   let travelled = 0;
   while (travelled < length) {
     const from = points[points.length - 1]!;
+    const previous = heading;
     if (pattern === "organic") heading = rotate(heading, ((random() * 2 - 1) * WANDER * Math.PI) / 180);
     else heading = contourAt(from, heading, request.sampleHeight) ?? heading;
 
@@ -202,18 +209,13 @@ function grow(
     for (const turn of turns) {
       const direction = rotate(heading, (turn * Math.PI) / 180);
       const candidate: WorldPoint = [from[0] + direction[0] * STREET_STEP, from[1] + direction[1] * STREET_STEP];
-      const a = request.sampleHeight(from[0], from[1]);
-      const b = request.sampleHeight(candidate[0], candidate[1]);
-      if (a === null || b === null) break;
-      if (Math.abs(b - a) / STREET_STEP <= maxGrade) {
+      if (streetLegAllowed(from, candidate, request, maxGrade, travelled > 0 ? previous : undefined)) {
         next = candidate;
         heading = direction;
         break;
       }
     }
     if (!next) break;
-    if (!inCore(coreOf(request), next) || request.blockedAt(next)) break;
-
     let stop = false;
     for (let index = 0; index < lines.length; index += 1) {
       // The street it leaves is behind it until it is a spacing away.
@@ -223,17 +225,48 @@ function grow(
       if (gap <= 0) {
         // Meets it: end on its edge, a T junction.
         const away: WorldPoint = unit([from[0] - near.point[0], from[1] - near.point[1]]);
-        points.push([near.point[0] + away[0] * near.halfWidth, near.point[1] + away[1] * near.halfWidth]);
+        const end: WorldPoint = [near.point[0] + away[0] * near.halfWidth, near.point[1] + away[1] * near.halfWidth];
+        if (!streetLegAllowed(from, end, request, maxGrade, travelled > 0 ? previous : undefined)) {
+          return points.length >= 2 ? { points, joined: false } : null;
+        }
+        points.push(end);
         return { points, joined: true };
       }
       const alongside = Math.abs(dot(heading, near.tangent)) > Math.cos((PARALLEL_ANGLE * Math.PI) / 180);
-      if (alongside && near.distance < request.spacing * ALONGSIDE_SHARE) stop = true;
+      // The endpoint's tangent also points along its imaginary continuation.
+      // Beyond an endpoint there is no shared corridor to reserve.
+      const beside = Math.abs(dot([next[0] - near.point[0], next[1] - near.point[1]], near.tangent)) < 0.01;
+      if (alongside && beside && near.distance < request.spacing * ALONGSIDE_SHARE) stop = true;
     }
     if (stop) break;
     points.push(next);
     travelled += STREET_STEP;
   }
   return points.length >= 2 ? { points, joined: false } : null;
+}
+
+/** Check the natural surface through the leg, including a snapped junction. */
+export function streetLegAllowed(from: WorldPoint, to: WorldPoint,
+  request: Pick<InnerStreetRequest, "center" | "coreRadius" | "coreOutline" | "blockedAt" | "sampleHeight" | "minTurnRadius">,
+  maxGrade: number, previous?: WorldPoint): boolean {
+  const offset: WorldPoint = [to[0] - from[0], to[1] - from[1]];
+  const length = distance(from, to);
+  if (length < 0.01) return false;
+  if (previous && request.minTurnRadius) {
+    const turn = Math.acos(Math.max(-1, Math.min(1, dot(previous, unit(offset)))));
+    if (length < 2 * request.minTurnRadius * Math.sin(turn / 2)) return false;
+  }
+  const core = coreOf(request);
+  const pieces = Math.ceil(length / 2);
+  let last = request.sampleHeight(...from);
+  for (let i = 1; i <= pieces; i++) {
+    const p: WorldPoint = [from[0] + offset[0] * i / pieces, from[1] + offset[1] * i / pieces];
+    const height = request.sampleHeight(...p);
+    if (last === null || height === null || Math.abs(height - last) > maxGrade * length / pieces
+      || !inCore(core, p) || request.blockedAt(p)) return false;
+    last = height;
+  }
+  return true;
 }
 
 /** Unit contour direction (across the gradient) at a point, on the side of `heading`; null on flat ground. */
@@ -315,7 +348,7 @@ function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tang
 }
 
 /** Length of a polyline inside the circle, sampled every metre. */
-function coreOf(request: InnerStreetRequest): CoreShape {
+function coreOf(request: Pick<InnerStreetRequest, "center" | "coreRadius" | "coreOutline">): CoreShape {
   return { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
 }
 
