@@ -1,6 +1,6 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.07 · 2026-12-14 — [PSL.0–1](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) ölçümleri ve çekimleri kayıtlı. Görsel kabul bekliyor.
+**Güncelleme** v3.08 · 2026-12-14 — [PSL.1R](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) doğal zemin karşılaştırması görsel kabul bekliyor.
 
 **Önceki güncelleme** v3.06 · 2026-12-13 — [Doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) yeni World Builder dünyalarının tamamına uygulandı.
 
@@ -1049,6 +1049,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+14 Aralık 2026 — v3.08 · PSL.1 görsel kabul almadı. PSL.1R (`15bfef83`) yerleşim yumuşatmasını ve yol kılavuzunun dağ rölyefine etkisini kaldırdı. Dağda yol ve temel geçişleri dışında kot değişmedi. Dört dünya için görsel kabul bekleniyor. PSL.2 başlamadı. PRI-K16 ve PSL kararları arazi öncelikli üretime göre güncellendi. City PSL.7 kapsamında.
 
 14 Aralık 2026 — v3.07 · [PSL.0–1](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md#ilerleme-kaydı) (`6af1533c`). Yerleşimler makro rölyefte puanlanıyor, zemin yerel kota yumuşatılıyor. Altı hedef yerleşimde iki kot farkı ölçüsü de en az %30 azaldı. Vadide yüksek kalan pay arttı. Dağdaki yol–pad kesişimleri ve sığmayan program kayıtta. Görsel kabul açık.
 

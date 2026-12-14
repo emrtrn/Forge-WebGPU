@@ -1,6 +1,6 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.149 · 2026-12-14 — §8 PSL.0–1 yer seçimi, yerel yumuşatma ve ölçüm.
+**Güncelleme** v1.150 · 2026-12-14 — §8 PSL.1R, doğal zemin ve araziye göre büyüme.
 
 **Önceki güncelleme** v1.148 · 2026-12-13 — World Builder doğal arazi ve kıyı üretimi, sürümlü kayıt ve sahil hücreleri.
 
@@ -3265,27 +3265,35 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez; ağ sınırdan bir kenar bandı kadar içeride kalır; `exits` kalkar |
 | PRI-K14 | Harita kenarı | Ada dışı arazi biçimlerinde kenar bandını rölyef (dağ, sırt) ve sık orman kapatır; var olan rölyef ve bitki kurallarıyla |
 | PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik; ana ağda tek kenarla kopan parça yok, dolambaç sınırlı, çıkmaz yalnız amaçla; sınıf ağdaki role göre |
-| PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur |
+| PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur. Yol kılavuzu rölyefi değiştirmez |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ; yoğunluk ve yol türleri arazi biçimi ve cover'dan kendiliğinden; pencerede yol seçimi yok |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, kıyı, orman açıklığı); patikalar onlara ulaşır; brief'in `landmarks` alanı |
 
-### Yerleşim düzeni kararları (PSL-K1…K8)
+### Yerleşim düzeni kararları (PSL-K1…K9)
 
-**Kapalı (kullanıcı, 2026-12-13).** Gerekçe, görevler ve ayrıntı
+**Kapalı (kullanıcı, 13–14 Aralık 2026).** Gerekçe, görevler ve ayrıntı
 [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
 
 | ID | Konu | Karar |
 |---|---|---|
 | PSL-K1 | Belge | Yerleşimin yeri, araziyle ilişkisi ve sokak deseni PSL'de; yol gövdesi PRI'de, bina biçimi bina planında; bina planı §7.3'ün yerleşim eksikleri PSL'e geçti |
-| PSL-K2 | Yer seçimi | Yerleşim yeri yerleşim koruması uygulanmamış makro rölyefte puanlanır (vadi tabanı, eyer, omuz, etek, nehir kenarı); PRI.3 gelince ağın düğümleriyle birleşir |
-| PSL-K3 | Rölyef uyumu | Yerleşim rölyefi silmez: koruma yerel seviyeye yumuşatmadır, ortalama yükseklik ve eğilim kalır; bant çekirdek + kısa geçiş; çukur oluşmaz |
-| PSL-K4 | Eğimli çekirdek | Her zaman eş yükselti deseni (`contourFollow`), kullanıcı seçiminden bağımsız; serpantin omurga, teras, merdivenli yaya yolu |
-| PSL-K5 | Sığmayan yerleşim | Çekirdek uzar → mahallelere bölünür → kalan program raporlanır; sessizce küçülmez, arazi oyulmaz |
-| PSL-K6 | Düz arazide desen | Pencerede `Settlement Layout`; brief'te yerleşim başına `layout`; profildeki desen ağırlıkları kalkar, `blockSize` kalır |
-| PSL-K7 | Sıra | Önce çukur ve dağda eş yükselti, sonra organik / doğrusal seçimi; ışınsal, ızgara, karma PRI.3 ağından sonra |
-| PSL-K8 | Teras ve merdiven | Var olan `terraces.ts` ve pad hattı; duvar ve merdiven modeli bina planı ve PRI.10'dan |
+| PSL-K2 | Yer seçimi | Önce arazi ve su. Vadi tabanı, eyer, omuz, etek ve kıyıdaki adaylar erişilebilir yol cephesi ve yerel kapasiteyle puanlanır. PRI.3 gelince ağ düğümleri aday olur (PRI-K16) |
+| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Çukur ve yapay plato birlikte denetlenir |
+| PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
+| PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
+| PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.2 analiz ve seçim → PSL.3 yol ve büyüme → PSL.4 parsel ve teras → PSL.5 kapasite → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
+| PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
 
-**PSL.0–1 uygulaması** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
+**PSL.1R uygulaması** (`15bfef83`). Drenaj yerleşimlerden önce sabitlenir.
+Önizleme ve üretim jeolojiyi yol ve yerleşim içermeyen girdiden hesaplar.
+Makro yüzeyde `settlementSmoothing` ve `clear.roads` kaldırıldı.
+Gerçek yol ve temel işlemlerinin etkisi aynı arazi karolarının işlemden
+önceki yüksekliğine göre ölçülür. PRI.3 öncesinde Prim kullanılır.
+Görsel kabul ve sonraki aşamalar [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
+
+**PSL.0–1 geçmişi, görsel kabul almadı** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
 üzerinde `scoreSettlementSite` ile aday XZ noktalarını puanlar. PRI.3 aynı
 işleve ağ düğümlerini verebilir. Prim ve çıkışlar korunur. Son su geçişi
 yerleşimleri gözetir. Brief'te `terrain.relief.clear.settlements` kalktı.

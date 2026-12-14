@@ -1,8 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.2 · 14 Aralık 2026
-**Durum:** PSL.0 ve PSL.1 uygulandı. Ölçümler ve çekimler kayıtlı.
-Kullanıcının görsel kabulü bekleniyor. PSL.2 başlamadı.
+**Sürüm:** v0.3 · 14 Aralık 2026
+**Durum:** PSL.1 görsel kabul almadı. PSL.1R uygulandı, görsel kabul bekliyor. PSL.2 başlamadı.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -12,11 +11,8 @@ patika PRI.4, merdiven ve istinat modeli PRI.10),
 yerleşim eksikleri bu plana geçti), [dünya üretimi mimarisi](FORGE_WEBGPU_WORLD_PRODUCTION_ARCHITECTURE.md)
 (E9 bu plandır), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (§8 PSL kararları).
 
-> **Hedef:** Yerleşim araziye otursun, araziyi oymasın. Dağda ve tepede
-> yerleşim yamaç omzuna, vadi tabanına ya da eteğe kurulur; sokakları eş
-> yükselti eğrisini izler, evleri teraslarda basamaklanır, kotları serpantin
-> bir ana yol ve merdivenli yaya yolları bağlar. Düz arazide desen
-> kullanıcının seçimidir: organik, doğrusal, ışınsal, ızgara ya da karma.
+> **Hedef.** Önce arazi oluşur. Yerleşim yerel eğime uygun yol cephelerinden
+> büyür. Dağın silueti ve vadinin doğal biçimi korunur.
 
 Bu plan yerleşimin **yerini, araziyle ilişkisini ve sokak desenini** kapsar.
 Yolun gövdesi (kesit, kaplama, kavşak) PRI'de, binanın biçimi bina planındadır.
@@ -47,9 +43,7 @@ Yolun gövdesi (kesit, kaplama, kavşak) PRI'de, binanın biçimi bina planında
    (`CONTOUR_MIN_SLOPE_DEG = 3`) görüp organik büyüyor, teraslar devreye
    girmiyor.
 
-Yollar da aynı korumayı kullanıyor (`clear.roads`); bu, iki köy arasındaki
-yolun geçitten geçmesini sağlıyor. Yol koruması bu planın konusu değil;
-PRI.3 ağı kurarken aynı ilkeyi (§5.2) kullanabilir.
+PSL.1 yol bandını korudu. Bunun yapay platoya etkisi §4 ve ilerleme kaydındadır.
 
 ### 1.2 Var olan parçalar
 
@@ -69,227 +63,165 @@ PRI.3 ağı kurarken aynı ilkeyi (§5.2) kullanabilir.
 | Tarım arazisi | `stages/landUse.ts`, `parcels.ts` (`agricultural`) | Var; yamaçta teras yok |
 | Ağ | `randomWorld.ts` (Prim) | PRI.3 değiştirecek: önce ağ, yerleşim ağın düğümüne (PRI-K16) |
 
-## 2. Kararlar (kullanıcı, 2026-12-13)
+## 2. Kararlar (kullanıcı, 13–14 Aralık 2026)
 
 Mimari rapor §8'de "PSL kararları" olarak kayıtlı.
 
 | ID | Konu | Karar |
 |---|---|---|
 | PSL-K1 | Belge | Yerleşimin yeri, araziyle ilişkisi ve sokak deseni bu planda. Yol gövdesi PRI'de, bina biçimi bina planında. Bina planı §7.3'ün yerleşim eksikleri bu plana geçer |
-| PSL-K2 | Yer seçimi | Yerleşim yeri araziden seçilir: yerleşim koruması uygulanmamış makro rölyefte puanlanır. Dağlık arazide adaylar vadi tabanı, eyer, yamaç omzu, dağ eteği, nehir kenarı. PRI.3 gelince adaylar ağın düğümleriyle birleşir (PRI-K16) |
-| PSL-K3 | Rölyef uyumu | Yerleşim rölyefi silmez. Koruma "sıfırla" yerine "yerel seviyeye yumuşat"tır: dağın geniş ölçekli eğilimi ve ortalama yüksekliği kalır, çekirdekteki eğim desenin sınırına iner. Bant çekirdek ve kısa bir geçişle sınırlıdır. Çevresinden alçak düz taban (çukur) oluşmaz |
-| PSL-K4 | Eğimli çekirdek | Eğimli çekirdekte desen her zaman eş yükselti (`contourFollow`), kullanıcının seçiminden bağımsız. Serpantin ana yol omurga olur; evler teraslarda, kotlar arası merdivenli yaya yolu. Eşik ölçülerek seçilir |
-| PSL-K5 | Sığmayan yerleşim | Önce çekirdek vadi ya da yamaç boyunca uzar. Yetmezse yerleşim, yolla bağlı birkaç mahalleye (ayrı çekirdek, aynı yerleşim) bölünür. Yine sığmayan program raporlanır. Yerleşim sessizce küçültülmez, arazi oyulmaz |
-| PSL-K6 | Düz arazide desen | Düz çekirdeğin deseni World Builder penceresinde seçilir (`Settlement Layout`). Seçim brief'e yerleşim başına `layout` olarak yazılır; ajan yerleşim başına ayrı yazabilir. Bölge profilindeki desen ağırlıkları kalkar, `blockSize` kalır. Geri uyumluluk istenmiyor |
-| PSL-K7 | Sıra | Önce çukur düzeltmesi ve dağda eş yükselti (PSL.0–PSL.3). Sonra pencere seçimi, organik ve doğrusal (PSL.4). Işınsal, ızgara ve karma PRI.3 ağından sonra (PSL.5–PSL.7); ışınsal ağın çok kollu düğümüne oturur |
-| PSL-K8 | Teras ve merdiven | Var olan `terraces.ts` ve pad hattı kullanılır, yeni sistem kurulmaz. İstinat duvarı ve merdiven modeli bina planı PB1 / PB5 ve PRI.10'dan gelir; o zamana kadar yer tutucu |
+| PSL-K2 | Yer seçimi | Önce arazi ve su. Vadi tabanı, eyer, omuz, etek ve kıyıdaki adaylar erişilebilir yol cephesi ve yerel kapasiteyle puanlanır. PRI.3 gelince ağ düğümleri aday olur (PRI-K16) |
+| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Çukur ve yapay plato birlikte denetlenir |
+| PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
+| PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
+| PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.2 analiz ve seçim → PSL.3 yol ve büyüme → PSL.4 parsel ve teras → PSL.5 kapasite → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
+| PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
 
-## 3. Desenler
+## 3. Arazi, desen ve ölçek
 
-| Desen | Zemin | Seçim | Kaynak | Faz |
-|---|---|---|---|---|
-| Eş yükselti (Contour Following) | Eğimli çekirdek | Otomatik (PSL-K4) | Var (`contourFollow`), omurga ve merdiven yeni | PSL.2–PSL.3 |
-| Organik | Düz | Pencere | Var | PSL.4 |
-| Doğrusal (Linear) | Düz ya da dar vadi tabanı | Pencere | Kısmen; ana yol boyunca uzayan çekirdek ve arkasında uzun tarla şeritleri yeni | PSL.4 |
-| Işınsal (Radial) | Düz | Pencere | Yeni; merkezde meydan, ağın çok kollu düğümü, ışın ve halka sokaklar | PSL.5 |
-| Izgara (Grid) | Düz | Pencere | Yeni; döndürülmüş ızgara bölgesi, adalardan dikdörtgen parsel (bina planı Ek A.3 taslağı) | PSL.6 |
-| Karma (Hybrid) | Düz | Pencere | Yeni; organik eski çekirdek, çevresinde ızgara ya da ışınsal genişleme; kasaba için | PSL.7 |
+| Dünya | Öncelikli desen | Koşullu seçenekler | City |
+|---|---|---|---|
+| Plain | Organik, ızgara | Işınsal, doğrusal, karma | Uygun |
+| Hills | Organik, karma | Yamaçta eş yükselti, düzlükte ızgara | Yeterli alan varsa |
+| Mountains | Eş yükselti | Vadi boyunca doğrusal, uygun ceplerde organik. Izgara ve ışınsal kapalı | Kapalı |
+| Valley | Doğrusal | Organik, yamaçta eş yükselti | Geniş tabanda |
+| Coast | Kıyıya paralel organik | Doğrusal, karma | Kıyı gerisinde alan varsa |
+| Island | Organik | Eş yükselti, doğrusal | Ada yeterince büyükse |
 
-Pencerede `Settlement Layout` yalnız uygulanmış desenleri gösterir; desen
-geldikçe seçeneğe eklenir.
+Aynı kasabanın düz merkezi ve eğimli mahallesi farklı desenler kullanabilir.
+World Builder yalnız uygulanmış ve uygun seçenekleri sunar. CLI ve elle yazılan
+brief aynı uygunluk kurallarını kullanır. Uygulanamayan istek gerekçesiyle raporlanır.
+
+| Tür | İlk deneme için konut binası | Karakter |
+|---|---|---|
+| Hamlet | 5–12 | Tek yol, birkaç ev ve çiftlik |
+| Village | 15–35 | Küçük merkez ve birkaç sokak |
+| Town | 40–90 | Meydan, ticaret, okul ve mahalleler |
+| City | 120–300 | Ana caddeler, alt merkezler ve çok haneli yapılar |
+
+Bunlar ölçümle ayarlanacak başlangıç aralıklarıdır. Mevcut Town 600 kişi için
+200 müstakil konut istiyor. PSL.1R aynı programla karşılaştırılır. Yeni varsayılanlar
+PSL.5'te uygulanır. Açıkça belirtilen nüfus ve program korunur.
 
 ## 4. Fazlar ve görevler
 
-Doğrulama değişikliğin kapsamıyla orantılıdır (depo `CLAUDE.md`). Her fazın
-sonunda kullanıcı görsel kabulü vardır; ışık ve renk ayarı kullanıcıdadır.
-İş bölümü: puanlama, yumuşatma, sokak ve parsel geometrisi gibi saf, iyi
-tanımlı parçalar imza ve kabul ölçütüyle Codex'e; tasarım, World Builder
-bağlantısı, inceleme, kapılar ve commit Claude'da.
+Her fazda yalnız etkilenen kontroller çalışır. Görsel kabul kullanıcıdadır.
+Işık, renk ve görüntü ayarları değişmez. Ortak `randomWorld.ts` adımları
+PRI.3 ile eşzamanlı ayrı oturumlarda düzenlenmez.
 
-**PRI ile ortak dosyalar.** PSL.1 ve PRI.3 aynı yeri değiştirir
-(`randomWorld.ts`'in yerleşim ve ağ adımları). İkisi aynı anda ayrı
-oturumlarda yürütülmez. PSL.1'in yer puanlaması PRI.3'ün düğüm seçiminin
-girdisidir; PRI.3 önce gelirse PSL.1 ağın düğümlerini aday alır.
+### PSL.0 ve PSL.1 · Tarihsel taban
 
-### PSL.0 · Hazırlık ve taban ölçüm
+- [x] Dört sabit dünya, yerleşim başına dört poz, `sceneCheck` ve JSON ölçümleri.
+- [x] Yer puanlaması, yerel yumuşatma deneyi ve tekrar üretim (`6af1533c`).
+- **Görsel sonuç reddedildi.** Çukur ölçüsü iyileşti ancak dağda yapay plato oluştu.
+  Aşağıdaki v0.2 ölçümleri saklanır. Eski %30 ölçütü kabul için yeterli değildir.
 
-- [x] Referans dünyalar (`world:random`, sabit tohum, brief'ler
-      `.forge-cache/psl/` altında):
-      - `PslMountainTowns`: 2 km `mountains`, iki kasaba (kullanıcının gördüğü
-        durum),
-      - `PslHillVillage`: 2 km `hills`, köy ve mezra,
-      - `PslValley`: `valley`, nehirli, köy ve kasaba,
-      - `PslPlain`: `plain`, kasaba ve köy (PSL.4 ve sonrası için).
-- [x] Çekim betiği (`tests/smoke/psl/`, PRI.0'ın betiğiyle aynı düzen):
-      yerleşim başına 150 m'den eğik genel görünüm, 40 m'den yakın, yürüyüş
-      yüksekliğinden ana yol ve sokak.
-- [x] Yerleşim ölçütleri (makine denetimli; `world:random --json` raporu ve
-      `sceneCheck`), yerleşim başına:
-      - **çukur derinliği:** çekirdeğin dışındaki halkada (çekirdek kenarından
-        dışa 50–300 m) çevrenin, çekirdek zemininden yüksek kalan payı ve
-        ortalama kot farkı,
-      - **rölyef kaybı:** son zeminin, yerleşim koruması uygulanmamış makro
-        rölyeften çekirdekte ve halkada ortalama sapması,
-      - çekirdeğin ortalama ve en büyük eğimi, seçilen desen, teras / duvar /
-        basamak sayısı, sığmayan program.
-- [x] Taban: dört dünyada ölçütler ve çekimler, ilerleme kaydına.
+### PSL.1R · Doğal zemini koruma
 
-**Kabul:** Taban sayıları ve çekimler kayıtlı; `PslMountainTowns`'ta çukur
-ölçütle görünüyor.
+- [x] Yerleşim çevresinde geniş yumuşatmayı ve yol kılavuzunun dağı sıfırlamasını kaldır.
+      Brief'ten `settlementSmoothing` ve `clear.roads` kalkar. Eski alanlar açık hata verir.
+      Su, vadi ve elle tanımlanmış landmark pad korumaları ayrı kalır.
+- [x] Aynı brief'in yol ve yerleşim içermeyen haliyle karşılaştır. Merkez,
+      eski geçiş bandı, yol hatları ve dışarıdaki doğal yükseklikler korunmalı.
+- [x] Son yüzeyde doğal zemine göre kazı, dolgu ve sapmayı ölç.
+      Gerçek yol ve temel etkisi dışında kalan değişimleri ayrıca denetle.
+- [x] Dağda aynı kamera ile doğal arazi, PSL.1 ve PSL.1R karşılaştırması.
+      Tepe, vadi ve ova kontrolleri.
+- [ ] Doğal zemin karşılaştırması için kullanıcıdan görsel kabul al.
 
-### PSL.1 · Çukur düzeltmesi: yer seçimi ve rölyef uyumu
+**Kabul.** Dairesel plato, çevresel hendek veya yol kılavuzu boyunca açılan
+yapay geçit yok. Doğal bir vadinin yüksek çevre payı tek başına kusur sayılmaz.
+Yol kazısı, dolgu, kaybolan yerleşim ve çakışma ayrıca raporlanır. Önceki
+çekimler saklanır. Bu fazda PRI.3 ağ üreticisi, yeni desenler ve nüfus değişmez.
 
-- [x] Yer puanlaması (`engine/worldbuilder/settlementSite.ts` ya da
-      `siteSelection.ts`'in genişlemesi, saf ve deterministik): rastgele dünya
-      brief'i yazmadan önce yerleşim koruması uygulanmamış makro rölyefi
-      (`createMacroRelief`, vadi zemini, tepeler) örnekler. Aday merkezleri
-      puanlar: çekirdek alanının düz ya da eş yükselti deseni için uygun
-      eğimdeki payı, düzlüğün genişliği, arazi türü (vadi tabanı, eyer, omuz,
-      etek, nehir kenarı), suya ve kıyıya uzaklık, yerleşimler arası aralık.
-      Bugünkü rastgele deneme döngüsünün yerini alır.
-- [x] Rölyef koruması (PSL-K3): `briefTerrain` / `macroRelief`'te yerleşim
-      koruması, ağırlığı sıfıra çekmek yerine yer değiştirmeyi geniş ölçekli
-      yumuşatılmış hâline çeker (ortalama yükseklik ve eğilim kalır, sırt ve
-      tepe gider); çekirdekteki eğim desenin sınırına iner. Korumanın bandı
-      çekirdek + kısa geçiş; yeni sayılar ölçülüp yazılır. Brief alanının
-      adı ve anlamı değişir; geri uyumluluk istenmiyor, brief'lerin baytları
-      bir kez değişir.
-- [x] Kasaba ve köy için yer yoksa (PSL-K5): uzayan çekirdek (`growCore`),
-      sonra mahalle bölünmesi (PSL.2'de tamamlanır); bu fazda en azından
-      raporlanır, çukur açılmaz.
-- [x] Etkilenen World Builder testleri ve referans dünyalar güncellenir.
+### PSL.2 · Topoğrafya ve otomatik plan seçimi
 
-**Kabul:** `PslMountainTowns`, `PslHillVillage` ve `PslValley`'de çukur
-ölçütü tabana göre belirgin biçimde düşük; ölçülen eşik ilerleme kaydına
-yazılır. Çekimde yerleşim vadiye, omza ya da eteğe oturuyor; çevresinde
-çanak yok. Kullanıcı görsel kabulü.
+- [ ] Doğal XZ yüzeyinde yükseklik, eğim, bakı, engebe, su ve bağlantılı
+      yapılaşabilir alanları örnekle. Yol geçirilebilirliği ile teraslı parsel
+      uygunluğunu ayrı hesapla. `siteSelection` ve `growCore` ortak sınırları kullansın.
+- [ ] Dünya ve yerel bölge kurallarından desen seç. Eşikleri referanslarda ölç.
+      `Settlement Layout` ve CLI seçimi brief'te yerleşim başına `layout` olur.
+      Profildeki rastgele desen ağırlıklarını kaldır.
 
-### PSL.2 · Dağda eş yükselti deseni
+**Kabul.** Eğimli mahallede eş yükselti zorunlu, dağda ızgara ve ışınsal yok.
+Aynı brief aynı kararı verir. Kullanıcı seçiminin sınırları raporda görünür.
 
-- [ ] Desen zeminden (PSL-K4): çekirdeğin ortalama eğimi eşiği aşarsa
-      `contourFollow`; eşik ölçülüp yazılır. Profil ağırlığı bu kararı vermez.
-- [ ] Çekirdek: `growCore` eş yükselti kipinde iki sınır kullanır. Sokak
-      eğimi sınırı (`local` sınıfı, sokak eş yükselti boyunca gittiği için
-      tutar) ve yapılaşabilir yamaç sınırı (teraslı; `local`'den dik, ölçülür).
-      `siteSelection` aynı sınırı okur.
-- [ ] Serpantin omurga: yerleşime giren yol çekirdekte kotları firketelerle
-      bağlar (`route.ts`'in yönlü A*'ı); eş yükselti sokakları omurgadan
-      ayrılır. Sokaklar arası kot aralığı bir ya da iki parsel derinliği ve
-      bir teras.
-- [ ] Parsel ve pad: sokağın üst ve alt yanında tek sıra parsel; giriş sokak
-      tarafında. Pad, istinat duvarı ve giriş basamağı var olan
-      `terraces.ts`'ten. Duvar ve basamak sayıları raporda.
-- [ ] Mahalle bölünmesi (PSL-K5): tek yamaç programı taşımazsa ikinci çekirdek
-      yakın bir omza ya da vadi tabanına, ağın yoluyla bağlı; aynı yerleşim
-      kimliği, mahalle başına ayrı sokaklar.
+### PSL.3 · Yol cephesinden büyüme
 
-**Kabul:** `PslMountainTowns` ve `PslHillVillage`'da sokaklar eş yükselti
-eğrisini izliyor, evler teraslarda basamaklanıyor, kotlar arasında omurga
-var; Contour Following referansıyla karşılaştırma çekimi. Sığmayan program
-raporda. Bina, yol ve pad çakışması yok (`sceneCheck`). Kullanıcı görsel
-kabulü.
+- [ ] Ana yolun elverişli kesimine merkez ve ticaret yerleştir. Kullanılabilir
+      cepheyi say, gerektikçe iki yanda yeni sokaklar aç. Dairesel alan doldurma.
+- [ ] `route.ts` yönlü A* ile çapraz tırmanış ve firkete, `streets.ts` ile
+      eş yükselti kolları üret. Her parçanın boyuna eğimini, dönüş yarıçapını
+      ve kazı / dolguyu kontrol et. Uymayan bağlantıyı tekrar ara veya raporla.
+- [ ] İlk deneme için ana cadde %3–6 (üst %8), sokak %3–8 (üst %12),
+      dağ bağlantısı %5–10 (üst %14). Bunlar ölçülmüş sınırlar değildir.
+      Yüzde eğimi dereceye `atan(eğim / 100)` ile çevir.
 
-### PSL.3 · Yamaç çevresi: merdivenli yaya yolları ve tarım terasları
+**Kabul.** Dağ ve tepede uzun dik sokak oluşmaz. Kotları omurga bağlar.
+Contour Following referansıyla karşılaştırılır. Her sokak ağa erişir.
 
-- [ ] Merdivenli yaya yolları: eş yükselti sokaklarını düşey yönde bağlayan
-      `path` sınıfı yollar; basamaklar `structure.stairs` yer tutucusu (model
-      PRI.10 ve bina planı PB5).
-- [ ] Tarım terasları: yamaçtaki `agricultural` parseller eş yükselti
-      boyunca şeritlere bölünür; şeritler arasında alçak istinat duvarı
-      (`terraces.ts`'in duvarı). Tarla bitki kuralları teras şeridini kullanır.
-- [ ] Yerleşim kenarında teraslardan doğal yamaca geçiş: son terasın ötesi
-      rölyefe yumuşak bağlanır.
+### PSL.4 · Parsel, bina ve teraslar
 
-**Kabul:** Yerleşim çevresinde teraslı tarlalar ve kotları bağlayan merdivenli
-yollar; Contour Following referansındaki gibi. Kullanıcı görsel kabulü.
+- [ ] Yolun iki yanında tek sıra cepheli parsel, sokağa bakan giriş ve dik bina.
+      Yol koridorunu temel yerleştirmeden önce ayır. Çakışan parseli yeniden dene.
+- [ ] Yalnız temel alanını düzleştir. Teras, istinat ve giriş basamağı
+      `terraces.ts` üzerinden gelir. Kotlar arası merdivenli `path`, çevrede
+      eş yükselti boyunca tarım terasları ve son terastan doğal zemine geçiş.
+- [ ] Ağaç temizliğini yerleşim arama yarıçapı yerine yol, temel ve kullanılan
+      parsellerle sınırla. Aralarda doğal örtüyü koru.
 
-### PSL.4 · Pencerede desen seçimi; organik ve doğrusal
+**Kabul.** Bina, yol ve temel kesişimi yok. Girişler erişilebilir.
+Duvar ve basamak sayıları raporlanır.
 
-- [ ] Pencere (`src/editor/worldBuilder/worldBuilder.ts`): `Settlement
-      Layout` seçimi (Organic, Linear; sonraki desenler eklendikçe). İpucu:
-      eğimli yerleşimler her zaman eş yükselti boyunca kurulur. Rastgele dünya
-      seçimi (`randomWorldChoices.ts`) ve CLI (`world:random --layout`).
-- [ ] Brief: `settlements[].layout`. `streets` aşaması deseni oradan okur;
-      bölge profilindeki `streetPattern` ağırlıkları kalkar, `blockSize`
-      kalır (PSL-K6). Profil doğrulaması eski alanı açık bir hatayla bildirir.
-- [ ] Doğrusal desen: çekirdek ana yol boyunca uzar (dar ve uzun), parseller
-      yola cepheli ve derin; arkada uzun, dar tarla şeritleri (Linear
-      referansı). Dar vadi tabanında da kullanılır.
-- [ ] Organik: bugünkü desen; seçilince yalnız o.
+### PSL.5 · Kapasite ve mahalleler
 
-**Kabul:** `PslPlain`'de iki desen seçimle ayrışıyor, eğimli yerleşim seçime
-rağmen eş yükselti kalıyor. Kullanıcı görsel kabulü.
+- [ ] §3 ölçeklerini kalibre et. Hane kapasitesini bina türüyle ilişkilendir.
+      Kamusal ihtiyaçlar nüfusla, parsel ihtiyacı bina sayısıyla hesaplansın.
+- [ ] Önce vadi ya da yamaç boyunca uzat. Yetmezse yakında yol bağlantılı
+      ikinci çekirdek kur. Ortak kimliği ve toplam programı koru.
 
-### PSL.5 · Işınsal
+**Kabul.** İstenen ve gerçekleşen bina, hane, nüfus kapasitesi ve rol
+eksikleri ayrı raporlanır. Mahalle bölünmesi ortak tesisleri çoğaltmaz.
 
-PRI.3 ağından sonra.
+### PSL.6 · Desenler
 
-- [ ] Merkez: ağın üç ya da daha çok yolun buluştuğu düğümü; meydan ya da
-      döner kavşak alanı (kavşak yüzeyi PRI.6).
-- [ ] Işın sokakları ağın kollarını ve ek ışınları izler; halka sokaklar
-      merkezden artan aralıklarla.
-- [ ] Parseller halka ve ışın arasındaki dilimlerden.
+- [ ] Organik sokaklar ve ana yola cepheli doğrusal yerleşim, arkada tarla şeritleri.
+- [ ] PRI.3 sonrasında ışınsal merkez, meydan, halka ve kollar. Döndürülmüş
+      ızgarada yol raster'ından ada, kaldırım payı ve dikdörtgen parseller.
+- [ ] Karma düzende organik merkezden ızgara veya ışınsal genişlemeye
+      kesintisiz bağlantı. Mahalle yoğunluğu ve sıra derinliği yerel koşullara uyar.
 
-**Kabul:** Radial referansıyla karşılaştırma çekimi; kullanıcı görsel kabulü.
+**Kabul.** PslPlain ve uygun diğer arazilerde desenler referanslarla
+ayırt edilebilir. Hiçbiri yerel eğim kuralını aşmaz.
 
-### PSL.6 · Izgara
+### PSL.7 · City
 
-- [ ] Izgara bölgesi: açı (ana yola göre), orijin, ada aralığı (`blockSize`),
-      sokak genişliği, parsel eni (bina planı Ek A.3).
-- [ ] Yol ağından ada ve dikdörtgen parsel çıkarımı: yol raster'ı → adalar →
-      kaldırım eni kadar erozyon → açgözlü en büyük dikdörtgen parseller
-      (bina planı §7.3 taslağı); düzensiz adada kenar yönü kümeleri.
-- [ ] Hafif eğimde ızgara araziye uyar (pad + teras); dikte desen eş
-      yükseltiye döner (PSL-K4).
+- [ ] Town sonrası City seçimini editör, CLI ve brief'e bağla. §3 matrisini
+      uygula. Ana ve alt merkezleri, çok haneli yapıları ve mahalleleri bağla.
 
-**Kabul:** Grid referansıyla karşılaştırma çekimi; kullanıcı görsel kabulü.
-
-### PSL.7 · Karma ve mahalle karakteri
-
-- [ ] Karma: organik eski çekirdek, çevresinde ızgara ya da ışınsal
-      genişleme; geçişte ana yollar süreklidir.
-- [ ] Mahalle karakteri ve yoğunluk: parsel eni, sıra derinliği, boşluk oranı,
-      merkezden uzaklıkla değişen yoğunluk (bina planı §7.3 satırı).
-
-**Kabul:** Hybrid referansıyla karşılaştırma çekimi; kullanıcı görsel kabulü.
+**Kabul.** Mountains seçeneğinde City kapalıdır. Uygun arazide yol ağı ve
+yapılaşma kapasitesi doğrulanır. Yetersiz alanda gerekçesi raporlanır.
 
 ### Ertelenenler
 
-Bitişik nizam ve köşe parseli, park ve meydanın iç düzeni, otopark ve yükleme
-alanı, otobüs cebi (bina planı §7.3). Bir oyun isteyince ayrı adım olarak
-açılır.
+Bitişik nizam ayrıntıları, köşe parseli, park ve meydan iç düzeni, otopark,
+yükleme alanı ve otobüs cebi bina planıyla birlikte ele alınır.
 
 ## 5. Teknik notlar
 
-### 5.1 Akış
+Hedef akış doğal arazi ve su → topoğrafya → PRI.3 ağ iskeleti → yer seçimi →
+desen → cadde ve sokaklar → cephe ve parsel → temel, bina ve teras → çevre.
+PRI.3 gelene kadar mevcut Prim ve çıkışlar kullanılır. Brief bir kez yazılır.
+Aynı girdilerle tekrar üretim kararlı olmalıdır.
 
-PSL.1 akışı makro rölyef ve ön drenaj → yer puanlaması → mevcut Prim ve
-çıkışlar → son su geçişi → yerel yumuşatma → yol → çekirdek → sokak →
-parsel → arazi kullanımı → bina ve pad → yerleşim ölçümü.
-
-Hedef: makro rölyef (yerleşim koruması olmadan) → (PRI.3) ağ iskeleti → yer
-puanlaması → yerel rölyef uyumu → yol → çekirdek ve desen → sokak → parsel →
-arazi kullanımı → bina, pad ve teras.
-
-Brief bir kez yazılır (DU: bir kez üret); build aynı brief'ten aynı baytları
-üretir. Ajan brief'i elle yazarsa yer puanlaması ve ölçütler aynı biçimde
-çalışır.
-
-### 5.2 Yerel seviyeye yumuşatma
-
-Koruma bandında yükseklik, dağın yer değiştirmesinin geniş ölçekli
-yumuşatılmış hâline doğru karışır (ağırlık bandın içinden dışına 0 → 1).
-Yumuşatma ölçeği çekirdek boyutundadır: ortalama yükseklik ve genel eğim
-kalır, sırt ve tepe gider. Eş yükselti kipinde eğim desenin sınırına kadar
-korunur, düz kipte sınırın altına iner. Kalan kot farkını pad ve teraslar
-taşır. Aynı ilke PRI.3'te yol koruması için de kullanılabilir.
-
-### 5.3 Performans
-
-Yer puanlaması ve rölyef uyumu build sırasında çalışır; runtime'a etkisi
-yoktur. Teras ve duvar yer tutucuları statik batch'e girer. Her fazda
-`forge stats` ve `measure:world-builder` tabanla karşılaştırılır. Ölçülmemiş
-bir eşik hedef gibi yazılmaz.
+Plan XZ düzleminde büyürken her adımda zemini örnekler. Önceden çizilmiş
+düz sokakları dik yamaca doğrudan yansıtmak boyuna eğimi garanti etmez.
+Kalıcı değişiklikler yalnız gerçek inşaat alanında yapılır. Araziyi karşılaştırırken
+tohum, su, jeoloji, kamera ve diğer girdiler sabit tutulur. Önce makro yükseklik,
+ardından jeoloji ve su dahil doğal yüzey ile bitmiş yüzey ayrı değerlendirilir.
+Performans kabulü ayrı ölçüm gerektirir.
 
 ## 6. Referans görseller
 
@@ -314,6 +246,8 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 |---|---|
 | 2026-12-13 | Plan açıldı (v0.1). Kullanıcının `mountains` + iki kasaba gözlemi kodla açıklandı (§1.1: rastgele merkez, yerleşim korumasında dağın `lift` dahil sıfırlanması, ~300 m bant). Kararlar PSL-K1…K8 kullanıcı tarafından kapatıldı (ayrı belge, sığmayan yerleşim uzar → mahalle → rapor, düz arazide desen pencerede, önce çukur ve dağda eş yükselti). Bina planı §7.3'ün yerleşim eksikleri ve PRI-K12'deki ızgara / ışınsal desen bu plana geçti. Kod değişmedi. |
 | 2026-12-14 | PSL.0 ve PSL.1 (`6af1533c`) için aşağıdaki ölçümler ve 64 çekim kaydedildi. Görsel kabul açık. |
+| 2026-12-14 | v0.3. Kullanıcı yapay yükseltiyi reddetti. İlk kasabanın doğu kılavuzunda 235–355 m arasında doğal kot 141,1 → 180,3 m iken PSL.1 makro yüzeyi 152,4 → −0,2 m. Yol bandı dağın yüksekliğini sıfırlarken yerleşim filtresi merkezde geri getiriyor. PSL-K2…K7 revize edildi, K9 ve PSL.1R eklendi. |
+| 2026-12-14 | PSL.1R (`15bfef83`) uygulandı. Dağda yol ve temel geçişleri dışında kot değişmedi. Dört dünya için görsel kabul bekliyor. |
 
 ### PSL.0 → PSL.1 · 14 Aralık 2026
 
@@ -342,8 +276,8 @@ makro zeminden ortalama mutlak uzaklıktır. Her hücrede taban → PSL.1 verili
 | PslPlain kasaba | 64,61 → 36,89 | 0,17 → −0,18 | 0,27 → 0,22 | 0,19/0,34 → 0,35/0,04 | 0,46/3,46 → 0,03/0,20 | 97/209 → 106/209 |
 | PslPlain köy | 75,66 → 24,63 | 0,29 → −0,54 | 0,38 → 0,10 | 0,10/0,27 → 0,20/0,03 | 0,50/3,24 → 0,19/0,98 | 19/65 → 13/65 |
 
-**Ölçülen eşik.** İlk üç dünyada her yerleşimin hem Δ hem Δ+ değerinin en
-az %30 azalması aranır. Altısı da geçti. Δ+ ortalaması dağda %69, tepede
+**Eski ölçüt (yalnız v0.2).** İlk üç dünyada her yerleşimin hem Δ hem Δ+ değerinin en
+az %30 azalması aranıyordu. Altısı da geçti. Δ+ ortalaması dağda %69, tepede
 %71, vadide %39 azaldı. Vadide daha fazla örnek çekirdekten yüksek kaldı,
 ancak iki yerleşimde de kot farkı küçüldü. Yüksek pay ayrıca raporlanır.
 Ova kontrol dünyasıdır.
@@ -366,7 +300,7 @@ merkezlerle ek kontrolde yalnız yeni yumuşatma uygulandığında dairesel
 Yol korumalı makroya göre dağ çekirdeklerindeki sapma arttı. Çıkışta
 12,5 m'ye kadar dolgu, ilk kasabada altı yol–pad kesişimi (p18–p23) var.
 İki kasabada da nüfus 600 ve yarıçap 320 m kaldı. Eksikler rol bazında
-raporlanıyor. Omurga, parsel ve mahalle düzeni PSL.2'ye kaldı.
+raporlanıyor. Omurga, parsel ve mahalle düzeni PSL.2'ye kaldı (v0.2 sırası).
 
 **Kanıt.** `.forge-cache/psl/compare.html` iki koşuyu yan yana açar.
 `baseline/` ve `psl1/` altında `generation.json` (desen, teras, duvar,
@@ -377,9 +311,72 @@ NVIDIA Ampere WebGPU, sıfır sayfa ve kaynak hatası. Mezranın iç sokağı
 olmadığı için iki koşuda da dördüncü kare ana yoldan dışa bakar
 (`street-frontage`). Görsel kabul kullanıcıda.
 
-Yeni bir koşu için `node tests/smoke/psl/prepare.mjs yeni`, ardından
+v0.2 karşılaştırmasında kullanılan sırayla `node tests/smoke/psl/prepare.mjs yeni`, ardından
 `node tests/smoke/psl/capture.mjs .forge-cache/psl/yeni` ve
 `node tests/smoke/psl/compare.mjs baseline yeni` çalıştırılır.
 Kayıtlı taban eski üreticiden gelir. Yalnız etkilenen World Builder
 testleri, JSON çıktısı, tekrar üretim ve karşılaştırma doğrulandı.
 Tam kapı, build, genel smoke ve `measure:world-builder` çalıştırılmadı.
+
+### PSL.1R · Doğal arazi ve yerleşim karşılaştırması · 14 Aralık 2026
+
+**Uygulama** (`15bfef83`). Rastgele dünyada drenaj bir kez hesaplanır. Adaylar
+ve harita çıkışları mevcut suya göre seçilir. Vadi tabanı doluysa yamaç etekleri de
+aranır. Merkezden 12 yönde, en fazla 80 m boyunca kesintisiz erişim örneklenir.
+Bu ilk eleme henüz sokak veya bina kapasitesini hesaplamaz. Aday puanı makro
+zemini kullanır. Önizleme ve üretim jeolojiyi aynı yerleşimsiz, yolsuz girdiden
+hesaplar. Prim ve yol eğim sınırları değişmedi. Eski brief'lerde
+`terrain.relief.settlementSmoothing` ve `terrain.relief.clear.roads`
+kaldırılmalıdır. Kaydedilmiş sahnelere veya eski çekimlere yazılmadı.
+
+**Dağ, 2 km, tohum 1.** Aynı brief'in yerleşim ve yolları çıkarılmış haliyle
+bitmiş yüzey nokta nokta karşılaştırıldı. 1.050.625 noktadan 21.921'i (%2,09)
+değişti. Yol ve temel geçişlerinin dışında değişen nokta yok. Tüm haritadaki
+en büyük kazı 5,35 m, dolgu 7,54 m. Aşağıdaki sapma, jeoloji ve su yataklarını
+içeren, yol ve temel uygulanmadan önceki döşenmiş yüzeye göre ortalama mutlak
+değişimdir. v0.2'deki yol korumalı makro referansla doğrudan karşılaştırılmaz.
+
+| Dünya ve yerleşim | Yüksek çevre payı % | Çekirdek / halka sapması m | Sığmayan / istenen | Yol ve temel uyarısı |
+|---|---:|---:|---:|---|
+| Dağ 1 | 93,69 | 0,15 / 0,03 | 197/209 | Yok |
+| Dağ 2 | 90,63 | 0,17 / 0,04 | 189/209 | Yok |
+| Tepe köy | 14,63 | 0,12 / 0 | 39/65 | Yok |
+| Tepe mezra | 52,04 | 0,18 / 0 | 2/16 | Yok |
+| Vadi köy | 75,01 | 0,02 / 0 | 33/65 | Yok |
+| Vadi kasaba | 77,30 | 0,03 / 0 | 101/209 | p13 ve p14 ile 9,04 ve 11,53 m kesişme |
+| Ova kasaba | 39,03 | 0,02 / 0 | 108/209 | Yok |
+| Ova köy | 7,46 | 0,02 / 0 | 33/65 | p13 yol bağlantısı 0,34 m aşağıda |
+
+**Açık sonuçlar.** Dağda yüksek çevre payı doğal alçak konumları gösteriyor.
+İlk kasabada 3, ikincide 11 konut ve her birinde diğer 9 öğe var.
+PSL.1'deki altı kesişimin görülmemesi, merkezler ve parsel sayıları değiştiği
+için genel bir çakışma çözümü sayılmaz. Bir ve iki organik iç sokak oluştu.
+Dağ yollarında 30 m dönüş yarıçapını karşılamayan 105 viraj ve eğim sınırı
+için kazı veya dolgu gerektiren 28 parça var. Orman açıklığı hâlâ yerleşim
+yarıçapını izliyor. PSL.2–5 bu eksikleri ayrı ele alacak.
+
+**Kanıt.** `.forge-cache/psl/psl1r-sites.html` eski ve yeni merkezlerde sabit
+kameralarla karşılaştırır. `psl1r-controls.html` tepe, vadi ve ovada taşınan
+yerleşimleri izler. Yeni 44 kare (8 doğal, 12 dağ, 24 kontrol), 1920×1080
+WebGPU, sıfır sayfa ve kaynak hatası. Klasörlerdeki `generation.json` üretim
+anındaki HEAD'i (`34c0fe96`) gösterir. Üretim çalışma ağacındaki PSL.1R koduyla
+yapıldı. Kıyı ve ada seçimi için sonraki düzeltmeler bu dört dünyayı etkilemez.
+Kıyı kontrolünde 107 numaralı tohumda doğal göl oluşmadığı için v5 kaya testi
+v4 ile aynı 111 numaralı tohumu kullanır. 107'de köy ve çıkışlardan bağımsız
+drenaj ayrıca sınanır. Jeometri ve kıyı güvenlik kontrolleri korunur.
+
+Dağı tekrar karşılaştırmak için aşağıdaki sırada yeni klasör adları kullanılır.
+`psl1` eski kamera ve paket referansıdır. `relief.mjs` çekimden önce iki yeni
+koşuya eşleşen kamera pozlarını ekler ve `relief.json` yazar.
+
+```powershell
+node tests/smoke/psl/prepare.mjs yeni-kasaba --only=PslMountainTowns
+node tests/smoke/psl/natural.mjs yeni-arazi
+node tests/smoke/psl/relief.mjs yeni-arazi yeni-kasaba
+node tests/smoke/psl/capture.mjs .forge-cache/psl/yeni-arazi
+node tests/smoke/psl/capture.mjs .forge-cache/psl/yeni-kasaba
+node tests/smoke/psl/compareRelief.mjs yeni-arazi yeni-kasaba
+```
+
+Etkilenen testler ve değişen dosyaların TypeScript denetimi geçti.
+Görsel kabul bekliyor. PSL.2 başlamadı. Tam kapı ve performans ölçümü yapılmadı.

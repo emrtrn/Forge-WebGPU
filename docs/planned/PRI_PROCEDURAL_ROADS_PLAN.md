@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.4 · 13 Aralık 2026
+**Sürüm:** v0.5 · 14 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı, PRI.2 sürüyor. Sıradaki faz
 PRI.3 (yol ağı). v0.4 iki faz ekledi; eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
@@ -79,7 +79,7 @@ Araştırmanın §1'deki dosya bulguları geçerli. Ek olarak:
   `roads → settlementSites` ve `siteSelection` yola yakınlığı ödüllendiriyor
   (ağırlık 0,25). Ama rastgele dünya merkezleri önce seçip ağı onlardan
   kuruyor; `settlementSites` plan elemanlarını taşımıyor.
-- **Rölyef ağa uyuyor.** `briefTerrain` dağları yol çizgilerinden
+- **PSL.1R öncesi.** `briefTerrain` dağları yol çizgilerinden
   (`clear.roads`) uzak tutuyor; iki köy arasındaki yol bir geçitten geçiyor.
 - **Güzergâh çözücüsü serpantin çözüyor.** `route.ts`, dik yamaçta uzun
   traversleri firketelerle bağlıyor. Dağ yolu ve yamaç patikası için yeni
@@ -105,11 +105,11 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K9 | Editör | Ayrı yol editörü yok. Tarif, procgen tarif paneliyle ve Details'ta düzenlenir; önizleme World Builder önizlemesi ve tarif önizleme sahnesiyle yapılır. Her parça bir CLI yüzeyi taşır (DU3) |
 | PRI-K10 | Bakım durumu | Üç seviye: `new`, `weathered`, `neglected`. Materyal varyantı ve tohumla gelir |
 | PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar (PRI.3, PRI.4), sonra köy ve off-road. Dört aile: tarla yolu, stabilize çakıl yol, çizgisiz dar asfalt, kilit taşı köy sokağı |
-| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni ([PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) PSL.5–PSL.6). Kent büyüyünce ağın ana yolu onun omurgası olur |
+| PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni ([PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) PSL.6). Kent büyüyünce ağın ana yolu onun omurgası olur |
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez. Ağ, sınırdan bir kenar bandı kadar içeride kalır, çünkü arazinin kenarının ötesi boş. `exits` seçeneği kalkar; tek yerleşimli dünya da kenara yol almaz. Geri uyumluluk istenmiyor |
 | PRI-K14 | Harita kenarı | Ada dışındaki arazi biçimlerinde kenar bandı rölyefle (dağ, sırt) ve sık ormanla kapanır; sınır ve ötesindeki boşluk görünmez. Ada kıyısıyla zaten kapalı; `coast`'ta okyanus kenarı kıyı olarak kalır. Var olan rölyef ve bitki kurallarıyla yapılır, yeni sistem kurulmaz |
 | PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik, açık dünya oyun haritası gibi. Ana ağda tek kenarı kesilince kopan parça yok; iki nokta arasındaki dolambaç sınırlı. Çıkmaz uç yalnız bir amaçla bulunur: çiftlik, mezra, landmark, bakı noktası, patika sonu. Sınıf ağdaki role göre: ana halka `collector`, bağlantılar `local`, tarla ve orman `track`, landmark'a ve doğaya `path` |
-| PRI-K16 | Önce ağ | Ağın iskeleti araziden kurulur, yerleşimden bağımsızdır. İstenen yerleşimler iskeletin uygun düğümlerine (kavşak, köprü başı, vadi ağzı, kıyı düzlüğü) oturur; bağlantıları sonra eklenir. İç sokaklar ana yoldan büyümeye devam eder (`streets.ts`) |
+| PRI-K16 | Önce ağ | Ağın iskeleti araziden kurulur, yerleşimden bağımsızdır. İstenen yerleşimler iskeletin uygun düğümlerine (kavşak, köprü başı, vadi ağzı, kıyı düzlüğü) oturur; bağlantıları sonra eklenir. İç sokaklar ana yoldan büyür. Kılavuz çizgileri rölyefi değiştirmez. Kazı ve dolgu gerçek yol kesitiyle sınırlıdır |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ var. Ağın yoğunluğu ve yol türleri arazi biçiminden ve cover'dan kendiliğinden çıkar (§5.4). Pencerede yol seçimi yok; `roads` seçeneği kalkar |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, göl ve nehir kıyısı, orman açıklığı); patikalar bunlara ulaşır. Brief'in var olan `landmarks` alanı kullanılır |
 
@@ -255,8 +255,9 @@ fazda `road` boyası ve deformasyonla görünür; PRI.2'nin tarifi bağlıysa
       Adadaki `island-access` saplaması ağın parçası olur.
 - [ ] Arazi biçimine ve cover'a göre yoğunluk (PRI-K17, §5.4). Yerleşimsiz
       dünyada da ağ çıkar.
-- [ ] Rölyef: dağların yol bandından çekilmesi (`clear.roads`) yeni ağla da
-      çalışsın.
+- [ ] Doğal zeminde güzergâh ara. PSL.1R ile kaldırılan `clear.roads` geri gelmez.
+      Boyuna eğim, dönüş yarıçapı ve kazı / dolgu sınırlarını aşan kolları
+      yeniden çöz veya raporla. Yerleşim cephesi PSL.3 ve PSL.4 ile paylaşılır.
 - [ ] Ağ ölçütleri (makine denetimli; `sceneCheck` ve `world:random --json`
       raporu). Her brief'te çalışırlar, ajanın elle yazdığı brief'te de:
       - sınıra değen ya da bandın içinde kalan uç sayısı 0,
@@ -441,9 +442,8 @@ karşılaştırılır. Ölçülmemiş bir eşik hedef gibi yazılmaz.
 - Ağ brief'e bir kez yazılır (DU: bir kez üret). Build aynı brief'ten aynı
   baytları üretir. Ajan brief'i elle de yazabilir; ağ ölçütleri her brief'te
   çalışır, ağ üreticisi yalnız rastgele dünyanın bir adımıdır.
-- İskelet, yol bandı temizlenmemiş makro rölyefte seçilir; ardından
-  `clear.roads` dağları yoldan çeker. Bugün de yol çizgisi rölyeften önce
-  biliniyor, sıra değişmez.
+- İskelet doğal arazi ve su üzerinde seçilir. Plan çizgisi dağları alçaltmaz.
+  Yalnız çözülen güzergâhın kesiti ve yerel şevleri zemine işlenir.
 - Kenar bandı (PRI-K13) ağın ve rölyefin ortak girdisidir: ağ içine girmez,
   rölyef ve orman onu kapatır (PRI-K14).
 - Ağın arazi biçimine göre karakteri (PRI-K17). Sayısal yoğunluk ölçülmeden
@@ -501,6 +501,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+14 Aralık 2026 · v0.5. PSL.1R ile uyum için PRI-K16 ve PRI.3 güncellendi.
+Ağın önce kurulması kararı korunur. PRI.3 uygulaması başlamadı.
 
 | Tarih | Not |
 |---|---|
