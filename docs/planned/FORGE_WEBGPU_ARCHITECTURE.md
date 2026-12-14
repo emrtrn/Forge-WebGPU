@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.150 · 2026-12-14 — §8 PSL.1R, doğal zemin ve araziye göre büyüme.
+**Güncelleme** v1.151 · 2026-12-14 — §8 PSL.1R kabulü ve rastgele yerleşim nüfusları.
+
+**Önceki güncelleme** v1.150 · 2026-12-14 — §8 PSL.1R, doğal zemin ve araziye göre büyüme.
 
 **Önceki güncelleme** v1.148 · 2026-12-13 — World Builder doğal arazi ve kıyı üretimi, sürümlü kayıt ve sahil hücreleri.
 
@@ -3291,7 +3293,10 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 Makro yüzeyde `settlementSmoothing` ve `clear.roads` kaldırıldı.
 Gerçek yol ve temel işlemlerinin etkisi aynı arazi karolarının işlemden
 önceki yüksekliğine göre ölçülür. PRI.3 öncesinde Prim kullanılır.
-Görsel kabul ve sonraki aşamalar [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
+Kullanıcı doğal zemin sonucunu onayladı. Yeni rastgele dünyalarda mezra,
+köy ve kasaba varsayılanları sırasıyla 24, 75 ve 180 kişidir (`7f4f5a49`).
+Editör ve üretici aynı `SETTLEMENT_TYPES` değerlerini kullanır. Açık nüfus
+korunur. Kapasite ve sonraki aşamalar [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
 
 **PSL.0–1 geçmişi, görsel kabul almadı** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
 üzerinde `scoreSettlementSite` ile aday XZ noktalarını puanlar. PRI.3 aynı

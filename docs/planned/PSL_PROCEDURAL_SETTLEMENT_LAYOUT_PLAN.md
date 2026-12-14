@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.3 · 14 Aralık 2026
-**Durum:** PSL.1 görsel kabul almadı. PSL.1R uygulandı, görsel kabul bekliyor. PSL.2 başlamadı.
+**Sürüm:** v0.4 · 14 Aralık 2026
+**Durum:** PSL.1R doğal zemin görsel kabulü tamamlandı. Nüfus varsayılanları güncellendi. Sırada PSL.2 var.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -94,16 +94,18 @@ Aynı kasabanın düz merkezi ve eğimli mahallesi farklı desenler kullanabilir
 World Builder yalnız uygulanmış ve uygun seçenekleri sunar. CLI ve elle yazılan
 brief aynı uygunluk kurallarını kullanır. Uygulanamayan istek gerekçesiyle raporlanır.
 
-| Tür | İlk deneme için konut binası | Karakter |
-|---|---|---|
-| Hamlet | 5–12 | Tek yol, birkaç ev ve çiftlik |
-| Village | 15–35 | Küçük merkez ve birkaç sokak |
-| Town | 40–90 | Meydan, ticaret, okul ve mahalleler |
-| City | 120–300 | Ana caddeler, alt merkezler ve çok haneli yapılar |
+| Tür | İlk hedef aralığı (konut binası) | Varsayılan nüfus | İstenen konut | Karakter |
+|---|---|---:|---:|---|
+| Hamlet | 5–12 | 24 | 8 | Tek yol, birkaç ev ve çiftlik |
+| Village | 15–35 | 75 | 25 | Küçük merkez ve birkaç sokak |
+| Town | 40–90 | 180 | 60 | Meydan, ticaret ve mahalleler |
+| City | 120–300 | Belirlenmedi | — | Ana caddeler, alt merkezler ve çok haneli yapılar |
 
-Bunlar ölçümle ayarlanacak başlangıç aralıklarıdır. Mevcut Town 600 kişi için
-200 müstakil konut istiyor. PSL.1R aynı programla karşılaştırılır. Yeni varsayılanlar
-PSL.5'te uygulanır. Açıkça belirtilen nüfus ve program korunur.
+Kullanıcı kararıyla temel nüfus ayarı PSL.5'ten öne alındı. Yeni rastgele
+dünyalarda nüfus belirtilmediyse bu değerler kullanılır. Açıkça belirtilen
+nüfus ve program korunur. Nötr profil konut başına üç kişi kabul ediyor.
+Okul eşiği 300 kişide kaldığı için varsayılan Town okul istemez. Bunlar
+taleptir. Arazide gerçekleşen kapasite ve çok haneli yapılar PSL.5'te ölçülür.
 
 ## 4. Fazlar ve görevler
 
@@ -129,12 +131,12 @@ PRI.3 ile eşzamanlı ayrı oturumlarda düzenlenmez.
       Gerçek yol ve temel etkisi dışında kalan değişimleri ayrıca denetle.
 - [x] Dağda aynı kamera ile doğal arazi, PSL.1 ve PSL.1R karşılaştırması.
       Tepe, vadi ve ova kontrolleri.
-- [ ] Doğal zemin karşılaştırması için kullanıcıdan görsel kabul al.
+- [x] Kullanıcı 14 Aralık 2026 tarihinde doğal zemin karşılaştırmasını onayladı.
 
 **Kabul.** Dairesel plato, çevresel hendek veya yol kılavuzu boyunca açılan
 yapay geçit yok. Doğal bir vadinin yüksek çevre payı tek başına kusur sayılmaz.
 Yol kazısı, dolgu, kaybolan yerleşim ve çakışma ayrıca raporlanır. Önceki
-çekimler saklanır. Bu fazda PRI.3 ağ üreticisi, yeni desenler ve nüfus değişmez.
+çekimler saklanır. Görsel karşılaştırmada önceki nüfuslar kullanıldı. PRI.3 ve yeni desenler bu fazın dışında.
 
 ### PSL.2 · Topoğrafya ve otomatik plan seçimi
 
@@ -177,7 +179,8 @@ Duvar ve basamak sayıları raporlanır.
 
 ### PSL.5 · Kapasite ve mahalleler
 
-- [ ] §3 ölçeklerini kalibre et. Hane kapasitesini bina türüyle ilişkilendir.
+- [x] §3 başlangıç nüfuslarını uygula. Bu adım PSL.1R kabulünün ardından öne alındı.
+- [ ] §3 ölçeklerini gerçekleşen kapasiteyle kalibre et. Hane kapasitesini bina türüyle ilişkilendir.
       Kamusal ihtiyaçlar nüfusla, parsel ihtiyacı bina sayısıyla hesaplansın.
 - [ ] Önce vadi ya da yamaç boyunca uzat. Yetmezse yakında yol bağlantılı
       ikinci çekirdek kur. Ortak kimliği ve toplam programı koru.
@@ -247,7 +250,8 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-13 | Plan açıldı (v0.1). Kullanıcının `mountains` + iki kasaba gözlemi kodla açıklandı (§1.1: rastgele merkez, yerleşim korumasında dağın `lift` dahil sıfırlanması, ~300 m bant). Kararlar PSL-K1…K8 kullanıcı tarafından kapatıldı (ayrı belge, sığmayan yerleşim uzar → mahalle → rapor, düz arazide desen pencerede, önce çukur ve dağda eş yükselti). Bina planı §7.3'ün yerleşim eksikleri ve PRI-K12'deki ızgara / ışınsal desen bu plana geçti. Kod değişmedi. |
 | 2026-12-14 | PSL.0 ve PSL.1 (`6af1533c`) için aşağıdaki ölçümler ve 64 çekim kaydedildi. Görsel kabul açık. |
 | 2026-12-14 | v0.3. Kullanıcı yapay yükseltiyi reddetti. İlk kasabanın doğu kılavuzunda 235–355 m arasında doğal kot 141,1 → 180,3 m iken PSL.1 makro yüzeyi 152,4 → −0,2 m. Yol bandı dağın yüksekliğini sıfırlarken yerleşim filtresi merkezde geri getiriyor. PSL-K2…K7 revize edildi, K9 ve PSL.1R eklendi. |
-| 2026-12-14 | PSL.1R (`15bfef83`) uygulandı. Dağda yol ve temel geçişleri dışında kot değişmedi. Dört dünya için görsel kabul bekliyor. |
+| 2026-12-14 | PSL.1R (`15bfef83`) uygulandı. Dağda yol ve temel geçişleri dışında kot değişmedi. Dört dünya için karşılaştırma hazırlandı. |
+| 2026-12-14 | Kullanıcı PSL.1R doğal zemin sonucunu onayladı. v0.4 ile başlangıç nüfusları güncellendi (`7f4f5a49`). Sıradaki iş PSL.2. |
 
 ### PSL.0 → PSL.1 · 14 Aralık 2026
 
@@ -379,4 +383,18 @@ node tests/smoke/psl/compareRelief.mjs yeni-arazi yeni-kasaba
 ```
 
 Etkilenen testler ve değişen dosyaların TypeScript denetimi geçti.
-Görsel kabul bekliyor. PSL.2 başlamadı. Tam kapı ve performans ölçümü yapılmadı.
+Kullanıcı doğal zemini onayladı. Tam kapı ve performans ölçümü yapılmadı.
+
+### PSL.1R kabulü sonrası nüfus ayarı · 14 Aralık 2026
+
+`SETTLEMENT_TYPES` artık mezra, köy ve kasaba için 40 / 180 / 600 yerine
+24 / 75 / 180 kişi verir. Editör ipucu aynı değerleri okur. Arama yarıçapları
+90 / 200 / 320 m kaldı. Nüfusa bağlı çekirdek tahmini küçüldüğü için aynı
+tohumla yerleşim merkezleri de değişebilir. Nötr profille toplam program
+10 / 29 / 65 öğe. Açıkça 600 kişi verilen kasabada 200 konut ve toplam
+209 öğe korunuyor. Kıyıdaki Control testleri sabit geometri için eski 180
+kişilik köyü açıkça istiyor. Etkilenen 15 test geçti.
+
+PSL.1R çekimleri ve yukarıdaki ölçümler **eski nüfuslara** aittir. Yeni
+nüfusların yerleşen konut sayıları henüz ölçülmedi. PSL.2'de desen etkisini
+ölçerken aynı nüfuslarla karşılaştır. Eski kayıtları koru.
