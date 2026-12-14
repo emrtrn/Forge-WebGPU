@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.148 · 2026-12-13 — World Builder doğal arazi ve kıyı üretimi, sürümlü kayıt ve sahil hücreleri.
+**Güncelleme** v1.149 · 2026-12-14 — §8 PSL.0–1 yer seçimi, yerel yumuşatma ve ölçüm.
+
+**Önceki güncelleme** v1.148 · 2026-12-13 — World Builder doğal arazi ve kıyı üretimi, sürümlü kayıt ve sahil hücreleri.
 
 **Önceki güncelleme** v1.147 · 2026-12-13 — §8 yerleşim düzeni kararları (PSL-K1…K8), [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
 
@@ -3282,3 +3284,12 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PSL-K6 | Düz arazide desen | Pencerede `Settlement Layout`; brief'te yerleşim başına `layout`; profildeki desen ağırlıkları kalkar, `blockSize` kalır |
 | PSL-K7 | Sıra | Önce çukur ve dağda eş yükselti, sonra organik / doğrusal seçimi; ışınsal, ızgara, karma PRI.3 ağından sonra |
 | PSL-K8 | Teras ve merdiven | Var olan `terraces.ts` ve pad hattı; duvar ve merdiven modeli bina planı ve PRI.10'dan |
+
+**PSL.0–1 uygulaması** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
+üzerinde `scoreSettlementSite` ile aday XZ noktalarını puanlar. PRI.3 aynı
+işleve ağ düğümlerini verebilir. Prim ve çıkışlar korunur. Son su geçişi
+yerleşimleri gözetir. Brief'te `terrain.relief.clear.settlements` kalktı.
+`settlementSmoothing.transition` çekirdekten sonraki karışım mesafesidir.
+Yerel hedef yol açılmadan önceki yükseklikten süzülür. `clear.pads` ayrı
+pad korumasını taşır, `clear.roads` değişmedi. `sceneCheck` son zemin ile
+programı ölçer ve `world:random --json` sonuçları yerleşim başına verir.

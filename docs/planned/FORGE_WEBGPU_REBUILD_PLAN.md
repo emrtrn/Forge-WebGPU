@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.06 · 2026-12-13 — [Doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) yeni World Builder dünyalarının tamamına uygulandı.
+**Güncelleme** v3.07 · 2026-12-14 — [PSL.0–1](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) ölçümleri ve çekimleri kayıtlı. Görsel kabul bekliyor.
+
+**Önceki güncelleme** v3.06 · 2026-12-13 — [Doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) yeni World Builder dünyalarının tamamına uygulandı.
 
 **Önceki güncelleme** v3.00 · 2026-12-12 — Faz TGE kapandı. Bölüm, kullanıcının sürdüreceği iyileştirmeler için arşive taşınmadan planda kalıyor.
 
@@ -1047,6 +1049,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+14 Aralık 2026 — v3.07 · [PSL.0–1](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md#ilerleme-kaydı) (`6af1533c`). Yerleşimler makro rölyefte puanlanıyor, zemin yerel kota yumuşatılıyor. Altı hedef yerleşimde iki kot farkı ölçüsü de en az %30 azaldı. Vadide yüksek kalan pay arttı. Dağdaki yol–pad kesişimleri ve sığmayan program kayıtta. Görsel kabul açık.
 
 13 Aralık 2026 — v3.06 · Deney düğmeleri ve klasik mod kaldırıldı. Ortak yamaç ve yüzey işlemleri tüm biçimlere, kumul geometrisi bütün adalara uygulandı. Önceki brief sürümleri korunuyor.
 

@@ -1,9 +1,8 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.1 · 13 Aralık 2026
-**Durum:** Kararlar kapalı (kullanıcı, 2026-12-13). Kod değişmedi. Sıradaki
-faz PSL.0. Önce çukur düzeltmesi ve dağda eş yükselti deseni (PSL.0–PSL.3),
-sonra düz arazide desenler.
+**Sürüm:** v0.2 · 14 Aralık 2026
+**Durum:** PSL.0 ve PSL.1 uygulandı. Ölçümler ve çekimler kayıtlı.
+Kullanıcının görsel kabulü bekleniyor. PSL.2 başlamadı.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -114,17 +113,17 @@ girdisidir; PRI.3 önce gelirse PSL.1 ağın düğümlerini aday alır.
 
 ### PSL.0 · Hazırlık ve taban ölçüm
 
-- [ ] Referans dünyalar (`world:random`, sabit tohum, brief'ler
+- [x] Referans dünyalar (`world:random`, sabit tohum, brief'ler
       `.forge-cache/psl/` altında):
       - `PslMountainTowns`: 2 km `mountains`, iki kasaba (kullanıcının gördüğü
         durum),
       - `PslHillVillage`: 2 km `hills`, köy ve mezra,
       - `PslValley`: `valley`, nehirli, köy ve kasaba,
       - `PslPlain`: `plain`, kasaba ve köy (PSL.4 ve sonrası için).
-- [ ] Çekim betiği (`tests/smoke/psl/`, PRI.0'ın betiğiyle aynı düzen):
+- [x] Çekim betiği (`tests/smoke/psl/`, PRI.0'ın betiğiyle aynı düzen):
       yerleşim başına 150 m'den eğik genel görünüm, 40 m'den yakın, yürüyüş
       yüksekliğinden ana yol ve sokak.
-- [ ] Yerleşim ölçütleri (makine denetimli; `world:random --json` raporu ve
+- [x] Yerleşim ölçütleri (makine denetimli; `world:random --json` raporu ve
       `sceneCheck`), yerleşim başına:
       - **çukur derinliği:** çekirdeğin dışındaki halkada (çekirdek kenarından
         dışa 50–300 m) çevrenin, çekirdek zemininden yüksek kalan payı ve
@@ -133,14 +132,14 @@ girdisidir; PRI.3 önce gelirse PSL.1 ağın düğümlerini aday alır.
         rölyeften çekirdekte ve halkada ortalama sapması,
       - çekirdeğin ortalama ve en büyük eğimi, seçilen desen, teras / duvar /
         basamak sayısı, sığmayan program.
-- [ ] Taban: dört dünyada ölçütler ve çekimler, ilerleme kaydına.
+- [x] Taban: dört dünyada ölçütler ve çekimler, ilerleme kaydına.
 
 **Kabul:** Taban sayıları ve çekimler kayıtlı; `PslMountainTowns`'ta çukur
 ölçütle görünüyor.
 
 ### PSL.1 · Çukur düzeltmesi: yer seçimi ve rölyef uyumu
 
-- [ ] Yer puanlaması (`engine/worldbuilder/settlementSite.ts` ya da
+- [x] Yer puanlaması (`engine/worldbuilder/settlementSite.ts` ya da
       `siteSelection.ts`'in genişlemesi, saf ve deterministik): rastgele dünya
       brief'i yazmadan önce yerleşim koruması uygulanmamış makro rölyefi
       (`createMacroRelief`, vadi zemini, tepeler) örnekler. Aday merkezleri
@@ -148,17 +147,17 @@ girdisidir; PRI.3 önce gelirse PSL.1 ağın düğümlerini aday alır.
       eğimdeki payı, düzlüğün genişliği, arazi türü (vadi tabanı, eyer, omuz,
       etek, nehir kenarı), suya ve kıyıya uzaklık, yerleşimler arası aralık.
       Bugünkü rastgele deneme döngüsünün yerini alır.
-- [ ] Rölyef koruması (PSL-K3): `briefTerrain` / `macroRelief`'te yerleşim
+- [x] Rölyef koruması (PSL-K3): `briefTerrain` / `macroRelief`'te yerleşim
       koruması, ağırlığı sıfıra çekmek yerine yer değiştirmeyi geniş ölçekli
       yumuşatılmış hâline çeker (ortalama yükseklik ve eğilim kalır, sırt ve
       tepe gider); çekirdekteki eğim desenin sınırına iner. Korumanın bandı
       çekirdek + kısa geçiş; yeni sayılar ölçülüp yazılır. Brief alanının
       adı ve anlamı değişir; geri uyumluluk istenmiyor, brief'lerin baytları
       bir kez değişir.
-- [ ] Kasaba ve köy için yer yoksa (PSL-K5): uzayan çekirdek (`growCore`),
+- [x] Kasaba ve köy için yer yoksa (PSL-K5): uzayan çekirdek (`growCore`),
       sonra mahalle bölünmesi (PSL.2'de tamamlanır); bu fazda en azından
       raporlanır, çukur açılmaz.
-- [ ] Etkilenen World Builder testleri ve referans dünyalar güncellenir.
+- [x] Etkilenen World Builder testleri ve referans dünyalar güncellenir.
 
 **Kabul:** `PslMountainTowns`, `PslHillVillage` ve `PslValley`'de çukur
 ölçütü tabana göre belirgin biçimde düşük; ölçülen eşik ilerleme kaydına
@@ -264,8 +263,9 @@ açılır.
 
 ### 5.1 Akış
 
-Bugün: rastgele merkez → rölyef (yerleşim çevresi sıfırlanır) → yol → çekirdek
-→ sokak → parsel → arazi kullanımı → bina ve pad.
+PSL.1 akışı makro rölyef ve ön drenaj → yer puanlaması → mevcut Prim ve
+çıkışlar → son su geçişi → yerel yumuşatma → yol → çekirdek → sokak →
+parsel → arazi kullanımı → bina ve pad → yerleşim ölçümü.
 
 Hedef: makro rölyef (yerleşim koruması olmadan) → (PRI.3) ağ iskeleti → yer
 puanlaması → yerel rölyef uyumu → yol → çekirdek ve desen → sokak → parsel →
@@ -313,3 +313,73 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | Tarih | Not |
 |---|---|
 | 2026-12-13 | Plan açıldı (v0.1). Kullanıcının `mountains` + iki kasaba gözlemi kodla açıklandı (§1.1: rastgele merkez, yerleşim korumasında dağın `lift` dahil sıfırlanması, ~300 m bant). Kararlar PSL-K1…K8 kullanıcı tarafından kapatıldı (ayrı belge, sığmayan yerleşim uzar → mahalle → rapor, düz arazide desen pencerede, önce çukur ve dağda eş yükselti). Bina planı §7.3'ün yerleşim eksikleri ve PRI-K12'deki ızgara / ışınsal desen bu plana geçti. Kod değişmedi. |
+| 2026-12-14 | PSL.0 ve PSL.1 (`6af1533c`) için aşağıdaki ölçümler ve 64 çekim kaydedildi. Görsel kabul açık. |
+
+### PSL.0 → PSL.1 · 14 Aralık 2026
+
+Dört dünya 2 km, tohum 1, orta dağ, orman, `exits`, arazi v3 ve otomatik
+jeoloji v5 kullanır. Yalnız vadide bir nehir var. Taban `2097804d` üzerine
+ölçüm eklendiğinde, son koşu `6af1533c` commit'inden önce çalışma ağacında
+alındı. İki kayıttaki `commit` alanı da üretim anındaki HEAD'i gösterir.
+Her brief tekrar üretildi. Tile, global veri, spline ve yerleştirme özetleri
+ile yerleşim raporu kendi koşusunda aynı kaldı.
+
+`sceneCheck` ve `world:random --json` son zemini büyümüş çekirdek sınırına
+göre 6 m aralıkla örnekler. Harita dışı örnekler sayılmaz. Halkada (50–300 m)
+yüksek pay, çekirdek ortalamasından yukarıdaki örneklerin yüzdesidir. Δ tüm
+halkanın ortalama kot farkı, Δ+ negatif farklar sıfır sayıldığında aynı
+ortalamadır. Sapma, yerleşimler çıkarılıp yol, su ve vadi korumaları bırakılan
+makro zeminden ortalama mutlak uzaklıktır. Her hücrede taban → PSL.1 verilir.
+
+| Dünya ve sıra | Yüksek pay % | Δ m | Δ+ m | Sapma m, çekirdek / halka | Eğim °, ort. / en çok | Sığmayan / istenen |
+|---|---|---|---|---|---|---|
+| PslMountainTowns 1 | 98,26 → 27,18 | 29,45 → −40,76 | 29,45 → 7,32 | 72,53/112,04 → 109,88/7,19 | 1,07/8,23 → 5,23/24,06 | 97/209 → 146/209 |
+| PslMountainTowns 2 | 89,08 → 42,16 | 27,86 → −10,53 | 27,92 → 10,40 | 68,84/107,36 → 70,12/6,46 | 1,04/6,61 → 3,15/17,38 | 121/209 → 146/209 |
+| PslHillVillage köy | 96,07 → 22,62 | 7,28 → −4,73 | 7,36 → 1,69 | 1,26/2,60 → 1,45/0,48 | 3,93/18 → 2,11/11 | 34/65 → 29/65 |
+| PslHillVillage mezra | 67,53 → 36,01 | 2,78 → −4,64 | 3,92 → 1,56 | 0,18/1,63 → 1,59/0,41 | 3,26/15,85 → 3,19/13,56 | 3/16 → 2/16 |
+| PslValley köy | 45,18 → 69,11 | 30,04 → 19,43 | 33,05 → 20,58 | 3,90/8,37 → 1,57/1,87 | 5,81/32,65 → 2,25/11,42 | 40/65 → 31/65 |
+| PslValley kasaba | 57,44 → 65,52 | 50,73 → 26,69 | 53,59 → 32,01 | 6,26/26 → 17,93/1,77 | 6,72/31,93 → 4,23/20,45 | 146/209 → 107/209 |
+| PslPlain kasaba | 64,61 → 36,89 | 0,17 → −0,18 | 0,27 → 0,22 | 0,19/0,34 → 0,35/0,04 | 0,46/3,46 → 0,03/0,20 | 97/209 → 106/209 |
+| PslPlain köy | 75,66 → 24,63 | 0,29 → −0,54 | 0,38 → 0,10 | 0,10/0,27 → 0,20/0,03 | 0,50/3,24 → 0,19/0,98 | 19/65 → 13/65 |
+
+**Ölçülen eşik.** İlk üç dünyada her yerleşimin hem Δ hem Δ+ değerinin en
+az %30 azalması aranır. Altısı da geçti. Δ+ ortalaması dağda %69, tepede
+%71, vadide %39 azaldı. Vadide daha fazla örnek çekirdekten yüksek kaldı,
+ancak iki yerleşimde de kot farkı küçüldü. Yüksek pay ayrıca raporlanır.
+Ova kontrol dünyasıdır.
+
+**Yer ve bant.** `scoreSettlementSite` bağımsız XZ adayını 12 yönde üç eş
+alanlı halkayla puanlar. Düzlük 3°, uygunluk varsayılan yerel yol sınırı
+14° kullanır. PRI.3 aynı işleve düğüm verebilir. Son su geçişiyle yeniden
+hesaplanan sınıflar dağda iki eyer, tepede omuz ve eyer, vadide iki tabandır.
+Yol korumalı yüzeyi 0,65R ve 96 m geçişle süzmek dağda Δ+ değerlerini
+yaklaşık 43 ve 46 m'ye çıkardı. Seçilen hedef yol açılmadan önceki yerel
+zemindir. Nüfusa göre yaklaşık çekirdek R için üç kutu filtresi (yarıçap
+0,85R), 10° eğim sınırı ve 120 m geçiş kullanılır. Küçük adada geçiş 48 m.
+Kasabada dış sınır yaklaşık 660 m'den 355 m'ye indi. Yol ve pad işlemleri
+sonrasında yerel eğim 10°'yi aşabilir. `clear.roads` ve ağ kuralı değişmedi.
+
+Dağda ortalama çekirdek kotu −0,56/−0,19 m'den 156,73/158,11 m'ye çıktı.
+Üretim sırası değiştiğinden sırt yönü de 174° → 113° oldu. Eski yön ve
+merkezlerle ek kontrolde yalnız yeni yumuşatma uygulandığında dairesel
+çekirdek kotları yol ve pad işlemlerinden önce 160,56/161,24 m ölçüldü.
+Yol korumalı makroya göre dağ çekirdeklerindeki sapma arttı. Çıkışta
+12,5 m'ye kadar dolgu, ilk kasabada altı yol–pad kesişimi (p18–p23) var.
+İki kasabada da nüfus 600 ve yarıçap 320 m kaldı. Eksikler rol bazında
+raporlanıyor. Omurga, parsel ve mahalle düzeni PSL.2'ye kaldı.
+
+**Kanıt.** `.forge-cache/psl/compare.html` iki koşuyu yan yana açar.
+`baseline/` ve `psl1/` altında `generation.json` (desen, teras, duvar,
+basamak, program, uyarılar ve `forge stats`), `cameras.json`, `starter/content/levels/`
+ve `shots/` bulunur. Aktör toplamları dağda 4934 → 4284, tepede 1631 → 1621,
+vadide 2812 → 4069, ovada 3389 → 3356. İki koşuda da 32 kare, 1920×1080,
+NVIDIA Ampere WebGPU, sıfır sayfa ve kaynak hatası. Mezranın iç sokağı
+olmadığı için iki koşuda da dördüncü kare ana yoldan dışa bakar
+(`street-frontage`). Görsel kabul kullanıcıda.
+
+Yeni bir koşu için `node tests/smoke/psl/prepare.mjs yeni`, ardından
+`node tests/smoke/psl/capture.mjs .forge-cache/psl/yeni` ve
+`node tests/smoke/psl/compare.mjs baseline yeni` çalıştırılır.
+Kayıtlı taban eski üreticiden gelir. Yalnız etkilenen World Builder
+testleri, JSON çıktısı, tekrar üretim ve karşılaştırma doğrulandı.
+Tam kapı, build, genel smoke ve `measure:world-builder` çalıştırılmadı.
