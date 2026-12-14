@@ -21,6 +21,8 @@ import type { ProgramExtension } from "./program.ts";
 import type { WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import type { SceneIssue, SceneOverlap } from "./sceneCheck.ts";
+import type { Landform } from "./randomWorld.ts";
+import type { LocalSettlementLayout, SettlementLayout } from "./settlementLayout.ts";
 import type { SettlementCapacity } from "./settlementCapacity.ts";
 
 /** A World Terrain of the level, as stages see it. */
@@ -50,6 +52,7 @@ export interface StageLayout {
 
 export interface StageInput {
   readonly preparedCores?: boolean;
+  readonly landform?: Landform;
   /** Shared coastline of a generated island, with its actual sea level. */
   readonly ocean?: OceanContext;
   readonly recipe: WorldRecipe;
@@ -85,6 +88,20 @@ export interface StreetPatterns {
   organic: number;
   contourFollow: number;
   linear: boolean;
+  layout?: {
+    requested: SettlementLayout;
+    landform: Landform;
+    center: LocalSettlementLayout;
+    samples: Record<LocalSettlementLayout, number>;
+    restrictions: string[];
+    slopeDeg: { mean: number; max: number };
+    reliefM: number;
+    roughnessM: number;
+    downhillAtCenter: WorldPoint | null;
+    parcelSlopeLimitDeg: number;
+    roadSlopeLimitDeg: number;
+    contourSlopeLimitDeg: number;
+  };
   capacity?: SettlementCapacity & {
     streetLengthM: number;
     avenueLengthM: number;

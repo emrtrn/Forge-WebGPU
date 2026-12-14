@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.5 · 14 Aralık 2026
-**Durum:** PSL.1C tamamlandı. Ova referansı bitmiş geometride 60 konut ve diğer 5 program öğesine ulaştı. Kullanıcı görsel sonucu onayladı. Sırada PSL.2 var.
+**Sürüm:** v0.6 · 14 Aralık 2026
+**Durum:** PSL.2 uygulandı. Görsel kabul bekleniyor.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -163,15 +163,30 @@ yol seçimi. 180 kişi için 60 konut isteniyor, 20 konut yerleşiyor.
 
 ### PSL.2 · Topoğrafya ve otomatik plan seçimi
 
-- [ ] Doğal XZ yüzeyinde yükseklik, eğim, bakı, engebe, su ve bağlantılı
+- [x] Doğal XZ yüzeyinde yükseklik, eğim, bakı, engebe, su ve bağlantılı
       yapılaşabilir alanları örnekle. Yol geçirilebilirliği ile teraslı parsel
       uygunluğunu ayrı hesapla. `siteSelection` ve `growCore` ortak sınırları kullansın.
-- [ ] Dünya ve yerel bölge kurallarından desen seç. Eşikleri referanslarda ölç.
+- [x] Dünya ve yerel bölge kurallarından desen seç. Eşikleri referanslarda ölç.
       `Settlement Layout` ve CLI seçimi brief'te yerleşim başına `layout` olur.
       Profildeki rastgele desen ağırlıklarını kaldır.
+- [ ] Kullanıcı aynı kameralı WebGPU karşılaştırmasını inceler.
 
 **Kabul.** Eğimli mahallede eş yükselti zorunlu, dağda ızgara ve ışınsal yok.
 Aynı brief aynı kararı verir. Kullanıcı seçiminin sınırları raporda görünür.
+
+**Uygulama.** `Auto`, doğal zeminin 8 m örnek aralığında ölçülen yerel eğimi
+3° ve üstündeyse eş yükseltiyi seçer. Düz vadi tabanında ana yol cephesi
+önceliklidir. Cephe yetmezse geniş düzlüklerde organik kollar denenir. Aynı
+çekirdekte her sokak kolu kendi çevresine göre seçilir. Yeni eş yükselti
+sokakları hem 6° boyuna eğim sınırına hem de yol sınıfının sınırına uyar.
+Mevcut parsel eğim sınırı 14° olarak ayrı tutulur. Bir yerleşimin aldığı
+spline payı arazinin yazılabilir sınırı içinde kalır. Tamamlanamayan program
+raporlanır.
+
+World Builder her yerleşimde `Settlement Layout` seçimini gösterir. CLI
+örneği `--settlements town:auto,village:organic,hamlet:contourFollow`.
+Elle yazılan brief `settlements[].layout` alanını kullanır. Atlanan alan
+`auto` davranışı verir. Bölge profilinde `streetPattern.blockSize` korunur.
 
 ### PSL.3 · Eğimli arazide yol bağlantıları
 
@@ -283,6 +298,11 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-14 | Kullanıcı PSL.1R doğal zemin sonucunu onayladı. v0.4 ile başlangıç nüfusları güncellendi (`7f4f5a49`). Sıradaki iş PSL.2. |
 | 2026-12-14 | Kullanıcı PSL.1C'yi PSL.2 öncesinde onayladı. v0.5 tek çekirdekte kapasiteyi PSL.1C'ye alıyor. PSL.3 eğimli bağlantılara, PSL.5 hane kapasitesine ve ikinci çekirdeğe odaklanıyor. |
 | 2026-12-14 | PSL.1C (`037180b2`) dört ova kasabasında, mezrada, köyde ve vadide hedef programı tamamladı. Tepede 16/60, dağda 4/60 konut yerleşti. Kullanıcı aynı kameralı WebGPU karşılaştırmasını onayladı. Sırada PSL.2 var. |
+| 2026-12-14 | PSL.2 doğal yüzey analizi ve yerel plan seçimi uygulandı. Dağ referansında 36, 112 ve 36 m uzunluğunda üç eş yükselti sokağı oluştu. En dik düğüm arası kesim 1,68°. 1.050.625 arazi noktasında yol ve temel etki alanları dışında kot farkı 0. Aynı brief'in tekrarı aynı yerleşim raporu, spline, yerleştirme ve arazi parmak izlerini verdi. Görsel karşılaştırma `.forge-cache/psl/psl2-compare.html`. Önceki çekimlerin nüfusları ve kameraları kullanıldı. Güncel 180, 75 ve 24 kişilik varsayılanlar ayrı sahnede. Görsel kabul açık. |
+
+Vadi karşılaştırmasında geniş tabandaki köy 60 konuta ulaştı (PSL.1R'de 27).
+Dar kesimdeki kasaba doğrusal kaldı ve 200 konut talebinin 63'ünü karşıladı
+(PSL.1R'de 99). Konut açığı raporda yer alıyor.
 
 ### PSL.0 → PSL.1 · 14 Aralık 2026
 

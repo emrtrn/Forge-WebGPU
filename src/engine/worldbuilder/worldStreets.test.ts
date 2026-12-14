@@ -1,3 +1,5 @@
+import { MAX_LANDSCAPE_SPLINES } from "../terrain/landscapeSplineValidation.ts";
+import { layoutAt } from "./settlementLayout.ts";
 /**
  * World Builder F1: inner streets (plan v0.4 §13.5 L3 "yerleşim içi"), organic
 // World Builder option B (user decision 2026-11-12): fixtures and provenance reads use the
@@ -54,7 +56,7 @@ function request(overrides: Partial<InnerStreetRequest> = {}): InnerStreetReques
   return {
     idPrefix: "wb-street-v1", center: [0, 0], coreRadius: 110, streets: [MAIN],
     width: 5, maxSlopeDeg: 14, spacing: 64, length: [40, 110],
-    weights: { organic: 1, contourFollow: 1 }, targetFrontage: 1100, seed: 7,
+    layoutAt: () => "organic", targetFrontage: 1100, seed: 7,
     sampleHeight: ground(), blockedAt: () => false,
     ...overrides,
   };
@@ -115,7 +117,7 @@ function apply(state: World, regionProfile = profile(), slopeDeg = 0) {
 export function registerWorldStreetTests(check: Check): void {
   check("world streets: organic streets start on a street's edge, stay in the core and keep the slope limit", () => {
     const sampleHeight = ground(8);
-    const result = growInnerStreets(request({ weights: { organic: 1, contourFollow: 0 }, sampleHeight }));
+    const result = growInnerStreets(request({ sampleHeight }));
     assert.ok(result.streets.length >= 2, `${result.streets.length} streets`);
     assert.deepEqual(result.streets.map((street) => street.id).slice(0, 2), ["wb-street-v1-1", "wb-street-v1-2"]);
     const lines: Array<{ points: WorldPoint[]; half: number }> = [{ points: MAIN.points, half: COLLECTOR_HALF }];
@@ -133,16 +135,27 @@ export function registerWorldStreetTests(check: Check): void {
 
   check("world streets: on a slope contour streets stay level; a flat core grows them as organic", () => {
     const sampleHeight = ground(10);
-    const result = growInnerStreets(request({ weights: { organic: 0, contourFollow: 1 }, sampleHeight }));
+    const result = growInnerStreets(request({ layoutAt: point => layoutAt(point, "auto", "mountains", sampleHeight).layout, sampleHeight }));
     assert.ok(result.streets.length >= 1);
-    assert.equal(result.flat, false);
     for (const street of result.streets) {
       assert.equal(street.pattern, "contourFollow");
-      for (const grade of legs(street, sampleHeight)) assert.ok(grade < 1, `${street.id} leg at ${grade}°`);
+      for (const grade of legs(street, sampleHeight)) assert.ok(grade < 2, `${street.id} leg at ${grade}°`);
     }
-    const flat = growInnerStreets(request({ weights: { organic: 0, contourFollow: 1 } }));
-    assert.equal(flat.flat, true);
+    const flat = growInnerStreets(request({ layoutAt: point => layoutAt(point, "contourFollow", "mountains", ground()).layout }));
     assert.ok(flat.streets.length > 0 && flat.streets.every((street) => street.pattern === "organic"));
+  });
+
+  check("world streets: a flat area and a hillside in the same core use different patterns", () => {
+    const sampleHeight = (_x: number, z: number) => Math.max(0, z) * 0.16;
+    const plan = growInnerStreets(request({
+      sampleHeight, targetFrontage: 10000,
+      layoutAt: point => layoutAt(point, "organic", "hills", sampleHeight).layout,
+    }));
+    assert.ok(plan.streets.some(street => street.pattern === "organic"));
+    assert.ok(plan.streets.some(street => street.pattern === "contourFollow"));
+    for (const street of plan.streets.filter(street => street.pattern === "organic")) {
+      assert.ok(street.points.every(point => layoutAt(point, "organic", "hills", sampleHeight).layout === "organic"));
+    }
   });
 
   check("world streets: streets keep off blocked ground, keep their distance and are deterministic", () => {
@@ -204,14 +217,41 @@ export function registerWorldStreetTests(check: Check): void {
     assert.equal(planStage(streetsStage, input(saved, profile(), 10)).empty, false);
   });
 
-  check("world streets: linear-only patterns, missing sites and a full core are reported", () => {
-    const linear = profile((raw) => { raw.streetPattern = { ...raw.streetPattern, organic: 0, contourFollow: 0 }; });
-    const flat = planStage(streetsStage, input(world(), linear));
-    assert.deepEqual(flat.added, []);
-    assert.ok(flat.warnings.includes("settlement v1: the street pattern is linear only; no inner streets"), flat.warnings.join(" | "));
+  check("world streets: the terrain spline limit caps a high-population plan", () => {
+    const state = world(recipe(400));
+    state.terrains[0] = {
+      ...state.terrains[0]!,
+      splines: Array.from({ length: MAX_LANDSCAPE_SPLINES - 1 }, (_, index) => ({
+        id: `existing-${index}`, points: [], segments: [],
+      })),
+    };
+    const result = streetsStage.run(input(state));
+    assert.equal(result.splines?.length, 1);
+    assert.ok(result.warnings.some(warning => warning.includes("terrain spline budget (1)")));
+  });
 
-    const grid = profile((raw) => { raw.streetPattern = { ...raw.streetPattern, grid: 1 }; });
-    assert.ok(planStage(streetsStage, input(world(), grid)).warnings.includes("grid and radial street patterns are not generated yet; their weight is ignored"));
+  check("world streets: a broad valley floor can add organic streets after linear frontage fills", () => {
+    const flat = ground();
+    assert.equal(layoutAt([0, 0], "auto", "valley", flat).layout, "linear");
+    assert.equal(layoutAt([0, 0], "auto", "valley", flat, true).layout, "organic");
+    const narrow = (x: number) => Math.max(0, Math.abs(x) - 15) * 0.18;
+    assert.equal(layoutAt([0, 0], "auto", "valley", narrow, true).layout, "linear");
+  });
+
+  check("world streets: linear-only patterns, missing sites and a full core are reported", () => {
+    const linear = world();
+    linear.recipe.plan.settlements[0]!.layout = "linear";
+    const flat = planStage(streetsStage, input(linear));
+    assert.deepEqual(flat.added, []);
+    assert.ok(flat.warnings.includes("settlement v1: linear frontage; no inner streets"), flat.warnings.join(" | "));
+
+    const grid = world();
+    grid.recipe.plan.settlements[0]!.layout = "grid";
+    const mountains = { ...input(grid, profile(), 10), landform: "mountains" as const };
+    const report = streetsStage.run(mountains).streetPatterns![0]!;
+    assert.deepEqual(report.layout?.restrictions, ["grid and radial are forbidden in mountains"]);
+    assert.equal(report.organic, 0);
+    assert.ok(report.contourFollow > 0);
 
     const unsited = world();
     unsited.recipe.generated.sites = [];

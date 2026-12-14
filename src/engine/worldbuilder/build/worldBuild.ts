@@ -28,6 +28,7 @@
  * Pure and deterministic.
  */
 import type { AssetId } from "../../../core/index.ts";
+import { settlementLandform } from "../settlementLayout.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
@@ -471,6 +472,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     if (transfers) soilTransfers.set(key, transfers);
   }
   const world = createTerrainEditWorld(def, tiles);
+  const landform = settlementLandform(brief);
   const sampleHeight = (x: number, z: number): number | null => terrainHeightAt(def, world, x, z);
 
   // Level ground first, so a road ends on what it will meet.
@@ -511,7 +513,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         splines: def.splines ?? [],
         locked: false,
       };
-      const run = runStage(stage, { recipe, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
+      const run = runStage(stage, { recipe, landform, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
       // The build bakes the pads itself, before the stages that follow the ground.
       warnings.push(...run.warnings.filter((warning) => !warning.includes("run this stage after Apply Pads")).map((warning) => `${stage.id}: ${warning}`));

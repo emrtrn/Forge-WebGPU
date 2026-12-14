@@ -18,18 +18,15 @@
  *
  * Pure and deterministic. Dependency-free.
  */
-import { gridSpecForBounds, heightField, slopeField, type GridSpec } from "./field.ts";
-import { protectedMask } from "./masks.ts";
+import { gridSpecForBounds, type GridSpec } from "./field.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { RouteContext } from "./route.ts";
-import { coreMeans, waterLevels } from "./siteSelection.ts";
+import { cellIndex, groundExclusion, settlementGround, type GroundExclusion } from "./settlementTopography.ts";
 
 /** Ground sampling cell, metres. */
 export const CORE_CELL = 4;
 /** A core reaches at most this many times the disc radius its program needs (walking distance). */
 export const CORE_MAX_REACH_FACTOR = 3;
-/** Ground this close to water is not built on, metres. */
-const CORE_WATER_CLEARANCE = 10;
 /**
  * A road leaving a grown core for less than this and coming back has not left
  * the settlement: the core's edge is ragged where it follows a stream or a
@@ -49,7 +46,7 @@ export interface CoreShape {
   outline?: readonly WorldPoint[];
 }
 
-export type CoreBlock = "steep" | "water" | "flood" | "protected" | "offTerrain";
+export type CoreBlock = GroundExclusion;
 
 export interface CoreGrowth {
   outline: WorldPoint[];
@@ -63,7 +60,7 @@ export interface CoreGrowth {
 }
 
 export interface CoreGrowthOptions {
-  maxSlopeDeg: number;
+  maxSlopeDeg?: number;
   /** Furthest walking distance when retrying a settlement with a shortfall. */
   maxReach?: number;
   /** Height kept above nearby water, metres; default by the water's kind. */
@@ -91,9 +88,10 @@ export function growCore(
   const cost = new Float64Array(spec.width * spec.depth).fill(Infinity);
   const stopped: CoreGrowth["stopped"] = {};
   const seen = new Uint8Array(spec.width * spec.depth);
-  const start = cellOf(spec, center);
+  const start = cellIndex(spec, ...center);
+  const seedBlock = groundExclusion(blocked[start]!);
+  if (seedBlock) return { outline: [], reach: 0, area: 0, targetArea: Math.round(targetArea), stopped: { [seedBlock]: 1 } };
   const queue = new MinQueue();
-  // The centre's own cell is the core's seed even on poor ground: the site stage chose it.
   cost[start] = 0;
   queue.push(start, 0);
   let count = 0;
@@ -111,7 +109,9 @@ export function growCore(
       const next = nj * spec.width + ni;
       if (taken[next]) continue;
       const nextCost = cost[cell]! + step * spec.cellSize;
-      const block = nextCost > maxReach ? "reach" : blocked[next] ? BLOCKS[blocked[next]! - 1]! : null;
+      const block = nextCost > maxReach ? "reach" : groundExclusion(blocked[next]!);
+      // A diagonal cannot connect pockets that touch only at a corner.
+      if (di && dj && (blocked[j * spec.width + ni] || blocked[nj * spec.width + i])) continue;
       if (block) {
         if (!seen[next]) {
           seen[next] = 1;
@@ -136,54 +136,13 @@ export function growCore(
   };
 }
 
-const BLOCKS: readonly CoreBlock[] = ["steep", "water", "flood", "protected", "offTerrain"];
-
-/** The ground around `center` on a `CORE_CELL` grid: 0 buildable, else 1 + the `BLOCKS` index of why not. */
-function coreGround(
-  context: RouteContext,
-  center: WorldPoint,
-  reach: number,
-  options: CoreGrowthOptions,
-): { spec: GridSpec; blocked: Uint8Array } {
+function coreGround(context: RouteContext, center: WorldPoint, reach: number, options: CoreGrowthOptions) {
   const half = reach + CORE_CELL;
   const spec: GridSpec = gridSpecForBounds(
     { min: [center[0] - half, center[1] - half], max: [center[0] + half, center[1] + half] },
     Math.max(CORE_CELL, (2 * half) / MAX_CORE_CELLS),
   );
-  const heights = heightField(spec, context.sampleHeight);
-  // Mean over 3 × 3 cells: a bump in the ground does not stop the core, a slope does.
-  const slopes = coreMeans(slopeField(heights), 1).mean;
-  const water = waterLevels(spec, context);
-  const guarded = protectedMask(spec, context).field.values;
-  const blocked = new Uint8Array(spec.width * spec.depth);
-  const code = (block: CoreBlock) => BLOCKS.indexOf(block) + 1;
-  for (let index = 0; index < blocked.length; index += 1) {
-    const height = heights.values[index]!;
-    if (Number.isNaN(height)) {
-      blocked[index] = code("offTerrain");
-      continue;
-    }
-    if (guarded[index]! >= 0.5) {
-      blocked[index] = code("protected");
-      continue;
-    }
-    for (const source of water) {
-      const distance = source.distance.values[index]!;
-      if (distance <= CORE_WATER_CLEARANCE) blocked[index] = code("water");
-      else if (distance < source.reach && height < source.level[index]! + (options.floodMargin ?? source.margin)) blocked[index] = code("flood");
-      if (blocked[index]) break;
-    }
-    if (blocked[index]) continue;
-    const slope = slopes[index]!;
-    if (Number.isNaN(slope) || slope > options.maxSlopeDeg) blocked[index] = code("steep");
-  }
-  return { spec, blocked };
-}
-
-function cellOf(spec: GridSpec, [x, z]: WorldPoint): number {
-  const i = Math.min(spec.width - 1, Math.max(0, Math.floor((x - spec.origin[0]) / spec.cellSize)));
-  const j = Math.min(spec.depth - 1, Math.max(0, Math.floor((z - spec.origin[1]) / spec.cellSize)));
-  return j * spec.width + i;
+  return settlementGround(context, spec, options.maxSlopeDeg, options.floodMargin);
 }
 
 /**

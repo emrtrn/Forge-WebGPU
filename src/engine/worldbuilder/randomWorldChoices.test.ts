@@ -43,6 +43,19 @@ describe("random world choices", () => {
     });
   });
 
+  test("settlement layout choices keep their positions and omit Auto from requests", () => {
+    const choices = readRandomWorldChoices({
+      landform: "mountains",
+      settlements: ["town", "city", "hamlet"],
+      settlementLayouts: ["contourFollow", "grid", "organic"],
+    });
+    expect(randomWorldRequest(choices).settlements).toEqual([
+      { type: "town", layout: "contourFollow" }, { type: "hamlet", layout: "organic" },
+    ]);
+    const hills = readRandomWorldChoices({ landform: "hills", settlements: ["town"], settlementLayouts: ["linear"] });
+    expect(randomWorldRequest(hills).settlements).toEqual([{ type: "town" }]);
+  });
+
   test("the island form survives stored choices and is only sent for an island", () => {
     for (const islandForm of ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"]) {
       const choices = readRandomWorldChoices({ landform: "island", islandForm });

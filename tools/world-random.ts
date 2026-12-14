@@ -1,7 +1,7 @@
 // npm run world:random -- --project <dir> --out <level folder> [--size 1km|2km|4km|8km|16km]
 //   [--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high]
 //   [--island-form broadBody|longRidge|twoRegions|triangular|shelteredBay]
-//   [--settlements village,hamlet,...] [--roads between|exits] [--rivers 0-3] [--lakes 0-3]
+//   [--settlements village:organic,hamlet:auto,...] [--roads between|exits] [--rivers 0-3] [--lakes 0-3]
 //   [--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] [--force] [--json]
 //
 // Builds a whole greybox world from a few choices into a level folder of a game
@@ -17,7 +17,8 @@
 import { writeSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { WorldSize } from "../src/engine/worldbuilder/randomWorld.ts";
+import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "../src/engine/worldbuilder/settlementLayout.ts";
+import { SETTLEMENT_TYPES, type SettlementType, type WorldSize } from "../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "../src/engine/worldbuilder/islandShape.ts";
 import { worldGeologySelection } from "../src/engine/worldbuilder/geologyProfile.ts";
 import { validateRandomWorldRequest } from "./world/randomWorldRequest.ts";
@@ -26,7 +27,7 @@ import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage: npm run world:random -- --project <dir> --out <level folder, e.g. content/levels/My World> [--size 1km|2km|4km|8km|16km] "
-  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village,hamlet] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] "
+  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village:organic,hamlet:auto] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
   + "[--geology on|off] [--geology-density 0..1] [--force] [--json]";
@@ -60,7 +61,9 @@ function summary(result: RandomWorldRunResult, started: number) {
     notes: [...result.notes, ...result.build.settlements.flatMap(s => {
       const missing = s.unmet.reduce((sum, line) => sum + line.missing, 0);
       if (!s.center) return [s.id + " (" + s.type + "): no buildable site"];
-      return missing ? [s.id + " (" + s.type + "): " + missing + " of " + s.requested + " program needs could not be placed"] : [];
+      const notes = (s.layout?.restrictions ?? []).map(reason => `${s.id}: ${s.layout!.requested} layout adjusted locally (${reason})`);
+      if (missing) notes.push(s.id + " (" + s.type + "): " + missing + " of " + s.requested + " program needs could not be placed");
+      return notes;
     })],
     deferred: result.build.deferred,
     review: result.build.review,
@@ -129,9 +132,13 @@ async function main(): Promise<void> {
   for (const [key, allowed] of Object.entries(CHOICES)) {
     if (!allowed.includes(values[key]!)) throw new Error(`--${key} must be one of ${allowed.join(", ")}`);
   }
-  const settlements = values.settlements!.split(",").filter(Boolean).map((type) => {
-    if (!["hamlet", "village", "town"].includes(type)) throw new Error(`--settlements: ${type} is not hamlet, village or town`);
-    return { type: type as "hamlet" | "village" | "town" };
+  const settlements = values.settlements!.split(",").filter(Boolean).map((entry) => {
+    const [type, layout, ...extra] = entry.split(":") as [SettlementType, SettlementLayout | undefined, ...string[]];
+    if (!Object.hasOwn(SETTLEMENT_TYPES, type)) throw new Error(`--settlements: ${type} is not hamlet, village or town`);
+    if (extra.length || (layout !== undefined && !SETTLEMENT_LAYOUTS.includes(layout))) {
+      throw new Error(`--settlements: layout must be one of ${SETTLEMENT_LAYOUTS.join(", ")}`);
+    }
+    return { type, ...(layout === undefined ? {} : { layout }) };
   });
   const [rivers, lakes] = ["rivers", "lakes"].map((key) => {
     const count = Number(values[key]);

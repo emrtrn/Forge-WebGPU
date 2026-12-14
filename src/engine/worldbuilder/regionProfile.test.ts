@@ -89,17 +89,14 @@ export function registerRegionProfileTests(check: Check): void {
     assert.equal(landUseCompatibility(profile!, "civic", "commercial"), 0.6);
   });
 
-  check("region profile: empty roads and all-zero street weights are reported, with safe fallbacks", () => {
+  check("region profile: empty roads are reported and legacy street weights are ignored", () => {
     const input = neutral();
     input.roads = {};
     input.streetPattern = { linear: 0, grid: 0, organic: 0, radial: 0, contourFollow: 0, blockSize: [40, 110] };
     input.streetFurniture = [];
     const { profile, issues } = normalizeRegionProfile(input);
-    assert.deepEqual(issues, [
-      "roads: must define at least one road class",
-      "streetPattern: needs at least one positive pattern weight; using linear",
-    ]);
-    assert.equal(profile!.streetPattern.linear, 1);
+    assert.deepEqual(issues, ["roads: must define at least one road class"]);
+    assert.deepEqual(profile!.streetPattern, { blockSize: [40, 110] });
   });
 
   check("region profile: a road's old surfaceLayer is reported as removed (PRI-K1)", () => {

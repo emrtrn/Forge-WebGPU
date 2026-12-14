@@ -29,11 +29,6 @@
       }
     },
     "streetPattern": {
-      "linear": 2,
-      "grid": 0,
-      "organic": 1,
-      "radial": 0,
-      "contourFollow": 1,
       "blockSize": [40, 110]
     },
     "parcels": {

@@ -18,6 +18,7 @@ import { isId, type AssetId } from "../../core/index.ts";
 import { metricElevationToWorld, metricToWorld, type MetricFrame } from "./metricFrame.ts";
 import { ISLAND_FORMS, ISLAND_RADIAL_SAMPLES, type IslandForm } from "./islandShape.ts";
 import { validIslandOutline } from "./islandOutline.ts";
+import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "./settlementLayout.ts";
 import { GEOLOGY_PROFILES } from "./geologyProfile.ts";
 import {
   arrayOf,
@@ -254,6 +255,7 @@ export interface BriefSettlement extends BriefProvenance {
   center: BriefPoint;
   radius?: number;
   population?: number;
+  layout?: SettlementLayout;
   protected?: boolean;
 }
 
@@ -814,11 +816,14 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     const radius = optional(entry.radius, () => positive(c, `${p}.radius`, entry.radius, 100_000));
     const population = optional(entry.population, () =>
       Number.isInteger(entry.population) && (entry.population as number) >= 0 ? entry.population as number : reject(c, `${p}.population`, "must be a whole number"));
+    const layout = optional(entry.layout, () => isOneOf(SETTLEMENT_LAYOUTS, entry.layout)
+      ? entry.layout : reject(c, `${p}.layout`, `must be one of ${SETTLEMENT_LAYOUTS.join(", ")}`));
     const protectedFlag = optional(entry.protected, () => typeof entry.protected === "boolean" ? entry.protected : reject(c, `${p}.protected`, "must be a boolean"));
     if (settlementId === null || type === null || !center) return null;
     return {
       id: settlementId, type, center,
       ...(radius === undefined ? {} : { radius }), ...(population === undefined ? {} : { population }),
+      ...(layout === undefined ? {} : { layout }),
       ...(protectedFlag === undefined ? {} : { protected: protectedFlag }), ...provenance(c, p, entry),
     };
   });
@@ -975,6 +980,7 @@ export function worldBriefRecipe(brief: WorldBrief): WorldRecipe {
       id: settlement.id, type: settlement.type, center: world(settlement.center),
       ...(settlement.radius === undefined ? {} : { radius: settlement.radius }),
       ...(settlement.population === undefined ? {} : { population: settlement.population }),
+      ...(settlement.layout === undefined ? {} : { layout: settlement.layout }),
       ...(settlement.protected === undefined ? {} : { protected: settlement.protected }),
       ...planProvenance(settlement),
     });

@@ -25,7 +25,7 @@ export interface SettlementCapacity {
 
 /** Evaluate the same parcels and uses that the following stages will produce. */
 export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<SettlementCapacity, "attempts" | "coreLimits"> }>(
-  input: StageInput, settlement: PlanSettlement, site: GeneratedSite, maxSlopeDeg: number,
+  input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
   evaluate: (candidate: GeneratedSite, pass: number, shortfall: number) => T,
 ): T & { attempts: number; coreLimits: CoreGrowth["stopped"] } {
   let best = evaluate(site, 0, 0);
@@ -56,7 +56,7 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
     // area only when the resulting usable lots still fall short.
     if (pass > 1 && shortfall > 0) {
       area = Math.min(initialArea * MAX_AREA_FACTOR, area * (1.2 + Math.min(0.65, shortfall / needs)));
-      const core = growCore(input, site.center, area, { maxSlopeDeg, maxReach });
+      const core = growCore(input, site.center, area, { maxReach });
       coreLimits = core.stopped;
       if (core.area > grownArea && core.reach >= site.coreRadius) {
         candidate = { ...site, core: core.outline, coreRadius: core.reach };

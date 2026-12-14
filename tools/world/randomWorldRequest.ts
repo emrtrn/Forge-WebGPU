@@ -10,6 +10,7 @@
  *
  * Pure; the dev server and `npm run world:random` both run it.
  */
+import { SETTLEMENT_LAYOUTS } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { isId } from "../../src/core/index.ts";
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { MAX_RANDOM_WATER } from "../../src/engine/worldbuilder/randomWater.ts";
@@ -93,8 +94,13 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
   }
   const settlements = world.settlements.map((entry, index) => {
     const settlement = record(entry, `world.settlements[${index}]`);
-    onlyKeys(settlement, ["type"], `world.settlements[${index}]`);
-    return { type: oneOf(settlement.type, Object.keys(SETTLEMENT_TYPES) as Array<keyof typeof SETTLEMENT_TYPES>, `world.settlements[${index}].type`) };
+    const path = `world.settlements[${index}]`;
+    onlyKeys(settlement, ["type", "layout"], path);
+    const layout = settlement.layout === undefined ? undefined : oneOf(settlement.layout, SETTLEMENT_LAYOUTS, `${path}.layout`);
+    return {
+      type: oneOf(settlement.type, Object.keys(SETTLEMENT_TYPES) as Array<keyof typeof SETTLEMENT_TYPES>, `${path}.type`),
+      ...(layout ? { layout } : {}),
+    };
   });
   const densities = world.densities === undefined ? {} : record(world.densities, "world.densities");
   onlyKeys(densities, COVER_DENSITY_KEYS, "world.densities");

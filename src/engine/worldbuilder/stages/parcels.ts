@@ -22,7 +22,7 @@ import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { parcelBox, subdivideStreets, type ParcelDropReason } from "../parcels.ts";
 import type { GeneratedParcel, GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
-import { resolveRoadClass } from "../roadClass.ts";
+import { PARCEL_SLOPE_LIMIT_DEG } from "../settlementTopography.ts";
 import { oceanLandDistance } from "../island.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 
@@ -106,7 +106,7 @@ export function planSettlementParcels(input: StageInput, settlement: PlanSettlem
     streets,
     frontage: spec.frontage,
     depth: spec.depth,
-    maxSlopeDeg: resolveRoadClass(input.profile, "local").maxSlopeDeg,
+    maxSlopeDeg: PARCEL_SLOPE_LIMIT_DEG,
     seed: settlement.seed ?? hashSeed(input.recipe.seed, settlement.id),
     sampleHeight: input.sampleHeight,
     blockedAt: (point) => input.ocean && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE ? "water" : blocked(point),

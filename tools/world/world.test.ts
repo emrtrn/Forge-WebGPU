@@ -596,6 +596,13 @@ describe("random world request", () => {
     expect(() => validateRandomWorldRequest(body)).toThrow(pattern);
   };
 
+  test("per-settlement layout requests survive the request validator", () => {
+    const settlements = [{ type: "village", layout: "contourFollow" }, { type: "town", layout: "grid" }];
+    const request = validateRandomWorldRequest({ ...VALID, world: { ...VALID.world, landform: "mountains", settlements } });
+    expect(request.world.settlements).toEqual(settlements);
+    refuses(body => { body.world.settlements[0].layout = "unknown"; }, /settlements\[0\]\.layout/);
+  });
+
   test("Coast and island budgets and the river-mouth limit reject before writing", () => {
     const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "1km", seaSide: "east" } };
     expect(validateRandomWorldRequest(coast).world.seaSide).toBe("east");

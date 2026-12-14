@@ -40,8 +40,6 @@ export const REGION_PROFILE_SUFFIX = ".regionprofile.json";
 export const TRAFFIC_SIDES = ["left", "right"] as const;
 export type TrafficSide = (typeof TRAFFIC_SIDES)[number];
 
-export const STREET_PATTERNS = ["linear", "grid", "organic", "radial", "contourFollow"] as const;
-export type StreetPattern = (typeof STREET_PATTERNS)[number];
 
 export const ZONING_MODES = ["separated", "mixed"] as const;
 export type ZoningMode = (typeof ZONING_MODES)[number];
@@ -78,11 +76,10 @@ export interface RoadRecipeSummary {
   readonly meshAsset: string;
 }
 
-/** Relative weights of the street patterns a generator mixes, plus block size. */
-export type StreetPatternSpec = Record<StreetPattern, number> & {
+export interface StreetPatternSpec {
   /** Block edge length range, metres. */
   blockSize: [number, number];
-};
+}
 
 export interface ParcelSpec {
   frontage: [number, number];
@@ -313,26 +310,14 @@ export function resolveRegionProfileRoads(profile: RegionProfile, summary: (reci
 }
 
 function normalizeStreetPattern(ctx: Ctx, value: unknown): StreetPatternSpec {
-  const pattern: StreetPatternSpec = {
-    linear: 0, grid: 0, organic: 0, radial: 0, contourFollow: 0, blockSize: [40, 120],
-  };
+  const fallback: StreetPatternSpec = { blockSize: [40, 120] };
   if (!isRecord(value)) {
     issue(ctx, "streetPattern", "must be an object");
-    pattern.linear = 1;
-    return pattern;
+    return fallback;
   }
-  for (const name of STREET_PATTERNS) {
-    if (value[name] === undefined) continue;
-    const weight = requireNumber(ctx, `streetPattern.${name}`, value[name], 0, 1_000);
-    if (weight !== null) pattern[name] = weight;
-  }
-  if (STREET_PATTERNS.every((name) => pattern[name] === 0)) {
-    issue(ctx, "streetPattern", "needs at least one positive pattern weight; using linear");
-    pattern.linear = 1;
-  }
+  // Older profiles can keep their weight fields. Layout now follows the terrain.
   const blockSize = requireRange(ctx, "streetPattern.blockSize", value.blockSize, 1, 5_000);
-  if (blockSize) pattern.blockSize = blockSize;
-  return pattern;
+  return blockSize ? { blockSize } : fallback;
 }
 
 function normalizeParcel(ctx: Ctx, path: string, value: unknown): ParcelSpec | null {

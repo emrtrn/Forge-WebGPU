@@ -9,8 +9,8 @@
  * grows over the ground (`growCore`), so a valley floor too narrow for the
  * whole disc still takes a village:
  *
- * - flatness: mean slope over the surroundings against the slope limit (local roads'
- *   `maxSlopeDeg` by default) — steeper is excluded;
+ * - flatness: mean slope over the surroundings against the slope limit (the parcel slope limit
+ *   by default) — steeper is excluded;
  * - water: near is good, but a centre lower than the flood margin above the
  *   nearby water's level is excluded as flood-prone, and one in water too.
  *   The level is the water surface nearest the centre (a stream falls along
@@ -28,31 +28,20 @@
  * result says so and why — a generator stops there instead of placing a
  * village somewhere bad. Pure and deterministic. Dependency-free.
  */
-import { cellCenter, createField, distanceField, gridSpecForBounds, heightField, slopeField, type Field, type GridSpec } from "./field.ts";
-import { protectedMask, roadSources, waterSources } from "./masks.ts";
+import { cellCenter, distanceField, gridSpecForBounds, type Field } from "./field.ts";
+import { roadSources } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { DerivedProgram } from "./program.ts";
 import type { PlanSettlement } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import type { RouteContext } from "./route.ts";
-import { oceanLandDistance } from "./island.ts";
+import {
+  cellIndex, connectedParcelArea, coreMeans, FLOOD_REACH, groundExclusion, PARCEL_SLOPE_LIMIT_DEG,
+  roadApproachShare, settlementGround, type GroundExclusion,
+} from "./settlementTopography.ts";
 
 export const DEFAULT_SEARCH_RADIUS = 150;
-export const DEFAULT_FLOOD_MARGIN = 3;
-/** Water within this distance of a centre can flood it, metres (rivers and unknown kinds). */
-export const FLOOD_REACH = 200;
-/** Flood reach and margin by plan water kind; other kinds flood as a river. */
-export const FLOOD_BY_KIND: Readonly<Record<string, { reach: number; margin: number }>> = {
-  stream: { reach: 30, margin: 1 },
-  creek: { reach: 30, margin: 1 },
-  lake: { reach: 100, margin: 2 },
-  pond: { reach: 30, margin: 1 },
-};
-/** Spacing of the level samples along a water's centre line, metres. */
-const LEVEL_STEP = 8;
-/** A centre closer than this to water stands in it, metres. */
-const WATER_CLEARANCE = 5;
 /** Water proximity: full score within the first, none beyond the second, metres. */
 const WATER_NEAR: [number, number] = [50, 400];
 const ROAD_NEAR: [number, number] = [30, 300];
@@ -78,7 +67,7 @@ export interface SiteOptions {
   preferPlanned?: boolean;
   /** Default: the settlement's `radius`, else `DEFAULT_SEARCH_RADIUS`. */
   searchRadius?: number;
-  /** Default: the region profile's local-road `maxSlopeDeg`. */
+  /** Default: the parcel slope limit. */
   maxSlopeDeg?: number;
   /** Height a centre must keep above nearby water, metres; default by the water's kind. */
   floodMargin?: number;
@@ -126,7 +115,7 @@ export function estimateCoreRadius(program: Pick<DerivedProgram, "dwellings" | "
   return Math.max(MIN_CORE_RADIUS, Math.round(Math.sqrt(gross / Math.PI)));
 }
 
-type Exclusion = "steep" | "flood" | "water" | "protected" | "offTerrain";
+type Exclusion = GroundExclusion;
 const EXCLUSION_TEXT: Record<Exclusion, string> = {
   steep: "steeper than the limit",
   flood: "flood-prone",
@@ -143,7 +132,7 @@ export function selectSite(
   options: SiteOptions = {},
 ): SiteResult {
   const searchRadius = options.searchRadius ?? settlement.radius ?? DEFAULT_SEARCH_RADIUS;
-  const maxSlope = options.maxSlopeDeg ?? resolveRoadClass(profile, "local").maxSlopeDeg;
+  const maxSlope = options.maxSlopeDeg ?? PARCEL_SLOPE_LIMIT_DEG;
   const [cx, cz] = settlement.center;
   const scoreRadius = Math.min(coreRadius, CENTRE_SCORE_RADIUS);
   const half = searchRadius + scoreRadius;
@@ -152,36 +141,35 @@ export function selectSite(
     Math.max(options.cellSize ?? 4, (2 * half) / MAX_SITE_CELLS),
   );
 
-  const heights = heightField(spec, context.sampleHeight);
-  const slopes = slopeField(heights);
-  const core = coreMeans(slopes, Math.max(1, Math.round((scoreRadius * 0.886) / spec.cellSize)));
-  const water = waterLevels(spec, context);
+  const ground = settlementGround(context, spec, maxSlope, options.floodMargin);
+  const { heights, slopes, blocked, waterDistance } = ground;
+  const window = Math.max(1, Math.round((scoreRadius * 0.886) / spec.cellSize));
+  const core = coreMeans(slopes, window);
+  const area = connectedParcelArea(spec, blocked);
+  const roadLimit = resolveRoadClass(profile, "local").maxSlopeDeg;
+  const approaches = coreMeans(roadApproachShare(ground, roadLimit), window).mean;
   const roads = roadSources(context).sources;
   const roadDistance = roads.length > 0 ? distanceField(spec, roads, ROAD_NEAR[1]) : null;
-  const guarded = protectedMask(spec, context).field;
 
   // Scores without height intent first: it applies only when the planned centre is too steep.
   let intendedHeight: number | null = null;
   const evaluate = (index: number): { score: number; detail: SiteScore } | Exclusion => {
     const height = heights.values[index]!;
     if (Number.isNaN(height) || core.offShare[index]! > MAX_OFF_TERRAIN) return "offTerrain";
-    if (guarded.values[index]! >= 0.5) return "protected";
-    let waterDistance: number | null = null;
-    for (const source of water) {
-      const distance = source.distance.values[index]!;
-      if (distance <= WATER_CLEARANCE) return "water";
-      if (distance < source.reach && height < source.level[index]! + (options.floodMargin ?? source.margin)) return "flood";
-      waterDistance = Math.min(waterDistance ?? Infinity, distance);
-    }
+    const exclusion = groundExclusion(blocked[index]!);
+    if (exclusion) return exclusion;
+    const waterAt = waterDistance[index]!;
     const coreSlope = core.mean[index]!;
     if (coreSlope > maxSlope) return "steep";
     const roadAt = roadDistance ? roadDistance.values[index]! : null;
     const [x, z] = cellCenter(spec, index % spec.width, Math.floor(index / spec.width));
-    const shift = Math.hypot(x - cx, z - cz) / searchRadius;
+    const shift = Math.hypot(x - cx, z - cz) / Math.max(searchRadius, spec.cellSize);
     let total = WEIGHTS.slope * (1 - coreSlope / maxSlope)
-      + WEIGHTS.water * (water.length > 0 ? ramp(waterDistance ?? Infinity, WATER_NEAR) : 0.5)
-      + WEIGHTS.road * (roadAt !== null ? ramp(roadAt, ROAD_NEAR) : 0.5);
-    let weight = WEIGHTS.slope + WEIGHTS.water + WEIGHTS.road;
+      + WEIGHTS.water * (Number.isFinite(waterAt) ? ramp(waterAt, WATER_NEAR) : 0.5)
+      + WEIGHTS.road * (roadAt !== null ? ramp(roadAt, ROAD_NEAR) : 0.5) * approaches[index]!;
+    // Reward a connected patch large enough to hold the requested core.
+    total += 0.15 * Math.min(1, area[index]! / (Math.PI * coreRadius ** 2));
+    let weight = WEIGHTS.slope + WEIGHTS.water + WEIGHTS.road + 0.15;
     if (options.preferredAspect) {
       total += WEIGHTS.aspect * aspectScore(heights, index, options.preferredAspect);
       weight += WEIGHTS.aspect;
@@ -196,7 +184,7 @@ export function selectSite(
       detail: {
         score: round(score),
         coreSlopeDeg: round(coreSlope),
-        waterDistance: waterDistance === null || waterDistance >= FLOOD_REACH ? null : round(waterDistance),
+        waterDistance: waterAt >= FLOOD_REACH ? null : round(waterAt),
         roadDistance: roadAt === null || roadAt >= ROAD_NEAR[1] ? null : round(roadAt),
       },
     };
@@ -252,114 +240,6 @@ export function selectSite(
   };
 }
 
-/** Mean of a field over a (2k+1)² window and the window's no-data share, by summed-area tables. */
-export function coreMeans(field: Field, k: number): { mean: Float32Array; offShare: Float32Array } {
-  const { width, depth, values } = field;
-  const sums = new Float64Array((width + 1) * (depth + 1));
-  const gaps = new Float64Array((width + 1) * (depth + 1));
-  for (let j = 0; j < depth; j += 1) {
-    for (let i = 0; i < width; i += 1) {
-      const value = values[j * width + i]!;
-      const at = (j + 1) * (width + 1) + (i + 1);
-      const up = j * (width + 1) + (i + 1);
-      const left = (j + 1) * (width + 1) + i;
-      const diagonal = j * (width + 1) + i;
-      sums[at] = (Number.isNaN(value) ? 0 : value) + sums[up]! + sums[left]! - sums[diagonal]!;
-      gaps[at] = (Number.isNaN(value) ? 1 : 0) + gaps[up]! + gaps[left]! - gaps[diagonal]!;
-    }
-  }
-  const box = (table: Float64Array, i0: number, j0: number, i1: number, j1: number): number =>
-    table[(j1 + 1) * (width + 1) + (i1 + 1)]! - table[j0 * (width + 1) + (i1 + 1)]!
-    - table[(j1 + 1) * (width + 1) + i0]! + table[j0 * (width + 1) + i0]!;
-  const mean = new Float32Array(width * depth);
-  const offShare = new Float32Array(width * depth);
-  for (let j = 0; j < depth; j += 1) {
-    for (let i = 0; i < width; i += 1) {
-      const i0 = i - k;
-      const j0 = j - k;
-      const i1 = i + k;
-      const j1 = j + k;
-      const window = (2 * k + 1) * (2 * k + 1);
-      // Cells past the grid edge count as no data.
-      const ci0 = Math.max(0, i0);
-      const cj0 = Math.max(0, j0);
-      const ci1 = Math.min(width - 1, i1);
-      const cj1 = Math.min(depth - 1, j1);
-      const inside = (ci1 - ci0 + 1) * (cj1 - cj0 + 1);
-      const missing = box(gaps, ci0, cj0, ci1, cj1) + (window - inside);
-      const known = window - missing;
-      mean[j * width + i] = known > 0 ? box(sums, ci0, cj0, ci1, cj1) / known : Number.NaN;
-      offShare[j * width + i] = missing / window;
-    }
-  }
-  return { mean, offShare };
-}
-
-export interface WaterLevel {
-  /** Distance to the water per cell, metres, capped at `FLOOD_REACH`. */
-  distance: Field;
-  /** Water surface level per cell within `reach`: a lake's lowest shore, a stream's nearest point. */
-  level: Float32Array;
-  /** Flood reach and margin of the water's kind (`FLOOD_BY_KIND`). */
-  reach: number;
-  margin: number;
-}
-
-/** Each plan water's distance field, local level and flood reach. */
-export function waterLevels(spec: GridSpec, context: RouteContext): WaterLevel[] {
-  const result: WaterLevel[] = [];
-  if (context.ocean) {
-    const distance = createField(spec);
-    for (let j = 0; j < spec.depth; j++) for (let i = 0; i < spec.width; i++) {
-      const [x, z] = cellCenter(spec, i, j);
-      distance.values[j * spec.width + i] = oceanLandDistance(context.ocean, x, z) - spec.cellSize * Math.SQRT1_2;
-    }
-    result.push({ distance, level: new Float32Array(spec.width * spec.depth).fill(context.ocean.surfaceLevel), reach: FLOOD_REACH, margin: DEFAULT_FLOOD_MARGIN });
-  }
-  const sources = waterSources(context).sources;
-  context.recipe.plan.water.forEach((water, index) => {
-    const source = sources[index];
-    if (!source) return;
-    const flood = FLOOD_BY_KIND[water.kind] ?? { reach: FLOOD_REACH, margin: DEFAULT_FLOOD_MARGIN };
-    const distance = distanceField(spec, [source], FLOOD_REACH);
-    const level = new Float32Array(spec.width * spec.depth).fill(Number.NaN);
-    if (source.kind === "polyline") {
-      // Level samples along the centre line; each cell takes the nearest one's.
-      const samples: Array<{ point: WorldPoint; height: number }> = [];
-      for (let leg = 1; leg < source.points.length; leg += 1) {
-        const a = source.points[leg - 1]!;
-        const b = source.points[leg]!;
-        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / LEVEL_STEP));
-        for (let step = leg === 1 ? 0 : 1; step <= steps; step += 1) {
-          const point: WorldPoint = [a[0] + ((b[0] - a[0]) * step) / steps, a[1] + ((b[1] - a[1]) * step) / steps];
-          const height = context.sampleHeight(point[0], point[1]);
-          if (height !== null) samples.push({ point, height });
-        }
-      }
-      if (samples.length === 0) return;
-      for (let cell = 0; cell < level.length; cell += 1) {
-        if (distance.values[cell]! >= flood.reach) continue;
-        const [x, z] = cellCenter(spec, cell % spec.width, Math.floor(cell / spec.width));
-        let best = Infinity;
-        for (const sample of samples) {
-          const d = (sample.point[0] - x) ** 2 + (sample.point[1] - z) ** 2;
-          if (d < best) {
-            best = d;
-            level[cell] = sample.height;
-          }
-        }
-      }
-    } else {
-      const points = source.kind === "polygon" ? source.polygon : [source.position];
-      const heights = points.map(([x, z]) => context.sampleHeight(x, z)).filter((height): height is number => height !== null);
-      if (heights.length === 0) return;
-      level.fill(Math.min(...heights));
-    }
-    result.push({ distance, level, reach: flood.reach, margin: flood.margin });
-  });
-  return result;
-}
-
 function aspectScore(heights: Field, index: number, preferred: WorldPoint): number {
   const { width, depth, cellSize, values } = heights;
   const i = index % width;
@@ -374,12 +254,6 @@ function aspectScore(heights: Field, index: number, preferred: WorldPoint): numb
   const facing = (-gx * preferred[0] - gz * preferred[1]) / steepness;
   const weight = Math.min(1, (Math.atan(steepness) * (180 / Math.PI)) / 3);
   return 0.5 + 0.5 * facing * weight;
-}
-
-function cellIndex(spec: GridSpec, x: number, z: number): number {
-  const i = Math.min(spec.width - 1, Math.max(0, Math.floor((x - spec.origin[0]) / spec.cellSize)));
-  const j = Math.min(spec.depth - 1, Math.max(0, Math.floor((z - spec.origin[1]) / spec.cellSize)));
-  return j * spec.width + i;
 }
 
 /** 1 up to `near[0]`, falling linearly to 0 at `near[1]`. */

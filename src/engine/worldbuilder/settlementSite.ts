@@ -6,7 +6,7 @@ import { oceanLandDistance } from "./island.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass } from "./roadClass.ts";
-import { CONTOUR_MIN_SLOPE_DEG } from "./streets.ts";
+import { CONTOUR_MIN_SLOPE_DEG, PARCEL_SLOPE_LIMIT_DEG, slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
 type Height = (x: number, z: number) => number;
 export interface SiteLandscape {
@@ -22,7 +22,8 @@ export interface SiteRequest {
   core: number;
   shoreMargin: number;
   neighbours: readonly { center: WorldPoint; radius: number }[];
-  maxSlopeDeg?: number;
+  roadSlopeDeg?: number;
+  parcelSlopeDeg?: number;
 }
 
 const directions = Array.from({ length: 12 }, (_, i) => {
@@ -45,9 +46,10 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
   if (water < core * .65) return null;
 
   const h = land.height;
-  const grade = Math.tan((request.maxSlopeDeg ?? resolveRoadClass(null, "local").maxSlopeDeg) * Math.PI / 180);
-  const flat = Math.tan(CONTOUR_MIN_SLOPE_DEG * Math.PI / 180);
-  const slope = (a: number, b: number) => Math.hypot(h(a + 8, b) - h(a - 8, b), h(a, b + 8) - h(a, b - 8)) / 16;
+  const roadGrade = slopeGrade(request.roadSlopeDeg ?? resolveRoadClass(null, "local").maxSlopeDeg);
+  const parcelGrade = slopeGrade(request.parcelSlopeDeg ?? PARCEL_SLOPE_LIMIT_DEG);
+  const flat = slopeGrade(CONTOUR_MIN_SLOPE_DEG);
+  const slope = (a: number, b: number) => Math.hypot(...terrainGradient([a, b], h, 8)!);
   const central = slope(x, z);
   // The first equal-area ring starts about 41% of the core radius from the centre.
   // Without a smoothed pad, a good ring can surround an unusable junction.
@@ -55,10 +57,15 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
   let approach = 0;
   const step = Math.min(16, core / 5);
   for (const [dx, dz] of directions) {
+    let previous = h(x, z);
     for (let k = 1; k <= 5; k++) {
-      const g = slope(x + k * step * dx, z + k * step * dz);
-      if (g > grade) break;
-      approach += 1 - .5 * g / grade;
+      const a = x + k * step * dx, b = z + k * step * dz;
+      const next = h(a, b);
+      const grade = Math.abs(next - previous) / step;
+      if (grade > roadGrade || (land.shore?.(a, b) ?? Infinity) <= 10
+        || (land.river?.(a, b) ?? Infinity) <= 5 || (land.lake?.(a, b) ?? Infinity) <= 5) break;
+      approach += 1 - .5 * grade / roadGrade;
+      previous = next;
     }
   }
   const access = approach / (5 * directions.length);
@@ -73,7 +80,8 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
       const a = x + r * dx, b = z + r * dz;
       const g = slope(a, b);
       level += h(a, b);
-      if (g <= grade && (land.shore?.(a, b) ?? Infinity) > 10) {
+      if (g <= parcelGrade && (land.shore?.(a, b) ?? Infinity) > 10
+        && (land.river?.(a, b) ?? Infinity) > 10 && (land.lake?.(a, b) ?? Infinity) > 10) {
         suitable++;
         if (g <= flat) gentle++;
         if (continuous) width++;
@@ -97,7 +105,7 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
   const terrain = { valleyFloor: 1, riverbank: 1, saddle: .8, shoulder: .7, foot: .6, plain: .5, summit: -1 };
   const enclosure = Math.max(0, delta.reduce((a, b) => a + b, 0) / delta.length);
   const score = 6 * access + (4 * suitable + gentle + 2 * width) / count
-    - Math.min(2, central / grade) - Math.min(2, enclosure / 20)
+    - Math.min(2, central / parcelGrade) - Math.min(2, enclosure / 20)
     + .45 * terrain[kind] + .2 * Math.min(1, spacing / 300)
     + .3 * Math.max(0, 1 - Math.abs(water - core - 80) / 300)
     + .2 * Math.max(0, 1 - (inland - shoreMargin) / 300);

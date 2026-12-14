@@ -267,11 +267,12 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
         radius: settlement.radius ?? 150, core: planningCore(settlement), shoreMargin: 0,
         neighbours: recipe.plan.settlements.filter(other => other !== settlement)
           .map(other => ({ center: other.center, radius: other.radius ?? 150 })),
-        maxSlopeDeg: profile?.roads.local?.maxSlopeDeg ?? 14,
+        ...(profile?.roads.local ? { roadSlopeDeg: profile.roads.local.maxSlopeDeg } : {}),
       }),
       id, type, center: site?.center ?? null, coreRadius: site?.coreRadius ?? null,
       ground: site ? settlementGround(site, height, natural) : null,
       pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow } : null,
+      layout: streets?.layout ?? null,
       capacity: streets?.capacity ?? null,
       dwellings: { requested: program.dwellings, built: built.get(dwellingRole) ?? 0 },
       parcels: parcels.filter(parcel => parcel.settlement === id).length,

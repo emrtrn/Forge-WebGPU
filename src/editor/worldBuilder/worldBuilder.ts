@@ -21,6 +21,7 @@ import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { GEOLOGY_PROFILES, geologyCharacter, normalizeGeologyProfile, type GeologyProfile } from "../../engine/worldbuilder/geologyProfile.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
+import { availableSettlementLayouts, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
@@ -242,7 +243,8 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const addButtons = (Object.keys(SETTLEMENT_TYPES) as SettlementType[]).map((type) =>
       button(`+ ${SETTLEMENT_LABELS[type]}`, `world-builder-add-${type}`, "Yerleşim ekle", () => change({ settlements: [...choices.settlements, type] })));
     adders.append(...addButtons);
-    settlementBox.append(chips, adders);
+    const layoutLabel = el("span", "random-world-settlement-label", "Settlement Layout");
+    settlementBox.append(layoutLabel, chips, adders);
     settlements.append(settlementLabel, settlementBox);
     const roll = button("Roll Dice", "world-builder-roll", "Başka bir tohum seç", () => {
       let seed = newSeed();
@@ -421,18 +423,44 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         ...(meadow ? multiplierFields(MEADOW_BASE_FACTOR_FIELDS, " Base Cover") : {}),
       };
       showForm(tuningHost, tuningFields, only(tuningFields), apply);
+      const layouts = choices.settlements.map((_, index) => choices.settlementLayouts?.[index] ?? "auto");
+      const layoutLabels = { auto: "Auto", organic: "Organic", linear: "Linear", contourFollow: "Contour Following" };
+      const available = availableSettlementLayouts(choices.landform);
       chips.replaceChildren(...choices.settlements.map((type, index) => {
         const chip = el("span", "random-world-chip", SETTLEMENT_LABELS[type], "random-world-settlement");
-        const remove = button("×", "random-world-remove", "Yerleşimi çıkar", () => change({ settlements: choices.settlements.filter((_, at) => at !== index) }));
+        const field = doc.createElement("select");
+        field.setAttribute("aria-label", `Settlement Layout · ${SETTLEMENT_LABELS[type]} ${index + 1}`);
+        field.dataset.testid = "world-builder-settlement-layout";
+        for (const layout of available) {
+          const option = doc.createElement("option");
+          option.value = layout;
+          option.textContent = layoutLabels[layout];
+          field.append(option);
+        }
+        const current = layouts[index]!;
+        field.value = available.some(layout => layout === current) ? current : "auto";
+        field.addEventListener("change", () => {
+          change({ settlementLayouts: layouts.map((layout, at) => at === index ? field.value as SettlementLayout : layout) });
+        });
+        const remove = button("×", "random-world-remove", "Yerleşimi çıkar", () => change({
+          settlements: choices.settlements.filter((_, at) => at !== index),
+          settlementLayouts: layouts.filter((_, at) => at !== index),
+        }));
         remove.setAttribute("aria-label", `Remove ${SETTLEMENT_LABELS[type]}`);
-        chip.append(remove);
+        chip.append(field, remove);
         return chip;
       }));
+      layoutLabel.hidden = choices.settlements.length === 0;
       for (const add of addButtons) add.disabled = choices.settlements.length >= MAX_RANDOM_SETTLEMENTS;
       waterNote.hidden = !asksForWater(choices);
     };
     const change = (patch: Partial<RandomWorldChoices>): void => {
       choices = settleRandomWorldChoices({ ...choices, ...patch });
+      if (patch.landform && choices.settlementLayouts) {
+        const available = availableSettlementLayouts(choices.landform);
+        choices = { ...choices, settlementLayouts: choices.settlementLayouts.map(layout =>
+          available.some(option => option === layout) ? layout : "auto") };
+      }
       remember(storage, CHOICES_KEY, JSON.stringify(choices));
       syncForms();
       syncTarget();

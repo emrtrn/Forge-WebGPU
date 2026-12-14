@@ -26,6 +26,7 @@
  * checks that output is save-canonical (stricter: any issue rejects it).
  * Dependency-free; no three.js.
  */
+import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "./settlementLayout.ts";
 import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 import {
   arrayOf,
@@ -164,6 +165,7 @@ export interface PlanSettlement extends PlanProvenance {
   /** Token such as `hamlet`, `village`, `town`. */
   type: string;
   population?: number;
+  layout?: SettlementLayout;
   /** Tokens such as `livestock`, `timber`. */
   economy?: string[];
   /** Public-root-relative `*.regionprofile.json`; overrides the recipe's. */
@@ -399,6 +401,10 @@ function normalizeSettlement(ctx: Ctx, path: string, value: Record<string, unkno
   if (value.population !== undefined) {
     if (isNonNegativeInteger(value.population)) settlement.population = value.population;
     else issue(ctx, `${path}.population`, "must be a non-negative integer");
+  }
+  if (value.layout !== undefined) {
+    if (isOneOf(SETTLEMENT_LAYOUTS, value.layout)) settlement.layout = value.layout;
+    else issue(ctx, `${path}.layout`, `must be one of ${SETTLEMENT_LAYOUTS.join(", ")}`);
   }
   const economy = optionalTokens(ctx, `${path}.economy`, value.economy);
   if (economy) settlement.economy = economy;

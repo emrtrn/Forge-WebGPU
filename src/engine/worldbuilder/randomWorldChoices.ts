@@ -8,6 +8,7 @@ import { isId, type AssetId, type JsonObject } from "../../core/index.ts";
 import { worldGeologySelection } from "./geologyProfile.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
+import { availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
 import { MAX_RANDOM_WATER } from "./randomWater.ts";
 import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
@@ -38,6 +39,7 @@ export interface RandomWorldChoices {
   readonly seaSide: SeaSide;
   readonly mountainHeight: MountainHeight;
   readonly settlements: readonly SettlementType[];
+  readonly settlementLayouts?: readonly SettlementLayout[];
   readonly roads: RoadNetwork;
   readonly rivers: number;
   readonly lakes: number;
@@ -97,16 +99,27 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
   const settlements = Array.isArray(given.settlements)
     ? given.settlements.filter((type): type is SettlementType => typeof type === "string" && Object.hasOwn(SETTLEMENT_TYPES, type)).slice(0, MAX_RANDOM_SETTLEMENTS)
     : [];
+  const landform = pick("landform", LANDFORMS, fallback.landform);
+  const availableLayouts = availableSettlementLayouts(landform);
+  const storedLayouts = Array.isArray(given.settlementLayouts) ? given.settlementLayouts : [];
+  const settlementLayouts = Array.isArray(given.settlements)
+    ? given.settlements.slice(0, MAX_RANDOM_SETTLEMENTS).flatMap((type, index): SettlementLayout[] => {
+      if (typeof type !== "string" || !Object.hasOwn(SETTLEMENT_TYPES, type)) return [];
+      const layout = availableLayouts.find(layout => layout === storedLayouts[index]);
+      return [layout ?? "auto"];
+    })
+    : fallback.settlementLayouts;
   const lakeEcosystem = given.lakeEcosystem;
   const geologyDensity = given.geologyDensity;
   return settleRandomWorldChoices({
     seed: whole("seed", 0xffffffff, fallback.seed),
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
-    landform: pick("landform", LANDFORMS, fallback.landform),
+    landform,
     islandForm: pick("islandForm", ISLAND_FORMS, fallback.islandForm),
     seaSide: pick("seaSide", SEA_SIDES, fallback.seaSide),
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
     settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
+    ...(settlementLayouts?.some(layout => layout !== "auto") ? { settlementLayouts } : {}),
     roads: pick("roads", ROAD_NETWORKS, fallback.roads),
     rivers: whole("rivers", MAX_RANDOM_WATER, fallback.rivers),
     lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
@@ -130,7 +143,10 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
   return {
     seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
-    settlements: choices.settlements.map((type) => ({ type })), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
+    settlements: choices.settlements.map((type, index) => {
+      const layout = choices.settlementLayouts?.[index];
+      return { type, ...(layout && layout !== "auto" ? { layout } : {}) };
+    }), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     terrainVersion: 3,
     geology: worldGeologySelection("auto", "granite", choices.geology ? choices.geologyDensity : 0),

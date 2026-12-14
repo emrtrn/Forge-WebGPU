@@ -1,5 +1,7 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineValidation.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /** Shared spline allowlist for legacy Landscape and World Terrain documents. */
+export const MAX_LANDSCAPE_SPLINES = 64;
+
 function isNumberTuple(value: unknown): value is [number, number, number] {
   return Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === "number" && Number.isFinite(n));
 }
@@ -26,7 +28,7 @@ function validateLandscapeSplineVec3(value: unknown, path: string): [number, num
 export function validateLandscapeSplines(value: unknown): Record<string, unknown>[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("landscape.splines must be an array");
-  if (value.length > 64) throw new Error("landscape data supports at most 64 splines");
+  if (value.length > MAX_LANDSCAPE_SPLINES) throw new Error(`landscape data supports at most ${MAX_LANDSCAPE_SPLINES} splines`);
 
   const splineIds = new Set<string>();
   return value.map((rawSpline, splineIndex) => {

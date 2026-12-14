@@ -27,7 +27,6 @@
 import { growCore, inCore, type CoreGrowth } from "../core.ts";
 import { deriveSettlementProgram } from "../program.ts";
 import type { GeneratedSite } from "../recipe.ts";
-import { resolveRoadClass } from "../roadClass.ts";
 import { estimateCoreRadius, selectSite } from "../siteSelection.ts";
 import type { StageInput, StageOutput, WorldStage } from "../stage.ts";
 
@@ -77,9 +76,11 @@ export const settlementSitesStage: WorldStage = {
           continue;
         }
         if (chosen.shift > 0) warnings.push(`${name}: moved ${Math.round(chosen.shift)} m from the planned centre (${chosen.reason})`);
-        const core = growCore(input, chosen.center, Math.PI * coreRadius * coreRadius, {
-          maxSlopeDeg: resolveRoadClass(profile, "local").maxSlopeDeg,
-        });
+        const core = growCore(input, chosen.center, Math.PI * coreRadius * coreRadius, {});
+        if (core.area === 0) {
+          warnings.push(`${name}: the chosen centre has no connected buildable ground`);
+          continue;
+        }
         const short = coreShortfall(core);
         if (short) warnings.push(`${name}: ${short}`);
         const shape = { center: chosen.center, radius: core.reach, outline: core.outline };

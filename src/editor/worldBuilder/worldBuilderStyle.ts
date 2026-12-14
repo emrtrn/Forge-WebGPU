@@ -53,6 +53,8 @@ export const WORLD_BUILDER_CSS = `
 .random-world-settlements { display: grid; gap: 4px; min-width: 0; }
 .random-world-chips, .random-world-add { display: flex; flex-wrap: wrap; gap: 4px; }
 .random-world-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; border: 1px solid var(--forge-border-strong); border-radius: 11px; background: var(--forge-bg-3); color: var(--forge-text); font-size: 12px; }
+.random-world-settlement-label { color: var(--forge-text-secondary); font-size: 12px; }
+.editor-shell .random-world-chip > select { max-width: 118px; height: 20px; padding: 0 2px; background: var(--forge-bg-3); color: inherit; border: 0; font: inherit; }
 .editor-shell .random-world-chip > button { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--forge-text-secondary); line-height: 1; cursor: pointer; }
 .editor-shell .random-world-chip > button:hover:not(:disabled) { background: var(--forge-border); color: var(--forge-text); }
 .random-world-chip > button:disabled { opacity: 0.35; cursor: default; }

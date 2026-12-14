@@ -1,3 +1,4 @@
+import type { SettlementLayout } from "./settlementLayout.ts";
 // Ported from Forge WebGL engine/worldbuilder/randomWorld.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Random world (docs/world-builder/RANDOM_WORLD_PLAN.md, step 2): a few choices
@@ -118,6 +119,7 @@ export const DEFAULT_NATURE_MODELS: readonly BriefModel[] = [
 
 export interface RandomSettlement {
   type: SettlementType;
+  layout?: SettlementLayout;
   population?: number;
   radius?: number;
 }
@@ -386,7 +388,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const normalized = normalizeWorldBrief(brief);
   if (!normalized.brief) throw new Error(normalized.issues.join("; "));
   const land = siteLandscape(normalized.brief);
-  const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number }> = [];
+  const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number; layout?: SettlementLayout }> = [];
   {
     const neighbours: SiteRequest["neighbours"][number][] = [];
     options.settlements.forEach((settlement, index) => {
@@ -441,7 +443,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       }
       const [east, z] = best.center;
       neighbours.push({ center: best.center, radius: spacingRadius });
-      placed.push({ id: `settlement-${index + 1}`, at: [east, -z], type: settlement.type, population, radius });
+      placed.push({ id: `settlement-${index + 1}`, at: [east, -z], type: settlement.type, population, radius, ...(settlement.layout ? { layout: settlement.layout } : {}) });
     });
   }
 
@@ -532,7 +534,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     });
   }
 
-  brief.settlements = placed.map((entry) => ({ id: entry.id, type: entry.type, center: entry.at, radius: entry.radius, population: entry.population }));
+  brief.settlements = placed.map((entry) => ({ id: entry.id, type: entry.type, center: entry.at, radius: entry.radius, population: entry.population, ...(entry.layout ? { layout: entry.layout } : {}) }));
   brief.roads = { nodes, edges };
   return { brief, notes };
 }

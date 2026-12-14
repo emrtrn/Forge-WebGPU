@@ -4,13 +4,13 @@
  *
  * The roads through a core give it its main street; this grows the local
  * streets that let the parcel stage reach the rest of the core. Two patterns
- * for village scale, mixed by the region profile's `streetPattern` weights:
+ * for village scale, chosen from the local terrain:
  *
  * - **organic**: a branch leaves a street at right angles (± a seeded skew) and
  *   wanders a little at every step, turning away from slopes it may not climb;
  * - **contourFollow**: on sloped ground the branch follows the contour, so the
  *   street stays nearly level and the street it leaves is the link up and down
- *   the slope. On flat ground there is no contour and it grows as organic.
+ *   the slope.
  *
  * Branches start on the edge of an existing street (roads, then streets grown
  * here, so streets branch from streets) at points `spacing` apart, nearest the
@@ -27,14 +27,18 @@ import { inCore, lengthInCore, type CoreShape } from "./core.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32 } from "./parcels.ts";
+import type { LocalSettlementLayout } from "./settlementLayout.ts";
+import { slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
 export const INNER_STREET_PATTERNS = ["organic", "contourFollow"] as const;
 export type InnerStreetPattern = (typeof INNER_STREET_PATTERNS)[number];
 
 /** Leg length of a growing street, metres. */
 export const STREET_STEP = 8;
-/** Mean slope below which a core counts as flat and contour streets grow as organic, degrees. */
-export const CONTOUR_MIN_SLOPE_DEG = 3;
+const CONTOUR_STEP = STREET_STEP / 2;
+const CONTOUR_BRANCH_SPACING = 2 * STREET_STEP;
+/** Contour streets track the local elevation closely, within this grade cap. */
+export const CONTOUR_STREET_MAX_SLOPE_DEG = 6;
 /** Largest skew of a branch from the right angle, degrees. */
 const BRANCH_SKEW = 20;
 /** Largest turn per leg of an organic street, degrees. */
@@ -62,11 +66,14 @@ export interface InnerStreetRequest {
   minTurnRadius?: number;
   /** Limit the work done when testing capacity at this core size. */
   maxAttempts?: number;
+  maxStreets?: number;
   /** Distance kept between streets running alongside each other, metres. */
   spacing: number;
   /** Length range of one street (the profile's block size), metres. */
   length: [number, number];
-  weights: Record<InnerStreetPattern, number>;
+  layoutAt: (point: WorldPoint) => LocalSettlementLayout;
+  /** Preferred axis for organic streets near a shore. */
+  organicAlignmentAt?: (point: WorldPoint) => WorldPoint | null;
   /** Street frontage (both sides) the core should offer, metres. */
   targetFrontage: number;
   seed: number;
@@ -87,10 +94,6 @@ export interface InnerStreetResult {
   streets: PlannedStreet[];
   /** Street frontage inside the core before and after, metres (both sides). */
   frontage: { before: number; after: number };
-  /** Mean slope of the core, degrees. */
-  coreSlopeDeg: number;
-  /** The core was too flat for contour streets; they grew as organic. */
-  flat: boolean;
 }
 
 interface Line {
@@ -112,9 +115,6 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
   const lines: Line[] = request.streets.map((street) => ({ points: street.points, halfWidths: street.halfWidths }));
   const before = lines.reduce((sum, line) => sum + 2 * lengthInCore(coreOf(request), line.points), 0);
   let frontage = before;
-  const coreSlopeDeg = meanSlope(request);
-  const flat = coreSlopeDeg < CONTOUR_MIN_SLOPE_DEG;
-  const totalWeight = request.weights.organic + request.weights.contourFollow;
 
   const pool: Branch[] = [];
   const addBranches = (index: number): void => {
@@ -124,17 +124,21 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
 
   const streets: PlannedStreet[] = [];
   let attempts = 0;
-  while (frontage < request.targetFrontage && pool.length > 0 && totalWeight > 0 && attempts < (request.maxAttempts ?? Infinity)) {
+  while (frontage < request.targetFrontage && pool.length > 0 && attempts < (request.maxAttempts ?? Infinity)
+    && streets.length < (request.maxStreets ?? Infinity)) {
     attempts++;
     pool.sort((a, b) => a.rank - b.rank);
     const branch = pool.shift()!;
-    const wanted = random() * totalWeight < request.weights.organic ? "organic" : "contourFollow";
-    const pattern: InnerStreetPattern = flat ? "organic" : wanted;
+    const pattern = request.layoutAt(branch.start);
+    if (pattern === "linear") continue;
+    // Keep block lengths and junction bearings on the existing seeded sequence.
+    random();
     // Shorter than a spacing, a street hardly reaches past the parcels of the street it leaves.
     const shortest = Math.max(request.length[0], request.spacing);
     const length = shortest + (Math.max(request.length[1], shortest) - shortest) * random();
     const grown = grow(branch, pattern, length, lines, halfWidth, request, random);
-    if (!grown || polylineLength(grown.points) < shortest * 0.75) continue;
+    const minimumLength = (pattern === "contourFollow" ? request.length[0] : shortest) * 0.75;
+    if (!grown || polylineLength(grown.points) < minimumLength) continue;
     const street: PlannedStreet = {
       id: `${request.idPrefix}-${streets.length + 1}`,
       pattern,
@@ -148,7 +152,7 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     frontage += 2 * Math.max(0, lengthInCore(coreOf(request), street.points) - overlap);
     addBranches(lines.length - 1);
   }
-  return { streets, frontage: { before: round1(before), after: round1(frontage) }, coreSlopeDeg: round1(coreSlopeDeg), flat };
+  return { streets, frontage: { before: round1(before), after: round1(frontage) } };
 }
 
 // ---------------------------------------------------------------- growing
@@ -161,19 +165,25 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
 function branchesOf(index: number, line: Line, request: InnerStreetRequest, random: () => number): Branch[] {
   const branches: Branch[] = [];
   const total = polylineLength(line.points);
-  for (let s = request.spacing; s < total; s += request.spacing) {
+  const add = (s: number, contourOnly: boolean) => {
     const { point, tangent, halfWidth } = sampleLine(line, s);
-    if (!inCore(coreOf(request), point)) continue;
+    if (!inCore(coreOf(request), point)) return;
     for (const side of [1, -1] as const) {
       const normal: WorldPoint = [-tangent[1] * side, tangent[0] * side];
+      const start: WorldPoint = [point[0] + normal[0] * halfWidth, point[1] + normal[1] * halfWidth];
+      if (contourOnly && request.layoutAt(start) !== "contourFollow") continue;
       branches.push({
-        line: index,
-        start: [point[0] + normal[0] * halfWidth, point[1] + normal[1] * halfWidth],
-        heading: normal,
-        // Nearest the centre first; the jitter only reorders near-equal ones.
-        rank: distance(point, request.center) / request.coreRadius + random() * 0.25,
+        line: index, start, heading: normal,
+        // Nearest the centre first; regular branches keep their seeded ordering.
+        rank: distance(point, request.center) / request.coreRadius + (contourOnly ? 0.25 : random() * 0.25),
       });
     }
+  };
+  for (let s = request.spacing; s < total; s += request.spacing) add(s, false);
+  // A winding access road may cross the contour only briefly. Probe between
+  // regular branch points and keep the same clearance rules for accepted streets.
+  for (let s = CONTOUR_BRANCH_SPACING; s < total - CONTOUR_STEP; s += CONTOUR_BRANCH_SPACING) {
+    if (Math.abs(s - Math.round(s / request.spacing) * request.spacing) >= CONTOUR_STEP) add(s, true);
   }
   return branches;
 }
@@ -187,7 +197,9 @@ function grow(
   request: InnerStreetRequest,
   random: () => number,
 ): { points: WorldPoint[]; joined: boolean } | null {
-  const maxGrade = Math.tan((request.maxSlopeDeg * Math.PI) / 180);
+  const maxGrade = slopeGrade(pattern === "contourFollow"
+    ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg);
+  const staysOrganic = (point: WorldPoint) => pattern !== "organic" || request.layoutAt(point) === "organic";
   let heading = rotate(branch.heading, ((random() * 2 - 1) * BRANCH_SKEW * Math.PI) / 180);
   if (pattern === "contourFollow") {
     const contour = contourAt(branch.start, branch.heading, request.sampleHeight);
@@ -197,19 +209,34 @@ function grow(
   }
   if (!inCore(coreOf(request), branch.start) || request.blockedAt(branch.start)) return null;
   const points: WorldPoint[] = [branch.start];
+  const step = pattern === "contourFollow" ? CONTOUR_STEP : STREET_STEP;
   let travelled = 0;
   while (travelled < length) {
     const from = points[points.length - 1]!;
     const previous = heading;
-    if (pattern === "organic") heading = rotate(heading, ((random() * 2 - 1) * WANDER * Math.PI) / 180);
-    else heading = contourAt(from, heading, request.sampleHeight) ?? heading;
+    if (pattern === "organic") {
+      const limit = WANDER * Math.PI / 180;
+      let turn = ((random() * 2 - 1) * WANDER * Math.PI) / 180;
+      const axis = request.organicAlignmentAt?.(from);
+      if (axis) {
+        const side = dot(axis, heading) < 0 ? -1 : 1;
+        const cross = (heading[0] * axis[1] - heading[1] * axis[0]) * side;
+        const along = dot(heading, axis) * side;
+        turn = Math.max(-limit, Math.min(limit, turn + Math.atan2(cross, along) * 0.35));
+      }
+      heading = rotate(heading, turn);
+    } else {
+      const tangent = contourAt(from, heading, request.sampleHeight) ?? heading;
+      const midpoint: WorldPoint = [from[0] + tangent[0] * step / 2, from[1] + tangent[1] * step / 2];
+      heading = contourAt(midpoint, tangent, request.sampleHeight) ?? tangent;
+    }
 
-    const turns = pattern === "organic" ? [0, ...SLOPE_TURNS] : [0];
+    const turns = pattern === "organic" ? [0, ...SLOPE_TURNS] : [0, 10, -10];
     let next: WorldPoint | null = null;
     for (const turn of turns) {
       const direction = rotate(heading, (turn * Math.PI) / 180);
-      const candidate: WorldPoint = [from[0] + direction[0] * STREET_STEP, from[1] + direction[1] * STREET_STEP];
-      if (streetLegAllowed(from, candidate, request, maxGrade, travelled > 0 ? previous : undefined)) {
+      const candidate: WorldPoint = [from[0] + direction[0] * step, from[1] + direction[1] * step];
+      if (staysOrganic(candidate) && streetLegAllowed(from, candidate, request, maxGrade, travelled > 0 ? previous : undefined)) {
         next = candidate;
         heading = direction;
         break;
@@ -226,7 +253,7 @@ function grow(
         // Meets it: end on its edge, a T junction.
         const away: WorldPoint = unit([from[0] - near.point[0], from[1] - near.point[1]]);
         const end: WorldPoint = [near.point[0] + away[0] * near.halfWidth, near.point[1] + away[1] * near.halfWidth];
-        if (!streetLegAllowed(from, end, request, maxGrade, travelled > 0 ? previous : undefined)) {
+        if (!staysOrganic(end) || !streetLegAllowed(from, end, request, maxGrade, travelled > 0 ? previous : undefined)) {
           return points.length >= 2 ? { points, joined: false } : null;
         }
         points.push(end);
@@ -240,7 +267,7 @@ function grow(
     }
     if (stop) break;
     points.push(next);
-    travelled += STREET_STEP;
+    travelled += step;
   }
   return points.length >= 2 ? { points, joined: false } : null;
 }
@@ -271,36 +298,10 @@ export function streetLegAllowed(from: WorldPoint, to: WorldPoint,
 
 /** Unit contour direction (across the gradient) at a point, on the side of `heading`; null on flat ground. */
 function contourAt(point: WorldPoint, heading: WorldPoint, sampleHeight: InnerStreetRequest["sampleHeight"]): WorldPoint | null {
-  const gradient = gradientAt(point, sampleHeight);
+  const gradient = terrainGradient(point, sampleHeight, GRADIENT_STEP);
   if (!gradient || Math.hypot(gradient[0], gradient[1]) < 1e-4) return null;
   const contour = unit([-gradient[1], gradient[0]]);
   return dot(contour, heading) >= 0 ? contour : [-contour[0], -contour[1]];
-}
-
-function gradientAt([x, z]: WorldPoint, sampleHeight: InnerStreetRequest["sampleHeight"]): WorldPoint | null {
-  const east = sampleHeight(x + GRADIENT_STEP, z);
-  const west = sampleHeight(x - GRADIENT_STEP, z);
-  const north = sampleHeight(x, z + GRADIENT_STEP);
-  const south = sampleHeight(x, z - GRADIENT_STEP);
-  if (east === null || west === null || north === null || south === null) return null;
-  return [(east - west) / (2 * GRADIENT_STEP), (north - south) / (2 * GRADIENT_STEP)];
-}
-
-/** Mean ground slope over a grid of the core, degrees. */
-function meanSlope(request: InnerStreetRequest): number {
-  let sum = 0;
-  let count = 0;
-  for (let i = -2; i <= 2; i += 1) {
-    for (let j = -2; j <= 2; j += 1) {
-      const point: WorldPoint = [request.center[0] + (i * request.coreRadius) / 3, request.center[1] + (j * request.coreRadius) / 3];
-      if (!inCore(coreOf(request), point)) continue;
-      const gradient = gradientAt(point, request.sampleHeight);
-      if (!gradient) continue;
-      sum += (Math.atan(Math.hypot(gradient[0], gradient[1])) * 180) / Math.PI;
-      count += 1;
-    }
-  }
-  return count > 0 ? sum / count : 0;
 }
 
 // ---------------------------------------------------------------- lines
