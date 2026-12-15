@@ -27,11 +27,13 @@ export const WORLD_BUILDER_PACK = "worldbuilder";
 /** A request's world, without what the build adds (id, name, profile, models). */
 export type RandomWorldRequestChoices = Omit<RandomWorldOptions, "id" | "name" | "regionProfile" | "models">;
 
-export const GROUND_FACTOR_FIELDS = { low: "groundLow", medium: "groundMedium", high: "groundHigh" } as const;
-export const MEADOW_BASE_FACTOR_FIELDS = { low: "baseLow", medium: "baseMedium", high: "baseHigh" } as const;
+const GROUND_FACTOR_FIELDS = { low: "groundLow", medium: "groundMedium", high: "groundHigh" } as const;
+const MEADOW_BASE_FACTOR_FIELDS = { low: "baseLow", medium: "baseMedium", high: "baseHigh" } as const;
+const WORLD_BUILDER_GROUND_FACTORS: Readonly<Record<CoverDensityLevel, number>> = { low: 0.5, medium: 1, high: 2 };
+const WORLD_BUILDER_GEOLOGY_DENSITIES: Readonly<Record<CoverDensityLevel, number>> = { low: 0.4, medium: 0.6, high: 0.8 };
 export type LakeEcosystemChoice = "cover" | "none" | AssetId;
 
-export interface RandomWorldChoices {
+interface WorldLayoutChoices {
   readonly seed: number;
   readonly size: WorldSize;
   readonly landform: Landform;
@@ -44,6 +46,15 @@ export interface RandomWorldChoices {
   readonly rivers: number;
   readonly lakes: number;
   readonly cover: CoverName;
+  readonly fields: CoverDensityLevel;
+  readonly lakeEcosystem: LakeEcosystemChoice;
+}
+
+export interface WorldBuilderChoices extends WorldLayoutChoices {
+  readonly naturalDensity: CoverDensityLevel;
+}
+
+export interface RandomWorldChoices extends WorldLayoutChoices {
   readonly geology: boolean;
   readonly geologyDensity?: number | undefined;
   readonly forest: CoverDensityLevel;
@@ -55,15 +66,18 @@ export interface RandomWorldChoices {
   readonly baseMedium: number;
   readonly baseHigh: number;
   readonly rocks: CoverDensityLevel;
-  readonly fields: CoverDensityLevel;
-  readonly lakeEcosystem: LakeEcosystemChoice;
 }
 
 /** Forge's default selection starts with no river. */
-export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
+const DEFAULT_WORLD_LAYOUT: WorldLayoutChoices = {
   seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
-  rivers: 0, lakes: 0, cover: "forest", forest: "medium", rocks: "medium", fields: "medium", lakeEcosystem: "cover",
-  geology: true,
+  rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover",
+};
+
+export const DEFAULT_WORLD_BUILDER_CHOICES: WorldBuilderChoices = { ...DEFAULT_WORLD_LAYOUT, naturalDensity: "medium" };
+
+export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
+  ...DEFAULT_WORLD_LAYOUT, forest: "medium", rocks: "medium", geology: true,
   groundVegetation: "medium", groundLow: GROUND_VEGETATION_FACTORS.low,
   groundMedium: GROUND_VEGETATION_FACTORS.medium, groundHigh: GROUND_VEGETATION_FACTORS.high,
   baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
@@ -73,28 +87,25 @@ export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
 export const isOceanLandform = (landform: Landform): landform is "island" | "coast" => landform === "island" || landform === "coast";
 
 /** Whether the generated world contains Lake, River or Ocean actors. */
-export const asksForWater = (choices: RandomWorldChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
+export const asksForWater = (choices: WorldLayoutChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
 
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */
-export function settleRandomWorldChoices(choices: RandomWorldChoices): RandomWorldChoices {
+export function settleRandomWorldChoices<T extends WorldLayoutChoices>(choices: T): T {
   const island = choices.landform === "island";
   const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size, choices.landform) ? "1km" : choices.size;
   const settled = { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
   return settled;
 }
 
-/** Stored choices, each field checked; anything unusable falls back to `fallback`. */
-export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoices = DEFAULT_RANDOM_WORLD_CHOICES): RandomWorldChoices {
-  if (typeof raw !== "object" || raw === null) return fallback;
-  const given = raw as Record<string, unknown>;
-  const pick = <T extends string>(key: string, allowed: readonly T[], current: T): T => (allowed.includes(given[key] as T) ? (given[key] as T) : current);
+function pickChoice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? value as T : fallback;
+}
+
+function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutChoices): WorldLayoutChoices {
+  const pick = <T extends string>(key: string, allowed: readonly T[], current: T): T => pickChoice(given[key], allowed, current);
   const whole = (key: string, max: number, current: number): number => {
     const value = given[key];
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : current;
-  };
-  const factor = (key: (typeof GROUND_FACTOR_FIELDS | typeof MEADOW_BASE_FACTOR_FIELDS)[CoverDensityLevel]): number => {
-    const value = given[key];
-    return isGroundVegetationFactor(value) ? value : fallback[key];
   };
   const settlements = Array.isArray(given.settlements)
     ? given.settlements.filter((type): type is SettlementType => typeof type === "string" && Object.hasOwn(SETTLEMENT_TYPES, type)).slice(0, MAX_RANDOM_SETTLEMENTS)
@@ -110,7 +121,6 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     })
     : fallback.settlementLayouts;
   const lakeEcosystem = given.lakeEcosystem;
-  const geologyDensity = given.geologyDensity;
   return settleRandomWorldChoices({
     seed: whole("seed", 0xffffffff, fallback.seed),
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
@@ -124,13 +134,6 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
     rivers: whole("rivers", MAX_RANDOM_WATER, fallback.rivers),
     lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
-    geology: typeof given.geology === "boolean" ? given.geology : fallback.geology,
-    geologyDensity: typeof geologyDensity === "number" && geologyDensity >= 0 && geologyDensity <= 1 ? geologyDensity : fallback.geologyDensity,
-    forest: pick("forest", COVER_DENSITY_LEVELS, fallback.forest),
-    groundVegetation: pick("groundVegetation", COVER_DENSITY_LEVELS, fallback.groundVegetation),
-    groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
-    baseLow: factor("baseLow"), baseMedium: factor("baseMedium"), baseHigh: factor("baseHigh"),
-    rocks: pick("rocks", COVER_DENSITY_LEVELS, fallback.rocks),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
     lakeEcosystem: lakeEcosystem === false || lakeEcosystem === "none" ? "none"
       : lakeEcosystem === true || lakeEcosystem === "cover" ? "cover"
@@ -138,8 +141,39 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
   });
 }
 
-/** The request's `world`. */
-export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequestChoices {
+/** Keep a previously shared level, or fall back to Medium for mixed settings. */
+export function readWorldBuilderChoices(raw: unknown, fallback: WorldBuilderChoices = DEFAULT_WORLD_BUILDER_CHOICES): WorldBuilderChoices {
+  if (typeof raw !== "object" || raw === null) return fallback;
+  const given = raw as Record<string, unknown>;
+  const legacyLevel = given.forest === given.rocks && given.forest === given.groundVegetation ? given.forest : undefined;
+  return {
+    ...readWorldLayout(given, fallback),
+    naturalDensity: pickChoice(given.naturalDensity, COVER_DENSITY_LEVELS, pickChoice(legacyLevel, COVER_DENSITY_LEVELS, fallback.naturalDensity)),
+  };
+}
+
+/** Read individual densities and explicit overrides for existing callers. */
+export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoices = DEFAULT_RANDOM_WORLD_CHOICES): RandomWorldChoices {
+  if (typeof raw !== "object" || raw === null) return fallback;
+  const given = raw as Record<string, unknown>;
+  const factor = (key: (typeof GROUND_FACTOR_FIELDS | typeof MEADOW_BASE_FACTOR_FIELDS)[CoverDensityLevel]): number => {
+    const value = given[key];
+    return isGroundVegetationFactor(value) ? value : fallback[key];
+  };
+  const geologyDensity = given.geologyDensity;
+  return {
+    ...readWorldLayout(given, fallback),
+    geology: typeof given.geology === "boolean" ? given.geology : fallback.geology,
+    geologyDensity: typeof geologyDensity === "number" && geologyDensity >= 0 && geologyDensity <= 1 ? geologyDensity : fallback.geologyDensity,
+    forest: pickChoice(given.forest, COVER_DENSITY_LEVELS, fallback.forest),
+    groundVegetation: pickChoice(given.groundVegetation, COVER_DENSITY_LEVELS, fallback.groundVegetation),
+    groundLow: factor("groundLow"), groundMedium: factor("groundMedium"), groundHigh: factor("groundHigh"),
+    baseLow: factor("baseLow"), baseMedium: factor("baseMedium"), baseHigh: factor("baseHigh"),
+    rocks: pickChoice(given.rocks, COVER_DENSITY_LEVELS, fallback.rocks),
+  };
+}
+
+function worldLayoutRequest(choices: WorldLayoutChoices) {
   return {
     seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
@@ -147,12 +181,33 @@ export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequ
       const layout = choices.settlementLayouts?.[index];
       return { type, ...(layout && layout !== "auto" ? { layout } : {}) };
     }), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
-    cover: choices.cover, densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
-    terrainVersion: 3,
+    cover: choices.cover,
+    terrainVersion: 3 as const,
+    ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false as const : choices.lakeEcosystem }),
+  };
+}
+
+/** The panel shares a request between preview and Create, with the chosen values saved in the brief. */
+export function worldBuilderRequest(choices: WorldBuilderChoices): RandomWorldRequestChoices {
+  const level = choices.naturalDensity;
+  const groundFactor = WORLD_BUILDER_GROUND_FACTORS[level];
+  return {
+    ...worldLayoutRequest(choices),
+    densities: { forest: level, rocks: level, groundVegetation: level, fields: choices.fields },
+    geology: worldGeologySelection("auto", "granite", WORLD_BUILDER_GEOLOGY_DENSITIES[level]),
+    groundVegetationFactor: groundFactor,
+    ...(choices.cover === "meadow" ? { meadowBaseFactor: groundFactor } : {}),
+  };
+}
+
+/** The request's `world`, with individually specified densities. */
+export function randomWorldRequest(choices: RandomWorldChoices): RandomWorldRequestChoices {
+  return {
+    ...worldLayoutRequest(choices),
+    densities: { forest: choices.forest, rocks: choices.rocks, fields: choices.fields, groundVegetation: choices.groundVegetation },
     geology: worldGeologySelection("auto", "granite", choices.geology ? choices.geologyDensity : 0),
     groundVegetationFactor: choices[GROUND_FACTOR_FIELDS[choices.groundVegetation]],
     ...(choices.cover === "meadow" ? { meadowBaseFactor: choices[MEADOW_BASE_FACTOR_FIELDS[choices.groundVegetation]] } : {}),
-    ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false : choices.lakeEcosystem }),
   };
 }
 

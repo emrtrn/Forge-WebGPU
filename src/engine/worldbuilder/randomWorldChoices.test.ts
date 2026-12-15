@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { randomWorldBrief } from "./randomWorld.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest, worldTargetProblem,
-  readRandomWorldChoices, settleRandomWorldChoices,
+  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest,
+  readRandomWorldChoices, readWorldBuilderChoices, settleRandomWorldChoices, worldBuilderRequest, worldTargetProblem,
 } from "./randomWorldChoices.ts";
 
 describe("random world choices", () => {
@@ -81,6 +81,28 @@ describe("random world choices", () => {
     expect(choices).toMatchObject({ groundLow: 0, groundMedium: 2.4, groundHigh: DEFAULT_RANDOM_WORLD_CHOICES.groundHigh });
     expect(randomWorldRequest(choices)).toMatchObject({ densities: { groundVegetation: "low" }, groundVegetationFactor: 0 });
     expect(randomWorldRequest({ ...choices, groundVegetation: "medium" }).groundVegetationFactor).toBe(2.4);
+  });
+
+  test.each([
+    ["low", 0.5, 0.4],
+    ["medium", 1, 0.6],
+    ["high", 2, 0.8],
+  ] as const)("World Builder saves the %s natural density values in its brief", (level, groundFactor, geologyDensity) => {
+    const choices = readWorldBuilderChoices({ cover: "meadow", naturalDensity: level, fields: "low", geology: false, baseHigh: 0 });
+    const request = worldBuilderRequest(choices);
+    expect(request.densities).toEqual({ forest: level, rocks: level, groundVegetation: level, fields: "low" });
+    const { brief } = randomWorldBrief({ id: "density", name: "Density", ...request });
+    expect(brief.cover).toMatchObject({
+      groundVegetation: level, fields: "low", groundVegetationFactor: groundFactor, meadowBaseFactor: groundFactor,
+    });
+    expect(brief.geology).toMatchObject({ character: "auto", density: geologyDensity });
+  });
+
+  test("World Builder restores shared densities and keeps other stored choices", () => {
+    const legacy = { landform: "valley", cover: "meadow", seed: 42, forest: "high", rocks: "high", groundVegetation: "high" };
+    expect(readWorldBuilderChoices(legacy)).toMatchObject({ landform: "valley", cover: "meadow", seed: 42, naturalDensity: "high" });
+    expect(readWorldBuilderChoices({ ...legacy, rocks: "low" }).naturalDensity).toBe("medium");
+    expect(readWorldBuilderChoices({ ...legacy, naturalDensity: "low" }).naturalDensity).toBe("low");
   });
 
   test("folder names, and the levels a world can be built into", () => {

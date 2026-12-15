@@ -110,6 +110,13 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   await expect(page.getByTestId("random-world-summary")).toContainText("2 × 2 km");
   await expect(page.getByTestId("world-builder-water-note")).toBeHidden();
+  const naturalDensity = field(page, "naturalDensity");
+  await expect(naturalDensity).toHaveValue("medium");
+  await expect(naturalDensity.locator("option")).toHaveText(["Low", "Medium", "High"]);
+  for (const id of ["forest", "rocks", "groundVegetation", "geology", "geologyDensity"]) {
+    await expect(field(page, id)).toHaveCount(0);
+  }
+  await expect(page.getByText("Ground Vegetation Multipliers", { exact: true })).toHaveCount(0);
   await field(page, "landform").selectOption("island");
   await expect(field(page, "islandForm").locator("option")).toHaveText([
     "Geniş Gövde", "Uzun Sırt", "İki Bölge", "Üçgensi Ada", "Korunaklı Koy",
@@ -126,11 +133,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await field(page, "landform").selectOption("plain");
   await field(page, "size").selectOption("1km");
   await field(page, "cover").selectOption("steppe");
-  await field(page, "forest").selectOption("low");
-  await field(page, "groundVegetation").selectOption("high");
-  await page.getByText("Ground Vegetation Multipliers", { exact: true }).click();
-  await field(page, "groundHigh").fill("1.85");
-  await field(page, "groundHigh").press("Tab");
+  await naturalDensity.selectOption("high");
   await page.getByTestId("random-world-settlement").first().getByTestId("random-world-remove").click();
   await expect(page.getByTestId("random-world-settlement")).toHaveCount(1);
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready");
@@ -157,10 +160,12 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   const terrain = level.actors.find((actor) => actor.components.terrain)!;
   expect(terrain.components.foliage).toMatchObject({ type: "forge.landscapeFoliage@1" });
   expect(terrain.components.foliage!.rules!.length).toBeGreaterThan(0);
-  expect((JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")) as { data: { cover: { file: string } } }).data.cover.file).toContain("steppe");
-  expect(JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")).data.cover).toMatchObject({
-    forest: "low", groundVegetation: "high", groundVegetationFactor: 1.85,
+  const brief = JSON.parse(await text("content/levels/Smoke/Smoke.worldbrief.json")).data;
+  expect(brief.cover.file).toContain("steppe");
+  expect(brief.cover).toMatchObject({
+    forest: "high", rocks: "high", groundVegetation: "high", groundVegetationFactor: 2,
   });
+  expect(brief.geology).toMatchObject({ character: "auto", density: 0.8 });
   await expect(named(page, terrain.name)).toBeVisible();
 
   // The Content Browser lists it.
@@ -389,7 +394,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   expect(playErrors).toEqual([]);
 });
 
-test("PG8 Meadow builds independently tuned base cover, short grass, clover, wildflowers and dry seed heads", async ({ page }) => {
+test("PG8 Meadow builds base cover, short grass, clover, wildflowers and dry seed heads with Low natural density", async ({ page }) => {
   testBudget(240_000);
   const levelPath = "content/levels/Meadow";
   const errors = await openEditor(page, { base, level: levelPath, allow: RESTARTING });
@@ -402,9 +407,7 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
   await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("plain");
   await field(page, "cover").selectOption("meadow");
-  await page.getByText("Ground Vegetation Multipliers", { exact: true }).click();
-  await field(page, "baseMedium").fill("1.25");
-  await field(page, "baseMedium").press("Tab");
+  await field(page, "naturalDensity").selectOption("low");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
@@ -413,7 +416,8 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
   const brief = JSON.parse(await text(`${levelPath}/Meadow.worldbrief.json`));
   expect(brief.data.seed).toBe(37687);
   expect(brief.data.cover.file).toContain("meadow.cover.json");
-  expect(brief.data.cover).toMatchObject({ groundVegetationFactor: 1, meadowBaseFactor: 1.25 });
+  expect(brief.data.cover).toMatchObject({ forest: "low", rocks: "low", groundVegetation: "low", groundVegetationFactor: 0.5, meadowBaseFactor: 0.5 });
+  expect(brief.data.geology).toMatchObject({ character: "auto", density: 0.4 });
   const level = JSON.parse(await text(`${levelPath}/level.json`));
   const rules = level.actors.find((actor: Actor) => actor.components?.terrain).components.foliage.rules;
   expect(rules).toEqual(expect.arrayContaining([
@@ -422,8 +426,8 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
     expect.objectContaining({ id: "meadow-wildflower-2", layer: "meadow-islands" }),
     expect.objectContaining({ id: "meadow-seed-head-2", layer: "meadow-islands" }),
     // The two prototypes share the recipe's density of 2 scaled by the base multiplier.
-    expect.objectContaining({ id: "meadow-base-grass", layer: "meadow", density: 1.25 }),
-    expect.objectContaining({ id: "meadow-base-grass-2", layer: "meadow", density: 1.25 }),
+    expect.objectContaining({ id: "meadow-base-grass", layer: "meadow", density: 0.5 }),
+    expect.objectContaining({ id: "meadow-base-grass-2", layer: "meadow", density: 0.5 }),
   ]));
   expect(errors).toEqual([]);
 });
@@ -485,7 +489,7 @@ test("World Builder creates an island beach without preset or mode buttons", asy
   // Adding the pack restarts the server. A hidden pack prompt can also
   // mean that the old document has just been unloaded.
   await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(60_000) });
-  await expect(field(page, "geology")).toBeChecked({ timeout: patient(60_000) });
+  await expect(field(page, "naturalDensity")).toHaveValue("medium", { timeout: patient(60_000) });
   for (const id of ["hills91", "coast1203", "bay1203", "natural-hills", "natural-shore", "hills-note"]) {
     await expect(field(page, id)).toHaveCount(0);
   }
@@ -528,7 +532,7 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("valley");
   await field(page, "cover").selectOption("meadow");
-  await field(page, "geology").check();
+  await expect(field(page, "naturalDensity")).toHaveValue("medium");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
@@ -541,7 +545,7 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(90_000) });
   expect(await text(`${source}/level.json`)).not.toBe(original);
   const definition = JSON.parse(await text(`${source}/terrain/terrain.terrain.json`));
-  expect(definition.data.geology.selection).toMatchObject({ character: "auto", profileVersion: 5 });
+  expect(definition.data.geology.selection).toMatchObject({ character: "auto", profileVersion: 5, density: 0.6 });
   expect(definition.data.geology.candidates).toHaveLength(0);
   expect(definition.data.geology.landforms.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);

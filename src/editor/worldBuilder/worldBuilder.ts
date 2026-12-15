@@ -16,20 +16,19 @@
 // The choices are a per-viewer convenience kept in the page's storage, never
 // in the project; the built level keeps its own brief beside it.
 
-import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
+import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
-import { GEOLOGY_PROFILES, geologyCharacter, normalizeGeologyProfile, type GeologyProfile } from "../../engine/worldbuilder/geologyProfile.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { availableSettlementLayouts, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { MAX_RANDOM_WATER } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, GROUND_FACTOR_FIELDS, isOceanLandform, MAX_RANDOM_SETTLEMENTS, MEADOW_BASE_FACTOR_FIELDS, overviewCameraPose,
-  randomWorldRequest, readRandomWorldChoices, settleRandomWorldChoices,
-  worldTargetProblem, type RandomWorldChoices, type RandomWorldDone,
+  asksForWater, DEFAULT_WORLD_BUILDER_CHOICES, isOceanLandform, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
+  readWorldBuilderChoices, settleRandomWorldChoices, worldBuilderRequest,
+  worldTargetProblem, type WorldBuilderChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
-import { COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, MAX_GROUND_VEGETATION_FACTOR, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
+import { COVER_DENSITY_LEVELS, WORLD_BUILD_STEPS, type WorldBuildStep } from "../../engine/worldbuilder/worldBrief.ts";
 import { storeEditorCameraPose } from "../../render/editor/cameraPoseStore.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
 import { createFormView, type FormView } from "../ui/formView.ts";
@@ -67,7 +66,7 @@ const density = (label: string, hint: string) => enumOf(COVER_DENSITY_LEVELS, { 
 const water = (label: string, hint: string) => num({ default: 0, min: 0, max: MAX_RANDOM_WATER, step: 1, label, hint });
 
 /** The form above the settlements, and the one below; an island or a coast narrows them. */
-function shapeFields(choices: RandomWorldChoices): FieldMap {
+function shapeFields(choices: WorldBuilderChoices): FieldMap {
   const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => !isOceanLandform(choices.landform) || oceanWorldSizeSupported(size, choices.landform));
   return {
     size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu. Her boyutta arazi örnekleme aralığı 2 m. Island en çok 4 km, Coast en çok 2 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
@@ -85,7 +84,7 @@ function shapeFields(choices: RandomWorldChoices): FieldMap {
   };
 }
 
-function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<string, string>>, geologyDensity: number): FieldMap {
+function detailFields(choices: WorldBuilderChoices, profiles: Readonly<Record<string, string>>): FieldMap {
   const island = choices.landform === "island";
   const networks = island ? ROAD_NETWORKS.filter((network) => network === "between") : ROAD_NETWORKS;
   return {
@@ -97,15 +96,7 @@ function detailFields(choices: RandomWorldChoices, profiles: Readonly<Record<str
       default: "forest", labels: { forest: "Forest", meadow: "Meadow", farmland: "Farmland", steppe: "Steppe", desert: "Desert", alpine: "Alpine" }, label: "Cover",
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",
     }),
-    forest: density("Forest", "Ormanın yoğunluğu ve köylere ne kadar yaklaştığı."),
-    geology: bool({ default: true, label: "Geology",
-      hint: "Jeoloji: seki, yarıntı, erozyon ve kaya modelleri. Geniş ve düzgün yamaçlar sekili, dik ve kırıklı arazi yarıntılı olur." }),
-    ...(!choices.geology ? {} : {
-      geologyDensity: num({ default: geologyDensity, min: 0, max: 1, step: 0.05, label: "Geology Density",
-        hint: "Jeolojik oluşumların yoğunluğu. Varsayılan değer jeoloji profilinden gelir. 0 jeolojik oluşumları kapatır. Kumsallar ve doğal zemin korunur." }),
-    }),
-    rocks: density("Rocks", "Kaya sayısı."),
-    groundVegetation: density("Ground Vegetation", "Ot, çiçek ve dip örtüsü yoğunluğu."),
+    naturalDensity: density("Natural Density", "Orman, dağınık kayalar, yer örtüsü bitkileri ve jeolojik oluşumların yoğunluğu."),
     // Only the farmland cover has fields.
     ...(choices.cover === "farmland" ? { fields: density("Fields", "Köy çevresindeki tarlaların ne kadar uzağa uzandığı.") } : {}),
     seed: num({ default: 1, min: 0, max: 999999, step: 1, label: "Seed", hint: "Aynı seçimler ve aynı tohum aynı dünyayı verir. Roll Dice başka bir dünya seçer." }),
@@ -174,10 +165,10 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     }
   };
   const newSeed = (): number => Math.floor(Math.random() * 100000);
-  const stored = (): RandomWorldChoices => {
-    const fallback = { ...DEFAULT_RANDOM_WORLD_CHOICES, seed: newSeed() };
+  const stored = (): WorldBuilderChoices => {
+    const fallback = { ...DEFAULT_WORLD_BUILDER_CHOICES, seed: newSeed() };
     try {
-      return readRandomWorldChoices(JSON.parse(recall(storage, CHOICES_KEY) ?? "null"), fallback);
+      return readWorldBuilderChoices(JSON.parse(recall(storage, CHOICES_KEY) ?? "null"), fallback);
     } catch {
       return fallback;
     }
@@ -212,7 +203,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     /** Middle of the last preview's ground heights, for the new level's first view. */
     let groundHeight = 0;
     const covers = new Map<string, Promise<unknown>>();
-    const geologyProfiles = new Map<string, GeologyProfile>();
 
     const root = el("div", "random-world", undefined, "random-world-panel");
     const pack = el("div", "random-world-pack", undefined, "world-builder-pack");
@@ -224,15 +214,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const column = el("div", "random-world-options");
     const shapeHost = el("div");
     const detailHost = el("div");
-    const tuning = el("details");
-    tuning.append(el("summary", "", "Ground Vegetation Multipliers"));
-    const tuningHost = el("div");
-    tuning.append(tuningHost);
-    const multiplierFields = (keys: typeof GROUND_FACTOR_FIELDS | typeof MEADOW_BASE_FACTOR_FIELDS, coverLabel: string): FieldMap =>
-      Object.fromEntries(COVER_DENSITY_LEVELS.map((level) => [keys[level], num({
-        default: GROUND_VEGETATION_FACTORS[level], min: 0, max: MAX_GROUND_VEGETATION_FACTOR, step: 0.05,
-        label: `${DENSITY_LABELS[level]}${coverLabel} ×`, hint: "Örtü tarifindeki yoğunlukla çarpılır. 0 bitkiyi kapatır.",
-      })]));
     const settlements = el("div", "detail-row");
     const settlementLabel = el("span", "", "Settlements");
     settlementLabel.title = `Hamlet (mezra) ${SETTLEMENT_TYPES.hamlet.population} kişi, Village (köy) ${SETTLEMENT_TYPES.village.population} kişi, `
@@ -252,7 +233,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       change({ seed });
     });
     const waterNote = el("div", "random-world-water", "Su aktörleri, terrain yatakları ve kıyıyla birlikte oluşturulur.", "world-builder-water-note");
-    column.append(shapeHost, settlements, detailHost, tuning, roll, waterNote);
+    column.append(shapeHost, settlements, detailHost, roll, waterNote);
 
     const preview = el("div", "random-world-preview");
     const canvas = el("canvas", "", undefined, "random-world-preview");
@@ -378,13 +359,9 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       if (state === null || state.missing.length > 0 || state.restarting) return;
       timer = view.setTimeout(() => {
         const asked = choices;
-        const world = randomWorldRequest(asked);
+        const world = worldBuilderRequest(asked);
         Promise.all([coverData(COVERS[asked.cover]), world.geology ? coverData(world.geology.profile) : undefined]).then(([cover, profile]) => {
           if (ticket !== wanted) return;
-          if (world.geology && !geologyProfiles.has(world.geology.profile)) {
-            geologyProfiles.set(world.geology.profile, normalizeGeologyProfile(profile));
-            syncForms();
-          }
           previewer.request({ id: "preview", name: "Preview", ...world }, cover, profile);
         }).catch((error: unknown) => {
           if (ticket === wanted) previewFailed(error instanceof Error ? error.message : String(error));
@@ -404,25 +381,17 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       host.replaceChildren(form.element);
       forms.set(host, { key, form });
     };
-    const only = (fields: FieldMap): Record<string, unknown> => Object.fromEntries(Object.keys(fields).map((key) => [key, choices[key as keyof RandomWorldChoices]]));
+    const only = (fields: FieldMap): Record<string, unknown> => Object.fromEntries(Object.keys(fields).map((key) => [key, choices[key as keyof WorldBuilderChoices]]));
     const syncForms = (): void => {
-      const apply = (next: Record<string, unknown>): void => change(next as Partial<RandomWorldChoices>);
+      const apply = (next: Record<string, unknown>): void => change(next as Partial<WorldBuilderChoices>);
       const shape = shapeFields(choices);
       showForm(shapeHost, shape, only(shape), apply);
       const profiles = { cover: "Cover Default", none: "None", ...Object.fromEntries(options.assets.ofType("forge.lakeEcosystemProfile").map(({ guid, name }) => [
         guid, name === "MarshWetland" ? "Marsh & Wetland" : name.replace(/([a-z])([A-Z])/g, "$1 $2"),
       ])) };
       if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
-      const geologyProfile = geologyProfiles.get(GEOLOGY_PROFILES.granite);
-      const geologyDensity = choices.geology && geologyProfile ? geologyCharacter(geologyProfile, "auto").density : 1;
-      const detail = detailFields(choices, profiles, geologyDensity);
+      const detail = detailFields(choices, profiles);
       showForm(detailHost, detail, only(detail), apply);
-      const meadow = choices.cover === "meadow";
-      const tuningFields = {
-        ...multiplierFields(GROUND_FACTOR_FIELDS, meadow ? " Ground Vegetation" : ""),
-        ...(meadow ? multiplierFields(MEADOW_BASE_FACTOR_FIELDS, " Base Cover") : {}),
-      };
-      showForm(tuningHost, tuningFields, only(tuningFields), apply);
       const layouts = choices.settlements.map((_, index) => choices.settlementLayouts?.[index] ?? "auto");
       const layoutLabels = { auto: "Auto", organic: "Organic", linear: "Linear", contourFollow: "Contour Following" };
       const available = availableSettlementLayouts(choices.landform);
@@ -454,7 +423,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       for (const add of addButtons) add.disabled = choices.settlements.length >= MAX_RANDOM_SETTLEMENTS;
       waterNote.hidden = !asksForWater(choices);
     };
-    const change = (patch: Partial<RandomWorldChoices>): void => {
+    const change = (patch: Partial<WorldBuilderChoices>): void => {
       choices = settleRandomWorldChoices({ ...choices, ...patch });
       if (patch.landform && choices.settlementLayouts) {
         const available = availableSettlementLayouts(choices.landform);
@@ -513,7 +482,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         root.dataset.createState = "cancelled";
         return;
       }
-      const world = randomWorldRequest(choices);
+      const world = worldBuilderRequest(choices);
       building = true;
       root.dataset.createState = "building";
       showError(null);
