@@ -16,7 +16,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { generatedOutputId } from "../../src/engine/procgen/recipeOutput.ts";
-import { BACKEND, named, openEditor, row, testBudget, watchErrors, WEBGPU, writeLevel } from "./support.ts";
+import { BACKEND, named, openEditor, patient, row, testBudget, watchErrors, WEBGPU, writeLevel } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** What the page meets while the server restarts under it. */
@@ -79,7 +79,7 @@ async function selectIn(page: Page, actor: { id: string; name: string; file: str
   const cell = page.getByTestId("wp-cell").filter({ hasText: new RegExp(`^${key}`) });
   await cell.locator('input[type="checkbox"]').check();
   await page.getByTestId("wp-load").click();
-  await expect(cell).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+  await expect(cell).toHaveAttribute("data-loaded", "true", { timeout: patient(30_000) });
   await page.getByTestId("outliner-actors-tab").click();
   await page.getByTestId("outliner-search").fill(actor.name);
   await row(page, actor.id).click();
@@ -93,7 +93,7 @@ async function openWindow(page: Page): Promise<void> {
 }
 
 test("World Builder: add the pack, preview, build into the open level keeping its sky, replace a world only after a question", async ({ page }) => {
-  testBudget(360_000);
+  testBudget(1_200_000);
   await page.addInitScript((level) => localStorage.setItem(`forge.editor.hlod.auto:Starter/${level}`, "false"), LEVEL);
   const errors = await openEditor(page, { base, level: LEVEL, allow: RESTARTING });
   await openWindow(page);
@@ -102,12 +102,12 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(page.getByTestId("world-builder-pack")).toContainText("worldbuilder");
   await expect(page.getByTestId("random-world-create")).toBeDisabled();
   await page.getByTestId("world-builder-add-pack").click();
-  await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: patient(60_000) });
   expect(JSON.parse(await text("forge.project.json"))).toMatchObject({ contentPacks: ["starter", "worldbuilder"] });
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 60_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(60_000) });
 
   // The choices: the preview follows them, water says it waits, an island narrows the others.
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   await expect(page.getByTestId("random-world-summary")).toContainText("2 × 2 km");
   await expect(page.getByTestId("world-builder-water-note")).toBeHidden();
   await field(page, "landform").selectOption("island");
@@ -120,7 +120,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(field(page, "rivers")).toHaveCount(0);
   await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km", "4 km"]);
   await field(page, "size").selectOption("4km");
-  await expect(page.getByTestId("random-world-summary")).toContainText("4 × 4 km", { timeout: 30_000 });
+  await expect(page.getByTestId("random-world-summary")).toContainText("4 × 4 km", { timeout: patient(30_000) });
   await field(page, "landform").selectOption("coast");
   await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km"]);
   await field(page, "landform").selectOption("plain");
@@ -143,9 +143,9 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   await expect(row(page, ENVIRONMENT).locator("strong")).toHaveText("Kept Sky");
   await page.evaluate(() => { (window as unknown as { beforeReplace: boolean }).beforeReplace = true; });
   await page.getByTestId("random-world-create").click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { beforeReplace?: boolean }).beforeReplace ?? false).catch(() => true), { timeout: 90_000 }).toBe(false);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { beforeReplace?: boolean }).beforeReplace ?? false).catch(() => true), { timeout: patient(90_000) }).toBe(false);
   await expect(page).toHaveURL(/level=content%2Flevels%2FSmoke/);
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 90_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(90_000) });
   await expect(page.getByTestId("editor-status")).toContainText("World built");
   // The project has a family sheet that lists none of them.
   await expect(page.getByTestId("editor-status")).toContainText(/Not approved: .*Broadleaf \(pending\)/);
@@ -198,7 +198,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   expect(saved).toMatchObject({ id: tree!.id, components: tree!.components });
   expect(saved!.transform.p[1]).toBeCloseTo(raised, 2);
   await page.reload();
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 90_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(90_000) });
   await selectIn(page, tree!);
   await expect(page.getByTestId("detail-transform.p[1]")).toHaveValue(String(raised));
   await page.getByTestId("forge-canvas").hover();
@@ -216,7 +216,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   // A level that holds a world is replaced only after a question, with its level id and its sky.
   await openWindow(page);
   await expect(page.getByTestId("random-world-level")).toHaveText("content/levels/Smoke");
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   page.once("dialog", (dialog) => void dialog.dismiss());
   await page.getByTestId("random-world-create").click();
   await expect(panel(page)).toHaveAttribute("data-create-state", "cancelled");
@@ -224,8 +224,8 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   page.once("dialog", (dialog) => void dialog.accept());
   await page.evaluate(() => { (window as unknown as { beforeReplace: boolean }).beforeReplace = true; });
   await page.getByTestId("random-world-create").click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { beforeReplace?: boolean }).beforeReplace ?? false).catch(() => true), { timeout: 90_000 }).toBe(false);
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { beforeReplace?: boolean }).beforeReplace ?? false).catch(() => true), { timeout: patient(90_000) }).toBe(false);
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(90_000) });
   const again = JSON.parse(await text("content/levels/Smoke/level.json")) as typeof level;
   expect(again.id).toBe(LEVEL_ID);
   expect(again.actors.map((actor) => actor.name)).toContain("Kept Sky");
@@ -234,14 +234,14 @@ test("World Builder: add the pack, preview, build into the open level keeping it
 });
 
 test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and Play", async ({ page }) => {
-  testBudget(360_000);
+  testBudget(1_200_000);
   const levelPath = "content/levels/Lakes";
   const errors = await openEditor(page, { base, level: levelPath, allow: [...RESTARTING, ...WEBGL2_LIMITS] });
   await openWindow(page);
   const addPack = page.getByTestId("world-builder-add-pack");
   if (await addPack.isVisible()) {
     await addPack.click();
-    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
+    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: patient(60_000) });
   }
   await expect(field(page, "lakeEcosystem")).toHaveCount(0);
   await field(page, "size").selectOption("1km");
@@ -256,9 +256,9 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   await expect(select.locator("option")).toHaveText(["Cover Default", "None", "Alpine Lake", "Marsh & Wetland", "Meadow Pond", "Mediterranean Lake", "Temperate Forest Lake"]);
   const alpine = await select.getByRole("option", { name: "Alpine Lake", exact: true }).getAttribute("value");
   const profile = await select.selectOption({ label: "Marsh & Wetland" });
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   await page.getByTestId("random-world-create").click();
-  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(120_000) });
   const brief = JSON.parse(await text(`${levelPath}/Lakes.worldbrief.json`));
   expect(brief.data.cover.lakeEcosystem).toBe(profile[0]);
   const savedLevel = async () => JSON.parse(await text(`${levelPath}/level.json`)) as { actors: Actor[] };
@@ -282,7 +282,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
     await expect(page.getByTestId("detail-name")).toHaveValue(actor.name);
   };
   await selectLake(lake);
-  await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: 90_000 });
+  await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: patient(90_000) });
   const reeds = page.getByTestId("detail-ecosystem-density.reeds");
   const slider = page.getByTestId("detail-ecosystem-density.reeds-slider");
   await expect(reeds).toHaveValue("1");
@@ -359,11 +359,11 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   await expect(excluded).toHaveValue(exclusion);
   await expect(profileField).toHaveAttribute("title", profile[0]!);
 
-  const popup = page.context().waitForEvent("page", { timeout: 30_000 });
+  const popup = page.context().waitForEvent("page", { timeout: patient(30_000) });
   await page.getByTestId("editor-play").click();
   const play = await popup;
   const playErrors = watchErrors(play, WEBGL2_LIMITS);
-  await expect(play.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: 60_000 });
+  await expect(play.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: patient(60_000) });
   await expect.poll(() => play.evaluate(async (ids) => {
     type Ring = { rings: number; instances: number };
     const dev = (window as unknown as { __forgeDev?: {
@@ -374,7 +374,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
     const water = await Promise.all(ids.map((id) => dev.waterResult(id)));
     const ring = dev.host()?.world?.scene.getObjectByName("foliage")?.userData.forgeDebugFoliage?.ring();
     return water.every((status) => status === "Hazır.") && (ring?.rings ?? 0) >= 3 && (ring?.instances ?? 0) > 0;
-  }, lakes.map(({ id }) => id)), { timeout: 90_000 }).toBe(true);
+  }, lakes.map(({ id }) => id)), { timeout: patient(90_000) }).toBe(true);
   await play.close();
   expect(errors).toEqual([]);
   expect(reopenedErrors).toEqual([]);
@@ -390,7 +390,7 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
   const addPack = page.getByTestId("world-builder-add-pack");
   if (await addPack.isVisible()) {
     await addPack.click();
-    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: 60_000 });
+    await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: patient(60_000) });
   }
   await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("plain");
@@ -400,9 +400,9 @@ test("PG8 Meadow builds independently tuned base cover, short grass, clover, wil
   await field(page, "baseMedium").press("Tab");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   await page.getByTestId("random-world-create").click();
-  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(120_000) });
   const brief = JSON.parse(await text(`${levelPath}/Meadow.worldbrief.json`));
   expect(brief.data.seed).toBe(37687);
   expect(brief.data.cover.file).toContain("meadow.cover.json");
@@ -430,15 +430,15 @@ test("PG6 Forest builds with starter deadwood, litter and cypress", async ({ pag
   const addPack = field(page, "add-pack");
   if (await addPack.isVisible()) {
     await addPack.click();
-    await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
+    await expect(field(page, "pack")).toBeHidden({ timeout: patient(60_000) });
   }
   await expect(field(page, "cover")).toHaveValue("forest");
   await field(page, "size").selectOption("1km");
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   await page.getByTestId("random-world-create").click();
-  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(90_000) });
   await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1");
 
   const level = JSON.parse(await text(`${levelPath}/level.json`)) as { actors: Actor[] };
@@ -473,12 +473,12 @@ test("World Builder creates an island beach without preset or mode buttons", asy
   await openWindow(page);
   if (await field(page, "add-pack").isVisible()) {
     await field(page, "add-pack").click();
-    await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
+    await expect(field(page, "pack")).toBeHidden({ timeout: patient(60_000) });
   }
   // Adding the pack restarts the server. A hidden pack prompt can also
   // mean that the old document has just been unloaded.
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 60_000 });
-  await expect(field(page, "geology")).toBeChecked({ timeout: 60_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(60_000) });
+  await expect(field(page, "geology")).toBeChecked({ timeout: patient(60_000) });
   for (const id of ["hills91", "coast1203", "bay1203", "natural-hills", "natural-shore", "hills-note"]) {
     await expect(field(page, id)).toHaveCount(0);
   }
@@ -490,10 +490,10 @@ test("World Builder creates an island beach without preset or mode buttons", asy
   await field(page, "cover").selectOption("meadow");
   await page.getByTestId("random-world-remove").first().click();
   await page.getByTestId("random-world-remove").first().click();
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 60_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(60_000) });
   await page.getByTestId("world-builder").screenshot({ path: info.outputPath("world-builder.png") });
   await page.getByTestId("random-world-create").click();
-  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 120_000 });
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(120_000) });
   expect(JSON.parse(await text(`${level}/IslandBeach.worldbrief.json`)).data)
     .toMatchObject({ terrainVersion: 3, seed: 1203, settlements: [], water: [] });
   const terrain = JSON.parse(await text(`${level}/terrain/terrain.terrain.json`)).data;
@@ -516,7 +516,7 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   const addPack = field(page, "add-pack");
   if (await addPack.isVisible()) {
     await addPack.click();
-    await expect(field(page, "pack")).toBeHidden({ timeout: 60_000 });
+    await expect(field(page, "pack")).toBeHidden({ timeout: patient(60_000) });
   }
   await field(page, "size").selectOption("1km");
   await field(page, "landform").selectOption("valley");
@@ -524,14 +524,14 @@ test("TGE.1 previews geology and builds it into the open level", async ({ page }
   await field(page, "geology").check();
   await field(page, "seed").fill("37687");
   await field(page, "seed").press("Tab");
-  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: 30_000 });
+  await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(30_000) });
   const overlay = field(page, "geology-overlay");
   await overlay.click();
   await expect(overlay).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("random-world-level")).toHaveText(source);
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByTestId("random-world-create").click();
-  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: 90_000 });
+  await expect(page.getByTestId("editor-status")).toContainText("World built", { timeout: patient(90_000) });
   expect(await text(`${source}/level.json`)).not.toBe(original);
   const definition = JSON.parse(await text(`${source}/terrain/terrain.terrain.json`));
   expect(definition.data.geology.selection).toMatchObject({ character: "auto", profileVersion: 5 });

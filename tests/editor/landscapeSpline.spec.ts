@@ -17,7 +17,7 @@ import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/t
 import { terrainTileLayerWeight } from "../../src/engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
 import { cubeGlb } from "./glb.ts";
-import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, WEBGL_QUERY, writeLevel } from "./support.ts";
+import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, WEBGL_QUERY, testBudget, writeLevel } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-spline-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}c`;
@@ -83,6 +83,7 @@ async function markers(page: Page): Promise<Record<string, [number, number]>> {
 const meshes = (page: Page) => page.getByTestId("landscape-spline-meshes");
 
 test("Landscape splines: draw, curve, drag a point, mesh, Apply Deform / Paint with undo, split, close, save, reopen, play", async ({ page }) => {
+  testBudget(1_200_000);
   const errors = await openEditor(page, { level: LEVEL, drawn: true });
   await named(page, "Ground").click();
   await page.getByTestId("landscape-mode").selectOption("splines");

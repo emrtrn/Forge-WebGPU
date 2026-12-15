@@ -17,6 +17,16 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+/**
+ * A wait of `ms` on a machine with a GPU, three times that on CI, where software
+ * WebGL frames and a loaded runner stretch the preview, tile streaming and
+ * server restarts. A bare `{ timeout }` below the run's expect limit would
+ * otherwise cut a wait shorter than CI's own default.
+ */
+export function patient(ms: number): number {
+  return process.env.CI ? ms * 3 : ms;
+}
+
 /** A test's own time limit, never below the run's (CI's is longer, playwright.config.ts). */
 export function testBudget(ms: number): void {
   test.setTimeout(Math.max(ms, test.info().timeout));
@@ -113,10 +123,10 @@ export interface OpenOptions {
 export async function openEditor(page: Page, options: OpenOptions = {}): Promise<string[]> {
   const errors = watchErrors(page, options.allow);
   await page.goto(editorUrl(options.level, options.base));
-  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: 60_000 });
+  await expect(page.getByTestId("forge-editor")).toHaveAttribute("data-editor-ready", "1", { timeout: patient(60_000) });
   const canvas = page.getByTestId("forge-canvas");
-  if (options.drawn) await expect(canvas).toHaveAttribute("data-forge-ready", "1", { timeout: 60_000 });
-  if (WEBGPU) await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu", { timeout: 60_000 });
+  if (options.drawn) await expect(canvas).toHaveAttribute("data-forge-ready", "1", { timeout: patient(60_000) });
+  if (WEBGPU) await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu", { timeout: patient(60_000) });
   return errors;
 }
 

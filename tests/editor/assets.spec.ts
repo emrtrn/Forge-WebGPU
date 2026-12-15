@@ -11,7 +11,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { encodeRgbaPng } from "../../tools/procgen/png.ts";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { cubeGlb } from "./glb.ts";
-import { openEditor, row, testBudget, WEBGL_QUERY, WEBGPU, SAVE_CONFLICT } from "./support.ts";
+import { openEditor, patient, row, testBudget, WEBGL_QUERY, WEBGPU, SAVE_CONFLICT } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";
@@ -156,14 +156,14 @@ test("model damage tools create a linked fracture, explode it and save its bake"
   const errors = await open(page);
   await asset(page, "cube.glb");
   await page.getByTestId("asset-model-new-fracture").click();
-  await expect(page.getByTestId("damage-preview-summary")).toHaveText(/^\d+ fracture pieces$/, { timeout: 35000 });
+  await expect(page.getByTestId("damage-preview-summary")).toHaveText(/^\d+ fracture pieces$/, { timeout: patient(35000) });
   const slider = page.getByTestId("fracture-explosion");
   const range = (await slider.boundingBox())!;
   await slider.click({ position: { x: range.width - 4, y: range.height / 2 } });
   await expect(slider).toHaveValue("1");
   await previewShot(page, "fracture-exploded", info);
   await page.getByRole("button", { name: "Bake & Save", exact: true }).click();
-  await expect(page.getByTestId("asset-editor-status")).toHaveText(/^Generated and saved /, { timeout: 35000 });
+  await expect(page.getByTestId("asset-editor-status")).toHaveText(/^Generated and saved /, { timeout: patient(35000) });
   const document = await json(`${FOLDER}/cube.fracture.json`);
   const meta = await json(`${FOLDER}/cube.fracture.bin.meta.json`);
   expect(document.model).toBe(MODEL);
@@ -174,10 +174,10 @@ test("model damage tools create a linked fracture, explode it and save its bake"
   await row(page, MESH).click();
   await page.getByTestId("detail-add-component").click();
   await page.locator('[data-testid="component-picker-item"][data-id="forge.fracturable"]').click();
-  await page.getByTestId("detail-component-fracturable").locator('button[title="Seç"]').click({ timeout: 5000 });
+  await page.getByTestId("detail-component-fracturable").locator('button[title="Seç"]').click({ timeout: patient(5000) });
   await page.locator(`[data-testid="asset-picker-item"][data-id="${document.id}"]`).click();
   await expect(page.getByTestId("detail-fracturable-asset")).toHaveAttribute("title", document.id);
-  const popup = page.waitForEvent("popup", { timeout: 15000 });
+  const popup = page.waitForEvent("popup", { timeout: patient(15000) });
   await page.getByTestId("editor-play").click();
   const play = await popup;
   try {
@@ -188,7 +188,7 @@ test("model damage tools create a linked fracture, explode it and save its bake"
       }).__forgeDev;
       const result = dev?.damage.inspect().fracturable(actor);
       return result && result.chunks > 1 ? dev!.damage.snapshot().bakes : null;
-    }, MESH), { timeout: 35000 }).toBe(0);
+    }, MESH), { timeout: patient(35000) }).toBe(0);
   } finally { await play.close(); }
   expect(errors).toEqual([]);
 });

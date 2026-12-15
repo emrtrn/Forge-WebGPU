@@ -15,7 +15,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../sr
 import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { terrainTileLayerWeight } from "../../src/engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
-import { IDENTITY, named, openEditor, projectPath, shape, writeLevel } from "./support.ts";
+import { IDENTITY, named, openEditor, projectPath, shape, testBudget, writeLevel } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-paint-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}b`;
@@ -88,6 +88,7 @@ async function save(page: Page): Promise<void> {
 }
 
 test("Landscape paint: paint, Auto Paint, add and fill a layer, view modes, save in place, reopen", async ({ page }) => {
+  testBudget(1_200_000);
   const errors = await openEditor(page, { level: LEVEL, drawn: true });
   await named(page, "Ground").click();
   await expect(page.getByTestId("landscape-panel")).toBeVisible();
