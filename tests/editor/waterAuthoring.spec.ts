@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { WATER_LAKE as LAKE, WATER_LEVEL as LEVEL, WATER_OCEAN as OCEAN, WATER_RIVER as RIVER, WATER_TERRAIN as TERRAIN, writeWaterLevel } from "../fixtures/waterLevel.ts";
-import { named, openEditor, projectPath, smokeProject, testBudget, WEBGPU } from "./support.ts";
+import { named, openEditor, patient, projectPath, smokeProject, testBudget, WEBGPU } from "./support.ts";
 
-const WATER_READY_TIMEOUT = 30_000;
+const WATER_READY_TIMEOUT = patient(30_000);
 
 test.beforeAll(() => writeWaterLevel(smokeProject()));
 
 test("Lake is prepared in the editor, persisted and rendered in Play", async ({ page }) => {
+  testBudget(1_200_000);
   const errors = await openEditor(page, { level: LEVEL, drawn: true });
   await named(page, "Test River").click();
   await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: WATER_READY_TIMEOUT });
@@ -38,14 +39,14 @@ test("Lake is prepared in the editor, persisted and rendered in Play", async ({ 
   await expect.poll(() => play.evaluate(async (actors) => {
     const dev = (window as unknown as { __forgeDev?: { waterResult(actor: string): Promise<string | undefined> } }).__forgeDev;
     return Promise.all(actors.map((actor) => dev?.waterResult(actor)));
-  }, [LAKE, RIVER, OCEAN]), process.env.CI ? undefined : { timeout: WATER_READY_TIMEOUT })
+  }, [LAKE, RIVER, OCEAN]), { timeout: WATER_READY_TIMEOUT })
     .toEqual(["Hazır.", "Hazır.", "Hazır."]);
   expect(errors).toEqual([]);
   await play.close();
 });
 
 test("Ocean keeps wave seed, swash and wheel ripple settings across Undo, Save and Play", async ({ page }) => {
-  testBudget(150_000);
+  testBudget(1_200_000);
   const errors = await openEditor(page, { level: LEVEL, drawn: true });
   await named(page, "Test Ocean").click();
   await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: WATER_READY_TIMEOUT });

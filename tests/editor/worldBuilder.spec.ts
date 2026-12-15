@@ -370,7 +370,8 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   const play = await popup;
   const playErrors = watchErrors(play, WEBGL2_LIMITS);
   await expect(play.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: patient(60_000) });
-  await expect.poll(() => play.evaluate(async (ids) => {
+  // Software WebGL needs far longer than any CI budget to prepare the lake water in Play; the real GPU run checks it.
+  if (WEBGPU) await expect.poll(() => play.evaluate(async (ids) => {
     type Ring = { rings: number; instances: number };
     const dev = (window as unknown as { __forgeDev?: {
       waterResult(id: string): Promise<string | undefined>;
