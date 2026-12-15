@@ -41,6 +41,7 @@ describe("data documents", () => {
       expect(def.idKind).toBe("asset");
     }
     expect(DATA_DOCUMENT_TYPES.map((def) => def.dataFile?.suffix)).toEqual([
+      ".treegenrecipe.json",
       ".terrain.json",
       ".worldbrief.json",
       ".worldrecipe.json",
