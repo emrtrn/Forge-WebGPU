@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.10 · 2026-12-15 — [PSL.3](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel ve araçla sürüş kabulü tamamlandı. Sırada PSL.4 var.
+**Güncelleme** v3.11 · 2026-12-15 — [PRI.2](PRI_PROCEDURAL_ROADS_PLAN.md) görsel kabulü tamamlandı. Yol planında sırada PRI.3 var.
+
+**Önceki güncelleme** v3.10 · 2026-12-15 — [PSL.3](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel ve araçla sürüş kabulü tamamlandı. Sırada PSL.4 var.
 
 **Önceki güncelleme** v3.09 · 2026-12-14 — [PSL.1R](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulü tamamlandı. Yeni nüfus varsayılanları uygulandı.
 
@@ -1051,6 +1053,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+15 Aralık 2026 — v3.11 · [PRI.2](PRI_PROCEDURAL_ROADS_PLAN.md) görsel kabulle kapandı (`e6e69695`, `a0606969`). Tarifli yolun çizimi ve çarpışması son araziye oturuyor. L01 gerçek WebGPU'da incelendi, `LocalBase` v2 üretimi aynı baytları verdi. Sırada PRI.3 yol ağı var.
 
 15 Aralık 2026 — v3.10 · [PSL.3](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (`c75f3f66`) eğimli arazide yol bağlantılarını ve geniş firketeleri uyguladı. Dağ ve tepe referansındaki altı yaklaşım yolu kendi sınıfının dönüş yarıçapını karşıladı. Eski vadi senaryosunda iki parsel kontrolü düzeltildi. İlgili 53 test geçti. Kullanıcı görsel sonucu ve genişleyen firketelerde sürüşü onayladı. Sırada PSL.4 parsel, bina ve teraslar var.
 

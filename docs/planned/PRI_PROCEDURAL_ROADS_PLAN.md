@@ -1,9 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.5 · 14 Aralık 2026
+**Sürüm:** v0.6 · 15 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
-PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı, PRI.2 sürüyor. Sıradaki faz
-PRI.3 (yol ağı). v0.4 iki faz ekledi; eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
+kapandı. Sırada PRI.3 (yol ağı) var. v0.4 iki faz ekledi, eski PRI.3–PRI.8
+şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -59,9 +60,9 @@ Araştırmanın §1'deki dosya bulguları geçerli. Ek olarak:
   normalini ve yüksekliğini `TerrainSurfaceCache.sample` ile okuyor (yalnız
   WebGPU). Yol mesh'inin kenar karışımı aynı kaynağı kullanabilir.
 - **Fiziksel materyal.** `RoadSpec.surfaceLayer`'ın fiziksel materyali
-  tekerleğin tutuşunu belirliyor (T27). Model collider'ları `physicalMaterial`
-  taşıyabiliyor. Yol mesh collider'ının bunu nereden alacağı PRI.2'de
-  doğrulanacak.
+  tekerleğin tutuşunu belirliyordu (T27). PRI.2'de tarifin fiziksel materyali
+  üretilen modülün `collision.physicalMaterial` alanına yazılır. Yol mesh
+  collider'ı bu değeri kullanır.
 
 ### 1.1 Yol ağı (v0.4'te eklendi)
 
@@ -195,34 +196,49 @@ Builder testleri geçiyor.
 
 Dikey dilimin çekirdeği. Runtime render hattı değişmez.
 
-- [ ] `forge.roadRecipe` şeması (`schema.ts`, Node'da yüklenir). Alanlar:
+- [x] `forge.roadRecipe` şeması (`schema.ts`, Node'da yüklenir). Alanlar:
       sol ve sağ kesit bileşenleri (taşıt yolu, şerit sayısı, banket, oluk,
       bordür, kaldırım, yeşil şerit, hendek); her birinin genişliği,
       yüksekliği ve materyal yuvası; bombe; modül boyu; bakım durumu; tohum.
       Kesitin toplamı koridor genişliğini verir.
-- [ ] Üretici (`engine/procgen/road/`): kesitten düz modül. Boyuna UV dünya
+- [x] Üretici (`engine/procgen/road/`): kesitten düz modül. Boyuna UV dünya
       metresiyle sürekli olsun; kenar şeridinde karışım ağırlığı (köşe rengi
       ya da ikinci UV) bulunsun; collision kutu / üçgen olsun. Üretici saf ve
       deterministik olmalı: aynı tarif aynı baytları verir.
-- [ ] `forge generate` tarifi tanısın; çıktı `<ad>/` klasörüne GLB + meta,
+- [x] `forge generate` tarifi tanısın; çıktı `<ad>/` klasörüne GLB + meta,
       köken `generated`, collision ile. Tarif panelinde düz parça önizlemesi.
-- [ ] Bölge profili: `roads.<sınıf>.recipe`. Genişlik ve banket tariften
+- [x] Bölge profili: `roads.<sınıf>.recipe`. Genişlik ve banket tariften
       türetilir; ikisi birden yazılmışsa doğrulama hatası verir.
-- [ ] `roadSpline.ts`: mesh tariften gelir; deformasyon ve boya genişliği
+- [x] `roadSpline.ts`: mesh tariften gelir; deformasyon ve boya genişliği
       kesitin koridorundan alınır. `road` boyası mesh'ten biraz geniş tutulsun
       ki kenar şeridinin altında boşluk kalmasın.
-- [ ] Kenar karışımı (PRI-K3): kenar şeridi araziye birkaç santim gömülü
+- [x] Kenar karışımı (PRI-K3): kenar şeridi araziye birkaç santim gömülü
       dursun. Renk WebGPU'da arazi yüzey önbelleğinden (`TerrainSurfaceCache`)
       gelip kaplamaya karışsın; WebGL2'de sade kenar kalsın. Materyal opak
       kalsın (GPU güdümlü çizim yolu).
-- [ ] Yol mesh collider'ının fiziksel materyalini doğrula ve tarifin
-      kaplamasından ver (T27; çakıl ile asfalt farklı tutuş).
-- [ ] Taban sahne: tarif önizlemesinde düz, virajlı, eğimli yol. Referans
+- [x] Yol mesh collider'ı fiziksel materyali tariften alır (T27). L01'de
+      `LocalBase` varsayılan materyali kullanır. Çakıl ve asfalt aileleri PRI.5'te.
+- [x] Taban sahne: tarif önizlemesinde düz, virajlı, eğimli yol. Referans
       dünyada bir `local` yol.
 
 **Kabul:** Düz, virajlı ve eğimli yolda havada kalan ya da gömülen kenar,
 dikiş ve z-fighting yok. Hücre sınırında UV ve geometri sürekli. Aynı tarif
 aynı baytları veriyor. `forge stats` taban ölçümüyle karşılaştırılmış.
+
+**L01 regresyonu (15 Aralık 2026):** Tohum 79479 ile üretilmiş sahnede
+22 `LocalBase` güzergâhının beşinde arazi taşıt yüzeyini kesiyordu. Tarif
+modüllerinin çizimi ve çarpışması, spline eğrisini izlerken son arazinin
+üçgenlerine oturuyor. Kesit yüksekliği, metre UV'leri ve kenar ağırlıkları
+korunuyor. `LocalBase` v2 kenar rengini görünür şeritte araziye karıştırıp
+en dış ucu zemine gömüyor. Sahne dosyaları yeniden üretilmeden, ölçülen
+taşıt yüzeyi zeminin 2–6,2 cm üzerinde kaldı. Yerel WebGPU çekimleri ve
+ölçüm `.forge-cache/pri/l01-ground-fit/` altında. Yol geometrisi bu sahnede
+27.264'ten 137.194 üçgene çıktı. `forge stats` sahne kaynak sayımı
+(506.632 üçgen) spline yol geometrisini kapsamıyor. Fizik sorguları
+bağlantı ve eğimde yol collider'ına ulaştı. Meydan merdiveni bir örnek
+noktada yolun üzerine taşıyor (`open.square settlement-2.p5 steps`).
+Kullanıcı 15 Aralık 2026'da güncel L01 görünümünü onayladı. Kavşak
+geometrisi PRI.6 kapsamında.
 
 ### PRI.3 · Yol ağı
 
@@ -501,6 +517,10 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+15 Aralık 2026 · v0.6. PRI.2 görsel kabulle kapandı. İlk tarif ve üretici
+`e6e69695`, L01 arazi uyumu ve `LocalBase` v2 `a0606969` commit'lerinde.
+Sırada PRI.3 var.
 
 14 Aralık 2026 · v0.5. PSL.1R ile uyum için PRI-K16 ve PRI.3 güncellendi.
 Ağın önce kurulması kararı korunur. PRI.3 uygulaması başlamadı.

@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.153 · 2026-12-15 — §8 PSL.3 eğimli arazi bağlantıları ve sürüş kabulü.
+**Güncelleme** v1.154 · 2026-12-15 — §8 PRI.2 yol modülünün arazi uyumu ve L01 görsel kabulü.
+
+**Önceki güncelleme** v1.153 · 2026-12-15 — §8 PSL.3 eğimli arazi bağlantıları ve sürüş kabulü.
 
 **Önceki güncelleme** v1.152 · 2026-12-14 — §8 PSL.1C çekirdek kapasitesi ve sokak büyümesi.
 
@@ -3274,6 +3276,12 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur. Yol kılavuzu rölyefi değiştirmez |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ; yoğunluk ve yol türleri arazi biçimi ve cover'dan kendiliğinden; pencerede yol seçimi yok |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, kıyı, orman açıklığı); patikalar onlara ulaşır; brief'in `landmarks` alanı |
+
+PRI.2'de tarifli spline yolunun çizimi ve collider'ı aynı CPU geometrisini
+kullanır. Araziye hizalanan modül, son yükseklik alanının üçgenlerine oturur.
+Kesit yüksekliği, metre UV'leri ve kenar karışım ağırlığı korunur. Opak
+kenar şeridi zemin rengine geçtikten sonra zemine gömülür.
+[L01 görsel kabulü](PRI_PROCEDURAL_ROADS_PLAN.md#pri2--yol-tarifi-düz-modül-ve-kenar-karışımı) tamamlandı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
