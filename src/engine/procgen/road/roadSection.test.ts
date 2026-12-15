@@ -32,7 +32,11 @@ test("mirrors the shoulder and verge, with paint inside the ground corridor", ()
     { x: 2, y: 0.02, groundBlend: 0 },
   ]);
   assert.deepStrictEqual(pieces[0]!.points[0], { x: -2.9, y: -0.05, groundBlend: 1 });
-  assert.deepStrictEqual(pieces[4]!.points[1], { x: 2.9, y: -0.05, groundBlend: 1 });
+  assert.deepStrictEqual(pieces[4]!.points.at(-1), { x: 2.9, y: -0.05, groundBlend: 1 });
+  for (const rim of [pieces[0]!.points[1]!, pieces[4]!.points[1]!]) {
+    assert.ok(rim.y > 0);
+    assert.strictEqual(rim.groundBlend, 1);
+  }
   for (const [i, { points }] of pieces.entries()) {
     if (i > 0) assert.strictEqual(points[0]!.x, pieces[i - 1]!.points.at(-1)!.x);
     for (let j = 1; j < points.length; j++) assert.ok(points[j]!.x > points[j - 1]!.x);
@@ -60,7 +64,7 @@ test("slots start at the left edge and terrain beyond either edge only adds reac
   });
   assert.deepStrictEqual(section.materials, ["K", null]);
   assert.deepStrictEqual(section.pieces.map(p => p.material), [0, 0, 1, 1, 1]);
-  assert.deepStrictEqual(section.pieces[0]!.points[1], section.pieces[1]!.points[0]);
+  assert.deepStrictEqual(section.pieces[0]!.points.at(-1), section.pieces[1]!.points[0]);
   assert.ok(Math.abs(section.corridorWidth - 12.2) < 1e-12);
 });
 

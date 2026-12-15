@@ -1,7 +1,7 @@
 // Ported from Forge WebGL engine/terrain/terrainSplineMeshes.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { splineToPolyline, type ForgeLandscapeSpline } from "./landscape.ts";
 import type { Vec3 } from "../../core/index.ts";
-import { terrainFaceNormalAt } from "./terrainHeightQuery.ts";
+import { terrainFaceNormalAt, terrainHeightAt } from "./terrainHeightQuery.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import { terrainSplineInLocalFrame, terrainSplineToWorld } from "./terrainSplineData.ts";
 import { terrainTileWorldBounds, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
@@ -11,10 +11,11 @@ import { worldTerrainActorPosition } from "./worldTerrainActor.ts";
 export interface TerrainSplineMeshSource {
   splines: ForgeLandscapeSpline[];
   normalAt: (localX: number, localZ: number) => Vec3;
+  ground?: { spacing: number; originX: number; originZ: number; heightAt: (localX: number, localZ: number) => number | null };
 }
 
 /** Only terrain-aligned mesh paths need resident height data; never the whole grid. */
-export function terrainSplineMeshTileKeys(def: WorldTerrainDef): string[] {
+export function terrainSplineMeshTileKeys(def: WorldTerrainDef, roadModuleRadii?: ReadonlyMap<string, number>): string[] {
   const boxes = (def.splines ?? []).flatMap((stored) => {
     if (stored.hidden) return [];
     const spline = stored.coordinateSpace === "world" ? stored : terrainSplineToWorld(def, stored);
@@ -22,12 +23,20 @@ export function terrainSplineMeshTileKeys(def: WorldTerrainDef): string[] {
     // Include both polylines so long curved segments cannot miss a normal tile.
     return [...splineToPolyline(spline), ...splineToPolyline(spline, spline.smooth ? 32 : 1)]
       .filter(({ segment }) => segment.mesh?.enabled && segment.mesh.assetId && segment.mesh.alignToTerrain)
-      .map(({ start, end }) => ({
-        minX: Math.min(start.position[0], end.position[0]) - def.spacing,
-        maxX: Math.max(start.position[0], end.position[0]) + def.spacing,
-        minZ: Math.min(start.position[2], end.position[2]) - def.spacing,
-        maxZ: Math.max(start.position[2], end.position[2]) + def.spacing,
-      }));
+      .map(({ start, end, segment }) => {
+        const mesh = segment.mesh!;
+        const radius = roadModuleRadii?.get(mesh.assetId!) ?? 0;
+        const reach = def.spacing + (radius > 0 && mesh.deform
+          ? radius * Math.max(Math.abs(mesh.scale?.[0] ?? 1), Math.abs(mesh.scale?.[2] ?? 1))
+            + Math.hypot(mesh.offset?.[0] ?? 0, mesh.offset?.[2] ?? 0)
+          : 0);
+        return {
+          minX: Math.min(start.position[0], end.position[0]) - reach,
+          maxX: Math.max(start.position[0], end.position[0]) + reach,
+          minZ: Math.min(start.position[2], end.position[2]) - reach,
+          maxZ: Math.max(start.position[2], end.position[2]) + reach,
+        };
+      });
   });
   return def.tiles.filter(({ key }) => {
     const [x, z] = key.split("_").map(Number) as [number, number];
@@ -44,9 +53,10 @@ export function terrainSplineMeshTileKeys(def: WorldTerrainDef): string[] {
 export async function prepareTerrainSplineMeshSource(
   document: WorldTerrainDocument,
   load?: (key: string) => Promise<TerrainTileData>,
+  roadModuleRadii?: ReadonlyMap<string, number>,
 ): Promise<TerrainSplineMeshSource> {
   const def = structuredClone(document.def);
-  const keys = terrainSplineMeshTileKeys(def);
+  const keys = terrainSplineMeshTileKeys(def, roadModuleRadii);
   const tiles = new Map<string, TerrainTileData>();
   let cursor = 0;
   let failed = false;
@@ -64,12 +74,20 @@ export async function prepareTerrainSplineMeshSource(
     }
   }));
   const centre = worldTerrainActorPosition(def);
+  const lookup = { tile: (tx: number, tz: number) => tiles.get(tileKey(tx, tz)) };
   return {
     splines: (def.splines ?? []).map((spline) => terrainSplineInLocalFrame(def, spline)),
     normalAt: (x, z) => {
-      const normal = terrainFaceNormalAt(def, { tile: (tx, tz) => tiles.get(tileKey(tx, tz)) }, x + centre[0], z + centre[2]);
+      const normal = terrainFaceNormalAt(def, lookup, x + centre[0], z + centre[2]);
       if (!normal) throw new Error(`Spline mesh terrain normal unavailable at ${x + centre[0]}, ${z + centre[2]}`);
       return normal;
+    },
+    ground: {
+      spacing: def.spacing, originX: def.origin[0] - centre[0], originZ: def.origin[2] - centre[2],
+      heightAt: (x, z) => {
+        const height = terrainHeightAt(def, lookup, x + centre[0], z + centre[2]);
+        return height === null ? null : height - centre[1];
+      },
     },
   };
 }

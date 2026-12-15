@@ -38,9 +38,9 @@ test("rings include exact ends and divide the length evenly for each part", () =
 test("tops face up and both kerbs own separate vertical faces toward the carriageway", () => {
   const road = generateRoadModule(recipe);
   assert.deepStrictEqual(road.parts.map(p => road.section.materials[p.material]), ["K", "road"]);
-  // Four two-point tops, the three-point crown and two separate two-point steps.
-  assert.strictEqual(road.vertices, 15 * road.rings);
-  assert.strictEqual(road.triangles, 16 * (road.rings - 1));
+  // Two edge strips, two kerbs, the three-point crown and two separate vertical faces.
+  assert.strictEqual(road.vertices, 17 * road.rings);
+  assert.strictEqual(road.triangles, 20 * (road.rings - 1));
   const steps: number[] = [];
   for (const { material, mesh } of road.parts) {
     const { positions, indices, normals } = mesh;
@@ -82,15 +82,16 @@ test("sub-micrometre differences skip the step and a deeper gutter gives it to t
   }
   const shallow = gutter(-0.5e-6);
   const deep = gutter(-0.05);
-  assert.strictEqual(shallow.triangles, 10 * (shallow.rings - 1));
+  assert.strictEqual(shallow.triangles, 14 * (shallow.rings - 1));
   assert.strictEqual(deep.triangles - shallow.triangles, 2 * (deep.rings - 1));
   assert.strictEqual(deep.parts[1]!.mesh.indices.length, shallow.parts[1]!.mesh.indices.length);
   assert.strictEqual(deep.parts[0]!.mesh.normals.at(-3), 1);
 });
 
-test("UVs are in metres and only the outer edge vertices blend with terrain", () => {
+test("UVs are in metres and edge blending reaches full weight above ground and at the buried rim", () => {
   const road = generateRoadModule({ ...recipe, module: { length: 8, ringSpacing: 3 } });
-  const [left, right] = road.section.meshExtent.map(Math.fround);
+  const blendedXs = road.section.pieces.filter(piece => piece.kind === "edge")
+    .flatMap(piece => piece.points.filter(point => point.groundBlend === 1).map(point => Math.fround(point.x)));
   let blended = 0;
   for (const { mesh, uvs, groundBlend } of road.parts) {
     const count = mesh.positions.length / 3;
@@ -105,13 +106,13 @@ test("UVs are in metres and only the outer edge vertices blend with terrain", ()
       assert.ok(Math.abs(v - (z + road.length / 2)) < 1e-6);
       minV = Math.min(minV, v);
       maxV = Math.max(maxV, v);
-      assert.strictEqual(groundBlend[i], x === left || x === right ? 1 : 0);
+      assert.strictEqual(groundBlend[i], blendedXs.includes(x) ? 1 : 0);
       blended += groundBlend[i]!;
     }
     assert.strictEqual(minV, 0);
     assert.strictEqual(maxV, road.length);
   }
-  assert.strictEqual(blended, 2 * road.rings);
+  assert.strictEqual(blended, 4 * road.rings);
 });
 
 test("collision concatenates the part vertices and offsets each triangle", () => {

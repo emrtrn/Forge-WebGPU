@@ -45,7 +45,7 @@ export function createGroundBlend(sample: SampleTerrainSurface, mask: GroundBlen
   if (mask === "vertex") {
     // The rim reaches the ground colour; breakup moves where the strip turns, so the edge is not a ruled line.
     const edge = attribute<"float">(GROUND_BLEND_ATTRIBUTE, "float");
-    const shifted = edge.mul(float(1).add(breakup.mul(noise.sub(0.5))));
+    const shifted = edge.add(edge.mul(float(1).sub(edge)).mul(breakup).mul(noise.sub(0.5)));
     weight = smoothstep(0, 1, shifted).mul(strength).mul(ground.weight).toVar();
   } else {
     const above = positionWorld.y.sub(ground.height);

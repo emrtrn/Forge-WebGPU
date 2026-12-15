@@ -2,7 +2,7 @@
   "schema": "forge.material/1",
   "id": "ast_1394dcadbaea0981821adfead7cac28e",
   "materialType": "standard",
-  "baseColor": "#b7a48c",
+  "baseColor": "#d8c9b4",
   "baseColorTexture": "ast_3d1d30cf415b8685cee1195628ccf77e",
   "normalTexture": null,
   "maskTexture": null,
@@ -97,7 +97,7 @@
   "groundBlend": {
     "enabled": true,
     "height": 0.35,
-    "strength": 0.85,
+    "strength": 1,
     "breakup": 0.5,
     "normal": 0.6,
     "mask": "vertex"

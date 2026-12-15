@@ -234,6 +234,37 @@ test("terrain-centred geometry stays local and banks with the cross slope at a l
   assert.deepEqual(document.def, before);
 });
 
+test("recipe roads keep their lift over every terrain face across a terrain and road chunk seam", async () => {
+  const document = terrainFixture();
+  for (const tile of document.tiles.values()) {
+    for (let z = 0; z < tile.size; z++) {
+      for (let x = 0; x < tile.size; x++) {
+        tile.heights[z * tile.size + x] = ((x + z) % 2) * 0.6;
+      }
+    }
+  }
+  const part = strip([-5, 5], 2);
+  const positions = part.attributes.position!.values;
+  for (let i = 1; i < positions.length; i += 3) positions[i] = 0.06;
+  const source = await prepareTerrainSplineMeshSource(document);
+  const built = buildRoadMeshes(source, new Map([["road", { parts: [part], roadModule: true }]]), { cellSize: 32 });
+  assert.deepEqual(built.problems, []);
+  assert.ok(built.chunks.length > 1);
+  for (const chunk of built.chunks) {
+    const xyz = rows(chunk.attributes.position!);
+    const uv = rows(chunk.attributes.uv!);
+    for (const [index, point] of xyz.entries()) {
+      assert.ok(Math.abs(uv[index]![1]! - (point[0]! + 50) / 10) < 1e-5);
+    }
+    for (let i = 0; i < chunk.indices.length; i += 3) {
+      const corners = Array.from(chunk.indices.subarray(i, i + 3), (index) => xyz[index]!);
+      const [x, y, z] = [0, 1, 2].map((axis) => corners.reduce((sum, corner) => sum + corner[axis]!, 0) / 3) as Vec3;
+      const height = source.ground!.heightAt(x, z);
+      assert.ok(height !== null && Math.abs(y - height - 0.06) < 1e-5, `unexpected ground clearance at ${x}, ${z}`);
+    }
+  }
+});
+
 test("terrain preparation fetches only missing aligned tiles and rejects failures and holes", async () => {
   const document = terrainFixture();
   const disk = new Map(document.tiles);

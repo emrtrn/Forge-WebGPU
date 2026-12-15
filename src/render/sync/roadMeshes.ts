@@ -26,6 +26,7 @@ import { composeMat4 } from "../../engine/math/affine.ts";
 import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
+import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import { buildRoadMeshes, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
@@ -46,7 +47,7 @@ const GROUND_DELAY = 400;
 export interface RoadMeshInput {
   readonly def: WorldTerrainDef;
   readonly tiles: ReadonlyMap<string, TerrainTileData>;
-  /** A tile that is not resident (an aligned road reads its normals); never made resident. */
+  /** A tile that is not resident (an aligned road reads its surface); never made resident. */
   load(key: string): Promise<TerrainTileData>;
 }
 
@@ -157,6 +158,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       return ctx.resources.material(guid).catch(() => template.slots[index]!); // counted by the cache
     }));
 
+  const roadModuleRadii = new Map<string, number>();
+
   const build = async (): Promise<RoadSet> => {
     const input = options.input();
     const keys: string[] = [];
@@ -172,14 +175,20 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         try {
           const template = await ctx.resources.model(id);
           const parts = modelParts(template, await materialsOf(template, keys));
-          templates.set(id, { parts, box: new Box3().setFromObject(template.scene) });
-          models.set(id, { parts: parts.map(roadMeshPart) });
+          const box = new Box3().setFromObject(template.scene);
+          let roadModule = false;
+          template.scene.traverse((node) => { if (node.userData.forgeGenerated?.role === ROAD_MODULE_ROLE) roadModule = true; });
+          templates.set(id, { parts, box });
+          models.set(id, { parts: parts.map(roadMeshPart), ...(roadModule ? { roadModule: true } : {}) });
+          if (roadModule) roadModuleRadii.set(id, Math.hypot(
+            Math.max(Math.abs(box.min.x), Math.abs(box.max.x)), Math.max(Math.abs(box.min.z), Math.abs(box.max.z)),
+          ));
         } catch (error) {
           problems.push(`Model ${id}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }));
       const source = await prepareTerrainSplineMeshSource(
-        { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)),
+        { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)), roadModuleRadii,
       );
       const built = buildRoadMeshes(source, models, { cellSize: ROAD_CHUNK_CELL });
       problems.push(...built.problems);
@@ -287,7 +296,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     rebuild,
     groundChanged(keys) {
       const { def } = options.input();
-      const aligned = new Set(terrainSplineMeshTileKeys(def));
+      const aligned = new Set(terrainSplineMeshTileKeys(def, roadModuleRadii));
       if (aligned.size === 0) return;
       for (const key of keys) {
         if (!aligned.has(key)) continue;

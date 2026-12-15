@@ -10,6 +10,7 @@ import {
   type LandscapeSplineMeshInstance,
 } from "./landscape.ts";
 import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
+import { fitRoadPartToGround } from "./roadGroundFit.ts";
 
 export interface RoadMeshAttribute {
   readonly size: number;
@@ -24,6 +25,7 @@ export interface RoadMeshPart {
 
 export interface RoadMeshModel {
   readonly parts: readonly RoadMeshPart[];
+  readonly roadModule?: true;
 }
 
 export interface RoadMeshDeformPath {
@@ -232,6 +234,7 @@ function deformPart(
   extent: Extent,
   yaw: Rotation,
   sampledPath: SampledPath,
+  fitToGround = false,
 ): RoadMeshPart | null {
   const sourceLength = extent.max - extent.min;
   const pathStart = path.pathDistanceStart ?? 0;
@@ -251,6 +254,7 @@ function deformPart(
   }
   const longitudinalUv = uv ? resolveLongitudinalSplineUv(values, uv, extent) : { component: 1, perMetre: null };
   const uvValues = uv?.values.slice();
+  const profileHeight = fitToGround ? new Float32Array(values.length / 3) : null;
   const distanceStart = path.distanceStart ?? 0;
   const bank = Math.abs(path.bank) > MIN_LENGTH ? rotation(path.bank) : null;
 
@@ -261,8 +265,9 @@ function deformPart(
     const distance = t * span;
     const sample = sampleDeformPathAtDistance(sampledPath, pathStart + distance);
     if (!sample) continue;
-    const { position: centre, tangent } = sample;
-    const upHint = path.alignToTerrain ? normalAt(centre[0], centre[2]) : WORLD_UP;
+    const { position: centre } = sample;
+    const tangent = fitToGround ? normalize([sample.tangent[0], 0, sample.tangent[2]]) : sample.tangent;
+    const upHint = path.alignToTerrain && !fitToGround ? normalAt(centre[0], centre[2]) : WORLD_UP;
     let right = normalize(cross(upHint, tangent));
     if (dot(right, right) <= 1e-8) right = normalize(cross(WORLD_FORWARD, tangent));
     if (bank) {
@@ -277,15 +282,21 @@ function deformPart(
     const up = normalize(cross(tangent, right));
     const x = values[i]! * path.scale[0];
     const y = values[i + 1]! * path.scale[1];
-    values[i] = centre[0] + right[0] * x + up[0] * y + path.offset[0];
-    values[i + 1] = centre[1] + right[1] * x + up[1] * y + path.offset[1];
-    values[i + 2] = centre[2] + right[2] * x + up[2] * y + path.offset[2];
+    const height = right[1] * x + up[1] * y + path.offset[1];
+    values[i] = centre[0] + right[0] * x + (fitToGround ? 0 : up[0] * y) + path.offset[0];
+    values[i + 1] = centre[1] + height;
+    values[i + 2] = centre[2] + right[2] * x + (fitToGround ? 0 : up[2] * y) + path.offset[2];
+    if (profileHeight) profileHeight[i / 3] = height;
     if (uv && uvValues) uvValues[i / 3 * uv.size + longitudinalUv.component] = longitudinalUv.perMetre === null
       ? (distanceStart + distance) / sourceLength
       : (distanceStart + distance) * longitudinalUv.perMetre;
   }
 
-  const attributes = { ...otherAttributes, position: { size: 3, values }, ...(uv && uvValues ? { uv: { size: uv.size, values: uvValues } } : {}) };
+  const attributes = {
+    ...otherAttributes, position: { size: 3, values },
+    ...(uv && uvValues ? { uv: { size: uv.size, values: uvValues } } : {}),
+    ...(profileHeight ? { profileHeight: { size: 1, values: profileHeight } } : {}),
+  };
   return { attributes, indices: part.indices };
 }
 
@@ -356,14 +367,19 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
     const target = welded ??= meshBuffer(piece.attributes);
     const attributes = target.attributes.map(({ name }) => piece.attributes[name]!);
     const count = piece.indices?.length ?? piece.attributes.position!.values.length / 3;
+    const remap: (number | undefined)[] = [];
     function weldVertex(index: number): number {
       const vertex = piece.indices?.[index] ?? index;
+      const mapped = remap[vertex];
+      if (mapped !== undefined) return mapped;
       const key = weldKey(attributes, vertex);
-      const existing = verticesByKey.get(key);
-      if (existing !== undefined) return existing;
-      const added = appendVertex(target, piece.attributes, vertex);
-      verticesByKey.set(key, added);
-      return added;
+      let weldedIndex = verticesByKey.get(key);
+      if (weldedIndex === undefined) {
+        weldedIndex = appendVertex(target, piece.attributes, vertex);
+        verticesByKey.set(key, weldedIndex);
+      }
+      remap[vertex] = weldedIndex;
+      return weldedIndex;
     }
     for (let i = 0; i + 2 < count; i += 3) {
       const a = weldVertex(i);
@@ -378,11 +394,12 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
   return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices };
 }
 
-function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, normalAt: NormalAt): (IndexedPart | null)[] {
+function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
   const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
   const sampledPath = pathSegmentLengths(points);
   const yaw = rotation(chain.yawOffset);
   const extent = forwardExtent(model.parts, yaw);
+  const ground = model.roadModule && chain.alignToTerrain ? source.ground : undefined;
   function* bendPieces(part: RoadMeshPart): Iterable<RoadMeshPart> {
     const sourceLength = extent.max - extent.min;
     for (const { distanceStart, distanceEnd } of chain.segments) {
@@ -392,8 +409,9 @@ function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, normal
         const start = distanceStart + (span * copy) / copies;
         // The last copy ends exactly where the next segment starts.
         const end = copy + 1 === copies ? distanceEnd : distanceStart + (span * (copy + 1)) / copies;
-        const piece = deformPart(part, { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end }, normalAt, extent, yaw, sampledPath);
-        if (piece) yield piece;
+        const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
+        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined);
+        if (piece) yield ground ? fitRoadPartToGround(piece, ground) : piece;
       }
     }
   }
@@ -482,7 +500,7 @@ export function buildRoadMeshes(
       if (!model) continue;
       try {
         // Finish all parts before publishing any triangles from this chain.
-        const parts = bendChain(chain, model, source.normalAt);
+        const parts = bendChain(chain, model, source);
         for (const [part, mesh] of parts.entries()) {
           if (mesh) splitIntoCells(mesh, chain.assetId, part, options.cellSize, chunks);
         }

@@ -107,7 +107,12 @@ function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
     material = strip.material ?? carriageway.material;
     add(strip.kind, strip.width, y, 0);
   }
-  add("edge", edge.width, -edge.embed, 1);
+  const rim = { x: x + side * edge.width * 0.85, y: Math.min(0.01, edge.lift), groundBlend: 1 };
+  const edgeStart = { x, y, groundBlend: 0 };
+  x += side * edge.width;
+  const edgeEnd = { x, y: -edge.embed, groundBlend: 1 };
+  // Complete the visible blend before the last strip dips below the ground.
+  pieces.push({ kind: "edge", side, material, points: side === -1 ? [edgeEnd, rim, edgeStart] : [edgeStart, rim, edgeEnd] });
   if (side === -1) pieces.reverse();
   return { pieces, x, reach: Math.abs(x) + groundWidth };
 }
