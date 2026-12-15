@@ -75,6 +75,7 @@ export const buildingsStage: WorldStage = {
       return { placements, warnings };
     }
     const placementOf = new Map<string, string>();
+    const corridors = streetLines(input).lines;
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -103,7 +104,7 @@ export const buildingsStage: WorldStage = {
         const landUse = host.landUse ?? spec?.landUse ?? roleLandUse(role, "any", profile);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const building = planBuilding({
-          lot, landUse, spec, parcel: profile?.parcels[landUse], random, sampleHeight: input.sampleHeight,
+          lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, random, sampleHeight: input.sampleHeight,
         });
         if (!building) {
           warnings.push(`${name}: parcel ${host.id} (${role}) has no room for a building or is off the terrain; skipped`);
@@ -177,7 +178,7 @@ export const buildingsStage: WorldStage = {
       const { placement: _old, ...rest } = parcel;
       return placement === undefined ? rest : { ...rest, placement };
     });
-    const roads = streetLines(input).lines.flatMap(line => line.heights ? [{
+    const roads = corridors.flatMap(line => line.heights ? [{
       id: line.id, width: 2 * Math.max(...line.halfWidths),
       points: line.points.map(([x, z], i): [number, number, number] => [x, line.heights![i]!, z]),
     }] : []);

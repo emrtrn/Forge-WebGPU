@@ -9,12 +9,14 @@
  * where streets enclose a block, the strips of its sides form the block's
  * street ring and parcels that would overlap another road, water, a protected
  * area or an earlier parcel are dropped, so a parcel always fronts a street
- * and never lies on one. Before a slot is dropped for a road or an earlier
- * parcel behind it, it is tried once more at the profile's shallowest depth:
- * lots by a junction or squeezed between streets are shallower, as in a real
- * plan. Still blocked, the next slot starts `SLIDE_STEP` further on instead
- * of a whole frontage, so the frontage resumes right past a crossing street;
- * a run of blocked slots counts as one dropped parcel. Parcels steeper than the slope limit are kept as
+ * and never lies on one. The whole polygon is tested against street
+ * carriageways in addition to the point samples. Before a slot is dropped
+ * for a road or an earlier parcel behind it, it is tried once more at the
+ * profile's shallowest depth: lots by a junction or squeezed between streets
+ * are shallower, as in a real plan. Still blocked, the next slot starts
+ * `SLIDE_STEP` further on instead of a whole frontage, so the frontage resumes
+ * right past a crossing street; a run of blocked slots counts as one dropped
+ * parcel. Parcels steeper than the slope limit are kept as
  * open land (§13.5: "eğimi profil sınırını aşan parsel açık alan olur").
  *
  * Streets are processed by class (highest first) then id, sides and frontages
@@ -25,6 +27,7 @@ import { inCore, type CoreShape } from "./core.ts";
 import { insidePolygon } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
+import { polygonHitsCorridor } from "./streetCorridor.ts";
 import { ROAD_CLASSES } from "./vocabulary.ts";
 
 /** Gap between the road edge and a parcel's front, metres. */
@@ -179,6 +182,7 @@ function fitParcel(
   const samples = [...candidate.polygon, ...candidate.inner, centroid];
   const blocked = samples.map(request.blockedAt).find((value) => value !== null);
   if (blocked) return { reason: blocked };
+  if (polygonHitsCorridor(candidate.polygon, request.streets)) return { reason: "road" };
   const heights = samples.map(([x, z]) => request.sampleHeight(x, z));
   if (heights.some((height) => height === null)) return { reason: "offTerrain" };
   const inset = insetPolygon(candidate.polygon, centroid, OVERLAP_INSET);

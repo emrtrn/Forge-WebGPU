@@ -15,10 +15,11 @@
  * - colour: the role's `placeholderColor`, else its land use's colour.
  *
  * Each building gets a pad: the footprint plus a margin (towards the street no
- * more than the setback, so a pad never reaches the road), levelled at the
+ * more than the setback), levelled at the
  * mean ground height under the footprint (its quarter points; cut and fill
- * balance on a plane). The
- * pad is data; the editor's Apply Pads bakes it (decision 19). The box stands
+ * balance on a plane). The pad is checked against street carriageways, and
+ * the footprint shrinks as far as 50% before the lot is skipped.
+ * The pad is data; the editor's Apply Pads bakes it (decision 19). The box stands
  * `FOUNDATION` below the pad level, not on the ground: after the bake its
  * corners are at the pad level, and a box measured from the ground would move,
  * so the stage would no longer be up to date with its own pads. Before the
@@ -29,6 +30,7 @@
 import { mergedPolygon } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
+import { polygonHitsCorridor, type CorridorLine } from "./streetCorridor.ts";
 import type { PadFrame } from "./terraces.ts";
 import type { LandUse } from "./vocabulary.ts";
 
@@ -64,6 +66,7 @@ export interface BuildingRequest {
   landUse: LandUse;
   spec: BuildingRoleSpec | undefined;
   parcel: ParcelSpec | undefined;
+  corridors?: readonly CorridorLine[];
   random: () => number;
   sampleHeight: (x: number, z: number) => number | null;
 }
@@ -86,7 +89,7 @@ export interface PlannedBuilding {
   entrance: WorldPoint;
   /** Largest height the pad cuts or fills at a footprint corner, metres. */
   grading: number;
-  /** The lot is smaller than the role's smallest footprint. */
+  /** The lot or corridor clearance forces a footprint below the role's minimum. */
   squeezed: boolean;
 }
 
@@ -111,46 +114,61 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const width = fit(footprint.width, roomWidth, request.random);
   const depth = fit(footprint.depth, roomDepth, request.random);
   if (width <= 0 || depth <= 0) return null;
-  const squeezed = roomWidth < footprint.width[0] || roomDepth < footprint.depth[0];
+  const lotSqueezed = roomWidth < footprint.width[0] || roomDepth < footprint.depth[0];
 
   const [low, high] = request.spec?.storeys ?? [1, 1];
   const storeys = low + Math.floor(request.random() * (high - low + 1));
   const height = storeys === 0 ? SLAB_HEIGHT : storeys * (request.spec?.storeyHeight ?? 3);
 
-  const center: WorldPoint = [
-    mid.point[0] + inward[0] * (setback + depth / 2),
-    mid.point[1] + inward[1] * (setback + depth / 2),
-  ];
-  // The level comes from the footprint's quarter points, well inside the pad: after the bake they sit
-  // exactly at its level (the corners may be on its edge, where the terrain grid blends into the falloff).
-  const probes = rectangle(center, mid.tangent, inward, width / 4, depth / 4, depth / 4).map(([x, z]) => request.sampleHeight(x, z));
-  const corners = rectangle(center, mid.tangent, inward, width / 2, depth / 2, depth / 2).map(([x, z]) => request.sampleHeight(x, z));
-  if (probes.some((ground) => ground === null) || corners.some((ground) => ground === null)) return null;
-  const padHeight = round((probes as number[]).reduce((sum, value) => sum + value, 0) / probes.length, 2);
-  const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
-
   // Entrance (+Z) faces the street, i.e. against `inward`.
   const yawDeg = (Math.atan2(-inward[0], -inward[1]) * 180) / Math.PI;
   const frontMargin = Math.min(PAD_MARGIN, setback);
-  return {
-    center,
-    yawDeg,
-    width,
-    depth,
-    height,
-    storeys,
-    base: round(padHeight - FOUNDATION, 2),
-    color: request.spec?.placeholderColor ?? LAND_USE_COLORS[request.landUse],
-    pad: {
-      polygon: rectangle(center, mid.tangent, inward, width / 2 + PAD_MARGIN, depth / 2 + frontMargin, depth / 2 + PAD_MARGIN)
-        .map(([x, z]) => [round(x, 3), round(z, 3)]),
-      height: padHeight,
-    },
-    frame: { center, along: mid.tangent, inward, halfAlong: width / 2 + PAD_MARGIN, front: depth / 2 + frontMargin, back: depth / 2 + PAD_MARGIN },
-    entrance: [round(center[0] - inward[0] * (depth / 2 + frontMargin), 3), round(center[1] - inward[1] * (depth / 2 + frontMargin), 3)],
-    grading: round(grading, 2),
-    squeezed,
-  };
+
+  function atScale(scale: number): PlannedBuilding | null {
+    const scaledWidth = width * scale;
+    const scaledDepth = depth * scale;
+    const center: WorldPoint = [
+      mid.point[0] + inward[0] * (setback + scaledDepth / 2),
+      mid.point[1] + inward[1] * (setback + scaledDepth / 2),
+    ];
+    // The quarter points sit at the pad level after baking, even when the corners blend into the falloff.
+    const probes = rectangle(center, mid.tangent, inward, scaledWidth / 4, scaledDepth / 4, scaledDepth / 4).map(([x, z]) => request.sampleHeight(x, z));
+    const corners = rectangle(center, mid.tangent, inward, scaledWidth / 2, scaledDepth / 2, scaledDepth / 2).map(([x, z]) => request.sampleHeight(x, z));
+    if (probes.some((ground) => ground === null) || corners.some((ground) => ground === null)) return null;
+    const padHeight = round((probes as number[]).reduce((sum, value) => sum + value, 0) / probes.length, 2);
+    const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
+    const halfAlong = scaledWidth / 2 + PAD_MARGIN;
+    const padFront = scaledDepth / 2 + frontMargin;
+    const padBack = scaledDepth / 2 + PAD_MARGIN;
+    return {
+      center,
+      yawDeg,
+      width: scaledWidth,
+      depth: scaledDepth,
+      height,
+      storeys,
+      base: round(padHeight - FOUNDATION, 2),
+      color: request.spec?.placeholderColor ?? LAND_USE_COLORS[request.landUse],
+      pad: {
+        polygon: rectangle(center, mid.tangent, inward, halfAlong, padFront, padBack)
+          .map(([x, z]) => [round(x, 3), round(z, 3)]),
+        height: padHeight,
+      },
+      frame: { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack },
+      entrance: [round(center[0] - inward[0] * padFront, 3), round(center[1] - inward[1] * padFront, 3)],
+      grading: round(grading, 2),
+      squeezed: lotSqueezed || (scale < 1 && (scaledWidth < footprint.width[0] || scaledDepth < footprint.depth[0])),
+    };
+  }
+
+  const { corridors } = request;
+  const building = atScale(1);
+  if (!building || !corridors || !polygonHitsCorridor(building.pad.polygon, corridors)) return building;
+  for (const scale of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+    const candidate = atScale(scale);
+    if (candidate && !polygonHitsCorridor(candidate.pad.polygon, corridors)) return candidate;
+  }
+  return null;
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */
