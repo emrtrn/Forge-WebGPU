@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.6 · 14 Aralık 2026
-**Durum:** PSL.2 uygulandı. Görsel kabul bekleniyor.
+**Sürüm:** v0.9 · 15 Aralık 2026
+**Durum:** PSL.3 görsel ve araçla sürüş kabulü tamamlandı. Sırada PSL.4 parsel, bina ve teraslar var.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -169,7 +169,7 @@ yol seçimi. 180 kişi için 60 konut isteniyor, 20 konut yerleşiyor.
 - [x] Dünya ve yerel bölge kurallarından desen seç. Eşikleri referanslarda ölç.
       `Settlement Layout` ve CLI seçimi brief'te yerleşim başına `layout` olur.
       Profildeki rastgele desen ağırlıklarını kaldır.
-- [ ] Kullanıcı aynı kameralı WebGPU karşılaştırmasını inceler.
+- [x] Kullanıcı aynı kameralı WebGPU karşılaştırmasını onayladı.
 
 **Kabul.** Eğimli mahallede eş yükselti zorunlu, dağda ızgara ve ışınsal yok.
 Aynı brief aynı kararı verir. Kullanıcı seçiminin sınırları raporda görünür.
@@ -190,17 +190,29 @@ Elle yazılan brief `settlements[].layout` alanını kullanır. Atlanan alan
 
 ### PSL.3 · Eğimli arazide yol bağlantıları
 
-- [ ] Ana yolun elverişli kesimine merkez ve ticaret yerleştir. PSL.1C'nin
+- [x] Ana yolun elverişli kesimine merkez ve ticaret yerleştir. PSL.1C'nin
       tek çekirdek büyümesini PSL.2'nin yerel topoğrafya sonuçlarıyla yönlendir.
-- [ ] `route.ts` yönlü A* ile çapraz tırmanış ve firkete, `streets.ts` ile
+- [x] `route.ts` yönlü A* ile çapraz tırmanış ve firkete, `streets.ts` ile
       eş yükselti kolları üret. Her parçanın boyuna eğimini, dönüş yarıçapını
       ve kazı / dolguyu kontrol et. Uymayan bağlantıyı tekrar ara veya raporla.
-- [ ] İlk deneme için ana cadde %3–6 (üst %8), sokak %3–8 (üst %12),
+- [x] İlk deneme için ana cadde %3–6 (üst %8), sokak %3–8 (üst %12),
       dağ bağlantısı %5–10 (üst %14). Bunlar ölçülmüş sınırlar değildir.
       Yüzde eğimi dereceye `atan(eğim / 100)` ile çevir.
+- [x] Kullanıcı dağ ve tepe bağlantılarının ilk WebGPU karşılaştırmasını onayladı.
+- [x] Bildirilen dar firketeleri yol sınıfına uygun yarıçapla yeniden üret.
+- [x] Kullanıcı genişletilen firketeleri oyun içinde araçla denedi ve onayladı.
 
 **Kabul.** Dağ ve tepede uzun dik sokak oluşmaz. Kotları omurga bağlar.
 Contour Following referansıyla karşılaştırılır. Her sokak ağa erişir.
+
+**Uygulama.** Merkez ve ticaret için gerçekleşmiş ana yolun %8 eğimi
+aşmayan cephesi aranır. Yeni sokaklarda %12, dağdaki ana yaklaşım yollarında
+%14 üst sınırı kullanılır. Yol sınıfının daha sıkı sınırı geçerlidir. İlk
+uygulamada merkez hattında kazı/dolgu sınırı iç sokaklarda 1,5 m, çapraz
+bağlantıda 3 m, ana yaklaşımda 4 m. Kavşak ve köprü kotları sabit kalır.
+Yönlü arama teğet yaylarla ilerler. İlk koridorda yol sınıfının dönüş
+yarıçapı, eğim ve kazı/dolgu birlikte sağlanamazsa daha geniş alanda yeniden
+arar. Uygun ana bağlantı bulunamazsa üretilmeden raporlanır.
 
 ### PSL.4 · Parsel, bina ve teraslar
 
@@ -299,6 +311,15 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-14 | Kullanıcı PSL.1C'yi PSL.2 öncesinde onayladı. v0.5 tek çekirdekte kapasiteyi PSL.1C'ye alıyor. PSL.3 eğimli bağlantılara, PSL.5 hane kapasitesine ve ikinci çekirdeğe odaklanıyor. |
 | 2026-12-14 | PSL.1C (`037180b2`) dört ova kasabasında, mezrada, köyde ve vadide hedef programı tamamladı. Tepede 16/60, dağda 4/60 konut yerleşti. Kullanıcı aynı kameralı WebGPU karşılaştırmasını onayladı. Sırada PSL.2 var. |
 | 2026-12-14 | PSL.2 doğal yüzey analizi ve yerel plan seçimi uygulandı. Dağ referansında 36, 112 ve 36 m uzunluğunda üç eş yükselti sokağı oluştu. En dik düğüm arası kesim 1,68°. 1.050.625 arazi noktasında yol ve temel etki alanları dışında kot farkı 0. Aynı brief'in tekrarı aynı yerleşim raporu, spline, yerleştirme ve arazi parmak izlerini verdi. Görsel karşılaştırma `.forge-cache/psl/psl2-compare.html`. Önceki çekimlerin nüfusları ve kameraları kullanıldı. Güncel 180, 75 ve 24 kişilik varsayılanlar ayrı sahnede. Görsel kabul açık. |
+| 2026-12-14 | Kullanıcı PSL.2 görsel karşılaştırmasını onayladı. Sıradaki iş PSL.3. |
+| 2026-12-14 | PSL.3 dağ ve tepe denemesi. Yolun çizilen merkez hattındaki en büyük yaklaşım eğimi dağda %58,17 → %14,03, tepede %37,01 → %12,00. Dağda ikinci kasabanın çapraz kolu 158,04 m, en dik kesimi %12, en dar dönüşü 19,68 m. İki sahnede de gerçekleşmiş tüm iç sokaklar ana ağa bağlı. Ana yol sınıfının dönüş sınırının altında kalan kesimler raporlandı. Dağda ölçülen 1.050.625 noktada yol ve temel etki alanları dışında kot farkı 0. Görsel inceleme `.forge-cache/psl/psl3-compare.html`. |
+| 2026-12-15 | Kullanıcı PSL.3 görsel sonucunu onayladı ve araçların dönemediği dar firketeleri işaretledi. Teğet yaylarla yeniden çözülen yaklaşım yollarında en küçük merkez hattı yarıçapı dağda 4,65 → 31,49 m, tepede 4,89 → 15,27 m. Altı yaklaşım da yol sınıfı sınırını sağladı. Vadi testinde kapasite denemeleri mevcut çekirdekte de çalışıyor. Köy 45 parselde 40 konutu yerleştiriyor, mezra 12 parsele ulaşıyor. İki eski parsel kontrolü geçti. Geniş dönüşler `.forge-cache/psl/psl3-wide-turns.html`. |
+| 2026-12-15 | Kullanıcı genişletilen firketeleri araçla deneyip onayladı. PSL.3 (`c75f3f66`) kapandı. Sırada PSL.4 var. |
+
+Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
+bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
+dağdaki iki kasabanın konut sayısı toplam 8'den 2'ye düştü. Tepe köyü 7'den
+17'ye çıktı.
 
 Vadi karşılaştırmasında geniş tabandaki köy 60 konuta ulaştı (PSL.1R'de 27).
 Dar kesimdeki kasaba doğrusal kaldı ve 200 konut talebinin 63'ünü karşıladı

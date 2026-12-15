@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.152 · 2026-12-14 — §8 PSL.1C çekirdek kapasitesi ve sokak büyümesi.
+**Güncelleme** v1.153 · 2026-12-15 — §8 PSL.3 eğimli arazi bağlantıları ve sürüş kabulü.
+
+**Önceki güncelleme** v1.152 · 2026-12-14 — §8 PSL.1C çekirdek kapasitesi ve sokak büyümesi.
 
 **Önceki güncelleme** v1.151 · 2026-12-14 — §8 PSL.1R kabulü ve rastgele yerleşim nüfusları.
 
@@ -3289,6 +3291,13 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+
+**PSL.3 uygulaması** (`c75f3f66`). Merkez ve ticaret için gerçekleşen ana
+yolun uygun cephesi aranır. Eğimli arazide araç yolu araması yol sınıfının
+dönüş yarıçapını teğet yaylarla, düşey profili ise eğim ve kazı/dolgu
+sınırlarıyla çözer. Uygun güzergâh bulunamazsa bağlantı raporlanır. Eş
+yükselti sokakları ana ağa gerçekleşmiş kavşak kotundan bağlanır. Kullanıcı
+görsel sonucu ve genişletilen firketelerde araçla sürüşü onayladı.
 
 **PSL.1C uygulaması** (`037180b2`). Rastgele dünya üretiminde sokak aşaması, yolu ve
 çekirdeği sınırlı adaylarla değerlendirir. Parsel, kullanım ve bina

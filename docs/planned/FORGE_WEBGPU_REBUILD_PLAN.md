@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.09 · 2026-12-14 — [PSL.1R](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulü tamamlandı. Yeni nüfus varsayılanları uygulandı.
+**Güncelleme** v3.10 · 2026-12-15 — [PSL.3](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel ve araçla sürüş kabulü tamamlandı. Sırada PSL.4 var.
+
+**Önceki güncelleme** v3.09 · 2026-12-14 — [PSL.1R](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulü tamamlandı. Yeni nüfus varsayılanları uygulandı.
 
 **Önceki güncelleme** v3.06 · 2026-12-13 — [Doğal arazi ve sahil](#tge-sonrası-doğal-arazi-ve-sahil) yeni World Builder dünyalarının tamamına uygulandı.
 
@@ -1049,6 +1051,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+15 Aralık 2026 — v3.10 · [PSL.3](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (`c75f3f66`) eğimli arazide yol bağlantılarını ve geniş firketeleri uyguladı. Dağ ve tepe referansındaki altı yaklaşım yolu kendi sınıfının dönüş yarıçapını karşıladı. Eski vadi senaryosunda iki parsel kontrolü düzeltildi. İlgili 53 test geçti. Kullanıcı görsel sonucu ve genişleyen firketelerde sürüşü onayladı. Sırada PSL.4 parsel, bina ve teraslar var.
 
 14 Aralık 2026 — v3.09 · Kullanıcı PSL.1R doğal zemin sonucunu onayladı. Nüfus varsayılanları (`7f4f5a49`) mezra, köy ve kasabada sırasıyla 24, 75 ve 180 kişiye indirildi. Önceki çekimler eski nüfuslara aittir. Sırada PSL.2 topoğrafya ve otomatik plan seçimi var.
 
