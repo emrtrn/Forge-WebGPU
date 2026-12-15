@@ -45,7 +45,8 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   const separation = Math.min(Infinity, ...neighbours.map(other =>
     Math.hypot(other.center[0] - site.center[0], other.center[1] - site.center[1]) / 2 - 20));
   const maxReach = Math.min(separation, Math.max(site.coreRadius, settlement.radius ?? radius * 2.5));
-  if (maxReach < site.coreRadius) return { ...best, attempts, coreLimits: { reach: 1 } };
+  const canExtend = maxReach >= site.coreRadius;
+  if (!canExtend) coreLimits = { reach: 1 };
 
   let area = initialArea;
   let grownArea = 0;
@@ -54,7 +55,7 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
     const shortfall = missing(best);
     // First try the existing core with access beyond the centre. Increase
     // area only when the resulting usable lots still fall short.
-    if (pass > 1 && shortfall > 0) {
+    if (pass > 1 && shortfall > 0 && canExtend) {
       area = Math.min(initialArea * MAX_AREA_FACTOR, area * (1.2 + Math.min(0.65, shortfall / needs)));
       const core = growCore(input, site.center, area, { maxReach });
       coreLimits = core.stopped;

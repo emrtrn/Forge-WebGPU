@@ -204,3 +204,18 @@ export function registerWorldRouteTests(check: Check): void {
 }
 
 registerWorldRouteTests(test as unknown as Parameters<typeof registerWorldRouteTests>[0]);
+
+
+test("the vehicle route uses full-radius bends around a blocked straight line", () => {
+  const terrain = context(FLAT, recipe => {
+    recipe.protectedRegions.push({ id: "bank", kind: "manual", min: [-25, 65], max: [25, 135] });
+  });
+  const route = planRoute(terrain, SOUTH_NORTH, { keepTurnRadius: true, maxEarthworkM: 4 });
+  assert.ok(route);
+  assert.equal(route.method, "solved");
+  assert.equal(route.protectedHits, 0);
+  assert.equal(route.tightBends, 0);
+  assert.ok(route.tightestRadius! >= SOUTH_NORTH.minTurnRadius);
+  assert.deepEqual(route.points[0], SOUTH_NORTH.from);
+  assert.deepEqual(route.points.at(-1), SOUTH_NORTH.to);
+});

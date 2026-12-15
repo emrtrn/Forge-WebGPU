@@ -21,6 +21,7 @@ import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { resolveRoadClass, type ResolvedRoadClass } from "../roadClass.ts";
+import type { ProfileFix } from "../roadProfile.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourceDistance } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
@@ -28,6 +29,10 @@ import { CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
 import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, terrainGradient } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
+import {
+  checkedStreetProfile, connectSettlementTier, MAIN_STREET_GRADE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess,
+  type TierConnection,
+} from "../settlementAccess.ts";
 import { deadEndAccess, extendAccess, fitSettlement } from "../settlementCapacity.ts";
 import { PARCEL_VERGE } from "../parcels.ts";
 import { oceanLandDistance } from "../island.ts";
@@ -99,6 +104,8 @@ export const streetsStage: WorldStage = {
         continue;
       }
       if (settlement.protected) continue;
+      const hillside = usesHillsideAccess(input) && settlement.source !== "reference";
+      const streetLimit = hillside ? settlementRoadLimitsDeg(spec.maxSlopeDeg, SIDE_STREET_GRADE) : spec.maxSlopeDeg;
       const requested = settlement.layout ?? "auto";
       const quota = Math.ceil([...remaining.values()].reduce((a, b) => a + b, 0) / unsolved);
       unsolved--;
@@ -112,9 +119,9 @@ export const streetsStage: WorldStage = {
         center: site.center,
         coreRadius: site.coreRadius,
         ...(site.core ? { coreOutline: site.core } : {}),
-        streets: lines,
+        streets: hillside ? lines.filter(line => line.heights) : lines,
         width: spec.width,
-        maxSlopeDeg: spec.maxSlopeDeg,
+        maxSlopeDeg: streetLimit,
         minTurnRadius: spec.minTurnRadius,
         spacing: 2 * (meanDepth + PARCEL_VERGE) + spec.width,
         length: pattern?.blockSize ?? DEFAULT_BLOCK,
@@ -129,14 +136,22 @@ export const streetsStage: WorldStage = {
         sampleHeight: input.sampleHeight,
         blockedAt: (point) => blockedAt(point, spec.width),
       };
+      if (hillside) request.profileStreet = (points, pattern, startHeight, endHeight) => {
+        const fixes: ProfileFix[] = [];
+        if (startHeight !== undefined) fixes.push({ index: 0, height: startHeight });
+        if (endHeight !== undefined) fixes.push({ index: points.length - 1, height: endHeight });
+        const limit = pattern === "contourFollow" ? Math.min(streetLimit, CONTOUR_STREET_MAX_SLOPE_DEG) : streetLimit;
+        return checkedStreetProfile(points, request, limit, fixes);
+      };
       function blockedAt(point: WorldPoint, width: number) {
         return water.some(source => sourceDistance(point, source) <= WATER_CLEARANCE + width / 2)
           || (input.ocean !== undefined && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE + width / 2)
           || guarded.some(test => test(point));
       }
 
-      const adaptive = input.preparedCores && settlement.source !== "reference";
+      const adaptive = (input.preparedCores || site.core !== undefined) && settlement.source !== "reference";
       const access = adaptive && recipe.plan.settlements.length === 1 ? deadEndAccess(lines, settlement, site) : undefined;
+      const tiers = new Map<GeneratedSite, TierConnection | null>();
       const roadsBefore = splines.filter(({ spline }) => !keptIds.has(spline.id));
       const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number) => {
         const expandValley = landform === "valley" && requested === "auto" && pass > 0 && shortfall > 0;
@@ -154,25 +169,47 @@ export const streetsStage: WorldStage = {
           coreRadius: candidate.coreRadius,
           ...(candidate.core ? { coreOutline: candidate.core } : {}),
           maxAttempts: 160,
-          seed: shortfall === 0 && pass > 0 ? (request.seed ^ Math.imul(pass, 0x9e3779b9)) >>> 0 : request.seed,
+          // Try the profile's shallower lots when the first layout leaves
+          // too little usable frontage. Parcel and building checks still apply.
+          spacing: pass > 0 && shortfall > 0 ? 2 * (parcel.depth[0] + PARCEL_VERGE) + spec.width : request.spacing,
+          seed: pass > 1 || (pass === 1 && shortfall === 0) ? (request.seed ^ Math.imul(pass, 0x9e3779b9)) >>> 0 : request.seed,
           targetFrontage: request.targetFrontage + shortfall * meanFrontage * 0.8,
           ...(expandValley ? { layoutAt: (point: WorldPoint) => layoutAt(point, requested, landform, input.sampleHeight, true).layout } : {}),
         };
         let avenueLengthM = 0;
         if (pass > 0 && quota > 0 && access?.line.roadClass && access.line.edge) {
-          const avenueSpec = resolveRoadClass(profile, access.line.roadClass);
+          const roadClass = resolveRoadClass(profile, access.line.roadClass);
+          const avenueSpec = hillside
+            ? { ...roadClass, maxSlopeDeg: settlementRoadLimitsDeg(roadClass.maxSlopeDeg, MAIN_STREET_GRADE) }
+            : roadClass;
           const points = extendAccess(access, lines, { ...trial, blockedAt: point => blockedAt(point, avenueSpec.width) }, avenueSpec);
-          const avenue = makeStreet(input, `${trial.idPrefix}-avenue`, points, avenueSpec, warnOnce, access.height);
+          const heights = hillside && points.length > 1 ? checkedStreetProfile(points, trial, avenueSpec.maxSlopeDeg, [{ index: 0, height: access.height }]) : undefined;
+          const avenue = heights === null ? undefined : makeStreet(input, `${trial.idPrefix}-avenue`, points, avenueSpec, warnOnce, heights, access.height);
           if (avenue && add({ ...avenue, edge: access.line.edge })) {
             avenueLengthM = polylineLength(points);
-            trial.streets = [...lines, {
+            trial.streets = [...trial.streets, {
               id: avenue.spline.id, points, halfWidths: points.map(() => avenueSpec.width / 2),
+              heights: avenue.spline.points.map(point => point.position[1]),
             }];
+          }
+        }
+        let connectionLengthM = 0;
+        if (hillside && pass > 0 && shortfall > 0 && avenueLengthM === 0 && added.length < quota) {
+          if (!tiers.has(candidate)) tiers.set(candidate, connectSettlementTier(input, trial));
+          const tier = tiers.get(candidate);
+          if (tier) {
+            const connection = makeStreet(input, `${trial.idPrefix}-connection`, tier.points, spec, warnOnce, tier.heights);
+            if (connection && add(connection)) {
+              connectionLengthM = polylineLength(tier.points);
+              trial.streets = [...trial.streets, {
+                id: connection.spline.id, points: tier.points, halfWidths: tier.points.map(() => spec.width / 2), heights: tier.heights,
+              }];
+            }
           }
         }
         const result = growInnerStreets({ ...trial, maxStreets: quota - added.length });
         const streets = result.streets.filter(street => {
-          const spline = makeStreet(input, street.id, street.points, spec, warnOnce);
+          const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
           return spline !== undefined && add(spline);
         });
         const trialInput = withStreets(baseInput, [...roadsBefore, ...added]);
@@ -196,7 +233,7 @@ export const streetsStage: WorldStage = {
             usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
             rejectedBuildings, geometryIssues: geometry?.sceneIssues?.length ?? 0,
             streetLengthM: Math.round(streets.reduce((sum, street) => sum + polylineLength(street.points), 0)),
-            avenueLengthM: Math.round(avenueLengthM), estimatedFrontageM: Math.round(result.frontage.after),
+            avenueLengthM: Math.round(avenueLengthM), connectionLengthM: Math.round(connectionLengthM), estimatedFrontageM: Math.round(result.frontage.after),
             targetFrontageM: Math.round(request.targetFrontage),
           },
         };
@@ -216,9 +253,11 @@ export const streetsStage: WorldStage = {
         .map(([kind, count]) => `${count} ${PATTERN_TEXT[kind]}`);
       warnings.push(`${name}: ${streets.length} inner streets${byPattern.length > 0 ? ` (${byPattern.join(", ")})` : ""}, ${capacity.streetLengthM} m; street frontage ${capacity.estimatedFrontageM} m of ${capacity.targetFrontageM} m for ${needs} program needs`);
       warnings.push(`${name}: ${capacity.usableFrontage} m usable frontage in ${capacity.parcels - capacity.steep} buildable parcels, ${capacity.avenueLengthM} m avenue extension; ${attempts} capacity attempts, core ${site.coreRadius} → ${fitted.site.coreRadius} m`);
-      const layout = describeLayout(input, fitted.site, requested, landform, spec.maxSlopeDeg, fitted.expandValley);
+      const layout = describeLayout(input, fitted.site, requested, landform, streetLimit, fitted.expandValley);
       counts.layout = layout;
       counts.linear = streets.length === 0 && layout.center === "linear";
+      if (capacity.connectionLengthM > 0) warnings.push(`${name}: built ${capacity.connectionLengthM} m of diagonal access`);
+      if (tiers.size && ![...tiers.values()].some(Boolean) && capacity.unmet.length) warnings.push(`${name}: no diagonal connection met the grade, turn and earthwork limits`);
       if (counts.linear) warnings.push(`${name}: linear frontage; no inner streets`);
       for (const reason of layout.restrictions) warnings.push(`${name}: ${requested} layout adjusted locally (${reason})`);
       if (capacity.unmet.length > 0) {
@@ -272,13 +311,15 @@ function describeLayout(input: StageInput, site: GeneratedSite, requested: Settl
 }
 
 function makeStreet(input: StageInput, id: string, points: WorldPoint[], spec: ResolvedRoadClass,
-  warnOnce: (key: string, message: string) => void, seamHeight?: number): GeneratedSpline | undefined {
+  warnOnce: (key: string, message: string) => void, designed?: readonly number[], seamHeight?: number): GeneratedSpline | undefined {
   if (points.length < 2) return undefined;
   const terrain = terrainAt(input.terrains, points[0]!);
-  const heights = routeHeights(points, input.sampleHeight);
-  if (!terrain || terrain.locked || !heights || heights.filled) return undefined;
-  if (seamHeight !== undefined) heights.values[0] = seamHeight;
-  return { landscapeId: terrain.id, spline: roadSpline(id, id, points, heights.values, spec, terrain, warnOnce) };
+  const sampled = routeHeights(points, input.sampleHeight);
+  if (!terrain || terrain.locked || !sampled || sampled.filled) return undefined;
+  if (seamHeight !== undefined) sampled.values[0] = seamHeight;
+  const spline = roadSpline(id, id, points, designed ?? sampled.values, spec, terrain, warnOnce);
+  if (designed) spline.smoothness = 0;
+  return { landscapeId: terrain.id, spline };
 }
 
 /** Use the same spline interpolation and road class lookup as Parcels and Land use. */

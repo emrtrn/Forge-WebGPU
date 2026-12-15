@@ -2,7 +2,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { type WorldPoint } from "./normalize.ts";
-import { designRoadNetwork, designRoadProfile } from "./roadProfile.ts";
+import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "./roadProfile.ts";
 import { test } from "vitest";
 
 
@@ -70,3 +70,16 @@ export async function registerRoadProfileTests(check: (label: string, fn: () => 
 }
 
 await registerRoadProfileTests(test as unknown as Parameters<typeof registerRoadProfileTests>[0]);
+
+
+test("a grade-limited profile balances cut and fill inside the construction envelope", () => {
+  const points: WorldPoint[] = [[0, 0], [10, 0], [20, 0]];
+  const ground = [0, 3, 6];
+  const preferred = designRoadProfile(points, ground, 0.1);
+  const result = boundRoadProfile(points, ground, preferred, 0.1, 2, []);
+  assert.ok(result);
+  assert.deepEqual(result.heights, [2, 3, 4]);
+  assert.equal(result.maxGrade, 0.1);
+  const pinned = [{ index: 0, height: 0 }, { index: 2, height: 6 }];
+  assert.equal(boundRoadProfile(points, ground, preferred, 0.1, 2, pinned), null);
+});

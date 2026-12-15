@@ -105,6 +105,7 @@ export interface StreetPatterns {
   capacity?: SettlementCapacity & {
     streetLengthM: number;
     avenueLengthM: number;
+    connectionLengthM?: number;
     estimatedFrontageM: number;
     targetFrontageM: number;
   };

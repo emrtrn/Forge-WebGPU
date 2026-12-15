@@ -6,9 +6,8 @@
  * bench settles on the bench (not down on the floor) and its stranded road
  * node is reported, and Move to Site plus a Roads re-run brings the track to
  * it; the valley village gets a parcel per program need
- * (shallower lots and frontages resuming past crossing streets); and the
- * known gap left — one dwelling without a lot once the large roles and open
- * land are placed — so a fix shows up as a deliberate change to this test.
+ * through shallower lots and frontages resuming past crossing streets. Its
+ * residential program still fits after the large roles merge their lots.
  */
 // Ported from Forge WebGL tests/engine/wbTestValley.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 1 check of the generated level files (`generateWbTestValley`) left out; the stages run through the test-scaffold copy of Forge's runner. docs/PORT_LOG.md §2.
@@ -102,7 +101,7 @@ export function registerWbTestValleyTests(check: Check): void {
   });
 
 
-  check("wb test valley: the valley village gets a parcel per need; known gap — one dwelling left without a lot", () => {
+  check("wb test valley: the valley village gets a parcel per need and places its full residential program", () => {
     const { recipe, plans } = chain();
     const site = recipe.generated.sites.find((entry) => entry.settlement === "village")!;
     const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
@@ -113,8 +112,7 @@ export function registerWbTestValleyTests(check: Check): void {
     const unplaced = plans.get("landUse")!.warnings
       .map((warning) => /^settlement village: no suitable parcel for (\d+) of 40 building\.residential\.detached/.exec(warning))
       .find((match) => match !== null);
-    assert.ok(unplaced, "known gap: every dwelling placed? then pin it");
-    assert.ok(Number(unplaced[1]) <= 1, `${unplaced[1]} dwellings without a lot`);
+    assert.equal(unplaced, undefined, "all 40 dwellings have a lot");
   });
 
   check("wb test valley: no road or street crosses a building pad (scene check)", () => {

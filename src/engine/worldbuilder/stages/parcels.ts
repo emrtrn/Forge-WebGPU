@@ -22,6 +22,7 @@ import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { parcelBox, subdivideStreets, type ParcelDropReason } from "../parcels.ts";
 import type { GeneratedParcel, GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
+import { usesHillsideAccess } from "../settlementAccess.ts";
 import { PARCEL_SLOPE_LIMIT_DEG } from "../settlementTopography.ts";
 import { oceanLandDistance } from "../island.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
@@ -97,13 +98,15 @@ export function planSettlementParcels(input: StageInput, settlement: PlanSettlem
   streets: readonly StreetLine[], water: readonly DistanceSource[]) {
   const spec = input.profile?.parcels.residential ?? DEFAULT_PARCEL;
   const reach = site.coreRadius + spec.depth[1] + 20;
-  const blocked = blocker(nearby(streets, site.center, reach), water, protectedAreas(input.recipe, settlement));
+  const frontage = usesHillsideAccess(input) && settlement.source !== "reference"
+    ? streets.filter(street => street.heights) : streets;
+  const blocked = blocker(nearby(frontage, site.center, reach), water, protectedAreas(input.recipe, settlement));
   const result = subdivideStreets({
     settlement: settlement.id,
     center: site.center,
     coreRadius: site.coreRadius,
     ...(site.core ? { coreOutline: site.core } : {}),
-    streets,
+    streets: frontage,
     frontage: spec.frontage,
     depth: spec.depth,
     maxSlopeDeg: PARCEL_SLOPE_LIMIT_DEG,

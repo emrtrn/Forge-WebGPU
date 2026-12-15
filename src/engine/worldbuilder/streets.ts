@@ -72,6 +72,7 @@ export interface InnerStreetRequest {
   /** Length range of one street (the profile's block size), metres. */
   length: [number, number];
   layoutAt: (point: WorldPoint) => LocalSettlementLayout;
+  profileStreet?: (points: WorldPoint[], pattern: InnerStreetPattern, startHeight?: number, endHeight?: number) => number[] | null;
   /** Preferred axis for organic streets near a shore. */
   organicAlignmentAt?: (point: WorldPoint) => WorldPoint | null;
   /** Street frontage (both sides) the core should offer, metres. */
@@ -86,6 +87,8 @@ export interface PlannedStreet {
   id: string;
   pattern: InnerStreetPattern;
   points: WorldPoint[];
+  /** Engineered heights when the street is tied to a built junction. */
+  heights?: number[];
   /** Ends on another street's edge. */
   joined: boolean;
 }
@@ -99,6 +102,7 @@ export interface InnerStreetResult {
 interface Line {
   points: WorldPoint[];
   halfWidths: number[];
+  heights?: number[];
 }
 
 interface Branch {
@@ -106,13 +110,14 @@ interface Branch {
   start: WorldPoint;
   /** Unit heading away from the street. */
   heading: WorldPoint;
+  height?: number;
   rank: number;
 }
 
 export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult {
   const random = mulberry32(request.seed);
   const halfWidth = request.width / 2;
-  const lines: Line[] = request.streets.map((street) => ({ points: street.points, halfWidths: street.halfWidths }));
+  const lines: Line[] = request.streets.map((street) => ({ ...street }));
   const before = lines.reduce((sum, line) => sum + 2 * lengthInCore(coreOf(request), line.points), 0);
   let frontage = before;
 
@@ -139,14 +144,18 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     const grown = grow(branch, pattern, length, lines, halfWidth, request, random);
     const minimumLength = (pattern === "contourFollow" ? request.length[0] : shortest) * 0.75;
     if (!grown || polylineLength(grown.points) < minimumLength) continue;
+    const points = grown.points.map(roundPoint);
+    const heights = request.profileStreet?.(points, pattern, branch.height, grown.endHeight);
+    if (heights === null) continue;
     const street: PlannedStreet = {
       id: `${request.idPrefix}-${streets.length + 1}`,
       pattern,
-      points: grown.points.map(roundPoint),
+      points,
+      ...(heights ? { heights } : {}),
       joined: grown.joined,
     };
     streets.push(street);
-    lines.push({ points: street.points, halfWidths: street.points.map(() => halfWidth) });
+    lines.push({ points: street.points, halfWidths: street.points.map(() => halfWidth), ...(heights ? { heights } : {}) });
     // Its first half spacing lies in the parcels of the street it leaves, and so does its last when it joins one.
     const overlap = (street.joined ? 1 : 0.5) * request.spacing;
     frontage += 2 * Math.max(0, lengthInCore(coreOf(request), street.points) - overlap);
@@ -166,14 +175,14 @@ function branchesOf(index: number, line: Line, request: InnerStreetRequest, rand
   const branches: Branch[] = [];
   const total = polylineLength(line.points);
   const add = (s: number, contourOnly: boolean) => {
-    const { point, tangent, halfWidth } = sampleLine(line, s);
+    const { point, tangent, halfWidth, height } = sampleLine(line, s);
     if (!inCore(coreOf(request), point)) return;
     for (const side of [1, -1] as const) {
       const normal: WorldPoint = [-tangent[1] * side, tangent[0] * side];
       const start: WorldPoint = [point[0] + normal[0] * halfWidth, point[1] + normal[1] * halfWidth];
       if (contourOnly && request.layoutAt(start) !== "contourFollow") continue;
       branches.push({
-        line: index, start, heading: normal,
+        line: index, start, heading: normal, ...(height === undefined ? {} : { height }),
         // Nearest the centre first; regular branches keep their seeded ordering.
         rank: distance(point, request.center) / request.coreRadius + (contourOnly ? 0.25 : random() * 0.25),
       });
@@ -196,7 +205,7 @@ function grow(
   halfWidth: number,
   request: InnerStreetRequest,
   random: () => number,
-): { points: WorldPoint[]; joined: boolean } | null {
+): { points: WorldPoint[]; joined: boolean; endHeight?: number } | null {
   const maxGrade = slopeGrade(pattern === "contourFollow"
     ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg);
   const staysOrganic = (point: WorldPoint) => pattern !== "organic" || request.layoutAt(point) === "organic";
@@ -257,7 +266,7 @@ function grow(
           return points.length >= 2 ? { points, joined: false } : null;
         }
         points.push(end);
-        return { points, joined: true };
+        return { points, joined: true, ...(near.height === undefined ? {} : { endHeight: near.height }) };
       }
       const alongside = Math.abs(dot(heading, near.tangent)) > Math.cos((PARALLEL_ANGLE * Math.PI) / 180);
       // The endpoint's tangent also points along its imaginary continuation.
@@ -306,7 +315,7 @@ function contourAt(point: WorldPoint, heading: WorldPoint, sampleHeight: InnerSt
 
 // ---------------------------------------------------------------- lines
 
-function sampleLine(line: Line, s: number): { point: WorldPoint; tangent: WorldPoint; halfWidth: number } {
+function sampleLine(line: Line, s: number): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; height?: number } {
   let remaining = s;
   for (let index = 1; index < line.points.length; index += 1) {
     const a = line.points[index - 1]!;
@@ -318,6 +327,7 @@ function sampleLine(line: Line, s: number): { point: WorldPoint; tangent: WorldP
         point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
         tangent: unit([b[0] - a[0], b[1] - a[1]]),
         halfWidth: line.halfWidths[index - 1]! + (line.halfWidths[index]! - line.halfWidths[index - 1]!) * t,
+        ...(line.heights ? { height: line.heights[index - 1]! + (line.heights[index]! - line.heights[index - 1]!) * t } : {}),
       };
     }
     remaining -= span;
@@ -325,8 +335,10 @@ function sampleLine(line: Line, s: number): { point: WorldPoint; tangent: WorldP
   return { point: line.points[0]!, tangent: [1, 0], halfWidth: line.halfWidths[0] ?? 0 };
 }
 
-function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; distance: number } {
-  let best = { point: line.points[0]!, tangent: [1, 0] as WorldPoint, halfWidth: line.halfWidths[0] ?? 0, distance: Infinity };
+function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; distance: number; height?: number } {
+  let best: { point: WorldPoint; tangent: WorldPoint; halfWidth: number; distance: number; height?: number } = {
+    point: line.points[0]!, tangent: [1, 0], halfWidth: line.halfWidths[0] ?? 0, distance: Infinity,
+  };
   for (let index = 1; index < line.points.length; index += 1) {
     const a = line.points[index - 1]!;
     const b = line.points[index]!;
@@ -341,6 +353,7 @@ function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tang
         point: at,
         tangent: unit([dx, dz]),
         halfWidth: line.halfWidths[index - 1]! + (line.halfWidths[index]! - line.halfWidths[index - 1]!) * t,
+        ...(line.heights ? { height: line.heights[index - 1]! + (line.heights[index]! - line.heights[index - 1]!) * t } : {}),
         distance: gap,
       };
     }

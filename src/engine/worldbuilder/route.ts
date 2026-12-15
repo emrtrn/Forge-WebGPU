@@ -32,7 +32,10 @@
  *
  * Pure and deterministic; works on `field.ts` grids. Dependency-free.
  */
-import { bandMask, distanceField, gridSpecForBounds, heightField, maskOr, type DistanceSource, type Field, type GridSpec } from "./field.ts";
+import { bandMask, cellCenter, distanceField, gridSpecForBounds, heightField, maskOr, type DistanceSource, type Field, type GridSpec } from "./field.ts";
+import { boundRoadProfile, designRoadProfile } from "./roadProfile.ts";
+import { findCurvedRoute } from "./curvedRoute.ts";
+import { MinHeap } from "./routeQueue.ts";
 import { BRIDGE_BANK_REACH } from "./bridges.ts";
 import { oceanMask, protectedMask, waterSources, type MaskInput } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
@@ -87,6 +90,18 @@ export interface RouteRequest {
 export interface RouteOptions {
   /** Solver cell size, metres. Default `ROUTE_CELL_SIZE`. */
   cellSize?: number;
+  /** Prefer the heading-aware path when a direct approach needs earthwork or tighter turns. */
+  preferGentle?: boolean;
+  /** Search tangent arcs of at least the road class's turn radius. */
+  keepTurnRadius?: boolean;
+  maxEarthworkM?: number;
+  /** Fixed junction height for a branch that starts on a realised road. */
+  startHeight?: number;
+  /** Extra obstacles for settlement connections. */
+  blockedAt?: (point: WorldPoint) => boolean;
+  avoidWater?: boolean;
+  /** Minimum sideways room for a retry, metres. */
+  margin?: number;
 }
 
 /** `direct`: the plan's line; `solved`: the terrain route; `fallback`: the plan's line because no route was found. */
@@ -109,7 +124,7 @@ export interface RouteCheck {
 
 export interface RouteResult extends RouteCheck {
   method: RouteMethod;
-  /** From `from` to `to`, legs of at most `ROUTE_SPACING` (longer only past the point limit). */
+  /** From `from` to `to`, sampled along the route or tangent arcs. */
   points: WorldPoint[];
   /** Why the direct line was not used (or, for `fallback`, also why solving failed). */
   reason?: string;
@@ -121,11 +136,37 @@ export function planRoute(context: RouteContext, request: RouteRequest, options:
   const direct = resampleKeepingVertices(control);
   if (direct.length < 2) return null;
 
-  const grid = obstacleGrid(context, control, options.cellSize ?? ROUTE_CELL_SIZE, request.halfWidth ?? 0);
+  const grid = obstacleGrid(context, control, options.cellSize ?? ROUTE_CELL_SIZE, request.halfWidth ?? 0, options);
   const directCheck = checkRoute(direct, request, context.sampleHeight, grid);
   const problems = describe(directCheck, request);
+  if ((options.preferGentle || options.keepTurnRadius) && directCheck.tightBends) problems.push("has tight turns");
   if (problems.length === 0) return { method: "direct", points: direct, ...directCheck };
   const reason = problems.join(", ");
+  if (options.keepTurnRadius && request.minTurnRadius > 0) {
+    const heights = heightField(grid.spec, context.sampleHeight);
+    const curveFits = (points: WorldPoint[]): boolean => {
+      const checked = checkRoute(points, request, context.sampleHeight, grid);
+      if (checked.tightBends || checked.protectedHits || (options.avoidWater && checked.waterCrossings)) return false;
+      if (options.maxEarthworkM === undefined) return true;
+      const ground: number[] = [];
+      for (const point of points) {
+        const height = context.sampleHeight(...point);
+        if (height === null) return false;
+        ground.push(height);
+      }
+      const grade = Math.tan(request.maxSlopeDeg * Math.PI / 180);
+      const fixes = options.startHeight === undefined ? [] : [{ index: 0, height: options.startHeight }];
+      const profile = designRoadProfile(points, ground, grade, fixes);
+      return boundRoadProfile(points, ground, profile, grade, options.maxEarthworkM, fixes) !== null;
+    };
+    const turnRequest = { ...request, ...(options.maxEarthworkM === undefined ? {} : { maxEarthworkM: options.maxEarthworkM }) };
+    const forward = findCurvedRoute(grid, heights, turnRequest, curveFits);
+    const backward = forward ? null : findCurvedRoute(grid, heights, {
+      ...turnRequest, from: request.to, to: request.from,
+    }, points => curveFits([...points].reverse()));
+    const curved = forward ?? backward?.reverse();
+    if (curved) return { method: "solved", points: curved, ...checkRoute(curved, request, context.sampleHeight, grid), reason };
+  }
 
   const solveOn = (target: ObstacleGrid, headings: boolean): { points: WorldPoint[]; check: RouteCheck } | null => {
     const heights = heightField(target.spec, context.sampleHeight);
@@ -134,17 +175,21 @@ export function planRoute(context: RouteContext, request: RouteRequest, options:
       : null;
     const cells = headings ? solveWithHeading(target, heights, guide, request) : solve(target, heights, guide, request);
     if (!cells) return null;
-    const points = smoothPath(cells, target, request, context.sampleHeight);
+    const points = smoothPath(cells, target, request, context.sampleHeight, options.preferGentle);
     return { points, check: checkRoute(points, request, context.sampleHeight, target) };
   };
   let best = solveOn(grid, false);
-  if (best && best.check.steepLegs > 0) {
+  if (options.preferGentle || (best && best.check.steepLegs > 0)) {
     const cells = grid.spec.width * grid.spec.depth;
     const coarse = cells > MAX_HEADING_CELLS
-      ? obstacleGrid(context, control, grid.spec.cellSize * Math.sqrt(cells / MAX_HEADING_CELLS), request.halfWidth ?? 0)
+      ? obstacleGrid(context, control, grid.spec.cellSize * Math.sqrt(cells / MAX_HEADING_CELLS), request.halfWidth ?? 0, options)
       : grid;
     const serpentine = solveOn(coarse, true);
-    if (serpentine && rank(serpentine.check) < rank(best.check)) best = serpentine;
+    const score = options.preferGentle ? practicalRank : rank;
+    if (serpentine && (!best || score(serpentine.check) < score(best.check))) best = serpentine;
+    if (options.preferGentle && best && practicalRank(directCheck) < practicalRank(best.check)) {
+      return { method: "fallback", points: direct, reason: `${reason}; alternate paths score worse`, ...directCheck };
+    }
   }
   if (!best) {
     return { method: "fallback", points: direct, reason: `${reason}; no route within the corridor`, ...directCheck };
@@ -155,6 +200,11 @@ export function planRoute(context: RouteContext, request: RouteRequest, options:
 /** Lower is better: fewer steep legs, then a gentler steepest leg. */
 function rank(check: RouteCheck): number {
   return check.steepLegs * 1000 + (check.maxGradeDeg ?? 0);
+}
+
+function practicalRank(check: RouteCheck): number {
+  return check.protectedHits * 1e8 + check.waterCrossings * 1e5
+    + check.steepLegs * 10 + check.tightBends * 10 + (check.maxGradeDeg ?? 0);
 }
 
 function describe(check: RouteCheck, request: RouteRequest): string[] {
@@ -175,7 +225,7 @@ interface ObstacleGrid {
   blocked: Field;
 }
 
-function obstacleGrid(context: RouteContext, control: readonly WorldPoint[], cellSize: number, halfWidth: number): ObstacleGrid {
+function obstacleGrid(context: RouteContext, control: readonly WorldPoint[], cellSize: number, halfWidth: number, options: RouteOptions): ObstacleGrid {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -186,18 +236,24 @@ function obstacleGrid(context: RouteContext, control: readonly WorldPoint[], cel
     minZ = Math.min(minZ, z);
     maxZ = Math.max(maxZ, z);
   }
-  const margin = Math.max(MIN_CORRIDOR_MARGIN, CORRIDOR_MARGIN_SHARE * Math.hypot(maxX - minX, maxZ - minZ));
+  const margin = Math.max(options.margin ?? MIN_CORRIDOR_MARGIN, CORRIDOR_MARGIN_SHARE * Math.hypot(maxX - minX, maxZ - minZ));
   const bounds = { min: [minX - margin, minZ - margin] as WorldPoint, max: [maxX + margin, maxZ + margin] as WorldPoint };
   const area = (bounds.max[0] - bounds.min[0]) * (bounds.max[1] - bounds.min[1]);
   const spec = gridSpecForBounds(bounds, Math.max(cellSize, Math.sqrt(area / MAX_SOLVER_CELLS)));
   const lakes = context.recipe.plan.water.flatMap((water): DistanceSource[] => (water.polygon ? [{ kind: "polygon", polygon: water.polygon }] : []));
-  return {
-    spec,
-    water: maskOr(bandMask(distanceField(spec, waterSources(context, { riverMargin: BRIDGE_BANK_REACH }).sources, halfWidth + spec.cellSize), { max: halfWidth }), oceanMask(spec, context, halfWidth)),
-    blocked: maskOr(oceanMask(spec, context, LAKE_ROAD_CLEARANCE + halfWidth), lakes.length
-      ? maskOr(protectedMask(spec, context).field, bandMask(distanceField(spec, lakes, LAKE_ROAD_CLEARANCE + spec.cellSize), { max: LAKE_ROAD_CLEARANCE }))
-      : protectedMask(spec, context).field),
-  };
+  const water = maskOr(bandMask(distanceField(spec, waterSources(context, { riverMargin: BRIDGE_BANK_REACH }).sources, halfWidth + spec.cellSize), { max: halfWidth }), oceanMask(spec, context, halfWidth));
+  const guarded = protectedMask(spec, context).field;
+  const blocked = maskOr(oceanMask(spec, context, LAKE_ROAD_CLEARANCE + halfWidth), lakes.length
+    ? maskOr(guarded, bandMask(distanceField(spec, lakes, LAKE_ROAD_CLEARANCE + spec.cellSize), { max: LAKE_ROAD_CLEARANCE }))
+    : guarded);
+  if (options.avoidWater || options.blockedAt) {
+    for (let j = 0; j < spec.depth; j++) for (let i = 0; i < spec.width; i++) {
+      const index = j * spec.width + i;
+      if ((options.avoidWater && water.values[index]! >= 0.5)
+        || options.blockedAt?.(cellCenter(spec, i, j))) blocked.values[index] = 1;
+    }
+  }
+  return { spec, water, blocked };
 }
 
 function cellIndex(spec: GridSpec, x: number, z: number): number {
@@ -255,7 +311,7 @@ function obstacles(points: readonly WorldPoint[], grid: ObstacleGrid): Pick<Rout
   return { waterCrossings, protectedHits };
 }
 
-function circumradius(a: WorldPoint, b: WorldPoint, c: WorldPoint): number {
+export function circumradius(a: WorldPoint, b: WorldPoint, c: WorldPoint): number {
   const cross = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
   if (cross < 1e-9) return Infinity;
   return (distance(a, b) * distance(b, c) * distance(a, c)) / (2 * cross);
@@ -447,60 +503,6 @@ function solveWithHeading(grid: ObstacleGrid, heights: Field, guide: Field | nul
 }
 
 /** Binary min-heap of (priority, index); ties pop the lower index, so runs are deterministic. */
-class MinHeap {
-  private readonly priorities: number[] = [];
-  private readonly items: number[] = [];
-
-  get size(): number {
-    return this.items.length;
-  }
-
-  push(priority: number, item: number): void {
-    this.priorities.push(priority);
-    this.items.push(item);
-    let child = this.items.length - 1;
-    while (child > 0) {
-      const parent = (child - 1) >> 1;
-      if (!this.less(child, parent)) break;
-      this.swap(child, parent);
-      child = parent;
-    }
-  }
-
-  pop(): number {
-    const top = this.items[0]!;
-    const lastPriority = this.priorities.pop()!;
-    const lastItem = this.items.pop()!;
-    if (this.items.length > 0) {
-      this.priorities[0] = lastPriority;
-      this.items[0] = lastItem;
-      let parent = 0;
-      for (;;) {
-        const left = 2 * parent + 1;
-        const right = left + 1;
-        let smallest = parent;
-        if (left < this.items.length && this.less(left, smallest)) smallest = left;
-        if (right < this.items.length && this.less(right, smallest)) smallest = right;
-        if (smallest === parent) break;
-        this.swap(parent, smallest);
-        parent = smallest;
-      }
-    }
-    return top;
-  }
-
-  private less(a: number, b: number): boolean {
-    const pa = this.priorities[a]!;
-    const pb = this.priorities[b]!;
-    return pa < pb || (pa === pb && this.items[a]! < this.items[b]!);
-  }
-
-  private swap(a: number, b: number): void {
-    [this.priorities[a], this.priorities[b]] = [this.priorities[b]!, this.priorities[a]!];
-    [this.items[a], this.items[b]] = [this.items[b]!, this.items[a]!];
-  }
-}
-
 // ---------------------------------------------------------------- smoothing
 
 /**
@@ -513,6 +515,7 @@ function smoothPath(
   grid: ObstacleGrid,
   limits: Pick<RouteRequest, "maxSlopeDeg" | "minTurnRadius">,
   sampleHeight: RouteContext["sampleHeight"],
+  preferGentle = false,
 ): WorldPoint[] {
   const { spec } = grid;
   const raw = solved.cells.map((index): WorldPoint => [
@@ -529,13 +532,52 @@ function smoothPath(
   // Even spacing first; keeping the corners stops a leg from cutting across a hairpin, whose chord is steeper than the road.
   const shapes = [chaikin(simplified, 2), simplified];
   const candidates = [...shapes.map((points) => resampleEvenly(points)), ...shapes.map((points) => resampleKeepingVertices(points))];
-  let best: { points: WorldPoint[]; steepLegs: number } = { points: fallback, steepLegs: rawCheck.steepLegs };
+  if (preferGentle && limits.minTurnRadius > 0) {
+    for (const share of [0.2, 0.4, 0.65]) {
+      const coarse = simplify(raw, Math.max(spec.cellSize, limits.minTurnRadius * share));
+      const rounded = roundTurns(coarse, limits.minTurnRadius);
+      if (rounded.length <= MAX_ROUTE_POINTS) candidates.push(resampleKeepingVertices(rounded));
+    }
+  }
+  const score = preferGentle ? practicalRank : (check: RouteCheck) => check.steepLegs;
+  let best = { points: fallback, score: score(rawCheck) };
   for (const points of candidates) {
     const found = checkRoute(points, limits, sampleHeight, grid);
     if (found.protectedHits > rawCheck.protectedHits || found.waterCrossings > rawCheck.waterCrossings) continue;
-    if (best.points === fallback ? found.steepLegs <= best.steepLegs : found.steepLegs < best.steepLegs) best = { points, steepLegs: found.steepLegs };
+    const value = score(found);
+    if (best.points === fallback ? value <= best.score : value < best.score) best = { points, score: value };
   }
   return best.points;
+}
+
+/** Fillet each turn with a tangent arc, using the available straight legs. */
+function roundTurns(points: readonly WorldPoint[], radiusLimit: number): WorldPoint[] {
+  const rounded: WorldPoint[] = [points[0]!];
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1]!, b = points[i]!, c = points[i + 1]!;
+    const inLength = distance(a, b), outLength = distance(b, c);
+    const x = (b[0] - a[0]) / inLength, z = (b[1] - a[1]) / inLength;
+    const u = (c[0] - b[0]) / outLength, v = (c[1] - b[1]) / outLength;
+    const angle = Math.atan2(x * v - z * u, x * u + z * v);
+    if (!Number.isFinite(angle) || Math.abs(angle) < 0.01 || Math.abs(angle) > Math.PI - 0.01) {
+      rounded.push(b);
+      continue;
+    }
+    const tan = Math.tan(Math.abs(angle) / 2);
+    const setback = Math.min(radiusLimit * tan, 0.48 * Math.min(inLength, outLength));
+    const radius = setback / tan;
+    const side = Math.sign(angle);
+    const entry: WorldPoint = [b[0] - x * setback, b[1] - z * setback];
+    const center: WorldPoint = [entry[0] - side * z * radius, entry[1] + side * x * radius];
+    const bearing = Math.atan2(entry[1] - center[1], entry[0] - center[0]);
+    const steps = Math.max(2, Math.ceil(Math.abs(angle) * radius / 6));
+    for (let k = 0; k <= steps; k++) {
+      const turn = bearing + angle * k / steps;
+      rounded.push([center[0] + Math.cos(turn) * radius, center[1] + Math.sin(turn) * radius]);
+    }
+  }
+  rounded.push(points.at(-1)!);
+  return rounded;
 }
 
 /** Douglas-Peucker; keeps both ends. */

@@ -25,6 +25,8 @@
  * program is still refreshed.
  */
 import { growCore, inCore, type CoreGrowth } from "../core.ts";
+import { streetLines } from "../masks.ts";
+import { civicFrontage, usesHillsideAccess } from "../settlementAccess.ts";
 import { deriveSettlementProgram } from "../program.ts";
 import type { GeneratedSite } from "../recipe.ts";
 import { estimateCoreRadius, selectSite } from "../siteSelection.ts";
@@ -44,6 +46,7 @@ export const settlementSitesStage: WorldStage = {
     const { recipe, profile } = input;
     const sites: GeneratedSite[] = [];
     const warnings: string[] = [];
+    const realised = usesHillsideAccess(input) ? streetLines(input).lines : [];
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -76,22 +79,36 @@ export const settlementSitesStage: WorldStage = {
           continue;
         }
         if (chosen.shift > 0) warnings.push(`${name}: moved ${Math.round(chosen.shift)} m from the planned centre (${chosen.reason})`);
-        const core = growCore(input, chosen.center, Math.PI * coreRadius * coreRadius, {});
+        let center = chosen.center;
+        const area = Math.PI * coreRadius * coreRadius;
+        let core = growCore(input, center, area, {});
+        if (core.area && settlement.source !== "reference" && realised.length) {
+          const front = civicFrontage(input, settlement, { center, radius: core.reach, outline: core.outline }, realised);
+          if (front) {
+            const aroundFront = growCore(input, front.point, area, {});
+            if (aroundFront.area >= core.area * 0.85) {
+              center = front.point;
+              core = aroundFront;
+              warnings.push(`${name}: its civic centre fronts main road ${front.edge}`);
+            }
+          }
+          if (center === chosen.center) warnings.push(`${name}: no suitable main-road section for its civic centre`);
+        }
         if (core.area === 0) {
           warnings.push(`${name}: the chosen centre has no connected buildable ground`);
           continue;
         }
         const short = coreShortfall(core);
         if (short) warnings.push(`${name}: ${short}`);
-        const shape = { center: chosen.center, radius: core.reach, outline: core.outline };
+        const shape = { center, radius: core.reach, outline: core.outline };
         for (const node of recipe.plan.roadGraph.nodes) {
           if (node.settlement !== settlement.id || inCore(shape, node.position)) continue;
-          const away = Math.round(Math.hypot(node.position[0] - chosen.center[0], node.position[1] - chosen.center[1]));
+          const away = Math.round(Math.hypot(node.position[0] - center[0], node.position[1] - center[1]));
           warnings.push(`${name}: its road node ${node.id} is outside the chosen core, ${away} m from its centre; move the node (Plan Corrections) so its road reaches the settlement`);
         }
         site = {
           settlement: settlement.id,
-          center: chosen.center,
+          center,
           coreRadius: core.reach,
           core: core.outline,
           score: chosen.score!,

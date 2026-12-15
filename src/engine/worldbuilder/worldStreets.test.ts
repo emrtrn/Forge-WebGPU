@@ -1,3 +1,4 @@
+import { checkedStreetProfile, civicFrontage, connectSettlementTier } from "./settlementAccess.ts";
 import { MAX_LANDSCAPE_SPLINES } from "../terrain/landscapeSplineValidation.ts";
 import { layoutAt } from "./settlementLayout.ts";
 /**
@@ -272,4 +273,37 @@ test("an opposite street can grow away from the end of an existing street", () =
     blockedAt: ([x, z]) => x < 0 || Math.abs(z) > 30,
   }));
   assert.ok(result.streets.some(street => street.points.at(-1)![0] > 48));
+});
+
+
+test("a diagonal spur reaches another tier and starts at the realised main-road height", () => {
+  const hillside = (x: number, z: number) => x * 0.05 + z * 0.16;
+  const main: StreetLine = {
+    id: "main", edge: "main", roadClass: "collector", points: [[-160, 0], [-120, 0], [-80, 0], [-40, 0], [0, 0], [40, 0], [80, 0], [120, 0], [160, 0]],
+    halfWidths: Array<number>(9).fill(4), heights: [-8, -6, -4, -2, 0, 2, 4, 6, 8],
+  };
+  const context = { ...input(world()), landform: "mountains" as const, sampleHeight: hillside };
+  const trial = request({ coreRadius: 145, streets: [main], sampleHeight: hillside });
+  const connection = connectSettlementTier(context, trial);
+  assert.ok(connection);
+  assert.ok(Math.abs(connection.heights[0]! - hillside(connection.points[0]![0], 0)) < 1e-6);
+  assert.ok(Math.abs(connection.heights.at(-1)! - connection.heights[0]!) >= 4);
+  for (let i = 1; i < connection.points.length; i++) {
+    const a = connection.points[i - 1]!, b = connection.points[i]!;
+    assert.ok(Math.abs(connection.heights[i]! - connection.heights[i - 1]!) <= 0.1401 * Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  assert.equal(checkedStreetProfile([[0, 0], [10, 0]], trial, 6, [{ index: 0, height: 5 }]), null);
+});
+
+test("the civic centre uses a level segment of a realised main road", () => {
+  const state = world();
+  const settlement = state.recipe.plan.settlements[0]!;
+  const front = civicFrontage(input(state), settlement, { center: [0, 0], radius: 110 }, [{
+    id: "main", edge: "main", roadClass: "collector",
+    points: [[-20, 0], [-10, 0], [0, 0], [10, 0], [20, 0], [30, 0], [40, 0], [50, 0]],
+    halfWidths: [4, 4, 4, 4, 4, 4, 4, 4], heights: [-8, -4, 0, 4, 4, 4, 4, 4],
+  }]);
+  assert.ok(front);
+  assert.equal(front.edge, "main");
+  assert.ok(front.point[0] >= 20 && front.point[0] <= 40);
 });

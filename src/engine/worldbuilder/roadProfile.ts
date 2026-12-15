@@ -120,6 +120,43 @@ export function designRoadProfile(
   return { heights, maxGrade: steepest, maxCut, maxFill, overLimit };
 }
 
+/** Keep a profile within the grade and earthwork limits while honouring pins.
+ * Pins outside the land envelope are allowed only at bridge decks. */
+export function boundRoadProfile(points: readonly WorldPoint[], ground: readonly number[],
+  profile: RoadProfile, grade: number, earthwork: number, fixes: readonly ProfileFix[],
+  bridgePins: ReadonlySet<number> = new Set()): RoadProfile | null {
+  const lower = ground.map(y => y - earthwork);
+  const upper = ground.map(y => y + earthwork);
+  const step = [0, ...points.slice(1).map(([x, z], i) => grade * Math.hypot(x - points[i]![0], z - points[i]![1]))];
+  for (const { index, height } of fixes) {
+    if (!bridgePins.has(index) && (height < lower[index]! || height > upper[index]!)) return null;
+    lower[index] = upper[index] = height;
+  }
+  // Forward sections carry all reachable heights. Backtracking chooses the
+  // preferred height at each section within the feasible interval.
+  for (let i = 1; i < points.length; i++) {
+    lower[i] = Math.max(lower[i]!, lower[i - 1]! - step[i]!);
+    upper[i] = Math.min(upper[i]!, upper[i - 1]! + step[i]!);
+    if (lower[i]! > upper[i]! + 1e-8) return null;
+  }
+  const heights = [...profile.heights];
+  for (let i = heights.length - 1; i >= 0; i--) {
+    const next = heights[i + 1];
+    const rise = step[i + 1] ?? Infinity;
+    const lo = next === undefined ? lower[i]! : Math.max(lower[i]!, next - rise);
+    const hi = next === undefined ? upper[i]! : Math.min(upper[i]!, next + rise);
+    heights[i] = Math.max(lo, Math.min(hi, heights[i]!));
+  }
+  let maxGrade = 0, maxCut = 0, maxFill = 0;
+  heights.forEach((height, i) => {
+    if (step[i]! > 0) maxGrade = Math.max(maxGrade, grade * Math.abs(height - heights[i - 1]!) / step[i]!);
+    if (bridgePins.has(i)) return;
+    maxCut = Math.max(maxCut, ground[i]! - height);
+    maxFill = Math.max(maxFill, height - ground[i]!);
+  });
+  return { heights, maxGrade, maxCut, maxFill, overLimit: false };
+}
+
 export interface NetworkRoad {
   id: string;
   points: readonly WorldPoint[];
@@ -128,12 +165,14 @@ export interface NetworkRoad {
   /** Full width, metres: another road's end within half of it (+ tolerance) joins this road. */
   width: number;
   fixes?: readonly ProfileFix[];
+  earthworkLimitM?: number;
 }
 
 export interface NetworkProfile extends RoadProfile {
   id: string;
   /** Heights this road took from roads solved before it. */
   joins: number;
+  earthworkExceeded?: boolean;
 }
 
 /** Extra reach beyond a road's half width within which another road's end joins it, metres. */
@@ -216,8 +255,11 @@ export function designRoadNetwork(roads: readonly NetworkRoad[]): NetworkProfile
       }
     }
     const profile = designRoadProfile(road.points, road.ground, road.maxGrade, fixes);
-    solved.push({ road, heights: profile.heights });
-    result.push({ id: road.id, ...profile, joins });
+    const fitted = road.earthworkLimitM === undefined ? profile : boundRoadProfile(
+      road.points, road.ground, profile, road.maxGrade, road.earthworkLimitM, fixes,
+      new Set(road.fixes?.map(fix => fix.index)));
+    if (fitted) solved.push({ road, heights: fitted.heights });
+    result.push({ id: road.id, ...(fitted ?? profile), joins, ...(fitted ? {} : { earthworkExceeded: true }) });
   }
   return result;
 }
