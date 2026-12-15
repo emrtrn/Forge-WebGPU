@@ -13,8 +13,8 @@
  * - snow above the snow line (a height quantile of the world, never less than
  *   `minAbove` over its lowest ground), then rock on slopes past `rock.slope`;
  * - the rest is ground: fields round the settlements (a patchwork of plots on
- *   gentle ground, `fields`), else forest past `forest.from` beyond a
- *   settlement's reach (patchy when `share` < 1, below the tree line), else
+ *   gentle ground, `fields`), else forest across a broken fringe around
+ *   settlements (patchy when `share` < 1, below the tree line), else
  *   the waterside band (`waterside`), else open ground.
  *
  * Plants grow from the paint (foliage rules per layer); rocks are scattered
@@ -35,7 +35,7 @@ import type { BriefTerrain } from "./briefTerrain.ts";
 import { WATER_BED_MARGIN } from "./briefTerrain.ts";
 import type { GeneratedSources } from "./generatedModels.ts";
 import { oceanBeachWeight } from "./island.ts";
-import { fbm } from "./noise.ts";
+import { fbm, gradientNoise } from "./noise.ts";
 import {
   type Ctx,
   arrayOf,
@@ -62,6 +62,8 @@ export const ROCK_DENSITY_FACTOR: Readonly<Record<CoverDensity, number>> = { low
 
 /** Reach of a settlement without a radius, metres (as the terrain step). */
 const SETTLEMENT_REACH = 150;
+/** Maximum shift of the forest fringe, metres. */
+const FOREST_FRINGE_WARP = 105;
 
 export interface CoverLayer {
   id: string;
@@ -606,13 +608,12 @@ export function coverPaint(
     const span: [number, number] = cover.fields ? [cover.fields.size[0] * vary, cover.fields.size[1] * vary] : [40, 40];
     return { x, z, radius: settlement.radius ?? SETTLEMENT_REACH, cos: Math.cos(angle), sin: Math.sin(angle), index: i, span };
   });
-  const reach = [
-    ...settlements.map(({ x, z, radius }) => [x, z, radius] as const),
-    ...context.clearings,
-  ];
   const forestFactor = COVER_DENSITY_FACTOR[densities.forest];
   const share = Math.min(1, cover.forest.share * forestFactor);
-  const [from0, from1] = densities.forest === "high"
+  const [forestStart, forestEnd] = cover.forest.from;
+  const fringeStart = forestStart - 0.6 * (forestEnd - forestStart);
+  const fringeWidth = Math.max(1, forestEnd - fringeStart);
+  const [clearingStart, clearingEnd] = densities.forest === "high"
     ? [cover.forest.from[0] * 0.6, cover.forest.from[1] * 0.6]
     : cover.forest.from;
   const fieldReach = cover.fields ? cover.fields.reach * COVER_DENSITY_FACTOR[densities.fields] : 0;
@@ -668,9 +669,30 @@ export function coverPaint(
     const ground = (1 - rock) * (1 - bed) * (1 - snow);
     if (ground <= 0) return weights;
 
-    // Forest: beyond the settlements' reach, in patches when its share is below 1, thinning below the snow line.
-    const wild = reach.reduce((nearest, [cx, cz, radius]) => Math.min(nearest, Math.hypot(x - cx, z - cz) - radius), Infinity);
-    let forest = smoothstep((wild + 40 * fbm(x / 90, z / 90, 3, brief.seed + 29) - from0) / (from1 - from0));
+    const clearingGap = context.clearings.reduce((nearest, [cx, cz, radius]) =>
+      Math.min(nearest, Math.hypot(x - cx, z - cz) - radius), Infinity);
+    let forest = clearingGap === Infinity ? 1
+      : smoothstep((clearingGap + 40 * fbm(x / 90, z / 90, 3, brief.seed + 29) - clearingStart) / Math.max(1, clearingEnd - clearingStart));
+    let fringeGap = Infinity;
+    let coreGap = Infinity;
+    let watersideGap = clearingGap;
+    for (const { x: cx, z: cz, radius } of settlements) {
+      const distance = Math.hypot(x - cx, z - cz);
+      fringeGap = Math.min(fringeGap, distance - radius * 0.7);
+      coreGap = Math.min(coreGap, distance - radius * 0.55);
+      watersideGap = Math.min(watersideGap, distance - radius);
+    }
+    // Broad lobes bring the wood toward town in places. Smaller pockets break
+    // up that edge, while the inner fade leaves room around the settlement.
+    const coreFade = smoothstep(coreGap / 32);
+    let fringe = 1;
+    if (coreFade > 0 && fringeGap < forestEnd + FOREST_FRINGE_WARP) {
+      const broad = 150 * gradientNoise(x / 145, z / 145, brief.seed + 29);
+      const pockets = 52 * gradientNoise(x / 38, z / 38, brief.seed + 37);
+      const shift = Math.max(-FOREST_FRINGE_WARP, Math.min(FOREST_FRINGE_WARP, broad + pockets));
+      fringe = smoothstep((fringeGap + shift - fringeStart) / fringeWidth);
+    }
+    forest = Math.min(forest, coreFade * fringe);
     if (share < 1) forest *= smoothstep((fbm(x / cover.forest.patch, z / cover.forest.patch, 3, brief.seed + 31) * 1.25 + 0.5 - (1 - share)) / 0.08);
     if (cover.snow && context.snowLine !== null) forest *= 1 - smoothstep((height - (context.snowLine - cover.snow.treeGap)) / cover.snow.fade);
     // The waterside band: its own paint, and its trees.
@@ -678,7 +700,7 @@ export function coverPaint(
     if (cover.waterside && roles.waterside) {
       const near = Math.min(hit ? hit.distance - hit.course.width / 2 : Infinity, lake ? -lake.inside : Infinity);
       side = 1 - smoothstep((near - cover.waterside.width) / 15);
-      forest = Math.max(forest, side * cover.waterside.trees * smoothstep((wild - 10) / 20));
+      forest = Math.max(forest, side * cover.waterside.trees * smoothstep((watersideGap - 10) / 20));
     }
     const plot = field(x, z, slopeDeg);
     forest *= 1 - plot.weight;
