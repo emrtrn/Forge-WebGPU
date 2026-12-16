@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.13 · 16 Aralık 2026
+**Sürüm:** v0.14 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2
-ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) dilimlere bölündü ve
-başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) sürüyor:
+PRI.4a–c main'de, sırada PRI.4d ve PRI.4e. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -655,6 +655,18 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.14. PRI.4a–c uygulandı (`745a53e3`, `cabaacac`).
+
+- **Harita kenarı (4a):** `relief.rim` kenar bandının içinde kıvrılan, ormanlı
+  bir sırt kaldırır; nehirler alçak kapılardan çıkar. Sırt `terrainVersion` 3'e
+  bağlı, eski ve dondurulmuş dünyalar aynı baytları üretir. Yollardan bakınca
+  haritanın açık kalan kenarı 2 km'lik dünyalarda en çok %1,1'e indi (önce
+  %2–23), 1 km'de %1,8'e, dar `coast`'ta %2,6'ya.
+- **Landmark ve patika (4b, 4c):** 140 dünyada 849 landmark'ın hepsine ulaşıldı;
+  en dik patika 28,8°, yolların hiçbiri değişmedi. 1 km'lik dar vadilerde
+  yalnız bir landmark sığabiliyor. Planlayıcılar rastgele dünyaya PRI.4d'de
+  bağlanır.
 
 16 Aralık 2026 · v0.10. Kıyı halkası düzeldi (`48e430cf`). Yol ağı ve
 yerleşim yeri artık kurulan kıyıyı okuyor: jeolojinin koyları ve onları

@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+17 Aralık 2026 — v3.24 · [PRI.4](PRI_PROCEDURAL_ROADS_PLAN.md) sürüyor: harita kenarı (`745a53e3`), landmark ve patika planlayıcıları (`cabaacac`) main'de.
+
 16 Aralık 2026 — v3.23 · [PRI.3](PRI_PROCEDURAL_ROADS_PLAN.md) (yol ağı) görsel kabulle kapandı. Sırada PRI.4 var: harita kenarı, landmark'lar ve patikalar.
 
 16 Aralık 2026 — v3.22 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) üretilen yolların düşey dalgalanması giderildi (`71585507`): yol sınıfına göre yumuşatılmış profil, aynı eğim ve 4 m kazı / dolgu sınırları içinde. Görsel kabul kullanıcıda.
