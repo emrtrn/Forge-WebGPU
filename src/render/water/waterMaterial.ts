@@ -13,7 +13,9 @@ import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { createLakeWaveNodes, lakeMicroSlope, lakePlanarColor, lakeWaterColumn, type LakeMaterialOptions } from "./lakeMaterial.ts";
 import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
+import { ScreenReflectionEnvironmentNode, waterScreenReflection, type WaterSsrQuality } from "./waterSsr.ts";
 import type { createWaterSceneColor } from "./waterSceneColor.ts";
+import { createRiverFallNodes, type RiverFallLook } from "./riverFall.ts";
 import { oceanRefraction, type createWaterSceneDepth } from "./waterSceneDepth.ts";
 import foamUrl from "./water-foam.png?url";
 
@@ -94,7 +96,7 @@ interface WaterMaterialOptions {
     readonly absorptionDistance: number;
     readonly foamStrength: number;
     readonly roughness: number;
-    readonly reflectionMode: "off" | "environment" | "planar";
+    readonly reflectionMode: "off" | "environment" | "planar" | "ssr";
     readonly reflectionStrength: number;
   };
   readonly ocean?: ReturnType<typeof createOceanDepth>;
@@ -107,6 +109,10 @@ interface WaterMaterialOptions {
   readonly waveHeight: number;
   readonly flowSpeed: number;
   readonly river: boolean;
+  /** Set for a lake or river that reflects the screen (waterSsr.ts). */
+  readonly ssr?: { readonly sceneDepth: ReturnType<typeof createWaterSceneDepth>; readonly quality: WaterSsrQuality };
+  /** Set only for a river whose ribbon has falls: its geometry then carries `waterFall` and `waterPlunge`. */
+  readonly falls?: RiverFallLook;
   readonly foamTexture: Texture;
   readonly sheltered?: (position: Node<"vec3">) => Node<"float">;
   /** The lake's or ocean's shore motion (PLE-11): its clock, the shore wave and the foam's open-water direction. */
@@ -355,9 +361,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     return broken.add(wash).add(residue).mul(foamStrength.mul(3.5)).mul(mouth)
       .mul(smoothstep(0, OCEAN_FILM_BLEND_DEPTH, shoreDepth));
   })() : float(0);
+  const fall = options.falls ? createRiverFallNodes(options.falls, options.foamTexture, meanPosition, time) : null;
   const waterFoam = clamp(crest.add(shore.mul(shorePhase)).add(ambient).mul(grain).mul(foamStrength)
     .add(surfFoam).add(wheelEffect.z), 0, 1);
-  const foam = ice ? waterFoam.mul(ice.open) : waterFoam;
+  const foam = ice ? waterFoam.mul(ice.open) : fall ? fall.foam(waterFoam) : waterFoam;
   // Diffuse scattering in a layer of bubbles supplies the fill that a
   // planar reflection cannot provide. Let it follow the daylight at dusk.
   const foamLight = ocean && options.oceanSun ? vec3(0.74, 0.88, 0.93).mul(foam)
@@ -402,19 +409,25 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       material.backdropNode = options.sceneColor.sample(ray?.xy ?? screenUV).rgb.mul(columnTint);
       material.backdropAlphaNode = clear.mul(float(1).sub(foam)).mul(0.87);
     } else {
-      material.opacityNode = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+      const opacity = mix(float(1).sub(transmittance.mul(0.76)), 0.98, foam).mul(smoothstep(0, 0.025, depth));
+      material.opacityNode = fall ? opacity.mul(fall.cover) : opacity;
       material.backdropNode = options.sceneColor.sample(refractedUv).rgb;
       material.backdropAlphaNode = transmittance.mul(float(1).sub(foam)).mul(0.4);
     }
   }
+  const screenReflection = uniform(true);
+  const { ssr } = options;
+  // Half the ripples bend the ray: the full slope scatters far banks into noise. Foam and falls reflect little (roughness).
+  const seen = ssr ? waterScreenReflection(ssr.sceneDepth, options.sceneColor, normalize(normalView.add(finalNormal)), ssr.quality, screenReflection) : null;
   // Three uses scene.environmentIntensity for the scene-owned PMREM.
   // Apply the body's own reflection control to that radiance as well.
-  if (lakeBody || ocean) {
+  if (lakeBody || ocean || seen) {
     const setupEnvironment = material.setupEnvironment.bind(material);
     material.setupEnvironment = (builder) => {
       const environment = setupEnvironment(builder);
       const scene = (builder as unknown as { environmentNode: Node | null }).environmentNode;
       if (lakeBody && material.envNode !== null && scene) return new DiffuseEnvironmentNode(scene);
+      if (seen && material.envNode === null) return new ScreenReflectionEnvironmentNode(scene ?? vec3(0), seen, reflectionGain);
       if (environment?.envNode && material.envNode === null) {
         const radiance: ShaderNode = environment.envNode;
         environment.envNode = radiance.mul(reflectionGain);
@@ -465,6 +478,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
         tracks[i]!.set(mark.x, mark.z, mark.age, mark.strength);
       }
     },
+    /** Screen space reflection on or off (the quality profile); no rebuild. */
+    setScreenReflection(on: boolean) { screenReflection.value = on; },
     setIce: lake?.iceState.set,
     setWheelRipples: wheelRipples?.set,
     /**

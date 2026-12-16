@@ -8,12 +8,18 @@ const appearance = {
   roughness: num({ min: 0.04, max: 1, default: 0.16 }),
   foamStrength: num({ min: 0, max: 2, default: 0.75 }),
   reflectionMode: enumOf(["off", "environment", "planar"], { default: "planar" }),
-  reflectionQuality: enumOf(["low", "medium", "high"], { default: "medium" }),
+  reflectionQuality: enumOf(["low", "medium", "high"], { default: "medium", hint: "Planar yansımanın çözünürlüğü; SSR'da ışının adım sayısı." }),
   reflectionStrength: num({ min: 0, max: 2, default: 1 }),
   reflectionRealtime: bool({ default: false, label: "Realtime Reflection", hint: "Planar yansıma her karede yeniden çizilir. Kapalıyken yalnız Reflection Interval aralığında çizilir, aradaki karelerde son görüntü dünyaya sabit kalır; çok daha ucuzdur." }),
   reflectionInterval: num({ min: 16, max: 1000, default: 50, step: 1, slider: [16, 500], label: "Reflection Interval (ms)", hint: "Realtime Reflection kapalıyken planar yansımanın iki çizimi arasındaki en kısa süre. Büyüdükçe ucuzlar; yansımadaki hareketli nesneler geriden gelir." }),
   caustics: bool({ default: true }),
 };
+
+/** A lake and a river may also reflect what is on screen (render/water/waterSsr.ts). */
+const inlandReflectionMode = enumOf(["off", "environment", "planar", "ssr"], {
+  default: "planar", labels: { off: "Off", environment: "Environment", planar: "Planar", ssr: "SSR" },
+  hint: "Environment yalnız gökyüzünü yansıtır. Planar sahneyi su düzleminden yeniden çizer. SSR ekranda görünenleri yansıtır, ekran dışında gökyüzüne döner; kalite profilinin su kalitesi Low iken kapanır.",
+});
 
 const shoreWetness = {
   shoreWetness: bool({ default: true }),
@@ -102,7 +108,7 @@ export const Lake = defineComponent("forge.lake", 1, {
   deepColor: color({ default: "#234f4b" }),
   absorptionDistance: num({ min: 0.01, max: 100, default: 2 }),
   roughness: num({ min: 0.04, max: 1, default: 0.2 }),
-  reflectionMode: enumOf(["off", "environment", "planar"], { default: "planar" }),
+  reflectionMode: inlandReflectionMode,
   reflectionStrength: num({ min: 0, max: 2, default: 0.34 }),
   opacity: num({ min: 0, max: 1, default: 0.35 }),
   bedVisibility: num({ min: 0, max: 1, default: 0.9 }),
@@ -126,7 +132,17 @@ export const River = defineComponent("forge.river", 1, {
   widthScale: num({ min: 0.1, max: 4, default: 1 }),
   flowSpeed: num({ min: 0, max: 16, default: 1.2, label: "Flow Speed (m/s)" }),
   waveHeight: num({ min: 0, max: 0.3, default: 0.015, label: "Wave Height (m)" }),
+  // Falls are not stored: they are the spline's own steep stretches (engine/water/riverFalls.ts).
+  waterfalls: object({
+    enabled: bool({ default: true, hint: "Spline'ın 45 dereceden dik kesimleri şelale olarak çizilir. Şelaleli nehirde Planar yerine Environment yansıma kullanılır; SSR seçiliyse o kalır." }),
+    width: num({ min: 0.3, max: 2, default: 1, label: "Sheet Width", hint: "Su perdesinin genişliği; 1 dudaktaki su genişliği." }),
+    foam: num({ min: 0, max: 1, default: 0.75, label: "Whitewater", hint: "Düşerken suyun ne kadar beyazladığı." }),
+    breakup: num({ min: 0, max: 1, default: 0.45, hint: "Perdenin aşağı indikçe tellere ayrılması." }),
+    strands: num({ min: 0.2, max: 4, default: 1, label: "Strand Density", hint: "Su tellerinin sıklığı; büyüdükçe teller incelir." }),
+    plunge: num({ min: 0, max: 2, default: 1, label: "Plunge Foam", hint: "Suyun dibe çarptığı yerdeki köpük." }),
+  }, { label: "Waterfalls" }),
   ...appearance,
+  reflectionMode: inlandReflectionMode,
   ...shoreWetness,
 }, { label: "River", hint: "Terrain üzerindeki su spline'ını kullanır." });
 

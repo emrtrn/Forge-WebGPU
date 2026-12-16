@@ -79,6 +79,8 @@ interface Surface {
   readonly lakeShape?: Omit<LakeShape, "version">;
   /** The lake's or ocean's shore motion (PLE-11), shared by its material and its terrain effect. */
   readonly shore?: ShoreMotion;
+  /** Waterfalls on a river (engine/water/riverFalls.ts). */
+  readonly falls?: number;
   /** The shape version this surface published; released surfaces remove only their own. */
   published?: number;
   material: ReturnType<typeof createWaterMaterial>;
@@ -172,7 +174,7 @@ export default defineRenderBinding({
       return { textures: guids.length === 2 && detail && surface ? { detail, surface } : null, release };
     }
 
-    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions, shore?: ShoreMotion) {
+    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions, shore?: ShoreMotion, falls = 0) {
       sceneColor ??= createWaterSceneColor();
       return createWaterMaterial({
         ...(shore ? { shore } : {}),
@@ -186,6 +188,8 @@ export default defineRenderBinding({
         waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
         flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,
         river: authored.kind === "river",
+        ...(authored.kind !== "ocean" && authored.data.reflectionMode === "ssr" ? { ssr: { sceneDepth: opaqueDepth(), quality: authored.data.reflectionQuality } } : {}),
+        ...(authored.kind === "river" && falls > 0 ? { falls: authored.data.waterfalls } : {}),
         foamTexture: foamTexture ??= loadWaterFoamTexture(),
         // Not on the ocean: its fragment stage is at WebGPU's 16 sampled-texture limit, and the cover's two
         // depth cascades (rain ripples under roofs) would push it past and fail the pipeline.
@@ -196,7 +200,8 @@ export default defineRenderBinding({
     function registerReflection(surface: Surface) {
       const { data } = surface.authored;
       reflections?.set(surface.mesh, surface.material, {
-        level: surface.mesh.position.y, mode: data.reflectionMode === "planar" ? "planar" : "environment",
+        // One plane cannot follow a river that falls tens of metres (user decision 2026-12-16).
+        level: surface.mesh.position.y, mode: data.reflectionMode === "planar" && !surface.falls ? "planar" : "environment",
         quality: data.reflectionQuality,
         // The ice has its own live reflection strength even when open water reflects nothing.
         planarStrength: surface.authored.kind === "lake" ? 1 : data.reflectionStrength, screenRefraction: true,
@@ -210,8 +215,8 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore"> = {}, lake?: LakeMaterialOptions): Surface {
-      const material = makeMaterial(authored, extra.ocean, lake, extra.shore);
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore" | "falls"> = {}, lake?: LakeMaterialOptions): Surface {
+      const material = makeMaterial(authored, extra.ocean, lake, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
       mesh.position.set(...anchor);
@@ -339,17 +344,22 @@ export default defineRenderBinding({
           if (!first) return null;
           const ribbon = buildRiverWaterRibbon(spline, {
             surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, sampleSpacing: Math.min(def.spacing, 1.25),
+            ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
             heightAt: (x, z) => {
               const height = heightAt(x + anchor[0], z + anchor[2]);
               return height === null ? null : height - anchor[1];
             },
           });
           if (!ribbon.indices.length || !ribbon.bedDepths.some((depth) => depth > 0)) return null;
-          const query = new RiverSurfaceQuery(ribbon, anchor);
+          const query = new RiverSurfaceQuery(ribbon.surface, anchor);
           const sample = (x: number, z: number) => query.sampleAt(x, z);
           const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
           geometry.setAttribute("waterCourse", new Float32BufferAttribute(ribbon.uvs.filter((_, index) => index % 2 === 0).map((u) => u * 3), 1));
           geometry.setAttribute("waterFoam", new Float32BufferAttribute(ribbon.foamMasks, 1));
+          if (ribbon.falls.length) {
+            geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
+            geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
+          }
           const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
           const start = worldSpline.points[0]?.position;
           const end = b?.position;
@@ -378,7 +388,12 @@ export default defineRenderBinding({
           try {
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
-            return createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow, { ...extra, effect, ...(planar ? { planar } : {}) });
+            const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
+              { ...extra, effect, falls: ribbon.falls.length, ...(planar ? { planar } : {}) });
+            // A fall often comes into view all at once: its own shader compiles before the river is drawn.
+            if (ribbon.falls.length) await ctx.prepare?.([surface.mesh], signal)
+              .catch((error: unknown) => console.warn("forge render: river falls warmup failed", error));
+            return surface;
           } catch (error) {
             effect?.dispose();
             geometry.dispose();
@@ -454,7 +469,7 @@ export default defineRenderBinding({
           releaseSurface(entry.surface);
         }
         entry.surface = surface;
-        entry.status = surface ? "Hazır." : "Su seviyesi kuru.";
+        entry.status = surface ? surface.falls ? `Hazır. ${surface.falls} şelale.` : "Hazır." : "Su seviyesi kuru.";
         if (surface) {
           if (surface.lakeShape && entry.authored.kind === "lake") {
             const amount = iceAmount(entry.authored.data);
@@ -645,6 +660,7 @@ export default defineRenderBinding({
               ocean.simulatedAt = seconds;
             }
           }
+          surface.material.setScreenReflection(quality !== "low");
           surface.material.update(seconds, rain);
           if (surface.wheels && dt > 0) {
             surface.wheels.setLimit(quality === "low" ? 4 : quality === "medium" ? 8 : 12);

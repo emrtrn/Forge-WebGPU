@@ -1,5 +1,8 @@
 // Pure ribbon geometry ported from Forge WebGL engine/render-three/riverWater.ts @ forge-webgl-final.
+import type { Vec3 } from "../../core/index.ts";
 import { splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplinePolylineSample } from "../terrain/landscape.ts";
+import { RIVER_FALL_RUNOUT, riverFallSegments, shapeRiverFalls, type RiverFallShape } from "./riverFalls.ts";
+import type { RiverSurfaceData } from "./riverSurface.ts";
 
 export interface RiverSegmentProfile {
   readonly splineSegmentRef: string;
@@ -21,6 +24,11 @@ export interface RiverWaterRibbonData {
   lateralOffsets: number[];
   flowSpeedMultipliers: number[];
   indices: number[];
+  falls: { height: number; lip: Vec3; foot: Vec3 }[];
+  /** Weight, lateral metres, age in seconds and normalized distance from the centre. */
+  fall: number[];
+  plunge: number[];
+  surface: RiverSurfaceData;
 }
 
 export interface BuildRiverWaterRibbonOptions {
@@ -36,6 +44,7 @@ export interface BuildRiverWaterRibbonOptions {
   heightAt?: (x: number, z: number) => number | null;
   /** Per-segment flow/rapid overrides keyed by the Landscape spline segment id. */
   segmentProfiles?: readonly RiverSegmentProfile[];
+  falls?: { readonly width: number };
 }
 
 interface RiverPolylineSample extends LandscapeSplinePolylineSample {
@@ -44,9 +53,17 @@ interface RiverPolylineSample extends LandscapeSplinePolylineSample {
 
 interface RiverSample extends RiverPolylineSample {
   distance: number;
+  fallAge?: number;
+  sheet?: RiverFallShape;
+  spans?: { left: number; right: number };
+  /** Just below a fall: the terrain's ramp can end past the foot, and the water runs over it this far from the centre. */
+  runout?: { left: number; right: number };
+  plunge?: number;
 }
 
 const EPSILON = 1e-5;
+/** Below a fall the ground is read this far to either side of a vertex as well: the ramp has edges between two of them. */
+const RUNOUT_PROBES = [0.6, -0.6] as const;
 const DEFAULT_SAMPLE_SPACING = 1.25;
 const DEFAULT_NORMAL_TILE_LENGTH = 3;
 const MAX_RIVER_VERTICES = 1_048_576;
@@ -70,7 +87,7 @@ export function riverFoamTrail(distances: readonly number[], rapidness: readonly
  * Branches become independent strips in the same geometry until the dedicated
  * junction/flow-map phase supplies a junction patch.
  */
-function riverChains(spline: ForgeLandscapeSpline, sampleSpacing: number): RiverSample[][] {
+function riverChains(spline: ForgeLandscapeSpline, sampleSpacing: number, fallSegments: ReadonlySet<string>) {
   const piecesBySegment = new Map<string, RiverPolylineSample[]>();
   for (const sub of splineToPolyline(spline, 24)) {
     const pieces = piecesBySegment.get(sub.segment.id) ?? [];
@@ -103,7 +120,7 @@ function riverChains(spline: ForgeLandscapeSpline, sampleSpacing: number): River
   const starts = spline.segments.filter((segment) => !incoming.has(segment.startPointId));
   const pending = [...starts, ...spline.segments];
   const used = new Set<string>();
-  const chains: RiverSample[][] = [];
+  const chains: { samples: RiverSample[]; falls: RiverFallShape[] }[] = [];
   for (const seed of pending) {
     if (used.has(seed.id)) continue;
     const samples: RiverPolylineSample[] = [];
@@ -115,16 +132,106 @@ function riverChains(spline: ForgeLandscapeSpline, sampleSpacing: number): River
       segment = (outgoing.get(segment.endPointId) ?? []).find((next) => !used.has(next.id));
     }
     if (samples.length < 2) continue;
+    const shaped = shapeRiverFalls(samples, fallSegments);
     let distance = 0;
-    chains.push(samples.map((sample, index) => {
+    const rows = shaped.samples.map((sample, index) => {
       if (index > 0) {
-        const previous = samples[index - 1]!.position;
+        const previous = shaped.samples[index - 1]!.position;
         distance += Math.hypot(sample.position[0] - previous[0], sample.position[1] - previous[1], sample.position[2] - previous[2]);
       }
       return { ...sample, distance };
-    }));
+    });
+    chains.push({ samples: rows, falls: shaped.falls });
   }
   return chains;
+}
+
+function rowFlow(chain: RiverSample[], index: number) {
+  const previous = chain[Math.max(0, index - 1)]!.position;
+  const next = chain[Math.min(chain.length - 1, index + 1)]!.position;
+  let dx = next[0] - previous[0];
+  let dz = next[2] - previous[2];
+  const sheet = chain[index]!.sheet;
+  if (dx === 0 && dz === 0 && sheet) {
+    // A vertical sheet still needs a horizontal axis for its width.
+    const a = chain[Math.max(0, sheet.row - 1)]!.position;
+    const b = chain[Math.min(chain.length - 1, sheet.foot + 1)]!.position;
+    dx = b[0] - a[0];
+    dz = b[2] - a[2];
+    if (dx === 0 && dz === 0) dz = 1;
+  }
+  const length = Math.hypot(dx, dz) || 1;
+  return { flowX: dx / length, flowZ: dz / length, length };
+}
+
+function sheetSpans(
+  chain: RiverSample[], row: number, options: BuildRiverWaterRibbonOptions, referenceHeight: number,
+) {
+  const lip = chain[row]!;
+  const full = lip.width * options.widthScale;
+  const { heightAt } = options;
+  let left = Infinity, right = Infinity;
+  for (let i = row - 1; heightAt && i >= 0; i--) {
+    const sample = chain[i]!;
+    const distance = lip.distance - sample.distance;
+    if (distance > 10) break;
+    if (distance < 1.5 || sample.sheet) continue;
+    const { flowX, flowZ } = rowFlow(chain, i);
+    const [x, y, z] = sample.position;
+    const surface = options.surfaceLevel + (y - referenceHeight);
+    const span = (side: number) => {
+      let wet = 0;
+      for (let offset = 0; offset <= sample.width * options.widthScale; offset += 0.25) {
+        const ground = heightAt(x - flowZ * side * offset, z + flowX * side * offset);
+        if (ground === null || ground >= surface) break;
+        wet = offset;
+      }
+      return wet < 0.5 ? Infinity : wet;
+    };
+    left = Math.min(left, span(-1));
+    right = Math.min(right, span(1));
+  }
+  const scaled = (span: number) =>
+    Math.min(full, Math.max(0.5, (Number.isFinite(span) ? span : full / 2) * options.falls!.width));
+  return { left: scaled(left), right: scaled(right) };
+}
+
+function applyFalls(
+  chain: RiverSample[], falls: RiverFallShape[], options: BuildRiverWaterRibbonOptions, referenceHeight: number,
+) {
+  for (const [index, fall] of falls.entries()) {
+    const { row, foot, height } = fall;
+    const spans = sheetSpans(chain, row, options, referenceHeight);
+    for (let i = row; i <= foot; i++) {
+      chain[i]!.sheet = fall;
+      chain[i]!.spans = spans;
+    }
+    for (let i = row - 1; i >= 0; i--) {
+      const sample = chain[i]!;
+      const distance = chain[row]!.distance - sample.distance;
+      if (distance >= 4 || sample.sheet) break;
+      const t = Math.max(0, (distance - 1) / 3);
+      const blend = t * t * (3 - 2 * t);
+      const full = sample.width * options.widthScale;
+      sample.spans = {
+        left: spans.left + (full - spans.left) * blend,
+        right: spans.right + (full - spans.right) * blend,
+      };
+    }
+    const end = falls[index + 1]?.row ?? chain.length;
+    for (let i = foot; i < end; i++) {
+      const sample = chain[i]!;
+      const past = sample.distance - chain[foot]!.distance;
+      if (past < RIVER_FALL_RUNOUT) {
+        sample.runout = spans;
+        const t = past / RIVER_FALL_RUNOUT, blend = t * t * (3 - 2 * t), full = sample.width * options.widthScale;
+        if (i > foot) sample.spans = { left: spans.left + (full - spans.left) * blend, right: spans.right + (full - spans.right) * blend };
+      }
+      const plunge = Math.exp(-past / (1.5 + 0.35 * height));
+      if (plunge < 0.01) break;
+      sample.plunge = plunge;
+    }
+  }
 }
 
 /** Builds a spline ribbon with arc-length UVs and per-vertex flow data. */
@@ -152,19 +259,30 @@ export function buildRiverWaterRibbon(
   const tileLength = Math.max(EPSILON, options.normalTileLength ?? DEFAULT_NORMAL_TILE_LENGTH);
   const profiles = new Map((options.segmentProfiles ?? []).map((profile) => [profile.splineSegmentRef, profile]));
   const referenceHeight = spline.points[0]?.position[1] ?? 0;
+  const chains = riverChains(spline, sampleSpacing, options.falls ? riverFallSegments(spline) : new Set<string>());
+  const hasFalls = chains.some(chain => chain.falls.length > 0);
+  const falls: RiverWaterRibbonData["falls"] = [];
+  const fall: number[] = [];
+  const plunge: number[] = [];
+  const surfacePositions = hasFalls ? [] : positions;
+  const surfaceDepths = hasFalls ? [] : bedDepths;
+  const localPosition = ({ position: [x, y, z] }: RiverSample): Vec3 => [x, options.surfaceLevel + (y - referenceHeight), z];
   let vertexBase = 0;
-  for (const chain of riverChains(spline, sampleSpacing)) {
+  for (const { samples: chain, falls: shapes } of chains) {
     if (positions.length / 3 + chain.length * width > MAX_RIVER_VERTICES) throw new Error("River Water exceeds the ribbon vertex budget");
+    applyFalls(chain, shapes, options, referenceHeight);
+    for (const { row, foot, height } of shapes) {
+      falls.push({ height, lip: localPosition(chain[row]!), foot: localPosition(chain[foot]!) });
+    }
     const chainRapidness: number[] = [];
     for (let index = 0; index < chain.length; index += 1) {
       const sample = chain[index]!;
+      const { sheet, spans, runout, fallAge = 0 } = sample;
+      const interior = sheet && index > sheet.row && index < sheet.foot;
+      const weight = sheet ? Math.min(1, 4 * fallAge / sheet.seconds) : 0;
       const previous = chain[Math.max(0, index - 1)]!;
       const next = chain[Math.min(chain.length - 1, index + 1)]!;
-      const dx = next.position[0] - previous.position[0];
-      const dz = next.position[2] - previous.position[2];
-      const length = Math.hypot(dx, dz) || 1;
-      const flowX = dx / length;
-      const flowZ = dz / length;
+      const { flowX, flowZ, length } = rowFlow(chain, index);
       const previousDx = sample.position[0] - previous.position[0];
       const previousDz = sample.position[2] - previous.position[2];
       const nextDx = next.position[0] - sample.position[0];
@@ -178,7 +296,7 @@ export function buildRiverWaterRibbon(
       const slope = Math.abs(next.position[1] - previous.position[1]) / Math.max(length, EPSILON);
       const localRapidness = Math.min(1, turn * 1.5 + slope * 0.75);
       const profile = profiles.get(sample.segmentId);
-      const segmentRapidness = Math.max(localRapidness, profile?.rapidness ?? 0);
+      const segmentRapidness = interior ? 1 : Math.max(localRapidness, profile?.rapidness ?? 0);
       chainRapidness.push(segmentRapidness);
       const flowSpeedMultiplier = profile?.flowSpeedMultiplier ?? 1;
       const sideX = -flowZ;
@@ -188,17 +306,30 @@ export function buildRiverWaterRibbon(
       const surfaceHeight = options.surfaceLevel + (sample.position[1] - referenceHeight);
       for (let lateral = 0; lateral < width; lateral += 1) {
         const v = lateral / (width - 1);
-        const offset = (v - 0.5) * 2 * sample.width * options.widthScale;
+        const lateralScale = (v - 0.5) * 2;
+        const offset = spans ? lateralScale * (v < 0.5 ? spans.left : spans.right) : lateralScale * sample.width * options.widthScale;
         const x = sample.position[0] + sideX * offset;
         const z = sample.position[2] + sideZ * offset;
-        positions.push(x, surfaceHeight, z);
+        const terrainHeight = options.heightAt ? options.heightAt(x, z) : surfaceHeight - 1;
+        const sheetGround = interior ? terrainHeight : null;
+        const over = runout && terrainHeight !== null && offset >= -runout.left && offset <= runout.right;
+        const level = over ? RUNOUT_PROBES.reduce((most, aside) =>
+          Math.max(most, (options.heightAt?.(x + sideX * aside, z + sideZ * aside) ?? -Infinity) + 0.12), Math.max(surfaceHeight, terrainHeight + 0.12)) : surfaceHeight;
+        const depth = terrainHeight === null ? 0 : level - terrainHeight;
+        positions.push(x, sheetGround === null ? level : Math.max(surfaceHeight, sheetGround + 0.12), z);
         uvs.push(sample.distance / tileLength, v);
         flowDirections.push(flowX, flowZ);
-        shoreDistances.push(Math.abs(v - 0.5) * 2);
-        const terrainHeight = options.heightAt ? options.heightAt(x, z) : surfaceHeight - 1;
+        shoreDistances.push(Math.abs(lateralScale));
         valid.push(terrainHeight !== null);
-        bedDepths.push(terrainHeight === null ? 0 : surfaceHeight - terrainHeight);
-        waterDepths.push(terrainHeight === null ? 0 : Math.max(0, surfaceHeight - terrainHeight));
+        bedDepths.push(sheetGround === null ? depth : 0.5);
+        waterDepths.push(sheetGround === null ? Math.max(0, depth) : 0.5);
+        if (hasFalls) {
+          fall.push(weight, offset, fallAge, sheet ? Math.abs(lateralScale) : 0);
+          plunge.push(sample.plunge ?? 0);
+          // Queries see only the wet film on the rock behind a falling sheet.
+          surfacePositions.push(x, sheetGround === null ? level : sheetGround + 0.1, z);
+          surfaceDepths.push(sheetGround === null ? depth : 0.1);
+        }
         rapidness.push(segmentRapidness);
         lateralOffsets.push(offset);
         flowSpeedMultipliers.push(flowSpeedMultiplier);
@@ -217,5 +348,9 @@ export function buildRiverWaterRibbon(
     }
     vertexBase += chain.length * width;
   }
-  return { bedDepths, positions, uvs, flowDirections, shoreDistances, waterDepths, rapidness, foamMasks, lateralOffsets, flowSpeedMultipliers, indices };
+  const surface = { positions: surfacePositions, bedDepths: surfaceDepths, indices, flowDirections, flowSpeedMultipliers };
+  return {
+    bedDepths, positions, uvs, flowDirections, shoreDistances, waterDepths, rapidness, foamMasks, lateralOffsets,
+    flowSpeedMultipliers, indices, falls, fall, plunge, surface,
+  };
 }

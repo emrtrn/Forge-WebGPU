@@ -35,7 +35,11 @@ class WaterSceneColorNode extends ViewportTextureNode {
 
   override clone(): this {
     // TextureNode.sample attaches the clone to the source's render-target cache.
-    return new WaterSceneColorNode(this.value, this.copies) as this;
+    const copy = new WaterSceneColorNode(this.value, this.copies);
+    // `.level()` clones a sample once more: without these it would read the fragment's own place.
+    copy.uvNode = this.uvNode;
+    copy.levelNode = this.levelNode;
+    return copy as this;
   }
 
   override updateBefore(frame: Parameters<ViewportTextureNode["updateBefore"]>[0]) {
