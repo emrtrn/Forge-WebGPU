@@ -7,10 +7,12 @@
 // the live precipitation drives the surface (surfaceCondition.ts); without it
 // 5a's independent targets and rates run exactly as before. Automatic weather
 // (autoWeather.ts) picks the next weather while it runs; a weather the game
-// asks for turns it off until `setAutoWeather(true)`.
+// asks for turns it off until `setAutoWeather(true)`. Automatic seasons
+// (autoSeason.ts) follow the same rules.
 import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
 import type { WorldEnvironmentState } from "./environmentResolve.ts";
 import { stateFromDefaults } from "./environmentResolve.ts";
+import { AUTO_SEASON_DEFAULTS, seasonAfter, seasonStaySeconds, seasonTransitionSeconds, type AutoSeasonSettings } from "./autoSeason.ts";
 import {
   advanceTimeTransition,
   startTimeTransition,
@@ -50,12 +52,18 @@ export const SNOW_DEPTH_LIMIT = 2;
 /** A level's surface settings the controller reads (the World Environment's `surface` group). */
 export type SurfaceSettings = Partial<SurfaceConditionRates> & { readonly weatherDrivesSurface?: boolean; readonly seasonMelt?: SeasonMelt };
 
-/**
- * Automatic weather as a save keeps it. `mode`: `level` follows the level's
- * setting, `on` / `off` is the game's own choice over it. `remaining` 0 while it does not run.
- */
+/** `level` follows the level's setting, `on` / `off` is the game's own choice over it. */
+export type AutoMode = "level" | "on" | "off";
+
+/** Automatic seasons as a save keeps them. `remaining` (simulation seconds) is 0 while they do not run. */
+export interface SavedAutoSeason {
+  readonly mode: AutoMode;
+  readonly remaining: number;
+}
+
+/** Automatic weather as a save keeps it. `remaining` 0 while it does not run. */
 export interface SavedAutoWeather {
-  readonly mode: "level" | "on" | "off";
+  readonly mode: AutoMode;
   readonly rng: number;
   readonly remaining: number;
   readonly next: WeatherPreset | "none";
@@ -99,14 +107,23 @@ export interface WorldEnvironmentService {
   transitionTo(request: TimeTransitionRequest): Promise<boolean>;
   /** A timed transition is running. */
   readonly transitioning: boolean;
-  /** Jumps to the season at once; ends a running season change (its promise resolves false). */
+  /** Jumps to the season at once; ends a running season change (its promise resolves false). Turns automatic seasons off. */
   setSeason(season: Season): void;
   /**
    * Moves to `season` over `seconds` of simulation time (vegetation plan
    * §6.9: plants' leaves and colours follow the progress). Resolves true when
    * reached, false when cut short. No seconds, or the same season, sets it at once.
+   * Turns automatic seasons off.
    */
   transitionSeason(request: { season: Season; seconds: number }): Promise<boolean>;
+  /** Automatic seasons run: each season becomes the next by itself. */
+  readonly autoSeason: boolean;
+  /**
+   * Turns automatic seasons on or off for this run, over the level's own
+   * setting (its durations are used). On: the season shown stays its full
+   * time first. `setSeason` and `transitionSeason` turn them off.
+   */
+  setAutoSeason(on: boolean): void;
   /** Sets the weather at once; ends a running weather change (its promise resolves false). Turns automatic weather off. */
   setWeather(preset: WeatherPreset, intensity?: number): void;
   /**
@@ -159,10 +176,14 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   private settleSeason: ((reached: boolean) => void) | null = null;
   private settleWeather: ((reached: boolean) => void) | null = null;
   private autoSettings: AutoWeatherSettings = AUTO_WEATHER_DEFAULTS;
-  private autoMode: SavedAutoWeather["mode"] = "level";
+  private autoMode: AutoMode = "level";
   /** Null while automatic weather does not run. */
   private auto: AutoWeatherState | null = null;
   private autoRng = 0;
+  private seasonSettings: AutoSeasonSettings = AUTO_SEASON_DEFAULTS;
+  private seasonMode: AutoMode = "level";
+  /** Simulation seconds until the next season; null while automatic seasons do not run. */
+  private seasonLeft: number | null = null;
   private readonly random: () => number;
 
   /** `random` starts the automatic weather of a level without a seed of its own. */
@@ -171,7 +192,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   }
 
   /** Starts from a level's actor; null (no actor, or a hidden one) leaves no state. */
-  load(actor: LayoutWorldEnvironment | null | undefined, surface: SurfaceSettings = SURFACE_CONDITION_RATES, auto: AutoWeatherSettings = AUTO_WEATHER_DEFAULTS): void {
+  load(actor: LayoutWorldEnvironment | null | undefined, surface: SurfaceSettings = SURFACE_CONDITION_RATES, auto: AutoWeatherSettings = AUTO_WEATHER_DEFAULTS, seasons: AutoSeasonSettings = AUTO_SEASON_DEFAULTS): void {
     this.endTransition(false);
     this.endSeason(false);
     this.endWeather(false);
@@ -180,6 +201,9 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.auto = null;
     this.autoMode = "level";
     this.autoSettings = auto;
+    this.seasonMode = "level";
+    this.seasonSettings = seasons;
+    this.seasonLeft = null;
     this.autoRng = auto.seed > 0 ? auto.seed >>> 0 : Math.floor(this.random() * 4294967296) >>> 0;
     this.stateRevision += 1;
     if (!actor) return;
@@ -193,6 +217,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.snowSpread = env.surface.snowSpread ?? 1;
     this.drivenByWeather = surface.weatherDrivesSurface === true;
     if (auto.enabled) this.startAuto();
+    if (seasons.enabled) this.seasonLeft = seasonStaySeconds(seasons);
     this.emit();
   }
 
@@ -238,22 +263,30 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   /**
    * Advances by simulation seconds (already paused/scaled by `TimeControl`).
    * A running transition moves the hour; the clock's own day length waits
-   * until it is done. Automatic weather splits the step where it changes the
-   * weather, so a long one (the editor's Simulate) runs the same weather.
+   * until it is done. Automatic weather and seasons split the step where they
+   * change, so a long one (the editor's Simulate) runs the same weather.
    */
   advance(simulationSeconds: number): void {
     if (!Number.isFinite(simulationSeconds) || simulationSeconds <= 0) return;
     let left = simulationSeconds;
-    while (this.auto && left >= this.auto.remaining) {
-      const part = this.auto.remaining;
-      left -= part;
-      this.auto.remaining = 0;
-      if (part > 0) this.step(part);
+    for (;;) {
+      const due = Math.min(this.auto?.remaining ?? Infinity, this.seasonLeft ?? Infinity);
+      if (left < due) break;
+      left -= due;
+      this.countDown(due);
+      if (due > 0) this.step(due);
+      // The season first: the next weather is drawn from it.
+      this.changeAutoSeason();
       this.changeAutoWeather();
     }
     if (!(left > 0)) return;
-    if (this.auto) this.auto.remaining -= left;
+    this.countDown(left);
     this.step(left);
+  }
+
+  private countDown(seconds: number): void {
+    if (this.auto) this.auto.remaining -= seconds;
+    if (this.seasonLeft !== null) this.seasonLeft -= seconds;
   }
 
   private step(simulationSeconds: number): void {
@@ -340,8 +373,44 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     });
   }
 
+  get autoSeason(): boolean {
+    return this.seasonLeft !== null;
+  }
+
+  setAutoSeason(on: boolean): void {
+    if (!this.state || on === this.autoSeason) return;
+    this.seasonMode = on === this.seasonSettings.enabled ? "level" : on ? "on" : "off";
+    this.seasonLeft = on ? seasonStaySeconds(this.seasonSettings) : null;
+    this.emit();
+  }
+
+  /** Automatic seasons for a save, and the editor's read-out. */
+  getAutoSeason(): SavedAutoSeason {
+    return { mode: this.seasonMode, remaining: this.seasonLeft ?? 0 };
+  }
+
+  /** The game (or the editor's preview) chose a season itself. */
+  private holdAutoSeason(): void {
+    if (this.seasonLeft === null) return;
+    this.seasonLeft = null;
+    this.seasonMode = this.seasonSettings.enabled ? "off" : "level";
+  }
+
+  private changeAutoSeason(): void {
+    if (this.seasonLeft === null || this.seasonLeft > 0 || !this.state) return;
+    const seconds = seasonTransitionSeconds(this.seasonSettings);
+    this.seasonLeft = seconds + seasonStaySeconds(this.seasonSettings);
+    void this.moveSeason(seasonAfter(this.state.season), seconds);
+  }
+
   setSeason(season: Season): void {
     if (!this.state || !SEASONS.includes(season)) return;
+    this.holdAutoSeason();
+    this.applySeason(season);
+  }
+
+  private applySeason(season: Season): void {
+    if (!this.state) return;
     this.endSeason(false);
     this.state = this.arrived({ ...this.state, season });
     this.autoSeasonChanged();
@@ -350,12 +419,18 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
 
   transitionSeason(request: { season: Season; seconds: number }): Promise<boolean> {
     if (!this.state || !SEASONS.includes(request.season)) return Promise.resolve(false);
-    if (!(Number.isFinite(request.seconds) && request.seconds > 0) || (request.season === this.state.season && this.state.seasonProgress === undefined)) {
-      this.setSeason(request.season);
+    this.holdAutoSeason();
+    return this.moveSeason(request.season, request.seconds);
+  }
+
+  private moveSeason(season: Season, seconds: number): Promise<boolean> {
+    if (!this.state) return Promise.resolve(false);
+    if (!(Number.isFinite(seconds) && seconds > 0) || (season === this.state.season && this.state.seasonProgress === undefined)) {
+      this.applySeason(season);
       return Promise.resolve(true);
     }
     this.endSeason(false);
-    this.state = { ...this.state, seasonFrom: this.state.season, season: request.season, seasonProgress: 0, seasonSeconds: request.seconds };
+    this.state = { ...this.state, seasonFrom: this.state.season, season, seasonProgress: 0, seasonSeconds: seconds };
     this.autoSeasonChanged();
     this.emit();
     return new Promise((resolve) => {
@@ -493,7 +568,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   getSurfaceTarget(): Readonly<SurfaceAmount> { return { ...this.surfaceTarget }; }
 
   /** A7: restore the common WES state; no elapsed time or historical effects. */
-  restore(state: Omit<WorldEnvironmentState, "surface"> & { surface: Partial<SurfaceCondition>; surfaceTarget: SurfaceAmount; autoWeather?: SavedAutoWeather }): void {
+  restore(state: Omit<WorldEnvironmentState, "surface"> & { surface: Partial<SurfaceCondition>; surfaceTarget: SurfaceAmount; autoWeather?: SavedAutoWeather; autoSeason?: SavedAutoSeason }): void {
     this.setHour(state.hour);
     this.setSeason(state.season);
     // A season change saved mid-way goes on from where it was (no history replayed).
@@ -509,6 +584,13 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     }
     this.setSurface(state.surface);
     this.setSurfaceTarget(state.surfaceTarget);
+    const seasons = state.autoSeason;
+    if (this.state && seasons) {
+      this.seasonMode = seasons.mode;
+      const on = seasons.mode === "on" || (seasons.mode === "level" && this.seasonSettings.enabled);
+      this.seasonLeft = !on ? null : seasons.remaining > 0 ? seasons.remaining : seasonStaySeconds(this.seasonSettings);
+      this.emit();
+    }
     const auto = state.autoWeather;
     if (!this.state || !auto) return;
     this.auto = null;

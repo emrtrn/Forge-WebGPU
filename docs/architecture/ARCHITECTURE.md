@@ -249,8 +249,8 @@ rapor §4.7, §4.9): `model:`, `texture:<guid>:<srgb|linear>`,
 katkıları sabit sırayla (world mask → fade → rüzgâr → ıslaklık → göçük;
 rapor §4.9). Çevre tekillerdir (`forge.skyAtmosphere`, `forge.skyLight`:
 IBL + ortam ışığı + arka plan, `forge.cloudLayer`, `forge.worldEnvironment`:
-sabit saat, oyun `transitionTo` ile zamanlı geçirir; hava isteğe bağlı olarak
-mevsime göre kendiliğinden değişir, `engine/environment/autoWeather.ts`); World Environment'ın
+sabit saat, oyun `transitionTo` ile zamanlı geçirir; hava ve mevsim isteğe
+bağlı olarak kendiliğinden ilerler, `engine/environment/autoWeather.ts` / `autoSeason.ts`); World Environment'ın
 yorumu kare başına bir kez `ctx.environment.override`'a, bağlamalar kendi
 parçasını çizer; Sky Light aynı PMREM'e, ölçülmüş hızla yeniden yakalanır
 (rapor §4.9). WES v2 görsel örtüyü simülasyon saniyesiyle yürütür ve A7

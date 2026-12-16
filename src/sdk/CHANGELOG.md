@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.38
+
+API: 3c55958a96e1546b
+
+`WorldEnvironmentService` has automatic seasons: `autoSeason` tells whether
+each season becomes the next by itself, and `setAutoSeason(on)` turns that on
+or off for this run, with the level's season length and transition time.
+`setSeason` and `transitionSeason` turn it off. Saves keep it.
+
 ## 0.1.37
 
 API: d62cbe9b13c2bb2a

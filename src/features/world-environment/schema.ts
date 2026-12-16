@@ -28,7 +28,8 @@
 // covers, and when it stops the surface dries and the snow melts.
 // Automatic weather (2026-12-16): `autoWeather`, the weather changes by itself
 // by the season's chances (engine/environment/autoWeather.ts); off by default.
-// Its countdown and random state are live state.
+// Its countdown and random state are live state. `autoSeason`: the seasons
+// follow each other by themselves (engine/environment/autoSeason.ts); off by default.
 // `surface.seasonMelt`: how fast snow melts in each season (slowly in winter).
 // W5 refinement: `surface.wetSpread` / `snowSpread` / `patchSize`, how far the
 // wet and snow patches reach (look only; neutral at 1).
@@ -95,6 +96,14 @@ export const WorldEnvironment = defineComponent(
       labels: { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter" },
       hint: "Mevsim. Summer level'daki görünümü korur.",
     }),
+    autoSeason: object(
+      {
+        enabled: bool({ default: false, hint: "Oyunda mevsimler kendiliğinden birbirini izler: ilkbahar, yaz, sonbahar, kış. Season ile başlar. Saat ilerlemez. Editörde Preview'daki Auto Season ile izlenir." }),
+        seasonMinutes: num({ min: 0.1, max: 1440, default: 30, step: 0.1, slider: [1, 120], label: "Season Length (min)", hint: "Bir mevsimin süresi, simülasyon dakikası (geçiş hariç)." }),
+        transitionSeconds: num({ min: 1, max: 3600, default: 120, step: 1, slider: [1, 600], label: "Transition (s)", hint: "Bir mevsimden ötekine yumuşak geçişin süresi, simülasyon saniyesi: yapraklar, renkler ve kar erime hızı bu sürede değişir." }),
+      },
+      { label: "Auto Season", hint: "Kendiliğinden ilerleyen mevsimler. Oyun bir mevsim isteyince durur, oyun geri açınca sürer." },
+    ),
     surface: object({
       ...amounts(),
       weatherDrivesSurface: bool({ default: false, label: "Weather Drives Surface", hint: "Açıkken yağış yüzeyi sürer: yağmur ıslatır ve su biriktirir, kar örter ve kalınlaşır; yağış kesilince önce ince ıslaklık, sonra birikinti kurur, kar erir. Kapalıyken örtü yalnız hedefe doğru gider." }),
@@ -353,6 +362,10 @@ export const WorldEnvironment = defineComponent(
           snowDepth: num({ min: 0, max: 2, default: 0 }),
         }),
         surfaceTarget: object(amounts()),
+        autoSeason: object({
+          mode: enumOf(["level", "on", "off"], { default: "level" }),
+          remaining: num({ min: 0, default: 0 }),
+        }),
         // Automatic weather: `level` follows the level's setting, `on` / `off` the game's choice.
         autoWeather: object({
           mode: enumOf(["level", "on", "off"], { default: "level" }),

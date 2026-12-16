@@ -35,10 +35,13 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   Materyalin `puddleAccept`'i yama, birikinti ve halkayı çarpar. Yalnız uniform.
   Otomatik hava (`autoWeather`, varsayılan kapalı; `engine/environment/autoWeather.ts`):
   sıradaki havayı, süresini ve şiddetini mevsimin olasılıkları seçer, değişim
-  aynı zamanlı geçiştir. Aynı hava üst üste gelmez, süre Min / Max arasındadır,
+  aynı zamanlı geçiştir (W2). Aynı hava üst üste gelmez, süre Min / Max arasındadır,
   yağış bulutla başlar ve biter; yeni mevsimde olmayan hava hemen ayrılır. Saat
-  ve mevsim ilerlemez. Oyunun `setWeather` / `transitionWeather` isteği onu
+  ilerlemez. Oyunun `setWeather` / `transitionWeather` isteği onu
   durdurur, `setAutoWeather(true)` sürdürür; sayaç ve rastgele durum kayıttadır.
+  Otomatik mevsim (`autoSeason`, varsayılan kapalı; `engine/environment/autoSeason.ts`):
+  mevsimler sırayla, yazılan uzunluk ve geçiş süresiyle birbirini izler; aynı
+  kurallar (`setSeason` / `transitionSeason` durdurur, `setAutoSeason(true)` sürdürür).
 - `runtime.ts`: tekili taşınmış `WorldEnvironmentController`'a yükler ve
   `WorldEnvironmentKey` servisiyle verir (`src/engine/environment`); oyun
   kodu aynı denetleyiciyi SDK'nın `WorldEnvironmentServiceKey`'iyle alır (saat,
@@ -48,7 +51,7 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   environment.ts`), bağlamalar `ctx.environment.override`'ı okur.
 - `feature.ts`: bileşeni ve alt sistemi kurar; `render.ts`'i anmaz.
 - `editor.ts`: editördeki görünüşü (`defineFeatureEditor`): Forge'un Outliner ikonu ve tür grubu.
-  Önizleme şeridinde hava düğmelerinin altında geçiş süresi (`Transition`, saniye;
+  Önizleme şeridinde hava ve mevsim düğmelerinin geçiş süresi (`Transition`, saniye;
   0 anında): kaydedilmez, Undo'ya girmez. `Surface` canlı dört büyüklüğü gösterir,
-  `Auto Weather` otomatik havayı viewport'ta 1 / 10 / 60 kat hızda oynatır
-  (viewport basılana kadar yazılmış havada kalır); `Simulate` seçili süreyi (1 / 5 / 20 / 60 dk) dört saniyede oynatır; o da kaydedilmez.
+  `Auto Weather` ve `Auto Season` otomatik havayı ve mevsimleri viewport'ta 1 / 10 / 60 kat hızda oynatır
+  (viewport basılana kadar yazılmış hava ve mevsimde kalır); `Simulate` seçili süreyi (1 / 5 / 20 / 60 dk) dört saniyede oynatır; o da kaydedilmez.

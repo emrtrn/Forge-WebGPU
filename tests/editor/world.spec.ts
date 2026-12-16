@@ -166,6 +166,18 @@ test("the World Environment preview never dirties the level; Make Default writes
   await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText("");
   await expect(page.getByTestId("wes-preview-weather-clear")).toHaveClass(/\bon\b/);
 
+  // The season buttons take the same transition time; automatic seasons count down to the next one.
+  await page.getByTestId("wes-preview-season-winter").click();
+  await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText(/^season \d+%$/);
+  await page.getByTestId("wes-preview-reset").click();
+  await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText("");
+  await page.getByTestId("wes-preview-auto-season").click();
+  await expect(page.getByTestId("wes-preview-auto-season-status")).toHaveText(/^Autumn in \d+:\d\d$/);
+  await expect(page.getByTestId("editor-undo")).toBeDisabled();
+  await page.getByTestId("wes-preview-reset").click();
+  await expect(page.getByTestId("wes-preview-auto-season-status")).toHaveText("");
+  await expect(page.getByTestId("wes-preview-season-summer")).toHaveClass(/\bon\b/);
+
   // Automatic weather runs in the viewport only when asked; it is never undone, and Reset ends it.
   await expect(page.getByTestId("wes-preview-auto-status")).toHaveText("");
   await page.getByTestId("wes-preview-auto-speed").selectOption("60");

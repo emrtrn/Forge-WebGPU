@@ -373,7 +373,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.37"
+const SDK_VERSION: "0.1.38"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -610,8 +610,10 @@ interface WorldEnvironmentService
   getSurfaceTarget: () => Readonly<SurfaceAmount>
   onChanged: (listener: (state: Readonly<WorldEnvironmentState>) => void) => () => void
   precipitation: () => Readonly<Precipitation>
+  readonly autoSeason: boolean
   readonly autoWeather: boolean
   readonly transitioning: boolean
+  setAutoSeason: (on: boolean) => void
   setAutoWeather: (on: boolean) => void
   setHour: (hour: number) => void
   setSeason: (season: Season) => void
@@ -810,7 +812,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "mesh" | "character" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.37"
+const SDK_VERSION: "0.1.38"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 
