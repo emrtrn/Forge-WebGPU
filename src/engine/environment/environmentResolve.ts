@@ -94,6 +94,8 @@ export interface ResolvedEnvironment {
    * once more when it ends (plan phase W2).
    */
   weatherTransitioning: boolean;
+  /** The weather's shares now: how far a transition moved since a capture (recaptureRate.ts). */
+  weatherMix: WeatherMix;
 }
 
 const NIGHT_FOG_SCALE = 0.1;
@@ -221,6 +223,7 @@ export function resolveEnvironment(
       : `${state.weather.preset}:${round3(weather.weight)}:${state.season}`)
       + (overcast > 0 ? `:o${round3(Math.min(1, overcast))},${tint.map((c) => round3(c / overcast)).join(",")}` : ""),
     weatherTransitioning: mix !== null,
+    weatherMix: shares,
   };
 }
 

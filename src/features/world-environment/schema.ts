@@ -26,6 +26,9 @@
 // stay as they are; Add Actor and World Builder write it on) and the surface
 // model's rates (engine/environment/surfaceCondition.ts): rain wets, snow
 // covers, and when it stops the surface dries and the snow melts.
+// Automatic weather (2026-12-16): `autoWeather`, the weather changes by itself
+// by the season's chances (engine/environment/autoWeather.ts); off by default.
+// Its countdown and random state are live state.
 // W5 refinement: `surface.wetSpread` / `snowSpread` / `patchSize`, how far the
 // wet and snow patches reach (look only; neutral at 1).
 
@@ -46,6 +49,20 @@ const weatherFields = () => ({
   preset: enumOf(WEATHER_PRESETS, { default: "clear" }),
   intensity: num({ min: 0, max: 1, default: 1 }),
 });
+
+/**
+ * The chance of each weather in a season. The defaults repeat
+ * engine/environment/autoWeather.ts AUTO_WEATHER_DEFAULTS (a schema imports
+ * only core; a test keeps them equal).
+ */
+const chances = (name: string, d: Record<(typeof WEATHER_PRESETS)[number], number>) => {
+  const chance = (fallback: number, weather: string) =>
+    num({ min: 0, max: 100, default: fallback, step: 1, hint: `${weather} gelme payı. Yalnız birbirlerine oranları önemli; 0 bu mevsimde hiç gelmez.` });
+  return object({
+    clear: chance(d.clear, "Açık havanın"), cloudy: chance(d.cloudy, "Bulutlu havanın"), rain: chance(d.rain, "Yağmurun"),
+    snow: chance(d.snow, "Karın"), fog: chance(d.fog, "Sisin"),
+  }, { hint: `${name} mevsiminde havaların olasılıkları.` });
+};
 
 /**
  * How one weather changes the clouds and the sky (plan phase W2b). The
@@ -128,6 +145,21 @@ export const WorldEnvironment = defineComponent(
         }),
       },
       { hint: "Level'ın başlangıçtaki havası." },
+    ),
+    autoWeather: object(
+      {
+        enabled: bool({ default: false, hint: "Oyunda hava kendiliğinden değişir: sıradaki havayı mevsimin olasılıkları seçer. Başlangıç havası Weather'dır. Mevsim ve saat kendiliğinden ilerlemez. Editörde Preview'daki Auto Weather ile izlenir." }),
+        minMinutes: num({ min: 0.1, max: 120, default: 3, step: 0.1, slider: [0.1, 30], label: "Min Duration (min)", hint: "Bir havanın en az süresi, simülasyon dakikası (geçiş hariç)." }),
+        maxMinutes: num({ min: 0.1, max: 120, default: 8, step: 0.1, slider: [0.1, 30], label: "Max Duration (min)", hint: "Bir havanın en çok süresi, simülasyon dakikası. Mevsimde olası havalar daha uzun kalma eğilimindedir." }),
+        transitionSeconds: num({ min: 1, max: 600, default: 45, step: 1, slider: [1, 120], label: "Transition (s)", hint: "Bir havadan ötekine yumuşak geçişin süresi, simülasyon saniyesi." }),
+        minIntensity: num({ min: 0, max: 1, default: 0.4, step: 0.05, hint: "Gelen havanın en düşük şiddeti; her seferinde bu değerle 1 arasında seçilir." }),
+        seed: num({ min: 0, max: 999999, default: 0, step: 1, hint: "Hava sırasının tohumu: aynı tohum hep aynı sırayı verir. 0 her açılışta farklı." }),
+        spring: chances("İlkbahar", { clear: 40, cloudy: 30, rain: 25, snow: 0, fog: 5 }),
+        summer: chances("Yaz", { clear: 65, cloudy: 23, rain: 10, snow: 0, fog: 2 }),
+        autumn: chances("Sonbahar", { clear: 25, cloudy: 33, rain: 30, snow: 0, fog: 12 }),
+        winter: chances("Kış", { clear: 25, cloudy: 30, rain: 5, snow: 32, fog: 8 }),
+      },
+      { label: "Auto Weather", hint: "Kendiliğinden değişen hava. Yağış açık gökyüzünden başlamaz: önce bulutlanır, yağar, bulutlu kalıp açar. Oyun bir hava isteyince durur, oyun geri açınca sürer." },
     ),
     precipitation: object(
       {
@@ -313,6 +345,13 @@ export const WorldEnvironment = defineComponent(
           snowDepth: num({ min: 0, max: 2, default: 0 }),
         }),
         surfaceTarget: object(amounts()),
+        // Automatic weather: `level` follows the level's setting, `on` / `off` the game's choice.
+        autoWeather: object({
+          mode: enumOf(["level", "on", "off"], { default: "level" }),
+          rng: num({ min: 0, max: 4294967295, default: 0 }),
+          remaining: num({ min: 0, default: 0 }),
+          next: enumOf(["none", ...WEATHER_PRESETS], { default: "none" }),
+        }),
       }),
     },
   },

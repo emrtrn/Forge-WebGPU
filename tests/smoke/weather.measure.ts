@@ -204,6 +204,8 @@ const TRANSITIONS = [
   { id: "rain-snow", from: "rain", to: "snow", seconds: 10 },
   { id: "snow-clear", from: "snow", to: "clear", seconds: 10 },
   { id: "clear-fog", from: "clear", to: "fog", seconds: 5 },
+  // Automatic weather's default transition: long, so captures follow how far the weather moved.
+  { id: "cloudy-rain-slow", from: "cloudy", to: "rain", seconds: 45 },
 ] as const;
 /** Frames stepped after a change ends: its settle capture, then the still weather. */
 const AFTER_FRAMES = 60;
@@ -225,7 +227,7 @@ test("weather transition: frame by frame, Sky Light captures, pipelines made", a
     await page.waitForTimeout(1500);
     await evaluate(page, (d) => d.pause());
     // Every end state drawn once: a change between them must make nothing new.
-    for (const preset of ["clear", "rain", "snow", "fog", "clear"]) {
+    for (const preset of ["clear", "cloudy", "rain", "snow", "fog", "clear"]) {
       await evaluate(page, (d, arg) => d.setWeather(arg as string, 1), preset);
       for (let frame = 0; frame < WARM_FRAMES; frame += 1) await step(page);
     }
@@ -246,7 +248,7 @@ test("weather transition: frame by frame, Sky Light captures, pipelines made", a
         scene: sceneId, pose: poseId, transition: transition.id, seconds: transition.seconds, frames: steps.length, reached,
         longestFrameCpuMs: round(Math.max(...cpu)), cpuMs: { mean: round(mean(cpu)), p95: round(percentile(cpu, 0.95)) },
         gpuMs: gpu.length ? { mean: round(mean(gpu)), p95: round(percentile(gpu, 0.95)), max: round(Math.max(...gpu)) } : null,
-        // During: at most one per 0.1 s. After: the resting weather once, then none.
+        // During: at most one per 0.1 s and per WEATHER_RECAPTURE_STEP of change. After: the resting weather once, then none.
         captures: { during: steps.slice(0, during).reduce((n, s) => n + s.captures, 0), after: steps.slice(during).reduce((n, s) => n + s.captures, 0) },
         pipelines: made.pipelines - before.pipelines, shaderModules: made.shaderModules - before.shaderModules,
       };

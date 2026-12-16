@@ -8,6 +8,18 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.37
+
+API: d62cbe9b13c2bb2a
+
+`WorldEnvironmentService` has automatic weather: `autoWeather` tells whether
+the weather changes by itself, by the season's chances in the level's World
+Environment, and `setAutoWeather(on)` turns it on or off for this run.
+`setWeather` and `transitionWeather` turn it off, so a quest asks for its
+weather and calls `setAutoWeather(true)` when it is done. Saves keep it.
+`SubsystemContext.mode` tells the editor's viewport (`editor`) from a running
+game (`game`).
+
 ## 0.1.36
 
 API: a343f32e7e92675c

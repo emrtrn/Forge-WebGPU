@@ -67,6 +67,8 @@ export interface ComponentEntry {
 /** What a subsystem sees of its world. */
 export interface SubsystemContext {
   readonly state: WorldState;
+  /** `editor`: the editor's viewport or a preview, not a running game. */
+  readonly mode: "game" | "editor";
   readonly services: Services;
   actor(id: ActorId): WorldActor | undefined;
   actors(): Iterable<WorldActor>;

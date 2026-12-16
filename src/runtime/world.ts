@@ -291,6 +291,7 @@ export function createWorld(options: WorldOptions): World {
   };
 
   const context: SubsystemContext = {
+    mode: editor ? "editor" : "game",
     get state() {
       return state;
     },

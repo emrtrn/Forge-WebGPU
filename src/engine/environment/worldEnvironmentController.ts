@@ -5,7 +5,9 @@
 // (vegetation plan PG2) and weather (plan phase W2, weatherTransition.ts)
 // changes follow the same rules. With `weatherDrivesSurface` (plan phase W5)
 // the live precipitation drives the surface (surfaceCondition.ts); without it
-// 5a's independent targets and rates run exactly as before.
+// 5a's independent targets and rates run exactly as before. Automatic weather
+// (autoWeather.ts) picks the next weather while it runs; a weather the game
+// asks for turns it off until `setAutoWeather(true)`.
 import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
 import type { WorldEnvironmentState } from "./environmentResolve.ts";
 import { stateFromDefaults } from "./environmentResolve.ts";
@@ -22,6 +24,7 @@ import { livePrecipitation } from "./precipitation.ts";
 import { advanceWeatherProgress, startWeatherTransition, WEATHER_SHARES, type WeatherMix, type WeatherTransitionRequest } from "./weatherTransition.ts";
 import { advanceSurfaceCondition, SURFACE_CONDITION_RATES, type Precipitation, type SurfaceCondition, type SurfaceConditionRates } from "./surfaceCondition.ts";
 import { advanceSurface, type SurfaceAmount } from "./surfaceAccumulation.ts";
+import { AUTO_WEATHER_DEFAULTS, nextAutoWeather, startAutoWeather, weatherChance, type AutoWeatherSettings, type AutoWeatherState } from "./autoWeather.ts";
 import {
   normalizeWorldEnvironment,
   resolveWorldEnvironment,
@@ -47,6 +50,17 @@ export const SNOW_DEPTH_LIMIT = 2;
 /** A level's surface settings the controller reads (the World Environment's `surface` group). */
 export type SurfaceSettings = Partial<SurfaceConditionRates> & { readonly weatherDrivesSurface?: boolean };
 
+/**
+ * Automatic weather as a save keeps it. `mode`: `level` follows the level's
+ * setting, `on` / `off` is the game's own choice over it. `remaining` 0 while it does not run.
+ */
+export interface SavedAutoWeather {
+  readonly mode: "level" | "on" | "off";
+  readonly rng: number;
+  readonly remaining: number;
+  readonly next: WeatherPreset | "none";
+}
+
 const RATE_KEYS = Object.keys(SURFACE_CONDITION_RATES) as (keyof SurfaceConditionRates)[];
 
 /** The level's rates over the defaults (a missing or invalid one is the default; the deepest snow at most the limit). */
@@ -63,7 +77,7 @@ function surfaceRatesOf(settings: SurfaceSettings): SurfaceConditionRates {
 /**
  * What gameplay may ask of the World Environment at runtime (WES v0.3 §5.6).
  * A game module (Layer 3) changes weather or time through this; the engine
- * never changes the weather on its own until K5.
+ * changes the weather on its own only while automatic weather is on.
  */
 export interface WorldEnvironmentService {
   /** The live state; null when the level has no (visible) World Environment. */
@@ -93,7 +107,7 @@ export interface WorldEnvironmentService {
    * reached, false when cut short. No seconds, or the same season, sets it at once.
    */
   transitionSeason(request: { season: Season; seconds: number }): Promise<boolean>;
-  /** Sets the weather at once; ends a running weather change (its promise resolves false). */
+  /** Sets the weather at once; ends a running weather change (its promise resolves false). Turns automatic weather off. */
   setWeather(preset: WeatherPreset, intensity?: number): void;
   /**
    * Moves to the weather (`intensity` 0..1, default 1) over `seconds` of
@@ -102,9 +116,19 @@ export interface WorldEnvironmentService {
    * while one turns into the other. Resolves true when reached, false when a
    * new weather change, `setWeather` or the level ending cut it short, or
    * when the level has no World Environment. No seconds, or the weather
-   * already shown, sets it at once.
+   * already shown, sets it at once. Turns automatic weather off.
    */
   transitionWeather(request: WeatherTransitionRequest): Promise<boolean>;
+  /** Automatic weather runs: the weather changes by itself, by the season's chances. */
+  readonly autoWeather: boolean;
+  /**
+   * Turns automatic weather on or off for this run, over the level's own
+   * setting (its durations and chances are used). On: it goes on from the
+   * weather shown, and leaves at once one the season does not have. Off: the
+   * weather shown stays. `setWeather` and `transitionWeather` turn it off, so
+   * a quest asks for its weather and calls this with true when it is done.
+   */
+  setAutoWeather(on: boolean): void;
   /** Sets amounts at once; snow coverage and wetness become their own targets. `snowDepth` is in metres. */
   setSurface(partial: Partial<SurfaceCondition>): void;
   /** Changes the target; accumulation/melt/wetting/drying use simulation seconds. Unused while the weather drives the surface. */
@@ -133,14 +157,29 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   private settle: ((reached: boolean) => void) | null = null;
   private settleSeason: ((reached: boolean) => void) | null = null;
   private settleWeather: ((reached: boolean) => void) | null = null;
+  private autoSettings: AutoWeatherSettings = AUTO_WEATHER_DEFAULTS;
+  private autoMode: SavedAutoWeather["mode"] = "level";
+  /** Null while automatic weather does not run. */
+  private auto: AutoWeatherState | null = null;
+  private autoRng = 0;
+  private readonly random: () => number;
+
+  /** `random` starts the automatic weather of a level without a seed of its own. */
+  constructor(random: () => number = Math.random) {
+    this.random = random;
+  }
 
   /** Starts from a level's actor; null (no actor, or a hidden one) leaves no state. */
-  load(actor: LayoutWorldEnvironment | null | undefined, surface: SurfaceSettings = SURFACE_CONDITION_RATES): void {
+  load(actor: LayoutWorldEnvironment | null | undefined, surface: SurfaceSettings = SURFACE_CONDITION_RATES, auto: AutoWeatherSettings = AUTO_WEATHER_DEFAULTS): void {
     this.endTransition(false);
     this.endSeason(false);
     this.endWeather(false);
     this.clock = null;
     this.state = null;
+    this.auto = null;
+    this.autoMode = "level";
+    this.autoSettings = auto;
+    this.autoRng = auto.seed > 0 ? auto.seed >>> 0 : Math.floor(this.random() * 4294967296) >>> 0;
     this.stateRevision += 1;
     if (!actor) return;
     const env = resolveWorldEnvironment(normalizeWorldEnvironment(actor).environment);
@@ -151,6 +190,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.surfaceRates = surfaceRatesOf(surface);
     this.snowSpread = env.surface.snowSpread ?? 1;
     this.drivenByWeather = surface.weatherDrivesSurface === true;
+    if (auto.enabled) this.startAuto();
     this.emit();
   }
 
@@ -196,10 +236,25 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   /**
    * Advances by simulation seconds (already paused/scaled by `TimeControl`).
    * A running transition moves the hour; the clock's own day length waits
-   * until it is done.
+   * until it is done. Automatic weather splits the step where it changes the
+   * weather, so a long one (the editor's Simulate) runs the same weather.
    */
   advance(simulationSeconds: number): void {
     if (!Number.isFinite(simulationSeconds) || simulationSeconds <= 0) return;
+    let left = simulationSeconds;
+    while (this.auto && left >= this.auto.remaining) {
+      const part = this.auto.remaining;
+      left -= part;
+      this.auto.remaining = 0;
+      if (part > 0) this.step(part);
+      this.changeAutoWeather();
+    }
+    if (!(left > 0)) return;
+    if (this.auto) this.auto.remaining -= left;
+    this.step(left);
+  }
+
+  private step(simulationSeconds: number): void {
     // What fell at the start of the step: with the end's, the surface sees the step's mean (a weather change moves it).
     const fellBefore = this.drivenByWeather ? livePrecipitation(this.state) : null;
     if (this.state && this.state.seasonProgress !== undefined && this.state.seasonProgress < 1) {
@@ -287,6 +342,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     if (!this.state || !SEASONS.includes(season)) return;
     this.endSeason(false);
     this.state = this.arrived({ ...this.state, season });
+    this.autoSeasonChanged();
     this.emit();
   }
 
@@ -298,6 +354,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     }
     this.endSeason(false);
     this.state = { ...this.state, seasonFrom: this.state.season, season: request.season, seasonProgress: 0, seasonSeconds: request.seconds };
+    this.autoSeasonChanged();
     this.emit();
     return new Promise((resolve) => {
       this.settleSeason = resolve;
@@ -316,8 +373,60 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     settle?.(reached);
   }
 
+  get autoWeather(): boolean {
+    return this.auto !== null;
+  }
+
+  setAutoWeather(on: boolean): void {
+    if (!this.state || on === this.autoWeather) return;
+    this.autoMode = on === this.autoSettings.enabled ? "level" : on ? "on" : "off";
+    if (on) this.startAuto();
+    else this.stopAuto();
+    this.emit();
+  }
+
+  /** Automatic weather for a save, and the editor's read-out. */
+  getAutoWeather(): SavedAutoWeather {
+    return { mode: this.autoMode, rng: this.auto?.rng ?? this.autoRng, remaining: this.auto?.remaining ?? 0, next: this.auto?.next ?? "none" };
+  }
+
+  private startAuto(): void {
+    if (this.state) this.auto = startAutoWeather(this.autoSettings, this.autoRng, this.state.season, this.state.weather.preset);
+  }
+
+  private stopAuto(): void {
+    if (this.auto) this.autoRng = this.auto.rng;
+    this.auto = null;
+  }
+
+  /** The game (or the editor's preview) chose a weather itself. */
+  private holdAuto(): void {
+    if (!this.auto) return;
+    this.stopAuto();
+    this.autoMode = this.autoSettings.enabled ? "off" : "level";
+  }
+
+  /** A weather the new season does not have leaves now, over the usual transition. */
+  private autoSeasonChanged(): void {
+    if (this.auto && this.state && weatherChance(this.autoSettings, this.state.season, this.state.weather.preset) === 0) this.auto.remaining = 0;
+  }
+
+  private changeAutoWeather(): void {
+    if (!this.auto || !this.state) return;
+    // A listener may have moved the change away while the step ran.
+    if (this.auto.remaining > 0) return;
+    const { weather, seconds } = nextAutoWeather(this.autoSettings, this.auto, this.state.season, this.state.weather.preset);
+    if (weather) void this.moveWeather(weather, seconds);
+  }
+
   setWeather(preset: WeatherPreset, intensity = 1): void {
     if (!this.state || !WEATHER_PRESETS.includes(preset) || !Number.isFinite(intensity)) return;
+    this.holdAuto();
+    this.applyWeather(preset, intensity);
+  }
+
+  private applyWeather(preset: WeatherPreset, intensity: number): void {
+    if (!this.state) return;
     this.endWeather(false);
     this.state = { ...this.weatherArrived(this.state), weather: { preset, intensity: Math.min(1, Math.max(0, intensity)) } };
     this.emit();
@@ -326,11 +435,16 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   transitionWeather(request: WeatherTransitionRequest): Promise<boolean> {
     const intensity = request.intensity ?? 1;
     if (!this.state || !WEATHER_PRESETS.includes(request.preset) || !Number.isFinite(intensity)) return Promise.resolve(false);
-    const weather = { preset: request.preset, intensity: Math.min(1, Math.max(0, intensity)) };
-    const next = startWeatherTransition(this.state, weather, request.seconds);
+    this.holdAuto();
+    return this.moveWeather({ preset: request.preset, intensity: Math.min(1, Math.max(0, intensity)) }, request.seconds);
+  }
+
+  private moveWeather(weather: WorldEnvironmentState["weather"], seconds: number): Promise<boolean> {
+    if (!this.state) return Promise.resolve(false);
+    const next = startWeatherTransition(this.state, weather, seconds);
     if (!next) {
       // No time, or already there: the weather is set at once, and that is reaching it.
-      this.setWeather(weather.preset, weather.intensity);
+      this.applyWeather(weather.preset, weather.intensity);
       return Promise.resolve(true);
     }
     this.endWeather(false);
@@ -377,7 +491,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   getSurfaceTarget(): Readonly<SurfaceAmount> { return { ...this.surfaceTarget }; }
 
   /** A7: restore the common WES state; no elapsed time or historical effects. */
-  restore(state: Omit<WorldEnvironmentState, "surface"> & { surface: Partial<SurfaceCondition>; surfaceTarget: SurfaceAmount }): void {
+  restore(state: Omit<WorldEnvironmentState, "surface"> & { surface: Partial<SurfaceCondition>; surfaceTarget: SurfaceAmount; autoWeather?: SavedAutoWeather }): void {
     this.setHour(state.hour);
     this.setSeason(state.season);
     // A season change saved mid-way goes on from where it was (no history replayed).
@@ -393,6 +507,16 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     }
     this.setSurface(state.surface);
     this.setSurfaceTarget(state.surfaceTarget);
+    const auto = state.autoWeather;
+    if (!this.state || !auto) return;
+    this.auto = null;
+    this.autoMode = auto.mode;
+    this.autoRng = auto.rng >>> 0;
+    if (auto.mode === "on" || (auto.mode === "level" && this.autoSettings.enabled)) {
+      if (auto.remaining > 0) this.auto = { rng: this.autoRng, remaining: auto.remaining, next: auto.next === "none" ? null : auto.next };
+      else this.startAuto();
+    }
+    this.emit();
   }
 
   onChanged(listener: (state: Readonly<WorldEnvironmentState>) => void): () => void {

@@ -11,7 +11,7 @@
 
 import { defineSubsystem } from "../../core/index.ts";
 import { normalizeWorldEnvironment, resolveWorldEnvironment, type ResolvedWorldEnvironment } from "../../engine/environment/worldEnvironment.ts";
-import { WorldEnvironmentController } from "../../engine/environment/worldEnvironmentController.ts";
+import { WorldEnvironmentController, type SavedAutoWeather } from "../../engine/environment/worldEnvironmentController.ts";
 import { WorldEnvironmentKey, WorldEnvironmentServiceKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { WorldEnvironment, type WorldEnvironmentData } from "./schema.ts";
 
@@ -51,7 +51,7 @@ export const WorldEnvironmentSubsystem = defineSubsystem({
     let loaded: unknown = null;
     let record: Record<string, unknown> | null = null;
     const stop = controller.onChanged((state) => {
-      if (record) record.liveEnvironment = { initialized: true, ...structuredClone(state), surfaceTarget: controller.getSurfaceTarget() };
+      if (record) record.liveEnvironment = { initialized: true, ...structuredClone(state), surfaceTarget: controller.getSurfaceTarget(), autoWeather: controller.getAutoWeather() };
     });
     const refresh = (): void => {
       const component = ctx.componentsOf(WorldEnvironment.name)[0]?.component ?? null;
@@ -65,7 +65,9 @@ export const WorldEnvironmentSubsystem = defineSubsystem({
       }
       const layout = forgeWorldEnvironment(component as unknown as WorldEnvironmentData);
       const saved = structuredClone(component.liveEnvironment) as ({ initialized?: boolean } & Parameters<typeof controller.restore>[0]) | undefined;
-      controller.load(layout, (component as unknown as WorldEnvironmentData).surface);
+      const { surface, autoWeather } = component as unknown as WorldEnvironmentData;
+      // The editor's viewport keeps the authored weather; its preview starts the automatic one itself.
+      controller.load(layout, surface, ctx.mode === "editor" ? { ...autoWeather, enabled: false } : autoWeather);
       if (saved?.initialized) controller.restore(saved);
       runtime.environment = resolveWorldEnvironment(normalizeWorldEnvironment(layout).environment);
     };
@@ -74,7 +76,12 @@ export const WorldEnvironmentSubsystem = defineSubsystem({
     return {
       actorsAdded: refresh,
       actorsRemoved: refresh,
-      tick: (_group, dt) => controller.advance(dt),
+      tick: (_group, dt) => {
+        controller.advance(dt);
+        // The countdown alone is no change of state: only what a save reads follows it.
+        const live = record?.liveEnvironment as { autoWeather?: SavedAutoWeather } | undefined;
+        if (live && controller.autoWeather) live.autoWeather = controller.getAutoWeather();
+      },
       dispose: () => {
         stop();
         record = null;

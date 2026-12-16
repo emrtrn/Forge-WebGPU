@@ -32,6 +32,12 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   sıklık `rippleDensity` × anlık yağmur, uzakta ve siper altında yok, saat
   simülasyon süresi. Birikintide rüzgâr dalgacığı (`windRippleStrength`).
   Materyalin `puddleAccept`'i yama, birikinti ve halkayı çarpar. Yalnız uniform.
+  Otomatik hava (`autoWeather`, varsayılan kapalı; `engine/environment/autoWeather.ts`):
+  sıradaki havayı, süresini ve şiddetini mevsimin olasılıkları seçer, değişim
+  aynı zamanlı geçiştir. Aynı hava üst üste gelmez, süre Min / Max arasındadır,
+  yağış bulutla başlar ve biter; yeni mevsimde olmayan hava hemen ayrılır. Saat
+  ve mevsim ilerlemez. Oyunun `setWeather` / `transitionWeather` isteği onu
+  durdurur, `setAutoWeather(true)` sürdürür; sayaç ve rastgele durum kayıttadır.
 - `runtime.ts`: tekili taşınmış `WorldEnvironmentController`'a yükler ve
   `WorldEnvironmentKey` servisiyle verir (`src/engine/environment`); oyun
   kodu aynı denetleyiciyi SDK'nın `WorldEnvironmentServiceKey`'iyle alır (saat,
@@ -43,4 +49,5 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
 - `editor.ts`: editördeki görünüşü (`defineFeatureEditor`): Forge'un Outliner ikonu ve tür grubu.
   Önizleme şeridinde hava düğmelerinin altında geçiş süresi (`Transition`, saniye;
   0 anında): kaydedilmez, Undo'ya girmez. `Surface` canlı dört büyüklüğü gösterir,
-  `Simulate` seçili süreyi (1 / 5 / 20 / 60 dk) dört saniyede oynatır; o da kaydedilmez.
+  `Auto Weather` otomatik havayı viewport'ta 1 / 10 / 60 kat hızda oynatır
+  (viewport basılana kadar yazılmış havada kalır); `Simulate` seçili süreyi (1 / 5 / 20 / 60 dk) dört saniyede oynatır; o da kaydedilmez.

@@ -373,7 +373,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.36"
+const SDK_VERSION: "0.1.37"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -426,6 +426,7 @@ interface SubsystemContext
   actors: () => Iterable<WorldActor>
   componentsOf: (type: string) => ComponentEntry[]
   destroyActors: (ids: readonly ActorId[]) => void
+  readonly mode: "game" | "editor"
   readonly services: Services
   readonly state: WorldState
   spawnActors: (actors: readonly unknown[]) => WorldActor[]
@@ -609,7 +610,9 @@ interface WorldEnvironmentService
   getSurfaceTarget: () => Readonly<SurfaceAmount>
   onChanged: (listener: (state: Readonly<WorldEnvironmentState>) => void) => () => void
   precipitation: () => Readonly<Precipitation>
+  readonly autoWeather: boolean
   readonly transitioning: boolean
+  setAutoWeather: (on: boolean) => void
   setHour: (hour: number) => void
   setSeason: (season: Season) => void
   setSurface: (partial: Partial<SurfaceCondition>) => void
@@ -807,7 +810,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "mesh" | "character" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.36"
+const SDK_VERSION: "0.1.37"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

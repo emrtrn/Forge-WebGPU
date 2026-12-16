@@ -14,6 +14,9 @@
 // World Environment ahead by a span of simulation time ("20 min of rain")
 // over a few seconds, so wetting, drying and melting can be watched; like the
 // rest of the preview it is never saved and never undone.
+// Auto Weather runs the level's automatic weather in the viewport, at 1 / 10 /
+// 60 times the speed, with the time left until the next change; the viewport
+// keeps the authored weather until it is pressed.
 import { componentTypeTag } from "../../core/index.ts";
 import { defineFeatureEditor, type DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
@@ -22,6 +25,8 @@ import { SEASONS, WEATHER_PRESETS, WorldEnvironment, type WorldEnvironmentData }
 const PREVIEW_SPEEDS = [0.25, 1, 4] as const;
 /** Simulate's spans, simulation minutes. */
 const SIMULATE_MINUTES = [1, 5, 20, 60] as const;
+/** Auto Weather's preview speeds, simulation seconds a wall-clock second. */
+const AUTO_WEATHER_SPEEDS = [1, 10, 60] as const;
 /** Wall-clock seconds a Simulate run takes, whatever its span. */
 const SIMULATE_SECONDS = 4;
 const titleCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -123,6 +128,34 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
   progress.dataset.testid = "wes-preview-transition-progress";
   transitionBox.append(transition, el("span", "detail-hint", "s"), progress);
   row("Transition", transitionBox);
+  const autoBox = el("span", "wes-preview-buttons");
+  const auto = el("button", "detail-action-button", "Run");
+  auto.type = "button";
+  auto.dataset.testid = "wes-preview-auto";
+  auto.title = "Otomatik havayı viewport'ta oynatır (level'ın süreleri ve mevsim olasılıklarıyla). Bir hava seçmek durdurur. Kaydedilmez.";
+  const autoSpeed = el("select");
+  autoSpeed.dataset.testid = "wes-preview-auto-speed";
+  autoSpeed.setAttribute("aria-label", "Auto Weather speed");
+  for (const value of AUTO_WEATHER_SPEEDS) {
+    const option = el("option", "", `${value}x`);
+    option.value = String(value);
+    autoSpeed.append(option);
+  }
+  autoSpeed.value = "10";
+  const autoStatus = el("span", "detail-hint", "");
+  autoStatus.dataset.testid = "wes-preview-auto-status";
+  autoBox.append(auto, autoSpeed, autoStatus);
+  row("Auto Weather", autoBox);
+  const updateAutoStatus = (): void => {
+    const live = controller();
+    let text = "";
+    if (live?.autoWeather) {
+      const { remaining, next } = live.getAutoWeather();
+      const left = Math.ceil(remaining);
+      text = `${next === "none" ? "next change" : titleCase(next)} in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    }
+    if (autoStatus.textContent !== text) autoStatus.textContent = text;
+  };
   const intensity = el("input", "param-slider");
   intensity.type = "range";
   intensity.min = "0";
@@ -189,7 +222,7 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
   const update = (): void => {
     const live = controller()?.current() ?? null;
     missing.hidden = live !== null;
-    for (const control of [hour, play, speed, intensity, transition, snow, wetness, span, simulate, makeDefault, reset, ...seasons, ...weathers]) control.disabled = live === null;
+    for (const control of [hour, play, speed, intensity, transition, snow, wetness, auto, autoSpeed, span, simulate, makeDefault, reset, ...seasons, ...weathers]) control.disabled = live === null;
     if (!live) return;
     if (doc.activeElement !== hour) hour.value = String(live.hour);
     hourLabel.textContent = formatHour(live.hour);
@@ -204,9 +237,12 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     const s = live.surface;
     surfaceReadout.textContent = `wet ${s.wetness.toFixed(2)} · water ${s.puddleFill.toFixed(2)} · snow ${s.snowCoverage.toFixed(2)} · ${(s.snowDepth * 100).toFixed(1)} cm`;
     simulate.textContent = simulating ? "Stop" : "Run";
+    const automatic = controller()?.autoWeather === true;
+    auto.textContent = automatic ? "Stop" : "Run";
+    updateAutoStatus();
     const level = authored();
     linkHint.textContent = level.surface.weatherDrivesSurface ? "" : "Weather Drives Surface kapalı: yüzey hedefe gider.";
-    const modified = Math.abs(live.hour - level.hour) > 1e-6 || live.season !== level.season || changing || live.weather.preset !== level.weather.preset || Math.abs(live.weather.intensity - level.weather.intensity) > 1e-6
+    const modified = Math.abs(live.hour - level.hour) > 1e-6 || live.season !== level.season || changing || automatic || live.weather.preset !== level.weather.preset || Math.abs(live.weather.intensity - level.weather.intensity) > 1e-6
       || Math.abs(live.surface.snowCoverage - level.surface.snowCoverage) > 1e-6 || Math.abs(live.surface.wetness - level.surface.wetness) > 1e-6
       || live.surface.puddleFill > 1e-6 || live.surface.snowDepth > 1e-6;
     makeDefault.disabled = !modified;
@@ -225,7 +261,12 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     const live = controller()?.current();
     if (live) controller()?.setWeather(live.weather.preset, Number(intensity.value));
   });
+  auto.addEventListener("click", () => {
+    const live = controller();
+    live?.setAutoWeather(!live.autoWeather);
+  });
   makeDefault.addEventListener("click", () => {
+    controller()?.setAutoWeather(false);
     const live = controller()?.current();
     if (!live) return;
     playing = false;
@@ -262,7 +303,11 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
       }
     } else if (simulating) {
       simulating = null;
+    } else if (live?.autoWeather) {
+      // The world's own tick runs the first of these.
+      live.advance((Number(autoSpeed.value) - 1) * dt);
     }
+    updateAutoStatus();
   });
   update();
   return { element: box, dispose: stopChanged };

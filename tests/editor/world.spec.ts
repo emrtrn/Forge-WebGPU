@@ -166,6 +166,18 @@ test("the World Environment preview never dirties the level; Make Default writes
   await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText("");
   await expect(page.getByTestId("wes-preview-weather-clear")).toHaveClass(/\bon\b/);
 
+  // Automatic weather runs in the viewport only when asked; it is never undone, and Reset ends it.
+  await expect(page.getByTestId("wes-preview-auto-status")).toHaveText("");
+  await page.getByTestId("wes-preview-auto-speed").selectOption("60");
+  await page.getByTestId("wes-preview-auto").click();
+  await expect(page.getByTestId("wes-preview-auto-status")).toHaveText(/ in \d+:\d\d$/);
+  await expect(page.getByTestId("wes-preview-weather-clear")).not.toHaveClass(/\bon\b/, { timeout: 30_000 });
+  await expect(page.getByTestId("editor-undo")).toBeDisabled();
+  await page.getByTestId("wes-preview-reset").click();
+  await expect(page.getByTestId("wes-preview-auto")).toHaveText("Run");
+  await expect(page.getByTestId("wes-preview-auto-status")).toHaveText("");
+  await expect(page.getByTestId("wes-preview-weather-clear")).toHaveClass(/\bon\b/);
+
   await page.getByTestId("wes-preview-play").click();
   await expect(page.getByTestId("wes-preview-play")).toHaveText("Pause");
   await expect(label).not.toHaveText("12:00");

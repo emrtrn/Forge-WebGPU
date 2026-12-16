@@ -30,7 +30,7 @@ const cloud: ResolvedCloudLayer = { name: "Clouds", hidden: false, color: "#ffff
 const authored: AuthoredEnvironmentInputs = { sun: { color: "#ffffff", intensity: 3 }, sky: { turbidity: 2, hidden: false }, fog, cloud };
 const resolveAt = (state: WorldEnvironmentState) => resolveEnvironment(authored, env, state);
 const rendered = (state: WorldEnvironmentState) => {
-  const { captureKey: _key, weatherTransitioning: _running, ...rest } = resolveAt(state);
+  const { captureKey: _key, weatherTransitioning: _running, weatherMix: _mix, ...rest } = resolveAt(state);
   return rest;
 };
 
@@ -192,6 +192,10 @@ describe("weather transition: every reader sees the mix", () => {
     const base = { last, lastAt: 1, previousSun: request.sunDirection, request };
     expect(decideRecapture({ ...base, now: 1.05, gradual: true })).toBe(false);
     expect(decideRecapture({ ...base, now: 1.1, gradual: true })).toBe(true);
+    // A slow change waits until the weather moved enough; a sun that moved meanwhile still captures.
+    expect(decideRecapture({ ...base, now: 9, gradual: true, weatherMoved: 0.01 })).toBe(false);
+    expect(decideRecapture({ ...base, now: 9, gradual: true, weatherMoved: 0.02 })).toBe(true);
+    expect(decideRecapture({ ...base, now: 9, gradual: true, weatherMoved: 0.01, last: { ...last, sunDirection: [1, 0, 0] } })).toBe(true);
     // The end of the transition: the key of the reached weather, no longer gradual.
     expect(decideRecapture({ ...base, now: 1.01, request: { ...request, captureKey: "rain:1:summer" } })).toBe(true);
   });

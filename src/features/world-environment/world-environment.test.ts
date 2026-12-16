@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createComponent, createSchemaRegistry, formOf, installFeatures, normalizeLevel } from "../../core/index.ts";
+import { AUTO_WEATHER_DEFAULTS } from "../../engine/environment/autoWeather.ts";
 import { normalizeWorldEnvironment, SEASONS as FORGE_SEASONS, WEATHER_PRESETS as FORGE_WEATHER, WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { assembleLevel } from "../../runtime/assembler.ts";
@@ -15,6 +16,7 @@ describe("world environment schema", () => {
       type: "forge.worldEnvironment@3", hour: d.time.hour, season: d.season, weather: d.weather, sunPath: d.sunPath, night: d.night,
       surface: { snowCoverage: 0, wetness: 0 }, wind: { useLevelWind: true },
     });
+    expect(createComponent(WorldEnvironment).autoWeather).toEqual(AUTO_WEATHER_DEFAULTS);
     expect(SEASONS).toEqual(FORGE_SEASONS);
     expect(WEATHER_PRESETS).toEqual(FORGE_WEATHER);
   });
@@ -29,7 +31,7 @@ describe("world environment schema", () => {
 
   test("every row has an English name and a Turkish hint", () => {
     const rows = formOf(WorldEnvironment).fields;
-    expect(rows.map((field) => field.key)).toEqual(["hour", "season", "surface", "wind", "weather", "precipitation", "weatherSky", "sunPath", "night"]);
+    expect(rows.map((field) => field.key)).toEqual(["hour", "season", "surface", "wind", "weather", "autoWeather", "precipitation", "weatherSky", "sunPath", "night"]);
     const flat = (fields: typeof rows): typeof rows =>
       fields.flatMap((field) => (field.kind === "object" ? [field, ...flat(field.fields)] : [field]));
     for (const field of flat(rows)) {
@@ -91,6 +93,30 @@ describe("world environment end to end: level -> world -> service", () => {
     const cut = controller.transitionTo({ hour: 12, seconds: 5 });
     world.dispose();
     await expect(cut).resolves.toBe(false);
+  });
+
+  test("automatic weather runs in the game; the editor's viewport keeps the authored weather; a save sees the countdown", () => {
+    const actors = [{ id: actor, name: "World Environment", components: { environment: { type: "forge.worldEnvironment@3", autoWeather: { enabled: true, minMinutes: 0.1, maxMinutes: 0.1, seed: 3 } } } }];
+    const world = play(actors);
+    const controller = world.services.require(WorldEnvironmentKey).controller;
+    expect(controller.getAutoWeather().remaining).toBeCloseTo(6, 9);
+    for (let i = 0; i < 20; i += 1) world.tick(0.1);
+    const live = world.context.componentsOf("forge.worldEnvironment")[0]!.component.liveEnvironment as { autoWeather: { remaining: number } };
+    expect(live.autoWeather.remaining).toBeCloseTo(4, 9);
+    for (let i = 0; i < 41; i += 1) world.tick(0.1);
+    expect(controller.getState().weather.preset).not.toBe("clear");
+    world.dispose();
+
+    const level = normalizeLevel({ schema: "forge.level/1", id: "lvl_33333333333333333333333333333333", actors }, options);
+    const editor = createWorld({ ...options, features: [worldEnvironmentFeature], mode: "editor" });
+    editor.init();
+    assembleLevel(editor, level.value!, options);
+    editor.beginPlay();
+    const preview = editor.services.require(WorldEnvironmentKey).controller;
+    expect(preview.autoWeather).toBe(false);
+    preview.setAutoWeather(true);
+    expect(preview.autoWeather).toBe(true);
+    editor.dispose();
   });
 
   test("no World Environment: inactive; one spawned or destroyed at runtime follows", () => {

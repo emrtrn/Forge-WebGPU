@@ -106,6 +106,11 @@ export function advanceWeatherProgress(progress: number, seconds: number, dt: nu
   return next >= 1 - 1e-9 ? 1 : Math.max(0, next);
 }
 
+/** How far two mixes are apart: the largest change of a share, 0..1. */
+export function weatherMixDistance(a: WeatherMix, b: WeatherMix): number {
+  return WEATHER_SHARES.reduce((most, share) => Math.max(most, Math.abs((a[share] ?? 0) - (b[share] ?? 0))), 0);
+}
+
 export function sameWeatherMix(a: WeatherMix, b: WeatherMix): boolean {
   return WEATHER_SHARES.every((share) => Math.abs((a[share] ?? 0) - (b[share] ?? 0)) <= 1e-12);
 }

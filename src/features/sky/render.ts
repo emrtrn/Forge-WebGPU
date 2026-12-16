@@ -13,7 +13,8 @@
 //   based reflections and ambient bounce, at `intensity`), only with a sky.
 //   Captured when the scattering or the sun changes; under the World
 //   Environment by Forge's recapture policy (by how far the sun moved), at
-//   most every 0.1 s while the sun moves or the weather changes over time,
+//   most every 0.1 s while the sun moves or the weather changes over time
+//   (and then only once the weather moved enough),
 //   and once more where it stops
 //   (engine/environment/recaptureRate.ts, plan phase 3 step 7), with the
 //   brightness bridged between captures. Each capture renders into the same
@@ -24,6 +25,7 @@
 import { AmbientLight, Color } from "three/webgpu";
 import { angleBetweenDeg, skyLightCompensation, type CaptureRecord } from "../../engine/environment/recapturePolicy.ts";
 import { decideRecapture } from "../../engine/environment/recaptureRate.ts";
+import { weatherMixDistance, type WeatherMix } from "../../engine/environment/weatherTransition.ts";
 import { createCaptureSky, createSkyDome, type CaptureSky, type SkyDome, type SkyScattering } from "../../render/materials/sky.ts";
 import { defineRenderBinding, type CapturedEnvironment } from "../../render/sync/renderBinding.ts";
 import { SKY_LIGHT_ABSENT, SkyAtmosphere, SkyLight, type SkyAtmosphereData, type SkyLightData } from "./schema.ts";
@@ -45,6 +47,7 @@ export default defineRenderBinding({
     let capturedSun: [number, number, number] = [0, 1, 0];
     let capturedOverride = false;
     let lastCapture: CaptureRecord | null = null;
+    let capturedWeather: WeatherMix = {};
     // Simulation seconds this binding has run, when it last captured, and the previous frame's World Environment sun.
     let clock = 0;
     let capturedAt = Number.NEGATIVE_INFINITY;
@@ -130,6 +133,7 @@ export default defineRenderBinding({
             previousSun: sunBefore,
             request: { sunDirection: override.sunDirection, sunElevationDeg: override.sunElevationDeg, captureKey: override.captureKey },
             gradual: override.weatherTransitioning,
+            weatherMoved: weatherMixDistance(capturedWeather, override.weatherMix),
           });
         } else if (!recapture) {
           recapture = angleBetweenDeg(capturedSun, sunNow) >= STATIC_RECAPTURE_ANGLE_DEG;
@@ -146,6 +150,7 @@ export default defineRenderBinding({
           capturedSun = sunNow;
           capturedOverride = override !== null;
           capturedAt = clock;
+          capturedWeather = override?.weatherMix ?? {};
           lastCapture = override ? { sunDirection: override.sunDirection, sunElevationDeg: override.sunElevationDeg, captureKey: override.captureKey } : null;
         }
         ctx.scene.environment = captured!.texture;
