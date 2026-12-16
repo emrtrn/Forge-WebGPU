@@ -13,8 +13,9 @@
  * - snow above the snow line (a height quantile of the world, never less than
  *   `minAbove` over its lowest ground), then rock on slopes past `rock.slope`;
  * - the rest is ground: fields round the settlements (a patchwork of plots on
- *   gentle ground, `fields`), else forest across a broken fringe around
- *   settlements (patchy when `share` < 1, below the tree line), else
+ *   gentle ground, `fields`), else forest (patchy when `share` < 1, below the
+ *   tree line; a broken fringe round a protected settlement, while the build
+ *   opens it on a generated one's lots, build/lotClearing.ts), else
  *   the waterside band (`waterside`), else open ground.
  *
  * Plants grow from the paint (foliage rules per layer); rocks are scattered
@@ -168,7 +169,7 @@ export interface GroundCover {
   /** Rock from the first slope to full at the second, degrees. */
   rock: { slope: [number, number] };
   forest: {
-    /** Forest from this distance beyond a settlement's reach to full at the second, metres. */
+    /** Forest from this distance beyond a landmark's clearing or a protected settlement's reach to full at the second, metres. */
     from: [number, number];
     /** 0..1: how much of the ground past `from` is forest; below 1 it comes in patches. */
     share: number;
@@ -606,8 +607,10 @@ export function coverPaint(
     // Plot width and length vary a little from village to village.
     const vary = 0.8 + 0.4 * hash(brief.seed, i, 2);
     const span: [number, number] = cover.fields ? [cover.fields.size[0] * vary, cover.fields.size[1] * vary] : [40, 40];
-    return { x, z, radius: settlement.radius ?? SETTLEMENT_REACH, cos: Math.cos(angle), sin: Math.sin(angle), index: i, span };
+    return { x, z, radius: settlement.radius ?? SETTLEMENT_REACH, cos: Math.cos(angle), sin: Math.sin(angle), index: i, span, kept: settlement.protected === true };
   });
+  // The stages lay out the others; their lots are cleared once they are known.
+  const keptOpen = settlements.filter(({ kept }) => kept);
   const forestFactor = COVER_DENSITY_FACTOR[densities.forest];
   const share = Math.min(1, cover.forest.share * forestFactor);
   const [forestStart, forestEnd] = cover.forest.from;
@@ -676,7 +679,7 @@ export function coverPaint(
     let fringeGap = Infinity;
     let coreGap = Infinity;
     let watersideGap = clearingGap;
-    for (const { x: cx, z: cz, radius } of settlements) {
+    for (const { x: cx, z: cz, radius } of keptOpen) {
       const distance = Math.hypot(x - cx, z - cz);
       fringeGap = Math.min(fringeGap, distance - radius * 0.7);
       coreGap = Math.min(coreGap, distance - radius * 0.55);

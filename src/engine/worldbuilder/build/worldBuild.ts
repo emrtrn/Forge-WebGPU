@@ -103,6 +103,7 @@ import {
   type WorldBuildStep,
 } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
+import { clearForest, lotClearingSources } from "./lotClearing.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -571,6 +572,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     runStages([stage]);
     bakeRoads(def.splines.slice(before));
   }
+  const trees = settlementTrees(brief, ground, recipe, (def.splines ?? []).filter((spline) => !waterIds.has(spline.id)));
 
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
   const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
@@ -612,6 +614,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   }
 
   pass?.paint?.(def, world.tiles, writeWeights);
+  // Last, since the pass above blends the forest over its neighbourhood.
+  if (cover) clearForest(def, world.tiles, lotClearingSources(recipe, def.splines, trees.placements.map(({ at }) => at)), cover.roles.forest, cover.roles.open);
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -715,7 +719,6 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     deferred.push(`geology formations placed as placeholders: ${counts}`);
   }
   const rockCounts = cover ? coverRockCounts(cover, densities) : null;
-  const trees = settlementTrees(brief, ground, recipe, (def.splines ?? []).filter((spline) => !waterIds.has(spline.id)));
   warnings.push(...trees.warnings);
   const scatter: ScatterPlacement[] = [
     ...trees.placements,
