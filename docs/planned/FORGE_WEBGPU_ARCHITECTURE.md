@@ -2685,6 +2685,8 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     `setAutoWeather`. Sayaç, rastgele durum ve oyunun seçimi A7'de. Editörde yalnız önizlemeden
     başlar (`SubsystemContext.mode`). Sky Light geçişte ayrıca havanın payı en az 0,02 oynayınca
     yakalanır (`WEATHER_RECAPTURE_STEP`): 45 sn'lik geçiş 50 yakalama, pipeline +0.
+    **Otomatik mevsim** (`autoSeason`, `engine/environment/autoSeason.ts`, SDK 0.1.38 `setAutoSeason`,
+    varsayılan kapalı) aynı kurallarla mevsimleri sırayla ilerletir; saat yine durur.
     Kar erimesi mevsimle çarpılır (`surface.seasonMelt`: ilkbahar 0,5, yaz 1, sonbahar 0,3, kış 0,05).
   - **W2b uygulaması (2026-11-26, kullanıcı kararı):** bulut ve gökyüzü tepkisi WES'in
     `weatherSky` grubundadır (ön ayar başına örtü, opaklık, renk, gölge, kapalılık; pay başına

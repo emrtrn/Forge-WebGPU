@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.18 · Otomatik mevsim (kullanıcı isteği): `autoSeason` açıkken mevsimler sırayla kendiliğinden değişir (varsayılan kapalı; 30 dk mevsim, 2 dk geçiş). Editörün mevsim düğmeleri Transition süresiyle yumuşak geçer, SDK 0.1.38 `setAutoSeason`. Kar erimesi de mevsime bağlandı (`9d8080c0`, `surface.seasonMelt`). Görsel kabul kullanıcıda.
+
 16 Aralık 2026 — v3.17 · Otomatik hava (kullanıcı isteği): World Environment'ta `autoWeather` açıkken hava mevsimin olasılıklarıyla kendiliğinden değişir; varsayılan kapalı, editörde Preview'dan izlenir, SDK 0.1.37 `setAutoWeather`. 45 sn'lik geçişte Sky Light 50 kez yakalanıyor (Derekavak GPU p95 5,8 ms), pipeline +0. Olasılık ve sürelerin ayarı kullanıcıda. [Advanced WES önerisinin](FORGE_WEBGPU_ADVANCED_WES_PLAN.md) kalanı ayrı iş.
 
 16 Aralık 2026 — v3.16 · [PRI.3](PRI_PROCEDURAL_ROADS_PLAN.md) sürüyor: 3a–3e uygulandı (`e4ad630a`, `db0474f1`). Rastgele dünya, yerleşim olsun olmasın, kapalı ve döngülü yol ağıyla kuruluyor. `roads` / `exits` seçeneği kalktı. 36 dünyada ağ sorunu 0, ilgili 514 test geçti. Sırada yol aşaması (3f), referans dünyalar ve görsel kabul (3g) var.
