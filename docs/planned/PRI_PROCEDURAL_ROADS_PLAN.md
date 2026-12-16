@@ -319,8 +319,9 @@ koşar ve commit'i atar.
       karşılaştırılır.
 
 **Değerler** (`db0474f1`; PRI.3g'de son kez bakılır). Kenar bandı dünya
-kenarının %8'i, 96–320 m arasında. Düğüm aralığı ve kısayol eşiği yerine
-halkanın kapladığı alan ve iç yolların dolambacı kullanılır. 2 km dünyada, üç
+kenarının %8'i, 96–320 m arasında. İç yolların aralığı arazi biçimi
+(`SPACING_M`), örtü (`COVER_SCALE`) ve dünya boyundan gelir
+(`roadNetworkGrid.ts`). Forest örtüsüyle 2 km dünyada, üç
 tohumda ölçülen yoğunluk (km / km²): `plain` 2,1–2,3, `hills` 1,8–2,0,
 `mountains` 1,4–1,7, `valley` 1,2, `island` 1,5–1,6, `coast` 1,8–1,9.
 
