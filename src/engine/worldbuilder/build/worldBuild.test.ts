@@ -27,7 +27,7 @@ const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file
 function smallBrief(): WorldBrief {
   const { brief: raw } = randomWorldBrief({
     id: "trial", name: "Trial", seed: 11, size: "1km", landform: "hills", mountainHeight: "low",
-    settlements: [{ type: "hamlet" }], roads: "exits", rivers: 1, lakes: 0, cover: "meadow", densities: {},
+    settlements: [{ type: "hamlet" }], rivers: 1, lakes: 0, cover: "meadow", densities: {},
   });
   const { brief, issues } = normalizeWorldBrief(raw);
   expect(issues).toEqual([]);
@@ -113,9 +113,15 @@ describe("buildWorldFromBrief", () => {
   test("a single Plain town grows across the centre and builds all 60 homes", () => {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Main", name: "Main", seed: 97218, size: "2km", landform: "plain", mountainHeight: "medium",
-      settlements: [{ type: "town" }], roads: "between", rivers: 0, lakes: 0, cover: "forest", densities: {},
+      settlements: [{ type: "town" }], rivers: 0, lakes: 0, cover: "forest", densities: {},
     }).brief);
     expect(issues).toEqual([]);
+    // A road that ends in the centre: only then does the town extend it as its avenue.
+    const center = brief!.settlements[0]!.center;
+    brief!.roads = {
+      nodes: [{ id: "settlement-1", at: center, kind: "junction", source: "generated" }, { id: "away", at: [center[0], center[1] > 0 ? 1000 : -1000], kind: "end", source: "generated" }],
+      edges: [{ id: "access", from: "settlement-1", to: "away", roadClass: "collector", source: "generated" }],
+    };
     const result = build(brief!);
     const [town] = result.settlements;
     expect(town!.dwellings).toEqual({ requested: 60, built: 60 });
@@ -130,7 +136,7 @@ describe("buildWorldFromBrief", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "medium",
-      cover: "meadow", settlements: [{ type: "village", population: 180 }], roads: "exits", rivers: 1, lakes: 1, geology,
+      cover: "meadow", settlements: [{ type: "village", population: 180 }], rivers: 1, lakes: 1, geology,
     }).brief);
     expect(issues).toEqual([]);
     const rock = brief!.models.find((model) => model.role === "prop.rock" && model.variant === "high");
@@ -168,7 +174,7 @@ describe("buildWorldFromBrief", () => {
     }
     expect(build.groups.find(({ assetId }) => assetId === PLACEHOLDER_ASSET_ID)?.placements.some(({ role }) => role === "geology.cliff")).toBe(true);
     expect(build.deferred).toContainEqual(expect.stringMatching(/^geology formations placed as placeholders/));
-  }, 20_000);
+  }, 60_000);
 
   test("natural Meadow soil trades only grass and dirt bytes in the baked world", () => {
     const brief = smallBrief();

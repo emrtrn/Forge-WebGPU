@@ -56,7 +56,7 @@ test("mountain rivers run on the mountains, not down at the datum, and the saved
   let falls = 0;
   for (const seed of [3, 7]) {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-      id: "r", name: "r", seed, size: "2km", landform: "mountains", mountainHeight: "high", settlements: [], roads: "between", rivers: 2, lakes: 0,
+      id: "r", name: "r", seed, size: "2km", landform: "mountains", mountainHeight: "high", settlements: [], rivers: 2, lakes: 0,
     }).brief);
     assert.deepEqual(issues, []);
     const terrain = createBriefTerrain(brief!);
@@ -74,7 +74,7 @@ test("mountain rivers run on the mountains, not down at the datum, and the saved
 });
 
 test("a brief no longer clears the mountains off its water", () => {
-  const { brief } = randomWorldBrief({ id: "r", name: "r", seed: 1, size: "1km", landform: "mountains", mountainHeight: "low", settlements: [], roads: "between" });
+  const { brief } = randomWorldBrief({ id: "r", name: "r", seed: 1, size: "1km", landform: "mountains", mountainHeight: "low", settlements: [] });
   const { relief } = brief.terrain as { relief: { clear: Record<string, unknown> } };
   assert.ok(!("water" in relief.clear));
   relief.clear.water = { inner: 25, falloff: 200 };

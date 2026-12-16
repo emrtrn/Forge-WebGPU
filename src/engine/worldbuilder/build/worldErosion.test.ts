@@ -62,7 +62,7 @@ test("coastal erosion respects water, the baked road and building pads", () => {
   const geology = worldGeologySelection("rugged", "granite", undefined, 3);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
     id: "erosion", name: "Erosion", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "medium",
-    cover: "meadow", settlements: [{ type: "village" }], roads: "exits", rivers: 1, lakes: 1, geology,
+    cover: "meadow", settlements: [{ type: "village" }], rivers: 1, lakes: 1, geology,
   }).brief);
   assert.deepEqual(issues, []);
   assert.ok(brief);

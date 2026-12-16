@@ -158,7 +158,7 @@ function routeAndPoses(build, rockLayer) {
 async function prepare() {
   const { run, projectRoot } = await prepareStarter("scale-");
   const requestedWorld = { ...baselineWorld("valley", 37687), size: process.env.FORGE_TGE_SCALE_SIZE || "4km",
-    settlements: ["village"], roads: "between", lakes: 1, rivers: 1, geology: worldGeologySelection("terraced", "sandstone") };
+    settlements: ["village"], lakes: 1, rivers: 1, geology: worldGeologySelection("terraced", "sandstone") };
   const failures = [];
   let generation;
   for (const [lakes, rivers] of [[1, 1], [0, 1], [0, 0]]) {

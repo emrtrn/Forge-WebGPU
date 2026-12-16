@@ -16,7 +16,7 @@ const scenes = [
   { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 3), overview: baselinePoses.Valley[0] },
   // worldErosion.test.ts's scene: an eight-layer cover, sea, river, lake, roads and building pads.
   { name: "Control", geology: worldGeologySelection("rugged", "granite", undefined, 3),
-    world: { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1 },
+    world: { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 },
     overview: { id: "overview", position: [-420, 260, 420], target: [60, 20, -40] } },
 ];
 const variants = [{ id: "before", label: "Before erosion" }, { id: "after", label: "After erosion" }];

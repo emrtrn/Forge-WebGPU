@@ -26,7 +26,7 @@ import {
   watchPageErrors, withCaptureBrowser, writeComparison,
 } from "./shared.mjs";
 
-const control = { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], roads: "exits", lakes: 1, rivers: 1 };
+const control = { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 };
 const scenes = [
   { name: "CoastRugged", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite"), timing: true },
   { name: "CoastTerraced", world: baselineWorld("coast", 1203), geology: worldGeologySelection("terraced", "sandstone") },

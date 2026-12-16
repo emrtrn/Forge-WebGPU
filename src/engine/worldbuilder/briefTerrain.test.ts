@@ -217,7 +217,7 @@ for (const landform of ["valley", "hills", "mountains"] as const) {
     let lakes = 0;
     for (const seed of [2, 4, 5]) {
       const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-        id: "r", name: "r", seed, landform, size: "2km", mountainHeight: "low", settlements: [], roads: "between", rivers: 2, lakes: 2,
+        id: "r", name: "r", seed, landform, size: "2km", mountainHeight: "low", settlements: [], rivers: 2, lakes: 2,
       }).brief);
       assert.ok(brief, issues.join(", "));
       const terrain = createBriefTerrain(brief);

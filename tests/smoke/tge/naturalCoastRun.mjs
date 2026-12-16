@@ -33,7 +33,7 @@ for(const id of ids) {
   const opts={engineRoot:REPO_ROOT,projectRoot:join(run,"starter")};
   const {name,brief,levels:{covered}}=source;
   const world=structuredClone(source.world);
-  if(id.startsWith("Control")) Object.assign(world,{seed:91,mountainHeight:"high",settlements:[{type:"village"}],roads:"exits",lakes:1,rivers:1});
+  if(id.startsWith("Control")) Object.assign(world,{seed:91,mountainHeight:"high",settlements:[{type:"village"}],lakes:1,rivers:1});
   if(id==="Other") world.seed=91;
   const bay=["I","J","K","L"].includes(id);
   if(id==="Island" || bay) { world.landform="island"; delete world.seaSide; }

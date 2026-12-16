@@ -19,13 +19,13 @@ describe("random world choices", () => {
     }
   });
 
-  test("4 km stays selected for an island, with internal roads and no rivers, but not for Coast", () => {
-    const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2, roads: "exits" });
-    expect(island).toMatchObject({ size: "4km", rivers: 0, roads: "between" });
+  test("4 km stays selected for an island, with no rivers, but not for Coast", () => {
+    const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2 });
+    expect(island).toMatchObject({ size: "4km", rivers: 0 });
     expect(randomWorldRequest(readRandomWorldChoices(island)).size).toBe("4km");
     expect(settleRandomWorldChoices({ ...island, landform: "coast" }).size).toBe("1km");
     expect(settleRandomWorldChoices({ ...island, size: "8km" }).size).toBe("1km");
-    expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "2km", rivers: 2, roads: "exits" });
+    expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "2km", rivers: 2 });
     expect(asksForWater(DEFAULT_RANDOM_WORLD_CHOICES)).toBe(false);
     expect(asksForWater(island)).toBe(true);
   });

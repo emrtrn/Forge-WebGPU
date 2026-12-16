@@ -176,7 +176,7 @@ for (const [landform, mountainHeight] of [
     let tried = 0, lakes = 0;
     for (const seed of [1, 3, 7]) {
       const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-        id: "b", name: "b", seed, size: "2km", landform, mountainHeight, settlements: [], roads: "between", rivers: 0, lakes: 0,
+        id: "b", name: "b", seed, size: "2km", landform, mountainHeight, settlements: [], rivers: 0, lakes: 0,
       }).brief);
       assert.deepEqual(issues, []);
       const { min, max } = briefWorldBounds(brief!);

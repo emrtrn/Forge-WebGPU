@@ -27,7 +27,6 @@ const OPTIONS: RandomWorldOptions = {
   landform: "hills",
   mountainHeight: "medium",
   settlements: [{ type: "village" }, { type: "hamlet" }],
-  roads: "between",
   rivers: 1,
 };
 

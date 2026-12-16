@@ -19,7 +19,7 @@ const BROADLEAF = "ast_1cc830feab66656728f8bf965079b68a", OAK = "ast_93f1a5bbde4
 const SHEET = "content/nature.familysheet.json";
 const WORLD: RandomWorldRunOptions["world"] = {
   seed: 5, size: "1km", landform: "mountains", mountainHeight: "medium",
-  settlements: [{ type: "hamlet" }, { type: "hamlet" }], roads: "between", rivers: 0, lakes: 0, cover: "meadow", densities: {},
+  settlements: [{ type: "hamlet" }, { type: "hamlet" }], rivers: 0, lakes: 0, cover: "meadow", densities: {},
 };
 let base: string, project: string;
 const write = async (path: string, value: unknown) => {

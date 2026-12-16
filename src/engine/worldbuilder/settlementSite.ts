@@ -1,6 +1,6 @@
 // PSL.1. World XZ throughout. A future road graph can supply its node positions
 // instead of the stratified grid. Scoring neither lays roads nor consumes RNG.
-import { briefProtectionSources, createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
+import { briefProtectionSources, createBriefTerrain, naturalLandscape, type BriefTerrain } from "./briefTerrain.ts";
 import { sourceDistance } from "./field.ts";
 import { oceanLandDistance } from "./island.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
@@ -135,7 +135,7 @@ export function* settlementCandidates(half: number, margin: number, phase: World
 }
 
 /** Same unprotected macro surface for generated and authored sites. */
-export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height; floods: (x: number, z: number) => boolean } {
+export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height; terrain: BriefTerrain; floods: (x: number, z: number) => boolean } {
   const open = naturalLandscape(brief);
   const terrain = createBriefTerrain(open);
   const { min, max } = briefWorldBounds(open);
@@ -144,13 +144,21 @@ export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Heigh
     const sources = water.filter(s => s.kind === kind);
     return (x: number, z: number) => sources.reduce((d, s) => Math.min(d, sourceDistance(x, z, s)), Infinity);
   };
+  // The box each river can flood: most sites lie outside it.
+  const reaches = terrain.courses.map(({ points }) => {
+    const xs = points.map(([x]) => x), zs = points.map(([, z]) => z);
+    return [Math.min(...xs) - FLOOD_REACH, Math.min(...zs) - FLOOD_REACH, Math.max(...xs) + FLOOD_REACH, Math.max(...zs) + FLOOD_REACH] as const;
+  });
   return {
+    terrain,
     height: (x, z) => terrain.ground(Math.max(min[0], Math.min(max[0], x)), Math.max(min[1], Math.min(max[1], z))),
     ...(terrain.ocean ? { shore: (x, z) => oceanLandDistance(terrain.ocean!, x, z) } : {}),
     ...(brief.valleys.length ? { valley: (x, z) => terrain.valleyAt(x, z)!.slopeDistance } : {}),
     river: distance("polyline"), lake: distance("polygon"),
     // The rule the settlement stage applies to the planned centre: ground below the nearest river level floods.
-    floods: (x, z) => terrain.courses.some(({ points, surface }) => {
+    floods: (x, z) => terrain.courses.some(({ points, surface }, course) => {
+      const [x0, z0, x1, z1] = reaches[course]!;
+      if (x < x0 || x > x1 || z < z0 || z > z1) return false;
       let at = 0, least = Infinity;
       points.forEach(([px, pz], index) => {
         const distance = Math.hypot(px - x, pz - z);

@@ -26,7 +26,7 @@ if (process.env.FORGE_WORLD_BUILDER_PREPARED !== "1") {
   execFileSync(process.execPath, [
     "tools/world-random.ts", "--project", WORLD_BUILDER_PROJECT, "--out", WORLD_BUILDER_LEVEL,
     "--size", process.env.FORGE_WB_SIZE ?? "2km", "--landform", "hills", "--settlements", "village,hamlet",
-    "--roads", "exits", "--cover", "forest", "--seed", "1",
+    "--cover", "forest", "--seed", "1",
   ], { cwd: REPO_ROOT, stdio: "inherit" });
   process.env.FORGE_WORLD_BUILDER_PREPARED = "1";
 }

@@ -26,7 +26,7 @@ export async function prepareStarter(prefix) {
 
 export function baselineWorld(landform, seed) {
   return { size: "1km", landform, seed, mountainHeight: "medium", cover: "meadow",
-    settlements: [], roads: "between", lakes: 0, rivers: 0, ...(landform === "coast" ? { seaSide: "west" } : {}) };
+    settlements: [], lakes: 0, rivers: 0, ...(landform === "coast" ? { seaSide: "west" } : {}) };
 }
 
 export const digest = value => createHash("sha256").update(value).digest("hex");

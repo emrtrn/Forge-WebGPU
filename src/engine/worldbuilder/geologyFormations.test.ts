@@ -8,6 +8,7 @@ import { createTerrainSurfaceQuery } from "../terrain/terrainSurface.ts";
 import { moveWorldTerrain } from "../terrain/worldTerrainMove.ts";
 import { buildWorldFromBrief, worldRecipes } from "./build/worldBuild.ts";
 import { worldLevel } from "./build/worldLevel.ts";
+import { naturalLandscape } from "./briefTerrain.ts";
 import { benchFootprint } from "./geologyBench.ts";
 import { createLandformBuckets, nearestGully } from "./geologyFootprints.ts";
 import { formationSeat, insideBench } from "./geologyFormationGeometry.ts";
@@ -28,13 +29,14 @@ const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(
 const scenes = [
   ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5, "82c4b04196cd9a7926d37fba92a30a55", [3, 10, 2, 8], [16, 36, 6, 13]],
   ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
-  ["Control", "coast", 111, "rugged", "granite", [38, 57], 9, 5, "b7cc5fe9c05cf5ed6f156569756eea8d", [2, 8, 1, 7], [8, 30, 4, 12]],
+  // Few outcrops: rocks are planned beside the planned roads, and the built ones stray onto eight of them (PRI.3f).
+  ["Control", "coast", 111, "rugged", "granite", [38, 57], 4, 5, "e14d081cecbd0289a224cf83fae6686b", [2, 8, 1, 7], [8, 30, 4, 12]],
 ] as const;
 
 const acceptedLedges = {
   Coast: ["7c1bc2a67b42023fc9d6a98979256d51", "06c871ac268ef4591b43da53896773a3"],
   Valley: ["bde4b48d382942a5d30bd37ee039cd2d", "b948bfc9a30d2697dc7e15e99baf889b"],
-  Control: ["dbcb212f27fbad50c3b5b05049ce9a43", "49d0fd4167466772aea2df3dee8eb5cc"],
+  Control: ["46d21344f57c5d36200eb23511ec6f39", "052ec30178ec13955f5acdbdeef8a196"],
 } as const;
 
 function edgeClearance(a: GeologyFormation, b: GeologyFormation): number {
@@ -75,12 +77,13 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     const geology = worldGeologySelection(character, rock, undefined, 4);
     const options: RandomWorldOptions = {
       id: name, name, landform, seed, size: "1km", cover: "meadow", mountainHeight: "medium", settlements: [],
-      roads: "between", rivers: 0, lakes: 0, ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
-      ...(name === "Control" ? { mountainHeight: "high", settlements: [{ type: "village", population: 180 }], roads: "exits", rivers: 1, lakes: 1 } : {}),
+      rivers: 0, lakes: 0, ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
+      ...(name === "Control" ? { mountainHeight: "high", settlements: [{ type: "village", population: 180 }], rivers: 1, lakes: 1 } : {}),
     };
     const normalized = normalizeWorldBrief(randomWorldBrief(options).brief);
     assert.deepEqual(normalized.issues, []);
-    const brief = normalized.brief!;
+    // The formations alone: only Control has roads.
+    const brief = name === "Control" ? normalized.brief! : naturalLandscape(normalized.brief!);
     const profile = normalizeGeologyProfile(data(geology.profile));
     const cover = normalizeGroundCover(data(brief.cover!.file)).cover!;
     const recipes = profile.formations!.models;

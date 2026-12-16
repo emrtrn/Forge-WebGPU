@@ -1,7 +1,7 @@
 // The World Builder window's bird's-eye preview (Forge WebGL
 // randomWorldPanel.ts @ forge-webgl-final): the builder's own generator in a
 // worker (src/runtime/worldbuilder/randomWorldPreviewWorker.ts), drawn on a
-// canvas with the settlements, straight roads, rivers and lakes over it. Only
+// canvas with the settlements, roads, rivers and lakes over it. Only
 // the latest request's picture is shown.
 
 import type { RandomWorldOptions, SettlementType } from "../../engine/worldbuilder/randomWorld.ts";
@@ -95,7 +95,7 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     const track = road.roadClass === "track";
     context.strokeStyle = "rgba(40, 32, 24, 0.55)";
     context.lineWidth = (track ? 3 : 4) * scale;
-    trace([road.from, road.to]);
+    trace(road.points);
     context.stroke();
     context.strokeStyle = track ? "rgb(222, 200, 160)" : "rgb(246, 232, 196)";
     context.lineWidth = (track ? 1.5 : 2) * scale;

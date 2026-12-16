@@ -20,7 +20,6 @@ import {
   COVERS,
   LANDFORMS,
   MOUNTAIN_HEIGHTS,
-  ROAD_NETWORKS,
   SETTLEMENT_TYPES,
   WORLD_SIZES,
   oceanWorldSizeSupported,
@@ -39,7 +38,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "roads", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "terrainVersion", "naturalHills", "naturalShore", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "terrainVersion", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -131,8 +130,8 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       throw new Error("world.naturalHills version 2 requires Hills up to 4 km and active v5 geology");
   } else if (world.naturalHills !== undefined && (world.naturalHills !== 1 || world.size !== "1km" || world.landform !== "hills" ||
     world.cover !== "meadow" || geology?.character !== "rugged" || geology.generatorVersion !== 5 || geology.profile !== GEOLOGY_PROFILES.granite ||
-    world.roads !== "between" || settlements.length || world.rivers || world.lakes)) {
-    throw new Error("world.naturalHills requires version 1, 1 km Hills, Meadow, Rugged v5, Between and no settlements or water");
+    settlements.length || world.rivers || world.lakes)) {
+    throw new Error("world.naturalHills requires version 1, 1 km Hills, Meadow, Rugged v5 and no settlements or water");
   }
   if (lakeEcosystem !== undefined && typeof lakeEcosystem !== "boolean" && !isId(lakeEcosystem, "asset")) {
     throw new Error("world.lakeEcosystem must be a boolean or a lake ecosystem profile asset id");
@@ -148,7 +147,6 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ...(world.seaSide !== undefined ? { seaSide: oneOf(world.seaSide, SEA_SIDES, "world.seaSide") } : {}),
       mountainHeight: oneOf(world.mountainHeight, MOUNTAIN_HEIGHTS, "world.mountainHeight"),
       settlements,
-      roads: oneOf(world.roads, ROAD_NETWORKS, "world.roads"),
       rivers: count(world.rivers ?? 0, mostWater, "world.rivers"),
       lakes: count(world.lakes ?? 0, mostWater, "world.lakes"),
       cover: oneOf(world.cover, Object.keys(COVERS) as Array<keyof typeof COVERS>, "world.cover"),

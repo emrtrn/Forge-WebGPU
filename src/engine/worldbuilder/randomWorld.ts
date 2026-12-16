@@ -2,7 +2,7 @@ import type { SettlementLayout } from "./settlementLayout.ts";
 // Ported from Forge WebGL engine/worldbuilder/randomWorld.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Random world (docs/world-builder/RANDOM_WORLD_PLAN.md, step 2): a few choices
- * — size, landform, mountain height, settlements, road network, seed — become a
+ * — size, landform, mountain height, settlements, seed — become a
  * whole world brief, which the `world:brief` builder turns into a finished
  * greybox scene. Same choices and seed, same brief.
  *
@@ -10,18 +10,25 @@ import type { SettlementLayout } from "./settlementLayout.ts";
  * camera. The brief it writes is an ordinary `*.worldbrief.json`, so a random
  * world can be kept, read and edited like a planned one.
  *
- * Rivers and lakes are fixed before sites and roads are chosen.
+ * The order is ground, water, road network, settlements (PRI-K16): the network
+ * (`roadNetwork.ts`) is laid out on the natural ground whether or not there are
+ * settlements, and the settlements take their places on it (`settlementNetwork.ts`).
  *
  * Pure and deterministic; dependency-free. Placement on the ground is the
  * builder's: this module only lays out where things go.
  */
 import type { AssetId } from "../../core/index.ts";
-import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
-import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, oceanLandDistance, worldOceanGridFits, type SeaSide } from "./island.ts";
-import type { RoadClass } from "./vocabulary.ts";
+import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
+import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaSide } from "./island.ts";
+import { resolveRoadClass } from "./roadClass.ts";
+import { planRoadNetwork, type NetworkRoadClass } from "./roadNetwork.ts";
+import { joinSettlement, networkSites, NODE_REACH, roadDistance, type RoadGraph } from "./settlementNetwork.ts";
+import { LAKE_ROAD_CLEARANCE } from "./route.ts";
+import { ISLAND_SAND } from "./naturalCoast.ts";
+import { sourceDistance } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, settlementCandidates, siteLandscape, type SiteRequest } from "./settlementSite.ts";
-import { randomWater, SETTLEMENT_WATER_GAP, EXIT_GAP } from "./randomWater.ts";
+import { randomWater, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
 import { islandBearing } from "./islandRelief.ts";
@@ -57,12 +64,24 @@ export type SettlementType = keyof typeof SETTLEMENT_TYPES;
 
 /** Sections of a valley world's winding floor, north to south. */
 const VALLEY_SECTIONS = 9;
+/** The least class of the roads that serve a settlement type, and how many reach one beside the network. */
+const SETTLEMENT_ROADS = {
+  hamlet: { roadClass: "track", links: 1 },
+  village: { roadClass: "local", links: 2 },
+  town: { roadClass: "local", links: 2 },
+} as const;
+/** How much a site gains by standing on a road of each class, in `scoreSettlementSite` points. */
+const SITE_ON_ROAD: Record<keyof typeof SETTLEMENT_ROADS, Record<NetworkRoadClass, number>> = {
+  hamlet: { collector: 0.2, local: 0.5, track: 0.4 },
+  village: { collector: 0.5, local: 0.4, track: 0 },
+  town: { collector: 0.8, local: 0.3, track: -0.4 },
+};
+/** A site off the network loses `base`, or `beside` with a road through its core but not its centre, and this more per metre. */
+const SITE_OFF_ROAD = { base: 1, beside: 6, perMetre: 1 / 150 };
+/** A road keeps this far off a lake's graded bank, metres. */
+const LAKE_BANK_GAP = 4;
 /** Side slope of a valley world below its mountains, degrees. */
 const VALLEY_SIDE_DEG = 12;
-
-/** `between`: roads join the settlements; `exits`: and two roads leave the map. */
-export const ROAD_NETWORKS = ["between", "exits"] as const;
-export type RoadNetwork = (typeof ROAD_NETWORKS)[number];
 
 /**
  * Ground covers the engine ships (`groundCover.ts`), by name: asset index labels of the
@@ -134,7 +153,6 @@ export interface RandomWorldOptions {
   landform: Landform;
   mountainHeight: MountainHeight;
   settlements: RandomSettlement[];
-  roads: RoadNetwork;
   /** Ground cover; without one the brief names none and the pilot's paint is used (the same look as `forest`). */
   cover?: CoverName;
   geology?: import("../terrain/terrainGeology.ts").TerrainGeologySelection;
@@ -180,29 +198,6 @@ function random(seed: number): () => number {
 
 const round = (value: number): number => Math.round(value * 10) / 10;
 const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-// On small islands an end-to-end road can flatten the entire ridge. Prefer
-// short connections on dry lowlands, away from the deep interior.
-function islandSiteCost(candidate: Point, placed: { at: Point }[], inland: number, shore: (x: number, z: number) => number): number {
-  // Anchor the first site towards an end of the island. A central anchor
-  // forces the road across the ridge even when both centres are low.
-  if (!placed.length) return inland - .45 * Math.hypot(...candidate);
-  const nearest = placed.reduce((a, b) => distance(a.at, candidate) <= distance(b.at, candidate) ? a : b).at;
-  const length = distance(candidate, nearest);
-  const steps = Math.ceil(length / 48);
-  let depth = inland;
-  let clearance = inland;
-  for (let i = 1; i < steps; i++) {
-    const east = candidate[0] + (nearest[0] - candidate[0]) * i / steps;
-    const north = candidate[1] + (nearest[1] - candidate[1]) * i / steps;
-    const d = shore(east, -north);
-    clearance = Math.min(clearance, d);
-    depth = Math.max(depth, d);
-  }
-  // The road planner can bend around a bay. A weak straight connection
-  // should lose to a dry one, never remove a valid settlement.
-  return inland + depth + length * .5 + Math.max(0, 60 - clearance) * 20;
-}
 
 /** World extent of a size, metres. */
 export function worldExtent(size: WorldSize): number {
@@ -253,8 +248,6 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     const shift = -.2 * extent - coastal.beachWidth + mean;
     coastal.center = [round(axis[0]! * shift), round(-axis[1]! * shift)];
   }
-  const coast = ocean ? islandOcean({ terrain: { ...(island ? { island } : {}), ...(coastal ? { coast: coastal } : {}) }, ocean, frame: { east: 0, north: 0, elevation: 0 }, seed: options.seed }) : undefined;
-  if (island && options.roads === "exits") notes.push("island: roads stay on the island; no off-map exits");
   // Smaller worlds get lower, tighter mountains so their slopes stay walkable.
   const scale = extent / 4096;
   const heightScale = 0.45 + 0.55 * scale;
@@ -384,10 +377,40 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   };
   // Settle around existing water. Never reroute a river to accommodate a town.
   brief.water = randomWater(brief, waterOptions, notes);
-  if (!options.settlements.length) return { brief, notes };
+  // The frozen ground studies replay the reviewed scenery, which has no roads.
+  if ((options.naturalHills || options.naturalShore) && !options.settlements.length) return { brief, notes };
   const normalized = normalizeWorldBrief(brief);
   if (!normalized.brief) throw new Error(normalized.issues.join("; "));
   const land = siteLandscape(normalized.brief);
+  const limits = { collector: resolveRoadClass(null, "collector"), local: resolveRoadClass(null, "local"), track: resolveRoadClass(null, "track") };
+  const bounds = briefWorldBounds(normalized.brief), { min, max } = bounds, { terrain } = land;
+  // The sandy shore is laid when the world is built; the roads leave it room here.
+  const sand = island && options.terrainVersion === 3 ? ISLAND_SAND.landClearance - (terrain.ocean!.landClearance ?? 0) : 0;
+  const shore = land.shore && ((x: number, z: number): number => land.shore!(x, z) - sand);
+  // Roads keep off the built shore and the whole graded bank round it, which widens under a slope.
+  const lake = (x: number, z: number): number => terrain.lakes.reduce((least, { polygon, transition }) =>
+    Math.min(least, sourceDistance(x, z, { kind: "polygon", polygon }) - Math.max(0, transition + LAKE_BANK_GAP - LAKE_ROAD_CLEARANCE)), Infinity);
+  const network = planRoadNetwork({
+    bounds, landform: options.landform, seed: options.seed, limits,
+    // Water is laid before the roads: they see the finished ground, river valleys and lake beds carved, and the rivers where they run.
+    land: { ...land, height: (x, z) => terrain.height(Math.max(min[0], Math.min(max[0], x)), Math.max(min[1], Math.min(max[1], z))), lake, ...(shore ? { shore } : {}) },
+    rivers: terrain.courses.map(({ points, width }) => ({ points, halfWidth: width / 2 })),
+    ...(options.cover ? { cover: options.cover } : {}),
+  });
+  notes.push(...network.notes);
+  let graph: RoadGraph = network;
+  /** No lake or sea between two points; a river may be bridged. */
+  const open = (a: Point, b: Point): boolean => {
+    const steps = Math.ceil(distance(a, b) / 10);
+    for (let i = 0; i <= steps; i++) {
+      const x = a[0] + (b[0] - a[0]) * i / steps, z = a[1] + (b[1] - a[1]) * i / steps;
+      if (lake(x, z) < LAKE_ROAD_CLEARANCE || (shore?.(x, z) ?? Infinity) < LAKE_ROAD_CLEARANCE + limits.collector.width / 2) return false;
+    }
+    return true;
+  };
+  // PSL.3's gentler limits hold on a road that ends at a settlement: keep that road short.
+  const hillside = options.landform === "mountains" || options.landform === "hills" || valley;
+  const metric = ([x, z]: Point): Point => [round(x), round(-z)];
   const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number; layout?: SettlementLayout }> = [];
   {
     const neighbours: SiteRequest["neighbours"][number][] = [];
@@ -404,7 +427,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       // cores apart without reducing either search radius or population.
       const spacingRadius = smallIsland ? core / .9 : radius;
       const request = { radius: spacingRadius, core, shoreMargin, neighbours };
-      let best: ReturnType<typeof scoreSettlementSite> = null;
+      const sites: NonNullable<ReturnType<typeof scoreSettlementSite>>[] = [];
       const phase: Point = [next(), next()];
       const gap = radius * SETTLEMENT_WATER_GAP.share;
       const riverGap = gap + (options.landform === "mountains" || coastal || valley ? SETTLEMENT_WATER_GAP.mountainRiver : SETTLEMENT_WATER_GAP.river);
@@ -412,130 +435,61 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       // slopes before reporting a shortfall, without consuming another seed.
       const candidates = function* () {
         yield* settlementCandidates(half, margin, phase, compactShore || options.landform === "mountains", valley ? floorAt : undefined);
-        if (!best && valley && (waterOptions.rivers || waterOptions.lakes)) {
+        if (!sites.length && valley && (waterOptions.rivers || waterOptions.lakes)) {
           yield* settlementCandidates(half, margin, phase, true, north => {
             const [west, east] = floorAt(north);
             return [west - core, east + core];
           });
         }
       };
-      for (const center of candidates()) {
+      const consider = (center: Point, bonus: number): void => {
         if (land.river(...center) < riverGap || land.floods(...center) ||
-            land.lake(...center) < gap + SETTLEMENT_WATER_GAP.lake) continue;
+            land.lake(...center) < gap + SETTLEMENT_WATER_GAP.lake) return;
         const site = scoreSettlementSite(land, center, request);
-        if (!site) continue;
-        if (smallIsland || bayRidge !== undefined) {
-          const [x, z] = center;
-          // On short islands a broad summit can look more accessible than
-          // the lower shore. Keep the low-ground preference at the scale
-          // of the added local access score (six points over 18 m).
-          if (smallIsland) site.score -= land.height(x, z) / 3;
-          site.score -= islandSiteCost([x, -z], placed, oceanLandDistance(coast!, x, z), coast!.distance) / 100;
-          if (bayRidge !== undefined) {
-            const across = x * Math.cos(bayRidge) + z * Math.sin(bayRidge);
-            site.score -= 2 * Math.abs(across - extent * .04) / 100;
-          }
-        }
-        if (!best || site.score > best.score) best = site;
+        if (!site) return;
+        // On an island a broad summit can look more accessible than the
+        // lower shore. Keep the low-ground preference at the scale of the
+        // local access score: six points over 12 m on a 1 km island.
+        if (island?.reliefForm) site.score -= land.height(...center) / 2 * worldExtent("1km") / extent;
+        site.score += bonus;
+        sites.push(site);
+      };
+      // On a road first; its centre stays out of the edge band and its core on the map.
+      const reach = half - Math.max(core + 10, network.band);
+      for (const { at: [x, z], roadClass } of networkSites(graph)) {
+        if (Math.abs(x) <= reach && Math.abs(z) <= reach) consider([round(x), round(z)], SITE_ON_ROAD[settlement.type][roadClass]);
       }
-      if (!best) {
+      const toRoad = roadDistance(graph);
+      for (const center of candidates()) {
+        const off = toRoad(center);
+        // Closer than this it would move onto the road, which is tried above.
+        if (off <= NODE_REACH) continue;
+        consider(center, -(off < core ? SITE_OFF_ROAD.beside : SITE_OFF_ROAD.base) - off * SITE_OFF_ROAD.perMetre);
+      }
+      if (!sites.length) {
         notes.push(`settlement ${index + 1} (${settlement.type}): no room left on this map; left out`);
         return;
       }
-      const [east, z] = best.center;
-      neighbours.push({ center: best.center, radius: spacingRadius });
-      placed.push({ id: `settlement-${index + 1}`, at: [east, -z], type: settlement.type, population, radius, ...(settlement.layout ? { layout: settlement.layout } : {}) });
-    });
-  }
-
-  // Roads: the shortest network joining every settlement (Prim), then the exits.
-  const nodes: Array<{ id: string; at: Point; kind: "end" | "junction" }> = placed.map((entry) => ({ id: entry.id, at: entry.at, kind: "junction" }));
-  const edges: Array<{ id: string; from: string; to: string; roadClass: RoadClass }> = [];
-  if (island && placed.length === 1) {
-    // A lone island village still needs a street to grow from, without an off-map exit.
-    const settlement = placed[0]!;
-    const [east, north] = island.center;
-    const dx = east - settlement.at[0], dy = north - settlement.at[1];
-    const length = Math.hypot(dx, dy);
-    const heading: Point = length > 1 ? [dx / length, dy / length] : [1, 0];
-    const access = (reach: number): Point => [round(settlement.at[0] + heading[0] * reach), round(settlement.at[1] + heading[1] * reach)];
-    // If both ends are 90 m inland, every point of the 120 m road is at
-    // least ~30 m inland. Otherwise stay within 60 m of the dry settlement.
-    let at = access(bay ? 60 : 120);
-    if (!bay && oceanLandDistance(coast!, at[0], -at[1]) < 90) at = access(60);
-    nodes.push({ id: "island-access", at, kind: "end" });
-    edges.push({ id: `${settlement.id}-island-access`, from: settlement.id, to: "island-access", roadClass: "local" });
-  }
-  const classBetween = (a: SettlementType, b: SettlementType): RoadClass => (a === "town" || b === "town" ? "collector" : a === "hamlet" || b === "hamlet" ? "track" : "local");
-  if (placed.length > 1) {
-    const joined = new Set([0]);
-    while (joined.size < placed.length) {
-      let best: [number, number, number] | null = null;
-      for (const i of joined) {
-        for (let j = 0; j < placed.length; j += 1) {
-          if (joined.has(j)) continue;
-          const length = distance(placed[i]!.at, placed[j]!.at);
-          if (!best || length < best[2]) best = [i, j, length];
-        }
+      const id = `settlement-${index + 1}`;
+      // The best site a road can reach; water can cut off the very best one.
+      sites.sort((a, b) => b.score - a.score);
+      let joined: ReturnType<typeof joinSettlement> = null;
+      for (let i = 0; i < sites.length && !joined; i++) {
+        joined = joinSettlement(graph, { id, at: sites[i]!.center, ...SETTLEMENT_ROADS[settlement.type], ...(hillside ? { approach: core + 60 } : {}) }, open);
       }
-      const [i, j] = best!;
-      joined.add(j);
-      edges.push({ id: `${placed[i]!.id}-${placed[j]!.id}`, from: placed[i]!.id, to: placed[j]!.id, roadClass: classBetween(placed[i]!.type, placed[j]!.type) });
-    }
-  }
-  const wantsExits = !island && (options.roads === "exits" || (placed.length === 1));
-  if (!island && placed.length === 1 && options.roads === "between") notes.push("one settlement: a road leads it off the map so its streets have a way in");
-  if (wantsExits && placed.length > 0) {
-    const inset = 6;
-    // A valley leaves the map in the middle of its floor.
-    const edgeEast = (east: number, north: number): number => {
-      if (!valley) return round(east);
-      const [floorW, floorE] = floorAt(north);
-      return round((floorW + floorE) / 2);
-    };
-    const border = (from: Point, side: number): Point => {
-      const [east, north] = from;
-      return [[edgeEast(east, half - inset), half - inset], [half - inset, round(north)], [edgeEast(east, -half + inset), -half + inset], [-half + inset, round(north)]][side] as Point;
-    };
-    const sideNearest = (from: Point): number => {
-      const gaps = [half - from[1], half - from[0], from[1] + half, from[0] + half];
-      return gaps.indexOf(Math.min(...gaps));
-    };
-    // The valley's exits run along it, north and south.
-    const largest = [...placed].sort((a, b) => b.population - a.population)[0]!;
-    const drySides = [0, 1, 2, 3].filter(side => !coast || oceanLandDistance(coast, border(largest.at, side)[0], -border(largest.at, side)[1]) > 80);
-    const nearest = sideNearest(largest.at);
-    const first = valley ? (largest.at[1] >= 0 ? 0 : 2) : drySides.includes(nearest) ? nearest : drySides[0]!;
-    const opposite = drySides.includes((first + 2) % 4) ? (first + 2) % 4 : drySides.find(side => side !== first) ?? first;
-    const second = placed.filter(entry => !coast || oceanLandDistance(coast, border(entry.at, opposite)[0], -border(entry.at, opposite)[1]) > 80)
-      .sort((a, b) => distance(a.at, border(a.at, opposite)) - distance(b.at, border(b.at, opposite)))[0]!;
-    const exits: Array<[typeof largest, number]> = (placed.length === 1 && options.roads === "between") || opposite === first ? [[largest, first]] : [[largest, first], [second, opposite]];
-    exits.forEach(([settlement, side], index) => {
-      const id = `exit-${index + 1}`;
-      const at = border(settlement.at, side);
-      const axis = side % 2 === 0 ? 0 : 1;
-      const start = at[axis];
-      const dry = () => land.river(at[0], -at[1]) >= EXIT_GAP && land.lake(at[0], -at[1]) >= EXIT_GAP &&
-        (!coast || oceanLandDistance(coast, at[0], -at[1]) > 80);
-      // Search both ways along this edge instead of moving the water.
-      for (let shift = 16; !dry() && shift < extent; shift += 16) {
-        for (const sign of [1, -1]) {
-          const value = start + sign * shift;
-          if (Math.abs(value) > half - inset) continue;
-          at[axis] = value;
-          if (dry()) break;
-        }
-      }
-      if (!dry()) {
-        notes.push("road " + id + ": no dry exit along this edge; left out");
-        return;
-      }
-      nodes.push({ id, at, kind: "end" });
-      edges.push({ id: `${settlement.id}-${id}`, from: settlement.id, to: id, roadClass: settlement.type === "hamlet" ? "local" : "collector" });
+      if (joined) graph = joined.graph;
+      else notes.push(`settlement ${index + 1} (${settlement.type}): no road can reach it`);
+      const center = joined?.at ?? sites[0]!.center;
+      neighbours.push({ center, radius: spacingRadius });
+      placed.push({ id, at: metric(center), type: settlement.type, population, radius, ...(settlement.layout ? { layout: settlement.layout } : {}) });
     });
   }
 
   brief.settlements = placed.map((entry) => ({ id: entry.id, type: entry.type, center: entry.at, radius: entry.radius, population: entry.population, ...(entry.layout ? { layout: entry.layout } : {}) }));
-  brief.roads = { nodes, edges };
+  const degree = (id: string): number => graph.edges.filter(edge => edge.from === id || edge.to === id).length;
+  brief.roads = {
+    nodes: graph.nodes.map(({ id, at }) => ({ id, at: metric(at), kind: degree(id) > 1 ? "junction" : "end" })),
+    edges: graph.edges.map(({ id, from, to, roadClass, guide }) => ({ id, from, to, roadClass, ...(guide.length ? { corridor: guide.map(metric) } : {}) })),
+  };
   return { brief, notes };
 }

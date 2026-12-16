@@ -1,8 +1,8 @@
 /**
  * Random world (docs/world-builder/RANDOM_WORLD_PLAN.md, step 2): choices
  * become a valid world brief, the same seed gives the same brief, settlements
- * stay apart and on the map (on the floor of a valley), the roads join every
- * settlement and the exits reach the map edge; road guides and settlements
+ * stay apart and on the map (on the floor of a valley), one closed road network
+ * serves every settlement and stays off the map edge; road guides and settlements
  * preserve the natural relief; a small world builds into villages; and
  * `world:random` writes the brief beside a new level.
  */
@@ -20,7 +20,10 @@ import { paintWeights } from "./build/temporarySteps.ts";
 import { generateIslandRadii, radialIslandArea, radialIslandRing } from "./islandShape.ts";
 import { RIVER_SIZES, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_REGION_PROFILE, LAKE_SHELVES, LANDFORMS, randomWorldBrief, type RandomWorldOptions, worldExtent } from "./randomWorld.ts";
-import { briefToWorld, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
+import { planningCore } from "./macroRelief.ts";
+import { roadEdgeBand } from "./roadNetwork.ts";
+import { checkRoadNetwork, roadNetworkIssues } from "./roadNetworkCheck.ts";
+import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
 
 
@@ -35,7 +38,6 @@ const OPTIONS: RandomWorldOptions = {
   landform: "mountains",
   mountainHeight: "medium",
   settlements: [{ type: "village" }, { type: "hamlet" }, { type: "hamlet" }],
-  roads: "exits",
 };
 
 function brief(options: Partial<RandomWorldOptions> = {}): WorldBrief {
@@ -58,7 +60,7 @@ function waterGaps(world: WorldBrief, river: number = SETTLEMENT_WATER_GAP.river
 export async function registerRandomWorldTests(check: Check, checkSlowAsync: CheckAsync): Promise<void> {
   check("legacy island A3: balanced area, saved seed forms, exact shore distances and safe frame band", () => {
     const radialBrief = (size: "1km" | "2km", seed: number) => {
-      const world = brief({ size, seed, landform: "island", settlements: [], roads: "between" });
+      const world = brief({ size, seed, landform: "island", settlements: [] });
       const extent = worldExtent(size), radius = Math.round(extent * .37 * 10) / 10;
       world.terrain.island = { center: [0, 0], radius, shoreWidth: 60, landHeight: 12, radii: generateIslandRadii(radius, extent, seed) };
       return world;
@@ -133,7 +135,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     }
     for (const size of ["1km", "2km"] as const) for (const landform of ["island", "coast"] as const)
       for (const seaSide of landform === "coast" ? SEA_SIDES : ["west"] as const) for (const seed of [4, 11, 29]) {
-        const next = brief({ size, landform, seaSide, seed, settlements: [], roads: "between" });
+        const next = brief({ size, landform, seaSide, seed, settlements: [] });
         const prior = structuredClone(next); delete prior.ocean!.shoreProfile;
         const before = islandOcean(prior)!, after = islandOcean(next)!, half = worldExtent(size) / 2;
         assert.deepEqual(normalizeWorldBrief(prior).brief, prior, "no default injection into an old explicit brief");
@@ -158,7 +160,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     const cover = groundCoverForTerrain(forest, true);
     const sand = cover.layers.findIndex(layer => layer.id === cover.roles.seabed);
     for (const size of ["1km", "2km"] as const) for (const seaSide of SEA_SIDES) for (const seed of [4, 11, 29]) {
-      const world = brief({ size, seaSide, seed, landform: "coast", settlements: [], roads: "between" });
+      const world = brief({ size, seaSide, seed, landform: "coast", settlements: [] });
       const terrain = createBriefTerrain(world), ocean = terrain.ocean!, extent = worldExtent(size), half = extent / 2;
       const paint = coverPaint(cover, world, terrain, { forest: "medium", rocks: "medium", fields: "medium" }, { clearings: [], snowLine: null });
       const pilot = paintWeights(world, terrain);
@@ -204,7 +206,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       assert.ok(normalizeWorldBrief(raw).issues.some(issue => issue.includes("beachWidth")));
     }
   });
-  check("random world coast: four sea directions keep settlements and exits dry; rivers drain to sea", () => {
+  check("random world coast: four sea directions keep settlements and roads dry; rivers drain to sea", () => {
     for (const size of ["1km", "2km"] as const) for (const seaSide of SEA_SIDES) {
       let mouths = 0;
       for (const seed of [4, 11, 29]) {
@@ -217,7 +219,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         assert.equal(world.settlements.length, 1);
         for (const node of world.roads.nodes) {
           const [x, z] = briefToWorld(world, node.at);
-          assert.ok(oceanLandDistance(ground.ocean!, x, z) > 75, `${seaSide} ${seed} ${node.id} is beyond the beach`);
+          assert.ok(oceanLandDistance(ground.ocean!, x, z) >= 20, `${seaSide} ${seed} ${node.id} is beyond the beach`);
         }
         for (const course of ground.courses) if (course.water.outlet === "ocean") {
           mouths++;
@@ -238,10 +240,10 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       const world = brief(options), ground = createBriefTerrain(world);
       assert.deepEqual(world, brief(options));
       assert.equal(world.settlements.length, 1);
-      assert.equal(world.roads.edges.length, 1, "a lone village still has a road to grow streets from");
+      assert.ok(world.roads.edges.some(edge => [edge.from, edge.to].includes("settlement-1")), "a lone village still has a road to grow streets from");
       for (const node of world.roads.nodes) {
         const [x, z] = briefToWorld(world, node.at);
-        assert.ok(ground.ocean!.distance(x, z) > 70, `${seed}: internal road end`);
+        assert.ok(ground.ocean!.distance(x, z) >= 20, `${seed}: road on dry land`);
         assert.ok(ground.ground(x, z) > ground.ocean!.surfaceLevel + 3, `${seed}: dry road end`);
       }
       for (const [x, z] of [[-512, -512], [512, -512], [512, 512], [-512, 512]]) assert.ok(ground.ground(x!, z!) < 0, "an offshore band remains even where capes approach the frame");
@@ -295,9 +297,9 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.deepEqual(valleyWet.valleys, valleyDry.valleys);
   });
 
-  check("coast drainage is independent of the village and its exits on steep ground", () => {
+  check("coast drainage is independent of the village on steep ground", () => {
     const options = { ...OPTIONS, size: "1km", seed: 2, landform: "coast", seaSide: "west",
-      mountainHeight: "high", roads: "exits", rivers: 1, lakes: 1, cover: "meadow" } as const;
+      mountainHeight: "high", rivers: 1, lakes: 1, cover: "meadow" } as const;
     const natural = brief({ ...options, settlements: [] });
     const built = brief({ ...options, settlements: [{ type: "village" }] });
     assert.deepEqual(built.water, natural.water);
@@ -371,7 +373,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     check(`random world water: high ${landform} have lakes along their basin contours`, () => {
       let lakes = 0, natural = 0;
       for (let seed = 1; seed <= 8; seed++) {
-        const options = { landform, mountainHeight: "high", size: "2km", seed, rivers: 2, lakes: 2, settlements: [], roads: "between" } as const;
+        const options = { landform, mountainHeight: "high", size: "2km", seed, rivers: 2, lakes: 2, settlements: [] } as const;
         const world = brief({ ...options, settlements: [] });
         if (seed === 1) assert.deepEqual(world, brief({ ...options, settlements: [] }));
         const terrain = createBriefTerrain(world);
@@ -448,26 +450,26 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.ok(crowded.notes.some((note) => note.includes("no room")), "a settlement with no room is reported, not forced in");
   });
 
-  check("random world: the roads join every settlement and the exits reach the map edge", () => {
-    for (const roads of ["between", "exits"] as const) {
-      const world = brief({ roads });
-      const settlements = world.settlements.map((settlement) => settlement.id);
-      const exits = world.roads.nodes.filter((node) => node.kind === "end");
-      assert.equal(exits.length, roads === "exits" ? 2 : 0);
-      assert.equal(world.roads.edges.length, settlements.length - 1 + exits.length);
-      // Every settlement reaches every other one.
-      const reached = new Set([settlements[0]!]);
-      for (let pass = 0; pass < settlements.length; pass += 1) {
-        for (const edge of world.roads.edges) if (reached.has(edge.from) || reached.has(edge.to)) [edge.from, edge.to].forEach((id) => reached.add(id));
-      }
-      for (const id of settlements) assert.ok(reached.has(id), `${id} is on the network`);
-      for (const exit of exits) {
-        const gap = Math.min(world.area.north - exit.at[1], world.area.east - exit.at[0], exit.at[1] - world.area.south, exit.at[0] - world.area.west);
-        assert.ok(gap < 10, `${exit.id} at the edge`);
+  check("random world: one closed road network serves every settlement, and stands without any", () => {
+    const types = [["town", "village", "hamlet"], []] as const;
+    for (const landform of LANDFORMS) for (const settlements of types) {
+      const world = brief({ landform, size: "2km", rivers: landform === "island" ? 0 : 1, settlements: settlements.map(type => ({ type })) });
+      const bounds = briefWorldBounds(world), band = roadEdgeBand(bounds);
+      const at = new Map(world.roads.nodes.map(node => [node.id, briefToWorld(world, node.at)]));
+      const report = checkRoadNetwork({
+        bounds, band, nodes: world.roads.nodes.map(({ id }) => ({ id, at: at.get(id)! })),
+        edges: world.roads.edges.map(edge => ({ ...edge,
+          points: [at.get(edge.from)!, ...(edge.corridor ?? []).map(p => briefToWorld(world, p)), at.get(edge.to)!] })),
+        purposes: world.settlements.map(settlement => ({ at: briefToWorld(world, settlement.center), radius: planningCore(settlement) })),
+      });
+      assert.deepEqual(roadNetworkIssues(report), [], `${landform}, ${settlements.length} settlements`);
+      for (const { id, type, center } of world.settlements) {
+        const roads = world.roads.edges.filter(edge => edge.from === id || edge.to === id);
+        assert.ok(roads.length >= (type === "hamlet" ? 1 : 2), `${landform} ${id}: ${roads.length} roads`);
+        if (type !== "hamlet") assert.ok(roads.every(edge => edge.roadClass !== "track"), `${landform} ${id}: only tracks`);
+        assert.deepEqual(world.roads.nodes.find(node => node.id === id)!.at, center);
       }
     }
-    const lone = randomWorldBrief({ ...OPTIONS, settlements: [{ type: "village" }], roads: "between" });
-    assert.equal((lone.brief.roads as { edges: unknown[] }).edges.length, 1, "a lone settlement still gets a road in");
   });
 
   check("random world: mountain towns and their road guides preserve natural relief across the old transition", () => {

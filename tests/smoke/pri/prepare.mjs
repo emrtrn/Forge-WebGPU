@@ -32,7 +32,7 @@ export const DEREKAVAK_LEVEL = "content/levels/Derekavak";
 
 export function villageChoices(seed) {
   return randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, size: "2km", landform: "hills",
-    settlements: ["town", "village", "hamlet"], roads: "exits", rivers: 1, lakes: 0, cover: "farmland" });
+    settlements: ["town", "village", "hamlet"], rivers: 1, lakes: 0, cover: "farmland" });
 }
 
 export async function packHashes() {

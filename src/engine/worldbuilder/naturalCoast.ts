@@ -26,6 +26,9 @@ interface Beach {
 }
 
 /** The reviewed sandy profile. Work in metres along the shore and inland, for all four sea sides. */
+/** The sand a terrain version 3 island gets: roads and buildings start past it. */
+export const ISLAND_SAND = { beachWidth: 48, landClearance: 60 } as const;
+
 export function createSandyCoast(): TerrainPass {
   const openLayers = ["meadow", "steppe", "sand"];
   let preserveCape = false;
@@ -127,7 +130,7 @@ export function createSandyCoast(): TerrainPass {
         return mix(h, base.surfaceLevel + y, safe * (1 - join));
       };
       const ocean: OceanContext = { ...base, distance,
-        ...(island ? { beachWidth: 48, landClearance: 60 } : {}),
+        ...(island ? ISLAND_SAND : {}),
         headlandWeight(x, z) {
           const prior = base.headlandWeight?.(x, z) ?? 0, point = sample(x, z);
           if (!point) return prior;

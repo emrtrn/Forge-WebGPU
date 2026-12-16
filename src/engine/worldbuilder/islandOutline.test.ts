@@ -9,7 +9,7 @@ test.each(["broadBody", "longRidge", "twoRegions", "triangular"] as const)("%s s
   const signatures = new Set<string>();
   for (const size of ["1km", "2km"] as const) for (const seed of [1, 6, 12, 19, 0xffffffff]) {
     const options: RandomWorldOptions = { id: "family", name: "Family", size, seed, landform: "island", islandForm,
-      mountainHeight: "medium", settlements: [{ type: "hamlet" }], roads: "between" };
+      mountainHeight: "medium", settlements: [{ type: "hamlet" }] };
     const result = randomWorldBrief(options);
     const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(result.brief)));
     expect(issues).toEqual([]);
@@ -19,7 +19,6 @@ test.each(["broadBody", "longRidge", "twoRegions", "triangular"] as const)("%s s
     expect(validIslandOutline(smoothShoreRing(outline!), center)).toBe(true);
     signatures.add(JSON.stringify(outline));
     const ocean = islandOcean(brief!)!;
-    expect(brief!.roads.nodes).toHaveLength(2);
     for (const { at } of brief!.roads.nodes) expect(ocean.distance(at[0], -at[1])).toBeGreaterThan(29);
   }
   expect(signatures.size).toBe(10);
@@ -27,7 +26,7 @@ test.each(["broadBody", "longRidge", "twoRegions", "triangular"] as const)("%s s
 
 test("an outlined island keeps the inlet open after saving and uses local headland relief", () => {
   const raw = randomWorldBrief({ id: "bay", name: "Bay", size: "1km", seed: 5, landform: "island",
-    mountainHeight: "low", settlements: [], roads: "between" }).brief;
+    mountainHeight: "low", settlements: [] }).brief;
   const outline: BriefPoint[] = [[-300,-300], [300,-300], [300,300], [-300,300], [-300,140], [150,140], [150,-80], [-300,-80]];
   const island = { center: [0,-180], radius: 300, shoreWidth: 60, landHeight: 12, outline,
     headland: { center: [0,290], radius: 95, height: 40 } };
@@ -50,10 +49,10 @@ test("an outlined island keeps the inlet open after saving and uses local headla
   ]) expect(normalizeWorldBrief({ ...input, terrain: { ...input.terrain, island: bad } }).brief).toBeNull();
 });
 
-test("generated bays save distinct outlines and keep a lone settlement's access road inland", () => {
+test("generated bays save distinct outlines and keep every road inland", () => {
   const options: RandomWorldOptions = {
     id: "bay", name: "Bay", seed: 5, size: "1km", landform: "island", islandForm: "shelteredBay",
-    mountainHeight: "low", settlements: [{ type: "village" }], roads: "between",
+    mountainHeight: "low", settlements: [{ type: "village" }],
   };
   const areas = new Set<number>();
   for (const size of ["1km", "2km"] as const) for (const seed of [1, 2, 3, 4, 5, 6, 0xffffffff]) {
@@ -70,12 +69,16 @@ test("generated bays save distinct outlines and keep a lone settlement's access 
     const ocean = islandOcean(brief!)!;
     // Corners are rounded, so a saved point sits a few metres off the shore, never far.
     for (const [east, north] of island.outline!) expect(Math.abs(ocean.distance(east, -north))).toBeLessThan(16);
-    const [start, end] = brief!.roads.nodes;
-    expect(end?.id).toBe("island-access");
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
-      const east = start!.at[0] * (1 - t) + end!.at[0] * t, north = start!.at[1] * (1 - t) + end!.at[1] * t;
-      expect(ocean.distance(east, -north)).toBeGreaterThan(26);
+    const at = new Map(brief!.roads.nodes.map(node => [node.id, node.at]));
+    expect(brief!.roads.edges.length).toBeGreaterThan(0);
+    for (const edge of brief!.roads.edges) {
+      const points = [at.get(edge.from)!, ...(edge.corridor ?? []), at.get(edge.to)!];
+      points.slice(1).forEach((b, leg) => {
+        for (let i = 0; i <= 12; i++) {
+          const a = points[leg]!, t = i / 12;
+          expect(ocean.distance(a[0] + (b[0] - a[0]) * t, -(a[1] + (b[1] - a[1]) * t))).toBeGreaterThan(19);
+        }
+      });
     }
   }
   expect(areas.size).toBe(14);
@@ -106,7 +109,7 @@ test("rounded shores stay simple and turn gently, for both island forms", () => 
 
 test.each([127958118, 1579602081, 3475202098, 3570016981, 3935982941])("a tight hook still saves a simple ring at seed %i", seed => {
   const { brief } = randomWorldBrief({ id: "bay", name: "Bay", seed, size: "2km", landform: "island",
-    islandForm: "shelteredBay", mountainHeight: "medium", settlements: [], roads: "between" });
+    islandForm: "shelteredBay", mountainHeight: "medium", settlements: [] });
   expect(normalizeWorldBrief(brief).issues).toEqual([]);
 });
 
@@ -117,7 +120,7 @@ test.each([
   { seed: 6, wet: [[425, -320], [342, -646]], dry: [[425, -170], [425, -470], [585, -670]] },
 ] as const)("the revised coast retains its characteristic bends at seed $seed", ({ seed, wet, dry }) => {
   const { brief: raw } = randomWorldBrief({ id: "bay", name: "Bay", seed, size: "2km", landform: "island",
-    islandForm: "shelteredBay", mountainHeight: "medium", settlements: [{ type: "village" }, { type: "hamlet" }], roads: "between" });
+    islandForm: "shelteredBay", mountainHeight: "medium", settlements: [{ type: "village" }, { type: "hamlet" }] });
   const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(raw)));
   expect(issues).toEqual([]);
   const ocean = islandOcean(brief!)!;

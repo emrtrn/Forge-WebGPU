@@ -11,8 +11,8 @@ import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShap
 import { availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
 import { maxRandomWater } from "./randomWater.ts";
 import {
-  COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
-  type CoverName, type Landform, type MountainHeight, type RandomWorldOptions, type RoadNetwork, type SettlementType, type WorldSize,
+  COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES,
+  type CoverName, type Landform, type MountainHeight, type RandomWorldOptions, type SettlementType, type WorldSize,
 } from "./randomWorld.ts";
 import {
   COVER_DENSITY_LEVELS, GROUND_VEGETATION_FACTORS, isGroundVegetationFactor, WORLD_BUILD_STEPS,
@@ -42,7 +42,6 @@ interface WorldLayoutChoices {
   readonly mountainHeight: MountainHeight;
   readonly settlements: readonly SettlementType[];
   readonly settlementLayouts?: readonly SettlementLayout[];
-  readonly roads: RoadNetwork;
   readonly rivers: number;
   readonly lakes: number;
   readonly cover: CoverName;
@@ -70,7 +69,7 @@ export interface RandomWorldChoices extends WorldLayoutChoices {
 
 /** Forge's default selection starts with no river. */
 const DEFAULT_WORLD_LAYOUT: WorldLayoutChoices = {
-  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"], roads: "exits",
+  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"],
   rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover",
 };
 
@@ -99,7 +98,7 @@ export function settleRandomWorldChoices<T extends WorldLayoutChoices>(choices: 
   const most = maxRandomWater(size);
   return {
     ...choices, size, rivers: Math.min(most, choices.rivers), lakes: Math.min(most, choices.lakes),
-    ...(island ? { roads: "between" as const, rivers: 0 } : {}),
+    ...(island ? { rivers: 0 } : {}),
   };
 }
 
@@ -136,7 +135,6 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
     settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
     ...(settlementLayouts?.some(layout => layout !== "auto") ? { settlementLayouts } : {}),
-    roads: pick("roads", ROAD_NETWORKS, fallback.roads),
     rivers: whole("rivers", MOST_WATER, fallback.rivers),
     lakes: whole("lakes", MOST_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
@@ -186,7 +184,7 @@ function worldLayoutRequest(choices: WorldLayoutChoices) {
     settlements: choices.settlements.map((type, index) => {
       const layout = choices.settlementLayouts?.[index];
       return { type, ...(layout && layout !== "auto" ? { layout } : {}) };
-    }), roads: choices.roads, rivers: choices.rivers, lakes: choices.lakes,
+    }), rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover,
     terrainVersion: 3 as const,
     ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false as const : choices.lakeEcosystem }),

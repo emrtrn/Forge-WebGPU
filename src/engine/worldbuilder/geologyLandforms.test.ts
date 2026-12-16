@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import { MAX_GEOLOGY_LANDFORMS, normalizeTerrainGeology, type GeologyGully, type TerrainGeology } from "../terrain/terrainGeology.ts";
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { benchFootprint, prepareBench } from "./geologyBench.ts";
 import { createClearance, planGeologyLandforms, shapeBriefTerrain } from "./geologyLandforms.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile.ts";
@@ -25,11 +25,13 @@ function version2(selection: (typeof worlds)[number]["selection"]) {
 function fixture({ landform, seed, selection }: (typeof worlds)[number]) {
   const { brief: raw } = randomWorldBrief({
     id: landform, name: landform, size: "1km", mountainHeight: "medium", landform, seed, cover: "meadow",
-    settlements: [], roads: "between", lakes: 0, rivers: 0, seaSide: "west", geology: selection,
+    settlements: [], lakes: 0, rivers: 0, seaSide: "west", geology: selection,
   });
-  const { brief, issues } = normalizeWorldBrief(raw);
+  const { brief: whole, issues } = normalizeWorldBrief(raw);
   assert.deepEqual(issues, []);
-  assert.ok(brief);
+  assert.ok(whole);
+  // The ground alone: no road cuts.
+  const brief = naturalLandscape(whole);
   const file = new URL(`../../../${selection.profile.slice(7)}`, import.meta.url);
   const profile = normalizeGeologyProfile(JSON.parse(readFileSync(file, "utf8")).data);
   const terrain = createBriefTerrain(brief);

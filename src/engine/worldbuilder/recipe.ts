@@ -537,7 +537,7 @@ function normalizeRoadEdge(
     id, ...provenance(ctx, path, value), from: value.from, to: value.to, roadClass: value.roadClass,
   };
   if (value.guide !== undefined) {
-    const guide = pointList(ctx, `${path}.guide`, value.guide, 2);
+    const guide = pointList(ctx, `${path}.guide`, value.guide, 1);
     if (guide) edge.guide = guide;
   }
   return edge;

@@ -19,7 +19,7 @@
 import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
-import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
+import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { availableSettlementLayouts, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { maxRandomWater } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
@@ -59,7 +59,6 @@ const STEP_LABELS: Readonly<Record<WorldBuildStep, string>> = {
 
 const DENSITY_LABELS = { low: "Low", medium: "Medium", high: "High" } as const;
 const SIZE_LABELS = { "1km": "1 km", "2km": "2 km", "4km": "4 km", "8km": "8 km", "16km": "16 km" } as const;
-const ROAD_LABELS = { between: "Between", exits: "Exits" } as const;
 /** The labels of the values offered (an enum field takes no others). */
 const of = <T extends string>(labels: Readonly<Record<T, string>>, values: readonly T[]): Record<string, string> => Object.fromEntries(values.map((value) => [value, labels[value]]));
 const density = (label: string, hint: string) => enumOf(COVER_DENSITY_LEVELS, { default: "medium", labels: DENSITY_LABELS, label, hint });
@@ -79,16 +78,14 @@ function shapeFields(choices: WorldBuilderChoices): FieldMap {
       labels: { broadBody: "Geniş Gövde", longRidge: "Uzun Sırt", twoRegions: "İki Bölge", triangular: "Üçgensi Ada", shelteredBay: "Korunaklı Koy" },
       hint: "İlk dört biçimde 1–12 arası tohumlar galerideki örnekleri verir. Korunaklı Koy, alçak bir iç kıyıyı kayalık bir yarımadayla çevreler.",
     }) } : {}),
-    ...(choices.landform === "coast" ? { seaSide: enumOf(SEA_SIDES, { default: "west", labels: { west: "West", east: "East", north: "North", south: "South" }, label: "Sea Side", hint: "Denizin haritanın hangi tarafında olacağı. Yol çıkışları karada kalır." }) } : {}),
+    ...(choices.landform === "coast" ? { seaSide: enumOf(SEA_SIDES, { default: "west", labels: { west: "West", east: "East", north: "North", south: "South" }, label: "Sea Side", hint: "Denizin haritanın hangi tarafında olacağı." }) } : {}),
     mountainHeight: enumOf(MOUNTAIN_HEIGHTS, { default: "medium", labels: DENSITY_LABELS, label: "Mountains", hint: "Dağların ve tepelerin yüksekliği; küçük dünyada kendiliğinden alçalır." }),
   };
 }
 
 function detailFields(choices: WorldBuilderChoices, profiles: Readonly<Record<string, string>>): FieldMap {
   const island = choices.landform === "island";
-  const networks = island ? ROAD_NETWORKS.filter((network) => network === "between") : ROAD_NETWORKS;
   return {
-    roads: enumOf(networks, { default: "between", labels: of(ROAD_LABELS, networks), label: "Roads", hint: "Between: yollar yalnız yerleşimleri bağlar. Exits: ayrıca iki yol harita kenarına çıkar." }),
     ...(island ? {} : { rivers: water(choices.size, "Rivers", "Nehir sayısı; 1 km'de en çok 1. Nehirler yüksekten başlar, yokuş aşağı akar; yol nehri köprüyle geçer.") }),
     lakes: water(choices.size, "Lakes", "Göl sayısı; 1 km'de en çok 1. Göller önce doğal çanaklara, yoksa nehrin aşağı kısmına ya da düz bir yere konur."),
     ...(choices.lakes > 0 ? { lakeEcosystem: enumOf(Object.keys(profiles), { default: "cover", labels: profiles, label: "Lake Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile göl ekosistemini kapatabilirsin." }) } : {}),

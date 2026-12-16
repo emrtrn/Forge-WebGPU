@@ -7,7 +7,7 @@ import { normalizeWorldBrief, type BriefPoint } from "./worldBrief.ts";
 
 function familyBrief(islandForm: IslandForm, seed = 4) {
   const result = randomWorldBrief({ id: "relief", name: "Relief", size: "2km", seed, landform: "island",
-    islandForm, mountainHeight: "medium", settlements: [], roads: "between" });
+    islandForm, mountainHeight: "medium", settlements: [] });
   const { brief, issues } = normalizeWorldBrief(JSON.parse(JSON.stringify(result.brief)));
   expect(issues).toEqual([]);
   return brief!;
@@ -58,12 +58,12 @@ test("invalid relief forms and headland overrides do not silently change an isla
 
 test.each(ISLAND_FORMS)("small %s islands keep a ridge above both dry settlements", islandForm => {
   const options = { id: "compact", name: "Compact", size: "1km", landform: "island", islandForm,
-    seed: islandForm === "twoRegions" ? 3 : 1, mountainHeight: "medium", roads: "between" } as const;
+    seed: islandForm === "twoRegions" ? 3 : 1, mountainHeight: "medium" } as const;
   const world = randomWorldBrief({ ...options, settlements: [{ type: "village" }, { type: "hamlet" }] });
-  expect(world.notes).toEqual([]);
+  expect(world.notes.filter(note => note.startsWith("settlement"))).toEqual([]);
   const brief = normalizeWorldBrief(world.brief).brief!;
   expect(brief.settlements).toHaveLength(2);
-  expect(brief.roads.edges).toHaveLength(1);
+  for (const { id } of brief.settlements) expect(brief.roads.edges.some(edge => edge.from === id || edge.to === id)).toBe(true);
   const terrain = createBriefTerrain(brief);
   let summit = 0;
   for (let z = -480; z <= 480; z += 16) for (let x = -480; x <= 480; x += 16) {
@@ -77,7 +77,7 @@ test.each(ISLAND_FORMS)("small %s islands keep a ridge above both dry settlement
 
 test.each(["1km", "2km", "4km"] as const)("sheltered bay keeps its shore and lifts the mainland above the cape at %s", size => {
   const world = randomWorldBrief({ id: "bay", name: "Bay", size, seed: 1, landform: "island", islandForm: "shelteredBay",
-    mountainHeight: "medium", roads: "between", settlements: [{ type: "village" }, { type: "hamlet" }] });
+    mountainHeight: "medium", settlements: [{ type: "village" }, { type: "hamlet" }] });
   const brief = normalizeWorldBrief(world.brief).brief!;
   const island = brief.terrain.island!, extent = brief.area.east - brief.area.west;
   const original = generateShelteredBay(extent, brief.seed);
@@ -97,6 +97,6 @@ test.each(["1km", "2km", "4km"] as const)("sheltered bay keeps its shore and lif
 
 test("small island settlement sizing preserves explicit search radii", () => {
   const world = randomWorldBrief({ id: "custom", name: "Custom", size: "1km", landform: "island", islandForm: "broadBody",
-    seed: 1, mountainHeight: "medium", roads: "between", settlements: [{ type: "village", radius: 185 }] });
+    seed: 1, mountainHeight: "medium", settlements: [{ type: "village", radius: 185 }] });
   expect(normalizeWorldBrief(world.brief).brief!.settlements[0]!.radius).toBe(185);
 });

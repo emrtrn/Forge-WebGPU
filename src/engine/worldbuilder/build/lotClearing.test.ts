@@ -44,7 +44,7 @@ test("the cover keeps its forest round a generated settlement and opens it round
   const cover = normalizeGroundCover(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")).data).cover!;
   const { brief } = normalizeWorldBrief(randomWorldBrief({
     id: "w", name: "w", size: "2km", landform: "plain", seed: 1, mountainHeight: "medium", cover: "forest",
-    settlements: [{ type: "village" }], roads: "between", rivers: 0, lakes: 0,
+    settlements: [{ type: "village" }], rivers: 0, lakes: 0,
   }).brief);
   const forestAt = (keep: boolean) => {
     const world = { ...brief!, settlements: brief!.settlements.map((settlement) => ({ ...settlement, protected: keep })) };

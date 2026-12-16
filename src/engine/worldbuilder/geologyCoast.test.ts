@@ -12,7 +12,7 @@ import { createTerrainSurfaceQuery } from "../terrain/terrainSurface.ts";
 import { recipeOutputs } from "../procgen/recipeOutputs.ts";
 import { createGeologyAnalysisSampler, decodeGeologyAnalysis } from "../terrain/geologyAnalysis.ts";
 import { moveWorldTerrain } from "../terrain/worldTerrainMove.ts";
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { buildWorldFromBrief, type WorldBuild } from "./build/worldBuild.ts";
 import { coastRoute } from "./coastRoute.ts";
 import { formationPoint } from "./geologyFormations.ts";
@@ -29,7 +29,7 @@ import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } 
 
 const BASELINE = {
   id: "Coast", name: "Coast", landform: "coast", seed: 1203, size: "1km", mountainHeight: "medium", cover: "meadow",
-  settlements: [], roads: "between", lakes: 0, rivers: 0, seaSide: "west",
+  settlements: [], lakes: 0, rivers: 0, seaSide: "west",
   geology: worldGeologySelection("rugged", "granite"),
 } satisfies RandomWorldOptions;
 
@@ -86,7 +86,7 @@ function checkParts(world: WorldBuild, brief: WorldBrief) {
   assert.ok(all.triangles > coastal.triangles);
   assert.deepEqual(coastal, brief.seed === 1203
     ? { cliff: 67, ledge: 12, shelf: 0, outcrop: 5, triangles: 10494 }
-    : { cliff: 37, ledge: 18, shelf: 0, outcrop: 5, triangles: 6874 });
+    : { cliff: 37, ledge: 18, shelf: 0, outcrop: 5, triangles: 6896 });
   assert.ok(coastal.cliff > 0 && lip > 0 && slabs > 0 && bluff > 0);
   for (const { kind, from, to } of coast.segments) {
     if (kind !== "cove") continue;
@@ -210,7 +210,8 @@ function checkWalk(world: WorldBuild) {
 function briefFor(options: RandomWorldOptions) {
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief(options).brief);
   assert.deepEqual(issues, []);
-  return brief!;
+  // Without settlements the shore is checked alone, with no roads on it.
+  return options.settlements.length ? brief! : naturalLandscape(brief!);
 }
 
 function build(options: RandomWorldOptions) {
@@ -394,7 +395,7 @@ test("Control keeps the river mouth and protected points clear of coastal rock",
   // Without a road-cut pass, seed 107 has no natural lake basin. Use the
   // same high coast with a lake, river mouth and village as the v4 Control.
   const options = {
-    ...BASELINE, id: "Control", name: "Control", seed: 111, mountainHeight: "medium", settlements: [{ type: "village", population: 180 }], roads: "exits", lakes: 1, rivers: 1,
+    ...BASELINE, id: "Control", name: "Control", seed: 111, mountainHeight: "medium", settlements: [{ type: "village", population: 180 }], lakes: 1, rivers: 1,
   } satisfies RandomWorldOptions;
   const { brief, world } = build(options);
   const { ground } = world;

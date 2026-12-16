@@ -5,8 +5,8 @@
  * writes: macro ground and water beds, then benches, gullies, erosion and
  * geology paint, sampled on a small grid. The forest layer takes a map colour.
  * Mountains, settlements, rivers and lakes sit where the built level
- * will have them; roads are straight lines between the settlements (the builder
- * routes them over the ground), and streets, buildings and plants are left out.
+ * will have them; roads follow the network's guide points (the builder routes
+ * them over the ground), and streets, buildings and plants are left out.
  *
  * North is up: row 0 is the north edge. Vector positions are `[u, v]` in 0..1
  * across the map, `u` east and `v` south.
@@ -53,7 +53,7 @@ export interface RandomWorldPreview {
   /** World side length, metres. */
   extent: number;
   settlements: Array<{ id: string; type: string; at: PreviewPoint; radius: number }>;
-  roads: Array<{ id: string; roadClass: string; from: PreviewPoint; to: PreviewPoint }>;
+  roads: Array<{ id: string; roadClass: string; points: PreviewPoint[] }>;
   rivers: Array<{ id: string; points: PreviewPoint[]; width: number }>;
   lakes: Array<{ id: string; polygon: PreviewPoint[] }>;
   /** Lowest and highest sampled ground, metres. */
@@ -191,7 +191,8 @@ export function randomWorldPreview(
     })),
     roads: brief.roads.edges.flatMap((edge) => {
       const [from, to] = [nodes.get(edge.from), nodes.get(edge.to)];
-      return from && to ? [{ id: edge.id, roadClass: edge.roadClass, from, to }] : [];
+      const guide = (edge.corridor ?? []).map((p) => toUv(briefToWorld(brief, p)));
+      return from && to ? [{ id: edge.id, roadClass: edge.roadClass, points: [from, ...guide, to] }] : [];
     }),
     rivers: terrain.courses.map((course) => ({ id: course.id, points: course.points.map(toUv), width: course.width / width })),
     lakes: terrain.lakes.map((lake) => ({ id: lake.id, polygon: lake.polygon.map(toUv) })),

@@ -24,7 +24,6 @@ const OPTIONS: RandomWorldOptions = {
   landform: "hills",
   mountainHeight: "medium",
   settlements: [{ type: "village" }, { type: "hamlet" }],
-  roads: "exits",
   cover: "forest",
 };
 
@@ -114,7 +113,7 @@ export function registerRandomWorldPreviewTests(check: Check): void {
       assert.ok(Math.abs(v - (z - min[1]) / (max[1] - min[1])) < 1e-9);
     });
     assert.equal(world.roads.length, typed.roads.edges.length);
-    for (const road of world.roads) for (const value of [...road.from, ...road.to]) assert.ok(value >= 0 && value <= 1, road.id);
+    for (const road of world.roads) for (const value of road.points.flat()) assert.ok(value >= 0 && value <= 1, road.id);
   });
 
   check("random world preview: rivers and lakes are the builder's water", () => {

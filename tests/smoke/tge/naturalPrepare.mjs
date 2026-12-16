@@ -48,7 +48,7 @@ async function prepare() {
     packs: await packHashes(), scenes: [] };
   for (const [name, seed, landform, forest] of [["Hills", 91, "hills", "high"], ["Coast", 1203, "coast", "medium"]]) {
     const {terrainVersion, ...settings} = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, landform, forest, size: "1km",
-      cover: "meadow", settlements: [], roads: "between", lakes: 0, rivers: 0, seaSide: "west" });
+      cover: "meadow", settlements: [], lakes: 0, rivers: 0, seaSide: "west" });
     const world = { ...settings, geology: worldGeologySelection("rugged", "granite") };
     assert.equal(world.geology.generatorVersion, 5);
     const folder = "content/levels/" + name;

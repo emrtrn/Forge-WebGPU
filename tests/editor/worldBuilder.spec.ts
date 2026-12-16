@@ -123,7 +123,7 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   ]);
   await expect(field(page, "islandForm")).toHaveValue("broadBody");
   await expect(page.getByTestId("world-builder-water-note")).toBeVisible();
-  await expect(field(page, "roads")).toHaveValue("between");
+  await expect(field(page, "roads")).toHaveCount(0);
   await expect(field(page, "rivers")).toHaveCount(0);
   await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km", "4 km"]);
   await field(page, "size").selectOption("4km");
@@ -508,7 +508,8 @@ test("World Builder creates an island beach without preset or mode buttons", asy
   expect(JSON.parse(await text(`${level}/IslandBeach.worldbrief.json`)).data)
     .toMatchObject({ terrainVersion: 3, seed: 1203, settlements: [], water: [] });
   const terrain = JSON.parse(await text(`${level}/terrain/terrain.terrain.json`)).data;
-  expect(terrain.layers).toEqual(expect.arrayContaining([expect.objectContaining({ id: "swash" }), expect.objectContaining({ id: "drift" })]));
+  // Every world has roads, so a meadow island has one spare paint channel: wet sand, no wind ripples.
+  expect(terrain.layers).toEqual(expect.arrayContaining([expect.objectContaining({ id: "swash" }), expect.objectContaining({ id: "road" })]));
   expect(JSON.parse(await text(`${level}/foliage.json`)).types.length).toBeGreaterThan(12);
   expect(terrain.tiles).toHaveLength(64);
   expect(errors).toEqual([]);
