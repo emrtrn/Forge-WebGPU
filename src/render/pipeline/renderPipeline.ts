@@ -425,6 +425,8 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
 }
 
 export interface FramePipeline {
+  /** The late layer's drawings are compiling: the host's queue waits. */
+  readonly preparing: boolean;
   compile(objects: Object3D, scene: Scene, camera: Camera): Promise<void>;
   /** Draws a frame: the plan from the gated Post Process and the quality; rebuilt only when it changes. */
   render(scene: Scene, camera: Camera, output: FrameOutput, quality: QualitySettings, late?: LateLayer | null, underwater?: UnderwaterView | null): void;
@@ -442,7 +444,11 @@ export interface FramePipeline {
   dispose(): void;
 }
 
-export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
+/** A late layer compile that never settles (renderHost.ts WARMUP_STALL_MS) frees the host's queue after this long, ms. */
+const LATE_STALL_MS = 60_000;
+
+/** `compiling`: the host's warmup queue has a compile running; three can hold only one at a time. */
+export function createFramePipeline(renderer: WebGPURenderer, compiling: () => boolean = () => false): FramePipeline {
   let built: Built | null = null;
   let plan = planPipeline(null, {} as QualitySettings);
   let builds = 0;
@@ -454,13 +460,22 @@ export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
   /** What the late layer's drawings were last prepared for: the first rain then compiles nothing. */
   let prepared = "";
   let preparedLate: LateLayer | null = null;
+  let preparing = false;
   const prepareLate = (late: LateLayer, parent: Scene, camera: Camera): void => {
     const key = `${direct ? "direct" : builds}:${late.root.children.map((child) => child.id).join(",")}`;
-    if (late === preparedLate && key === prepared) return;
+    // While another compile runs it waits for a later frame.
+    if ((late === preparedLate && key === prepared) || preparing || compiling()) return;
     preparedLate = late;
     prepared = key;
     if (late.root.children.length === 0) return;
-    const visible = late.root.children.map((child) => child.visible);
+    const children = [...late.root.children], visible = children.map((child) => child.visible);
+    preparing = true;
+    const settle = (): void => {
+      clearTimeout(stall);
+      if (late === preparedLate && key === prepared) preparing = false;
+      for (const child of children) late.prepared.add(child);
+    };
+    const stall = setTimeout(settle, LATE_STALL_MS);
     const previousTarget = renderer.getRenderTarget(), previousMrt = renderer.getMRT();
     for (const child of late.root.children) child.visible = true;
     try {
@@ -469,14 +484,15 @@ export function createFramePipeline(renderer: WebGPURenderer): FramePipeline {
       // compileAsync leaves its captured target and MRT behind when it ends, as `compile` below knows.
       void renderer.compileAsync(late.root, camera, parent)
         .catch((error: unknown) => console.warn("Late layer not prepared", error))
-        .finally(() => { renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt); });
+        .finally(() => { renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt); settle(); });
     } finally {
-      late.root.children.forEach((child, i) => { child.visible = visible[i]!; });
+      children.forEach((child, i) => { child.visible = visible[i]!; });
       renderer.setRenderTarget(previousTarget);
       renderer.setMRT(previousMrt);
     }
   };
   return {
+    get preparing() { return preparing; },
     compile(objects, scene, camera) {
       // Capture the actual scene pass's MRT/depth/sample formats. Restore
       // renderer state immediately; compileAsync captures it before yielding.

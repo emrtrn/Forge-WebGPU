@@ -14,6 +14,7 @@ import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts"
 import { lakeWaveParameters, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import { LAKE_MAX_RIPPLES, LakeRippleState, LakeSurfaceQuery, lakeWheelContact, type LakeWheelContact } from "../../engine/water/lakeInteraction.ts";
 import { waterWheelContact, WaterWheelFoamState, type WheelWaterSample } from "../../engine/water/waterWheelInteraction.ts";
+import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { WaterSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
 import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
@@ -42,6 +43,8 @@ import { prepareLakeShoreWetness, prepareRiverShoreWetness } from "../../render/
 import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../../render/water/terrainWaterSource.ts";
 import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
+import { airColor } from "../../render/materials/airColor.ts";
+import { createRiverFallSpray } from "../../render/water/riverFallSpray.ts";
 import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/waterMaterial.ts";
 import { OCEAN_SWASH_WIDTH } from "../../engine/water/shoreSwash.ts";
 import { createLakeShoreMotion, createOceanShoreMotion, swashGround, type ShoreMotion } from "../../render/water/shoreSwash.ts";
@@ -81,6 +84,8 @@ interface Surface {
   readonly shore?: ShoreMotion;
   /** Waterfalls on a river (engine/water/riverFalls.ts). */
   readonly falls?: number;
+  /** Their loose water and mist, in the late layer. */
+  readonly spray?: ReturnType<typeof createRiverFallSpray>;
   /** The shape version this surface published; released surfaces remove only their own. */
   published?: number;
   material: ReturnType<typeof createWaterMaterial>;
@@ -215,7 +220,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore" | "falls"> = {}, lake?: LakeMaterialOptions): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, lake?: LakeMaterialOptions): Surface {
       const material = makeMaterial(authored, extra.ocean, lake, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -241,6 +246,7 @@ export default defineRenderBinding({
       surface.mesh.geometry.dispose();
       surface.material.dispose();
       surface.disposeLake?.();
+      surface.spray?.dispose();
       surface.effect?.dispose?.();
       surface.ocean?.next?.controller.abort();
       surface.ocean?.simulation?.dispose();
@@ -393,7 +399,8 @@ export default defineRenderBinding({
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) await ctx.prepare?.([surface.mesh], signal)
               .catch((error: unknown) => console.warn("forge render: river falls warmup failed", error));
-            return surface;
+            // Last: it joins the late layer here, which prepares its shaders.
+            return ribbon.falls.length && ctx.late && !signal.aborted ? { ...surface, spray: createRiverFallSpray(ribbon.falls, anchor, foamTexture!, ctx.late) } : surface;
           } catch (error) {
             effect?.dispose();
             geometry.dispose();
@@ -511,7 +518,10 @@ export default defineRenderBinding({
       entry.actor = actor;
       entry.authored = authored;
       const at = position(entry);
-      const placement = authored.kind === "river" ? authored : {
+      const placement = authored.kind === "river" ? {
+        // The spray's look is read every frame.
+        ...authored, data: { ...authored.data, waterfalls: { ...authored.data.waterfalls, spray: 0, mist: 0, mistSize: 1, sprayBrightness: 1 } },
+      } : {
         ...authored, data: { ...authored.data, wheelRipples: undefined, ...(authored.kind === "lake" ? { ice: undefined } : {}) },
       };
       const signature = JSON.stringify([at.toArray(), placement]);
@@ -622,6 +632,15 @@ export default defineRenderBinding({
             const settings = entry.authored.data.wheelRipples;
             if (!preview || !entry.authored.data.enabled || !settings.enabled || settings.strength <= 0 || amount >= LAKE_ICE_STILL) surface.wheelRipples.clear();
             surface.material.setWheelRipples?.(surface.wheelRipples.ripples, settings);
+          }
+          if (surface.spray && entry.authored.kind === "river") {
+            const look = entry.authored.data.waterfalls;
+            if (!preview || !camera) surface.spray.hide();
+            else {
+              const wind = resolveWorldWind(ctx.world);
+              surface.spray.update({ camera, seconds, quality, look: { ...look, brightness: look.sprayBrightness }, air: airColor(ctx.environment),
+                wind: [wind.direction[0] * wind.strength * 2, wind.direction[1] * wind.strength * 2] });
+            }
           }
           if (!preview) continue;
           if (ocean && surface.authored.kind === "ocean") {

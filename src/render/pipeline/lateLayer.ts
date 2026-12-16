@@ -19,7 +19,7 @@
 // opacity by `visibility()`. The switch between the two is one uniform: no
 // material is rebuilt.
 
-import { DepthTexture, FloatType, Group, Scene, UnsignedIntType, type Node, type Texture } from "three/webgpu";
+import { DepthTexture, FloatType, Group, Scene, UnsignedIntType, type Node, type Object3D, type Texture } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,6 +33,8 @@ export interface LateLayer {
   readonly root: Group;
   /** The layer's own scene, its parent while the frame has a pipeline. */
   readonly scene: Scene;
+  /** What the frame's pipeline has compiled (renderPipeline.ts): shown before, a drawing compiles in the frame it appears. */
+  readonly prepared: WeakSet<Object3D>;
   /** Something would be drawn. */
   readonly active: boolean;
   /** 1 in front of the scene's surface, 0 behind it, over `softness` metres. */
@@ -56,6 +58,7 @@ export function createLateLayer(reversedDepth = false): LateLayer {
   return {
     root,
     scene,
+    prepared: new WeakSet(),
     get active() {
       return root.visible && root.children.some((child) => child.visible);
     },

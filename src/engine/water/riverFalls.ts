@@ -34,6 +34,8 @@ export interface RiverFallShape {
   height: number;
   run: number;
   seconds: number;
+  /** Metres of the height the water falls by the slope it had at the lip. */
+  initialDrop: number;
 }
 
 export function shapeRiverFalls<T extends { position: Vec3; width: number; falloff: number; segmentId: string }>(
@@ -103,7 +105,7 @@ export function shapeRiverFalls<T extends { position: Vec3; width: number; fallo
     }
     shaped.push({ ...foot, fallAge: seconds });
     past = 0;
-    falls.push({ row, foot: shaped.length - 1, height, run, seconds });
+    falls.push({ row, foot: shaped.length - 1, height, run, seconds, initialDrop });
   }
   return { samples: shaped, falls };
 }

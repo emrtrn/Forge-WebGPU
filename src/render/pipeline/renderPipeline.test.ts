@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Group, PerspectiveCamera, RenderTarget, Scene, type WebGPURenderer } from "three/webgpu";
 import { mrt, output } from "three/tsl";
 import { createLateLayer } from "./lateLayer.ts";
@@ -62,4 +62,31 @@ test("a frame without passes draws the late layer under the scene, prepared once
   expect(scene.children).toEqual([]);
   pipeline.dispose();
   await Promise.resolve();
+});
+
+test("the late layer compiles only while the host's queue does not, and holds the queue until it is done", async () => {
+  let busy = true, compiles = 0, finish!: () => void;
+  const renderer = {
+    getRenderTarget: () => null, setRenderTarget: () => {}, getMRT: () => null, setMRT: () => {},
+    compileAsync: () => { compiles += 1; return new Promise<void>((resolve) => { finish = resolve; }); },
+    render: () => {},
+  } as unknown as WebGPURenderer;
+  const late = createLateLayer(), pipeline = createFramePipeline(renderer, () => busy), mist = new Group();
+  late.root.add(mist);
+  const output = { toneMapping: "none", exposure: 1, skyRadiance: 1, postProcess: null } as unknown as Parameters<typeof pipeline.render>[2];
+  const frame = () => pipeline.render(new Scene(), new PerspectiveCamera(), output, {} as Parameters<typeof pipeline.render>[3], late);
+  frame();
+  expect([compiles, pipeline.preparing]).toEqual([0, false]);
+  busy = false;
+  frame();
+  late.root.add(new Group());
+  frame();
+  expect([compiles, pipeline.preparing, late.prepared.has(mist)]).toEqual([1, true, false]);
+  finish();
+  await vi.waitFor(() => expect(pipeline.preparing).toBe(false));
+  expect(late.prepared.has(mist)).toBe(true);
+  frame();
+  expect(compiles).toBe(2);
+  finish();
+  pipeline.dispose();
 });

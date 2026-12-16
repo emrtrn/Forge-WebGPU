@@ -6,6 +6,7 @@ import { waterSpline } from "../worldbuilder/build/temporarySteps.ts";
 import { randomWorldBrief } from "../worldbuilder/randomWorld.ts";
 import { normalizeWorldBrief } from "../worldbuilder/worldBrief.ts";
 import { riverFallSegments, shapeRiverFalls } from "./riverFalls.ts";
+import { RIVER_FALL_SPRAY_LIMITS, riverFallSpray, type RiverFall } from "./riverFallSpray.ts";
 import { buildRiverWaterRibbon } from "./riverRibbon.ts";
 import { RiverSurfaceQuery } from "./riverSurface.ts";
 
@@ -43,7 +44,7 @@ test("the sheet clears the chord, fits the upstream channel and leaves only a we
     return x <= 20 ? 8 : 0;
   };
   const ribbon = buildRiverWaterRibbon(river(8), { surfaceLevel: 10, widthScale: 1, sampleSpacing: 1, heightAt, falls: { width: 1 } });
-  assert.deepEqual(ribbon.falls, [{ height: 8, lip: [20, 10, 0], foot: [24, 2, 0] }]);
+  assert.deepEqual(ribbon.falls, [{ height: 8, lip: [20, 10, 0], foot: [24, 2, 0], left: 1.5, right: 2.5, seconds: Math.sqrt(16 / 9.81), initialDrop: 0 }]);
   const { positions, fall, plunge } = ribbon;
   const width = 9;
   assert.equal(fall.length, ribbon.bedDepths.length * 4);
@@ -108,5 +109,22 @@ test("disabled falls and gentle rivers keep the original ribbon and share its qu
     assert.deepEqual(ribbon.plunge, []);
     assert.equal(ribbon.surface.positions, ribbon.positions);
     assert.equal(ribbon.surface.bedDepths, ribbon.bedDepths);
+  }
+});
+
+test("spray starts on the sheet, stays within the river's budget and thins every fall alike", () => {
+  const fall = (x: number, height: number): RiverFall => ({ height, lip: [x, height, 0], foot: [x + 4, 0, 0], left: 2, right: 3, seconds: 1, initialDrop: 0 });
+  const falls = Array.from({ length: 12 }, (_, i) => fall(i * 100, i % 2 ? 30 : 10));
+  for (const kind of ["strands", "mist"] as const) {
+    const { count, start } = riverFallSpray(falls, kind);
+    assert.ok(count > 0.9 * RIVER_FALL_SPRAY_LIMITS[kind] && count <= RIVER_FALL_SPRAY_LIMITS[kind]);
+    const share = (to: number) => falls.map((_, at) => {
+      let own = 0;
+      for (let i = 0; i < to; i++) if (Math.abs(start[4 * i]! - at * 100 - 2) < 50) own++;
+      return own;
+    });
+    const all = share(count), half = share(Math.ceil(count / 2));
+    for (const [at, own] of all.entries()) assert.ok(Math.abs(half[at]! - own / 2) <= 1);
+    for (let i = 0; i < count; i++) assert.ok(start[4 * i + 2]! >= -2 && start[4 * i + 2]! <= 3);
   }
 });

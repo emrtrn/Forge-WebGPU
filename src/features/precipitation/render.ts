@@ -5,12 +5,13 @@
 // appear (renderPipeline.ts). The settings are the World Environment's
 // `precipitation` group, read by name (a binding imports no other feature).
 
-import { Color, Vector3 } from "three/webgpu";
+import { Vector3 } from "three/webgpu";
 import {
   advanceOffset, leanVelocity, particleCount, precipitationVelocity, volumePhase, type PrecipitationSettings, type Vec3Tuple,
 } from "../../engine/environment/precipitationMotion.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
+import { airColor } from "../../render/materials/airColor.ts";
 import { createPrecipitation, PRECIPITATION_VOLUMES, type PrecipitationDrawing } from "../../render/materials/precipitation.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 
@@ -18,8 +19,6 @@ import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 const SOFTNESS = 0.2;
 /** The shader's clock wraps here (seconds): far beyond a flake's swing, small enough for float32. */
 const CLOCK_WRAP = 3600;
-/** The air's colour where the level has no fog: an overcast day's, dimmed by the hour. */
-const DAY_AIR: Vec3Tuple = [0.5, 0.55, 0.6];
 /** Flakes scatter more light than drops let through. */
 const BRIGHTNESS = { rain: 2, snow: 2.6 } as const;
 /** Metres a flake sways at flutter 1. */
@@ -36,23 +35,11 @@ export default defineRenderBinding({
     let previous: Vec3Tuple | null = null;
     const lean: Vec3Tuple = [0, 0, 0];
     const eye = new Vector3();
-    const scratch = new Color();
 
     const remove = (): void => {
       for (const { drawing } of volumes) drawing.dispose();
       volumes = [];
       previous = null;
-    };
-    /** Linear colour of the air now: what a drop or a flake shows. */
-    const air = (): Vec3Tuple => {
-      const override = ctx.environment.override;
-      if (override?.fog) {
-        scratch.set(override.fog.color);
-        return [scratch.r, scratch.g, scratch.b];
-      }
-      const day = override?.ambientMultiplier ?? 1;
-      const night = override?.nightAmbient;
-      return DAY_AIR.map((value, i) => value * day + (night ? night.color[i]! * night.intensity * 0.05 : 0)) as Vec3Tuple;
     };
 
     return {
@@ -87,7 +74,7 @@ export default defineRenderBinding({
         previous = camera;
         const wind = resolveWorldWind(ctx.world);
         const density = ctx.quality().particleDensity;
-        const base = air();
+        const base = airColor(ctx.environment);
         for (const { drawing, offset } of volumes) {
           const { kind, size, count } = drawing.volume;
           const strength = falling[kind];

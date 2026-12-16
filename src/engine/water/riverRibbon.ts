@@ -2,6 +2,7 @@
 import type { Vec3 } from "../../core/index.ts";
 import { splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplinePolylineSample } from "../terrain/landscape.ts";
 import { RIVER_FALL_RUNOUT, riverFallSegments, shapeRiverFalls, type RiverFallShape } from "./riverFalls.ts";
+import type { RiverFall } from "./riverFallSpray.ts";
 import type { RiverSurfaceData } from "./riverSurface.ts";
 
 export interface RiverSegmentProfile {
@@ -24,7 +25,7 @@ export interface RiverWaterRibbonData {
   lateralOffsets: number[];
   flowSpeedMultipliers: number[];
   indices: number[];
-  falls: { height: number; lip: Vec3; foot: Vec3 }[];
+  falls: RiverFall[];
   /** Weight, lateral metres, age in seconds and normalized distance from the centre. */
   fall: number[];
   plunge: number[];
@@ -271,8 +272,8 @@ export function buildRiverWaterRibbon(
   for (const { samples: chain, falls: shapes } of chains) {
     if (positions.length / 3 + chain.length * width > MAX_RIVER_VERTICES) throw new Error("River Water exceeds the ribbon vertex budget");
     applyFalls(chain, shapes, options, referenceHeight);
-    for (const { row, foot, height } of shapes) {
-      falls.push({ height, lip: localPosition(chain[row]!), foot: localPosition(chain[foot]!) });
+    for (const { row, foot, height, seconds, initialDrop } of shapes) {
+      falls.push({ height, lip: localPosition(chain[row]!), foot: localPosition(chain[foot]!), ...chain[row]!.spans!, seconds, initialDrop });
     }
     const chainRapidness: number[] = [];
     for (let index = 0; index < chain.length; index += 1) {

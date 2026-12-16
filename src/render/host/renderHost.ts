@@ -307,7 +307,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   });
   const prepare = (objects: readonly Object3D[], scene: Scene, signal?: AbortSignal): Promise<void> => enqueue({ objects, scene }, signal);
   const pumpWarmups = (): void => {
-    if (compiling || lost) return;
+    if (compiling || lost || pipeline.preparing) return;
     let work = warmups.shift();
     while (work?.signal?.aborted) { work.resolve(); work = warmups.shift(); }
     if (!work) return;
@@ -388,7 +388,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     for (const listener of lostListeners) listener(message);
   };
 
-  const pipeline = createFramePipeline(renderer);
+  const pipeline = createFramePipeline(renderer, () => compiling);
   const shadowWarmup = createShadowWarmup(renderer);
   const gpuDriven = createGpuDriven(renderer, {
     // Reflections' views of the GPU-driven batches compile in the same queue (gpuDriven.ts).
