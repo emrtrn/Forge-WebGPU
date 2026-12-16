@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.9 · 16 Aralık 2026
+**Sürüm:** v0.10 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
 kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
@@ -573,6 +573,15 @@ için kullanılanlar:
 
 ## İlerleme kaydı
 
+16 Aralık 2026 · v0.10. Kıyı halkası düzeldi (`48e430cf`). Yol ağı ve
+yerleşim yeri artık kurulan kıyıyı okuyor: jeolojinin koyları ve onları
+genişleten kumsal geçişi plana işleniyor (`withBuiltCoast`,
+`naturalTerrain.ts`). `randomWorldBrief` jeoloji profilini alır; profil
+verilmezse sade kıyıyla planlar. 2 km `coast`, tohum 2'de atlanan kenar 5'ten
+0'a indi, yol 5,54 km'den 7,54 km'ye çıktı, halka tam. 1 ve 2 km'de altışar
+tohumda atlanan kenar yok. Kıyı dünyalarında yolların ve bazı yerleşimlerin
+yeri değişti; diğer beş arazi biçiminde brief aynı (1 km, tohum 2).
+
 16 Aralık 2026 · v0.9. PRI.3f uygulandı (`d3185c38`). Üretilen yollar
 (`net-e<n>`) planlanan çizgiyi izler; dar viraj, eğim ya da 4 m kazı / dolgu
 aşımı varsa yeniden çözülür. Kenar bandı ve göllerin seti duvardır. Kurulan
@@ -583,7 +592,7 @@ ağın raporu `WorldBuild.roadNetwork` alanında ve `world:random --json`
 
 PRI.3g'den önce açık kalanlar:
 
-- **Kıyı halkası kopuyor.** 2 km `coast`, tohum 2'de beş kenar atlanıyor. Ağ
+- **Kıyı halkası kopuyordu (v0.10'da kapandı).** 2 km `coast`, tohum 2'de beş kenar atlanıyor. Ağ
   sade kıyıyı okur, kurulum jeolojinin koylarını karaya oyar
   (`planGeologyCoast`). Koyu yol düğümlerinden uzak tutan koruma da kurulumda
   boş kalır, çünkü `naturalLandscape` yolları çıkarır. 3f'den önce de böyleydi.

@@ -3312,7 +3312,9 @@ ağa bağlar. Ağ brief'e `roads.nodes`, `roads.edges` ve `corridor` olarak yaz�
 çizgiyi dener, kusurlu yolu yeniden çözer. Kenar bandı ve göl seti
 `routeWalls` (`route.ts`) ile duvardır. `builtRoadNetwork`
 (`stages/builtRoadNetwork.ts`) kurulan yolları ölçer ve sonucu
-`WorldBuild.roadNetwork` alanına yazar.
+`WorldBuild.roadNetwork` alanına yazar. Plan kıyıyı kurulan hâliyle okur:
+`withBuiltCoast` jeoloji koylarını ve kumsal geçişini ağdan önce uygular
+(`48e430cf`).
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
