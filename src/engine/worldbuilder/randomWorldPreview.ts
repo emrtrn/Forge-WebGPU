@@ -81,7 +81,7 @@ export function randomWorldPreview(
   resolution = RANDOM_PREVIEW_RESOLUTION,
   profile?: GeologyProfile,
 ): RandomWorldPreview {
-  const { brief: raw, notes } = randomWorldBrief(options);
+  const { brief: raw, notes } = randomWorldBrief(options, profile);
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;

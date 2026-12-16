@@ -3,6 +3,7 @@ import {
 } from "../terrain/terrainGeologyCoast.ts";
 import { bayWeight, createCoastSampler, rocky } from "../terrain/coastSampler.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
+import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { CLEARANCE_FADE, DEG, smoothstep } from "./geologyLandformMath.ts";
 import { coastFrame, islandHeight, oceanLandDistance, type OceanContext } from "./island.ts";
@@ -15,6 +16,21 @@ export const COAST_ROCK_REACH = 60;
 const RIVER_MOUTH_CLEARANCE = 60;
 const MIN_COVE_INDENT = 15;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Seed of a world's geology; later generator versions keep the candidates and landforms of version 2. */
+export function geologySeed(brief: WorldBrief): number {
+  return geologyHash(brief.seed, 0, 0, 0x544745 + Math.min(brief.geology!.generatorVersion, 2));
+}
+
+/** The shoreline the brief's geology gives its coast, or undefined when the coast keeps its plain line. */
+export function planBriefCoast(brief: WorldBrief, terrain: BriefTerrain, profile: GeologyProfile): TerrainGeologyCoast | undefined {
+  const selection = brief.geology;
+  if (!selection || selection.generatorVersion < 5 || !brief.terrain.coast || !terrain.ocean) return undefined;
+  const params = geologyCharacter(profile, selection.character);
+  if (brief.terrainVersion !== 3 && (selection.density ?? params.density ?? 1) <= 0) return undefined;
+  if (!params.coast) throw new Error(`geology generator ${selection.generatorVersion} requires coast in profile ${selection.profile}`);
+  return planGeologyCoast(brief, terrain, params.coast);
+}
 
 export function planGeologyCoast(brief: WorldBrief, terrain: BriefTerrain, profile: GeologyCoastProfile): TerrainGeologyCoast {
   const { seaSide, center } = brief.terrain.coast!;

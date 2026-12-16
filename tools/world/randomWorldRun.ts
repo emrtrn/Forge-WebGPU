@@ -15,7 +15,8 @@ import {
 } from "../../src/core/index.ts";
 import { randomWorldBrief, type RandomWorldOptions } from "../../src/engine/worldbuilder/randomWorld.ts";
 import type { WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
-import { projectRelative, runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
+import { projectRelative, readGeologyProfile, runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
+import { openWorldProject } from "./worldProject.ts";
 import { projectFileRevision } from "./worldWrite.ts";
 
 export interface RandomWorldRunOptions {
@@ -38,11 +39,12 @@ export async function runRandomWorld(options: RandomWorldRunOptions): Promise<Ra
   const folder = projectRelative(options.out, "out");
   const base = posix.basename(folder);
   const id = base.replace(/[^A-Za-z0-9_-]/g, "_") || "random_world";
-  const { brief, notes } = randomWorldBrief({ ...options.world, id, name: options.world.name ?? base });
   const briefPath = `${folder}/${base}.worldbrief.json`;
   const previousRevision = await projectFileRevision(options.projectRoot, briefPath);
   const previous = previousRevision === null ? null : await readFile(join(options.projectRoot, briefPath), "utf8");
   if (previous !== null && !options.force) throw new Error(`${briefPath} exists; rerun with --force to replace it and its level.`);
+  const project = await openWorldProject(options.engineRoot, options.projectRoot);
+  const { brief, notes } = randomWorldBrief({ ...options.world, id, name: options.world.name ?? base }, readGeologyProfile(project, options.world.geology));
   // A replaced brief keeps its asset id.
   let briefId: AssetId = createId("asset");
   try {
@@ -52,7 +54,7 @@ export async function runRandomWorld(options: RandomWorldRunOptions): Promise<Ra
     // An unreadable brief is replaced with a new id.
   }
   const result = await runWorldBrief({
-    engineRoot: options.engineRoot, projectRoot: options.projectRoot, brief: briefPath, force: options.force, onProgress: options.onProgress,
+    engineRoot: options.engineRoot, projectRoot: options.projectRoot, brief: briefPath, force: options.force, project, onProgress: options.onProgress,
     sourceBrief: { data: brief as JsonObject, id: briefId, base: previousRevision },
   });
   return { ...result, brief: briefPath, notes };

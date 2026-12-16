@@ -657,7 +657,9 @@ describe("random world request", () => {
     const out = "content/levels/Rocky Coast";
     const request = validateRandomWorldRequest({ out, world: { ...editorWorld, geology } });
     const saved = await run(request.out, { world: request.world });
-    const editorBrief = normalizeWorldBrief(randomWorldBrief({ ...editorWorld, id: "Rocky_Coast", name: "Rocky Coast" }).brief).brief;
+    // The window's preview plans on the profile's shoreline, as Create does.
+    const profile = normalizeGeologyProfile(JSON.parse(await readFile(geology.profile.slice(7), "utf8")).data);
+    const editorBrief = normalizeWorldBrief(randomWorldBrief({ ...editorWorld, id: "Rocky_Coast", name: "Rocky Coast" }, profile).brief).brief;
     const cliBrief = normalizeWorldBrief(JSON.parse(await text(saved.brief)).data).brief;
     expect(cliBrief).toEqual(editorBrief);
     expect(saved.build.def.geology?.coast?.segments.length).toBeGreaterThan(0);

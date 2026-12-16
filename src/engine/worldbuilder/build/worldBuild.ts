@@ -814,7 +814,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     stages,
     roadNetwork,
     settlements: checkSettlements(brief, recipe, profile, sampleHeight, (x, z) => terrainHeightAt(def, plannedTiles, x, z),
-      stages.flatMap(run => run.streetPatterns ?? []), stages.flatMap(run => run.sceneIssues ?? [])),
+      stages.flatMap(run => run.streetPatterns ?? []), stages.flatMap(run => run.sceneIssues ?? []), input.geologyProfile),
     ground,
     ...(brief.ocean ? { ocean: {
       openEdges: brief.terrain.coast ? [brief.terrain.coast.seaSide] : ["west", "east", "north", "south"],

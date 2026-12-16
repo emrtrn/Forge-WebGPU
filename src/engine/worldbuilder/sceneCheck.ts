@@ -19,6 +19,7 @@
 import { STAIR_MAX_ANGLE_DEG, type EntranceRequest } from "./entrance.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
+import type { GeologyProfile } from "./geologyProfile.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
 import { residentialRole } from "./landUse.ts";
 import { deriveSettlementProgram } from "./program.ts";
@@ -289,9 +290,9 @@ export function settlementGround(site: GeneratedSite, height: Height, natural: H
  * The natural sample includes the same geology, water beds and interpolation. */
 export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile: RegionProfile | null,
   height: Height, natural: Height, patterns: readonly StreetPatterns[],
-  geometry: readonly (SceneIssue | SceneOverlap)[] = []) {
+  geometry: readonly (SceneIssue | SceneOverlap)[] = [], geologyProfile?: GeologyProfile) {
   if (!recipe.plan.settlements.length) return [];
-  const landscape = siteLandscape(brief);
+  const landscape = siteLandscape(brief, geologyProfile);
   const { sites, pads, parcels } = recipe.generated;
   return recipe.plan.settlements.map(settlement => {
     const { id, type } = settlement;

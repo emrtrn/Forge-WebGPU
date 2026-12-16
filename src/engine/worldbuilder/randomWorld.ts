@@ -20,6 +20,7 @@ import type { SettlementLayout } from "./settlementLayout.ts";
 import type { AssetId } from "../../core/index.ts";
 import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
 import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaSide } from "./island.ts";
+import type { GeologyProfile } from "./geologyProfile.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import type { RockFamilyName } from "./rockFamilies.ts";
 import { planRoadNetwork, type NetworkRoadClass } from "./roadNetwork.ts";
@@ -215,7 +216,8 @@ export function oceanWorldSizeSupported(size: unknown, form: "island" | "coast")
 
 export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km, Coast supports 1 and 2 km (Ocean terrain budget)";
 
-export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
+/** `geologyProfile` is the one `options.geology` names: without it a coast's roads and sites are planned on its plain shoreline. */
+export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: GeologyProfile): RandomWorld {
   if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size, options.landform)) throw new Error(OCEAN_SIZE_ERROR);
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
   const notes: string[] = [];
@@ -384,7 +386,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   if ((options.naturalHills || options.naturalShore) && !options.settlements.length) return { brief, notes };
   const normalized = normalizeWorldBrief(brief);
   if (!normalized.brief) throw new Error(normalized.issues.join("; "));
-  const land = siteLandscape(normalized.brief);
+  const land = siteLandscape(normalized.brief, geologyProfile);
   const limits = { collector: resolveRoadClass(null, "collector"), local: resolveRoadClass(null, "local"), track: resolveRoadClass(null, "track") };
   const bounds = briefWorldBounds(normalized.brief), { min, max } = bounds, { terrain } = land;
   // The sandy shore is laid when the world is built; the roads leave it room here.

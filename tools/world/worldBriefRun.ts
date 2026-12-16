@@ -40,7 +40,8 @@ import { hasLook, sceneSettingsActors } from "../../src/engine/worldbuilder/buil
 import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/engine/worldbuilder/build/worldLevel.ts";
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
-import { normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
+import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
+import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
 import { normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
@@ -62,6 +63,8 @@ export interface WorldBriefRunOptions {
   readonly sourceBrief?: { readonly data: JsonObject; readonly id: AssetId; readonly base: string | null };
   /** Replace an existing level. */
   readonly force?: boolean | undefined;
+  /** The open project, when the caller has read from it already. */
+  readonly project?: WorldProject | undefined;
   /** Told as each build step starts. */
   readonly onProgress?: ((step: WorldBuildStep) => void) | undefined;
 }
@@ -172,6 +175,11 @@ async function generateMissing(project: WorldProject, options: WorldBriefRunOpti
   return openWorldProject(options.engineRoot, options.projectRoot);
 }
 
+/** The profile a geology selection names. */
+export function readGeologyProfile(project: WorldProject, selection: TerrainGeologySelection | undefined): GeologyProfile | undefined {
+  return selection && normalizeGeologyProfile(project.readData(selection.profile, GeologyProfileAssetType, "geology profile"));
+}
+
 export async function runWorldBrief(options: WorldBriefRunOptions): Promise<WorldBriefRunResult> {
   const briefPath = projectRelative(options.brief, "brief");
   if (!briefPath.endsWith(".worldbrief.json")) throw new Error(`brief must be a *.worldbrief.json file: ${briefPath}`);
@@ -182,7 +190,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   if (options.out !== undefined && (targetLower === sourceLower || targetLower.startsWith(`${sourceLower}/`) || options.force)) {
     throw new Error("--out requires a fresh level folder distinct from the source; omit --force");
   }
-  let project = await openWorldProject(options.engineRoot, options.projectRoot);
+  let project = options.project ?? await openWorldProject(options.engineRoot, options.projectRoot);
 
   const source = options.sourceBrief?.data ?? project.readData(briefPath, WorldBriefAssetType, "world brief");
   const { brief: sourceWorld, issues } = normalizeWorldBrief(source);
@@ -234,9 +242,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     throw new Error(`Lake ecosystem profile ${lakeProfile} is not available in the project.`);
   }
 
-  const readProfile = brief.geology
-    ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
-    : undefined;
+  const readProfile = readGeologyProfile(project, brief.geology);
   const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;
   const recipes = worldRecipes(brief, cover, geologyProfile);
   const typeOf = (id: AssetId): string => project.index.entries.get(id)?.type ?? "";

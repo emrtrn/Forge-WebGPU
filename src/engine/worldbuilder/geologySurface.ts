@@ -5,7 +5,7 @@ import { briefClearings, paintWeights, PILOT_TUNING } from "./build/temporarySte
 import { createErosionPaint } from "./erosionPaint.ts";
 import { geologyLattice } from "./geologyLattice.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
-import { COAST_ROCK_REACH, planGeologyCoast } from "./geologyCoast.ts";
+import { COAST_ROCK_REACH, geologySeed, planBriefCoast } from "./geologyCoast.ts";
 import { planGeologyLandforms } from "./geologyLandforms.ts";
 import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { geologyHash as hash } from "./noise.ts";
@@ -17,13 +17,9 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
   if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
   const params = geologyCharacter(profile, selection.character);
-  const coastal = selection.generatorVersion >= 5 && brief.terrain.coast && terrain.ocean &&
-    (brief.terrainVersion === 3 || (selection.density ?? params.density ?? 1) > 0);
-  if (coastal && !params.coast) throw new Error(`geology generator ${selection.generatorVersion} requires coast in profile ${selection.profile}`);
-  const coast = coastal ? planGeologyCoast(brief, terrain, params.coast!) : undefined;
+  const coast = planBriefCoast(brief, terrain, profile);
   if (coast) terrain = createBriefTerrain(brief, { coast });
-  // Later versions use the same candidates and landforms as version 2.
-  const seed = hash(brief.seed, 0, 0, 0x544745 + Math.min(selection.generatorVersion, 2));
+  const seed = geologySeed(brief);
   const { min, max } = briefWorldBounds(brief);
   const cellSize = Math.max(profile.cellSize, Math.ceil(Math.max(max[0] - min[0], max[1] - min[1]) / 60));
   const candidates: GeologyCandidate[] = [];

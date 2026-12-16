@@ -25,6 +25,10 @@ import { COVERS, randomWorldBrief, type RandomWorldOptions } from "./randomWorld
 import { randomWorldPreview } from "./randomWorldPreview.ts";
 import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "./regionProfileTestFixture.ts";
 import { resolveRoadClass } from "./roadClass.ts";
+import { naturalTerrainPass } from "./naturalTerrain.ts";
+import { siteLandscape } from "./settlementSite.ts";
+import { shapeBriefTerrain } from "./geologyLandforms.ts";
+import { LAKE_ROAD_CLEARANCE } from "./route.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
 const BASELINE = {
@@ -466,3 +470,28 @@ test("v5 hills keep v4's plan with turf under uneven pieces, and zero density le
   const profile = normalizeGeologyProfile(pack(BASELINE.geology.profile).data);
   assert.equal(planTerrainGeology(brief, base, profile)?.coast, undefined);
 }, 20_000);
+
+test("roads of a coast are planned on the shoreline the build carves", () => {
+  const options: RandomWorldOptions = {
+    ...BASELINE, seed: 2, size: "2km", rivers: 1, lakes: 1, terrainVersion: 3, geology: worldGeologySelection("auto", "granite"),
+  };
+  const profile = normalizeGeologyProfile(pack(options.geology!.profile).data);
+  const planned = (known?: typeof profile) => normalizeWorldBrief(randomWorldBrief(options, known).brief).brief!;
+  const brief = planned(profile), landscape = naturalLandscape(brief);
+  const plain = createBriefTerrain(landscape), geology = planTerrainGeology(landscape, plain, profile)!;
+  const built = naturalTerrainPass(brief, profile)!.shape(landscape, shapeBriefTerrain(landscape, plain, geology, true), geology);
+  const land = siteLandscape(brief, profile);
+  const { min, max } = briefWorldBounds(brief);
+  let moved = 0;
+  for (let x = min[0]; x <= max[0]; x += 64) {
+    for (let z = min[1]; z <= max[1]; z += 64) {
+      assert.equal(land.shore!(x, z), oceanLandDistance(built.ocean!, x, z));
+      moved = Math.max(moved, Math.abs(land.shore!(x, z) - oceanLandDistance(plain.ocean!, x, z)));
+    }
+  }
+  assert.ok(moved >= 15, `coves move the shoreline ${moved} m`);
+  const room = LAKE_ROAD_CLEARANCE + resolveRoadClass(null, "collector").width / 2;
+  const nearest = ({ roads }: WorldBrief) => Math.min(...roads.nodes.map(({ at }) => oceanLandDistance(built.ocean!, ...briefToWorld(brief, at))));
+  assert.ok(nearest(planned()) < room, "the plain shoreline leaves a road node in a cove");
+  assert.ok(nearest(brief) >= room);
+});
