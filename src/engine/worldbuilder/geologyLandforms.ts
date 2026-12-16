@@ -15,6 +15,28 @@ import { oceanLandDistance } from "./island.ts";
 import { fbm } from "./noise.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 
+/** Legs of a line measured together: short enough that its box lies close to it. */
+const CLEARANCE_LEGS = 6;
+
+interface ClearancePart { source: DistanceSource; margin: number; minX: number; minZ: number; maxX: number; maxZ: number }
+
+/** A source cut into parts, each with the box its margin reaches. */
+function clearanceParts(source: DistanceSource, margin: number): ClearancePart[] {
+  const part = (piece: DistanceSource, points: readonly (readonly [number, number])[], radius: number): ClearancePart => {
+    const reach = radius + margin, xs = points.map(([x]) => x), zs = points.map(([, z]) => z);
+    return { source: piece, margin, minX: Math.min(...xs) - reach, minZ: Math.min(...zs) - reach, maxX: Math.max(...xs) + reach, maxZ: Math.max(...zs) + reach };
+  };
+  if (source.kind === "point") return [part(source, [source.position], source.radius ?? 0)];
+  if (source.kind === "polygon") return [part(source, source.polygon, 0)];
+  const { points, radii } = source;
+  const parts: ClearancePart[] = [];
+  for (let from = 0; from === 0 || from < points.length - 1; from += CLEARANCE_LEGS) {
+    const piece = points.slice(from, from + CLEARANCE_LEGS + 1), widths = radii?.slice(from, from + CLEARANCE_LEGS + 1);
+    if (piece.length) parts.push(part({ kind: "polyline", points: piece, ...(widths ? { radii: widths } : {}) }, piece, Math.max(0, ...(widths ?? []))));
+  }
+  return parts;
+}
+
 export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min, max }: Bounds): Height {
   const { settlements, pads, roads, water, valleyFloors } = briefProtectionSources(brief);
   const courses = new Map(terrain.courses.map((course) => [course.id, course]));
@@ -33,13 +55,27 @@ export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min,
     ...valleyFloors.map((source) => ({ source, margin: 6 })),
   ];
   const { ocean } = terrain;
+  const parts = sources.flatMap(({ source, margin }) => clearanceParts(source, margin));
+  // Neighbouring points mostly share their nearest part: measured first, it rules the others out.
+  let nearest = 0;
   return (x, z) => {
     let distance = Math.min(x - min[0], max[0] - x, z - min[1], max[1] - z) - 16;
     if (ocean) distance = Math.min(distance, oceanLandDistance(ocean, x, z) - 8);
     if (ocean && terrain.coastRockMask) distance = Math.min(distance, ocean.distance(x, z) - COAST_ROCK_REACH - 8);
-    for (let i = 0; i < sources.length; i += 1) {
-      const { source, margin } = sources[i]!;
-      distance = Math.min(distance, sourceDistance(x, z, source) - margin);
+    const first = nearest;
+    for (let i = -1; i < parts.length; i += 1) {
+      const part = parts[i < 0 ? first : i];
+      if (!part || i === first) continue;
+      if (i >= 0) {
+        // Outside its box a part is at least as far as the box; the slack covers rounding.
+        const dx = Math.max(part.minX - x, x - part.maxX, 0), dz = Math.max(part.minZ - z, z - part.maxZ, 0);
+        const limit = Math.max(0, distance) + 1e-6;
+        if (dx * dx + dz * dz > limit * limit) continue;
+      }
+      const to = sourceDistance(x, z, part.source) - part.margin;
+      if (to >= distance) continue;
+      distance = to;
+      if (i >= 0) nearest = i;
     }
     return distance;
   };
