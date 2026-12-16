@@ -13,7 +13,7 @@
 import { SETTLEMENT_LAYOUTS } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { isId } from "../../src/core/index.ts";
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
-import { MAX_RANDOM_WATER } from "../../src/engine/worldbuilder/randomWater.ts";
+import { maxRandomWater } from "../../src/engine/worldbuilder/randomWater.ts";
 import { SEA_SIDES } from "../../src/engine/worldbuilder/island.ts";
 import { ISLAND_FORMS } from "../../src/engine/worldbuilder/islandShape.ts";
 import {
@@ -110,6 +110,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     if (isGroundVegetationFactor(factor)) factors[key] = factor;
     else if (factor !== undefined) throw new Error(`world.${key} must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
   }
+  const mostWater = maxRandomWater(world.size as keyof typeof WORLD_SIZES);
   const lakeEcosystem = world.lakeEcosystem;
   const geology = world.geology === undefined ? undefined : normalizeTerrainGeologySelection(world.geology);
   if (world.terrainVersion !== undefined && (world.terrainVersion !== 3 || geology?.generatorVersion !== 5 ||
@@ -148,8 +149,8 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       mountainHeight: oneOf(world.mountainHeight, MOUNTAIN_HEIGHTS, "world.mountainHeight"),
       settlements,
       roads: oneOf(world.roads, ROAD_NETWORKS, "world.roads"),
-      rivers: count(world.rivers ?? 0, MAX_RANDOM_WATER, "world.rivers"),
-      lakes: count(world.lakes ?? 0, MAX_RANDOM_WATER, "world.lakes"),
+      rivers: count(world.rivers ?? 0, mostWater, "world.rivers"),
+      lakes: count(world.lakes ?? 0, mostWater, "world.lakes"),
       cover: oneOf(world.cover, Object.keys(COVERS) as Array<keyof typeof COVERS>, "world.cover"),
       densities: Object.fromEntries(
         Object.entries(densities).map(([key, level]) => [key, oneOf(level, COVER_DENSITY_LEVELS, `world.densities.${key}`)]),

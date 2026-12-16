@@ -1,7 +1,7 @@
 // npm run world:random -- --project <dir> --out <level folder> [--size 1km|2km|4km|8km|16km]
 //   [--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high]
 //   [--island-form broadBody|longRidge|twoRegions|triangular|shelteredBay]
-//   [--settlements village:organic,hamlet:auto,...] [--roads between|exits] [--rivers 0-3] [--lakes 0-3]
+//   [--settlements village:organic,hamlet:auto,...] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km)
 //   [--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] [--force] [--json]
 //
 // Builds a whole greybox world from a few choices into a level folder of a game
@@ -19,6 +19,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "../src/engine/worldbuilder/settlementLayout.ts";
 import { SETTLEMENT_TYPES, type SettlementType, type WorldSize } from "../src/engine/worldbuilder/randomWorld.ts";
+import { maxRandomWater } from "../src/engine/worldbuilder/randomWater.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "../src/engine/worldbuilder/islandShape.ts";
 import { worldGeologySelection } from "../src/engine/worldbuilder/geologyProfile.ts";
 import { validateRandomWorldRequest } from "./world/randomWorldRequest.ts";
@@ -27,7 +28,7 @@ import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage: npm run world:random -- --project <dir> --out <level folder, e.g. content/levels/My World> [--size 1km|2km|4km|8km|16km] "
-  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village:organic,hamlet:auto] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] "
+  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--settlements village:organic,hamlet:auto] [--roads between|exits] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km) "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
   + "[--geology on|off] [--geology-density 0..1] [--force] [--json]";
@@ -140,9 +141,10 @@ async function main(): Promise<void> {
     }
     return { type, ...(layout === undefined ? {} : { layout }) };
   });
+  const mostWater = maxRandomWater(values.size as WorldSize);
   const [rivers, lakes] = ["rivers", "lakes"].map((key) => {
     const count = Number(values[key]);
-    if (!Number.isInteger(count) || count < 0 || count > 3) throw new Error(`--${key} must be 0, 1, 2 or 3`);
+    if (!Number.isInteger(count) || count < 0 || count > mostWater) throw new Error(`--${key} must be a whole number 0–${mostWater} at ${values.size}`);
     return count;
   }) as [number, number];
   const seed = Number(values.seed);

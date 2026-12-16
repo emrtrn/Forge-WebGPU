@@ -604,7 +604,8 @@ describe("random world request", () => {
   });
 
   test("Coast and island budgets and the river-mouth limit reject before writing", () => {
-    const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "1km", seaSide: "east" } };
+    const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "1km", seaSide: "east", rivers: 1 } };
+    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, rivers: 2 } })).toThrow(/world\.rivers/);
     expect(validateRandomWorldRequest(coast).world.seaSide).toBe("east");
     expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, seaSide: "up" } })).toThrow(/seaSide/);
     expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, size: "4km" } })).toThrow(/Ocean terrain budget/);

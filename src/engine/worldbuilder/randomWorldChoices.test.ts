@@ -30,6 +30,12 @@ describe("random world choices", () => {
     expect(asksForWater(island)).toBe(true);
   });
 
+  test("a 1 km world takes one river and one lake at most", () => {
+    const choices = { ...DEFAULT_RANDOM_WORLD_CHOICES, rivers: 3, lakes: 2 };
+    expect(settleRandomWorldChoices({ ...choices, size: "1km" })).toMatchObject({ rivers: 1, lakes: 1 });
+    expect(settleRandomWorldChoices({ ...choices, size: "2km" })).toMatchObject({ rivers: 3, lakes: 2 });
+  });
+
   test("stored choices: usable fields are kept, the others fall back", () => {
     expect(readRandomWorldChoices(null)).toEqual(DEFAULT_RANDOM_WORLD_CHOICES);
     const read = readRandomWorldChoices({ seed: 7, size: "huge", cover: "alpine", lakes: 9, settlements: ["town", "city", 3], forest: "high" });
@@ -70,7 +76,7 @@ describe("random world choices", () => {
     expect(randomWorldRequest(readRandomWorldChoices({ lakeEcosystem: false })).lakeEcosystem).toBe(false);
     expect(randomWorldRequest(readRandomWorldChoices({ lakeEcosystem: "cover" })).lakeEcosystem).toBeUndefined();
     const profile = `ast_${"1".repeat(32)}`;
-    const world = randomWorldRequest(readRandomWorldChoices({ size: "1km", lakes: 2, lakeEcosystem: profile }));
+    const world = randomWorldRequest(readRandomWorldChoices({ size: "2km", lakes: 2, lakeEcosystem: profile }));
     expect(world.lakeEcosystem).toBe(profile);
     expect(randomWorldBrief({ id: "lakes", name: "Lakes", ...world }).brief.cover).toMatchObject({ lakeEcosystem: profile });
     expect(randomWorldBrief({ id: "lakes", name: "Lakes", ...world, lakeEcosystem: false }).brief.cover).toMatchObject({ lakeEcosystem: "none" });

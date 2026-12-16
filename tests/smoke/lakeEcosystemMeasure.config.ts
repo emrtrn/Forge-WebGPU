@@ -1,6 +1,6 @@
 // `npm run measure:lake-ecosystem` (PLE-09): the lake ecosystem's cost on the two reference lakes. A copy
 // of samples/starter under .forge-cache gets the worldbuilder pack and PLE's reference world (1 km valley,
-// forest, two lakes, seed 1042: the same lakes every time, the forest cover's Temperate Forest Lake), and
+// forest, two lakes, 2 km, seed 1042: the same lakes every time, the forest cover's Temperate Forest Lake), and
 // the same level without the lakes' ecosystem components. Headed real WebGPU. Not in the gate or CI.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -24,7 +24,7 @@ if (process.env.FORGE_LAKE_ECOSYSTEM_PREPARED !== "1") {
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   execFileSync(process.execPath, [
     "tools/world-random.ts", "--project", LAKE_PROJECT, "--out", LAKE_LEVELS.on,
-    "--size", "1km", "--landform", "valley", "--lakes", "2", "--cover", "forest", "--seed", "1042",
+    "--size", "2km", "--landform", "valley", "--lakes", "2", "--cover", "forest", "--seed", "1042",
   ], { cwd: REPO_ROOT, stdio: "inherit" });
   // A new level gets random ids, and the plants are seeded by their lake's: fixed ones, so every run measures the same plants.
   const levelPath = join(LAKE_PROJECT, LAKE_LEVELS.on, "level.json");

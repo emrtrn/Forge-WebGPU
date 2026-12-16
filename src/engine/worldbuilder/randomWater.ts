@@ -46,10 +46,11 @@ export const SETTLEMENT_WATER_GAP = { share: 0.5, river: 170, mountainRiver: 60,
 export const LAKE_RING_RISE = 6;
 /** Rivers do not reach the map edge this close to a road leaving it, metres. */
 export const EXIT_GAP = 80;
-/** Most rivers and lakes a random world asks for. */
-export const MAX_RANDOM_WATER = 3;
 
 export type RandomWaterSize = keyof typeof RIVER_SIZES;
+
+/** Most rivers, and most lakes, a random world of this size asks for: more leave a 1 km world no room for settlements. */
+export const maxRandomWater = (size: RandomWaterSize): number => (size === "1km" ? 1 : 3);
 
 export interface RandomWaterOptions {
   rivers: number;
@@ -129,8 +130,9 @@ function samples(line: WorldPoint[]): WorldPoint[] {
 
 /** Rivers and lakes for a random world brief (raw, before normalization); appends to `notes`. */
 export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string[]): Raw[] {
-  const rivers = Math.min(MAX_RANDOM_WATER, Math.max(0, Math.floor(options.rivers)));
-  const lakeCount = Math.min(MAX_RANDOM_WATER, Math.max(0, Math.floor(options.lakes)));
+  const most = maxRandomWater(options.size);
+  const rivers = Math.min(most, Math.max(0, Math.floor(options.rivers)));
+  const lakeCount = Math.min(most, Math.max(0, Math.floor(options.lakes)));
   if (rivers === 0 && lakeCount === 0) return [];
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized) throw new Error(`random water: the brief is invalid: ${issues.join("; ")}`);
@@ -462,7 +464,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
             if (joins !== undefined) { endsIn = "river"; break; }
           }
           if (filled[current]! - height[current]! > wanted.cut) {
-            if (!basin || lakes.length >= MAX_LAKES) break;
+            if (!basin || lakes.length >= (options.size === "1km" ? most : MAX_LAKES)) break;
             deepPit = pitAt[current]!;
             if (deepPit < 0) break;
             const bottom = pits[deepPit]!.bottom;

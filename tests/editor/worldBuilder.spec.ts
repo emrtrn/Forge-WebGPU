@@ -249,7 +249,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
     await expect(page.getByTestId("world-builder-pack")).toBeHidden({ timeout: patient(60_000) });
   }
   await expect(field(page, "lakeEcosystem")).toHaveCount(0);
-  await field(page, "size").selectOption("1km");
+  await field(page, "size").selectOption("2km");
   await field(page, "landform").selectOption("valley");
   await field(page, "lakes").fill("2");
   await field(page, "lakes").press("Tab");

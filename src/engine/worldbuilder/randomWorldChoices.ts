@@ -9,7 +9,7 @@ import { worldGeologySelection } from "./geologyProfile.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
-import { MAX_RANDOM_WATER } from "./randomWater.ts";
+import { maxRandomWater } from "./randomWater.ts";
 import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, ROAD_NETWORKS, SETTLEMENT_TYPES, WORLD_SIZES,
   type CoverName, type Landform, type MountainHeight, type RandomWorldOptions, type RoadNetwork, type SettlementType, type WorldSize,
@@ -89,12 +89,18 @@ export const isOceanLandform = (landform: Landform): landform is "island" | "coa
 /** Whether the generated world contains Lake, River or Ocean actors. */
 export const asksForWater = (choices: WorldLayoutChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
 
+/** Stored counts up to the largest worlds' are read, then settled for the size. */
+const MOST_WATER = maxRandomWater("16km");
+
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */
 export function settleRandomWorldChoices<T extends WorldLayoutChoices>(choices: T): T {
   const island = choices.landform === "island";
   const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size, choices.landform) ? "1km" : choices.size;
-  const settled = { ...choices, size, ...(island ? { roads: "between" as const, rivers: 0 } : {}) };
-  return settled;
+  const most = maxRandomWater(size);
+  return {
+    ...choices, size, rivers: Math.min(most, choices.rivers), lakes: Math.min(most, choices.lakes),
+    ...(island ? { roads: "between" as const, rivers: 0 } : {}),
+  };
 }
 
 function pickChoice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -131,8 +137,8 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
     settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
     ...(settlementLayouts?.some(layout => layout !== "auto") ? { settlementLayouts } : {}),
     roads: pick("roads", ROAD_NETWORKS, fallback.roads),
-    rivers: whole("rivers", MAX_RANDOM_WATER, fallback.rivers),
-    lakes: whole("lakes", MAX_RANDOM_WATER, fallback.lakes),
+    rivers: whole("rivers", MOST_WATER, fallback.rivers),
+    lakes: whole("lakes", MOST_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
     lakeEcosystem: lakeEcosystem === false || lakeEcosystem === "none" ? "none"
