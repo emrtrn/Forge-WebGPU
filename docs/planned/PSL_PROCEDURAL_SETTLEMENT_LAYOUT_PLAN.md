@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.9 · 15 Aralık 2026
-**Durum:** PSL.3 görsel ve araçla sürüş kabulü tamamlandı. Sırada PSL.4 parsel, bina ve teraslar var.
+**Sürüm:** v0.10 · 16 Aralık 2026
+**Durum:** PSL.4 uygulandı. Görsel kabul ve üç yerleşim kalanı açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -218,14 +218,28 @@ arar. Uygun ana bağlantı bulunamazsa üretilmeden raporlanır.
 
 - [ ] Yolun iki yanında tek sıra cepheli parsel, sokağa bakan giriş ve dik bina.
       Yol koridorunu temel yerleştirmeden önce ayır. Çakışan parseli yeniden dene.
-- [ ] Yalnız temel alanını düzleştir. Teras, istinat ve giriş basamağı
+- [x] Yalnız temel alanını düzleştir. Teras, istinat ve giriş basamağı
       `terraces.ts` üzerinden gelir. Kotlar arası merdivenli `path`, çevrede
       eş yükselti boyunca tarım terasları ve son terastan doğal zemine geçiş.
-- [ ] Ağaç temizliğini yerleşim arama yarıçapı yerine yol, temel ve kullanılan
+- [x] Ağaç temizliğini yerleşim arama yarıçapı yerine yol, temel ve kullanılan
       parsellerle sınırla. Aralarda doğal örtüyü koru.
+- [ ] 24 dünyalık matriste kalanları çöz: `mountains-1-village` ve `hills-1-town`
+      temel çakışması, `valley-1-town` giriş basamağı.
+- [ ] Kullanıcı görsel kabulü.
 
 **Kabul.** Bina, yol ve temel kesişimi yok. Girişler erişilebilir.
 Duvar ve basamak sayıları raporlanır.
+
+**Uygulama.** Giriş basamakları ve istinat duvarları bitmiş sokak kotuna göre
+ölçülür; basamak sığmazsa bina parsel içinde geri çekilir. Sokak kotları
+arasında, caddeden en az 60 m kısa kalan yerde merdivenli yaya yolu kurulur.
+Yaya yolu yalnız boyanır, zemini değiştirmez. Tarım terasları yalnız tarla
+rolü olan örtüde (Farmland) çıkar: yerleşim başına en çok 4 tarla, tarla
+başına 3–6 şerit, doğal zemine en çok 35° şev. Orman boyası üretilen
+yerleşimin içinden geçer, aşamalar bitince yalnız kullanılan parsel, temel,
+basamak, yaya yolu ve meydan ağacının çevresinde açılır (3 m açık, 5 m
+geçiş). Yol kendi boyasıyla ağaçsızdır, boş parsel ormanını korur. Korunan
+yerleşim (`protected`) eski yarıçap açıklığında kalır.
 
 ### PSL.5 · Mahalle ve hane kapasitesi
 
@@ -315,6 +329,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-14 | PSL.3 dağ ve tepe denemesi. Yolun çizilen merkez hattındaki en büyük yaklaşım eğimi dağda %58,17 → %14,03, tepede %37,01 → %12,00. Dağda ikinci kasabanın çapraz kolu 158,04 m, en dik kesimi %12, en dar dönüşü 19,68 m. İki sahnede de gerçekleşmiş tüm iç sokaklar ana ağa bağlı. Ana yol sınıfının dönüş sınırının altında kalan kesimler raporlandı. Dağda ölçülen 1.050.625 noktada yol ve temel etki alanları dışında kot farkı 0. Görsel inceleme `.forge-cache/psl/psl3-compare.html`. |
 | 2026-12-15 | Kullanıcı PSL.3 görsel sonucunu onayladı ve araçların dönemediği dar firketeleri işaretledi. Teğet yaylarla yeniden çözülen yaklaşım yollarında en küçük merkez hattı yarıçapı dağda 4,65 → 31,49 m, tepede 4,89 → 15,27 m. Altı yaklaşım da yol sınıfı sınırını sağladı. Vadi testinde kapasite denemeleri mevcut çekirdekte de çalışıyor. Köy 45 parselde 40 konutu yerleştiriyor, mezra 12 parsele ulaşıyor. İki eski parsel kontrolü geçti. Geniş dönüşler `.forge-cache/psl/psl3-wide-turns.html`. |
 | 2026-12-15 | Kullanıcı genişletilen firketeleri araçla deneyip onayladı. PSL.3 (`c75f3f66`) kapandı. Sırada PSL.4 var. |
+| 2026-12-16 | PSL.4 uygulandı: sokak koridoru (`d2794622`), giriş basamakları (`4afe268b`), merdivenli yaya yolu (`5f59fb4b`), tarım terasları (`c0988f22`), ağaç temizliği (`9dfe90a1`). 24 dünyada, orman ve Farmland örtüsünde bina sayıları dilim A ile aynı, bilinen üç kalan dışında sahne sorunu yok. Üç dünyada terasların etki alanı dışında değişen nokta 0. Ölçülen 14 orman dünyasında ve öbür üç örtünün üçer dünyasında yol, temel, kullanılan parsel, basamak ve yaya yolunda ağaç yok. Eski dairesel açıklık `hills-41-town`'da temellerin üstünde 10, parsellerde 39 orman bitkisi bırakıyordu. İlgili 591 test geçti. Çekimler `.forge-cache/psl/psl4b-s2` ve `psl4c-s1`. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla

@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.154 · 2026-12-15 — §8 PRI.2 yol modülünün arazi uyumu ve L01 görsel kabulü.
+**Güncelleme** v1.155 · 2026-12-16 — §8 PSL.4 giriş, teras, yaya yolu ve ağaç temizliği.
+
+**Önceki güncelleme** v1.154 · 2026-12-15 — §8 PRI.2 yol modülünün arazi uyumu ve L01 görsel kabulü.
 
 **Önceki güncelleme** v1.153 · 2026-12-15 — §8 PSL.3 eğimli arazi bağlantıları ve sürüş kabulü.
 
@@ -3299,6 +3301,14 @@ kenar şeridi zemin rengine geçtikten sonra zemine gömülür.
 | PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+
+**PSL.4 uygulaması** (`d2794622`, `4afe268b`, `5f59fb4b`, `c0988f22`, `9dfe90a1`).
+Parsel ve temel sokak koridorunun dışında kalır, giriş basamakları bitmiş
+sokak kotuna bağlanır. Tarım terasları yalnız tarla rolü olan örtüde kurulur.
+Örtü, ormanı üretilen yerleşimin içinden geçirir; doğal örtü geçişinden sonra
+orman boyası yalnız kullanılan parsel, temel, basamak ve yaya yolunda açılır
+([lotClearing.ts](../../src/engine/worldbuilder/build/lotClearing.ts)).
+Korunan yerleşim yarıçap açıklığını korur. Görsel kabul açık.
 
 **PSL.3 uygulaması** (`c75f3f66`). Merkez ve ticaret için gerçekleşen ana
 yolun uygun cephesi aranır. Eğimli arazide araç yolu araması yol sınıfının
