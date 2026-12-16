@@ -6,6 +6,11 @@ export interface RiverSurfaceData {
   positions: ArrayLike<number>; indices: ArrayLike<number>; bedDepths: ArrayLike<number>;
   flowDirections: ArrayLike<number>; flowSpeedMultipliers: ArrayLike<number>;
 }
+/** Triangles a cell should hold at most: the terrain shader walks them per pixel. */
+const CELL_TRIANGLES = 64;
+/** The grid starts this coarse and doubles until 99% of the river's cells fit, up to 16 MB in the water data texture. */
+const GRID_CELLS = [16384, 1048576] as const;
+
 export class RiverSurfaceQuery {
   readonly min: [number, number] = [Infinity, Infinity];
   readonly max: [number, number] = [-Infinity, -Infinity];
@@ -28,29 +33,36 @@ export class RiverSurfaceQuery {
       this.levels[0] = Math.min(this.levels[0], p[i + 1]!); this.levels[1] = Math.max(this.levels[1], p[i + 1]!);
     }
     if (!p.length || ![...this.min, ...this.max, ...this.levels].every(Number.isFinite)) throw new Error("River effects require a finite surface");
-    this.spacing = Math.max(.25, Math.sqrt((this.max[0] - this.min[0]) * (this.max[1] - this.min[1]) / 16384));
-    this.nx = Math.max(1, Math.ceil((this.max[0] - this.min[0]) / this.spacing));
-    this.nz = Math.max(1, Math.ceil((this.max[1] - this.min[1]) / this.spacing));
-    if (this.nx * this.nz > 65536) throw new Error("over-budget: River effects spatial grid exceeds 65536 cells");
-    const counts = new Uint32Array(this.nx * this.nz);
-    const visit = (fn: (cell: number, triangle: number) => void) => {
-      for (let t = 0; t < data.indices.length / 3; t++) {
-        const ids = [data.indices[t * 3]!, data.indices[t * 3 + 1]!, data.indices[t * 3 + 2]!];
-        if (ids.every(i => data.bedDepths[i]! <= 0)) continue;
-        const xs = ids.map(i => p[i * 3]!), zs = ids.map(i => p[i * 3 + 2]!);
-        const x0 = Math.max(0, Math.floor((Math.min(...xs) - this.min[0]) / this.spacing));
-        const x1 = Math.min(this.nx - 1, Math.floor((Math.max(...xs) - this.min[0]) / this.spacing));
-        const z0 = Math.max(0, Math.floor((Math.min(...zs) - this.min[1]) / this.spacing));
-        const z1 = Math.min(this.nz - 1, Math.floor((Math.max(...zs) - this.min[1]) / this.spacing));
-        for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * this.nx + x, t);
-      }
-    };
-    let references = 0;
-    visit(cell => { if (++counts[cell]! > 64 || ++references > 524288) throw new Error("over-budget: River effects spatial references exceeded"); });
-    this.offsets = new Uint32Array(counts.length + 1);
-    for (let i = 0; i < counts.length; i++) this.offsets[i + 1] = this.offsets[i]! + counts[i]!;
-    this.triangles = new Uint32Array(references); counts.fill(0);
-    visit((cell, triangle) => { this.triangles[this.offsets[cell]! + counts[cell]!] = triangle; counts[cell] = counts[cell]! + 1; });
+    const { indices, bedDepths } = data, spanX = this.max[0] - this.min[0], spanZ = this.max[1] - this.min[1];
+    // A long river crosses few cells of its bounds, so the cells follow the triangles, not the area. The ribbon
+    // folds on the inside of a sharp bend and piles triangles there at any size; those few cells stay full.
+    for (let budget = GRID_CELLS[0]; ; budget *= 2) {
+      const spacing = Math.max(.25, Math.sqrt(spanX * spanZ / budget));
+      const nx = Math.max(1, Math.ceil(spanX / spacing)), nz = Math.max(1, Math.ceil(spanZ / spacing));
+      const counts = new Uint32Array(nx * nz);
+      const visit = (fn: (cell: number, triangle: number) => void) => {
+        for (let t = 0; t < indices.length / 3; t++) {
+          const ids = [indices[t * 3]!, indices[t * 3 + 1]!, indices[t * 3 + 2]!];
+          if (ids.every(i => bedDepths[i]! <= 0)) continue;
+          const xs = ids.map(i => p[i * 3]!), zs = ids.map(i => p[i * 3 + 2]!);
+          const x0 = Math.max(0, Math.floor((Math.min(...xs) - this.min[0]) / spacing));
+          const x1 = Math.min(nx - 1, Math.floor((Math.max(...xs) - this.min[0]) / spacing));
+          const z0 = Math.max(0, Math.floor((Math.min(...zs) - this.min[1]) / spacing));
+          const z1 = Math.min(nz - 1, Math.floor((Math.max(...zs) - this.min[1]) / spacing));
+          for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * nx + x, t);
+        }
+      };
+      let references = 0, used = 0, full = 0;
+      visit(cell => { counts[cell] = counts[cell]! + 1; references++; });
+      for (const count of counts) { if (count) used++; if (count > CELL_TRIANGLES) full++; }
+      if (full > used / 100 && budget < GRID_CELLS[1]) continue;
+      this.spacing = spacing; this.nx = nx; this.nz = nz;
+      this.offsets = new Uint32Array(counts.length + 1);
+      for (let i = 0; i < counts.length; i++) this.offsets[i + 1] = this.offsets[i]! + counts[i]!;
+      this.triangles = new Uint32Array(references); counts.fill(0);
+      visit((cell, triangle) => { this.triangles[this.offsets[cell]! + counts[cell]!] = triangle; counts[cell] = counts[cell]! + 1; });
+      break;
+    }
   }
   barycentric(t: number, x: number, z: number): [number, number, number] | null {
     const { positions: p, indices } = this.data;

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { finishWork } from "../../engine/work/cooperativeWork.ts";
 import { lakeShoreSegments, riverShoreSegments, shoreFieldSteps } from "./shoreWetness.ts";
@@ -32,4 +33,18 @@ test("a sloped river stamps the water line with local height and leaves the ribb
   expect(sample(0.5625, 0.3125).level).toBeCloseTo(10.5625, 3);
   expect(sample(3.5625, 0.3125).level).toBeCloseTo(13.5625, 3);
   expect(sample(-0.0625, -1.1875).distance).toBe(1);
+});
+
+test("a long river keeps its surface: the grid follows its triangles, not the area it crosses", () => {
+  // 1.0 km across a 1.0 x 0.3 km box: a grid of 16,384 cells held over 64 triangles a cell and dropped the river.
+  const ids = ["a", "b", "c", "d"], at = [[0, 0], [480, 150], [500, 160], [990, 300]] as const;
+  const ribbon = buildRiverWaterRibbon({
+    id: "r", smooth: false,
+    points: at.map(([x, z], i) => ({ id: ids[i]!, position: [x, 0, z], width: 8, falloff: 4 })),
+    segments: ids.slice(1).map((id, i) => ({ id: `s${i}`, startPointId: ids[i]!, endPointId: id })),
+  } as Parameters<typeof buildRiverWaterRibbon>[0], { surfaceLevel: 0, widthScale: 1, sampleSpacing: 0.6, heightAt: () => -2 });
+  const river = new RiverSurfaceQuery(ribbon);
+  expect(river.depthAt(240, 75)).toBeCloseTo(2);
+  expect(river.depthAt(745, 230)).toBeCloseTo(2);
+  expect(river.depthAt(240, 150)).toBeNull();
 });

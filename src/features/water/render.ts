@@ -467,7 +467,9 @@ export default defineRenderBinding({
         }
         updateInlets();
       }).catch((error: unknown) => {
-        if (!controller.signal.aborted) entry.status = error instanceof Error ? error.message : String(error);
+        if (controller.signal.aborted) return;
+        entry.status = error instanceof Error ? error.message : String(error);
+        console.warn(`forge render: ${entry.authored.kind} water is not drawn`, error);
       }).finally(() => {
         if (entry.pending === controller) entry.pending = null;
         done();
