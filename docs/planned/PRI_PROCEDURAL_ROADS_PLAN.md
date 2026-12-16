@@ -2,7 +2,7 @@
 
 **Sürüm:** v0.13 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
-PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
+PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2
 ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) dilimlere bölündü ve
 başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
