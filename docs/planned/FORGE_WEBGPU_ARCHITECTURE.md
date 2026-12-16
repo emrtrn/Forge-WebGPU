@@ -3345,7 +3345,14 @@ akmaz, yan kol birleştiği nehrin kotunda biter, vadi nehrin kendi kotuna açı
 Eğim sınırını aşan iniş `course.falls` (tepe, dip, yükseklik) olarak
 işaretlenir. Şelale mesh'i ve görünümü ayrı iştir ve bu veriyi okur. Yerleşim
 puanlaması nehir kotunun altındaki taşkın zeminini kullanılabilir saymaz.
-Göllerin doğal çanağa yerleşmesi sıradaki adımdır.
+
+**Göller araziden** (`77277e08`, görsel kabul 2026-12-16). `lakeBasin.ts` gölü doğal
+çanağa kontur boyunca oturtur; kot taşma seviyesinden gelir, çok büyük çanak
+kısmen dolar. Çanak yoksa göl bulunduğu yüksekliğe oyulur ve yüksek kıyısı
+eğimlenir. Nehir göle göl kotunda, sığ bir eşikle girer. Derin çanağa giren
+nehir sırtı 14 m'den derin yarmaz, orada kendi gölünde biter; bu göl istenen
+sayıyı bir aşabilir ve notlara yazılır. 1 km dünyada en çok bir nehir ve bir
+göl olur (`d83b67fb`). Göl çalışma alanı 36 karoya kadar uzanabilir (`LAKE_LIMITS.tiles`).
 
 **PSL.0–1 geçmişi, görsel kabul almadı** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
 üzerinde `scoreSettlementSite` ile aday XZ noktalarını puanlar. PRI.3 aynı

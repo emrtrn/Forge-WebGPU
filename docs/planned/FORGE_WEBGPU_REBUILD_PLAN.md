@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.15 · World Builder gölleri doğal çanaklara yerleşiyor (`77277e08`, görsel kabul): 2 km yüksek dağ ve kıyıda 8 tohumda 16 / 16 göl. Üretilen 108 göl oyunun göl çözücüsünde doldu, taşan yok. 1 km dünyada nehir ve göl sayısı birer taneyle sınırlı (`d83b67fb`). Sırada ayrı iş olarak şelale var (`course.falls`).
+
 16 Aralık 2026 — v3.14 · World Builder nehirleri araziden türetiliyor (`e818636d`, görsel kabul): kabartma sudan bağımsız, nehir bitmiş zemini izleyerek iniyor, dik inişler `course.falls` olarak işaretli. Şelalenin mesh'i ve görünümü ayrı iş. Sırada göllerin doğal çanağa yerleşmesi var.
 
 16 Aralık 2026 — v3.13 · [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulle kapandı. Kalan iki temel çakışması ve bir yanlış giriş kaydı çözüldü (`6a7dd9aa`). 24 dünyada sahne sorunu 0, ilgili 323 test geçti. Sırada PSL.5 mahalle ve hane kapasitesi var.
