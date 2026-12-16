@@ -47,7 +47,7 @@ const distance = (a: WorldPoint, b: WorldPoint): number => Math.hypot(b[0] - a[0
 const higher = (a: NetworkRoadClass, b: NetworkRoadClass): NetworkRoadClass =>
   CLASS_ORDER.indexOf(a) <= CLASS_ORDER.indexOf(b) ? a : b;
 
-function line(graph: RoadGraph, edge: Edge): WorldPoint[] {
+export function line(graph: Pick<RoadGraph, "nodes">, edge: Pick<Edge, "from" | "to" | "guide">): WorldPoint[] {
   const at = (id: string): WorldPoint => graph.nodes.find(node => node.id === id)!.at;
   return [at(edge.from), ...edge.guide, at(edge.to)];
 }
@@ -120,10 +120,10 @@ function freeEdgeId(graph: RoadGraph): string {
 }
 
 /** Cuts a road at `s`: the first part keeps the road's id. */
-function split(graph: RoadGraph, edge: Edge, s: number, node: Node): RoadGraph {
+function split(graph: RoadGraph, edge: Edge, s: number, node: Node, tolerance = 1): RoadGraph {
   const points = line(graph, edge), { leg } = along(points, s);
   // A guide point on the cut would leave a leg of no length.
-  const apart = (p: WorldPoint): boolean => distance(p, node.at) > 1;
+  const apart = (p: WorldPoint): boolean => distance(p, node.at) > tolerance;
   const second: Edge = { id: freeEdgeId(graph), from: node.id, to: edge.to, roadClass: edge.roadClass, guide: points.slice(leg, -1).filter(apart) };
   return {
     nodes: [...graph.nodes, node],
@@ -132,11 +132,11 @@ function split(graph: RoadGraph, edge: Edge, s: number, node: Node): RoadGraph {
 }
 
 /** A node at `p` on the network: the junction there, else a new one that cuts the road. */
-function nodeAt(graph: RoadGraph, p: WorldPoint, id: string): { graph: RoadGraph; node: string } {
+export function nodeAt(graph: RoadGraph, p: WorldPoint, id: string, tolerance = 1): { graph: RoadGraph; node: string } {
   const close = graph.nodes.filter(n => distance(n.at, p) <= NODE_REACH).sort((a, b) => distance(a.at, p) - distance(b.at, p))[0];
   if (close) return { graph, node: close.id };
   const hit = nearest(graph, p)!;
-  return { graph: split(graph, hit.edge, hit.s, { id, at: hit.at }), node: id };
+  return { graph: split(graph, hit.edge, hit.s, { id, at: hit.at }, tolerance), node: id };
 }
 
 function rename(graph: RoadGraph, from: string, to: string): RoadGraph {

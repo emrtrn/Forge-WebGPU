@@ -81,12 +81,16 @@ function terrain(land, ocean, [x0, z0], width, height) {
   return { image: terrainPng(pixels), interval };
 }
 
-function plan(size, landform, seed, cover, settlementTypes) {
+export function networkBrief(size, landform, seed, cover, settlementTypes, lakes = 1) {
   const choices = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, size, landform, seed, settlements: settlementTypes,
-    rivers: landform === "island" ? 0 : 1, lakes: landform === "island" && values["dry-islands"] ? 0 : 1, ...(cover ? { cover } : {}) });
+    rivers: landform === "island" ? 0 : 1, lakes, ...(cover ? { cover } : {}) });
   const start = performance.now();
   const { brief: raw, notes } = randomWorldBrief({ ...choices, id: "test", name: "Test" }, geologyProfile);
   const planningMs = performance.now() - start;
+  return { choices, raw, notes, planningMs };
+}
+
+export function networkWorld({ choices, raw, notes, planningMs }) {
   const { brief, issues: briefIssues } = normalizeWorldBrief(raw);
   assert(brief, briefIssues.join(", "));
   const bounds = briefWorldBounds(brief), site = siteLandscape(brief, geologyProfile), { terrain } = site, band = roadEdgeBand(bounds);
@@ -98,6 +102,12 @@ function plan(size, landform, seed, cover, settlementTypes) {
     points: [at.get(edge.from), ...(edge.corridor ?? []).map(p => briefToWorld(brief, p)), at.get(edge.to)] }));
   const settlements = brief.settlements.map(s => ({ type: s.type, at: briefToWorld(brief, s.center), radius: planningCore(s) }));
   const { min, max } = bounds, width = max[0] - min[0], height = max[1] - min[1];
+  return { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, min, width, height, band, terrain };
+}
+
+function plan(size, landform, seed, cover, settlementTypes, lakes) {
+  const { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, min, width, height, band, terrain } =
+    networkWorld(networkBrief(size, landform, seed, cover, settlementTypes, lakes));
   let total = 0, collector = 0, west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
   for (const { roadClass, points } of lines) for (const [i, [x, z]] of points.entries()) {
     const length = i === 0 ? 0 : Math.hypot(x - points[i - 1][0], z - points[i - 1][1]);
@@ -126,12 +136,12 @@ const dot = (x, z) => `<circle cx="${x}" cy="${z}" r="2.5" fill="#272522" stroke
 const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"
   viewBox="0 0 ${width} ${height}">${body}</svg>`;
 
-function drawMap({ land, ocean, rivers, nodes, lines, settlements, min, width, height, band }) {
+export function drawMap({ land, ocean, rivers, nodes, lines, settlements, min, width, height, band, decks, background }, overlay = () => "") {
   const scale = side / Math.max(width, height), w = width * scale, h = height * scale;
   const left = (side - w) / 2, top = (side - h) / 2, inset = band * scale;
   const point = ([x, z]) => [left + (x - min[0]) * scale, top + (z - min[1]) * scale];
   const path = points => points.map(at => point(at).map(n => n.toFixed(2)).join(",")).join(" ");
-  const { image, interval } = terrain(land, ocean, min, width, height);
+  const { image, interval } = background ?? terrain(land, ocean, min, width, height);
   const base = `<image x="${left}" y="${top}" width="${w}" height="${h}" preserveAspectRatio="none"
     href="data:image/png;base64,${image}"/>`;
   const water = rivers.map(r => stroke(path(r.points), waterColor, Math.max(2, 2 * r.halfWidth * scale))).join("");
@@ -143,7 +153,7 @@ function drawMap({ land, ocean, rivers, nodes, lines, settlements, min, width, h
     const paths = lines.filter(line => line.roadClass === cls).map(line => path(line.points));
     return roadStyle[cls].flatMap(style => paths.map(p => stroke(p, ...style))).join("");
   }).join("");
-  const crossings = lines.map(({ id, points }) => {
+  const crossings = decks ? decks.map(points => stroke(path(points), "#131311", 3.3)).join("") : lines.map(({ id, points }) => {
     const bridge = bridgeRoute(points, rivers, land.height, id);
     return bridge.spans.map(({ start }) => stroke(path(bridge.points.slice(start, start + 2)), "#131311", 3.3)).join("");
   }).join("");
@@ -161,7 +171,7 @@ function drawMap({ land, ocean, rivers, nodes, lines, settlements, min, width, h
     <text x="23" y="605">200 m</text><path d="M23 611v6h${bar}v-6" fill="none" stroke="#272522" stroke-width="2"/>
     <rect x="489" y="603" width="138" height="24" rx="3" fill="#faf7ed"/>
     <text x="617" y="619" text-anchor="end">${interval} m contours</text></g>`;
-  return svg(side, side, base + water + bandShape + roads + crossings + nodes.map(n => dot(...point(n.at))).join("") + places + key);
+  return svg(side, side, base + water + bandShape + roads + crossings + nodes.map(n => dot(...point(n.at))).join("") + places + overlay(point, path) + key);
 }
 
 const sample = (style, label) => `<span>${svg(27, 14, style)}${label}</span>`;
@@ -208,6 +218,11 @@ function index(sheets, rows, png) {
     </tr></thead><tbody>${body}</tbody></table></div></main>`);
 }
 
+export { document, legend, stroke, percent, terrain };
+
+if (import.meta.main) await main();
+
+async function main() {
 const { values } = parseArgs({ options: { out: { type: "string" }, sizes: { type: "string" },
   landforms: { type: "string" }, seeds: { type: "string" }, cover: { type: "string" }, settlements: { type: "string" },
   "dry-islands": { type: "boolean" }, "no-png": { type: "boolean" } } });
@@ -220,7 +235,8 @@ assert(values.cover === undefined || Object.hasOwn(COVERS, values.cover), "Unkno
 const out = resolve(values.out ?? join(REPO_ROOT, ".forge-cache", "pri", "network"));
 const sheets = [], rows = [];
 for (const landform of landforms) for (const size of sizes) {
-  const name = `${landform}-${size}`, worlds = seeds.map(seed => plan(size, landform, seed, values.cover, values.settlements?.split(",").filter(Boolean) ?? []));
+  const name = `${landform}-${size}`, worlds = seeds.map(seed => plan(size, landform, seed, values.cover,
+    values.settlements?.split(",").filter(Boolean) ?? [], landform === "island" && values["dry-islands"] ? 0 : 1));
   sheets.push({ name, html: sheet(name, worlds) });
   rows.push(...worlds.map(({ row }) => row));
   console.log(name, `${worlds.length} worlds`);
@@ -250,3 +266,4 @@ try {
   await writeFile(join(out, "index.html"), index(sheets, rows, png));
 }
 console.log(out);
+}
