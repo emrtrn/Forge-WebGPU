@@ -3,12 +3,12 @@
 //   [--settlements=town,village,hamlet] [--no-png]
 // Plan maps of the road networks and settlements the World Builder window would write.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { crc32, deflateSync } from "node:zlib";
 import { bridgeRoute } from "../../../src/engine/worldbuilder/bridges.ts";
-import { islandOcean } from "../../../src/engine/worldbuilder/island.ts";
+import { GEOLOGY_PROFILES, normalizeGeologyProfile } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { COVERS, LANDFORMS, WORLD_SIZES, randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
 import { planningCore } from "../../../src/engine/worldbuilder/macroRelief.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
@@ -18,6 +18,7 @@ import { siteLandscape } from "../../../src/engine/worldbuilder/settlementSite.t
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
 import { REPO_ROOT } from "../renderPaths.ts";
 
+const geologyProfile = normalizeGeologyProfile(JSON.parse(await readFile(join(REPO_ROOT, GEOLOGY_PROFILES.granite.slice(7)), "utf8")).data);
 const classes = ["collector", "local", "track"];
 const grid = 320, side = 640;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -84,11 +85,11 @@ function plan(size, landform, seed, cover, settlementTypes) {
   const choices = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, size, landform, seed, settlements: settlementTypes,
     rivers: landform === "island" ? 0 : 1, lakes: 1, ...(cover ? { cover } : {}) });
   const start = performance.now();
-  const { brief: raw, notes } = randomWorldBrief({ ...choices, id: "test", name: "Test" });
+  const { brief: raw, notes } = randomWorldBrief({ ...choices, id: "test", name: "Test" }, geologyProfile);
   const planningMs = performance.now() - start;
   const { brief, issues: briefIssues } = normalizeWorldBrief(raw);
   assert(brief, briefIssues.join(", "));
-  const bounds = briefWorldBounds(brief), site = siteLandscape(brief), { terrain } = site, band = roadEdgeBand(bounds);
+  const bounds = briefWorldBounds(brief), site = siteLandscape(brief, geologyProfile), { terrain } = site, band = roadEdgeBand(bounds);
   const land = { ...site, height: terrain.height };
   const rivers = terrain.courses.map(({ points, width }) => ({ points, halfWidth: width / 2 }));
   const nodes = brief.roads.nodes.map(node => ({ id: node.id, at: briefToWorld(brief, node.at) }));
@@ -110,7 +111,7 @@ function plan(size, landform, seed, cover, settlementTypes) {
   const collectorShare = total ? collector / total : 0;
   const ringExtent = collector ? (east - west) * (south - north) / ((width - 2 * band) * (height - 2 * band)) : 0;
   return { row: { choices, report, issues: roadNetworkIssues(report), notes, planningMs, collectorShare, ringExtent },
-    map: drawMap({ land, ocean: islandOcean(brief), rivers, nodes, lines, settlements, min, width, height, band }) };
+    map: drawMap({ land, ocean: terrain.ocean, rivers, nodes, lines, settlements, min, width, height, band }) };
 }
 
 const waterColor = "#659bba", trackColor = "#603a28", collectorColor = "#ff9b36", casing = "#302d29";

@@ -99,7 +99,8 @@ export async function requireWebGpu(canvas) {
 export async function settle(page, covered) {
   await page.waitForFunction(async covered => {
     const dev = window.__forgeDev;
-    if (dev.streaming().cache?.pending || dev.streamingFrame()?.pending) return false;
+    const { cache, cells } = dev.streaming();
+    if (cache?.pending || cells?.fetching || cells?.queued) return false;
     if (!covered) return true;
     const ring = await dev.gpuDriven.level();
     return ring && ring.cells > 0 && ring.pending === 0;

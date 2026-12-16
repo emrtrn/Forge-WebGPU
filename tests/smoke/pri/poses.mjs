@@ -1,9 +1,12 @@
 // PRI.0 camera poses, derived from a level's road splines so every phase shoots the same places.
 //
 // Input: the terrain's splines, which of them are water, each road's class (or null), a height
-// sampler and the settlement centre. Output: six still poses (walk, vehicle, village, junction,
-// slope, river) and a drive along the vehicle road for the frame-time sample. A pose the level
-// cannot give (no river crossing, no junction) is left out and listed in `missing`.
+// sampler and the settlement centre (null in a world without settlements: no village pose, the walk
+// is on the road nearest the middle). Output: six still poses (walk, vehicle, village, junction, slope,
+// river) and a drive along the vehicle road for the frame-time sample. A pose the level cannot give
+// (no river crossing, no junction) is left out and listed in `missing`. `networkPoses` adds the
+// road network's own (PRI.3): overview, the ring from 40 m, its point nearest the map edge, the lake
+// shore and the highest embankment.
 
 const EYE = 1.65;
 const flat = ([x, , z]) => [x, z];
@@ -67,15 +70,82 @@ function cross(a0, a1, b0, b1) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { t, u } : null;
 }
 
-/**
- * @param {{ splines: any[], isWater: (s: any) => boolean, classOf: (s: any) => string | null,
- *   sampleHeight: (x: number, z: number) => number | null, center: [number, number] }} input
- */
-export function roadPoses({ splines, isWater, classOf, sampleHeight, center }) {
-  const roads = splines.filter((s) => !isWater(s) && s.points.length > 1).map((s) => {
+function roadLines(splines, isWater, classOf, sampleHeight) {
+  // Footpaths carry their steps beside the road network; no pose stands on one.
+  return splines.filter((s) => !isWater(s) && !s.id.startsWith("wb-path-") && s.points.length > 1).map((s) => {
     const points = line(s, sampleHeight);
     return { id: s.id, cls: classOf(s), width: s.points[0].width, points, acc: lengths(points), spline: s };
   }).filter((r) => r.acc.at(-1) > 40);
+}
+
+const round = (v) => Array.isArray(v) ? v.map((n) => Number(n.toFixed(3))) : v;
+const tidy = (pose) => ({ ...pose, position: round(pose.position), target: round(pose.target) });
+
+/**
+ * The network's poses: `overview` (the whole map from the south), `ring` and `ring2` (40 m over the
+ * collector at opposite sides, looking along it), `edge` (walking height where a road comes nearest the
+ * map edge), `lake` (the road nearest a lake, looking over it) and `fill` (the side of the highest
+ * embankment; `natural` is the ground before the roads).
+ */
+export function networkPoses({ splines, isWater, classOf, sampleHeight, natural, bounds: { min, max }, lakes }) {
+  const roads = roadLines(splines, isWater, classOf, sampleHeight), poses = [], missing = [];
+  const extent = max[0] - min[0], middle = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
+  const height = (x, z) => ground(sampleHeight, x, z, 0);
+  // World Builder's own opening view, higher: the camera draws to 2,000 m.
+  const reach = Math.min(0.8 * extent, 1500), pitch = (60 * Math.PI) / 180, base = height(...middle);
+  poses.push({ id: "overview", position: [middle[0], base + reach * Math.sin(pitch), middle[1] + reach * Math.cos(pitch) - 0.04 * extent],
+    target: [middle[0], base, middle[1] - 0.04 * extent] });
+
+  const every = (road, step) => Array.from({ length: Math.floor(road.acc.at(-1) / step) + 1 }, (_, i) => ({ road, s: i * step, ...at(road.points, road.acc, i * step) }));
+  const samples = roads.flatMap((r) => every(r, 10));
+  const ring = samples.filter(({ road }) => road.cls === "collector");
+  const extreme = (sign) => ring.reduce((best, p) => (!best || sign * (p.point[0] - p.point[2]) > sign * (best.point[0] - best.point[2]) ? p : best), null);
+  for (const [id, sign] of [["ring", -1], ["ring2", 1]]) {
+    const p = extreme(sign);
+    if (!p) { missing.push(id); continue; }
+    poses.push(alongRoad(id, p.road, p.s, sampleHeight, { back: 30, height: 40, ahead: 60 }));
+  }
+
+  const edgeGap = ([x, , z]) => Math.min(x - min[0], z - min[1], max[0] - x, max[1] - z);
+  const edge = samples.reduce((best, p) => (!best || edgeGap(p.point) < edgeGap(best.point) ? p : best), null);
+  if (edge) poses.push({ ...alongRoad("edge", edge.road, edge.s, sampleHeight), edgeGap: Math.round(edgeGap(edge.point)) });
+  else missing.push("edge");
+
+  let shore = null;
+  for (const p of samples) for (const polygon of lakes) for (const q of polygon) {
+    const d = dist2(flat(p.point), q);
+    if (!shore || d < shore.d) shore = { d, p, polygon };
+  }
+  if (shore && shore.d < 150) {
+    const { p, polygon } = shore, c = polygon.reduce(([x, z], q) => [x + q[0] / polygon.length, z + q[1] / polygon.length], [0, 0]);
+    const len = dist2(flat(p.point), c) || 1, dir = [(c[0] - p.point[0]) / len, (c[1] - p.point[2]) / len];
+    const [x, z] = [p.point[0] - dir[0] * 14, p.point[2] - dir[1] * 14];
+    poses.push({ id: "lake", road: p.road.id, metres: Math.round(shore.d), position: [x, Math.max(height(x, z), p.point[1]) + 5, z],
+      target: [p.point[0] + dir[0] * 30, p.point[1], p.point[2] + dir[1] * 30] });
+  } else missing.push("lake");
+
+  const fill = samples.reduce((best, p) => {
+    const metres = p.point[1] - (natural(p.point[0], p.point[2]) ?? p.point[1]);
+    return !best || metres > best.metres ? { ...p, metres } : best;
+  }, null);
+  if (fill && fill.metres > 1) {
+    // From the side the ground falls to, where the bank is tallest, from under the canopy.
+    const side = [-fill.dir[1], fill.dir[0]], off = (sign, d) => [fill.point[0] + sign * side[0] * d, fill.point[2] + sign * side[1] * d];
+    const sign = height(...off(1, 15)) < height(...off(-1, 15)) ? 1 : -1, [x, z] = off(sign, 20);
+    const from = [x - fill.dir[0] * 12, z - fill.dir[1] * 12];
+    poses.push({ id: "fill", road: fill.road.id, fill: Number(fill.metres.toFixed(2)),
+      position: [from[0], Math.max(height(...from), fill.point[1]) + 8, from[1]], target: fill.point });
+  } else missing.push("fill");
+  return { poses: poses.map(tidy), missing };
+}
+
+/**
+ * @param {{ splines: any[], isWater: (s: any) => boolean, classOf: (s: any) => string | null,
+ *   sampleHeight: (x: number, z: number) => number | null, center: [number, number] | null }} input
+ */
+export function roadPoses({ splines, isWater, classOf, sampleHeight, center: settlement }) {
+  const roads = roadLines(splines, isWater, classOf, sampleHeight);
+  const center = settlement ?? [0, 0];
   const water = splines.filter(isWater).map((s) => line(s, sampleHeight));
   const poses = [];
   const missing = [];
@@ -108,7 +178,7 @@ export function roadPoses({ splines, isWater, classOf, sampleHeight, center }) {
 
   // Village from 40 m: over the centre from the south-west.
   const cy = ground(sampleHeight, center[0], center[1], 0);
-  poses.push({ id: "village", position: [center[0] - 55, cy + 40, center[1] - 55], target: [center[0], cy, center[1]] });
+  if (settlement) poses.push({ id: "village", position: [center[0] - 55, cy + 40, center[1] - 55], target: [center[0], cy, center[1]] });
 
   // Junction: a road end that meets another road; the most arms, then the nearest the centre.
   const meets = [];
@@ -168,8 +238,6 @@ export function roadPoses({ splines, isWater, classOf, sampleHeight, center }) {
     poses.push({ id: "river", road: r.id, position: [x, Math.max(ground(sampleHeight, x, z, p[1]), p[1]) + 6, z], target: p });
   } else missing.push("river");
 
-  const round = (v) => Array.isArray(v) ? v.map((n) => Number(n.toFixed(3))) : v;
-  const tidy = (pose) => ({ ...pose, position: round(pose.position), target: round(pose.target) });
   return {
     roads: roads.map((r) => ({ id: r.id, class: r.cls, width: r.width, metres: Math.round(r.acc.at(-1)) })),
     poses: poses.map(tidy), missing,
