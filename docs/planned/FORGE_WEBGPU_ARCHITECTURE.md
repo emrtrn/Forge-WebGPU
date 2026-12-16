@@ -3338,6 +3338,15 @@ köy ve kasaba varsayılanları sırasıyla 24, 75 ve 180 kişidir (`7f4f5a49`).
 Editör ve üretici aynı `SETTLEMENT_TYPES` değerlerini kullanır. Açık nüfus
 korunur. Kapasite ve sonraki aşamalar [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
 
+**Nehirler araziden** (`e818636d`, görsel kabul 2026-12-16). Kabartma sudan bağımsız
+üretilir; brief'ten `terrain.relief.clear.water` kalktı, eski alan açık hata verir.
+`riverCourse.ts` nehir kotunu bitmiş zeminden, ağızdan kaynağa çözer: su yukarı
+akmaz, yan kol birleştiği nehrin kotunda biter, vadi nehrin kendi kotuna açılır.
+Eğim sınırını aşan iniş `course.falls` (tepe, dip, yükseklik) olarak
+işaretlenir. Şelale mesh'i ve görünümü ayrı iştir ve bu veriyi okur. Yerleşim
+puanlaması nehir kotunun altındaki taşkın zeminini kullanılabilir saymaz.
+Göllerin doğal çanağa yerleşmesi sıradaki adımdır.
+
 **PSL.0–1 geçmişi, görsel kabul almadı** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj
 üzerinde `scoreSettlementSite` ile aday XZ noktalarını puanlar. PRI.3 aynı
 işleve ağ düğümlerini verebilir. Prim ve çıkışlar korunur. Son su geçişi
