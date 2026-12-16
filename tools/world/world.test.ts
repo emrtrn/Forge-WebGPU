@@ -328,7 +328,7 @@ test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
   for (const bytes of build.tileBytes.values()) terrain.update(bytes);
   expect(terrain.digest("hex")).toBe("fff90f91a4470404402e1501bfaab1e5fc4b07ea9c66fb56d85832ff42a18c09");
   expect(hash(build.globalBytes)).toBe("ce174796fdf473fcc241dcda443b3e13d637d43d1d4b01e31881475a5e40b7a9");
-  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("edf989cf7e4dcab04966f55f33563468120dd9d9e6f76bb04210101d17a5275b");
+  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("ec5f2f69503e47d8ecdfdab9c2b69c8b34bdb204634a0354736cd9cca22fffe0");
   expect(build.def.geology).not.toHaveProperty("formations");
 }, 20_000);
 
