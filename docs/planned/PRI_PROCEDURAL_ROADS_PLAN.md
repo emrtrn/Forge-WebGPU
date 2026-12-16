@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.11 · 16 Aralık 2026
+**Sürüm:** v0.12 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
 kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
@@ -312,8 +312,8 @@ koşar ve commit'i atar.
       `world:random --json` raporuna girer. Kaya oluşumları planlanan çizgiye
       göre yer seçtiği için kurulan yol plana yakın kalır. PSL.1R ile kaldırılan `clear.roads`
       geri gelmez. Yerleşim cephesi PSL.3 ve PSL.4 ile ortak kalır.
-- [ ] **PRI.3g · Referans dünyalar (`4eafedf1`, `2fb81939`, `0b5346ba`).** Teknik
-      kısım tamam (v0.11), kullanıcının görsel kabulü bekleniyor. `prepare.mjs`
+- [ ] **PRI.3g · Referans dünyalar (`4eafedf1`, `2fb81939`, `0b5346ba`, `71585507`).** Teknik
+      kısım tamam (v0.12), kullanıcının görsel kabulü bekleniyor. `prepare.mjs`
       üç dünya kurar: `PriVillage` (tohum 2, `exits` yok; tohum 1'de köprü
       kalmadı), `PriWild` (tohum 4, yerleşimsiz: `hills`, orman, göl, nehir) ve
       `PriMountains` (tohum 2). `builtNetworks.mjs` kurulan ağları altı arazi
@@ -573,6 +573,31 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+16 Aralık 2026 · v0.12. Üretilen yolların düşey dalgalanması giderildi (`71585507`).
+Kullanıcı L01'de gördü: yol eğim sınırına sığdığı her yerde zemini kopyalıyor,
+arazinin her tümseğini gösteriyordu.
+
+- **Çözüm.** `roadProfileSmooth.ts` zemine yakınlık ile eğim değişimini birlikte
+  en aza indiren yükseklik çizgisini bulur. Eğim, 4 m kazı / dolgu, köprü ve
+  kavşak sınırları aynı kalır. Düz devam eden yolun eğimi düğümde sürer.
+  Yumuşaklık sınıfa göredir (`ROAD_SMOOTH_M`, metre): `highway` 45, `arterial`
+  40, `collector` 32, `local` 20, `track` 11, `path` 0. Elle yazılan yolların
+  kendi profil hesabı değişmez. Rapora kenar başına `gradeChanges` eklendi.
+- **Ölçüm.** 150 m'den uzun yollar, dünya başına medyan (önce → sonra):
+
+  | Dünya | 60 m ortalamadan en çok sapma (m) | 100 m'de iniş / çıkış dönüşü | Bir noktada en büyük eğim değişimi (puan) |
+  |---|---|---|---|
+  | `PriVillage` | 2,0 → 0,4 | 1,8 → 0,35 | 26 → 3 |
+  | `PriWild` | 2,1 → 0,4 | 2,0 → 0,35 | 28 → 3 |
+  | `PriMountains` | 1,5 → 0,45 | 1,0 → 0,2 | 35 → 4 |
+
+- **Ölçütler.** Aynı 24 dünya yeniden kuruldu, hepsi geçiyor; yarma ve dolgu
+  hiçbirinde 4 m'yi aşmıyor.
+- **Bilinen sınırlar.** `PriWild`'da köprüden hemen sonra dik yamaca tırmanan bir
+  `track` 36 puanlık kırılmayı koruyor: eğim ve kazı sınırı daha yumuşağına izin
+  vermiyor. 12 yerleşimli dünyada yerleşemeyen ev toplamı 21 arttı; en çok
+  `hills` tohum 3'te (33 → 48). Dağ mezralarında ise azaldı. PSL.5'te bakılır.
 
 16 Aralık 2026 · v0.11. PRI.3g'nin teknik kısmı tamam, görsel kabul kullanıcıda.
 

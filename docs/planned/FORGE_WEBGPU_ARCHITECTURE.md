@@ -3316,7 +3316,9 @@ ağa bağlar. Ağ brief'e `roads.nodes`, `roads.edges` ve `corridor` olarak yaz�
 `withBuiltCoast` jeoloji koylarını ve kumsal geçişini ağdan önce uygular
 (`48e430cf`). Önce çözülen yol kavşak yüksekliğini sonra katılanın kazı / dolgu
 sınırına göre bırakır; yeniden çözülünce başka yolu kesen kenar onu engel
-sayarak bir kez daha çözülür (`2fb81939`).
+sayarak bir kez daha çözülür (`2fb81939`). Üretilen yolun yüksekliği zemini
+kopyalamaz: `roadProfileSmooth.ts` aynı sınırlar içinde eğim değişimini en aza
+indirir, yumuşaklık yol sınıfından gelir (`71585507`).
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 

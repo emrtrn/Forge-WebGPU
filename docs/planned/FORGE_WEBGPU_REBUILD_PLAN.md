@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.22 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) üretilen yolların düşey dalgalanması giderildi (`71585507`): yol sınıfına göre yumuşatılmış profil, aynı eğim ve 4 m kazı / dolgu sınırları içinde. Görsel kabul kullanıcıda.
+
 16 Aralık 2026 — v3.21 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) teknik kısmı tamam (`4eafedf1`, `2fb81939`, `0b5346ba`): 24 dünyada yol ağı ölçütleri geçiyor, dağda dolgu 8,4 m'den 4 m'ye indi, uzun nehirler artık çizimden düşmüyor. Görsel kabul kullanıcıda.
 
 16 Aralık 2026 — v3.20 · [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) kıyı düzeltmesi (`48e430cf`): yol ağı ve yerleşim yeri koyların oyulduğu gerçek kıyıyı okuyor, kıyı dünyasında atlanan kenar 5'ten 0'a indi. Sırada PRI.3g var.
