@@ -83,3 +83,23 @@ test("a grade-limited profile balances cut and fill inside the construction enve
   const pinned = [{ index: 0, height: 0 }, { index: 2, height: 6 }];
   assert.equal(boundRoadProfile(points, ground, preferred, 0.1, 2, pinned), null);
 });
+
+test("a road leaves the junction at a height the road joining it later can start from", () => {
+  // Both run down slopes steeper than their limit. The second needs a 1 m cut or more at the junction to stay
+  // within 2 m of the ground further down; left alone, the first gets there above it.
+  const first: WorldPoint[] = Array.from({ length: 11 }, (_, i) => [i * 10 - 100, 0]);
+  const second: WorldPoint[] = Array.from({ length: 11 }, (_, i) => [i * 10, 0]);
+  const road = (id: string, points: WorldPoint[], ground: number[]) => ({ id, points, ground, maxGrade: 0.1, width: 4, earthworkLimitM: 2 });
+  const falling = second.map(([x]) => -0.13 * x);
+  const level = road("first", first, first.map(([x]) => -0.105 * x));
+  const alone = designRoadNetwork([level])[0]!;
+  assert.ok(alone.heights.at(-1)! > -0.9, `alone it ends at ${alone.heights.at(-1)} m`);
+  const [before, after] = designRoadNetwork([level, road("second", second, falling)]);
+  assert.ok(!before!.earthworkExceeded && !after!.earthworkExceeded);
+  assert.equal(after!.heights[0], before!.heights.at(-1));
+  assert.ok(after!.maxFill <= 2 + 1e-9 && after!.maxGrade <= 0.1 + 1e-9);
+  // Where no height suits both, the first road keeps its own limits and the second reports.
+  const [kept, failed] = designRoadNetwork([level, road("second", second, second.map(([x]) => -0.3 * x))]);
+  assert.deepEqual(kept!.heights, alone.heights);
+  assert.ok(failed!.earthworkExceeded);
+});

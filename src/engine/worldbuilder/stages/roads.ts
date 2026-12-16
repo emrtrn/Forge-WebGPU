@@ -39,6 +39,8 @@ import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { resolveJunctions, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { JUNCTION_REACH, roadCrossings } from "../roadNetworkCheck.ts";
+import { sourceDistance } from "../field.ts";
 import type { RoadEdge } from "../recipe.ts";
 import type { ResolvedRoadClass } from "../roadClass.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
@@ -179,16 +181,19 @@ export const roadsStage = {
       const current = byEdge.get(entry.edge)!;
       const { request, edge } = current;
       const length = Math.hypot(request.to[0] - request.from[0], request.to[1] - request.from[1]);
-      for (const wide of [false, true]) {
+      // Last, a road that crosses another, perhaps since the wider search, goes round it.
+      for (const attempt of ["near", "wide", "clear"] as const) {
+        const wide = attempt !== "near";
         const fault = best.faults.get(edge.id);
         if (!fault && !best.omitted.has(edge)) break;
-        if (!wide && !fault?.tight) continue;
+        if ((attempt === "near" && !fault?.tight) || (attempt === "clear" && !fault?.crosses)) continue;
         // Keep the finer grid on steep approaches. The deck replaces the river
         // bed, so enforce earthwork on the bridged profile, not the raw crossing.
         const bridgeGrade = fault?.overLimit && best.spans.get(edge.id)?.length;
         const candidate = planRoute(input, request, {
           keepTurnRadius: edge.roadClass !== "path", retry: true,
           ...(!bridgeGrade ? { maxEarthworkM: EARTHWORK_M } : {}),
+          ...(attempt === "clear" ? { blockedAt: nearOtherRoad(current, best.grounded) } : {}),
           ...(wide ? { margin: Math.max(120, length * 0.7), cellSize: Math.max(bridgeGrade ? 4 : 5, length / 70) } : {}),
         });
         if (!candidate || candidate.protectedHits || candidate.method === "fallback") continue;
@@ -292,7 +297,7 @@ function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[])
     profiles = designRoadNetwork(roads);
   }
   // Prefer complete, safe routes, then legal curves and profiles, then the guide.
-  const faults = new Map<string, { tight: boolean; overLimit: boolean }>();
+  const faults = new Map<string, { tight: boolean; overLimit: boolean; crosses?: boolean }>();
   let cost = omitted.size * 1e12;
   grounded.forEach(({ road, spec, network, route, edge, request }, i) => {
     if (!network) return;
@@ -307,7 +312,28 @@ function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[])
       + (profile.overLimit || grade ? 1e5 + grade * 1e6 : 0) + (work > 1e-6 ? 1e4 * (1 + work) : 0)
       + deviation.mean + deviation.worst * 0.1;
   });
+  const { nodes } = input.recipe.plan.roadGraph;
+  const order = new Map(grounded.map((entry, i) => [entry.edge.id, i]));
+  for (const { first, second } of roadCrossings(nodes.map(({ id, position }) => ({ id, at: position })),
+    grounded.map(({ edge, road }) => ({ ...edge, points: road.points })))) {
+    // The lower road of the two looks for another way. A crossing still works at grade, so it costs less than a steep road.
+    const network = [first, second].map(id => grounded[order.get(id)!]!).filter(entry => entry.network)
+      .sort((a, b) => order.get(b.edge.id)! - order.get(a.edge.id)!);
+    if (!network.length) continue;
+    const { id } = network[0]!.edge;
+    faults.set(id, { tight: false, overLimit: false, ...faults.get(id), crosses: true });
+    cost += 5e4;
+  }
   return { grounded, spans, profiles, faults, warnings, cost, omitted };
+}
+
+/** Ground another road takes, away from this road's own ends. */
+function nearOtherRoad({ edge, request, spec }: Routed, routes: readonly Routed[]): (point: WorldPoint) => boolean {
+  const others = routes.filter(other => other.edge.id !== edge.id).map(other => ({
+    reach: (other.spec.width + spec.width) / 2 + 4, source: { kind: "polyline", points: other.road.points } as const,
+  }));
+  return (point) => [request.from, request.to].every(end => Math.hypot(point[0] - end[0], point[1] - end[1]) > JUNCTION_REACH)
+    && others.some(({ reach, source }) => sourceDistance(point, source) < reach);
 }
 
 function connectionCost(route: RouteResult, request: RouteRequest, sampleHeight: Parameters<typeof routeHeights>[1]): number {

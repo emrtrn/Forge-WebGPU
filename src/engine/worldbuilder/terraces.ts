@@ -156,6 +156,8 @@ export function retainPad(
         if (kind === "cut") pieces = pieces.flatMap((piece) => stepTops(piece, samples));
         for (const [s0, s1] of pieces) {
           const top = kind === "cut" ? level + highestBeside(s0, s1, samples) : level + WALL_PARAPET;
+          // The ground a wider blend leaves behind the wall may lie under its footing: nothing to hold there.
+          if (round(top, 2) <= round(bottom, 2)) continue;
           // Centred on the edge's outside face.
           walls.push({
             from: roundPoint(add(add(a, along, s0), normal, WALL_THICKNESS / 2)),

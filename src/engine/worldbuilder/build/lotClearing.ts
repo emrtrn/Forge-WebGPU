@@ -3,8 +3,9 @@
  * its used lots, its building pads with their steps, its footpaths and its
  * square's tree. The cover paints the forest as if no settlement was there;
  * this turns the forest floor back into open ground on and just round those,
- * and the wood between them stays. Roads need none: their own paint keeps the
- * plants off. Changes paint only.
+ * and the wood between them stays. Roads need none, as their own paint keeps the
+ * plants off, except the spans of their bridges, which leave the ground unpainted.
+ * Changes paint only.
  */
 import type { TerrainTileData, WorldTerrainDef } from "../../terrain/terrainTypes.ts";
 import { distanceField, gridSpecForBounds, type DistanceSource } from "../field.ts";
@@ -28,6 +29,10 @@ export function lotClearingSources(
     ...pads.flatMap(({ stairs }) => stairs ?? []).map(({ foot, head, width }): DistanceSource => ({ kind: "polyline", points: [foot, head], radii: [width / 2, width / 2] })),
     ...splines.filter(({ id }) => id.startsWith("wb-path-")).map(({ points }): DistanceSource => ({
       kind: "polyline", points: points.map(({ position }): WorldPoint => [position[0]!, position[2]!]), radii: points.map(({ width }) => width / 2),
+    })),
+    ...splines.filter(({ id }) => id.startsWith("wb-road-")).flatMap(({ points, segments }) => segments.filter(({ deform }) => !deform?.enabled).map((segment): DistanceSource => {
+      const ends = [segment.startPointId, segment.endPointId].map((id) => points.find((point) => point.id === id)!);
+      return { kind: "polyline", points: ends.map(({ position }): WorldPoint => [position[0]!, position[2]!]), radii: ends.map(({ width }) => width / 2) };
     })),
     ...trees.map((position): DistanceSource => ({ kind: "point", position, radius: TREE_ROOM })),
   ];

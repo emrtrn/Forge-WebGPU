@@ -59,6 +59,13 @@ export function registerTerraceTests(check: Check): void {
     assert.equal(retainPad(PAD, 100, slope, [], [0, 2]).walls.filter((wall) => Math.abs(wall.from[1]) > 5).length, 0);
   });
 
+  check("no cut wall where the ground right behind it lies under its footing", () => {
+    // Past the edge the ground drops 3 m, then climbs over the pad where the edge is probed.
+    const ditch = (_x: number, z: number) => (z > 5.5 && z < 7.5 ? 80 : z >= 7.5 ? 102 : 100);
+    const { walls } = retainPad(PAD, 100, ditch, [], [], 6);
+    assert.ok(walls.every((wall) => wall.top > wall.bottom));
+  });
+
   check("terraces: an open pad on a steep slope splits across its depth, joined by walls and steps", () => {
     const frame: PadFrame = { center: [0, 0], along: [1, 0], inward: [0, 1], halfAlong: 30, front: 20, back: 20 };
     const steep = (_x: number, z: number): number => 50 + 0.15 * z;

@@ -57,7 +57,8 @@ function lineBox(points: readonly WorldPoint[], first: number, last: number): Li
     maxX: Math.max(left.maxX, right.maxX), maxZ: Math.max(left.maxZ, right.maxZ) };
 }
 
-const JUNCTION_REACH = 25;
+/** Roads may touch this near a node they share, metres. */
+export const JUNCTION_REACH = 25;
 
 function overlapContact(a: WorldPoint, b: WorldPoint, shared: readonly WorldPoint[]): WorldPoint | undefined {
   const covers = (node: WorldPoint, at: WorldPoint): boolean => distance(node, at) <= JUNCTION_REACH;
@@ -132,6 +133,12 @@ function findCrossings(edges: readonly CheckNetworkEdge[], boxes: readonly (Line
     }
   }
   return crossings;
+}
+
+/** Where two roads meet away from a node they share. */
+export function roadCrossings(nodes: readonly CheckNetworkNode[], edges: readonly CheckNetworkEdge[]): RoadNetworkReport["crossings"] {
+  const boxes = edges.map(({ points }) => points.length ? lineBox(points, 0, points.length - 1) : undefined);
+  return findCrossings(edges, boxes, new Map(nodes.map(({ id, at }) => [id, at])));
 }
 
 function countComponents(graph: readonly Link[][]): number {

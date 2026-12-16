@@ -11,7 +11,7 @@ import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 
 const square = (x: number, z: number, half: number): WorldPoint[] => [[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]];
 
-test("opens the forest on used lots, pads and steps only, the same on both sides of a tile edge", () => {
+test("opens the forest on used lots, pads, steps and bridge spans only, the same on both sides of a tile edge", () => {
   const { def, tiles } = createFlatWorldTerrain({ name: "Lots", tilesX: 2, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0, heightMin: -10, heightMax: 10 });
   def.layers = ["open", "a", "b", "c", "forest"].map((id) => ({ id, name: id, color: "#ffffff" }));
   for (const tile of tiles.values()) {
@@ -23,15 +23,17 @@ test("opens the forest on used lots, pads and steps only, the same on both sides
     parcels: [{ id: "built", settlement: "s", role: "house", polygon: square(0, 0, 8) }, { id: "idle", settlement: "s", polygon: square(44, 0, 8) }],
     pads: [{ id: "p", settlement: "s", height: 0, polygon: square(-40, 0, 4), stairs: [{ foot: [-40, 16], head: [-40, 4], width: 3, low: 0, high: 1 }] }],
   } } as unknown as WorldRecipe;
-  clearLayer(def, tiles, lotClearingSources(recipe, [], []), "forest", "open");
+  const road = { id: "wb-road-e", points: [[-40, -60], [-40, -40], [-20, -40], [60, -40]].map(([x, z], i) => ({ id: `p${i}`, position: [x, 0, z], width: 6, falloff: 4 })),
+    segments: [true, false, true].map((enabled, i) => ({ id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`, deform: { enabled } })) };
+  clearLayer(def, tiles, lotClearingSources(recipe, [road] as unknown as Parameters<typeof lotClearingSources>[1], []), "forest", "open");
   const at = (x: number, z: number) => [...tiles.values()].flatMap((tile) => {
     const i = (x - def.origin[0]) / 2 - tile.x * 64, j = (z - def.origin[2]) / 2 - tile.z * 64;
     if (i < 0 || j < 0 || i > 64 || j > 64) return [];
     const k = (j * tile.size + i) * 4;
     return [[tile.weights[k]!, tile.weights[tile.size * tile.size * 4 + k]!]];
   });
-  for (const [x, z] of [[4, 0], [10, 0], [-40, 0], [-40, 14]] as const) expect(at(x, z)).toEqual([[255, 0]]);
-  for (const [x, z] of [[44, 0], [20, 0], [-20, 20]] as const) expect(at(x, z)).toEqual([[0, 255]]);
+  for (const [x, z] of [[4, 0], [10, 0], [-40, 0], [-40, 14], [-30, -40], [-30, -44]] as const) expect(at(x, z)).toEqual([[255, 0]]);
+  for (const [x, z] of [[44, 0], [20, 0], [-20, 20], [30, -40]] as const) expect(at(x, z)).toEqual([[0, 255]]);
   for (let z = -64; z <= 64; z += 2) {
     const edge = at(0, z);
     expect(edge).toHaveLength(2);
