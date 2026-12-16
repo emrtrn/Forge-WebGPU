@@ -1,6 +1,6 @@
 // node tests/smoke/pri/networkSheet.mjs [--out=<dir>] [--sizes=1km,2km]
 //   [--landforms=plain,hills,mountains,valley,island,coast] [--seeds=1,2,3] [--cover=<name>]
-//   [--settlements=town,village,hamlet] [--no-png]
+//   [--settlements=town,village,hamlet] [--dry-islands] [--no-png]
 // Plan maps of the road networks and settlements the World Builder window would write.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -83,7 +83,7 @@ function terrain(land, ocean, [x0, z0], width, height) {
 
 function plan(size, landform, seed, cover, settlementTypes) {
   const choices = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, size, landform, seed, settlements: settlementTypes,
-    rivers: landform === "island" ? 0 : 1, lakes: 1, ...(cover ? { cover } : {}) });
+    rivers: landform === "island" ? 0 : 1, lakes: landform === "island" && values["dry-islands"] ? 0 : 1, ...(cover ? { cover } : {}) });
   const start = performance.now();
   const { brief: raw, notes } = randomWorldBrief({ ...choices, id: "test", name: "Test" }, geologyProfile);
   const planningMs = performance.now() - start;
@@ -209,7 +209,8 @@ function index(sheets, rows, png) {
 }
 
 const { values } = parseArgs({ options: { out: { type: "string" }, sizes: { type: "string" },
-  landforms: { type: "string" }, seeds: { type: "string" }, cover: { type: "string" }, settlements: { type: "string" }, "no-png": { type: "boolean" } } });
+  landforms: { type: "string" }, seeds: { type: "string" }, cover: { type: "string" }, settlements: { type: "string" },
+  "dry-islands": { type: "boolean" }, "no-png": { type: "boolean" } } });
 const sizes = (values.sizes ?? "1km,2km").split(","), landforms = values.landforms?.split(",") ?? LANDFORMS;
 const seeds = (values.seeds ?? "1,2,3").split(",").map(s => /^\d+$/.test(s) ? Number(s) : NaN);
 assert(sizes.every(s => Object.hasOwn(WORLD_SIZES, s)), "Unknown world size");

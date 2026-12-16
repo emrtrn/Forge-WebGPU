@@ -36,6 +36,7 @@ import type { BriefTerrain } from "./briefTerrain.ts";
 import { WATER_BED_MARGIN } from "./briefTerrain.ts";
 import type { GeneratedSources } from "./generatedModels.ts";
 import { oceanBeachWeight } from "./island.ts";
+import { rimForest } from "./edgeRim.ts";
 import { fbm, gradientNoise } from "./noise.ts";
 import {
   type Ctx,
@@ -613,6 +614,7 @@ export function coverPaint(
   const keptOpen = settlements.filter(({ kept }) => kept);
   const forestFactor = COVER_DENSITY_FACTOR[densities.forest];
   const share = Math.min(1, cover.forest.share * forestFactor);
+  const woods = share > 0 && rimForest(brief, terrain.ocean);
   const [forestStart, forestEnd] = cover.forest.from;
   const fringeStart = forestStart - 0.6 * (forestEnd - forestStart);
   const fringeWidth = Math.max(1, forestEnd - fringeStart);
@@ -696,7 +698,10 @@ export function coverPaint(
       fringe = smoothstep((fringeGap + shift - fringeStart) / fringeWidth);
     }
     forest = Math.min(forest, coreFade * fringe);
-    if (share < 1) forest *= smoothstep((fbm(x / cover.forest.patch, z / cover.forest.patch, 3, brief.seed + 31) * 1.25 + 0.5 - (1 - share)) / 0.08);
+    if (share < 1) {
+      const patch = smoothstep((fbm(x / cover.forest.patch, z / cover.forest.patch, 3, brief.seed + 31) * 1.25 + 0.5 - (1 - share)) / 0.08);
+      forest *= woods ? Math.max(patch, woods(x, z)) : patch;
+    }
     if (cover.snow && context.snowLine !== null) forest *= 1 - smoothstep((height - (context.snowLine - cover.snow.treeGap)) / cover.snow.fade);
     // The waterside band: its own paint, and its trees.
     let side = 0;

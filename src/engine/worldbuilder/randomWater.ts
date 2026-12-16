@@ -138,7 +138,8 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   if (!normalized) throw new Error(`random water: the brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
   const next = random((options.seed ^ 0x5bd1e995) >>> 0);
-  const terrain = createBriefTerrain(brief);
+  // Before there are any saved lines, reserve their outlets on the same ground as the build.
+  const terrain = createBriefTerrain(brief, { rivers });
   const bounds = briefWorldBounds(brief);
   const extent = Math.min(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
   const GRID = Math.min(GRID_MAX, Math.max(GRID_MIN, Math.round(extent / GRID_CELL)));
@@ -310,7 +311,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   function holdsInlet(lake: RandomLake, course: Course, replaced?: Course): boolean {
     const feeding = [...courses.filter(other => other !== replaced && other.lake === lake), course];
     const water = [...feeding.map(riverEntry), lakeEntry(lake, 0)].map(entry => ({ ...entry, source: "manual" as const }));
-    const preview = createBriefTerrain({ ...brief, water });
+    const preview = createBriefTerrain({ ...brief, water }, { rivers });
     const surface = preview.lakes[0]!.surface;
     // Only the reaches carved below the lake's level can open its bank.
     const low = preview.courses.flatMap(river => river.points.slice(1).flatMap(([x, z], i) => {

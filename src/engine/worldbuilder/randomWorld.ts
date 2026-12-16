@@ -23,7 +23,7 @@ import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaS
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import type { RockFamilyName } from "./rockFamilies.ts";
-import { planRoadNetwork, type NetworkRoadClass } from "./roadNetwork.ts";
+import { planRoadNetwork, roadEdgeBand, type NetworkRoadClass } from "./roadNetwork.ts";
 import { joinSettlement, networkSites, NODE_REACH, roadDistance, type RoadGraph } from "./settlementNetwork.ts";
 import { LAKE_ROAD_CLEARANCE } from "./route.ts";
 import { ISLAND_SAND } from "./naturalCoast.ts";
@@ -162,6 +162,8 @@ export interface RandomWorldOptions {
   rockFamily?: RockFamilyName;
   naturalHills?: 1 | 2;
   naturalShore?: 1 | 2;
+  /** Closes the map's edge with a wooded ridge (PRI-K14). Follows `terrainVersion`: older worlds keep their ground. */
+  rim?: boolean;
   /** Density presets of the cover; medium by default. */
   densities?: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>>;
   groundVegetationFactor?: number;
@@ -323,7 +325,13 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
     relief.mountains = { ...mountains, height: round(mountains.height * 0.75), lift: round(mountains.lift * 0.75), directionDeg: 0 };
     relief.clear!.valleyFloors = { inner: 10, falloff: round(0.22 * extent) };
   }
+  if (!island && !options.naturalHills && !options.naturalShore && (options.rim ?? options.terrainVersion === 3)) {
+    const width = roadEdgeBand({ min: [-half, -half], max: [half, half] });
+    const rise = relief.mountains ? .32 : options.landform === "hills" ? .28 : .2;
+    relief.rim = { height: round(width * rise), width };
+  }
   const peak = (relief.mountains ? relief.mountains.height + relief.mountains.lift : 0) + 2.5 * (relief.hills?.height ?? 0)
+    + 1.2 * (relief.rim?.height ?? 0)
     + (valley ? valleyFall + half * Math.tan(VALLEY_SIDE_DEG * Math.PI / 180) : 0);
 
   const brief: Record<string, unknown> = {

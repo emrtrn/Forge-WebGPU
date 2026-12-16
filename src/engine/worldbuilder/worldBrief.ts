@@ -140,6 +140,8 @@ export interface BriefReliefBand {
  * clear ground.
  */
 export interface BriefRelief {
+  /** Target rise and inward reach of the wooded boundary ridge, metres. */
+  rim?: { height: number; width: number };
   hills?: { height: number; wavelength: number };
   mountains?: {
     /** Height of the ridges above `lift`, metres. */
@@ -533,7 +535,7 @@ function normalizeRelief(ctx: Ctx, value: unknown): BriefRelief | null {
   const known = (entry: Record<string, unknown>, at: string, keys: readonly string[]): void => {
     for (const key of Object.keys(entry)) if (!keys.includes(key)) issue(ctx, `${at}.${key}`, "is not a relief field");
   };
-  known(value, path, ["hills", "mountains", "clear"]);
+  known(value, path, ["hills", "mountains", "rim", "clear"]);
   let failed = false;
   const number = (at: string, raw: unknown, min: number, max: number): number => {
     const result = requireNumber(ctx, at, raw, min, max);
@@ -541,6 +543,12 @@ function normalizeRelief(ctx: Ctx, value: unknown): BriefRelief | null {
     return result ?? 0;
   };
   const relief: BriefRelief = { clear: structuredClone(DEFAULT_RELIEF_CLEAR) };
+  if (value.rim !== undefined) {
+    const raw = value.rim;
+    if (!isRecord(raw)) return reject(ctx, `${path}.rim`, "must be an object");
+    known(raw, `${path}.rim`, ["height", "width"]);
+    relief.rim = { height: number(`${path}.rim.height`, raw.height, 0, 1000), width: number(`${path}.rim.width`, raw.width, 1, 20000) };
+  }
   if (value.hills !== undefined) {
     if (!isRecord(value.hills)) return reject(ctx, `${path}.hills`, "must be an object");
     known(value.hills, `${path}.hills`, ["height", "wavelength"]);

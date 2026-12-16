@@ -41,6 +41,7 @@ import type { WorldPoint } from "./normalize.ts";
 import type { DistanceSource } from "./field.ts";
 import { createMacroRelief, type ReliefProtection } from "./macroRelief.ts";
 import { fbm, ridged } from "./noise.ts";
+import { rimmedGround } from "./edgeRim.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import { islandMountainWeight } from "./islandRelief.ts";
@@ -367,7 +368,7 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
 }
 
 export function createBriefTerrain(
-  brief: WorldBrief, { coast, offset }: { coast?: TerrainGeologyCoast; offset?: [number, number] } = {},
+  brief: WorldBrief, { coast, offset, rivers }: { coast?: TerrainGeologyCoast; offset?: [number, number]; rivers?: number } = {},
 ): BriefTerrain {
   const seed = brief.seed;
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
@@ -391,7 +392,7 @@ export function createBriefTerrain(
     ]);
   })() : undefined;
   const ocean = rockyCoast?.ocean ?? baseOcean;
-  const ground = rockyCoast
+  const base = rockyCoast
     ? (x: number, z: number): number => rockyCoast.ground(x, z, surface?.(x, z) ?? 0)
     : ocean
     ? (x: number, z: number): number => {
@@ -400,6 +401,7 @@ export function createBriefTerrain(
       return islandHeight(brief, ocean, x, z, d < 0 ? 0 : surface?.(x, z) ?? 0, d);
     }
     : surface ?? valleyGround;
+  const ground = rimmedGround(brief, base, ocean, rivers);
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
     let best: (ValleyPosition & { plain: number }) | null = null;
     for (const shape of shapes) {
