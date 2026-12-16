@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { planBuilding, type BuildingRequest } from "./buildings.ts";
 import type { WorldPoint } from "./normalize.ts";
-import { mulberry32 } from "./parcels.ts";
+import { mulberry32, polygonsOverlap } from "./parcels.ts";
 import { polygonHitsCorridor, type CorridorLine } from "./streetCorridor.ts";
 
 /** A strip parcel north of a W–E street: front edge at z = 5 from x0 to x1, `depth` deep. */
@@ -53,4 +53,16 @@ test("keeps the plain result when corridors are omitted, empty, or clear of the 
   assert.ok(plain);
   assert.deepEqual(planBuilding({ ...request(), corridors: [] }), plain);
   assert.deepEqual(planBuilding({ ...request(), corridors: [frontStreet] }), plain);
+});
+
+test("stays off a pad already placed, and keeps its building when no size avoids it", () => {
+  const corridors = [frontStreet];
+  const plain = planBuilding({ ...request(), corridors })!;
+  const corner: WorldPoint[] = [[0, 16], [5, 16], [5, 30], [0, 30]];
+  assert.equal(polygonsOverlap(plain.pad.polygon, corner), true);
+  const building = planBuilding({ ...request(), corridors, taken: [corner] })!;
+  assert.equal(polygonsOverlap(building.pad.polygon, corner), false);
+  assert.ok(building.width < plain.width);
+  const everywhere: WorldPoint[] = [[0, 0], [20, 0], [20, 40], [0, 40]];
+  assert.deepEqual(planBuilding({ ...request(), corridors, taken: [everywhere] }), plain);
 });

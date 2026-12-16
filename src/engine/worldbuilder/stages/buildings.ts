@@ -106,6 +106,7 @@ export const buildingsStage: WorldStage = {
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const building = planBuilding({
           lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
+          taken: planned.map((entry) => entry.building.pad.polygon),
         });
         if (!building) {
           warnings.push(`${name}: parcel ${host.id} (${role}) has no room for a building or is off the terrain; skipped`);

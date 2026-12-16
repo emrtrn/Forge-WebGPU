@@ -18,7 +18,9 @@
  * more than the setback), levelled at the
  * mean ground height under the footprint (its quarter points; cut and fill
  * balance on a plane). The pad is checked against street carriageways, and
- * the footprint shrinks as far as 50% before the lot is skipped.
+ * the footprint shrinks as far as 50% before the lot is skipped. On a bent lot
+ * the rectangle can reach over the lot line: it steps back and shrinks the same
+ * way to stay off the pads already placed, and overlaps one only when nothing fits.
  * On a slope the building steps back inside its lot until a flight of steps
  * fits between the road and the pad (`entrance.ts`).
  * The pad is data; the editor's Apply Pads bakes it (decision 19). The box stands
@@ -32,6 +34,7 @@
 import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
 import { mergedPolygon } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
+import { polygonsOverlap } from "./parcels.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
 import { polygonHitsCorridor } from "./streetCorridor.ts";
 import { STAIR_ANGLE_DEG, terracePad, WALL_FALLOFF, type PadFrame } from "./terraces.ts";
@@ -67,6 +70,8 @@ export const OPEN_ENTRANCE_WIDTH = 6;
 const STREET_REACH = 10;
 /** A building steps back by this much per try to make room for its steps, metres. */
 const STEP_BACK = 0.5;
+/** Kept between a pad and one placed before it, metres. */
+const PAD_GAP = 0.5;
 /** Footprint when the profile does not describe the role, metres. */
 const DEFAULT_FOOTPRINT = { width: [8, 12] as [number, number], depth: [8, 11] as [number, number] };
 
@@ -77,6 +82,8 @@ export interface BuildingRequest {
   spec: BuildingRoleSpec | undefined;
   parcel: ParcelSpec | undefined;
   corridors?: readonly RoadLine[];
+  /** Pads already placed. */
+  taken?: ReadonlyArray<readonly WorldPoint[]>;
   /** The ground once the roads are baked (`roadGround`); with it, entrances are fitted to the street. */
   roadGround?: (x: number, z: number) => number | null;
   /** `wallBlend` of the terrain. */
@@ -177,7 +184,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     };
   }
 
-  const { corridors, roadGround, blend = WALL_FALLOFF } = request;
+  const { corridors, roadGround, blend = WALL_FALLOFF, taken = [] } = request;
   const building = atScale(1);
   if (!building || !corridors) return building;
   const outward: WorldPoint = [-inward[0], -inward[1]];
@@ -191,34 +198,40 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       inside: terrace ? distance(terrace.polygon[0]!, terrace.polygon[3]!) : frontMargin + margin,
     };
   };
-  let fallback: PlannedBuilding | null = null;
-  for (const scale of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
-    const plain = scale === 1 ? building : atScale(scale);
-    if (!plain) continue;
-    const clear = !polygonHitsCorridor(plain.pad.polygon, corridors);
-    const [left, right] = plain.pad.polygon;
-    const room = roadGround ? streetRoom(left!, right!, outward, corridors, setback + STREET_REACH) : null;
-    if (room === null) {
-      if (clear) return fallback ?? plain;
-      continue;
-    }
-    const spare = Math.max(0, lotDepth - setback - REAR_CLEARANCE - plain.depth);
-    for (const angle of [STAIR_ANGLE_DEG, STAIR_MAX_ANGLE_DEG]) {
-      let down = false;
-      for (let back = 0; back <= spare; back += STEP_BACK) {
-        // A street above the pad needs only the pad's blend outside; the rest of the flight lies in its front margin.
-        const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
-        const candidate = back === 0 ? plain : atScale(scale, gap, back - gap);
-        if (!candidate || polygonHitsCorridor(candidate.pad.polygon, corridors)) continue;
-        const approach = approachOf(candidate, room + gap, back - gap);
-        const flight = flightAt(approach, angle);
-        if (flight.fits) return { ...candidate, approach };
-        fallback ??= { ...candidate, approach };
-        down = flight.down;
+  const onStreet = ({ pad }: PlannedBuilding): boolean => polygonHitsCorridor(pad.polygon, corridors);
+  const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
+    polygonsOverlap(rectangle(center, mid.tangent, inward, halfAlong + PAD_GAP, front + PAD_GAP, back + PAD_GAP), pad));
+  const search = (blocked: (candidate: PlannedBuilding) => boolean): PlannedBuilding | null => {
+    let fallback: PlannedBuilding | null = null;
+    for (const scale of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
+      const plain = scale === 1 ? building : atScale(scale);
+      if (!plain) continue;
+      const clear = !blocked(plain);
+      const [left, right] = plain.pad.polygon;
+      const room = roadGround ? streetRoom(left!, right!, outward, corridors, setback + STREET_REACH) : null;
+      if (room === null) {
+        if (clear) return fallback ?? plain;
+        continue;
+      }
+      const spare = Math.max(0, lotDepth - setback - REAR_CLEARANCE - plain.depth);
+      for (const angle of [STAIR_ANGLE_DEG, STAIR_MAX_ANGLE_DEG]) {
+        let down = false;
+        for (let back = 0; back <= spare; back += STEP_BACK) {
+          // A street above the pad needs only the pad's blend outside; the rest of the flight lies in its front margin.
+          const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
+          const candidate = back === 0 ? plain : atScale(scale, gap, back - gap);
+          if (!candidate || blocked(candidate)) continue;
+          const approach = approachOf(candidate, room + gap, back - gap);
+          const flight = flightAt(approach, angle);
+          if (flight.fits) return { ...candidate, approach };
+          fallback ??= { ...candidate, approach };
+          down = flight.down;
+        }
       }
     }
-  }
-  return fallback;
+    return fallback;
+  };
+  return (taken.length > 0 ? search((candidate) => onStreet(candidate) || onPad(candidate)) : null) ?? search(onStreet);
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */

@@ -47,6 +47,12 @@ export function registerSceneCheckTests(check: Check): void {
 
 registerSceneCheckTests(test as unknown as Parameters<typeof registerSceneCheckTests>[0]);
 
+test("scene check: a road that goes on as another beside a pad does not enter it there", () => {
+  const first = road("first", [[-3, 47, -30], [-3, 47, 2]]);
+  assert.deepEqual(checkScene([first], [pad]).map((issue) => issue.kind), ["entranceStep"]);
+  assert.deepEqual(checkScene([first, road("second", [[-3, 47, 2], [-3, 47, 40]])], [pad]), []);
+});
+
 test("settlement metrics follow the built outline, ignore off-map samples and keep signed differences", () => {
   const site = { settlement: "test", center: [0, 0] as WorldPoint, coreRadius: 180, dwellings: 0, program: [],
     core: [[-12, -12], [12, -12], [12, 12], [-12, 12]] as WorldPoint[] };

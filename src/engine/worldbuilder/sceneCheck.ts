@@ -37,6 +37,8 @@ export const CROSSING_OVERLAP = 0.5;
 export const ENTRANCE_REACH = 2;
 /** An entrance more than this off its pad's level is reported, metres. */
 export const ENTRANCE_STEP = 0.3;
+/** A road end this close to another road's centre line joins it, metres. */
+const JOINT = 0.5;
 
 export interface CheckRoad {
   id: string;
@@ -120,6 +122,9 @@ function bounds(points: readonly WorldPoint[]): [number, number, number, number]
 export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[]): SceneIssue[] {
   const issues: SceneIssue[] = [];
   const padBounds = pads.map(pad => bounds(pad.polygon));
+  const centres = roads.filter(({ points }) => points.length > 0).map(({ id, points }) => ({
+    id, line: { kind: "polyline", points: points.map(([x, , z]): WorldPoint => [x, z]) } satisfies DistanceSource,
+  }));
   for (const road of roads) {
     if (road.points.length === 0) continue;
     const half = road.width / 2;
@@ -136,6 +141,8 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
       travelled += span;
     }
     const ends = [road.points[0]!, road.points[road.points.length - 1]!];
+    // Where the way goes on as another road, the end is a joint beside the pad and not its entrance.
+    const joined = ends.map(([x, , z]) => centres.some(({ id, line }) => id !== road.id && sourceDistance(x, z, line) < JOINT));
     // Each end with the direction the road arrives in.
     const heading = (end: number): WorldPoint => {
       const a = road.points[end === 0 ? Math.min(1, road.points.length - 1) : Math.max(0, road.points.length - 2)]!;
@@ -149,6 +156,7 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
       // An end at this pad's edge, heading towards it, is its entrance; the road's last metres there may touch the pad.
       const centre = pad.polygon.reduce<WorldPoint>((sum, p) => [sum[0] + p[0] / pad.polygon.length, sum[1] + p[1] / pad.polygon.length], [0, 0]);
       const entrances = ends.filter(([x, , z], index) => {
+        if (joined[index]) return false;
         if (padDistance([x, z], pad.polygon) > half + ENTRANCE_REACH) return false;
         const [hx, hz] = heading(index === 0 ? 0 : 1);
         const tx = centre[0] - x, tz = centre[1] - z, len = Math.hypot(tx, tz) || 1;
