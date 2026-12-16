@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.12 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı, görsel kabul açık.
+**Güncelleme** v3.13 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulle kapandı. Sırada PSL.5 var.
+
+**Önceki güncelleme** v3.12 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı, görsel kabul açık.
 
 **Önceki güncelleme** v3.11 · 2026-12-15 — [PRI.2](PRI_PROCEDURAL_ROADS_PLAN.md) görsel kabulü tamamlandı. Yol planında sırada PRI.3 var.
 
@@ -1055,6 +1057,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+16 Aralık 2026 — v3.13 · [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulle kapandı. Kalan iki temel çakışması ve bir yanlış giriş kaydı çözüldü (`6a7dd9aa`). 24 dünyada sahne sorunu 0, ilgili 323 test geçti. Sırada PSL.5 mahalle ve hane kapasitesi var.
 
 16 Aralık 2026 — v3.12 · [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı (`d2794622`, `4afe268b`, `5f59fb4b`, `c0988f22`, `9dfe90a1`): giriş basamakları, merdivenli yaya yolları, Farmland örtüsünde tarım terasları ve parselle sınırlı ağaç temizliği. 24 dünyada iki temel çakışması ve bir giriş basamağı kaldı. İlgili 591 test geçti. Görsel kabul açık.
 

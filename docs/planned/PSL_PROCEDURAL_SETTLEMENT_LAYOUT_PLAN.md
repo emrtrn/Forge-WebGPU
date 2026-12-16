@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.10 · 16 Aralık 2026
-**Durum:** PSL.4 uygulandı. Görsel kabul ve üç yerleşim kalanı açık.
+**Sürüm:** v0.11 · 16 Aralık 2026
+**Durum:** PSL.4 görsel kabulle kapandı. Sırada PSL.5 mahalle ve hane kapasitesi var.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -216,16 +216,16 @@ arar. Uygun ana bağlantı bulunamazsa üretilmeden raporlanır.
 
 ### PSL.4 · Parsel, bina ve teraslar
 
-- [ ] Yolun iki yanında tek sıra cepheli parsel, sokağa bakan giriş ve dik bina.
+- [x] Yolun iki yanında tek sıra cepheli parsel, sokağa bakan giriş ve dik bina.
       Yol koridorunu temel yerleştirmeden önce ayır. Çakışan parseli yeniden dene.
 - [x] Yalnız temel alanını düzleştir. Teras, istinat ve giriş basamağı
       `terraces.ts` üzerinden gelir. Kotlar arası merdivenli `path`, çevrede
       eş yükselti boyunca tarım terasları ve son terastan doğal zemine geçiş.
 - [x] Ağaç temizliğini yerleşim arama yarıçapı yerine yol, temel ve kullanılan
       parsellerle sınırla. Aralarda doğal örtüyü koru.
-- [ ] 24 dünyalık matriste kalanları çöz: `mountains-1-village` ve `hills-1-town`
+- [x] 24 dünyalık matriste kalanları çöz: `mountains-1-village` ve `hills-1-town`
       temel çakışması, `valley-1-town` giriş basamağı.
-- [ ] Kullanıcı görsel kabulü.
+- [x] Kullanıcı görsel kabulü.
 
 **Kabul.** Bina, yol ve temel kesişimi yok. Girişler erişilebilir.
 Duvar ve basamak sayıları raporlanır.
@@ -239,7 +239,11 @@ başına 3–6 şerit, doğal zemine en çok 35° şev. Orman boyası üretilen
 yerleşimin içinden geçer, aşamalar bitince yalnız kullanılan parsel, temel,
 basamak, yaya yolu ve meydan ağacının çevresinde açılır (3 m açık, 5 m
 geçiş). Yol kendi boyasıyla ağaçsızdır, boş parsel ormanını korur. Korunan
-yerleşim (`protected`) eski yarıçap açıklığında kalır.
+yerleşim (`protected`) eski yarıçap açıklığında kalır. Bükük parselde temel,
+önce yerleşen komşu temellere değmeyecek biçimde geri çekilir ya da küçülür.
+
+**Bilinen sınır.** `hills-97218-village`'da iki parselin yan kenarındaki temel
+karışması, bitişik yolun zeminini 17 noktada 0,3 m'den fazla oynatıyor.
 
 ### PSL.5 · Mahalle ve hane kapasitesi
 
@@ -330,6 +334,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-15 | Kullanıcı PSL.3 görsel sonucunu onayladı ve araçların dönemediği dar firketeleri işaretledi. Teğet yaylarla yeniden çözülen yaklaşım yollarında en küçük merkez hattı yarıçapı dağda 4,65 → 31,49 m, tepede 4,89 → 15,27 m. Altı yaklaşım da yol sınıfı sınırını sağladı. Vadi testinde kapasite denemeleri mevcut çekirdekte de çalışıyor. Köy 45 parselde 40 konutu yerleştiriyor, mezra 12 parsele ulaşıyor. İki eski parsel kontrolü geçti. Geniş dönüşler `.forge-cache/psl/psl3-wide-turns.html`. |
 | 2026-12-15 | Kullanıcı genişletilen firketeleri araçla deneyip onayladı. PSL.3 (`c75f3f66`) kapandı. Sırada PSL.4 var. |
 | 2026-12-16 | PSL.4 uygulandı: sokak koridoru (`d2794622`), giriş basamakları (`4afe268b`), merdivenli yaya yolu (`5f59fb4b`), tarım terasları (`c0988f22`), ağaç temizliği (`9dfe90a1`). 24 dünyada, orman ve Farmland örtüsünde bina sayıları dilim A ile aynı, bilinen üç kalan dışında sahne sorunu yok. Üç dünyada terasların etki alanı dışında değişen nokta 0. Ölçülen 14 orman dünyasında ve öbür üç örtünün üçer dünyasında yol, temel, kullanılan parsel, basamak ve yaya yolunda ağaç yok. Eski dairesel açıklık `hills-41-town`'da temellerin üstünde 10, parsellerde 39 orman bitkisi bırakıyordu. İlgili 591 test geçti. Çekimler `.forge-cache/psl/psl4b-s2` ve `psl4c-s1`. Görsel kabul açık. |
+| 2026-12-16 | Kullanıcı PSL.4 görsel sonucunu onayladı. Kalan üç kayıt çözüldü (`6a7dd9aa`): temeller komşu temelden kaçınıyor, başka yolla birleşen yol ucu yanındaki temelin girişi sayılmıyor. 24 dünyada sahne sorunu 0, bina sayıları değişmedi. PSL.4 kapandı. Sırada PSL.5 var. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
