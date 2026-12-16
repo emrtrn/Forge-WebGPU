@@ -2,7 +2,7 @@
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { type WorldPoint } from "./normalize.ts";
-import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "./roadProfile.ts";
+import { boundRoadProfile, designRoadNetwork, designRoadProfile, gradeChange, type NetworkRoad } from "./roadProfile.ts";
 import { test } from "vitest";
 
 
@@ -102,4 +102,41 @@ test("a road leaves the junction at a height the road joining it later can start
   const [kept, failed] = designRoadNetwork([level, road("second", second, second.map(([x]) => -0.3 * x))]);
   assert.deepEqual(kept!.heights, alone.heights);
   assert.ok(failed!.earthworkExceeded);
+});
+
+test("a rough collector is smoothed inside its earthwork envelope and keeps its junction", () => {
+  const points = line(81, 5);
+  const road: NetworkRoad = { id: "collector", points, width: 7,
+    ground: points.map(([x]) => 50 + 7 * Math.sin(x / 82) + 1.8 * Math.sin(x / 6) + 0.6 * Math.sin(x / 2.6)),
+    maxGrade: Math.tan(Math.PI / 18), earthworkLimitM: 4 };
+  const branch: NetworkRoad = { ...road, id: "branch",
+    points: points.map(([x]) => [200, x + 4]), ground: points.map(([x]) => road.ground[40]! + 0.03 * x), smoothM: 32 };
+  const [collector, joined] = designRoadNetwork([{ ...road, smoothM: 32 }, branch]);
+  assert.ok(collector && joined);
+  for (const profile of [collector, joined]) {
+    assert.ok(!profile.earthworkExceeded);
+    assert.ok(profile.maxGrade <= road.maxGrade + 1e-9);
+    assert.ok(Math.max(profile.maxCut, profile.maxFill) <= 4 + 1e-9);
+  }
+  assert.equal(joined.heights[0], collector.heights[40]);
+  const change = gradeChange(points, collector.heights).max;
+  const original = gradeChange(points, road.ground).max;
+  assert.ok(change < 0.02 && change < original * 0.02, `grade change ${change}, ground ${original}`);
+
+  const legacy = boundRoadProfile(points, road.ground, designRoadProfile(points, road.ground, road.maxGrade), road.maxGrade, 4, []);
+  assert.deepEqual(designRoadNetwork([road])[0], { id: road.id, joins: 0, ...legacy });
+});
+
+test("two through roads carry a similar grade across their shared node", () => {
+  const points = line(81, 5);
+  const later: NetworkRoad = { id: "second", points, width: 7, maxGrade: 0.18, earthworkLimitM: 4, smoothM: 32,
+    ground: points.map(([x]) => 25 + 0.025 * x) };
+  const first: NetworkRoad = { ...later, id: "first", points: points.map(([x]) => [x - 400, 0]),
+    ground: points.map(([x]) => 25 + 0.1 * (x - 400)) };
+  const [a, b] = designRoadNetwork([first, later]);
+  assert.ok(a && b && !a.earthworkExceeded && !b.earthworkExceeded);
+  assert.equal(a.heights.at(-1), b.heights[0]);
+  const before = (a.heights[80]! - a.heights[79]!) / 5;
+  const after = (b.heights[1]! - b.heights[0]!) / 5;
+  assert.ok(Math.abs(before - after) < 0.025, `grades ${before} and ${after}`);
 });

@@ -7,6 +7,10 @@
 import type { RegionProfile } from "./regionProfile.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
+export const ROAD_SMOOTH_M: Record<RoadClass, number> = {
+  highway: 45, arterial: 40, collector: 32, local: 20, track: 11, path: 0,
+};
+
 export interface ResolvedRoadClass {
   roadClass: RoadClass;
   /** Full width: carriageway + both shoulders, or a recipe's corridor, metres. */

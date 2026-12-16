@@ -5,7 +5,7 @@ import type { WorldPoint } from "../normalize.ts";
 import type { ResolvedRoadClass } from "../roadClass.ts";
 import { roadEdgeBand } from "../roadNetwork.ts";
 import { checkRoadNetwork, roadNetworkIssues, type RoadNetworkReport } from "../roadNetworkCheck.ts";
-import type { RoadProfile } from "../roadProfile.ts";
+import { gradeChange, type RoadProfile } from "../roadProfile.ts";
 import { circumradius, roadBounds, type RouteRequest } from "../route.ts";
 import type { StageInput } from "../stage.ts";
 
@@ -19,6 +19,7 @@ export interface BuiltRoadNetwork {
   issues: string[];
   tightBends: { edge: string; radius: number; limit: number }[];
   overLimitGrades: { edge: string; grade: number; limit: number }[];
+  gradeChanges: { edge: string; per10m: number }[];
   bridges: number;
   omittedEdges: { edge: string; reason: string }[];
   maxCut: number;
@@ -51,6 +52,7 @@ export function builtRoadNetwork(input: StageInput, run: StageRun, measurements:
   const omittedEdges: BuiltRoadNetwork["omittedEdges"] = [];
   const tightBends: BuiltRoadNetwork["tightBends"] = [];
   const overLimitGrades: BuiltRoadNetwork["overLimitGrades"] = [];
+  const gradeChanges: BuiltRoadNetwork["gradeChanges"] = [];
   let maxCut = 0, maxFill = 0, total = 0, count = 0, worstDeviationM = 0;
   const edges = roadGraph.edges.flatMap(({ id, from, to, roadClass, guide }) => {
     const spline = built.get(id);
@@ -59,6 +61,8 @@ export function builtRoadNetwork(input: StageInput, run: StageRun, measurements:
       return [];
     }
     const points = spline.points.map(({ position }): WorldPoint => [position[0], position[2]]);
+    const change = gradeChange(points, spline.points.map(({ position }) => position[1]));
+    gradeChanges.push({ edge: id, per10m: Number(change.max.toFixed(4)) });
     const { profile, spec } = measurements.profiles.get(id)!;
     maxCut = Math.max(maxCut, profile.maxCut);
     maxFill = Math.max(maxFill, profile.maxFill);
@@ -77,6 +81,6 @@ export function builtRoadNetwork(input: StageInput, run: StageRun, measurements:
     purposes: settlements.map(s => ({ at: s.center, radius: planningCore(s) })) });
   const issues = roadGraph.edges.some(e => generatedRoad(e.id)) ? roadNetworkIssues(report) : [];
   const bridges = run.placements.filter(p => p.placement.role === "structure.bridge").length;
-  return { report, issues, tightBends, overLimitGrades, bridges, omittedEdges, maxCut, maxFill,
+  return { report, issues, tightBends, overLimitGrades, gradeChanges, bridges, omittedEdges, maxCut, maxFill,
     meanDeviationM: count ? total / count : 0, worstDeviationM };
 }

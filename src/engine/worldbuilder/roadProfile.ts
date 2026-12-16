@@ -19,6 +19,8 @@
  * dependency-free.
  */
 import type { WorldPoint } from "./normalize.ts";
+import { selectReachableHeights, tightenProfileBounds, type ProfileBounds } from "./roadProfileBounds.ts";
+import { smoothReachableRoadProfile, type SmoothProfileInput } from "./roadProfileSmooth.ts";
 
 export interface ProfileFix {
   index: number;
@@ -55,8 +57,7 @@ export function designRoadProfile(
   if (n === 0 || ground.length !== n) throw new Error("road profile needs one ground height per route point");
   if (!(maxGrade > 0) || !Number.isFinite(maxGrade)) throw new Error(`road profile grade limit must be positive, got ${maxGrade}`);
   if (!ground.every(Number.isFinite)) throw new Error("road profile ground heights must be finite");
-  const station = [0];
-  for (let i = 1; i < n; i += 1) station.push(station[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]));
+  const station = roadStations(points);
   const fixed = new Map<number, number>();
   for (const fix of fixes) {
     if (!Number.isInteger(fix.index) || fix.index < 0 || fix.index >= n || !Number.isFinite(fix.height)) {
@@ -139,16 +140,7 @@ function reachableHeights(points: readonly WorldPoint[], ground: readonly number
     upper[index] = Math.min(upper[index]!, high);
     if (lower[index]! > upper[index]!) return null;
   }
-  for (let i = 1; i < points.length; i++) {
-    lower[i] = Math.max(lower[i]!, lower[i - 1]! - step[i]!);
-    upper[i] = Math.min(upper[i]!, upper[i - 1]! + step[i]!);
-    if (lower[i]! > upper[i]! + 1e-8) return null;
-  }
-  for (let i = points.length - 2; i >= 0; i--) {
-    lower[i] = Math.max(lower[i]!, lower[i + 1]! - step[i + 1]!);
-    upper[i] = Math.min(upper[i]!, upper[i + 1]! + step[i + 1]!);
-  }
-  return { lower, upper, step };
+  return tightenProfileBounds(lower, upper, step) ? { lower, upper, step } : null;
 }
 
 /** Keep a profile within the grade and earthwork limits while honouring pins.
@@ -157,17 +149,11 @@ export function boundRoadProfile(points: readonly WorldPoint[], ground: readonly
   profile: RoadProfile, grade: number, earthwork: number, fixes: readonly ProfileFix[],
   bridgePins: ReadonlySet<number> = new Set(), windows: readonly HeightWindow[] = []): RoadProfile | null {
   const reach = reachableHeights(points, ground, grade, earthwork, fixes, bridgePins, windows);
-  if (!reach) return null;
-  const { lower, upper, step } = reach;
-  // Backtracking chooses the preferred height at each section within the feasible interval.
-  const heights = [...profile.heights];
-  for (let i = heights.length - 1; i >= 0; i--) {
-    const next = heights[i + 1];
-    const rise = step[i + 1] ?? Infinity;
-    const lo = next === undefined ? lower[i]! : Math.max(lower[i]!, next - rise);
-    const hi = next === undefined ? upper[i]! : Math.min(upper[i]!, next + rise);
-    heights[i] = Math.max(lo, Math.min(hi, heights[i]!));
-  }
+  return reach ? fittedProfile(selectReachableHeights(profile.heights, reach), ground, grade, reach, bridgePins) : null;
+}
+
+function fittedProfile(heights: number[], ground: readonly number[], grade: number, { step }: ProfileBounds,
+  bridgePins: ReadonlySet<number>): RoadProfile {
   let maxGrade = 0, maxCut = 0, maxFill = 0;
   heights.forEach((height, i) => {
     if (step[i]! > 0) maxGrade = Math.max(maxGrade, grade * Math.abs(height - heights[i - 1]!) / step[i]!);
@@ -187,6 +173,7 @@ export interface NetworkRoad {
   width: number;
   fixes?: readonly ProfileFix[];
   earthworkLimitM?: number;
+  smoothM?: number;
 }
 
 export interface NetworkProfile extends RoadProfile {
@@ -198,6 +185,77 @@ export interface NetworkProfile extends RoadProfile {
 
 /** Extra reach beyond a road's half width within which another road's end joins it, metres. */
 export const JOIN_TOLERANCE = 2;
+const CONTINUATION_DISTANCE = 10;
+const DIRECTION_EPSILON = 1e-12;
+
+function roadStations(points: readonly WorldPoint[]): number[] {
+  const station = [0];
+  for (let i = 1; i < points.length; i++) {
+    station.push(station[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]));
+  }
+  return station;
+}
+
+/** Largest change in grade per 10 m, and its interior point index (-1 for no eligible point). */
+export function gradeChange(points: readonly WorldPoint[], heights: readonly number[]): { max: number; at: number } {
+  let max = 0, at = -1, left = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!, b = points[i + 1]!;
+    const right = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (left >= 0.5 && right >= 0.5) {
+      const change = Math.abs((heights[i + 1]! - heights[i]!) / right - (heights[i]! - heights[i - 1]!) / left)
+        * 20 / (left + right);
+      if (at < 0 || change > max) {
+        max = change;
+        at = i;
+      }
+    }
+    left = right;
+  }
+  return { max, at };
+}
+
+/** Sample along the part of the road that establishes the direction at a node. */
+function beyondEnd(points: readonly WorldPoint[], end: number) {
+  const direction = end === 0 ? 1 : -1;
+  let distance = 0, point = points[end]!, index = end, t = 0;
+  for (let i = end + direction; i >= 0 && i < points.length; i += direction) {
+    const a = points[i - direction]!, b = points[i]!;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length === 0) continue;
+    index = i - direction;
+    t = Math.min(1, (CONTINUATION_DISTANCE - distance) / length);
+    point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    distance += length * t;
+    if (t < 1 || distance >= CONTINUATION_DISTANCE) break;
+  }
+  return { point, distance, index, t, direction };
+}
+
+function continuation(road: NetworkRoad, end: number, roads: readonly NetworkRoad[],
+  solved: readonly (readonly number[] | undefined)[]): SmoothProfileInput["before"] {
+  const node = road.points[end]!;
+  const own = beyondEnd(road.points, end).point;
+  const dx = own[0] - node[0], dz = own[1] - node[1], length = Math.hypot(dx, dz);
+  if (length === 0) return undefined;
+  let best = Math.SQRT1_2;
+  let sample: SmoothProfileInput["before"];
+  solved.forEach((heights, j) => {
+    if (!heights) return;
+    const other = roads[j]!;
+    for (const index of [0, other.points.length - 1]) {
+      const otherNode = other.points[index]!;
+      if (Math.hypot(node[0] - otherNode[0], node[1] - otherNode[1]) > other.width / 2 + JOIN_TOLERANCE) continue;
+      const { point, distance, index: a, t, direction } = beyondEnd(other.points, index);
+      const ox = point[0] - otherNode[0], oz = point[1] - otherNode[1];
+      const dot = -(dx * ox + dz * oz) / (length * Math.hypot(ox, oz));
+      if (!(dot >= Math.SQRT1_2 - DIRECTION_EPSILON) || (sample && dot <= best + DIRECTION_EPSILON)) continue;
+      best = dot;
+      sample = { distance, height: heights[a]! + (heights[a + direction]! - heights[a]!) * t };
+    }
+  });
+  return sample;
+}
 
 interface Nearest { index: number; point: WorldPoint; distance: number; segment: number; t: number }
 
@@ -235,23 +293,61 @@ function segmentCrossing(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPo
 /** Where a later road meets an earlier one: its own point, and the place on the earlier road whose height it takes. */
 interface Contact { index: number; segment: number; t: number }
 
-function contactsWith(road: NetworkRoad, other: NetworkRoad): Contact[] {
+function contactBounds(points: readonly WorldPoint[], first = 0, last = points.length - 1) {
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (let i = first; i <= last; i++) {
+    const [x, z] = points[i]!;
+    minX = Math.min(minX, x);
+    minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x);
+    maxZ = Math.max(maxZ, z);
+  }
+  return { minX, minZ, maxX, maxZ };
+}
+
+const CONTACT_BLOCK_SIZE = 16;
+
+function contactGeometry({ points }: NetworkRoad) {
+  const blocks = [];
+  for (let first = 0; first < points.length - 1; first += CONTACT_BLOCK_SIZE) {
+    const last = Math.min(points.length - 1, first + CONTACT_BLOCK_SIZE);
+    blocks.push({ first, last, ...contactBounds(points, first, last) });
+  }
+  return { bounds: contactBounds(points), blocks };
+}
+
+function contactsWith(road: NetworkRoad, other: NetworkRoad, bounds: ReturnType<typeof contactBounds>,
+  { bounds: otherBounds, blocks }: ReturnType<typeof contactGeometry>): Contact[] {
   const contacts: Contact[] = [];
+  const inReach = ([x, z]: WorldPoint, b: typeof bounds, reach: number) =>
+    x >= b.minX - reach && x <= b.maxX + reach && z >= b.minZ - reach && z <= b.maxZ + reach;
   // This road's ends on the other road.
+  const otherReach = other.width / 2 + JOIN_TOLERANCE;
   for (const end of [0, road.points.length - 1]) {
+    if (!inReach(road.points[end]!, otherBounds, otherReach)) continue;
     const hit = nearestOnLine(road.points[end]!, other.points);
-    if (hit.distance <= other.width / 2 + JOIN_TOLERANCE) contacts.push({ index: end, segment: hit.segment, t: hit.t });
+    if (hit.distance <= otherReach) contacts.push({ index: end, segment: hit.segment, t: hit.t });
   }
   // The other road's ends on this road.
+  const reach = road.width / 2 + JOIN_TOLERANCE;
   for (const end of [0, other.points.length - 1]) {
+    if (!inReach(other.points[end]!, bounds, reach)) continue;
     const hit = nearestOnLine(other.points[end]!, road.points);
-    if (hit.distance <= road.width / 2 + JOIN_TOLERANCE) contacts.push({ index: nearestIndex(hit.point, road.points), segment: end, t: 0 });
+    if (hit.distance <= reach) contacts.push({ index: nearestIndex(hit.point, road.points), segment: end, t: 0 });
   }
   // Crossings.
+  if (bounds.maxX < otherBounds.minX || bounds.minX > otherBounds.maxX
+    || bounds.maxZ < otherBounds.minZ || bounds.minZ > otherBounds.maxZ) return contacts;
   for (let s = 1; s < road.points.length; s += 1) {
-    for (let o = 1; o < other.points.length; o += 1) {
-      const cross = segmentCrossing(road.points[s - 1]!, road.points[s]!, other.points[o - 1]!, other.points[o]!);
-      if (cross) contacts.push({ index: cross.t < 0.5 ? s - 1 : s, segment: o - 1, t: cross.u });
+    const a = road.points[s - 1]!, b = road.points[s]!;
+    const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]);
+    const minZ = Math.min(a[1], b[1]), maxZ = Math.max(a[1], b[1]);
+    for (const block of blocks) {
+      if (block.maxX < minX || block.minX > maxX || block.maxZ < minZ || block.minZ > maxZ) continue;
+      for (let o = block.first; o < block.last; o++) {
+        const cross = segmentCrossing(a, b, other.points[o]!, other.points[o + 1]!);
+        if (cross) contacts.push({ index: cross.t < 0.5 ? s - 1 : s, segment: o, t: cross.u });
+      }
     }
   }
   return contacts;
@@ -266,7 +362,9 @@ const WINDOW_SLACK = 0.001;
  * cross; its own fixes win over those.
  */
 export function designRoadNetwork(roads: readonly NetworkRoad[]): NetworkProfile[] {
-  const contacts = roads.map((road, i) => roads.slice(0, i).map((other) => contactsWith(road, other)));
+  const geometry = roads.map(contactGeometry);
+  const contacts = roads.map((road, i) => roads.slice(0, i).map((other, j) =>
+    contactsWith(road, other, geometry[i]!.bounds, geometry[j]!)));
   const solved: (readonly number[] | undefined)[] = [];
   /** The heights road `i` has from its own fixes and the roads solved so far. */
   const fixesOf = (i: number) => {
@@ -311,8 +409,19 @@ export function designRoadNetwork(roads: readonly NetworkRoad[]): NetworkProfile
         if (reachableHeights(road.points, road.ground, road.maxGrade, limit, fixes, pins, [...windows, ...asked])) windows.push(...asked);
       }
     }
-    const fitted = boundRoadProfile(road.points, road.ground, profile, road.maxGrade, limit, fixes, pins, windows);
-    if (fitted) solved[i] = fitted.heights;
-    return { id: road.id, ...(fitted ?? profile), joins, ...(fitted ? {} : { earthworkExceeded: true }) };
+    const reach = reachableHeights(road.points, road.ground, road.maxGrade, limit, fixes, pins, windows);
+    if (!reach) return { id: road.id, ...profile, joins, earthworkExceeded: true };
+    let heights: number[];
+    if (road.smoothM && road.smoothM > 0) {
+      const last = road.points.length - 1;
+      const before = pins.has(0) ? undefined : continuation(road, 0, roads, solved);
+      const after = pins.has(last) ? undefined : continuation(road, last, roads, solved);
+      heights = smoothReachableRoadProfile({ ...reach, station: roadStations(road.points), ground: road.ground, smoothM: road.smoothM,
+        ...(before ? { before } : {}), ...(after ? { after } : {}) });
+    } else {
+      heights = selectReachableHeights(profile.heights, reach);
+    }
+    solved[i] = heights;
+    return { id: road.id, ...fittedProfile(heights, road.ground, road.maxGrade, reach, pins), joins };
   });
 }

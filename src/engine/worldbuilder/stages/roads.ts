@@ -42,7 +42,7 @@ import type { WorldPoint } from "../normalize.ts";
 import { JUNCTION_REACH, roadCrossings } from "../roadNetworkCheck.ts";
 import { sourceDistance } from "../field.ts";
 import type { RoadEdge } from "../recipe.ts";
-import type { ResolvedRoadClass } from "../roadClass.ts";
+import { ROAD_SMOOTH_M, type ResolvedRoadClass } from "../roadClass.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "../roadProfile.ts";
 import { MOUNTAIN_ACCESS_GRADE, ROAD_GRADE_TOLERANCE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess } from "../settlementAccess.ts";
@@ -286,6 +286,7 @@ function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[])
   const roads = grounded.map(({ edge, spec, road, ground, hillside, network }) => ({
     id: edge.id, points: road.points, ground, width: spec.width, maxGrade: slopeGrade(spec.maxSlopeDeg),
     ...(hillside || network ? { earthworkLimitM: EARTHWORK_M } : {}),
+    ...(network && ROAD_SMOOTH_M[edge.roadClass] > 0 ? { smoothM: ROAD_SMOOTH_M[edge.roadClass] } : {}),
     fixes: (spans.get(edge.id) ?? []).flatMap(span => [{ index: span.start, height: span.height }, { index: span.start + 1, height: span.height }]),
   }));
   // A retained over-limit road still sets the height of later junctions.
