@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.156 · 2026-12-16 — §8 PSL.4 görsel kabulü ve komşu temel ayrımı.
+**Güncelleme** v1.157 · 2026-12-16 — §4.9 otomatik hava ve geçişte Sky Light yakalama adımı.
+
+**Önceki güncelleme** v1.156 · 2026-12-16 — §8 PSL.4 görsel kabulü ve komşu temel ayrımı.
 
 **Önceki güncelleme** v1.155 · 2026-12-16 — §8 PSL.4 giriş, teras, yaya yolu ve ağaç temizliği.
 
@@ -2675,6 +2677,14 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     yol. Rüzgâr `liveWeatherFactors`, yağış `livePrecipitation` okur. Sky Light: `ResolvedEnvironment.weatherTransitioning`
     açıkken `captureKey` değişimi de 0,1 sn hız sınırındadır (`recaptureRate.ts` `gradual`), bitişte
     son hava hemen yakalanır. SDK 0.1.17 `transitionWeather`; `setWeather` geçişi bitirir.
+  - **Otomatik hava (2026-12-16, kullanıcı isteği):** `forge.worldEnvironment@3` `autoWeather`
+    grubu (varsayılan kapalı): açma, süre aralığı, geçiş süresi, en düşük şiddet, tohum, mevsim
+    başına hava payları. Seçici saf (`engine/environment/autoWeather.ts`), uygulayan denetleyicidir:
+    simülasyon süresiyle, adımı değişim anında bölerek, W2'nin geçişiyle. Saat ve mevsim
+    ilerlemez. Oyunun kendi hava isteği onu durdurur; SDK 0.1.37 `autoWeather` /
+    `setAutoWeather`. Sayaç, rastgele durum ve oyunun seçimi A7'de. Editörde yalnız önizlemeden
+    başlar (`SubsystemContext.mode`). Sky Light geçişte ayrıca havanın payı en az 0,02 oynayınca
+    yakalanır (`WEATHER_RECAPTURE_STEP`): 45 sn'lik geçiş 50 yakalama, pipeline +0.
   - **W2b uygulaması (2026-11-26, kullanıcı kararı):** bulut ve gökyüzü tepkisi WES'in
     `weatherSky` grubundadır (ön ayar başına örtü, opaklık, renk, gölge, kapalılık; pay başına
     karışır, Clear level'ın görünümü). `ResolvedEnvironment` `cloudShade` ve `skyOvercast` taşır:
