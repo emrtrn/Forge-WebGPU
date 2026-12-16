@@ -28,6 +28,7 @@ import {
 import { MAX_RANDOM_SETTLEMENTS, plainFolderName, type RandomWorldRequestChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { normalizeTerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 import { GEOLOGY_PROFILES } from "../../src/engine/worldbuilder/geologyProfile.ts";
+import { ROCK_FAMILY_NAMES } from "../../src/engine/worldbuilder/rockFamilies.ts";
 
 export interface RandomWorldRequest {
   /** Project-relative level folder, e.g. `content/levels/My World`. */
@@ -38,7 +39,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "terrainVersion", "naturalHills", "naturalShore", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -156,6 +157,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ...factors,
       ...(geology ? { geology } : {}),
       ...(world.terrainVersion === 3 ? { terrainVersion: 3 } : {}),
+      ...(world.rockFamily !== undefined ? { rockFamily: oneOf(world.rockFamily, ROCK_FAMILY_NAMES, "world.rockFamily") } : {}),
       ...(world.naturalHills === 1 || world.naturalHills === 2 ? { naturalHills: world.naturalHills } : {}),
       ...(world.naturalShore === 1 || world.naturalShore === 2 ? { naturalShore: world.naturalShore } : {}),
       ...(lakeEcosystem === undefined ? {} : { lakeEcosystem }),

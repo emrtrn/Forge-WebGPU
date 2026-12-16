@@ -36,11 +36,11 @@ export function lotClearingSources(
 const pointsOf = (source: DistanceSource): readonly WorldPoint[] =>
   source.kind === "point" ? [source.position] : source.kind === "polygon" ? source.polygon : source.points;
 
-/** Moves the `forest` layer's paint to `open` on and round the sources. */
-export function clearForest(
-  def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, sources: readonly DistanceSource[], forest: string, open: string,
+/** Moves the `layer`'s paint to `open` on and round the sources: the forest of a lot, the rock under a geology formation. */
+export function clearLayer(
+  def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, sources: readonly DistanceSource[], layer: string, open: string,
 ): void {
-  const from = def.layers.findIndex(({ id }) => id === forest), to = def.layers.findIndex(({ id }) => id === open);
+  const from = def.layers.findIndex(({ id }) => id === layer), to = def.layers.findIndex(({ id }) => id === open);
   if (from < 0 || to < 0 || from === to) return;
   const { origin, spacing, tileQuads } = def;
   const reach = CLEAR[0] + CLEAR[1];

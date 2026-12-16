@@ -4,6 +4,7 @@ import {
   asksForWater, DEFAULT_RANDOM_WORLD_CHOICES, overviewCameraPose, parseRandomWorldEvent, plainFolderName, randomWorldRequest,
   readRandomWorldChoices, readWorldBuilderChoices, settleRandomWorldChoices, worldBuilderRequest, worldTargetProblem,
 } from "./randomWorldChoices.ts";
+import { normalizeWorldBrief } from "./worldBrief.ts";
 
 describe("random world choices", () => {
   test("all supported landforms and sizes use shared terrain, even with old stored switches", () => {
@@ -102,6 +103,15 @@ describe("random world choices", () => {
       groundVegetation: level, fields: "low", groundVegetationFactor: groundFactor, meadowBaseFactor: groundFactor,
     });
     expect(brief.geology).toMatchObject({ character: "auto", density: geologyDensity });
+  });
+
+  test.each([
+    [{ landform: "hills", cover: "meadow" }, "granite"], [{ landform: "hills", cover: "steppe" }, "limestone"],
+    [{ landform: "island", cover: "forest" }, "basalt"], [{ landform: "coast", cover: "forest" }, "limestone"], [{ landform: "island", cover: "desert" }, "sandstone"],
+  ])("the ground %o stands on %s, and the brief names it", (world, family) => {
+    const { brief } = randomWorldBrief({ id: "rocks", name: "Rocks", ...worldBuilderRequest(readWorldBuilderChoices({ ...world, size: "2km", settlements: [], rivers: 0, lakes: 0 })) });
+    expect(normalizeWorldBrief(brief)).toMatchObject({ issues: [], brief: { rockFamily: family } });
+    expect(normalizeWorldBrief({ ...brief, rockFamily: "cheese" }).issues).toEqual([expect.stringContaining("rockFamily")]);
   });
 
   test("World Builder restores shared densities and keeps other stored choices", () => {

@@ -30,7 +30,7 @@ export interface GeneratedSource {
 export type GeneratedSources = (recipe: AssetId) => GeneratedSource | null;
 
 /**
- * The recipes of an index as the build reads them; null for a GUID that is no model recipe. `sheets`: the
+ * The recipes of an index as the build reads them, and ready models; null for any other GUID. `sheets`: the
  * entries of every family sheet of the project.
  */
 export function generatedSources(index: Pick<AssetIndex, "entries" | "jsonAssets" | "metas">, sheets: readonly (readonly SheetEntry[])[]): GeneratedSources {
@@ -39,7 +39,9 @@ export function generatedSources(index: Pick<AssetIndex, "entries" | "jsonAssets
     const known = read.get(recipe);
     if (known !== undefined) return known;
     const built = builtRecipe(index, recipe);
-    let source: GeneratedSource | null = null;
+    // A geology profile may name a ready model instead of a recipe: its one placement, nothing to generate or approve.
+    let source: GeneratedSource | null = index.entries.get(recipe)?.type === "forge.model"
+      ? { recipe, name: recipe, state: "built", approval: null, placements: [recipe], foliageTypes: [], youngFoliageTypes: [] } : null;
     if (built) {
       const path = index.entries.get(recipe)!.path;
       // With a page in the project a recipe it does not list waits for an answer too.

@@ -22,6 +22,7 @@ import { SETTLEMENT_TYPES, type SettlementType, type WorldSize } from "../src/en
 import { maxRandomWater } from "../src/engine/worldbuilder/randomWater.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "../src/engine/worldbuilder/islandShape.ts";
 import { worldGeologySelection } from "../src/engine/worldbuilder/geologyProfile.ts";
+import { worldRockFamily } from "../src/engine/worldbuilder/rockFamilies.ts";
 import { validateRandomWorldRequest } from "./world/randomWorldRequest.ts";
 import { runRandomWorld, type RandomWorldRunResult } from "./world/randomWorldRun.ts";
 import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts";
@@ -162,6 +163,7 @@ async function main(): Promise<void> {
       seaSide: values["sea-side"] as "west", cover: values.cover as "forest",
       densities: { forest: level("forest"), rocks: level("rocks"), fields: level("fields") },
       terrainVersion: 3,
+      rockFamily: worldRockFamily(values.cover as "forest", values.landform as "hills"),
       geology: worldGeologySelection("auto", "granite", values.geology === "on" ? geologyDensity : 0),
     },
   });

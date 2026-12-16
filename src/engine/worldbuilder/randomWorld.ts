@@ -21,6 +21,7 @@ import type { AssetId } from "../../core/index.ts";
 import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
 import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaSide } from "./island.ts";
 import { resolveRoadClass } from "./roadClass.ts";
+import type { RockFamilyName } from "./rockFamilies.ts";
 import { planRoadNetwork, type NetworkRoadClass } from "./roadNetwork.ts";
 import { joinSettlement, networkSites, NODE_REACH, roadDistance, type RoadGraph } from "./settlementNetwork.ts";
 import { LAKE_ROAD_CLEARANCE } from "./route.ts";
@@ -157,6 +158,7 @@ export interface RandomWorldOptions {
   cover?: CoverName;
   geology?: import("../terrain/terrainGeology.ts").TerrainGeologySelection;
   terrainVersion?: 3;
+  rockFamily?: RockFamilyName;
   naturalHills?: 1 | 2;
   naturalShore?: 1 | 2;
   /** Density presets of the cover; medium by default. */
@@ -343,6 +345,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     regionProfile: options.regionProfile ?? DEFAULT_REGION_PROFILE,
     ...(options.geology ? { geology: { ...options.geology } } : {}),
     ...(options.terrainVersion ? { terrainVersion: options.terrainVersion } : {}),
+    ...(options.rockFamily ? { rockFamily: options.rockFamily } : {}),
     ...(options.naturalHills ? { naturalHills: options.naturalHills } : {}),
     ...(options.naturalShore ? { naturalShore: options.naturalShore } : {}),
     ...(options.cover ? {

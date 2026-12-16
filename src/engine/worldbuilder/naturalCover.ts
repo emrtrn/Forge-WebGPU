@@ -122,7 +122,7 @@ function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>
     const start = Math.max(0, first - 10), end = Math.min(w, endRow + 10);
     const z0 = startZ + start * spacing, n = (end - start) * w;
     const field = () => new Float32Array(n);
-    const heights = field(), wood = field(), stone = field(), apron = field(), edge = field(), drain = field();
+    const heights = field(), wood = field(), apron = field(), edge = field(), drain = field();
     const index = (x: number, z: number) => Math.round((z - z0) / spacing) * w + Math.round((x - x0) / spacing);
     const h: Field = (x, z) => heights[index(x, z)]!;
     function each(visit: (tile: TerrainTileData, index: number, k: number) => void) {
@@ -156,6 +156,7 @@ function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>
         apron[k] = Math.max(apron[k]!, ease(t * 3) * ease((1 - t) * 2) * ease((1 - across) * 1.7));
       });
     }
+    // Taller growth along a formation's foot; the ground under and beside it stays turf, without rock or soil.
     for (const { center, yaw, halfExtents: [a, b] } of formations ?? []) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       near(center, 30, (k, dx, dz) => {
@@ -164,11 +165,6 @@ function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>
         const end = Math.max(0, Math.abs(u) - a);
         const face = Math.max(0, Math.abs(v) - b);
         const reach = Math.hypot(end / (3 + 2 * breakup), face / (v < 0 ? 1.6 : 2.8));
-        // The uphill back is mostly turf. Thin out the tips of the exposed lip.
-        const tip = ease((Math.abs(u) / a - .48) * 1.8);
-        const lip = ease((v / b + .9) * .75);
-        const seam = unit(.19 + .47 * lip + .51 * breakup - .24 * tip);
-        stone[k] = Math.max(stone[k]!, ease(1 - reach) * seam);
         const margin = Math.hypot(end / 16, face / (v > 0 ? 19 : 9));
         edge[k] = Math.max(edge[k]!, ease(1 - margin) * ease(reach) * unit(.6 + 1.4 * breakup));
       });
@@ -186,9 +182,9 @@ function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>
       const mean = (sums[k + 9 * w + 9]! - sums[k + 9 * w - 10]! - sums[k - 10 * w + 9]! + sums[k - 10 * w - 10]!) / 361;
       const deposit = Math.max(apron[k]!, .55 * drain[k]!) * (1 - ease((slope - .23) / .27));
       const dry = unit(.85 * shoulder + .45 * rock);
-      const seam = rock * ease((rock + .65 * patch - .45) / .65) * (.12 + .33 * edge[k]!);
-      exposure[k] = buffer * unit(Math.max(stone[k]!, seam));
-      soil[k] = buffer * unit((.07 * dry + .24 * deposit + .24 * stone[k]! + .09 * edge[k]!) * (1 + .75 * patch));
+      const seam = rock * ease((rock + .65 * patch - .45) / .65) * .12;
+      exposure[k] = buffer * unit(seam);
+      soil[k] = buffer * unit((.07 * dry + .24 * deposit) * (1 + .75 * patch));
       const margin = 4 * mean * (1 - mean);
       const pocket = .78 * edge[k]! + .42 * shelter + .35 * deposit + .28 * margin;
       fringe[k] = buffer * ease((pocket * (1 + 1.3 * patch) - .085) / .48);
@@ -218,11 +214,11 @@ function paint(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>
       if (bed || road) return;
       // Keep snow, cultivated fields, oasis grass and the shore byte-for-byte.
       if (shared && original.some((v, layer) => layer >= 6 && layer !== islandsLayer && v > 0)) return;
-      const rock = Math.max(exposure[k]!, r * (.08 + .86 * stone[k]!));
+      const rock = Math.max(exposure[k]!, r * .08);
       const woods = Math.min(1 - rock, forest(k, log.forestBias));
       const dirt = Math.min(1 - rock - woods, Math.max(d, soil[k]! * (1 - rock)));
       const free = Math.max(0, 1 - rock - woods - dirt);
-      const grass = free * unit(Math.max(islands / Math.max(.01, 1 - f - r - d), fringe[k]! * .92, stone[k]! * .95));
+      const grass = free * unit(Math.max(islands / Math.max(.01, 1 - f - r - d), fringe[k]! * .92));
       original[0] = islandsLayer < 0 ? free : free - grass;
       original[1] = woods;
       original[2] = rock;

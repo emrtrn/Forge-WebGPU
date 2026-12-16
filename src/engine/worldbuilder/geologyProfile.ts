@@ -60,7 +60,8 @@ interface FormationDimensions { length: number; depth: number; height: number; d
 type FormationRange = [number, number];
 type PlatformProfile = FormationDimensions & { cellSize: number; maxRelief: number; pieces: FormationRange };
 export interface FormationProfile {
-  models: Record<FormationModel, AssetId>;
+  /** A rock recipe or a ready model (`forge.model`, its origin at the top front centre); a list shares the placements. */
+  models: Record<FormationModel, AssetId | readonly AssetId[]>;
   cliff: FormationDimensions & { spacing: number; maxRelief: number; turn: number; modules: [number, number]; gap: number };
   outcrop: FormationDimensions & { cellSize: number };
   shelf: PlatformProfile;
@@ -104,7 +105,8 @@ function normalizeFormations(value: unknown): FormationProfile {
   const models = formationFields(fields.models, "formations.models", FORMATION_MODELS);
   const modelIds = Object.fromEntries(FORMATION_MODELS.map((key) => {
     const id = models[key];
-    if (!isId(id, "asset")) throw new Error(`invalid geology profile formations.models.${key} asset id`);
+    const listed = Array.isArray(id) && id.length > 0 && id.every((entry) => isId(entry, "asset"));
+    if (!listed && !isId(id, "asset")) throw new Error(`invalid geology profile formations.models.${key} asset id`);
     return [key, id];
   })) as FormationProfile["models"];
   const dimensions = ["length", "depth", "height", "density", "relief"];

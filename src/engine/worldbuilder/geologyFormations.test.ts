@@ -135,7 +135,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
       assert.ok(entries.length >= 2 && entries.length <= 12);
       for (const [i, part] of entries.entries()) {
         const model = i === 0 ? "cliffLeft" : i === entries.length - 1 ? "cliffRight" : "cliff";
-        assert.ok(models(recipes[model]).includes(part.assetId));
+        assert.ok([recipes[model]].flat().flatMap(models).includes(part.assetId));
         const [x, y, z] = part.position;
         assert.ok(clearance(x, z) >= Math.hypot(4, 5) + 1.999);
         const next = entries[i + 1];
@@ -247,7 +247,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
           const y = top(part);
           assert.equal(stage(placement.id!), group);
           assert.equal(placement.id, `geo-${group}-${i + 1}`);
-          assert.ok(models(recipes[kind]).includes(placement.assetId));
+          assert.ok([recipes[kind]].flat().flatMap(models).includes(placement.assetId));
           assert.ok(clearance(...part.center) >= Math.hypot(part.length / 2, part.depth) + 2);
           const height = (u: number, v: number) => build.sampleHeight(...formationPoint(part, u, v))!;
           const edge = [-part.length / 2, -part.length / 4, 0, part.length / 4, part.length / 2];

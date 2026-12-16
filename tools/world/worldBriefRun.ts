@@ -41,9 +41,11 @@ import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/e
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import { normalizeGeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
+import { rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
 import { normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
+import { LIBRARY_DIR } from "../assets/engineContent.ts";
 import { openWorldProject, type WorldProject } from "./worldProject.ts";
 import { writeWorld } from "./worldWrite.ts";
 
@@ -183,9 +185,15 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   let project = await openWorldProject(options.engineRoot, options.projectRoot);
 
   const source = options.sourceBrief?.data ?? project.readData(briefPath, WorldBriefAssetType, "world brief");
-  const { brief, issues } = normalizeWorldBrief(source);
-  if (!brief) throw new Error(`invalid world brief ${briefPath}:\n  ${issues.join("\n  ")}`);
+  const { brief: sourceWorld, issues } = normalizeWorldBrief(source);
+  if (!sourceWorld) throw new Error(`invalid world brief ${briefPath}:\n  ${issues.join("\n  ")}`);
   if (issues.length) throw new Error(`invalid world brief ${briefPath}:\n  ${issues.join("\n  ")}`);
+
+  // The family's models are this machine's own: without all of them the world stands on the generated rocks.
+  const family = sourceWorld.rockFamily;
+  const missingRocks = family ? rockFamilyModels(family).filter((id) => project.index.entries.get(id)?.type !== "forge.model") : [];
+  const rocks = family && missingRocks.length === 0 ? family : null;
+  const brief = rocks ? withFamilyRocks(sourceWorld, rocks) : sourceWorld;
 
   const previous = await existingLevel(project, folder);
   if (previous !== undefined && !options.force) {
@@ -226,15 +234,19 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     throw new Error(`Lake ecosystem profile ${lakeProfile} is not available in the project.`);
   }
 
-  const geologyProfile = brief.geology
+  const readProfile = brief.geology
     ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
     : undefined;
+  const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;
   const recipes = worldRecipes(brief, cover, geologyProfile);
-  const unknown = recipes.filter((recipe) => recipeGenerator(project.index.entries.get(recipe)?.type ?? "") === null);
+  const typeOf = (id: AssetId): string => project.index.entries.get(id)?.type ?? "";
+  // Only a geology profile's formations may name a ready model.
+  const formationModels = new Set(Object.values(geologyProfile?.formations?.models ?? {}).flat().filter((id) => typeOf(id) === "forge.model"));
+  const unknown = recipes.filter((recipe) => recipeGenerator(typeOf(recipe)) === null && !formationModels.has(recipe));
   if (unknown.length) throw new Error(`${briefPath}: no model recipe in the project: ${unknown.join(", ")}`);
   if ((brief.geology?.generatorVersion ?? 0) >= 4) {
-    const nonRock = Object.values(geologyProfile?.formations?.models ?? {}).filter((id) => project.index.entries.get(id)?.type !== "forge.rockRecipe");
-    if (nonRock.length) throw new Error(`geology profile ${brief.geology!.profile} names non-rock formation recipes: ${nonRock.join(", ")}`);
+    const nonRock = Object.values(geologyProfile?.formations?.models ?? {}).flat().filter((id) => typeOf(id) !== "forge.rockRecipe" && !formationModels.has(id));
+    if (nonRock.length) throw new Error(`geology profile ${brief.geology!.profile} names formations that are neither rock recipes nor models: ${nonRock.join(", ")}`);
   }
   const grown = (cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])).filter((recipe) => project.index.entries.get(recipe)!.type === "forge.rockRecipe");
   if (grown.length) throw new Error(`ground cover ${brief.cover!.file} grows rock recipe(s): ${grown.join(", ")}`);
@@ -267,5 +279,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
       }]),
     ],
   });
-  return { folder, levelId, build: level.waterWarnings ? { ...build, warnings: [...build.warnings, ...level.waterWarnings] } : build, level, written, removed };
+  const warnings = [...build.warnings, ...(level.waterWarnings ?? []),
+    ...(missingRocks.length ? [`${family} rock models are not in the local library (${LIBRARY_DIR}/rocks, ${missingRocks.length} missing); generated rocks stand in`] : [])];
+  return { folder, levelId, build: { ...build, warnings }, level, written, removed };
 }

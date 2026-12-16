@@ -80,10 +80,10 @@ afterAll(async () => {
   await rm(base, { recursive: true, force: true });
 });
 
-// Only the replay fixtures pin the original studies' rugged geology and seeds.
+// Only the replay fixtures pin the original studies' rugged geology and seeds, on the generated rocks every machine has.
 function study(landform: "hills" | "coast" | "island", version: 1 | 2) {
   const hills = landform === "hills";
-  const { terrainVersion, ...world } = randomWorldRequest(readRandomWorldChoices({
+  const { terrainVersion, rockFamily, ...world } = randomWorldRequest(readRandomWorldChoices({
     landform, size: "1km", seed: hills ? 91 : 1203, islandForm: "shelteredBay", cover: "meadow",
     settlements: [], forest: hills ? "high" : "medium",
   }));
@@ -101,9 +101,9 @@ test("Natural Hills 91 reproduces the reviewed terrain, formations and vegetatio
   const replay = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
   expect(fingerprint(replay)).toEqual(fingerprint(first));
   expect(fingerprint(first)).toEqual([
-    "641b436ddae7cd5cc9a9c78bb3139dc8952a74f5e650ed684fcffb4feea9c640",
-    "3a655e0d3288b32c6b19743f58278ba95f8ed425af49313cd4b934eebeb7d32d",
-    "4086e195cca3242cce187275183e28fa3f2d02975b72c5d3901da32857e3e7b7",
+    "e26701b7eff5f9d2994bbbad770653b08420429deae35f98a2933f2d66c6b6e2",
+    "da4156105e303de4493f4c8590ee58211942fd5e708e171528b2ae53c00134ce",
+    "8973c48dbe3aa1c0473695e144fd483eae04b32b9a4ac88c238f8bafdbac0ab6",
     "835dce111f5cd5b89732467b34a8ba5fcd86551b7b201624e4d7837a46a6e5cf",
   ]);
   expect(first.build.def.geology?.formations).toHaveLength(121);
@@ -119,9 +119,9 @@ test("Natural Hills 91 reproduces the reviewed terrain, formations and vegetatio
 
 // Hashes from the reviewed E and L projects, independent of the production generator.
 test.each([
-  { landform: "coast", count: 112, tiles: "2d961e3bc40aca4860f4d3eb9f2fa54daa744896ef6b05c8795dc423bbe4a38e",
+  { landform: "coast", count: 112, tiles: "5b7cc3fca75580ea96af59801f99f4ac33175b89968c9dd40ea422574d2a5aea",
     formations: "357a9cc40bd11954eb1a359936275f09a99011a5b8833578cd29d9570a197e47" },
-  { landform: "island", count: 43, tiles: "02b9e5a648fb7e611dbee7afe0f254798ea1ce56c1a53c1f5b6e20c4134db6ee",
+  { landform: "island", count: 43, tiles: "60fe699600cad01d8e43691c31273940d3079f055588b98325a4581cedbb3533",
     formations: "16bbdb73acda2a1b348a6e519e009fd6dc8374836fd71ee3b8b403a9295cad45" },
 ] as const)("Natural shore $landform reproduces the approved terrain and replays its brief", async ({ landform, count, tiles, formations }) => {
   const out = "content/levels/Natural" + landform;

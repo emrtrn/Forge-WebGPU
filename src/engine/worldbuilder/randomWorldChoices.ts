@@ -6,6 +6,7 @@
 
 import { isId, type AssetId, type JsonObject } from "../../core/index.ts";
 import { worldGeologySelection } from "./geologyProfile.ts";
+import { worldRockFamily } from "./rockFamilies.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
@@ -187,6 +188,7 @@ function worldLayoutRequest(choices: WorldLayoutChoices) {
     }), rivers: choices.rivers, lakes: choices.lakes,
     cover: choices.cover,
     terrainVersion: 3 as const,
+    rockFamily: worldRockFamily(choices.cover, choices.landform),
     ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false as const : choices.lakeEcosystem }),
   };
 }

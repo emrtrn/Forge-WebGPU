@@ -51,7 +51,7 @@ import {
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
 import { createBriefTerrain, naturalLandscape, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
-import { FORMATION_FRONT, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
+import { FORMATION_FRONT, formationCorners, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
 import { buildBeach, type BeachInstances } from "./beach.ts";
 import type { TerrainPass } from "../naturalCover.ts";
@@ -104,7 +104,7 @@ import {
   type WorldBuildStep,
 } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
-import { clearForest, lotClearingSources } from "./lotClearing.ts";
+import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -138,11 +138,23 @@ export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [footpathsStage,
 /** The placeholder a model row without a project asset becomes. */
 export const PLACEHOLDER_ASSET_ID = shapeAssetId("cube");
 
+/** Rock under a formation. From geology 5 only on the coast: inland the turf goes on under it (user decision 2026-12-16). */
 const FORMATION_PAINT: Record<GeologyFormationKind, { rear: number; side: number; front: number; fade: number }> = {
   cliff: { rear: 1.5, side: 0, front: 0.4, fade: 1 },
   outcrop: { rear: 1, side: 0.6, front: 0, fade: 0.8 },
   shelf: { rear: 0, side: 0, front: FORMATION_FRONT, fade: 0.8 },
   ledge: { rear: 0.9, side: 1, front: -0.4, fade: 0.6 },
+};
+
+/**
+ * How far an inland piece (geology v5) leaves its planned seat: metres up or down, metres along its front, degrees of turn.
+ * Pieces on one level share planes, which flicker where they overlap and read as a wall.
+ */
+const FORMATION_SCATTER: Record<GeologyFormationKind, { level: readonly [number, number]; front: readonly [number, number]; turn: number }> = {
+  cliff: { level: [-1.1, 0.5], front: [-0.7, 0.6], turn: 9 },
+  outcrop: { level: [-0.5, 0.4], front: [-0.4, 0.3], turn: 16 },
+  shelf: { level: [-0.2, 0.15], front: [-0.3, 0.2], turn: 3 },
+  ledge: { level: [-0.3, 0.2], front: [-0.3, 0.2], turn: 8 },
 };
 
 const TALUS: Record<GeologyFormationKind, readonly [first: number, second: number]> = {
@@ -256,7 +268,7 @@ export function worldRecipes(brief: WorldBrief, cover: GroundCover | null, geolo
   return [...new Set([
     ...brief.models.flatMap((model) => (model.source === "generated" ? [model.recipe] : [])),
     ...(cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])),
-    ...Object.values(formations?.models ?? {}),
+    ...Object.values(formations?.models ?? {}).flat(),
   ])];
 }
 
@@ -614,7 +626,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     geology.formations = footprints.map(({ box }) => ({ ...box, center: [box.center[0] - ox, box.center[1] - oz] }));
     for (const kind of GEOLOGY_FORMATION_KINDS) {
       const { rear: rearInset, side: inset, front, fade } = FORMATION_PAINT[kind];
-      const paint = footprints.filter(({ module }) => module.kind === kind).map(({ module, rear }) => {
+      const paint = footprints.filter(({ module }) => (module.coastal || geology.selection.generatorVersion < 5) && module.kind === kind).map(({ module, rear }) => {
         const back = rear + rearInset;
         const side = module.length / 2 - inset;
         return { polygon: [formationPoint(module, -side, back), formationPoint(module, side, back),
@@ -626,7 +638,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
 
   pass?.paint?.(def, world.tiles, writeWeights);
   // Last, since the pass above blends the forest over its neighbourhood.
-  if (cover) clearForest(def, world.tiles, lotClearingSources(recipe, def.splines, trees.placements.map(({ at }) => at)), cover.roles.forest, cover.roles.open);
+  if (cover) clearLayer(def, world.tiles, lotClearingSources(recipe, def.splines, trees.placements.map(({ at }) => at)), cover.roles.forest, cover.roles.open);
+  // Inland formations stand in turf: the steep step they sit on is rock by the slope and erosion paint too.
+  if (cover && geology && geology.selection.generatorVersion >= 5) {
+    const inland = seated.filter(({ coastal }) => !coastal).map((module) => ({ kind: "polygon" as const, polygon: formationCorners(module) }));
+    clearLayer(def, world.tiles, inland, cover.roles.rock, cover.roles.open);
+  }
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -685,10 +702,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const missingFormations = new Map<AssetId, number>();
   let previousVariant = -1, previousFormation = "";
   for (const module of seated) {
-    const recipeId = input.geologyProfile!.formations!.models[module.model];
-    const source = generated(recipeId);
-    const variants = source?.state === "built" ? source.placements : [];
-    if (!variants.length) missingFormations.set(recipeId, (missingFormations.get(recipeId) ?? 0) + 1);
+    const variants = [input.geologyProfile!.formations!.models[module.model]].flat().flatMap((id) => {
+      const source = generated(id);
+      if (source?.state === "built") return source.placements;
+      missingFormations.set(id, (missingFormations.get(id) ?? 0) + 1);
+      return [];
+    });
     let variant = Math.floor(stablePick(`${geology!.seed}/${module.id}`) * variants.length);
     if (module.model === "cliff" && module.formation === previousFormation && variants.length > 1 && variant === previousVariant) {
       variant = (variant + 1) % variants.length;
@@ -696,10 +715,20 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     previousVariant = module.model === "cliff" ? variant : -1;
     previousFormation = module.formation;
     const [kind, number] = module.formation.split("-") as [string, string];
+    let at = module.center, y = module.y, turn = 0;
+    if (!module.coastal && geology!.selection.generatorVersion >= 5) {
+      const { level, front, turn: most } = FORMATION_SCATTER[module.kind];
+      // Golden-ratio steps along the run: neighbours never draw close values.
+      const step = (channel: string): number => (stablePick(`${geology!.seed}/${module.formation}/${channel}`) + Number(module.id.split("-").at(-1)) * 0.618034) % 1;
+      const between = ([from, to]: readonly [number, number], t: number): number => from + (to - from) * t;
+      y += between(level, step("level"));
+      at = formationPoint(module, 0, between(front, step("front")));
+      turn = between([-most, most], stablePick(`${geology!.seed}/${module.id}/turn`));
+    }
     recipe.generatedBy.placements[module.id] = { stage: module.formation };
     place(variants[variant] ?? PLACEHOLDER_ASSET_ID, {
-      id: module.id, role: `geology.${kind}`, name: `${title(kind)} ${number} - ${module.id.split("-").at(-1)}`, at: module.center,
-      y: module.y, rotationYDeg: module.yaw * 180 / Math.PI, scale: 1, collision: true,
+      id: module.id, role: `geology.${kind}`, name: `${title(kind)} ${number} - ${module.id.split("-").at(-1)}`, at,
+      y, rotationYDeg: module.yaw * 180 / Math.PI + turn, scale: 1, collision: true,
     });
     if (module.coastal) continue;
     const chance = stablePick(`${module.id}/talus-count/${brief.seed}`);

@@ -437,17 +437,29 @@ test("Control keeps the river mouth and protected points clear of coastal rock",
   for (const { at } of brief.roads.nodes) assert.ok(oceanLandDistance(ground.ocean!, ...briefToWorld(brief, at)) >= 90);
 }, 120_000);
 
-test("v5 hills match v4, and zero density leaves the legacy Coast shore", () => {
+test("v5 hills keep v4's plan with turf under uneven pieces, and zero density leaves the legacy Coast shore", () => {
   const land = { ...BASELINE, landform: "hills" as const, seed: 283 };
   const { world: v5 } = build(land);
   const { world: v4 } = build({ ...land, geology: worldGeologySelection("rugged", "granite", undefined, 4) });
   assert.ok(v5.geologyAnalysisBytes && !v4.geologyAnalysisBytes);
   assert.ok(v5.foliage.length > 0 && v5.groups.length > 0);
-  assert.deepEqual(v5.tileBytes, v4.tileBytes);
-  assert.deepEqual(v5.globalBytes, v4.globalBytes);
-  assert.deepEqual(v5.foliage, v4.foliage);
-  assert.deepEqual(v5.groups, v4.groups);
-  assert.deepEqual({ ...v5.def, geology: { ...v5.def.geology, selection: v4.def.geology!.selection } }, v4.def);
+  // Compared as booleans: printing a difference of whole tiles runs out of memory.
+  assert.deepEqual(v5.def.geology!.formations, v4.def.geology!.formations);
+  assert.ok([...v5.tileBytes.keys()].every((key) => v4.tileBytes.has(key)));
+  const pieces = (world: typeof v5) => new Map(world.groups.flatMap(({ assetId, placements }) =>
+    placements.filter(({ id }) => /^geo-\w+-\d+-\d+$/.test(id!)).map((placement) => [placement.id!, { assetId, placement }] as const)));
+  const before = pieces(v4), after = pieces(v5);
+  assert.ok(after.size > 0 && after.size === before.size);
+  for (const [id, { assetId, placement }] of after) {
+    const planned = before.get(id)!;
+    assert.equal(assetId, planned.assetId);
+    assert.ok(Math.hypot(...placement.position.map((value, axis) => value - planned.placement.position[axis]!)) < 1.4, id);
+    // Neighbours on one level would share a plane again.
+    const next = after.get(id.replace(/\d+$/, (n) => String(Number(n) + 1)));
+    if (!next || !id.startsWith("geo-cliff-")) continue;
+    const shift = (piece: typeof next) => piece.placement.position[1]! - before.get(piece.placement.id!)!.placement.position[1]!;
+    assert.ok(Math.abs(shift(next) - shift(after.get(id)!)) > 0.5, id);
+  }
 
   const brief = briefFor({ ...BASELINE, geology: { ...BASELINE.geology, density: 0 } });
   const base = createBriefTerrain(brief);

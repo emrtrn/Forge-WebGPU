@@ -7,7 +7,7 @@ import type { WorldPoint } from "../normalize.ts";
 import { randomWorldBrief } from "../randomWorld.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import { briefToWorld, normalizeWorldBrief } from "../worldBrief.ts";
-import { clearForest, lotClearingSources } from "./lotClearing.ts";
+import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 
 const square = (x: number, z: number, half: number): WorldPoint[] => [[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]];
 
@@ -23,7 +23,7 @@ test("opens the forest on used lots, pads and steps only, the same on both sides
     parcels: [{ id: "built", settlement: "s", role: "house", polygon: square(0, 0, 8) }, { id: "idle", settlement: "s", polygon: square(44, 0, 8) }],
     pads: [{ id: "p", settlement: "s", height: 0, polygon: square(-40, 0, 4), stairs: [{ foot: [-40, 16], head: [-40, 4], width: 3, low: 0, high: 1 }] }],
   } } as unknown as WorldRecipe;
-  clearForest(def, tiles, lotClearingSources(recipe, [], []), "forest", "open");
+  clearLayer(def, tiles, lotClearingSources(recipe, [], []), "forest", "open");
   const at = (x: number, z: number) => [...tiles.values()].flatMap((tile) => {
     const i = (x - def.origin[0]) / 2 - tile.x * 64, j = (z - def.origin[2]) / 2 - tile.z * 64;
     if (i < 0 || j < 0 || i > 64 || j > 64) return [];
