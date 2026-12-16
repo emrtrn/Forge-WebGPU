@@ -11,14 +11,16 @@
  *
  * Relief (`terrain.relief`): rolling hills over the whole area and ridged
  * mountains (`macroRelief.ts`) added to the valley ground. The mountains stay
- * off explicit landmark pads, water and valley floors. Roads and buildings
- * modify the finished surface locally after routing and placement.
+ * off explicit landmark pads and valley floors. Water does not lower them: it is
+ * laid on the finished relief. Roads and buildings modify the finished surface
+ * locally after routing and placement.
  * Hills keep `HILLS_KEPT_CLEAR` of their height on that clear ground.
  *
  * Water lines (`water[].line`, listed downstream) carve a bed along a smoothed
- * centreline. The water level follows the ground under the centreline but never
- * rises downstream; the bed sits `bedDepth` and the surface `surfaceDepth`
- * below it. Carving only lowers the ground.
+ * centreline. The bank level follows the ground along the centreline but never
+ * rises downstream, and the valley opens from that level (`riverCourse.ts`); the
+ * bed sits `bedDepth` and the surface `surfaceDepth` below it. Carving only
+ * lowers the ground.
  *
  * Lakes (`water[].polygon`) carve the editor's Lake bed shape
  * (`lakeBedTarget`) along the polygon rounded into a closed Catmull-Rom curve
@@ -43,6 +45,7 @@ import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import { islandMountainWeight } from "./islandRelief.ts";
+import { RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
 import { createCoastTerrain } from "./geologyCoast.ts";
 import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
@@ -58,7 +61,7 @@ import {
 
 /** The bed is this much wider than the water on each side, metres. */
 export const WATER_BED_MARGIN = 1;
-/** Distance over which the bed eases into its banks, metres. */
+/** Distance over which the bed eases into its banks, metres; the valley floor is flat as far. */
 export const WATER_BANK = 7;
 /** Share of the hills' height kept on the ground the mountains stay off. */
 export const HILLS_KEPT_CLEAR = 0.35;
@@ -76,10 +79,8 @@ export const LAKE_TRANSITION = 16;
 const LAKE_RING_SAMPLE = 4;
 /** Reach of a settlement without a radius, metres. */
 const SETTLEMENT_REACH = 150;
-/** Centreline sample spacing, metres. */
-const WATER_SAMPLE = 2;
 /** Spatial grid cell and the furthest a water query looks, metres. */
-const WATER_REACH = 64;
+const WATER_REACH = RIVER_REACH;
 
 interface ValleyRow {
   z: number;
@@ -113,11 +114,16 @@ export interface WaterCourse {
   width: number;
   /** Smoothed centreline, world XZ, downstream. */
   points: WorldPoint[];
-  /** Index in `points` of each `water.line` point. */
+  /** Index in `points` of each point its saved spline passes through: the `water.line` points, and a fall's own. */
   anchors: number[];
   /** World heights along `points`. */
   surface: number[];
   bed: number[];
+  /** Bank height along `points`, and the width of the valley sides past the banks. */
+  level: number[];
+  side: number[];
+  /** Steps in the level, downstream: where a waterfall belongs. */
+  falls: RiverFall[];
 }
 
 export interface WaterHit {
@@ -127,6 +133,8 @@ export interface WaterHit {
   /** Water surface height at the closest centreline point. */
   surface: number;
   bed: number;
+  level: number;
+  side: number;
 }
 
 export interface WaterLake {
@@ -279,26 +287,6 @@ function valleyShapeGround(shape: ValleyShape, seed: number, x: number, z: numbe
   return plain + roughness + floorRoll;
 }
 
-/** Centreline through the line's points, sampled every `WATER_SAMPLE` metres. */
-function centreline(line: WorldPoint[]): { points: WorldPoint[]; anchors: number[] } {
-  const points: WorldPoint[] = [];
-  const anchors: number[] = [];
-  const last = line.length - 1;
-  const at = (index: number): WorldPoint => line[Math.min(last, Math.max(0, index))]!;
-  for (let segment = 0; segment < last; segment += 1) {
-    anchors.push(points.length);
-    const [a, b, c, d] = [at(segment - 1), at(segment), at(segment + 1), at(segment + 2)];
-    const steps = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / WATER_SAMPLE));
-    for (let step = 0; step < steps; step += 1) {
-      const t = step / steps;
-      points.push([catmullRom(a[0], b[0], c[0], d[0], t), catmullRom(a[1], b[1], c[1], d[1], t)]);
-    }
-  }
-  anchors.push(points.length);
-  points.push(line[last]!);
-  return { points, anchors };
-}
-
 /** PSL.1R: shaping, drainage and geology see only the natural landscape.
  * Keep the full brief for objects, road splines, vegetation and building pads. */
 export function naturalLandscape(brief: WorldBrief): WorldBrief {
@@ -340,7 +328,6 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
     if (sources.length) protections.push({ id, sources, ...relief.clear[id] });
   };
   protect("pads", sources.pads.map(({ source }) => source));
-  protect("water", sources.water);
   protect("valleyFloors", sources.valleyFloors);
   const bounds = briefWorldBounds(brief);
   const mountains = relief.mountains;
@@ -418,26 +405,25 @@ export function createBriefTerrain(
     return best ? { valleyId: best.valleyId, slopeDistance: best.slopeDistance, rockEdge: best.rockEdge } : null;
   };
 
-  const courses: WaterCourse[] = [];
+  const lines: Array<RiverLine & { water: BriefWater }> = [];
   for (const water of brief.water) {
     if (!water.line) continue;
     if (water.width === undefined || water.bedDepth === undefined || water.surfaceDepth === undefined) {
       throw new Error(`terrain: water ${water.id} needs width, bedDepth and surfaceDepth to carve its bed`);
     }
     const line = water.line.map(point => briefToWorld(brief, point));
-    const { points, anchors } = water.outlet === "ocean" ? { points: line, anchors: line.map((_, index) => index) } : centreline(line);
-    const level: number[] = [];
-    for (const [x, z] of points) level.push(Math.min(ground(x, z), level.length ? level[level.length - 1]! : Infinity));
-    courses.push({
-      id: water.id,
-      water,
-      width: water.width,
-      points,
-      anchors,
-      surface: level.map((y) => water.outlet === "ocean" ? Math.max(ocean!.surfaceLevel, y - water.surfaceDepth!) : y - water.surfaceDepth!),
-      bed: level.map((y) => water.outlet === "ocean" ? Math.max(ocean!.surfaceLevel, y - water.surfaceDepth!) - (water.bedDepth! - water.surfaceDepth!) : y - water.bedDepth!),
-    });
+    lines.push({ water, line, smooth: water.outlet !== "ocean", halfWidth: water.width / 2, halfBed: water.width / 2 + WATER_BED_MARGIN, flat: WATER_BANK });
   }
+  const profiles = riverProfiles(lines, ground);
+  const courses = lines.map(({ water }, index): WaterCourse => {
+    const { points, anchors, level, side, falls } = profiles[index]!;
+    // No river lies below the sea: one that joins another at its mouth would read the sea bed.
+    const surface = level.map((y) => Math.max(ocean?.surfaceLevel ?? -Infinity, y - water.surfaceDepth!));
+    return {
+      id: water.id, water, width: water.width!, points, anchors, level, side, falls, surface,
+      bed: surface.map((y) => y - (water.bedDepth! - water.surfaceDepth!)),
+    };
+  });
 
   // Every centreline segment, in each grid cell its box touches.
   const grid = new Map<string, Array<[number, number]>>();
@@ -477,14 +463,19 @@ export function createBriefTerrain(
     return [...best].map(([courseIndex, { distance, index, t }]) => {
       const course = courses[courseIndex]!;
       const lerp = (values: number[]): number => values[index]! + (values[index + 1]! - values[index]!) * t;
-      return { course, distance, surface: lerp(course.surface), bed: lerp(course.bed) };
+      return { course, distance, surface: lerp(course.surface), bed: lerp(course.bed), level: lerp(course.level), side: lerp(course.side) };
     });
   };
 
-  /** Ground with the river beds carved in. */
+  /** Ground with the river valleys and beds carved in. */
   const riverCarved = !courses.length ? ground : (x: number, z: number): number => {
     let result = ground(x, z);
-    for (const hit of nearby(x, z)) {
+    const hits = nearby(x, z);
+    for (const hit of hits) {
+      const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
+      result = Math.min(result, riverValley(result, hit.level, hit.distance - halfBed, WATER_BANK, hit.side));
+    }
+    for (const hit of hits) {
       const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
       const weight = 1 - smoothstep((hit.distance - halfBed) / WATER_BANK);
       if (weight > 0) result = Math.min(result, result + (hit.bed - result) * weight);

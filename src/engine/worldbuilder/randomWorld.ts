@@ -407,6 +407,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
       let best: ReturnType<typeof scoreSettlementSite> = null;
       const phase: Point = [next(), next()];
       const gap = radius * SETTLEMENT_WATER_GAP.share;
+      const riverGap = gap + (options.landform === "mountains" || coastal ? SETTLEMENT_WATER_GAP.mountainRiver : SETTLEMENT_WATER_GAP.river);
       // A river can occupy the whole valley floor. Try the adjoining foot
       // slopes before reporting a shortfall, without consuming another seed.
       const candidates = function* () {
@@ -419,7 +420,7 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
         }
       };
       for (const center of candidates()) {
-        if (land.river(...center) < gap + SETTLEMENT_WATER_GAP.river ||
+        if (land.river(...center) < riverGap || land.floods(...center) ||
             land.lake(...center) < gap + SETTLEMENT_WATER_GAP.lake) continue;
         const site = scoreSettlementSite(land, center, request);
         if (!site) continue;

@@ -6,7 +6,9 @@ import { oceanLandDistance } from "./island.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass } from "./roadClass.ts";
-import { CONTOUR_MIN_SLOPE_DEG, PARCEL_SLOPE_LIMIT_DEG, slopeGrade, terrainGradient } from "./settlementTopography.ts";
+import {
+  CONTOUR_MIN_SLOPE_DEG, DEFAULT_FLOOD_MARGIN, FLOOD_REACH, PARCEL_SLOPE_LIMIT_DEG, slopeGrade, terrainGradient,
+} from "./settlementTopography.ts";
 
 type Height = (x: number, z: number) => number;
 export interface SiteLandscape {
@@ -15,6 +17,8 @@ export interface SiteLandscape {
   river?: Height;
   lake?: Height;
   valley?: Height;
+  /** Ground a nearby river can reach; a settlement does not grow over it. */
+  floods?: (x: number, z: number) => boolean;
 }
 
 export interface SiteRequest {
@@ -63,7 +67,7 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
       const next = h(a, b);
       const grade = Math.abs(next - previous) / step;
       if (grade > roadGrade || (land.shore?.(a, b) ?? Infinity) <= 10
-        || (land.river?.(a, b) ?? Infinity) <= 5 || (land.lake?.(a, b) ?? Infinity) <= 5) break;
+        || (land.river?.(a, b) ?? Infinity) <= 5 || (land.lake?.(a, b) ?? Infinity) <= 5 || land.floods?.(a, b)) break;
       approach += 1 - .5 * grade / roadGrade;
       previous = next;
     }
@@ -81,7 +85,7 @@ export function scoreSettlementSite(land: SiteLandscape, center: WorldPoint, req
       const g = slope(a, b);
       level += h(a, b);
       if (g <= parcelGrade && (land.shore?.(a, b) ?? Infinity) > 10
-        && (land.river?.(a, b) ?? Infinity) > 10 && (land.lake?.(a, b) ?? Infinity) > 10) {
+        && (land.river?.(a, b) ?? Infinity) > 10 && (land.lake?.(a, b) ?? Infinity) > 10 && !land.floods?.(a, b)) {
         suitable++;
         if (g <= flat) gentle++;
         if (continuous) width++;
@@ -131,7 +135,7 @@ export function* settlementCandidates(half: number, margin: number, phase: World
 }
 
 /** Same unprotected macro surface for generated and authored sites. */
-export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height } {
+export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height; floods: (x: number, z: number) => boolean } {
   const open = naturalLandscape(brief);
   const terrain = createBriefTerrain(open);
   const { min, max } = briefWorldBounds(open);
@@ -145,5 +149,14 @@ export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Heigh
     ...(terrain.ocean ? { shore: (x, z) => oceanLandDistance(terrain.ocean!, x, z) } : {}),
     ...(brief.valleys.length ? { valley: (x, z) => terrain.valleyAt(x, z)!.slopeDistance } : {}),
     river: distance("polyline"), lake: distance("polygon"),
+    // The rule the settlement stage applies to the planned centre: ground below the nearest river level floods.
+    floods: (x, z) => terrain.courses.some(({ points, surface }) => {
+      let at = 0, least = Infinity;
+      points.forEach(([px, pz], index) => {
+        const distance = Math.hypot(px - x, pz - z);
+        if (distance < least) [at, least] = [index, distance];
+      });
+      return least < FLOOD_REACH && terrain.ground(x, z) < surface[at]! + DEFAULT_FLOOD_MARGIN;
+    }),
   };
 }

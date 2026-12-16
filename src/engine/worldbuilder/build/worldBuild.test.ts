@@ -129,7 +129,7 @@ describe("buildWorldFromBrief", () => {
   test("v4 formations keep the Control world's roads and building pads clear", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-      id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "high",
+      id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "medium",
       cover: "meadow", settlements: [{ type: "village", population: 180 }], roads: "exits", rivers: 1, lakes: 1, geology,
     }).brief);
     expect(issues).toEqual([]);

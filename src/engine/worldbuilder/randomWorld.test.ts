@@ -45,11 +45,11 @@ function brief(options: Partial<RandomWorldOptions> = {}): WorldBrief {
 }
 
 /** Every water entry's points with the settlements' gap to it (negative inside the gap). */
-function waterGaps(world: WorldBrief): Array<{ id: string; gap: number }> {
+function waterGaps(world: WorldBrief, river: number = SETTLEMENT_WATER_GAP.river): Array<{ id: string; gap: number }> {
   return world.water.flatMap((water) => world.settlements.map((settlement) => {
     const points = water.line ?? water.polygon!;
     const nearest = Math.min(...points.map(([east, north]) => Math.hypot(east - settlement.center[0], north - settlement.center[1])));
-    const asked = SETTLEMENT_WATER_GAP.share * settlement.radius! + (water.line ? SETTLEMENT_WATER_GAP.river : SETTLEMENT_WATER_GAP.lake);
+    const asked = SETTLEMENT_WATER_GAP.share * settlement.radius! + (water.line ? river : SETTLEMENT_WATER_GAP.lake);
     return { id: `${water.id}/${settlement.id}`, gap: nearest - asked };
   }));
 }
@@ -336,7 +336,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       for (const seed of [3, 7, 11]) {
         const world = brief({ landform, seed, size: "2km", rivers: 2, lakes: 1 });
         const terrain = createBriefTerrain(world);
-        // The rivers were drawn on the ground before the mountains kept off them.
+        // The rivers were drawn on the ground without them.
         const dry = createBriefTerrain({ ...world, water: [] });
         const rivers = world.water.filter((water) => water.line);
         assert.ok(rivers.length >= 1, `${landform} ${seed}: a river`);
@@ -356,7 +356,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
           assert.ok(dry.ground(sx, sz) >= dry.ground(ex, ez) - 1, `${landform} ${seed} ${river.id}: source above mouth`);
         }
         lakes += world.water.filter((water) => water.polygon).length;
-        for (const { id, gap } of waterGaps(world)) assert.ok(gap >= -1, `${landform} ${seed} ${id}: ${gap.toFixed(1)} m inside the settlement's gap`);
+        for (const { id, gap } of waterGaps(world, landform === "mountains" ? SETTLEMENT_WATER_GAP.mountainRiver : undefined)) assert.ok(gap >= -1, `${landform} ${seed} ${id}: ${gap.toFixed(1)} m inside the settlement's gap`);
       }
     }
     assert.ok(lakes >= 10, `${lakes} of 12 lakes found room`);

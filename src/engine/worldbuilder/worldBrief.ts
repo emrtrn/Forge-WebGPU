@@ -134,8 +134,9 @@ export interface BriefReliefBand {
 }
 
 /**
- * Macro relief is independent of settlements and road guides. Only water,
- * valley floors and explicitly authored landmark pads reserve clear ground.
+ * Macro relief is independent of settlements, road guides and water, which is
+ * laid on it. Only valley floors and explicitly authored landmark pads reserve
+ * clear ground.
  */
 export interface BriefRelief {
   hills?: { height: number; wavelength: number };
@@ -151,12 +152,11 @@ export interface BriefRelief {
     /** Crest direction, degrees clockwise from north. */
     directionDeg: number;
   };
-  clear: { pads: BriefReliefBand; water: BriefReliefBand; valleyFloors: BriefReliefBand };
+  clear: { pads: BriefReliefBand; valleyFloors: BriefReliefBand };
 }
 
 export const DEFAULT_RELIEF_CLEAR: Readonly<BriefRelief["clear"]> = {
   pads: { inner: 40, falloff: 260 },
-  water: { inner: 25, falloff: 200 },
   valleyFloors: { inner: 10, falloff: 200 },
 };
 
