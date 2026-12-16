@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { createComponent, createSchemaRegistry, formOf, installFeatures, normalizeLevel } from "../../core/index.ts";
 import { AUTO_WEATHER_DEFAULTS } from "../../engine/environment/autoWeather.ts";
+import { SEASON_MELT } from "../../engine/environment/surfaceCondition.ts";
 import { normalizeWorldEnvironment, SEASONS as FORGE_SEASONS, WEATHER_PRESETS as FORGE_WEATHER, WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { assembleLevel } from "../../runtime/assembler.ts";
@@ -17,6 +18,7 @@ describe("world environment schema", () => {
       surface: { snowCoverage: 0, wetness: 0 }, wind: { useLevelWind: true },
     });
     expect(createComponent(WorldEnvironment).autoWeather).toEqual(AUTO_WEATHER_DEFAULTS);
+    expect(createComponent(WorldEnvironment).surface.seasonMelt).toEqual(SEASON_MELT);
     expect(SEASONS).toEqual(FORGE_SEASONS);
     expect(WEATHER_PRESETS).toEqual(FORGE_WEATHER);
   });

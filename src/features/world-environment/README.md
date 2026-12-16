@@ -17,7 +17,8 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   sürer (`engine/environment/surfaceCondition.ts`; yağmur ıslatır, su biriktirir,
   kar örter ve kalınlaşır; kesilince önce ince ıslaklık, sonra birikinti kurur,
   kar önce kalınlığını sonra örtüsünü kaybeder, zemin ıslak kalıp kurur); oranlar
-  aynı grupta. Şemada kapalı (eski level'lar 5a'nın hedef + oran yolunda); Add
+  aynı grupta; kar erimesi mevsimle çarpılır (`seasonMelt`: kışın 0,05, erime suyu
+  da o oranda az). Şemada kapalı (eski level'lar 5a'nın hedef + oran yolunda); Add
   Actor ve yeni level açık yazar. Islaklık üç kademedir: (1) ıslaklık her yüzü
   eşit koyulaştırır, parlatmaz (göl dibindeki kum gibi); (2) birikinti doluluğu
   gürültü ve oyuklardan başlayan ıslak yamalar açar (`surface.wetSpread`'e kadar,

@@ -4,7 +4,7 @@ import {
   applyActorState, captureActorState, createContext, createSaveGame, createSchemaRegistry, installFeatures,
   normalizeLevel, normalizeSaveGame, type ActorId,
 } from "../../core/index.ts";
-import { SURFACE_CONDITION_RATES, type SurfaceCondition } from "../../engine/environment/surfaceCondition.ts";
+import { SEASON_MELT, seasonMeltScale, SURFACE_CONDITION_RATES, type SurfaceCondition } from "../../engine/environment/surfaceCondition.ts";
 import { WorldEnvironmentController } from "../../engine/environment/worldEnvironmentController.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { assembleLevel } from "../../runtime/assembler.ts";
@@ -161,5 +161,37 @@ describe("weather drives the surface (plan phase W5)", () => {
     expect(surfaceOf(resumed)).toEqual(surfaceOf(c));
     expect(JSON.stringify(doc)).toBe(before);
     world.dispose(); next.dispose();
+  });
+});
+
+describe("snow melts by the season", () => {
+  /** Seconds of clear weather a new level's deep snow lasts. */
+  const lasts = (season: "spring" | "summer" | "autumn" | "winter"): number => {
+    const c = new WorldEnvironmentController();
+    c.load({ season }, { weatherDrivesSurface: true, snowMeltRate: .025, snowDepthMeltRate: .025, snowMaxDepth: .5 });
+    c.setSurface({ snowCoverage: 1, snowDepth: .5 });
+    let seconds = 0;
+    while (c.getState().surface.snowCoverage > 0 && seconds < 7200) { c.advance(1); seconds += 1; }
+    return seconds;
+  };
+
+  test("a winter's snow outlasts the longest clear weather, summer's goes in a minute", () => {
+    expect(lasts("summer")).toBeCloseTo(60, -1);
+    expect(lasts("spring")).toBeCloseTo(120, -1);
+    expect(lasts("autumn")).toBeCloseTo(200, -1);
+    expect(lasts("winter")).toBeCloseTo(1200, -1);
+  });
+
+  test("a slow melt leaves no more water than a fast one; a timed season change speeds it gradually", () => {
+    const water = (season: "summer" | "winter"): number => {
+      const c = new WorldEnvironmentController();
+      c.load({ season }, { weatherDrivesSurface: true, wettingRate: .1 });
+      c.setSurface({ snowCoverage: 1, snowDepth: .2, wetness: 1 });
+      const melted = season === "summer" ? 200 : 4000;
+      c.advance(melted);
+      return c.getState().surface.puddleFill;
+    };
+    expect(water("winter")).toBeCloseTo(water("summer"), 6);
+    expect(seasonMeltScale(SEASON_MELT, { season: "summer", seasonFrom: "winter", seasonProgress: .5 })).toBeCloseTo(.525, 12);
   });
 });

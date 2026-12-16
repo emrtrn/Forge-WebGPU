@@ -29,6 +29,7 @@
 // Automatic weather (2026-12-16): `autoWeather`, the weather changes by itself
 // by the season's chances (engine/environment/autoWeather.ts); off by default.
 // Its countdown and random state are live state.
+// `surface.seasonMelt`: how fast snow melts in each season (slowly in winter).
 // W5 refinement: `surface.wetSpread` / `snowSpread` / `patchSize`, how far the
 // wet and snow patches reach (look only; neutral at 1).
 
@@ -105,6 +106,13 @@ export const WorldEnvironment = defineComponent(
       puddleDrainRate: num({ min: 0, max: 1, default: .0025, step: .0005, slider: [0, .05], label: "Puddle Drain (/s)", hint: "Hava bağı: birikmiş suyun boşalma hızı; ince ıslaklık kuruduktan sonra başlar. 0 suyu tutar." }),
       snowDepthRate: num({ min: 0, max: .1, default: .001, step: .0001, slider: [0, .01], label: "Snow Depth (m/s)", hint: "Hava bağı: kar kalınlığının artışı, metre / simülasyon saniyesi (tam kar ve tam örtüde)." }),
       snowDepthMeltRate: num({ min: 0, max: .1, default: .0005, step: .0001, slider: [0, .01], label: "Snow Depth Melt (m/s)", hint: "Hava bağı: kar kalınlığının erimesi, metre / simülasyon saniyesi; yağmur hızlandırır. 0 karı tutar." }),
+      // The defaults repeat engine/environment/surfaceCondition.ts SEASON_MELT.
+      seasonMelt: object({
+        spring: num({ min: 0, max: 4, default: .5, step: .01, hint: "İlkbaharda erime hızı çarpanı." }),
+        summer: num({ min: 0, max: 4, default: 1, step: .01, hint: "Yazın erime hızı çarpanı." }),
+        autumn: num({ min: 0, max: 4, default: .3, step: .01, hint: "Sonbaharda erime hızı çarpanı." }),
+        winter: num({ min: 0, max: 4, default: .05, step: .01, hint: "Kışın erime hızı çarpanı; kar, açık havada da uzun süre yerde kalır. 0 hiç erimez." }),
+      }, { label: "Season Melt", hint: "Hava bağı: mevsimin kar erime hızına etkisi: Snow Melt ve Snow Depth Melt bu değerle çarpılır. Erime yavaşladıkça bıraktığı su da azalır." }),
       snowMaxDepth: num({ min: 0, max: 2, default: .4, step: .05, label: "Snow Max Depth (m)", hint: "Hava bağı: karın en çok kalınlığı, metre." }),
       snowColor: color({ default: "#f2f5fa", hint: "Karın rengi." }),
       snowSlopeStartDeg: num({ min: 0, max: 90, default: 30, step: 1, hint: "Kar örtüsünün eğimle azalmaya başladığı açı (derece)." }),

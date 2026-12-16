@@ -2,6 +2,7 @@
 // Advance by simulation seconds only, never by hour differences.
 import { SURFACE_RATES } from "./surfaceAccumulation.ts";
 import { snowCoversTerrain } from "./surfaceResponse.ts";
+import type { Season } from "./worldEnvironment.ts";
 
 /** Live surface state of a level. snowDepth in metres, the rest 0..1. */
 export interface SurfaceCondition {
@@ -38,6 +39,19 @@ export const RAIN_MELT = 2;
 /** Liquid water melting snow supplies, as a rain strength. */
 export const MELT_WATER = .5;
 
+/** The season's multiplier of both snow melt rates (user request 2026-12-16): a winter's snow outlasts its clear weather. */
+export type SeasonMelt = Readonly<Record<Season, number>>;
+/** The schema's defaults repeat these (a schema imports only core; a test keeps them equal). */
+export const SEASON_MELT: SeasonMelt = { spring: .5, summer: 1, autumn: .3, winter: .05 };
+
+/** The melt multiplier now: a timed season change moves it with its progress. */
+export function seasonMeltScale(melt: SeasonMelt, state: { readonly season: Season; readonly seasonFrom?: Season; readonly seasonProgress?: number }): number {
+  const to = nonnegative(melt[state.season]);
+  if (state.seasonFrom === undefined) return to;
+  const from = nonnegative(melt[state.seasonFrom]);
+  return from + (to - from) * clamp01(state.seasonProgress ?? 1);
+}
+
 const nonnegative = (value: number): number => Number.isFinite(value) ? Math.max(0, value) : 0;
 const clamp01 = (value: number): number => Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value));
 
@@ -46,9 +60,10 @@ const timeToBound = (distance: number, rate: number): number => distance > 0 && 
 /** The event happens in this segment; coincident events count as one past an earlier segment's roundoff. */
 const reaches = (step: number, boundAt: number): boolean => boundAt !== Infinity && boundAt - step <= 2 * Number.EPSILON * boundAt;
 
+/** `meltScale` slows or speeds the melt; a slower melt also gives less water. */
 export function advanceSurfaceCondition(
   current: Readonly<SurfaceCondition>, precipitation: Readonly<Precipitation>,
-  rates: Readonly<SurfaceConditionRates>, seconds: number, snowSpread = 1,
+  rates: Readonly<SurfaceConditionRates>, seconds: number, snowSpread = 1, meltScale = 1,
 ): SurfaceCondition {
   if (!Number.isFinite(seconds) || seconds <= 0) return current;
 
@@ -56,7 +71,9 @@ export function advanceSurfaceCondition(
   const snow = clamp01(nonnegative(precipitation.snow));
   const netSnow = snow - rain;
   const accumulating = netSnow > 0;
-  const meltStrength = snow === 0 ? 1 + RAIN_MELT * rain : Math.max(0, -netSnow);
+  const scale = nonnegative(meltScale);
+  const meltStrength = (snow === 0 ? 1 + RAIN_MELT * rain : Math.max(0, -netSnow)) * scale;
+  const meltWater = MELT_WATER * Math.min(1, scale);
   const coverageMelt = nonnegative(rates.snowMeltRate) * meltStrength;
   const depthMelt = nonnegative(rates.snowDepthMeltRate) * meltStrength;
   const coverageGrowth = nonnegative(rates.snowAccumulationRate) * Math.max(0, netSnow);
@@ -79,7 +96,7 @@ export function advanceSurfaceCondition(
     const coverageFall = snowDepth === 0 && snowCoverage > 0 ? coverageMelt : 0;
     const coverageRise = snowCoverage < 1 ? coverageGrowth : 0;
     const depthRise = snowDepth < maxDepth && snowCoversTerrain(snowCoverage, snowSpread) ? depthGrowth : 0;
-    const liquid = Math.max(rain, depthFall > 0 || coverageFall > 0 ? MELT_WATER : 0);
+    const liquid = Math.max(rain, depthFall > 0 || coverageFall > 0 ? meltWater : 0);
     const wet = liquid > 0;
     const dry = !wet && !accumulating;
     const waterBound = wet ? 1 : 0;
