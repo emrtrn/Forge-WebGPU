@@ -3308,6 +3308,12 @@ zeminde önce kapalı `collector` halkasını, sonra iç bağlantıları kurar. 
 ağa bağlar. Ağ brief'e `roads.nodes`, `roads.edges` ve `corridor` olarak yazılır.
 `checkRoadNetwork` (`roadNetworkCheck.ts`) ağı denetler.
 
+**PRI.3f uygulaması** (`d3185c38`). `roadsStage` üretilen kenarda önce planlanan
+çizgiyi dener, kusurlu yolu yeniden çözer. Kenar bandı ve göl seti
+`routeWalls` (`route.ts`) ile duvardır. `builtRoadNetwork`
+(`stages/builtRoadNetwork.ts`) kurulan yolları ölçer ve sonucu
+`WorldBuild.roadNetwork` alanına yazar.
+
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
 **Kapalı (kullanıcı, 13–14 Aralık 2026).** Gerekçe, görevler ve ayrıntı

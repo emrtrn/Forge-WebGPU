@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.19 · [PRI.3f](PRI_PROCEDURAL_ROADS_PLAN.md) uygulandı (`d3185c38`): kurulan yollar plana yakın kalıyor, on iki 2 km dünyada dar virajlı yol 98'den 0'a indi, kurulan ağın raporu `world:random --json` çıktısında. Açık: kıyı dünyasında jeolojinin koyları beş kenarı düşürüyor, dağda 8,4 m dolgu. Sırada kıyı düzeltmesi ve PRI.3g var.
+
 16 Aralık 2026 — v3.18 · Otomatik mevsim (kullanıcı isteği): `autoSeason` açıkken mevsimler sırayla kendiliğinden değişir (varsayılan kapalı; 30 dk mevsim, 2 dk geçiş). Editörün mevsim düğmeleri Transition süresiyle yumuşak geçer, SDK 0.1.38 `setAutoSeason`. Kar erimesi de mevsime bağlandı (`9d8080c0`, `surface.seasonMelt`). Görsel kabul kullanıcıda.
 
 16 Aralık 2026 — v3.17 · Otomatik hava (kullanıcı isteği): World Environment'ta `autoWeather` açıkken hava mevsimin olasılıklarıyla kendiliğinden değişir; varsayılan kapalı, editörde Preview'dan izlenir, SDK 0.1.37 `setAutoWeather`. 45 sn'lik geçişte Sky Light 50 kez yakalanıyor (Derekavak GPU p95 5,8 ms), pipeline +0. Olasılık ve sürelerin ayarı kullanıcıda. [Advanced WES önerisinin](FORGE_WEBGPU_ADVANCED_WES_PLAN.md) kalanı ayrı iş.

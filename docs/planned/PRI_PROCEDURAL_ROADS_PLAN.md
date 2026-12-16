@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.8 · 16 Aralık 2026
+**Sürüm:** v0.9 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
 kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
@@ -304,7 +304,7 @@ koşar ve commit'i atar.
 - [x] **PRI.3e · Seçeneğin kaldırılması (PRI-K13, K17) (`db0474f1`).** `ROAD_NETWORKS`,
       pencerenin `Roads` alanı, `--roads` ve istek doğrulamasındaki alan
       kalkar. Geri uyumluluk istenmiyor.
-- [ ] **PRI.3f · Yol aşaması.** `route.ts` bandı duvar sayar; bir ucu zaten
+- [x] **PRI.3f · Yol aşaması (`d3185c38`).** `route.ts` bandı duvar sayar; bir ucu zaten
       bandın içinde olan elle yazılmış kenarda saymaz. Ağ kenarları dönüş
       yarıçapını koruyarak çözülür. Boyuna eğim ve kazı / dolgu sınırını aşan
       kol yeniden çözülür ya da raporlanır. Ölçütler planla birlikte kurulan
@@ -572,6 +572,23 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+16 Aralık 2026 · v0.9. PRI.3f uygulandı (`d3185c38`). Üretilen yollar
+(`net-e<n>`) planlanan çizgiyi izler; dar viraj, eğim ya da 4 m kazı / dolgu
+aşımı varsa yeniden çözülür. Kenar bandı ve göllerin seti duvardır. Kurulan
+ağın raporu `WorldBuild.roadNetwork` alanında ve `world:random --json`
+çıktısındadır. On iki 2 km dünyada (altı biçim, tohum 2) dar virajlı yol 98'den
+0'a indi, plandan en büyük sapma 220 m'den 27 m'ye. Control dünyasında 12
+çıkıntının 6'sı yerleşiyor (önce 4); kalan 6'sı yoldan değil zeminden düşüyor.
+
+PRI.3g'den önce açık kalanlar:
+
+- **Kıyı halkası kopuyor.** 2 km `coast`, tohum 2'de beş kenar atlanıyor. Ağ
+  sade kıyıyı okur, kurulum jeolojinin koylarını karaya oyar
+  (`planGeologyCoast`). Koyu yol düğümlerinden uzak tutan koruma da kurulumda
+  boş kalır, çünkü `naturalLandscape` yolları çıkarır. 3f'den önce de böyleydi.
+- **Dağda dolgu.** 2 km `mountains`, tohum 2'de en çok 8,4 m dolgu; yerleşimli
+  dünyada bir `track` 20° yerine 20,6°.
 
 16 Aralık 2026 · v0.8. PRI.3a–e uygulandı (`e4ad630a`, `db0474f1`). Her
 rastgele dünya kapalı bir yol ağıyla kuruluyor, `roads` seçeneği yok. Altı
