@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.12 · 16 Aralık 2026
+**Sürüm:** v0.13 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
-kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
-şimdi PRI.5–PRI.10.
+ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) dilimlere bölündü ve
+başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -312,8 +312,8 @@ koşar ve commit'i atar.
       `world:random --json` raporuna girer. Kaya oluşumları planlanan çizgiye
       göre yer seçtiği için kurulan yol plana yakın kalır. PSL.1R ile kaldırılan `clear.roads`
       geri gelmez. Yerleşim cephesi PSL.3 ve PSL.4 ile ortak kalır.
-- [ ] **PRI.3g · Referans dünyalar (`4eafedf1`, `2fb81939`, `0b5346ba`, `71585507`).** Teknik
-      kısım tamam (v0.12), kullanıcının görsel kabulü bekleniyor. `prepare.mjs`
+- [x] **PRI.3g · Referans dünyalar (`4eafedf1`, `2fb81939`, `0b5346ba`, `71585507`).**
+      Kullanıcı 16 Aralık 2026'da görsel olarak kabul etti. `prepare.mjs`
       üç dünya kurar: `PriVillage` (tohum 2, `exits` yok; tohum 1'de köprü
       kalmadı), `PriWild` (tohum 4, yerleşimsiz: `hills`, orman, göl, nehir) ve
       `PriMountains` (tohum 2). `builtNetworks.mjs` kurulan ağları altı arazi
@@ -349,6 +349,25 @@ tohumda ölçülen yoğunluk (km / km²): `plain` 2,1–2,3, `hills` 1,8–2,0,
 Kullanıcı görsel kabulü.
 
 ### PRI.4 · Doğal yollar: landmark, patika ve harita kenarı
+
+Üretim sırası: arazi (kenar rölyefi dahil) → su → yol ağı → yerleşim →
+landmark → patika. Landmark ve patika yerleşimlerden sonra gelir, çünkü
+onların çekirdeğinden uzak durur; yol ağını değiştirmez, yalnız ona bağlanır.
+
+| Dilim | İş | Dosyalar | Yapan | Bekler |
+|---|---|---|---|---|
+| PRI.4a | Harita kenarı: rölyef, nehir kapıları, bant ormanı, kenar görünürlük ölçümü | `edgeRim.ts`, `briefTerrain.ts`, `worldBrief.ts`, `randomWorld.ts`, `groundCover.ts` | Codex `gpt-6.3-astra` | — |
+| PRI.4b | Landmark seçimi | `landmarkSites.ts` + test | Codex `gpt-6.3-astra` | — |
+| PRI.4c | Patika ağı | `pathNetwork.ts` + test | Codex `gpt-6.3-astra` | 4b |
+| PRI.4d | Rastgele dünyaya bağlama, brief, plan görüntüsü | `randomWorld.ts`, `networkSheet.mjs` | Claude | 4a, 4c |
+| PRI.4e | Yol aşamasında patika: kazı sınırı, profil, rapor | `stages/roads.ts`, `roadNetworkCheck.ts` | Codex `gpt-6.2-sol` | 4d |
+| PRI.4f | Patika kenarı ve bitki koridoru | `groundCover.ts`, foliage / kaya kuralları | Claude | 4e |
+| PRI.4g | Referans dünyalar, ölçüm, çekim | `tests/smoke/pri/` | Claude | 4f |
+
+Kenar rölyefi bandın içinde kalır; bandın iç tarafındaki zemin ve dolayısıyla
+yol ağının gördüğü arazi değişmez. Nehir haritadan çıkacaksa rölyefte alçak,
+kıvrık bir kapıdan geçer. Elle yazılmış ve eski brief'ler alanı vermediği için
+aynı baytları üretir.
 
 - [ ] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar
       bandında rölyef yükselir (dağ ya da sırt; `macroRelief` ve vadinin
@@ -573,6 +592,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+16 Aralık 2026 · v0.13. PRI.3 görsel kabulle kapandı. PRI.4 yedi dilime
+bölündü; PRI.4a ve PRI.4b–c başladı.
 
 16 Aralık 2026 · v0.12. Üretilen yolların düşey dalgalanması giderildi (`71585507`).
 Kullanıcı L01'de gördü: yol eğim sınırına sığdığı her yerde zemini kopyalıyor,

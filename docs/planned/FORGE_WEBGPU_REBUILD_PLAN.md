@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.23 · [PRI.3](PRI_PROCEDURAL_ROADS_PLAN.md) (yol ağı) görsel kabulle kapandı. Sırada PRI.4 var: harita kenarı, landmark'lar ve patikalar.
+
 16 Aralık 2026 — v3.22 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) üretilen yolların düşey dalgalanması giderildi (`71585507`): yol sınıfına göre yumuşatılmış profil, aynı eğim ve 4 m kazı / dolgu sınırları içinde. Görsel kabul kullanıcıda.
 
 16 Aralık 2026 — v3.21 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) teknik kısmı tamam (`4eafedf1`, `2fb81939`, `0b5346ba`): 24 dünyada yol ağı ölçütleri geçiyor, dağda dolgu 8,4 m'den 4 m'ye indi, uzun nehirler artık çizimden düşmüyor. Görsel kabul kullanıcıda.
