@@ -31,6 +31,8 @@ export const WALL_THICKNESS = WALL_FALLOFF;
 /** A fill wall stands this far above its pad (a parapet); a cut wall reaches this far below it. */
 export const WALL_PARAPET = 0.4;
 export const WALL_FOOTING = 0.4;
+/** A cut wall's top steps down with the ground behind it in steps of about this, metres. */
+export const WALL_TOP_STEP = 0.5;
 /** A height difference in an opening above this gets steps, metres. */
 export const STEP_FREE = 0.4;
 /** Steps rise at this angle, degrees. */
@@ -63,6 +65,8 @@ export interface PadOpening {
   /** A point on (or next to) the pad's edge. */
   at: WorldPoint;
   width: number;
+  /** The steps in it, when the caller measured them to a street (`entrance.ts`); null: it needs none. */
+  stair?: PadStair | null;
 }
 
 export interface RetainedPad {
@@ -98,6 +102,8 @@ export function retainPad(
   sampleHeight: Sample,
   openings: readonly PadOpening[] = [],
   skipEdges: readonly number[] = [],
+  /** How far the pad's blend really reaches (`wallBlend`); past `WALL_FALLOFF` a wall covers only its first part. */
+  blend = WALL_FALLOFF,
 ): RetainedPad {
   const centre = centroid(polygon);
   const walls: PadWall[] = [];
@@ -114,13 +120,13 @@ export function retainPad(
 
     // Ground beside the edge, every metre.
     const count = Math.max(2, Math.ceil(span) + 1);
-    const samples: Array<{ s: number; diff: number | null }> = [];
+    const samples: EdgeSample[] = [];
     for (let k = 0; k < count; k += 1) {
       const s = (span * k) / (count - 1);
       const [x, z] = add(add(a, along, s), normal, WALL_PROBE);
       const ground = sampleHeight(x, z);
       const diff = ground === null ? null : ground - level;
-      samples.push({ s, diff });
+      samples.push({ s, diff, behind: blend > WALL_FALLOFF ? behindWall(x - normal[0], z - normal[1], level, sampleHeight, blend) : diff });
       if (diff !== null) { maxCut = Math.max(maxCut, diff); maxFill = Math.max(maxFill, -diff); }
     }
     const kindOf = (diff: number | null): "cut" | "fill" | null => (diff === null ? null : diff > WALL_THRESHOLD ? "cut" : diff < -WALL_THRESHOLD ? "fill" : null);
@@ -129,7 +135,7 @@ export function retainPad(
     const gaps = openings.flatMap((opening) => {
       const rel = sub(opening.at, a);
       const s = dot(rel, along), off = Math.abs(dot(rel, normal));
-      return s >= -opening.width / 2 && s <= span + opening.width / 2 && off <= WALL_PROBE + 1 ? [{ s, width: opening.width }] : [];
+      return s >= -opening.width / 2 && s <= span + opening.width / 2 && off <= WALL_PROBE + 1 ? [{ s, width: opening.width, stair: opening.stair }] : [];
     });
 
     // Runs of one kind, cut back by the openings.
@@ -147,8 +153,9 @@ export function retainPad(
             .filter(([s0, s1]) => s1 - s0 > 0.5);
         }
         const bottom = kind === "cut" ? level - WALL_FOOTING : level + Math.min(...run) - WALL_FOOTING;
-        const top = kind === "cut" ? level + Math.max(...run) : level + WALL_PARAPET;
+        if (kind === "cut") pieces = pieces.flatMap((piece) => stepTops(piece, samples));
         for (const [s0, s1] of pieces) {
+          const top = kind === "cut" ? level + highestBeside(s0, s1, samples) : level + WALL_PARAPET;
           // Centred on the edge's outside face.
           walls.push({
             from: roundPoint(add(add(a, along, s0), normal, WALL_THICKNESS / 2)),
@@ -162,6 +169,10 @@ export function retainPad(
 
     // Steps in an opening that meets a height difference, on its low side.
     for (const gap of gaps) {
+      if (gap.stair !== undefined) {
+        if (gap.stair) stairs.push(gap.stair);
+        continue;
+      }
       const s = Math.max(0, Math.min(span, gap.s));
       const nearest = samples.reduce((best, sample) => (Math.abs(sample.s - s) < Math.abs(best.s - s) ? sample : best));
       if (nearest.diff === null || Math.abs(nearest.diff) <= STEP_FREE) continue;
@@ -180,6 +191,37 @@ export function retainPad(
     }
   });
   return { walls, stairs, maxCut: round(maxCut, 2), maxFill: round(maxFill, 2) };
+}
+
+/** Ground over the pad, beside an edge; `behind`: at a wall's outer face once the pad is baked. */
+interface EdgeSample { s: number; diff: number | null; behind: number | null }
+
+/** At the wall's outer face a wider blend has only part of the cut back: the ground rises on behind the wall. */
+function behindWall(x: number, z: number, level: number, sampleHeight: Sample, blend: number): number | null {
+  const ground = sampleHeight(x, z);
+  const t = WALL_THICKNESS / blend;
+  return ground === null ? null : (ground - level) * t * t * (3 - 2 * t);
+}
+
+/** Highest ground over the pad beside `s0`..`s1` of an edge, read half a sample past its ends. */
+function highestBeside(s0: number, s1: number, samples: readonly EdgeSample[]): number {
+  const reach = samples[1]!.s / 2 + 1e-6;
+  return Math.max(...samples.flatMap(({ s, behind }) => (behind !== null && s >= s0 - reach && s <= s1 + reach ? [behind] : [])));
+}
+
+/** Cuts a wall piece where the ground behind it has moved `WALL_TOP_STEP` from where the piece began. */
+function stepTops([s0, s1]: [number, number], samples: readonly EdgeSample[]): Array<[number, number]> {
+  const pieces: Array<[number, number]> = [];
+  let start = s0, low = Infinity, high = -Infinity;
+  for (const { s, behind } of samples) {
+    if (behind === null || s < s0 || s > s1) continue;
+    low = Math.min(low, behind); high = Math.max(high, behind);
+    if (high - low <= WALL_TOP_STEP || s - start < 1 || s1 - s < 1) continue;
+    pieces.push([start, s]);
+    start = s; low = high = behind;
+  }
+  pieces.push([start, s1]);
+  return pieces;
 }
 
 /** A rectangle given by its centre, unit axes and extents (`front` towards `-inward`). */

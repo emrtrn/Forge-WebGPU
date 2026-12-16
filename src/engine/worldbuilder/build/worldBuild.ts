@@ -508,6 +508,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         id: terrain.id,
         min: [def.origin[0], def.origin[2]],
         max: [def.origin[0] + tilesX * tileSpan, def.origin[2] + tilesZ * tileSpan],
+        spacing: terrain.spacing,
         layers: def.layers.map(({ id, name }) => ({ id, name })),
         roadLayer: cover?.roles.road ?? PILOT_TUNING.roadLayer,
         splines: def.splines ?? [],

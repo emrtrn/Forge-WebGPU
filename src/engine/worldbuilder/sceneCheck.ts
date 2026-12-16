@@ -11,8 +11,12 @@
  * - an entrance meets its pad off level: a road ending at a pad's edge more
  *   than `ENTRANCE_STEP` above or below the pad.
  *
+ * - a pad cannot be entered from its street: its steps do not reach the ground
+ *   there, are too steep, or the bare ground is; and steps standing on a road.
+ *
  * Pure and deterministic; dependency-free.
  */
+import { STAIR_MAX_ANGLE_DEG, type EntranceRequest } from "./entrance.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
@@ -22,7 +26,8 @@ import { polygonsOverlap } from "./parcels.ts";
 import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import type { StreetPatterns } from "./stage.ts";
-import { STEP_RISE } from "./terraces.ts";
+import { polygonHitsCorridor, type CorridorLine } from "./streetCorridor.ts";
+import { STEP_FREE, STEP_RISE, type PadStair } from "./terraces.ts";
 import type { WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 
@@ -47,7 +52,7 @@ export interface CheckPad {
 }
 
 export interface SceneIssue {
-  kind: "roadCrossesPad" | "entranceStep";
+  kind: "roadCrossesPad" | "entranceStep" | "entranceAccess" | "stairsOnRoad";
   road: string;
   pad: string;
   message: string;
@@ -173,6 +178,46 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
   return issues;
 }
 
+export interface CheckEntrance extends EntranceRequest {
+  pad: string;
+  /** Every flight of the pad. */
+  stairs: readonly PadStair[];
+}
+
+/** Each entrance walked from its road edge to its pad, and every pad's flights against the roads. */
+export function checkEntrances(entrances: readonly CheckEntrance[], pads: ReadonlyArray<{ id: string; stairs?: readonly PadStair[] }>,
+  roads: ReadonlyArray<CorridorLine & { id: string }>): SceneIssue[] {
+  const issues: SceneIssue[] = [];
+  const steepest = Math.tan((STAIR_MAX_ANGLE_DEG * Math.PI) / 180) + 0.02;
+  for (const { pad, at, outward, level, room, blend, ground, stairs } of entrances) {
+    const out = ([x, z]: WorldPoint): number => (x - at[0]) * outward[0] + (z - at[1]) * outward[1];
+    const aside = ([x, z]: WorldPoint): number => Math.abs((x - at[0]) * outward[1] - (z - at[1]) * outward[0]);
+    const stair = stairs.find(({ foot, head }) => aside(foot) < 0.1 && aside(head) < 0.1 && Math.max(out(foot), out(head)) > 0.1);
+    const report = (problem: string): void => void issues.push({ kind: "entranceAccess", road: "", pad, message: `pad ${pad}: ${problem}` });
+    if (!stair) {
+      const drop = Math.abs((ground(at[0] + outward[0] * room, at[1] + outward[1] * room) ?? level) - level);
+      if (drop > STEP_FREE && drop > Math.min(room, blend) * steepest) report(`its street is ${round(drop)} m off its level, without steps`);
+      continue;
+    }
+    const up = out(stair.foot) < out(stair.head);
+    const [end, landing] = up ? [stair.head, stair.high] : [stair.foot, stair.low];
+    const off = Math.abs((ground(end[0], end[1]) ?? landing) - landing);
+    if (off > ENTRANCE_STEP) report(`its steps end ${round(off)} m off the ground at the street`);
+    else if (stair.high - stair.low > steepest * Math.hypot(stair.head[0] - stair.foot[0], stair.head[1] - stair.foot[1])) report("its steps are too steep");
+  }
+  for (const { id, stairs } of pads) {
+    for (const { foot, head, width } of stairs ?? []) {
+      const length = Math.hypot(head[0] - foot[0], head[1] - foot[1]) || 1;
+      const side: WorldPoint = [-(head[1] - foot[1]) / length * width / 2, (head[0] - foot[0]) / length * width / 2];
+      const flight: WorldPoint[] = [[foot[0] + side[0], foot[1] + side[1]], [head[0] + side[0], head[1] + side[1]],
+        [head[0] - side[0], head[1] - side[1]], [foot[0] - side[0], foot[1] - side[1]]];
+      const road = roads.find((line) => polygonHitsCorridor(flight, [line], -0.1));
+      if (road) issues.push({ kind: "stairsOnRoad", road: road.id, pad: id, message: `steps of pad ${id} stand on road ${road.id}` });
+    }
+  }
+  return issues;
+}
+
 type Height = (x: number, z: number) => number | null;
 
 /** Equal-area samples, clipped at the map edge. The ring follows the grown outline,
@@ -279,6 +324,7 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
       collisions: {
         roadPad: issues.filter(issue => issue.kind === "roadCrossesPad").length,
         entranceStep: issues.filter(issue => issue.kind === "entranceStep").length,
+        entrances: issues.filter(issue => issue.kind === "entranceAccess" || issue.kind === "stairsOnRoad").length,
         padPairs: issues.filter(issue => issue.kind === "padOverlap").length,
         buildingPairs: issues.filter(issue => issue.kind === "buildingOverlap").length,
       },

@@ -33,12 +33,13 @@
  */
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
-import { FOUNDATION, planBuilding, type PlannedBuilding } from "../buildings.ts";
+import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, type PlannedBuilding } from "../buildings.ts";
+import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import { roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
-import { checkOverlaps, checkScene } from "../sceneCheck.ts";
+import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
 import { retainPad, STEP_RISE, terracePad, WALL_FALLOFF, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
@@ -54,9 +55,6 @@ export function buildingPlacementId(parcelId: string): string {
 
 /** Cut or fill above this at a footprint corner is reported, metres. */
 const GRADING_REPORT = 2;
-/** Width of the opening at a lot's street entrance, metres (an open lot's is wider). */
-const ENTRANCE_WIDTH = 3;
-const OPEN_ENTRANCE_WIDTH = 6;
 const WALL_COLOR = "#9a978e";
 const STAIR_COLOR = "#b5afa2";
 /** Mixed into the settlement seed so the building stream differs from the others. */
@@ -76,6 +74,9 @@ export const buildingsStage: WorldStage = {
     }
     const placementOf = new Map<string, string>();
     const corridors = streetLines(input).lines;
+    const finished = roadGround(input.terrains, input.sampleHeight);
+    const blend = wallBlend(input.terrains);
+    const entrances: CheckEntrance[] = [];
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -104,7 +105,7 @@ export const buildingsStage: WorldStage = {
         const landUse = host.landUse ?? spec?.landUse ?? roleLandUse(role, "any", profile);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const building = planBuilding({
-          lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, random, sampleHeight: input.sampleHeight,
+          lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
         });
         if (!building) {
           warnings.push(`${name}: parcel ${host.id} (${role}) has no room for a building or is off the terrain; skipped`);
@@ -119,7 +120,8 @@ export const buildingsStage: WorldStage = {
       let wallCount = 0, stairCount = 0, terraced = 0;
       planned.forEach(({ id, role, host, building }, index) => {
         const previous = recipe.generated.pads.filter((pad) => (pad.building ?? pad.id) === id);
-        const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight);
+        const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
+        if (building.approach) entrances.push({ pad: id, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] });
         if (ground.length > 1) terraced += 1;
         if (building.storeys > 0 || ground.length === 1) {
           const top = building.pad.height + building.height;
@@ -182,7 +184,7 @@ export const buildingsStage: WorldStage = {
       id: line.id, width: 2 * Math.max(...line.halfWidths),
       points: line.points.map(([x, z], i): [number, number, number] => [x, line.heights![i]!, z]),
     }] : []);
-    const roadIssues = checkScene(roads, pads);
+    const roadIssues = [...checkScene(roads, pads), ...checkEntrances(entrances, pads, corridors)];
     const padOverlaps = checkOverlaps("padOverlap", pads.map(pad => ({ ...pad, group: pad.building ?? pad.id })));
     const padById = new Map(pads.map(pad => [pad.id, pad]));
     const footprints = placements.flatMap(({ placement }) => {
@@ -257,6 +259,8 @@ function padsFor(
   mayTerrace: boolean,
   previous: readonly GeneratedPad[],
   sampleHeight: StageInput["sampleHeight"],
+  finished: StageInput["sampleHeight"],
+  blend: number,
 ): GeneratedPad[] {
   if (previous.length > 0) {
     const first = previous[0]!;
@@ -270,16 +274,19 @@ function padsFor(
   const strips = split ? terraces.terraces : [{ polygon: building.pad.polygon, level: building.pad.height }];
   const last = strips.length - 1;
   return strips.map((strip, k) => {
-    const openings = k === 0 ? [{ at: building.entrance, width: building.storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH }] : [];
+    const openings = k === 0 ? [{
+      at: building.entrance, width: building.storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH,
+      ...(building.approach ? { stair: planEntrance({ ...building.approach, level: strip.level }).stair } : {}),
+    }] : [];
     // Edges shared with a neighbouring terrace: the front (0) of every terrace but the first, the back (2) of every but the last.
     const skip = [...(k > 0 ? [0] : []), ...(k < last ? [2] : [])];
-    const retained = retainPad(strip.polygon, strip.level, sampleHeight, openings, skip);
+    const retained = retainPad(strip.polygon, strip.level, finished, openings, skip, blend);
     // The wall pieces and steps between terrace k - 1 and k belong to terrace k.
     const walls = [...retained.walls, ...(split && k > 0 ? terraces.walls.filter((wall) => wall.boundary === k) : [])].map(({ from, to, bottom, top }) => ({ from, to, bottom, top }));
     const stairs = [...retained.stairs, ...(split && k > 0 ? terraces.stairs.filter((stair) => stair.boundary === k) : [])].map(({ foot, head, width, low, high }) => ({ foot, head, width, low, high }));
     const pad: GeneratedPad = { id: k === 0 ? id : terraceId(id, k), settlement, polygon: strip.polygon, height: strip.level };
     if (k > 0) pad.building = id;
-    if (walls.length > 0 || split) pad.falloff = WALL_FALLOFF;
+    if (walls.length > 0 || stairs.length > 0 || split) pad.falloff = WALL_FALLOFF;
     if (walls.length > 0) pad.walls = walls;
     if (stairs.length > 0) pad.stairs = stairs;
     return pad;

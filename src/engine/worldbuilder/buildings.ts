@@ -19,6 +19,8 @@
  * mean ground height under the footprint (its quarter points; cut and fill
  * balance on a plane). The pad is checked against street carriageways, and
  * the footprint shrinks as far as 50% before the lot is skipped.
+ * On a slope the building steps back inside its lot until a flight of steps
+ * fits between the road and the pad (`entrance.ts`).
  * The pad is data; the editor's Apply Pads bakes it (decision 19). The box stands
  * `FOUNDATION` below the pad level, not on the ground: after the bake its
  * corners are at the pad level, and a box measured from the ground would move,
@@ -27,11 +29,12 @@
  *
  * Pure and deterministic. Dependency-free.
  */
+import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
 import { mergedPolygon } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
-import { polygonHitsCorridor, type CorridorLine } from "./streetCorridor.ts";
-import type { PadFrame } from "./terraces.ts";
+import { polygonHitsCorridor } from "./streetCorridor.ts";
+import { STAIR_ANGLE_DEG, terracePad, WALL_FALLOFF, type PadFrame } from "./terraces.ts";
 import type { LandUse } from "./vocabulary.ts";
 
 /** Placeholder colour per land use (§13.4 table); a fork's profile overrides per role. */
@@ -57,6 +60,13 @@ export const PAD_FALLOFF = 4;
 export const FOUNDATION = 0.5;
 /** Thickness of an open role's slab, metres. */
 export const SLAB_HEIGHT = 0.2;
+/** Width of the opening at a lot's street entrance, metres (an open lot's is wider). */
+export const ENTRANCE_WIDTH = 3;
+export const OPEN_ENTRANCE_WIDTH = 6;
+/** A street farther than this past the setback is not the one the lot fronts, metres. */
+const STREET_REACH = 10;
+/** A building steps back by this much per try to make room for its steps, metres. */
+const STEP_BACK = 0.5;
 /** Footprint when the profile does not describe the role, metres. */
 const DEFAULT_FOOTPRINT = { width: [8, 12] as [number, number], depth: [8, 11] as [number, number] };
 
@@ -66,7 +76,11 @@ export interface BuildingRequest {
   landUse: LandUse;
   spec: BuildingRoleSpec | undefined;
   parcel: ParcelSpec | undefined;
-  corridors?: readonly CorridorLine[];
+  corridors?: readonly RoadLine[];
+  /** The ground once the roads are baked (`roadGround`); with it, entrances are fitted to the street. */
+  roadGround?: (x: number, z: number) => number | null;
+  /** `wallBlend` of the terrain. */
+  blend?: number;
   random: () => number;
   sampleHeight: (x: number, z: number) => number | null;
 }
@@ -87,6 +101,8 @@ export interface PlannedBuilding {
   /** The pad rectangle (`front` towards the street) and the middle of its street edge. */
   frame: PadFrame;
   entrance: WorldPoint;
+  /** The way to the realised street in front; absent when there is none. `level` is the planned one. */
+  approach?: EntranceRequest;
   /** Largest height the pad cuts or fills at a footprint corner, metres. */
   grading: number;
   /** The lot or corridor clearance forces a footprint below the role's minimum. */
@@ -124,12 +140,12 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const yawDeg = (Math.atan2(-inward[0], -inward[1]) * 180) / Math.PI;
   const frontMargin = Math.min(PAD_MARGIN, setback);
 
-  function atScale(scale: number): PlannedBuilding | null {
+  function atScale(scale: number, gap = 0, margin = 0): PlannedBuilding | null {
     const scaledWidth = width * scale;
     const scaledDepth = depth * scale;
     const center: WorldPoint = [
-      mid.point[0] + inward[0] * (setback + scaledDepth / 2),
-      mid.point[1] + inward[1] * (setback + scaledDepth / 2),
+      mid.point[0] + inward[0] * (setback + gap + margin + scaledDepth / 2),
+      mid.point[1] + inward[1] * (setback + gap + margin + scaledDepth / 2),
     ];
     // The quarter points sit at the pad level after baking, even when the corners blend into the falloff.
     const probes = rectangle(center, mid.tangent, inward, scaledWidth / 4, scaledDepth / 4, scaledDepth / 4).map(([x, z]) => request.sampleHeight(x, z));
@@ -138,7 +154,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     const padHeight = round((probes as number[]).reduce((sum, value) => sum + value, 0) / probes.length, 2);
     const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
     const halfAlong = scaledWidth / 2 + PAD_MARGIN;
-    const padFront = scaledDepth / 2 + frontMargin;
+    const padFront = scaledDepth / 2 + frontMargin + margin;
     const padBack = scaledDepth / 2 + PAD_MARGIN;
     return {
       center,
@@ -161,14 +177,48 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     };
   }
 
-  const { corridors } = request;
+  const { corridors, roadGround, blend = WALL_FALLOFF } = request;
   const building = atScale(1);
-  if (!building || !corridors || !polygonHitsCorridor(building.pad.polygon, corridors)) return building;
-  for (const scale of [0.9, 0.8, 0.7, 0.6, 0.5]) {
-    const candidate = atScale(scale);
-    if (candidate && !polygonHitsCorridor(candidate.pad.polygon, corridors)) return candidate;
+  if (!building || !corridors) return building;
+  const outward: WorldPoint = [-inward[0], -inward[1]];
+  /** How the building's entrance meets the street `room` metres off the pad. */
+  const approachOf = (candidate: PlannedBuilding, room: number, margin: number): EntranceRequest => {
+    // An open lot is entered on its first terrace.
+    const terrace = storeys === 0 ? terracePad(candidate.frame, request.sampleHeight)?.terraces[0] : undefined;
+    return {
+      at: candidate.entrance, outward, level: terrace?.level ?? candidate.pad.height, room, blend, ground: roadGround!,
+      width: storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH,
+      inside: terrace ? distance(terrace.polygon[0]!, terrace.polygon[3]!) : frontMargin + margin,
+    };
+  };
+  let fallback: PlannedBuilding | null = null;
+  for (const scale of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
+    const plain = scale === 1 ? building : atScale(scale);
+    if (!plain) continue;
+    const clear = !polygonHitsCorridor(plain.pad.polygon, corridors);
+    const [left, right] = plain.pad.polygon;
+    const room = roadGround ? streetRoom(left!, right!, outward, corridors, setback + STREET_REACH) : null;
+    if (room === null) {
+      if (clear) return fallback ?? plain;
+      continue;
+    }
+    const spare = Math.max(0, lotDepth - setback - REAR_CLEARANCE - plain.depth);
+    for (const angle of [STAIR_ANGLE_DEG, STAIR_MAX_ANGLE_DEG]) {
+      let down = false;
+      for (let back = 0; back <= spare; back += STEP_BACK) {
+        // A street above the pad needs only the pad's blend outside; the rest of the flight lies in its front margin.
+        const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
+        const candidate = back === 0 ? plain : atScale(scale, gap, back - gap);
+        if (!candidate || polygonHitsCorridor(candidate.pad.polygon, corridors)) continue;
+        const approach = approachOf(candidate, room + gap, back - gap);
+        const flight = flightAt(approach, angle);
+        if (flight.fits) return { ...candidate, approach };
+        fallback ??= { ...candidate, approach };
+        down = flight.down;
+      }
+    }
   }
-  return null;
+  return fallback;
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */

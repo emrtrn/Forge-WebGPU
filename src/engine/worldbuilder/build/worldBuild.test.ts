@@ -121,7 +121,7 @@ describe("buildWorldFromBrief", () => {
     expect(town!.dwellings).toEqual({ requested: 60, built: 60 });
     expect(town!.requested).toBe(65);
     expect(town!.unmet).toEqual([]);
-    expect(town!.collisions).toEqual({ roadPad: 0, entranceStep: 0, padPairs: 0, buildingPairs: 0 });
+    expect(town!.collisions).toEqual({ roadPad: 0, entranceStep: 0, entrances: 0, padPairs: 0, buildingPairs: 0 });
     expect(town!.capacity!.avenueLengthM).toBeGreaterThan(0);
     expect(result.recipe.plan.roadGraph.edges).toHaveLength(1);
   }, 45_000);

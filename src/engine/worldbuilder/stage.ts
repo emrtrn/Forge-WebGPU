@@ -32,6 +32,8 @@ export interface StageTerrain {
   /** XZ box the tile grid covers, world metres. */
   readonly min: WorldPoint;
   readonly max: WorldPoint;
+  /** Grid spacing, metres: how sharply a pad can meet the ground around it. Absent: 1. */
+  readonly spacing?: number;
   readonly layers: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   /** The paint layer every road and street paints: the ground cover's `roles.road` (PRI-K1). Absent: roads carry no paint. */
   readonly roadLayer?: string;
