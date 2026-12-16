@@ -51,6 +51,7 @@ import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
   briefElevationToWorld,
   briefToWorld,
+  NATURAL_LANDMARK,
   briefWorldBounds,
   DEFAULT_VALLEY_RELIEF,
   type BriefValley,
@@ -295,7 +296,7 @@ function valleyShapeGround(shape: ValleyShape, seed: number, x: number, z: numbe
 /** PSL.1R: shaping, drainage and geology see only the natural landscape.
  * Keep the full brief for objects, road splines, vegetation and building pads. */
 export function naturalLandscape(brief: WorldBrief): WorldBrief {
-  return { ...brief, settlements: [], roads: { nodes: [], edges: [] } };
+  return { ...brief, settlements: [], roads: { nodes: [], edges: [] }, landmarks: brief.landmarks.filter(({ role }) => !role.startsWith(NATURAL_LANDMARK)) };
 }
 
 /** Shared geometry for macro and local relief protection. */

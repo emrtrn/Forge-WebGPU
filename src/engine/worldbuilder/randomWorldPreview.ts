@@ -53,6 +53,7 @@ export interface RandomWorldPreview {
   /** World side length, metres. */
   extent: number;
   settlements: Array<{ id: string; type: string; at: PreviewPoint; radius: number }>;
+  landmarks: Array<{ id: string; at: PreviewPoint }>;
   roads: Array<{ id: string; roadClass: string; points: PreviewPoint[] }>;
   rivers: Array<{ id: string; points: PreviewPoint[]; width: number }>;
   lakes: Array<{ id: string; polygon: PreviewPoint[] }>;
@@ -122,7 +123,7 @@ export function randomWorldPreview(
   }
 
   const densities = { forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields) };
-  // Random worlds have no landmarks, so nothing keeps the ground open but the settlements.
+  // A random world's landmarks are natural places, so nothing keeps the ground open but the settlements.
   const paint = coverPaint(cover, brief, terrain, densities, { clearings: [], snowLine: coverSnowLine(cover, heights) });
   const colors = cover.layers.map((layer) => hexColor(layer.color));
   const forestIndex = cover.layers.findIndex(({ id }) => id === cover.roles.forest);
@@ -189,6 +190,7 @@ export function randomWorldPreview(
       at: toUv(briefToWorld(brief, settlement.center)),
       radius: (settlement.radius ?? 150) / width,
     })),
+    landmarks: brief.landmarks.map(({ id, at }) => ({ id, at: toUv(briefToWorld(brief, at)) })),
     roads: brief.roads.edges.flatMap((edge) => {
       const [from, to] = [nodes.get(edge.from), nodes.get(edge.to)];
       const guide = (edge.corridor ?? []).map((p) => toUv(briefToWorld(brief, p)));

@@ -98,6 +98,7 @@ import {
   briefToWorld,
   briefWorldBounds,
   GROUND_VEGETATION_FACTORS,
+  NATURAL_LANDMARK,
   worldBriefRecipe,
   type BriefModel,
   type WorldBrief,
@@ -677,6 +678,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     groups.set(assetId, [...(groups.get(assetId) ?? []), placement]);
   };
   for (const landmark of brief.landmarks) {
+    if (landmark.role.startsWith(NATURAL_LANDMARK)) continue;
     const assetId = models.assetId(landmark.role, null, stablePick(landmark.id));
     if (!assetId) {
       warnings.push(`landmark ${landmark.id}: no model row for ${landmark.role}; nothing placed`);

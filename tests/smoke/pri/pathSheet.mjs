@@ -62,7 +62,7 @@ function overlay(graph, landmarks, settlements, scale) {
 async function plan(size, landform, cover, settlements, seed) {
   const key = [size, seed, cover, Number(!!settlements.length), landform].join("-");
   const input = values.briefs ? JSON.parse(await readFile(join(values.briefs, key + ".json"), "utf8"))
-    : networkBrief(size, landform, seed, cover, settlements, landform === "island" ? 0 : 1);
+    : networkBrief(size, landform, seed, cover, settlements, landform === "island" ? 0 : 1, { paths: false });
   const world = networkWorld(input);
   const { bounds, band, land, terrain, rivers, lines, nodes } = world;
   const { lakes, ocean } = terrain;

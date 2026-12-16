@@ -10,7 +10,7 @@
 // Vitest; 7 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { lakeBedDistance } from "../terrain/lakeBed.ts";
 import { insidePolygon, sourceDistance } from "./field.ts";
 import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeight, oceanBedDepth, oceanLandDistance } from "./island.ts";
@@ -468,6 +468,31 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         assert.ok(roads.length >= (type === "hamlet" ? 1 : 2), `${landform} ${id}: ${roads.length} roads`);
         if (type !== "hamlet") assert.ok(roads.every(edge => edge.roadClass !== "track"), `${landform} ${id}: only tracks`);
         assert.deepEqual(world.roads.nodes.find(node => node.id === id)!.at, center);
+      }
+    }
+  });
+
+  check("random world: footpaths lead from the roads to natural landmarks and change neither", () => {
+    for (const landform of LANDFORMS) {
+      const options: Partial<RandomWorldOptions> = { landform, size: "2km", rivers: landform === "island" ? 0 : 1, lakes: 1, cover: "forest", settlements: [{ type: "village" }] };
+      const open = brief(options), world = brief({ ...options, paths: true });
+      assert.deepEqual([open.landmarks, open.roads.edges.some(edge => edge.roadClass === "path")], [[], false]);
+      assert.ok(world.landmarks.length >= 3, `${landform}: ${world.landmarks.length} landmarks`);
+      // The ground, and the coast planned on it, are the ones the paths were laid on.
+      assert.deepEqual(naturalLandscape(world), naturalLandscape(open));
+      assert.deepEqual(world.settlements, open.settlements);
+      const length = (of: WorldBrief) => {
+        const at = new Map(of.roads.nodes.map(node => [node.id, node.at]));
+        return of.roads.edges.filter(edge => edge.roadClass !== "path").reduce((sum, edge) => {
+          const line = [at.get(edge.from)!, ...edge.corridor ?? [], at.get(edge.to)!];
+          return sum + line.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - line[i]![0], p[1] - line[i]![1]), 0);
+        }, 0);
+      };
+      assert.ok(Math.abs(length(world) - length(open)) < 2, `${landform}: the roads keep their course`);
+      for (const { id, role, at } of world.landmarks) {
+        assert.ok(role.startsWith("landmark."));
+        assert.deepEqual(world.roads.nodes.find(node => node.id === id)!.at, at);
+        assert.ok(world.roads.edges.some(edge => edge.roadClass === "path" && (edge.from === id || edge.to === id)), `${landform} ${id}: no path`);
       }
     }
   });

@@ -21,7 +21,7 @@ function world(size: WorldSize, landform: Landform, seed: number): LandmarkReque
   const water = landform === "island" ? 0 : 1;
   const choices = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, size, landform, cover,
     settlements: size === "2km" ? ["village"] : [], rivers: water, lakes: water });
-  const raw = randomWorldBrief({ id: "test", name: "Test", ...choices });
+  const raw = randomWorldBrief({ id: "test", name: "Test", ...choices, paths: false });
   const { brief, issues } = normalizeWorldBrief(raw.brief);
   assert(brief, issues.join(", "));
   const bounds = briefWorldBounds(brief), land = siteLandscape(brief), { terrain } = land;

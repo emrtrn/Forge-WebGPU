@@ -44,7 +44,7 @@ export const generatedRoad = (id: string): boolean => /^net-e\d+$/.test(id);
 
 /** Use saved geometry and keep the plan's node identities across trimmed junctions. */
 export function builtRoadNetwork(input: StageInput, run: StageRun, measurements: RoadMeasurements): BuiltRoadNetwork {
-  const { roadGraph, settlements } = input.recipe.plan;
+  const { roadGraph, settlements, landmarks } = input.recipe.plan;
   const bounds = roadBounds(input);
   const nodes = roadGraph.nodes.map(({ id, position }) => ({ id, at: position }));
   const positions = new Map(nodes.map(n => [n.id, n.at]));
@@ -78,7 +78,7 @@ export function builtRoadNetwork(input: StageInput, run: StageRun, measurements:
     return [{ id, from, to, roadClass, points }];
   });
   const report = checkRoadNetwork({ bounds, band: roadEdgeBand(bounds), nodes, edges,
-    purposes: settlements.map(s => ({ at: s.center, radius: planningCore(s) })) });
+    purposes: [...settlements.map(s => ({ at: s.center, radius: planningCore(s) })), ...landmarks.map(l => ({ at: l.position, radius: 1 }))] });
   const issues = roadGraph.edges.some(e => generatedRoad(e.id)) ? roadNetworkIssues(report) : [];
   const bridges = run.placements.filter(p => p.placement.role === "structure.bridge").length;
   return { report, issues, tightBends, overLimitGrades, gradeChanges, bridges, omittedEdges, maxCut, maxFill,

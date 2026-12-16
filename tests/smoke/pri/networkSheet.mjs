@@ -19,7 +19,7 @@ import { briefToWorld, briefWorldBounds, normalizeWorldBrief } from "../../../sr
 import { REPO_ROOT } from "../renderPaths.ts";
 
 const geologyProfile = normalizeGeologyProfile(JSON.parse(await readFile(join(REPO_ROOT, GEOLOGY_PROFILES.granite.slice(7)), "utf8")).data);
-const classes = ["collector", "local", "track"];
+const classes = ["collector", "local", "track", "path"];
 const grid = 320, side = 640;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const escape = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -81,11 +81,11 @@ function terrain(land, ocean, [x0, z0], width, height) {
   return { image: terrainPng(pixels), interval };
 }
 
-export function networkBrief(size, landform, seed, cover, settlementTypes, lakes = 1) {
+export function networkBrief(size, landform, seed, cover, settlementTypes, lakes = 1, options = {}) {
   const choices = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, size, landform, seed, settlements: settlementTypes,
     rivers: landform === "island" ? 0 : 1, lakes, ...(cover ? { cover } : {}) });
   const start = performance.now();
-  const { brief: raw, notes } = randomWorldBrief({ ...choices, id: "test", name: "Test" }, geologyProfile);
+  const { brief: raw, notes } = randomWorldBrief({ ...choices, ...options, id: "test", name: "Test" }, geologyProfile);
   const planningMs = performance.now() - start;
   return { choices, raw, notes, planningMs };
 }
@@ -101,12 +101,13 @@ export function networkWorld({ choices, raw, notes, planningMs }) {
   const lines = brief.roads.edges.map(edge => ({ ...edge,
     points: [at.get(edge.from), ...(edge.corridor ?? []).map(p => briefToWorld(brief, p)), at.get(edge.to)] }));
   const settlements = brief.settlements.map(s => ({ type: s.type, at: briefToWorld(brief, s.center), radius: planningCore(s) }));
+  const landmarks = brief.landmarks.map(l => ({ id: l.id, at: briefToWorld(brief, l.at), radius: 1 }));
   const { min, max } = bounds, width = max[0] - min[0], height = max[1] - min[1];
-  return { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, min, width, height, band, terrain };
+  return { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, landmarks, min, width, height, band, terrain };
 }
 
 function plan(size, landform, seed, cover, settlementTypes, lakes) {
-  const { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, min, width, height, band, terrain } =
+  const { choices, notes, planningMs, bounds, land, rivers, nodes, lines, settlements, landmarks, min, width, height, band, terrain } =
     networkWorld(networkBrief(size, landform, seed, cover, settlementTypes, lakes));
   let total = 0, collector = 0, west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
   for (const { roadClass, points } of lines) for (const [i, [x, z]] of points.entries()) {
@@ -117,7 +118,7 @@ function plan(size, landform, seed, cover, settlementTypes, lakes) {
     west = Math.min(west, x); east = Math.max(east, x);
     north = Math.min(north, z); south = Math.max(south, z);
   }
-  const report = checkRoadNetwork({ bounds, band, nodes, edges: lines, purposes: settlements });
+  const report = checkRoadNetwork({ bounds, band, nodes, edges: lines, purposes: [...settlements, ...landmarks] });
   const collectorShare = total ? collector / total : 0;
   const ringExtent = collector ? (east - west) * (south - north) / ((width - 2 * band) * (height - 2 * band)) : 0;
   return { row: { choices, report, issues: roadNetworkIssues(report), notes, planningMs, collectorShare, ringExtent },
@@ -129,6 +130,7 @@ const roadStyle = {
   collector: [[casing, 7], [collectorColor, 4.5]],
   local: [[casing, 5], ["#fffef6", 2.6]],
   track: [[trackColor, 2, "5 4"]],
+  path: [["#fff9e1", 3], ["#85174d", 1.8, "3 3"]],
 };
 const stroke = (points, color, width, dash) => `<polyline points="${points}" fill="none" stroke="${color}"
   stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -149,7 +151,7 @@ export function drawMap({ land, ocean, rivers, nodes, lines, settlements, min, w
   const bandShape = `<path d="M${left} ${top}h${w}v${h}h${-w}Z ${inner}" fill="#272e38" opacity=".19" fill-rule="evenodd"/>
     <path d="${inner}" fill="none" stroke="#faf4dc" stroke-width="2" opacity=".75"/>
     <path d="${inner}" fill="none" stroke="#424951" stroke-width="1.4" stroke-dasharray="5 4"/>`;
-  const roads = ["track", "local", "collector"].map(cls => {
+  const roads = ["path", "track", "local", "collector"].map(cls => {
     const paths = lines.filter(line => line.roadClass === cls).map(line => path(line.points));
     return roadStyle[cls].flatMap(style => paths.map(p => stroke(p, ...style))).join("");
   }).join("");

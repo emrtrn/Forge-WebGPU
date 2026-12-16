@@ -1,7 +1,7 @@
 // The World Builder window's bird's-eye preview (Forge WebGL
 // randomWorldPanel.ts @ forge-webgl-final): the builder's own generator in a
 // worker (src/runtime/worldbuilder/randomWorldPreviewWorker.ts), drawn on a
-// canvas with the settlements, roads, rivers and lakes over it. Only
+// canvas with the settlements, roads, landmarks, rivers and lakes over it. Only
 // the latest request's picture is shown.
 
 import type { RandomWorldOptions, SettlementType } from "../../engine/worldbuilder/randomWorld.ts";
@@ -92,6 +92,17 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     context.stroke();
   }
   for (const road of preview.roads) {
+    if (road.roadClass === "path") {
+      context.strokeStyle = "rgb(246, 232, 196)";
+      context.lineWidth = 1.2 * scale;
+      context.lineCap = "butt";
+      context.setLineDash([3 * scale, 2 * scale]);
+      trace(road.points);
+      context.stroke();
+      context.setLineDash([]);
+      context.lineCap = "round";
+      continue;
+    }
     const track = road.roadClass === "track";
     context.strokeStyle = "rgba(40, 32, 24, 0.55)";
     context.lineWidth = (track ? 3 : 4) * scale;
@@ -99,6 +110,16 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     context.stroke();
     context.strokeStyle = track ? "rgb(222, 200, 160)" : "rgb(246, 232, 196)";
     context.lineWidth = (track ? 1.5 : 2) * scale;
+    context.stroke();
+  }
+  for (const landmark of preview.landmarks) {
+    const [x, y] = at(landmark.at);
+    context.fillStyle = "rgb(246, 232, 196)";
+    context.strokeStyle = "rgba(40, 32, 24, 0.8)";
+    context.lineWidth = scale;
+    context.beginPath();
+    context.arc(x, y, 2.5 * scale, 0, Math.PI * 2);
+    context.fill();
     context.stroke();
   }
   context.font = `${10 * scale}px system-ui, sans-serif`;

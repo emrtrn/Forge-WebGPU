@@ -251,6 +251,9 @@ export interface BriefLandmark extends BriefProvenance {
   pad?: { size: [number, number]; falloff: number };
 }
 
+/** A place in the landscape itself (a summit, a bank): nothing is built there and the ground does not make room for it. */
+export const NATURAL_LANDMARK = "landmark.";
+
 export interface BriefSettlement extends BriefProvenance {
   id: string;
   /** Token such as `hamlet`, `village`, `town`. */

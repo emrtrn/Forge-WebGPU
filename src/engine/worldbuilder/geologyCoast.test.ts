@@ -473,7 +473,7 @@ test("v5 hills keep v4's plan with turf under uneven pieces, and zero density le
 
 test("roads of a coast are planned on the shoreline the build carves", () => {
   const options: RandomWorldOptions = {
-    ...BASELINE, seed: 2, size: "2km", rivers: 1, lakes: 1, terrainVersion: 3, geology: worldGeologySelection("auto", "granite"),
+    ...BASELINE, seed: 2, size: "2km", rivers: 1, lakes: 1, terrainVersion: 3, paths: false, geology: worldGeologySelection("auto", "granite"),
   };
   const profile = normalizeGeologyProfile(pack(options.geology!.profile).data);
   const planned = (known?: typeof profile) => normalizeWorldBrief(randomWorldBrief(options, known).brief).brief!;

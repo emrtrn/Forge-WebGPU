@@ -13,16 +13,20 @@ import type { SettlementLayout } from "./settlementLayout.ts";
  * The order is ground, water, road network, settlements (PRI-K16): the network
  * (`roadNetwork.ts`) is laid out on the natural ground whether or not there are
  * settlements, and the settlements take their places on it (`settlementNetwork.ts`).
+ * Last come the places worth a walk (`landmarkSites.ts`) and the footpaths to
+ * them (`pathNetwork.ts`).
  *
  * Pure and deterministic; dependency-free. Placement on the ground is the
  * builder's: this module only lays out where things go.
  */
 import type { AssetId } from "../../core/index.ts";
-import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
+import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, NATURAL_LANDMARK, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
 import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaSide } from "./island.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import type { RockFamilyName } from "./rockFamilies.ts";
+import { planLandmarks } from "./landmarkSites.ts";
+import { planPathNetwork, type PathGraph } from "./pathNetwork.ts";
 import { planRoadNetwork, roadEdgeBand, type NetworkRoadClass } from "./roadNetwork.ts";
 import { joinSettlement, networkSites, NODE_REACH, roadDistance, type RoadGraph } from "./settlementNetwork.ts";
 import { LAKE_ROAD_CLEARANCE } from "./route.ts";
@@ -164,6 +168,8 @@ export interface RandomWorldOptions {
   naturalShore?: 1 | 2;
   /** Closes the map's edge with a wooded ridge (PRI-K14). Follows `terrainVersion`: older worlds keep their ground. */
   rim?: boolean;
+  /** Natural landmarks and the footpaths to them (PRI.4). Follows `terrainVersion`, like the rim. */
+  paths?: boolean;
   /** Density presets of the cover; medium by default. */
   densities?: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>>;
   groundVegetationFactor?: number;
@@ -403,11 +409,13 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   // Roads keep off the built shore and the whole graded bank round it, which widens under a slope.
   const lake = (x: number, z: number): number => terrain.lakes.reduce((least, { polygon, transition }) =>
     Math.min(least, sourceDistance(x, z, { kind: "polygon", polygon }) - Math.max(0, transition + LAKE_BANK_GAP - LAKE_ROAD_CLEARANCE)), Infinity);
+  // Water is laid before the roads: they see the finished ground, river valleys and lake beds carved, and the rivers where they run.
+  const height = (x: number, z: number): number => terrain.height(Math.max(min[0], Math.min(max[0], x)), Math.max(min[1], Math.min(max[1], z)));
+  const rivers = terrain.courses.map(({ points, width }) => ({ points, halfWidth: width / 2 }));
   const network = planRoadNetwork({
     bounds, landform: options.landform, seed: options.seed, limits,
-    // Water is laid before the roads: they see the finished ground, river valleys and lake beds carved, and the rivers where they run.
-    land: { ...land, height: (x, z) => terrain.height(Math.max(min[0], Math.min(max[0], x)), Math.max(min[1], Math.min(max[1], z))), lake, ...(shore ? { shore } : {}) },
-    rivers: terrain.courses.map(({ points, width }) => ({ points, halfWidth: width / 2 })),
+    land: { ...land, height, lake, ...(shore ? { shore } : {}) },
+    rivers,
     ...(options.cover ? { cover: options.cover } : {}),
   });
   notes.push(...network.notes);
@@ -423,6 +431,7 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   };
   // PSL.3's gentler limits hold on a road that ends at a settlement: keep that road short.
   const hillside = options.landform === "mountains" || options.landform === "hills" || valley;
+  /** World XZ to the brief's east and north, and back. */
   const metric = ([x, z]: Point): Point => [round(x), round(-z)];
   const placed: Array<{ id: string; at: Point; type: SettlementType; population: number; radius: number; layout?: SettlementLayout }> = [];
   {
@@ -498,11 +507,28 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
     });
   }
 
+  let ways: PathGraph = graph;
+  if (options.paths ?? options.terrainVersion === 3) {
+    // A walker goes down to the water itself, without the roads' setback.
+    const { shore: _, ...dry } = land;
+    const request = {
+      bounds, band: network.band, graph, rivers, lakes: terrain.lakes, landform: options.landform, seed: options.seed,
+      land: { ...dry, height, ...(terrain.ocean ? { shore: terrain.ocean.distance } : {}) },
+      settlements: placed.map(entry => ({ at: metric(entry.at), core: planningCore(entry) })),
+      ...(options.cover ? { cover: options.cover } : {}),
+    };
+    const landmarks = planLandmarks(request);
+    const planned = planPathNetwork({ ...request, landmarks, limits: resolveRoadClass(null, "path") });
+    ways = planned.graph;
+    notes.push(...planned.notes);
+    brief.landmarks = landmarks.map(({ id, kind, at }) => ({ id, role: NATURAL_LANDMARK + kind, at: metric(at) }));
+  }
+
   brief.settlements = placed.map((entry) => ({ id: entry.id, type: entry.type, center: entry.at, radius: entry.radius, population: entry.population, ...(entry.layout ? { layout: entry.layout } : {}) }));
-  const degree = (id: string): number => graph.edges.filter(edge => edge.from === id || edge.to === id).length;
+  const degree = (id: string): number => ways.edges.filter(edge => edge.from === id || edge.to === id).length;
   brief.roads = {
-    nodes: graph.nodes.map(({ id, at }) => ({ id, at: metric(at), kind: degree(id) > 1 ? "junction" : "end" })),
-    edges: graph.edges.map(({ id, from, to, roadClass, guide }) => ({ id, from, to, roadClass, ...(guide.length ? { corridor: guide.map(metric) } : {}) })),
+    nodes: ways.nodes.map(({ id, at }) => ({ id, at: metric(at), kind: degree(id) > 1 ? "junction" : "end" })),
+    edges: ways.edges.map(({ id, from, to, roadClass, guide }) => ({ id, from, to, roadClass, ...(guide.length ? { corridor: guide.map(metric) } : {}) })),
   };
   return { brief, notes };
 }
