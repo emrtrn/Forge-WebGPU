@@ -10,9 +10,10 @@
 // Ported from Forge WebGL tests/engine/worldRoute.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
+import { polygonHitsCorridor } from "./streetCorridor.ts";
 import { type WorldPoint } from "./normalize.ts";
 import { createWorldRecipe } from "./recipe.ts";
-import { LAKE_ROAD_CLEARANCE, MAX_ROUTE_POINTS, ROUTE_SPACING, planRoute, resampleKeepingVertices, type RouteContext, type RouteRequest, type RouteResult } from "./route.ts";
+import { circumradius, LAKE_ROAD_CLEARANCE, MAX_ROUTE_POINTS, ROUTE_SPACING, planRoute, resampleKeepingVertices, type RouteContext, type RouteRequest, type RouteResult } from "./route.ts";
 import { roadSplineId, roadsStage } from "./stages/roads.ts";
 import { test } from "vitest";
 
@@ -218,4 +219,52 @@ test("the vehicle route uses full-radius bends around a blocked straight line", 
   assert.ok(route.tightestRadius! >= SOUTH_NORTH.minTurnRadius);
   assert.deepEqual(route.points[0], SOUTH_NORTH.from);
   assert.deepEqual(route.points.at(-1), SOUTH_NORTH.to);
+});
+
+test("the border wall spans all terrains and only the edge's own controls can waive it", () => {
+  const terrain = context(FLAT, recipe => {
+    recipe.protectedRegions.push({ id: "rock", kind: "manual", min: [-12, 70], max: [42, 130] });
+  });
+  const tile = (id: string, min: WorldPoint, max: WorldPoint) => ({ id, min, max, layers: [], splines: [], locked: false });
+  // The inset starts at x = -14. The shorter, western detour is in the band.
+  const world = { ...terrain, terrains: [tile("west", [-110, -200], [25, 400]), tile("east", [25, -200], [300, 400])] };
+  const route = planRoute(world, SOUTH_NORTH)!;
+  assert.equal(route.method, "solved");
+  assert.equal(route.protectedHits, 0);
+  assert.ok(route.points.every(([x]) => x >= -14));
+  assert.ok(route.points.some(([x]) => x > 40));
+  for (const edit of [{ from: [-35, 0] as WorldPoint }, { guide: [[-35, 100]] as WorldPoint[] }]) {
+    const exempt = planRoute(world, { ...SOUTH_NORTH, ...edit })!;
+    assert.equal(exempt.protectedHits, 0);
+    assert.ok(exempt.points.some(([x]) => x < -14));
+  }
+});
+
+test("a rounded lake bank sets the road clearance and an end inside can leave", () => {
+  const polygon: WorldPoint[] = [[32, 80], [80, 80], [80, 120], [32, 120]];
+  const world = { ...context(FLAT), lakes: [{ polygon, transition: 48 }] };
+  const route = planRoute(world, SOUTH_NORTH)!;
+  assert.equal(route.method, "solved");
+  assert.equal(route.protectedHits, 0);
+  assert.equal(polygonHitsCorridor(polygon, [{ points: route.points, halfWidths: route.points.map(() => 52) }]), false);
+  assert.equal(planRoute({ ...world, lakes: [{ polygon, transition: 16 }] }, SOUTH_NORTH)!.method, "direct");
+  const leaving = planRoute(world, { ...SOUTH_NORTH, from: [10, 100], to: [-80, 100] })!;
+  assert.equal(leaving.protectedHits, 0);
+});
+
+test("a generated track climbs a hairpin slope with its class radius", () => {
+  const slope = Math.tan(24.7 * Math.PI / 180);
+  const terrain = context((_x, z) => z * slope, recipe => {
+    recipe.plan.roadGraph.nodes.push(
+      { id: "bottom", source: "manual", position: [0, 0], kind: "end" },
+      { id: "top", source: "manual", position: [0, 150], kind: "end" },
+    );
+    recipe.plan.roadGraph.edges.push({ id: "net-e1", source: "manual", from: "bottom", to: "top", roadClass: "track" });
+  });
+  const run = roadsStage.run({ ...terrain, layout: { instances: [] },
+    terrains: [{ id: "hill", min: [-300, -200], max: [300, 350], layers: [], splines: [], locked: false }] });
+  const points = run.splines![0]!.spline.points.map(({ position }): WorldPoint => [position[0], position[2]]);
+  assert.ok(length(points) > 150);
+  for (let i = 1; i < points.length - 1; i++) assert.ok(circumradius(points[i - 1]!, points[i]!, points[i + 1]!) >= 8);
+  assert.ok(!run.warnings.some(w => w.includes("exceeds") || w.includes("force ")), run.warnings.join("; "));
 });

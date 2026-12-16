@@ -7,7 +7,7 @@ const HEADING_STEP = 2 * Math.PI / HEADINGS;
 const EXPANSION_LIMIT = 350_000;
 const POINT_LIMIT = 256;
 
-type Grid = { spec: GridSpec; water: Field; blocked: Field };
+type Grid = { spec: GridSpec; water: Field; blocked: Field; guide?: Field };
 type Pose = { x: number; z: number; heading: number; parent: number; cost: number; key: number; low: number; high: number };
 type Request = { from: WorldPoint; to: WorldPoint; minTurnRadius: number; maxSlopeDeg: number; maxEarthworkM?: number };
 
@@ -68,6 +68,7 @@ export function findCurvedRoute(grid: Grid, heights: Field, request: Request, ac
       high = Math.min(high + rise, next.height + earthwork);
       if (low > high) return null;
       cost += terrainTravel(run, next.height - previous.height, targetGrade, next.wet);
+      if (grid.guide) cost += run * grid.guide.values[cell(x, z)]! / 8;
       previous = next;
     }
     return { cost, low, high };
@@ -136,7 +137,9 @@ function remainingTravel(grid: Grid, heights: Field, goal: number, grade: number
       if (visited[next] || grid.blocked.values[next]! >= 0.5) continue;
       const rise = heights.values[next]! - heights.values[current]!;
       if (!Number.isFinite(rise)) continue;
-      const cost = remaining[current]! + terrainTravel(cellSize * (dx && dz ? Math.SQRT2 : 1), rise, grade, grid.water.values[current]! >= 0.5);
+      const run = cellSize * (dx && dz ? Math.SQRT2 : 1);
+      const cost = remaining[current]! + terrainTravel(run, rise, grade, grid.water.values[current]! >= 0.5)
+        + (grid.guide ? run * grid.guide.values[current]! / 8 : 0);
       if (cost >= remaining[next]!) continue;
       remaining[next] = cost;
       queue.push(cost, next);

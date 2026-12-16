@@ -29,8 +29,8 @@ const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(
 const scenes = [
   ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5, "82c4b04196cd9a7926d37fba92a30a55", [3, 10, 2, 8], [16, 36, 6, 13]],
   ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
-  // Few outcrops: rocks are planned beside the planned roads, and the built ones stray onto eight of them (PRI.3f).
-  ["Control", "coast", 111, "rugged", "granite", [38, 57], 4, 5, "e14d081cecbd0289a224cf83fae6686b", [2, 8, 1, 7], [8, 30, 4, 12]],
+  // Control keeps six seated outcrops when the roads follow the guide (PRI.3f).
+  ["Control", "coast", 111, "rugged", "granite", [38, 57], 6, 5, "e14d081cecbd0289a224cf83fae6686b", [2, 8, 1, 7], [8, 30, 4, 12]],
 ] as const;
 
 const acceptedLedges = {

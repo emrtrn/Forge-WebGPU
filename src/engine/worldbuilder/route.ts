@@ -32,9 +32,11 @@
  *
  * Pure and deterministic; works on `field.ts` grids. Dependency-free.
  */
-import { bandMask, cellCenter, distanceField, gridSpecForBounds, heightField, maskOr, type DistanceSource, type Field, type GridSpec } from "./field.ts";
+import { bandMask, cellCenter, distanceField, gridSpecForBounds, heightField, maskOr, sourceDistance, type DistanceSource, type Field, type GridSpec } from "./field.ts";
 import { boundRoadProfile, designRoadProfile } from "./roadProfile.ts";
 import { findCurvedRoute } from "./curvedRoute.ts";
+import { roadEdgeBand } from "./roadNetwork.ts";
+import { polygonHitsCorridor } from "./streetCorridor.ts";
 import { MinHeap } from "./routeQueue.ts";
 import { BRIDGE_BANK_REACH } from "./bridges.ts";
 import { oceanMask, protectedMask, waterSources, type MaskInput } from "./masks.ts";
@@ -73,6 +75,7 @@ export const WATER_COST = 8;
 export const LAKE_ROAD_CLEARANCE = 20;
 
 export interface RouteContext extends MaskInput {
+  readonly lakes?: readonly { polygon: readonly WorldPoint[]; transition: number }[];
   readonly sampleHeight: (x: number, z: number) => number | null;
 }
 
@@ -88,6 +91,10 @@ export interface RouteRequest {
 }
 
 export interface RouteOptions {
+  /** Test the network guide first. Its finished profile decides whether to detour. */
+  followPlan?: boolean;
+  /** A failed junction or deck profile needs a new line even on gentle ground. */
+  retry?: boolean;
   /** Solver cell size, metres. Default `ROUTE_CELL_SIZE`. */
   cellSize?: number;
   /** Prefer the heading-aware path when a direct approach needs earthwork or tighter turns. */
@@ -139,6 +146,25 @@ export function planRoute(context: RouteContext, request: RouteRequest, options:
   const grid = obstacleGrid(context, control, options.cellSize ?? ROUTE_CELL_SIZE, request.halfWidth ?? 0, options);
   const directCheck = checkRoute(direct, request, context.sampleHeight, grid);
   const problems = describe(directCheck, request);
+  if (options.followPlan && !directCheck.protectedHits) {
+    if (!directCheck.tightBends) return { method: "direct", points: direct, ...directCheck };
+    // Remove short kinks locally before searching for a different corridor.
+    let points = resampleEvenly(control);
+    for (let pass = 0; pass < 32; pass++) {
+      const checked = checkRoute(points, request, context.sampleHeight, grid);
+      if (checked.protectedHits) break;
+      if (!checked.tightBends && (checked.tightestRadius ?? Infinity) >= request.minTurnRadius * 1.01) {
+        return { method: "solved", points, ...checked, reason: "has tight turns" };
+      }
+      points = points.map((p, i) => {
+        const a = points[i - 1], b = points[i + 1];
+        if (!a || !b) return p;
+        return lerp(p, lerp(a, b, 0.5), 0.45);
+      });
+    }
+    return { method: "direct", points: direct, ...directCheck };
+  }
+  if (options.retry && !problems.length) problems.push("needs a different approach");
   if ((options.preferGentle || options.keepTurnRadius) && directCheck.tightBends) problems.push("has tight turns");
   if (problems.length === 0) return { method: "direct", points: direct, ...directCheck };
   const reason = problems.join(", ");
@@ -160,6 +186,9 @@ export function planRoute(context: RouteContext, request: RouteRequest, options:
       return boundRoadProfile(points, ground, profile, grade, options.maxEarthworkM, fixes) !== null;
     };
     const turnRequest = { ...request, ...(options.maxEarthworkM === undefined ? {} : { maxEarthworkM: options.maxEarthworkM }) };
+    if (options.retry && request.guide?.length) {
+      grid.guide = distanceField(grid.spec, [{ kind: "polyline", points: control }], GUIDE_CORRIDOR);
+    }
     const forward = findCurvedRoute(grid, heights, turnRequest, curveFits);
     const backward = forward ? null : findCurvedRoute(grid, heights, {
       ...turnRequest, from: request.to, to: request.from,
@@ -223,6 +252,9 @@ interface ObstacleGrid {
   water: Field;
   /** 1 in a protected area. */
   blocked: Field;
+  guarded: Field;
+  guide?: Field;
+  hitsWall: (points: readonly WorldPoint[]) => boolean;
 }
 
 function obstacleGrid(context: RouteContext, control: readonly WorldPoint[], cellSize: number, halfWidth: number, options: RouteOptions): ObstacleGrid {
@@ -240,20 +272,78 @@ function obstacleGrid(context: RouteContext, control: readonly WorldPoint[], cel
   const bounds = { min: [minX - margin, minZ - margin] as WorldPoint, max: [maxX + margin, maxZ + margin] as WorldPoint };
   const area = (bounds.max[0] - bounds.min[0]) * (bounds.max[1] - bounds.min[1]);
   const spec = gridSpecForBounds(bounds, Math.max(cellSize, Math.sqrt(area / MAX_SOLVER_CELLS)));
-  const lakes = context.recipe.plan.water.flatMap((water): DistanceSource[] => (water.polygon ? [{ kind: "polygon", polygon: water.polygon }] : []));
-  const water = maskOr(bandMask(distanceField(spec, waterSources(context, { riverMargin: BRIDGE_BANK_REACH }).sources, halfWidth + spec.cellSize), { max: halfWidth }), oceanMask(spec, context, halfWidth));
-  const guarded = protectedMask(spec, context).field;
-  const blocked = maskOr(oceanMask(spec, context, LAKE_ROAD_CLEARANCE + halfWidth), lakes.length
-    ? maskOr(guarded, bandMask(distanceField(spec, lakes, LAKE_ROAD_CLEARANCE + spec.cellSize), { max: LAKE_ROAD_CLEARANCE }))
-    : guarded);
+  const walls = routeWalls(context, control);
+  const sources: DistanceSource[] = waterSources(context, { riverMargin: BRIDGE_BANK_REACH }).sources.filter(s => s.kind !== "polygon");
+  sources.push(...walls.lakes.map(l => l.source));
+  const water = maskOr(bandMask(distanceField(spec, sources, halfWidth + spec.cellSize), { max: halfWidth }), oceanMask(spec, context, halfWidth));
+  const guarded = maskOr(oceanMask(spec, context, LAKE_ROAD_CLEARANCE + halfWidth), protectedMask(spec, context).field);
   if (options.avoidWater || options.blockedAt) {
     for (let j = 0; j < spec.depth; j++) for (let i = 0; i < spec.width; i++) {
       const index = j * spec.width + i;
       if ((options.avoidWater && water.values[index]! >= 0.5)
-        || options.blockedAt?.(cellCenter(spec, i, j))) blocked.values[index] = 1;
+        || options.blockedAt?.(cellCenter(spec, i, j))) guarded.values[index] = 1;
     }
   }
-  return { spec, water, blocked };
+  let blocked = guarded;
+  for (const { source, clearance, exits, clearanceAt } of walls.lakes) {
+    const field = distanceField(spec, [source], clearance + spec.cellSize);
+    const bank = bandMask(field, { max: clearance });
+    if (exits.length) {
+      for (let j = 0; j < spec.depth; j++) for (let i = 0; i < spec.width; i++) {
+        const index = j * spec.width + i;
+        if (bank.values[index] && field.values[index]! >= clearanceAt(cellCenter(spec, i, j))) bank.values[index] = 0;
+      }
+    }
+    blocked = maskOr(blocked, bank);
+  }
+  if (walls.inBand) {
+    if (blocked === guarded) blocked = { ...guarded, values: guarded.values.slice() };
+    for (let j = 0; j < spec.depth; j++) for (let i = 0; i < spec.width; i++) {
+      if (walls.inBand(cellCenter(spec, i, j))) blocked.values[j * spec.width + i] = 1;
+    }
+  }
+  return { spec, water, blocked, guarded, hitsWall: walls.hitsWall };
+}
+
+export function roadBounds({ terrains }: MaskInput): { min: WorldPoint; max: WorldPoint } {
+  const min: WorldPoint = [Infinity, Infinity], max: WorldPoint = [-Infinity, -Infinity];
+  for (const terrain of terrains) for (const axis of [0, 1] as const) {
+    min[axis] = Math.min(min[axis], terrain.min[axis]);
+    max[axis] = Math.max(max[axis], terrain.max[axis]);
+  }
+  return { min, max };
+}
+
+/** The same walls apply to the search, smoothing, and the finished bridge chords. */
+export function routeWalls(context: RouteContext, control: readonly WorldPoint[]) {
+  const bounds = roadBounds(context);
+  const { min, max } = bounds, band = roadEdgeBand(bounds);
+  const outside = ([x, z]: WorldPoint) => x < min[0] + band || z < min[1] + band || x > max[0] - band || z > max[1] - band;
+  const inBand = control.some(outside) ? null : outside;
+  const shores = context.lakes ?? context.recipe.plan.water.flatMap(w => w.polygon ? [{ polygon: w.polygon, transition: 0 }] : []);
+  const lakes = shores.map(({ polygon, transition }) => {
+    const source = { kind: "polygon", polygon } as const;
+    const clearance = Math.max(LAKE_ROAD_CLEARANCE, transition + 4);
+    // Ease out of the strip near an authored end. Keep the full bank elsewhere.
+    const exits = [control[0]!, control.at(-1)!].flatMap(end => {
+      const gap = sourceDistance(end, source);
+      return gap < clearance ? [{ end, gap }] : [];
+    });
+    const clearanceAt = (point: WorldPoint) => exits.reduce((limit, { end, gap }) =>
+      Math.min(limit, gap + Math.max(0, distance(point, end) - ROUTE_SPACING) / 2), clearance);
+    const hits = (points: readonly WorldPoint[]) => {
+      if (!exits.length) return polygonHitsCorridor(polygon, [{ points, halfWidths: points.map(() => clearance) }]);
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!, b = points[i]!;
+        const reach = Math.min(clearanceAt(a), clearanceAt(b));
+        if (polygonHitsCorridor(polygon, [{ points: [a, b], halfWidths: [reach, reach] }])) return true;
+      }
+      return false;
+    };
+    return { source, clearance, exits, clearanceAt, hits };
+  });
+  const hitsWall = (points: readonly WorldPoint[]) => !!(inBand && points.some(inBand)) || lakes.some(lake => lake.hits(points));
+  return { inBand, lakes, hitsWall };
 }
 
 function cellIndex(spec: GridSpec, x: number, z: number): number {
@@ -299,14 +389,14 @@ function checkRoute(
 /** Water stretches entered and protected samples, every half cell along the route. */
 function obstacles(points: readonly WorldPoint[], grid: ObstacleGrid): Pick<RouteCheck, "waterCrossings" | "protectedHits"> {
   let waterCrossings = 0;
-  let protectedHits = 0;
+  let protectedHits = grid.hitsWall(points) ? 1 : 0;
   let wet = false;
   forEachSample(points, grid.spec.cellSize / 2, ([x, z]) => {
     const index = cellIndex(grid.spec, x, z);
     const inWater = index >= 0 && grid.water.values[index]! >= 0.5;
     if (inWater && !wet) waterCrossings += 1;
     wet = inWater;
-    if (index >= 0 && grid.blocked.values[index]! >= 0.5) protectedHits += 1;
+    if (index >= 0 && grid.guarded.values[index]! >= 0.5) protectedHits += 1;
   });
   return { waterCrossings, protectedHits };
 }
@@ -539,7 +629,7 @@ function smoothPath(
       if (rounded.length <= MAX_ROUTE_POINTS) candidates.push(resampleKeepingVertices(rounded));
     }
   }
-  const score = preferGentle ? practicalRank : (check: RouteCheck) => check.steepLegs;
+  const score = preferGentle ? practicalRank : (check: RouteCheck) => check.protectedHits * 1e6 + check.steepLegs;
   let best = { points: fallback, score: score(rawCheck) };
   for (const points of candidates) {
     const found = checkRoute(points, limits, sampleHeight, grid);

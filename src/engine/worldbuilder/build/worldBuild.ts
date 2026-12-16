@@ -89,6 +89,7 @@ import { footpathsStage } from "../stages/footpaths.ts";
 import { furnitureColor, furnitureStage } from "../stages/furniture.ts";
 import { landUseStage } from "../stages/landUse.ts";
 import { parcelsStage } from "../stages/parcels.ts";
+import { builtRoadNetwork, type BuiltRoadNetwork, type RoadMeasurements } from "../stages/builtRoadNetwork.ts";
 import { roadsStage } from "../stages/roads.ts";
 import { settlementSitesStage } from "../stages/settlementSites.ts";
 import { streetsStage } from "../stages/streets.ts";
@@ -189,6 +190,7 @@ export interface WorldBuild {
   /** The recipe after the stages, `generatedBy` included (the level writer moves it onto the objects). */
   recipe: WorldRecipe;
   stages: StageRun[];
+  roadNetwork: BuiltRoadNetwork;
   settlements: ReturnType<typeof checkSettlements>;
   /** Valley ground and water courses (`briefTerrain.ts`). */
   ground: BriefTerrain;
@@ -507,6 +509,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   recipe.protectedRegions.push(...reserves(formationPlan));
   const layoutForStages: StageLayout = { instances: [] };
   const stages: StageRun[] = [];
+  let roadNetwork!: BuiltRoadNetwork;
+  const measurements: RoadMeasurements = { profiles: new Map(), omitted: new Map() };
   const stageTerrainNow = (): StageTerrain => ({
     id: terrain.id,
     min: [def.origin[0], def.origin[2]],
@@ -520,8 +524,15 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const runStages = (list: readonly WorldStage[]): void => {
     for (const stage of list) {
       const stageTerrain = stageTerrainNow();
-      const run = runStage(stage, { recipe, landform, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
+      const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight,
+        terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
+        ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}) };
+      const run = runStage(stage, stageInput);
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
+      if (stage === roadsStage) {
+        roadNetwork = builtRoadNetwork(stageInput, run, measurements);
+        run.warnings.push(...roadNetwork.issues);
+      }
       // The build bakes the pads itself, before the stages that follow the ground.
       warnings.push(...run.warnings.filter((warning) => !warning.includes("run this stage after Apply Pads")).map((warning) => `${stage.id}: ${warning}`));
       if (run.blocked.length) warnings.push(`${stage.id}: already in the level, not written: ${run.blocked.join(", ")}`);
@@ -772,6 +783,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     playerStart: start ? [start[0], savedCoordinate(startHeight! + 2), start[1]] : null,
     recipe,
     stages,
+    roadNetwork,
     settlements: checkSettlements(brief, recipe, profile, sampleHeight, (x, z) => terrainHeightAt(def, plannedTiles, x, z),
       stages.flatMap(run => run.streetPatterns ?? []), stages.flatMap(run => run.sceneIssues ?? [])),
     ground,

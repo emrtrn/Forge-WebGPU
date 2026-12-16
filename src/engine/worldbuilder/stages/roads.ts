@@ -33,6 +33,7 @@
  */
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { generatedRoad, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
 import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { resolveJunctions, type JunctionRoad } from "../junctions.ts";
@@ -44,8 +45,8 @@ import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts"
 import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "../roadProfile.ts";
 import { MOUNTAIN_ACCESS_GRADE, ROAD_GRADE_TOLERANCE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess } from "../settlementAccess.ts";
 import { slopeGrade } from "../settlementTopography.ts";
-import { circumradius, MAX_ROUTE_POINTS, planRoute, type RouteRequest, type RouteResult } from "../route.ts";
-import type { GeneratedPlacement, GeneratedSpline, StageOutput, StageTerrain, WorldStage } from "../stage.ts";
+import { circumradius, LAKE_ROAD_CLEARANCE, MAX_ROUTE_POINTS, planRoute, routeWalls, type RouteContext, type RouteRequest, type RouteResult } from "../route.ts";
+import type { GeneratedPlacement, GeneratedSpline, StageInput, StageOutput, StageTerrain, WorldStage } from "../stage.ts";
 import { ROAD_CLASSES } from "../vocabulary.ts";
 
 export { ROUTE_SPACING } from "../route.ts";
@@ -55,23 +56,42 @@ export const ROADS_STAGE_ID = "roads";
 const DECK_THICKNESS = 0.8;
 const DECK_EXTRA_WIDTH = 1;
 const DECK_COLOR = "#9c968c";
-const ACCESS_EARTHWORK_M = 4;
+const EARTHWORK_M = 4;
+
+interface RoadInput extends StageInput, Pick<RouteContext, "lakes"> {
+  measurements?: RoadMeasurements;
+}
+
+interface Routed {
+  edge: RoadEdge;
+  terrain: StageTerrain;
+  spec: ResolvedRoadClass;
+  hillside: boolean;
+  network: boolean;
+  request: RouteRequest;
+  route: RouteResult;
+  road: JunctionRoad;
+  hitsWall: (points: readonly WorldPoint[]) => boolean;
+}
 
 /** Spline id of the road that realises a plan edge. */
 export function roadSplineId(edgeId: string): string {
   return `wb-road-${edgeId}`;
 }
 
-export const roadsStage: WorldStage = {
+export const roadsStage = {
   id: ROADS_STAGE_ID,
   label: "Roads",
-  run(input): StageOutput {
+  run(input: RoadInput): StageOutput {
     const { nodes, edges } = input.recipe.plan.roadGraph;
     const positions = new Map(nodes.map((node) => [node.id, node.position]));
-    const routed: Array<{ edge: RoadEdge; terrain: StageTerrain; spec: ResolvedRoadClass; road: JunctionRoad; hillside: boolean }> = [];
+    const routed: Routed[] = [];
     const warnings: string[] = [];
+    const omit = (edge: RoadEdge, reason: string): void => {
+      input.measurements?.omitted.set(edge.id, reason);
+      warnings.push(reason);
+    };
     const warned = new Set<string>();
-    const routes = new Map<string, RouteResult>();
     const settlementNodes = usesHillsideAccess(input) ? new Set(nodes.filter(node => input.recipe.plan.settlements.some(settlement =>
       !settlement.protected && settlement.source !== "reference" && (node.settlement === settlement.id
         || Math.hypot(node.position[0] - settlement.center[0], node.position[1] - settlement.center[1]) < 0.1))).map(node => node.id)) : new Set<string>();
@@ -86,11 +106,11 @@ export const roadsStage: WorldStage = {
       const to = positions.get(edge.to)!;
       const terrain = terrainAt(input.terrains, from) ?? terrainAt(input.terrains, to);
       if (!terrain) {
-        warnings.push(`road ${edge.id} has neither end on a World Terrain; skipped`);
+        omit(edge, `road ${edge.id} has neither end on a World Terrain; skipped`);
         continue;
       }
       if ((edge.guide?.length ?? 0) + 2 > MAX_ROUTE_POINTS) {
-        warnings.push(`road ${edge.id} has more than ${MAX_ROUTE_POINTS - 2} guide points; skipped`);
+        omit(edge, `road ${edge.id} has more than ${MAX_ROUTE_POINTS - 2} guide points; skipped`);
         continue;
       }
       const roadClass = roadSpec(input, edge.roadClass, warnOnce);
@@ -101,86 +121,96 @@ export const roadsStage: WorldStage = {
         from, to, ...(edge.guide ? { guide: edge.guide } : {}),
         maxSlopeDeg: spec.maxSlopeDeg, minTurnRadius: spec.minTurnRadius, halfWidth: spec.width / 2,
       };
-      let route = planRoute(input, request, hillside ? { preferGentle: true, keepTurnRadius: true, maxEarthworkM: ACCESS_EARTHWORK_M } : {});
-      if (hillside && route && (route.tightBends || route.steepLegs)) {
+      const network = generatedRoad(edge.id);
+      if (network && input.ocean) {
+        const required = spec.width / 2 + LAKE_ROAD_CLEARANCE;
+        const unsafe = [edge.from, edge.to].flatMap(id => {
+          const gap = oceanLandDistance(input.ocean!, ...positions.get(id)!);
+          return gap <= required ? [`${id} (${round1(gap)} m)`] : [];
+        });
+        if (unsafe.length) {
+          omit(edge, `road ${edge.id}: ${unsafe.join(", ")} inside the ${required} m Ocean clearance; skipped`);
+          continue;
+        }
+      }
+      let route = planRoute(input, request, network ? { followPlan: true } : hillside ? { preferGentle: true, keepTurnRadius: true, maxEarthworkM: EARTHWORK_M } : {});
+      if (!network && hillside && route && (route.tightBends || route.steepLegs)) {
         const cost = (candidate: RouteResult) => connectionCost(candidate, request, input.sampleHeight);
         const standard = planRoute(input, request);
         if (standard && cost(standard) < cost(route)) route = standard;
-        if (cost(route) > ACCESS_EARTHWORK_M) {
+        if (cost(route) > EARTHWORK_M) {
           const width = Math.hypot(to[0] - from[0], to[1] - from[1]);
-          const retry = planRoute(input, request, { preferGentle: true, keepTurnRadius: true, maxEarthworkM: ACCESS_EARTHWORK_M, margin: Math.max(120, width), cellSize: 5 });
+          const retry = planRoute(input, request, { preferGentle: true, keepTurnRadius: true, maxEarthworkM: EARTHWORK_M, margin: Math.max(120, width), cellSize: 5 });
           if (retry && cost(retry) < cost(route)) route = retry;
         }
       }
       if (!route) {
-        warnings.push(`road ${edge.id} has zero length; skipped`);
+        omit(edge, `road ${edge.id} has zero length; skipped`);
         continue;
       }
-      if (hillside && route.tightBends) {
-        warnings.push(`road ${edge.id}: no settlement route met its ${spec.minTurnRadius} m turn radius; connection omitted`);
+      if (!network && hillside && route.tightBends) {
+        omit(edge, `road ${edge.id}: no settlement route met its ${spec.minTurnRadius} m turn radius; connection omitted`);
         continue;
       }
-      if (input.ocean && route.points.some(([x, z]) => oceanLandDistance(input.ocean!, x, z) <= spec.width / 2 + 20)) {
-        warnings.push(`road ${edge.id} has no safe route clear of the Ocean; skipped`);
+      const { hitsWall } = routeWalls(input, [from, ...request.guide ?? [], to]);
+      if (!network && !hillside && edge.roadClass !== "path" && route.tightBends) {
+        const curved = planRoute(input, request, { keepTurnRadius: true, maxEarthworkM: EARTHWORK_M });
+        if (curved && connectionCost(curved, request, input.sampleHeight) < connectionCost(route, request, input.sampleHeight)) route = curved;
+      }
+      if (!routeHeights(route.points, input.sampleHeight)) {
+        omit(edge, `road ${edge.id} has no terrain height along its route; skipped`);
         continue;
       }
-      const heights = routeHeights(route.points, input.sampleHeight);
-      if (!heights) {
-        warnings.push(`road ${edge.id} has no terrain height along its route; skipped`);
-        continue;
-      }
-      warnings.push(...routeWarnings(edge, route, spec));
-      routes.set(edge.id, route);
-      if (heights.filled) warnings.push(`road ${edge.id} leaves the terrain; off-terrain points take the nearest height`);
       routed.push({
-        edge, terrain, spec, hillside,
+        edge, terrain, spec, hillside, request, route, network, hitsWall,
         road: { edge: edge.id, from: edge.from, to: edge.to, roadClass: edge.roadClass, width: spec.width, points: route.points },
       });
     }
 
-    warnings.push(...resolveJunctions(routed.map((entry) => entry.road)).warnings);
-    // River crossings: a point at each end of the span, the deck height held between them.
     const rivers: BridgeRiver[] = input.recipe.plan.water.flatMap((water) => (water.path
       ? [{ points: water.path, halfWidth: water.width === undefined ? DEFAULT_RIVER_HALF_WIDTH : water.width / 2 }]
       : []));
-    const spans = new Map<string, BridgeSpan[]>();
-    for (const entry of routed) {
-      const bridged = bridgeRoute(entry.road.points, rivers, input.sampleHeight, `road ${entry.edge.id}`);
-      warnings.push(...bridged.warnings);
-      if (bridged.points.length > MAX_ROUTE_POINTS) {
-        warnings.push(`road ${entry.edge.id}: bridging would pass ${MAX_ROUTE_POINTS} points; no bridges`);
-        continue;
+    // Retry against the actual deck and junction heights, in profile order.
+    const design = () => designRoutes(input, routed, rivers);
+    let best = design();
+    const byEdge = new Map(routed.map(r => [r.edge, r]));
+    for (const entry of [...best.grounded, ...routed.filter(r => best.omitted.has(r.edge))]) {
+      if (!entry.network) continue;
+      const current = byEdge.get(entry.edge)!;
+      const { request, edge } = current;
+      const length = Math.hypot(request.to[0] - request.from[0], request.to[1] - request.from[1]);
+      for (const wide of [false, true]) {
+        const fault = best.faults.get(edge.id);
+        if (!fault && !best.omitted.has(edge)) break;
+        if (!wide && !fault?.tight) continue;
+        // Keep the finer grid on steep approaches. The deck replaces the river
+        // bed, so enforce earthwork on the bridged profile, not the raw crossing.
+        const bridgeGrade = fault?.overLimit && best.spans.get(edge.id)?.length;
+        const candidate = planRoute(input, request, {
+          keepTurnRadius: edge.roadClass !== "path", retry: true,
+          ...(!bridgeGrade ? { maxEarthworkM: EARTHWORK_M } : {}),
+          ...(wide ? { margin: Math.max(120, length * 0.7), cellSize: Math.max(bridgeGrade ? 4 : 5, length / 70) } : {}),
+        });
+        if (!candidate || candidate.protectedHits || candidate.method === "fallback") continue;
+        const previous = current.route;
+        current.route = candidate;
+        const trial = design();
+        if (trial.cost < best.cost) best = trial;
+        else current.route = previous;
       }
-      entry.road.points = bridged.points;
-      // A wet crossing it could not bridge is in `bridged.warnings`; the route's own count also takes in the bank.
-      spans.set(entry.edge.id, bridged.spans);
     }
-    const grounded: Array<(typeof routed)[number] & { ground: number[] }> = [];
-    for (const entry of routed) {
-      const heights = routeHeights(entry.road.points, input.sampleHeight);
-      if (!heights) {
-        warnings.push(`road ${entry.edge.id} has no terrain height left after its junction trim; skipped`);
-        continue;
-      }
-      if (entry.hillside && tightestRadius(entry.road.points) < entry.spec.minTurnRadius - 0.01) {
-        warnings.push(`road ${entry.edge.id}: junction or bridge trim would break its ${entry.spec.minTurnRadius} m turn radius; connection omitted`);
-        continue;
-      }
-      grounded.push({ ...entry, ground: heights.values });
-    }
-    // Highest class first, then edge id: the road a junction belongs to sets its height.
-    const rank = (entry: (typeof grounded)[number]): number => ROAD_CLASSES.indexOf(entry.edge.roadClass);
-    grounded.sort((a, b) => rank(a) - rank(b) || (a.edge.id < b.edge.id ? -1 : a.edge.id > b.edge.id ? 1 : 0));
-    const profiles = designRoadNetwork(grounded.map(({ edge, spec, road, ground, hillside }) => ({
-      id: edge.id, points: road.points, ground, width: spec.width, maxGrade: Math.tan(spec.maxSlopeDeg * Math.PI / 180),
-      ...(hillside ? { earthworkLimitM: ACCESS_EARTHWORK_M } : {}),
-      fixes: (spans.get(edge.id) ?? []).flatMap((span) => [{ index: span.start, height: span.height }, { index: span.start + 1, height: span.height }]),
-    })));
+    const { grounded, profiles, spans } = best;
+    warnings.push(...best.warnings);
+    for (const [edge, reason] of best.omitted) omit(edge, reason);
     const splines: GeneratedSpline[] = [];
     const placements: GeneratedPlacement[] = [];
-    grounded.forEach(({ edge, terrain, spec, road, hillside }, index) => {
+    grounded.forEach(({ edge, terrain, spec, road, hillside, network, route }, index) => {
       const profile = profiles[index]!;
-      const route = routes.get(edge.id)!;
+      warnings.push(...routeWarnings(edge, route, spec));
+      if (!route.tightBends && best.faults.get(edge.id)?.tight) {
+        warnings.push(`road ${edge.id}: the finished road bends tighter than its ${spec.minTurnRadius} m turn radius`);
+      }
+      if (routeHeights(route.points, input.sampleHeight)?.filled) warnings.push(`road ${edge.id} leaves the terrain; off-terrain points take the nearest height`);
       if (route.steepLegs > 0) {
         warnings.push(`road ${edge.id}: the ground under ${route.steepLegs} leg(s) is steeper than ${spec.maxSlopeDeg}° (steepest ${round1(route.maxGradeDeg!)}°); `
           + `the grade profile requires up to ${round1(profile.maxCut)} m cut and ${round1(profile.maxFill)} m fill`);
@@ -190,9 +220,13 @@ export const roadsStage: WorldStage = {
       }
       const edgeSpans = spans.get(edge.id) ?? [];
       const bridges = new Set(edgeSpans.map((span) => span.start));
-      if (profile.earthworkExceeded) {
-        warnings.push(`road ${edge.id}: settlement access could not meet its grade limit with ${ACCESS_EARTHWORK_M} m of cut or fill and its fixed junction heights; connection omitted`);
+      if (!network && profile.earthworkExceeded) {
+        omit(edge, `road ${edge.id}: settlement access could not meet its grade limit with ${EARTHWORK_M} m of cut or fill and its fixed junction heights; connection omitted`);
         return;
+      }
+      input.measurements?.profiles.set(edge.id, { profile, spec });
+      if (network && Math.max(profile.maxCut, profile.maxFill) > EARTHWORK_M + 1e-6) {
+        warnings.push(`road ${edge.id}: exceeds ${EARTHWORK_M} m earthwork limit (${round1(profile.maxCut)} m cut, ${round1(profile.maxFill)} m fill)`);
       }
       const finishedHeights = profile.heights;
       if (hillside) {
@@ -204,7 +238,7 @@ export const roadsStage: WorldStage = {
         }
       }
       const spline = roadSpline(roadSplineId(edge.id), edge.id, road.points, finishedHeights, spec, terrain, warnOnce, bridges);
-      if (hillside) spline.smoothness = 0;
+      if (hillside || network) spline.smoothness = 0;
       splines.push({ landscapeId: terrain.id, edge: edge.id, spline });
       edgeSpans.forEach((span, index) => {
         placements.push(deckPlacement(`wb-bridge-${edge.id}-${index + 1}`, road.points[span.start]!, road.points[span.start + 1]!, finishedHeights[span.start]!, spec.width));
@@ -215,14 +249,73 @@ export const roadsStage: WorldStage = {
     splines.sort((a, b) => order.get(a.edge!)! - order.get(b.edge!)!);
     return { placements, splines, warnings };
   },
-};
+} satisfies WorldStage;
+
+function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[]) {
+  const entries = routes.map(r => ({ ...r, road: { ...r.road, points: r.route.points } }));
+  const warnings = resolveJunctions(entries.map(entry => entry.road)).warnings;
+  const spans = new Map<string, BridgeSpan[]>();
+  const omitted = new Map<RoadEdge, string>();
+  const grounded: (Routed & { ground: number[] })[] = [];
+  for (const entry of entries) {
+    const { edge, road, spec, hillside, network } = entry;
+    const bridged = bridgeRoute(road.points, rivers, input.sampleHeight, `road ${edge.id}`);
+    warnings.push(...bridged.warnings);
+    if (bridged.points.length > MAX_ROUTE_POINTS) {
+      warnings.push(`road ${edge.id}: bridging would pass ${MAX_ROUTE_POINTS} points; no bridges`);
+    } else {
+      road.points = bridged.points;
+      spans.set(edge.id, bridged.spans);
+    }
+    const heights = routeHeights(road.points, input.sampleHeight);
+    if (!heights) omitted.set(edge, `road ${edge.id} has no terrain height left after its junction trim; skipped`);
+    else if (entry.hitsWall(road.points)) omitted.set(edge, `road ${edge.id} cannot clear the lake bank or border band; skipped`);
+    else if (input.ocean && road.points.some(([x, z]) => oceanLandDistance(input.ocean!, x, z) <= spec.width / 2 + LAKE_ROAD_CLEARANCE)) {
+      omitted.set(edge, `road ${edge.id} has no safe route clear of the Ocean; skipped`);
+    } else if (!network && hillside && tightestRadius(road.points) < spec.minTurnRadius - 0.01) {
+      omitted.set(edge, `road ${edge.id}: junction or bridge trim would break its ${spec.minTurnRadius} m turn radius; connection omitted`);
+    } else grounded.push({ ...entry, ground: heights.values });
+  }
+  const rank = (entry: Routed) => ROAD_CLASSES.indexOf(entry.edge.roadClass);
+  grounded.sort((a, b) => rank(a) - rank(b) || (a.edge.id < b.edge.id ? -1 : a.edge.id > b.edge.id ? 1 : 0));
+  const roads = grounded.map(({ edge, spec, road, ground, hillside, network }) => ({
+    id: edge.id, points: road.points, ground, width: spec.width, maxGrade: slopeGrade(spec.maxSlopeDeg),
+    ...(hillside || network ? { earthworkLimitM: EARTHWORK_M } : {}),
+    fixes: (spans.get(edge.id) ?? []).flatMap(span => [{ index: span.start, height: span.height }, { index: span.start + 1, height: span.height }]),
+  }));
+  // A retained over-limit road still sets the height of later junctions.
+  let profiles = designRoadNetwork(roads);
+  for (;;) {
+    const failed = profiles.findIndex((profile, i) => profile.earthworkExceeded && grounded[i]!.network);
+    if (failed < 0) break;
+    delete roads[failed]!.earthworkLimitM;
+    profiles = designRoadNetwork(roads);
+  }
+  // Prefer complete, safe routes, then legal curves and profiles, then the guide.
+  const faults = new Map<string, { tight: boolean; overLimit: boolean }>();
+  let cost = omitted.size * 1e12;
+  grounded.forEach(({ road, spec, network, route, edge, request }, i) => {
+    if (!network) return;
+    const profile = profiles[i]!;
+    const radius = tightestRadius(road.points.map(([x, z]) => [Number(x.toFixed(3)), Number(z.toFixed(3))]));
+    const tight = edge.roadClass !== "path" && radius < spec.minTurnRadius - 0.01;
+    const grade = Math.max(0, profile.maxGrade - roads[i]!.maxGrade - ROAD_GRADE_TOLERANCE);
+    const work = Math.max(0, profile.maxCut - EARTHWORK_M, profile.maxFill - EARTHWORK_M);
+    if (tight || profile.overLimit || grade || work > 1e-6 || route.protectedHits) faults.set(edge.id, { tight, overLimit: profile.overLimit });
+    const deviation = planDeviation(road.points, request);
+    cost += route.protectedHits * 1e8 + (tight ? 1e6 * (2 - radius / spec.minTurnRadius) : 0)
+      + (profile.overLimit || grade ? 1e5 + grade * 1e6 : 0) + (work > 1e-6 ? 1e4 * (1 + work) : 0)
+      + deviation.mean + deviation.worst * 0.1;
+  });
+  return { grounded, spans, profiles, faults, warnings, cost, omitted };
+}
 
 function connectionCost(route: RouteResult, request: RouteRequest, sampleHeight: Parameters<typeof routeHeights>[1]): number {
   const height = routeHeights(route.points, sampleHeight);
   if (!height || height.filled) return Infinity;
   const grade = slopeGrade(request.maxSlopeDeg);
   const profile = designRoadProfile(route.points, height.values, grade);
-  const fitted = boundRoadProfile(route.points, height.values, profile, grade, ACCESS_EARTHWORK_M, []);
+  const fitted = boundRoadProfile(route.points, height.values, profile, grade, EARTHWORK_M, []);
   return (fitted ? Math.max(fitted.maxCut, fitted.maxFill) : Math.max(profile.maxCut, profile.maxFill) + 10)
     + (route.tightBends > 0 ? 100 + route.tightBends : 0) + route.protectedHits * 1e5 + route.waterCrossings * 100;
 }

@@ -20,6 +20,10 @@ import { applyPlacementGroupChanges, planStage, type StagePlan, type TerrainSpli
 import { createWorldRecipe, normalizeWorldRecipe, type WorldRecipe } from "./recipe.ts";
 import { normalizeRegionProfile, type RegionProfile } from "./regionProfile.ts";
 import { type StageInput, type StageTerrain } from "./stage.ts";
+import { buildWorldFromBrief } from "./build/worldBuild.ts";
+import { LANDFORMS, randomWorldBrief, type Landform } from "./randomWorld.ts";
+import { roadNetworkIssues } from "./roadNetworkCheck.ts";
+import { normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { roadsStage } from "./stages/roads.ts";
 import { test } from "vitest";
 
@@ -195,3 +199,63 @@ export function registerWorldRoadsTests(check: Check): void {
 }
 
 registerWorldRoadsTests(test as unknown as Parameters<typeof registerWorldRoadsTests>[0]);
+
+function networkBrief(landform: Landform): WorldBrief {
+  const { brief } = randomWorldBrief({ id: "roads", name: "Roads", size: "1km", seed: 2, landform,
+    mountainHeight: "medium", settlements: [], rivers: 0, lakes: 0 });
+  // Keep the full map and road graph on a light terrain grid.
+  const world = normalizeWorldBrief(brief).brief!;
+  world.terrain.spacing = 8;
+  return world;
+}
+
+function buildRoads(brief: WorldBrief) {
+  return buildWorldFromBrief({ brief, cover: null, profile: null, assetIdForFile: () => null });
+}
+
+for (const landform of LANDFORMS) {
+  test(`built ${landform} roads report saved geometry and plan connectivity`, () => {
+    const brief = networkBrief(landform);
+    const { def, roadNetwork: network, warnings } = buildRoads(brief);
+    const roads = def.splines!.filter(spline => spline.id.startsWith("wb-road-"));
+    assert.equal(network.report.edges, roads.length);
+    assert.equal(roads.length, brief.roads.edges.length);
+    assert.deepEqual(network.omittedEdges, []);
+    assert.deepEqual(network.report.bandEdges, []);
+    assert.equal(network.report.components, 1);
+    assert.deepEqual(network.issues, roadNetworkIssues(network.report));
+    for (const issue of network.issues) assert.ok(warnings.includes(`roads: ${issue}`));
+    assert.ok(network.meanDeviationM >= 0 && network.worstDeviationM >= network.meanDeviationM);
+    let metres = 0;
+    for (const { points } of roads) for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!.position, b = points[i]!.position;
+      metres += Math.hypot(b[0] - a[0], b[2] - a[2]);
+    }
+    assert.equal(network.report.totalKm, Math.round(metres / 10) / 100);
+  });
+}
+
+test("an omitted collector breaks the built ring and carries its reason", () => {
+  const brief = networkBrief("plain");
+  const edge = brief.roads.edges.find(e => e.roadClass === "collector")!;
+  edge.corridor = Array.from({ length: 255 }, () => brief.roads.nodes[0]!.at);
+  const { roadNetwork, warnings } = buildRoads(brief);
+  assert.equal(roadNetwork.report.edges, brief.roads.edges.length - 1);
+  assert.equal(roadNetwork.omittedEdges[0]!.edge, edge.id);
+  assert.match(roadNetwork.omittedEdges[0]!.reason, /guide points/);
+  assert.ok(roadNetwork.report.mainCutEdges.length > 0);
+  assert.ok(roadNetwork.issues.length > 0);
+  for (const issue of roadNetwork.issues) assert.ok(warnings.includes(`roads: ${issue}`));
+});
+
+test("a hand-written open road is measured without closed-network warnings", () => {
+  const brief = networkBrief("plain");
+  const edge = brief.roads.edges[0]!;
+  brief.roads.edges = [{ ...edge, id: "lane" }];
+  const { roadNetwork, warnings } = buildRoads(brief);
+  assert.equal(roadNetwork.report.edges, 1);
+  assert.deepEqual(roadNetwork.issues, []);
+  const issues = roadNetworkIssues(roadNetwork.report);
+  assert.ok(issues.length);
+  assert.ok(!issues.some(issue => warnings.includes(`roads: ${issue}`)));
+});

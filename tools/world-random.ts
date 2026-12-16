@@ -166,7 +166,7 @@ async function main(): Promise<void> {
     },
   });
   if (json) {
-    console.log(JSON.stringify({ ...summary(result, started), seed, settlements: result.build.settlements, warnings: result.build.warnings }));
+    console.log(JSON.stringify({ ...summary(result, started), seed, settlements: result.build.settlements, roadNetwork: result.build.roadNetwork, warnings: result.build.warnings }));
     return;
   }
   for (const note of result.notes) console.warn(`[world:random] ${note}`);
