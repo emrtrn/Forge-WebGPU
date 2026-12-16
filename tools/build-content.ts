@@ -6,6 +6,8 @@
 //   dist/forge/files/project/<content root>/...  the project's content
 //   dist/forge/files/engine/content/...          the engine's content and the
 //                                                content packs the project picks
+//   dist/forge/files/engine/assets/...           what the project uses of the local
+//                                                model library
 //   dist/forge/identity.json                     the project as /__forge/identity
 //                                                answers, read-only, no machine path
 //   dist/forge/classes.json                      the actor classes
@@ -19,10 +21,10 @@
 // Usage: node tools/build-content.ts [--out <dist>] [--project <root>]
 
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAssetIndex, STATIC_CONTENT_DIR, staticContentFile } from "../src/core/index.ts";
-import { listContentPacks, projectIndexRoots } from "./assets/engineContent.ts";
+import { buildAssetIndex, STATIC_CONTENT_DIR, staticContentFile, type AssetIndex, type ContentFile } from "../src/core/index.ts";
+import { LIBRARY_LABEL, listContentPacks, projectIndexRoots } from "./assets/engineContent.ts";
 import { loadEngineRegistry } from "./assets/engineRegistry.ts";
 import { loadGameSchemas } from "./project/gameSchemas.ts";
 import { scanRoots } from "./assets/scan.ts";
@@ -35,6 +37,28 @@ import { hlodStaleness, hlodWarningLine } from "./world/hlodStale.ts";
 import { prepareTriangleModels } from "./triangles/triangleCache.ts";
 
 const ENGINE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** `files` without the library's unused ones: kept are the assets the other roots refer to, at any depth, and loose files beside them. */
+export function withoutUnusedLibrary(files: readonly ContentFile[], index: Pick<AssetIndex, "entries" | "references">): ContentFile[] {
+  const inLibrary = (id: string): boolean => index.entries.get(id)?.root === LIBRARY_LABEL;
+  const targets = new Map<string, string[]>();
+  for (const { from, target } of index.references) if (inLibrary(target)) targets.set(from, [...(targets.get(from) ?? []), target]);
+  const used = new Set<string>();
+  const use = (id: string): void => {
+    if (used.has(id)) return;
+    used.add(id);
+    for (const next of targets.get(id) ?? []) use(next);
+  };
+  for (const [from, list] of targets) if (!inLibrary(from)) list.forEach(use);
+  const owner = new Map<string, boolean>(), folders = new Set<string>();
+  for (const { id, root, path } of index.entries.values()) {
+    if (root !== LIBRARY_LABEL) continue;
+    owner.set(path, used.has(id));
+    if (used.has(id)) folders.add(posix.dirname(path));
+  }
+  return files.filter(({ root, path }) => root !== LIBRARY_LABEL
+    || (owner.get(path.replace(/\.meta\.json$/, "")) ?? folders.has(posix.dirname(path))));
+}
 
 export interface BuildContentResult {
   readonly project: string;
@@ -58,7 +82,9 @@ export async function buildContent(options: { readonly outDir: string; readonly 
     contentRoots: manifest.contentRoots,
     contentPacks: manifest.contentPacks.filter((pack) => packs.includes(pack)),
   });
-  const scan = await scanRoots(roots);
+  const everything = await scanRoots(roots);
+  // The local library is read whole but ships only what the project uses of it.
+  const scan = { ...everything, files: withoutUnusedLibrary(everything.files, buildAssetIndex(everything.files, { strict: false, registry })) };
   const index = buildAssetIndex(scan.files, { strict: false, registry });
   for (const warning of await hlodStaleness(diskHlodInput(scan.files, index, registry, roots))) console.warn(hlodWarningLine(warning));
   const classes = createClassStore(project.root, registry, index).all();

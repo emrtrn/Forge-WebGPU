@@ -71,7 +71,7 @@ import { createModelBoundsIndex } from "../assets/modelBounds.ts";
 import { recipeLinks } from "../../src/engine/procgen/recipeLinks.ts";
 import { recipeGenerator } from "../../src/engine/procgen/recipeOutputs.ts";
 import type { ZoneBox } from "../../src/engine/world/zones.ts";
-import { ENGINE_LABEL_PREFIX } from "../assets/engineContent.ts";
+import { ENGINE_LABEL_PREFIX, LIBRARY_LABEL } from "../assets/engineContent.ts";
 import { engineContentResult } from "./engineContentMode.ts";
 import { openAuthoring, READ_ONLY_MESSAGE, resolveReadOnlyPath, STATUS_OF, type Authoring, type AuthoringOptions } from "./authoring.ts";
 import { createPlaySessions, PLAY_ID, PlaySessionMissing } from "./playSessions.ts";
@@ -256,9 +256,10 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
     let target: GenerateOptions;
     if (path.startsWith(ENGINE_LABEL_PREFIX)) {
       const pack = /^engine:content\/packs\/([a-z][a-z0-9-]*)$/.exec(entry.root)?.[1];
-      if (!pack || !engine || !options.engineContent) { send(res, 403, { message: "Generate into a writable content pack or project." }); return; }
+      const library = entry.root === LIBRARY_LABEL;
+      if ((!pack && !library) || !engine || !options.engineContent) { send(res, 403, { message: "Generate into a writable content pack or project." }); return; }
       const recipe = engine.request({ writes: [{ path, base, text: "" }] }).writes![0]!.path;
-      target = { engineRoot: options.engineContent.root, pack, recipe };
+      target = { engineRoot: options.engineContent.root, ...(pack ? { pack } : { library }), recipe };
     } else {
       target = { engineRoot: codeRoot, projectRoot: policy.root, recipe: resolveWritablePath(policy, path).relative };
     }
@@ -274,7 +275,7 @@ export async function createForgeServer(options: ForgeServerOptions): Promise<Fo
         worker.once("exit", code => reject(new Error(`Generation ended before replying (${code}).`)));
       });
       if (result.status === "saved") await authoring.rescan();
-      send(res, STATUS_OF[result.status], target.pack ? engineContentResult(result) : result);
+      send(res, STATUS_OF[result.status], target.pack || target.library ? engineContentResult(result) : result);
     } finally { bakingRecipe = false; }
   };
 

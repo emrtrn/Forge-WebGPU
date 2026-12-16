@@ -9,6 +9,7 @@ import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, srgbTriple, type Output } from "./outputs.ts";
 import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
 import { resolveTreeGenSource, TREEGEN_PIN, treegenSourceUrl, withTreeGenSource, type TreeGenSource } from "./treegenSource.ts";
+import { clusterRock, originAtTopFront, readRockCluster } from "./treegenRock.ts";
 import { plantChannels, treegenImpostor } from "./treegenEnvironment.ts";
 
 const ADAPTER_VERSION = GENERATOR_VERSIONS.treegen;
@@ -102,11 +103,18 @@ export async function treegenOutputs(
 ): Promise<Output[]> {
   const input = readTreeGenInput(data);
   const source = await resolveTreeGenSource(engineRoot, data.source);
-  const { lods: native, surfaces, height, kind, evergreen } = await withTreeGenSource(engineRoot, source, folder =>
+  const { lods: generatedLods, surfaces, height, kind, evergreen } = await withTreeGenSource(engineRoot, source, folder =>
     runWorker<TreeGenGeometry>(folder, source.version, input));
-  if (data.collision !== undefined && data.collision !== "none" && (data.collision !== "hull" || kind !== "rock")) {
-    throw new Error("TreeGen hull collision is only available for rocks.");
+  if (data.collision !== undefined && data.collision !== "none" && ((data.collision !== "hull" && data.collision !== "surface") || kind !== "rock")) {
+    throw new Error("TreeGen hull and surface collision are only available for rocks.");
   }
+  if (data.origin !== undefined && data.origin !== "base" && (data.origin !== "front" || kind !== "rock")) {
+    throw new Error("TreeGen front origin is only available for rocks.");
+  }
+  const cluster = readRockCluster(data.cluster);
+  if (cluster && kind !== "rock") throw new Error("TreeGen clusters are only available for rocks.");
+  const native = cluster ? clusterRock(generatedLods, cluster, input.recipe.seed as number) : generatedLods;
+  if (data.origin === "front") originAtTopFront(native);
   const provenance = { license: "MIT", author: "SamG-Coder and contributors", url: treegenSourceUrl(source.commit) };
   const seed = input.recipe.seed as number;
   const outputs: Output[] = [];
@@ -185,6 +193,8 @@ export async function treegenOutputs(
   const footprint = kind === "rock" ? rockFootprint(lods[0]!.primitives[0]!.mesh.positions) : undefined;
   const collider = data.collision === "hull" ? convexHullCollider(lods[0]!.primitives[0]!.mesh.positions) : null;
   if (data.collision === "hull" && !collider) throw new Error("TreeGen rock has no usable convex hull.");
+  // An opening a hull would close (an arch) collides by the lowest level's own surface.
+  const surface = data.collision === "surface" ? lods.at(-1)!.primitives.map(({ mesh }) => ({ points: Array.from(mesh.positions, round), indices: Array.from(mesh.indices) })) : null;
   for (const [lod, { factor, primitives: original }] of lods.entries()) {
     const name = `${stem}_${seed}_lod${lod}`;
     const cardMaterial = cardMaterials.get(lod);
@@ -196,7 +206,7 @@ export async function treegenOutputs(
       { materials: primitives.map(part => part.material === 1 && cardMaterial ? cardMaterial : materials[part.material] ?? null),
         optimize: GENERATED_MODEL_OPTIMIZE, ...(lod === 0 && collider ? {
           collision: { convex: [{ points: Array.from(collider.points, round) }], physicalMaterial: "stone" },
-        } : {}) }, generated, provenance);
+        } : {}), ...(lod === 0 && surface ? { collision: { triangles: surface, physicalMaterial: "stone" } } : {}) }, generated, provenance);
     const counts = primitives.map(({ mesh }) => ({ vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3 }));
     const vertices = counts.reduce((total, part) => total + part.vertices, 0);
     const triangles = counts.reduce((total, part) => total + part.triangles, 0);
@@ -242,7 +252,7 @@ export async function treegenOutputs(
   documentOutput(outputs, `${folder}/${stem}_${seed}.foliagetype.json`, {
     schema: "forge.foliageType/1", id: id(`${seed}/foliageType`),
     ...(staticModel ? {} : { family, prototype: 0 }), mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius),
-    collision: collider !== null, ...(footprint ? { footprint } : {}),
+    collision: collider !== null || surface !== null, ...(footprint ? { footprint } : {}),
     alignToNormal: false, sway: environment ? { enabled: true, source: "vertex", amplitude: 0.22, height: round(height) } : { enabled: false },
     ...(impostor ? { impostor } : {}),
   });

@@ -41,7 +41,7 @@ import { bakeSurfaceRecipe } from "../../src/engine/procgen/texture/surfaceRecip
 import { TREEGEN_SURFACE_PROVENANCE } from "../../src/engine/procgen/texture/treegenBarkRecipe.ts";
 import { treePrototypeKey } from "../../src/engine/procgen/tree/treeRecipe.ts";
 import { materialLookOf, type MaterialLook } from "../../src/engine/procgen/tree/treeLook.ts";
-import { engineContentRoots, packWithRequired } from "../assets/engineContent.ts";
+import { engineContentRoots, LIBRARY_DIR, packWithRequired } from "../assets/engineContent.ts";
 import { loadEngineRegistry } from "../assets/engineRegistry.ts";
 import { fileRevision } from "../assets/revision.ts";
 import { scanRoots } from "../assets/scan.ts";
@@ -74,6 +74,8 @@ export interface GenerateOptions {
   readonly projectRoot?: string;
   /** One of the engine's content packs (`content/packs/<pack>`), from the engine repo. */
   readonly pack?: string;
+  /** The engine repo's local model library (`assets/`). */
+  readonly library?: boolean;
   /** The recipe's file label in the target (`content/rocks/granite.rockrecipe.json`). */
   readonly recipe: string;
   readonly force?: boolean;
@@ -115,17 +117,19 @@ interface Target {
 const PACK_ID = /^[a-z][a-z0-9-]*$/;
 
 async function openTarget(options: GenerateOptions): Promise<Target> {
-  if ((options.pack === undefined) === (options.projectRoot === undefined)) throw new Error("give a project or a pack (not both)");
-  if (options.pack !== undefined) {
-    if (!PACK_ID.test(options.pack)) throw new Error(`not a content pack id: ${options.pack}`);
-    const folder = `content/packs/${options.pack}`;
+  if ([options.pack !== undefined, options.projectRoot !== undefined, options.library === true].filter(Boolean).length !== 1) {
+    throw new Error("give a project, a pack or the library (one of them)");
+  }
+  if (options.projectRoot === undefined) {
+    if (options.pack !== undefined && !PACK_ID.test(options.pack)) throw new Error(`not a content pack id: ${options.pack}`);
+    const folder = options.pack === undefined ? LIBRARY_DIR : `content/packs/${options.pack}`;
     const registry = await loadEngineRegistry(options.engineRoot);
-    const required = (await packWithRequired(options.engineRoot, options.pack)).slice(1);
+    const required = options.pack === undefined ? [] : (await packWithRequired(options.engineRoot, options.pack)).slice(1);
     const roots = [...engineContentRoots(options.engineRoot, required), { label: folder, dir: join(options.engineRoot, folder) }];
     const index = buildAssetIndex((await scanRoots(roots)).files, { strict: true, registry });
     return { root: options.engineRoot, writableRoots: [folder], registry, index };
   }
-  const project = await openWorldProject(options.engineRoot, options.projectRoot!);
+  const project = await openWorldProject(options.engineRoot, options.projectRoot);
   return { root: project.root, writableRoots: project.manifest.contentRoots, registry: project.registry, index: project.index };
 }
 

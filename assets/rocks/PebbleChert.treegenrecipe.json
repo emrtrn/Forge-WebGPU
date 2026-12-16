@@ -1,0 +1,24 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_4b4107983b65e95b45dc21dec60c3011",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Banded Chert",
+      "seed": 93,
+      "height": 0.11,
+      "width": 2.3636363636363638,
+      "depth": 1.5454545454545456,
+      "detail": "balanced",
+      "resolution": 512
+    },
+    "profile": "game",
+    "lodFactors": [0.008, 0.003, 0.001],
+    "collision": "hull"
+  }
+}

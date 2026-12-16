@@ -50,4 +50,11 @@ describe("content packs", () => {
     expect(roots[0]!.dir).toBe(join("/game", "content"));
     expect(roots[2]!.dir).toBe(join(engine, "content/packs/starter"));
   });
+
+  test("the local model library follows the packs of every project, on a machine that has one", async () => {
+    const labels = () => projectIndexRoots(engine, "/game", { contentRoots: ["content"], contentPacks: [] }).map((root) => root.label);
+    expect(labels()).toEqual(["content", "engine:content/engine"]);
+    await mkdir(join(engine, "assets"));
+    expect(labels()).toEqual(["content", "engine:content/engine", "engine:assets"]);
+  });
 });

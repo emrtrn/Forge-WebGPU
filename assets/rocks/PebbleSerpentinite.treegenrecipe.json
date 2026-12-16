@@ -1,0 +1,24 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_75a9981ba3cef3c13b417cb47048522c",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Green Serpentinite",
+      "seed": 96,
+      "height": 0.12,
+      "width": 2.0833333333333335,
+      "depth": 1.4166666666666667,
+      "detail": "balanced",
+      "resolution": 512
+    },
+    "profile": "game",
+    "lodFactors": [0.008, 0.003, 0.001],
+    "collision": "hull"
+  }
+}

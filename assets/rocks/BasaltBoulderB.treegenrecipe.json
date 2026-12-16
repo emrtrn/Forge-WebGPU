@@ -1,0 +1,27 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_2b5418783bed081620575f7eba9ec7a8",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Pumice Stone",
+      "seed": 87,
+      "height": 1,
+      "width": 1.5,
+      "depth": 1.3,
+      "detail": "closeup",
+      "resolution": 1024,
+      "pores": 0.6,
+      "grain": 2.5,
+      "matrix": "#a9a08f"
+    },
+    "profile": "game",
+    "lodFactors": [0.025, 0.006, 0.002],
+    "collision": "hull"
+  }
+}

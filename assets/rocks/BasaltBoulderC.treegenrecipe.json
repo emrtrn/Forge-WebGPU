@@ -1,0 +1,24 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_27226e345dd63a083e7bdd770cc1cbbd",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Obsidian Shard",
+      "seed": 88,
+      "height": 1.2,
+      "width": 0.8333333333333334,
+      "depth": 0.5,
+      "detail": "closeup",
+      "resolution": 1024
+    },
+    "profile": "game",
+    "lodFactors": [0.025, 0.006, 0.002],
+    "collision": "hull"
+  }
+}

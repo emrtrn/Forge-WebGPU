@@ -5,7 +5,7 @@
 // project with the same options as `npm run dev` serves it, so both check
 // and write it alike.
 
-import { engineContentRoots, listContentPacks } from "../assets/engineContent.ts";
+import { engineContentRoots, libraryRoots, listContentPacks } from "../assets/engineContent.ts";
 import type { AuthoringOptions } from "./authoring.ts";
 import type { DevProject } from "./devProject.ts";
 import type { SchemaRegistry } from "../../src/core/index.ts";
@@ -19,10 +19,10 @@ export async function projectAuthoringOptions(
   const roots = project.manifest?.contentRoots ?? ["content"];
   // Unknown packs are among the project's problems already; the known ones are read.
   const packs = await listContentPacks(engineRoot);
-  const readOnlyRoots = engineContentRoots(
+  const readOnlyRoots = [...engineContentRoots(
     engineContent?.root ?? engineRoot,
     engineContent ? await listContentPacks(engineContent.root) : (project.manifest?.contentPacks ?? []).filter((pack) => packs.includes(pack)),
-  );
+  ), ...libraryRoots(engineContent?.root ?? engineRoot)];
   return {
     root: project.root,
     registry,

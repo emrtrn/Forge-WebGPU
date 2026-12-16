@@ -67,7 +67,7 @@ async function extract<T>(
     await writeFile(zip, archive);
     if (names.includes("src")) await symlink(join(root, "node_modules"), join(scratch, "node_modules"), "junction");
     const windows = process.platform === "win32";
-    await promisify(execFile)(windows ? "tar.exe" : "unzip", windows
+    await promisify(execFile)(windows ? join(process.env.SystemRoot ?? "C:/Windows", "System32/tar.exe") : "unzip", windows
       ? ["-xf", zip, "-C", scratch, ...paths]
       : ["-q", zip, ...paths.map(path => path.endsWith("/src") ? `${path}/*` : path), "-d", scratch]);
     return await handle(join(scratch, prefix));
@@ -77,7 +77,11 @@ async function extract<T>(
 }
 
 export async function withTreeGenSource<T>(root: string, source: TreeGenSource, handle: (folder: string) => Promise<T>): Promise<T> {
-  return extract(root, source.commit, await readArchive(root, source), ["src", "package.json"], handle);
+  const archive = await readArchive(root, source);
+  // From 2.16 on, src imports this calendar from docs. Entry names are stored plainly in the zip.
+  const calendar = "docs/phenology/michigan-phenology.json";
+  const extra = Buffer.from(archive).includes(`ProcThreeTree-${source.commit}/${calendar}`) ? [calendar] : [];
+  return extract(root, source.commit, archive, ["src", "package.json", ...extra], handle);
 }
 
 export async function treeGenStudio(root: string, source: TreeGenSource = TREEGEN_PIN): Promise<Buffer> {

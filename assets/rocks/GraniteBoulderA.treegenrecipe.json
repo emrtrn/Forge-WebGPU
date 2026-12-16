@@ -1,0 +1,25 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_efa61768f4b0992fc66e1aa72e4efd61",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Granite Boulder",
+      "seed": 31,
+      "height": 1.3,
+      "width": 1.4615384615384615,
+      "depth": 1.1538461538461537,
+      "detail": "closeup",
+      "resolution": 1024,
+      "variant": "fractured"
+    },
+    "profile": "game",
+    "lodFactors": [0.025, 0.006, 0.002],
+    "collision": "hull"
+  }
+}

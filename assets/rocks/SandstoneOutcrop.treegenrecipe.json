@@ -1,0 +1,25 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_d3c7f26745d717803d8a6a96c4a0c807",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Red Sandstone",
+      "seed": 41,
+      "height": 4.5,
+      "width": 1.8888888888888888,
+      "depth": 1.1111111111111112,
+      "detail": "closeup",
+      "resolution": 2048
+    },
+    "profile": "game",
+    "lodFactors": [0.05, 0.015, 0.004],
+    "collision": "hull",
+    "origin": "front"
+  }
+}

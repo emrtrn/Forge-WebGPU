@@ -1,0 +1,24 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_067ff57d35b384eceb798a0b7561e9c9",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Rose Quartzite",
+      "seed": 92,
+      "height": 0.15,
+      "width": 1.4666666666666668,
+      "depth": 1.2,
+      "detail": "balanced",
+      "resolution": 512
+    },
+    "profile": "game",
+    "lodFactors": [0.008, 0.003, 0.001],
+    "collision": "hull"
+  }
+}

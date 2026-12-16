@@ -1,0 +1,26 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_1e897e7cb1eb3ef3a4abcfc5e877ca1e",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Limestone Outcrop",
+      "seed": 75,
+      "height": 1.3,
+      "width": 1.3076923076923077,
+      "depth": 1.0769230769230769,
+      "detail": "closeup",
+      "resolution": 1024,
+      "pores": 0.2,
+      "mineral": "#cfc7b4"
+    },
+    "profile": "game",
+    "lodFactors": [0.025, 0.006, 0.002],
+    "collision": "hull"
+  }
+}

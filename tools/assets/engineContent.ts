@@ -13,13 +13,20 @@
 // the packs it refers to. A project that picks it picks those too (`forge
 // check`), and the asset gate checks the pack with them. Without a manifest
 // a pack requires nothing.
+//
+// `assets/` is this machine's library of ready models (assets/README.md):
+// git keeps its recipes and notes, not the models. Every project reads it
+// without picking it, under `engine:assets`. Engine content and packs may not
+// refer to it; a project's build takes only what the project uses of it.
 
 import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { PACK_MANIFEST_FILE, projectContentRoots, type ContentRoot } from "./scan.ts";
 
 export const ENGINE_CONTENT_DIR = "content/engine";
 export const CONTENT_PACKS_DIR = "content/packs";
+export const LIBRARY_DIR = "assets";
 /** Label prefix of the roots that live in the engine repository, not in the project. */
 export const ENGINE_LABEL_PREFIX = "engine:";
 
@@ -89,11 +96,19 @@ export function engineContentRoots(engineRoot: string, packs: readonly string[])
   return [root(ENGINE_CONTENT_DIR), ...packs.map((pack) => root(`${CONTENT_PACKS_DIR}/${pack}`))];
 }
 
-/** Everything a project's asset index sees: its own roots, the engine's content, its packs. */
+export const LIBRARY_LABEL = `${ENGINE_LABEL_PREFIX}${LIBRARY_DIR}`;
+
+/** The local model library as a root, where this machine has one. */
+export function libraryRoots(engineRoot: string): ContentRoot[] {
+  const dir = join(engineRoot, LIBRARY_DIR);
+  return existsSync(dir) ? [{ label: LIBRARY_LABEL, dir }] : [];
+}
+
+/** Everything a project's asset index sees: its own roots, the engine's content, its packs, the local library. */
 export function projectIndexRoots(
   engineRoot: string,
   projectRoot: string,
   manifest: { readonly contentRoots: readonly string[]; readonly contentPacks: readonly string[] },
 ): ContentRoot[] {
-  return [...projectContentRoots(projectRoot, manifest.contentRoots), ...engineContentRoots(engineRoot, manifest.contentPacks)];
+  return [...projectContentRoots(projectRoot, manifest.contentRoots), ...engineContentRoots(engineRoot, manifest.contentPacks), ...libraryRoots(engineRoot)];
 }

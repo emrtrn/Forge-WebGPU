@@ -1,7 +1,7 @@
 // Engine-labelled requests use a separate write policy and transaction, but
 // keep their public paths in replies (including generated indexes and 409s).
 import { resolve } from "node:path";
-import { ENGINE_LABEL_PREFIX, ENGINE_CONTENT_DIR, CONTENT_PACKS_DIR } from "../assets/engineContent.ts";
+import { ENGINE_LABEL_PREFIX, ENGINE_CONTENT_DIR, CONTENT_PACKS_DIR, LIBRARY_DIR } from "../assets/engineContent.ts";
 import type { ContentRoot } from "../assets/scan.ts";
 import type { SaveRequest, SaveResult } from "../save/transaction.ts";
 import { createWritePolicy, normalizeProjectPath, ProjectPathError, resolveWritablePath } from "./projectPaths.ts";
@@ -15,7 +15,7 @@ export function engineContentAccess(engineRoot: string, roots: readonly ContentR
     if (!label.startsWith(ENGINE_LABEL_PREFIX)) return false;
     const path = label.slice(ENGINE_LABEL_PREFIX.length);
     const pack = path.startsWith(`${CONTENT_PACKS_DIR}/`) && path.split("/").length === 3;
-    return (path === ENGINE_CONTENT_DIR || pack) && samePath(dir, resolve(engineRoot, path));
+    return (path === ENGINE_CONTENT_DIR || path === LIBRARY_DIR || pack) && samePath(dir, resolve(engineRoot, path));
   });
   const rootOf = (path: string): string | undefined => writable.find((root) => within(path, root.label))?.label;
   const policy = createWritePolicy(engineRoot, writable.map((root) => root.label.slice(ENGINE_LABEL_PREFIX.length)));

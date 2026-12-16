@@ -1,29 +1,31 @@
-// `npm run forge -- generate (--project <path> | --pack <id>) --recipe <file> [--force] [--dry-run] [--json]`
+// `npm run forge -- generate (--project <path> | --pack <id> | --library) --recipe <file> [--force] [--dry-run] [--json]`
 // (vegetation plan PG1, §9): runs the recipe's generator and writes its
 // output beside it (tools/procgen/generate.ts). Short output: the files with
 // their status, the counts, budget warnings. `--pack` writes into an engine
-// content pack (the starter presets, PK6) from the engine repo.
+// content pack (the starter presets, PK6) from the engine repo, `--library`
+// into its local model library (assets/README.md).
 
 import { resolve } from "node:path";
 import { generateFromRecipe, type GenerateOptions } from "./generate.ts";
 
-export const GENERATE_USAGE = "Usage: npm run forge -- generate (--project <path> | --pack <id>) --recipe <file> [--force] [--dry-run] [--json]";
+export const GENERATE_USAGE = "Usage: npm run forge -- generate (--project <path> | --pack <id> | --library) --recipe <file> [--force] [--dry-run] [--json]";
 
 export function parseGenerateArgs(args: readonly string[], engineRoot: string): GenerateOptions & { json: boolean } {
   let projectRoot: string | undefined, pack: string | undefined, recipe: string | undefined;
-  let force = false, dryRun = false, json = false;
+  let library = false, force = false, dryRun = false, json = false;
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at]!;
     if (word === "--force") force = true;
     else if (word === "--dry-run") dryRun = true;
     else if (word === "--json") json = true;
+    else if (word === "--library") library = true;
     else if (word === "--project") projectRoot = args[(at += 1)];
     else if (word === "--pack") pack = args[(at += 1)];
     else if (word === "--recipe") recipe = args[(at += 1)];
     else throw new Error(`Unknown option: ${word}`);
   }
-  if (!recipe || (projectRoot === undefined) === (pack === undefined)) throw new Error(GENERATE_USAGE);
-  return { engineRoot, ...(projectRoot !== undefined ? { projectRoot: resolve(projectRoot) } : {}), ...(pack !== undefined ? { pack } : {}), recipe, force, dryRun, json };
+  if (!recipe || [projectRoot !== undefined, pack !== undefined, library].filter(Boolean).length !== 1) throw new Error(GENERATE_USAGE);
+  return { engineRoot, ...(projectRoot !== undefined ? { projectRoot: resolve(projectRoot) } : {}), ...(pack !== undefined ? { pack } : {}), ...(library ? { library } : {}), recipe, force, dryRun, json };
 }
 
 export async function generateMain(args: readonly string[], engineRoot: string): Promise<number> {

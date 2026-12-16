@@ -1,0 +1,24 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_8e961bfb159ee8e9a288c80c125f889f",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Columnar Basalt",
+      "seed": 85,
+      "height": 1.6,
+      "width": 0.5937499999999999,
+      "depth": 0.5625,
+      "detail": "closeup",
+      "resolution": 1024
+    },
+    "profile": "game",
+    "lodFactors": [0.025, 0.006, 0.002],
+    "collision": "hull"
+  }
+}

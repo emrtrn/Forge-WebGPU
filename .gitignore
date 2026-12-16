@@ -39,3 +39,9 @@ Thumbs.db
 
 # Hidden dev server logs from the Open Editor task
 .dev-server/
+
+# Local library of ready models (assets/README.md): recipes and notes are kept, models and textures stay on this machine
+/assets/**
+!/assets/**/
+!/assets/README.md
+!/assets/**/*.treegenrecipe.json

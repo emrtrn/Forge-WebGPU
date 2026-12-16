@@ -1,0 +1,28 @@
+{
+  "schema": "forge.treeGenRecipe/1",
+  "id": "ast_b9d5d4ae7536170f187e8b4a630c9884",
+  "data": {
+    "adapterVersion": 1,
+    "source": {
+      "version": "2.17.1",
+      "commit": "abf5ec35fb28d44aea5ac8e8421444e7896ffe09",
+      "archiveSha256": "f1ec8c3864ce680567f3c01281410a76d6599184a1372716f03cdd20b53383dd"
+    },
+    "recipe": {
+      "species": "Banded Gneiss",
+      "seed": 22,
+      "height": 3.4,
+      "width": 3.6764705882352944,
+      "depth": 2.5,
+      "detail": "closeup",
+      "resolution": 2048,
+      "matrix": "#938d82",
+      "mineral": "#dcd2bf",
+      "layers": 0.5
+    },
+    "profile": "game",
+    "lodFactors": [0.05, 0.015, 0.004],
+    "collision": "hull",
+    "origin": "front"
+  }
+}

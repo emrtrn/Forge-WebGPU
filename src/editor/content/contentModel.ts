@@ -124,6 +124,7 @@ export function contentTypePlural(type: string): string {
 export function contentRootTitle(label: string): string {
   const title = (name: string): string => name.slice(0, 1).toLocaleUpperCase() + name.slice(1);
   if (label === "engine:content/engine") return "Engine";
+  if (label === "engine:assets") return "Model Library";
   const pack = /^engine:content\/packs\/([^/]+)$/.exec(label);
   if (pack) return `${title(pack[1]!)} Pack`;
   return title(label.slice(label.lastIndexOf("/") + 1));
