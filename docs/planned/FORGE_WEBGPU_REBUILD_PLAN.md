@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+16 Aralık 2026 — v3.21 · [PRI.3g](PRI_PROCEDURAL_ROADS_PLAN.md) teknik kısmı tamam (`4eafedf1`, `2fb81939`, `0b5346ba`): 24 dünyada yol ağı ölçütleri geçiyor, dağda dolgu 8,4 m'den 4 m'ye indi, uzun nehirler artık çizimden düşmüyor. Görsel kabul kullanıcıda.
+
 16 Aralık 2026 — v3.20 · [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) kıyı düzeltmesi (`48e430cf`): yol ağı ve yerleşim yeri koyların oyulduğu gerçek kıyıyı okuyor, kıyı dünyasında atlanan kenar 5'ten 0'a indi. Sırada PRI.3g var.
 
 16 Aralık 2026 — v3.19 · [PRI.3f](PRI_PROCEDURAL_ROADS_PLAN.md) uygulandı (`d3185c38`): kurulan yollar plana yakın kalıyor, on iki 2 km dünyada dar virajlı yol 98'den 0'a indi, kurulan ağın raporu `world:random --json` çıktısında. Açık: kıyı dünyasında jeolojinin koyları beş kenarı düşürüyor, dağda 8,4 m dolgu. Sırada kıyı düzeltmesi ve PRI.3g var.

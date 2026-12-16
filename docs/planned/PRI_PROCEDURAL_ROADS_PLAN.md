@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.10 · 16 Aralık 2026
+**Sürüm:** v0.11 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
 kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
@@ -312,11 +312,12 @@ koşar ve commit'i atar.
       `world:random --json` raporuna girer. Kaya oluşumları planlanan çizgiye
       göre yer seçtiği için kurulan yol plana yakın kalır. PSL.1R ile kaldırılan `clear.roads`
       geri gelmez. Yerleşim cephesi PSL.3 ve PSL.4 ile ortak kalır.
-- [ ] **PRI.3g · Referans dünyalar.** `PriVillage` aynı tohumla, `exits`
-      olmadan yeniden kurulur; köprünün kaldığına bakılır. `PriWild`
-      yerleşimsizdir: `hills`, orman, göl ve nehir. `prepare.mjs` pozları ve
-      taban ölçümü yeniden alınır. Yerleşim raporları PSL.4 sonuçlarıyla
-      karşılaştırılır.
+- [ ] **PRI.3g · Referans dünyalar (`4eafedf1`, `2fb81939`, `0b5346ba`).** Teknik
+      kısım tamam (v0.11), kullanıcının görsel kabulü bekleniyor. `prepare.mjs`
+      üç dünya kurar: `PriVillage` (tohum 2, `exits` yok; tohum 1'de köprü
+      kalmadı), `PriWild` (tohum 4, yerleşimsiz: `hills`, orman, göl, nehir) ve
+      `PriMountains` (tohum 2). `builtNetworks.mjs` kurulan ağları altı arazi
+      biçiminde denetler.
 
 **Değerler** (`db0474f1`; PRI.3g'de son kez bakılır). Kenar bandı dünya
 kenarının %8'i, 96–320 m arasında. İç yolların aralığı arazi biçimi
@@ -573,6 +574,41 @@ için kullanılanlar:
 
 ## İlerleme kaydı
 
+16 Aralık 2026 · v0.11. PRI.3g'nin teknik kısmı tamam, görsel kabul kullanıcıda.
+
+- **Ölçütler.** 2 km, altı arazi biçimi, tohum 2 ve 3, yerleşimli ve
+  yerleşimsiz 24 dünya: kopuk ağ, atlanan kenar, dar viraj ve sınırı aşan eğim
+  yok. `mountains` tohum 3, yerleşimli dünyada iki yol kavşak dışında
+  kesişiyordu. Kesişen yol artık öbürünün çevresinden bir kez daha çözülür.
+- **Dağda dolgu.** Tohum 2'de en çok dolgu 8,4 m'den 4 m'ye indi. Önce çözülen
+  yol kavşağı, sonra katılanın kendi 4 m sınırıyla yetişebileceği yükseklikte
+  bırakır (`roadProfile.ts`). Kalan aşımlar: tohum 2'de bir yarma 4,9 m, tohum
+  3'te kesişmeden kaçan yolun dolgusu 6,4 m.
+- **Nehirler kayboluyordu.** `RiverSurfaceQuery` nehrin sınır kutusunu sabit
+  sayıda hücreye bölüyordu. Uzun ya da kıvrımlı nehir hücre sınırını aşıyor ve
+  uyarısız çizilmiyordu. Izgara artık hücreler sığana kadar inceliyor,
+  çizilemeyen su konsola uyarı yazıyor.
+- **Köprü ve yerleşim.** Orman köprü tabliyesinin altını boş bırakıyor.
+  Arkasında toprak kalmayan yarma duvarı üretimi durdurmuyor, atlanıyor.
+- **PSL.4 ile karşılaştırma.** 24 tek yerleşimli dünyada ağ sorunu yok. Dağ ve
+  tepe yerleşimlerinin çoğunda bina sayısı arttı (tepe, tohum 97218: kasaba 14 → 44).
+  Azalan üç dünya: `mountains` 97218 köy 12 → 10, `valley` 97218 kasaba 65 → 61,
+  `valley` 41 kasaba 65 → 59; sonuncuda bir `entranceStep` uyarısı var.
+- **Ölçüm** (sürüş, 1080p `high`, 25 m/s). Dünyalar değiştiği için PRI.0
+  tabanıyla doğrudan karşılaştırılmaz; değişmeyen Derekavak aynı kaldı.
+
+  | Dünya | Kare medyan / p95 (ms) | GPU medyan (ms) | Draw medyan | Açılış (sn) |
+  |---|---|---|---|---|
+  | `PriVillage` | 15,1 / 33,3 | 7,7 | 345 | 31,6 |
+  | `PriWild` | 20,8 / 40,9 | 13,4 | 564 | 57,6 |
+  | `PriMountains` | 13,4 / 30,4 | 8,4 | 239 | 40,7 |
+  | Derekavak | 6,7 / 7,6 | 5,5 | 82 | 9,1 |
+
+Çekimlerde görülen ve sonraki fazlara kalanlar: kavşakta yüzey mesh'i kesiliyor
+(PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
+`track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
+kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
 16 Aralık 2026 · v0.10. Kıyı halkası düzeldi (`48e430cf`). Yol ağı ve
 yerleşim yeri artık kurulan kıyıyı okuyor: jeolojinin koyları ve onları
 genişleten kumsal geçişi plana işleniyor (`withBuiltCoast`,
@@ -596,7 +632,7 @@ PRI.3g'den önce açık kalanlar:
   sade kıyıyı okur, kurulum jeolojinin koylarını karaya oyar
   (`planGeologyCoast`). Koyu yol düğümlerinden uzak tutan koruma da kurulumda
   boş kalır, çünkü `naturalLandscape` yolları çıkarır. 3f'den önce de böyleydi.
-- **Dağda dolgu.** 2 km `mountains`, tohum 2'de en çok 8,4 m dolgu; yerleşimli
+- **Dağda dolgu (v0.11'de kapandı).** 2 km `mountains`, tohum 2'de en çok 8,4 m dolgu; yerleşimli
   dünyada bir `track` 20° yerine 20,6°.
 
 16 Aralık 2026 · v0.8. PRI.3a–e uygulandı (`e4ad630a`, `db0474f1`). Her
