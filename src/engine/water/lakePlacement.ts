@@ -1,6 +1,7 @@
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
 
-export const LAKE_LIMITS = { bodies: 8, cells: 262_144, size: 1024, tiles: 16, decodeBytes: 32 * 1024 ** 2, geometryBytes: 32 * 1024 ** 2 } as const;
+/** `cells` bounds the work; `tiles` lets a lake reach over the small tiles of a 1 km world too. */
+export const LAKE_LIMITS = { bodies: 8, cells: 262_144, size: 1024, tiles: 36, decodeBytes: 32 * 1024 ** 2, geometryBytes: 32 * 1024 ** 2 } as const;
 export const LAKE_WHEEL_RIPPLE_DEFAULTS = {
   wheelRipplesEnabled: true, wheelRippleStrength: 2, wheelRippleSpeed: 1.8,
   wheelRippleWidth: 0.45, wheelRippleWavelength: 0.35, wheelRippleLifetime: 1.6, wheelRippleInterval: 0.12,

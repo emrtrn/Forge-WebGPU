@@ -19,8 +19,8 @@
  * Water lines (`water[].line`, listed downstream) carve a bed along a smoothed
  * centreline. The bank level follows the ground along the centreline but never
  * rises downstream, and the valley opens from that level (`riverCourse.ts`); the
- * bed sits `bedDepth` and the surface `surfaceDepth` below it. Carving only
- * lowers the ground.
+ * bed normally sits `bedDepth` and the surface `surfaceDepth` below it.
+ * At a lake the river shallows to a riffle. Carving only lowers the ground.
  *
  * Lakes (`water[].polygon`) carve the editor's Lake bed shape
  * (`lakeBedTarget`) along the polygon rounded into a closed Catmull-Rom curve
@@ -29,10 +29,9 @@
  * wide outside the shore, so the ring holds the water in; the bed falls at
  * `LAKE_SHORE_SLOPE_DEG` from the shore to `bedDepth` (default `LAKE_DEPTH`)
  * below the surface, and outside the shore the ground eases back over the
- * ring. The ring is read with the river beds carved, so a river that runs
- * into a lake holds its water too: the lake's level is at most the river
- * bed where it crosses the ring, and that bed only rises upstream. (A river
- * that leaves a lake falls away downstream and drains it.)
+ * bank. The uncut ring sets the level the inlets aim for. A low inlet or
+ * another river cutting the ring lowers the lake. High banks grade back
+ * over a wider strip.
  *
  * Pure and deterministic in world coordinates (tile edges agree). Dependency-free.
  * Writing heights into tiles is the caller's job (`tools/world/worldBriefBuild.ts`);
@@ -45,7 +44,7 @@ import { fbm, ridged } from "./noise.ts";
 import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeBed.ts";
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import { islandMountainWeight } from "./islandRelief.ts";
-import { RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
+import { RIFFLE, RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
 import { createCoastTerrain } from "./geologyCoast.ts";
 import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
@@ -77,6 +76,11 @@ export const LAKE_SHORE_SLOPE_DEG = 14;
 export const LAKE_TRANSITION = 16;
 /** Spacing of the shore samples that set a lake's level, metres. */
 const LAKE_RING_SAMPLE = 4;
+/** Water above the lake and depth of the river at the mouth, metres. */
+const MOUTH_RISE = 0.3;
+const MOUTH_DEPTH = 0.2;
+/** Length of the sill outside the shore, metres. */
+const SILL = 8;
 /** Reach of a settlement without a radius, metres. */
 const SETTLEMENT_REACH = 150;
 /** Spatial grid cell and the furthest a water query looks, metres. */
@@ -176,7 +180,7 @@ export interface BriefTerrain {
   water(x: number, z: number): WaterHit | null;
   courses: WaterCourse[];
   lakes: WaterLake[];
-  /** The lake whose shore is closest, within `LAKE_TRANSITION` outside it, or null. */
+  /** The lake whose shore is closest, within its bank, or null. */
   lake(x: number, z: number): LakeHit | null;
   /** Brief content this step reads but does not build yet. */
   deferred: string[];
@@ -405,6 +409,10 @@ export function createBriefTerrain(
     return best ? { valleyId: best.valleyId, slopeDistance: best.slopeDistance, rockEdge: best.rockEdge } : null;
   };
 
+  const plans = brief.water.filter(water => !water.line).map(water =>
+    waterLake(water, lakeOutline(water.polygon!.map(point => briefToWorld(brief, point))), ground));
+  const lakes = plans.map(plan => plan.lake);
+  const inlets = new Map<BriefWater, WaterLake>();
   const lines: Array<RiverLine & { water: BriefWater }> = [];
   for (const water of brief.water) {
     if (!water.line) continue;
@@ -412,17 +420,41 @@ export function createBriefTerrain(
       throw new Error(`terrain: water ${water.id} needs width, bedDepth and surfaceDepth to carve its bed`);
     }
     const line = water.line.map(point => briefToWorld(brief, point));
-    lines.push({ water, line, smooth: water.outlet !== "ocean", halfWidth: water.width / 2, halfBed: water.width / 2 + WATER_BED_MARGIN, flat: WATER_BANK });
+    const lake = water.outlet === "ocean" ? undefined : lakes.find(l => lakeBedDistance(l.polygon, ...line.at(-1)!) >= -LAKE_TRANSITION);
+    if (lake) inlets.set(water, lake);
+    lines.push({
+      water, line, smooth: water.outlet !== "ocean", halfWidth: water.width / 2, halfBed: water.width / 2 + WATER_BED_MARGIN,
+      flat: WATER_BANK, surfaceDepth: water.surfaceDepth, ...(lake && { mouth: lake.surface + MOUTH_RISE }),
+    });
   }
   const profiles = riverProfiles(lines, ground);
-  const courses = lines.map(({ water }, index): WaterCourse => {
-    const { points, anchors, level, side, falls } = profiles[index]!;
+  const courses = lines.map(({ water, halfBed }, index): WaterCourse => {
+    const { points, anchors, level, side, falls, surface: fitted } = profiles[index]!;
     // No river lies below the sea: one that joins another at its mouth would read the sea bed.
-    const surface = level.map((y) => Math.max(ocean?.surfaceLevel ?? -Infinity, y - water.surfaceDepth!));
-    return {
-      id: water.id, water, width: water.width!, points, anchors, level, side, falls, surface,
-      bed: surface.map((y) => y - (water.bedDepth! - water.surfaceDepth!)),
-    };
+    const surface = fitted.map(y => Math.max(ocean?.surfaceLevel ?? -Infinity, y));
+    const depth = water.bedDepth! - water.surfaceDepth!;
+    const bed = surface.map(y => y - depth);
+    const lake = inlets.get(water);
+    if (lake) {
+      const mouth = surface.at(-1)!;
+      lake.surface = Math.min(lake.surface, mouth - MOUTH_RISE);
+      const length = points.reduce((sum, [x, z], i) => {
+        const prev = points[i - 1];
+        return prev ? sum + Math.hypot(x - prev[0], z - prev[1]) : sum;
+      }, 0);
+      const reach = Math.min(length, RIFFLE) || 1;
+      let upstream = 0;
+      for (let i = points.length - 1; i >= 0; i--) {
+        const [x, z] = points[i]!, next = points[i + 1];
+        if (next) upstream += Math.hypot(x - next[0], z - next[1]);
+        // Allow for a slanting crossing and the samples either side of the sill.
+        const sill = SILL + halfBed + 2;
+        const shore = -lakeBedDistance(lake.polygon, x, z) - sill;
+        const t = smoothstep(Math.min(upstream / reach, shore / Math.max(1, reach - sill)));
+        bed[i] = surface[i]! - (MOUTH_DEPTH + (depth - MOUTH_DEPTH) * t);
+      }
+    }
+    return { id: water.id, water, width: water.width!, points, anchors, level, side, falls, surface, bed };
   });
 
   // Every centreline segment, in each grid cell its box touches.
@@ -468,9 +500,10 @@ export function createBriefTerrain(
   };
 
   /** Ground with the river valleys and beds carved in. */
-  const riverCarved = !courses.length ? ground : (x: number, z: number): number => {
+  const riverCarved = !courses.length ? ground : (x: number, z: number, skip?: WaterLake): number => {
     let result = ground(x, z);
-    const hits = nearby(x, z);
+    const all = nearby(x, z);
+    const hits = skip ? all.filter(hit => inlets.get(hit.course.water) !== skip) : all;
     for (const hit of hits) {
       const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
       result = Math.min(result, riverValley(result, hit.level, hit.distance - halfBed, WATER_BANK, hit.side));
@@ -482,10 +515,14 @@ export function createBriefTerrain(
     }
     return result;
   };
-  // A lake's ring is read on the carved ground: a river bed through it is where the water would leave.
-  const lakes: WaterLake[] = brief.water
-    .filter((water) => !water.line)
-    .map((water) => waterLake(water, lakeOutline(water.polygon!.map((point) => briefToWorld(brief, point))), riverCarved));
+  // An inlet holds its own sill. A different river can still cut through it.
+  for (const { lake, highest } of plans) {
+    if (courses.some(course => inlets.get(course.water) !== lake)) {
+      const { lowest } = shoreLevels(lake, (x, z) => riverCarved(x, z, lake));
+      lake.surface = Math.min(lake.surface, lowest - (lake.water.surfaceDepth ?? LAKE_SURFACE_DEPTH));
+    }
+    lake.transition = Math.max(LAKE_TRANSITION, Math.min(48, 3 * (highest - lake.surface)));
+  }
   const lakeHits = (x: number, z: number): LakeHit[] => lakes
     .filter((lake) => x > lake.min[0] - lake.transition && x < lake.max[0] + lake.transition
       && z > lake.min[1] - lake.transition && z < lake.max[1] + lake.transition)
@@ -494,7 +531,20 @@ export function createBriefTerrain(
   const height = !lakes.length ? riverCarved : (x: number, z: number): number => {
     let result = riverCarved(x, z);
     for (const { lake, inside } of lakeHits(x, z)) {
-      result = Math.min(result, lakeBedTarget(lake.surface, lake.depth, lake.shoreSlopeDeg, lake.transition, inside, lake.shelf));
+      // Keep the wet margin. On a tall bank grade the rest of the cut back to the hillside.
+      const margin = 2;
+      const graded = inside < -margin && lake.transition > LAKE_TRANSITION;
+      let target = lakeBedTarget(lake.surface, lake.depth, lake.shoreSlopeDeg, lake.transition, graded ? -margin : inside, lake.shelf);
+      if (graded) {
+        const grade = Math.max(0.64, (result - target) / (lake.transition - margin));
+        target += (-inside - margin) * grade;
+      }
+      // Don't shave the sill off where the wet margin crosses the channel.
+      if (inside < 0 && inside >= -SILL && target < lake.surface + 0.05 && inlets.size &&
+        nearby(x, z).some(hit => inlets.get(hit.course.water) === lake && hit.distance <= hit.course.width / 2 + WATER_BED_MARGIN)) {
+        target = lake.surface + 0.05;
+      }
+      result = Math.min(result, target);
     }
     return result;
   };
@@ -507,14 +557,9 @@ export function createBriefTerrain(
     ...(rockyCoast ? { coastRockMask: rockyCoast.rockMask } : {}) };
 }
 
-/** A lake's level from the lowest ground (river beds carved) on the ring around its shore. */
-function waterLake(water: BriefWater, polygon: WorldPoint[], ground: (x: number, z: number) => number): WaterLake {
-  const xs = polygon.map(([x]) => x);
-  const zs = polygon.map(([, z]) => z);
-  const min: WorldPoint = [Math.min(...xs), Math.min(...zs)];
-  const max: WorldPoint = [Math.max(...xs), Math.max(...zs)];
+function shoreLevels({ polygon, min, max }: Pick<WaterLake, "polygon" | "min" | "max">, ground: BriefTerrain["ground"]) {
   const centre: WorldPoint = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
-  let lowest = Infinity;
+  let lowest = Infinity, highest = -Infinity;
   polygon.forEach((a, index) => {
     const b = polygon[(index + 1) % polygon.length]!;
     const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / LAKE_RING_SAMPLE));
@@ -522,12 +567,24 @@ function waterLake(water: BriefWater, polygon: WorldPoint[], ground: (x: number,
       const [x, z] = [a[0] + (b[0] - a[0]) * step / steps, a[1] + (b[1] - a[1]) * step / steps];
       // Out from the shore, away from the lake's centre, across the ring.
       const out = Math.hypot(x - centre[0], z - centre[1]) || 1;
-      for (const reach of [0, LAKE_TRANSITION / 2, LAKE_TRANSITION]) {
+      const shore = ground(x, z);
+      highest = Math.max(highest, shore);
+      lowest = Math.min(lowest, shore);
+      for (const reach of [LAKE_TRANSITION / 2, LAKE_TRANSITION]) {
         lowest = Math.min(lowest, ground(x + (x - centre[0]) / out * reach, z + (z - centre[1]) / out * reach));
       }
     }
   });
-  return {
+  return { lowest, highest };
+}
+
+function waterLake(water: BriefWater, polygon: WorldPoint[], ground: BriefTerrain["ground"]): { lake: WaterLake; highest: number } {
+  const xs = polygon.map(([x]) => x);
+  const zs = polygon.map(([, z]) => z);
+  const min: WorldPoint = [Math.min(...xs), Math.min(...zs)];
+  const max: WorldPoint = [Math.max(...xs), Math.max(...zs)];
+  const { lowest, highest } = shoreLevels({ polygon, min, max }, ground);
+  const lake: WaterLake = {
     id: water.id,
     water,
     polygon,
@@ -539,4 +596,5 @@ function waterLake(water: BriefWater, polygon: WorldPoint[], ground: (x: number,
     min,
     max,
   };
+  return { lake, highest };
 }

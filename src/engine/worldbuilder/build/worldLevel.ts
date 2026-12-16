@@ -126,6 +126,8 @@ export interface WorldLevel {
 const LAKE_ECOSYSTEM_TAG = "forge.lakeEcosystem@1";
 /** Generated lakes, rivers and oceans reflect planar at the medium tier (the quality profile still caps it). */
 const PLANAR_WATER = { reflectionMode: "planar", reflectionQuality: "medium", reflectionRealtime: false, reflectionInterval: 50 } as const;
+/** Least water over the point a lake fills from, metres. */
+const LAKE_SEED_DEPTH = 0.3;
 
 export function worldLevel(build: WorldBuild, options: WorldLevelOptions): WorldLevel {
   const { levelId, terrainId, keep } = options;
@@ -154,12 +156,14 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   for (const lake of build.ground.lakes.slice(0, LAKE_LIMITS.bodies)) {
     const [minX, minZ] = lake.min, [maxX, maxZ] = lake.max;
     let seed: [number, number] | null = null;
-    let lowest = lake.surface;
+    // The working area is a square round the seed: the wet point nearest the middle keeps it small.
+    let nearest = Infinity;
     for (let z = 1; z < 16; z++) for (let x = 1; x < 16; x++) {
+      const away = Math.hypot((maxX - minX) * (x / 16 - 0.5), (maxZ - minZ) * (z / 16 - 0.5));
       const wx = minX + (maxX - minX) * x / 16, wz = minZ + (maxZ - minZ) * z / 16;
-      if (lakeBedDistance(lake.polygon, wx, wz) <= 0) continue;
+      if (away >= nearest || lakeBedDistance(lake.polygon, wx, wz) <= 0) continue;
       const bed = build.sampleHeight(wx, wz);
-      if (bed !== null && bed < lowest) { lowest = bed; seed = [wx, wz]; }
+      if (bed !== null && bed < lake.surface - LAKE_SEED_DEPTH) { nearest = away; seed = [wx, wz]; }
     }
     if (!seed) {
       waterWarnings.push(`Lake ${lake.id}: there is no terrain below the generated water level.`);

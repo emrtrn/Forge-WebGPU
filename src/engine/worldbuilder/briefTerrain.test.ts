@@ -6,7 +6,11 @@
 // Ported from Forge WebGL tests/engine/briefTerrain.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; whole file. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { lakeBedDistance } from "../terrain/lakeBed.ts";
+import { splineToPolyline } from "../terrain/landscape.ts";
+import { createBriefTerrain, type BriefTerrain } from "./briefTerrain.ts";
+import { waterSpline } from "./build/temporarySteps.ts";
+import { randomWorldBrief } from "./randomWorld.ts";
 import { normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
 
@@ -146,3 +150,90 @@ export function registerBriefTerrainTests(check: Check): void {
 }
 
 registerBriefTerrainTests(test as unknown as Parameters<typeof registerBriefTerrainTests>[0]);
+
+const pond = {
+  id: "pond", kind: "lake",
+  polygon: Array.from({ length: 16 }, (_, i) => [60 * Math.cos(i * Math.PI / 8), 60 * Math.sin(i * Math.PI / 8)]),
+};
+const inlet = { id: "inlet", kind: "river", width: 8, surfaceDepth: 1, bedDepth: 2.5, line: [[0, 250], [0, 160], [0, 110], [0, 85], [0, 60]] };
+
+function bowl(...rivers: typeof inlet[]): BriefTerrain {
+  return createBriefTerrain(brief({
+    valleys: [valley("bowl", [-280, 280], [-290, 290], {
+      floorProfile: [{ north: 300, elevation: 80 }, { north: 0, elevation: 50 }, { north: -300, elevation: 80 }],
+    })],
+    water: [pond, ...rivers],
+  }));
+}
+
+function checkShore(terrain: BriefTerrain): void {
+  const { polygon, surface } = terrain.lakes[0]!;
+  polygon.forEach(([x, z], i) => {
+    const [u, v] = polygon[(i + 1) % polygon.length]!;
+    const steps = Math.ceil(Math.hypot(u - x, v - z));
+    for (let j = 0; j < steps; j++) {
+      const a = x + (u - x) * j / steps, b = z + (v - z) * j / steps;
+      for (let out = 1; out <= 8; out++) {
+        const scale = 1 + out / Math.hypot(a, b);
+        assert.ok(terrain.height(a * scale, b * scale) >= surface, `leak near ${a}, ${b}`);
+      }
+    }
+  });
+}
+
+test("an inlet holds the lake at its natural level across the whole bed", () => {
+  const terrain = bowl(inlet);
+  const lake = terrain.lakes[0]!, course = terrain.courses[0]!;
+  assert.ok(Math.abs(lake.surface - bowl().lakes[0]!.surface) < 0.05);
+  assert.ok(Math.abs(course.surface.at(-1)! - lake.surface - 0.3) < 0.01);
+  assert.ok(Math.abs(course.bed.at(-1)! - lake.surface - 0.1) < 0.01);
+  for (let x = -5; x <= 5; x++) for (let z = -68; z <= -61; z++) {
+    assert.ok(terrain.height(x, z) >= lake.surface + 0.05, `sill at ${x}, ${z}`);
+  }
+  for (const { start, end } of splineToPolyline(waterSpline(course), 24)) assert.ok(end.position[1] <= start.position[1]);
+  checkShore(terrain);
+});
+
+test("a passing river cuts the ring even when another river ends in it", () => {
+  const terrain = bowl(inlet, { ...inlet, id: "crossing", line: [[-200, 0], [200, 0]] });
+  assert.ok(terrain.lakes[0]!.surface < bowl(inlet).lakes[0]!.surface - 1);
+  checkShore(terrain);
+});
+
+test("the bank of a lake on a 15 percent slope stays below 35 degrees", () => {
+  const terrain = createBriefTerrain(brief({
+    valleys: [valley("slope", [-280, 280], [-290, 290], {
+      floorProfile: [{ north: 300, elevation: 95 }, { north: -300, elevation: 5 }],
+    })],
+    water: [pond],
+  }));
+  for (let z = -60; z > -110; z--) {
+    assert.ok(terrain.height(0, z - 1) - terrain.height(0, z) < Math.tan(35 * Math.PI / 180), `bank at ${z}`);
+  }
+});
+
+for (const landform of ["valley", "hills", "mountains"] as const) {
+  test(`2 km ${landform}: rivers run downhill and the 2 m terrain holds the lakes`, () => {
+    let lakes = 0;
+    for (const seed of [2, 4, 5]) {
+      const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+        id: "r", name: "r", seed, landform, size: "2km", mountainHeight: "low", settlements: [], roads: "between", rivers: 2, lakes: 2,
+      }).brief);
+      assert.ok(brief, issues.join(", "));
+      const terrain = createBriefTerrain(brief);
+      for (const { surface } of terrain.courses) {
+        surface.slice(1).forEach((y, i) => assert.ok(y <= surface[i]!, `uphill at seed ${seed}`));
+      }
+      for (const { min, max, polygon, surface } of terrain.lakes) {
+        lakes++;
+        for (let x = Math.floor(min[0] / 2) * 2 - 8; x <= max[0] + 8; x += 2) {
+          for (let z = Math.floor(min[1] / 2) * 2 - 8; z <= max[1] + 8; z += 2) {
+            const inside = lakeBedDistance(polygon, x, z);
+            if (inside < 0 && inside >= -8) assert.ok(terrain.height(x, z) >= surface, `seed ${seed}: leak at ${x}, ${z}`);
+          }
+        }
+      }
+    }
+    assert.ok(lakes > 0);
+  });
+}

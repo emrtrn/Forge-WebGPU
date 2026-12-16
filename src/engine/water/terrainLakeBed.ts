@@ -64,7 +64,7 @@ export function preflightLakeBed(def: WorldTerrainDef, lake: LakeBedPlacement) {
       const key = tileKey(x, z); if (declared.has(key)) keys.push(key);
     }
   }
-  if (keys.length > LAKE_LIMITS.tiles) throw new Error(`over-budget: Lake bed needs ${keys.length} tiles (limit 16)`);
+  if (keys.length > LAKE_LIMITS.tiles) throw new Error(`over-budget: Lake bed needs ${keys.length} tiles (limit ${LAKE_LIMITS.tiles})`);
   const tileBytes = (q + 1) ** 2 * (4 + 4 * terrainWeightBlockCount(def.layers.length));
   if (Math.min(4, keys.length) * tileBytes * 2 > LAKE_LIMITS.decodeBytes) throw new Error("over-budget: Lake bed decode exceeds 32 MiB");
   // Originals + working tile copies + worst-case rectangular undo payload + W1 transient graph/buffers.

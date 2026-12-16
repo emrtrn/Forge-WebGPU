@@ -40,16 +40,12 @@ function checkSeams({ def, ground, tiles }: WorldBuild): void {
   const lastI = tileQuads * tilesX, lastJ = tileQuads * tilesZ, stride = lastI + 1;
   const change = Float32Array.from({ length: stride * (lastJ + 1) }, (_, index) =>
     ground.erosion!(origin[0] + index % stride * spacing, origin[2] + Math.floor(index / stride) * spacing));
-  let edgeSquares = 0, interiorSquares = 0, edges = 0, interiors = 0;
+  // Second differences by distance from the tile edge: a gully may run along any one line by chance, so the
+  // edge has to be no rougher than the roughest line inside the tiles.
+  const squares = new Float64Array(tileQuads), counts = new Float64Array(tileQuads);
   const measure = (index: number, step: number, axis: number): void => {
-    const second = change[index - step]! - 2 * change[index]! + change[index + step]!;
-    if (axis % tileQuads === 0) {
-      edgeSquares += second ** 2;
-      edges += 1;
-    } else {
-      interiorSquares += second ** 2;
-      interiors += 1;
-    }
+    squares[axis % tileQuads]! += (change[index - step]! - 2 * change[index]! + change[index + step]!) ** 2;
+    counts[axis % tileQuads]! += 1;
   };
   for (let j = 1; j < lastJ; j += 1) {
     for (let i = 1; i < lastI; i += 1) {
@@ -58,8 +54,8 @@ function checkSeams({ def, ground, tiles }: WorldBuild): void {
       measure(k, stride, j);
     }
   }
-  const ratio = Math.sqrt((edgeSquares / edges) / (interiorSquares / interiors));
-  assert.ok(ratio > 0 && ratio <= 1.5, `tile-edge to interior curvature RMS ratio: ${ratio}`);
+  const [edge, ...interior] = [...squares].map((sum, line) => Math.sqrt(sum / counts[line]!));
+  assert.ok(edge! > 0 && edge! <= Math.max(...interior), `tile-edge curvature RMS ${edge}, roughest inside ${Math.max(...interior)}`);
 }
 
 test("coastal erosion respects water, the baked road and building pads", () => {

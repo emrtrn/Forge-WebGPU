@@ -63,7 +63,7 @@ export async function prepareLakeSnapshot(document: WorldTerrainDocument, value:
       const key = tileKey(x, z); if (defined.has(key)) keys.push(key);
     }
   }
-  if (keys.length > LAKE_LIMITS.tiles) throw new Error(`over-budget: Lake requires ${keys.length} tiles (limit 16)`);
+  if (keys.length > LAKE_LIMITS.tiles) throw new Error(`over-budget: Lake requires ${keys.length} tiles (limit ${LAKE_LIMITS.tiles})`);
   const perTile = (q + 1) ** 2 * (8 + 8 * Math.ceil(def.layers.length / 4));
   if (Math.min(4, keys.length) * perTile > LAKE_LIMITS.decodeBytes) throw new Error("over-budget: Lake decode exceeds 32 MiB");
   const heights = new Float64Array((nx + 1) * (nz + 1)).fill(NaN), present = new Uint8Array(nx * nz);

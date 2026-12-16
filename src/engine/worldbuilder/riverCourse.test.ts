@@ -42,6 +42,16 @@ test("a tributary comes down to the river it joins", () => {
   assert.ok(Math.abs(a!.level[joint]! - b!.level.at(-1)!) < 0.5, `${a!.level[joint]} and ${b!.level.at(-1)}`);
 });
 
+test("a set mouth takes the last drop as a riffle below the falls", () => {
+  const ground = (_: number, z: number) => 400 - 0.5 * z;
+  const [course] = riverProfiles([{ ...river(straight), mouth: 155 }], ground);
+  assert.ok(course && Math.abs(course.surface.at(-1)! - 155) < 1e-6);
+  neverRises(course);
+  assert.ok(course.falls.length > 0);
+  for (const fall of course.falls) assert.ok(course.points[fall.bottom]![1] <= 440);
+  course.points.forEach(([x, z], i) => assert.ok(course.surface[i]! <= ground(x, z) + 1e-6));
+});
+
 test("mountain rivers run on the mountains, not down at the datum, and the saved spline draws the carved level", () => {
   let falls = 0;
   for (const seed of [3, 7]) {

@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createBriefTerrain } from "./briefTerrain.ts";
+import { lakeBedDistance } from "../terrain/lakeBed.ts";
 import { insidePolygon, sourceDistance } from "./field.ts";
 import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeight, oceanBedDepth, oceanLandDistance } from "./island.ts";
 import { groundCoverForTerrain, coverPaint, normalizeGroundCover } from "./groundCover.ts";
@@ -295,7 +296,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   });
 
   check("coast drainage is independent of the village and its exits on steep ground", () => {
-    const options = { ...OPTIONS, size: "1km", seed: 107, landform: "coast", seaSide: "west",
+    const options = { ...OPTIONS, size: "1km", seed: 2, landform: "coast", seaSide: "west",
       mountainHeight: "high", roads: "exits", rivers: 1, lakes: 1, cover: "meadow" } as const;
     const natural = brief({ ...options, settlements: [] });
     const built = brief({ ...options, settlements: [{ type: "village" }] });
@@ -321,8 +322,11 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         const px = x - (x - cx) / out * 8, pz = z - (z - cz) / out * 8;
         const hit = terrain.lake(px, pz);
         if (!hit || Math.abs(hit.inside - 8) > 1) continue;
-        assert.ok(lake.surface - terrain.height(px, pz) <= LAKE_SHELVES.meadow.depth / 2 + 0.05, `bed at ${px}, ${pz}`);
-        checked += 1;
+        const shelf = LAKE_SHELVES.meadow;
+        const bed = lake.surface - shelf.depth * hit.inside / shelf.width;
+        const ground = terrain.ground(px, pz);
+        assert.ok(Math.abs(terrain.height(px, pz) - Math.min(ground, bed)) < 0.05, `bed at ${px}, ${pz}`);
+        if (ground >= bed) checked += 1;
       }
     }
     assert.ok(checked >= 4, `shelf points checked: ${checked}`);
@@ -345,8 +349,9 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
           const line = river.line!;
           const [first, last] = [line[0]!, line[line.length - 1]!];
           const atEdge = Math.min(world.area.north - last[1], world.area.east - last[0], last[1] - world.area.south, last[0] - world.area.west) < 5;
-          const inLake = world.water.some((lake) => lake.polygon && lake.polygon.some((point) => Math.hypot(point[0] - last[0], point[1] - last[1]) < 250));
-          const intoRiver = rivers.some((other) => other !== river && other.line!.some((point) => Math.hypot(point[0] - last[0], point[1] - last[1]) < 50));
+          const end = briefToWorld(world, last);
+          const inLake = terrain.lakes.some(lake => Math.abs(lakeBedDistance(lake.polygon, ...end) - 2) <= 0.1);
+          const intoRiver = rivers.some(other => other !== river && other.line!.some(point => point[0] === last[0] && point[1] === last[1]));
           assert.ok(atEdge || inLake || intoRiver, `${landform} ${seed} ${river.id} ends at the edge, in a lake or a river`);
           // Water level never rises downstream; on the ground it was drawn on, the source stands above the mouth.
           const course = terrain.courses.find((entry) => entry.id === river.id)!;
@@ -356,11 +361,47 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
           assert.ok(dry.ground(sx, sz) >= dry.ground(ex, ez) - 1, `${landform} ${seed} ${river.id}: source above mouth`);
         }
         lakes += world.water.filter((water) => water.polygon).length;
-        for (const { id, gap } of waterGaps(world, landform === "mountains" ? SETTLEMENT_WATER_GAP.mountainRiver : undefined)) assert.ok(gap >= -1, `${landform} ${seed} ${id}: ${gap.toFixed(1)} m inside the settlement's gap`);
+        for (const { id, gap } of waterGaps(world, landform === "mountains" || landform === "valley" ? SETTLEMENT_WATER_GAP.mountainRiver : undefined)) assert.ok(gap >= -1, `${landform} ${seed} ${id}: ${gap.toFixed(1)} m inside the settlement's gap`);
       }
     }
     assert.ok(lakes >= 10, `${lakes} of 12 lakes found room`);
   });
+
+  for (const landform of ["mountains", "coast"] as const) {
+    check(`random world water: high ${landform} have lakes along their basin contours`, () => {
+      let lakes = 0, natural = 0;
+      for (let seed = 1; seed <= 8; seed++) {
+        const options = { landform, mountainHeight: "high", size: "2km", seed, rivers: 2, lakes: 2, settlements: [], roads: "between" } as const;
+        const world = brief({ ...options, settlements: [] });
+        if (seed === 1) assert.deepEqual(world, brief({ ...options, settlements: [] }));
+        const terrain = createBriefTerrain(world);
+        lakes += Math.min(2, terrain.lakes.length);
+        for (const lake of terrain.lakes) {
+          // The carved fallback has 16 lobed control points.
+          const followsContour = lake.water.polygon!.length !== 16;
+          if (followsContour) natural++;
+          for (const [i, [x, z]] of lake.polygon.entries()) {
+            const [bx, bz] = lake.polygon[(i + 1) % lake.polygon.length]!;
+            const length = Math.hypot(bx - x, bz - z);
+            const steps = Math.ceil(length / 2);
+            for (let k = 0; k < steps; k++) {
+              const px = x + (bx - x) * k / steps, pz = z + (bz - z) * k / steps;
+              const height = terrain.ground(px, pz) - lake.surface;
+              const label = `${landform} ${seed} ${lake.id} at ${px}, ${pz}`;
+              if (followsContour) assert.ok(height >= 0 && height <= 8, `${label}: ${height} m above the water`);
+              for (const r of [0.5, 2, 4, 8, 16]) {
+                const a = px + (bz - z) / length * r, b = pz - (bx - x) / length * r;
+                if (lakeBedDistance(lake.polygon, a, b) < 0) {
+                  assert.ok(terrain.height(a, b) >= lake.surface, `${label}: the bank holds at ${r} m`);
+                }
+              }
+            }
+          }
+        }
+      }
+      assert.ok(lakes >= 12 && natural >= 12, `${lakes} of 16 lakes placed, ${natural} natural`);
+    });
+  }
 
 
   check("random world: every landform and size gives a valid brief; the same seed the same brief", () => {

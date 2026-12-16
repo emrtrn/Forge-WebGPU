@@ -46,6 +46,8 @@ const LEVEL_SMOOTH = 12;
 const CUT_SMOOTH = 30;
 /** Spacing of the ground samples along a course, metres. */
 const SAMPLE = 2;
+/** Length of the shallow approach to a set mouth, metres. */
+export const RIFFLE = 40;
 /** Passes that lower the line's points until the water between them stays under the bank. */
 const FIT_PASSES = 24;
 /** Narrowest valley side, and its width for each metre of cut. */
@@ -67,6 +69,10 @@ export interface RiverLine {
   halfWidth: number;
   /** Flat ground between the bed and the valley side, metres. */
   flat: number;
+  /** Wanted water height at the end, if the banks allow it. */
+  mouth?: number;
+  /** Normal distance from bank to water, metres. */
+  surfaceDepth?: number;
 }
 
 /** A step in a river's level, to carry a waterfall. */
@@ -86,6 +92,8 @@ export interface RiverProfile {
   falls: RiverFall[];
   /** Bank height along `points`; the water lies below it. */
   level: number[];
+  /** Water height along `points`. */
+  surface: number[];
   /** Width of the valley sides along `points`, metres. */
   side: number[];
 }
@@ -202,6 +210,24 @@ function evenFalls(levels: number[], last: number): void {
   }
 }
 
+/** Leave room for the curve to flatten out before a fixed end. */
+function easeToMouth(levels: number[], mouth: number): void {
+  for (let i = 1; i < levels.length - 1; i++) {
+    levels[i] = Math.max(levels[i]!, mouth + (levels[i - 1]! - mouth) / FALL_RATIO);
+  }
+}
+
+/** The saved spline rounds to millimetres. A rounded flat step beside a drop would turn uphill. */
+function roundDrops(levels: number[]): void {
+  if (levels[0] === levels.at(-1)) return;
+  const drops = levels.slice(1).map((y, i) => Math.max(1, Math.round((levels[i]! - y) * 1000)));
+  for (let i = 1; i < drops.length; i++) drops[i] = Math.max(drops[i]!, Math.ceil(drops[i - 1]! / FALL_RATIO));
+  for (let i = drops.length - 1; i >= 0; i--) {
+    if (i + 1 < drops.length) drops[i] = Math.max(drops[i]!, Math.ceil(drops[i + 1]! / FALL_RATIO));
+    levels[i] = levels[i + 1]! + drops[i]! / 1000;
+  }
+}
+
 interface Step { top: number; bottom: number }
 
 /** Takes ground steeper than the river in steps, from the mouth up; changes `level` and returns the falls' distances along the course. */
@@ -295,9 +321,19 @@ function throughAnchors(line: RiverLine, samples: Track, levels: number[], limit
     }
     hold();
     neverRise(levels);
-    if (line.smooth) evenFalls(levels, count - (confluence ? 2 : 1));
+    if (line.smooth) {
+      if (line.mouth !== undefined) easeToMouth(levels, mouth);
+      evenFalls(levels, count - (confluence ? 2 : 1));
+    }
     hold();
     if (worst === 0) break;
+  }
+  if (line.mouth !== undefined) {
+    if (line.smooth) roundDrops(levels);
+    const surface = limit.map((_, i) => read(i));
+    // A bend moved by a fall or the last few millimetres of fit can find a lower bank.
+    const over = surface.reduce((drop, y, i) => Math.max(drop, y - limit[i]!), 0);
+    return surface.map(y => y - over);
   }
   // Below a fall close to the mouth the curve sags a little; the river does not lie lower than its mouth.
   return limit.map((_, index) => Math.max(read(index), mouth));
@@ -306,6 +342,7 @@ function throughAnchors(line: RiverLine, samples: Track, levels: number[], limit
 /** The river each one ends in: its last point lies in the other's water. Two rivers with one mouth name each other. */
 function joins(lines: readonly RiverLine[], tracks: readonly Track[]): Array<{ river: number; point: WorldPoint } | null> {
   return lines.map((line, index) => {
+    if (line.mouth !== undefined) return null;
     const end = line.line.at(-1)!;
     let best: { river: number; point: WorldPoint; distance: number } | null = null;
     lines.forEach((other, river) => {
@@ -362,13 +399,16 @@ export function riverProfiles(lines: readonly RiverLine[], ground: Height): Rive
     main.level[joint] = Math.min(main.level[joint]!, tracks[index]!.level.at(-1)!);
     neverRise(main.level);
   }
-  const settled: number[][] = [], sides: number[][] = [], steps: Step[][] = [];
+  const settled: number[][] = [], surfaces: number[][] = [], sides: number[][] = [], steps: Step[][] = [];
   let carved = ground;
   for (const index of order) {
     const line = lines[index]!, drawn = tracks[index]!;
     const target = into[index];
     // The main river already lies no higher than this one's own ground, so the mouth is the lowest point of the course.
-    const mouth = target && settled[target.river]![nearest(tracks[target.river]!.at, target.point)]!;
+    const depth = line.surfaceDepth ?? 0;
+    const joint = target ? nearest(tracks[target.river]!.at, target.point) : 0;
+    const mouth = target && (lines[target.river]!.mouth === undefined
+      ? settled[target.river]![joint]! : surfaces[target.river]![joint]! + depth);
     const bounded = (level: number[]): number[] => {
       neverRise(level);
       if (mouth === null || mouth === undefined) return level;
@@ -380,6 +420,16 @@ export function riverProfiles(lines: readonly RiverLine[], ground: Height): Rive
     const agreed = drawn.level;
     if (carved !== ground) readGround(drawn, line.halfBed + BANK_SAMPLE, carved);
     const banks = bounded(drawn.level.map((value, sample) => Math.min(value, agreed[sample]!)));
+    // Fit the water itself at a set mouth. A low bank can leave less than the usual freeboard.
+    const end = drawn.distance.at(-1)!;
+    const freeboard = Math.min(depth, 0.05);
+    if (line.mouth !== undefined) {
+      const goal = Math.min(line.mouth, banks.at(-1)! - freeboard);
+      banks.forEach((bank, i) => {
+        const t = end > 0 ? smoothstep((end - drawn.distance[i]!) / Math.min(end, RIFFLE)) : 0;
+        banks[i] = goal + Math.max(0, bank - depth - goal) * t;
+      });
+    }
     const level = smoothed(banks, drawn.distance, LEVEL_SMOOTH).map((value, sample) => Math.min(value, banks[sample]!));
     neverRise(level);
     // A straight last leg is a channel to the sea: no fall on it.
@@ -389,11 +439,15 @@ export function riverProfiles(lines: readonly RiverLine[], ground: Height): Rive
     const xs = drawn.at.map(([x]) => x), zs = drawn.at.map(([, z]) => z);
     const samples = falls.length ? track(line, through.map((at): WorldPoint => [along(drawn, at, xs), along(drawn, at, zs)]), carved) : drawn;
     const { distance } = samples;
-    const limit = falls.length ? bounded(samples.level.map((value, sample) =>
+    const limit = line.mouth !== undefined ? samples.level.map(y => y - freeboard)
+      : falls.length ? bounded(samples.level.map((value, sample) =>
       Math.min(value, along(drawn, distance[sample]! / distance.at(-1)! * drawn.distance.at(-1)!, banks) + 0.5))) : level;
     tracks[index] = samples;
-    settled[index] = throughAnchors(line, samples, through.map((at) => along(drawn, at, level)), limit, !!target);
-    neverRise(settled[index]!);
+    const fitted = throughAnchors(line, samples, through.map((at) => along(drawn, at, level)), limit, !!target || line.mouth !== undefined);
+    neverRise(fitted);
+    surfaces[index] = line.mouth === undefined ? fitted.map(y => y - depth) : fitted;
+    settled[index] = line.mouth === undefined ? fitted : fitted.map((y, i) => Math.min(samples.level[i]!, y + depth));
+    if (line.mouth !== undefined) neverRise(settled[index]!);
     steps[index] = falls.map(({ top, bottom }) => ({ top: through.indexOf(top), bottom: through.indexOf(bottom) }));
     sides[index] = smoothed(samples.ground.map((height, sample) => Math.max(0, height - settled[index]![sample]!)), distance, CUT_SMOOTH)
       .map((cut) => Math.min(RIVER_REACH - line.halfBed - line.flat, Math.max(VALLEY_SIDE_MIN, VALLEY_SIDE_PER_CUT * cut)));
@@ -402,16 +456,17 @@ export function riverProfiles(lines: readonly RiverLine[], ground: Height): Rive
   return lines.map((_, index) => {
     const samples = tracks[index]!, level = settled[index]!;
     const { points, anchors } = samples;
-    const result: RiverProfile = { points, anchors, falls: [], level: [], side: [] };
+    const result: RiverProfile = { points, anchors, falls: [], level: [], surface: [], side: [] };
     // Samples include every centreline point, in order.
     let sample = 0;
     for (const point of points) {
       while (sample < samples.at.length - 1 && (samples.at[sample]![0] !== point[0] || samples.at[sample]![1] !== point[1])) sample += 1;
       result.level.push(level[sample]!);
+      result.surface.push(surfaces[index]![sample]!);
       result.side.push(sides[index]![sample]!);
     }
     result.falls = steps[index]!.map(({ top, bottom }) => ({
-      top: anchors[top]!, bottom: anchors[bottom]!, height: result.level[anchors[top]!]! - result.level[anchors[bottom]!]!,
+      top: anchors[top]!, bottom: anchors[bottom]!, height: result.surface[anchors[top]!]! - result.surface[anchors[bottom]!]!,
     }));
     return result;
   });

@@ -86,7 +86,7 @@ function checkParts(world: WorldBuild, brief: WorldBrief) {
   assert.ok(all.triangles > coastal.triangles);
   assert.deepEqual(coastal, brief.seed === 1203
     ? { cliff: 67, ledge: 12, shelf: 0, outcrop: 5, triangles: 10494 }
-    : { cliff: 37, ledge: 18, shelf: 0, outcrop: 5, triangles: 6940 });
+    : { cliff: 37, ledge: 18, shelf: 0, outcrop: 5, triangles: 6874 });
   assert.ok(coastal.cliff > 0 && lip > 0 && slabs > 0 && bluff > 0);
   for (const { kind, from, to } of coast.segments) {
     if (kind !== "cove") continue;

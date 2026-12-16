@@ -4,33 +4,21 @@
  * brief on a separate random stream before random roads and settlements.
  * Callers supplying existing sites receive the original clearance checks.
  *
- * Order:
- * 1. The brief's ground without water (`createBriefTerrain`: valley, hills,
- *    mountains) is sampled on a grid.
- * 2. Water drains over it (priority flood from the map edge): every cell knows
- *    the cell it flows to, and the pits it would fill. Settlements, with a
- *    margin, are not ground water may cross, so rivers flow round them.
- * 3. Lakes take the deepest pits first; a pit too small leaves its lake to a
- *    river (on its lower course) or, without one, to the lowest gentle ground.
- * 4. Rivers start on high ground away from the edge and flow downhill to the
- *    map edge, into a lake, or into a river drawn before them. A course that
- *    would have to cut out of a deep basin is left out. Steep ground is no
- *    obstacle: the river takes it in falls (`riverCourse.ts`).
- *
- * The builder lays the water on that same ground: a river takes its level from
- * it and opens its own valley (`riverCourse.ts`), and each lake's level comes
- * from the ground round it.
+ * Drain the ground grid, then fill natural basins. Rivers run to these lakes,
+ * the map edge, the Ocean or an earlier river. A deep basin can take a lake
+ * of its own. Any lakes still missing are carved on a lower river course or
+ * on gentle ground.
  *
  * Pure and deterministic; dependency-free.
  */
 import { CellHeap } from "./cellHeap.ts";
-import { createBriefTerrain, LAKE_TRANSITION } from "./briefTerrain.ts";
-import { insidePolygon } from "./field.ts";
+import { createBriefTerrain, LAKE_SURFACE_DEPTH, LAKE_TRANSITION, WATER_BANK, WATER_BED_MARGIN } from "./briefTerrain.ts";
+import { lakeDistance, lakeMouth, naturalLake, planLake, roundLake, type RandomLake } from "./randomLakes.ts";
 import type { WorldPoint } from "./normalize.ts";
-import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
+import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type BriefWater, type WorldBrief } from "./worldBrief.ts";
 import { worldToMetric } from "./metricFrame.ts";
 import { oceanLandDistance } from "./island.ts";
-import { centreline } from "./riverCourse.ts";
+import { centreline, RIVER_REACH } from "./riverCourse.ts";
 
 const SMALL_RIVER = { width: 6, bedDepth: 2, surfaceDepth: 0.9 } as const;
 const MEDIUM_RIVER = { width: 8, bedDepth: 2.2, surfaceDepth: 1 } as const;
@@ -47,13 +35,13 @@ export const RANDOM_LAKE_DEPTH = 4;
  * Water keeps this far from a settlement's centre: `share` of its radius plus
  * `river` (or `lake`), metres. The site selector counts flat ground within
  * 200 m of a river (100 m of a lake) as flood-prone (`siteSelection.ts`), so a
- * settlement needs most of that between it and the water. Among mountains the
- * ground climbs from the river at once (`mountainRiver`).
+ * settlement needs most of that between it and the water. Among mountains and
+ * in a valley the ground climbs from the river at once (`mountainRiver`).
  */
 export const SETTLEMENT_WATER_GAP = { share: 0.5, river: 170, mountainRiver: 60, lake: 100 };
 /**
  * Most the ground may rise round a lake's shore, metres: the level is set by the
- * ring's lowest point, so a lake against a slope gets a cut bank on its high side.
+ * ring's lowest point. If no lake fits, try 12 m and grade the higher bank.
  */
 export const LAKE_RING_RISE = 6;
 /** Rivers do not reach the map edge this close to a road leaving it, metres. */
@@ -89,15 +77,16 @@ const COURSES = [
   { cut: 8, length: 0.4, above: 0.65 },
   { cut: 14, length: 0.4, above: 0.65 },
   { cut: 14, length: 0.25, above: 0.4 },
-  { cut: 24, length: 0.25, above: 0.1 },
-  { cut: 40, length: 0.25, above: 0.1 },
+  { cut: 14, length: 0.25, above: 0.1, basin: true },
 ] as const;
 /** Sources drawn for each river; the gentlest course wins. */
 const SOURCE_DRAWS = 6;
+const MAX_LAKES = 8;
 /** A pit this deep counts as a basin, metres. */
 const PIT_DEPTH = 0.3;
 
 type Raw = Record<string, unknown>;
+type WaterEntry = Omit<BriefWater, "source">;
 
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -109,11 +98,33 @@ function random(seed: number): () => number {
   };
 }
 
-interface Lake {
-  id: string;
-  centre: WorldPoint;
-  radius: number;
-  polygon: WorldPoint[];
+type End = "edge" | "lake" | "river" | "ocean";
+interface Course {
+  cells: number[];
+  endsIn: End;
+  joins: number | undefined;
+  lake: RandomLake | undefined;
+  line: WorldPoint[];
+  points: WorldPoint[];
+  bounds: { left: number; right: number; top: number; bottom: number };
+}
+
+const distance = (a: WorldPoint, b: WorldPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function nearCourse(course: Course, x: number, z: number, gap: number): boolean {
+  const { left, right, top, bottom } = course.bounds;
+  return x >= left - gap && x <= right + gap && z >= top - gap && z <= bottom + gap
+    && course.points.some(([rx, rz]) => (rx - x) ** 2 + (rz - z) ** 2 < gap ** 2);
+}
+
+function samples(line: WorldPoint[]): WorldPoint[] {
+  return line.flatMap((a, i) => {
+    const b = line[i + 1];
+    if (!b) return [a];
+    const steps = Math.max(1, Math.ceil(distance(a, b) / 2));
+    return Array.from({ length: steps }, (_, k): WorldPoint =>
+      [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps]);
+  });
 }
 
 /** Rivers and lakes for a random world brief (raw, before normalization); appends to `notes`. */
@@ -199,7 +210,27 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   }
 
   const [minRadius, maxRadius] = LAKE_RADII[options.size];
-  const lakes: Lake[] = [];
+  const { width, bedDepth, surfaceDepth } = RIVER_SIZES[options.size];
+  const saved = (point: WorldPoint) => briefToWorld(brief, toBrief(point));
+  const lakes: RandomLake[] = [];
+  const courses: Course[] = [];
+  const roads = brief.roads.nodes.map(node => briefToWorld(brief, node.at));
+  const mapGap = ([x, z]: WorldPoint) =>
+    Math.min(x - bounds.min[0], bounds.max[0] - x, z - bounds.min[1], bounds.max[1] - z) - 0.08 * extent;
+  const bankGap = RIVER_REACH + LAKE_TRANSITION + 2;
+  const closed = (x: number, z: number): boolean =>
+    mapGap([x, z]) < 0.1
+    || settlementGap([x, z], "lake") < 0.1
+    || roads.some(([rx, rz]) => (rx - x) ** 2 + (rz - z) ** 2 < 60.1 ** 2)
+    || lakes.some(lake => lakeDistance(lake, x, z, 80.1) > -80.1)
+    || (terrain.ocean !== undefined && oceanLandDistance(terrain.ocean, x, z) <= 40.1);
+  const basinAt = (start: WorldPoint): RandomLake | null => {
+    const wanted = minRadius + next() * (maxRadius - minRadius);
+    const clear = (x: number, z: number): boolean => closed(x, z)
+      || courses.some(course => nearCourse(course, x, z, bankGap));
+    return naturalLake(start, wanted, minRadius, extent <= 2048 ? 4 : 8, terrain.ground, clear, saved, options.size === "1km" ? 480 : 900);
+  };
+
   /** How much the ground rises round a shore of `radius` (its irregular outline reaches 1.25 × radius). */
   const ringRise = ([cx, cz]: WorldPoint, radius: number, limit = LAKE_RING_RISE): number => {
     let [low, high] = [Infinity, -Infinity];
@@ -213,268 +244,301 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     }
     return high - low;
   };
-  /** The largest radius from `radius` down (by `scales`) that fits here, or null. */
-  const fitRadius = (centre: WorldPoint, radius: number, scales: readonly number[] = FIT_SCALES): number | null => {
-    for (const scale of scales) {
-      const r = Math.max(0.35 * minRadius, radius * scale);
-      if (lakeFits(centre, r) && ringRise(centre, r) <= LAKE_RING_RISE) return r;
-    }
-    return null;
-  };
-  const lakeFits = (centre: WorldPoint, radius: number): boolean =>
-    settlementGap(centre, "lake") >= radius
-    && (!terrain.ocean || oceanLandDistance(terrain.ocean, ...centre) > radius * 1.3 + LAKE_TRANSITION + 40)
-    && Math.min(centre[0] - bounds.min[0], bounds.max[0] - centre[0], centre[1] - bounds.min[1], bounds.max[1] - centre[1]) >= radius + 0.08 * extent
-    && lakes.every((lake) => Math.hypot(lake.centre[0] - centre[0], lake.centre[1] - centre[1]) >= lake.radius + radius + 80)
-    && brief.roads.nodes.every((node) => {
-      const [x, z] = briefToWorld(brief, node.at);
-      return Math.hypot(x - centre[0], z - centre[1]) >= radius + 60;
-    });
-  const addLake = (centre: WorldPoint, radius: number): void => {
-    // Two lobe waves and a little noise; the terrain rounds the points into a curve (`lakeOutline`).
-    // The fit check uses the nominal radius. A lobe must not enter
-    // the settlement gap even when the nominal circle just fits.
-    const clearance = settlementGap(centre, "lake");
-    const phase = next() * Math.PI * 2;
-    const lobes = 2 + Math.floor(next() * 3);
-    const detailPhase = next() * Math.PI * 2;
-    const detail = lobes + 2 + Math.floor(next() * 2);
-    const polygon = Array.from({ length: 16 }, (_, k): WorldPoint => {
-      const angle = (k / 16) * Math.PI * 2;
-      const r = Math.min(clearance, radius * (1 + 0.14 * Math.sin(lobes * angle + phase)
-        + 0.06 * Math.sin(detail * angle + detailPhase) + 0.08 * (next() - 0.5)));
-      return [centre[0] + r * Math.cos(angle), centre[1] + r * Math.sin(angle)];
-    });
-    lakes.push({ id: `lake-${lakes.length + 1}`, centre, radius, polygon });
+  const lakeFits = (centre: WorldPoint, radius: number, inlet?: Course): boolean => {
+    const shore = radius * 1.3 + 0.1;
+    return mapGap(centre) >= shore
+      && settlementGap(centre, "lake") >= shore
+      && lakes.every(lake => lakeDistance(lake, ...centre, shore + 80) <= -shore - 80)
+      && roads.every(point => distance(point, centre) >= shore + 60)
+      && (!terrain.ocean || oceanLandDistance(terrain.ocean, ...centre) > shore + LAKE_TRANSITION + 40)
+      && courses.every(course => course === inlet || !nearCourse(course, ...centre, shore + bankGap));
   };
 
-  // 3a. Lakes in the deepest pits.
-  if (lakeCount > 0) {
-    const seen = new Uint8Array(count);
-    const pits: Array<{ centre: WorldPoint; area: number; depth: number }> = [];
-    for (let start = 0; start < count; start += 1) {
-      if (seen[start] || blocked[start] || filled[start]! - height[start]! < PIT_DEPTH) continue;
+  // Group the drainage pits and keep their deepest cells.
+  const pitAt = new Int32Array(count).fill(-1);
+  const pits: Array<{ bottom: number; score: number }> = [];
+  if (lakeCount || rivers) {
+    const mostArea = Math.PI * maxRadius ** 2;
+    for (const start of order) {
+      if (pitAt[start]! >= 0 || filled[start]! - height[start]! < PIT_DEPTH) continue;
       const stack = [start];
-      seen[start] = 1;
-      let [cells, depth, sx, sz, deepest] = [0, 0, 0, 0, start];
+      pitAt[start] = pits.length;
+      let cells = 0, depth = 0, bottom = start;
       while (stack.length) {
         const current = stack.pop()!;
-        cells += 1;
-        const [x, z] = at(current);
-        sx += x;
-        sz += z;
+        cells++;
         const d = filled[current]! - height[current]!;
-        if (d > depth) [depth, deepest] = [d, current];
+        if (d > depth) [depth, bottom] = [d, current];
         const [ci, cj] = [current % side, Math.floor(current / side)];
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
           const [ni, nj] = [ci + di, cj + dj];
           if (ni < 0 || nj < 0 || ni > GRID || nj > GRID) continue;
           const neighbour = nj * side + ni;
-          if (seen[neighbour] || blocked[neighbour] || filled[neighbour]! - height[neighbour]! < PIT_DEPTH) continue;
-          seen[neighbour] = 1;
+          if (!done[neighbour] || pitAt[neighbour]! >= 0 || filled[neighbour]! - height[neighbour]! < PIT_DEPTH) continue;
+          pitAt[neighbour] = pits.length;
           stack.push(neighbour);
         }
       }
-      // The centre leans to the deepest point, so a long pit's lake sits in its bottom.
-      const centroid: WorldPoint = [sx / cells, sz / cells];
-      const low = at(deepest);
-      pits.push({ centre: [(centroid[0] + low[0]) / 2, (centroid[1] + low[1]) / 2], area: cells * cell * cell, depth });
+      pits.push({ bottom, score: depth * Math.sqrt(Math.min(cells * cell * cell, mostArea)) });
     }
-    pits.sort((a, b) => b.depth * Math.sqrt(b.area) - a.depth * Math.sqrt(a.area));
-    for (const pit of pits) {
+    for (const pit of [...pits].sort((a, b) => b.score - a.score || a.bottom - b.bottom)) {
       if (lakes.length >= lakeCount) break;
-      // A pit a quarter of the smallest lake's area still takes one: the lake is carved larger than the pit.
-      if (pit.area < 0.1 * Math.PI * minRadius * minRadius) continue;
-      const radius = fitRadius(pit.centre, Math.min(maxRadius, Math.max(minRadius, Math.sqrt(pit.area / Math.PI))));
-      if (radius !== null) addLake(pit.centre, radius);
+      const lake = basinAt(at(pit.bottom));
+      if (lake) lakes.push(lake);
     }
   }
 
-  // 4. Rivers, from high ground to the edge, a lake or an earlier river.
-  /** A river ends on the shore of the lake it reaches: its bed holds the lake's water in (`briefTerrain.ts`). */
-  const insideLake = (point: WorldPoint): Lake | null =>
-    lakes.find((lake) => insidePolygon(point[0], point[1], lake.polygon)) ?? null;
-  /** River cells and the course each belongs to. */
+  const insideLake = (point: WorldPoint): RandomLake | undefined =>
+    lakes.find(lake => lakeDistance(lake, ...point, 0) > 0);
   const riverCells = new Map<number, number>();
-  const courses: Array<{ cells: number[]; endsIn: "edge" | "lake" | "river" | "ocean"; joins?: number }> = [];
-  if (rivers > 0) {
-    const open = order.filter((index) => !blocked[index] && edgeGap(index) >= 0.15 * extent && (!terrain.ocean || oceanLandDistance(terrain.ocean, ...at(index)) > 100));
-    const heights = open.map((index) => height[index]!).sort((a, b) => a - b);
-    // Downstream first: the deepest cut a course needs before it ends, and where it ends.
-    const cut = new Float64Array(count), mouth = new Int32Array(count);
-    for (const index of order) {
-      const to = down[index]!;
-      const ends = to < 0 || insideLake(at(index)) !== null;
-      cut[index] = ends ? 0 : Math.max(filled[index]! - height[index]!, cut[to]!);
-      mouth[index] = ends ? index : mouth[to]!;
+  const reach = Math.max(2, Math.round(SMOOTH_REACH / cell));
+  const clearLine = (points: WorldPoint[], inlet?: RandomLake): boolean =>
+    points.every(point => settlementGap(point, "river") >= 1
+      && lakes.every(lake => lake === inlet || lakeDistance(lake, ...point, bankGap) < -bankGap));
+  const lakeEntry = (lake: RandomLake, index: number): WaterEntry => ({
+    id: `lake-${index + 1}`, kind: "lake", polygon: lake.polygon.map(toBrief), bedDepth: RANDOM_LAKE_DEPTH,
+    ...(lake.surfaceDepth > LAKE_SURFACE_DEPTH ? { surfaceDepth: lake.surfaceDepth } : {}),
+    ...(options.shelf ? { shelf: { ...options.shelf } } : {}),
+  });
+  const riverEntry = (course: Pick<Course, "line" | "endsIn">, index: number): WaterEntry => ({
+    id: `river-${index + 1}`, kind: "river", line: course.line.map(toBrief), width, bedDepth, surfaceDepth,
+    ...(course.endsIn === "ocean" ? { outlet: "ocean" } : {}),
+  });
+
+  function holdsInlet(lake: RandomLake, course: Course, replaced?: Course): boolean {
+    const feeding = [...courses.filter(other => other !== replaced && other.lake === lake), course];
+    const water = [...feeding.map(riverEntry), lakeEntry(lake, 0)].map(entry => ({ ...entry, source: "manual" as const }));
+    const preview = createBriefTerrain({ ...brief, water });
+    const surface = preview.lakes[0]!.surface;
+    // Only the reaches carved below the lake's level can open its bank.
+    const low = preview.courses.flatMap(river => river.points.slice(1).flatMap(([x, z], i) => {
+      const [ax, az] = river.points[i]!;
+      const reach = Math.min(river.level[i]!, river.level[i + 1]!) < surface ? RIVER_REACH
+        : Math.min(river.bed[i]!, river.bed[i + 1]!) < surface ? width / 2 + WATER_BED_MARGIN + WATER_BANK : 0;
+      if (!reach || lakeDistance(lake, x, z, reach + LAKE_TRANSITION + 8) < -reach - LAKE_TRANSITION - 8) return [];
+      return [{ left: Math.min(x, ax) - reach, right: Math.max(x, ax) + reach,
+        top: Math.min(z, az) - reach, bottom: Math.max(z, az) + reach }];
+    }));
+    if (!low.length) return true;
+    for (const [i, [x, z]] of lake.outline.entries()) {
+      const [bx, bz] = lake.outline[(i + 1) % lake.outline.length]!;
+      const near = low.filter(box => Math.min(x, bx) - LAKE_TRANSITION <= box.right
+        && Math.max(x, bx) + LAKE_TRANSITION >= box.left && Math.min(z, bz) - LAKE_TRANSITION <= box.bottom
+        && Math.max(z, bz) + LAKE_TRANSITION >= box.top);
+      if (!near.length) continue;
+      const length = Math.hypot(bx - x, bz - z);
+      const steps = Math.ceil(length);
+      for (let k = 0; k < steps; k++) {
+        const px = x + (bx - x) * k / steps, pz = z + (bz - z) * k / steps;
+        for (let r = 0.5; r <= LAKE_TRANSITION; r += 0.5) {
+          const a = px + (bz - z) / length * r, b = pz - (bx - x) / length * r;
+          if (near.some(box => a >= box.left && a <= box.right && b >= box.top && b <= box.bottom)
+            && lakeDistance(lake, a, b, 0) < 0 && preview.height(a, b) < surface) return false;
+        }
+      }
     }
-    const run = (index: number): number => length[index]! - length[mouth[index]!]!;
-    const grade = (index: number): number => (height[index]! - height[mouth[index]!]!) / Math.max(cell, run(index));
-    const picked: WorldPoint[] = [];
-    const free = (index: number): boolean => {
-      const start = at(index);
-      return !insideLake(start) && picked.every((point) => Math.hypot(point[0] - start[0], point[1] - start[1]) >= 0.25 * extent);
+    return true;
+  }
+
+  function makeCourse(cells: number[], endsIn: End, lake?: RandomLake, joins?: number, replaced?: Course): Course | null {
+    if (cells.length < 2) return null;
+    const raw = cells.map(at);
+    const smooth = raw.map((point, k): WorldPoint => {
+      const window = Math.min(reach, k, raw.length - 1 - k);
+      if (window === 0) return point;
+      let sx = 0, sz = 0;
+      for (let j = k - window; j <= k + window; j++) {
+        sx += raw[j]![0];
+        sz += raw[j]![1];
+      }
+      const mean: WorldPoint = [sx / (2 * window + 1), sz / (2 * window + 1)];
+      return settlementGap(mean, "river") < 1 ? point : mean;
+    });
+    const fine = centreline(smooth).points;
+    const total = fine.reduce((sum, point, k) => k ? sum + distance(point, fine[k - 1]!) : sum, 0);
+    const stride = Math.max(1, Math.round(LINE_STEP / (total / Math.max(1, fine.length - 1))));
+    let line = fine.filter((_, k) => (k % stride === 0 && fine.length - 1 - k >= stride / 2) || k === fine.length - 1)
+      .map(([x, z]): WorldPoint => [Math.min(bounds.max[0] - 2, Math.max(bounds.min[0] + 2, x)),
+        Math.min(bounds.max[1] - 2, Math.max(bounds.min[1] + 2, z))]);
+    if (line.length < 2) return null;
+    if (endsIn === "ocean") {
+      const ocean = terrain.ocean!;
+      let shore = line.length - 1;
+      while (shore >= 0 && ocean.distance(...line[shore]!) < 4) shore--;
+      if (shore < 0 || shore === line.length - 1) return null;
+      let a = line[shore]!, b = line[shore + 1]!;
+      for (let step = 0; step < 20; step++) {
+        const mid: WorldPoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (ocean.distance(...mid) > 4) a = mid; else b = mid;
+      }
+      // The Ocean mouth has a straight reach through the inlet.
+      let inletStart = shore;
+      while (inletStart >= 0 && ocean.distance(...line[inletStart]!) < 80) inletStart--;
+      if (inletStart < 0) return null;
+      line = [...line.slice(0, inletStart + 1), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]];
+    }
+    if (joins !== undefined) {
+      const end = line.at(-1)!;
+      const joined = courses[joins]!.line;
+      const joint = joined.reduce((best, point) => distance(point, end) < distance(best, end) ? point : best);
+      if (distance(joint, line.at(-2)!) < 8) line.pop();
+      if (distance(joint, line.at(-1)!) < 8) line.pop();
+      line.push(joint);
+    }
+    if (lake) {
+      const clipped = lakeMouth(line, lake);
+      if (!clipped) return null;
+      line = clipped;
+    }
+    line = line.map(saved);
+    if (line.length < 2 || line.some((p, i) => i > 0 && distance(p, line[i - 1]!) < 4)) return null;
+    const points = samples(endsIn === "ocean" ? line : centreline(line).points);
+    if (!clearLine(points, lake)) return null;
+    if (lake) {
+      let entered = false;
+      for (const point of points) {
+        const inside = lakeDistance(lake, ...point, 0) >= 0;
+        if (entered && !inside) return null;
+        entered ||= inside;
+      }
+      if (!entered) return null;
+    }
+    const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+    const course = { cells, endsIn, joins, lake, line, points,
+      bounds: { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...zs), bottom: Math.max(...zs) } };
+    return lake && !holdsInlet(lake, course, replaced) ? null : course;
+  }
+
+  if (rivers > 0) {
+    const open = order.filter((index) => edgeGap(index) >= 0.15 * extent && (!terrain.ocean || oceanLandDistance(terrain.ocean, ...at(index)) > 100));
+    const heights = open.map((index) => height[index]!).sort((a, b) => a - b);
+    const cut = new Float64Array(count), mouth = new Int32Array(count);
+    const sinks = new Map<number, RandomLake>();
+    const updateDrainage = () => {
+      sinks.clear();
+      for (const index of order) {
+        const to = down[index]!;
+        const lake = insideLake(at(index));
+        if (lake) sinks.set(index, lake);
+        const ends = to < 0 || lake !== undefined;
+        cut[index] = ends ? 0 : Math.max(filled[index]! - height[index]!, cut[to]!);
+        mouth[index] = ends ? index : mouth[to]!;
+      }
     };
+    updateDrainage();
+    const grade = (index: number): number =>
+      (height[index]! - height[mouth[index]!]!) / Math.max(cell, length[index]! - length[mouth[index]!]!);
+    const picked: WorldPoint[] = [];
+    const basinLakes = new Map<number, RandomLake | null>();
     for (const wanted of COURSES) {
+      const basin = "basin" in wanted;
       const high = heights[Math.floor(wanted.above * heights.length)] ?? Infinity;
       const least = wanted.length * (terrain.ocean ? 0.45 : 1) * extent;
-      const sources = open.filter((index) => height[index]! >= high && cut[index]! <= wanted.cut
+      const sources = open.filter(index => height[index]! >= high && (basin || cut[index]! <= wanted.cut)
         && length[index]! >= least).sort((a, b) => a - b);
-      for (let attempt = 0; attempt < 40 && courses.length < rivers && sources.length; attempt += 1) {
-        const draws = Array.from({ length: SOURCE_DRAWS }, () => sources[Math.floor(next() * sources.length)]!).filter(free);
+      for (let attempt = 0; attempt < (basin ? 80 : 40) && courses.length < rivers && sources.length; attempt++) {
+        const draws = Array.from({ length: SOURCE_DRAWS }, () => sources[Math.floor(next() * sources.length)]!).filter(index =>
+          !sinks.has(index) && picked.every(point => distance(point, at(index)) >= 0.25 * extent));
         if (!draws.length) continue;
-        const source = draws.reduce((best, index) => (grade(index) < grade(best) ? index : best));
-        const start = at(source);
+        const source = draws.reduce((best, index) => grade(index) < grade(best) ? index : best);
         const cells: number[] = [];
-        let endsIn: "edge" | "lake" | "river" | "ocean" = "edge";
-        let joins: number | undefined;
+        let endsIn: End = "edge";
+        let joins: number | undefined, lake: RandomLake | undefined;
+        let ownLake = false, deepPit = -1;
         for (let current = source; current >= 0; current = down[current]!) {
-          const [ci, cj] = [current % side, Math.floor(current / side)];
-          if (cells.length > 2) {
-            for (let dj = -1; dj <= 1 && joins === undefined; dj += 1) {
-              for (let di = -1; di <= 1 && joins === undefined; di += 1) joins = riverCells.get((cj + dj) * side + ci + di);
-            }
-          }
           cells.push(current);
           if (terrain.ocean && terrain.ocean.distance(...at(current)) <= -12) { endsIn = "ocean"; break; }
-          if (joins !== undefined) {
-            endsIn = "river";
-            break;
+          lake = sinks.get(current);
+          if (lake) { endsIn = "lake"; break; }
+          if (cells.length > 3) {
+            const ci = current % side, cj = Math.floor(current / side);
+            for (let dj = -1; dj <= 1 && joins === undefined; dj++) {
+              for (let di = -1; di <= 1 && joins === undefined; di++) {
+                if (ci + di >= 0 && ci + di <= GRID && cj + dj >= 0 && cj + dj <= GRID) {
+                  joins = riverCells.get(current + dj * side + di);
+                }
+              }
+            }
+            if (joins !== undefined) { endsIn = "river"; break; }
           }
-          if (insideLake(at(current))) {
-            // The water ends on the shore; its bed carries on into the lake (bank and bed margin).
-            if (cells.length > 2) cells.pop();
+          if (filled[current]! - height[current]! > wanted.cut) {
+            if (!basin || lakes.length >= MAX_LAKES) break;
+            deepPit = pitAt[current]!;
+            if (deepPit < 0) break;
+            const bottom = pits[deepPit]!.bottom;
+            if (!basinLakes.has(deepPit)) basinLakes.set(deepPit, basinAt(at(bottom)));
+            lake = basinLakes.get(deepPit) ?? undefined;
+            if (!lake) break;
+            while (current >= 0 && pitAt[current] === deepPit && lakeDistance(lake, ...at(current), 2) < 2) {
+              current = down[current]!;
+              if (current >= 0 && pitAt[current] === deepPit) cells.push(current);
+            }
+            if (current < 0 || pitAt[current] !== deepPit) { lake = undefined; break; }
             endsIn = "lake";
+            ownLake = true;
             break;
           }
         }
+        const last = cells.at(-1)!;
+        if (endsIn === "edge" && down[last]! >= 0) continue;
         if (cells.length * cell < (terrain.ocean ? 0.14 : 0.25) * extent && endsIn !== "lake") continue;
-        picked.push(start);
-        for (const index of cells) riverCells.set(index, courses.length);
-        courses.push({ cells, endsIn, ...(joins === undefined ? {} : { joins }) });
+        const course = makeCourse(cells, endsIn, lake, joins);
+        if (!course) continue;
+        const index = courses.length;
+        if (ownLake) {
+          if (lakes.length >= lakeCount) notes.push(`river ${index + 1}: ends in a lake of its own, its basin has no low way out`);
+          lakes.push(lake!);
+          updateDrainage();
+        }
+        picked.push(at(source));
+        basinLakes.clear();
+        // Cells past a clipped mouth cannot take tributaries.
+        const end = course.line.at(-1)!;
+        let lastCell = 0;
+        for (let k = 1; k < cells.length; k++) if (distance(at(cells[k]!), end) < distance(at(cells[lastCell]!), end)) lastCell = k;
+        for (const cellIndex of cells.slice(0, lastCell + 1)) riverCells.set(cellIndex, index);
+        courses.push(course);
       }
     }
     if (courses.length < rivers) notes.push(`rivers: ${courses.length} of ${rivers} found a course from high ground that does not cut through a ridge`);
   }
 
-  // 3b. Lakes still missing: on a river's lower course (the river ends in it), else on the lowest gentle ground.
-  courses.forEach((course, courseIndex) => {
-    if (lakes.length >= lakeCount || course.endsIn !== "edge") return;
-    // A river another one flows into keeps its whole course.
-    if (courses.some((other) => other.joins === courseIndex)) return;
-    const wanted = minRadius + next() * (maxRadius - minRadius) * 0.6;
-    FIT_SCALES.some((scale) => [0.6, 0.5, 0.7, 0.4].some((share) => {
-      const index = Math.floor(share * course.cells.length);
-      const centre = at(course.cells[index]!);
-      const radius = fitRadius(centre, wanted, [scale]);
-      if (radius === null) return false;
-      addLake(centre, radius);
-      const lake = lakes[lakes.length - 1]!;
-      const shore = course.cells.findIndex((cellIndex) => insideLake(at(cellIndex)) === lake);
-      course.cells.length = Math.max(2, shore < 0 ? index + 1 : shore);
-      course.endsIn = "lake";
-      return true;
-    }));
-  });
+  // Carve a lake only if the natural basins left room in the request.
   if (lakes.length < lakeCount) {
-    // A finer grid does not need more lake centres.
     const every = Math.max(1, Math.round(GRID / GRID_MIN));
     const gentle = order
-      .filter((index) => !blocked[index] && !riverCells.has(index) && index % side % every === 0 && Math.floor(index / side) % every === 0)
+      .filter(index => !riverCells.has(index) && index % side % every === 0 && Math.floor(index / side) % every === 0)
       .sort((a, b) => height[a]! - height[b]! || a - b);
-    // Every spot is tried at full size before any at a smaller one, so a lake shrinks only where none fits.
     while (lakes.length < lakeCount) {
       const wanted = minRadius + next() * (maxRadius - minRadius) * 0.5;
-      const place = (centre: WorldPoint, scale: number) => {
-        const radius = fitRadius(centre, wanted, [scale]);
-        if (radius === null || !courses.every((course) => course.cells.every((index) => {
-          const [x, z] = at(index);
-          return Math.hypot(x - centre[0], z - centre[1]) >= radius + 30;
-        }))) return false;
-        addLake(centre, radius);
-        return true;
+      const place = (centre: WorldPoint, radius: number, limit: number, inlet?: Course): RandomLake | null => {
+        if (!lakeFits(centre, radius, inlet) || ringRise(centre, radius, limit) > limit) return null;
+        const lake = planLake(roundLake(centre, radius, next), terrain.ground, saved);
+        return lake.surfaceDepth < RANDOM_LAKE_DEPTH ? lake : null;
       };
-      let placed = FIT_SCALES.some(scale => gentle.some(index => place(at(index), scale)));
-      // A natural basin can lie between drainage cells. Refine only near misses
-      // at the existing minimum radius, retaining the full shore-rise test.
-      if (!placed && brief.terrain.relief?.hills && !brief.terrain.relief.mountains && !terrain.ocean) {
-        const radius = .35 * minRadius;
-        const near = LAKE_RING_RISE + cell / 4;
-        placed = gentle.some(index => {
-          const centre = at(index);
-          if (!lakeFits(centre, radius) || ringRise(centre, radius, near) > near) return false;
-          for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) {
-            if (place([centre[0] + i * cell / 8, centre[1] + j * cell / 8], 0)) return true;
-          }
-          return false;
-        });
-      }
-      if (!placed) break;
+      const byRiver = (limit: number): boolean => courses.some((course, courseIndex) => {
+        if (course.endsIn !== "edge" || courses.some(other => other.joins === courseIndex)) return false;
+        return FIT_SCALES.some(scale => [0.6, 0.5, 0.7, 0.4].some(share => {
+          const centre = at(course.cells[Math.floor(share * course.cells.length)]!);
+          const lake = place(centre, Math.max(0.35 * minRadius, 0.9 * wanted * scale), limit, course);
+          if (!lake) return false;
+          const clipped = makeCourse(course.cells, "lake", lake, undefined, course);
+          if (!clipped) return false;
+          courses[courseIndex] = clipped;
+          lakes.push(lake);
+          return true;
+        }));
+      });
+      const onGround = (limit: number): boolean => FIT_SCALES.some(scale => gentle.some(index => {
+        const lake = place(at(index), Math.max(0.35 * minRadius, wanted * scale), limit);
+        if (!lake) return false;
+        lakes.push(lake);
+        return true;
+      }));
+      if (![LAKE_RING_RISE, 12].some(limit => byRiver(limit) || onGround(limit))) break;
     }
   }
   if (lakes.length < lakeCount) notes.push(`lakes: room for ${lakes.length} of ${lakeCount}`);
 
-  // Brief entries: a river's cells thinned to a line, in flow order.
-  const { width, bedDepth, surfaceDepth } = RIVER_SIZES[options.size];
-  const water: Raw[] = [];
-  const reach = Math.max(2, Math.round(SMOOTH_REACH / cell));
-  const lines: Array<Array<[number, number]>> = [];
-  courses.forEach((course, index) => {
-    // The cell path turns in 45° steps: a running mean rounds it, ends kept; a point the mean pulls into a settlement's gap stays put.
-    const raw = course.cells.map(at);
-    const smooth = raw.map((point, k): WorldPoint => {
-      const window = Math.min(reach, k, raw.length - 1 - k);
-      if (window === 0) return point;
-      let [sx, sz] = [0, 0];
-      for (let j = k - window; j <= k + window; j += 1) [sx, sz] = [sx + raw[j]![0], sz + raw[j]![1]];
-      const mean: WorldPoint = [sx / (2 * window + 1), sz / (2 * window + 1)];
-      return settlementGap(mean, "river") < 0 ? point : mean;
-    });
-    // Close points let the saved spline follow a steep course's level.
-    const fine = centreline(smooth).points;
-    const total = fine.reduce((sum, point, k) => (k ? sum + Math.hypot(point[0] - fine[k - 1]![0], point[1] - fine[k - 1]![1]) : 0), 0);
-    const stride = Math.max(1, Math.round(LINE_STEP / (total / Math.max(1, fine.length - 1))));
-    let line = fine.filter((_, k) => (k % stride === 0 && fine.length - 1 - k >= stride / 2) || k === fine.length - 1).map(([x, z]) => {
-      // The edge cell sits on the area's border; keep the line just inside it.
-      return toBrief([Math.min(bounds.max[0] - 2, Math.max(bounds.min[0] + 2, x)), Math.min(bounds.max[1] - 2, Math.max(bounds.min[1] + 2, z))]);
-    });
-    if (course.endsIn === "ocean") {
-      // Join inside the shoreline channel, rather than projecting a flat ribbon
-      // into open sea. The end lies where the uncarved ground is just above sea.
-      let shore = line.length - 1;
-      while (shore >= 0 && terrain.ocean!.distance(...briefToWorld(brief, line[shore]!)) < 4) shore--;
-      if (shore < 0 || shore === line.length - 1) { notes.push(`river ${index + 1}: no shoreline crossing`); return; }
-      let a = briefToWorld(brief, line[shore]!), b = briefToWorld(brief, line[shore + 1]!);
-      for (let step = 0; step < 20; step++) {
-        const mid: WorldPoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (terrain.ocean!.distance(...mid) > 4) a = mid; else b = mid;
-      }
-      const end = toBrief([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-      const endpoint = briefToWorld(brief, end);
-      let inletStart = line.length - 1;
-      while (inletStart >= 0 && terrain.ocean!.distance(...briefToWorld(brief, line[inletStart]!)) < 80) inletStart--;
-      if (inletStart < 0) { notes.push(`river ${index + 1}: no safe terminal reach to the Ocean`); return; }
-      const start = briefToWorld(brief, line[inletStart]!);
-      let safe = true;
-      for (let step = 0; step <= 32; step++) {
-        const point: WorldPoint = [start[0] + (endpoint[0] - start[0]) * step / 32, start[1] + (endpoint[1] - start[1]) * step / 32];
-        if (settlementGap(point, "river") < 0 || insideLake(point)) safe = false;
-      }
-      if (!safe) { notes.push(`river ${index + 1}: Ocean mouth would enter a settlement or lake; left out`); return; }
-      line = [...line.slice(0, inletStart + 1), end];
-    }
-    // A tributary ends on the line of the river it joins.
-    const joined = course.joins === undefined ? undefined : lines[course.joins];
-    if (joined) {
-      const end = line[line.length - 1]!;
-      line.push(joined.reduce((best, point) =>
-        (Math.hypot(point[0] - end[0], point[1] - end[1]) < Math.hypot(best[0] - end[0], best[1] - end[1]) ? point : best)));
-    }
-    lines[index] = line;
-    if (line.length >= 2) water.push({ id: `river-${index + 1}`, kind: "river", line, width, bedDepth, surfaceDepth, ...(course.endsIn === "ocean" ? { outlet: "ocean" } : {}) });
-  });
-  for (const lake of lakes) {
-    water.push({ id: lake.id, kind: "lake", polygon: lake.polygon.map(toBrief), bedDepth: RANDOM_LAKE_DEPTH, ...(options.shelf ? { shelf: { ...options.shelf } } : {}) });
-  }
-  return water;
+  return [...courses.map(riverEntry), ...lakes.map(lakeEntry)];
 }
