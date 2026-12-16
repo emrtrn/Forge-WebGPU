@@ -323,7 +323,7 @@ function wallPlacement(id: string, name: string, wall: PadWall): GeneratedPlacem
 }
 
 /** A solid flight: one block per step, each reaching from its tread to the head. */
-function stairPlacements(id: string, name: string, stair: PadStair): GeneratedPlacement[] {
+export function stairPlacements(id: string, name: string, stair: PadStair): GeneratedPlacement[] {
   const dx = stair.head[0] - stair.foot[0];
   const dz = stair.head[1] - stair.foot[1];
   const run = Math.hypot(dx, dz);

@@ -10,7 +10,7 @@
  * streets, parcels, land use, buildings) → road and street splines, then
  * building pads, baked into the terrain → erosion's paint, where none of them
  * moved the ground (`erosionPaint.ts`) → stages that follow the finished ground
- * (street furniture, fences) → placements.
+ * (footpaths, street furniture, fences) → placements.
  * Geology v2 and later also author a visual transition on the cover's rock layer.
  *
  * Boundary (plan 2b, user decisions 2026-11-12): the stages run through
@@ -44,6 +44,7 @@ import {
   createFlatTerrainTile,
   terrainTileHeightRange,
   type TerrainTileData,
+  type TerrainSpline,
   type WorldTerrainDef,
   type WorldTerrainSpline,
 } from "../../terrain/terrainTypes.ts";
@@ -83,6 +84,7 @@ import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
 import { fencesStage } from "../stages/fences.ts";
+import { footpathsStage } from "../stages/footpaths.ts";
 import { furnitureColor, furnitureStage } from "../stages/furniture.ts";
 import { landUseStage } from "../stages/landUse.ts";
 import { parcelsStage } from "../stages/parcels.ts";
@@ -126,8 +128,8 @@ export const WORLD_BRIEF_STAGES: readonly WorldStage[] = [
 /** Role of the parcels stage's ground plates (`stages/parcels.ts`). */
 const PARCEL_MARKER_ROLE = "marker.parcel";
 
-/** Stages that stand their objects on the finished ground, run after the bake. */
-export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [furnitureStage, fencesStage];
+/** Stages that stand their objects on the finished ground, run after the bake; a footpath's paint follows its stage. */
+export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [footpathsStage, furnitureStage, fencesStage];
 
 /** The placeholder a model row without a project asset becomes. */
 export const PLACEHOLDER_ASSET_ID = shapeAssetId("cube");
@@ -529,10 +531,13 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   runStages(WORLD_BRIEF_STAGES);
   progress("roads");
   // Roads and streets, then the building pads over them (a road ends at its pad's edge).
-  for (const spline of def.splines) {
-    if (waterIds.has(spline.id) || spline.coordinateSpace !== "world") continue;
-    applyTerrainUndoPatches(world, createTerrainSplinePatches(world, spline as WorldTerrainSpline, "both", { split: true }));
-  }
+  const bakeRoads = (splines: readonly TerrainSpline[]): void => {
+    for (const spline of splines) {
+      if (waterIds.has(spline.id) || spline.coordinateSpace !== "world") continue;
+      applyTerrainUndoPatches(world, createTerrainSplinePatches(world, spline as WorldTerrainSpline, "both", { split: true }));
+    }
+  };
+  bakeRoads(def.splines);
   const buildingPads: TerrainPad[] = recipe.generated.pads.map((pad) => ({
     polygon: pad.polygon, height: pad.height, falloff: pad.falloff ?? PAD_FALLOFF,
   }));
@@ -545,7 +550,11 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   }
   applyErosionPaint(def, world.tiles, ground, cover, (gi, gj) => gridSlope(gi, gj, world.tiles));
   progress("ground");
-  runStages(WORLD_BRIEF_GROUND_STAGES);
+  for (const stage of WORLD_BRIEF_GROUND_STAGES) {
+    const before = def.splines.length;
+    runStages([stage]);
+    bakeRoads(def.splines.slice(before));
+  }
 
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
   const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
