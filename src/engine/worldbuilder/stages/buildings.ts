@@ -306,7 +306,7 @@ function terraceSlab(building: PlannedBuilding, pad: GeneratedPad): { center: Wo
   return { center: [center[0] + inward[0] * mid, center[1] + inward[1] * mid], depth: s1 - s0 };
 }
 
-function wallPlacement(id: string, name: string, wall: PadWall): GeneratedPlacement {
+export function wallPlacement(id: string, name: string, wall: PadWall, thickness = WALL_THICKNESS): GeneratedPlacement {
   const dx = wall.to[0] - wall.from[0];
   const dz = wall.to[1] - wall.from[1];
   const placement: LayoutPlacement & { id: string } = {
@@ -316,7 +316,7 @@ function wallPlacement(id: string, name: string, wall: PadWall): GeneratedPlacem
     position: [round((wall.from[0] + wall.to[0]) / 2), round((wall.bottom + wall.top) / 2), round((wall.from[1] + wall.to[1]) / 2)],
     // Local X runs along the wall.
     rotation: [0, round((Math.atan2(-dz, dx) * 180) / Math.PI), 0],
-    scale: [round(Math.hypot(dx, dz) / SHAPE_PRIMITIVE_SIZE), round((wall.top - wall.bottom) / SHAPE_PRIMITIVE_SIZE), round(WALL_THICKNESS / SHAPE_PRIMITIVE_SIZE)],
+    scale: [round(Math.hypot(dx, dz) / SHAPE_PRIMITIVE_SIZE), round((wall.top - wall.bottom) / SHAPE_PRIMITIVE_SIZE), round(thickness / SHAPE_PRIMITIVE_SIZE)],
     color: WALL_COLOR,
   };
   return { assetId: shapeAssetId("cube"), placement };

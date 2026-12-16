@@ -76,6 +76,7 @@ import {
   LAKE_ECOSYSTEM_SHORE_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
+import { insidePolygon } from "../field.ts";
 import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
@@ -101,6 +102,7 @@ import {
   type WorldBrief,
   type WorldBuildStep,
 } from "../worldBrief.ts";
+import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -504,18 +506,19 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   recipe.protectedRegions.push(...reserves(formationPlan));
   const layoutForStages: StageLayout = { instances: [] };
   const stages: StageRun[] = [];
+  const stageTerrainNow = (): StageTerrain => ({
+    id: terrain.id,
+    min: [def.origin[0], def.origin[2]],
+    max: [def.origin[0] + tilesX * tileSpan, def.origin[2] + tilesZ * tileSpan],
+    spacing: terrain.spacing,
+    layers: def.layers.map(({ id, name }) => ({ id, name })),
+    roadLayer: cover?.roles.road ?? PILOT_TUNING.roadLayer,
+    splines: def.splines ?? [],
+    locked: false,
+  });
   const runStages = (list: readonly WorldStage[]): void => {
     for (const stage of list) {
-      const stageTerrain: StageTerrain = {
-        id: terrain.id,
-        min: [def.origin[0], def.origin[2]],
-        max: [def.origin[0] + tilesX * tileSpan, def.origin[2] + tilesZ * tileSpan],
-        spacing: terrain.spacing,
-        layers: def.layers.map(({ id, name }) => ({ id, name })),
-        roadLayer: cover?.roles.road ?? PILOT_TUNING.roadLayer,
-        splines: def.splines ?? [],
-        locked: false,
-      };
+      const stageTerrain = stageTerrainNow();
       const run = runStage(stage, { recipe, landform, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight, terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
       // The build bakes the pads itself, before the stages that follow the ground.
@@ -529,6 +532,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   };
   progress("settlements");
   runStages(WORLD_BRIEF_STAGES);
+  // Measured on the natural ground, clear of every road and pad baked below.
+  const hillside = cover ? hillsideFields(recipe, cover, densities.fields, ground, stageTerrainNow(), sampleHeight) : null;
+  const strips = hillside?.fields.flatMap((field) => field.strips) ?? [];
   progress("roads");
   // Roads and streets, then the building pads over them (a road ends at its pad's edge).
   const bakeRoads = (splines: readonly TerrainSpline[]): void => {
@@ -545,6 +551,16 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true }));
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
+  if (hillside && strips.length && cover) {
+    warnings.push(...hillside.warnings);
+    applyTerrainUndoPatches(world, createTerrainPadPatches(world, strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff })), { split: true }));
+    // The whole field is cleared to open ground first, so no tree stands on a riser.
+    paintPads(def, world.tiles, hillside.fields.map(({ outline }) => ({ polygon: outline, height: 0, falloff: 0 })), cover.roles.open, 4);
+    const crops = cover.roles.fields!;
+    crops.forEach((layer, kind) => paintPads(def, world.tiles,
+      strips.filter(({ id }) => Math.floor(stablePick(`${id}/${brief.seed}`) * crops.length) === kind).map(({ polygon, level }) => ({ polygon, height: level, falloff: 0 })), layer, 1));
+    for (const { placement } of hillside.walls) recipe.generatedBy.placements[placement.id] = { stage: HILLSIDE_FIELDS_ID };
+  }
   if (soilSurface) {
     for (const [key, transfers] of soilTransfers) applyNaturalSoil(world.tiles.get(key)!, transfers, soilSurface);
   }
@@ -559,7 +575,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
   const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
   const obstacles = formationPlan.length || analysis
-    ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads]) : null;
+    ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads, ...strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff }))]) : null;
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
     (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked, input.geologyProfile?.formations?.ledge.pieces[0]) : [];
   if (geology && geology.selection.generatorVersion >= 4) {
@@ -650,6 +666,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const kept = group.placements.filter((placement) => placement.role !== PARCEL_MARKER_ROLE);
     if (kept.length) groups.set(group.assetId, [...(groups.get(group.assetId) ?? []), ...structuredClone(kept)]);
   }
+  for (const { assetId, placement } of hillside?.walls ?? []) groups.set(assetId, [...(groups.get(assetId) ?? []), structuredClone(placement)]);
   const missingFormations = new Map<AssetId, number>();
   let previousVariant = -1, previousFormation = "";
   for (const module of seated) {
@@ -719,6 +736,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const entry of scatter) {
     const surface = surfaceAt?.(terrain.id, ...entry.at);
     if (surface?.status === "ready" && surface.excludesPlacement) continue;
+    if (hillside?.fields.some(({ outline }) => insidePolygon(...entry.at, outline))) continue;
     placeScatter(entry);
   }
 

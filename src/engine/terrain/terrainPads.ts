@@ -118,7 +118,8 @@ export function padWeight(pad: TerrainPad, x: number, z: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function padBounds(pad: TerrainPad, extra: number): TerrainWorldBounds {
+/** The box a pad and its falloff reach, widened by `extra`. */
+export function padBounds(pad: TerrainPad, extra: number): TerrainWorldBounds {
   const reach = Math.max(0, pad.falloff) + extra;
   const xs = pad.polygon.map(([x]) => x);
   const zs = pad.polygon.map(([, z]) => z);

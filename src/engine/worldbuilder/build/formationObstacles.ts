@@ -1,5 +1,5 @@
 import { SplineCorridorIndex, splineToPolyline } from "../../terrain/landscape.ts";
-import { padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
+import { padBounds, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
 import type { WorldTerrainDef } from "../../terrain/terrainTypes.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { FORMATION_FRONT, formationPoint, type FormationModule } from "../geologyFormations.ts";
@@ -11,9 +11,10 @@ export function formationObstacles(splines: NonNullable<WorldTerrainDef["splines
     splineToPolyline(spline).map(({ segment, start, end }) => ({
       segment, start: { ...start, width: start.width + 2 * margin }, end: { ...end, width: end.width + 2 * margin },
     }))), 16);
-  const padded = pads.map((pad) => ({ ...pad, falloff: margin }));
-  const pointBlocked = (point: WorldPoint): boolean =>
-    roads.sample(...point) !== null || padded.some((pad) => padWeight(pad, ...point) > 0);
+  const padded = pads.map((pad) => ({ ...pad, falloff: margin })).map((pad) => ({ pad, box: padBounds(pad, 0) }));
+  const pointBlocked = ([x, z]: WorldPoint): boolean =>
+    roads.sample(x, z) !== null || padded.some(({ pad, box }) =>
+      x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ && padWeight(pad, x, z) > 0);
   const moduleBlocked = (module: FormationModule): boolean => {
     const depth = module.depth + FORMATION_FRONT;
     const nx = Math.ceil(module.length), nz = Math.ceil(depth);
