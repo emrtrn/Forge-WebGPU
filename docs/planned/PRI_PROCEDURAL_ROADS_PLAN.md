@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.7 · 16 Aralık 2026
+**Sürüm:** v0.8 · 16 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2 görsel kabulle
 kapandı. PRI.3 (yol ağı) dilimlere bölündü ve başladı. v0.4 iki faz ekledi, eski PRI.3–PRI.8
@@ -263,28 +263,22 @@ açık değişiklikleri commit'lenmeden başlamaz.
 Effort her Codex görevinde `high`. Claude her diff'i inceler, testleri
 koşar ve commit'i atar.
 
-- [ ] **PRI.3a · Ağ üreticisi.** `planRoadNetwork(request)` saf ve
+- [x] **PRI.3a · Ağ üreticisi (`db0474f1`).** `planRoadNetwork(request)` saf ve
       deterministiktir, dünya XZ'sinde çalışır. Girdi: sınırlar, doğal zemin
       (`SiteLandscape`), nehir çizgileri, arazi biçimi, cover, sınıf sınırları
       ve tohum. Çıktı: düğümler, sınıflı kenarlar, kılavuz çizgileri ve
       notlar. Yerleşim girdi değildir (PRI-K16). Landmark bağlantısı PRI.4'te
-      eklenir. Adımlar:
-      1. Maliyet ızgarası. Eğim ve su maliyeti `route.ts` ile aynı dilde.
-         Kenar bandı, göl, okyanus ve arazi dışı duvardır.
-      2. Aday düğümler. Aralıklı hücrelerde vadi tabanı, eyer, kıyı düzlüğü
-         ve nehir kıyısı önceliklidir. Yalnız birbirine ulaşabilen düğümler
-         kalır.
-      3. Komşuluk. Izgarada çok kaynaklı en kısa yol alanı kurulur; alanları
-         değen iki düğüm komşudur. Yol ve maliyet aynı geçişten gelir, yollar
-         birbirini kesmez.
-      4. En kısa ağaç, ardından döngü kapatan kenarlar ve dolambacı azaltan
-         kısayollar.
-      5. Aynı izi paylaşan kollar tek kenarda birleşir, ayrıldıkları yer
-         kavşak olur. Amaçsız çıkmaz uç budanır.
-      6. Sınıf. Ana halka `collector`, bağlantılar `local`, düşük trafikli
-         kısayollar ve `local` sınırını aşan dik kollar `track`.
-      7. Kılavuz çizgisi sınıfın dönüş yarıçapına göre yuvarlanır.
-- [ ] **PRI.3b · Ağ ölçütleri.** Düğüm, kenar ve çizgi alan saf denetim.
+      eklenir. Uygulanan sıra ilk taslaktan ayrılır, önce düğüm ve ağaç değil
+      halka aranır:
+      1. Maliyet ızgarası. Kenar bandı, göl ve seti, okyanus ve arazi dışı
+         duvardır.
+      2. Kapalı ana halka (`collector`) araziye göre aranır. Adaylar biçim,
+         eğim ve kapladıkları alanla puanlanır.
+      3. Halkayı bölen bağlantılar, dolambacı azaltan kollar eklenir
+         (`local`; `local` sınırını aşan dik kollar `track`).
+      4. Çizgi sınıfın dönüş yarıçapına göre yuvarlanır. Kesişen, yan yana
+         giden ve amaçsız kollar elenir.
+- [x] **PRI.3b · Ağ ölçütleri (`e4ad630a`).** Düğüm, kenar ve çizgi alan saf denetim.
       Elle yazılmış brief'te ve kurulmuş sahnede de çalışır:
       - sınıra değen ya da bandın içinde kalan uç sayısı 0,
       - ana ağda tek kenarla kopan parça yok,
@@ -293,18 +287,21 @@ koşar ve commit'i atar.
       - bağlantısız parça sayısı ve düğüm dışında kesişen kenarlar,
       - km² başına yol uzunluğu, sınıfa göre,
       - yerleşimsiz dünyada yol uzunluğu 0'dan büyük.
-- [ ] **PRI.3c · Plan görüntüsü.** Altı arazi biçimi × üç tohum × 1 ve 2 km
+- [x] **PRI.3c · Plan görüntüsü (`db0474f1`).** Altı arazi biçimi × üç tohum × 1 ve 2 km
       için gölgeli kabartma, su, bant ve sınıfa göre renkli ağ. Her karede
       ölçütler yazılı. Çıktı `.forge-cache/pri/network/index.html`. Ağın biçimi
       sahne kurulmadan burada incelenir.
-- [ ] **PRI.3d · Rastgele dünya.** Sıra: arazi → su → ağ → yerleşim (PRI-K16).
+- [x] **PRI.3d · Rastgele dünya (`db0474f1`).** Sıra: arazi → su → ağ → yerleşim (PRI-K16).
+      Ağ suyu oyulmuş bitmiş zeminden (`BriefTerrain.height`), nehri gerçek
+      çizgisinden (`courses`), gölü kurulan kıyısından ve setinden (`lakes`)
+      okur. Yol su yerini değiştirmez. Adada yerleşim alçak zemini seçer.
       Yerleşim adayları ağın düğümleri ve kenarları boyunca alınan noktalardır;
       `scoreSettlementSite` ile puanlanır. Kenar üstündeki yerleşim o kenarı
       böler ve içinden geçen yol omurgası olur. Ağda yer yoksa bugünkü ızgara
       adayları kullanılır: kasaba ve köy ağa iki ayrı noktadan, mezra tek
       noktadan bağlanır. Sığmayan yerleşim not olarak raporlanır. Prim adımı,
       `exits` ve `island-access` kalkar.
-- [ ] **PRI.3e · Seçeneğin kaldırılması (PRI-K13, K17).** `ROAD_NETWORKS`,
+- [x] **PRI.3e · Seçeneğin kaldırılması (PRI-K13, K17) (`db0474f1`).** `ROAD_NETWORKS`,
       pencerenin `Roads` alanı, `--roads` ve istek doğrulamasındaki alan
       kalkar. Geri uyumluluk istenmiyor.
 - [ ] **PRI.3f · Yol aşaması.** `route.ts` bandı duvar sayar; bir ucu zaten
@@ -312,7 +309,8 @@ koşar ve commit'i atar.
       yarıçapını koruyarak çözülür. Boyuna eğim ve kazı / dolgu sınırını aşan
       kol yeniden çözülür ya da raporlanır. Ölçütler planla birlikte kurulan
       yollarda da koşar, çünkü aşama bir kolu atlayabilir. Sonuç
-      `world:random --json` raporuna girer. PSL.1R ile kaldırılan `clear.roads`
+      `world:random --json` raporuna girer. Kaya oluşumları planlanan çizgiye
+      göre yer seçtiği için kurulan yol plana yakın kalır. PSL.1R ile kaldırılan `clear.roads`
       geri gelmez. Yerleşim cephesi PSL.3 ve PSL.4 ile ortak kalır.
 - [ ] **PRI.3g · Referans dünyalar.** `PriVillage` aynı tohumla, `exits`
       olmadan yeniden kurulur; köprünün kaldığına bakılır. `PriWild`
@@ -320,16 +318,11 @@ koşar ve commit'i atar.
       taban ölçümü yeniden alınır. Yerleşim raporları PSL.4 sonuçlarıyla
       karşılaştırılır.
 
-**Başlangıç değerleri.** Ölçülmüş kabul değil; PRI.3c ve PRI.3g sonunda
-kesinleşip ilerleme kaydına yazılır.
-
-| Değer | Başlangıç |
-|---|---|
-| Kenar bandı | dünya kenarının %8'i, 96–320 m arasında |
-| Düğüm aralığı, 2 km'ye kadar | `plain` 520, `valley` 550, `island` 550, `hills` 600, `coast` 600, `mountains` 800 m |
-| Büyük dünya | aralık, kenar / 2048 oranının kareköküyle artar |
-| Cover çarpanı | `farmland` 0,85; `forest` ve `meadow` 1; `steppe` 1,15; `alpine` 1,2; `desert` 1,3 |
-| Kısayol eşiği | komşu iki düğüm arasında yol / kuş uçuşu > 2,2 |
+**Değerler** (`db0474f1`; PRI.3g'de son kez bakılır). Kenar bandı dünya
+kenarının %8'i, 96–320 m arasında. Düğüm aralığı ve kısayol eşiği yerine
+halkanın kapladığı alan ve iç yolların dolambacı kullanılır. 2 km dünyada, üç
+tohumda ölçülen yoğunluk (km / km²): `plain` 2,1–2,3, `hills` 1,8–2,0,
+`mountains` 1,4–1,7, `valley` 1,2, `island` 1,5–1,6, `coast` 1,8–1,9.
 
 **Riskler.**
 
@@ -339,6 +332,11 @@ kesinleşip ilerleme kaydına yazılır.
   ağı denetler.
 - Plan makro zemini görür, yol aşaması jeoloji eklenmiş zemini. İkisi
   ayrışırsa güzergâh aşamada yeniden çözülür ve fark raporda görünür.
+- Her dünyada yol olduğu için `road` boya kanalı artık boşalmaz. Sekiz katmanı
+  dolu örtülerde (ör. Meadow) yerleşimsiz adanın kumsalında rüzgâr dalgası
+  katmanı atlanır. Yerleşimli adalarda zaten böyleydi.
+- 1 km'lik dar dünyalarda ikinci ya da üçüncü yerleşim sığmayabilir, notlara
+  yazılır.
 - Yerleşim yerleri değişeceği için PSL karşılaştırma dünyaları yeniden
   kurulur. PSL.4'ün görsel kabulü bundan önce tamamlanırsa karşılaştırma
   kolaylaşır.
@@ -573,6 +571,12 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+16 Aralık 2026 · v0.8. PRI.3a–e uygulandı (`e4ad630a`, `db0474f1`). Her
+rastgele dünya kapalı bir yol ağıyla kuruluyor, `roads` seçeneği yok. Altı
+arazi biçimi × üç tohum × 1 ve 2 km: 36 dünyada ölçüt sorunu 0. World Builder
+ve göl testlerinin 514'ü geçti. Control dünyasında kurulan yol planından
+saptığı için 12 kaya çıkıntısının 8'i düşüyor. PRI.3f bunu ele alır, Codex'te.
 
 16 Aralık 2026 · v0.7. PRI.3 yedi dilime bölündü (PRI.3a–g), başlangıç
 değerleri ve riskler yazıldı. PRI.3a ve PRI.3b Codex'e verildi. Üretim kodu

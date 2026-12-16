@@ -3287,6 +3287,14 @@ Kesit yüksekliği, metre UV'leri ve kenar karışım ağırlığı korunur. Opa
 kenar şeridi zemin rengine geçtikten sonra zemine gömülür.
 [L01 görsel kabulü](PRI_PROCEDURAL_ROADS_PLAN.md#pri2--yol-tarifi-düz-modül-ve-kenar-karışımı) tamamlandı.
 
+**PRI.3a–e uygulaması** (`e4ad630a`, `db0474f1`). `randomWorldBrief` sırası
+arazi → su → ağ → yerleşimdir. `planRoadNetwork` (`roadNetwork.ts`) bitmiş
+zeminde önce kapalı `collector` halkasını, sonra iç bağlantıları kurar. Nehri
+`BriefTerrain.courses`, gölü `BriefTerrain.lakes` kıyısı ve seti olarak okur.
+`joinSettlement` (`settlementNetwork.ts`) yerleşimi yolun üstüne koyar ya da
+ağa bağlar. Ağ brief'e `roads.nodes`, `roads.edges` ve `corridor` olarak yazılır.
+`checkRoadNetwork` (`roadNetworkCheck.ts`) ağı denetler.
+
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
 **Kapalı (kullanıcı, 13–14 Aralık 2026).** Gerekçe, görevler ve ayrıntı
@@ -3332,7 +3340,7 @@ sonuçları yerleşim raporundadır.
 Önizleme ve üretim jeolojiyi yol ve yerleşim içermeyen girdiden hesaplar.
 Makro yüzeyde `settlementSmoothing` ve `clear.roads` kaldırıldı.
 Gerçek yol ve temel işlemlerinin etkisi aynı arazi karolarının işlemden
-önceki yüksekliğine göre ölçülür. PRI.3 öncesinde Prim kullanılır.
+önceki yüksekliğine göre ölçülür. Prim ağacının yerini PRI.3 ağı aldı.
 Kullanıcı doğal zemin sonucunu onayladı. Yeni rastgele dünyalarda mezra,
 köy ve kasaba varsayılanları sırasıyla 24, 75 ve 180 kişidir (`7f4f5a49`).
 Editör ve üretici aynı `SETTLEMENT_TYPES` değerlerini kullanır. Açık nüfus
