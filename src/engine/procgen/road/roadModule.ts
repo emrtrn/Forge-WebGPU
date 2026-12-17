@@ -40,7 +40,7 @@ function profilesByMaterial(section: RoadSection): Profile[][] {
     const right = section.pieces[i]!;
     const a = left.points.at(-1)!;
     const b = right.points[0]!;
-    if (Math.abs(a.y - b.y) <= 1e-6) continue;
+    if (a.x !== b.x || Math.abs(a.y - b.y) <= 1e-6) continue;
     const higher = a.y > b.y ? left : right;
     groups[higher.material]!.push([a, b]);
   }

@@ -4,7 +4,7 @@ import { generateRoadModule } from "./roadModule.ts";
 import { roadPreviewStrips } from "./roadPreview.ts";
 
 const module = generateRoadModule({
-  carriageway: { lanes: 1, laneWidth: 4, crown: 0.02, material: null },
+  carriageway: { lanes: 1, laneWidth: 4, centre: 0, crown: 0.02, material: null },
   left: [{ kind: "shoulder", width: 0.5, height: 0, material: null }], mirror: true, right: [],
   edge: { width: 0.4, embed: 0.05, lift: 0.02 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0.5,
 });

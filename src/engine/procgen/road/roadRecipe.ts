@@ -6,13 +6,24 @@ import { roadSection, type RoadRecipeInput, type RoadStripInput } from "./roadSe
 
 /** The fields of a normalised `forge.roadRecipe` document this reads (features/procgen/schema.ts owns them). */
 export interface RoadRecipeDocument {
-  readonly carriageway: { readonly lanes: number; readonly laneWidth: number; readonly crown: number; readonly material: string | null; readonly physicalMaterial: string };
+  readonly condition?: "new" | "weathered" | "neglected";
+  readonly carriageway: {
+    readonly lanes: number;
+    readonly laneWidth: number;
+    readonly centre?: number;
+    readonly crown: number;
+    readonly material: string | null;
+    readonly weathered?: string | null;
+    readonly neglected?: string | null;
+    readonly physicalMaterial: string;
+  };
   readonly left: readonly Partial<RoadStripInput>[];
   readonly right: readonly Partial<RoadStripInput>[];
   readonly mirror: boolean;
   readonly edge: { readonly width: number; readonly embed: number; readonly lift: number };
   readonly module: { readonly length: number; readonly ringSpacing: number };
   readonly paintMargin: number;
+  readonly paintStrength?: number;
 }
 
 /** The output role of a road recipe's straight module (its GLB). */
@@ -30,11 +41,16 @@ function strips(value: unknown): RoadStripInput[] {
   });
 }
 
-/** The section input of a recipe document (normalised: every field present). */
+/** The section input of a recipe document, with defaults for older recipes. */
 export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
-  const { carriageway, edge, module } = data;
+  const { carriageway, condition, edge, module } = data;
+  const weathered = condition === "weathered" || condition === "neglected" ? material(carriageway.weathered) : null;
+  const neglected = condition === "neglected" ? material(carriageway.neglected) : null;
   return {
-    carriageway: { lanes: carriageway.lanes, laneWidth: carriageway.laneWidth, crown: carriageway.crown, material: material(carriageway.material) },
+    carriageway: {
+      lanes: carriageway.lanes, laneWidth: carriageway.laneWidth, centre: carriageway.centre ?? 0, crown: carriageway.crown,
+      material: neglected ?? weathered ?? material(carriageway.material),
+    },
     left: strips(data.left),
     right: strips(data.right),
     mirror: data.mirror,
@@ -45,10 +61,21 @@ export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
 }
 
 /** What a region profile's road class reads from its recipe; null when the section is invalid. */
-export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): { corridorWidth: number; paintWidth: number; meshAsset: string } | null {
+export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
+  corridorWidth: number;
+  paintWidth: number;
+  meshAsset: string;
+  paintStrength?: number;
+  clear?: readonly (readonly [number, number])[];
+} | null {
   try {
     const section = roadSection(roadRecipeInput(data));
-    return { corridorWidth: section.corridorWidth, paintWidth: section.paintWidth, meshAsset: roadModuleId(recipe) };
+    const paintStrength = data.paintStrength ?? 1;
+    return {
+      corridorWidth: section.corridorWidth, paintWidth: section.paintWidth, meshAsset: roadModuleId(recipe),
+      ...(paintStrength < 1 ? { paintStrength } : {}),
+      ...(section.tracks.length ? { clear: section.tracks } : {}),
+    };
   } catch {
     return null;
   }

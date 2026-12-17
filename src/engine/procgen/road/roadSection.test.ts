@@ -7,7 +7,7 @@ const shoulder: RoadStripInput = { kind: "shoulder", width: 0.5, height: 0, mate
 const verge: RoadStripInput = { kind: "verge", width: 1, height: 0, material: "grass" };
 const kerb: RoadStripInput = { kind: "kerb", width: 0.2, height: 0.15, material: "K" };
 const recipe: RoadRecipeInput = {
-  carriageway: { lanes: 1, laneWidth: 4, crown: 0.02, material: "road" },
+  carriageway: { lanes: 1, laneWidth: 4, centre: 0, crown: 0.02, material: "road" },
   left: [shoulder, verge],
   right: [kerb],
   mirror: true,
@@ -23,6 +23,7 @@ test("mirrors the shoulder and verge, with paint inside the ground corridor", ()
   assert.strictEqual(section.paintWidth, 6.8);
   assert.strictEqual(section.corridorWidth, 7.8);
   assert.deepStrictEqual(section.materials, ["road"]);
+  assert.deepStrictEqual(section.tracks, []);
   const { pieces } = section;
   assert.deepStrictEqual(pieces.map(p => p.kind), ["edge", "shoulder", "carriageway", "shoulder", "edge"]);
   assert.deepStrictEqual(pieces.map(p => p.side), [-1, -1, 0, 1, 1]);
@@ -41,6 +42,33 @@ test("mirrors the shoulder and verge, with paint inside the ground corridor", ()
     if (i > 0) assert.strictEqual(points[0]!.x, pieces[i - 1]!.points.at(-1)!.x);
     for (let j = 1; j < points.length; j++) assert.ok(points[j]!.x > points[j - 1]!.x);
   }
+});
+
+test("splits the carriageway into flat tracks with embedded inner edges", () => {
+  const section = roadSection({
+    ...recipe, carriageway: { ...recipe.carriageway, lanes: 2, laneWidth: 2, centre: 1.5 },
+    edge: { ...recipe.edge, width: 0.25 },
+  });
+  assert.strictEqual(section.carriagewayWidth, 4);
+  assert.deepStrictEqual(section.tracks, [[-2.125, -0.625], [0.625, 2.125]]);
+  assert.deepStrictEqual(section.pieces.map(p => p.kind), ["edge", "shoulder", "carriageway", "edge", "edge", "carriageway", "shoulder", "edge"]);
+  assert.deepStrictEqual(section.pieces.map(p => p.side), [-1, -1, -1, -1, 1, 1, 1, 1]);
+  const [, , left, leftInner, rightInner, right] = section.pieces;
+  assert.deepStrictEqual(left!.points, [
+    { x: -2, y: 0.02, groundBlend: 0 }, { x: -0.75, y: 0.02, groundBlend: 0 },
+  ]);
+  assert.deepStrictEqual(leftInner!.points, [
+    { x: -0.75, y: 0.02, groundBlend: 0 }, { x: -0.5375, y: 0.01, groundBlend: 1 }, { x: -0.5, y: -0.05, groundBlend: 1 },
+  ]);
+  for (const [lhs, rhs] of [[left!, right!], [leftInner!, rightInner!]] as const) {
+    assert.deepStrictEqual(rhs.points, lhs.points.map(point => ({ ...point, x: -point.x })).reverse());
+  }
+});
+
+test("allows touching inner edges and tracks exactly 0.2 m wide", () => {
+  const section = roadSection({ ...recipe, left: [], carriageway: { ...recipe.carriageway, laneWidth: 1.2, centre: 0.8 } });
+  assert.strictEqual(section.pieces[2]!.points.at(-1)!.x, 0);
+  assert.strictEqual(section.pieces[3]!.points[0]!.x, 0);
 });
 
 test("centres paint on the larger reach and lets a sidewalk inherit the carriageway material", () => {
@@ -80,6 +108,10 @@ test("rejects invalid dimensions and non-finite values with the field name", () 
     [{ carriageway: { ...carriageway, lanes: 0 } }, /lanes/],
     [{ carriageway: { ...carriageway, laneWidth: 0 } }, /laneWidth/],
     [{ carriageway: { ...carriageway, crown: -0.01 } }, /crown/],
+    [{ carriageway: { ...carriageway, centre: -0.01 } }, /carriageway\.centre.*finite/],
+    [{ carriageway: { ...carriageway, centre: Infinity } }, /carriageway\.centre.*finite/],
+    [{ carriageway: { ...carriageway, centre: 0.79 } }, /carriageway\.centre.*edge\.width/],
+    [{ carriageway: { ...carriageway, centre: 1, laneWidth: 1.39 } }, /carriageway\.centre.*0\.2 m/],
     [{ left: [{ ...verge, width: -1 }] }, /left.*width/],
     [{ left: [{ ...shoulder, height: NaN }] }, /left.*height/],
     [{ edge: { ...edge, width: 0 } }, /edge.width/],

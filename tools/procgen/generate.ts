@@ -321,7 +321,11 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     if (!checked.ok || !checked.value) throw new Error(checked.issues.map(issue => `${issue.path} ${issue.message}`).join("\n"));
     doc = checked.value as JsonObject;
     const materials = doc.materials as JsonObject | undefined;
-    const roadMaterials = road ? [(doc.carriageway as JsonObject).material, ...[...(doc.left as JsonObject[]), ...(doc.right as JsonObject[])].map((strip) => strip.material)] : [];
+    const carriageway = doc.carriageway as JsonObject;
+    const roadMaterials = road ? [
+      carriageway.material, carriageway.weathered, carriageway.neglected,
+      ...[...(doc.left as JsonObject[]), ...(doc.right as JsonObject[])].map((strip) => strip.material),
+    ] : [];
     for (const guid of [materials?.wood, materials?.leaf, materials?.heartwood, doc.material, ...roadMaterials]) {
       if (typeof guid === "string" && target.index.entries.get(guid)?.type !== "forge.material") throw new Error(`Missing material ${guid}`);
     }

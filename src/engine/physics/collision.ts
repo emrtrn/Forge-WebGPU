@@ -182,6 +182,11 @@ export const PHYSICAL_MATERIALS: Record<string, PhysicalMaterialDef> = {
   metal: { friction: 0.4, restitution: 0.1 },
   wood: { friction: 0.6, restitution: 0 },
   stone: { friction: 0.7, restitution: 0.05 },
+  // A hard, loose surface (gravel and dirt roads, PRI.5): less grip than asphalt, no tracks.
+  gravel: {
+    friction: 0.65, restitution: 0,
+    vehicle: { frictionSlipScale: 0.8, sideFrictionScale: 0.85, rollingResistance: 0.03 },
+  },
   snow: {
     friction: 0.3, restitution: 0,
     wheelEffect: "starter-fx-snow-dust",

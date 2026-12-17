@@ -19,7 +19,9 @@ export interface RoadRecipeInput {
   readonly carriageway: {
     readonly lanes: number;
     readonly laneWidth: number;
-    /** Rise per metre from each edge to the centre. */
+    /** Width of the unbuilt centre strip in metres, included in lanes * laneWidth. */
+    readonly centre: number;
+    /** Rise per metre from each edge to the centre. Ignored for split carriageways. */
     readonly crown: number;
     readonly material: string | null;
   };
@@ -30,7 +32,7 @@ export interface RoadRecipeInput {
   readonly mirror: boolean;
   readonly edge: {
     readonly width: number;
-    /** Depth of the outer edge below ground. */
+    /** Depth of the embedded edge below ground. */
     readonly embed: number;
     /** Height of the carriageway edge above ground. */
     readonly lift: number;
@@ -52,8 +54,10 @@ export interface RoadSectionPiece {
 }
 
 export interface RoadSection {
-  /** Left to right. Neighbours meet at the same X, possibly at different heights. */
+  /** Left to right. Neighbours meet at the same X, possibly at different heights, except across the centre gap. */
   readonly pieces: readonly RoadSectionPiece[];
+  /** Split wheel track intervals, including half an edge strip on either side, for plant clearance. */
+  readonly tracks: readonly (readonly [number, number])[];
   /** First appearance from the left. Null selects the engine default. */
   readonly materials: readonly (string | null)[];
   readonly carriagewayWidth: number;
@@ -75,6 +79,14 @@ function positive(value: number, field: string): void {
 
 function nonNegative(value: number, field: string): void {
   if (!Number.isFinite(value) || value < 0) throw new Error(`${field} must be finite and >= 0`);
+}
+
+function edgeProfile(edge: RoadRecipeInput["edge"], x: number, y: number, direction: -1 | 1): RoadProfilePoint[] {
+  const start = { x, y, groundBlend: 0 };
+  const rim = { x: x + direction * edge.width * 0.85, y: Math.min(0.01, edge.lift), groundBlend: 1 };
+  const end = { x: x + direction * edge.width, y: -edge.embed, groundBlend: 1 };
+  // Complete the visible blend before the last strip dips below the ground.
+  return direction === -1 ? [end, rim, start] : [start, rim, end];
 }
 
 function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
@@ -107,21 +119,19 @@ function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
     material = strip.material ?? carriageway.material;
     add(strip.kind, strip.width, y, 0);
   }
-  const rim = { x: x + side * edge.width * 0.85, y: Math.min(0.01, edge.lift), groundBlend: 1 };
-  const edgeStart = { x, y, groundBlend: 0 };
-  x += side * edge.width;
-  const edgeEnd = { x, y: -edge.embed, groundBlend: 1 };
-  // Complete the visible blend before the last strip dips below the ground.
-  pieces.push({ kind: "edge", side, material, points: side === -1 ? [edgeEnd, rim, edgeStart] : [edgeStart, rim, edgeEnd] });
+  const points = edgeProfile(edge, x, y, side);
+  pieces.push({ kind: "edge", side, material, points });
+  x = points[side === -1 ? 0 : 2]!.x;
   if (side === -1) pieces.reverse();
   return { pieces, x, reach: Math.abs(x) + groundWidth };
 }
 
 export function roadSection(input: RoadRecipeInput): RoadSection {
   const { carriageway, edge, paintMargin } = input;
-  const { lanes, laneWidth, crown } = carriageway;
+  const { lanes, laneWidth, centre, crown, material: surface } = carriageway;
   if (!Number.isInteger(lanes) || lanes < 1) throw new Error("carriageway.lanes must be an integer >= 1");
   positive(laneWidth, "carriageway.laneWidth");
+  nonNegative(centre, "carriageway.centre");
   nonNegative(crown, "carriageway.crown");
   positive(edge.width, "edge.width");
   nonNegative(edge.embed, "edge.embed");
@@ -132,25 +142,38 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
 
   const carriagewayWidth = lanes * laneWidth;
   const half = carriagewayWidth / 2;
+  const middle: UnslottedPiece[] = [];
+  const tracks: [number, number][] = [];
+  const top = (x: number): RoadProfilePoint => ({ x, y: edge.lift, groundBlend: 0 });
+  if (centre > 0) {
+    const inner = centre / 2;
+    if (edge.width > inner) throw new Error("carriageway.centre must be >= 2 * edge.width");
+    if (half - inner < 0.2 - Number.EPSILON) throw new Error("carriageway.centre must leave each track at least 0.2 m wide");
+    middle.push(
+      { kind: "carriageway", side: -1, material: surface, points: [top(-half), top(-inner)] },
+      { kind: "edge", side: -1, material: surface, points: edgeProfile(edge, -inner, edge.lift, 1) },
+      { kind: "edge", side: 1, material: surface, points: edgeProfile(edge, inner, edge.lift, -1) },
+      { kind: "carriageway", side: 1, material: surface, points: [top(inner), top(half)] },
+    );
+    const clearance = edge.width / 2;
+    tracks.push([-half - clearance, -inner + clearance], [inner - clearance, half + clearance]);
+  } else {
+    middle.push({
+      kind: "carriageway", side: 0, material: surface,
+      points: [top(-half), { x: 0, y: edge.lift + crown * half, groundBlend: 0 }, top(half)],
+    });
+  }
   const left = buildSide(input, -1, half);
   const right = buildSide(input, 1, half);
-  const centre: UnslottedPiece = {
-    kind: "carriageway", side: 0, material: carriageway.material,
-    points: [
-      { x: -half, y: edge.lift, groundBlend: 0 },
-      { x: 0, y: edge.lift + crown * half, groundBlend: 0 },
-      { x: half, y: edge.lift, groundBlend: 0 },
-    ],
-  };
   const materials: (string | null)[] = [];
-  const pieces = [...left.pieces, centre, ...right.pieces].map(piece => {
+  const pieces = [...left.pieces, ...middle, ...right.pieces].map(piece => {
     let material = materials.indexOf(piece.material);
     if (material === -1) material = materials.push(piece.material) - 1;
     return { ...piece, material };
   });
   const paintWidth = 2 * (Math.max(-left.x, right.x) + paintMargin);
   return {
-    pieces, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
+    pieces, tracks, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
     corridorWidth: 2 * Math.max(left.reach, right.reach),
   };
 }

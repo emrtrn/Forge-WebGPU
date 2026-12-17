@@ -4,10 +4,11 @@ import { writeGlb } from "../glb.ts";
 import { cross, pointAt, sub } from "../vector.ts";
 import { generateRoadModule } from "./roadModule.ts";
 import type { RoadModule } from "./roadModule.ts";
+import { roadPreviewStrips } from "./roadPreview.ts";
 import type { RoadRecipeInput } from "./roadSection.ts";
 
 const recipe: RoadRecipeInput = {
-  carriageway: { lanes: 1, laneWidth: 4, crown: 0.02, material: "road" },
+  carriageway: { lanes: 1, laneWidth: 4, centre: 0, crown: 0.02, material: "road" },
   left: [{ kind: "kerb", width: 0.2, height: 0.15, material: "K" }],
   right: [],
   mirror: true,
@@ -15,6 +16,43 @@ const recipe: RoadRecipeInput = {
   module: { length: 8, ringSpacing: 1 },
   paintMargin: 0.5,
 };
+
+const splitRecipe: RoadRecipeInput = {
+  ...recipe, carriageway: { ...recipe.carriageway, centre: 1.5 }, left: [], edge: { ...recipe.edge, width: 0.25 },
+};
+
+test("split modules and their collision keep the centre gap open with upward faces", () => {
+  const { parts, collision, triangles, rings } = generateRoadModule(splitRecipe);
+  assert.strictEqual(triangles, 20 * (rings - 1));
+  for (const { points, indices } of [...parts.map(({ mesh }) => ({ points: mesh.positions, indices: mesh.indices })), collision]) {
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = pointAt(points, indices[i]!);
+      const b = pointAt(points, indices[i + 1]!);
+      const c = pointAt(points, indices[i + 2]!);
+      const xs = [a[0], b[0], c[0]];
+      assert.ok(xs.every(x => x <= -0.5) || xs.every(x => x >= 0.5));
+      assert.ok(cross(sub(b, a), sub(c, a))[1] > 0);
+    }
+  }
+});
+
+test("straight, curved and sloped previews join copies and keep split tracks apart", () => {
+  const road = generateRoadModule(splitRecipe);
+  const strips = roadPreviewStrips(road);
+  assert.deepStrictEqual(strips.map(strip => strip.name), ["Straight", "Curve", "Slope"]);
+  const vertices = road.vertices;
+  const ring = vertices / road.rings;
+  for (const { name, copies, parts, triangles } of strips) {
+    assert.strictEqual(triangles, copies * road.triangles, name);
+    const { mesh, uvs } = parts[0]!;
+    assert.strictEqual(mesh.positions.length / 3, copies * vertices - (copies - 1) * ring, name);
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      // The lateral UV still measures X after the track bends.
+      const xs = [uvs[2 * mesh.indices[i]!]!, uvs[2 * mesh.indices[i + 1]!]!, uvs[2 * mesh.indices[i + 2]!]!];
+      assert.ok(xs.every(x => x <= -0.5) || xs.every(x => x >= 0.5), name);
+    }
+  }
+});
 
 test("rings include exact ends and divide the length evenly for each part", () => {
   for (const [ringSpacing, count] of [[1, 9], [3, 4], [12, 2]] as const) {

@@ -330,17 +330,20 @@ const roadStrip = object({
 
 export const RoadRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
-  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Tohum (bakım durumu ve aşınma; PRI.7)." }),
+  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Tohum şu anda kullanılmaz; aşınma için ayrılmıştır (PRI.9)." }),
   condition: enumOf(ROAD_CONDITIONS, {
     default: "new", labels: { new: "New", weathered: "Weathered", neglected: "Neglected" },
-    hint: "Bakım durumu (PRI-K10): materyal varyantı ve tohumla gelir.",
+    hint: "Bakım durumu, taşıt yolunun kaplama materyalini seçer (PRI-K10).",
   }),
   carriageway: object({
     lanes: num({ min: 1, max: 4, default: 1, step: 1, hint: "Şerit sayısı." }),
     laneWidth: num({ min: 1, max: 6, default: 3, slider: [2, 4.5], label: "Lane Width (m)", hint: "Bir şeridin genişliği, metre." }),
-    crown: num({ min: 0, max: 0.06, default: 0.02, step: 0.005, hint: "Bombe: ortadan kenara enine eğim (yükselme / yatay; 0,02 = %2)." }),
+    centre: num({ min: 0, max: 3, default: 0, slider: [0, 1.5], label: "Centre Strip (m)", hint: "İki tekerlek izi arasında zemini açık bırakan şeridin genişliği; toplam taşıt yolu genişliğine dahildir." }),
+    crown: num({ min: 0, max: 0.06, default: 0.02, step: 0.005, hint: "Bombe: ortadan kenara enine eğim (0,02 = %2). İki tekerlek izli kesitte uygulanmaz." }),
     material: assetRef({ assetType: "forge.material", hint: "Taşıt yolunun kaplaması (boşsa motorun varsayılanı)." }),
-    physicalMaterial: text({ default: "default", hint: "Yol collider'ının fiziksel materyali (tekerlek tutuşu, T27): default, stone, sand, mud, snow…" }),
+    weathered: assetRef({ assetType: "forge.material", hint: "Eskimiş yolun kaplaması; boşsa taşıt yolunun ana materyali kullanılır." }),
+    neglected: assetRef({ assetType: "forge.material", hint: "Bakımsız yolun kaplaması; boşsa sırayla eskimiş kaplama ve ana materyal kullanılır." }),
+    physicalMaterial: text({ default: "default", hint: "Yol collider'ının fiziksel materyali (tekerlek tutuşu, T27): default, stone, gravel, sand, mud, snow…" }),
   }, { hint: "Ortadaki taşıt yolu." }),
   left: array(roadStrip, {
     default: [{ kind: "shoulder", width: 0.5, height: 0, material: null }],
@@ -358,6 +361,7 @@ export const RoadRecipeFields = {
     ringSpacing: num({ min: 0.25, max: 8, default: 1, slider: [0.25, 4], label: "Ring Spacing (m)", hint: "Kesit halkaları arası; virajda bükülme çözünürlüğü, metre." }),
   }, { hint: "Üretilen düz modül." }),
   paintMargin: num({ min: 0, max: 5, default: 0.5, slider: [0, 2], label: "Paint Margin (m)", hint: "Yol boyasının mesh kenarından taştığı pay; kenarın altında boşluk kalmaz, metre." }),
+  paintStrength: num({ min: 0, max: 1, default: 1, label: "Paint Strength", hint: "Yolun altında ve yanında arazi boyasının ağırlığı. İki tekerlek izli yolda düşük ağırlık ortadaki zemini korur." }),
 };
 
 export const RoadRecipeAssetType = defineJsonAssetType(
