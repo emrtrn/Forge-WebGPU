@@ -3,7 +3,7 @@ import { test } from "vitest";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { streetLines, type MaskInput } from "./masks.ts";
 import type { WorldRecipe } from "./recipe.ts";
-import { corridorPieces, groundMargins, roadHold } from "./roadSections.ts";
+import { corridorPieces, groundMargins, roadHold, withEntrances } from "./roadSections.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 
 const spec = { width: 6, shoulder: 0, groundWidth: 9, meshAsset: "street", maxSlopeDeg: 14, minTurnRadius: 12 };
@@ -27,6 +27,14 @@ test("a road's edge is its recipe's corridor, not the ground it levels", () => {
   const input = { recipe, profile, terrains: [{ id: "t", min: [0, 0], max: [40, 40], layers: [], splines: [spline("street")], locked: false }] } as MaskInput;
   assert.deepEqual(streetLines({ ...input, roadSections: true }).lines[0]!.halfWidths, [3, 3]);
   assert.deepEqual(streetLines(input).lines[0]!.halfWidths, [4.5, 4.5]);
+});
+
+test("a lot's entrance goes to the nearest road's edge, at its level", () => {
+  const far = { ...spline("street"), id: "far", points: spline("street").points.map((point) => ({ ...point, position: [point.position[0], 5, 30] as [number, number, number] })) };
+  const terrains = [{ id: "t", min: [0, 0] as const, max: [40, 40] as const, layers: [], splines: [spline("street"), far], locked: false }] as unknown as MaskInput["terrains"];
+  const lines = terrains[0]!.splines.map(({ id, points }) => ({ id, points: points.map(({ position }) => [position[0], position[2]] as [number, number]), halfWidths: [3, 3], heights: points.map(({ position }) => position[1]) }));
+  const changed = withEntrances(terrains, lines, [{ at: [12, 26], width: 6 }]);
+  assert.deepEqual(changed.map(({ landscapeId, spline: road }) => [landscapeId, road.id, road.entrances]), [["t", "far", [{ position: [12, 5, 27], width: 6 }]]]);
 });
 
 test("a road holds its own corridor and lets go over a pad's blend", () => {

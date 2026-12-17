@@ -1,6 +1,7 @@
 // Ported from Forge WebGL engine/terrain/terrainSplines.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import { SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment } from "./landscape.ts";
+import { SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment, type RoadDitch } from "./landscape.ts";
 import { roadPartOf, type RoadBakePart } from "./roadBake.ts";
+import { DitchIndex } from "./roadDitch.ts";
 import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
 import { normalizeLandscapeBrushWeights } from "./landscapeBrush.ts";
 import { createTerrainRegionPatches, splitTerrainRegion, terrainRegionGridBounds, type TerrainEditWorld, type TerrainUndoPatch, type TerrainVertexEdit } from "./terrainEdit.ts";
@@ -17,6 +18,8 @@ export function paintedPiece(piece: LandscapeSplineSubSegment): LandscapeSplineS
   return { ...piece, start: { ...piece.start, ...own }, end: { ...piece.end, ...own } };
 }
 
+const segmentDitches = ({ segment }: LandscapeSplineSubSegment): readonly RoadDitch[] => segment.deform?.ditches ?? [];
+
 /** Declared corridor tiles plus seam neighbours, without requiring residency. */
 export function terrainSplineTileKeys(def: WorldTerrainDef, spline: WorldTerrainSpline, effect: TerrainSplineEffect = "both"): string[] {
   const boxes = splineToPolyline(spline).filter(({ segment }) =>
@@ -25,7 +28,8 @@ export function terrainSplineTileKeys(def: WorldTerrainDef, spline: WorldTerrain
     .map((piece) => {
     const { start, end } = piece, painted = paintedPiece(piece);
     const reach = Math.max(...[piece, painted].map((one) =>
-      Math.max(one.start.width, one.end.width) / 2 + Math.max(one.start.falloff, one.end.falloff))) + def.spacing;
+      Math.max(one.start.width, one.end.width) / 2 + Math.max(one.start.falloff, one.end.falloff)))
+      + (effect === "paint" ? 0 : Math.max(0, ...(segmentDitches(piece).flatMap(({ width }) => width)))) + def.spacing;
     return { minX: Math.min(start.position[0], end.position[0]) - reach, maxX: Math.max(start.position[0], end.position[0]) + reach,
       minZ: Math.min(start.position[2], end.position[2]) - reach, maxZ: Math.max(start.position[2], end.position[2]) + reach };
   });
@@ -74,22 +78,28 @@ export function createTerrainSplinePatches(
     const hit = deform.sample(x, z);
     return hit && part && partOf(hit) !== part ? null : hit;
   };
+  // The ends carry no ditch: it lies beside the road.
+  const ditches = new DitchIndex(part === "ends" ? [] : deformed, world.def.spacing * 4);
   const layers = new Map(world.def.layers.map((layer, index) => [layer.id, index]));
   const paint = new SplineCorridorIndex(effect === "deform" ? [] : pieces.filter(({ segment }) =>
     segment.paint?.enabled && segment.paint.strength > 0 && layers.has(segment.paint.layerId)).map(paintedPiece), world.def.spacing * 4);
-  const reaches = [deform.reach, paint.reach].filter((reach) => reach !== null);
+  const reaches = [deform.reach, paint.reach, ...ditches.reaches].filter((reach) => reach !== null);
   if (reaches.length === 0) return [];
   const bounds = {
     minX: Math.min(...reaches.map((reach) => reach.minX)), minZ: Math.min(...reaches.map((reach) => reach.minZ)),
     maxX: Math.max(...reaches.map((reach) => reach.maxX)), maxZ: Math.max(...reaches.map((reach) => reach.maxZ)),
   };
   const edit: TerrainVertexEdit = {
-    affects: (x, z) => deformAt(x, z) !== null || paint.sample(x, z) !== null,
+    affects: (x, z) => deformAt(x, z) !== null || ditches.sample(x, z) !== null || paint.sample(x, z) !== null,
     sample: (x, z, height, weights) => {
       let nextHeight: number | undefined;
       let nextWeights: number[] | undefined;
-      const terrain = deformAt(x, z);
-      if (terrain) {
+      const terrain = deformAt(x, z), ditch = ditches.sample(x, z);
+      // Where the road itself holds the ground more firmly (past a ditch's end, round a bend) the ditch gives way.
+      if (ditch && ditch.influence >= (terrain?.influence ?? 0)) {
+        const share = ditch.influence * (1 - (options.hold?.(x, z) ?? 0)), target = ditch.level - world.def.origin[1];
+        if (share > 0 && target !== height) nextHeight = Number((height + (target - height) * share).toFixed(4));
+      } else if (terrain) {
         const config = terrain.segment.deform!;
         const target = terrain.start.position[1] + (terrain.end.position[1] - terrain.start.position[1]) * terrain.t
           + (config.targetOffset ?? 0) - world.def.origin[1];

@@ -35,6 +35,10 @@ import type { RoadClass } from "./vocabulary.ts";
 
 /** Gap between a road's edge and a prop, metres. */
 export const FURNITURE_MARGIN = 0.5;
+/** From a sidewalk's kerb to the middle of a prop that stands on it, metres. */
+const KERB_MARGIN = 0.45;
+/** A prop on a sidewalk keeps this far from other roads: the kerb turns into them there, metres. */
+const CORNER_ROOM = 5;
 /** A prop corner may come no nearer than this to any road's edge, metres. */
 const ROAD_GAP = 0.25;
 /** Clear ground kept between two props, metres. */
@@ -110,6 +114,8 @@ export interface FurnitureResult {
 
 /** One candidate position and orientation, before the obstacle test. */
 interface Spot {
+  /** The road on whose sidewalk it stands. */
+  on?: FurnitureLine;
   center: WorldPoint;
   /** Unit direction of the prop's local +Z. */
   face: WorldPoint;
@@ -122,7 +128,7 @@ const KIND_ORDER: Record<FurniturePlacement, number> = { gate: 0, junction: 1, i
 export function planFurniture(request: FurnitureRequest): FurnitureResult {
   const props: PlannedProp[] = [];
   const outcomes: RuleOutcome[] = request.rules.map(() => ({ placed: 0, spots: 0, blocked: {} }));
-  const roads: DistanceSource[] = request.lines.map((line) => ({ kind: "polyline", points: line.points, radii: line.halfWidths }));
+  const roads = request.lines.map((line) => ({ line, road: roadSource(line, line.halfWidths), kerb: roadSource(line, kerbRadii(line)) }));
   const anchors = request.lines.filter((line) => line.heights !== undefined && line.roadClass !== undefined && line.points.length >= 2);
   const core: CoreShape = { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
   let junctions: Junction[] | null = null;
@@ -175,8 +181,8 @@ export function planFurniture(request: FurnitureRequest): FurnitureResult {
               const at = pointAt(line, s + shift);
               if (!inCore(core, at.point)) continue;
               const lateral = scale(rightOf(at.tangent), side);
-              const offset = at.halfWidth + FURNITURE_MARGIN + depth / 2;
-              alternatives.push({ center: add(at.point, scale(lateral, offset)), face: scale(lateral, -1), base: at.height });
+              const offset = at.walk ? at.walk.from + KERB_MARGIN : at.halfWidth + FURNITURE_MARGIN + depth / 2;
+              alternatives.push({ center: add(at.point, scale(lateral, offset)), face: scale(lateral, -1), base: at.height + (at.walk?.height ?? 0), ...(at.walk ? { on: line } : {}) });
             }
           }
           if (alternatives.length > 0) spots.push(alternatives);
@@ -190,7 +196,7 @@ export function planFurniture(request: FurnitureRequest): FurnitureResult {
       let chosen: { spot: Spot; footprint: WorldPoint[] } | null = null;
       for (const spot of alternatives) {
         const footprint = rectangle(spot.center, spot.face, width / 2, depth / 2);
-        const reason = blockReason(request, roads, props, spot.center, footprint);
+        const reason = blockReason(request, roads, props, spot, footprint);
         if (reason === null) {
           chosen = { spot, footprint };
           break;
@@ -217,13 +223,13 @@ export function planFurniture(request: FurnitureRequest): FurnitureResult {
 
 /**
  * The ground kept clear in front of a building: `ENTRANCE_WIDTH` wide, from its
- * front face out to just past the nearest road's edge (at most
+ * front face out to just past the nearest road's edge, over its sidewalk (at most
  * `ENTRANCE_REACH`). `face` is the unit direction of the entrance (+Z).
  */
 export function entranceZone(
   front: WorldPoint, face: WorldPoint, lines: readonly FurnitureLine[],
 ): WorldPoint[] {
-  const roads: DistanceSource[] = lines.map((line) => ({ kind: "polyline", points: line.points, radii: line.halfWidths }));
+  const roads = lines.map((line) => roadSource(line, kerbRadii(line)));
   const toRoad = roads.reduce((best, road) => Math.min(best, sourceDistance(front, road)), Infinity);
   const reach = Math.min(ENTRANCE_REACH, toRoad + FURNITURE_MARGIN);
   const center = add(front, scale(face, reach / 2));
@@ -258,15 +264,27 @@ export function placementFootprint(
 
 // ---------------------------------------------------------------- obstacles
 
+const roadSource = (line: FurnitureLine, radii: readonly number[]): DistanceSource => ({ kind: "polyline", points: line.points, radii });
+
+/** Half width per point without the sidewalks: to the kerb's outer edge where a leg has one. */
+function kerbRadii({ halfWidths, walks }: FurnitureLine): readonly number[] {
+  if (!walks) return halfWidths;
+  return halfWidths.map((half, i) => Math.max(...[i - 1, i].filter((leg) => leg >= 0 && leg < halfWidths.length - 1).map((leg) => walks[leg]?.from ?? half)));
+}
+
 function blockReason(
   request: FurnitureRequest,
-  roads: readonly DistanceSource[],
+  roads: readonly { line: FurnitureLine; road: DistanceSource; kerb: DistanceSource }[],
   props: readonly PlannedProp[],
-  center: WorldPoint,
+  { center, on }: Spot,
   footprint: WorldPoint[],
 ): FurnitureBlock | null {
   const points = [center, ...footprint];
-  if (roads.some((road) => points.some((point) => sourceDistance(point, road) < ROAD_GAP))) return "road";
+  if (roads.some(({ line, road, kerb }) => {
+    if (line === on) return points.some((point) => sourceDistance(point, kerb) < ROAD_GAP / 2);
+    const gap = on === undefined ? ROAD_GAP : CORNER_ROOM;
+    return points.some((point) => sourceDistance(point, road) < gap);
+  })) return "road";
   for (const point of points) {
     const reason = request.blockedAt(point);
     if (reason) return reason;
@@ -481,7 +499,7 @@ function endHeight(end: { line: FurnitureLine; end: 0 | 1 }): number {
 // ---------------------------------------------------------------- polylines
 
 /** The line at arc length `s` (clamped): point, unit tangent, half width and centre height. */
-function pointAt(line: FurnitureLine, s: number): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; height: number } {
+function pointAt(line: FurnitureLine, s: number): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; height: number; walk?: NonNullable<NonNullable<FurnitureLine["walks"]>[number]> } {
   const { points } = line;
   let remaining = Math.max(0, s);
   for (let index = 1; index < points.length; index += 1) {
@@ -497,6 +515,7 @@ function pointAt(line: FurnitureLine, s: number): { point: WorldPoint; tangent: 
         tangent: unit(sub(b, a)),
         halfWidth: lerp(line.halfWidths),
         height: lerp(line.heights),
+        ...(line.walks?.[index - 1] ? { walk: line.walks[index - 1]! } : {}),
       };
     }
     remaining -= span;

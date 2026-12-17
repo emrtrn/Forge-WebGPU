@@ -20,6 +20,12 @@
       "width": 1.2,
       "height": 0,
       "material": null
+    },
+    {
+      "kind": "ditch",
+      "width": 4,
+      "height": -0.4,
+      "material": null
     }
   ],
   "mirror": true,

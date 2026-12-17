@@ -6,12 +6,13 @@ import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
-function model(laneWidth: number, kerb = false, gutter = false): RoadMeshModel {
+function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false): RoadMeshModel {
   const recipe: RoadRecipeInput = {
     carriageway: { lanes: 1, laneWidth, centre: 0, crown: 0.02, material: "surface" },
     left: [
       ...(gutter ? [{ kind: "gutter" as const, width: 0.3, height: 0, material: "kerb" }] : []),
       ...(kerb ? [{ kind: "kerb" as const, width: 0.15, height: 0.1, material: "kerb" }] : []),
+      ...(sidewalk ? [{ kind: "sidewalk" as const, width: 1.8, height: 0.1, material: "slabs" }] : []),
     ], right: [], mirror: true,
     edge: { width: 0.4, embed: 0.05, lift: 0.02 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0.5, groundMargin: 1.5,
   };
@@ -26,7 +27,7 @@ function model(laneWidth: number, kerb = false, gutter = false): RoadMeshModel {
     roadModule: { section, partOf: section.materials.map((_, i) => i) },
   };
 }
-const models = new Map([["main", model(5.8)], ["side", model(4.4)], ["street", model(5, true)], ["town", model(5.8, true, true)]]);
+const models = new Map([["main", model(5.8)], ["side", model(4.4)], ["street", model(5, true)], ["town", model(5.8, true, true)], ["walk", model(5, true, true, true)]]);
 
 type Point = readonly [number, number];
 const ray = (degrees: number, from: number, to: number): Point[] => {
@@ -183,6 +184,52 @@ test("a kerb turns into the other road's kerb past a gutter only one of them has
       const along = corner.filter(([, , y]) => y > 0.1).map(([x, z]) => x - z).sort((a, b) => a - b);
       const gap = Math.max(...along.slice(1).map((at, i) => at - along[i]!));
       assert.ok(along[0]! < -7 && along.at(-1)! > 7 && gap < 1.5, `${main} / ${side}: ${gap} m without a kerb`);
+    }
+  }
+});
+
+/** Heights of a build's surface over a point, and the steps' triangles that face away from the lower side. */
+function heightsAt(built: RoadMeshBuild, [x, z]: Point): number[] {
+  return built.chunks.flatMap(({ attributes, indices }) => {
+    const p = attributes.position!.values, found: number[] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((axis) => p[3 * indices[i + k]! + axis]!)) as [number[], number[], number[]];
+      const whole = (b[0]! - a[0]!) * (c[2]! - a[2]!) - (b[2]! - a[2]!) * (c[0]! - a[0]!);
+      if (Math.abs(whole) < 1e-6) continue;
+      const u = ((x - a[0]!) * (c[2]! - a[2]!) - (z - a[2]!) * (c[0]! - a[0]!)) / whole, v = ((b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!)) / whole;
+      if (u > 1e-6 && v > 1e-6 && u + v < 1 - 1e-6) found.push(a[1]! + u * (b[1]! - a[1]!) + v * (c[1]! - a[1]!));
+    }
+    return found;
+  });
+}
+
+test("kerbs drop and the sidewalk slopes at a lot's entrance, on its side only", () => {
+  const street = { ...spline("street", "walk", [[-40, 0], [0, 0], [40, 0]]), entrances: [
+    { position: [10, 0, 4.9] as Vec3, width: 4 }, { position: [13, 0, 4.9] as Vec3, width: 3 },
+    { position: [-39.5, 0, 4.9] as Vec3, width: 3 }, { position: [0, 0, 60] as Vec3, width: 3 },
+  ] };
+  const built = build([street]);
+  assert.deepEqual([built.problems, downward(built)], [[], 0]);
+  const at = (x: number, z: number): number => {
+    const heights = heightsAt(built, [x, z]);
+    assert.equal(heights.length, 1, `${x}, ${z}`);
+    return heights[0]!;
+  };
+  // Gutter 2.5-2.8, kerb 2.8-2.95, sidewalk to 4.75. Two entrances side by side are one.
+  for (const x of [8.6, 11.013, 12.3, 14.1]) {
+    assert.ok(at(x, 2.871) < 0.045, `kerb at ${x}: ${at(x, 2.871)}`);
+    assert.ok(Math.abs(at(x, 4.74) - 0.12) < 0.005 && at(x, 3.51) < 0.08, `sidewalk at ${x}`);
+  }
+  // Elsewhere, across the road, too near the road's end and too far from it the kerb stands.
+  for (const [x, z] of [[6.3, 2.871], [16.4, 2.871], [11.013, -2.871], [-39.013, 2.871], [0.313, 2.871]] as const) assert.ok(Math.abs(at(x, z) - 0.12) < 1e-3, `${x}, ${z}`);
+  // Kerb faces look at the carriageway, in the opening as beside it.
+  for (const { attributes, indices } of built.chunks) {
+    const p = attributes.position!.values;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3] as const;
+      if (![a, b, c].every((v) => Math.abs(Math.abs(p[v + 2]!) - 2.8) < 1e-3)) continue;
+      const nz = (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!);
+      assert.ok(nz * p[a + 2]! <= 1e-9, `a kerb face looks away from the road at ${p[a]}`);
     }
   }
 });

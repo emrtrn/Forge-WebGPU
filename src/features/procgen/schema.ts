@@ -321,7 +321,7 @@ const roadStrip = object({
   kind: enumOf(ROAD_STRIP_KINDS, {
     default: "shoulder",
     labels: { shoulder: "Shoulder", gutter: "Gutter", kerb: "Kerb", sidewalk: "Sidewalk", verge: "Verge", ditch: "Ditch" },
-    hint: "Şeridin türü. Verge (yeşil şerit) ve Ditch (hendek) mesh almaz, yalnız koridoru genişletir; mesh'li şeritlerden sonra gelmeli.",
+    hint: "Şeridin türü. Verge (yeşil şerit) ve Ditch (hendek) mesh almaz; mesh'li şeritlerden sonra gelmeli. Verge koridoru genişletir. Ditch yalnız arazinin yoldan yüksek olduğu tarafta kazılır, derinliği eksi yüksekliktir.",
   }),
   width: num({ min: 0.05, max: 20, default: 0.5, slider: [0.1, 4], label: "Width (m)", hint: "Şeridin genişliği, metre." }),
   height: num({ min: -1, max: 0.5, default: 0, slider: [-0.3, 0.3], label: "Height (m)", hint: "Şeridin üstü, taşıt yolunun kenarına göre (bordür +0,15, oluk −0,05), metre." }),

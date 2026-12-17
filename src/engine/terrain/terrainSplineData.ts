@@ -19,7 +19,7 @@ export function normalizeTerrainSplines(value: unknown): TerrainSpline[] {
 
 function translatedSpline(spline: ForgeLandscapeSpline, offset: Vec3): ForgeLandscapeSpline {
   const copy = structuredClone(spline);
-  for (const point of copy.points) {
+  for (const point of [...copy.points, ...copy.entrances ?? []]) {
     point.position = point.position.map((value, axis) => value + offset[axis]!) as Vec3;
     if (!point.position.every(Number.isFinite)) throw new Error("Terrain spline coordinate conversion overflow");
   }

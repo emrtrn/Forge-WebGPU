@@ -39,7 +39,7 @@ import { roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
-import { sharedRoadGround } from "../roadSections.ts";
+import { sharedRoadGround, withEntrances } from "../roadSections.ts";
 import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
@@ -207,7 +207,10 @@ export const buildingsStage: WorldStage = {
     warnings.push(...roadIssues.slice(0, SCENE_ISSUES_LISTED).map(issue => `scene: ${issue.message}`));
     if (roadIssues.length > SCENE_ISSUES_LISTED) warnings.push(`scene: ${roadIssues.length - SCENE_ISSUES_LISTED} more road/pad issues`);
     if (buildingOverlaps.length) warnings.push(`scene: ${buildingOverlaps.length} overlapping building pairs`);
-    return { placements, generated: { parcels, pads }, warnings, sceneIssues };
+    // Where a lot is entered without steps its road's kerb drops.
+    const changedSplines = input.roadSections ? withEntrances(input.terrains, corridors, entrances.filter(({ stairs }) => stairs.length === 0)
+      .map(({ at, outward, room, width }) => ({ at: [at[0] + outward[0] * room, at[1] + outward[1] * room], width }))) : [];
+    return { placements, ...(changedSplines.length ? { changedSplines } : {}), generated: { parcels, pads }, warnings, sceneIssues };
   },
 };
 

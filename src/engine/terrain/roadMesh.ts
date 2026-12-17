@@ -567,7 +567,8 @@ export function buildRoadMeshes(
       }
     }
   }
-  const network = resolveRoadNetwork(roads, roundedRoadChain, MAX_COPIES);
+  const entrances = source.splines.flatMap((spline) => (spline.hidden ? [] : spline.entrances ?? []));
+  const network = resolveRoadNetwork(roads, roundedRoadChain, MAX_COPIES, entrances);
   problems.push(...network.problems);
   for (const run of network.runs) {
     try {

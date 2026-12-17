@@ -17,7 +17,7 @@ import { type TerrainSpline } from "../terrain/terrainTypes.ts";
 import { applyPlacementGroupChanges, planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { MAX_PIECE, planFence, type FencePiece, type FenceRequest } from "./fences.ts";
 import { sourceDistance } from "./field.ts";
-import { FURNITURE_MARGIN, planFurniture, type FurnitureLine, type FurnitureRequest } from "./furniture.ts";
+import { entranceZone, FURNITURE_MARGIN, planFurniture, type FurnitureLine, type FurnitureRequest } from "./furniture.ts";
 import { type WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import { createWorldRecipe, type WorldRecipe } from "./recipe.ts";
@@ -301,3 +301,19 @@ function nearestHeight(road: { points: WorldPoint[]; heights?: number[] }, point
 }
 
 registerWorldFurnitureTests(test as unknown as Parameters<typeof registerWorldFurnitureTests>[0]);
+
+test("a lamp stands on the sidewalk beside the kerb, clear of the corner and of an entrance", () => {
+  const street = { ...line("street", [[-60, 0], [60, 0]], 5.5, "collector"), walks: [{ from: 3.35, height: 0.14 }] };
+  const side = line("side", [[-15, 6], [-15, 60]], 3, "local");
+  const { props } = planFurniture({
+    rules: [{ role: "prop.light.street", roadClasses: ["collector"], placement: "interval", spacing: 30, size: [0.3, 6, 0.3] }],
+    lines: [street, side], center: [0, 0], coreRadius: 100, gateNodes: [], trafficSide: "left",
+    obstacles: { buildings: [], pads: [], entrances: [entranceZone([45, 12], [0, -1], [street])] },
+    blockedAt: () => null, sampleHeight: () => 7,
+  });
+  assert.equal(props.length, 4);
+  for (const { center, base } of props) {
+    assert.ok(Math.abs(Math.abs(center[1]) - 3.8) < 1e-9 && Math.abs(base - 7.14) < 1e-9, `${center} at ${base}`);
+    if (center[1] > 0) assert.ok(Math.abs(center[0] + 15) >= 8 && Math.abs(center[0] - 45) >= 1.65, `${center}`);
+  }
+});

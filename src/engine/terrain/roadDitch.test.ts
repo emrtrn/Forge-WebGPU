@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { applyTerrainUndoPatches, createTerrainEditWorld } from "./terrainEdit.ts";
+import { terrainHeightAt } from "./terrainHeightQuery.ts";
+import { normalizeTerrainSplines } from "./terrainSplineData.ts";
+import { createTerrainSplinePatches } from "./terrainSplines.ts";
+import { createFlatTerrainTile, tileKey, type WorldTerrainDef, type WorldTerrainSpline } from "./terrainTypes.ts";
+
+test("a ditch lies beside the road on its own side, runs out at its ends and digs the same again", () => {
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "Ditch", tileQuads: 64, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 10, 0], heightMin: -64, heightMax: 64,
+    layers: [{ id: "grass", name: "Grass", color: "#ffffff" }], tiles: [{ key: tileKey(0, 0), minHeight: 0, maxHeight: 0 }], collision: true,
+  };
+  const world = createTerrainEditWorld(def, [createFlatTerrainTile(def, 0, 0)]);
+  const deform = { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true };
+  // Along +x, 2 m below the land; the mesh's +X there is -z.
+  const road: WorldTerrainSpline = {
+    coordinateSpace: "world", id: "road",
+    points: [8, 24, 40, 56].map((x, i) => ({ id: `p${i}`, position: [x, 8, 32], width: 6, falloff: 3 })),
+    segments: [[0, 1], [1, 1], [1, 0]].map(([a, b], i) => ({
+      id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`,
+      deform: { ...deform, ditches: [{ side: 1, width: [4 * a!, 4 * b!], depth: [0.4 * a!, 0.4 * b!] }] },
+    })),
+  };
+  assert.deepEqual(normalizeTerrainSplines([road]), [road]);
+  const bake = (): void => { applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, "deform", { part: "body" })); };
+  const at = (x: number, z: number): number => terrainHeightAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, x, z)!;
+  bake();
+  assert.ok(Math.abs(at(32, 32) - 8) < 1e-3 && Math.abs(at(32, 29) - 8) < 1e-3, "the road keeps its level");
+  assert.ok(Math.abs(at(32, 27) - 7.6) < 1e-3, `the trough: ${at(32, 27)}`);
+  assert.ok(Math.abs(at(32, 25) - 8) < 1e-3 && at(32, 23) > 8.5 && Math.abs(at(32, 21) - 10) < 1e-3, "the bank starts past it");
+  assert.ok(at(32, 37) > 8.5 && Math.abs(at(32, 39) - 10) < 1e-3, "the other side has only the road's bank");
+  assert.ok(Math.abs(at(8, 27) - at(8, 37)) < 1e-3, "it has run out at the road's end");
+  bake();
+  for (let x = 9; x < 56; x += 1) for (const z of [29, 35]) assert.ok(Math.abs(at(x, z) - 8) < 1e-3, `the road's own ground at ${x}, ${z}: ${at(x, z)}`);
+  // A second bake moves only the banks, as it does without a ditch.
+  assert.ok(Math.abs(at(32, 27) - 7.6) < 1e-3);
+  assert.throws(() => normalizeTerrainSplines([{ ...road, segments: [{ ...road.segments[0]!, deform: { ...deform, ditches: [{ side: 0, width: [1, 1], depth: [1, 1] }] } }] }]), /side must be/);
+});
+
+test("a ditch's end leaves the road's ground alone where the road turns there", () => {
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "Ditch", tileQuads: 64, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 10, 0], heightMin: -64, heightMax: 64,
+    layers: [{ id: "grass", name: "Grass", color: "#ffffff" }], tiles: [{ key: tileKey(0, 0), minHeight: 0, maxHeight: 0 }], collision: true,
+  };
+  const world = createTerrainEditWorld(def, [createFlatTerrainTile(def, 0, 0)]);
+  const deform = { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true };
+  // It turns towards the ditch's side where the ditch runs out.
+  const path: [number, number][] = [[8, 40], [24, 40], [32, 40], [40, 30], [44, 16]];
+  const road: WorldTerrainSpline = {
+    coordinateSpace: "world", id: "road", points: path.map(([x, z], i) => ({ id: `p${i}`, position: [x, 8, z], width: 6, falloff: 3 })),
+    segments: path.slice(1).map((_, i) => ({ id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`,
+      deform: i === 0 ? { ...deform, ditches: [{ side: 1, width: [4, 4], depth: [0.4, 0.4] }] } : i === 1 ? { ...deform, ditches: [{ side: 1, width: [4, 0], depth: [0.4, 0] }] } : deform })),
+  };
+  applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, "deform", { part: "body" }));
+  for (const [x, z] of [[34, 34], [36, 31], [35, 33], [38, 29]] as const) {
+    const height = terrainHeightAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, x, z)!;
+    const gap = Math.min(...path.slice(1).map(([bx, bz], i) => { const [ax, az] = path[i]!, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }));
+    if (gap < 3) assert.ok(Math.abs(height - 8) < 1e-3, `${x}, ${z}: ${height}`);
+  }
+});

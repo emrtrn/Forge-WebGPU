@@ -4,12 +4,14 @@
  * the region profile knows that recipe's widths. Roads that meet also share their ground here: which one keeps its
  * level, and how far a pad beside them may pull. Pure, deterministic, dependency-free.
  */
-import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment } from "../terrain/landscape.ts";
+import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineEntrance } from "../terrain/landscape.ts";
 import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
 import { PAD_MIN_FALLOFF_SPACINGS } from "../terrain/terrainPads.ts";
+import type { StreetLine } from "./masks.ts";
+import type { WorldPoint } from "./normalize.ts";
 import type { WorldRecipe } from "./recipe.ts";
 import { profileRoadSpecs, type RegionProfile } from "./regionProfile.ts";
-import type { StageInput } from "./stage.ts";
+import type { GeneratedSpline, StageInput, StageTerrain } from "./stage.ts";
 import { ROAD_CLASSES } from "./vocabulary.ts";
 
 type Height = (x: number, z: number) => number | null;
@@ -51,6 +53,26 @@ export function roadHold(splines: readonly ForgeLandscapeSpline[], margins: Read
     .filter(({ segment }) => segment.deform?.enabled && segment.deform.flatten)
     .map(({ segment, start, end }) => ({ segment, start: { ...start, falloff }, end: { ...end, falloff } })), 8);
   return (x, z) => index.sample(x, z)?.influence ?? 0;
+}
+
+/** The terrains' splines with the lots entered from them; each entrance goes to the road it is nearest to. */
+export function withEntrances(terrains: readonly StageTerrain[], lines: readonly StreetLine[], entrances: readonly { at: WorldPoint; width: number }[]): GeneratedSpline[] {
+  const splines = new Map(terrains.flatMap((terrain) => (terrain.locked ? [] : terrain.splines.flatMap((spline) =>
+    (spline.coordinateSpace === "world" ? [[spline.id, { landscapeId: terrain.id, spline: { ...spline, coordinateSpace: "world" as const, entrances: [] as SplineEntrance[] } }] as const] : [])))));
+  for (const { at, width } of entrances) {
+    let best: { id: string; gap: number; position: SplineEntrance["position"] } | null = null;
+    for (const { id, points, halfWidths, heights } of lines) for (let i = 1; heights && i < points.length; i++) {
+      const [a, b] = [points[i - 1]!, points[i]!], [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const on: WorldPoint = [a[0] + dx * t, a[1] + dz * t], half = halfWidths[i - 1]! + (halfWidths[i]! - halfWidths[i - 1]!) * t;
+      const away = Math.hypot(at[0] - on[0], at[1] - on[1]), gap = Math.abs(away - half);
+      if (best && gap >= best.gap) continue;
+      const out = away > 1e-6 ? half / away : 0;
+      best = { id, gap, position: [on[0] + (at[0] - on[0]) * out, heights[i - 1]! + (heights[i]! - heights[i - 1]!) * t, on[1] + (at[1] - on[1]) * out] };
+    }
+    if (best) splines.get(best.id)?.spline.entrances.push({ position: best.position, width });
+  }
+  return [...splines.values()].filter(({ spline }) => spline.entrances.length > 0);
 }
 
 /** The ground after the terrains' roads and streets are baked into it together, by the bake's own rules. */

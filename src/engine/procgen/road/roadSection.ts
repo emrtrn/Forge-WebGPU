@@ -70,9 +70,13 @@ export interface RoadSection {
   readonly groundWidth: number;
   /**
    * Centred width of the section itself (roads plan §5.1): carriageway, strips (terrain strips included) and the
-   * edge strips, from the larger side. The paint margin is not part of it: paint may run past the corridor.
+   * edge strips, from the larger side. A ditch lies beyond it, and the paint margin is not part of it: paint may run past the corridor.
    */
   readonly corridorWidth: number;
+  /** A ditch beside the levelled ground; it is dug only where the land rises from the road. */
+  readonly ditch?: { readonly width: number; readonly depth: number };
+  /** A sidewalk's inner edge from the centre, the nearer side's, and its height above the ground. */
+  readonly sidewalk?: { readonly from: number; readonly height: number };
 }
 
 type UnslottedPiece = Omit<RoadSectionPiece, "material"> & { readonly material: string | null };
@@ -115,10 +119,11 @@ function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
     positive(strip.width, `${label}.width`);
     if (!Number.isFinite(strip.height)) throw new Error(`${label}.height must be finite`);
     if (GROUND_ONLY_STRIPS.includes(strip.kind)) {
-      groundWidth += strip.width;
+      if (strip.kind !== "ditch") groundWidth += strip.width;
+      else if (strip.height >= 0) throw new Error(`${label}.height must be below 0`);
       continue;
     }
-    if (groundWidth > 0) throw new Error(`${label} cannot follow a ground-only strip`);
+    if (strips.slice(0, index).some(({ kind }) => GROUND_ONLY_STRIPS.includes(kind))) throw new Error(`${label} cannot follow a ground-only strip`);
     y = edge.lift + strip.height;
     material = strip.material ?? carriageway.material;
     add(strip.kind, strip.width, y, 0);
@@ -176,11 +181,16 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     if (material === -1) material = materials.push(piece.material) - 1;
     return { ...piece, material };
   });
+  const ditch = [...input.left, ...(input.mirror ? [] : input.right)].find(({ kind }) => kind === "ditch");
+  const walks = pieces.filter(({ kind }) => kind === "sidewalk")
+    .map(({ points }) => ({ from: Math.min(...points.map(({ x }) => Math.abs(x))), height: Math.max(...points.map(({ y }) => y)) })).sort((a, b) => a.from - b.from);
   const reach = Math.max(-left.x, right.x);
   const paintWidth = 2 * (reach + paintMargin);
   return {
     pieces, tracks, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
     groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
+    ...(walks.length ? { sidewalk: walks[0]! } : {}),
+    ...(ditch ? { ditch: { width: ditch.width, depth: -ditch.height } } : {}),
   };
 }

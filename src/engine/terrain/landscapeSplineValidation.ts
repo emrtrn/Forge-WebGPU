@@ -25,6 +25,22 @@ function validateLandscapeSplineVec3(value: unknown, path: string): [number, num
   return value.map((component) => Number(Number(component).toFixed(3))) as [number, number, number];
 }
 
+function validateDitches(value: unknown, path: string): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length > 2) throw new Error(`${path} must contain at most 2 ditches`);
+  return value.map((raw: unknown, index) => {
+    const label = `${path}[${index}]`;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label} must be an object`);
+    const ditch = raw as Record<string, unknown>;
+    if (ditch.side !== -1 && ditch.side !== 1) throw new Error(`${label}.side must be -1 or 1`);
+    const pair = (key: "width" | "depth", max: number): number[] => {
+      const ends = ditch[key];
+      if (!Array.isArray(ends) || ends.length !== 2) throw new Error(`${label}.${key} must be [start, end]`);
+      return ends.map((end: unknown, i) => validateOptionalNumber(end ?? NaN, `${label}.${key}[${i}]`, 0, max)!);
+    };
+    return { side: ditch.side, width: pair("width", 20), depth: pair("depth", 5) };
+  });
+}
+
 export function validateLandscapeSplines(value: unknown): Record<string, unknown>[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("landscape.splines must be an array");
@@ -78,7 +94,8 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
         const deform = segment.deform as Record<string, unknown>;
         if (![deform.enabled, deform.raiseTerrain, deform.lowerTerrain, deform.flatten].every((entry) => typeof entry === "boolean")) throw new Error(`${segmentPath}.deform flags must be booleans`);
         const targetOffset = validateOptionalNumber(deform.targetOffset, `${segmentPath}.deform.targetOffset`, -10000, 10000);
-        result.deform = { enabled: deform.enabled, raiseTerrain: deform.raiseTerrain, lowerTerrain: deform.lowerTerrain, flatten: deform.flatten, ...(targetOffset === undefined ? {} : { targetOffset }) };
+        const ditches = deform.ditches === undefined ? undefined : validateDitches(deform.ditches, `${segmentPath}.deform.ditches`);
+        result.deform = { enabled: deform.enabled, raiseTerrain: deform.raiseTerrain, lowerTerrain: deform.lowerTerrain, flatten: deform.flatten, ...(targetOffset === undefined ? {} : { targetOffset }), ...(ditches ? { ditches } : {}) };
       }
       if (segment.paint !== undefined) {
         if (!segment.paint || typeof segment.paint !== "object" || Array.isArray(segment.paint)) throw new Error(`${segmentPath}.paint must be an object`);
@@ -142,6 +159,17 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
     if (typeof spline.smooth === "boolean") result.smooth = spline.smooth;
     const smoothness = validateOptionalNumber(spline.smoothness, `${path}.smoothness`, 0, 1);
     if (smoothness !== undefined) result.smoothness = smoothness;
+    if (spline.entrances !== undefined) {
+      if (!Array.isArray(spline.entrances) || spline.entrances.length > 256) throw new Error(`${path}.entrances must contain at most 256 entrances`);
+      result.entrances = spline.entrances.map((raw: unknown, index) => {
+        const label = `${path}.entrances[${index}]`;
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label} must be an object`);
+        const { position, width: value } = raw as Record<string, unknown>;
+        const width = validateOptionalNumber(value, `${label}.width`, 0.5, 100);
+        if (width === undefined) throw new Error(`${label}.width is required`);
+        return { position: validateLandscapeSplineVec3(position, `${label}.position`), width };
+      });
+    }
     return result;
   });
 }

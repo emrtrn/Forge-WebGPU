@@ -19,6 +19,7 @@ import { boxMask, bandMask, cellCenter, createField, distanceField, maskOr, poly
 import type { WorldPoint } from "./normalize.ts";
 import type { StageInput } from "./stage.ts";
 import { roadClassWidth } from "./roadClass.ts";
+import { profileRoadSpecs, type RoadSpec } from "./regionProfile.ts";
 import { corridorPieces, groundMargins } from "./roadSections.ts";
 import type { RoadClass } from "./vocabulary.ts";
 import { oceanLandDistance } from "./island.ts";
@@ -79,6 +80,8 @@ export interface StreetLine {
   halfWidths: number[];
   /** Centre-line height per point, metres; only lines a spline realises have it. */
   heights?: number[];
+  /** Per leg between two points, the sidewalk its section has; absent when the line has none. */
+  walks?: (NonNullable<RoadSpec["walk"]> | undefined)[];
 }
 
 /**
@@ -91,6 +94,7 @@ export function streetLines(input: MaskInput): { lines: StreetLine[]; warnings: 
   const warnings: string[] = [];
   const present = new Set<string>();
   const margins = groundMargins(input.roadSections ? input.profile : null);
+  const walks = new Map((input.roadSections && input.profile ? profileRoadSpecs(input.profile) : []).flatMap(([, { meshAsset, walk }]) => (meshAsset && walk ? [[meshAsset, walk] as const] : [])));
   const edgeClass = new Map(input.recipe.plan.roadGraph.edges.map((edge) => [edge.id, edge.roadClass]));
   for (const terrain of input.terrains) {
     let local = 0;
@@ -120,6 +124,8 @@ export function streetLines(input: MaskInput): { lines: StreetLine[]; warnings: 
         current.points.push(xz(piece.end.position));
         current.halfWidths.push(piece.end.width / 2);
         current.heights!.push(piece.end.position[1]);
+        const walk = piece.segment.mesh?.enabled ? walks.get(piece.segment.mesh.assetId) : undefined;
+        if (walk) (current.walks ??= [])[current.points.length - 2] = walk;
       }
     }
     if (local > 0) warnings.push(`terrain ${terrain.id} has ${local} spline(s) in terrain-local coordinates; they are not in road masks`);

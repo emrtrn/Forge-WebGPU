@@ -71,6 +71,10 @@ export interface RoadSpec {
   paint?: { readonly width: number; readonly falloff: number };
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
+  /** With a resolved recipe: the ditch beside its levelled ground, dug on the uphill side, metres. */
+  ditch?: { readonly width: number; readonly depth: number };
+  /** With a resolved recipe: its sidewalk's inner edge from the centre and its height, metres. */
+  walk?: { readonly from: number; readonly height: number };
 }
 
 /** What a road class reads from its recipe (engine/procgen/road/roadRecipe.ts). */
@@ -81,6 +85,8 @@ export interface RoadRecipeSummary {
   readonly meshAsset: string;
   readonly paintStrength?: number;
   readonly clear?: readonly (readonly [number, number])[];
+  readonly ditch?: { readonly width: number; readonly depth: number };
+  readonly walk?: { readonly from: number; readonly height: number };
 }
 
 export interface StreetPatternSpec {
@@ -392,6 +398,10 @@ export function resolveRegionProfileRoads(profile: RegionProfile, summary: (reci
     else road.paintStrength = resolved.paintStrength;
     if (resolved.clear === undefined) delete road.clear;
     else road.clear = resolved.clear;
+    if (resolved.ditch === undefined) delete road.ditch;
+    else road.ditch = resolved.ditch;
+    if (resolved.walk === undefined) delete road.walk;
+    else road.walk = resolved.walk;
   }
   return problems;
 }

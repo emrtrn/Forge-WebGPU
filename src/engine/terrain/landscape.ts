@@ -27,6 +27,14 @@ export interface ForgeLandscapeSplinePoint {
   falloff: number;
 }
 
+/** A soft trough along one side of a segment, from the levelled ground's edge outwards. `side` 1 is the mesh's +X. */
+export interface RoadDitch {
+  side: -1 | 1;
+  /** Width and depth at the segment's start and end, metres; 0 where it runs out. */
+  width: [number, number];
+  depth: [number, number];
+}
+
 /** A directed connection between two control points. Effects are applied explicitly. */
 export interface ForgeLandscapeSplineSegment {
   id: string;
@@ -38,6 +46,8 @@ export interface ForgeLandscapeSplineSegment {
     lowerTerrain: boolean;
     flatten: boolean;
     targetOffset?: number;
+    /** Ditches beside the levelled ground (roadDitch.ts). */
+    ditches?: RoadDitch[];
   };
   paint?: {
     enabled: boolean;
@@ -73,6 +83,12 @@ export interface ForgeLandscapeSplineSegment {
   };
 }
 
+/** Where a lot is entered from a road, at the road's edge: kerbs and sidewalks dip over `width` metres there. */
+export interface SplineEntrance {
+  position: Vec3;
+  width: number;
+}
+
 /** Persisted, level-owned spline used by the Landscape Road Tool (Faz 6). */
 export interface ForgeLandscapeSpline {
   id: string;
@@ -92,6 +108,7 @@ export interface ForgeLandscapeSpline {
   smoothness?: number;
   points: ForgeLandscapeSplinePoint[];
   segments: ForgeLandscapeSplineSegment[];
+  entrances?: SplineEntrance[];
 }
 
 /** One resolved sub-point along a (possibly curved) spline segment. */

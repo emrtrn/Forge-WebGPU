@@ -74,6 +74,8 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
   paint?: { width: number; falloff: number };
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
+  ditch?: { readonly width: number; readonly depth: number };
+  walk?: { readonly from: number; readonly height: number };
 } | null {
   try {
     const section = roadSection(roadRecipeInput(data));
@@ -85,6 +87,8 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
       ...(section.paintWidth < section.groundWidth || falloff !== ROAD_FALLOFF ? { paint: { width: section.paintWidth, falloff } } : {}),
       ...(paintStrength < 1 ? { paintStrength } : {}),
       ...(section.tracks.length ? { clear: section.tracks } : {}),
+      ...(section.ditch ? { ditch: section.ditch } : {}),
+      ...(section.sidewalk ? { walk: section.sidewalk } : {}),
     };
   } catch {
     return null;

@@ -93,15 +93,16 @@ test("centres paint on the larger reach and lets a sidewalk inherit the carriage
   assert.deepStrictEqual(inner, { x: 3.7, y: 0.02 + 0.15, groundBlend: 0 });
 });
 
-test("slots start at the left edge and terrain beyond either edge only adds reach", () => {
+test("slots start at the left edge; a verge only adds reach and a ditch lies beyond it", () => {
   const section = roadSection({
     ...recipe, mirror: false, carriageway: { ...recipe.carriageway, material: null },
-    left: [shoulder, kerb, verge, { ...verge, kind: "ditch", width: 2 }], right: [],
+    left: [shoulder, kerb, verge, { ...verge, kind: "ditch", width: 2, height: -0.4 }], right: [],
   });
   assert.deepStrictEqual(section.materials, ["K", null]);
   assert.deepStrictEqual(section.pieces.map(p => p.material), [0, 0, 1, 1, 1]);
   assert.deepStrictEqual(section.pieces[0]!.points.at(-1), section.pieces[1]!.points[0]);
-  assert.ok(Math.abs(section.corridorWidth - 12.2) < 1e-12);
+  assert.ok(Math.abs(section.corridorWidth - 8.2) < 1e-12);
+  assert.deepStrictEqual(section.ditch, { width: 2, depth: 0.4 });
 });
 
 test("identifies the side, index and kind of a misplaced mesh strip", () => {
