@@ -23,8 +23,13 @@ export interface RoadRecipeDocument {
   readonly edge: { readonly width: number; readonly embed: number; readonly lift: number };
   readonly module: { readonly length: number; readonly ringSpacing: number };
   readonly paintMargin: number;
+  readonly groundMargin?: number;
+  readonly paintFalloff?: number;
   readonly paintStrength?: number;
 }
+
+/** Metres over which a road's levelled ground and, unless its recipe says otherwise, its paint fade out. */
+export const ROAD_FALLOFF = 3;
 
 /** The output role of a road recipe's straight module (its GLB). */
 export const ROAD_MODULE_ROLE = "road/module";
@@ -57,22 +62,27 @@ export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
     edge: { width: edge.width, embed: edge.embed, lift: edge.lift },
     module: { length: module.length, ringSpacing: module.ringSpacing },
     paintMargin: data.paintMargin,
+    groundMargin: data.groundMargin ?? 0,
   };
 }
 
 /** What a region profile's road class reads from its recipe; null when the section is invalid. */
 export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
   corridorWidth: number;
-  paintWidth: number;
+  groundWidth: number;
   meshAsset: string;
+  paint?: { width: number; falloff: number };
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
 } | null {
   try {
     const section = roadSection(roadRecipeInput(data));
     const paintStrength = data.paintStrength ?? 1;
+    const falloff = data.paintFalloff ?? ROAD_FALLOFF;
     return {
-      corridorWidth: section.corridorWidth, paintWidth: section.paintWidth, meshAsset: roadModuleId(recipe),
+      corridorWidth: section.corridorWidth, groundWidth: section.groundWidth, meshAsset: roadModuleId(recipe),
+      // Only a road whose paint differs from its levelled ground says so.
+      ...(section.paintWidth < section.groundWidth || falloff !== ROAD_FALLOFF ? { paint: { width: section.paintWidth, falloff } } : {}),
       ...(paintStrength < 1 ? { paintStrength } : {}),
       ...(section.tracks.length ? { clear: section.tracks } : {}),
     };

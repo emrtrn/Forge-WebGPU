@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/terrain/terrainSplines.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import { SplineCorridorIndex, splineToPolyline } from "./landscape.ts";
+import { SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment } from "./landscape.ts";
 import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
 import { normalizeLandscapeBrushWeights } from "./landscapeBrush.ts";
 import { createTerrainRegionPatches, splitTerrainRegion, terrainRegionGridBounds, type TerrainEditWorld, type TerrainUndoPatch, type TerrainVertexEdit } from "./terrainEdit.ts";
@@ -8,13 +8,23 @@ export type { WorldTerrainSpline } from "./terrainTypes.ts";
 export { terrainSplineToWorld, terrainSplineToLocal } from "./terrainSplineData.ts";
 export type TerrainSplineEffect = "deform" | "paint" | "both";
 
+/** A piece with the width and fade its paint covers. */
+export function paintedPiece(piece: LandscapeSplineSubSegment): LandscapeSplineSubSegment {
+  const { width, falloff } = piece.segment.paint ?? {};
+  if (width === undefined && falloff === undefined) return piece;
+  const own = { ...(width === undefined ? {} : { width }), ...(falloff === undefined ? {} : { falloff }) };
+  return { ...piece, start: { ...piece.start, ...own }, end: { ...piece.end, ...own } };
+}
+
 /** Declared corridor tiles plus seam neighbours, without requiring residency. */
 export function terrainSplineTileKeys(def: WorldTerrainDef, spline: WorldTerrainSpline, effect: TerrainSplineEffect = "both"): string[] {
   const boxes = splineToPolyline(spline).filter(({ segment }) =>
     (effect !== "paint" && segment.deform?.enabled && (segment.deform.flatten || segment.deform.raiseTerrain || segment.deform.lowerTerrain))
     || (effect !== "deform" && segment.paint?.enabled && segment.paint.strength > 0 && def.layers.some((layer) => layer.id === segment.paint!.layerId)))
-    .map(({ start, end }) => {
-    const reach = Math.max(start.width, end.width) / 2 + Math.max(start.falloff, end.falloff) + def.spacing;
+    .map((piece) => {
+    const { start, end } = piece, painted = paintedPiece(piece);
+    const reach = Math.max(...[piece, painted].map((one) =>
+      Math.max(one.start.width, one.end.width) / 2 + Math.max(one.start.falloff, one.end.falloff))) + def.spacing;
     return { minX: Math.min(start.position[0], end.position[0]) - reach, maxX: Math.max(start.position[0], end.position[0]) + reach,
       minZ: Math.min(start.position[2], end.position[2]) - reach, maxZ: Math.max(start.position[2], end.position[2]) + reach };
   });
@@ -56,7 +66,7 @@ export function createTerrainSplinePatches(
     segment.deform?.enabled && (segment.deform.flatten || segment.deform.raiseTerrain || segment.deform.lowerTerrain)), world.def.spacing * 4);
   const layers = new Map(world.def.layers.map((layer, index) => [layer.id, index]));
   const paint = new SplineCorridorIndex(effect === "deform" ? [] : pieces.filter(({ segment }) =>
-    segment.paint?.enabled && segment.paint.strength > 0 && layers.has(segment.paint.layerId)), world.def.spacing * 4);
+    segment.paint?.enabled && segment.paint.strength > 0 && layers.has(segment.paint.layerId)).map(paintedPiece), world.def.spacing * 4);
   const reaches = [deform.reach, paint.reach].filter((reach) => reach !== null);
   if (reaches.length === 0) return [];
   const bounds = {

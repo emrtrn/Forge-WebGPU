@@ -361,6 +361,8 @@ export const RoadRecipeFields = {
     ringSpacing: num({ min: 0.25, max: 8, default: 1, slider: [0.25, 4], label: "Ring Spacing (m)", hint: "Kesit halkaları arası; virajda bükülme çözünürlüğü, metre." }),
   }, { hint: "Üretilen düz modül." }),
   paintMargin: num({ min: 0, max: 5, default: 0.5, slider: [0, 2], label: "Paint Margin (m)", hint: "Yol boyasının mesh kenarından taştığı pay; kenarın altında boşluk kalmaz, metre." }),
+  paintFalloff: num({ min: 0.5, max: 6, default: 3, slider: [0.5, 4], label: "Paint Falloff (m)", hint: "Yol boyasının payın dışında solduğu uzaklık, metre. 2 m'lik arazi ızgarasında 1,5'ten azı boyayı parçalar." }),
+  groundMargin: num({ min: 0, max: 5, default: 0, slider: [0, 3], label: "Ground Margin (m)", hint: "Düzlenen zeminin mesh kenarından taştığı pay, metre. Boya payından küçükse boya payı geçerlidir; zemin bunun dışında 3 m'de araziye iner." }),
   paintStrength: num({ min: 0, max: 1, default: 1, label: "Paint Strength", hint: "Yolun altında ve yanında arazi boyasının ağırlığı. İki tekerlek izli yolda düşük ağırlık ortadaki zemini korur." }),
 };
 

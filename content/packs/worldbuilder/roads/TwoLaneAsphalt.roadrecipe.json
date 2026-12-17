@@ -33,6 +33,8 @@
     "length": 8,
     "ringSpacing": 1
   },
-  "paintMargin": 1.2,
+  "paintMargin": 0.5,
+  "paintFalloff": 1.5,
+  "groundMargin": 1.2,
   "paintStrength": 1
 }

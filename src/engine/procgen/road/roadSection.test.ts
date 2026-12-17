@@ -44,6 +44,14 @@ test("mirrors the shoulder and verge, with paint inside the ground corridor", ()
   }
 });
 
+test("levels more ground than it paints only when the ground margin is larger", () => {
+  const { paintWidth, meshExtent: [, right] } = roadSection({ ...recipe, right: [] });
+  assert.strictEqual(roadSection({ ...recipe, right: [], groundMargin: 0.2 }).groundWidth, paintWidth);
+  const wide = roadSection({ ...recipe, right: [], groundMargin: 1.5 });
+  assert.strictEqual(wide.paintWidth, paintWidth);
+  assert.strictEqual(wide.groundWidth, 2 * (right + 1.5));
+});
+
 test("splits the carriageway into flat tracks with embedded inner edges", () => {
   const section = roadSection({
     ...recipe, carriageway: { ...recipe.carriageway, lanes: 2, laneWidth: 2, centre: 1.5 },
@@ -120,6 +128,7 @@ test("rejects invalid dimensions and non-finite values with the field name", () 
     [{ module: { ...module, length: NaN } }, /length/],
     [{ module: { ...module, ringSpacing: 0 } }, /ringSpacing/],
     [{ paintMargin: -1 }, /paintMargin/],
+    [{ groundMargin: -1 }, /groundMargin/],
   ];
   for (const [change, message] of cases) assert.throws(() => roadSection({ ...recipe, ...change }), message);
 });

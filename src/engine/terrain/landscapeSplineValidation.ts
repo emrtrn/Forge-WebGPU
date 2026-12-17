@@ -86,7 +86,10 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
         if (typeof paint.enabled !== "boolean" || typeof paint.layerId !== "string" || paint.layerId.length === 0) throw new Error(`${segmentPath}.paint requires enabled and layerId`);
         const strength = validateOptionalNumber(paint.strength, `${segmentPath}.paint.strength`, 0, 1);
         if (strength === undefined) throw new Error(`${segmentPath}.paint.strength is required`);
-        result.paint = { enabled: paint.enabled, layerId: paint.layerId, strength };
+        const width = validateOptionalNumber(paint.width, `${segmentPath}.paint.width`, 0, 1000);
+        const falloff = validateOptionalNumber(paint.falloff, `${segmentPath}.paint.falloff`, 0, 1000);
+        result.paint = { enabled: paint.enabled, layerId: paint.layerId, strength,
+          ...(width === undefined ? {} : { width }), ...(falloff === undefined ? {} : { falloff }) };
       }
       if (segment.mesh !== undefined) {
         if (!segment.mesh || typeof segment.mesh !== "object" || Array.isArray(segment.mesh)) throw new Error(`${segmentPath}.mesh must be an object`);

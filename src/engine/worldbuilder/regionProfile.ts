@@ -65,8 +65,10 @@ export interface RoadSpec {
   meshAsset?: string;
   /** `forge.roadRecipe` GUID: the class's cross-section, surface and mesh. */
   recipe?: string;
-  /** With a resolved recipe: the spline's paint and deform width (mesh plus paint margin), metres. */
-  paintWidth?: number;
+  /** With a resolved recipe: the spline's width, that of the levelled ground, metres. */
+  groundWidth?: number;
+  /** With a resolved recipe: its paint, when narrower than the levelled ground, metres. */
+  paint?: { readonly width: number; readonly falloff: number };
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
 }
@@ -74,7 +76,8 @@ export interface RoadSpec {
 /** What a road class reads from its recipe (engine/procgen/road/roadRecipe.ts). */
 export interface RoadRecipeSummary {
   readonly corridorWidth: number;
-  readonly paintWidth: number;
+  readonly groundWidth: number;
+  readonly paint?: { readonly width: number; readonly falloff: number };
   readonly meshAsset: string;
   readonly paintStrength?: number;
   readonly clear?: readonly (readonly [number, number])[];
@@ -355,8 +358,10 @@ export function resolveRegionProfileRoads(profile: RegionProfile, summary: (reci
     }
     road.width = resolved.corridorWidth;
     road.shoulder = 0;
-    road.paintWidth = resolved.paintWidth;
+    road.groundWidth = resolved.groundWidth;
     road.meshAsset = resolved.meshAsset;
+    if (resolved.paint === undefined) delete road.paint;
+    else road.paint = resolved.paint;
     if (resolved.paintStrength === undefined) delete road.paintStrength;
     else road.paintStrength = resolved.paintStrength;
     if (resolved.clear === undefined) delete road.clear;

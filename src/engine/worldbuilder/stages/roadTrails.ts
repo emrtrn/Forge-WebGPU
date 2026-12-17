@@ -2,7 +2,7 @@ import type { BridgeRiver } from "../bridges.ts";
 import { sourceDistance } from "../field.ts";
 import { trimTrailhead, type FinishedJunctionRoad } from "../junctions.ts";
 import type { WorldPoint } from "../normalize.ts";
-import { ROAD_FALLOFF } from "../roadSpline.ts";
+import { ROAD_FALLOFF } from "../../procgen/road/roadRecipe.ts";
 import { tightenProfileBounds } from "../roadProfileBounds.ts";
 import { smoothReachableRoadProfile } from "../roadProfileSmooth.ts";
 import { MAX_ROUTE_POINTS, resampleKeepingVertices, routeWalls, type RouteContext } from "../route.ts";

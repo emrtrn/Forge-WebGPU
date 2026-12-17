@@ -10,22 +10,21 @@
  * use. Nothing here edits terrain heights or paint. Every class paints the
  * terrain's one road layer (`StageTerrain.roadLayer`, the ground cover's
  * `roles.road`; PRI-K1): the road's surface is its mesh, not the paint. With a
- * recipe the paint and deform width is the recipe's mesh plus its paint margin,
- * so the paint runs on under the mesh's edge strip (PRI.2).
+ * recipe the levelled ground and the paint run on past the mesh's edge strip by
+ * the recipe's margins (PRI.2); a recipe may paint less than it levels (PRI.5).
  * A `path` is a ground-only road: no mesh, and its width wanders with the
  * spline's id so its edge is not a ruled line. Dependency-free.
  */
 import type { ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "../terrain/landscape.ts";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { hashString } from "../procgen/random.ts";
+import { ROAD_FALLOFF } from "../procgen/road/roadRecipe.ts";
 import { gradientNoise } from "./noise.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass, type ResolvedRoadClass } from "./roadClass.ts";
 import type { StageInput, StageTerrain } from "./stage.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
-/** Blend distance beyond the road edge for the explicit Deform / Paint buttons, metres. */
-export const ROAD_FALLOFF = 3;
 /** A path's width wanders by this share either way, over about this many metres. */
 const PATH_WIDTH_WANDER = 0.35;
 const PATH_WIDTH_WAVELENGTH = 9;
@@ -62,7 +61,7 @@ export function roadSpline(
   const points: ForgeLandscapeSplinePoint[] = route.map(([x, z], index) => ({
     id: `p${index}`,
     position: [round(x), round(heights[index]!), round(z)],
-    width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.paintWidth),
+    width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.groundWidth),
     falloff: falloffs ? round(falloffs[index]!) : ROAD_FALLOFF,
   }));
   const layerId = terrain.roadLayer === undefined ? undefined : paintLayer(terrain, terrain.roadLayer);
@@ -81,7 +80,8 @@ export function roadSpline(
     startPointId: points[index]!.id,
     endPointId: point.id,
     deform: { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true },
-    ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: round(road.paintStrength ?? 1) } }),
+    ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: round(road.paintStrength ?? 1),
+      ...(road.paint ? { width: round(road.paint.width), falloff: round(road.paint.falloff) } : {}) } }),
     ...(road.meshAsset === undefined || path ? {} : {
       mesh: {
         enabled: true, assetId: road.meshAsset, alignToTerrain: true, deform: true, collision: true,

@@ -40,6 +40,8 @@ export interface RoadRecipeInput {
   readonly module: { readonly length: number; readonly ringSpacing: number };
   /** Metres of full paint beyond each mesh edge. */
   readonly paintMargin: number;
+  /** Metres of levelled ground beyond each mesh edge; the paint margin when that is larger. */
+  readonly groundMargin?: number;
 }
 
 export interface RoadProfilePoint { readonly x: number; readonly y: number; readonly groundBlend: number }
@@ -62,8 +64,10 @@ export interface RoadSection {
   readonly materials: readonly (string | null)[];
   readonly carriagewayWidth: number;
   readonly meshExtent: readonly [number, number];
-  /** Centred width for spline deformation and paint. */
+  /** Centred width of full paint. */
   readonly paintWidth: number;
+  /** Centred width of the levelled ground, at least the painted one. */
+  readonly groundWidth: number;
   /**
    * Centred width of the section itself (roads plan §5.1): carriageway, strips (terrain strips included) and the
    * edge strips, from the larger side. The paint margin is not part of it: paint may run past the corridor.
@@ -127,7 +131,7 @@ function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
 }
 
 export function roadSection(input: RoadRecipeInput): RoadSection {
-  const { carriageway, edge, paintMargin } = input;
+  const { carriageway, edge, paintMargin, groundMargin = 0 } = input;
   const { lanes, laneWidth, centre, crown, material: surface } = carriageway;
   if (!Number.isInteger(lanes) || lanes < 1) throw new Error("carriageway.lanes must be an integer >= 1");
   positive(laneWidth, "carriageway.laneWidth");
@@ -139,6 +143,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
   positive(input.module.length, "module.length");
   positive(input.module.ringSpacing, "module.ringSpacing");
   nonNegative(paintMargin, "paintMargin");
+  nonNegative(groundMargin, "groundMargin");
 
   const carriagewayWidth = lanes * laneWidth;
   const half = carriagewayWidth / 2;
@@ -171,9 +176,11 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     if (material === -1) material = materials.push(piece.material) - 1;
     return { ...piece, material };
   });
-  const paintWidth = 2 * (Math.max(-left.x, right.x) + paintMargin);
+  const reach = Math.max(-left.x, right.x);
+  const paintWidth = 2 * (reach + paintMargin);
   return {
     pieces, tracks, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
+    groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
   };
 }

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 import { SplineCorridorIndex, splineToPolyline } from "../../terrain/landscape.ts";
 import { padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
+import { paintedPiece } from "../../terrain/terrainSplines.ts";
 import { terrainTileLayerWeight, type TerrainTileData } from "../../terrain/terrainTypes.ts";
 import { createBriefTerrain, WATER_BANK, WATER_BED_MARGIN } from "../briefTerrain.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "../geologyProfile.ts";
@@ -91,7 +92,9 @@ test("coastal erosion respects water, the baked road and building pads", () => {
   const { bed, seabed, pad, rock } = palette.roles;
   const [bedLayer, seaLayer, padLayer, rockLayer] = [layer(bed), layer(seabed!), layer(pad), layer(rock)];
   const courses = new Set(base.courses.map(({ id }) => id));
-  const roads = new SplineCorridorIndex(def.splines!.filter((spline) => !courses.has(spline.id)).flatMap((spline) => splineToPolyline(spline)), spacing * 4);
+  const roadPieces = def.splines!.filter((spline) => !courses.has(spline.id)).flatMap((spline) => splineToPolyline(spline));
+  const roads = new SplineCorridorIndex(roadPieces, spacing * 4);
+  const painted = new SplineCorridorIndex(roadPieces.map(paintedPiece), spacing * 4);
   const pads: TerrainPad[] = recipe.generated.pads.map(({ polygon, height, falloff }) => ({ polygon, height, falloff: falloff ?? PAD_FALLOFF }));
   const padBounds = pads.map((shape) => {
     const xs = shape.polygon.map(([x]) => x), zs = shape.polygon.map(([, z]) => z);
@@ -141,8 +144,9 @@ test("coastal erosion respects water, the baked road and building pads", () => {
           }
         }
         if (!change || padBlend) continue;
-        const roadPaint = street?.segment.paint;
-        if (street?.influence === 1 && roadPaint?.enabled && Math.abs(change) > 0.15) {
+        // A road may paint less than the ground it levels.
+        const stroke = painted.sample(x, z), roadPaint = stroke?.segment.paint;
+        if (stroke?.influence === 1 && roadPaint?.enabled && Math.abs(change) > 0.15) {
           const weight = terrainTileLayerWeight(tile, layer(roadPaint.layerId), k);
           assert.ok(weight >= Math.min(0.9, Math.round(roadPaint.strength * 255) / 255), `road weight ${weight} at ${x}, ${z}`);
           road += 1;

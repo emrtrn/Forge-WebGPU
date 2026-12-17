@@ -48,10 +48,12 @@ test("road output selects the condition material and lets unassigned strips inhe
 });
 
 test("the summary only includes reduced paint strength and split track clearance when present", () => {
-  const base = { corridorWidth: 5.5, paintWidth: 6.5, meshAsset: roadModuleId(recipeId) };
+  const base = { corridorWidth: 5.5, groundWidth: 6.5, meshAsset: roadModuleId(recipeId) };
   const split = { ...recipe, carriageway: { ...recipe.carriageway, centre: 1.5 } };
   const clear = [[-2.125, -0.625], [0.625, 2.125]];
   expect(roadRecipeSummary(recipeId, recipe)).toEqual(base);
+  expect(roadRecipeSummary(recipeId, { ...recipe, groundMargin: 1.5 })).toEqual({ ...base, groundWidth: 8.5, paint: { width: 6.5, falloff: 3 } });
+  expect(roadRecipeSummary(recipeId, { ...recipe, paintFalloff: 1.5 })).toEqual({ ...base, paint: { width: 6.5, falloff: 1.5 } });
   expect(roadRecipeSummary(recipeId, { ...recipe, paintStrength: 0 })).toEqual({ ...base, paintStrength: 0 });
   expect(roadRecipeSummary(recipeId, { ...split, paintStrength: 1 })).toEqual({ ...base, clear });
   expect(roadRecipeSummary(recipeId, { ...split, paintStrength: 0.3 })).toEqual({ ...base, clear, paintStrength: 0.3 });

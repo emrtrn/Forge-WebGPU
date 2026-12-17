@@ -126,7 +126,7 @@ function ids(plan: StagePlan) {
 test("road splines round paint strength and clear strips on road segments", () => {
   const terrain = world().terrains[0]!;
   const road = {
-    roadClass: "track", width: 3.5, paintWidth: 4, maxSlopeDeg: 20, minTurnRadius: 8,
+    roadClass: "track", width: 3.5, groundWidth: 4, maxSlopeDeg: 20, minTurnRadius: 8,
     meshAsset: "mesh:track", specified: true,
   } as const;
   const splineFor = (spec: Parameters<typeof roadSpline>[4]) =>
@@ -142,6 +142,9 @@ test("road splines round paint strength and clear strips on road segments", () =
     ...plain.segments[0]!.mesh, clear: [[-1.703, -0.793], [0.793, 1.703]],
   });
   assert.deepEqual(strips.segments[1], plain.segments[1]);
+  const narrow = splineFor({ ...road, paint: { width: 3.2004, falloff: 1.5 } });
+  assert.deepEqual(narrow.points, plain.points);
+  assert.deepEqual(narrow.segments[0]!.paint, { enabled: true, layerId: "road", strength: 1, width: 3.2, falloff: 1.5 });
 });
 
 export function registerWorldRoadsTests(check: Check): void {

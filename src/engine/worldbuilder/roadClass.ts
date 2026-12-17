@@ -15,8 +15,9 @@ export interface ResolvedRoadClass {
   roadClass: RoadClass;
   /** Full width: carriageway + both shoulders, or a recipe's corridor, metres. */
   width: number;
-  /** The spline's paint and deform width: a recipe's mesh plus its paint margin, else `width`. */
-  paintWidth: number;
+  /** The spline's width, that of the levelled ground: a recipe's, else `width`. The paint too, without `paint`. */
+  groundWidth: number;
+  paint?: RoadSpec["paint"];
   paintStrength?: number;
   clear?: RoadSpec["clear"];
   maxSlopeDeg: number;
@@ -44,18 +45,19 @@ export function resolveStreetClass(profile: RegionProfile | null): ResolvedRoadC
 }
 
 function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: string): ResolvedRoadClass {
-  if (!spec) return { roadClass, ...DEFAULTS[roadClass], paintWidth: DEFAULTS[roadClass].width, specified: false };
-  if (spec.recipe && spec.paintWidth === undefined) {
+  if (!spec) return { roadClass, ...DEFAULTS[roadClass], groundWidth: DEFAULTS[roadClass].width, specified: false };
+  if (spec.recipe && spec.groundWidth === undefined) {
     throw new Error(`region profile ${label}: its recipe is not resolved (resolveRegionProfileRoads)`);
   }
   const width = spec.width + 2 * spec.shoulder;
   return {
     roadClass,
     width,
-    paintWidth: spec.paintWidth ?? width,
+    groundWidth: spec.groundWidth ?? width,
     maxSlopeDeg: spec.maxSlopeDeg,
     minTurnRadius: spec.minTurnRadius,
     ...(spec.meshAsset ? { meshAsset: spec.meshAsset } : {}),
+    ...(spec.paint === undefined ? {} : { paint: spec.paint }),
     ...(spec.paintStrength === undefined ? {} : { paintStrength: spec.paintStrength }),
     ...(spec.clear === undefined ? {} : { clear: spec.clear }),
     specified: true,

@@ -43,6 +43,9 @@ export interface ForgeLandscapeSplineSegment {
     enabled: boolean;
     layerId: string;
     strength: number;
+    /** Painted width and fade in metres, where they differ from the points' own. */
+    width?: number;
+    falloff?: number;
   };
   mesh?: {
     enabled: boolean;

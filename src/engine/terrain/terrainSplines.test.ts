@@ -53,6 +53,23 @@ function assertSeams(world: TerrainEditWorld): void {
   }
 }
 
+test("a paint width of its own narrows the paint and leaves the levelled ground alone", () => {
+  const build = (paint: { width?: number; falloff?: number }) => {
+    const world = fixture();
+    const spline = road(world);
+    Object.assign(spline.segments[0]!.paint!, paint);
+    applyTerrainUndoPatches(world, createTerrainSplinePatches(world, spline));
+    const across = (read: (tile: TerrainTileData, index: number) => number) =>
+      [0, 2, 3, 5, 6].map((offset) => { const tile = world.tiles.get(tileKey(0, 1))!; return read(tile, offset * tile.size + 20); });
+    return { heights: across((tile, index) => tile.heights[index]!), paint: across((tile, index) => terrainTileLayerWeight(tile, 6, index)) };
+  };
+  const wide = build({}), narrow = build({ width: 4, falloff: 1 });
+  assert.deepEqual(narrow.heights, wide.heights);
+  assert.ok(wide.paint[3]! > 0);
+  assert.deepEqual(narrow.paint.map((weight, i) => weight === wide.paint[i]), [true, true, false, false, true]);
+  assert.equal(narrow.paint[2], 0);
+});
+
 export function registerTerrainSplineTests(check: Check): void {
   check("terrain spline world/local round trip preserves ids, settings and tangent vectors without aliasing", () => {
     const world = fixture(3, 2);

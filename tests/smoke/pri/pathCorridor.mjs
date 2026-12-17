@@ -30,7 +30,7 @@ function corridorIndex(splines) {
   for (const { points, segments } of splines) segments.forEach((segment, i) => {
     if (!segment.deform?.enabled) return; // a bridge span
     const a = points[i], b = points[i + 1];
-    const part = { a: [a.position[0], a.position[2]], b: [b.position[0], b.position[2]], w: [a.width / 2, b.width / 2] };
+    const part = { a: [a.position[0], a.position[2]], b: [b.position[0], b.position[2]], w: [(segment.paint?.width ?? a.width) / 2, (segment.paint?.width ?? b.width) / 2] }; // a road may paint less than it levels
     const room = REACH + Math.max(...part.w);
     const [x0, x1] = [Math.min(part.a[0], part.b[0]) - room, Math.max(part.a[0], part.b[0]) + room];
     const [z0, z1] = [Math.min(part.a[1], part.b[1]) - room, Math.max(part.a[1], part.b[1]) + room];
