@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { applyTerrainUndoPatches, createTerrainEditWorld } from "./terrainEdit.ts";
-import { terrainHeightAt } from "./terrainHeightQuery.ts";
+import { terrainHeightAt, terrainLayerWeightsAt } from "./terrainHeightQuery.ts";
 import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { createTerrainSplinePatches } from "./terrainSplines.ts";
 import { createFlatTerrainTile, tileKey, type WorldTerrainDef, type WorldTerrainSpline } from "./terrainTypes.ts";
@@ -57,5 +57,28 @@ test("a ditch's end leaves the road's ground alone where the road turns there", 
     const height = terrainHeightAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, x, z)!;
     const gap = Math.min(...path.slice(1).map(([bx, bz], i) => { const [ax, az] = path[i]!, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }));
     if (gap < 3) assert.ok(Math.abs(height - 8) < 1e-3, `${x}, ${z}: ${height}`);
+  }
+});
+
+test("the road's paint covers the ditch's floor, so trees that keep off the road keep out of it", () => {
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "Ditch", tileQuads: 64, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 10, 0], heightMin: -64, heightMax: 64,
+    layers: [{ id: "grass", name: "Grass", color: "#ffffff" }, { id: "gravel", name: "Gravel", color: "#888888" }],
+    tiles: [{ key: tileKey(0, 0), minHeight: 0, maxHeight: 0 }], collision: true,
+  };
+  const road: WorldTerrainSpline = {
+    coordinateSpace: "world", id: "road", points: [8, 56].map((x, i) => ({ id: `p${i}`, position: [x, 8, 32], width: 6, falloff: 1 })),
+    segments: [{ id: "s0", startPointId: "p0", endPointId: "p1", paint: { enabled: true, layerId: "gravel", strength: 1 },
+      deform: { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true, ditches: [{ side: 1, width: [4, 4], depth: [0.4, 0.4] }] } }],
+  };
+  for (const effect of ["both", "paint"] as const) {
+    const world = createTerrainEditWorld(def, [createFlatTerrainTile(def, 0, 0)]);
+    const bake = (): void => { applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, effect)); };
+    const gravel = (z: number): number => terrainLayerWeightsAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, 32, z)![1]!;
+    bake();
+    assert.ok(gravel(27) > 0.3 && gravel(27) < 0.5, `${effect}: ${gravel(27)}`);
+    assert.ok(gravel(28) > 0.15 && gravel(26) > 0.15 && gravel(24) === 0 && gravel(37) === 0);
+    bake();
+    assert.ok(gravel(27) < 0.5, "a second bake does not darken it");
   }
 });

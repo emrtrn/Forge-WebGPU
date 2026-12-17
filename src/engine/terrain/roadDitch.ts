@@ -7,7 +7,13 @@ export interface DitchSample {
   readonly influence: number;
   /** The road's level beside it, less the trough's depth there. */
   readonly level: number;
+  /** Share of the road's paint on the trough's floor, 0 at both its edges. */
+  readonly paint: number;
+  readonly segment: LandscapeSplineSubSegment["segment"];
 }
+
+/** Bare earth on the floor: clear of the 15 % at which trees and shrubs keep off the road's layer. */
+const FLOOR_PAINT = 0.4;
 
 /** A spline's ditches; the pieces are those of its corridor, with the share of their segment each covers. */
 export class DitchIndex {
@@ -54,8 +60,11 @@ export class DitchIndex {
       const away = Math.hypot(ox, oz) - at("half"), width = at("width");
       // The sign of the module's +X (roadPath.ts `nearest`).
       if (away <= 1e-6 || width <= 1e-6 || (ox * dz - oz * dx) * side <= 0) continue;
-      const trough = away < width ? at("depth") * (1 - Math.cos(2 * Math.PI * away / width)) / 2 : 0;
-      return { influence: hit.influence, level: a[1] + (b[1] - a[1]) * hit.t + (hit.segment.deform!.targetOffset ?? 0) - trough };
+      const trough = away < width ? (1 - Math.cos(2 * Math.PI * away / width)) / 2 : 0;
+      return {
+        influence: hit.influence, level: a[1] + (b[1] - a[1]) * hit.t + (hit.segment.deform!.targetOffset ?? 0) - at("depth") * trough,
+        paint: FLOOR_PAINT * Math.min(1, 2 * trough), segment: hit.segment,
+      };
     }
     return null;
   }

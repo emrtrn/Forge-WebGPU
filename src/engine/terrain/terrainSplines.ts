@@ -29,7 +29,7 @@ export function terrainSplineTileKeys(def: WorldTerrainDef, spline: WorldTerrain
     const { start, end } = piece, painted = paintedPiece(piece);
     const reach = Math.max(...[piece, painted].map((one) =>
       Math.max(one.start.width, one.end.width) / 2 + Math.max(one.start.falloff, one.end.falloff)))
-      + (effect === "paint" ? 0 : Math.max(0, ...(segmentDitches(piece).flatMap(({ width }) => width)))) + def.spacing;
+      + Math.max(0, ...(segmentDitches(piece).flatMap(({ width }) => width))) + def.spacing;
     return { minX: Math.min(start.position[0], end.position[0]) - reach, maxX: Math.max(start.position[0], end.position[0]) + reach,
       minZ: Math.min(start.position[2], end.position[2]) - reach, maxZ: Math.max(start.position[2], end.position[2]) + reach };
   });
@@ -70,20 +70,20 @@ export function createTerrainSplinePatches(
   // their authored precision. Persistence migration will choose its own encoding.
   validateLandscapeSplines([spline]);
   const pieces = splineToPolyline(spline);
-  const deformed = effect === "paint" ? [] : pieces.filter(({ segment }) =>
+  const levelled = pieces.filter(({ segment }) =>
     segment.deform?.enabled && (segment.deform.flatten || segment.deform.raiseTerrain || segment.deform.lowerTerrain));
-  const deform = new SplineCorridorIndex(deformed, world.def.spacing * 4);
-  const partOf = roadPartOf(deformed), { part } = options;
+  const ground = new SplineCorridorIndex(levelled, world.def.spacing * 4);
+  const partOf = roadPartOf(levelled), { part } = options;
   const deformAt = (x: number, z: number): ReturnType<SplineCorridorIndex["sample"]> => {
-    const hit = deform.sample(x, z);
+    const hit = effect === "paint" ? null : ground.sample(x, z);
     return hit && part && partOf(hit) !== part ? null : hit;
   };
   // The ends carry no ditch: it lies beside the road.
-  const ditches = new DitchIndex(part === "ends" ? [] : deformed, world.def.spacing * 4);
+  const ditches = new DitchIndex(part === "ends" ? [] : levelled, world.def.spacing * 4);
   const layers = new Map(world.def.layers.map((layer, index) => [layer.id, index]));
   const paint = new SplineCorridorIndex(effect === "deform" ? [] : pieces.filter(({ segment }) =>
     segment.paint?.enabled && segment.paint.strength > 0 && layers.has(segment.paint.layerId)).map(paintedPiece), world.def.spacing * 4);
-  const reaches = [deform.reach, paint.reach, ...ditches.reaches].filter((reach) => reach !== null);
+  const reaches = [effect === "paint" ? null : ground.reach, paint.reach, ...ditches.reaches].filter((reach) => reach !== null);
   if (reaches.length === 0) return [];
   const bounds = {
     minX: Math.min(...reaches.map((reach) => reach.minX)), minZ: Math.min(...reaches.map((reach) => reach.minZ)),
@@ -94,9 +94,10 @@ export function createTerrainSplinePatches(
     sample: (x, z, height, weights) => {
       let nextHeight: number | undefined;
       let nextWeights: number[] | undefined;
-      const terrain = deformAt(x, z), ditch = ditches.sample(x, z);
+      const terrain = deformAt(x, z), beside = ditches.sample(x, z);
       // Where the road itself holds the ground more firmly (past a ditch's end, round a bend) the ditch gives way.
-      if (ditch && ditch.influence >= (terrain?.influence ?? 0)) {
+      const ditch = beside && beside.influence >= (ground.sample(x, z)?.influence ?? 0) ? beside : null;
+      if (ditch && effect !== "paint") {
         const share = ditch.influence * (1 - (options.hold?.(x, z) ?? 0)), target = ditch.level - world.def.origin[1];
         if (share > 0 && target !== height) nextHeight = Number((height + (target - height) * share).toFixed(4));
       } else if (terrain) {
@@ -109,18 +110,20 @@ export function createTerrainSplinePatches(
           if (share > 0) nextHeight = Number((height + delta * share).toFixed(4));
         }
       }
+      const raise = (layer: number, target: number): void => {
+        const from = nextWeights ?? weights;
+        if (target <= from[layer]! + 1e-6) return;
+        const otherTotal = from.reduce((sum, value, index) => sum + (index === layer ? 0 : value), 0);
+        nextWeights = from.map((value, index) => index === layer ? target : otherTotal > 0 ? value / otherTotal * (1 - target) : 0);
+        normalizeLandscapeBrushWeights(nextWeights);
+      };
       const colour = paint.sample(x, z);
       if (colour) {
-        const config = colour.segment.paint!;
-        const layer = layers.get(config.layerId)!;
-        const current = weights[layer]!;
-        const target = Math.min(1, current + Math.min(1, colour.influence * config.strength));
-        if (target > current + 1e-6) {
-          const otherTotal = weights.reduce((sum, value, index) => sum + (index === layer ? 0 : value), 0);
-          nextWeights = weights.map((value, index) => index === layer ? target : otherTotal > 0 ? value / otherTotal * (1 - target) : 0);
-          normalizeLandscapeBrushWeights(nextWeights);
-        }
+        const config = colour.segment.paint!, layer = layers.get(config.layerId)!;
+        raise(layer, Math.min(1, weights[layer]! + Math.min(1, colour.influence * config.strength)));
       }
+      const earth = effect === "deform" ? undefined : ditch?.segment.paint;
+      if (earth?.enabled && layers.has(earth.layerId)) raise(layers.get(earth.layerId)!, ditch!.paint * earth.strength);
       return { ...(nextHeight === undefined ? {} : { height: nextHeight }), ...(nextWeights === undefined ? {} : { weights: nextWeights }) };
     },
   };
