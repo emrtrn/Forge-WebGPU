@@ -1,9 +1,11 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.20 · 17 Aralık 2026
+**Sürüm:** v0.22 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3, PRI.4, PRI.5 ve PRI.6 görsel kabulle kapandı. Sırada PRI.7 (kesit ayrıntısı, kenar ve yerleşim) var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.3, PRI.4, PRI.5 ve PRI.6 görsel kabulle kapandı. PRI.7 (kesit
+ayrıntısı, kenar ve yerleşim) uygulandı, görsel kabulü kullanıcıda. v0.4 iki
+faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -432,18 +434,65 @@ yok. Bordür ve banket köşeleri bağlı. Kullanıcı görsel kabulü.
 
 ### PRI.7 · Kesit ayrıntısı, kenar ve yerleşim
 
-- [ ] Bordür, oluk ve kaldırım (PRI-K8). Avlu ve garaj girişinde rampa;
+- [x] Bordür, oluk ve kaldırım (PRI-K8). Avlu ve garaj girişinde rampa;
       parsel girişleri yol verisinden.
-- [ ] Banket ve hendek, kesitten arazi deformasyonu olarak.
-- [ ] Koridor maskesi: bina setback'i, parsel cephesi ve bitki dışlaması
+- [x] Banket ve hendek, kesitten arazi deformasyonu olarak.
+- [x] Koridor maskesi: bina setback'i, parsel cephesi ve bitki dışlaması
       tek kesit koridorundan türesin; eski tek `width` anlamı kalksın.
-- [ ] Yol kenarı yerleşim bandı: `furniture` ve `fences` aşamaları kesitin
+- [x] Yol kenarı yerleşim bandı: `furniture` ve `fences` aşamaları kesitin
       kenar eğrisini kullansın.
-- [ ] Aileler: toprak köy sokağı, arnavut kaldırımı sokak, kaldırımlı mahalle
+- [x] Aileler: toprak köy sokağı, arnavut kaldırımı sokak, kaldırımlı mahalle
       sokağı.
 
 **Kabul:** Köyde sokak, avlu girişi ve meydan bağlantısı doğal görünüyor.
 Bina, yol ve bitki çakışması yok (`sceneCheck`). Kullanıcı görsel kabulü.
+
+**Dilimler.** Her dilim kendi başına commit'lenir; sonrakiler öncekine dayanır.
+
+| Dilim | İş | Kim |
+|---|---|---|
+| 7a | Zemin: bütün yollar tek geçişte işlenir, kavşakta ana yolun kotu korunur; bina pad'i yolun koridoruna girmez | Claude |
+| 7b | Koridor: `streetLines` yolun üç genişliğini ayrı verir (taşıt yolu, kesit koridoru, düzlenen zemin); parsel, setback, donatı ve `sceneCheck` koridoru okur | Claude |
+| 7c | Kesit: oluk, yükseltilmiş bordür ve kaldırım; köşede ve yol ucunda şerit eşlemesi; üç yeni aile ve dokuları (Poly Haven, CC0) | Claude |
+| 7d | Giriş: parselin girişi yol verisine yazılır, mesh orada bordürü ve kaldırımı indirir | Claude |
+| 7e | Yerleşim türüne göre sokak; kasabanın içinden geçen ana yolun kesiti | Claude |
+| 7f | Banket ve hendek: tarifin `verge` ve `ditch` şeritleri arazi profiline dönüşür | Claude |
+| 7g | Kenar bandı: donatı kaldırımın üstünde, çit koridorun dışında; köşe yayları hesaba katılır | Claude |
+| 7h | Referans dünyalar, 24 dünyalık denetim, ölçüm, görsel kabul | Claude |
+
+**Kararlar (kullanıcı, 2026-12-17).**
+
+- **Sokak yerleşime göre.** Mezra toprak sokak. Köy kilit taşı; `forest`,
+  `alpine` ve `steppe` örtüsünde arnavut kaldırımı. Kasaba kaldırımlı mahalle
+  sokağı. Pencereye seçim eklenmez.
+- **Ana yol kasabada kaldırımlı.** Kasabanın girişinde bordür ve kaldırım
+  kazanır, çıkışında kır kesitine döner. Köyde ve mezrada değişmez.
+- **Kaldırım 1,8 m**, bordür 15 cm geniş ve 12 cm yüksek. Lamba kaldırımın
+  bordür tarafında durur.
+- **Hendek yamaç tarafında.** Ana yol ve çakıl yolda, yalnız arazinin yoldan
+  yüksek olduğu yanda; yaklaşık 4 m geniş, 0,4 m derin. Yerleşimde, köprüde ve
+  kavşakta yok.
+
+**Kodda bulunanlar (17 Aralık 2026, PRI.6 dünyalarında ölçüldü).**
+
+- **Kırılan yolun nedeni dik yamaç değil.** Yollar araziye sırayla işleniyor ve
+  her yolun ucu 4,5 m yarıçaplı düz bir daire basıyor. Sonra işlenen yol,
+  öncekinin eğimli zeminini kavşakta bozuyor. Başka bir yola 12 m'den yakın
+  mesh örneklerinin %16–24'ü kendi yolunun kotundan 10 cm'den fazla sapıyor,
+  en çok 1,7 m. Uzaktakilerin %99'unda bu sapma 1,5 cm'nin altında. Gerçek
+  2 m'lik hücre etkisi mesh'in kenarında ve asıl dağda (%6,7; öbür dünyalarda en çok
+  %1,6).
+- **"Yolun kenarı" iki ayrı yerde.** Spline'ı olan yolda kenar düzlenen zemin
+  (4,5 m), yalnız plandaki yolda kesit koridoru (3 m). Parsel bu yüzden kilit
+  taşı sokağın kenarından 2 m geride başlıyor.
+- **Binaların çoğu sokağa değil ana yola bakıyor.** On iki yerleşimli dünyada
+  kasaba binalarının %42–90'ı, köyünkilerin %31–100'ü. Kaldırım yalnız yan
+  sokağa konursa kasabanın ana caddesi kaldırımsız kalır.
+- **Köşe eşlemesi sıraya bakıyor.** `cornerStrips` şeritleri baştan sırayla
+  karşılaştırır: oluklu bir sokak oluksuz bordürlü sokağa bağlanınca iki
+  bordür birbirini bulamaz. Ortak şeritleri bulan bir eşleme gerekir.
+- **Rampa için yeni geometri gerekmez.** Kavşak ağzının "şeridi aç, köşeyi
+  süpür" yolu girişte de çalışır.
 
 ### PRI.8 · Off-road
 
@@ -592,6 +641,55 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+17 Aralık 2026 · v0.22. PRI.7 uygulandı (`309573c3`, `39104f49`, `0968b9e6`,
+`fcb86053`, `49af3884`, `117e69ae`). Görsel kabul kullanıcıda. Yeni davranışlar yalnız
+arazi sürümü 3 olan dünyalarda çalışır; eski brief'lerin özetleri değişmedi.
+
+- **Yol zemini.** Bütün yollar tek geçişte işlenir: önce uçlar, sonra gövdeler,
+  kavşakta ana yolun kotu kalır (`terrain/roadBake.ts`). Bina pad'i ve teraslar
+  yolun düzlüğüne girmez.
+- **Koridor.** `roadSections.ts` taşıt yolu, kesit ve düzlenen zemini ayrı verir.
+  Parsel, setback, duvar, çit, donatı ve `sceneCheck` kesiti okur.
+- **Kesit.** Oluk, bordür ve kaldırım köşede, kesit geçişinde ve parsel girişinde
+  bağlı. Basamaksız girişte bordür iner. Giriş spline'ın `entrances` alanında
+  durur. Üç sokak ailesi ve kaldırımlı ana yol `content/packs/worldbuilder/roads/`
+  altında, dokuları Poly Haven (CC0).
+- **Hendek.** Segmentin `deform.ditches` alanında, yalnız arazinin yükseldiği
+  yanda. Tabanı yolun boyasını hafifçe taşır; yol boyasından kaçan ağaç ve
+  çalılar böylece hendeğe girmez.
+- **Giriş basamakları.** Yolla parsel arasındaki toprak basamak çizgisinin
+  üstüne çıktığı yerde kazılır (`stairCuts.ts`). Kusur PRI.6 dünyalarında da vardı,
+  meydan ve avlu girişinin kabulü için burada giderildi.
+- **Ölçüm** (PRI.6 → PRI.7, aynı tohumlar):
+
+  | Ölçüt | `PriVillage` | `PriWild` | `PriMountains` |
+  |---|---|---|---|
+  | Kavşak yakınında 10 cm'den çok sapan yol ortası | %16,4 → 3,1 | %19,8 → 1,2 | %18,6 → 3,1 |
+  | Toprağa gömülü basamak | %43 → 4 | — | %45 → 1 |
+  | Sürüşte GPU medyanı (ms) | 10,5 → 10,4 | aşağıda | 9,6 → 9,4 |
+  | Sürüşte draw medyanı | 363 → 377 | 464 → 457 | 319 → 320 |
+  | Sürüşte kare medyanı / p95 (ms) | 16,5 / 21,4 → 17,6 / 25,1 | 17,1 / 44,6 → 17,0 / 43,1 | 16,2 / 25,0 → 16,3 / 30,7 |
+
+  `PriWild`'ın GPU süresi makinenin o anki yüküyle dalgalanıyor. Eski ve yeni
+  dünya üç kez arka arkaya ölçüldü: 11,5 / 11,1, 11,8 / 15,0 ve 16,8 / 12,7 ms.
+  Tutarlı bir fark yok. Sürüş ölçümü ve 24 dünya basamak kazısından önceki
+  kodla koşuldu.
+- **Hendekteki bitkiler.** Boyadan önce ve sonra ağaç sayısı: `PriWild` 207 → 41,
+  yerleşimli orman dünyası 202 → 36, `PriMountains` 10 → 1, `PriVillage` 9 → 1.
+  Kalanların çoğu hendeğin kıyısında.
+- **Çakışma.** Yol mesh'i parsel, pad, bina, duvar, basamak ve çitle hiç
+  çakışmıyor; üç yerleşimli dünyada `sceneCheck` uyarısı yok. Yalnız kaldırımdaki
+  lambalar yol mesh'inin üstünde, bilerek.
+- **24 dünya.** 358 yan yol ucunun 354'ü ağızla bağlandı, en büyük örtüşme
+  0,14 m². Bağlanamayan dört sokak PRI.6'dakilerle aynı.
+- **Sonraya kalan.** Ana yola neredeyse paralel planlanan sokak açıkta bitiyor
+  (PSL.5). Asıl dağda 2 m'lik arazi hücresi mesh'in kenarında %6,4 örnekte 10 cm'yi
+  aşıyor. Editörde Apply Pads basamak kazısını yeniden yapmıyor.
+- **Çekimler.** `.forge-cache/pri/pri7-son/`, sayfalar `.forge-cache/pri/pri7/`
+  (`once-sonra.jpg`, `meydan.jpg`). Tam kapı koşulmadı.
+
+17 Aralık 2026 · v0.21. PRI.7 başladı: kod incelendi, iş sekiz dilime bölündü.
 
 16 Aralık 2026 · v0.13. PRI.3 görsel kabulle kapandı. PRI.4 yedi dilime
 bölündü; PRI.4a ve PRI.4b–c başladı.
