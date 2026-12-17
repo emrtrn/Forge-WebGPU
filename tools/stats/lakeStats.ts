@@ -1,7 +1,7 @@
 import { effectiveComponents, isId, isJsonObject, parseComponentTypeTag, type LevelDoc } from "../../src/core/index.ts";
 import { worldMatrixOf } from "../../src/engine/edit/hierarchy.ts";
 import { foliageTypeParamsOf } from "../../src/engine/foliage/foliageAsset.ts";
-import { foliageRuleDensity, generateFoliageCell, worldTerrainFoliageSurface } from "../../src/engine/foliage/proceduralFoliage.ts";
+import { foliageRuleDensity, generateFoliageCell, worldTerrainFoliageSurface, type GeneratedFoliageCell } from "../../src/engine/foliage/proceduralFoliage.ts";
 import { terrainContainsSeed } from "../../src/engine/terrain/puddleBed.ts";
 import { normalizeWorldTerrain } from "../../src/engine/terrain/terrainDefinition.ts";
 import { TerrainTileMap } from "../../src/engine/terrain/terrainHeightQuery.ts";
@@ -26,8 +26,9 @@ export interface LakeStats {
   readonly issue?: string;
 }
 
-/** Full-density counts over the saved lake field, before camera distance and quality culling. */
-export async function lakeStats(level: LevelDoc, input: HlodInput): Promise<LakeStats[]> {
+/** Full-density counts over the saved lake field, before camera distance and quality culling. `visit` gets each cell's instances. */
+export async function lakeStats(level: LevelDoc, input: HlodInput,
+  visit?: (layer: string, foliageType: string, cell: GeneratedFoliageCell) => void): Promise<LakeStats[]> {
   const actors = new Map(level.actors.map((actor) => [actor.id, actor]));
   const components = level.actors.map((actor) => ({ actor, data: Object.values(effectiveComponents(actor, actor.class ? input.index.resolveClass(actor.class) : undefined)) }));
   const files = new Map(input.files.map((file) => [contentPath(file), file.json]));
@@ -104,7 +105,9 @@ export async function lakeStats(level: LevelDoc, input: HlodInput): Promise<Lake
         let count = 0;
         for (let cellZ = Math.floor(min[1] / size); cellZ * size <= max[1]; cellZ++) {
           for (let cellX = Math.floor(min[0] / size); cellX * size <= max[0]; cellX++) {
-            count += generateFoliageCell(rule, type, surface, { cellX, cellZ, cellSize: size, keepFraction: 1 }).count;
+            const cell = generateFoliageCell(rule, type, surface, { cellX, cellZ, cellSize: size, keepFraction: 1 });
+            count += cell.count;
+            visit?.(layer, foliageType, cell);
           }
         }
         counts.set(layer, count);

@@ -18,13 +18,14 @@ import { decodeTerrainTile } from "../../../src/engine/terrain/terrainTileCodec.
 import { terrainHeightAt } from "../../../src/engine/terrain/terrainHeightQuery.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { roadSplineId } from "../../../src/engine/worldbuilder/stages/roads.ts";
+import { NATURAL_LANDMARK } from "../../../src/engine/worldbuilder/worldBrief.ts";
 import { runRandomWorld } from "../../../tools/world/randomWorldRun.ts";
 import { runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
 import { runStats } from "../../../tools/stats/statsCli.ts";
 import { REFERENCE_ROOT, REPO_ROOT } from "../renderPaths.ts";
 import { git } from "../smokePage.ts";
 import { digest } from "../tge/shared.mjs";
-import { networkPoses, roadPoses } from "./poses.mjs";
+import { networkPoses, roadPoses, trailPoses } from "./poses.mjs";
 
 export const PRI_ROOT = join(REPO_ROOT, ".forge-cache", "pri");
 export const REFERENCE_PROJECT = join(REFERENCE_ROOT, "webgpu-scenes");
@@ -114,6 +115,9 @@ async function prepareWorld(opts, id, world) {
   const span = def.tileQuads * def.spacing, [x0, , z0] = def.origin;
   const network = networkPoses({ ...roads, natural: build.ground.height, lakes: build.ground.lakes.map((l) => l.polygon),
     bounds: { min: [x0, z0], max: [x0 + def.tilesX * span, z0 + def.tilesZ * span] } });
+  const { landmarks, roadGraph } = build.recipe.plan;
+  const trail = trailPoses({ ...roads, landmarks: landmarks.filter((l) => l.kind.startsWith(NATURAL_LANDMARK)),
+    heads: roadGraph.nodes.filter((n) => roadGraph.edges.some((e) => !e.id.startsWith("trail-") && (e.from === n.id || e.to === n.id))).map((n) => n.position) });
 
   const roadPaint = {};
   for (const s of def.splines ?? []) {
@@ -123,7 +127,7 @@ async function prepareWorld(opts, id, world) {
     roadPaint[cls] = [...new Set([...(roadPaint[cls] ?? []), paint])];
   }
   return {
-    cameras: { project: "run", level, ...cameras, poses: [...network.poses, ...cameras.poses], missing: [...network.missing, ...cameras.missing] },
+    cameras: { project: "run", level, ...cameras, poses: [...network.poses, ...trail.poses, ...cameras.poses], missing: [...network.missing, ...trail.missing, ...cameras.missing] },
     record: { world, brief: first.brief, notes: first.notes, generationMs, rebuildMs, counts: replay.level.counts,
       roadNetwork: build.roadNetwork, settlements: build.settlements, warnings: build.warnings, deferred: build.deferred,
       layers: def.layers.map((l) => l.id), roadPaint, roads: cameras.roads.length, stats: await stats(opts.projectRoot, level) },

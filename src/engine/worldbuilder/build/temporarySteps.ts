@@ -315,6 +315,19 @@ export function seatedRockHeight(sampleHeight: (x: number, z: number) => number 
   return Math.max(height - scale * 0.6, Math.min(height, lowest + scale * 0.15));
 }
 
+/** The rock models' half width at scale 1, with room for their longest corner. */
+const ROCK_REACH = 1.4;
+
+/** Whether a rock's middle or its rim is on blocked ground (a road or a pad with its bank). */
+export function rockBlocked({ at: [x, z], scale }: Pick<ScatterPlacement, "at" | "scale">, blocked: (at: WorldPoint) => boolean): boolean {
+  if (blocked([x, z])) return true;
+  for (let step = 0; step < 8; step += 1) {
+    const angle = step * Math.PI / 4;
+    if (blocked([x + Math.cos(angle) * scale * ROCK_REACH, z + Math.sin(angle) * scale * ROCK_REACH])) return true;
+  }
+  return false;
+}
+
 /** Plant rules on the terrain's paint layers. */
 export function plantRules(terrainId: string): Array<Record<string, unknown>> {
   return PILOT_TUNING.plantRules.map((rule) => ({

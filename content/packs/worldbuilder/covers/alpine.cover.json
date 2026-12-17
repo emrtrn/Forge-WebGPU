@@ -95,6 +95,7 @@
     "stands": [
       {
         "id": "wood",
+        "avoidRoad": true,
         "seed": 1601,
         "patch": 60,
         "reach": 360,
@@ -104,6 +105,7 @@
       },
       {
         "id": "understory",
+        "avoidRoad": true,
         "seed": 1602,
         "reach": 110,
         "detail": 0.76,
@@ -124,6 +126,7 @@
       },
       {
         "id": "thicket",
+        "avoidRoad": true,
         "seed": 1603,
         "reach": 110,
         "detail": 0.76,
@@ -157,6 +160,7 @@
       },
       {
         "id": "slope-thicket",
+        "avoidRoad": true,
         "seed": 1620,
         "reach": 110,
         "detail": 0.76,
@@ -168,6 +172,7 @@
       },
       {
         "id": "slope-singles",
+        "avoidRoad": true,
         "seed": 1622,
         "reach": 110,
         "detail": 0.76

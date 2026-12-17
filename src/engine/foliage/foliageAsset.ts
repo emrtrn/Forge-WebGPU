@@ -36,6 +36,8 @@ export interface LandscapeFoliageRuleFields {
   readonly edgeScale: number;
   readonly groundRadius?: number;
   readonly edge: { readonly fadeIn: number; readonly maxWeight: number; readonly fadeOut: number };
+  /** Absent in rules written before PRI.4f. */
+  readonly avoidPaint?: readonly string[];
   readonly stand: FoliageStandFields;
   /** Absent in rules written before clusters (PG8). */
   readonly cluster?: { readonly enabled: boolean; readonly spacing: number; readonly radius: number; readonly invert?: boolean; readonly maskSeed?: number; readonly oneSpecies?: boolean };
@@ -124,6 +126,7 @@ export function foliageRuleParamsOf(rule: LandscapeFoliageRuleFields): FoliageRu
     ...(rule.groundRadius ? { groundRadius: rule.groundRadius } : {}),
     ...(rule.edge.fadeIn > 0 ? { fadeIn: rule.edge.fadeIn } : {}),
     ...(rule.edge.maxWeight < 1 ? { maxWeight: rule.edge.maxWeight, fadeOut: rule.edge.fadeOut } : {}),
+    ...(rule.avoidPaint?.some((id) => id.trim()) ? { avoidPaint: rule.avoidPaint.map((id) => id.trim()).filter(Boolean) } : {}),
     ...(rule.stand.enabled ? { stand: {
       from: rule.stand.from, to: rule.stand.to, patch: rule.stand.patch,
       ...(rule.stand.speciesFrom !== undefined && rule.stand.speciesTo !== undefined

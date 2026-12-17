@@ -81,6 +81,7 @@
     "stands": [
       {
         "id": "wood",
+        "avoidRoad": true,
         "seed": 1101,
         "patch": 60,
         "reach": 360,
@@ -90,6 +91,7 @@
       },
       {
         "id": "understory",
+        "avoidRoad": true,
         "seed": 1102,
         "reach": 124,
         "detail": 0.76,
@@ -101,6 +103,7 @@
       },
       {
         "id": "thicket",
+        "avoidRoad": true,
         "seed": 1103,
         "reach": 124,
         "detail": 0.76,
@@ -112,6 +115,7 @@
       },
       {
         "id": "meadow-singles",
+        "avoidRoad": true,
         "seed": 104,
         "reach": 124,
         "detail": 0.76
@@ -127,6 +131,7 @@
       },
       {
         "id": "deadwood",
+        "avoidRoad": true,
         "seed": 1121,
         "patch": 16
       },

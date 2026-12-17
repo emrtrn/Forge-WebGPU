@@ -91,6 +91,7 @@
     "stands": [
       {
         "id": "wood",
+        "avoidRoad": true,
         "seed": 1401,
         "patch": 40,
         "reach": 360,
@@ -100,6 +101,7 @@
       },
       {
         "id": "thicket",
+        "avoidRoad": true,
         "seed": 1404,
         "reach": 104,
         "detail": 0.76,
@@ -111,12 +113,14 @@
       },
       {
         "id": "steppe-singles",
+        "avoidRoad": true,
         "seed": 1422,
         "reach": 104,
         "detail": 0.76
       },
       {
         "id": "bank-singles",
+        "avoidRoad": true,
         "seed": 1423,
         "reach": 104,
         "detail": 0.76

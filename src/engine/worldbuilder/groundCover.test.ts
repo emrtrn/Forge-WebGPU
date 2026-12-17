@@ -118,6 +118,20 @@ test("forest and meadow put both ages of a shrub recipe in the same species rang
   }
 });
 
+test("every cover keeps its trees, shrubs and fallen wood off the road paint", () => {
+  const foliageType = "ast_11111111111111111111111111111111" as const;
+  for (const file of Object.values(COVERS)) {
+    const cover = loadCover(file);
+    const { rules } = coverPlantRules(cover, DEFAULT_COVER_DENSITIES, (recipe) => ({
+      recipe, name: "Plant", state: "built", approval: null, placements: [],
+      foliageTypes: [foliageType], youngFoliageTypes: [foliageType],
+    }));
+    const woody = rules.filter(({ id }) => cover.plants.some((plant) => plant.id === id && (plant.stand === "wood" || plant.age === "young" || /-bush-|deadwood|log|stump|branch/.test(`${id} ${plant.stand}`))));
+    assert.ok(woody.length >= 4, cover.id);
+    for (const rule of woody) assert.deepEqual(rule.avoidPaint, [cover.roles.road], `${cover.id}/${rule.id}`);
+  }
+});
+
 registerGroundCoverTests(test as unknown as Parameters<typeof registerGroundCoverTests>[0]);
 
 test("a stand's clusters reach every rule of the stand; its plants cannot name their own", () => {

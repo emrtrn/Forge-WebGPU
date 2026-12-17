@@ -138,11 +138,12 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   const stageOf = build.recipe.generatedBy.placements;
   const terrain = terrainActor(actorId(`terrain/${terrainId}`), build.def.name, build.def, terrainAsset);
   if (terrain.class === null && build.foliage.length) {
-    const rules = build.foliage.map(({ edge, stand, groundRadius, cluster, ...rule }) => ({
+    const rules = build.foliage.map(({ edge, stand, groundRadius, cluster, avoidPaint, ...rule }) => ({
       ...convertLandscapeFoliageRule({ ...rule }, rule.foliageTypeId),
       ...(groundRadius ? { groundRadius } : {}),
       ...(edge ? { edge } : {}), ...(stand ? { stand: { enabled: true, ...stand } } : {}),
       ...(cluster ? { cluster: { enabled: true, ...cluster } } : {}),
+      ...(avoidPaint ? { avoidPaint } : {}),
     }));
     terrain.components = { ...terrain.components, foliage: { type: LANDSCAPE_FOLIAGE_TAG, rules } };
   }

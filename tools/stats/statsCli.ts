@@ -33,7 +33,8 @@ export function parseStatsArgs(args: readonly string[]): Args {
   return { project, level: level.replaceAll("\\", "/").replace(/\/+$/, ""), json, top };
 }
 
-export async function runStats(args: Args, engineRoot: string): Promise<SceneStats> {
+/** A level document with the project's scanned assets, read from disk. */
+export async function openStatsLevel(args: Pick<Args, "project" | "level">, engineRoot: string) {
   const project = await resolveDevProject(engineRoot, { FORGE_PROJECT_ROOT: args.project });
   if (!project.manifest) throw new Error(`Not a project: ${project.problems.join("; ") || project.root}`);
   const registry = await loadEngineRegistry(engineRoot);
@@ -52,8 +53,12 @@ export async function runStats(args: Args, engineRoot: string): Promise<SceneSta
   if (!level) throw new Error(`Not a level folder: ${args.level}`);
   const input = diskHlodInput(scan.files, index, registry, roots);
   const folder = contentPath({ root: level.root, path: level.folder });
-  const doc = loadHlodLevel(folder, input);
-  const files = new Map(scan.files.map((file) => [contentPath(file), file]));
+  return { doc: loadHlodLevel(folder, input), folder, input, files: scan.files };
+}
+
+export async function runStats(args: Args, engineRoot: string): Promise<SceneStats> {
+  const { doc, folder, input, files: scanned } = await openStatsLevel(args, engineRoot);
+  const files = new Map(scanned.map((file) => [contentPath(file), file]));
   const json = (name: string): unknown => files.get(`${folder}/${name}`)?.json ?? null;
   const cellIndex = json(CELL_INDEX_FILE) as { cells?: Record<string, unknown> } | null;
   const { nodeIO } = await createHlodAssets(input, () => undefined);

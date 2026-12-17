@@ -114,6 +114,7 @@ import {
   briefClearings,
   paintWeights,
   PILOT_TUNING,
+  rockBlocked,
   scatterOutcrops,
   scatterRocks,
   seatedRockHeight,
@@ -781,6 +782,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const entry of scatter) {
     const surface = surfaceAt?.(terrain.id, ...entry.at);
     if (surface?.status === "ready" && surface.excludesPlacement) continue;
+    // No rock on or beside a road, footpath or pad; older worlds keep theirs.
+    if (brief.terrainVersion === 3 && entry.role === "prop.rock" && obstacles && rockBlocked(entry, obstacles.pointBlocked)) continue;
     if (hillside?.fields.some(({ outline }) => insidePolygon(...entry.at, outline))) continue;
     placeScatter(entry);
   }
@@ -793,6 +796,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (models.unbuilt.length) deferred.push(`generated models with no output, placed as placeholders: ${models.unbuilt.join("; ")}`);
   if (models.rejected.length) deferred.push(`generated models rejected on a family sheet, placed as placeholders: ${models.rejected.join("; ")}`);
   const plants = cover ? coverPlantRules(cover, densities, generated) : { rules: [], missing: [], rejected: [] };
+  // Older worlds keep their plants.
+  if (brief.terrainVersion !== 3) for (const rule of plants.rules) delete rule.avoidPaint;
   pass?.mix?.(plants.rules);
   if (!cover) deferred.push("foliage: the pilot's plants have no foliage type here; name a ground cover");
   else if (plants.missing.length) deferred.push(`foliage: no foliage type yet for ${plants.missing.join(", ")}`);

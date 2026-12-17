@@ -91,6 +91,7 @@
     "stands": [
       {
         "id": "wood",
+        "avoidRoad": true,
         "seed": 1201,
         "patch": 60,
         "reach": 360,
@@ -100,6 +101,7 @@
       },
       {
         "id": "understory",
+        "avoidRoad": true,
         "seed": 1202,
         "reach": 124,
         "detail": 0.76,
@@ -111,6 +113,7 @@
       },
       {
         "id": "thicket",
+        "avoidRoad": true,
         "seed": 1203,
         "reach": 124,
         "detail": 0.76,
@@ -122,6 +125,7 @@
       },
       {
         "id": "meadow-singles",
+        "avoidRoad": true,
         "seed": 205,
         "reach": 124,
         "detail": 0.76

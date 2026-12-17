@@ -156,6 +156,8 @@ export interface CoverStand {
   detail: number;
   /** Its plants grow in shared clusters. */
   cluster?: CoverCluster;
+  /** Trees, shrubs and fallen wood: none on or beside the road paint, so their crowns stay out of roads and footpaths (PRI.4f). */
+  avoidRoad?: boolean;
 }
 
 export interface GroundCover {
@@ -360,7 +362,8 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const stands = value.stands === undefined ? [] : arrayOf(ctx, "stands", value.stands, (c, p, entry): CoverStand | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "seed", "patch", "reach", "far", "tint", "detail", "cluster"]);
+    known(c, raw, p, ["id", "seed", "patch", "reach", "far", "tint", "detail", "cluster", "avoidRoad"]);
+    if (raw.avoidRoad !== undefined && typeof raw.avoidRoad !== "boolean") issue(c, `${p}.avoidRoad`, "must be a boolean");
     const cluster = clusterOf(c, p, raw, true);
     const standId = requireId(c, `${p}.id`, raw.id), seed = wholeNumber(c, `${p}.seed`, raw.seed);
     if (standId === null || seed === null) return null;
@@ -368,6 +371,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       id: standId, seed, patch: optionalNumber(c, p, raw, "patch", 0, 1000) ?? 0, reach: optionalNumber(c, p, raw, "reach", 0, 5000) ?? 0,
       far: optionalNumber(c, p, raw, "far", 0, 20000) ?? 0, tint: optionalNumber(c, p, raw, "tint", 0, 1) ?? 0,
       detail: optionalNumber(c, p, raw, "detail", 0.1, 4) ?? 1, ...(cluster ? { cluster } : {}),
+      ...(raw.avoidRoad === true ? { avoidRoad: true } : {}),
     };
   });
   const standIds = new Set(stands.map((stand) => stand.id));
@@ -761,6 +765,8 @@ export interface CoverPlantRule {
   edge?: { fadeIn: number; maxWeight: number; fadeOut: number };
   stand?: { from: number; to: number; patch: number; reach: number; far: number; tint: number; detail: number; speciesFrom?: number; speciesTo?: number };
   cluster?: CoverCluster & { invert?: boolean; maskSeed?: number };
+  /** Layers it keeps off: the road's, for a stand with `avoidRoad`. */
+  avoidPaint?: string[];
 }
 
 /** Rule seeds of a recipe's prototypes: far apart, so their cells do not repeat each other's rolls. */
@@ -833,6 +839,7 @@ export function coverPlantRules(cover: GroundCover, densities: CoverDensities, g
       ...(plant.groundRadius ? { groundRadius: plant.groundRadius } : {}),
       ...(plant.noise ? { noiseAmount: plant.noise.amount, noiseScale: plant.noise.scale } : {}),
       ...(cluster ? { cluster: { ...cluster } } : {}),
+      ...(stand?.avoidRoad ? { avoidPaint: [cover.roles.road] } : {}),
       ...(fadeIn > 0 || maxWeight < 1 ? { edge: { fadeIn, maxWeight, fadeOut } } : {}),
       ...(stand ? { stand: { ...standSlot(stand.id, plant, density / types.length), patch: stand.patch, reach: plant.reach ?? stand.reach, far, tint: far > 0 ? stand.tint : 0, detail: stand.detail } } : {}),
     };

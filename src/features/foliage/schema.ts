@@ -188,6 +188,7 @@ const LandscapeFoliageRule = object(
       },
       { hint: "Boya katmanının kenarında seyrelme; kalan bitkiler yerinden oynamaz." },
     ),
+    avoidPaint: array(text(), { label: "Avoid Paint Layers", hint: "Bu zemin katmanlarından biri %15 veya üstüyse örnek yerleştirilmez (ör. yolun kenarında çalı); kalan bitkiler yerinden oynamaz." }),
     stand: object(
       {
         enabled: bool({ default: false, hint: "Aynı tohumlu ve yoğunluklu kurallar tek ızgarayı bölüşür: ağaçlar türleri ne olursa olsun aralıklı durur." }),

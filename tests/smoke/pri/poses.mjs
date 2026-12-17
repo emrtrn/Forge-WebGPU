@@ -6,7 +6,7 @@
 // river) and a drive along the vehicle road for the frame-time sample. A pose the level cannot give
 // (no river crossing, no junction) is left out and listed in `missing`. `networkPoses` adds the
 // road network's own (PRI.3): overview, the ring from 40 m, its point nearest the map edge, the lake
-// shore and the highest embankment.
+// shore and the highest embankment. `trailPoses` is the generated footpaths' (PRI.4).
 
 const EYE = 1.65;
 const flat = ([x, , z]) => [x, z];
@@ -71,11 +71,19 @@ function cross(a0, a1, b0, b1) {
 }
 
 function roadLines(splines, isWater, classOf, sampleHeight) {
-  // Footpaths carry their steps beside the road network; no pose stands on one.
-  return splines.filter((s) => !isWater(s) && !s.id.startsWith("wb-path-") && s.points.length > 1).map((s) => {
+  // A settlement's footpaths carry their steps beside the road network; no pose stands on one.
+  // The generated trails have their own poses, so the roads' stay where earlier phases shot them.
+  return pathLines(splines.filter((s) => !isWater(s) && !s.id.startsWith("wb-path-") && !TRAIL.test(s.id)), classOf, sampleHeight)
+    .filter((r) => r.acc.at(-1) > 40);
+}
+
+const TRAIL = /^wb-road-trail-e\d+$/;
+
+function pathLines(splines, classOf, sampleHeight) {
+  return splines.filter((s) => s.points.length > 1).map((s) => {
     const points = line(s, sampleHeight);
     return { id: s.id, cls: classOf(s), width: s.points[0].width, points, acc: lengths(points), spline: s };
-  }).filter((r) => r.acc.at(-1) > 40);
+  });
 }
 
 const round = (v) => Array.isArray(v) ? v.map((n) => Number(n.toFixed(3))) : v;
@@ -136,6 +144,41 @@ export function networkPoses({ splines, isWater, classOf, sampleHeight, natural,
     poses.push({ id: "fill", road: fill.road.id, fill: Number(fill.metres.toFixed(2)),
       position: [from[0], Math.max(height(...from), fill.point[1]) + 8, from[1]], target: fill.point });
   } else missing.push("fill");
+  return { poses: poses.map(tidy), missing };
+}
+
+/**
+ * The generated footpaths' poses, at walking height: `trailhead` (from the road onto a trail),
+ * `trail` (the middle of the longest one), `trailsteep` (up its steepest 10 m) and, per kind of natural
+ * landmark, the last 20 m to it.
+ * `landmarks`: the plan's natural ones, `{ kind, position }`; `heads`: the road nodes trails may leave.
+ */
+export function trailPoses({ splines, classOf, sampleHeight, landmarks, heads }) {
+  const trails = pathLines(splines.filter((s) => TRAIL.test(s.id)), classOf, sampleHeight), poses = [], missing = [];
+  const reversed = (r) => { const points = [...r.points].reverse(); return { ...r, points, acc: lengths(points) }; };
+  const long = [...trails].sort((a, b) => b.acc.at(-1) - a.acc.at(-1));
+  // A trail ends at the road's edge, a road's half width from the node.
+  const near = (p, q, reach) => dist2(flat(p), q) < reach;
+  let head = null;
+  for (const r of long) for (const t of [r, reversed(r)]) if (!head && heads.some((h) => near(t.points[0], h, 8))) head = t;
+  if (head) poses.push(alongRoad("trailhead", head, 0, sampleHeight, { back: 5, ahead: 20 }));
+  else missing.push("trailhead");
+  if (long[0]) poses.push(alongRoad("trail", long[0], long[0].acc.at(-1) / 2, sampleHeight, { ahead: 18 }));
+  else missing.push("trail");
+  let steep = null;
+  for (const r of trails) for (const t of [r, reversed(r)]) for (let s = 0; s + 10 <= t.acc.at(-1); s += 2) {
+    const grade = (at(t.points, t.acc, s + 10).point[1] - at(t.points, t.acc, s).point[1]) / 10;
+    if (!steep || grade > steep.grade) steep = { grade, t, s };
+  }
+  if (steep) poses.push({ ...alongRoad("trailsteep", steep.t, steep.s, sampleHeight, { back: 6, ahead: 12 }), grade: Number(steep.grade.toFixed(3)) });
+  for (const kind of new Set(landmarks.map((l) => l.kind))) {
+    const id = kind.replace(/^.*\./, "");
+    const found = landmarks.filter((l) => l.kind === kind).flatMap(({ position }) =>
+      long.flatMap((r) => [r, reversed(r)]).filter((t) => near(t.points.at(-1), position, 3)))[0];
+    if (!found) { missing.push(id); continue; }
+    const length = found.acc.at(-1);
+    poses.push(alongRoad(id, found, Math.max(0, length - 20), sampleHeight, { ahead: 20 }));
+  }
   return { poses: poses.map(tidy), missing };
 }
 
