@@ -81,6 +81,7 @@ import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
+import { groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
 import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
@@ -536,10 +537,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     splines: def.splines ?? [],
     locked: false,
   });
+  // From terrain version 3 on, roads are read by their cross-section and share their ground where they meet.
+  const roadSections = brief.terrainVersion === 3;
   const runStages = (list: readonly WorldStage[]): void => {
     for (const stage of list) {
       const stageTerrain = stageTerrainNow();
-      const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, layout: layoutForStages, profile, sampleHeight,
+      const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, roadSections, layout: layoutForStages, profile, sampleHeight,
         terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
         ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}) };
       const run = runStage(stage, stageInput);
@@ -560,27 +563,34 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   progress("settlements");
   runStages(WORLD_BRIEF_STAGES);
   // Measured on the natural ground, clear of every road and pad baked below.
-  const hillside = cover ? hillsideFields(recipe, cover, densities.fields, ground, stageTerrainNow(), sampleHeight) : null;
+  const hillside = cover ? hillsideFields({ recipe, profile, terrains: [stageTerrainNow()], roadSections }, cover, densities.fields, ground, sampleHeight) : null;
   const strips = hillside?.fields.flatMap((field) => field.strips) ?? [];
   progress("roads");
   // Roads and streets, then the building pads over them (a road ends at its pad's edge).
+  let hold: ((x: number, z: number) => number) | undefined;
   const bakeRoads = (splines: readonly TerrainSpline[]): void => {
-    for (const spline of splines) {
-      if (waterIds.has(spline.id) || spline.coordinateSpace !== "world") continue;
-      applyTerrainUndoPatches(world, createTerrainSplinePatches(world, spline as WorldTerrainSpline, "both", { split: true }));
-    }
+    const roads = splines.filter((spline): spline is WorldTerrainSpline => !waterIds.has(spline.id) && spline.coordinateSpace === "world");
+    const bake = (road: WorldTerrainSpline, options: Parameters<typeof createTerrainSplinePatches>[3] = {}, effect: "deform" | "both" = "both"): void => {
+      applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, effect, { split: true, ...options }));
+    };
+    if (!roadSections) return roads.forEach((road) => bake(road));
+    const order = worldRoadOrder(recipe, roads);
+    for (const road of order) bake(road, { part: "ends", ...(hold ? { hold } : {}) }, "deform");
+    for (const road of order) bake(road, { part: "body", ...(hold ? { hold } : {}) });
   };
   bakeRoads(def.splines);
+  // What follows (pads, terraced fields, footpaths) meets the roads at their edge and leaves them level.
+  if (roadSections) hold = roadHold(def.splines.filter((spline) => !waterIds.has(spline.id)), groundMargins(profile), terrain.spacing);
   const buildingPads: TerrainPad[] = recipe.generated.pads.map((pad) => ({
     polygon: pad.polygon, height: pad.height, falloff: pad.falloff ?? PAD_FALLOFF,
   }));
   if (buildingPads.length) {
-    applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true }));
+    applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true, ...(hold ? { hold } : {}) }));
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
   if (hillside && strips.length && cover) {
     warnings.push(...hillside.warnings);
-    applyTerrainUndoPatches(world, createTerrainPadPatches(world, strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff })), { split: true }));
+    applyTerrainUndoPatches(world, createTerrainPadPatches(world, strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff })), { split: true, ...(hold ? { hold } : {}) }));
     // The whole field is cleared to open ground first, so no tree stands on a riser.
     paintPads(def, world.tiles, hillside.fields.map(({ outline }) => ({ polygon: outline, height: 0, falloff: 0 })), cover.roles.open, 4);
     const crops = cover.roles.fields!;

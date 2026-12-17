@@ -12,7 +12,8 @@
  *   than `ENTRANCE_STEP` above or below the pad.
  *
  * - a pad cannot be entered from its street: its steps do not reach the ground
- *   there, are too steep, or the bare ground is; and steps standing on a road.
+ *   there, are too steep, or the bare ground is; and steps or a retaining wall
+ *   standing on a road.
  *
  * Pure and deterministic; dependency-free.
  */
@@ -28,7 +29,7 @@ import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import type { StreetPatterns } from "./stage.ts";
 import { polygonHitsCorridor, type CorridorLine } from "./streetCorridor.ts";
-import { STEP_FREE, STEP_RISE, type PadStair } from "./terraces.ts";
+import { STEP_FREE, STEP_RISE, wallFootprint, type PadStair, type PadWall } from "./terraces.ts";
 import type { WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 
@@ -55,7 +56,7 @@ export interface CheckPad {
 }
 
 export interface SceneIssue {
-  kind: "roadCrossesPad" | "entranceStep" | "entranceAccess" | "stairsOnRoad";
+  kind: "roadCrossesPad" | "entranceStep" | "entranceAccess" | "stairsOnRoad" | "wallOnRoad";
   road: string;
   pad: string;
   message: string;
@@ -194,7 +195,7 @@ export interface CheckEntrance extends EntranceRequest {
 }
 
 /** Each entrance walked from its road edge to its pad, and every pad's flights against the roads. */
-export function checkEntrances(entrances: readonly CheckEntrance[], pads: ReadonlyArray<{ id: string; stairs?: readonly PadStair[] }>,
+export function checkEntrances(entrances: readonly CheckEntrance[], pads: ReadonlyArray<{ id: string; stairs?: readonly PadStair[]; walls?: readonly PadWall[] }>,
   roads: ReadonlyArray<CorridorLine & { id: string }>): SceneIssue[] {
   const issues: SceneIssue[] = [];
   const steepest = Math.tan((STAIR_MAX_ANGLE_DEG * Math.PI) / 180) + 0.02;
@@ -214,7 +215,11 @@ export function checkEntrances(entrances: readonly CheckEntrance[], pads: Readon
     if (off > ENTRANCE_STEP) report(`its steps end ${round(off)} m off the ground at the street`);
     else if (stair.high - stair.low > steepest * Math.hypot(stair.head[0] - stair.foot[0], stair.head[1] - stair.foot[1])) report("its steps are too steep");
   }
-  for (const { id, stairs } of pads) {
+  for (const { id, stairs, walls } of pads) {
+    for (const wall of walls ?? []) {
+      const road = roads.find((line) => polygonHitsCorridor(wallFootprint(wall), [line], -0.1));
+      if (road) issues.push({ kind: "wallOnRoad", road: road.id, pad: id, message: `a wall of pad ${id} stands on road ${road.id}` });
+    }
     for (const { foot, head, width } of stairs ?? []) {
       const length = Math.hypot(head[0] - foot[0], head[1] - foot[1]) || 1;
       const side: WorldPoint = [-(head[1] - foot[1]) / length * width / 2, (head[0] - foot[0]) / length * width / 2];

@@ -5,7 +5,8 @@
  * route cost, parcels, scatter.
  *
  * - Roads: every world-space spline on the level's World Terrains (generated or
- *   hand-made, at its authored width), plus plan road edges no spline realises
+ *   hand-made, at its authored width, or at its recipe's corridor with
+ *   `roadSections`), plus plan road edges no spline realises
  *   yet (guide polyline at the region profile's width).
  * - Water: plan water — rivers as their centre line at a half width, lakes as
  *   their outline.
@@ -14,15 +15,15 @@
  *
  * Built on `field.ts`; pure, deterministic, dependency-free.
  */
-import { splineToPolyline } from "../terrain/landscape.ts";
 import { boxMask, bandMask, cellCenter, createField, distanceField, maskOr, polygonMask, type DistanceSource, type Field, type GridSpec } from "./field.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { StageInput } from "./stage.ts";
 import { roadClassWidth } from "./roadClass.ts";
+import { corridorPieces, groundMargins } from "./roadSections.ts";
 import type { RoadClass } from "./vocabulary.ts";
 import { oceanLandDistance } from "./island.ts";
 
-export type MaskInput = Pick<StageInput, "recipe" | "profile" | "terrains" | "ocean">;
+export type MaskInput = Pick<StageInput, "recipe" | "profile" | "terrains" | "ocean" | "roadSections">;
 
 /** Coast clearance includes half a cell diagonal, keeping coarse grids conservative. */
 export function oceanMask(spec: GridSpec, input: MaskInput, clearance = 0): Field {
@@ -89,6 +90,7 @@ export function streetLines(input: MaskInput): { lines: StreetLine[]; warnings: 
   const lines: StreetLine[] = [];
   const warnings: string[] = [];
   const present = new Set<string>();
+  const margins = groundMargins(input.roadSections ? input.profile : null);
   const edgeClass = new Map(input.recipe.plan.roadGraph.edges.map((edge) => [edge.id, edge.roadClass]));
   for (const terrain of input.terrains) {
     let local = 0;
@@ -101,7 +103,7 @@ export function streetLines(input: MaskInput): { lines: StreetLine[]; warnings: 
       const edge = input.recipe.generatedBy.splines[spline.id]?.edge;
       const roadClass = edge === undefined ? undefined : edgeClass.get(edge);
       let current: StreetLine | null = null;
-      for (const piece of splineToPolyline(spline)) {
+      for (const piece of corridorPieces(spline, margins)) {
         const start = xz(piece.start.position);
         const last = current?.points[current.points.length - 1];
         if (!current || !last || last[0] !== start[0] || last[1] !== start[1]) {

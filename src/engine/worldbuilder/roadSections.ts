@@ -1,0 +1,74 @@
+/**
+ * Roads by their cross-section (roads plan PRI.7). A spline's width is the ground its road levels; how far the road
+ * itself goes is its recipe's corridor. Nothing is stored for it (PRI-K5): a segment names its recipe's module, and
+ * the region profile knows that recipe's widths. Roads that meet also share their ground here: which one keeps its
+ * level, and how far a pad beside them may pull. Pure, deterministic, dependency-free.
+ */
+import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment } from "../terrain/landscape.ts";
+import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
+import { PAD_MIN_FALLOFF_SPACINGS } from "../terrain/terrainPads.ts";
+import type { WorldRecipe } from "./recipe.ts";
+import type { RegionProfile } from "./regionProfile.ts";
+import type { StageInput } from "./stage.ts";
+import { ROAD_CLASSES } from "./vocabulary.ts";
+
+type Height = (x: number, z: number) => number | null;
+
+/** Levelled ground past the corridor on both sides together, metres, by the module a segment carries. */
+export function groundMargins(profile: RegionProfile | null): ReadonlyMap<string, number> {
+  const margins = new Map<string, number>();
+  for (const spec of [...Object.values(profile?.roads ?? {}), profile?.streets]) {
+    if (spec?.meshAsset && spec.groundWidth !== undefined) margins.set(spec.meshAsset, spec.groundWidth - spec.width - 2 * spec.shoulder);
+  }
+  return margins;
+}
+
+/** A spline's pieces at the width of its road: the recipe's corridor, else the authored width. */
+export function corridorPieces(spline: ForgeLandscapeSpline, margins: ReadonlyMap<string, number>): LandscapeSplineSubSegment[] {
+  return splineToPolyline(spline).map((piece) => {
+    const margin = piece.segment.mesh?.enabled ? margins.get(piece.segment.mesh.assetId) ?? 0 : 0;
+    if (margin === 0) return piece;
+    const { segment, start, end } = piece;
+    return { segment, start: { ...start, width: Math.max(0, start.width - margin) }, end: { ...end, width: Math.max(0, end.width - margin) } };
+  });
+}
+
+/** The order the terrain's roads are baked in: the road of the higher class keeps its level (`roadBakeOrder`). */
+export function worldRoadOrder<T extends ForgeLandscapeSpline>(recipe: WorldRecipe, splines: readonly T[]): T[] {
+  const classes = new Map(recipe.plan.roadGraph.edges.map((edge) => [edge.id, edge.roadClass]));
+  return roadBakeOrder(splines, ({ id }) => {
+    const edge = recipe.generatedBy.splines[id]?.edge;
+    const roadClass = edge === undefined ? undefined : classes.get(edge);
+    // A settlement's own street gives way to every planned local road.
+    return -(roadClass === undefined ? ROAD_CLASSES.indexOf("local") + 0.5 : ROAD_CLASSES.indexOf(roadClass));
+  });
+}
+
+/** How firmly the roads hold their ground at a point, 0..1: 1 on a road, easing off over a pad's shortest blend. */
+export function roadHold(splines: readonly ForgeLandscapeSpline[], margins: ReadonlyMap<string, number>, spacing: number): (x: number, z: number) => number {
+  const falloff = PAD_MIN_FALLOFF_SPACINGS * spacing;
+  const index = new SplineCorridorIndex(splines.flatMap((spline) => corridorPieces(spline, margins))
+    .filter(({ segment }) => segment.deform?.enabled && segment.deform.flatten)
+    .map(({ segment, start, end }) => ({ segment, start: { ...start, falloff }, end: { ...end, falloff } })), 8);
+  return (x, z) => index.sample(x, z)?.influence ?? 0;
+}
+
+/** The ground after the terrains' roads and streets are baked into it together, by the bake's own rules. */
+export function sharedRoadGround({ recipe, terrains }: Pick<StageInput, "recipe" | "terrains">, natural: Height): Height {
+  const splines = terrains.flatMap((terrain) => terrain.splines).filter((spline) => spline.coordinateSpace === "world");
+  const roads = worldRoadOrder(recipe, splines).flatMap((spline) => {
+    const pieces = splineToPolyline(spline).filter(({ segment }) => segment.deform?.enabled && segment.deform.flatten);
+    const index = new SplineCorridorIndex(pieces, 8);
+    return index.empty ? [] : [{ index, partOf: roadPartOf(pieces) }];
+  });
+  return (x, z) => {
+    let height = natural(x, z);
+    if (height === null) return null;
+    const hits = roads.flatMap(({ index, partOf }) => {
+      const hit = index.sample(x, z);
+      return hit ? [{ part: partOf(hit), influence: hit.influence, level: hit.start.position[1] + (hit.end.position[1] - hit.start.position[1]) * hit.t }] : [];
+    });
+    for (const part of ROAD_BAKE_PARTS) for (const hit of hits) if (hit.part === part) height += (hit.level - height) * hit.influence;
+    return height;
+  };
+}

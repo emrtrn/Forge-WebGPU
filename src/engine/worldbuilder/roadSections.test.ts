@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
+import { streetLines, type MaskInput } from "./masks.ts";
+import type { WorldRecipe } from "./recipe.ts";
+import { corridorPieces, groundMargins, roadHold } from "./roadSections.ts";
+import type { RegionProfile } from "./regionProfile.ts";
+
+const spec = { width: 6, shoulder: 0, groundWidth: 9, meshAsset: "street", maxSlopeDeg: 14, minTurnRadius: 12 };
+const profile = { roads: { track: { ...spec, width: 3, shoulder: 0.5, groundWidth: undefined, meshAsset: "plain" } }, streets: spec } as unknown as RegionProfile;
+const spline = (mesh: string | null): WorldTerrainSpline => ({
+  coordinateSpace: "world", id: "wb-street-a-1", name: "street",
+  points: [0, 40].map((x, i) => ({ id: `p${i}`, position: [x, 0, 0], width: 9, falloff: 3 })),
+  segments: [{ id: "s0", startPointId: "p0", endPointId: "p1", deform: { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true },
+    ...(mesh ? { mesh: { enabled: true, assetId: mesh } } : {}) }],
+});
+
+test("a road's edge is its recipe's corridor, not the ground it levels", () => {
+  const margins = groundMargins(profile);
+  assert.deepEqual([...margins], [["street", 3]]);
+  assert.equal(corridorPieces(spline("street"), margins)[0]!.start.width, 6);
+  // A hand-made road, and one without a recipe, keep the width they are drawn at.
+  assert.equal(corridorPieces(spline(null), margins)[0]!.start.width, 9);
+  assert.equal(corridorPieces(spline("plain"), margins)[0]!.start.width, 9);
+
+  const recipe = { plan: { roadGraph: { nodes: [], edges: [] }, settlements: [], water: [] }, generatedBy: { splines: {}, placements: {} }, protectedRegions: [] } as unknown as WorldRecipe;
+  const input = { recipe, profile, terrains: [{ id: "t", min: [0, 0], max: [40, 40], layers: [], splines: [spline("street")], locked: false }] } as MaskInput;
+  assert.deepEqual(streetLines({ ...input, roadSections: true }).lines[0]!.halfWidths, [3, 3]);
+  assert.deepEqual(streetLines(input).lines[0]!.halfWidths, [4.5, 4.5]);
+});
+
+test("a road holds its own corridor and lets go over a pad's blend", () => {
+  const hold = roadHold([spline("street")], groundMargins(profile), 2);
+  assert.equal(hold(20, 0), 1);
+  assert.equal(hold(20, 3), 1);
+  assert.equal(hold(20, 5), 0.5);
+  assert.equal(hold(20, 7.1), 0);
+});

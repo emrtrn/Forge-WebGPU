@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/terrain/terrainSplines.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment } from "./landscape.ts";
+import { roadPartOf, type RoadBakePart } from "./roadBake.ts";
 import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
 import { normalizeLandscapeBrushWeights } from "./landscapeBrush.ts";
 import { createTerrainRegionPatches, splitTerrainRegion, terrainRegionGridBounds, type TerrainEditWorld, type TerrainUndoPatch, type TerrainVertexEdit } from "./terrainEdit.ts";
@@ -52,9 +53,12 @@ export function createTerrainSplinePatches(
    * Prepare a bake larger than one editor transaction allows in pieces
    * (`splitTerrainRegion`), for offline builders; the patches are the same.
    * Without it an oversized bake throws, as the editor wants. `pieceVertices`
-   * sets the piece size (the transaction limit by default).
+   * sets the piece size (the transaction limit by default). `part` deforms only
+   * the corridor's end caps or only its body, for roads baked together
+   * (`roadBake.ts`). `hold` keeps that share of the ground, 0..1, where a
+   * road already lies.
    */
-  options: { split?: boolean; pieceVertices?: number } = {},
+  options: { split?: boolean; pieceVertices?: number; part?: RoadBakePart; hold?: (x: number, z: number) => number } = {},
 ): TerrainUndoPatch[] {
   if (spline.coordinateSpace !== "world") throw new Error("Terrain spline must use world coordinates");
   if (!["deform", "paint", "both"].includes(effect)) throw new Error("Invalid terrain spline effect");
@@ -62,8 +66,14 @@ export function createTerrainSplinePatches(
   // their authored precision. Persistence migration will choose its own encoding.
   validateLandscapeSplines([spline]);
   const pieces = splineToPolyline(spline);
-  const deform = new SplineCorridorIndex(effect === "paint" ? [] : pieces.filter(({ segment }) =>
-    segment.deform?.enabled && (segment.deform.flatten || segment.deform.raiseTerrain || segment.deform.lowerTerrain)), world.def.spacing * 4);
+  const deformed = effect === "paint" ? [] : pieces.filter(({ segment }) =>
+    segment.deform?.enabled && (segment.deform.flatten || segment.deform.raiseTerrain || segment.deform.lowerTerrain));
+  const deform = new SplineCorridorIndex(deformed, world.def.spacing * 4);
+  const partOf = roadPartOf(deformed), { part } = options;
+  const deformAt = (x: number, z: number): ReturnType<SplineCorridorIndex["sample"]> => {
+    const hit = deform.sample(x, z);
+    return hit && part && partOf(hit) !== part ? null : hit;
+  };
   const layers = new Map(world.def.layers.map((layer, index) => [layer.id, index]));
   const paint = new SplineCorridorIndex(effect === "deform" ? [] : pieces.filter(({ segment }) =>
     segment.paint?.enabled && segment.paint.strength > 0 && layers.has(segment.paint.layerId)).map(paintedPiece), world.def.spacing * 4);
@@ -74,18 +84,19 @@ export function createTerrainSplinePatches(
     maxX: Math.max(...reaches.map((reach) => reach.maxX)), maxZ: Math.max(...reaches.map((reach) => reach.maxZ)),
   };
   const edit: TerrainVertexEdit = {
-    affects: (x, z) => deform.sample(x, z) !== null || paint.sample(x, z) !== null,
+    affects: (x, z) => deformAt(x, z) !== null || paint.sample(x, z) !== null,
     sample: (x, z, height, weights) => {
       let nextHeight: number | undefined;
       let nextWeights: number[] | undefined;
-      const terrain = deform.sample(x, z);
+      const terrain = deformAt(x, z);
       if (terrain) {
         const config = terrain.segment.deform!;
         const target = terrain.start.position[1] + (terrain.end.position[1] - terrain.start.position[1]) * terrain.t
           + (config.targetOffset ?? 0) - world.def.origin[1];
         const delta = target - height;
         if ((delta > 0 && (config.flatten || config.raiseTerrain)) || (delta < 0 && (config.flatten || config.lowerTerrain))) {
-          nextHeight = Number((height + delta * terrain.influence).toFixed(4));
+          const share = terrain.influence * (1 - (options.hold?.(x, z) ?? 0));
+          if (share > 0) nextHeight = Number((height + delta * share).toFixed(4));
         }
       }
       const colour = paint.sample(x, z);

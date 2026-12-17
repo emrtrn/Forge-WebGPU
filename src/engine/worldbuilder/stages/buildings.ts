@@ -39,6 +39,7 @@ import { roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
+import { sharedRoadGround } from "../roadSections.ts";
 import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
@@ -74,7 +75,7 @@ export const buildingsStage: WorldStage = {
     }
     const placementOf = new Map<string, string>();
     const corridors = streetLines(input).lines;
-    const finished = roadGround(input.terrains, input.sampleHeight);
+    const finished = input.roadSections ? sharedRoadGround(input, input.sampleHeight) : roadGround(input.terrains, input.sampleHeight);
     const blend = wallBlend(input.terrains);
     const entrances: CheckEntrance[] = [];
 
@@ -106,6 +107,7 @@ export const buildingsStage: WorldStage = {
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const building = planBuilding({
           lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
+          ...(input.roadSections ? { wallsOffRoads: true } : {}),
           taken: planned.map((entry) => entry.building.pad.polygon),
         });
         if (!building) {

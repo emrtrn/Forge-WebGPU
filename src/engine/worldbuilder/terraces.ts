@@ -61,6 +61,13 @@ export interface PadStair {
   high: number;
 }
 
+/** The ground a wall stands on. */
+export function wallFootprint({ from, to }: PadWall): WorldPoint[] {
+  const span = length(sub(to, from)) || 1;
+  const across: WorldPoint = [-(to[1] - from[1]) / span * WALL_THICKNESS / 2, (to[0] - from[0]) / span * WALL_THICKNESS / 2];
+  return [add(from, across), add(to, across), add(to, across, -1), add(from, across, -1)];
+}
+
 export interface PadOpening {
   /** A point on (or next to) the pad's edge. */
   at: WorldPoint;

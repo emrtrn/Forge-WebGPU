@@ -10,10 +10,9 @@ import { planFarmTerraces, type FarmTerraceField } from "../farmTerraces.ts";
 import { distanceField, fieldAt, gridSpecForBounds, insidePolygon, type DistanceSource } from "../field.ts";
 import { COVER_DENSITY_FACTOR, type CoverDensity, type GroundCover } from "../groundCover.ts";
 import { oceanLandDistance } from "../island.ts";
-import { streetLines } from "../masks.ts";
+import { streetLines, type MaskInput } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
-import type { WorldRecipe } from "../recipe.ts";
-import type { GeneratedPlacement, StageTerrain } from "../stage.ts";
+import type { GeneratedPlacement } from "../stage.ts";
 import { wallPlacement } from "../stages/buildings.ts";
 import { hashSeed } from "../stages/parcels.ts";
 
@@ -36,14 +35,15 @@ export interface HillsideFields {
   warnings: string[];
 }
 
-export function hillsideFields(recipe: WorldRecipe, cover: GroundCover, density: CoverDensity, ground: BriefTerrain,
-  terrain: StageTerrain, natural: (x: number, z: number) => number | null): HillsideFields {
+export function hillsideFields(input: MaskInput, cover: GroundCover, density: CoverDensity, ground: BriefTerrain,
+  natural: (x: number, z: number) => number | null): HillsideFields {
+  const { recipe, terrains: [terrain] } = input;
   const result: HillsideFields = { fields: [], walls: [], warnings: [] };
   if (!cover.fields || !cover.roles.fields?.length) return result;
   const factor = COVER_DENSITY_FACTOR[density];
-  const blend = padBakeFalloff({ polygon: [], height: 0, falloff: 0 }, terrain.spacing ?? 1);
+  const blend = padBakeFalloff({ polygon: [], height: 0, falloff: 0 }, terrain?.spacing ?? 1);
   const lots: DistanceSource[] = [...recipe.generated.parcels, ...recipe.generated.pads].map(({ polygon }) => ({ kind: "polygon", polygon }));
-  const roads = streetLines({ recipe, profile: null, terrains: [terrain] }).lines.filter((line) => line.heights)
+  const roads = streetLines(input.roadSections ? input : { ...input, profile: null }).lines.filter((line) => line.heights)
     .map(({ points, halfWidths }): DistanceSource => ({ kind: "polyline", points, radii: halfWidths }));
   for (const settlement of recipe.plan.settlements) {
     const site = recipe.generated.sites.find((entry) => entry.settlement === settlement.id);

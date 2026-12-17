@@ -37,7 +37,7 @@ import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
 import { polygonHitsCorridor } from "./streetCorridor.ts";
-import { STAIR_ANGLE_DEG, terracePad, WALL_FALLOFF, type PadFrame } from "./terraces.ts";
+import { retainPad, STAIR_ANGLE_DEG, terracePad, WALL_FALLOFF, wallFootprint, type PadFrame } from "./terraces.ts";
 import type { LandUse } from "./vocabulary.ts";
 
 /** Placeholder colour per land use (§13.4 table); a fork's profile overrides per role. */
@@ -88,6 +88,8 @@ export interface BuildingRequest {
   roadGround?: (x: number, z: number) => number | null;
   /** `wallBlend` of the terrain. */
   blend?: number;
+  /** A retaining wall beside the pad may not stand on a road either. */
+  wallsOffRoads?: boolean;
   random: () => number;
   sampleHeight: (x: number, z: number) => number | null;
 }
@@ -201,6 +203,10 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const onStreet = ({ pad }: PlannedBuilding): boolean => polygonHitsCorridor(pad.polygon, corridors);
   const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
     polygonsOverlap(rectangle(center, mid.tangent, inward, halfAlong + PAD_GAP, front + PAD_GAP, back + PAD_GAP), pad));
+  const wallOnStreet = ({ pad }: PlannedBuilding): boolean => {
+    if (!request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
+    return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => polygonHitsCorridor(wallFootprint(wall), corridors));
+  };
   const search = (blocked: (candidate: PlannedBuilding) => boolean): PlannedBuilding | null => {
     let fallback: PlannedBuilding | null = null;
     for (const scale of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
@@ -231,7 +237,8 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     }
     return fallback;
   };
-  return (taken.length > 0 ? search((candidate) => onStreet(candidate) || onPad(candidate)) : null) ?? search(onStreet);
+  return (request.wallsOffRoads ? search((candidate) => onStreet(candidate) || onPad(candidate) || wallOnStreet(candidate)) : null)
+    ?? (taken.length > 0 ? search((candidate) => onStreet(candidate) || onPad(candidate)) : null) ?? search(onStreet);
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */

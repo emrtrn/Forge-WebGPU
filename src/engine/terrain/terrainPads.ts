@@ -60,9 +60,12 @@ export function createTerrainPadPatches(
    * Prepare a bake larger than one editor transaction allows in pieces
    * (`splitTerrainRegion`), for offline builders; the patches are the same.
    * Without it an oversized bake throws, as the editor wants. `pieceVertices`
-   * sets the piece size (the transaction limit by default).
+   * sets the piece size (the transaction limit by default). `hold` is how
+   * firmly the ground itself stays at a point, 0..1 (a road's corridor): it
+   * takes its share like one more pad at the ground's own height, and wins
+   * where it is 1.
    */
-  options: { split?: boolean; pieceVertices?: number } = {},
+  options: { split?: boolean; pieceVertices?: number; hold?: (x: number, z: number) => number } = {},
 ): TerrainUndoPatch[] {
   const spacing = world.def.spacing;
   const indexed = pads.map((pad) => {
@@ -73,24 +76,29 @@ export function createTerrainPadPatches(
   /** World target height at (x, z) given the current height, or null where no pad reaches. */
   const target = (x: number, z: number, ground: number): number | null => {
     const pulls: Array<{ height: number; weight: number }> = [];
+    let inside: number | null = null;
     for (const { pad, box } of indexed) {
       if (x < box.minX || x > box.maxX || z < box.minZ || z > box.maxZ) continue;
-      if (insidePolygon(x, z, pad.polygon)) return pad.height;
+      if (insidePolygon(x, z, pad.polygon)) { inside = pad.height; break; }
       const weight = padWeight(pad, x, z);
       if (weight > 0) pulls.push({ height: pad.height, weight });
     }
-    if (pulls.length === 0) return null;
+    if (inside === null && pulls.length === 0) return null;
+    const held = options.hold?.(x, z) ?? 0;
+    if (held >= 1) return null;
+    if (inside !== null) return inside;
     // Pads touching here at full weight (a shared edge): their mean.
     const full = pulls.filter((pull) => pull.weight >= 1);
     if (full.length > 0) return full.reduce((sum, pull) => sum + pull.height, 0) / full.length;
-    let free = 1, level = 0, total = 0;
+    let free = 1 - held, level = 0, total = 0;
     for (const pull of pulls) free *= 1 - pull.weight;
     for (const pull of pulls) {
       const share = (pull.weight * free) / (1 - pull.weight);
       level += share * pull.height;
       total += share;
     }
-    return (level + free * ground) / (total + free);
+    const kept = free / (1 - held);
+    return (level + kept * ground) / (total + kept);
   };
   const bounds = union(indexed.map((entry) => padBounds(entry.pad, spacing)));
   const edit: TerrainVertexEdit = {

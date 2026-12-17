@@ -54,6 +54,12 @@ export interface StageLayout {
 
 export interface StageInput {
   readonly preparedCores?: boolean;
+  /**
+   * Roads are read by their recipe's cross-section (roads plan PRI.7): its corridor is the road's edge, roads that
+   * meet share their ground, and a settlement's streets follow its type. Absent: a road's edge is its spline's width,
+   * as worlds before `terrainVersion` 3 were built.
+   */
+  readonly roadSections?: boolean;
   readonly landform?: Landform;
   /** Shared coastline of a generated island, with its actual sea level. */
   readonly ocean?: OceanContext;
