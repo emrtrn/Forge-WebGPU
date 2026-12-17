@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+17 Aralık 2026 — v3.27 · [PRI.5](PRI_PROCEDURAL_ROADS_PLAN.md) (kaplamalar ve ilk yol aileleri) görsel kabulle kapandı; yolların yanındaki toprak bandı daraltıldı (`3a974ddc`). Sırada PRI.6 var: kavşak ve geçiş.
+
 17 Aralık 2026 — v3.26 · [PRI.4](PRI_PROCEDURAL_ROADS_PLAN.md) (landmark, patika, harita kenarı) görsel kabulle kapandı; patikalar daraltıldı (`c961f4d5`). Sırada PRI.5 var: kaplamalar ve ilk dört yol ailesi.
 
 17 Aralık 2026 — v3.25 · [PRI.4](PRI_PROCEDURAL_ROADS_PLAN.md): patikalar (`000d74ab`, `1830367b`) ve bitki koridoru (`8e0657c9`) main'de. Görsel kabul bekliyor.

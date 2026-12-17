@@ -1,10 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.17 · 17 Aralık 2026
+**Sürüm:** v0.18 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3 ve PRI.4 görsel kabulle kapandı. PRI.5 uygulandı, görsel kabul
-kullanıcıda. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.3, PRI.4 ve PRI.5 görsel kabulle kapandı. Sırada PRI.6 (kavşak) var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -656,6 +655,30 @@ arazinin her tümseğini gösteriyordu.
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
 
+17 Aralık 2026 · v0.18. PRI.5 görsel kabulle kapandı. Kullanıcının isteğiyle
+yolların yanındaki toprak bandı daraltıldı (`3a974ddc`).
+
+- **Daraltma.** Asfalt, çakıl ve kilit taşı yollarda boya, düzlenen zeminden
+  ayrıldı: zemin 9 m + 3 m kalır, boya mesh'in kenarını 0,5 m geçer ve 1,5 m'de
+  solar. Boyanın yarı ağırlığı asfaltın kenarından ~3,3 m yerine ~1,25 m
+  uzakta. Tarifte `paintMargin`, `paintFalloff` ve `groundMargin`; spline
+  segmentinde `paint.width` ve `paint.falloff`. Tarla yolu ve `LocalBase` aynı.
+- **Alt sınır.** 2 km dünyada arazi ızgarası 2 m; 1,5 m'den kısa solma boyanın
+  kenarını parçalar.
+- **Bitki.** Bitkiler yola yaklaştı. Üç dünyada yolda ağaç, çalı ya da kaya yok;
+  en yakın ağaç boyanın kenarından 0,74 m, çalı 0,53 m uzakta.
+  `pathCorridor.mjs` artık boyanan genişliği ölçer.
+- **Ölçüm** (`PriVillage` sürüşü, 1080p `high`, geniş ve dar bant dönüşümlü,
+  ikişer tur). Kare ortalaması 16,3–16,6 ms ve p95 33–34 ms, ikisinde aynı. GPU
+  medyanı 10,1–10,2'den 10,9 ms'ye çıktı. p95 sabahki kayıttan (20,9 ms) yüksek,
+  ama geniş bantta da öyle; fark daraltmadan gelmiyor, nedeni araştırılmadı.
+- **Kontrol.** Arazi yükseklikleri ve eski dünyaların özetleri değişmedi.
+  Etkilenen testler geçti, gerçek WebGPU'da 74 çekim hatasız:
+  `.forge-cache/pri/pri5/`, önce / sonra `.forge-cache/pri/daraltma.jpg`. Tam
+  kapı koşulmadı.
+- **Sonraya kalan.** Kavşakta yollar kesik bitiyor (PRI.6), köprü tabliyesi
+  greybox (PRI.10), `gravel` fiziksel materyalinin sürüş hissi denenmedi.
+
 17 Aralık 2026 · v0.17. PRI.5 uygulandı (`aaf305b5`, `a3b3e64a`, `1b30c01a`,
 `81b02aae`). Görsel kabul kullanıcıda.
 
@@ -697,7 +720,8 @@ kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
 - **Yeni fiziksel materyal.** `gravel` (çakıl ve tarla yolu): asfalttan az tutuş,
   biraz yuvarlanma direnci. Sürüş hissi denenmedi.
 - **Açık kalan.** Asfaltın iki yanında geniş toprak bandı duruyor: boya 9 m, mesh
-  5,4–6,6 m. Daraltmak arazi boyasını değiştirir, bu yüzden dokunulmadı.
+  5,4–6,6 m. Daraltmak arazi boyasını değiştirir, bu yüzden dokunulmadı (v0.18'de
+  daraltıldı).
   Kavşakta yollar kesik bitiyor (PRI.6), köprü tabliyesi greybox (PRI.10).
 
 17 Aralık 2026 · v0.16. PRI.4 görsel kabulle kapandı. Kullanıcının isteğiyle

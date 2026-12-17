@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.158 · 2026-12-17 — §8 PRI.5 yol aileleri, sokak ve örtü varyantı.
+**Güncelleme** v1.159 · 2026-12-17 — §8 PRI.5 kabulü, yol boyası ile düzlenen zemin ayrımı.
+
+**Önceki güncelleme** v1.158 · 2026-12-17 — §8 PRI.5 yol aileleri, sokak ve örtü varyantı.
 
 **Önceki güncelleme** v1.157 · 2026-12-16 — §4.9 otomatik hava ve geçişte Sky Light yakalama adımı.
 
@@ -3322,14 +3324,16 @@ sayarak bir kez daha çözülür (`2fb81939`). Üretilen yolun yüksekliği zemi
 kopyalamaz: `roadProfileSmooth.ts` aynı sınırlar içinde eğim değişimini en aza
 indirir, yumuşaklık yol sınıfından gelir (`71585507`).
 
-**PRI.5 uygulaması** (`aaf305b5`, `a3b3e64a`, `1b30c01a`, `81b02aae`). Bölge
+**PRI.5 uygulaması** (`aaf305b5`, `a3b3e64a`, `1b30c01a`, `81b02aae`, `3a974ddc`). Bölge
 profilinin `streets` alanı yerleşim içi sokakların, `roadVariants` arazi örtüsüne
 göre değişen sınıfların tarifini verir; varyant tarifler çözülmeden uygulanır.
 Tarif ortası açık iki iz (`carriageway.centre`), bakım materyali ve boya ağırlığı
 taşır. İki izli yolda çim, spline segmentinin `mesh.clear` şeritleriyle ayıklanır.
 Üretilmiş modülün çizgisi `roadCentreline.ts`'te yuvarlanır; mesh, collider ve çim
 ayıklama onu paylaşır, arazi planlanan çizgide kalır. Araziye oturan modül gölge
-düşürmez.
+düşürmez. Yol, düzlediği zeminden dar boyayabilir: spline noktasının genişliği ve
+solması zemini, segmentin `paint.width` ve `paint.falloff` alanları boyayı
+belirler; verilmezse boya zeminle aynıdır. Kullanıcı görsel sonucu onayladı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
