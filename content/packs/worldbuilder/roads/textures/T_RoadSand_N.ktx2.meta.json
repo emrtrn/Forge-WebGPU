@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_487f458990b94cb3a6919a087ec45557",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dario Barresi",
+    "url": "https://polyhaven.com/a/gravelly_sand"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

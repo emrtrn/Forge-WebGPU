@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_8fe9e60267b24fbb834ee9c79a8eadde",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Amal Kumar",
+    "url": "https://polyhaven.com/a/rocky_trail"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

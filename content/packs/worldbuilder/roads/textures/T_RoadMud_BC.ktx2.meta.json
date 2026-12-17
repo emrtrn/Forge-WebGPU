@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_ea3653b54d194e518756e23109c16739",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/brown_mud_03"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

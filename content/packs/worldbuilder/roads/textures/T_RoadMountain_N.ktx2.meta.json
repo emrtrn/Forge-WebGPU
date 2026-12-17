@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_89468b374dfd4550aa1e71026b66d446",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Rob Tuytel, Rico Cilliers",
+    "url": "https://polyhaven.com/a/dry_mud_field_001"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

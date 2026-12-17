@@ -12,7 +12,9 @@
     "material": "ast_e70c5b1f82a64d3e9fb8046ad3c9275f",
     "weathered": null,
     "neglected": null,
-    "physicalMaterial": "gravel"
+    "physicalMaterial": "gravel",
+    "wetMaterial": "mud",
+    "softDepth": 0.08
   },
   "left": [
     {

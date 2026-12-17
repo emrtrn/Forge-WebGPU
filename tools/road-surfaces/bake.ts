@@ -66,6 +66,26 @@ const SURFACES: Readonly<Record<string, Surface>> = {
     source: "concrete_floor_worn_001", metres: 3.0, size: 1024, mean: [158, 155, 148], roughness: 0.85,
     ids: { BC: "ast_f9ce659def49411bad3522176465bfb9", N: "ast_1c9257c1dd314f50be940d084036542d", ORM: "ast_5b59f4db36bd42dcbee333aed04d0cb0" },
   },
+  Mud: {
+    source: "brown_mud_03", metres: 1.3, size: 1024, mean: [112, 93, 72], even: true,
+    ids: { BC: "ast_ea3653b54d194e518756e23109c16739", N: "ast_143521a1789e4e7fa80132343a5bcea4", ORM: "ast_655b8831f0c142efbdc41d95a549b77c" },
+  },
+  Rocky: {
+    source: "rocky_trail", metres: 2, size: 1024, mean: [138, 127, 112], even: true,
+    ids: { BC: "ast_06c8804736714f68a74ef7aaf15fa6e3", N: "ast_8fe9e60267b24fbb834ee9c79a8eadde", ORM: "ast_e303c5e04c7c482cb7896bf6d39468f0" },
+  },
+  Forest: {
+    source: "forest_ground_04", metres: 3.15, size: 1024, mean: [134, 122, 104], even: true,
+    ids: { BC: "ast_a93f6500fc3448eda463d8ceca903d26", N: "ast_cc790f03a9b8430ea361f6c81585fcd4", ORM: "ast_22b3e09673134bb6bfbc585d124ba680" },
+  },
+  Mountain: {
+    source: "dry_mud_field_001", metres: 3, size: 1024, mean: [156, 136, 110], even: true,
+    ids: { BC: "ast_fe2e0a7b4eea4cb1ae887e59372d0a2e", N: "ast_89468b374dfd4550aa1e71026b66d446", ORM: "ast_d0d46efb33314aea8a1915a4b4f405b5" },
+  },
+  Sand: {
+    source: "gravelly_sand", metres: 2.48, size: 1024, mean: [190, 165, 128], even: true, roughness: 0.92,
+    ids: { BC: "ast_9d50c03d2c124889a1dd12a14df49597", N: "ast_487f458990b94cb3a6919a087ec45557", ORM: "ast_60ded76afff34fb39c8dba40046c0ed0" },
+  },
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));

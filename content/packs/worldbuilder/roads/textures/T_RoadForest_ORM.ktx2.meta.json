@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_22b3e09673134bb6bfbc585d124ba680",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Rob Tuytel, Rico Cilliers",
+    "url": "https://polyhaven.com/a/forest_ground_04"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}
