@@ -18,12 +18,15 @@
 // - Not picked: a click goes through a road to its terrain (Forge).
 // - The World collider comes from the same generator and follows the visible set. It carries
 //   the model's `collision.physicalMaterial` (a road recipe's surface, T27 / PRI.2), so a wheel
-//   on an asphalt or gravel module grips as its surface says.
+//   on an asphalt or gravel module grips as its surface says. A soft road, or one rain turns to mud, answers
+//   through the terrain's surface sampler (roadSurface.ts, PRI.8c) and draws its fresh tracks (roadTracks.ts).
 
+import { uniform } from "three/tsl";
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Quaternion, Sphere, Box3, Vector3, type Camera, type Material } from "three/webgpu";
 import type { ActorId, Vec3 } from "../../core/index.ts";
 import { composeMat4 } from "../../engine/math/affine.ts";
 import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
@@ -32,9 +35,13 @@ import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import { buildRoadMeshes, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
+import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
+import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
+import { roadWorldMaterial } from "../materials/roadTracks.ts";
+import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { modelParts } from "../resources/modelParts.ts";
 import { slotMaterialIds } from "../resources/modelSlots.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
@@ -81,11 +88,15 @@ export interface RoadMeshesOptions {
   readonly component?: string;
   readonly name: string;
   readonly input: () => RoadMeshInput;
+  /** The world's runtime tracks; a soft road draws them. */
+  readonly tracks?: TerrainTracks;
 }
 
 interface RoadSet {
   readonly batches: InstanceBatch[];
   readonly geometries: BufferGeometry[];
+  /** This set's own copies of road materials. */
+  readonly materials: Material[];
   readonly keys: string[];
   readonly colliders: readonly RoadCollider[];
   readonly origin: Vec3;
@@ -98,6 +109,8 @@ interface RoadCollider {
   readonly primitive: ColliderPrimitive;
   /** The model's `collision.physicalMaterial`; absent is the physics default. */
   readonly material?: string;
+  /** A generated road's surface as wheels meet it. */
+  readonly surface?: RoadSurface;
 }
 
 /** A template part in model root space, as the generator reads it. */
@@ -125,6 +138,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   const component = options.component ?? "terrain";
   const physics = ctx.world.services.get(StaticCollisionSourceKey);
   let registered: string[] = [];
+  const residency = () => ctx.world.services.get(TerrainResidencyKey);
+  const soaked = uniform(0);
   const group = new Group();
   group.name = `${name}/roads`;
   let drawn: RoadSet | null = null;
@@ -139,6 +154,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     if (!set) return;
     for (const batch of set.batches) batch.dispose();
     for (const geometry of set.geometries) geometry.dispose();
+    for (const material of set.materials) material.dispose();
     for (const key of set.keys) ctx.resources.release(key);
   };
 
@@ -182,6 +198,33 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     const models = new Map<string, RoadMeshModel>();
     const batches: InstanceBatch[] = [];
     const geometries: BufferGeometry[] = [];
+    const worldMaterials = new Map<Material, Material>();
+    const prepared = ctx.world.services.get(PreparedPhysicsKey)?.model;
+    const physicalMaterials = new Map<string, string | undefined>();
+    const physicalMaterialOf = (assetId: string): string | undefined => {
+      if (!physicalMaterials.has(assetId)) {
+        const settings = prepared?.(assetId)?.settings as { physicalMaterial?: unknown } | undefined;
+        const id = settings?.physicalMaterial;
+        physicalMaterials.set(assetId, typeof id === "string" && id ? id : undefined);
+      }
+      return physicalMaterials.get(assetId);
+    };
+    const surfaceOf = (assetId: string): RoadSurface | null => {
+      const section = models.get(assetId)?.roadModule?.section;
+      return section ? { material: physicalMaterialOf(assetId) ?? null, wet: section.soil?.wet ?? null, softDepth: section.soil?.softDepth ?? 0 } : null;
+    };
+    /** A carriageway's material as this world draws it: fresh tracks, water in its ruts. */
+    const carriagewayLook = (assetId: string, part: number, source: InstancePart["material"]): InstancePart["material"] => {
+      const road = models.get(assetId)?.roadModule, surface = surfaceOf(assetId);
+      if (!road || !surface || Array.isArray(source) || part !== road.partOf[road.section.pieces.find(({ kind }) => kind === "carriageway")!.material]) return source;
+      let own = worldMaterials.get(source);
+      if (!own) {
+        own = roadWorldMaterial(source, options.tracks ? { tracks: options.tracks, surface, soaked } : null, !!road.section.relief) ?? source;
+        worldMaterials.set(source, own);
+      }
+      return own;
+    };
+    const ownMaterials = (): Material[] => [...worldMaterials].filter(([source, own]) => own !== source).map(([, own]) => own);
     try {
       const visible = { splines: (input.def.splines ?? []).filter((spline) => !spline.hidden) };
       await Promise.all(landscapeSplineMeshAssetIds(visible).map(async (id) => {
@@ -221,7 +264,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       for (const chunk of built.chunks) {
         const { template, parts: own } = templates.get(chunk.assetId)!, part = own[chunk.part]!;
         const over = chunk.over && templates.get(chunk.over.assetId)!;
-        const material = over ? await strewnMaterial(template, part, [over.template, over.parts[chunk.over!.part]!], keys) : part.material;
+        const material = over ? await strewnMaterial(template, part, [over.template, over.parts[chunk.over!.part]!], keys) : carriagewayLook(chunk.assetId, chunk.part, part.material);
         const geometry = new BufferGeometry();
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
@@ -262,19 +305,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       });
       const colliders: RoadCollider[] = [];
       if (physics) {
-        const prepared = ctx.world.services.get(PreparedPhysicsKey)?.model;
-        const materials = new Map<string, string | undefined>();
-        const materialOf = (assetId: string): string | undefined => {
-          if (!materials.has(assetId)) {
-            const settings = prepared?.(assetId)?.settings as { physicalMaterial?: unknown } | undefined;
-            const id = settings?.physicalMaterial;
-            materials.set(assetId, typeof id === "string" && id ? id : undefined);
-          }
-          return materials.get(assetId);
-        };
         const collider = (primitive: ColliderPrimitive, assetId: string): RoadCollider => {
-          const material = materialOf(assetId);
-          return material ? { primitive, material } : { primitive };
+          const material = physicalMaterialOf(assetId), surface = surfaceOf(assetId);
+          return { primitive, ...(material ? { material } : {}), ...(surface ? { surface } : {}) };
         };
         const mixed = source.splines.some((spline) => spline.segments.some((segment) => segment.mesh?.collision === false));
         const { chunks, instances } = mixed ? buildRoadMeshes(source, models, { cellSize: ROAD_CHUNK_CELL, collisionOnly: true }) : built;
@@ -292,11 +325,12 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      return { batches, geometries, keys, colliders, origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length, triangles, problems } };
+      return { batches, geometries, materials: ownMaterials(), keys, colliders, origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length, triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
       for (const geometry of geometries) geometry.dispose();
-      return { batches: [], geometries: [], keys, colliders: [], origin: [0, 0, 0],
+      for (const material of ownMaterials()) material.dispose();
+      return { batches: [], geometries: [], materials: [], keys, colliders: [], origin: [0, 0, 0],
         stats: { ...NO_STATS, problems: [...problems, error instanceof Error ? error.message : String(error)] } };
     }
   };
@@ -341,6 +375,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     },
     stats: () => ({ ...(drawn?.stats ?? next?.stats ?? NO_STATS), building: building > 0 || next !== null || rebuildAt !== null }),
     sync(camera) {
+      const weather = ctx.world.services.get(WorldEnvironmentKey)?.controller;
+      soaked.value = weather?.weatherDrivesSurface ? weather.current()?.surface.wetness ?? 0 : 0;
       if (rebuildAt !== null && performance.now() >= rebuildAt) rebuild();
       const scale = ctx.quality().foliageCullDistanceScale;
       for (const set of [drawn, next]) {
@@ -355,9 +391,11 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         next = null;
         if (physics) {
           physics.remove(registered);
-          registered = drawn.colliders.map(({ primitive, material }, index) => {
+          residency()?.removeRoads(registered);
+          registered = drawn.colliders.map(({ primitive, material, surface }, index) => {
             const id = `road:${actor}/${component}/${index}`;
             physics.add(id, actor, component, drawn!.origin, primitive, material);
+            if (surface) residency()?.addRoads([id], surface);
             return id;
           });
         }
@@ -370,6 +408,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       disposeSet(drawn);
       disposeSet(next);
       physics?.remove(registered);
+      residency()?.removeRoads(registered);
       registered = [];
       drawn = next = null;
       group.removeFromParent();

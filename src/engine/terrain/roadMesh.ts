@@ -15,7 +15,8 @@ import { roundedRoadChain } from "./roadCentreline.ts";
 import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
-import type { RoadSection } from "../procgen/road/roadSection.ts";
+import { ROAD_HOLLOW_ATTRIBUTE, reliefFade, roadReliefAt } from "./roadRelief.ts";
+import type { RoadRelief, RoadSection } from "../procgen/road/roadSection.ts";
 import { pathSegmentLengths, samplePathAtDistance, type SampledPath } from "./roadPath.ts";
 
 export interface RoadMeshAttribute {
@@ -78,6 +79,7 @@ const WORLD_FORWARD: Vec3 = [0, 0, 1];
 type Extent = { readonly min: number; readonly max: number };
 type NormalAt = TerrainSplineMeshSource["normalAt"];
 type Rotation = { cosine: number; sine: number };
+type BendRelief = { profile: RoadRelief; half: number; ends?: readonly [number, number] };
 
 function rotation(degrees: number): Rotation {
   const radians = (degrees * Math.PI) / 180;
@@ -194,6 +196,7 @@ function deformPart(
   yaw: Rotation,
   sampledPath: SampledPath,
   fitToGround = false,
+  relief?: BendRelief,
 ): RoadMeshPart | null {
   const sourceLength = extent.max - extent.min;
   const pathStart = path.pathDistanceStart ?? 0;
@@ -214,6 +217,9 @@ function deformPart(
   const longitudinalUv = uv ? resolveLongitudinalSplineUv(values, uv, extent) : { component: 1, perMetre: null };
   const uvValues = uv?.values.slice();
   const profileHeight = fitToGround ? new Float32Array(values.length / 3) : null;
+  const hollow = relief && profileHeight ? new Float32Array(profileHeight.length) : null;
+  const groundBlend = relief ? (otherAttributes._groundblend ?? otherAttributes._GROUNDBLEND)?.values : undefined;
+  const profileEdge = relief ? Math.fround(relief.half) : 0;
   const distanceStart = path.distanceStart ?? 0;
   const bank = Math.abs(path.bank) > MIN_LENGTH ? rotation(path.bank) : null;
 
@@ -245,7 +251,21 @@ function deformPart(
     values[i] = centre[0] + right[0] * x + (fitToGround ? 0 : up[0] * y) + path.offset[0];
     values[i + 1] = centre[1] + height;
     values[i + 2] = centre[2] + right[2] * x + (fitToGround ? 0 : up[2] * y) + path.offset[2];
-    if (profileHeight) profileHeight[i / 3] = height;
+    const vertex = i / 3;
+    if (profileHeight) {
+      profileHeight[vertex] = height;
+      // Upright strip faces can have an inward UV offset even though they sit on the edge.
+      if (relief && hollow && uv && groundBlend?.[vertex] === 0 && Math.abs(position!.values[i]!) < profileEdge) {
+        const u = uv.values[vertex * uv.size]!;
+        const along = t === 1 ? pathEnd : pathStart + distance;
+        const fade = relief.ends ? reliefFade(along, ...relief.ends) : 1;
+        if (fade > 0 && Math.abs(u) <= relief.half + 1e-3) {
+          const surface = roadReliefAt(relief.profile, relief.half, u, values[i]!, values[i + 2]!);
+          profileHeight[vertex] = height + surface.height * fade;
+          hollow[vertex] = surface.hollow * fade;
+        }
+      }
+    }
     if (uv && uvValues) uvValues[i / 3 * uv.size + longitudinalUv.component] = longitudinalUv.perMetre === null
       ? (distanceStart + distance) / sourceLength
       : (distanceStart + distance) * longitudinalUv.perMetre;
@@ -255,6 +275,7 @@ function deformPart(
     ...otherAttributes, position: { size: 3, values },
     ...(uv && uvValues ? { uv: { size: uv.size, values: uvValues } } : {}),
     ...(profileHeight ? { profileHeight: { size: 1, values: profileHeight } } : {}),
+    ...(hollow ? { [ROAD_HOLLOW_ATTRIBUTE]: { size: 1, values: hollow } } : {}),
   };
   return { attributes, indices: part.indices };
 }
@@ -429,12 +450,21 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
   const yaw = rotation(chain.yawOffset);
   const extent = forwardExtent(model.parts, yaw);
   const ground = chain.alignToTerrain ? source.ground : undefined;
-  const half = model.roadModule!.section.carriagewayWidth / 2;
+  const section = model.roadModule!.section;
+  const half = section.carriagewayWidth / 2;
+  const relief: BendRelief | undefined = ground && section.relief ? {
+    profile: section.relief, half,
+    ...(chain.closed && run.from === 0 && run.to === sampledPath.total ? {} : { ends: [run.from, run.to] }),
+  } : undefined;
   const cuts = runCuts(run);
   const pieces = new Map<string, { assetId: string; part: number; over?: RoadMeshChunk["over"]; list: RoadMeshPart[] }>();
   const push = (assetId: string, part: number, piece: RoadMeshPart, over?: RoadMeshChunk["over"]): void => {
     const key = `${assetId}|${part}|${over ? `${over.assetId}|${over.part}` : ""}`;
     const entry = pieces.get(key);
+    if (models.get(assetId)!.roadModule!.section.relief && !piece.attributes[ROAD_HOLLOW_ATTRIBUTE]) {
+      const values = new Float32Array(piece.attributes.position!.values.length / 3);
+      piece = { ...piece, attributes: { ...piece.attributes, [ROAD_HOLLOW_ATTRIBUTE]: { size: 1, values } } };
+    }
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
     if (entry) entry.list.push(fitted);
     else pieces.set(key, { assetId, part, ...(over ? { over } : {}), list: [fitted] });
@@ -448,7 +478,7 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     for (const [start, end] of copiesBetween(from, to, extent.max - extent.min)) {
       const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
       parts.forEach((part, index) => {
-        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined);
+        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined, relief);
         if (piece) push(chain.assetId, index, piece);
       });
     }

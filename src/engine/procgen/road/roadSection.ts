@@ -6,6 +6,28 @@ export type RoadStripKind = (typeof ROAD_STRIP_KINDS)[number];
 /** Terrain strips widen the corridor without adding mesh. */
 export const GROUND_ONLY_STRIPS: readonly RoadStripKind[] = ["verge", "ditch"];
 
+export const ROAD_RELIEF_WANDER = 0.12;
+export const ROAD_RELIEF_WALL = 0.3;
+export const ROAD_RELIEF_EDGE_FADE = 0.45;
+
+export interface RoadReliefInput {
+  readonly ruts: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly centre: number;
+  readonly bumps: number;
+}
+
+export type RoadRelief = RoadReliefInput;
+
+/** What the carriageway's ground becomes under rain and wheels (engine/terrain/roadSurface.ts). */
+export interface RoadSoil {
+  /** The physical material it turns into when soaked; null keeps its own. */
+  readonly wet: string | null;
+  /** Depth of the soft layer over the compacted bed, metres; 0 keeps the material's own. */
+  readonly softDepth: number;
+}
+
 export interface RoadStripInput {
   readonly kind: RoadStripKind;
   readonly width: number;
@@ -26,6 +48,8 @@ export interface RoadRecipeInput {
     readonly material: string | null;
     /** A surface of loose material: it spills over a hard one it meets. */
     readonly loose?: boolean;
+    readonly relief?: RoadReliefInput;
+    readonly soil?: RoadSoil;
   };
   /** Each side runs from the carriageway outward. Left is -X. */
   readonly left: readonly RoadStripInput[];
@@ -81,6 +105,8 @@ export interface RoadSection {
   readonly sidewalk?: { readonly from: number; readonly height: number };
   /** The carriageway is loose material (roadTransitions.ts). */
   readonly loose?: true;
+  readonly relief?: RoadRelief;
+  readonly soil?: RoadSoil;
 }
 
 type UnslottedPiece = Omit<RoadSectionPiece, "material"> & { readonly material: string | null };
@@ -91,6 +117,21 @@ function positive(value: number, field: string): void {
 
 function nonNegative(value: number, field: string): void {
   if (!Number.isFinite(value) || value < 0) throw new Error(`${field} must be finite and >= 0`);
+}
+
+function sectionRelief({ relief, centre }: RoadRecipeInput["carriageway"], half: number): RoadRelief | undefined {
+  if (!relief) return;
+  for (const field of ["ruts", "width", "depth", "centre", "bumps"] as const) nonNegative(relief[field], `carriageway.relief.${field}`);
+  if (relief.centre > 1) throw new Error("carriageway.relief.centre must be <= 1");
+  if (relief.depth === 0 && relief.bumps === 0) return;
+  if (centre > 0) throw new Error("carriageway.relief requires carriageway.centre to be 0");
+  if (relief.depth > 0) {
+    positive(relief.width, "carriageway.relief.width");
+    const reach = relief.width / 2 + ROAD_RELIEF_WALL + ROAD_RELIEF_WANDER;
+    if (relief.ruts < reach) throw new Error("carriageway.relief rut walls must stay on their side of the centre line");
+    if (relief.ruts + reach > half - ROAD_RELIEF_EDGE_FADE) throw new Error("carriageway.relief rut walls must end before the carriageway edge fade");
+  }
+  return relief;
 }
 
 function edgeProfile(edge: RoadRecipeInput["edge"], x: number, y: number, direction: -1 | 1): RoadProfilePoint[] {
@@ -156,6 +197,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
 
   const carriagewayWidth = lanes * laneWidth;
   const half = carriagewayWidth / 2;
+  const relief = sectionRelief(carriageway, half);
   const middle: UnslottedPiece[] = [];
   const tracks: [number, number][] = [];
   const top = (x: number): RoadProfilePoint => ({ x, y: edge.lift, groundBlend: 0 });
@@ -172,9 +214,13 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     const clearance = edge.width / 2;
     tracks.push([-half - clearance, -inner + clearance], [inner - clearance, half + clearance]);
   } else {
+    const steps = Math.ceil(half / 0.22);
     middle.push({
       kind: "carriageway", side: 0, material: surface,
-      points: [top(-half), { x: 0, y: edge.lift + crown * half, groundBlend: 0 }, top(half)],
+      points: relief ? Array.from({ length: 2 * steps + 1 }, (_, i) => {
+        const x = (i - steps) / steps * half;
+        return { x, y: edge.lift + crown * (half - Math.abs(x)), groundBlend: 0 };
+      }) : [top(-half), { x: 0, y: edge.lift + crown * half, groundBlend: 0 }, top(half)],
     });
   }
   const left = buildSide(input, -1, half);
@@ -195,6 +241,8 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
     ...(carriageway.loose ? { loose: true as const } : {}),
+    ...(relief ? { relief } : {}),
+    ...(carriageway.soil ? { soil: carriageway.soil } : {}),
     ...(walks.length ? { sidewalk: walks[0]! } : {}),
     ...(ditch ? { ditch: { width: ditch.width, depth: -ditch.height } } : {}),
   };

@@ -2,7 +2,7 @@
 // widths for World Builder, and the GUID of the straight module `forge generate` writes for it.
 
 import { generatedOutputId } from "../recipeOutput.ts";
-import { roadSection, type RoadRecipeInput, type RoadStripInput } from "./roadSection.ts";
+import { roadSection, type RoadRecipeInput, type RoadReliefInput, type RoadStripInput } from "./roadSection.ts";
 
 /** The fields of a normalised `forge.roadRecipe` document this reads (features/procgen/schema.ts owns them). */
 export interface RoadRecipeDocument {
@@ -16,6 +16,9 @@ export interface RoadRecipeDocument {
     readonly weathered?: string | null;
     readonly neglected?: string | null;
     readonly physicalMaterial: string;
+    readonly wetMaterial?: string;
+    readonly softDepth?: number;
+    readonly relief?: RoadReliefInput;
   };
   readonly left: readonly Partial<RoadStripInput>[];
   readonly right: readonly Partial<RoadStripInput>[];
@@ -52,6 +55,8 @@ function strips(value: unknown): RoadStripInput[] {
 /** The section input of a recipe document, with defaults for older recipes. */
 export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
   const { carriageway, condition, edge, module } = data;
+  const { relief, softDepth = 0 } = carriageway;
+  const wet = material(carriageway.wetMaterial);
   const weathered = condition === "weathered" || condition === "neglected" ? material(carriageway.weathered) : null;
   const neglected = condition === "neglected" ? material(carriageway.neglected) : null;
   return {
@@ -59,6 +64,8 @@ export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
       lanes: carriageway.lanes, laneWidth: carriageway.laneWidth, centre: carriageway.centre ?? 0, crown: carriageway.crown,
       material: neglected ?? weathered ?? material(carriageway.material),
       ...(LOOSE_MATERIALS.has(carriageway.physicalMaterial) ? { loose: true } : {}),
+      ...(relief && (relief.depth !== 0 || relief.bumps !== 0) ? { relief } : {}),
+      ...(wet || softDepth > 0 ? { soil: { wet, softDepth } } : {}),
     },
     left: strips(data.left),
     right: strips(data.right),

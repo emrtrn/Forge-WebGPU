@@ -277,7 +277,7 @@ export default defineRenderBinding({
       entry.view = view;
       ctx.root.add(view.mesh);
       entry.roads = createRoadMeshes({
-        ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`,
+        ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`, tracks,
         input: () => ({
           def: session?.world.def ?? def,
           tiles: session ? session.world.tiles : (terrain.tiles ?? document.tiles),

@@ -24,17 +24,22 @@
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type NodeMaterial } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
+import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
 
 type Node = any;
+/** How hollow a rut's floor counts for the standing water (surfaceCover.ts `cavity`). */
+const HOLLOW_CAVITY = 0.85;
 const TSL = TSLTyped as unknown as Record<string, any>;
 
 /** Where a built `forge.material` keeps its `weather` group (surfaceMaterial.ts). */
 export const MATERIAL_WATERLINE_KEY = "forgeWaterline";
 export const MATERIAL_WEATHER_KEY = "forgeWeather";
+/** Set where the mesh carries `ROAD_HOLLOW_ATTRIBUTE`: water gathers in those hollows first (roads plan PRI.8d). */
+export const MATERIAL_HOLLOW_KEY = "forgeHollow";
 
 const WETTING = "forgeWeatherWetting";
 const POROSITY = "forgeWeatherPorosity";
@@ -149,6 +154,10 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     const waterline = material.userData[MATERIAL_WATERLINE_KEY] === true;
     const shape = waterline ? `${kind}:waterline` : kind;
     const key = `${cover.key}:${shape}`;
+    if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
+      const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);
+      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline);
+    }
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
     if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline);
     const existing = shapes.get(shape);

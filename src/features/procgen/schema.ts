@@ -344,6 +344,15 @@ export const RoadRecipeFields = {
     weathered: assetRef({ assetType: "forge.material", hint: "Eskimiş yolun kaplaması; boşsa taşıt yolunun ana materyali kullanılır." }),
     neglected: assetRef({ assetType: "forge.material", hint: "Bakımsız yolun kaplaması; boşsa sırayla eskimiş kaplama ve ana materyal kullanılır." }),
     physicalMaterial: text({ default: "default", hint: "Yol collider'ının fiziksel materyali (tekerlek tutuşu, T27): default, stone, gravel, sand, mud, snow…" }),
+    wetMaterial: text({ default: "", label: "Wet Material", hint: "Yol ıslandıkça dönüştüğü fiziksel materyal (toprak yol için mud); kuruyunca eskisine döner. Boşsa yağmur tutuşu değiştirmez." }),
+    softDepth: num({ min: 0, max: 0.3, default: 0, label: "Soft Depth (m)", hint: "Sıkışmış tabanın üstündeki yumuşak tabakanın kalınlığı: tekerlek en çok bu kadar batar, metre. 0: materyalin kendi derinliği. Sert materyalde etkisizdir." }),
+    relief: object({
+      ruts: num({ min: 0.3, max: 2.5, default: 0.95, label: "Rut Offset (m)", hint: "Orta çizgiden her tekerlek izinin ortasına uzaklık, metre." }),
+      width: num({ min: 0.2, max: 2, default: 0.7, label: "Rut Width (m)", hint: "Tekerlek izi tabanının genişliği, metre." }),
+      depth: num({ min: 0, max: 0.3, default: 0, label: "Rut Depth (m)", hint: "İzin yanındaki yüzeyin iz tabanından yüksekliği, metre." }),
+      centre: num({ min: 0, max: 1, default: 0.6, label: "Centre Rise", hint: "İzler arasındaki şeridin yüksekliğinin iz derinliğine oranı." }),
+      bumps: num({ min: 0, max: 0.15, default: 0, label: "Bumps (m)", hint: "İz tabanları dahil yüzey engebesinin genliği, metre." }),
+    }, { label: "Relief", hint: "Zemine oturan taşıt yolunda tekerlek izleri ve engebe." }),
   }, { hint: "Ortadaki taşıt yolu." }),
   left: array(roadStrip, {
     default: [{ kind: "shoulder", width: 0.5, height: 0, material: null }],

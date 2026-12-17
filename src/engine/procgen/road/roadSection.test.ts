@@ -1,5 +1,6 @@
 import assert from "node:assert";
 import { test } from "vitest";
+import { roadRecipeInput } from "./roadRecipe.ts";
 import { roadSection } from "./roadSection.ts";
 import type { RoadRecipeInput, RoadStripInput } from "./roadSection.ts";
 
@@ -132,4 +133,37 @@ test("rejects invalid dimensions and non-finite values with the field name", () 
     [{ groundMargin: -1 }, /groundMargin/],
   ];
   for (const [change, message] of cases) assert.throws(() => roadSection({ ...recipe, ...change }), message);
+});
+
+const relief = { ruts: 0.95, width: 0.7, depth: 0.2, centre: 0.6, bumps: 0.04 };
+const withRelief = { ...recipe.carriageway, laneWidth: 4.6, relief };
+
+test("a recipe's relief subdivides the original linear crown evenly", () => {
+  const input = roadRecipeInput({ ...recipe, carriageway: { ...withRelief, physicalMaterial: "mud" } });
+  const section = roadSection(input);
+  assert.deepStrictEqual(section.relief, relief);
+  const { points } = section.pieces.find(({ kind }) => kind === "carriageway")!;
+  const half = withRelief.laneWidth / 2;
+  assert.deepStrictEqual([points[0]!.x, points[(points.length - 1) / 2]!.x, points.at(-1)!.x], [-half, 0, half]);
+  const step = points[1]!.x - points[0]!.x;
+  assert.ok(step <= 0.22);
+  for (const [i, { x, y, groundBlend }] of points.entries()) {
+    assert.strictEqual(groundBlend, 0);
+    assert.ok(Math.abs(y - (recipe.edge.lift + withRelief.crown * (half - Math.abs(x)))) < 1e-12);
+    if (i > 0) assert.ok(Math.abs(x - points[i - 1]!.x - step) < 1e-12);
+  }
+});
+
+test("relief parameters are finite and leave room for both wandering walls and the edge fade", () => {
+  const cases = [
+    [{ ruts: NaN }, /relief.ruts.*finite/], [{ width: 0 }, /relief.width.*> 0/],
+    [{ depth: -0.1 }, /relief.depth/], [{ centre: 1.1 }, /relief.centre.*<= 1/], [{ bumps: Infinity }, /relief.bumps/],
+    [{ ruts: 0.75 }, /centre line/], [{ ruts: 1.1 }, /edge fade/],
+  ] as const;
+  for (const [change, error] of cases) {
+    assert.throws(() => roadSection({ ...recipe, carriageway: { ...withRelief, relief: { ...relief, ...change } } }), error);
+  }
+  assert.throws(() => roadSection({ ...recipe, carriageway: { ...withRelief, centre: 1.5 } }), /relief.*carriageway.centre/);
+  const bumpsOnly = { ...relief, width: 0, ruts: 0, depth: 0 };
+  assert.deepStrictEqual(roadSection({ ...recipe, carriageway: { ...withRelief, relief: bumpsOnly } }).relief, bumpsOnly);
 });

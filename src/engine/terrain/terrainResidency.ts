@@ -5,6 +5,7 @@ import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
 import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsService.ts";
 import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
 import type { StreamingSource } from "../world/streamingPolicy.ts";
+import { createRoadSurfaceSampler, roadSurfaceResponds, type RoadSurface } from "./roadSurface.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import type { TerrainTileData } from "./terrainTypes.ts";
@@ -41,6 +42,9 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
   const placements = new Map<string, TerrainResidencyHandle>();
   const colliderIds = new Map<string, ReadonlySet<string>>();
   const samplers = new Map<string, TerrainSurfaceSampler>();
+  /** Road colliders whose surface is soft or turns soft (roads plan PRI.8c). */
+  const roads = new Map<string, TerrainSurfaceSampler>();
+  const roadSamplers = new Map<string, TerrainSurfaceSampler>();
   const documents = new Map<string, WorldTerrainDocument>();
   let generation = 0;
   const name = (actor: ActorId, component: string) => `${actor}/${component}`;
@@ -145,7 +149,20 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
     removeActor(actor: ActorId): void {
       for (const [id, handle] of placements) if (id.startsWith(`${actor}/`)) handle.dispose();
     },
+    /** Road colliders with this surface; one that behaves as its plain material keeps its collider's. */
+    addRoads(ids: readonly string[], surface: RoadSurface): void {
+      if (!roadSurfaceResponds(surface)) return;
+      const key = JSON.stringify([surface.material, surface.wet, surface.softDepth]);
+      let sampler = roadSamplers.get(key);
+      if (!sampler) roadSamplers.set(key, (sampler = createRoadSurfaceSampler(surface, readWeather)));
+      for (const id of ids) roads.set(id, sampler);
+    },
+    removeRoads(ids: readonly string[]): void {
+      for (const id of ids) roads.delete(id);
+    },
     samplerFor(id: string) {
+      const road = roads.get(id);
+      if (road) return road;
       const sampler = samplers.get(id);
       return sampler && (sampler.deformable || sampler.source.physicalMaterials.some((material) => material !== null)
         || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
@@ -153,12 +170,17 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
     hasSurfaceTerrain: () => samplers.size > 0,
     /** Some placed terrain has a paint layer that takes tracks (phase 8a). */
     deformable(): boolean {
-      for (const sampler of samplers.values()) if (sampler.deformable) return true;
+      for (const map of [samplers, roads]) for (const sampler of map.values()) if (sampler.deformable) return true;
       return false;
     },
     /** The soft-ground profile at a world point from the first placed terrain that has one (phase 8d: a loaded track's refill rate). */
     deformationAt(point: readonly [number, number, number]) {
       for (const sampler of new Set(samplers.values())) {
+        const sample = sampler.deformationAt(point);
+        if (sample) return sample;
+      }
+      // A road answers for any point, so it only speaks where the ground beside it has nothing to say.
+      for (const sampler of new Set(roads.values())) {
         const sample = sampler.deformationAt(point);
         if (sample) return sample;
       }

@@ -5,6 +5,7 @@ import { cross, pointAt, sub } from "../vector.ts";
 import { generateRoadModule } from "./roadModule.ts";
 import type { RoadModule } from "./roadModule.ts";
 import { roadPreviewStrips } from "./roadPreview.ts";
+import { roadRecipeInput } from "./roadRecipe.ts";
 import type { RoadRecipeInput } from "./roadSection.ts";
 
 const recipe: RoadRecipeInput = {
@@ -188,6 +189,20 @@ test("repeated generation gives identical arrays and GLB bytes", () => {
   const second = generateRoadModule(recipe);
   assert.deepStrictEqual(first, second);
   assert.deepStrictEqual(roadGlb(first), roadGlb(second));
+});
+
+test("disabled relief preserves both unsplit and split section and module bytes", () => {
+  const relief = { ruts: 0.95, width: 0.7, depth: 0, centre: 0.6, bumps: 0 };
+  for (const input of [recipe, splitRecipe]) {
+    const carriageway = { ...input.carriageway, relief };
+    const base = generateRoadModule(input);
+    const disabled = generateRoadModule({ ...input, carriageway });
+    assert.ok(!("relief" in disabled.section));
+    assert.deepStrictEqual(base, disabled);
+    assert.deepStrictEqual(roadGlb(base), roadGlb(disabled));
+    const parsed = roadRecipeInput({ ...input, carriageway: { ...carriageway, physicalMaterial: "default" } });
+    assert.ok(!("relief" in parsed.carriageway));
+  }
 });
 
 test("a kerb's upright faces carry the texture at its own scale", () => {
