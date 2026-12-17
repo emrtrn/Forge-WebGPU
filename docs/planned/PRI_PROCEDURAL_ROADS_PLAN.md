@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.14 · 17 Aralık 2026
+**Sürüm:** v0.15 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2
 ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) sürüyor:
-PRI.4a–c main'de, sırada PRI.4d ve PRI.4e. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.4a–f main'de, PRI.4g'nin çekimleri hazır, görsel kabul bekliyor. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -655,6 +655,28 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.15. PRI.4d–f uygulandı (`000d74ab`, `1830367b`, `8e0657c9`).
+PRI.4g'nin çekimleri hazır, görsel kabul kullanıcıda.
+
+- **Patikalar (4d, 4e):** rastgele dünya landmark'larını ve patikalarını brief'e
+  yazar. Patika planlanan çizgide kurulur; suya yol kadar (20 m) değil, yarı
+  genişliği + 1 m kadar uzak durur. Yola bağlandığı ilk 25 m'den sonra zemini en
+  çok 0,6 m kazar ya da doldurur ve yolla aynı yükseklikte buluşur. Yollar
+  patikadan etkilenmez. 24 dünyada (2 km, altı biçim, tohum 2 ve 3) atlanan
+  patika yok, bütün landmark'lara ulaşılıyor. Zemin ve bağlantı yüksekliği 30°
+  sınırına izin vermezse uyarı yazılır (en dik 35,9°, `hills` tohum 3).
+- **Bitki ve kaya koridoru (4f):** foliage kuralına göl kurallarındaki gibi
+  `avoidPaint` geldi; örtünün meşceresi `avoidRoad` ile açar (ağaç, çalı,
+  devrik odun). Kenarı yola, patikaya ya da pad'e değen serpme kaya
+  yerleşmez; bazıları yolun ortasındaydı. `pathCorridor.mjs` kurulan dünyada
+  koridoru sayar: beş dünyada 1 m içinde ağaç, çalı ya da kaya yok; öncesinde
+  çalı 0,8 m'ye, kaya 5 m'ye kadar giriyordu. `terrainVersion` 3'ten eski
+  dünyalar değişmez.
+- **Çekimler:** `.forge-cache/pri/pri4g/` (patika pozları `trailPoses`).
+- **Açık kalan:** 2 km `coast`, tohum 3'te denize inen iki `track` dik yamaçta 9,4
+  ve 6,1 m yarıyor (sınır 4 m). Ağ patikalardan önce de böyleydi; kurulum
+  uyarı yazıyor.
 
 17 Aralık 2026 · v0.14. PRI.4a–c uygulandı (`745a53e3`, `cabaacac`).
 

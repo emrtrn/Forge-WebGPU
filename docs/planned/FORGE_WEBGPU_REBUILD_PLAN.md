@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+17 Aralık 2026 — v3.25 · [PRI.4](PRI_PROCEDURAL_ROADS_PLAN.md): patikalar (`000d74ab`, `1830367b`) ve bitki koridoru (`8e0657c9`) main'de. Görsel kabul bekliyor.
+
 17 Aralık 2026 — v3.24 · [PRI.4](PRI_PROCEDURAL_ROADS_PLAN.md) sürüyor: harita kenarı (`745a53e3`), landmark ve patika planlayıcıları (`cabaacac`) main'de.
 
 16 Aralık 2026 — v3.23 · [PRI.3](PRI_PROCEDURAL_ROADS_PLAN.md) (yol ağı) görsel kabulle kapandı. Sırada PRI.4 var: harita kenarı, landmark'lar ve patikalar.
