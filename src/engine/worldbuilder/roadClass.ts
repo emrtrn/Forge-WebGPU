@@ -4,7 +4,7 @@
  * class default when the profile has none (World Builder plan v0.4 §5.2).
  * Dependency-free.
  */
-import type { RegionProfile } from "./regionProfile.ts";
+import type { RegionProfile, RoadSpec } from "./regionProfile.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
 export const ROAD_SMOOTH_M: Record<RoadClass, number> = {
@@ -17,6 +17,8 @@ export interface ResolvedRoadClass {
   width: number;
   /** The spline's paint and deform width: a recipe's mesh plus its paint margin, else `width`. */
   paintWidth: number;
+  paintStrength?: number;
+  clear?: RoadSpec["clear"];
   maxSlopeDeg: number;
   minTurnRadius: number;
   meshAsset?: string;
@@ -34,10 +36,17 @@ const DEFAULTS: Record<RoadClass, { width: number; maxSlopeDeg: number; minTurnR
 };
 
 export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass): ResolvedRoadClass {
-  const spec = profile?.roads[roadClass];
+  return resolveSpec(roadClass, profile?.roads[roadClass], `road class ${roadClass}`);
+}
+
+export function resolveStreetClass(profile: RegionProfile | null): ResolvedRoadClass {
+  return profile?.streets ? resolveSpec("local", profile.streets, "streets") : resolveRoadClass(profile, "local");
+}
+
+function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: string): ResolvedRoadClass {
   if (!spec) return { roadClass, ...DEFAULTS[roadClass], paintWidth: DEFAULTS[roadClass].width, specified: false };
   if (spec.recipe && spec.paintWidth === undefined) {
-    throw new Error(`region profile road class ${roadClass}: its recipe is not resolved (resolveRegionProfileRoads)`);
+    throw new Error(`region profile ${label}: its recipe is not resolved (resolveRegionProfileRoads)`);
   }
   const width = spec.width + 2 * spec.shoulder;
   return {
@@ -47,6 +56,8 @@ export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadC
     maxSlopeDeg: spec.maxSlopeDeg,
     minTurnRadius: spec.minTurnRadius,
     ...(spec.meshAsset ? { meshAsset: spec.meshAsset } : {}),
+    ...(spec.paintStrength === undefined ? {} : { paintStrength: spec.paintStrength }),
+    ...(spec.clear === undefined ? {} : { clear: spec.clear }),
     specified: true,
   };
 }

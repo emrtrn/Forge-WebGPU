@@ -81,9 +81,12 @@ export function roadSpline(
     startPointId: points[index]!.id,
     endPointId: point.id,
     deform: { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true },
-    ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: 1 } }),
+    ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: round(road.paintStrength ?? 1) } }),
     ...(road.meshAsset === undefined || path ? {} : {
-      mesh: { enabled: true, assetId: road.meshAsset, alignToTerrain: true, deform: true, collision: true },
+      mesh: {
+        enabled: true, assetId: road.meshAsset, alignToTerrain: true, deform: true, collision: true,
+        ...(road.clear === undefined ? {} : { clear: road.clear.map(([from, to]): [number, number] => [round(from), round(to)]) }),
+      },
     }),
   }));
   return { id, name, smooth: true, points, segments, coordinateSpace: "world" };

@@ -7,7 +7,8 @@
 // Vitest; 2 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { landUseCompatibility, normalizeRegionProfile, type RegionProfile } from "./regionProfile.ts";
+import { applyRoadVariant, landUseCompatibility, normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "./regionProfile.ts";
+import { resolveStreetClass } from "./roadClass.ts";
 import { test } from "vitest";
 
 
@@ -111,3 +112,86 @@ export function registerRegionProfileTests(check: Check): void {
 }
 
 registerRegionProfileTests(test as unknown as Parameters<typeof registerRegionProfileTests>[0]);
+
+const limits = { maxSlopeDeg: 10, minTurnRadius: 8 };
+const stone = { ...limits, recipe: "recipe:stone" };
+const gravel = { ...limits, width: 4, shoulder: 0.25, meshAsset: "mesh:gravel" };
+
+test("street and cover choices normalize both road forms and list their asset paths", () => {
+  const base = neutralProfile();
+  assert.ok(!Object.hasOwn(base, "streets") && !Object.hasOwn(base, "roadVariants"));
+  const { profile, issues } = normalizeRegionProfile({
+    ...neutral(), streets: stone, roadVariants: [
+      { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
+      { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick" } },
+    ],
+  });
+  assert.deepEqual(issues, []);
+  assert.ok(profile);
+  const { streets, roadVariants, ...rest } = profile;
+  assert.deepEqual(rest, base);
+  assert.deepEqual(streets, { ...stone, width: 0, shoulder: 0 });
+  assert.deepEqual(roadVariants, [
+    { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
+    { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick", width: 0, shoulder: 0 } },
+  ]);
+  assert.deepEqual(regionProfileAssetIds(profile).slice(1, 5), [
+    { id: "recipe:stone", where: "streets.recipe" },
+    { id: "mesh:gravel", where: "roadVariants[0].roads.local.meshAsset" },
+    { id: "mesh:gravel", where: "roadVariants[0].streets.meshAsset" },
+    { id: "recipe:brick", where: "roadVariants[1].streets.recipe" },
+  ]);
+
+  for (const cover of ["forest", "steppe", "meadow", null]) {
+    const selected: RegionProfile = structuredClone(profile);
+    applyRoadVariant(selected, cover);
+    assert.ok(!Object.hasOwn(selected, "roadVariants"));
+    const matches = cover === "forest" || cover === "steppe";
+    assert.deepEqual(selected.roads, matches ? { ...base.roads, local: gravel } : base.roads);
+    assert.deepEqual(selected.streets, matches ? gravel : streets);
+  }
+});
+
+test("invalid streets and variants report their paths", () => {
+  const { profile, issues } = normalizeRegionProfile({
+    ...neutral(), streets: { ...gravel, width: 0 },
+    roadVariants: [
+      { covers: ["forest"], roads: { local: { ...stone, recipe: "" } } },
+      { covers: [], streets: stone },
+      { covers: ["bad cover"], streets: gravel },
+      { covers: ["steppe"] },
+    ],
+  });
+  assert.deepEqual(issues, [
+    "streets.width: must be a number 0.5..100",
+    "roadVariants[0].roads.local.recipe: must be a road recipe asset id",
+    "roadVariants[0]: must define at least one road class or streets",
+    "roadVariants[1].covers: must list at least one ground cover id",
+    "roadVariants[2].covers[0]: must be a ground cover id",
+    "roadVariants[2].covers: must list at least one ground cover id",
+    "roadVariants[3]: must define at least one road class or streets",
+  ]);
+  assert.deepEqual(profile, neutralProfile());
+});
+
+test("street recipes supply the corridor, module and optional spline settings", () => {
+  const { profile } = normalizeRegionProfile({ ...neutral(), streets: stone });
+  assert.ok(profile);
+  assert.deepEqual(resolveRegionProfileRoads(profile, () => null), [
+    "streets.recipe: recipe:stone is not a readable road recipe",
+  ]);
+  const summary = { corridorWidth: 4, paintWidth: 4.5, meshAsset: "mesh:stone" };
+  assert.deepEqual(resolveRegionProfileRoads(profile, (id) => id === stone.recipe
+    ? { ...summary, paintStrength: 0, clear: [[-2, -1], [1, 2]] } : null), []);
+  assert.deepEqual(resolveStreetClass(profile), {
+    roadClass: "local", width: 4, paintWidth: 4.5, ...limits, meshAsset: "mesh:stone", paintStrength: 0,
+    clear: [[-2, -1], [1, 2]], specified: true,
+  });
+  assert.ok(regionProfileAssetIds(profile).some(({ id, where }) => id === "mesh:stone" && where === "streets.recipe (module)"));
+
+  assert.deepEqual(resolveRegionProfileRoads(profile, () => summary), []);
+  assert.ok(!Object.hasOwn(profile.streets!, "paintStrength") && !Object.hasOwn(profile.streets!, "clear"));
+  assert.deepEqual(resolveStreetClass(profile), {
+    roadClass: "local", width: 4, paintWidth: 4.5, ...limits, meshAsset: "mesh:stone", specified: true,
+  });
+});

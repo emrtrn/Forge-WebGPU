@@ -10,24 +10,38 @@
     },
     "roads": {
       "collector": {
-        "width": 7,
-        "shoulder": 1,
-        "sidewalk": 1.5,
+        "recipe": "ast_a83c1f5e6d9b4b07ae24d7c0f95b6182",
         "maxSlopeDeg": 10,
         "minTurnRadius": 30
       },
       "local": {
-        "recipe": "ast_bedebc40c980ded67d241cf207c5c0ed",
+        "recipe": "ast_0d6eb84fa2c741359bf07e5cd81a3c96",
         "maxSlopeDeg": 14,
         "minTurnRadius": 12
       },
       "track": {
-        "width": 3.5,
-        "shoulder": 0,
+        "recipe": "ast_39e8d2c07b1a4f65a0fd5c9be6487b13",
         "maxSlopeDeg": 20,
         "minTurnRadius": 8
       }
     },
+    "streets": {
+      "recipe": "ast_72fb9d04c8e54ea1b16a3c85d7e0f29d",
+      "maxSlopeDeg": 14,
+      "minTurnRadius": 12
+    },
+    "roadVariants": [
+      {
+        "covers": ["alpine", "desert", "forest", "steppe"],
+        "roads": {
+          "local": {
+            "recipe": "ast_c5107ea9b36f4d28845be9f2a07d3c64",
+            "maxSlopeDeg": 14,
+            "minTurnRadius": 12
+          }
+        }
+      }
+    ],
     "streetPattern": {
       "blockSize": [40, 110]
     },

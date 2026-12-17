@@ -23,6 +23,7 @@ import { type StageInput, type StageTerrain } from "./stage.ts";
 import { buildWorldFromBrief } from "./build/worldBuild.ts";
 import { LANDFORMS, randomWorldBrief, type Landform } from "./randomWorld.ts";
 import { roadNetworkIssues } from "./roadNetworkCheck.ts";
+import { roadSpline } from "./roadSpline.ts";
 import { normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { roadsStage } from "./stages/roads.ts";
 import { test } from "vitest";
@@ -121,6 +122,27 @@ function reload(state: World, recipeValue: WorldRecipe): { state: World; recipe:
 function ids(plan: StagePlan) {
   return { added: plan.added, updated: plan.updated, removed: plan.removed, kept: plan.kept, blocked: plan.blocked };
 }
+
+test("road splines round paint strength and clear strips on road segments", () => {
+  const terrain = world().terrains[0]!;
+  const road = {
+    roadClass: "track", width: 3.5, paintWidth: 4, maxSlopeDeg: 20, minTurnRadius: 8,
+    meshAsset: "mesh:track", specified: true,
+  } as const;
+  const splineFor = (spec: Parameters<typeof roadSpline>[4]) =>
+    roadSpline("track", "Track", [[-80, 0], [-60, 0], [-40, 0]], [0, 0, 0], spec, terrain, () => {}, new Set([1]));
+  const plain = splineFor(road);
+  assert.deepEqual(plain.segments[0]!.paint, { enabled: true, layerId: "road", strength: 1 });
+  assert.deepEqual(plain.segments[0]!.mesh, {
+    enabled: true, assetId: "mesh:track", alignToTerrain: true, deform: true, collision: true,
+  });
+  const strips = splineFor({ ...road, paintStrength: 0.1246, clear: [[-1.7026, -0.7934], [0.7934, 1.7026]] });
+  assert.deepEqual(strips.segments[0]!.paint, { enabled: true, layerId: "road", strength: 0.125 });
+  assert.deepEqual(strips.segments[0]!.mesh, {
+    ...plain.segments[0]!.mesh, clear: [[-1.703, -0.793], [0.793, 1.703]],
+  });
+  assert.deepEqual(strips.segments[1], plain.segments[1]);
+});
 
 export function registerWorldRoadsTests(check: Check): void {
 

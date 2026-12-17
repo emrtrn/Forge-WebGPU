@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_6ac39e15d04b4f82b7e1905fc83da27e",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Jenelle van Heerden, Dimitrios Savva",
+    "url": "https://polyhaven.com/a/gravel_floor_02"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

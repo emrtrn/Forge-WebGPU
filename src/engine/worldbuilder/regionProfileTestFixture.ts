@@ -3,15 +3,16 @@
 // asset index). The caller reads the files, which carry every field; this stays free of Node modules.
 
 import { roadRecipeSummary, type RoadRecipeDocument } from "../procgen/road/roadRecipe.ts";
-import { normalizeRegionProfile, resolveRegionProfileRoads, type RegionProfile } from "./regionProfile.ts";
+import { applyRoadVariant, normalizeRegionProfile, resolveRegionProfileRoads, type RegionProfile } from "./regionProfile.ts";
 
 /** The worldbuilder pack's road recipes, relative to the engine repo (the caller lists their files). */
 export const PACK_ROAD_RECIPES = "content/packs/worldbuilder/roads";
 
 /** Null when the profile does not normalise; throws when a road recipe does not resolve. */
-export function resolvedRegionProfile(data: unknown, recipeDocuments: readonly unknown[]): RegionProfile | null {
+export function resolvedRegionProfile(data: unknown, recipeDocuments: readonly unknown[], cover: string | null = null): RegionProfile | null {
   const { profile } = normalizeRegionProfile(data);
   if (!profile) return null;
+  applyRoadVariant(profile, cover);
   const recipes = new Map<string, RoadRecipeDocument>();
   for (const raw of recipeDocuments) {
     const doc = raw as { schema?: unknown; id?: unknown };

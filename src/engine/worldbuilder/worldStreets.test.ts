@@ -26,6 +26,7 @@ import { createWorldRecipe, normalizeWorldRecipe, type WorldRecipe } from "./rec
 import { normalizeRegionProfile, type RegionProfile } from "./regionProfile.ts";
 import { type StageInput, type StageTerrain } from "./stage.ts";
 import { parcelsStage } from "./stages/parcels.ts";
+import { roadsStage } from "./stages/roads.ts";
 import { streetsStage } from "./stages/streets.ts";
 import { growInnerStreets, type InnerStreetRequest, type PlannedStreet } from "./streets.ts";
 import { test } from "vitest";
@@ -197,6 +198,29 @@ export function registerWorldStreetTests(check: Check): void {
     const parcelsAfter = planStage(parcelsStage, input(after)).recipeAfter.generated.parcels;
     assert.ok(parcelsAfter.length > parcelsBefore, `${parcelsAfter.length} parcels, ${parcelsBefore} before`);
     assert.ok(parcelsAfter.some((parcel) => parcel.frontage === undefined), "inner streets front parcels");
+  });
+
+  check("world streets: inner streets and local plan edges use their own mesh and width", () => {
+    const state = world();
+    state.recipe.plan.roadGraph.edges[0]!.roadClass = "local";
+    const region = profile(raw => {
+      raw.roads.local.meshAsset = "mesh:asphalt";
+      raw.streets = { ...raw.roads.local, width: 4, shoulder: 0, meshAsset: "mesh:stone" };
+    });
+    const road = roadsStage.run(input(state, region)).splines?.[0]?.spline;
+    assert.ok(road);
+    assert.ok(road.points.every(point => point.width === 6));
+    assert.ok(road.segments.every(segment => segment.mesh?.assetId === "mesh:asphalt"));
+    state.terrains[0] = { ...state.terrains[0]!, splines: [road] };
+    state.recipe.generatedBy.splines[road.id] = { stage: roadsStage.id, edge: "main" };
+    const result = streetsStage.run(input(state, region));
+    assert.ok(result.splines?.length);
+    for (const { spline } of result.splines) {
+      assert.ok(spline.points.every(point => point.width === 4));
+      assert.ok(spline.segments.every(segment => segment.mesh?.assetId === "mesh:stone"));
+    }
+    delete region.streets!.meshAsset;
+    assert.ok(streetsStage.run(input(state, region)).warnings.some(warning => warning.startsWith("streets have no meshAsset")));
   });
 
   check("world streets: a re-run is empty, also after the terrain and recipe save + reload (WB-02)", () => {

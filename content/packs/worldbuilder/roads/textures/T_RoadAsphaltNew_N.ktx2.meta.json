@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_c1f7a3905b8e4d26a47092be6df3581c",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dimitrios Savva",
+    "url": "https://polyhaven.com/a/clean_asphalt"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

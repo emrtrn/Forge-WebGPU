@@ -8,7 +8,7 @@
  * are its main street; when their frontage cannot hold the program, this grows
  * local streets in the core (`streets.ts`: organic and contour-following, mixed
  * by local topography) and writes them as World Terrain splines
- * `wb-street-<settlement>-<n>` with the profile's local road cross-section, so
+ * `wb-street-<settlement>-<n>` with the profile's street cross-section, so
  * the parcel stage finds them like any other street. Spline data only
  * (decision 19), like `roads`.
  *
@@ -20,7 +20,7 @@ import type { WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
-import { resolveRoadClass, type ResolvedRoadClass } from "../roadClass.ts";
+import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
 import type { ProfileFix } from "../roadProfile.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourceDistance } from "../field.ts";
@@ -73,7 +73,10 @@ export const streetsStage: WorldStage = {
       return { placements: [], splines, warnings };
     }
     const warnOnce = onceWarner(warnings);
-    const spec = roadSpec(input, "local", warnOnce);
+    const spec = profile?.streets ? resolveStreetClass(profile) : roadSpec(input, "local", warnOnce);
+    if (profile?.streets && !spec.meshAsset) {
+      warnOnce("mesh:streets", "streets have no meshAsset in the region profile; their splines carry no mesh");
+    }
     const parcel = profile?.parcels.residential ?? DEFAULT_PARCEL;
     const pattern = profile?.streetPattern;
     const landform = input.landform ?? (input.ocean ? "coast" : "plain");

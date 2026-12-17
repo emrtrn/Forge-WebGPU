@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_94a6e2d05f7b4c138e60b3d9c7f1a425",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Amal Kumar",
+    "url": "https://polyhaven.com/a/concrete_pavers"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

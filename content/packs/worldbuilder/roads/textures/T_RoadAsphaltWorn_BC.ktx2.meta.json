@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_7b2c90f4e1d34a68bd05f7a6931ce84b",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Jenelle van Heerden, Sergej Majboroda",
+    "url": "https://polyhaven.com/a/asphalt_04"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

@@ -1,0 +1,182 @@
+// Packs the road surface textures of the worldbuilder pack (docs/planned/PRI_PROCEDURAL_ROADS_PLAN.md, PRI.5).
+//
+//   node tools/road-surfaces/bake.ts [surface…]
+//
+// The sources are photographed, tileable Poly Haven surfaces (CC0, PRI-K4), found and fetched through
+// api.polyhaven.com and kept in .forge-cache/road-surfaces/; the repo holds only the packed result. Per surface:
+//   T_Road<Name>_BC   base colour, sRGB, its tone moved to `mean` (see below)
+//   T_Road<Name>_N    tangent normal, OpenGL (+Y up)
+//   T_Road<Name>_ORM  R ambient occlusion, G roughness, B metalness
+// KTX2, stored upside down for a `flipY` material (tools/procgen/ktx2.ts). The same sources give the same bytes.
+// The materials beside them (M_Road*.material.json) are edited by hand and are not written here; a surface's real
+// size is `metres`, so its material's UV Tiling is 1 / metres (a road module's UVs are metres).
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { encodeRgbaKtx2 } from "../procgen/ktx2.ts";
+
+interface Surface {
+  readonly source: string;
+  /** One tile's side on the ground. */
+  readonly metres: number;
+  readonly size: 1024 | 2048;
+  /**
+   * The colour's wanted sRGB mean. The photographs differ in exposure and white balance (one asphalt is olive, one
+   * paver almost black), so each channel gets one gain in linear light.
+   */
+  readonly mean: readonly [number, number, number];
+  /** Evens out the photograph's wide light and dark areas, which repeat as stripes along a road. */
+  readonly even?: true;
+  /** Wanted mean roughness (0-1), added evenly, for a photograph scanned too glossy to be an outdoor road. */
+  readonly roughness?: number;
+  /** Fixed, so a re-bake keeps the assets' identities. */
+  readonly ids: { readonly BC: string; readonly N: string; readonly ORM: string };
+}
+
+const SURFACES: Readonly<Record<string, Surface>> = {
+  AsphaltNew: {
+    source: "clean_asphalt", metres: 2.1, size: 1024, mean: [82, 82, 83],
+    ids: { BC: "ast_5e0b61c2a94d4f7fb1d83c07e26a9f14", N: "ast_c1f7a3905b8e4d26a47092be6df3581c", ORM: "ast_0a94de7b3c6148f5923fb7c5e1d08a62" },
+  },
+  AsphaltWorn: {
+    source: "asphalt_04", metres: 4.04, size: 2048, mean: [112, 109, 105],
+    ids: { BC: "ast_7b2c90f4e1d34a68bd05f7a6931ce84b", N: "ast_e83d15a7064f4bc9a2716cf0db94e352", ORM: "ast_26f9c0b8d7514e3a8c49d1e35ba7f068" },
+  },
+  Pavers: {
+    source: "concrete_pavers", metres: 1.92, size: 1024, mean: [142, 138, 131],
+    ids: { BC: "ast_94a6e2d05f7b4c138e60b3d9c7f1a425", N: "ast_3fd8b71ce6a9405fb85d24a0971ec36b", ORM: "ast_b05c4f93a82e47d6917ae8d36c2bf150" },
+  },
+  Gravel: {
+    source: "gravel_floor_02", metres: 2, size: 1024, mean: [152, 140, 120], roughness: 0.9,
+    ids: { BC: "ast_d17e8a4b92c6430fa5b3e90d6c74f281", N: "ast_48b0f6d3c91a4e7596fd2ca7e8351b0d", ORM: "ast_6ac39e15d04b4f82b7e1905fc83da27e" },
+  },
+  Earth: {
+    source: "rocky_trail_02", metres: 2, size: 1024, mean: [134, 115, 95], even: true,
+    ids: { BC: "ast_f25a07c8b64d4193ae7c10d5e93b6f84", N: "ast_81ce4d9f2a7b40e6bc583f6ad0e17592", ORM: "ast_5d73b8e0c61f4a29904be2f7a8d6c13f" },
+  },
+};
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const out = here("../../content/packs/worldbuilder/roads/textures/");
+const cache = here("../../.forge-cache/road-surfaces/");
+
+async function fetched(file: string, url: () => Promise<string>): Promise<Buffer> {
+  try {
+    return await readFile(cache + file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const response = await fetch(await url());
+  if (!response.ok) throw new Error(`${file}: ${response.status} ${response.statusText}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  await writeFile(cache + file, bytes);
+  return bytes;
+}
+
+async function json(file: string, url: string): Promise<Record<string, any>> {
+  return JSON.parse((await fetched(file, async () => url)).toString("utf8")) as Record<string, any>;
+}
+
+async function pixels(bytes: Buffer, size: number): Promise<Uint8Array> {
+  const { data, info } = await sharp(bytes).removeAlpha().toColourspace("srgb").resize(size, size, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  if (info.channels !== 3) throw new Error(`expected RGB, got ${info.channels} channels`);
+  const rgba = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) rgba.set([data[i * 3]!, data[i * 3 + 1]!, data[i * 3 + 2]!, 255], i * 4);
+  return rgba;
+}
+
+const toLinear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+const toSrgb = (value: number) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055);
+
+/**
+ * Divides each channel, in linear light, by its own wide average (three box blurs, a quarter of the tile across,
+ * wrapped so the tile still repeats without a seam). The grain stays; only areas wider than about 0.5 m change.
+ */
+function evenOut(rgba: Uint8Array, size: number): void {
+  const reach = size >> 3, count = size * size, wrap = size - 1;
+  for (let channel = 0; channel < 3; channel++) {
+    const source = Float64Array.from({ length: count }, (_, i) => toLinear(rgba[i * 4 + channel]! / 255));
+    let wide = source.slice();
+    for (let pass = 0; pass < 6; pass++) {
+      // Rows on even passes, columns on odd ones.
+      const along = pass % 2 ? size : 1, across = pass % 2 ? 1 : size, next = new Float64Array(count);
+      for (let line = 0; line < size; line++) {
+        const at = (i: number) => line * across + (i & wrap) * along;
+        let sum = 0;
+        for (let i = -reach; i <= reach; i++) sum += wide[at(i)]!;
+        for (let i = 0; i < size; i++) {
+          next[at(i)] = sum / (2 * reach + 1);
+          sum += wide[at(i + reach + 1)]! - wide[at(i - reach)]!;
+        }
+      }
+      wide = next;
+    }
+    const mean = source.reduce((sum, value) => sum + value, 0) / count;
+    for (let i = 0; i < count; i++) rgba[i * 4 + channel] = Math.round(255 * toSrgb(Math.min(1, source[i]! / wide[i]! * mean)));
+  }
+}
+
+/** One gain per channel so the linear mean becomes `mean`'s. Returns the share of texels it clips. */
+function setMean(rgba: Uint8Array, mean: readonly [number, number, number]): number {
+  let clipped = 0;
+  for (let channel = 0; channel < 3; channel++) {
+    let sum = 0;
+    for (let i = channel; i < rgba.length; i += 4) sum += toLinear(rgba[i]! / 255);
+    const gain = toLinear(mean[channel]! / 255) / (sum / (rgba.length / 4));
+    for (let i = channel; i < rgba.length; i += 4) {
+      const value = toLinear(rgba[i]! / 255) * gain;
+      if (value > 1) clipped++;
+      rgba[i] = Math.round(255 * toSrgb(Math.min(1, value)));
+    }
+  }
+  return clipped / (rgba.length / 4 * 3);
+}
+
+function setRoughness(orm: Uint8Array, roughness: number): void {
+  let sum = 0;
+  for (let i = 1; i < orm.length; i += 4) sum += orm[i]!;
+  const shift = roughness * 255 - sum / (orm.length / 4);
+  for (let i = 1; i < orm.length; i += 4) orm[i] = Math.max(0, Math.min(255, Math.round(orm[i]! + shift)));
+}
+
+async function save(name: string, id: string, size: number, rgba: Uint8Array, srgb: boolean, author: string, url: string): Promise<number> {
+  const bytes = await encodeRgbaKtx2(size, size, rgba, { srgb, flipY: true });
+  await writeFile(`${out}${name}.ktx2`, bytes);
+  await writeFile(`${out}${name}.ktx2.meta.json`, `${JSON.stringify({
+    schema: "forge.assetMeta/1", id, type: "forge.texture@2", license: "CC0-1.0",
+    source: { origin: "Poly Haven (packed by tools/road-surfaces/bake.ts)", author, url },
+    import: { anisotropy: 8, mipmaps: true },
+  }, null, 2)}\n`);
+  return bytes.length;
+}
+
+await mkdir(out, { recursive: true });
+await mkdir(cache, { recursive: true });
+const asked = process.argv.slice(2);
+for (const name of asked) if (!SURFACES[name]) throw new Error(`unknown surface ${name}; one of ${Object.keys(SURFACES).join(", ")}`);
+
+for (const [name, { source, metres, size, mean, even, roughness, ids }] of Object.entries(SURFACES)) {
+  if (asked.length > 0 && !asked.includes(name)) continue;
+  const files = await json(`${source}.files.json`, `https://api.polyhaven.com/files/${source}`);
+  const info = await json(`${source}.info.json`, `https://api.polyhaven.com/info/${source}`);
+  const step = size === 2048 ? "2k" : "1k";
+  const map = async (kind: string, format: "jpg" | "png") =>
+    pixels(await fetched(`${source}_${kind}_${step}.${format}`, async () => {
+      const url = files[kind]?.[step]?.[format]?.url as unknown;
+      if (typeof url !== "string") throw new Error(`${source} has no ${kind} ${step} ${format}`);
+      return url;
+    }), size);
+  const author = Object.keys(info.authors as object).join(", ");
+  const url = `https://polyhaven.com/a/${source}`;
+  const colour = await map("Diffuse", "png");
+  if (even) evenOut(colour, size);
+  const clipped = setMean(colour, mean);
+  const orm = await map("arm", "png");
+  if (roughness !== undefined) setRoughness(orm, roughness);
+  const bytes = [
+    await save(`T_Road${name}_BC`, ids.BC, size, colour, true, author, url),
+    await save(`T_Road${name}_N`, ids.N, size, await map("nor_gl", "png"), false, author, url),
+    await save(`T_Road${name}_ORM`, ids.ORM, size, orm, false, author, url),
+  ];
+  console.log(`${name}: ${source} by ${author}, ${metres} m, ${size} px, clipped ${(clipped * 100).toFixed(2)} %, ${bytes.map((b) => (b / 1e6).toFixed(2)).join(" + ")} MB`);
+}

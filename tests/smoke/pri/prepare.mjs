@@ -25,7 +25,7 @@ import { runStats } from "../../../tools/stats/statsCli.ts";
 import { REFERENCE_ROOT, REPO_ROOT } from "../renderPaths.ts";
 import { git } from "../smokePage.ts";
 import { digest } from "../tge/shared.mjs";
-import { networkPoses, roadPoses, trailPoses } from "./poses.mjs";
+import { networkPoses, roadPoses, surfacePoses, trailPoses } from "./poses.mjs";
 
 export const PRI_ROOT = join(REPO_ROOT, ".forge-cache", "pri");
 export const REFERENCE_PROJECT = join(REFERENCE_ROOT, "webgpu-scenes");
@@ -118,6 +118,7 @@ async function prepareWorld(opts, id, world) {
   const { landmarks, roadGraph } = build.recipe.plan;
   const trail = trailPoses({ ...roads, landmarks: landmarks.filter((l) => l.kind.startsWith(NATURAL_LANDMARK)),
     heads: roadGraph.nodes.filter((n) => roadGraph.edges.some((e) => !e.id.startsWith("trail-") && (e.from === n.id || e.to === n.id))).map((n) => n.position) });
+  const surface = surfacePoses(roads);
 
   const roadPaint = {};
   for (const s of def.splines ?? []) {
@@ -127,7 +128,7 @@ async function prepareWorld(opts, id, world) {
     roadPaint[cls] = [...new Set([...(roadPaint[cls] ?? []), paint])];
   }
   return {
-    cameras: { project: "run", level, ...cameras, poses: [...network.poses, ...trail.poses, ...cameras.poses], missing: [...network.missing, ...trail.missing, ...cameras.missing] },
+    cameras: { project: "run", level, ...cameras, poses: [...network.poses, ...trail.poses, ...cameras.poses, ...surface.poses], missing: [...network.missing, ...trail.missing, ...cameras.missing, ...surface.missing] },
     record: { world, brief: first.brief, notes: first.notes, generationMs, rebuildMs, counts: replay.level.counts,
       roadNetwork: build.roadNetwork, settlements: build.settlements, warnings: build.warnings, deferred: build.deferred,
       layers: def.layers.map((l) => l.id), roadPaint, roads: cameras.roads.length, stats: await stats(opts.projectRoot, level) },

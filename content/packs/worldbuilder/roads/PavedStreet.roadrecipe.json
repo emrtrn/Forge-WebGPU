@@ -1,0 +1,38 @@
+{
+  "schema": "forge.roadRecipe/1",
+  "id": "ast_72fb9d04c8e54ea1b16a3c85d7e0f29d",
+  "generatorVersion": 2,
+  "seed": 1,
+  "condition": "new",
+  "carriageway": {
+    "lanes": 1,
+    "laneWidth": 5,
+    "crown": 0.02,
+    "centre": 0,
+    "material": "ast_b94e27a3d0f8415c86c2f1573eab0d69",
+    "weathered": null,
+    "neglected": null,
+    "physicalMaterial": "default"
+  },
+  "left": [
+    {
+      "kind": "kerb",
+      "width": 0.15,
+      "height": 0,
+      "material": "ast_47d9b3e6a15c4f80927ef60b8dc32a1e"
+    }
+  ],
+  "mirror": true,
+  "right": [],
+  "edge": {
+    "width": 0.35,
+    "embed": 0.05,
+    "lift": 0.02
+  },
+  "module": {
+    "length": 8,
+    "ringSpacing": 1
+  },
+  "paintMargin": 1.5,
+  "paintStrength": 1
+}

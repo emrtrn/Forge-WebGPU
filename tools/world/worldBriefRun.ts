@@ -43,7 +43,7 @@ import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbu
 import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
-import { normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { applyRoadVariant, normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { LIBRARY_DIR } from "../assets/engineContent.ts";
@@ -130,7 +130,8 @@ async function existingLevel(project: WorldProject, folder: string): Promise<Exi
  * yet (PRI-K6). A pack's recipe ships its module; a missing one is reported by the asset check.
  */
 async function generateRoadModules(project: WorldProject, options: WorldBriefRunOptions, profile: RegionProfile): Promise<WorldProject> {
-  const labels = [...new Set(Object.values(profile.roads).flatMap((road) => (road?.recipe ? [road.recipe] : [])))].flatMap((recipe) => {
+  const roads = [...Object.values(profile.roads), profile.streets];
+  const labels = [...new Set(roads.flatMap((road) => (road?.recipe ? [road.recipe] : [])))].flatMap((recipe) => {
     const entry = project.index.entries.get(recipe);
     if (entry?.type !== "forge.roadRecipe" || !project.manifest.contentRoots.includes(entry.root) || project.index.entries.has(roadModuleId(recipe))) return [];
     return [fileLabel(entry.root, entry.path)];
@@ -216,6 +217,17 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
       throw new Error(`region profile ${brief.regionProfile}: ${normalized.issues.join("; ")}`);
     }
     profile = normalized.profile;
+  }
+  let cover: GroundCover | null = null;
+  if (brief.cover) {
+    const normalized = normalizeGroundCover(project.readData(brief.cover.file, GroundCoverAssetType, "ground cover"));
+    if (!normalized.cover) throw new Error(`ground cover ${brief.cover.file}: ${normalized.issues.join("; ")}`);
+    cover = normalized.cover;
+    const missing = cover.plants.filter((plant) => plant.foliageType !== null && !project.index.entries.has(plant.foliageType));
+    if (missing.length) throw new Error(`ground cover ${brief.cover.file} names foliage type(s) not in the project: ${missing.map((plant) => `${plant.foliageType} (${plant.id})`).join(", ")}`);
+  }
+  if (profile) {
+    applyRoadVariant(profile, cover?.id ?? null);
     project = await generateRoadModules(project, options, profile);
     const roadProblems = resolveRegionProfileRoads(profile, (recipe) => {
       const doc = project.index.jsonAssets.get(recipe);
@@ -227,14 +239,6 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     if (missing.length) {
       throw new Error(`region profile ${brief.regionProfile} names asset(s) not in the project: ${missing.map(({ id, where }) => `${id} (${where})`).join(", ")}`);
     }
-  }
-  let cover: GroundCover | null = null;
-  if (brief.cover) {
-    const normalized = normalizeGroundCover(project.readData(brief.cover.file, GroundCoverAssetType, "ground cover"));
-    if (!normalized.cover) throw new Error(`ground cover ${brief.cover.file}: ${normalized.issues.join("; ")}`);
-    cover = normalized.cover;
-    const missing = cover.plants.filter((plant) => plant.foliageType !== null && !project.index.entries.has(plant.foliageType));
-    if (missing.length) throw new Error(`ground cover ${brief.cover.file} names foliage type(s) not in the project: ${missing.map((plant) => `${plant.foliageType} (${plant.id})`).join(", ")}`);
   }
   const lakeProfile = brief.cover?.lakeEcosystem ?? cover?.lakeEcosystem?.profile;
   if (lakeProfile && lakeProfile !== "none" && brief.water.some(({ kind }) => kind === "lake")

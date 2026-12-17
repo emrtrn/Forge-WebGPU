@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GeologyProfileAssetType, GroundCoverAssetType, RegionProfileAssetType } from "../../../src/core/index.ts";
+import { roadRecipeSummary } from "../../../src/engine/procgen/road/roadRecipe.ts";
 import { buildWorldFromBrief } from "../../../src/engine/worldbuilder/build/worldBuild.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { normalizeGroundCover } from "../../../src/engine/worldbuilder/groundCover.ts";
 import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
-import { normalizeRegionProfile } from "../../../src/engine/worldbuilder/regionProfile.ts";
+import { applyRoadVariant, normalizeRegionProfile, resolveRegionProfileRoads } from "../../../src/engine/worldbuilder/regionProfile.ts";
 import { normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
 import { openWorldProject } from "../../../tools/world/worldProject.ts";
 import { REPO_ROOT, SMOKE_VIEWPORT } from "../renderPaths.ts";
@@ -103,6 +104,12 @@ export function buildBareTerrain(project, name, world, inputs = {}) {
   const { profile } = normalizeRegionProfile(project.readData(brief.regionProfile, RegionProfileAssetType, "region profile"));
   const { cover } = normalizeGroundCover(project.readData(brief.cover.file, GroundCoverAssetType, "ground cover"));
   assert.ok(profile && cover, "Expected the baseline region profile and meadow cover");
+  applyRoadVariant(profile, cover.id);
+  const roadProblems = resolveRegionProfileRoads(profile, recipe => {
+    const doc = project.index.jsonAssets.get(recipe);
+    return project.index.entries.get(recipe)?.type === "forge.roadRecipe" && doc ? roadRecipeSummary(recipe, doc) : null;
+  });
+  assert.deepEqual(roadProblems, []);
   const geologyProfile = brief.geology
     ? normalizeGeologyProfile(project.readData(brief.geology.profile, GeologyProfileAssetType, "geology profile"))
     : undefined;

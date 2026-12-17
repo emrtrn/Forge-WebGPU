@@ -6,7 +6,8 @@
 // river) and a drive along the vehicle road for the frame-time sample. A pose the level cannot give
 // (no river crossing, no junction) is left out and listed in `missing`. `networkPoses` adds the
 // road network's own (PRI.3): overview, the ring from 40 m, its point nearest the map edge, the lake
-// shore and the highest embankment. `trailPoses` is the generated footpaths' (PRI.4).
+// shore and the highest embankment. `trailPoses` is the generated footpaths' (PRI.4), `surfacePoses`
+// each road class's surface from close and from a car (PRI.5).
 
 const EYE = 1.65;
 const flat = ([x, , z]) => [x, z];
@@ -144,6 +145,32 @@ export function networkPoses({ splines, isWater, classOf, sampleHeight, natural,
     poses.push({ id: "fill", road: fill.road.id, fill: Number(fill.metres.toFixed(2)),
       position: [from[0], Math.max(height(...from), fill.point[1]) + 8, from[1]], target: fill.point });
   } else missing.push("fill");
+  return { poses: poses.map(tidy), missing };
+}
+
+/**
+ * Per road class (`collector`, `local`, `street`, `track`), on its longest road: `near-<class>` looks down at the
+ * surface from walking height, `car-<class>` is the chase camera. Both stand on an open stretch (off bridges and
+ * 25 m from the road's ends, where another road may cross it), the straightest of it.
+ */
+export function surfacePoses({ splines, isWater, classOf, sampleHeight }) {
+  const roads = roadLines(splines, isWater, classOf, sampleHeight), poses = [], missing = [];
+  for (const cls of ["collector", "local", "street", "track"]) {
+    let best = null;
+    for (const r of roads.filter((road) => road.cls === cls)) {
+      const total = r.acc.at(-1);
+      for (let s = 25; s + 45 <= total; s += 5) {
+        // A bridge's segments carry no road mesh.
+        if (r.spline.segments.some(({ mesh }, i) => !mesh?.enabled && r.acc[i + 1] > s - 15 && r.acc[i] < s + 45)) continue;
+        const a = at(r.points, r.acc, s).dir, b = at(r.points, r.acc, s + 30).dir;
+        const score = a[0] * b[0] + a[1] * b[1] + Math.min(total, 400) / 4000;
+        if (!best || score > best.score) best = { score, r, s };
+      }
+    }
+    if (!best) { missing.push(`near-${cls}`, `car-${cls}`); continue; }
+    poses.push(alongRoad(`near-${cls}`, best.r, best.s, sampleHeight, { ahead: 5, aim: 0 }));
+    poses.push(alongRoad(`car-${cls}`, best.r, best.s, sampleHeight, { back: 7, height: 2.6, ahead: 25 }));
+  }
   return { poses: poses.map(tidy), missing };
 }
 
