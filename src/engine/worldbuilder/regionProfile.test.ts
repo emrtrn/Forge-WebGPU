@@ -124,21 +124,27 @@ test("street and cover choices normalize both road forms and list their asset pa
     ...neutral(), streets: stone, roadVariants: [
       { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
       { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick" } },
+      { covers: ["steppe"], groundRoads: { track: { soft: gravel } } },
     ],
     settlementRoads: { town: { roads: { collector: gravel }, streets: stone } },
+    groundRoads: { track: { soft: stone, rocky: gravel } },
   });
   assert.deepEqual(issues, []);
   assert.ok(profile);
-  const { streets, roadVariants, settlementRoads, ...rest } = profile;
+  const { streets, roadVariants, settlementRoads, groundRoads, ...rest } = profile;
   assert.deepEqual(rest, base);
   assert.deepEqual(streets, { ...stone, width: 0, shoulder: 0 });
   assert.deepEqual(settlementRoads, { town: { roads: { collector: gravel }, streets: { ...stone, width: 0, shoulder: 0 } } });
+  assert.deepEqual(groundRoads, { track: { rocky: gravel, soft: { ...stone, width: 0, shoulder: 0 } } });
   assert.deepEqual(roadVariants, [
     { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
     { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick", width: 0, shoulder: 0 } },
+    { covers: ["steppe"], groundRoads: { track: { soft: gravel } } },
   ]);
-  assert.deepEqual(regionProfileAssetIds(profile).slice(1, 7), [
+  assert.deepEqual(regionProfileAssetIds(profile).slice(1, 9), [
     { id: "recipe:stone", where: "streets.recipe" },
+    { id: "mesh:gravel", where: "groundRoads.track.rocky.meshAsset" },
+    { id: "recipe:stone", where: "groundRoads.track.soft.recipe" },
     { id: "mesh:gravel", where: "settlementRoads.town.roads.collector.meshAsset" },
     { id: "recipe:stone", where: "settlementRoads.town.streets.recipe" },
     { id: "mesh:gravel", where: "roadVariants[0].roads.local.meshAsset" },
@@ -152,6 +158,7 @@ test("street and cover choices normalize both road forms and list their asset pa
     assert.ok(!Object.hasOwn(selected, "roadVariants"));
     const matches = cover === "forest" || cover === "steppe";
     assert.deepEqual(selected.roads, matches ? { ...base.roads, local: gravel } : base.roads);
+    assert.deepEqual(selected.groundRoads, cover === "steppe" ? { track: { soft: gravel } } : groundRoads);
     // Every variant of the cover applies, the later one last.
     assert.deepEqual(selected.streets, cover === "forest" ? roadVariants![1]!.streets : matches ? gravel : streets);
   }

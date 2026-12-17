@@ -27,7 +27,7 @@
  *
  * Pure and deterministic.
  */
-import type { AssetId } from "../../../core/index.ts";
+import { isId, type AssetId } from "../../../core/index.ts";
 import { settlementLandform } from "../settlementLayout.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
@@ -81,8 +81,11 @@ import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
+import { resolveGroundRoad } from "../roadClass.ts";
 import { withRoadDitches } from "../roadDitches.ts";
+import { groundRoads } from "../groundRoads.ts";
 import { groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
+import { ROCK_TOPS } from "../rockFamilies.ts";
 import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
@@ -96,6 +99,7 @@ import { builtRoadNetwork, type BuiltRoadNetwork, type RoadMeasurements } from "
 import { roadsStage } from "../stages/roads.ts";
 import { settlementSitesStage } from "../stages/settlementSites.ts";
 import { streetsStage } from "../stages/streets.ts";
+import { ROAD_CLASSES } from "../vocabulary.ts";
 import {
   briefElevationToWorld,
   briefToWorld,
@@ -114,6 +118,7 @@ import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
 import { paintRiverFalls, planRiverFallRocks, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
+import { planTrackRocks } from "./trackRocks.ts";
 import {
   briefClearings,
   paintWeights,
@@ -561,6 +566,14 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       for (const { landscapeId, spline } of run.splines) if (landscapeId === terrain.id) def.splines = [...def.splines ?? [], structuredClone(spline)];
       recipe = run.recipeAfter;
       stages.push(run);
+      if (stage === roadsStage && roadSections) {
+        const changed = new Map(groundRoads({
+          recipe, profile, sampleHeight, terrain: stageTerrainNow(),
+          water: [...ground.courses.map(({ points, surface }) => ({ points, surface: (i: number) => surface[i]! })),
+            ...ground.lakes.map(({ polygon, surface }) => ({ points: polygon, surface: () => surface }))],
+        }).map((road) => [road.id, road]));
+        def.splines = def.splines!.map((road) => changed.get(road.id) ?? road);
+      }
     }
   };
   progress("settlements");
@@ -618,7 +631,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
 
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
   const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
-  const buildObstacles = () => formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)),
+  const buildObstacles = (banks = true) => formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id))
+    .map((spline) => (banks ? spline : { ...spline, points: spline.points.map((point) => ({ ...point, falloff: 0 })) })),
     [...pads, ...buildingPads, ...strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff }))]);
   const obstacles = formationPlan.length || analysis ? buildObstacles() : null;
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
@@ -806,7 +820,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     if (hillside?.fields.some(({ outline }) => insidePolygon(...entry.at, outline))) continue;
     placeScatter(entry);
   }
-  if (falls.length) {
+  const placeTrackRocks = roadSections && profile?.groundRoads;
+  if (falls.length || placeTrackRocks) {
     const { pointBlocked } = obstacles ?? buildObstacles();
     const excluded = ([x, z]: WorldPoint): boolean => {
       const surface = surfaceAt?.(terrain.id, x, z);
@@ -817,10 +832,26 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         || (ground.lake(x, z)?.inside ?? -Infinity) >= 0
         || (!!ground.ocean && oceanLandDistance(ground.ocean, x, z) <= 0);
     };
-    for (const rock of planRiverFallRocks(falls, { seed: brief.seed, sampleHeight,
-      skip: rock => rockBlocked(rock, pointBlocked) || riverFallRockTouches(rock, excluded) })) {
+    const skips = (blocked: (at: WorldPoint) => boolean) => (rock: { at: WorldPoint; scale: number }): boolean =>
+      rockBlocked(rock, blocked) || riverFallRockTouches(rock, excluded);
+    for (const rock of planRiverFallRocks(falls, { seed: brief.seed, sampleHeight, skip: skips(pointBlocked) })) {
       const assetId = models.assetId("prop.rock", rock.variant, rock.pick) ?? models.assetId("prop.rock", null, rock.pick);
       if (assetId) place(assetId, { ...rock, role: "prop.rock.fall" });
+    }
+    if (placeTrackRocks) {
+      const rocky = new Map(ROAD_CLASSES.flatMap((roadClass) => {
+        const spec = resolveGroundRoad(profile, roadClass, "rocky");
+        return spec?.meshAsset ? [[spec.meshAsset, { corridor: spec.width, ground: spec.groundWidth }] as const] : [];
+      }));
+      // Evenly spaced picks cover the family rows and their generated prototypes.
+      const picks = Array.from({ length: 16 }, (_, i) => models.assetId("prop.rock", "high", (i + 0.5) / 16));
+      const boulders = [...new Set(picks.filter((id): id is AssetId => isId(id, "asset")))];
+      const roads = def.splines.filter((spline): spline is WorldTerrainSpline => spline.coordinateSpace === "world" && !waterIds.has(spline.id));
+      // A boulder beside a track stands on its bank.
+      const skip = skips(buildObstacles(false).pointBlocked);
+      for (const rock of planTrackRocks(roads, { seed: brief.seed, rocky, models: boulders, tops: ROCK_TOPS, sampleHeight, skip })) {
+        place(rock.assetId, { ...rock, role: "prop.rock.track" });
+      }
     }
   }
 

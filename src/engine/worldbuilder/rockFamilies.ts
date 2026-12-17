@@ -24,6 +24,30 @@ const ids = (...list: string[]): AssetId[] => list.map((id) => {
   return id;
 });
 
+/** Boulder top above its origin at scale 1, in metres. The basalt column is excluded from the carriageway. */
+export const ROCK_TOPS: ReadonlyMap<AssetId, number> = new Map([
+  ["ast_5e09de592e7f52f6ca841b37f122edd3", 1.20],
+  ["ast_e2b4d9c887fdd44b00c03df3f46723b3", 1.00],
+  ["ast_c5ab28889b009b0968dfc8165fd7a809", 1.19],
+  ["ast_d8ae779de5a12ef7c33a8793f2cd37eb", 0.90],
+  ["ast_6ac1b29fcb6046c7b49f8c45deafa313", 1.29],
+  ["ast_af883ab74de199deac50a6330a025d8c", 1.40],
+  ["ast_b6bd3df1c45bb6c52ed83758cbd29497", 1.20],
+  ["ast_aea0da6926477ed9510b10d964dcae5a", 0.90],
+  ["ast_93802c3fe6883f46eeba9133676648a0", 0.50],
+  ["ast_c939ea3246c1c5804c235a9cfd760d06", 1.30],
+  ["ast_dfc57bede22be57284c48121df5fbfa3", 1.10],
+  ["ast_39e99b8403f3b422634eb6fb452dd0e8", 1.19],
+  ["ast_2e2b35046a63aba769594ed18f69139c", 1.19],
+  ["ast_7eb68cb3e3985cfb7947d6b6bd30d733", 1.20],
+  ["ast_d0cdcdeb363bbbca741677e961e5a698", 1.15],
+  ["ast_b90777781daeb37307e12395210c68e6", 1.19],
+  ["ast_5e58123e7eeec50f3c101a0a9a0061c4", 1.24],
+  ["ast_c37f3f7112aee9be5592812b3a9b1dce", 0.87],
+  ["ast_19d833e92ac6963595a8be66725a7262", 0.85],
+  ["ast_892eb4e597928b49e794fef81b130ba6", 0.87],
+]);
+
 export const ROCK_FAMILIES: Readonly<Record<RockFamilyName, RockFamily>> = {
   granite: {
     formations: {

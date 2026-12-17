@@ -58,7 +58,70 @@
         }
       }
     },
+    "groundRoads": {
+      "track": {
+        "hillside": {
+          "recipe": "ast_41bea95d93064cb18a0b3e56a21a3cf6",
+          "maxSlopeDeg": 20,
+          "minTurnRadius": 8
+        },
+        "soft": {
+          "recipe": "ast_d3f5cb88608a47c48c468addef1c51b5",
+          "maxSlopeDeg": 20,
+          "minTurnRadius": 8
+        },
+        "rocky": {
+          "recipe": "ast_4c87ee2f5bf54cfd8dd9fe54cf088c42",
+          "maxSlopeDeg": 20,
+          "minTurnRadius": 8
+        }
+      }
+    },
     "roadVariants": [
+      {
+        "covers": ["forest"],
+        "roads": {
+          "track": {
+            "recipe": "ast_c7d195022b0e464f8516054bf757b66c",
+            "maxSlopeDeg": 20,
+            "minTurnRadius": 8
+          }
+        }
+      },
+      {
+        "covers": ["alpine"],
+        "roads": {
+          "track": {
+            "recipe": "ast_41bea95d93064cb18a0b3e56a21a3cf6",
+            "maxSlopeDeg": 20,
+            "minTurnRadius": 8
+          }
+        }
+      },
+      {
+        "covers": ["desert", "steppe"],
+        "groundRoads": {
+          "track": {
+            "soft": {
+              "recipe": "ast_d3f5cb88608a47c48c468addef1c51b5",
+              "maxSlopeDeg": 20,
+              "minTurnRadius": 8
+            },
+            "rocky": {
+              "recipe": "ast_4c87ee2f5bf54cfd8dd9fe54cf088c42",
+              "maxSlopeDeg": 20,
+              "minTurnRadius": 8
+            }
+          }
+        },
+        "roads": {
+          "track": {
+            "recipe": "ast_b6bb6122a84243e38d41bb3fdc2c8e42",
+            "maxSlopeDeg": 20,
+            "minTurnRadius": 8
+          }
+        }
+      },
       {
         "covers": ["alpine", "desert", "forest", "steppe"],
         "roads": {

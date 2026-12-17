@@ -4,7 +4,7 @@
  * class default when the profile has none (World Builder plan v0.4 §5.2).
  * Dependency-free.
  */
-import type { RegionProfile, RoadSpec } from "./regionProfile.ts";
+import type { RegionProfile, RoadGround, RoadSpec } from "./regionProfile.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
 export const ROAD_SMOOTH_M: Record<RoadClass, number> = {
@@ -40,6 +40,12 @@ const DEFAULTS: Record<RoadClass, { width: number; maxSlopeDeg: number; minTurnR
 export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass, settlement?: string): ResolvedRoadClass {
   const inside = settlement === undefined ? undefined : profile?.settlementRoads?.[settlement]?.roads?.[roadClass];
   return resolveSpec(roadClass, inside ?? profile?.roads[roadClass], `road class ${roadClass}`);
+}
+
+/** The class's section on ground of a kind; null when the profile names none. */
+export function resolveGroundRoad(profile: RegionProfile | null, roadClass: RoadClass, ground: RoadGround): ResolvedRoadClass | null {
+  const spec = profile?.groundRoads?.[roadClass]?.[ground];
+  return spec ? resolveSpec(roadClass, spec, `groundRoads.${roadClass}.${ground}`) : null;
 }
 
 export function resolveStreetClass(profile: RegionProfile | null, settlement?: string): ResolvedRoadClass {

@@ -9,14 +9,11 @@ import { coreSpans, type CoreShape } from "./core.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import { roadSurface } from "./roadSpline.ts";
+import { roadChain, settleStretches } from "./roadStretches.ts";
 import type { GeneratedSpline, StageInput, StageTerrain } from "./stage.ts";
 
 /** The settlement's section runs on this far past its core, metres. */
 const PAST_CORE = 6;
-/** A stretch of either section shorter than this is not worth two changes, metres. */
-const MIN_STRETCH = 30;
-/** The country section stays this far either side of a bridge: its deck is that wide, metres. */
-const BRIDGE_ROOM = 14;
 
 export interface SettlementRoadsResult {
   terrains: StageTerrain[];
@@ -55,31 +52,14 @@ export function settlementRoads(input: Pick<StageInput, "recipe" | "profile" | "
 
 /** Per segment of a chain of points, whether it takes the settlement's section. */
 function segmentsInside(spline: TerrainSpline, core: CoreShape): boolean[] {
-  const { points, segments } = spline;
-  // Generated roads are one chain in order; anything else keeps its section.
-  if (segments.length !== points.length - 1 || segments.some(({ startPointId, endPointId }, i) => startPointId !== points[i]!.id || endPointId !== points[i + 1]!.id)) return [];
-  const at = [0];
-  for (let i = 1; i < points.length; i += 1) {
-    const [a, b] = [points[i - 1]!.position, points[i]!.position];
-    at.push(at[i - 1]! + Math.hypot(b[0] - a[0], b[2] - a[2]));
-  }
+  const chain = roadChain(spline);
+  if (!chain) return [];
+  const { at, free } = chain, { points, segments } = spline;
   const spans = coreSpans(core, points.map(({ position }): WorldPoint => [position[0], position[2]]))
     .map(([from, to]): [number, number] => [from - PAST_CORE, to + PAST_CORE]);
-  const bridges = segments.flatMap((segment, i) => (segment.mesh?.enabled ? [] : [[at[i]! - BRIDGE_ROOM, at[i + 1]! + BRIDGE_ROOM] as const]));
-  const free = segments.map((_, i) => !bridges.some(([from, to]) => at[i]! < to && at[i + 1]! > from));
   const inside = segments.map((_, i) => free[i]! && spans.some(([from, to]) => (at[i]! + at[i + 1]!) / 2 >= from && (at[i]! + at[i + 1]!) / 2 <= to));
-  /** Turns the runs of one section that are too short into the other. */
-  const settle = (value: boolean, keep: (from: number, to: number) => boolean): void => {
-    for (let i = 0; i < inside.length; i += 1) {
-      if (inside[i] !== value) continue;
-      let end = i;
-      while (end + 1 < inside.length && inside[end + 1] === value) end += 1;
-      if (!keep(i, end) && at[end + 1]! - at[i]! < MIN_STRETCH) for (let k = i; k <= end; k += 1) inside[k] = !value && free[k]!;
-      i = end;
-    }
-  };
   // A short piece of country road between the town and a node, or between two parts of the town, is the town's.
-  settle(false, (from, to) => !inside.some(Boolean) || segments.slice(from, to + 1).some((segment) => !segment.mesh?.enabled));
-  settle(true, (from, to) => from === 0 && to === inside.length - 1);
+  settleStretches(chain, inside, false, (from, to) => !inside.some(Boolean) || segments.slice(from, to + 1).some((segment) => !segment.mesh?.enabled));
+  settleStretches(chain, inside, true, (from, to) => from === 0 && to === inside.length - 1);
   return inside;
 }
