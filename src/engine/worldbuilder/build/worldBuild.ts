@@ -555,6 +555,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       warnings.push(...run.warnings.filter((warning) => !warning.includes("run this stage after Apply Pads")).map((warning) => `${stage.id}: ${warning}`));
       if (run.blocked.length) warnings.push(`${stage.id}: already in the level, not written: ${run.blocked.join(", ")}`);
       applyStageRun(layoutForStages, run);
+      for (const { landscapeId, spline } of run.changedSplines) if (landscapeId === terrain.id) def.splines = (def.splines ?? []).map((road) => (road.id === spline.id ? structuredClone(spline) : road));
       for (const { landscapeId, spline } of run.splines) if (landscapeId === terrain.id) def.splines = [...def.splines ?? [], structuredClone(spline)];
       recipe = run.recipeAfter;
       stages.push(run);

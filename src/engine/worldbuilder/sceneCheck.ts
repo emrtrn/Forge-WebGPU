@@ -47,6 +47,8 @@ export interface CheckRoad {
   /** World points [x, y, z], in order. */
   points: ReadonlyArray<readonly [number, number, number]>;
   width: number;
+  /** Half width per point, where it changes along the road; absent: `width / 2` all along. */
+  halfWidths?: readonly number[];
 }
 
 export interface CheckPad {
@@ -131,15 +133,16 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
     if (road.points.length === 0) continue;
     const half = road.width / 2;
     // The road centreline every metre, with its distance from each end.
-    const samples: Array<{ p: WorldPoint; fromStart: number }> = [];
+    const samples: Array<{ p: WorldPoint; fromStart: number; half: number }> = [];
     let travelled = 0;
     for (let index = 0; index < road.points.length; index += 1) {
       const [x, , z] = road.points[index]!;
-      if (index === 0) { samples.push({ p: [x, z], fromStart: 0 }); continue; }
+      const halves = [Math.max(0, index - 1), index].map((i) => road.halfWidths?.[i] ?? half);
+      if (index === 0) { samples.push({ p: [x, z], fromStart: 0, half: halves[1]! }); continue; }
       const [px, , pz] = road.points[index - 1]!;
       const span = Math.hypot(x - px, z - pz);
       const steps = Math.max(1, Math.ceil(span));
-      for (let k = 1; k <= steps; k += 1) samples.push({ p: [px + ((x - px) * k) / steps, pz + ((z - pz) * k) / steps], fromStart: travelled + (span * k) / steps });
+      for (let k = 1; k <= steps; k += 1) samples.push({ p: [px + ((x - px) * k) / steps, pz + ((z - pz) * k) / steps], fromStart: travelled + (span * k) / steps, half: halves[0]! + ((halves[1]! - halves[0]!) * k) / steps });
       travelled += span;
     }
     const ends = [road.points[0]!, road.points[road.points.length - 1]!];
@@ -172,7 +175,7 @@ export function checkScene(roads: readonly CheckRoad[], pads: readonly CheckPad[
       for (const sample of samples) {
         const [x, z] = sample.p;
         if (x < minX - margin || x > maxX + margin || z < minZ - margin || z > maxZ + margin || exempt(sample.fromStart)) continue;
-        deepest = Math.min(deepest, padDistance(sample.p, pad.polygon) - half);
+        deepest = Math.min(deepest, padDistance(sample.p, pad.polygon) - sample.half);
       }
       if (deepest < -CROSSING_OVERLAP) {
         issues.push({ kind: "roadCrossesPad", road: road.id, pad: pad.id, message: `road ${road.id} runs ${round(-deepest)} m into pad ${pad.id}` });

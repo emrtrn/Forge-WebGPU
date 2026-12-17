@@ -184,7 +184,7 @@ export const buildingsStage: WorldStage = {
       return placement === undefined ? rest : { ...rest, placement };
     });
     const roads = corridors.flatMap(line => line.heights ? [{
-      id: line.id, width: 2 * Math.max(...line.halfWidths),
+      id: line.id, width: 2 * Math.max(...line.halfWidths), halfWidths: line.halfWidths,
       points: line.points.map(([x, z], i): [number, number, number] => [x, line.heights![i]!, z]),
     }] : []);
     const roadIssues = [...checkScene(roads, pads), ...checkEntrances(entrances, pads, corridors)];

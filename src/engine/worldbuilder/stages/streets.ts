@@ -12,6 +12,9 @@
  * the parcel stage finds them like any other street. Spline data only
  * (decision 19), like `roads`.
  *
+ * Streets take the section of the settlement's type, and the plan's roads change theirs inside the core where the
+ * profile says so (`settlementRoads.ts`), before lots are drawn along them.
+ *
  * The stage ignores its own earlier streets when it grows, so a re-run grows
  * the same ones. A protected settlement keeps the streets it has.
  */
@@ -22,6 +25,7 @@ import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
 import type { ProfileFix } from "../roadProfile.ts";
+import { settlementRoads } from "../settlementRoads.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourceDistance } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
@@ -73,10 +77,14 @@ export const streetsStage: WorldStage = {
       return { placements: [], splines, warnings };
     }
     const warnOnce = onceWarner(warnings);
-    const spec = profile?.streets ? resolveStreetClass(profile) : roadSpec(input, "local", warnOnce);
-    if (profile?.streets && !spec.meshAsset) {
-      warnOnce("mesh:streets", "streets have no meshAsset in the region profile; their splines carry no mesh");
-    }
+    const typeOf = (settlement: PlanSettlement): string | undefined => (input.roadSections ? settlement.type : undefined);
+    const streetSpec = (settlement: PlanSettlement): ResolvedRoadClass => {
+      if (!profile?.streets) return roadSpec(input, "local", warnOnce);
+      const spec = resolveStreetClass(profile, typeOf(settlement));
+      if (!spec.meshAsset) warnOnce("mesh:streets", "streets have no meshAsset in the region profile; their splines carry no mesh");
+      return spec;
+    };
+    const changed = new Map<string, GeneratedSpline>();
     const parcel = profile?.parcels.residential ?? DEFAULT_PARCEL;
     const pattern = profile?.streetPattern;
     const landform = input.landform ?? (input.ocean ? "coast" : "plain");
@@ -88,7 +96,7 @@ export const streetsStage: WorldStage = {
     const keptIds = new Set(protectedStreets.map(({ spline }) => spline.id));
     const owned = (id: string) => recipe.generatedBy.splines[id]?.stage === STREETS_STAGE_ID && !keptIds.has(id);
     const baseTerrains = input.terrains.map(terrain => ({ ...terrain, splines: terrain.splines.filter(spline => !owned(spline.id)) }));
-    const baseInput = { ...input, terrains: baseTerrains };
+    let baseInput: StageInput = { ...input, terrains: baseTerrains };
     let lines = streetLines(baseInput).lines;
     const edges = new Map(recipe.plan.roadGraph.edges.map(edge => [edge.id, edge.roadClass]));
     const water = waterSources(input).sources;
@@ -107,6 +115,7 @@ export const streetsStage: WorldStage = {
         continue;
       }
       if (settlement.protected) continue;
+      const type = typeOf(settlement), spec = streetSpec(settlement);
       const hillside = usesHillsideAccess(input) && settlement.source !== "reference";
       const streetLimit = hillside ? settlementRoadLimitsDeg(spec.maxSlopeDeg, SIDE_STREET_GRADE) : spec.maxSlopeDeg;
       const requested = settlement.layout ?? "auto";
@@ -157,6 +166,10 @@ export const streetsStage: WorldStage = {
       const tiers = new Map<GeneratedSite, TierConnection | null>();
       const roadsBefore = splines.filter(({ spline }) => !keptIds.has(spline.id));
       const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number) => {
+        const dressed = type === undefined ? null : settlementRoads(baseInput, type,
+          { center: candidate.center, radius: candidate.coreRadius, ...(candidate.core ? { outline: candidate.core } : {}) });
+        const ground = dressed ? { ...baseInput, terrains: dressed.terrains } : baseInput;
+        const around = dressed ? streetLines(withStreets(ground, roadsBefore)).lines : lines;
         const expandValley = landform === "valley" && requested === "auto" && pass > 0 && shortfall > 0;
         const limits = new Map(remaining);
         const added: GeneratedSpline[] = [];
@@ -171,6 +184,7 @@ export const streetsStage: WorldStage = {
           ...request,
           coreRadius: candidate.coreRadius,
           ...(candidate.core ? { coreOutline: candidate.core } : {}),
+          streets: hillside ? around.filter(line => line.heights) : around,
           maxAttempts: 160,
           // Try the profile's shallower lots when the first layout leaves
           // too little usable frontage. Parcel and building checks still apply.
@@ -181,11 +195,11 @@ export const streetsStage: WorldStage = {
         };
         let avenueLengthM = 0;
         if (pass > 0 && quota > 0 && access?.line.roadClass && access.line.edge) {
-          const roadClass = resolveRoadClass(profile, access.line.roadClass);
+          const roadClass = resolveRoadClass(profile, access.line.roadClass, type);
           const avenueSpec = hillside
             ? { ...roadClass, maxSlopeDeg: settlementRoadLimitsDeg(roadClass.maxSlopeDeg, MAIN_STREET_GRADE) }
             : roadClass;
-          const points = extendAccess(access, lines, { ...trial, blockedAt: point => blockedAt(point, avenueSpec.width) }, avenueSpec);
+          const points = extendAccess(access, around, { ...trial, blockedAt: point => blockedAt(point, avenueSpec.width) }, avenueSpec);
           const heights = hillside && points.length > 1 ? checkedStreetProfile(points, trial, avenueSpec.maxSlopeDeg, [{ index: 0, height: access.height }]) : undefined;
           const avenue = heights === null ? undefined : makeStreet(input, `${trial.idPrefix}-avenue`, points, avenueSpec, warnOnce, heights, access.height);
           if (avenue && add({ ...avenue, edge: access.line.edge })) {
@@ -215,7 +229,7 @@ export const streetsStage: WorldStage = {
           const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
           return spline !== undefined && add(spline);
         });
-        const trialInput = withStreets(baseInput, [...roadsBefore, ...added]);
+        const trialInput = withStreets(ground, [...roadsBefore, ...added]);
         const allLines = streetLines(trialInput).lines;
         const parcelPlan = planSettlementParcels(input, settlement, candidate, allLines, water);
         const landUse = planSettlementLandUse(input, settlement, candidate, parcelPlan.parcels, allLines, water, edges);
@@ -230,7 +244,7 @@ export const streetsStage: WorldStage = {
         const rejectedBuildings = geometry ? landUse.assignments.length -
           (geometry.generated?.parcels?.filter(parcel => parcel.placement).length ?? 0) : 0;
         return {
-          site: candidate, splines: added, result, streets, lines: allLines, expandValley,
+          site: candidate, ground, dressed: dressed?.splines ?? [], splines: added, result, streets, lines: allLines, expandValley,
           capacity: {
             parcels: parcelPlan.parcels.length, steep: parcelPlan.steep,
             usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
@@ -247,6 +261,8 @@ export const streetsStage: WorldStage = {
       for (const spline of fitted.splines) remaining.set(spline.landscapeId, remaining.get(spline.landscapeId)! - 1);
       splines.push(...fitted.splines);
       lines = fitted.lines;
+      baseInput = fitted.ground;
+      for (const road of fitted.dressed) changed.set(road.spline.id, road);
       const { result, streets, capacity, attempts, coreLimits } = fitted;
       counts.capacity = { ...capacity, attempts, coreLimits };
       for (const street of streets) counts[street.pattern]++;
@@ -272,7 +288,7 @@ export const streetsStage: WorldStage = {
         warnings.push(`${name}: no room for more streets in its ${site.coreRadius} m core (steep ground, water or the core edge); short of ${Math.round(request.targetFrontage - result.frontage.after)} m frontage`);
       }
     }
-    return { placements: [], splines, warnings, streetPatterns, generated: { sites } };
+    return { placements: [], splines, ...(changed.size ? { changedSplines: [...changed.values()] } : {}), warnings, streetPatterns, generated: { sites } };
   },
 };
 

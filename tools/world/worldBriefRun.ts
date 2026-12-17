@@ -43,7 +43,7 @@ import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbu
 import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
-import { applyRoadVariant, normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { applyRoadVariant, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { LIBRARY_DIR } from "../assets/engineContent.ts";
@@ -130,8 +130,7 @@ async function existingLevel(project: WorldProject, folder: string): Promise<Exi
  * yet (PRI-K6). A pack's recipe ships its module; a missing one is reported by the asset check.
  */
 async function generateRoadModules(project: WorldProject, options: WorldBriefRunOptions, profile: RegionProfile): Promise<WorldProject> {
-  const roads = [...Object.values(profile.roads), profile.streets];
-  const labels = [...new Set(roads.flatMap((road) => (road?.recipe ? [road.recipe] : [])))].flatMap((recipe) => {
+  const labels = [...new Set(profileRoadSpecs(profile).flatMap(([, road]) => (road.recipe ? [road.recipe] : [])))].flatMap((recipe) => {
     const entry = project.index.entries.get(recipe);
     if (entry?.type !== "forge.roadRecipe" || !project.manifest.contentRoots.includes(entry.root) || project.index.entries.has(roadModuleId(recipe))) return [];
     return [fileLabel(entry.root, entry.path)];

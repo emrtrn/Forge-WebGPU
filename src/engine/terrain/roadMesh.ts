@@ -498,9 +498,14 @@ function splitIntoCells(
   }
 }
 
-/** A chain as the road network reads it; an end inside its spline (at a bridge) meets nothing. */
-function roadChain(chain: LandscapeSplineMeshChain, spline: ForgeLandscapeSpline, model: RoadMeshModel, length: number): RoadJunctionChain {
-  const tips = [spline.points[0]!, spline.points.at(-1)!];
+/**
+ * A chain as the road network reads it. An end inside its spline meets nothing (a bridge), unless another road
+ * module goes on from there.
+ */
+function roadChain(chain: LandscapeSplineMeshChain, spline: ForgeLandscapeSpline, models: ReadonlyMap<string, RoadMeshModel>, length: number): RoadJunctionChain {
+  const model = models.get(chain.assetId)!;
+  const tips = [spline.points[0]!, spline.points.at(-1)!, ...spline.points.filter(({ id }) => spline.segments.some(({ startPointId, endPointId, mesh }) =>
+    (startPointId === id || endPointId === id) && mesh?.enabled && mesh.assetId !== chain.assetId && models.get(mesh.assetId)?.roadModule))];
   const width = (point: Vec3): number | null => tips.find(({ position }) => Math.hypot(
     position[0] - point[0], position[1] - point[1], position[2] - point[2]) < 1e-3)?.width ?? null;
   const rings = new Set(model.parts.flatMap(({ attributes }) => {
@@ -548,7 +553,7 @@ export function buildRoadMeshes(
       const model = models.get(chain.assetId);
       if (!model) continue;
       if (model.roadModule) {
-        roads.push(roadChain(chain, spline, model, meshForwardLengths.get(chain.assetId)!));
+        roads.push(roadChain(chain, spline, models, meshForwardLengths.get(chain.assetId)!));
         continue;
       }
       try {

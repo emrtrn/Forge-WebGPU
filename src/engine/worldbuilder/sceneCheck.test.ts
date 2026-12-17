@@ -53,6 +53,12 @@ test("scene check: a road that goes on as another beside a pad does not enter it
   assert.deepEqual(checkScene([first, road("second", [[-3, 47, 2], [-3, 47, 40]])], [pad]), []);
 });
 
+test("scene check: a road is as wide beside a pad as it is there, not as at its widest", () => {
+  const changing = { ...road("town", [[-60, 50, -4], [-20, 50, -4], [40, 50, -4]], 11), halfWidths: [5.5, 2.25, 2.25] };
+  assert.deepEqual(checkScene([changing], [pad]), []);
+  assert.deepEqual(checkScene([{ ...changing, halfWidths: [2.25, 5.5, 5.5] }], [pad]).map((issue) => issue.kind), ["roadCrossesPad"]);
+});
+
 test("settlement metrics follow the built outline, ignore off-map samples and keep signed differences", () => {
   const site = { settlement: "test", center: [0, 0] as WorldPoint, coreRadius: 180, dwellings: 0, program: [],
     core: [[-12, -12], [12, -12], [12, 12], [-12, 12]] as WorldPoint[] };

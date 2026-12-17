@@ -6,10 +6,13 @@ import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
-function model(laneWidth: number, kerb = false): RoadMeshModel {
+function model(laneWidth: number, kerb = false, gutter = false): RoadMeshModel {
   const recipe: RoadRecipeInput = {
     carriageway: { lanes: 1, laneWidth, centre: 0, crown: 0.02, material: "surface" },
-    left: kerb ? [{ kind: "kerb", width: 0.15, height: 0.1, material: "kerb" }] : [], right: [], mirror: true,
+    left: [
+      ...(gutter ? [{ kind: "gutter" as const, width: 0.3, height: 0, material: "kerb" }] : []),
+      ...(kerb ? [{ kind: "kerb" as const, width: 0.15, height: 0.1, material: "kerb" }] : []),
+    ], right: [], mirror: true,
     edge: { width: 0.4, embed: 0.05, lift: 0.02 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0.5, groundMargin: 1.5,
   };
   const { section, parts } = generateRoadModule(recipe);
@@ -23,7 +26,7 @@ function model(laneWidth: number, kerb = false): RoadMeshModel {
     roadModule: { section, partOf: section.materials.map((_, i) => i) },
   };
 }
-const models = new Map([["main", model(5.8)], ["side", model(4.4)], ["street", model(5, true)]]);
+const models = new Map([["main", model(5.8)], ["side", model(4.4)], ["street", model(5, true)], ["town", model(5.8, true, true)]]);
 
 type Point = readonly [number, number];
 const ray = (degrees: number, from: number, to: number): Point[] => {
@@ -148,6 +151,38 @@ test("a road continues as a narrower one, past a side road at the node", () => {
     const [dx, dz] = ray(15, 0, 1).at(-1)!;
     for (let along = 1.013; along < 40; along += 0.317) for (const side of [-2, 2]) {
       assert.equal(covers(built, [dx * along - dz * side, dz * along + dx * side]), 1, `${label}: ${along} m, ${side}`);
+    }
+  }
+});
+
+test("a road changes its section inside one spline, both ways", () => {
+  const through = spline("main", "main", Array.from({ length: 13 }, (_, i): Point => [i * 8 - 48, 0]));
+  through.segments.slice(4, 8).forEach((segment) => { segment.mesh!.assetId = "town"; });
+  const built = build([through]);
+  assert.deepEqual([built.problems, downward(built)], [[], 0]);
+  for (let x = -47.9; x < 48; x += 0.317) for (const z of [-2.7, 0.3, 2.7]) assert.equal(covers(built, [x, z]), 1, `${x}, ${z}`);
+  // The kerb runs on past the town's last segment and sinks into the road's edge.
+  const top = (from: number, to: number): number => Math.max(...built.chunks.flatMap(({ attributes }) => {
+    const p = attributes.position!.values;
+    return Array.from({ length: p.length / 3 }, (_, i) => (p[3 * i]! >= from && p[3 * i]! <= to && Math.abs(p[3 * i + 2]!) > 3 ? p[3 * i + 1]! : -1));
+  }));
+  assert.ok(top(-10, 10) > 0.08 && top(17, 23) > 0.04 && top(26, 40) < 0.03, `${top(-10, 10)} ${top(17, 23)} ${top(26, 40)}`);
+});
+
+test("a kerb turns into the other road's kerb past a gutter only one of them has", () => {
+  for (const [main, side] of [["town", "street"], ["street", "town"]] as const) {
+    const built = build([spline("west", main, ray(180, 0, 48)), spline("east", main, ray(0, 0, 48)), spline("branch", side, ray(90, 4.5, 48))]);
+    assert.deepEqual([built.problems, downward(built)], [[], 0]);
+    // Round every corner the kerb keeps its full height and the gutter stays down: nothing sinks or climbs between.
+    for (const turn of [-1, 1]) {
+      const corner = built.chunks.flatMap(({ attributes }) => {
+        const p = attributes.position!.values;
+        return Array.from({ length: p.length / 3 }, (_, i) => [p[3 * i]! * turn, p[3 * i + 2]!, p[3 * i + 1]!] as const);
+      }).filter(([x, z]) => x > 2.4 && z > 2.4 && x < 12 && z < 12);
+      assert.deepEqual(corner.filter(([, , y]) => y > 0.04 && y < 0.1), [], `${main} / ${side}`);
+      const along = corner.filter(([, , y]) => y > 0.1).map(([x, z]) => x - z).sort((a, b) => a - b);
+      const gap = Math.max(...along.slice(1).map((at, i) => at - along[i]!));
+      assert.ok(along[0]! < -7 && along.at(-1)! > 7 && gap < 1.5, `${main} / ${side}: ${gap} m without a kerb`);
     }
   }
 });

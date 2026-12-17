@@ -80,16 +80,23 @@ export function roadSpline(
     startPointId: points[index]!.id,
     endPointId: point.id,
     deform: { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true },
+    ...roadSurface(road, layerId),
+  }));
+  return { id, name, smooth: true, points, segments, coordinateSpace: "world" };
+}
+
+/** What a class draws along a segment: its paint and its recipe's mesh. */
+export function roadSurface(road: ResolvedRoadClass, layerId: string | undefined): Pick<ForgeLandscapeSplineSegment, "paint" | "mesh"> {
+  return {
     ...(layerId === undefined ? {} : { paint: { enabled: true, layerId, strength: round(road.paintStrength ?? 1),
       ...(road.paint ? { width: round(road.paint.width), falloff: round(road.paint.falloff) } : {}) } }),
-    ...(road.meshAsset === undefined || path ? {} : {
+    ...(road.meshAsset === undefined || road.roadClass === "path" ? {} : {
       mesh: {
         enabled: true, assetId: road.meshAsset, alignToTerrain: true, deform: true, collision: true,
         ...(road.clear === undefined ? {} : { clear: road.clear.map(([from, to]): [number, number] => [round(from), round(to)]) }),
       },
     }),
-  }));
-  return { id, name, smooth: true, points, segments, coordinateSpace: "world" };
+  };
 }
 
 /** A paint layer by id, else by name, case-insensitively. */

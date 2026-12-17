@@ -36,12 +36,15 @@ const DEFAULTS: Record<RoadClass, { width: number; maxSlopeDeg: number; minTurnR
   path: { width: 1.5, maxSlopeDeg: 30, minTurnRadius: 2 },
 };
 
-export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass): ResolvedRoadClass {
-  return resolveSpec(roadClass, profile?.roads[roadClass], `road class ${roadClass}`);
+/** `settlement`: the type of the settlement the road runs through, for its section there. */
+export function resolveRoadClass(profile: RegionProfile | null, roadClass: RoadClass, settlement?: string): ResolvedRoadClass {
+  const inside = settlement === undefined ? undefined : profile?.settlementRoads?.[settlement]?.roads?.[roadClass];
+  return resolveSpec(roadClass, inside ?? profile?.roads[roadClass], `road class ${roadClass}`);
 }
 
-export function resolveStreetClass(profile: RegionProfile | null): ResolvedRoadClass {
-  return profile?.streets ? resolveSpec("local", profile.streets, "streets") : resolveRoadClass(profile, "local");
+export function resolveStreetClass(profile: RegionProfile | null, settlement?: string): ResolvedRoadClass {
+  const streets = (settlement === undefined ? undefined : profile?.settlementRoads?.[settlement]?.streets) ?? profile?.streets;
+  return streets ? resolveSpec("local", streets, "streets") : resolveRoadClass(profile, "local");
 }
 
 function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: string): ResolvedRoadClass {

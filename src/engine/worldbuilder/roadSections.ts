@@ -8,7 +8,7 @@ import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type 
 import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
 import { PAD_MIN_FALLOFF_SPACINGS } from "../terrain/terrainPads.ts";
 import type { WorldRecipe } from "./recipe.ts";
-import type { RegionProfile } from "./regionProfile.ts";
+import { profileRoadSpecs, type RegionProfile } from "./regionProfile.ts";
 import type { StageInput } from "./stage.ts";
 import { ROAD_CLASSES } from "./vocabulary.ts";
 
@@ -17,8 +17,8 @@ type Height = (x: number, z: number) => number | null;
 /** Levelled ground past the corridor on both sides together, metres, by the module a segment carries. */
 export function groundMargins(profile: RegionProfile | null): ReadonlyMap<string, number> {
   const margins = new Map<string, number>();
-  for (const spec of [...Object.values(profile?.roads ?? {}), profile?.streets]) {
-    if (spec?.meshAsset && spec.groundWidth !== undefined) margins.set(spec.meshAsset, spec.groundWidth - spec.width - 2 * spec.shoulder);
+  for (const [, spec] of profile ? profileRoadSpecs(profile) : []) {
+    if (spec.meshAsset && spec.groundWidth !== undefined) margins.set(spec.meshAsset, spec.groundWidth - spec.width - 2 * spec.shoulder);
   }
   return margins;
 }

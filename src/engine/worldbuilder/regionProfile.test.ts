@@ -125,18 +125,22 @@ test("street and cover choices normalize both road forms and list their asset pa
       { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
       { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick" } },
     ],
+    settlementRoads: { town: { roads: { collector: gravel }, streets: stone } },
   });
   assert.deepEqual(issues, []);
   assert.ok(profile);
-  const { streets, roadVariants, ...rest } = profile;
+  const { streets, roadVariants, settlementRoads, ...rest } = profile;
   assert.deepEqual(rest, base);
   assert.deepEqual(streets, { ...stone, width: 0, shoulder: 0 });
+  assert.deepEqual(settlementRoads, { town: { roads: { collector: gravel }, streets: { ...stone, width: 0, shoulder: 0 } } });
   assert.deepEqual(roadVariants, [
     { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
     { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick", width: 0, shoulder: 0 } },
   ]);
-  assert.deepEqual(regionProfileAssetIds(profile).slice(1, 5), [
+  assert.deepEqual(regionProfileAssetIds(profile).slice(1, 7), [
     { id: "recipe:stone", where: "streets.recipe" },
+    { id: "mesh:gravel", where: "settlementRoads.town.roads.collector.meshAsset" },
+    { id: "recipe:stone", where: "settlementRoads.town.streets.recipe" },
     { id: "mesh:gravel", where: "roadVariants[0].roads.local.meshAsset" },
     { id: "mesh:gravel", where: "roadVariants[0].streets.meshAsset" },
     { id: "recipe:brick", where: "roadVariants[1].streets.recipe" },
@@ -148,7 +152,8 @@ test("street and cover choices normalize both road forms and list their asset pa
     assert.ok(!Object.hasOwn(selected, "roadVariants"));
     const matches = cover === "forest" || cover === "steppe";
     assert.deepEqual(selected.roads, matches ? { ...base.roads, local: gravel } : base.roads);
-    assert.deepEqual(selected.streets, matches ? gravel : streets);
+    // Every variant of the cover applies, the later one last.
+    assert.deepEqual(selected.streets, cover === "forest" ? roadVariants![1]!.streets : matches ? gravel : streets);
   }
 });
 
@@ -161,6 +166,7 @@ test("invalid streets and variants report their paths", () => {
       { covers: ["bad cover"], streets: gravel },
       { covers: ["steppe"] },
     ],
+    settlementRoads: { town: {} },
   });
   assert.deepEqual(issues, [
     "streets.width: must be a number 0.5..100",
@@ -170,6 +176,7 @@ test("invalid streets and variants report their paths", () => {
     "roadVariants[2].covers[0]: must be a ground cover id",
     "roadVariants[2].covers: must list at least one ground cover id",
     "roadVariants[3]: must define at least one road class or streets",
+    "settlementRoads.town: must define at least one road class or streets",
   ]);
   assert.deepEqual(profile, neutralProfile());
 });

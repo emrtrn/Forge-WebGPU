@@ -33,6 +33,8 @@ export interface StageRun {
   /** Validated and rounded, in output order. */
   placements: GeneratedPlacement[];
   splines: Array<{ landscapeId: string; spline: TerrainSpline; edge?: string }>;
+  /** Splines of an earlier stage with another section, to put in their place. */
+  changedSplines: Array<{ landscapeId: string; spline: TerrainSpline }>;
   /** Wanted ids that already exist in the level or on the terrain. */
   blocked: string[];
   recipeAfter: WorldRecipe;
@@ -46,6 +48,7 @@ export function runStage(stage: WorldStage, input: StageInput): StageRun {
     stageId: stage.id,
     placements: [],
     splines: [],
+    changedSplines: [],
     blocked: [],
     recipeAfter: structuredClone(input.recipe),
     warnings: [],
@@ -108,6 +111,11 @@ export function runStage(stage: WorldStage, input: StageInput): StageRun {
       }
     }
   });
+
+  for (const { landscapeId, spline } of output.changedSplines ?? []) {
+    if (!terrains.get(landscapeId)?.splines.some(({ id }) => id === spline.id)) run.errors.push(`stage output changes spline ${spline.id}, which its terrain does not have`);
+    else run.changedSplines.push({ landscapeId, spline: normalizeTerrainSplines([spline])[0]! });
+  }
 
   run.recipeAfter = nextRecipe(input.recipe, stage, run, output.generated);
   const { issues } = normalizeWorldRecipe(run.recipeAfter);

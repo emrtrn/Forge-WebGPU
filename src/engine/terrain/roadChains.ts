@@ -228,7 +228,9 @@ export function runWiderRoadsOn(entries: RoadJunctionChain[]): SectionChange[] {
     const node = all.filter(({ at }) => gap(at, one.at) < NODE_TOLERANCE);
     if (node.length !== 2 || node[0]!.index === node[1]!.index) continue;
     const width = ({ index }: Tip): number => entries[index]!.module.section.carriagewayWidth;
-    const wide = width(node[0]!) >= width(node[1]!) ? node[0]! : node[1]!;
+    // Of two carriageways of one width, the road with more beside it (a sidewalk) narrows to the other.
+    const extent = ({ index }: Tip): number => entries[index]!.module.section.meshExtent[1] - entries[index]!.module.section.meshExtent[0];
+    const wide = (width(node[0]!) - width(node[1]!) || extent(node[0]!) - extent(node[1]!)) >= 0 ? node[0]! : node[1]!;
     const main = entries[wide.index]!;
     // It runs on along the straightest of the roads there; one cut back from the node reaches it again.
     const turnOf = (tip: typeof one): number =>

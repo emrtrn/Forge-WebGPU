@@ -169,7 +169,9 @@ export interface RegionProfile {
   roads: Partial<Record<RoadClass, RoadSpec>>;
   /** Inner streets of settlements; absent uses roads.local. */
   streets?: RoadSpec;
-  /** The first variant naming the ground cover replaces the specs it lists. */
+  /** Roads and streets inside a settlement of a type ("hamlet", "town"), where they differ from the ones above. */
+  settlementRoads?: Record<string, SettlementRoads>;
+  /** Every variant naming the ground cover, in order, replaces the specs it lists. */
   roadVariants?: RoadVariant[];
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
@@ -178,6 +180,12 @@ export interface RegionProfile {
   program: ProgramRule[];
   roles: Record<string, BuildingRoleSpec>;
   streetFurniture: StreetFurnitureRule[];
+}
+
+export interface SettlementRoads {
+  /** Road classes whose own section changes while they run through the settlement. */
+  roads?: Partial<Record<RoadClass, RoadSpec>>;
+  streets?: RoadSpec;
 }
 
 export interface RoadVariant {
@@ -198,7 +206,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
     if (road.recipe) ids.push({ id: road.recipe, where: `${path}.recipe` });
     if (road.meshAsset) ids.push({ id: road.meshAsset, where: road.recipe ? `${path}.recipe (module)` : `${path}.meshAsset` });
   };
-  roadSpecs(profile).forEach(addRoadAssets);
+  profileRoadSpecs(profile).forEach(addRoadAssets);
   profile.roadVariants?.forEach((variant, index) => roadSpecs(variant, `roadVariants[${index}].`).forEach(addRoadAssets));
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
@@ -234,6 +242,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
   if (Object.keys(roads).length === 0) issue(ctx, "roads", "must define at least one road class");
   const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, "streets", value.streets);
   const roadVariants = arrayOf(ctx, "roadVariants", value.roadVariants, normalizeRoadVariant);
+  const settlementRoads = keyedEntries(ctx, "settlementRoads", value.settlementRoads, isPlacementId, "a settlement type", normalizeSettlementRoads);
   const parcels = keyedEntries(ctx, "parcels", value.parcels, isLandUse, "a land use", normalizeParcel);
   const roles = normalizeRoles(ctx, value.roles, parcels);
   const profile: RegionProfile = {
@@ -243,6 +252,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     traffic: { side: normalizeTraffic(ctx, value.traffic) },
     roads,
     ...(streets ? { streets } : {}),
+    ...(Object.keys(settlementRoads).length ? { settlementRoads: settlementRoads as Record<string, SettlementRoads> } : {}),
     ...(roadVariants.length ? { roadVariants } : {}),
     streetPattern: normalizeStreetPattern(ctx, value.streetPattern),
     parcels,
@@ -299,6 +309,15 @@ function normalizeRoadSpec(ctx: Ctx, path: string, spec: unknown): RoadSpec | nu
   return road;
 }
 
+function normalizeSettlementRoads(ctx: Ctx, path: string, value: unknown): SettlementRoads | null {
+  if (!isRecord(value)) return reject(ctx, path, "must be an object");
+  const roads = normalizeRoads(ctx, `${path}.roads`, value.roads);
+  const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, `${path}.streets`, value.streets);
+  const hasRoads = Object.keys(roads).length > 0;
+  if (!hasRoads && !streets) return reject(ctx, path, "must define at least one road class or streets");
+  return { ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}) };
+}
+
 function normalizeRoadVariant(ctx: Ctx, path: string, value: unknown): RoadVariant | null {
   if (!isRecord(value)) return reject(ctx, path, "must be an object");
   const covers = arrayOf(ctx, `${path}.covers`, value.covers, (c, p, id) =>
@@ -326,12 +345,19 @@ function normalizeRecipeRoad(ctx: Ctx, path: string, spec: Record<string, unknow
   return { width: 0, shoulder: 0, maxSlopeDeg, minTurnRadius, recipe: spec.recipe };
 }
 
-/** Applies the first matching variant before road recipes are resolved. */
+/** Applies the cover's variants before road recipes are resolved. */
 export function applyRoadVariant(profile: RegionProfile, cover: string | null): void {
-  const variant = cover === null ? undefined : profile.roadVariants?.find((entry) => entry.covers.includes(cover));
-  if (variant?.roads) profile.roads = { ...profile.roads, ...variant.roads };
-  if (variant?.streets) profile.streets = variant.streets;
+  for (const variant of profile.roadVariants ?? []) {
+    if (cover === null || !variant.covers.includes(cover)) continue;
+    if (variant.roads) profile.roads = { ...profile.roads, ...variant.roads };
+    if (variant.streets) profile.streets = variant.streets;
+  }
   delete profile.roadVariants;
+}
+
+/** Every road and street spec of a profile with its path, those inside settlements too. */
+export function profileRoadSpecs(profile: RegionProfile): Array<[string, RoadSpec]> {
+  return [...roadSpecs(profile), ...Object.entries(profile.settlementRoads ?? {}).flatMap(([type, specs]) => roadSpecs(specs, `settlementRoads.${type}.`))];
 }
 
 function roadSpecs(specs: Pick<RoadVariant, "roads" | "streets">, prefix = ""): Array<[string, RoadSpec]> {
@@ -349,7 +375,7 @@ function roadSpecs(specs: Pick<RoadVariant, "roads" | "streets">, prefix = ""): 
  */
 export function resolveRegionProfileRoads(profile: RegionProfile, summary: (recipe: string) => RoadRecipeSummary | null): string[] {
   const problems: string[] = [];
-  for (const [path, road] of roadSpecs(profile)) {
+  for (const [path, road] of profileRoadSpecs(profile)) {
     if (!road.recipe) continue;
     const resolved = summary(road.recipe);
     if (!resolved) {

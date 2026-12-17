@@ -30,6 +30,34 @@
       "maxSlopeDeg": 14,
       "minTurnRadius": 12
     },
+    "settlementRoads": {
+      "hamlet": {
+        "streets": {
+          "recipe": "ast_037f503d2d7d4f5ab33140ee2bd684ad",
+          "maxSlopeDeg": 14,
+          "minTurnRadius": 12
+        }
+      },
+      "town": {
+        "roads": {
+          "collector": {
+            "recipe": "ast_8c207cc969a7451bb768e30039693532",
+            "maxSlopeDeg": 10,
+            "minTurnRadius": 30
+          },
+          "local": {
+            "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
+            "maxSlopeDeg": 14,
+            "minTurnRadius": 12
+          }
+        },
+        "streets": {
+          "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
+          "maxSlopeDeg": 14,
+          "minTurnRadius": 12
+        }
+      }
+    },
     "roadVariants": [
       {
         "covers": ["alpine", "desert", "forest", "steppe"],
@@ -39,6 +67,14 @@
             "maxSlopeDeg": 14,
             "minTurnRadius": 12
           }
+        }
+      },
+      {
+        "covers": ["alpine", "forest", "steppe"],
+        "streets": {
+          "recipe": "ast_285a5d23afbe41fc895735d4efd17e25",
+          "maxSlopeDeg": 14,
+          "minTurnRadius": 12
         }
       }
     ],

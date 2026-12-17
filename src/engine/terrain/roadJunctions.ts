@@ -12,7 +12,7 @@
 // Everything lies on the terrain (roadGroundFit.ts), so a junction is a problem in the ground plane: heights are
 // those of the cross-section above the ground.
 import type { Vec3 } from "../../core/index.ts";
-import type { RoadSectionPiece } from "../procgen/road/roadSection.ts";
+import type { RoadSection, RoadSectionPiece } from "../procgen/road/roadSection.ts";
 import type { LandscapeSplineMeshChain } from "./landscape.ts";
 import { CHANGE_LENGTH, joinRoadChains, MEET_REACH, reseamed, runWiderRoadsOn, stubbed, type RoadJunctionChain, type RoadJunctionModule } from "./roadChains.ts";
 import { add, distance, dot, flat, frameAt, mix, nearest, pathSegmentLengths, rightOf, samplePathAtDistance, unit, type SampledPath, type Vec2 } from "./roadPath.ts";
@@ -114,17 +114,24 @@ function sidePieces({ section }: RoadJunctionModule, side: RoadSide): { piece: R
   });
 }
 
+/** Height of the carriageway where its strips begin. */
+const surfaceEdge = ({ pieces }: RoadSection): number => pieces.filter(({ kind }) => kind === "carriageway").at(-1)!.points.at(-1)!.y;
+
 /** Both roads' side strips as one profile: a strip only one road has narrows to nothing at the other. */
 function cornerStrips(a: { asset: string; module: RoadJunctionModule; side: RoadSide }, b: { asset: string; module: RoadJunctionModule; side: RoadSide }): SideStrip[] {
   const from = sidePieces(a.module, a.side), to = sidePieces(b.module, b.side);
   const strips: SideStrip[] = [];
   let i = 0, j = 0;
-  let edgeA = { d: 0, y: from[0]?.points[0]!.y ?? 0 }, edgeB = { d: 0, y: to[0]?.points[0]!.y ?? 0 };
+  // A strip with none beside it yet narrows to the carriageway's edge, not to the top of a kerb that stands there.
+  let edgeA = { d: 0, y: surfaceEdge(a.module.section) }, edgeB = { d: 0, y: surfaceEdge(b.module.section) };
   while (i < from.length || j < to.length) {
     const one = from[i], other = to[j];
     const same = one && other && one.piece.kind === other.piece.kind && one.points.length === other.points.length;
+    // A strip the other road also has, farther out, waits for it: kerb meets kerb past a gutter only one road has.
+    const waits = one !== undefined && other !== undefined && to.slice(j).some(({ piece }) => piece.kind === one.piece.kind)
+      && !from.slice(i).some(({ piece }) => piece.kind === other.piece.kind);
     // The embedded edge is last on both sides, so an unmatched strip is always taken before it.
-    const takeA = same || !other || (one !== undefined && one.piece.kind !== "edge");
+    const takeA = same || !other || (!waits && one !== undefined && one.piece.kind !== "edge");
     const takeB = same || !takeA;
     const source = takeA ? { asset: a.asset, entry: one! } : { asset: b.asset, entry: other! };
     strips.push({

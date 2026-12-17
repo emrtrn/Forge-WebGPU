@@ -124,6 +124,8 @@ export interface StageOutput {
   sceneIssues?: Array<SceneIssue | SceneOverlap>;
   placements: GeneratedPlacement[];
   splines?: GeneratedSpline[];
+  /** Roads of an earlier stage whose section this one changes; they stay that stage's. */
+  changedSplines?: GeneratedSpline[];
   /** Replaces the named `recipe.generated` sections. */
   generated?: Partial<WorldRecipe["generated"]>;
   warnings: string[];
