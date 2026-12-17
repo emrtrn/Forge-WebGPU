@@ -25,7 +25,7 @@ import type { StageInput, StageTerrain } from "./stage.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
 /** Blend distance beyond the road edge for the explicit Deform / Paint buttons, metres. */
-const ROAD_FALLOFF = 3;
+export const ROAD_FALLOFF = 3;
 /** A path's width wanders by this share either way, over about this many metres. */
 const PATH_WIDTH_WANDER = 0.35;
 const PATH_WIDTH_WAVELENGTH = 9;
@@ -54,6 +54,8 @@ export function roadSpline(
   warnOnce: (key: string, message: string) => void,
   /** Segment indices that are bridge spans: they leave the ground and its paint alone and carry no mesh (the deck is the road). */
   bridges: ReadonlySet<number> = new Set(),
+  /** Blend distance per point, metres; `ROAD_FALLOFF` without them. */
+  falloffs?: readonly number[],
 ): WorldTerrainSpline {
   const path = road.roadClass === "path";
   const seed = path ? hashString(id) : 0;
@@ -61,7 +63,7 @@ export function roadSpline(
     id: `p${index}`,
     position: [round(x), round(heights[index]!), round(z)],
     width: round(path ? road.width * (1 + 2 * PATH_WIDTH_WANDER * gradientNoise(x / PATH_WIDTH_WAVELENGTH, z / PATH_WIDTH_WAVELENGTH, seed)) : road.paintWidth),
-    falloff: ROAD_FALLOFF,
+    falloff: falloffs ? round(falloffs[index]!) : ROAD_FALLOFF,
   }));
   const layerId = terrain.roadLayer === undefined ? undefined : paintLayer(terrain, terrain.roadLayer);
   if (layerId === undefined) {

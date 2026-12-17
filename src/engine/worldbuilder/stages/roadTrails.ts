@@ -2,6 +2,7 @@ import type { BridgeRiver } from "../bridges.ts";
 import { sourceDistance } from "../field.ts";
 import { trimTrailhead, type FinishedJunctionRoad } from "../junctions.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { ROAD_FALLOFF } from "../roadSpline.ts";
 import { tightenProfileBounds } from "../roadProfileBounds.ts";
 import { smoothReachableRoadProfile } from "../roadProfileSmooth.ts";
 import { MAX_ROUTE_POINTS, resampleKeepingVertices, routeWalls, type RouteContext } from "../route.ts";
@@ -9,6 +10,8 @@ import type { StageTerrain } from "../stage.ts";
 
 export const TRAIL_EARTHWORK_M = 0.6;
 export const TRAILHEAD_BLEND_M = 25;
+/** Blend beside a trail that lies on the ground: on 2 m ground vertices a narrower one breaks up the paint. */
+const TRAIL_FALLOFF_M = 1.5;
 const SAMPLE_M = 1.5;
 const EARTHWORK_TOLERANCE = 1e-8;
 const roundM = (value: number) => Number(value.toFixed(3));
@@ -85,7 +88,12 @@ export function fitTrail(context: RouteContext, terrain: StageTerrain, control: 
       }
       next.push(b);
     }
-    if (next.length === points.length) return { points, heights, earthwork };
+    if (next.length === points.length) {
+      // A bank needs the roads' blend, or it stands as a wall and tilts the trail.
+      const falloffs = heights.map((y, i) => TRAIL_FALLOFF_M
+        + (ROAD_FALLOFF - TRAIL_FALLOFF_M) * Math.max(0, Math.min(1, Math.abs(y - ground[i]!) - TRAIL_EARTHWORK_M)));
+      return { points, heights, earthwork, falloffs };
+    }
     if (next.length > MAX_ROUTE_POINTS) return { reason: "cannot fit the terrain within the spline point limit" };
     points = next;
   }

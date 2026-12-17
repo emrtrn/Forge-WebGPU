@@ -67,6 +67,9 @@ test("a trail joins the edge of a road in a 3 m cut without changing the road", 
     if (pz - z >= 25) expect(Math.abs(bank(px, pz) - py)).toBeLessThanOrEqual(0.6);
   }
   expect(trail.at(-1)!.position[1]).toBe(3);
+  // Wide beside the 3 m bank, narrow where the trail lies on the ground.
+  expect(trail[0]!.falloff).toBe(3);
+  expect(trail.at(-1)!.falloff).toBe(1.5);
   expect(splines[3]!.spline.points[0]!.position).toEqual(trail.at(-1)!.position);
   expect(splines[4]!.spline.points[0]!.position).toEqual(trail.at(-1)!.position);
 });

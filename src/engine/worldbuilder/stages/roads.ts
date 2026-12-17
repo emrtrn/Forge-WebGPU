@@ -270,13 +270,13 @@ export const roadsStage = {
         omit(edge, `trail ${edge.id}: ${trail.reason}; skipped`);
         continue;
       }
-      const { points, heights, earthwork } = trail;
+      const { points, heights, earthwork, falloffs } = trail;
       const grade = Math.atan(roadGrade(points, heights)) * 180 / Math.PI;
       if (grade > spec.maxSlopeDeg + 1e-6) {
         warnings.push(`trail ${edge.id}: the ground and fixed junction heights require ${round1(grade)}° (limit ${spec.maxSlopeDeg}°)`);
       }
       if (input.measurements) (input.measurements.trails ??= new Map()).set(edge.id, earthwork);
-      const spline = roadSpline(roadSplineId(edge.id), edge.id, points, heights, spec, terrain, warnOnce);
+      const spline = roadSpline(roadSplineId(edge.id), edge.id, points, heights, spec, terrain, warnOnce, new Set(), falloffs);
       spline.smooth = false;
       splines.push({ landscapeId: terrain.id, edge: edge.id, spline });
     }
