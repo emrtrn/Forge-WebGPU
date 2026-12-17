@@ -1,9 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.16 · 17 Aralık 2026
+**Sürüm:** v0.17 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3 ve PRI.4 görsel kabulle kapandı. Sırada PRI.5 var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.3 ve PRI.4 görsel kabulle kapandı. PRI.5 uygulandı, görsel kabul
+kullanıcıda. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -394,17 +395,17 @@ görünmüyor. Kullanıcı görsel kabulü.
 
 ### PRI.5 · Kaplamalar ve ilk dört aile
 
-- [ ] Dokular: yeni ve eskimiş asfalt, kilit taşı, stabilize çakıl,
+- [x] Dokular: yeni ve eskimiş asfalt, kilit taşı, stabilize çakıl,
       sıkışmış toprak. Starter yoksa Poly Haven ya da Codex imagegen kullan.
       KTX2 + meta (kaynak, lisans). Ölçek ve tekrar kırıcı varyasyon.
-- [ ] Dört aile tarifi (§3): tarla yolu (iki iz; ortası çimenli, çünkü orta
+- [x] Dört aile tarifi (§3): tarla yolu (iki iz; ortası çimenli, çünkü orta
       `road` boyası almaz), stabilize çakıl, çizgisiz dar asfalt, kilit taşı
       köy sokağı. Tarifler `worldbuilder` ya da `starter` paketinde, öteki
       üretilmiş ön ayarlarla aynı düzende.
-- [ ] `neutral` profil: `track` tarla yolu, `local` dar asfalt, yerleşim içi
+- [x] `neutral` profil: `track` tarla yolu, `local` dar asfalt, yerleşim içi
       sokaklar kilit taşı. Bir ikinci profil ya da varyant stabilize çakılı
       seçsin.
-- [ ] Referans dünyalarda çekim ve ölçüm.
+- [x] Referans dünyalarda çekim ve ölçüm.
 
 **Kabul:** Dört aile yakın ve araç kamerasından ayırt ediliyor. Tekrar deseni
 rahatsız etmiyor. Kullanıcı görsel kabulü.
@@ -654,6 +655,50 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.17. PRI.5 uygulandı (`aaf305b5`, `a3b3e64a`, `1b30c01a`,
+`81b02aae`). Görsel kabul kullanıcıda.
+
+- **Kararlar (kullanıcı).** `collector` iki şeritli yeni asfalt (5,8 m; koridor ve
+  boya 9 m kalır, çizgiler PRI.9). Stabilize çakılı arazi örtüsü seçer: `forest`,
+  `alpine`, `steppe` ve `desert`'ta `local` çakıl, `farmland` ve `meadow`'da dar
+  asfalt. Pencereye yeni seçim eklenmedi.
+- **Kaplamalar.** Beş Poly Haven yüzeyi (CC0), `tools/road-surfaces/bake.ts` ile
+  KTX2 + meta. Bake rengi ve pürüzlülüğü hedefe çeker, toprak fotoğrafının yol
+  boyunca bant yapan geniş tonlarını düzler. Tekrarı materyalin `variation`'ı
+  kırar.
+- **Tarifler.** `TwoLaneAsphalt`, `NarrowAsphalt`, `PavedStreet`, `GravelRoad`,
+  `FarmTrack`. Tarifte `carriageway.centre` ortası açık iki iz, `weathered` /
+  `neglected` bakım materyali, `paintStrength` boya ağırlığı. `LocalBase` aynı
+  baytları verir.
+- **Tarla yolunun ortası.** Boya ızgarası 2 m olduğu için 0,9 m'lik çimenli orta
+  boyayla çizilemez. Yol zayıf boyar (0,35), çim üreticisi tekerlek izlerini
+  spline'daki `mesh.clear` şeritlerinden ayıklar.
+- **Profil.** `streets` yerleşim içi sokakların, `roadVariants` örtüye göre
+  değişen sınıfların tarifi.
+- **Dönüşlerde katlanma.** Planlanan yolun spline'ı `smoothness: 0` ile noktada
+  10–30° döner; modülün iç kenarı üst üste biniyordu (önceden de vardı, desenli
+  kaplama gösterdi). `roadCentreline.ts` mesh'in çizgisini ±3 m'de yuvarlar:
+  sapma 0,4 m, uçlar ve kavşaklar yerinde, arazi değişmez. Collider ve çim
+  ayıklama aynı çizgiyi okur.
+- **Ölçüm** (sürüş, 1080p `high`, 25 m/s). Aynı kodla, aynı gün, PRI.4 dünyalarının
+  kopyasıyla karşılaştırıldı. Ana yol ilk kez mesh aldığı için draw önce 375'ten
+  517'ye çıktı; araziye oturan modül artık gölge kaskatlarına çizilmiyor.
+
+  | Dünya | Kare medyan / p95 (ms), PRI.4 → PRI.5 | GPU medyan (ms) | Draw medyan |
+  |---|---|---|---|
+  | `PriVillage` | 14,9 / 17,7 → 15,7 / 20,9 | 9,9 → 10,4 | 375 → 356 |
+  | `PriWild` | 16,9 / 42,0 → 17,5 / 45,4 | 15,7 → 16,6 | 516 → 473 |
+  | `PriMountains` | 13,9 / 18,5 → 16,0 / 23,8 | 9,5 → 9,7 | 294 → 318 |
+
+- **Kontrol.** Arazi özetleri (`world.test.ts`) değişmedi, etkilenen testler
+  geçti. Gerçek WebGPU'da 74 çekim, hata yok: `.forge-cache/pri/pri5/`
+  (`aileler.jpg`, `shots/`). Tam kapı koşulmadı.
+- **Yeni fiziksel materyal.** `gravel` (çakıl ve tarla yolu): asfalttan az tutuş,
+  biraz yuvarlanma direnci. Sürüş hissi denenmedi.
+- **Açık kalan.** Asfaltın iki yanında geniş toprak bandı duruyor: boya 9 m, mesh
+  5,4–6,6 m. Daraltmak arazi boyasını değiştirir, bu yüzden dokunulmadı.
+  Kavşakta yollar kesik bitiyor (PRI.6), köprü tabliyesi greybox (PRI.10).
 
 17 Aralık 2026 · v0.16. PRI.4 görsel kabulle kapandı. Kullanıcının isteğiyle
 patikalar daraltıldı (`c961f4d5`).
