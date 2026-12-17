@@ -10,6 +10,7 @@ import {
   type LandscapeSplineMeshInstance,
 } from "./landscape.ts";
 import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
+import { roundedRoadChain } from "./roadCentreline.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 
 export interface RoadMeshAttribute {
@@ -394,7 +395,8 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
   return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices };
 }
 
-function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
+function bendChain(authored: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
+  const chain = model.roadModule ? roundedRoadChain(authored) : authored;
   const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
   const sampledPath = pathSegmentLengths(points);
   const yaw = rotation(chain.yawOffset);

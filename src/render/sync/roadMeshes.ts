@@ -139,8 +139,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     for (const key of set.keys) ctx.resources.release(key);
   };
 
-  const batch = (label: string): InstanceBatch => createInstanceBatch({
-    name: `${name}/${label}`, source: "road", parent: group, castShadow: true, pick: false,
+  const batch = (label: string, castShadow = true): InstanceBatch => createInstanceBatch({
+    name: `${name}/${label}`, source: "road", parent: group, castShadow, pick: false,
     ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
     ...(ctx.gpuDriven?.instancedCasters ? { shadowCasters: ctx.gpuDriven.instancedCasters } : {}),
     ...(ctx.triangles ? { triangles: ctx.triangles, ...(ctx.staticPath ? { staticPath: ctx.staticPath } : {}) } : {}),
@@ -212,8 +212,12 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (list) list.push(entry);
         else chunks.set(key, [entry]);
       }
+      // A road module lies on the ground a few centimetres high: its shadow is not seen, but each chunk would be
+      // drawn again in every cascade. One that leaves the ground (not aligned) still casts.
+      const raised = new Set(visible.splines.flatMap(({ segments }) => segments.flatMap(({ mesh }) => (mesh?.enabled && !mesh.alignToTerrain ? [mesh.assetId] : []))));
       for (const [key, parts] of chunks) {
-        const road = batch(key);
+        const assetId = key.slice(0, key.lastIndexOf("|"));
+        const road = batch(key, !models.get(assetId)!.roadModule || raised.has(assetId));
         road.set("road", centre, null, actor);
         road.setParts(parts);
         batches.push(road);
