@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+17 Aralık 2026 — v3.31 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) görsel kabulle kapandı; bordürün dikey yüzündeki doku ve normal düzeltildi (`de31b681`). Sırada PRI.8 var.
+
 17 Aralık 2026 — v3.30 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) uygulandı (`309573c3` … `117e69ae`): kaldırım, bordür rampası, hendek, yerleşime göre sokak. Görsel kabul kullanıcıda.
 
 17 Aralık 2026 — v3.29 · [PRI.6](PRI_PROCEDURAL_ROADS_PLAN.md) (kavşak ve geçiş) görsel kabulle kapandı; PRI-K6 güncellendi: kavşak saklanmaz, spline uçlarından türetilir. Sırada PRI.7 var: kesit ayrıntısı, kenar ve yerleşim.

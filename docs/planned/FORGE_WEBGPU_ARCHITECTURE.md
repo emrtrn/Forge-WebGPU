@@ -1,6 +1,6 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.162 · 2026-12-17 — §8 PRI.7: kesit koridoru, kaldırım, giriş ve hendek verisi.
+**Güncelleme** v1.163 · 2026-12-17 — §8 PRI.7 kabulü: kesit koridoru, kaldırım, giriş ve hendek verisi.
 
 **Önceki güncelleme** v1.161 · 2026-12-17 — §8 PRI.6 kabulü, PRI-K6: kavşaklar saklanmaz, spline uçlarından türetilir.
 
@@ -3349,7 +3349,7 @@ setback, çit ve donatı kesit koridorunu okur (`roadSections.ts`). Yollar zemin
 geçişte paylaşır (`terrain/roadBake.ts`). Parsel girişi spline'ın `entrances`,
 hendek segmentin `deform.ditches` alanında durur; bordür rampası ve köşeler çizimde
 türetilir. Yerleşim türü sokağın ve içinden geçen ana yolun kesitini seçer. Hepsi
-arazi sürümü 3 ile sınırlıdır. Görsel kabul kullanıcıda.
+arazi sürümü 3 ile sınırlıdır. Kullanıcı görsel sonucu onayladı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 

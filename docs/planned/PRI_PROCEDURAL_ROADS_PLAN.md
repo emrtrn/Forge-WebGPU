@@ -1,10 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.22 · 17 Aralık 2026
+**Sürüm:** v0.23 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3, PRI.4, PRI.5 ve PRI.6 görsel kabulle kapandı. PRI.7 (kesit
-ayrıntısı, kenar ve yerleşim) uygulandı, görsel kabulü kullanıcıda. v0.4 iki
+PRI.3–PRI.7 görsel kabulle kapandı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -641,6 +640,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+17 Aralık 2026 · v0.23. PRI.7 görsel kabulle kapandı. Kullanıcı incelemesinde
+bordürün dikey yüzü düzeltildi (`de31b681`).
 
 17 Aralık 2026 · v0.22. PRI.7 uygulandı (`309573c3`, `39104f49`, `0968b9e6`,
 `fcb86053`, `49af3884`, `117e69ae`). Görsel kabul kullanıcıda. Yeni davranışlar yalnız
