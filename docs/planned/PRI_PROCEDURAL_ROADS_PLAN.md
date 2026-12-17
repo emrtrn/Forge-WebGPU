@@ -1,9 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.24 · 17 Aralık 2026
+**Sürüm:** v0.25 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 görsel kabulle kapandı. v0.4 iki
+PRI.3–PRI.7 görsel kabulle kapandı. PRI.8 uygulandı; sürüş ve görsel
+kabul kullanıcıda. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -495,16 +496,16 @@ Bina, yol ve bitki çakışması yok (`sceneCheck`). Kullanıcı görsel kabulü
 
 ### PRI.8 · Off-road
 
-- [ ] Kaplama geçişi (PRI.6'dan kaldı): gevşek kaplama sert kaplamanın üstüne
+- [x] Kaplama geçişi (PRI.6'dan kaldı): gevşek kaplama sert kaplamanın üstüne
       düzensiz sınırla taşar, iki sert kaplama arasında bordür taşı sırası var.
-- [ ] İz ve tümsek makro geometrisi, collision'da da (araç için).
-- [ ] Çamur ve kum: WES ıslaklığı ve su birikintisi var olan hava sisteminden;
+- [x] İz ve tümsek makro geometrisi, collision'da da (araç için).
+- [x] Çamur ve kum: WES ıslaklığı ve su birikintisi var olan hava sisteminden;
       yeni hava sistemi kurulmaz. Fiziksel materyal T27.
-- [ ] Kayalık off-road: var olan kaya tarifleri yol kenarına ve içine.
-- [ ] Aileler: çamurlu / kayalık off-road, orman araç yolu, virajlı toprak dağ
+- [x] Kayalık off-road: var olan kaya tarifleri yol kenarına ve içine.
+- [x] Aileler: çamurlu / kayalık off-road, orman araç yolu, virajlı toprak dağ
       yolu (serpantin `route.ts`'ten), kumlu çöl yolu (`desert`, `steppe`
       cover'ları).
-- [ ] `samples/offroad` ya da referans dünyada sürüş denemesi (Faz 8 araç).
+- [x] Üç referans dünyada Doruk K-180 ile sürüş denemesi (kullanıcı sürüşü bekliyor).
 
 **Kabul:** Araç izlere oturuyor. Collider görünen yüzeyi temsil ediyor.
 Kullanıcı sürüş ve görsel kabulü.
@@ -566,6 +567,39 @@ Kullanıcı sürüş ve görsel kabulü.
   yüzeyi tek opak çizimde karıştırıyor. Geçiş parçası köşe başına bir kaplama
   payı taşır. Sınır dünya konumundaki gürültüyle kırılır. Ek katman yok, bu yüzden
   z-fighting de yok.
+
+**Uygulama (17 Aralık 2026).** `0c16df04`, `2665c67a`, `93df860e`, `0c15ac53`,
+`23dd169d`, `122efdcf`.
+
+- **Aile seçimi** (`worldbuilder/groundRoads.ts`, yalnız `terrainVersion` 3).
+  Bölge profilinin `groundRoads` alanı sınıf başına `hillside`, `soft` ve `rocky`
+  tarifini verir. Ortalama yamaç 11° ve üstüyse yolun tamamı dağ yolu. Su
+  kenarındaki alçak düzlük (9°'ye kadar) ve çukur çamurlu, 20°'den dik yamaç
+  kayalık parça. Parçalar en az 30 m, yol uçları 24 m kendi kesitinde. `forest`
+  orman yolu, `alpine` dağ yolu, `desert` / `steppe` kum yolu kullanır.
+- **Kayalar** (`worldbuilder/build/trackRocks.ts`). Yol içi taş ve kenar kayası
+  dünyanın kendi kaya ailesinden, yalnız kayalık parçada.
+- **Boya tam güçte.** 0,6 güçle boyanan yeni yolların üstünde eğrelti ve ot
+  çıkıyordu. Orman yolunda 0,85; seyrek ot kalır.
+- **İnce tabaka kolay yuvarlanır.** Yumuşak katmanın direnci kalınlığıyla
+  orantılı. Kum yol önce kumsal gibi davranıyordu: tam gazla 10 km/sa. Şimdi
+  16–23 km/sa. Tarifteki `softDepth` bunu ayarlar.
+- **Mesh üretimi.** Kabartma üçgen sayısını artırdı (patikası bol dünyada 612 bin
+  → 1 milyon). Kaynak ve zemine oturtma hızlandırıldı, çıktı baytları aynı: o
+  dünyada 5,3 → 2,5 sn (PRI.7'de 3,1 sn).
+- **Sürüş ölçümü** (K-180, Play, otomatik sürücü). Dört yeni parçada yan eğim
+  en çok 1,9°, şeritten sapma ortanca 0,04–0,25 m. Çamurda 7–10 km/sa (Faz 8
+  pistinde 9–10), kayalık yolda yokuş aşağı 25 km/sa. 15°'lik kayalık yokuşu ve
+  sırılsıklam dağ yolunu çıkıyor; ikincisinde 3–7 km/sa.
+- **Denetim düzeltmesi.** PRI.6–PRI.7'nin 24 dünyalık denetimi `terrainVersion` 3
+  olmayan dünyalar kuruyordu, bu yüzden yalnız v3'te çalışan davranışı
+  görmüyordu. Betik artık pencerenin isteğini (`randomWorldRequest`) kullanıyor.
+  28 v3 dünyada 349 ağzın 4'ü sorunlu; aynı 4 ağız PRI.7 kodunda da sorunlu.
+  En büyüğü ana yola neredeyse paralel sokak (PSL.5).
+- **Performans.** Eski ve yeni dünyalar iki tur dönüşümlü ölçüldü; üçüncü tur
+  eksik. GPU ortancası eski / yeni: PriVillage 10,6–11,1 / 10,6–11,1 ms, PriWild
+  16,6–17,9 / 16,4–16,7 ms, PriMountains 9,9–10,0 / 9,7 ms. Kare p95'i 35–48 /
+  35–38 ms. Bu sayılarda ölçülebilir bir maliyet yok.
 
 ### PRI.9 · Aşınma ve yol çizgileri
 
@@ -701,6 +735,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+17 Aralık 2026 · v0.25. PRI.8 uygulandı (`0c16df04` … `122efdcf`, push yok, tam
+kapı koşmadı). Sürüş ve görsel kabul kullanıcıda.
 
 17 Aralık 2026 · v0.24. PRI.8 başladı: kod incelendi, araştırma sorularının
 cevapları ve sekiz dilim PRI.8 bölümünde. Üretim kodu değişmedi.
