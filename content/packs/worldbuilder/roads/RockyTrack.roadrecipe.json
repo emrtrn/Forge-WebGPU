@@ -40,7 +40,7 @@
     "length": 8,
     "ringSpacing": 0.5
   },
-  "paintMargin": 0.4,
-  "paintStrength": 0.6,
+  "paintMargin": 0.1,
+  "paintStrength": 1,
   "paintFalloff": 1
 }

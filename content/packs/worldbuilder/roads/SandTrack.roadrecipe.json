@@ -13,7 +13,7 @@
     "weathered": null,
     "neglected": null,
     "physicalMaterial": "sand",
-    "softDepth": 0.1,
+    "softDepth": 0.06,
     "relief": {
       "ruts": 0.95,
       "width": 0.7,
@@ -41,7 +41,7 @@
     "length": 8,
     "ringSpacing": 1
   },
-  "paintMargin": 0.4,
-  "paintStrength": 0.6,
+  "paintMargin": 0.1,
+  "paintStrength": 1,
   "paintFalloff": 1
 }

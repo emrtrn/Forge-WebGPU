@@ -33,6 +33,10 @@ test("a soft road is soft when dry, a hard one keeps its collider's material", (
   const sand = createRoadSurfaceSampler({ material: "sand", wet: null, softDepth: 0 }, () => null);
   assert.equal(sand.deformationAt(at)!.maxDepth, 0.15);
   assert.ok(roadSurfaceResponds({ material: "sand", wet: null, softDepth: 0 }));
+  // A thin layer over the compacted bed rolls easier than loose sand; a deeper one than the material's own, no harder.
+  const rolling = (softDepth: number): number => createRoadSurfaceSampler({ material: "sand", wet: null, softDepth }, () => null).contactAt(at)!.profile.rollingResistance;
+  assert.ok(Math.abs(rolling(0.06) / rolling(0) - 0.4) < 1e-9);
+  assert.equal(rolling(0.3), rolling(0));
   for (const material of ["gravel", "stone", null]) assert.ok(!roadSurfaceResponds({ material, wet: null, softDepth: 0.1 }));
   assert.ok(roadSurfaceResponds({ material: "gravel", wet: "mud", softDepth: 0 }));
 });

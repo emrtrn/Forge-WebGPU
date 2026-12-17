@@ -21,12 +21,19 @@ const UP: Vec3 = [0, 1, 0];
 
 const soft = (id: string | null): boolean => (resolveTerrainPhysicalMaterial(id).deformation?.maxDepth ?? 0) > 0;
 
+/** The material as a thin layer over the road's compacted bed: a wheel rolls as much easier as there is less of it. */
+function thinLayer(id: string | null, softDepth: number): TerrainPhysicalMaterialOverrides | undefined {
+  const { deformation, vehicle } = resolveTerrainPhysicalMaterial(id), full = deformation?.maxDepth ?? 0;
+  if (!(full > 0) || !(softDepth > 0)) return undefined;
+  const rolling = vehicle?.rollingResistance;
+  return { maxDepth: softDepth, ...(rolling === undefined ? {} : { rollingResistance: rolling * Math.min(1, softDepth / full) }) };
+}
+
 /** Whether the road differs from a collider of its material. */
 export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => soft(material) || (wet !== null && wet !== material);
 
 export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => TerrainContactWeather | null): TerrainSurfaceSampler {
   const wet = road.wet !== road.material ? road.wet : null;
-  const depth: TerrainPhysicalMaterialOverrides | undefined = road.softDepth > 0 ? { maxDepth: road.softDepth } : undefined;
   const layers = wet === null ? [road.material] : [road.material, wet];
   const soaked = (point: Readonly<Vec3>): number => {
     const weather = wet === null ? null : readWeather();
@@ -35,7 +42,7 @@ export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => T
   };
   return new TerrainSurfaceSampler({
     physicalMaterials: layers,
-    physicalMaterialOverrides: layers.map((id) => (soft(id) ? depth : undefined)),
+    physicalMaterialOverrides: layers.map((id) => thinLayer(id, road.softDepth)),
     layerWeather: layers.map(() => NO_SNOW),
     weightsAt(point, out) {
       const share = soaked(point);
