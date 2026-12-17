@@ -17,6 +17,7 @@ import {
   type RoadMeshModel,
   type RoadMeshPart,
 } from "./roadMesh.ts";
+import { roadSection, type RoadSection } from "../procgen/road/roadSection.ts";
 import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "./terrainSplineMeshes.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
@@ -246,8 +247,13 @@ test("recipe roads keep their lift over every terrain face across a terrain and 
   const part = strip([-5, 5], 2);
   const positions = part.attributes.position!.values;
   for (let i = 1; i < positions.length; i += 3) positions[i] = 0.06;
+  // Two tracks: such a road gets no rounded end.
+  const section: RoadSection = { ...roadSection({
+    carriageway: { lanes: 1, laneWidth: 4, centre: 0, crown: 0, material: null }, left: [], right: [], mirror: true,
+    edge: { width: 0.1, embed: 0.05, lift: 0 }, module: { length: 10, ringSpacing: 1 }, paintMargin: 0,
+  }), tracks: [[-2, 2]] };
   const source = await prepareTerrainSplineMeshSource(document);
-  const built = buildRoadMeshes(source, new Map([["road", { parts: [part], roadModule: true }]]), { cellSize: 32 });
+  const built = buildRoadMeshes(source, new Map([["road", { parts: [part], roadModule: { section, partOf: [0] } }]]), { cellSize: 32 });
   assert.deepEqual(built.problems, []);
   assert.ok(built.chunks.length > 1);
   for (const chunk of built.chunks) {
@@ -298,7 +304,7 @@ test("rigid opt-outs preserve 20 instances, 9 collidable, and collision settings
   assert.ok(rigid.instances.every((instance) => instance.orientation[0] !== 0));
   assert.deepEqual(rigid.chunks, []);
   assert.deepEqual(rigid.problems, []);
-  assert.deepEqual(buildRoadMeshes(source, new Map(), oneCell), { chunks: [], instances: [], problems: [] });
+  assert.deepEqual(buildRoadMeshes(source, new Map(), oneCell), { chunks: [], instances: [], problems: [], mouths: [] });
 
   for (const segment of document.road.segments) segment.mesh!.deform = true;
   const chains = resolveLandscapeSplineMeshChains(document.road);

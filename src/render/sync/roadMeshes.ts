@@ -27,7 +27,9 @@ import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
+import type { RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
+import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import { buildRoadMeshes, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
@@ -176,11 +178,17 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           const template = await ctx.resources.model(id);
           const parts = modelParts(template, await materialsOf(template, keys));
           const box = new Box3().setFromObject(template.scene);
-          let roadModule = false;
-          template.scene.traverse((node) => { if (node.userData.forgeGenerated?.role === ROAD_MODULE_ROLE) roadModule = true; });
+          let section: RoadSection | undefined;
+          template.scene.traverse(({ userData: { forgeGenerated } }) => {
+            if (forgeGenerated?.role !== ROAD_MODULE_ROLE) return;
+            if (forgeGenerated.section) section = forgeGenerated.section as RoadSection;
+            else problems.push(`Model ${id}: made by an older road generator; generate its recipe again`);
+          });
           templates.set(id, { parts, box });
-          models.set(id, { parts: parts.map(roadMeshPart), ...(roadModule ? { roadModule: true } : {}) });
-          if (roadModule) roadModuleRadii.set(id, Math.hypot(
+          models.set(id, { parts: parts.map(roadMeshPart), ...(section ? { roadModule: {
+            section, partOf: section.materials.map((_, slot) => Math.max(0, parts.findIndex((part) => part.slots?.includes(slot)))),
+          } } : {}) });
+          if (section) roadModuleRadii.set(id, ROAD_JUNCTION_ROOM + Math.hypot(
             Math.max(Math.abs(box.min.x), Math.abs(box.max.x)), Math.max(Math.abs(box.min.z), Math.abs(box.max.z)),
           ));
         } catch (error) {

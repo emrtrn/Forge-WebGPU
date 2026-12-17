@@ -1,7 +1,7 @@
 {
   "schema": "forge.roadRecipe/1",
   "id": "ast_a83c1f5e6d9b4b07ae24d7c0f95b6182",
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "seed": 1,
   "condition": "new",
   "carriageway": {

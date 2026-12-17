@@ -26,7 +26,7 @@ export function roadOutputs(recipeId: string, data: RoadRecipeDocument, folder: 
         mesh: part.mesh, uvs: part.uvs, material: part.material,
         attributes: { _GROUNDBLEND: { data: part.groundBlend, size: 1 } },
       })),
-      extras: { forgeGenerated: { recipe: recipeId, role: ROAD_MODULE_ROLE } },
+      extras: { forgeGenerated: { recipe: recipeId, role: ROAD_MODULE_ROLE, section: module.section as unknown as JsonObject } },
     }],
     materials: module.section.materials.map((_, index) => ({ name: `Road${index}`, baseColor: [0.5, 0.5, 0.5, 1], roughness: 0.9 })),
     generator: `Forge procgen road ${version}`,

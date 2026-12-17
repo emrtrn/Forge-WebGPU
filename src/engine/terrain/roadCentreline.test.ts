@@ -5,6 +5,7 @@ import { resolveLandscapeSplineMeshChains, type LandscapeSplineMeshChain } from 
 import { roundedRoadChain } from "./roadCentreline.ts";
 import { buildRoadMeshes, type RoadMeshPart } from "./roadMesh.ts";
 import type { WorldTerrainSpline } from "./terrainTypes.ts";
+import { roadSection } from "../procgen/road/roadSection.ts";
 
 /** A planned road: its points 8 m apart, turning 30 degrees at each, as World Builder writes it. */
 function road(turns: number[], length = 8): WorldTerrainSpline {
@@ -37,9 +38,14 @@ function module(): RoadMeshPart {
   return { attributes: { position: { size: 3, values: Float32Array.from(positions) } }, indices: Uint32Array.from(indices) };
 }
 
+const section = roadSection({
+  carriageway: { lanes: 1, laneWidth: 5.6, centre: 0, crown: 0, material: null }, left: [], right: [], mirror: true,
+  edge: { width: 0.1, embed: 0.05, lift: 0 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0,
+});
+
 function foldedTriangles(spline: WorldTerrainSpline, roadModule: boolean): number {
   const source = { splines: [spline], normalAt: (): Vec3 => [0, 1, 0] };
-  const { chunks, problems } = buildRoadMeshes(source, new Map([["road", { parts: [module()], ...(roadModule ? { roadModule: true as const } : {}) }]]), { cellSize: 512 });
+  const { chunks, problems } = buildRoadMeshes(source, new Map([["road", { parts: [module()], ...(roadModule ? { roadModule: { section, partOf: [0] } } : {}) }]]), { cellSize: 512 });
   assert.deepEqual(problems, []);
   let folded = 0;
   for (const { attributes, indices } of chunks) {

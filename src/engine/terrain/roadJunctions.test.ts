@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import type { Vec3 } from "../../core/index.ts";
+import { generateRoadModule } from "../procgen/road/roadModule.ts";
+import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
+import type { ForgeLandscapeSpline } from "./landscape.ts";
+import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
+
+function model(laneWidth: number, kerb = false): RoadMeshModel {
+  const recipe: RoadRecipeInput = {
+    carriageway: { lanes: 1, laneWidth, centre: 0, crown: 0.02, material: "surface" },
+    left: kerb ? [{ kind: "kerb", width: 0.15, height: 0.1, material: "kerb" }] : [], right: [], mirror: true,
+    edge: { width: 0.4, embed: 0.05, lift: 0.02 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0.5, groundMargin: 1.5,
+  };
+  const { section, parts } = generateRoadModule(recipe);
+  return {
+    parts: parts.map(({ mesh, uvs, groundBlend }) => ({
+      attributes: {
+        position: { size: 3, values: mesh.positions }, uv: { size: 2, values: uvs }, _groundblend: { size: 1, values: groundBlend },
+      },
+      indices: Uint32Array.from(mesh.indices),
+    })),
+    roadModule: { section, partOf: section.materials.map((_, i) => i) },
+  };
+}
+const models = new Map([["main", model(5.8)], ["side", model(4.4)], ["street", model(5, true)]]);
+
+type Point = readonly [number, number];
+const ray = (degrees: number, from: number, to: number): Point[] => {
+  const [x, z] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+  return Array.from({ length: 7 }, (_, i) => [x * (from + (to - from) * i / 6), z * (from + (to - from) * i / 6)]);
+};
+const spline = (id: string, assetId: string, points: readonly Point[], bridged = -1): ForgeLandscapeSpline => ({
+  id, smooth: true, smoothness: 0,
+  points: points.map(([x, z], i) => ({ id: `p${i}`, position: [x, 0, z], width: 9, falloff: 3 })),
+  segments: points.slice(1).map((_, i) => ({
+    id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`,
+    ...(i === bridged ? {} : { mesh: { enabled: true, assetId, deform: true } }),
+  })),
+});
+/** Two roads of one kind that meet at the origin, the second turned by `bend`. */
+const mainRoad = (bend = 0): ForgeLandscapeSpline[] => [spline("west", "main", ray(180, 0, 48)), spline("east", "main", ray(bend, 0, 48))];
+const build = (splines: ForgeLandscapeSpline[]): RoadMeshBuild =>
+  buildRoadMeshes({ splines, normalAt: (): Vec3 => [0, 1, 0] }, models, { cellSize: 1024 });
+
+/** A build's surface triangles by 4 m cell, the embedded edges aside: x and z of the three corners. */
+const surfaces = new WeakMap<RoadMeshBuild, Map<string, number[][]>>();
+function surfaceCells(built: RoadMeshBuild): Map<string, number[][]> {
+  const known = surfaces.get(built);
+  if (known) return known;
+  const cells = new Map<string, number[][]>();
+  for (const { attributes, indices } of built.chunks) {
+    const p = attributes.position!.values, blend = attributes._groundblend!.values;
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+      if (corners.some((corner) => blend[corner]! > 0)) continue;
+      const triangle = corners.flatMap((corner) => [p[3 * corner]!, p[3 * corner + 2]!]);
+      const [xs, zs] = [0, 1].map((axis) => [0, 2, 4].map((k) => triangle[k + axis]! / 4)) as [number[], number[]];
+      for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) for (let z = Math.floor(Math.min(...zs)); z <= Math.max(...zs); z++) {
+        const key = `${x}_${z}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key)!.push(triangle);
+      }
+    }
+  }
+  surfaces.set(built, cells);
+  return cells;
+}
+
+/** How many surface triangles lie over a point; a point on a shared edge is in neither. */
+function covers(built: RoadMeshBuild, [x, z]: Point): number {
+  return (surfaceCells(built).get(`${Math.floor(x / 4)}_${Math.floor(z / 4)}`) ?? []).filter((triangle) => {
+    const turns = [0, 2, 4].map((a) => {
+      const b = (a + 2) % 6;
+      return (triangle[b]! - triangle[a]!) * (z - triangle[a + 1]!) - (triangle[b + 1]! - triangle[a + 1]!) * (x - triangle[a]!);
+    });
+    return turns.every((turn) => turn < -1e-6) || turns.every((turn) => turn > 1e-6);
+  }).length;
+}
+
+/** Triangles of more than 10 cm² that face down. */
+function downward({ chunks }: RoadMeshBuild): number {
+  let count = 0;
+  for (const { attributes, indices } of chunks) {
+    const p = attributes.position!.values;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3] as const;
+      if ((p[b + 2]! - p[a + 2]!) * (p[c]! - p[a]!) - (p[b]! - p[a]!) * (p[c + 2]! - p[a + 2]!) < -2e-3) count++;
+    }
+  }
+  return count;
+}
+
+test("a side road meets the main road at any angle without a fold, a gap or a surface drawn twice", () => {
+  for (const asset of ["side", "street"]) for (const bend of [0, 20, -20]) for (const angle of [30, 45, 60, 90, 120, 150]) {
+    if (angle - bend < 30) continue; // sharper than World Builder plans
+    const label = `${asset} at ${angle}°, main road turned ${bend}°`;
+    const start = 4.5 / Math.max(0.5, Math.sin(Math.min(90, angle - bend, 180 - angle) * Math.PI / 180)); // as junctions.ts trims it
+    const built = build([...mainRoad(bend), spline("branch", asset, ray(angle, start, 48))]);
+    assert.deepEqual(built.problems, [], label);
+    assert.equal(built.mouths.length, 1, label);
+    assert.equal(downward(built), 0, label);
+    for (let x = -14; x <= 14; x += 0.737) for (let z = -5; z <= 14; z += 0.737) assert.ok(covers(built, [x, z]) <= 1, `${label}: twice at ${x}, ${z}`);
+    const [dx, dz] = ray(angle, 0, 1).at(-1)!;
+    // On shared edges a point lies in no triangle, so a gap is three uncovered points in a row.
+    let bare = 0;
+    for (let along = 0; along < 30; along += 0.117) {
+      bare = covers(built, [dx * along - dz * 0.31, dz * along + dx * 0.31]) ? 0 : bare + 1;
+      assert.ok(bare < 3, `${label}: bare ${along} m from the node`);
+    }
+  }
+});
+
+test("the mouth is the main road's surface and the side road starts behind it", () => {
+  const built = build([...mainRoad(), spline("branch", "side", ray(90, 4.5, 48))]);
+  const zs = (assetId: string): number[] => built.chunks.filter((chunk) => chunk.assetId === assetId)
+    .flatMap(({ attributes }) => Array.from(attributes.position!.values).filter((_, i) => i % 3 === 2));
+  const port = Math.min(...zs("side"));
+  assert.ok(port > 6 && port < 9, `port at ${port}`);
+  assert.ok(Math.abs(Math.max(...zs("main")) - port) < 1e-4);
+});
+
+test("roads of one kind run through their node as one: no gap where they turn", () => {
+  const built = build(mainRoad(30));
+  assert.deepEqual([built.problems, downward(built)], [[], 0]);
+  for (const [x, z] of [[0.01, 2.2], [0.01, -2.2], [0.3, -2.4], [-0.3, 2.3]] as const) assert.equal(covers(built, [x, z]), 1, `${x}, ${z}`);
+});
+
+test("a ring road carries a side road at the point where its splines begin", () => {
+  const corner = (degrees: number): Point => ray(degrees, 0, 40).at(-1)!;
+  const arc = (from: number, to: number): Point[] => Array.from({ length: 13 }, (_, i) => corner(from + (to - from) * i / 12));
+  const built = build([spline("a", "main", arc(0, 180)), spline("b", "main", arc(180, 360)), spline("branch", "side", ray(0, 44.5, 90))]);
+  assert.deepEqual(built.problems, []);
+  assert.deepEqual(built.mouths.map(({ main, side }) => [main, side]), [["a", "branch"]]);
+  assert.equal(covers(built, [40.1, 0.05]), 1);
+});
+
+test("a road continues as a narrower one, past a side road at the node", () => {
+  for (const branch of [false, true]) for (const turned of [false, true]) {
+    const east = ray(15, 0, 60);
+    const built = build([
+      spline("west", "main", ray(180, 0, 48)), spline("east", "side", turned ? east.reverse() : east),
+      ...(branch ? [spline("branch", "street", ray(95, 4.5, 48))] : []),
+    ]);
+    const label = `${branch ? "with" : "without"} a side road${turned ? ", turned" : ""}`;
+    assert.deepEqual([built.problems, built.mouths.length, downward(built)], [[], branch ? 1 : 0, 0], label);
+    // The wider surface runs on; its width goes from 5.8 m to 4.4 m without a step or a gap.
+    const [dx, dz] = ray(15, 0, 1).at(-1)!;
+    for (let along = 1.013; along < 40; along += 0.317) for (const side of [-2, 2]) {
+      assert.equal(covers(built, [dx * along - dz * side, dz * along + dx * side]), 1, `${label}: ${along} m, ${side}`);
+    }
+  }
+});
+
+test("a loose end is rounded; an end at a bridge is not", () => {
+  const reach = (built: RoadMeshBuild): number => Math.max(...built.chunks.flatMap(({ attributes }) =>
+    Array.from(attributes.position!.values).filter((_, i) => i % 3 === 0)));
+  const points: Point[] = [[0, 0], [10, 0], [20, 0]];
+  assert.ok(Math.abs(reach(build([spline("street", "side", points)])) - (20 + 2.2 + 0.4)) < 1e-3);
+  assert.ok(Math.abs(reach(build([spline("street", "side", [...points, [30, 0]], 2)])) - 20) < 1e-3);
+});
+
+test("side roads whose mouths overlap keep one mouth and say so", () => {
+  const { mouths, problems } = build([...mainRoad(), spline("one", "side", ray(80, 4.5, 48)), spline("two", "side", ray(100, 4.5, 48))]);
+  assert.equal(mouths.length, 1);
+  assert.deepEqual(problems, ["two: its mouth on west overlaps that of one"]);
+});
+
+/** No surface lies over another around the origin, and none is folded. */
+function assertFlat(built: RoadMeshBuild, label: string): void {
+  assert.equal(downward(built), 0, label);
+  for (let x = -24; x <= 24; x += 0.737) for (let z = -24; z <= 24; z += 0.737) assert.ok(covers(built, [x, z]) <= 1, `${label}: twice at ${x}, ${z}`);
+}
+
+test("two roads that meet in a sharp corner turn it on a curve", () => {
+  for (const bend of [60, 100, 125]) assertFlat(build(mainRoad(bend)), `${bend}°`);
+});
+
+test("a wide road that ends among narrower ones runs on along the straightest, cut back or not", () => {
+  const built = build([
+    spline("wide", "main", ray(180, 0, 48)), spline("left", "side", ray(90, 0, 48)), spline("right", "side", ray(-90, 3, 48)), spline("ahead", "side", ray(4, 3, 60)),
+  ]);
+  assert.deepEqual(built.problems, []);
+  assert.deepEqual(built.mouths.map(({ main, side }) => [main, side]), [["wide", "left"], ["wide", "right"]]);
+  assertFlat(built, "crossing");
+  assert.equal(covers(built, [6.03, 2.6]), 1);
+});
+
+test("a road that ends at a side road's start is run on far enough to open its mouth", () => {
+  const built = build([spline("street", "main", ray(180, 0, 48)), spline("branch", "side", ray(90, 4.5, 48))]);
+  assert.deepEqual([built.problems, built.mouths.length], [[], 1]);
+  assertFlat(built, "loose end");
+});
+
+test("a side road that runs alongside the main one turns in or stops clear of it", () => {
+  for (const gap of [3, 5, 7, 9]) {
+    const points: Point[] = [0, 6, 12, 18, 24, 30].map((x): Point => [x, 4.5 + (x / 30) * (gap - 4.5)]);
+    const built = build([...mainRoad(), spline("branch", "side", points)]);
+    assertFlat(built, `${gap} m apart`);
+    assert.ok(built.mouths.length + built.problems.length >= 1, `${gap} m apart`);
+  }
+});

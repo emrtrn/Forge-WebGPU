@@ -7,11 +7,15 @@ import {
   computeLandscapeSplineMeshInstances,
   resolveLandscapeSplineMeshChains,
   type LandscapeSplineMeshChain,
+  type ForgeLandscapeSpline,
   type LandscapeSplineMeshInstance,
 } from "./landscape.ts";
 import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
 import { roundedRoadChain } from "./roadCentreline.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
+import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
+import type { RoadSection } from "../procgen/road/roadSection.ts";
+import { pathSegmentLengths, samplePathAtDistance, type SampledPath } from "./roadPath.ts";
 
 export interface RoadMeshAttribute {
   readonly size: number;
@@ -26,7 +30,8 @@ export interface RoadMeshPart {
 
 export interface RoadMeshModel {
   readonly parts: readonly RoadMeshPart[];
-  readonly roadModule?: true;
+  /** A road recipe's straight module: its cross-section, so roads can join, and the part that draws each of its materials. */
+  readonly roadModule?: { readonly section: RoadSection; readonly partOf: readonly number[] };
 }
 
 export interface RoadMeshDeformPath {
@@ -55,6 +60,8 @@ export interface RoadMeshBuild {
   readonly chunks: readonly RoadMeshChunk[];
   readonly instances: readonly LandscapeSplineMeshInstance[];
   readonly problems: readonly string[];
+  /** Side roads that found their mouth on a main road. */
+  readonly mouths: RoadNetwork["mouths"];
 }
 
 const MIN_LENGTH = 1e-6;
@@ -117,58 +124,6 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 function normalize(vector: Vec3): Vec3 {
   const inverseLength = 1 / (Math.sqrt(dot(vector, vector)) || 1);
   return [vector[0] * inverseLength, vector[1] * inverseLength, vector[2] * inverseLength];
-}
-
-interface PathPiece {
-  start: Vec3;
-  delta: Vec3;
-  length: number;
-  endDistance: number;
-}
-
-interface SampledPath {
-  pieces: PathPiece[];
-  total: number;
-}
-
-function pathSegmentLengths(points: readonly Vec3[]): SampledPath {
-  const pieces: PathPiece[] = [];
-  let total = 0;
-  for (let i = 1; i < points.length; i += 1) {
-    const start = points[i - 1]!;
-    const delta = subtract(points[i]!, start);
-    const length = Math.hypot(...delta);
-    total += length;
-    pieces.push({ start, delta, length, endDistance: total });
-  }
-  return { pieces, total };
-}
-
-function sampleDeformPathAtDistance(path: SampledPath, requestedDistance: number) {
-  const { pieces, total } = path;
-  const distance = Math.min(total, Math.max(0, requestedDistance));
-  let low = 0;
-  let high = pieces.length - 1;
-  // Exact joins use the incoming frame so adjacent end rings agree.
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (distance > pieces[middle]!.endDistance) low = middle + 1;
-    else high = middle;
-  }
-  let consumed = pieces[low - 1]?.endDistance ?? 0;
-  for (let i = low; i < pieces.length; i += 1) {
-    const { length, start, delta } = pieces[i]!;
-    // Match Forge's scan when the selected piece is too short to give a frame.
-    if (distance > consumed + length && i < pieces.length - 1) {
-      consumed += length;
-      continue;
-    }
-    if (length <= MIN_LENGTH) continue;
-    const local = (distance - consumed) / length;
-    const position: Vec3 = [start[0] + delta[0] * local, start[1] + delta[1] * local, start[2] + delta[2] * local];
-    return { position, tangent: normalize(delta) };
-  }
-  return null;
 }
 
 /** A part whose longitudinal UV spans one tile within this share keeps the model-wide 0..1 mapping. */
@@ -264,7 +219,7 @@ function deformPart(
     // Snap near-end rings so floating-point drift cannot give them different frames.
     const t = rawT <= END_RING_TOLERANCE ? 0 : rawT >= 1 - END_RING_TOLERANCE ? 1 : rawT;
     const distance = t * span;
-    const sample = sampleDeformPathAtDistance(sampledPath, pathStart + distance);
+    const sample = samplePathAtDistance(sampledPath, pathStart + distance);
     if (!sample) continue;
     const { position: centre } = sample;
     const tangent = fitToGround ? normalize([sample.tangent[0], 0, sample.tangent[2]]) : sample.tangent;
@@ -395,29 +350,105 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
   return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices };
 }
 
-function bendChain(authored: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
-  const chain = model.roadModule ? roundedRoadChain(authored) : authored;
+function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
   const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
   const sampledPath = pathSegmentLengths(points);
   const yaw = rotation(chain.yawOffset);
   const extent = forwardExtent(model.parts, yaw);
-  const ground = model.roadModule && chain.alignToTerrain ? source.ground : undefined;
   function* bendPieces(part: RoadMeshPart): Iterable<RoadMeshPart> {
-    const sourceLength = extent.max - extent.min;
     for (const { distanceStart, distanceEnd } of chain.segments) {
-      const span = distanceEnd - distanceStart;
-      const copies = sourceLength > MIN_LENGTH ? Math.min(MAX_COPIES, Math.max(1, Math.round(span / sourceLength))) : 1;
-      for (let copy = 0; copy < copies; copy += 1) {
-        const start = distanceStart + (span * copy) / copies;
-        // The last copy ends exactly where the next segment starts.
-        const end = copy + 1 === copies ? distanceEnd : distanceStart + (span * (copy + 1)) / copies;
+      for (const [start, end] of copiesBetween(distanceStart, distanceEnd, extent.max - extent.min)) {
         const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
-        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined);
-        if (piece) yield ground ? fitRoadPartToGround(piece, ground) : piece;
+        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath);
+        if (piece) yield piece;
       }
     }
   }
   return model.parts.map((part) => mergeAndWeld(bendPieces(part)));
+}
+
+function* copiesBetween(from: number, to: number, length: number): Iterable<readonly [number, number]> {
+  const span = to - from;
+  const copies = moduleCopies(span, length, MAX_COPIES);
+  // The last copy ends exactly where the next segment starts.
+  for (let copy = 0; copy < copies; copy += 1) {
+    yield [from + (span * copy) / copies, copy + 1 === copies ? to : from + (span * (copy + 1)) / copies];
+  }
+}
+
+/** The part without the strips beyond the carriageway on the given sides. */
+function withoutSides(part: RoadMeshPart, half: number, sides: ReadonlySet<number>): RoadMeshPart {
+  if (sides.size === 0) return part;
+  const values = part.attributes.position!.values;
+  const source = part.indices ?? Uint32Array.from({ length: values.length / 3 }, (_, i) => i);
+  const indices: number[] = [];
+  for (let i = 0; i + 2 < source.length; i += 3) {
+    const corners = [source[i]!, source[i + 1]!, source[i + 2]!];
+    if (![...sides].some((side) => corners.every((corner) => values[3 * corner]! * side >= half - 1e-3))) indices.push(...corners);
+  }
+  return { attributes: part.attributes, indices: Uint32Array.from(indices) };
+}
+
+/** A junction surface with the attributes of the part it is drawn with. */
+function patchPart(surface: RoadPatch, part: RoadMeshPart): RoadMeshPart {
+  const count = surface.lifts.length;
+  const attributes: Record<string, RoadMeshAttribute> = {};
+  for (const [name, { size }] of Object.entries(part.attributes)) {
+    if (name === "normal" || name === "tangent") continue;
+    const values = new Float32Array(count * size);
+    if (name === "position") for (let i = 0; i < values.length; i++) values[i] = surface.positions[i]! + (i % 3 === 1 ? surface.lifts[(i - 1) / 3]! : 0);
+    else if (name === "uv") values.set(surface.uvs);
+    else if (name.toLowerCase() === "_groundblend") values.set(surface.groundBlend);
+    attributes[name] = { size, values };
+  }
+  attributes.profileHeight = { size: 1, values: Float32Array.from(surface.lifts) };
+  return { attributes, indices: Uint32Array.from(surface.indices) };
+}
+
+/** A road of the network with its junction surfaces, per model and part. */
+function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, source: TerrainSplineMeshSource): { assetId: string; part: number; mesh: IndexedPart }[] {
+  const { chain, openings } = run;
+  const model = models.get(chain.assetId)!;
+  const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
+  const sampledPath = pathSegmentLengths(points);
+  const yaw = rotation(chain.yawOffset);
+  const extent = forwardExtent(model.parts, yaw);
+  const ground = chain.alignToTerrain ? source.ground : undefined;
+  const half = model.roadModule!.section.carriagewayWidth / 2;
+  const cuts = runCuts(run);
+  const pieces = new Map<string, { assetId: string; part: number; list: RoadMeshPart[] }>();
+  const push = (assetId: string, part: number, piece: RoadMeshPart): void => {
+    const key = `${assetId}|${part}`;
+    const entry = pieces.get(key);
+    const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
+    if (entry) entry.list.push(fitted);
+    else pieces.set(key, { assetId, part, list: [fitted] });
+  };
+  for (let i = 1; i < cuts.length; i++) {
+    const [from, to] = [cuts[i - 1]!, cuts[i]!];
+    if (to - from <= 1e-4) continue;
+    const middle = (from + to) / 2;
+    const sides = new Set(openings.filter((opening) => middle > opening.from && middle < opening.to).map(({ side }) => side));
+    const parts = model.parts.map((part) => withoutSides(part, half, sides));
+    for (const [start, end] of copiesBetween(from, to, extent.max - extent.min)) {
+      const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
+      parts.forEach((part, index) => {
+        const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined);
+        if (piece) push(chain.assetId, index, piece);
+      });
+    }
+  }
+  for (const surface of run.patches) {
+    const { roadModule, parts } = models.get(surface.assetId)!;
+    const part = roadModule!.partOf[surface.material]!;
+    const piece = patchPart(surface, parts[part]!);
+    if (!ground) delete (piece.attributes as Record<string, RoadMeshAttribute>).profileHeight;
+    push(surface.assetId, part, piece);
+  }
+  return Array.from(pieces.values()).flatMap(({ assetId, part, list }) => {
+    const mesh = mergeAndWeld(list);
+    return mesh ? [{ assetId, part, mesh }] : [];
+  });
 }
 
 interface ChunkBuffer {
@@ -467,6 +498,21 @@ function splitIntoCells(
   }
 }
 
+/** A chain as the road network reads it; an end inside its spline (at a bridge) meets nothing. */
+function roadChain(chain: LandscapeSplineMeshChain, spline: ForgeLandscapeSpline, model: RoadMeshModel, length: number): RoadJunctionChain {
+  const tips = [spline.points[0]!, spline.points.at(-1)!];
+  const width = (point: Vec3): number | null => tips.find(({ position }) => Math.hypot(
+    position[0] - point[0], position[1] - point[1], position[2] - point[2]) < 1e-3)?.width ?? null;
+  const rings = new Set(model.parts.flatMap(({ attributes }) => {
+    const { values } = attributes.position!;
+    return Array.from({ length: values.length / 3 }, (_, i) => Math.round(values[3 * i + 2]! * 1e3));
+  })).size;
+  return {
+    chain, name: spline.name || spline.id, ends: [width(chain.points[0]!), width(chain.points.at(-1)!)],
+    module: { section: model.roadModule!.section, length, divisions: Math.max(1, rings - 1) },
+  };
+}
+
 export function buildRoadMeshes(
   source: TerrainSplineMeshSource,
   models: ReadonlyMap<string, RoadMeshModel>,
@@ -475,6 +521,7 @@ export function buildRoadMeshes(
   const chunks = new Map<string, ChunkBuffer>();
   const instances: LandscapeSplineMeshInstance[] = [];
   const problems: string[] = [];
+  const roads: RoadJunctionChain[] = [];
   const meshForwardLengths = new Map(Array.from(models, ([assetId, model]) => [assetId, roadModelForwardLength(model)]));
   for (const authored of source.splines) {
     if (authored.hidden) continue;
@@ -500,6 +547,10 @@ export function buildRoadMeshes(
     for (const chain of resolveLandscapeSplineMeshChains(spline, spline.smooth ? 32 : 1)) {
       const model = models.get(chain.assetId);
       if (!model) continue;
+      if (model.roadModule) {
+        roads.push(roadChain(chain, spline, model, meshForwardLengths.get(chain.assetId)!));
+        continue;
+      }
       try {
         // Finish all parts before publishing any triangles from this chain.
         const parts = bendChain(chain, model, source);
@@ -511,7 +562,17 @@ export function buildRoadMeshes(
       }
     }
   }
+  const network = resolveRoadNetwork(roads, roundedRoadChain, MAX_COPIES);
+  problems.push(...network.problems);
+  for (const run of network.runs) {
+    try {
+      for (const { assetId, part, mesh } of bendRun(run, models, source)) splitIntoCells(mesh, assetId, part, options.cellSize, chunks);
+    } catch (error) {
+      problems.push(`${run.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   return {
+    mouths: network.mouths,
     chunks: Array.from(chunks.values(), ({ assetId, part, cell, mesh }) => ({ assetId, part, cell, ...finishMesh(mesh) })),
     instances,
     problems,
