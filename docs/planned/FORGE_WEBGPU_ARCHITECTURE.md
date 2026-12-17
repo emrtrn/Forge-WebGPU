@@ -1,6 +1,6 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.159 · 2026-12-17 — §8 PRI.5 kabulü, yol boyası ile düzlenen zemin ayrımı.
+**Güncelleme** v1.160 · 2026-12-17 — §8 PRI.6 uygulaması: kavşaklar spline uçlarından türetilir.
 
 **Önceki güncelleme** v1.158 · 2026-12-17 — §8 PRI.5 yol aileleri, sokak ve örtü varyantı.
 
@@ -3334,6 +3334,13 @@ ayıklama onu paylaşır, arazi planlanan çizgide kalır. Araziye oturan modül
 düşürmez. Yol, düzlediği zeminden dar boyayabilir: spline noktasının genişliği ve
 solması zemini, segmentin `paint.width` ve `paint.falloff` alanları boyayı
 belirler; verilmezse boya zeminle aynıdır. Kullanıcı görsel sonucu onayladı.
+
+**PRI.6 uygulaması** (`428227a7`). Kavşak verisi saklanmaz: `roadChains.ts` birbirini
+sürdüren spline'ları tek yol yapar, `roadJunctions.ts` yan yolların ağızlarını,
+kesit geçişlerini ve yuvarlak uçları yol mesh'i kurulurken çözer; çizim ve
+collider aynı sonucu kullanır. Kesit, modül GLB'sinin `forgeGenerated.section`
+alanından gelir. Bu, PRI-K6'nın kavşağı level'ın `generated` çıktısı sayan
+bölümünden ayrılır; kararın metni ve görsel kabul kullanıcıda.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 

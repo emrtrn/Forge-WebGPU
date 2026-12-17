@@ -1,9 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.18 · 17 Aralık 2026
+**Sürüm:** v0.19 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3, PRI.4 ve PRI.5 görsel kabulle kapandı. Sırada PRI.6 (kavşak) var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.3, PRI.4 ve PRI.5 görsel kabulle kapandı. PRI.6 (kavşak) uygulandı; görsel kabulü ve PRI-K6'nın metni kullanıcıda. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -413,18 +413,19 @@ rahatsız etmiyor. Kullanıcı görsel kabulü.
 
 En büyük teknik risk. Önce deneme (spike) yapılır.
 
-- [ ] Spike: T, Y ve X kavşağında kolların uç kesitlerinden (port) kavşak
+- [x] Spike: T, Y ve X kavşağında kolların uç kesitlerinden (port) kavşak
       çokgeni → üçgenleme. Farklı genişlik, 30°'ye kadar dar açı, eğimli
-      kavşak. Sahne PRI.3 ağının gerçek kavşak dağılımı. Kabul edilmezse
-      yöntem değişir.
-- [ ] Kavşak yüzeyi güzergâha özel mesh (PRI-K6). Kolların kaplaması,
+      kavşak. Sahne PRI.3 ağının gerçek kavşak dağılımı. Yöntem v0.19
+      kaydında: ana yol kesilmez, yan yol ağızla bağlanır.
+- [x] Kavşak yüzeyi güzergâha özel mesh (PRI-K6). Kolların kaplaması,
       bordürü ve banketi kavşakta birleşir; kavşak, en yüksek sınıflı kolun
       kaplamasını alır. `road` boyası kavşağı kapsar.
-- [ ] `junctions.ts`: kırpma kalır, port verisi eklenir. `roads` ve `streets`
-      aşamalarının yolları tek topolojide çözülür.
-- [ ] Genişlik geçişi (aynı tarif, farklı genişlik) ve yüzey geçişi (toprak →
+- [x] `junctions.ts`: kırpma kalır. Port verisi eklenmedi; yollar ve sokaklar
+      çizim kurulurken spline uçlarından tek topolojide çözülür.
+- [x] Genişlik geçişi (aynı tarif, farklı genişlik) ve yüzey geçişi (toprak →
       asfalt): geçiş boyunca güzergâha özel parça.
-- [ ] Çıkmaz sokak sonu (cul-de-sac).
+- [x] Çıkmaz sokak sonu: yarım daire uç. Geniş dönüş göbeği yapılmadı.
+- [ ] Kullanıcı: görsel kabul ve PRI-K6 (kavşak saklanmaz, türetilir).
 
 **Kabul:** T / Y / X kavşaklarında boşluk, örtüşme, z-fighting ve çatlak
 yok. Bordür ve banket köşeleri bağlı. Kullanıcı görsel kabulü.
@@ -654,6 +655,46 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.19. PRI.6 uygulandı (`428227a7`). Görsel kabul kullanıcıda.
+
+- **PRI-K6'dan ayrılan yer.** Kavşak level'ın `generated` çıktısı olarak
+  saklanmıyor. `engine/terrain/roadChains.ts` ve `roadJunctions.ts` onu çizim ve
+  collider kurulurken spline uçlarından türetir. Taşınan spline kavşağını taşır,
+  elle çizilen yollar da kavşak alır, eski level'lar yeniden üretilmez. Karar
+  metni kullanıcı onaylayınca değişecek.
+- **Yöntem.** Aynı modülün birbirini sürdüren uçları tek yoldur; keskin dönüş
+  yayla alınır. Ana yol kesilmez. Yan yol, ana yolun kaplamasında iki
+  yuvarlatılmış köşeli bir ağızla başlar. Ana yolun kenarı ve bordürü ağızda
+  açılır, köşe boyunca yan yolunkine dönüşür. Daha dar bir yolla süren yol
+  düğümü 4–16 m geçer ve 8 m'de daralır.
+- **Yer yoksa.** Ana yola neredeyse paralel gelen sokak içe döndürülür; o da
+  olmazsa ana yoldan açıkta biter ve yol mesh'inin `problems` listesine yazılır.
+- **Modül sürümü 3.** Kesit GLB'nin `forgeGenerated.section` alanında. Altı modül
+  yeniden üretildi. Eski sürümle üretilmiş modül zemine oturmadan ve
+  kavşaksız çizilir, uyarı verir; oyun projesindeki tarif yeniden üretilmeli.
+- **24 dünya** (6 arazi biçimi × 2 tohum × yerleşimli / yerleşimsiz): 360 yan yol
+  ucunun 356'sı ağızla bağlandı. En büyük örtüşme 0,14 m², en büyük delik
+  0,06 m² (tarla yolunun çimenli ortası sayılmaz). Dört yerleşim sokağı
+  bağlanamadı (`hills`'te üç, `mountains`'ta bir); bakılan ikisi ana yola
+  neredeyse paralel planlanmış. Konu PSL.5'in.
+- **Boya değişmedi.** On iki yerleşimli dünyada ağız yüzeyinin %95,5–100'ü
+  zaten yarı ağırlığın üstünde `road` boyası taşıyor; eski dünyaların özetleri
+  aynı.
+- **Ölçüm** (sürüş, 1080p `high`, aynı gün PRI.5 kaydı → PRI.6):
+
+  | Dünya | Kare medyan (ms) | GPU medyan (ms) | Draw medyan | Yol mesh'i kurma (sn) | Üçgen (bin) |
+  |---|---|---|---|---|---|
+  | `PriVillage` | 15,4 → 16,5 | 10,9 → 10,5 | 368 → 363 | 2,3 → 2,9 | 560 → 614 |
+  | `PriWild` | 18,2 → 17,1 | 16,4 → 14,3 | 562 → 464 | 2,3 → 2,5 | 551 → 570 |
+  | `PriMountains` | 15,7 → 16,2 | 9,4 → 9,6 | 316 → 319 | 2,2 → 2,6 | 521 → 554 |
+
+- **Kontrol.** Etkilenen 405 test ve yapı denetimleri geçti; gerçek WebGPU'da 89
+  çekim: `.forge-cache/pri/pri6-cekim/`, sayfalar `.forge-cache/pri/pri6/`
+  (`once-sonra.jpg`, `kavsak.jpg`). Tam kapı koşulmadı.
+- **Sonraya kalan.** Dik yamaç kesiğinde düz yol da arazinin 2 m'lik
+  üçgenlerini izleyip kırılıyor (PRI.7). Tarla yolunun tekerlek izleri ağızda
+  ana yolun kaplamasına düz kesikle giriyor.
 
 17 Aralık 2026 · v0.18. PRI.5 görsel kabulle kapandı. Kullanıcının isteğiyle
 yolların yanındaki toprak bandı daraltıldı (`3a974ddc`).
