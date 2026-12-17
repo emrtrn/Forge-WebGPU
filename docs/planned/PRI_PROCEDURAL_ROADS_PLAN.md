@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.23 · 17 Aralık 2026
+**Sürüm:** v0.24 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 görsel kabulle kapandı. v0.4 iki
@@ -495,16 +495,77 @@ Bina, yol ve bitki çakışması yok (`sceneCheck`). Kullanıcı görsel kabulü
 
 ### PRI.8 · Off-road
 
+- [ ] Kaplama geçişi (PRI.6'dan kaldı): gevşek kaplama sert kaplamanın üstüne
+      düzensiz sınırla taşar, iki sert kaplama arasında bordür taşı sırası var.
 - [ ] İz ve tümsek makro geometrisi, collision'da da (araç için).
 - [ ] Çamur ve kum: WES ıslaklığı ve su birikintisi var olan hava sisteminden;
       yeni hava sistemi kurulmaz. Fiziksel materyal T27.
 - [ ] Kayalık off-road: var olan kaya tarifleri yol kenarına ve içine.
-- [ ] Aileler: orman araç yolu, virajlı toprak dağ yolu (serpantin
-      `route.ts`'ten), kumlu çöl yolu (`desert`, `steppe` cover'ları).
+- [ ] Aileler: çamurlu / kayalık off-road, orman araç yolu, virajlı toprak dağ
+      yolu (serpantin `route.ts`'ten), kumlu çöl yolu (`desert`, `steppe`
+      cover'ları).
 - [ ] `samples/offroad` ya da referans dünyada sürüş denemesi (Faz 8 araç).
 
 **Kabul:** Araç izlere oturuyor. Collider görünen yüzeyi temsil ediyor.
 Kullanıcı sürüş ve görsel kabulü.
+
+**Dilimler.** Her dilim kendi başına commit'lenir.
+
+| Dilim | İş | Kim |
+|---|---|---|
+| 8a | Kaplama geçişi: kavşak ağzı ve kesit geçişi iki kaplamayı tek opak yüzeyde karıştırır; sert–sert geçişte taş sırası; collider materyali aynı sınırdan | Claude |
+| 8b | Makro kabartma: tarifin `relief` alanı, yan bölünme, dünya konumundan gürültü; çizim ve collider aynı mesh | Codex, inceleme Claude |
+| 8c | Yol yüzeyinin fiziği: yol collider'ı arazinin yüzey örnekleyicisini kullanır (yumuşaklık, ıslanınca çamur, iz basma) | Claude |
+| 8d | Taze izin ve izlerdeki suyun yol mesh'ine çizimi | Claude |
+| 8e | Dört aile: tarif, materyal ve dokular (Poly Haven, CC0) | Claude |
+| 8f | Ailenin seçimi: örtü ve arazi; kesit geçişleri PRI.7e'deki gibi | Claude |
+| 8g | Yol kenarı ve yol içi kayalar, geçilebilirlik sınırı | Codex, inceleme Claude |
+| 8h | Referans dünyalar, çöl dünyası, denetim, ölçüm, K-180 ile sürüş, kabul | Claude |
+
+**Kararlar (kullanıcı, 2026-12-17).**
+
+- **Yol ailesi araziden, parça parça.** Örtü `track` sınıfının ana ailesini
+  seçer. Su kenarındaki alçak düzlükte yol çamurlu, dik ve kayalık yamaçta
+  kayalık parçaya döner. Pencereye seçim eklenmez.
+- **Taze iz yolda da görünür.** Kalıp izler mesh'te ve collider'da; taze iz Faz
+  8'in alanında, yolun üstüne çizilir. Mesh'in kendisi çökmez.
+- **Toprak yol yağmurda çamura döner** (tarla, dağ, toprak köy sokağı), kuruyunca
+  eskiye döner. Çakıl, kum ve sert kaplama dönmez. Çamurlu parça kuruyken de
+  yumuşak.
+- **Kayalık yol her zaman geçilir:** tekerlek izinde en çok 12 cm, ortada en çok
+  18 cm taş.
+
+**Araştırma (17 Aralık 2026, kodla doğrulandı).**
+
+- **Araç izi yol mesh'inde nasıl davranıyor?** Tekerlek yol mesh'ine oturuyor,
+  altındaki araziye değil. Yol collider'ının kimliği `road:…`; arazi
+  örnekleyicisi (`terrainResidency.samplerFor`) onu tanımıyor. Bu yüzden:
+  - batma ve direnç çalışır, ama yalnız tarifin fiziksel materyalinden;
+  - hiç iz basılmaz, bu yüzden çizilmez ve sonraki araç ona oturmaz;
+  - WES ıslaklığı yolun tutuşunu değiştirmez (arazide değiştiriyor).
+
+  Araziye eskiden basılmış iz yolun altında kalır.
+- **Yumuşak yolda mesh mi, arazi mi?** İkisi birlikte, görevleri ayrı. Mesh
+  kaplamayı ve kalıp izleri taşır. İz alanı ortaktır: yol collider'ı tek
+  katmanlı bir arazi yüzeyi gibi örneklenir ve taze iz aynı alana basılır. Yalnız
+  arazi olmaz: boya tek `road` katmanı (PRI-K1), 2 m'lik ızgara da izi taşımaz.
+  Taze iz mesh'in köşelerini indirmez, çünkü arazi 2 cm altta; renk, normal ve
+  ıslaklıkla çizilir. Yolun tabanı sıkışmıştır, batma arazidekinden sığ tutulur.
+- **Makro geometri modülde mi, dünyada mı?** Yalnız enine kesit (izin yeri ve
+  genişliği) tariften gelir. İz derinliği, izin kıvrılması, tümsek ve çukur dünya
+  konumundan türer ve yol büküldükten sonra eklenir; modül tekrarı görünmez.
+  Kabartma taşıt yolunun kenarında, yolun ucunda, kavşak ağzında ve kesit
+  geçişinde sıfıra iner. Kavşak üreticisi bu yüzden değişmez. İz tabanı zeminin
+  2 cm üstünde kalır, sırtlar yükselir; arazi izin içinden çıkmaz.
+- **Yolun içindeki kaya.** Rota çözücüsü, eğim (20°) ve dönüş (8 m) sınırı
+  değişmez. Kaya yerleşimi onlara uyar: 14°'den dik ya da 12 m'den dar dönüşte
+  yolun içine kaya konmaz. K-180'in tekerleği 0,56 m yarıçaplı, iz ekseni önde
+  1,03 m, arkada 0,90 m. Taş tekerlek izinde en çok 12 cm, ortada en çok 18 cm
+  çıkar. Büyük kayalar taşıt yolunun dışında durur.
+- **Kaplama geçişi.** `forge.material`'in katman karışımı (`layerBlend`) iki
+  yüzeyi tek opak çizimde karıştırıyor. Geçiş parçası köşe başına bir kaplama
+  payı taşır. Sınır dünya konumundaki gürültüyle kırılır. Ek katman yok, bu yüzden
+  z-fighting de yok.
 
 ### PRI.9 · Aşınma ve yol çizgileri
 
@@ -640,6 +701,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+17 Aralık 2026 · v0.24. PRI.8 başladı: kod incelendi, araştırma sorularının
+cevapları ve sekiz dilim PRI.8 bölümünde. Üretim kodu değişmedi.
 
 17 Aralık 2026 · v0.23. PRI.7 görsel kabulle kapandı. Kullanıcı incelemesinde
 bordürün dikey yüzü düzeltildi (`de31b681`).
