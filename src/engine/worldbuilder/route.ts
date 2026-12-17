@@ -315,17 +315,17 @@ export function roadBounds({ terrains }: MaskInput): { min: WorldPoint; max: Wor
 }
 
 /** The same walls apply to the search, smoothing, and the finished bridge chords. */
-export function routeWalls(context: RouteContext, control: readonly WorldPoint[]) {
+export function routeWalls(context: RouteContext, control: readonly WorldPoint[], trailClearance?: number) {
   const bounds = roadBounds(context);
   const { min, max } = bounds, band = roadEdgeBand(bounds);
   const outside = ([x, z]: WorldPoint) => x < min[0] + band || z < min[1] + band || x > max[0] - band || z > max[1] - band;
-  const inBand = control.some(outside) ? null : outside;
+  const inBand = trailClearance === undefined && control.some(outside) ? null : outside;
   const shores = context.lakes ?? context.recipe.plan.water.flatMap(w => w.polygon ? [{ polygon: w.polygon, transition: 0 }] : []);
   const lakes = shores.map(({ polygon, transition }) => {
     const source = { kind: "polygon", polygon } as const;
-    const clearance = Math.max(LAKE_ROAD_CLEARANCE, transition + 4);
+    const clearance = trailClearance ?? Math.max(LAKE_ROAD_CLEARANCE, transition + 4);
     // Ease out of the strip near an authored end. Keep the full bank elsewhere.
-    const exits = [control[0]!, control.at(-1)!].flatMap(end => {
+    const exits = (trailClearance === undefined ? [control[0]!, control.at(-1)!] : []).flatMap(end => {
       const gap = sourceDistance(end, source);
       return gap < clearance ? [{ end, gap }] : [];
     });
@@ -718,10 +718,10 @@ function chaikin(points: readonly WorldPoint[], iterations: number): WorldPoint[
  * Keeps every control point and splits each leg into equal runs of at most
  * `ROUTE_SPACING` (longer when the route would exceed the point limit).
  */
-export function resampleKeepingVertices(control: readonly WorldPoint[]): WorldPoint[] {
+export function resampleKeepingVertices(control: readonly WorldPoint[], maxSpacing = ROUTE_SPACING): WorldPoint[] {
   const legs = control.slice(1).map((point, index) => distance(control[index]!, point));
   const total = legs.reduce((sum, length) => sum + length, 0);
-  const spacing = Math.max(ROUTE_SPACING, total / Math.max(1, MAX_ROUTE_POINTS - control.length));
+  const spacing = Math.max(maxSpacing, total / Math.max(1, MAX_ROUTE_POINTS - control.length));
   const route: WorldPoint[] = [control[0]!];
   legs.forEach((length, index) => {
     if (length === 0) return;

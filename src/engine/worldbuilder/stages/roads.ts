@@ -33,10 +33,10 @@
  */
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
-import { generatedRoad, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
+import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
 import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
-import { resolveJunctions, type JunctionRoad } from "../junctions.ts";
+import { resolveJunctions, type FinishedJunctionRoad, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { JUNCTION_REACH, roadCrossings } from "../roadNetworkCheck.ts";
@@ -50,6 +50,7 @@ import { slopeGrade } from "../settlementTopography.ts";
 import { circumradius, LAKE_ROAD_CLEARANCE, MAX_ROUTE_POINTS, planRoute, routeWalls, type RouteContext, type RouteRequest, type RouteResult } from "../route.ts";
 import type { GeneratedPlacement, GeneratedSpline, StageInput, StageOutput, StageTerrain, WorldStage } from "../stage.ts";
 import { ROAD_CLASSES } from "../vocabulary.ts";
+import { fitTrail } from "./roadTrails.ts";
 
 export { ROUTE_SPACING } from "../route.ts";
 
@@ -88,6 +89,7 @@ export const roadsStage = {
     const { nodes, edges } = input.recipe.plan.roadGraph;
     const positions = new Map(nodes.map((node) => [node.id, node.position]));
     const routed: Routed[] = [];
+    const trails: { edge: RoadEdge; terrain: StageTerrain; spec: ResolvedRoadClass; control: WorldPoint[] }[] = [];
     const warnings: string[] = [];
     const omit = (edge: RoadEdge, reason: string): void => {
       input.measurements?.omitted.set(edge.id, reason);
@@ -116,6 +118,10 @@ export const roadsStage = {
         continue;
       }
       const roadClass = roadSpec(input, edge.roadClass, warnOnce);
+      if (generatedTrail(edge)) {
+        trails.push({ edge, terrain, spec: roadClass, control: [from, ...edge.guide ?? [], to] });
+        continue;
+      }
       const hillside = edge.roadClass !== "path" && (settlementNodes.has(edge.from) || settlementNodes.has(edge.to));
       const spec = hillside ? { ...roadClass, maxSlopeDeg: settlementRoadLimitsDeg(roadClass.maxSlopeDeg,
         input.landform === "mountains" ? MOUNTAIN_ACCESS_GRADE : SIDE_STREET_GRADE) } : roadClass;
@@ -209,6 +215,7 @@ export const roadsStage = {
     for (const [edge, reason] of best.omitted) omit(edge, reason);
     const splines: GeneratedSpline[] = [];
     const placements: GeneratedPlacement[] = [];
+    const roadEnds = new Map<string, FinishedJunctionRoad[]>();
     grounded.forEach(({ edge, terrain, spec, road, hillside, network, route }, index) => {
       const profile = profiles[index]!;
       warnings.push(...routeWarnings(edge, route, spec));
@@ -245,10 +252,34 @@ export const roadsStage = {
       const spline = roadSpline(roadSplineId(edge.id), edge.id, road.points, finishedHeights, spec, terrain, warnOnce, bridges);
       if (hillside || network) spline.smoothness = 0;
       splines.push({ landscapeId: terrain.id, edge: edge.id, spline });
+      if (trails.length) {
+        const finished = { width: spec.width, points: spline.points.map(point => point.position) };
+        for (const node of new Set([edge.from, edge.to])) {
+          if (!roadEnds.has(node)) roadEnds.set(node, []);
+          roadEnds.get(node)!.push(finished);
+        }
+      }
       edgeSpans.forEach((span, index) => {
         placements.push(deckPlacement(`wb-bridge-${edge.id}-${index + 1}`, road.points[span.start]!, road.points[span.start + 1]!, finishedHeights[span.start]!, spec.width));
       });
     });
+    for (const { edge, terrain, spec, control } of trails) {
+      const trail = fitTrail(input, terrain, control, spec.width / 2, spec.maxSlopeDeg, rivers,
+        roadEnds.get(edge.from) ?? [], roadEnds.get(edge.to) ?? []);
+      if (trail.reason !== undefined) {
+        omit(edge, `trail ${edge.id}: ${trail.reason}; skipped`);
+        continue;
+      }
+      const { points, heights, earthwork } = trail;
+      const grade = Math.atan(roadGrade(points, heights)) * 180 / Math.PI;
+      if (grade > spec.maxSlopeDeg + 1e-6) {
+        warnings.push(`trail ${edge.id}: the ground and fixed junction heights require ${round1(grade)}° (limit ${spec.maxSlopeDeg}°)`);
+      }
+      if (input.measurements) (input.measurements.trails ??= new Map()).set(edge.id, earthwork);
+      const spline = roadSpline(roadSplineId(edge.id), edge.id, points, heights, spec, terrain, warnOnce);
+      spline.smooth = false;
+      splines.push({ landscapeId: terrain.id, edge: edge.id, spline });
+    }
     // Splines keep the plan's edge order.
     const order = new Map(edges.map((edge, index) => [edge.id, index]));
     splines.sort((a, b) => order.get(a.edge!)! - order.get(b.edge!)!);

@@ -39,6 +39,46 @@ export interface Junction {
   branches: string[];
 }
 
+export interface FinishedJunctionRoad {
+  width: number;
+  points: readonly (readonly [number, number, number])[];
+}
+
+/** End a trail at the edge of the finished road, on the trail's original line. */
+export function trimTrailhead(points: WorldPoint[], end: "from" | "to", roads: readonly FinishedJunctionRoad[]) {
+  const surface = ([x, z]: WorldPoint) => {
+    let gap = Infinity, height = 0;
+    for (const road of roads) for (let i = 1; i < road.points.length; i++) {
+      const [ax, ay, az] = road.points[i - 1]!, [bx, by, bz] = road.points[i]!;
+      const dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const distance = Math.hypot(x - (ax + dx * t), z - (az + dz * t)) - road.width / 2;
+      if (distance < gap) {
+        gap = distance;
+        height = ay + (by - ay) * t;
+      }
+    }
+    return { gap, height };
+  };
+  const ordered = end === "from" ? points : [...points].reverse();
+  if (surface(ordered[0]!).gap > 0) return null;
+  for (let i = 1; i < ordered.length; i++) {
+    const a = ordered[i - 1]!, b = ordered[i]!;
+    const at = (t: number): WorldPoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    if (surface(b).gap <= 0) continue;
+    let lo = 0, hi = 1;
+    for (let j = 0; j < 20; j++) {
+      const mid = (lo + hi) / 2;
+      if (surface(at(mid)).gap <= 0) lo = mid;
+      else hi = mid;
+    }
+    const edge = at(lo);
+    const trimmed = [edge, ...ordered.slice(i)];
+    return { points: end === "from" ? trimmed : trimmed.reverse(), height: surface(edge).height };
+  }
+  return null;
+}
+
 /** Trims branch ends in place; returns the junctions found and what could not be resolved. */
 export function resolveJunctions(roads: JunctionRoad[]): { junctions: Junction[]; warnings: string[] } {
   const atNode = new Map<string, Array<{ road: JunctionRoad; end: "from" | "to" }>>();

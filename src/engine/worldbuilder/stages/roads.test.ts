@@ -1,0 +1,88 @@
+import { expect, test } from "vitest";
+import { runStage } from "../build/stageRun.ts";
+import type { WorldPoint } from "../normalize.ts";
+import { createWorldRecipe, type RoadEdge, type RoadNode } from "../recipe.ts";
+import type { StageInput, StageTerrain } from "../stage.ts";
+import { builtRoadNetwork, type RoadMeasurements } from "./builtRoadNetwork.ts";
+import { roadsStage } from "./roads.ts";
+
+const terrain: StageTerrain = { id: "terrain", min: [-200, -200], max: [200, 200],
+  layers: [{ id: "road", name: "Road" }], roadLayer: "road", splines: [], locked: false };
+const recipe = () => createWorldRecipe("roads", 1);
+const node = (id: string, position: WorldPoint, kind: RoadNode["kind"] = "end"): RoadNode =>
+  ({ id, position, kind, source: "manual" });
+const edge = (id: string, from: string, to: string, roadClass: RoadEdge["roadClass"] = "path"): RoadEdge =>
+  ({ id, from, to, roadClass, source: "manual" });
+const input = (plan: ReturnType<typeof recipe>, sampleHeight: StageInput["sampleHeight"] = () => 0): StageInput =>
+  ({ recipe: plan, profile: null, layout: { instances: [] }, terrains: [terrain], sampleHeight });
+
+test("a generated trail follows the lake shore while an authored road still needs its bank clearance", () => {
+  const world = recipe();
+  world.plan.roadGraph = {
+    nodes: [node("a", [-85, 0]), node("landmark-1", [85, 0])],
+    edges: [edge("trail-e1", "a", "landmark-1")],
+  };
+  world.plan.landmarks.push({ id: "landmark-1", kind: "landmark.lakeshore", position: [85, 0], source: "manual" });
+  const measurements: RoadMeasurements = { profiles: new Map(), omitted: new Map() };
+  const stageInput = { ...input(world), measurements, terrains: [{ ...terrain, min: [-200, -102] as [number, number] }], lakes: [
+    { polygon: [[-200, 9], [200, 9], [200, 120], [-200, 120]] as [number, number][], transition: 0 },
+  ] };
+  const run = runStage(roadsStage, stageInput);
+  expect(run.errors).toEqual([]);
+  expect(run.splines).toHaveLength(1);
+  const { spline } = run.splines[0]!;
+  expect(spline.points.every(({ position }) => position[2] === 0)).toBe(true);
+  expect(spline.smooth).toBe(false);
+  expect(run.placements).toEqual([]);
+  const { paths } = builtRoadNetwork(stageInput, run, measurements);
+  expect(paths).toMatchObject({ reachedLandmarks: 1, plannedLandmarks: 1, omittedTrails: [] });
+  expect(paths.worstDeviationM).toBeLessThan(0.001);
+
+  world.plan.roadGraph.edges = [edge("authored", "a", "landmark-1", "local")];
+  const authored = roadsStage.run(stageInput);
+  expect(authored.splines).toEqual([]);
+  expect(authored.warnings).toEqual(expect.arrayContaining([expect.stringContaining("cannot clear the lake")]));
+});
+
+test("a trail joins the edge of a road in a 3 m cut without changing the road", () => {
+  const world = recipe();
+  world.plan.roadGraph = {
+    nodes: [node("a", [-80, 0]), node("head", [0, 0], "junction"), node("b", [80, 0])],
+    edges: [edge("net-e1", "a", "head", "local"), edge("net-e2", "head", "b", "local")],
+  };
+  const bank = (_x: number, z: number) => Math.max(0, Math.min(3, z * 2));
+  const stageInput = input(world, bank);
+  const before = roadsStage.run(stageInput);
+  world.plan.roadGraph.nodes.push(node("fork", [0, 38], "junction"), node("landmark-1", [-30, 75]), node("landmark-2", [30, 75]));
+  world.plan.roadGraph.edges.push(edge("trail-e1", "head", "fork"), edge("trail-e2", "fork", "landmark-1"), edge("trail-e3", "fork", "landmark-2"));
+  const { splines = [] } = roadsStage.run(stageInput);
+  expect(splines.slice(0, 2)).toEqual(before.splines);
+  const trail = splines[2]!.spline.points;
+  const [x, y, z] = trail[0]!.position;
+  expect(x).toBe(0);
+  expect(z).toBe(2.5);
+  expect(y).toBe(splines[0]!.spline.points.at(-1)!.position[1]);
+  expect(bank(x, z) - y).toBe(3);
+  for (const { position: [px, py, pz] } of trail) {
+    if (pz - z >= 25) expect(Math.abs(bank(px, pz) - py)).toBeLessThanOrEqual(0.6);
+  }
+  expect(trail.at(-1)!.position[1]).toBe(3);
+  expect(splines[3]!.spline.points[0]!.position).toEqual(trail.at(-1)!.position);
+  expect(splines[4]!.spline.points[0]!.position).toEqual(trail.at(-1)!.position);
+});
+
+test("a trail fits a terrain crease between route samples and reports the unavoidable grade", () => {
+  const world = recipe();
+  world.plan.roadGraph = { nodes: [node("a", [-60, 0]), node("b", [60, 0])], edges: [edge("trail-e1", "a", "b")] };
+  const ground = (x: number) => Math.max(0, 2.1 * (1 - Math.abs(x - 0.75) / 0.75));
+  const measurements: RoadMeasurements = { profiles: new Map(), omitted: new Map() };
+  const stageInput = { ...input(world, ground), measurements,
+    terrains: [{ ...terrain, spacing: 0.75, min: [-201, -201] as WorldPoint }] };
+  const run = runStage(roadsStage, stageInput);
+  expect(run.errors).toEqual([]);
+  expect(run.splines[0]!.spline.points.some(({ position }) => position[0] === 0.75)).toBe(true);
+  const { paths } = builtRoadNetwork(stageInput, run, measurements);
+  expect(paths.maxCut).toBeLessThanOrEqual(0.6);
+  expect(paths.maxFill).toBeLessThanOrEqual(0.6);
+  expect(run.warnings).toEqual(expect.arrayContaining([expect.stringContaining("limit 30°")]));
+});
