@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_30dac302494542618a9726bea06d4e6b",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Charlotte Baglioni",
+    "url": "https://polyhaven.com/a/cobblestone_floor_09"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

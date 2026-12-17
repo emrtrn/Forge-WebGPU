@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_1c9257c1dd314f50be940d084036542d",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "url": "https://polyhaven.com/a/concrete_floor_worn_001"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

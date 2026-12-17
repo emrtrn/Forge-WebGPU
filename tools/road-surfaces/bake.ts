@@ -54,6 +54,18 @@ const SURFACES: Readonly<Record<string, Surface>> = {
     source: "rocky_trail_02", metres: 2, size: 1024, mean: [134, 115, 95], even: true,
     ids: { BC: "ast_f25a07c8b64d4193ae7c10d5e93b6f84", N: "ast_81ce4d9f2a7b40e6bc583f6ad0e17592", ORM: "ast_5d73b8e0c61f4a29904be2f7a8d6c13f" },
   },
+  Cobble: {
+    source: "cobblestone_floor_09", metres: 2.17, size: 1024, mean: [124, 119, 111],
+    ids: { BC: "ast_30dac302494542618a9726bea06d4e6b", N: "ast_7a3c7a599a054cabaf4f008ec8f4c14e", ORM: "ast_271e4f4c71bf4ae58f8efa69c1bd638a" },
+  },
+  Sidewalk: {
+    source: "concrete_pavement_02", metres: 1.8, size: 1024, mean: [150, 147, 140],
+    ids: { BC: "ast_ec9210ce336649989149102133fba78d", N: "ast_34c98d14c16644e9b6a74342bfcdba2c", ORM: "ast_218260066b04446393600e51527ab31e" },
+  },
+  Concrete: {
+    source: "concrete_floor_worn_001", metres: 3.0, size: 1024, mean: [158, 155, 148], roughness: 0.85,
+    ids: { BC: "ast_f9ce659def49411bad3522176465bfb9", N: "ast_1c9257c1dd314f50be940d084036542d", ORM: "ast_5b59f4db36bd42dcbee333aed04d0cb0" },
+  },
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));

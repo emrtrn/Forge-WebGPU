@@ -3,8 +3,8 @@
   "id": "ast_47d9b3e6a15c4f80927ef60b8dc32a1e",
   "materialType": "standard",
   "baseColor": "#ffffff",
-  "baseColorTexture": "ast_7b2c90f4e1d34a68bd05f7a6931ce84b",
-  "normalTexture": "ast_e83d15a7064f4bc9a2716cf0db94e352",
+  "baseColorTexture": "ast_f9ce659def49411bad3522176465bfb9",
+  "normalTexture": "ast_1c9257c1dd314f50be940d084036542d",
   "maskTexture": null,
   "roughnessTexture": null,
   "metalnessTexture": null,
@@ -12,10 +12,10 @@
   "opacityTexture": null,
   "useBaseColorAlphaForOpacity": false,
   "emissiveTexture": null,
-  "ormTexture": "ast_26f9c0b8d7514e3a8c49d1e35ba7f068",
+  "ormTexture": "ast_5b59f4db36bd42dcbee333aed04d0cb0",
   "uvTiling": [
-    0.2475,
-    0.2475
+    0.3333,
+    0.3333
   ],
   "terrainMetersPerRepeat": 0,
   "flipY": true,
