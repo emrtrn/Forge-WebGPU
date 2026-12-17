@@ -282,3 +282,24 @@ test("a side road that runs alongside the main one turns in or stops clear of it
     assert.ok(built.mouths.length + built.problems.length >= 1, `${gap} m apart`);
   }
 });
+
+test("kerb faces keep their texture and a sharp edge through corners and section changes", () => {
+  const built = build([spline("west", "town", ray(180, 0, 48)), spline("east", "main", ray(0, 0, 48)), spline("in", "town", ray(180, 48, 96)), spline("side", "walk", ray(90, 0, 40).map(([x, z]): Point => [x - 24, z]))]);
+  let faces = 0;
+  for (const { attributes, indices } of built.chunks) for (let i = 0; i < indices.length; i += 3) {
+    const corners = [0, 1, 2].map((k) => indices[i + k]!), p = attributes.position!.values, uv = attributes.uv!.values;
+    const edge = (from: number, to: number): number[] => [0, 1, 2].map((axis) => p[3 * corners[to]! + axis]! - p[3 * corners[from]! + axis]!);
+    const [u, v] = [edge(0, 1), edge(0, 2)] as [number[], number[]];
+    const cross = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const area = Math.hypot(...cross), normals = corners.map((corner) => attributes.normal!.values[3 * corner + 1]!);
+    if (area < 1e-3) continue;
+    if (Math.abs(cross[1]!) > 0.95 * area && corners.every((corner) => attributes._groundblend!.values[corner] === 0)) assert.ok(normals.every((up) => up > 0.9), `a top leans: ${normals.join(", ")}`);
+    if (Math.abs(cross[1]!) > 0.05 * area) continue;
+    assert.ok(normals.every((up) => Math.abs(up) < 0.1), `a face leans: ${normals.join(", ")}`);
+    const at = (k: number, axis: number): number => uv[2 * corners[k]! + axis]!;
+    const drawn = Math.abs((at(1, 0) - at(0, 0)) * (at(2, 1) - at(0, 1)) - (at(1, 1) - at(0, 1)) * (at(2, 0) - at(0, 0)));
+    assert.ok(drawn > 0.5 * area, `${area.toFixed(4)} m² carries ${drawn.toFixed(4)} m² of texture`);
+    faces += 1;
+  }
+  assert.ok(faces > 100, `${faces}`);
+});

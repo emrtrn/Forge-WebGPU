@@ -10,7 +10,7 @@ export interface RoadModulePart {
   /** Index into section.materials. */
   readonly material: number;
   readonly mesh: ProcMesh;
-  /** TEXCOORD_0 in metres, (x, z + length / 2). */
+  /** TEXCOORD_0 in metres, (x, z + length / 2); a step's face runs on from the edge of its top by its height. */
   readonly uvs: Float32Array;
   /** One terrain blend weight per vertex. */
   readonly groundBlend: Float32Array;
@@ -28,7 +28,8 @@ export interface RoadModule {
   readonly triangles: number;
 }
 
-type Profile = readonly RoadProfilePoint[];
+/** `u`: the texture's lateral metres where they are not the point's own X. */
+type Profile = readonly (RoadProfilePoint & { readonly u?: number })[];
 
 function profilesByMaterial(section: RoadSection): Profile[][] {
   const groups = section.materials.map((): Profile[] => []);
@@ -41,8 +42,8 @@ function profilesByMaterial(section: RoadSection): Profile[][] {
     const a = left.points.at(-1)!;
     const b = right.points[0]!;
     if (a.x !== b.x || Math.abs(a.y - b.y) <= 1e-6) continue;
-    const higher = a.y > b.y ? left : right;
-    groups[higher.material]!.push([a, b]);
+    if (a.y > b.y) groups[left.material]!.push([a, { ...b, u: b.x + a.y - b.y }]);
+    else groups[right.material]!.push([{ ...a, u: a.x - b.y + a.y }, b]);
   }
   return groups;
 }
@@ -67,7 +68,7 @@ function buildPart(profiles: Profile[], material: number, rings: number, length:
         positions[3 * vertex] = point.x;
         positions[3 * vertex + 1] = point.y;
         positions[3 * vertex + 2] = z;
-        uvs[2 * vertex] = point.x;
+        uvs[2 * vertex] = point.u ?? point.x;
         uvs[2 * vertex + 1] = v;
         groundBlend[vertex] = point.groundBlend;
         if (ring === 0 || p === 0) continue;

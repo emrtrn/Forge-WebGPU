@@ -130,6 +130,7 @@ test("UVs are in metres and edge blending reaches full weight above ground and a
   const road = generateRoadModule({ ...recipe, module: { length: 8, ringSpacing: 3 } });
   const blendedXs = road.section.pieces.filter(piece => piece.kind === "edge")
     .flatMap(piece => piece.points.filter(point => point.groundBlend === 1).map(point => Math.fround(point.x)));
+  const steps = road.section.pieces.slice(1).map(({ points }, i) => Math.abs(points[0]!.y - road.section.pieces[i]!.points.at(-1)!.y));
   let blended = 0;
   for (const { mesh, uvs, groundBlend } of road.parts) {
     const count = mesh.positions.length / 3;
@@ -140,7 +141,9 @@ test("UVs are in metres and edge blending reaches full weight above ground and a
     for (let i = 0; i < count; i++) {
       const [x, , z] = pointAt(mesh.positions, i);
       const v = uvs[2 * i + 1]!;
-      assert.strictEqual(uvs[2 * i], x);
+      // A step's low edge lies its height further along the texture.
+      const past = Math.abs(uvs[2 * i]! - x);
+      assert.ok(past === 0 || steps.some((height) => Math.abs(past - height) < 1e-6), `${past}`);
       assert.ok(Math.abs(v - (z + road.length / 2)) < 1e-6);
       minV = Math.min(minV, v);
       maxV = Math.max(maxV, v);
@@ -185,4 +188,22 @@ test("repeated generation gives identical arrays and GLB bytes", () => {
   const second = generateRoadModule(recipe);
   assert.deepStrictEqual(first, second);
   assert.deepStrictEqual(roadGlb(first), roadGlb(second));
+});
+
+test("a kerb's upright faces carry the texture at its own scale", () => {
+  const road = generateRoadModule({
+    ...recipe, mirror: true, left: [{ kind: "gutter", width: 0.3, height: 0, material: "kerb" }, { kind: "kerb", width: 0.15, height: 0.12, material: "kerb" }],
+  });
+  let faces = 0;
+  for (const { mesh, uvs } of road.parts) for (let i = 0; i < mesh.indices.length; i += 3) {
+    const corners = [0, 1, 2].map((k) => mesh.indices[i + k]!);
+    const [a, b, c] = corners.map((corner) => [...pointAt(mesh.positions, corner)]) as [number[], number[], number[]];
+    if (a[0] !== b[0] || b[0] !== c[0]) continue;
+    const [p, q, r] = corners.map((corner) => [uvs[2 * corner]!, uvs[2 * corner + 1]!]) as [number[], number[], number[]];
+    const face = Math.abs((b[1]! - a[1]!) * (c[2]! - a[2]!) - (b[2]! - a[2]!) * (c[1]! - a[1]!));
+    const drawn = Math.abs((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!));
+    assert.ok(Math.abs(face - drawn) < 1e-5, `${face} m² carries ${drawn} m² of texture`);
+    faces += 1;
+  }
+  assert.ok(faces > 0);
 });

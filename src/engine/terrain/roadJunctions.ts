@@ -207,22 +207,24 @@ interface CurvePoint { readonly p: Vec2; readonly outward: Vec2; readonly y: num
 /** Strips swept along a curve whose points carry the outward direction. */
 function sweepStrips(strips: readonly SideStrip[], curve: readonly CurvePoint[], uv: (along: number, d: number) => Vec2, patches: RoadPatch[]): void {
   const length = curve.at(-1)!.along || 1;
-  const lines: { strip: SideStrip; points: SideStrip["points"]; facing?: (row: number) => Vec2 }[] = strips.map((strip) => ({ strip, points: strip.points }));
+  const lines: { strip: SideStrip; points: SideStrip["points"]; facing?: (row: number) => Vec2; low?: number }[] = strips.map((strip) => ({ strip, points: strip.points }));
   for (let i = 1; i < strips.length; i++) {
     const a = strips[i - 1]!.points.at(-1)!, b = strips[i]!.points[0]!;
     if (Math.abs(a.y[0] - b.y[0]) <= 1e-6 && Math.abs(a.y[1] - b.y[1]) <= 1e-6) continue;
     // A step belongs to its higher strip and faces the lower one.
     const falls = a.y[0] + a.y[1] > b.y[0] + b.y[1], sign = falls ? 1 : -1;
-    lines.push({ strip: falls ? strips[i - 1]! : strips[i]!, points: [a, b], facing: (row) => [curve[row]!.outward[0] * sign, curve[row]!.outward[1] * sign] });
+    lines.push({ strip: falls ? strips[i - 1]! : strips[i]!, points: [a, b], low: falls ? 1 : 0, facing: (row) => [curve[row]!.outward[0] * sign, curve[row]!.outward[1] * sign] });
   }
-  for (const { strip, points, facing } of lines) {
+  for (const { strip, points, facing, low } of lines) {
     let target = patches.find((one) => one.assetId === strip.assetId && one.material === strip.material && one !== patches[0]);
     if (!target) patches.push((target = patch(strip.assetId, strip.material)));
     grid(target, curve.length - 1, points.length - 1, (row, column) => {
       const { p, outward, y, along, t = along / length } = curve[row]!;
       const point = points[column]!;
       const d = mix(...point.d, t);
-      return { p: add(p, outward, d), y, lift: mix(...point.y, t), uv: uv(along, d), blend: mix(...point.blend, t) };
+      // A step's texture runs on from the edge of its top down the face, as the module's does.
+      const drop = column === low ? Math.abs(mix(...points[0]!.y, t) - mix(...points[1]!.y, t)) * (low ? 1 : -1) : 0;
+      return { p: add(p, outward, d), y, lift: mix(...point.y, t), uv: uv(along, d + drop), blend: mix(...point.blend, t) };
     }, facing);
   }
 }

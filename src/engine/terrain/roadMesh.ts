@@ -316,19 +316,29 @@ function computeVertexNormals(positions: Float32Array, indices: Uint32Array): Fl
   return normals;
 }
 
-function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
+/** A kerb's upright face: far steeper than any road, bank or ramp. */
+function isUpright(positions: Float32Array, a: number, b: number, c: number): boolean {
+  const middle = vectorAt(positions, b * 3);
+  const face = cross(subtract(vectorAt(positions, c * 3), middle), subtract(vectorAt(positions, a * 3), middle));
+  return Math.abs(face[1]) < 0.5 * Math.hypot(...face);
+}
+
+/** `creased`: upright faces share no vertex with the tops beside them, so a kerb's edge shades sharp. */
+function mergeAndWeld(pieces: Iterable<RoadMeshPart>, creased = false): IndexedPart | null {
   let welded: MeshBuffer | undefined;
   const verticesByKey = new Map<string, number>();
   for (const piece of pieces) {
     const target = welded ??= meshBuffer(piece.attributes);
     const attributes = target.attributes.map(({ name }) => piece.attributes[name]!);
     const count = piece.indices?.length ?? piece.attributes.position!.values.length / 3;
-    const remap: (number | undefined)[] = [];
-    function weldVertex(index: number): number {
-      const vertex = piece.indices?.[index] ?? index;
+    const positions = piece.attributes.position!.values;
+    const vertexAt = (index: number): number => piece.indices?.[index] ?? index;
+    const remaps: [(number | undefined)[], (number | undefined)[]] = [[], []];
+    function weldVertex(index: number, upright: boolean): number {
+      const vertex = vertexAt(index), remap = remaps[upright ? 1 : 0];
       const mapped = remap[vertex];
       if (mapped !== undefined) return mapped;
-      const key = weldKey(attributes, vertex);
+      const key = weldKey(attributes, vertex) + (upright ? "^" : "");
       let weldedIndex = verticesByKey.get(key);
       if (weldedIndex === undefined) {
         weldedIndex = appendVertex(target, piece.attributes, vertex);
@@ -338,9 +348,10 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>): IndexedPart | null {
       return weldedIndex;
     }
     for (let i = 0; i + 2 < count; i += 3) {
-      const a = weldVertex(i);
-      const b = weldVertex(i + 1);
-      const c = weldVertex(i + 2);
+      const upright = creased && isUpright(positions, vertexAt(i), vertexAt(i + 1), vertexAt(i + 2));
+      const a = weldVertex(i, upright);
+      const b = weldVertex(i + 1, upright);
+      const c = weldVertex(i + 2, upright);
       if (a !== b && b !== c && c !== a) target.indices.push(a, b, c);
     }
   }
@@ -446,7 +457,7 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     push(surface.assetId, part, piece);
   }
   return Array.from(pieces.values()).flatMap(({ assetId, part, list }) => {
-    const mesh = mergeAndWeld(list);
+    const mesh = mergeAndWeld(list, true);
     return mesh ? [{ assetId, part, mesh }] : [];
   });
 }
