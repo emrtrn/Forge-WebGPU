@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+17 Aralık 2026 — v3.29 · [PRI.6](PRI_PROCEDURAL_ROADS_PLAN.md) (kavşak ve geçiş) görsel kabulle kapandı; PRI-K6 güncellendi: kavşak saklanmaz, spline uçlarından türetilir. Sırada PRI.7 var: kesit ayrıntısı, kenar ve yerleşim.
+
 17 Aralık 2026 — v3.28 · [PRI.6](PRI_PROCEDURAL_ROADS_PLAN.md) (kavşak ve geçiş) uygulandı (`428227a7`): yan yollar ana yola yuvarlatılmış ağızla bağlanıyor, kavşak spline uçlarından türetiliyor. Görsel kabul ve PRI-K6 metni kullanıcıda.
 
 17 Aralık 2026 — v3.27 · [PRI.5](PRI_PROCEDURAL_ROADS_PLAN.md) (kaplamalar ve ilk yol aileleri) görsel kabulle kapandı; yolların yanındaki toprak bandı daraltıldı (`3a974ddc`). Sırada PRI.6 var: kavşak ve geçiş.

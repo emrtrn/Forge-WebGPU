@@ -1,9 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.19 · 17 Aralık 2026
+**Sürüm:** v0.20 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3, PRI.4 ve PRI.5 görsel kabulle kapandı. PRI.6 (kavşak) uygulandı; görsel kabulü ve PRI-K6'nın metni kullanıcıda. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI.3, PRI.4, PRI.5 ve PRI.6 görsel kabulle kapandı. Sırada PRI.7 (kesit ayrıntısı, kenar ve yerleşim) var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -99,7 +99,7 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K3 | Kenar | Mesh kenarı araziye görsel bir geçişle karışır: opak kenar şeridi, arazi rengine karışım, araziye hafif gömülü kenar. Saydam / dither kenar varsayılan değildir (§5.2) |
 | PRI-K4 | Doku kaynağı | Önce starter materyali. Yoksa [Poly Haven](https://polyhaven.com/textures) (CC0; otomatik indirme yalnız `api.polyhaven.com` ile, site kazınmaz) ya da Codex imagegen. Kaynak ve lisans meta'ya yazılır. Gürültü tarifi görünür doku için varsayılan değildir |
 | PRI-K5 | Kesit verisi | Kesit `forge.roadRecipe` tarifinde tutulur. Bu, var olan prosedürel tarif ailesinin (A13; kaya, ağaç, çimen) yeni bir türüdür; ayrı kütüphane, override zinciri ya da yeniden üretim katmanı değildir (DU4, DU5). Bölge profili sınıf başına bir tarif seçer; genişlik, banket ve kaldırım tarifin kesitinden türetilir, iki yerde yazılmaz |
-| PRI-K6 | Çıktı | İki tür çıktı var. Birincisi tekrar kullanılan düz modül: `forge generate` ile kalıcı GLB + meta + collision, pakette ya da projede durur. İkincisi güzergâha özel geometri: kavşak, genişlik ve yüzey geçişi. Bu, World Builder build'inde level'ın `generated` çıktısı olarak üretilir |
+| PRI-K6 | Çıktı | İki tür çıktı var. Birincisi tekrar kullanılan düz modül: `forge generate` ile kalıcı GLB + meta + collision, pakette ya da projede durur. İkincisi güzergâha özel geometri: kavşak, genişlik ve yüzey geçişi, yol ucu. Bu saklanmaz; yol mesh'i kurulurken spline uçlarından türetilir (kullanıcı, 2026-12-17; önceki karar level'ın `generated` çıktısıydı) |
 | PRI-K7 | Köprü ve tünel | Köprü gövdesi Blender ya da hazır model (dünya üretimi §6). Menfez, istinat duvarı, küçük tahta köprü, basamak ve ahşap yürüyüş platformu doğrusal modüldür (bina planı PB1 masif duvarla ortak). Tünel ertelendi |
 | PRI-K8 | Bordür ve kaldırım | Bu planda, kesitin parçası olarak. Bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok. Tarif, procgen tarif paneliyle ve Details'ta düzenlenir; önizleme World Builder önizlemesi ve tarif önizleme sahnesiyle yapılır. Her parça bir CLI yüzeyi taşır (DU3) |
@@ -425,7 +425,7 @@ En büyük teknik risk. Önce deneme (spike) yapılır.
 - [x] Genişlik geçişi (aynı tarif, farklı genişlik) ve yüzey geçişi (toprak →
       asfalt): geçiş boyunca güzergâha özel parça.
 - [x] Çıkmaz sokak sonu: yarım daire uç. Geniş dönüş göbeği yapılmadı.
-- [ ] Kullanıcı: görsel kabul ve PRI-K6 (kavşak saklanmaz, türetilir).
+- [x] Kullanıcı: görsel kabul ve PRI-K6 (kavşak saklanmaz, türetilir).
 
 **Kabul:** T / Y / X kavşaklarında boşluk, örtüşme, z-fighting ve çatlak
 yok. Bordür ve banket köşeleri bağlı. Kullanıcı görsel kabulü.
@@ -655,6 +655,11 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.20. PRI.6 görsel kabulle kapandı. Kullanıcı iki öneriyi de
+onayladı: kavşak saklanmaz, spline uçlarından türetilir (PRI-K6 güncellendi);
+çıkmaz sokak sonu yarım daire kalır, geniş dönüş göbeği istenirse PRI.7'de
+yapılır.
 
 17 Aralık 2026 · v0.19. PRI.6 uygulandı (`428227a7`). Görsel kabul kullanıcıda.
 

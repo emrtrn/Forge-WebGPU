@@ -1,6 +1,6 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.160 · 2026-12-17 — §8 PRI.6 uygulaması: kavşaklar spline uçlarından türetilir.
+**Güncelleme** v1.161 · 2026-12-17 — §8 PRI.6 kabulü, PRI-K6: kavşaklar saklanmaz, spline uçlarından türetilir.
 
 **Önceki güncelleme** v1.158 · 2026-12-17 — §8 PRI.5 yol aileleri, sokak ve örtü varyantı.
 
@@ -3284,7 +3284,7 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K3 | Kenar | Opak kenar şeridi, arazi rengine karışım (WebGPU'da arazi yüzey önbelleği), hafif gömülü kenar; saydam kenar varsayılan değil |
 | PRI-K4 | Doku | Starter → Poly Haven (CC0, yalnız API) ya da Codex imagegen; kaynak ve lisans meta'da |
 | PRI-K5 | Kesit | `forge.roadRecipe`, var olan tarif ailesinde (A13); bölge profili sınıf başına tarif seçer, genişlik kesitten türer; override / yeniden üretim katmanı yok (DU4) |
-| PRI-K6 | Çıktı | Düz modül `forge generate` ile kalıcı GLB; kavşak ve geçişler level'ın `generated` geometrisi |
+| PRI-K6 | Çıktı | Düz modül `forge generate` ile kalıcı GLB; kavşak, geçiş ve yol ucu saklanmaz, yol mesh'i kurulurken spline uçlarından türetilir |
 | PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez, istinat duvarı, basamak ve ahşap yürüyüş platformu doğrusal modül; tünel ertelendi |
 | PRI-K8 | Bordür, kaldırım | Yol kesitinin parçası; bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
@@ -3339,8 +3339,7 @@ belirler; verilmezse boya zeminle aynıdır. Kullanıcı görsel sonucu onaylad�
 sürdüren spline'ları tek yol yapar, `roadJunctions.ts` yan yolların ağızlarını,
 kesit geçişlerini ve yuvarlak uçları yol mesh'i kurulurken çözer; çizim ve
 collider aynı sonucu kullanır. Kesit, modül GLB'sinin `forgeGenerated.section`
-alanından gelir. Bu, PRI-K6'nın kavşağı level'ın `generated` çıktısı sayan
-bölümünden ayrılır; kararın metni ve görsel kabul kullanıcıda.
+alanından gelir. Kullanıcı görsel sonucu ve PRI-K6'nın bu yeni biçimini onayladı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
