@@ -128,20 +128,22 @@ export function createSurfaceMaterials(options: SurfaceMaterialOptions): Surface
     key: (guid, contributions = {}) => resourceKey.material(guid, contributionSignature(contributions)),
     async build(guid, contributions = {}) {
       const fields = await data(guid);
-      const textures = new Map<string, Texture>();
+      const over = contributions.strewn ? await data(contributions.strewn) : null;
+      const textures = new Map<string, Texture>(), overTextures = new Map<string, Texture>();
       const held: string[] = [];
-      await Promise.all(
-        surfaceTextureSlots(fields).map(async ({ slot, guid: texture, colorSpace }) => {
+      const slots = [[fields, textures], ...(over ? [[over, overTextures] as const] : [])] as const;
+      await Promise.all(slots.flatMap(([source, into]) =>
+        surfaceTextureSlots(source).map(async ({ slot, guid: texture, colorSpace }) => {
           const key = resourceKey.texture(texture, colorSpace);
           try {
-            textures.set(slot, await options.textureOwner.acquire(key, () => options.textures.load(texture, colorSpace)));
+            into.set(slot, await options.textureOwner.acquire(key, () => options.textures.load(texture, colorSpace)));
             held.push(key);
           } catch (error) {
             warn(`forge render: material ${guid} draws ${slot} without texture ${texture}`, error);
           }
-        }),
+        })),
       );
-      const material = createSurfaceMaterial(fields, textures, contributions);
+      const material = createSurfaceMaterial(fields, textures, contributions, over ? { data: over, textures: overTextures } : null);
       material.name = guid;
       material.userData[TEXTURE_KEYS] = held;
       return material;

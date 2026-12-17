@@ -24,6 +24,8 @@ export interface RoadRecipeInput {
     /** Rise per metre from each edge to the centre. Ignored for split carriageways. */
     readonly crown: number;
     readonly material: string | null;
+    /** A surface of loose material: it spills over a hard one it meets. */
+    readonly loose?: boolean;
   };
   /** Each side runs from the carriageway outward. Left is -X. */
   readonly left: readonly RoadStripInput[];
@@ -77,6 +79,8 @@ export interface RoadSection {
   readonly ditch?: { readonly width: number; readonly depth: number };
   /** A sidewalk's inner edge from the centre, the nearer side's, and its height above the ground. */
   readonly sidewalk?: { readonly from: number; readonly height: number };
+  /** The carriageway is loose material (roadTransitions.ts). */
+  readonly loose?: true;
 }
 
 type UnslottedPiece = Omit<RoadSectionPiece, "material"> & { readonly material: string | null };
@@ -190,6 +194,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     pieces, tracks, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
     groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
+    ...(carriageway.loose ? { loose: true as const } : {}),
     ...(walks.length ? { sidewalk: walks[0]! } : {}),
     ...(ditch ? { ditch: { width: ditch.width, depth: -ditch.height } } : {}),
   };

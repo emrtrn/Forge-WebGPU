@@ -84,8 +84,8 @@ export interface ResourceCache {
    * old one does nothing. Its users must acquire it again to see the new one.
    */
   evict(key: string): void;
-  /** Editor save: all contribution variants of one material are rebuilt together. */
-  evictPrefix(prefix: string): void;
+  /** Editor save: a material with any contributions and those it is strewn over (contributions.ts) are rebuilt together. */
+  evictMaterial(guid: string): void;
 }
 
 interface Entry {
@@ -232,8 +232,8 @@ export function createResourceCache(options: ResourceCacheOptions = {}): Resourc
     evict(key) {
       entries.delete(key);
     },
-    evictPrefix(prefix) {
-      for (const key of entries.keys()) if (key.startsWith(prefix)) entries.delete(key);
+    evictMaterial(guid) {
+      for (const key of entries.keys()) if (key.startsWith(`material:${guid}:`) || (key.startsWith("material:") && key.endsWith(`:strewn:${guid}`))) entries.delete(key);
     },
   };
 }

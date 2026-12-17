@@ -13,14 +13,18 @@
 // Everything lies on the terrain (roadGroundFit.ts), so a junction is a problem in the ground plane: heights are
 // those of the cross-section above the ground.
 import type { Vec3 } from "../../core/index.ts";
-import type { RoadSection, RoadSectionPiece } from "../procgen/road/roadSection.ts";
 import type { LandscapeSplineMeshChain, SplineEntrance } from "./landscape.ts";
 import { CHANGE_LENGTH, joinRoadChains, MEET_REACH, reseamed, runWiderRoadsOn, stubbed, type RoadJunctionChain, type RoadJunctionModule } from "./roadChains.ts";
+import { COVER_LENGTH } from "./roadCover.ts";
+import {
+  carriagewayHeight, carriagewayMaterial, cornerStrips, grid, patch, sidePieces, surfaceEdge, sweepStrips,
+  type CurvePoint, type RoadCoverField, type RoadPatch, type RoadSide, type SideStrip,
+} from "./roadPatches.ts";
+import { buildLead, coverField, roadTransition, surfacePlane, type TransitionRoad } from "./roadTransitions.ts";
 import { add, distance, dot, flat, frameAt, mix, nearest, pathSegmentLengths, rightOf, samplePathAtDistance, unit, type SampledPath, type Vec2 } from "./roadPath.ts";
 
 export type { RoadJunctionChain, RoadJunctionModule } from "./roadChains.ts";
-
-export type RoadSide = -1 | 1;
+export type { RoadPatch, RoadSide } from "./roadPatches.ts";
 
 /** Distance along both roads from a corner to where its curve starts, metres. */
 const CORNER_REACH = 4.5;
@@ -44,18 +48,6 @@ export const ROAD_JUNCTION_ROOM = 8;
 
 /** Strips on one side left out between two distances. */
 export interface RoadOpening { readonly from: number; readonly to: number; readonly side: RoadSide }
-
-/** Generated surface in the terrain's local frame; `lift` is the height above the ground under each vertex. */
-export interface RoadPatch {
-  readonly assetId: string;
-  /** Index into the module section's materials. */
-  readonly material: number;
-  readonly positions: number[];
-  readonly lifts: number[];
-  readonly uvs: number[];
-  readonly groundBlend: number[];
-  readonly indices: number[];
-}
 
 export interface RoadRun {
   readonly chain: LandscapeSplineMeshChain;
@@ -94,139 +86,14 @@ interface Line extends RoadRun {
   readonly ends: [number | null, number | null];
 }
 
+const surfaceRoad = ({ chain, module, path }: Line): TransitionRoad => ({ assetId: chain.assetId, module, path });
+
+/** Where a run's own metres begin at one end. */
+const runEnd = (line: Line, end: 0 | 1): number => (end ? line.to : line.from);
+
 /** The module's copies between two distances: the mesh repeats it at about its own length. */
 export function moduleCopies(span: number, length: number, limit: number): number {
   return length > 1e-6 ? Math.min(limit, Math.max(1, Math.round(span / length))) : 1;
-}
-
-// ---- surfaces ----
-
-interface SideStrip {
-  readonly kind: string;
-  readonly assetId: string;
-  readonly material: number;
-  /** Outward distance from the carriageway edge, height and ground blend, at the curve's start and end. */
-  readonly points: readonly { readonly d: Vec2; readonly y: Vec2; readonly blend: Vec2 }[];
-}
-
-/** The pieces beyond the carriageway on one side, outwards. */
-function sidePieces({ section }: RoadJunctionModule, side: RoadSide): { piece: RoadSectionPiece; points: { d: number; y: number; blend: number }[] }[] {
-  const half = section.carriagewayWidth / 2;
-  const pieces = section.pieces.filter((piece) => piece.kind !== "carriageway" && piece.points.every(({ x }) => x * side >= half - 1e-6));
-  const outward = side === 1 ? pieces : [...pieces].reverse();
-  return outward.map((piece) => {
-    const points = piece.points.map(({ x, y, groundBlend }) => ({ d: x * side - half, y, blend: groundBlend }));
-    return { piece, points: side === 1 ? points : points.reverse() };
-  });
-}
-
-/** Height of the carriageway where its strips begin. */
-const surfaceEdge = ({ pieces }: RoadSection): number => pieces.filter(({ kind }) => kind === "carriageway").at(-1)!.points.at(-1)!.y;
-
-/** Both roads' side strips as one profile: a strip only one road has narrows to nothing at the other. */
-function cornerStrips(a: { asset: string; module: RoadJunctionModule; side: RoadSide }, b: { asset: string; module: RoadJunctionModule; side: RoadSide }): SideStrip[] {
-  const from = sidePieces(a.module, a.side), to = sidePieces(b.module, b.side);
-  const strips: SideStrip[] = [];
-  let i = 0, j = 0;
-  // A strip with none beside it yet narrows to the carriageway's edge, not to the top of a kerb that stands there.
-  let edgeA = { d: 0, y: surfaceEdge(a.module.section) }, edgeB = { d: 0, y: surfaceEdge(b.module.section) };
-  while (i < from.length || j < to.length) {
-    const one = from[i], other = to[j];
-    const same = one && other && one.piece.kind === other.piece.kind && one.points.length === other.points.length;
-    // A strip the other road also has, farther out, waits for it: kerb meets kerb past a gutter only one road has.
-    const waits = one !== undefined && other !== undefined && to.slice(j).some(({ piece }) => piece.kind === one.piece.kind)
-      && !from.slice(i).some(({ piece }) => piece.kind === other.piece.kind);
-    // The embedded edge is last on both sides, so an unmatched strip is always taken before it.
-    const takeA = same || !other || (!waits && one !== undefined && one.piece.kind !== "edge");
-    const takeB = same || !takeA;
-    const source = takeA ? { asset: a.asset, entry: one! } : { asset: b.asset, entry: other! };
-    strips.push({
-      kind: source.entry.piece.kind, assetId: source.asset, material: source.entry.piece.material,
-      points: source.entry.points.map((point, k) => {
-        const start = takeA ? one!.points[k]! : { ...edgeA, blend: point.blend };
-        const end = takeB ? other!.points[k]! : { ...edgeB, blend: point.blend };
-        return { d: [start.d, end.d], y: [start.y, end.y], blend: [start.blend, end.blend] };
-      }),
-    });
-    if (takeA) { edgeA = one!.points.at(-1)!; i++; }
-    if (takeB) { edgeB = other!.points.at(-1)!; j++; }
-  }
-  return strips;
-}
-
-const patch = (assetId: string, material: number): RoadPatch =>
-  ({ assetId, material, positions: [], lifts: [], uvs: [], groundBlend: [], indices: [] });
-
-/** A grid of vertices as triangles that face up; those of a step face the way `facing` gives for their row. */
-function grid(target: RoadPatch, rows: number, columns: number, vertex: (row: number, column: number) => { p: Vec2; y: number; lift: number; uv: Vec2; blend: number }, facing?: (row: number) => Vec2): void {
-  const first = target.lifts.length;
-  for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
-    const { p, y, lift, uv, blend } = vertex(row, column);
-    target.positions.push(p[0], y, p[1]);
-    target.lifts.push(lift);
-    target.uvs.push(...uv);
-    target.groundBlend.push(blend);
-  }
-  const at = (i: number): Vec3 => [target.positions[3 * i]!, target.positions[3 * i + 2]!, target.positions[3 * i + 1]! + target.lifts[i]!];
-  let area = 0;
-  const quads: number[][] = [];
-  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-    const a = first + row * (columns + 1) + column, b = a + 1, c = a + columns + 1, d = c + 1;
-    quads.push([a, c, b], [b, c, d]);
-  }
-  const turn = ([i, j, k]: number[]): number => {
-    const [a, b, c] = [at(i!), at(j!), at(k!)];
-    return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
-  };
-  /** How far a step's triangle faces along a direction. */
-  const step = ([i, j, k]: number[], [x, z]: Vec2): number => {
-    const [a, b, c] = [at(i!), at(j!), at(k!)];
-    return ((b[2] - a[2]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[2] - a[2])) * x + ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) * z;
-  };
-  quads.forEach((quad, i) => { area += facing ? step(quad, facing(Math.floor(i / (2 * columns)))) : turn(quad); });
-  for (const [a, b, c] of quads) target.indices.push(...(area >= 0 ? [a!, b!, c!] : [a!, c!, b!]));
-}
-
-const carriagewayMaterial = ({ section }: RoadJunctionModule): number => section.pieces.find(({ kind }) => kind === "carriageway")!.material;
-
-/** Height of a carriageway above the ground at a lateral distance. */
-function carriagewayHeight({ section }: RoadJunctionModule, x: number): number {
-  for (const { kind, points } of section.pieces) {
-    if (kind !== "carriageway") continue;
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1]!, b = points[i]!;
-      if (x >= a.x - 1e-9 && x <= b.x + 1e-9) return mix(a.y, b.y, (x - a.x) / (b.x - a.x || 1));
-    }
-  }
-  return section.pieces.find(({ kind }) => kind === "carriageway")!.points[0]!.y;
-}
-
-/** `t`: how far the strips are from their first profile to their second one; absent: as far as along the curve. */
-interface CurvePoint { readonly p: Vec2; readonly outward: Vec2; readonly y: number; readonly along: number; readonly t?: number }
-
-/** Strips swept along a curve whose points carry the outward direction. */
-function sweepStrips(strips: readonly SideStrip[], curve: readonly CurvePoint[], uv: (along: number, d: number) => Vec2, patches: RoadPatch[]): void {
-  const length = curve.at(-1)!.along || 1;
-  const lines: { strip: SideStrip; points: SideStrip["points"]; facing?: (row: number) => Vec2; low?: number }[] = strips.map((strip) => ({ strip, points: strip.points }));
-  for (let i = 1; i < strips.length; i++) {
-    const a = strips[i - 1]!.points.at(-1)!, b = strips[i]!.points[0]!;
-    if (Math.abs(a.y[0] - b.y[0]) <= 1e-6 && Math.abs(a.y[1] - b.y[1]) <= 1e-6) continue;
-    // A step belongs to its higher strip and faces the lower one.
-    const falls = a.y[0] + a.y[1] > b.y[0] + b.y[1], sign = falls ? 1 : -1;
-    lines.push({ strip: falls ? strips[i - 1]! : strips[i]!, points: [a, b], low: falls ? 1 : 0, facing: (row) => [curve[row]!.outward[0] * sign, curve[row]!.outward[1] * sign] });
-  }
-  for (const { strip, points, facing, low } of lines) {
-    let target = patches.find((one) => one.assetId === strip.assetId && one.material === strip.material && one !== patches[0]);
-    if (!target) patches.push((target = patch(strip.assetId, strip.material)));
-    grid(target, curve.length - 1, points.length - 1, (row, column) => {
-      const { p, outward, y, along, t = along / length } = curve[row]!;
-      const point = points[column]!;
-      const d = mix(...point.d, t);
-      // A step's texture runs on from the edge of its top down the face, as the module's does.
-      const drop = column === low ? Math.abs(mix(...points[0]!.y, t) - mix(...points[1]!.y, t)) * (low ? 1 : -1) : 0;
-      return { p: add(p, outward, d), y, lift: mix(...point.y, t), uv: uv(along, d + drop), blend: mix(...point.blend, t) };
-    }, facing);
-  }
 }
 
 // ---- mouths ----
@@ -369,7 +236,8 @@ function edgePoint({ path, half }: Line, side: RoadSide, at: number): CurvePoint
   return { p: add(point, outward, half), outward, y, along: 0, at };
 }
 
-function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxCopies: number): RoadPatch[] {
+/** The mouth's surfaces, and the metres of the main road's surface at its port. */
+function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxCopies: number): { patches: RoadPatch[]; plane: (p: Vec2) => Vec2 } {
   const { line } = branch;
   const rings = ringsOver(main, from, to, maxCopies);
   const columns = rings.length - 1;
@@ -430,7 +298,14 @@ function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxC
     return [side * (main.half + dot(offset, middle.outward)), middle.at + dot(offset, forward)];
   };
   const edgeLift = carriagewayHeight(main.module, side * main.half);
-  const surface = patch(main.chain.assetId, carriagewayMaterial(main.module));
+  // A loose side road runs out over the mouth from its port.
+  const sidePort = surfacePlane(line.path, branch.end ? line.path.total - (port - branch.lead + branch.drop) : port - branch.lead + branch.drop);
+  const inwards: Vec2 = [-top.tangent[0], -top.tangent[1]];
+  // It thins out before the main road's own edge, whose surface takes no stones.
+  const room = Math.min(...bottom.map(({ p }) => dot([p[0] - top.point[0], p[1] - top.point[1]], inwards)));
+  const field: RoadCoverField | undefined = roadTransition(main, line) === "over" && room > 0
+    ? coverField(surfaceRoad(line), surfaceRoad(main), sidePort, inwards, Math.min(COVER_LENGTH, room)) : undefined;
+  const surface = patch(main.chain.assetId, carriagewayMaterial(main.module), field);
   const patches = [surface];
   // Each row lies along the main road's edge, moved out to the two corner curves, so a mouth on the inside of a
   // bend does not fold over the edge; towards the port it turns into the side road's own section.
@@ -456,7 +331,7 @@ function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxC
       lift: mix(edgeLift, cap.lift, ease),
       uv: [own[0] + (side * main.half - seam[0]) * (1 - t), own[1] + (base.at - seam[1]) * (1 - t)], blend: 0,
     };
-  });
+  }, undefined, field);
   // The strips take the surface's own vertices along the corners.
   resampled.forEach((curve, index) => {
     const edge = (index ? -backEdge : backEdge) as RoadSide;
@@ -465,9 +340,9 @@ function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxC
     const outer = (branch.end ? -edge : edge) as RoadSide;
     const strips = cornerStrips(own, { asset: line.chain.assetId, module: line.module, side: outer });
     const start = index ? to : from;
-    sweepStrips(strips, curve, (along, d) => [side * (main.half + d), start + (index ? along : -along)], patches);
+    sweepStrips(strips, curve, (along, d) => [side * (main.half + d), start + (index ? along : -along)], patches, field);
   });
-  return patches;
+  return { patches, plane };
 }
 
 // ---- entrances ----
@@ -589,7 +464,10 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
     const right = rightOf(away(tangent, narrowEnd === 0)), turn = Math.min(1, u / 2);
     return { u, t: ease, point, y, right: unit([mix(first[0], right[0], turn), mix(first[1], right[1], turn)]), half: mix(wide.half, narrow.half, ease) };
   });
-  const surface = patch(wide.chain.assetId, carriagewayMaterial(wide.module));
+  const ending = surfacePlane(narrow.path, narrowEnd ? narrow.path.total - length : length);
+  const back: Vec2 = away(ending.along, narrowEnd === 1);
+  const field: RoadCoverField | undefined = roadTransition(wide, narrow) === "over" ? coverField(surfaceRoad(narrow), surfaceRoad(wide), ending, back, Math.min(COVER_LENGTH, length)) : undefined;
+  const surface = patch(wide.chain.assetId, carriagewayMaterial(wide.module), field);
   const patches = [surface];
   grid(surface, rows, 4, (row, column) => {
     const { u, t, point, y, right, half } = ring[row]!, x = column / 2 - 1;
@@ -597,7 +475,7 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
       p: add(point, right, x * half), y, uv: [x * half, base + sign * u], blend: 0,
       lift: mix(carriagewayHeight(wide.module, x * wide.half), carriagewayHeight(narrow.module, x * narrow.half), t),
     };
-  });
+  }, undefined, field);
   for (const side of [-1, 1] as const) {
     const strips = cornerStrips(
       { asset: wide.chain.assetId, module: wide.module, side: (wideEnd ? side : -side) as RoadSide },
@@ -605,7 +483,7 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
     );
     const curve = ring.map(({ u, point, y, right, half }): CurvePoint =>
       ({ p: add(point, right, side * half), outward: [right[0] * side, right[1] * side], y, along: u }));
-    sweepStrips(strips, curve, (along, d) => [side * (mix(wide.half, narrow.half, along / length) + d), base + sign * along], patches);
+    sweepStrips(strips, curve, (along, d) => [side * (mix(wide.half, narrow.half, along / length) + d), base + sign * along], patches, field);
   }
   return patches;
 }
@@ -637,12 +515,21 @@ export function resolveRoadNetwork(
       ends: chain.closed ? [null, null] : [...entry.ends],
     };
   });
+  /** Roads whose first metres another road's surface reaches, once the openings are known. */
+  const leads: { line: Line; end: 0 | 1; before: Line; uv: (p: Vec2) => Vec2 }[] = [];
   for (const { wide, wideEnd, narrow, narrowEnd } of changes) {
     const [main, other] = [lines[wide]!, lines[narrow]!];
     const length = Math.min(CHANGE_LENGTH, other.path.total / 3);
     main.patches.push(...buildChange(main, wideEnd, other, narrowEnd, length));
     if (narrowEnd) other.to -= length;
     else other.from += length;
+    // The wider road's metres run on from its end over the change.
+    const { point, along } = surfacePlane(other.path, narrowEnd ? other.path.total - length : length);
+    const out = narrowEnd ? -1 : 1, sign = wideEnd ? 1 : -1, base = wideEnd ? main.path.total : 0;
+    leads.push({ line: other, end: narrowEnd, before: main, uv: (p) => {
+      const offset: Vec2 = [p[0] - point[0], p[1] - point[1]];
+      return [dot(offset, rightOf(along)) * out, base + sign * (length + dot(offset, along) * out)];
+    } });
   }
   const bounds = lines.map(({ chain, reach }) => {
     const xs = chain.points.map(([x]) => x), zs = chain.points.map(([, , z]) => z), room = reach + MEET_REACH;
@@ -678,7 +565,7 @@ export function resolveRoadNetwork(
     for (const way of APPROACHES) {
       if (way.drop > limit - MIN_ROAD) break;
       const mouth = solveMouth(main, sideRoad(main, branch, end, limit, way), CORNER_TRIES);
-      if (mouth && mouth.to - mouth.from < MAX_MOUTH && buildMouth(mouth, maxCopies).reduce((sum, one) => sum + foldedArea(one), 0) < 0.01) return mouth;
+      if (mouth && mouth.to - mouth.from < MAX_MOUTH && buildMouth(mouth, maxCopies).patches.reduce((sum, one) => sum + foldedArea(one), 0) < 0.01) return mouth;
     }
     return null;
   };
@@ -726,7 +613,21 @@ export function resolveRoadNetwork(
     main.to = Math.max(main.to, to);
   }
   openEntrances(lines.filter((line) => !buried.has(line)), entrances, maxCopies);
-  for (const mouth of mouths) mouth.main.patches.push(...buildMouth(mouth, maxCopies));
+  for (const mouth of mouths) {
+    const { patches, plane } = buildMouth(mouth, maxCopies);
+    mouth.main.patches.push(...patches);
+    leads.push({ line: mouth.branch.line, end: mouth.branch.end, before: mouth.main, uv: plane });
+  }
+  for (const { line, end, before, uv } of leads) {
+    if (buried.has(line)) continue;
+    const at = runEnd(line, end), sign = end ? -1 : 1;
+    const taken = line.openings.map(({ from, to }) => (end ? at - to : from - at)).filter((gap) => gap > -1);
+    const lead = buildLead(surfaceRoad(line), end, at, Math.min((line.to - line.from) / 2, ...taken), surfaceRoad(before), uv);
+    if (!lead) continue;
+    line.patches.push(...lead.patches);
+    if (end) line.to = at + sign * lead.length;
+    else line.from = at + sign * lead.length;
+  }
 
   lines.forEach((line, index) => {
     for (const end of [0, 1] as const) {

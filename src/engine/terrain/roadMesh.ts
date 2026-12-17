@@ -12,6 +12,7 @@ import {
 } from "./landscape.ts";
 import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
 import { roundedRoadChain } from "./roadCentreline.ts";
+import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
 import type { RoadSection } from "../procgen/road/roadSection.ts";
@@ -54,6 +55,8 @@ export interface RoadMeshChunk {
   readonly cell: string;
   readonly attributes: Readonly<Record<string, RoadMeshAttribute>>;
   readonly indices: Uint32Array;
+  /** The surface strewn over this one, by the `ROAD_COVER_ATTRIBUTE` (roadCover.ts). */
+  readonly over?: { readonly assetId: string; readonly part: number };
 }
 
 export interface RoadMeshBuild {
@@ -412,12 +415,13 @@ function patchPart(surface: RoadPatch, part: RoadMeshPart): RoadMeshPart {
     else if (name.toLowerCase() === "_groundblend") values.set(surface.groundBlend);
     attributes[name] = { size, values };
   }
+  if (surface.over) attributes[ROAD_COVER_ATTRIBUTE] = { size: 3, values: Float32Array.from(surface.cover) };
   attributes.profileHeight = { size: 1, values: Float32Array.from(surface.lifts) };
   return { attributes, indices: Uint32Array.from(surface.indices) };
 }
 
 /** A road of the network with its junction surfaces, per model and part. */
-function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, source: TerrainSplineMeshSource): { assetId: string; part: number; mesh: IndexedPart }[] {
+function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, source: TerrainSplineMeshSource): { assetId: string; part: number; over?: RoadMeshChunk["over"]; mesh: IndexedPart }[] {
   const { chain, openings } = run;
   const model = models.get(chain.assetId)!;
   const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
@@ -427,13 +431,13 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
   const ground = chain.alignToTerrain ? source.ground : undefined;
   const half = model.roadModule!.section.carriagewayWidth / 2;
   const cuts = runCuts(run);
-  const pieces = new Map<string, { assetId: string; part: number; list: RoadMeshPart[] }>();
-  const push = (assetId: string, part: number, piece: RoadMeshPart): void => {
-    const key = `${assetId}|${part}`;
+  const pieces = new Map<string, { assetId: string; part: number; over?: RoadMeshChunk["over"]; list: RoadMeshPart[] }>();
+  const push = (assetId: string, part: number, piece: RoadMeshPart, over?: RoadMeshChunk["over"]): void => {
+    const key = `${assetId}|${part}|${over ? `${over.assetId}|${over.part}` : ""}`;
     const entry = pieces.get(key);
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
     if (entry) entry.list.push(fitted);
-    else pieces.set(key, { assetId, part, list: [fitted] });
+    else pieces.set(key, { assetId, part, ...(over ? { over } : {}), list: [fitted] });
   };
   for (let i = 1; i < cuts.length; i++) {
     const [from, to] = [cuts[i - 1]!, cuts[i]!];
@@ -454,11 +458,11 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     const part = roadModule!.partOf[surface.material]!;
     const piece = patchPart(surface, parts[part]!);
     if (!ground) delete (piece.attributes as Record<string, RoadMeshAttribute>).profileHeight;
-    push(surface.assetId, part, piece);
+    push(surface.assetId, part, piece, surface.over && { assetId: surface.over.assetId, part: models.get(surface.over.assetId)!.roadModule!.partOf[surface.over.material]! });
   }
-  return Array.from(pieces.values()).flatMap(({ assetId, part, list }) => {
+  return Array.from(pieces.values()).flatMap(({ assetId, part, over, list }) => {
     const mesh = mergeAndWeld(list, true);
-    return mesh ? [{ assetId, part, mesh }] : [];
+    return mesh ? [{ assetId, part, ...(over ? { over } : {}), mesh }] : [];
   });
 }
 
@@ -466,6 +470,7 @@ interface ChunkBuffer {
   assetId: string;
   part: number;
   cell: string;
+  over?: RoadMeshChunk["over"];
   mesh: MeshBuffer;
 }
 
@@ -475,6 +480,7 @@ function splitIntoCells(
   part: number,
   cellSize: number,
   chunks: Map<string, ChunkBuffer>,
+  over?: RoadMeshChunk["over"],
 ): void {
   const { attributes, indices } = source;
   const positions = attributes.position!.values;
@@ -489,10 +495,10 @@ function splitIntoCells(
     const cell = `${Math.floor(x / cellSize)}_${Math.floor(z / cellSize)}`;
     let target = cells.get(cell);
     if (!target) {
-      const key = JSON.stringify([assetId, part, cell, layout]);
+      const key = JSON.stringify([assetId, part, cell, layout, over ?? null]);
       let chunk = chunks.get(key);
       if (!chunk) {
-        chunk = { assetId, part, cell, mesh: meshBuffer(attributes) };
+        chunk = { assetId, part, cell, ...(over ? { over } : {}), mesh: meshBuffer(attributes) };
         chunks.set(key, chunk);
       }
       target = { mesh: chunk.mesh, remap: new Map() };
@@ -583,14 +589,14 @@ export function buildRoadMeshes(
   problems.push(...network.problems);
   for (const run of network.runs) {
     try {
-      for (const { assetId, part, mesh } of bendRun(run, models, source)) splitIntoCells(mesh, assetId, part, options.cellSize, chunks);
+      for (const { assetId, part, over, mesh } of bendRun(run, models, source)) splitIntoCells(mesh, assetId, part, options.cellSize, chunks, over);
     } catch (error) {
       problems.push(`${run.name}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return {
     mouths: network.mouths,
-    chunks: Array.from(chunks.values(), ({ assetId, part, cell, mesh }) => ({ assetId, part, cell, ...finishMesh(mesh) })),
+    chunks: Array.from(chunks.values(), ({ assetId, part, cell, over, mesh }) => ({ assetId, part, cell, ...(over ? { over } : {}), ...finishMesh(mesh) })),
     instances,
     problems,
   };

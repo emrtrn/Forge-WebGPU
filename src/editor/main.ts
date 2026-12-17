@@ -791,7 +791,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     /** After an asset's file changed (saved here or on disk): caches forget it, the actors that use it read it again, its thumbnail redraws. */
     const assetChanged = (guid: string, type: string): void => {
       if (type === "forge.model") viewport.host?.cache.evict(`model:${guid}`);
-      else if (type === "forge.material") viewport.host?.cache.evictPrefix(`material:${guid}:`);
+      else if (type === "forge.material") viewport.host?.cache.evictMaterial(guid);
       // JSON assets a binding reads as documents (`forge.foliageType`): `json:<guid>`.
       viewport.host?.cache.evict(`json:${guid}`);
       if (type === LakeEcosystemProfileAssetType.name) lakeBrush?.invalidateProfile(guid);

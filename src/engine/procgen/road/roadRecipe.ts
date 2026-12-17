@@ -31,6 +31,9 @@ export interface RoadRecipeDocument {
 /** Metres over which a road's levelled ground and, unless its recipe says otherwise, its paint fade out. */
 export const ROAD_FALLOFF = 3;
 
+/** Physical materials of loose surfaces. */
+const LOOSE_MATERIALS: ReadonlySet<string> = new Set(["gravel", "mud", "sand", "snow"]);
+
 /** The output role of a road recipe's straight module (its GLB). */
 export const ROAD_MODULE_ROLE = "road/module";
 
@@ -55,6 +58,7 @@ export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
     carriageway: {
       lanes: carriageway.lanes, laneWidth: carriageway.laneWidth, centre: carriageway.centre ?? 0, crown: carriageway.crown,
       material: neglected ?? weathered ?? material(carriageway.material),
+      ...(LOOSE_MATERIALS.has(carriageway.physicalMaterial) ? { loose: true } : {}),
     },
     left: strips(data.left),
     right: strips(data.right),

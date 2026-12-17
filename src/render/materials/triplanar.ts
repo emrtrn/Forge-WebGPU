@@ -26,7 +26,7 @@ export interface TriplanarProjection {
 }
 
 /** The view-space normal of a packed normal map sample in the frame of `coords` (derivatives, no tangents). */
-const perturb = Fn(([packed, coords, scale]: [Vec3Node, Vec2Node, Node<"float">]) => {
+export const perturb = Fn(([packed, coords, scale]: [Vec3Node, Vec2Node, Node<"float">]) => {
   const q0 = positionView.dFdx(), q1 = positionView.dFdy();
   const st0 = coords.dFdx(), st1 = coords.dFdy();
   const n = normalView;

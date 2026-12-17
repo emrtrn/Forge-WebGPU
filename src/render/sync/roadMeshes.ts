@@ -29,6 +29,7 @@ import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
+import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import { buildRoadMeshes, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
@@ -160,13 +161,24 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       return ctx.resources.material(guid).catch(() => template.slots[index]!); // counted by the cache
     }));
 
+  /** The material of a part's slot, by the asset's own choice. */
+  const slotMaterialOf = (template: ModelTemplate, part: InstancePart): string | null => slotMaterialIds(template, [])[part.slots?.[0] ?? -1] ?? null;
+
+  /** `part`'s material with the one of `over`'s part strewn over it; `part`'s own when either is not an asset. */
+  const strewnMaterial = async (template: ModelTemplate, part: InstancePart, over: readonly [ModelTemplate, InstancePart], keys: string[]): Promise<InstancePart["material"]> => {
+    const [under, strewn] = [slotMaterialOf(template, part), slotMaterialOf(...over)];
+    if (!under || !strewn) return part.material;
+    keys.push(ctx.resources.materialKey(under, { strewn }));
+    return ctx.resources.material(under, { strewn }).catch(() => part.material); // counted by the cache
+  };
+
   const roadModuleRadii = new Map<string, number>();
 
   const build = async (): Promise<RoadSet> => {
     const input = options.input();
     const keys: string[] = [];
     const problems: string[] = [];
-    const templates = new Map<string, { parts: InstancePart[]; box: Box3 }>();
+    const templates = new Map<string, { template: ModelTemplate; parts: InstancePart[]; box: Box3 }>();
     const models = new Map<string, RoadMeshModel>();
     const batches: InstanceBatch[] = [];
     const geometries: BufferGeometry[] = [];
@@ -184,7 +196,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
             if (forgeGenerated.section) section = forgeGenerated.section as RoadSection;
             else problems.push(`Model ${id}: made by an older road generator; generate its recipe again`);
           });
-          templates.set(id, { parts, box });
+          templates.set(id, { template, parts, box });
           models.set(id, { parts: parts.map(roadMeshPart), ...(section ? { roadModule: {
             section, partOf: section.materials.map((_, slot) => Math.max(0, parts.findIndex((part) => part.slots?.includes(slot)))),
           } } : {}) });
@@ -207,7 +219,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       // Chunks: one batch per model and cell, one placement.
       const chunks = new Map<string, InstancePart[]>();
       for (const chunk of built.chunks) {
-        const part = templates.get(chunk.assetId)!.parts[chunk.part]!;
+        const { template, parts: own } = templates.get(chunk.assetId)!, part = own[chunk.part]!;
+        const over = chunk.over && templates.get(chunk.over.assetId)!;
+        const material = over ? await strewnMaterial(template, part, [over.template, over.parts[chunk.over!.part]!], keys) : part.material;
         const geometry = new BufferGeometry();
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
@@ -216,7 +230,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         triangles += chunk.indices.length / 3;
         const key = `${chunk.assetId}|${chunk.cell}`;
         const list = chunks.get(key);
-        const entry: InstancePart = { geometry, material: part.material, local: new Matrix4(), name: part.name, ...(part.slots ? { slots: part.slots } : {}) };
+        const entry: InstancePart = { geometry, material, local: new Matrix4(), name: part.name, ...(part.slots ? { slots: part.slots } : {}) };
         if (list) list.push(entry);
         else chunks.set(key, [entry]);
       }
@@ -264,7 +278,13 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         };
         const mixed = source.splines.some((spline) => spline.segments.some((segment) => segment.mesh?.collision === false));
         const { chunks, instances } = mixed ? buildRoadMeshes(source, models, { cellSize: ROAD_CHUNK_CELL, collisionOnly: true }) : built;
-        for (const chunk of chunks) colliders.push(collider(triangleMeshPrimitive(chunk.attributes.position!.values, chunk.indices), chunk.assetId));
+        for (const chunk of chunks) {
+          const positions = chunk.attributes.position!.values;
+          // Strewn gravel grips as gravel where it lies.
+          const split = chunk.over ? splitByCover(positions, chunk.attributes[ROAD_COVER_ATTRIBUTE]!.values, chunk.indices, [x, z]) : { under: chunk.indices, over: null };
+          if (split.under.length) colliders.push(collider(triangleMeshPrimitive(positions, split.under), chunk.assetId));
+          if (split.over?.length) colliders.push(collider(triangleMeshPrimitive(positions, split.over), chunk.over!.assetId));
+        }
         for (const instance of instances) {
           const world = composeMat4(instance.position, instance.orientation, instance.scale);
           for (const part of models.get(instance.assetId)?.parts ?? []) {

@@ -40,12 +40,15 @@ export interface WorldMask {
 export interface MaterialContributions {
   readonly worldMask?: WorldMask;
   readonly wetness?: SurfaceCover;
+  /** A `forge.material` strewn over this one by the mesh's cover attribute (engine/terrain/roadCover.ts); drawn by surfaceMaterial.ts. */
+  readonly strewn?: string;
 }
 
 /** The cache key part of a contribution set: the names in contribution order, or `none`. */
 export function contributionSignature(contributions: MaterialContributions): string {
   const present = MATERIAL_CONTRIBUTIONS.filter((name) => (contributions as Record<string, unknown>)[name] !== undefined);
-  return present.length === 0 ? "none" : present.join("+");
+  const names = present.length === 0 ? "none" : present.join("+");
+  return contributions.strewn ? `${names}:strewn:${contributions.strewn}` : names;
 }
 
 export function createWorldMask(options: { readonly texture: Texture; readonly span: number; readonly rangeLow: number; readonly rangeHigh: number }): WorldMask {

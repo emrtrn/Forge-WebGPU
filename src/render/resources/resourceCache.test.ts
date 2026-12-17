@@ -100,7 +100,7 @@ test("evict forgets a resource whatever its uses: the next acquire loads again; 
 
 test("releasing an old generation after a save does not release the new material", async () => {
   const cache = createResourceCache(), owner = cache.owner("preview");
-  await owner.acquire("material:a:lit", () => 1); cache.evictPrefix("material:a:");
+  await owner.acquire("material:a:lit", () => 1); cache.evictMaterial("a");
   await owner.acquire("material:a:lit", () => 2);
   owner.release("material:a:lit"); expect(cache.uses("material:a:lit")).toBe(1);
   owner.releaseAll(); expect(cache.uses("material:a:lit")).toBe(0);

@@ -35,6 +35,10 @@
 //   colour R (the generator's concavity) darkens cavities, and up-facing
 //   geometry takes `topColor` (`pow(normal.y, topSharpness)`, broken up by the
 //   same noise). One noise sample per pixel.
+// - Strewn (roads plan PRI.8a): another material over this one where the mesh's
+//   cover attribute passes a world-space noise (engine/terrain/roadCover.ts):
+//   gravel thinning out over asphalt. One opaque surface shows one or the
+//   other, so nothing is sorted and nothing lies twice at one depth.
 // - Contributions (world mask, ...) last, in their fixed order.
 // - `weather` (plan phase W4) rides in `userData`: the world that draws the
 //   material weathers its own copy (surfaceWeather.ts).
@@ -56,6 +60,7 @@ import {
   mx_noise_float,
   normalize,
   normalMap,
+  normalView,
   normalWorldGeometry,
   positionWorld,
   pow,
@@ -83,7 +88,9 @@ import {
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
-import { stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
+import { COVER_NOISE, COVER_NOISE_EDGE, COVER_RANGE, ROAD_COVER_ATTRIBUTE } from "../../engine/terrain/roadCover.ts";
+import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
+import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
 /** Authored emissive 1 -> 1000 (Forge WebGL's scale, matched by its bloom). */
@@ -251,10 +258,50 @@ export function surfaceBakeSource(material: object): SurfaceBakeSource | null {
   return bakeSources.get(material) ?? null;
 }
 
+/** A material strewn over another: its data and its own textures. */
+export interface StrewnSurface {
+  readonly data: SurfaceMaterialData;
+  readonly textures: SurfaceTextures;
+}
+
+/** Half the width of the rim between two strewn surfaces, in shares of cover: a soft pixel, not a blend. */
+const STREWN_RIM = 0.035;
+/** How far the bright grains of the strewn surface reach past its edge, in shares of cover. */
+const STREWN_GRAIN = 0.5;
+
+/** The strewn surface's slots and where it shows; its own UV and share come with the mesh. */
+function strewnSurface({ data, textures }: StrewnSurface) {
+  const cover = attribute<"vec3">(ROAD_COVER_ATTRIBUTE, "vec3");
+  const tiled = cover.yz.mul(uniform(new Vector2(data.uvTiling[0], data.uvTiling[1])));
+  const uvOf = (tex: Texture): Node<"vec2"> =>
+    (data.flipY && (tex as Texture & { isCompressedTexture?: boolean }).isCompressedTexture !== true ? vec2(tiled.x, float(1).sub(tiled.y)) : tiled);
+  const sampled = (slot: string): Node<"vec4"> | null => {
+    const tex = textures.get(slot);
+    return tex ? texture(tex, uvOf(tex)) as unknown as Node<"vec4"> : null;
+  };
+  const map = sampled("baseColorTexture"), orm = sampled("ormTexture"), normalTex = textures.get("normalTexture");
+  const rough = orm?.g ?? sampled("roughnessTexture")?.g, ao = orm?.r ?? sampled("aoTexture")?.r;
+  const color = map ? linear(data.baseColor).mul(map.rgb) : linear(data.baseColor);
+  // roadCover.ts `coverThreshold`, its CPU twin.
+  const noise = COVER_NOISE.reduce<FloatNode>((sum, [size, weight]) => sum.add(valueNoiseNode(positionWorld.xz.div(size)).mul(weight)), float(0));
+  const threshold = mix(COVER_RANGE[0], COVER_RANGE[1], smoothstep(COVER_NOISE_EDGE[0], COVER_NOISE_EDGE[1], noise));
+  // Single stones stand past the edge: the grain counts only where the share is between none and whole.
+  const grain = map ? dot(map.rgb, vec3(0.333)).sqrt().sub(0.5).mul(STREWN_GRAIN).mul(cover.x.mul(cover.x.oneMinus()).mul(4)) : float(0);
+  const shows = smoothstep(threshold.sub(STREWN_RIM), threshold.add(STREWN_RIM), cover.x.add(grain)).toVar("forgeStrewn");
+  return {
+    shows,
+    color: data.variation?.enabled ? applyVariation(color, data.variation) : color,
+    roughness: rough ? rough.mul(data.roughness) : float(data.roughness),
+    ao: ao ? ao.sub(1).mul(data.aoIntensity).add(1) : null,
+    normal: normalTex ? perturb(texture(normalTex, uvOf(normalTex)).xyz, tiled, float(1)) as unknown as Vec3Node : null,
+  };
+}
+
 export function createSurfaceMaterial(
   data: SurfaceMaterialData,
   textures: SurfaceTextures,
   contributions: MaterialContributions = {},
+  strewn: StrewnSurface | null = null,
 ): MeshStandardNodeMaterial | MeshBasicNodeMaterial {
   const map = (slot: string): Texture | undefined => textures.get(slot);
   // The tiling is a uniform: materials that differ only in it share one program and pipeline (P0, first use).
@@ -399,6 +446,14 @@ export function createSurfaceMaterial(
   }
 
   if (variation) colorRgb = applyVariation(colorRgb, variation);
+  if (strewn) {
+    const over = strewnSurface(strewn);
+    colorRgb = mix(colorRgb, over.color, over.shows);
+    roughnessNode = mix(roughnessNode, over.roughness, over.shows);
+    metalnessNode = mix(metalnessNode, float(strewn.data.metalness), over.shows);
+    if (aoNode || over.ao) aoNode = mix(aoNode ?? float(1), over.ao ?? float(1), over.shows);
+    if (normalNode || over.normal) normalNode = normalize(mix(normalNode ?? normalView, over.normal ?? normalView, over.shows));
+  }
   material.colorNode = vec4(colorRgb, colorAlpha);
   material.opacityNode = opacityNode;
   material.roughnessNode = roughnessNode;
