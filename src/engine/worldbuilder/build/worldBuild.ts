@@ -109,6 +109,7 @@ import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
+import { paintRiverFalls, planRiverFallRocks, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
 import {
   briefClearings,
@@ -597,12 +598,14 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     runStages([stage]);
     bakeRoads(def.splines.slice(before));
   }
+  const falls = brief.terrainVersion === 3 ? riverFallSites(ground.courses, sampleHeight, terrain.spacing) : [];
   const trees = settlementTrees(brief, ground, recipe, (def.splines ?? []).filter((spline) => !waterIds.has(spline.id)));
 
   const plannedTiles = { tile: (x: number, z: number) => byKey.get(`${x}_${z}`) };
   const analysis = (geology?.selection.generatorVersion ?? 0) >= 5;
-  const obstacles = formationPlan.length || analysis
-    ? formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)), [...pads, ...buildingPads, ...strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff }))]) : null;
+  const buildObstacles = () => formationObstacles((def.splines ?? []).filter((spline) => !waterIds.has(spline.id)),
+    [...pads, ...buildingPads, ...strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff }))]);
+  const obstacles = formationPlan.length || analysis ? buildObstacles() : null;
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
     (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked, input.geologyProfile?.formations?.ledge.pieces[0]) : [];
   if (geology && geology.selection.generatorVersion >= 4) {
@@ -646,6 +649,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const inland = seated.filter(({ coastal }) => !coastal).map((module) => ({ kind: "polygon" as const, polygon: formationCorners(module) }));
     clearLayer(def, world.tiles, inland, cover.roles.rock, cover.roles.open);
   }
+  paintRiverFalls(def, world.tiles, falls, cover?.roles.bed ?? "riverbed", cover?.roles.rock ?? "rock");
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -786,6 +790,23 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     if (brief.terrainVersion === 3 && entry.role === "prop.rock" && obstacles && rockBlocked(entry, obstacles.pointBlocked)) continue;
     if (hillside?.fields.some(({ outline }) => insidePolygon(...entry.at, outline))) continue;
     placeScatter(entry);
+  }
+  if (falls.length) {
+    const { pointBlocked } = obstacles ?? buildObstacles();
+    const excluded = ([x, z]: WorldPoint): boolean => {
+      const surface = surfaceAt?.(terrain.id, x, z);
+      return (surface?.status === "ready" && surface.excludesPlacement)
+        || recipe.protectedRegions.some(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1])
+        || !!hillside?.fields.some(({ outline }) => insidePolygon(x, z, outline))
+        || recipe.generated.parcels.some(({ polygon }) => insidePolygon(x, z, polygon))
+        || (ground.lake(x, z)?.inside ?? -Infinity) >= 0
+        || (!!ground.ocean && oceanLandDistance(ground.ocean, x, z) <= 0);
+    };
+    for (const rock of planRiverFallRocks(falls, { seed: brief.seed, sampleHeight,
+      skip: rock => rockBlocked(rock, pointBlocked) || riverFallRockTouches(rock, excluded) })) {
+      const assetId = models.assetId("prop.rock", rock.variant, rock.pick) ?? models.assetId("prop.rock", null, rock.pick);
+      if (assetId) place(assetId, { ...rock, role: "prop.rock.fall" });
+    }
   }
 
   const start = brief.playerStart ? briefToWorld(brief, brief.playerStart) : null;
