@@ -38,10 +38,14 @@ export function fitRoadPartToGround(part: RoadMeshPart, ground: Ground): RoadMes
   const { spacing, originX, originZ } = ground;
   const count = part.indices?.length ?? position!.values.length / 3;
 
+  const vertices: (Vertex | undefined)[] = [];
   function vertexAt(corner: number): Vertex {
-    const i = part.indices?.[corner] ?? corner;
-    return [position!.values[3 * i]!, position!.values[3 * i + 1]!, position!.values[3 * i + 2]!,
-      profileHeight!.values[i]!, ...attributes.flatMap(([, { size, values }]) => Array.from(values.subarray(i * size, (i + 1) * size)))];
+    const i = part.indices?.[corner] ?? corner, known = vertices[i];
+    if (known) return known;
+    const vertex: Vertex = [position!.values[3 * i]!, position!.values[3 * i + 1]!, position!.values[3 * i + 2]!, profileHeight!.values[i]!];
+    for (const [, { size, values }] of attributes) for (let k = i * size; k < (i + 1) * size; k++) vertex.push(values[k]!);
+    vertices[i] = vertex;
+    return vertex;
   }
 
   function append(polygon: readonly Vertex[]): void {
@@ -60,9 +64,9 @@ export function fitRoadPartToGround(part: RoadMeshPart, ground: Ground): RoadMes
       positions.push(...projected[index]!);
       const vertex = polygon[index]!;
       let offset = 4;
-      for (const [attribute, [, { size }]] of attributes.entries()) {
-        written[attribute]!.push(...vertex.slice(offset, offset + size));
-        offset += size;
+      for (let attribute = 0; attribute < attributes.length; attribute++) {
+        const out = written[attribute]!;
+        for (const end = offset + attributes[attribute]![1].size; offset < end; offset++) out.push(vertex[offset]!);
       }
       return id;
     }
@@ -83,6 +87,14 @@ export function fitRoadPartToGround(part: RoadMeshPart, ground: Ground): RoadMes
     const minX = Math.floor(Math.min(...xs)), minZ = Math.floor(Math.min(...zs));
     const maxX = Math.max(minX, Math.ceil(Math.max(...xs)) - 1);
     const maxZ = Math.max(minZ, Math.ceil(Math.max(...zs)) - 1);
+    // Most triangles of a finely divided section cross no edge of the ground.
+    if (minX === maxX && minZ === maxZ) {
+      const distances = triangle.map((v) => spacing - ((v[0]! - originX - spacing * minX) + (v[2]! - originZ - spacing * minZ)));
+      if (!distances.some((distance) => distance > 0) || !distances.some((distance) => distance < 0)) {
+        append(triangle);
+        continue;
+      }
+    }
     for (let x = minX; x <= maxX; x++) {
       const west = originX + spacing * x, east = west + spacing;
       const band = clip(clip(triangle, (v) => v[0]! - west), (v) => east - v[0]!);

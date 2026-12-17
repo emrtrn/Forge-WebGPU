@@ -311,14 +311,43 @@ function finishMesh(buffer: MeshBuffer): IndexedPart {
   };
 }
 
-function weldKey(attributes: readonly RoadMeshAttribute[], vertex: number): string {
-  let key = "";
-  for (const { size, values } of attributes) {
-    for (let i = vertex * size; i < (vertex + 1) * size; i += 1) {
-      key += `|${Math.round(values[i]! / WELD_TOLERANCE)}`;
-    }
+/** Finds the vertex with the same attributes, to the weld tolerance. A road has hundreds of thousands: no strings. */
+class WeldIndex {
+  private readonly width: number;
+  /** Rounded values of every kept vertex, `width` each: its attributes, then whether it is on an upright face. */
+  private readonly kept: number[] = [];
+  private readonly heads = new Map<number, number>();
+  private readonly next: number[] = [];
+  private readonly probe: Float64Array;
+  constructor(attributes: readonly { readonly size: number }[]) {
+    this.width = attributes.reduce((sum, { size }) => sum + size, 1);
+    this.probe = new Float64Array(this.width);
   }
-  return key;
+  /** The kept vertex like this one, else -1 after keeping it as the next. */
+  find(attributes: readonly RoadMeshAttribute[], vertex: number, upright: boolean): number {
+    const { width, kept, probe, next } = this;
+    let at = 0, hash = upright ? 1 : 0;
+    for (const { size, values } of attributes) {
+      for (let i = vertex * size; i < (vertex + 1) * size; i += 1) {
+        // `+ 0` makes one zero of the two.
+        const value = Math.round(values[i]! / WELD_TOLERANCE) + 0;
+        probe[at++] = value;
+        hash = Math.imul(hash ^ (value | 0), 0x9e3779b1);
+        hash ^= hash >>> 15;
+      }
+    }
+    probe[at] = upright ? 1 : 0;
+    const head = this.heads.get(hash) ?? -1;
+    for (let index = head; index >= 0; index = next[index]!) {
+      let i = 0;
+      while (i < width && kept[index * width + i] === probe[i]) i += 1;
+      if (i === width) return index;
+    }
+    this.heads.set(hash, next.length);
+    next.push(head);
+    for (let i = 0; i < width; i += 1) kept.push(probe[i]!);
+    return -1;
+  }
 }
 
 function computeVertexNormals(positions: Float32Array, indices: Uint32Array): Float32Array {
@@ -350,24 +379,21 @@ function isUpright(positions: Float32Array, a: number, b: number, c: number): bo
 /** `creased`: upright faces share no vertex with the tops beside them, so a kerb's edge shades sharp. */
 function mergeAndWeld(pieces: Iterable<RoadMeshPart>, creased = false): IndexedPart | null {
   let welded: MeshBuffer | undefined;
-  const verticesByKey = new Map<string, number>();
+  let vertices: WeldIndex | undefined;
   for (const piece of pieces) {
     const target = welded ??= meshBuffer(piece.attributes);
+    const index = vertices ??= new WeldIndex(target.attributes);
     const attributes = target.attributes.map(({ name }) => piece.attributes[name]!);
     const count = piece.indices?.length ?? piece.attributes.position!.values.length / 3;
     const positions = piece.attributes.position!.values;
     const vertexAt = (index: number): number => piece.indices?.[index] ?? index;
     const remaps: [(number | undefined)[], (number | undefined)[]] = [[], []];
-    function weldVertex(index: number, upright: boolean): number {
-      const vertex = vertexAt(index), remap = remaps[upright ? 1 : 0];
+    function weldVertex(corner: number, upright: boolean): number {
+      const vertex = vertexAt(corner), remap = remaps[upright ? 1 : 0];
       const mapped = remap[vertex];
       if (mapped !== undefined) return mapped;
-      const key = weldKey(attributes, vertex) + (upright ? "^" : "");
-      let weldedIndex = verticesByKey.get(key);
-      if (weldedIndex === undefined) {
-        weldedIndex = appendVertex(target, piece.attributes, vertex);
-        verticesByKey.set(key, weldedIndex);
-      }
+      let weldedIndex = index.find(attributes, vertex, upright);
+      if (weldedIndex < 0) weldedIndex = appendVertex(target, piece.attributes, vertex);
       remap[vertex] = weldedIndex;
       return weldedIndex;
     }
