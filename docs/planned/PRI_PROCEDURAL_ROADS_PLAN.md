@@ -655,6 +655,9 @@ arazi sürümü 3 olan dünyalarda çalışır; eski brief'lerin özetleri deği
   bağlı. Basamaksız girişte bordür iner. Giriş spline'ın `entrances` alanında
   durur. Üç sokak ailesi ve kaldırımlı ana yol `content/packs/worldbuilder/roads/`
   altında, dokuları Poly Haven (CC0).
+- **Bordür yüzü** (`de31b681`, kullanıcı incelemesi). Dikey yüzün doku koordinatı
+  yüksekliği saymıyordu, doku çizgi çizgi sünüyordu. Üst kenarın normali de iki
+  yüz arasında yumuşatılıyordu; artık dikey yüzler köşelerini paylaşmaz.
 - **Hendek.** Segmentin `deform.ditches` alanında, yalnız arazinin yükseldiği
   yanda. Tabanı yolun boyasını hafifçe taşır; yol boyasından kaçan ağaç ve
   çalılar böylece hendeğe girmez.
