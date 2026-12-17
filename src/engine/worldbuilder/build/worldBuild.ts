@@ -91,6 +91,7 @@ import { footpathsStage } from "../stages/footpaths.ts";
 import { furnitureColor, furnitureStage } from "../stages/furniture.ts";
 import { landUseStage } from "../stages/landUse.ts";
 import { parcelsStage } from "../stages/parcels.ts";
+import { createStairCutPatches } from "../stairCuts.ts";
 import { builtRoadNetwork, type BuiltRoadNetwork, type RoadMeasurements } from "../stages/builtRoadNetwork.ts";
 import { roadsStage } from "../stages/roads.ts";
 import { settlementSitesStage } from "../stages/settlementSites.ts";
@@ -591,6 +592,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true, ...(hold ? { hold } : {}) }));
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
+  if (roadSections) applyTerrainUndoPatches(world, createStairCutPatches(world, recipe.generated.pads.flatMap(({ stairs }) => stairs ?? []), hold ? { hold } : {}));
   if (hillside && strips.length && cover) {
     warnings.push(...hillside.warnings);
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff })), { split: true, ...(hold ? { hold } : {}) }));
