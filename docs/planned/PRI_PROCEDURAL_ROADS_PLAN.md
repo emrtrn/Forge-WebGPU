@@ -1,10 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.15 · 17 Aralık 2026
+**Sürüm:** v0.16 · 17 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
-PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2
-ve PRI.3 görsel kabulle kapandı. PRI.4 (doğal yollar) sürüyor:
-PRI.4a–f main'de, PRI.4g'nin çekimleri hazır, görsel kabul bekliyor. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
+PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
+PRI.3 ve PRI.4 görsel kabulle kapandı. Sırada PRI.5 var. v0.4 iki faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
 (`C:\Users\emret\Desktop\Referans Görseller\roads`). Araştırma örnek olarak
@@ -369,24 +368,24 @@ yol ağının gördüğü arazi değişmez. Nehir haritadan çıkacaksa rölyeft
 kıvrık bir kapıdan geçer. Elle yazılmış ve eski brief'ler alanı vermediği için
 aynı baytları üretir.
 
-- [ ] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar
+- [x] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar
       bandında rölyef yükselir (dağ ya da sırt; `macroRelief` ve vadinin
       kapanan uçlarıyla aynı dil) ve band sık ormanla örtülür (var olan
       foliage kuralları, bant maskesi). `coast`'un okyanus kenarı kıyı kalır.
-- [ ] Landmark üretimi (PRI-K18): rastgele dünya araziden landmark seçer:
+- [x] Landmark üretimi (PRI-K18): rastgele dünya araziden landmark seçer:
       tepe (yerel en yüksek nokta), bakı noktası (açık görüşlü yamaç kenarı ya
       da kıyı yüksekliği), göl ve nehir kıyısı, orman açıklığı. Brief'in
       `landmarks` alanına `role` ve gerekirse `pad` ile yazılır. Sayısı arazi
       biçimine göre değişir.
-- [ ] Patika ağı: `path` sınıfını üreten adım (PRI.1'de açık kalan boşluk).
+- [x] Patika ağı: `path` sınıfını üreten adım (PRI.1'de açık kalan boşluk).
       Patikalar ağdan landmark'lara ulaşır, kıyıları izler, ormanda halka
       yapar; çıkmaz ucu bir landmark'tır. Dik yamaçta serpantin `route.ts`'ten
       gelir.
-- [ ] Patika aileleri (§3): orman patikası, dağ ve yamaç patikası, kıyı
+- [x] Patika aileleri (§3): orman patikası, dağ ve yamaç patikası, kıyı
       yürüyüş yolu, doğal yaya patikası. Yalnız arazi (PRI-K2): `road`
       boyası, dar deformasyon, tohumla düzensiz kenar. Kenar ayrıntısı var
       olan foliage ve kaya kurallarıyla gelir.
-- [ ] Bitki koridoru: patika üstünde ağaç ve çalı yok. Ormanda tepe örtüsü
+- [x] Bitki koridoru: patika üstünde ağaç ve çalı yok. Ormanda tepe örtüsü
       patikanın üstünü kapatabilir; gövde patikaya girmez.
 
 **Kabul:** `PriWild`'da patikalar landmark'lara ulaşıyor; ormanda ve kıyıda
@@ -655,6 +654,25 @@ arazinin her tümseğini gösteriyordu.
 (PRI.6), greybox tabliyenin uçları araziye tırtıklı giriyor (köprü modeli),
 `track` kenarında çalı duruyor (PRI.4 bitki koridoru). Köprü nehri eğik
 kestiğinde tabliye uzuyor (`PriWild`: 16 m nehir, 118 m tabliye).
+
+17 Aralık 2026 · v0.16. PRI.4 görsel kabulle kapandı. Kullanıcının isteğiyle
+patikalar daraltıldı (`c961f4d5`).
+
+- **Daraltma.** Üretilen patikanın boya ve zemin geçişi 3 m yerine 1,5 m. Boyanın
+  yarı ağırlıktaki genişliği üç referans dünyada 4,5 m'den 3,0 m'ye indi.
+  Yarma ya da dolgu 0,6 m'yi aşan yerde (yol başı) geçiş yeniden 3 m'ye açılır,
+  yoksa patikanın kenarı duvar olur. Yerleşim patikaları, yollar ve eski dünyalar
+  değişmedi.
+- **Alt sınır.** 2 km dünyada arazi ızgarası 2 m. Boyanın orta çizgideki en düşük
+  ağırlığı 0,86'dan 0,60'a indi, kopma yok. Daha dar patika ızgaraya sığmaz.
+- **Bitki koridoru.** Patikada ağaç, çalı ya da kaya yok. En yakın çalı patika
+  kenarından 0,8 m uzakta (önce 1 m'den uzaktı).
+- **Kontrol.** World Builder testleri 445/445. Gerçek WebGPU'da 54 çekim, hata
+  yok: `.forge-cache/pri/pri4g-narrow/`. Sürüş ölçümü ve tam kapı koşulmadı.
+- **Çekim tuzağı.** Yol başı pozunda çim öbekleri bazen henüz çizilmeden
+  çekiliyor; ikinci koşuda geliyor. Örnek verisi aynı.
+- **Açık sınır.** 2 km `coast` tohum 3'te iki `track` 9,4 ve 6,1 m yarıyor
+  (sınır 4 m).
 
 17 Aralık 2026 · v0.15. PRI.4d–f uygulandı (`000d74ab`, `1830367b`, `8e0657c9`).
 PRI.4g'nin çekimleri hazır, görsel kabul kullanıcıda.
