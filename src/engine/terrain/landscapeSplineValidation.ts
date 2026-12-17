@@ -117,6 +117,17 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
           if (typeof mesh.collision !== "boolean") throw new Error(`${segmentPath}.mesh.collision must be a boolean`);
           meshResult.collision = mesh.collision;
         }
+        if (mesh.clear !== undefined) {
+          const label = `${segmentPath}.mesh.clear`;
+          if (!Array.isArray(mesh.clear) || mesh.clear.length > 8) throw new Error(`${label} must contain at most 8 strips`);
+          meshResult.clear = mesh.clear.map((strip, index) => {
+            if (!Array.isArray(strip) || strip.length !== 2 || !Number.isFinite(strip[0]) || !Number.isFinite(strip[1])
+              || strip[0] < -50 || strip[1] > 50 || strip[0] >= strip[1]) {
+              throw new Error(`${label}[${index}] must be a finite [from, to] with -50 <= from < to <= 50`);
+            }
+            return [strip[0], strip[1]];
+          });
+        }
         result.mesh = meshResult;
       }
       return result;

@@ -4,7 +4,10 @@ import {
   terrainHeightAt, terrainSmoothNormalAt, terrainLayerWeightsAt, TerrainTileMap,
   type TerrainQueryDef, type TerrainTileLookup,
 } from "../terrain/terrainHeightQuery.ts";
-import type { TerrainTileData } from "../terrain/terrainTypes.ts";
+import type { TerrainSpline, TerrainTileData, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
+import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
+import { resolveLandscapeSplineMeshChains, splineToPolyline } from "../terrain/landscape.ts";
+import { roundedRoadChain } from "../terrain/roadCentreline.ts";
 import { createFormationSampler, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import { createCoastSampler } from "../terrain/coastSampler.ts";
 import { terrainMaskAt, terrainMaskBand } from "../terrain/terrainMask.ts";
@@ -189,11 +192,143 @@ export interface GeneratedFoliageCell {
   matrices: Float32Array;
 }
 
+/** Keep the full graph of each contributing spline: even unmeshed neighbours steer a bend. */
+export function foliageClearSplines(def: TerrainQueryDef & { splines?: readonly TerrainSpline[] }): WorldTerrainSpline[] {
+  const result: WorldTerrainSpline[] = [];
+  for (const spline of def.splines ?? []) {
+    if (spline.hidden || !spline.segments.some(({ mesh }) => mesh?.enabled && mesh.clear?.length)) continue;
+    result.push(spline.coordinateSpace === "world" ? { ...spline, coordinateSpace: "world" } : terrainSplineToWorld(def, spline));
+  }
+  return result;
+}
+
+type Strips = [number, number][];
+
+/** Match roadMesh.ts: bent chains can reverse authored edges, rigid pieces use the default sampling. */
+function forEachClearPiece(spline: WorldTerrainSpline, visit: (a: Vec3, b: Vec3, strips: Strips) => void): void {
+  const bent = new Map<string, Strips>();
+  let rigid = false;
+  for (const { id, mesh } of spline.segments) {
+    if (!mesh?.enabled || !mesh.clear?.length) continue;
+    if (mesh.deform) bent.set(id, mesh.clear);
+    else rigid = true;
+  }
+  if (bent.size) for (const chain of resolveLandscapeSplineMeshChains(spline, spline.smooth ? 32 : 1)) {
+    for (const { id, points } of roundedRoadChain(chain).segments) {
+      const strips = bent.get(id);
+      if (!strips) continue;
+      for (let i = 1; i < points.length; i++) visit(points[i - 1]!, points[i]!, strips);
+    }
+  }
+  if (rigid) for (const { segment: { mesh }, start, end } of splineToPolyline(spline)) {
+    if (mesh?.enabled && !mesh.deform && mesh.clear?.length) visit(start.position, end.position, mesh.clear);
+  }
+}
+
+/** Only XZ geometry and intervals affect placement, not a road's paint, width or height. */
+export function foliageClearanceKey(splines: readonly WorldTerrainSpline[]): string {
+  const pieces: string[] = [];
+  for (const spline of splines) {
+    forEachClearPiece(spline, (a, b, strips) => pieces.push(`${a[0]},${a[2]},${b[0]},${b[2]}:${strips}`));
+    pieces.push("|");
+  }
+  return pieces.join(";");
+}
+
+interface ClearPiece {
+  x: number; z: number; endX: number; endZ: number;
+  dx: number; dz: number; length: number;
+  strips: Strips;
+  reach: number;
+  next?: ClearPiece[];
+}
+
+function inStrips(strips: Strips, distance: number): boolean {
+  for (const [from, to] of strips) if (distance >= from && distance <= to) return true;
+  return false;
+}
+
+/** Test every projected piece, unlike a paint corridor's single strongest influence. */
+export function foliageClearance(splines: readonly WorldTerrainSpline[]): FoliageSurface["excludesPlacement"] {
+  if (!splines.length) return undefined;
+  const pieces: ClearPiece[] = [];
+  let size = 4;
+  for (const spline of splines) {
+    const first = pieces.length;
+    const starts = new Map<string, ClearPiece[]>();
+    // All subdivisions of one segment share a snapshot of the same strips.
+    const profiles = new Map<Strips, { strips: Strips; reach: number }>();
+    forEachClearPiece(spline, (a, b, strips) => {
+      const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+      if (!(length > 0) || !Number.isFinite(length)) return;
+      let profile = profiles.get(strips);
+      if (!profile) {
+        profile = { strips: strips.map(([from, to]) => [from, to]), reach: Math.max(...strips.flat().map(Math.abs)) };
+        profiles.set(strips, profile);
+      }
+      const piece = { x: a[0], z: a[2], endX: b[0], endZ: b[2], dx: dx / length, dz: dz / length, length, ...profile };
+      pieces.push(piece);
+      const key = `${a[0]},${a[2]}`;
+      const outgoing = starts.get(key);
+      if (outgoing) outgoing.push(piece);
+      else starts.set(key, [piece]);
+      // Keep bucket indices safe and bound the footprint of long diagonals and wide strips.
+      size = Math.max(size, length / 32, profile.reach, Number.EPSILON * Math.max(Math.abs(a[0]), Math.abs(a[2])));
+    });
+    for (let i = first; i < pieces.length; i++) {
+      const piece = pieces[i]!;
+      const next = starts.get(`${piece.endX},${piece.endZ}`);
+      if (next) piece.next = next;
+    }
+  }
+  if (!pieces.length) return undefined;
+  const rows = new Map<number, Map<number, ClearPiece[]>>();
+  for (const piece of pieces) {
+    const { x, z, endX: bx, endZ: bz } = piece;
+    let reach = piece.reach;
+    if (piece.next) for (const next of piece.next) reach = Math.max(reach, next.reach);
+    const x0 = Math.floor((Math.min(x, bx) - reach) / size), x1 = Math.floor((Math.max(x, bx) + reach) / size);
+    const z0 = Math.floor((Math.min(z, bz) - reach) / size), z1 = Math.floor((Math.max(z, bz) + reach) / size);
+    for (let iz = z0; iz <= z1; iz++) {
+      let row = rows.get(iz);
+      if (!row) rows.set(iz, row = new Map());
+      for (let ix = x0; ix <= x1; ix++) {
+        const bucket = row.get(ix);
+        if (bucket) bucket.push(piece);
+        else row.set(ix, [piece]);
+      }
+    }
+  }
+  return (x, z) => {
+    const bucket = rows.get(Math.floor(z / size))?.get(Math.floor(x / size));
+    if (!bucket) return false;
+    for (const { x: ax, z: az, dx, dz, length, strips, next } of bucket) {
+      const vx = x - ax, vz = z - az;
+      const along = vx * dx + vz * dz;
+      if (along < 0) continue;
+      if (along <= length) {
+        // Module +X is cross(up, tangent).
+        if (inStrips(strips, vx * dz - vz * dx)) return true;
+      } else if (next) for (const outgoing of next) {
+        // Round only the outside wedge. Capping each short piece would erase the grassy median.
+        const jx = x - outgoing.x, jz = z - outgoing.z;
+        if (jx * outgoing.dx + jz * outgoing.dz >= 0) continue;
+        const turn = dx * outgoing.dz - dz * outgoing.dx;
+        if (turn === 0) continue;
+        const distance = Math.sign(turn) * Math.hypot(jx, jz);
+        if (inStrips(strips, distance) || inStrips(outgoing.strips, distance)) return true;
+      }
+    }
+    return false;
+  };
+}
+
 /** Copied terrain state shared by worker and same-thread foliage generators. */
 export class FoliageTerrainStore {
   private readonly terrains = new Map<string, {
     def: TerrainQueryDef & { layers: readonly { id: string }[] };
     tiles: TerrainTileMap;
+    excludesPlacement: FoliageSurface["excludesPlacement"];
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
@@ -206,10 +341,11 @@ export class FoliageTerrainStore {
     else this.waters.delete(body);
   }
 
-  setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[] }): void {
+  setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[]; splines?: readonly TerrainSpline[] }): void {
+    const { tileQuads, spacing, tilesX, tilesZ } = def;
     this.terrains.set(terrainId, { def: {
-      ...def, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })),
-    }, tiles: new TerrainTileMap(), global: null });
+      tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })),
+    }, excludesPlacement: foliageClearance(foliageClearSplines(def)), tiles: new TerrainTileMap(), global: null });
   }
 
   /** The terrain's global map, heights in world space (far blocks read it where tiles are missing). */
@@ -235,7 +371,9 @@ export class FoliageTerrainStore {
     request: FoliageCellRequest): GeneratedFoliageCell {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
-    return generateFoliageCell(rule, type, worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters), request);
+    const surface = worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters);
+    if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
+    return generateFoliageCell(rule, type, surface, request);
   }
 
   /** A far block over the global map, exact tiles where mirrored; `exact`: every query was answered from tiles. */
@@ -245,6 +383,7 @@ export class FoliageTerrainStore {
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     if (!terrain.global) throw new Error(`Foliage terrain ${terrainId} has no global map`);
     const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles, this.waters);
+    if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
   }

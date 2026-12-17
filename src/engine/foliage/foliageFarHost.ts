@@ -18,7 +18,7 @@
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FAR_BLOCK_SIZE, FOLIAGE_RING_BANDS, foliageFullCellSize, foliageRingCellSize, planFarFoliage, type FoliageRingBounds } from "../world/foliageRing.ts";
 import { foliageFadeWindow } from "../world/instanceCulling.ts";
-import { foliageFormationRegion, type FoliageCellGenerator } from "./foliageCellGenerator.ts";
+import { foliageFormationRegion, foliageGeneratorTerrain, type FoliageCellGenerator } from "./foliageCellGenerator.ts";
 import { sameFoliageRingRule, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
 import {
   foliageFarTintMap, foliageRuleDensity,
@@ -332,7 +332,7 @@ export class FoliageFar {
 
   /** Gives the generator the terrain's definition and global map; it holds no tiles of it after this. */
   private registerTerrain(terrain: FoliageFarTerrain): void {
-    this.options.generator.setTerrain(terrain.id, terrain.def);
+    this.options.generator.setTerrain(terrain.id, foliageGeneratorTerrain(terrain.def));
     if (terrain.global) this.options.generator.setGlobal(terrain.id, terrain.global);
     this.synced.set(terrain.id, new Map());
   }

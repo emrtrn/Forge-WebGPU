@@ -13,7 +13,7 @@
 // Where `Worker` is missing (Node tests) the same-thread generator runs instead.
 
 import {
-  LocalFoliageCellGenerator, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
+  LocalFoliageCellGenerator, foliageGeneratorTerrain, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
 } from "../../engine/foliage/foliageCellGenerator.ts";
 import type { FoliageGlobalMap, GeneratedFoliageBlock, GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
@@ -61,10 +61,9 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
 
   setTerrain(terrainId: string, def: FoliageGeneratorTerrainDef): void {
     if (this.disposed) return;
-    this.local.setTerrain(terrainId, def);
-    // Only what generation reads: the definition may carry more (splines, tile summaries).
-    const { tileQuads, spacing, tilesX, tilesZ, origin, layers } = def;
-    this.broadcast(() => ({ type: "terrain", terrainId, def: { tileQuads, spacing, tilesX, tilesZ, origin: [...origin], layers: layers.map((layer) => ({ id: layer.id })) } }));
+    const reduced = foliageGeneratorTerrain(def);
+    this.local.setTerrain(terrainId, reduced);
+    this.broadcast(() => ({ type: "terrain", terrainId, def: reduced }));
   }
 
   setTile(terrainId: string, tile: TerrainTileData): void {

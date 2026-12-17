@@ -2,11 +2,11 @@
 import type { TerrainQueryDef } from "../terrain/terrainHeightQuery.ts";
 import { coastBandNear } from "../terrain/coastSampler.ts";
 import { formationBounds, type TerrainGeology } from "../terrain/terrainGeology.ts";
-import type { TerrainTileData } from "../terrain/terrainTypes.ts";
+import type { TerrainSpline, TerrainTileData } from "../terrain/terrainTypes.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
 import {
-  FoliageTerrainStore, foliageAnchorReach, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
+  FoliageTerrainStore, foliageAnchorReach, foliageClearSplines, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
   type GeneratedFoliageBlock, type GeneratedFoliageCell,
 } from "./proceduralFoliage.ts";
 
@@ -14,7 +14,18 @@ import {
 export type FoliageGeneratorTerrainDef = TerrainQueryDef & {
   readonly layers: readonly { readonly id: string }[];
   readonly geology?: TerrainGeology;
+  readonly splines?: readonly TerrainSpline[];
 };
+
+/** Only the grid, layer ids and world-space clearing splines are shared by all jobs. */
+export function foliageGeneratorTerrain(def: FoliageGeneratorTerrainDef): FoliageGeneratorTerrainDef {
+  const { tileQuads, spacing, tilesX, tilesZ, origin, layers } = def;
+  const splines = foliageClearSplines(def);
+  return {
+    tileQuads, spacing, tilesX, tilesZ, origin: [...origin], layers: layers.map(({ id }) => ({ id })),
+    ...(splines.length ? { splines } : {}),
+  };
+}
 
 /** Send only the footprints a cell or block job can sample, including its anchor search. */
 export function foliageFormationRegion(

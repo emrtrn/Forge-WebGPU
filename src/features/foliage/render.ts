@@ -48,6 +48,8 @@ import { Group, PerspectiveCamera, Vector3, type Camera, type Object3D } from "t
 import { LevelSettingsKey, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { foliageRuleParamsOf, foliageStandReach, foliageTypeParamsOf, type FoliageTypeAssetFields } from "../../engine/foliage/foliageAsset.ts";
 import type { FoliageCellGenerator } from "../../engine/foliage/foliageCellGenerator.ts";
+import { foliageClearanceKey, foliageClearSplines } from "../../engine/foliage/proceduralFoliage.ts";
+import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { FoliageFar, foliageRuleHasFarBillboards, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain } from "../../engine/foliage/foliageFarHost.ts";
 import { FoliageRing } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
@@ -135,6 +137,7 @@ interface Placed {
   surface: TerrainSurface | null;
   /** The terrain surface version the ring grows on. */
   surfaceVersion: number;
+  clearance?: { revision: number; source: TerrainSurface["def"]["splines"]; key: string };
   /** Where and with which quality the ring was last planned, and the frames since. */
   planned: { x: number; z: number; quality: string; frames: number } | null;
   /** Until the first release: build every finished cell each frame. */
@@ -665,6 +668,7 @@ export default defineRenderBinding({
         const cellsUntil = performance.now() + CELLS_FRAME_MS;
         const moreCells = (): boolean => performance.now() < cellsUntil;
         syncPainted(target, center);
+        const editing = ctx.world.services.get(TerrainEditingKey);
         for (const entry of placed.values()) {
           const lake = entry.lake;
           if (lake && lake.fieldVersion && !shapes.get(entry.actor)) {
@@ -685,15 +689,32 @@ export default defineRenderBinding({
           // A lake ring restarts with a new field too (the shape's version: moved, re-levelled, terrain edited).
           const version = lake ? surface.version * 1_000_003 + lake.fieldVersion : surface.version;
           const rebuild = !entry.ring || entry.surfaceVersion !== version;
-          if (rebuild || lake?.rulesChanged) {
+          // Drag previews swap the spline array. The edit revision advances on drop, undo and redo.
+          const revision = editing?.find(terrainId!)?.session.waterRevision;
+          let stripsChanged = false;
+          if (revision !== undefined && (rebuild || entry.clearance?.revision !== revision)) {
+            const source = surface.def.splines;
+            if (!rebuild && entry.clearance && entry.clearance.source === source) entry.clearance.revision = revision;
+            else {
+              const key = foliageClearanceKey(foliageClearSplines(surface.def));
+              stripsChanged = !rebuild && entry.clearance?.key !== key;
+              entry.clearance = { revision, source, key };
+            }
+          }
+          if (rebuild || lake?.rulesChanged || stripsChanged) {
             entry.planned = null;
             // The far map's heights are relative to the datum; the far surface reads world heights.
             // A lake ring holds its own copy of the terrain in the generators: re-registering the terrain's
             // own id would drop the tiles its landscape ring already sent.
-            const draws = ruleDraws(entry, {
+            const terrain: FoliageFarTerrain = {
               id: lake ? `${terrainId!}#${entry.actor}` : entry.actor, def: surface.def, tiles: surface.tiles, existingTiles: surface.existingTiles,
               global: worldGlobalMap(surface.global, surface.def.origin[1]),
-            }, entry.types);
+            };
+            if (stripsChanged) {
+              entry.ring?.replaceTerrain(terrain);
+              entry.far?.replaceTerrain(terrain);
+            }
+            const draws = ruleDraws(entry, terrain, entry.types);
             entry.ringDraws = new Map(draws.map(({ draw }) => [draw.id, draw]));
             entry.farDraws = new Map(draws.map(({ source, far }) => [source.typeId, far]));
             if (rebuild || !entry.ring) {

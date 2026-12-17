@@ -2,7 +2,7 @@
 import type { TerrainTileLookup } from "../terrain/terrainHeightQuery.ts";
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
-import { foliageFormationRegion, type FoliageCellGenerator, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
+import { foliageFormationRegion, foliageGeneratorTerrain, type FoliageCellGenerator, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import { foliageRuleDensity, type FoliageRuleParams } from "./proceduralFoliage.ts";
 
@@ -119,7 +119,7 @@ export class FoliageRing {
       if (this.terrains.has(terrain.id)) continue;
       this.terrains.set(terrain.id, terrain);
       this.synced.set(terrain.id, new Map());
-      this.options.generator.setTerrain(terrain.id, terrain.def);
+      this.options.generator.setTerrain(terrain.id, foliageGeneratorTerrain(terrain.def));
     }
     this.rules = rules.map((source) => {
       const state = previous.get(source.id);
@@ -195,7 +195,7 @@ export class FoliageRing {
     if (this.disposed || !this.terrains.has(terrain.id)) return;
     this.terrains.set(terrain.id, terrain);
     this.synced.set(terrain.id, new Map());
-    this.options.generator.setTerrain(terrain.id, terrain.def);
+    this.options.generator.setTerrain(terrain.id, foliageGeneratorTerrain(terrain.def));
     for (const state of this.rules) {
       if (state.source.terrain.id !== terrain.id) continue;
       state.bounds = terrainBounds(terrain.def);

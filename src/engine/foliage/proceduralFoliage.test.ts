@@ -5,11 +5,15 @@ import assert from "node:assert/strict";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
 import type { FoliageRuleParams } from "./proceduralFoliage.ts";
 import {
-  foliageCellSeed, foliageFarTintMap, generateFoliageBlock, generateFoliageCell, globalFoliageSurface, MAX_FOLIAGE_CELL_INSTANCES,
+  foliageCellSeed, foliageClearance, foliageClearanceKey, foliageClearSplines, foliageFarTintMap,
+  generateFoliageBlock, generateFoliageCell, globalFoliageSurface, MAX_FOLIAGE_CELL_INSTANCES,
   worldTerrainFoliageSurface, FoliageTerrainStore, type FoliageCellRequest, type FoliageGlobalMap, type FoliageSurface, type GeneratedFoliageCell,
 } from "./proceduralFoliage.ts";
 import { TerrainTileMap, terrainHeightAt, terrainSmoothNormalAt } from "../terrain/terrainHeightQuery.ts";
-import type { TerrainTileData } from "../terrain/terrainTypes.ts";
+import { createFlatTerrainTile, type TerrainTileData, type WorldTerrainSpline } from "../terrain/terrainTypes.ts";
+import { resolveLandscapeSplineMeshChains } from "../terrain/landscape.ts";
+import { roundedRoadChain } from "../terrain/roadCentreline.ts";
+import { deformRoadPart } from "../terrain/roadMesh.ts";
 import { buildTerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 const RULE: FoliageRuleParams = {
   layerId: "grass",
@@ -297,6 +301,88 @@ const check = test;
     assert.equal(foliageFarTintMap(def, global, [{ ...source, type: { ...type, farTint: 0 } }]), null);
   });
 
+
+function track(points: [number, number][], clear: [number, number][]): WorldTerrainSpline {
+  return {
+    id: "track", coordinateSpace: "world",
+    points: points.map(([x, z], i) => ({ id: String(i), position: [x, 0, z], width: 3, falloff: 2 })),
+    segments: points.slice(1).map((_, i) => ({
+      id: String(i), startPointId: String(i), endPointId: String(i + 1),
+      mesh: { enabled: true, assetId: "track", deform: true, clear },
+    })),
+  };
+}
+
+check("wheel tracks remove only their own matrices from cells, cluster centres, attachments and distant blocks", () => {
+  const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number],
+    layers: [{ id: "grass", name: "Grass", color: "#00ff00" }] };
+  const tile = createFlatTerrainTile(def, 0, 0);
+  const store = new FoliageTerrainStore();
+  const road = track([[8, 0], [8, 16]], [[-1.25, -0.4], [0.4, 1.25]]);
+  const disabled = structuredClone(road);
+  disabled.segments[0]!.mesh!.enabled = false;
+  const inactive = [{ ...road, hidden: true }, disabled, track([[8, 0], [8, 16]], [])];
+  assert.equal(foliageClearance(foliageClearSplines({ ...def, splines: inactive })), undefined);
+  const centre = { ...RULE, cluster: { spacing: 2, radius: 1, centre: true } };
+  const attached = { ...RULE, attached: [{ rule: centre, type: TYPE }] };
+  for (const rule of [RULE, centre, attached]) {
+    const grow = (splines?: WorldTerrainSpline[]) => {
+      store.setTerrain("ground", { ...def, ...(splines ? { splines } : {}) });
+      store.setTile("ground", tile);
+      return store.generate("ground", rule, TYPE, REQUEST);
+    };
+    const original = grow();
+    assert.deepEqual(grow(inactive), original);
+    const cell = grow([road]);
+    const kept = original.matrices.filter((_, i, all) => {
+      const distance = Math.abs(all[Math.floor(i / 16) * 16 + 12]! - 8);
+      return distance < 0.4 || distance > 1.25;
+    });
+    assert.ok(cell.count > 0 && cell.count < original.count);
+    assert.deepEqual(cell.matrices, kept);
+    store.removeTile("ground", 0, 0);
+    store.setGlobal("ground", { map: { width: 2, height: 2, stride: 16, heights: new Float32Array(4) },
+      normals: new Float32Array(12), weights: new Uint8Array(16).fill(255) });
+    const block = store.generateBlock("ground", rule, TYPE, { blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: 16, keepFraction: 1 });
+    assert.deepEqual(block, { ...cell, exact: false });
+  }
+});
+
+check("smooth clearance follows the mesh past the chord, including the tangent from an uncleared neighbour", () => {
+  const road = track([[0, 0], [16, 0], [16, 16]], [[-0.1, 0.1]]);
+  road.smooth = true;
+  delete road.segments[1]!.mesh!.clear;
+  const excludes = foliageClearance([road])!;
+  assert.ok(excludes(9, -1));
+  assert.ok(!excludes(9, 0));
+  assert.ok(!excludes(16, 16));
+  const key = foliageClearanceKey([road]);
+  road.points[0]!.width = 8;
+  road.points[1]!.position[1] = 2;
+  road.segments[0]!.mesh!.collision = false;
+  assert.equal(foliageClearanceKey([road]), key);
+  road.points[2]!.position[2] = 32;
+  assert.notEqual(foliageClearanceKey([road]), key);
+});
+
+check("asymmetric clearance follows the bent module's +X even on a reversed chain edge", () => {
+  const road = track([[0, 0], [0, 8], [8, 8]], [[0.8, 1.2]]);
+  Object.assign(road.segments[1]!, { startPointId: "2", endPointId: "1" });
+  const chain = roundedRoadChain(resolveLandscapeSplineMeshChains(road)[0]!);
+  const part = deformRoadPart({
+    // Three rings of the road: on its straight, in the rounded corner and after it; the track and the far side of each.
+    attributes: { position: { size: 3, values: Float32Array.of(1, 0, 0, -1, 0, 0, 1, 0, 2, -1, 0, 2, 1, 0, 8, -1, 0, 8, 1, 0, 14, -1, 0, 14, 1, 0, 16) } },
+    indices: null,
+  }, chain, () => [0, 1, 0])!;
+  const v = part.attributes.position!.values;
+  const inner = foliageClearance([road])!;
+  const outer = foliageClearance([track([[0, 0], [0, 8], [8, 8]], [[-1.2, -0.8]])])!;
+  for (const vertex of [2, 4, 6]) {
+    const [x, z, farX, farZ] = [v[vertex * 3]!, v[vertex * 3 + 2]!, v[vertex * 3 + 3]!, v[vertex * 3 + 5]!];
+    assert.ok(inner(x, z) && !inner(farX, farZ), `inner ${vertex}`);
+    assert.ok(outer(farX, farZ) && !outer(x, z), `outer ${vertex}`);
+  }
+});
 
 check("foliage terrain store: snapshots inputs, removes tiles, replaces terrains and clears ownership", () => {
   const def = { tileQuads: 2, spacing: 2, tilesX: 1, tilesZ: 1,

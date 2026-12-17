@@ -65,6 +65,8 @@ export interface ForgeLandscapeSplineSegment {
     /** Generates a unique curved geometry instead of rigid fitted instances. */
     deform?: boolean;
     collision?: boolean;
+    /** Strips free of generated foliage, in metres from the centre along the module's X axis. */
+    clear?: [number, number][];
   };
 }
 

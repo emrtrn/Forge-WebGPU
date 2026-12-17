@@ -6,6 +6,7 @@ import {
   type LandscapeSplineActive, type LandscapeSplineEdit,
 } from "./landscapeSplineEdit.ts";
 import { evaluateLandscapeSplineSegment } from "./landscapeSplineAdapter.ts";
+import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import type { WorldTerrainDef, WorldTerrainSpline } from "./terrainTypes.ts";
 import { worldTerrainActorPosition } from "./worldTerrainActor.ts";
 
@@ -64,6 +65,25 @@ test("a drawn point goes on with the road's width and effects", () => {
   assert.deepEqual([next.points[2]!.width, next.points[2]!.falloff], [9, 1]);
   assert.deepEqual(next.segments[1]!.mesh, next.segments[0]!.mesh);
   assert.deepEqual(next.segments[1]!.deform, { enabled: true, raiseTerrain: true, lowerTerrain: true, flatten: true, targetOffset: 0.25 });
+});
+
+test("mesh clearance survives validation and other mesh edits without changing legacy saves", () => {
+  const { splines, active } = draw([[0, 0, 0], [8, 0, 0]]);
+  const segment = splines[0]!.segments[0]!;
+  segment.mesh = { enabled: true, assetId: "track" };
+  const normalize = () => normalizeTerrainSplines(splines)[0]!.segments[0]!.mesh;
+  assert.equal(JSON.stringify(normalize()), JSON.stringify(segment.mesh));
+  for (const clear of [[], [[-50, -0.4], [0.4, 50]], Array(8).fill([1, 2])]) {
+    segment.mesh.clear = clear;
+    assert.deepEqual(normalize(), segment.mesh);
+    const edited = ok(setLandscapeSplineSegments(splines, active, [segment.id], { mesh: { bank: 8 } }, "grass"));
+    assert.deepEqual(edited.splines[0]!.segments[0]!.mesh, { ...segment.mesh, bank: 8 });
+  }
+  for (const bad of [null, {}, [1], [[1]], [[1, 2, 3]], [["1", 2]], [[0, NaN]], [[-Infinity, 1]],
+    [[-51, 0]], [[1, 51]], [[1, 1]], [[2, 1]], Array(9).fill([1, 2])]) {
+    Object.assign(segment.mesh, { clear: bad });
+    assert.throws(normalize, /segments\[0\]\.mesh\.clear/);
+  }
 });
 
 test("close, split, delete and the several-item edits; refusals change nothing", () => {
