@@ -726,7 +726,8 @@ kabulüdür; kapılar işlevsel ve ölçülebilirdir.
       `world:random` dünyasında `structure.retainingWall` hazır model olmadan
       doluyor; karo kenarları sürekli (test); aynı tarif iki koşuda aynı
       sayıları veriyor; `verify:assets` yeşil; gerçek WebGPU'da tek kontrol
-      çekimi.
+      çekimi. Duvarın doğrusal modülü [PRI.10b](PRI_PROCEDURAL_ROADS_PLAN.md)'de
+      yazılır; PB1 aynı modülü kullanır, ikincisini açmaz.
 - [ ] **PB2 Basit bina.** Dikdörtgen ayak izi, katlar, temel eteği, cephe
       ızgarası ve kural listesi, pencere ve kapı, dört çatı tipi, kutu
       collider, giriş noktası, LOD0; kiremit ve tahta desenleri; prototip seti;

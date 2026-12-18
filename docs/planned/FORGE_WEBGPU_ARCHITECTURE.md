@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.165 · 2026-12-18 — §8 PRI.9 kabulü: yol çizgileri, yol başına bakım seviyesi, beton köy yolu.
+**Güncelleme** v1.166 · 2026-12-18 — §8 PRI-K7: köprü parça takımı, bariyer, yapıların spline verisi, ertelenenler.
+
+**Önceki güncelleme** v1.165 · 2026-12-18 — §8 PRI.9 kabulü: yol çizgileri, yol başına bakım seviyesi, beton köy yolu.
 
 **Önceki güncelleme** v1.164 · 2026-12-18 — §8 PRI.8 kabulü: off-road aileleri, kalıp iz, yol yüzeyinin fiziği ve taze iz.
 
@@ -3291,7 +3293,7 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K4 | Doku | Starter → Poly Haven (CC0, yalnız API) ya da Codex imagegen; kaynak ve lisans meta'da |
 | PRI-K5 | Kesit | `forge.roadRecipe`, var olan tarif ailesinde (A13); bölge profili sınıf başına tarif seçer, genişlik kesitten türer; override / yeniden üretim katmanı yok (DU4) |
 | PRI-K6 | Çıktı | Düz modül `forge generate` ile kalıcı GLB; kavşak, geçiş ve yol ucu saklanmaz, yol mesh'i kurulurken spline uçlarından türetilir |
-| PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez, istinat duvarı, basamak ve ahşap yürüyüş platformu doğrusal modül; tünel ertelendi |
+| PRI-K7 | Yapılar | Köprü gövdesi Blender parça takımı (ayak, orta açıklık, korkuluk), türü yol sınıfından; menfez, istinat duvarı, bariyer ve basamak doğrusal modül, ilk üçünün yeri yolun spline verisinde; sığ geçiş, ahşap yürüyüş platformu, çelik köprü ve tünel ertelendi |
 | PRI-K8 | Bordür, kaldırım | Yol kesitinin parçası; bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
 | PRI-K10 | Bakım | `new`, `weathered`, `neglected`; yol başına, spline parçasının `mesh.condition` alanında |

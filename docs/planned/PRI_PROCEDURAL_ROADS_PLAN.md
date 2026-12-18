@@ -1,9 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.29 · 18 Aralık 2026
+**Sürüm:** v0.30 · 18 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. v0.4 iki
+PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. PRI.10 planlandı, uygulama başlamadı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -101,7 +101,7 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K4 | Doku kaynağı | Önce starter materyali. Yoksa [Poly Haven](https://polyhaven.com/textures) (CC0; otomatik indirme yalnız `api.polyhaven.com` ile, site kazınmaz) ya da Codex imagegen. Kaynak ve lisans meta'ya yazılır. Gürültü tarifi görünür doku için varsayılan değildir |
 | PRI-K5 | Kesit verisi | Kesit `forge.roadRecipe` tarifinde tutulur. Bu, var olan prosedürel tarif ailesinin (A13; kaya, ağaç, çimen) yeni bir türüdür; ayrı kütüphane, override zinciri ya da yeniden üretim katmanı değildir (DU4, DU5). Bölge profili sınıf başına bir tarif seçer; genişlik, banket ve kaldırım tarifin kesitinden türetilir, iki yerde yazılmaz |
 | PRI-K6 | Çıktı | İki tür çıktı var. Birincisi tekrar kullanılan düz modül: `forge generate` ile kalıcı GLB + meta + collision, pakette ya da projede durur. İkincisi güzergâha özel geometri: kavşak, genişlik ve yüzey geçişi, yol ucu. Bu saklanmaz; yol mesh'i kurulurken spline uçlarından türetilir (kullanıcı, 2026-12-17; önceki karar level'ın `generated` çıktısıydı) |
-| PRI-K7 | Köprü ve tünel | Köprü gövdesi Blender ya da hazır model (dünya üretimi §6). Menfez, istinat duvarı, küçük tahta köprü, basamak ve ahşap yürüyüş platformu doğrusal modüldür (bina planı PB1 masif duvarla ortak). Tünel ertelendi |
+| PRI-K7 | Köprü ve tünel | Köprü gövdesi Blender parça takımı: kenar ayağı, tekrarlanan orta açıklık, korkuluk; üstünden yolun kendi kaplaması geçer (dünya üretimi §6; 2026-12-18). Menfez, istinat duvarı, bariyer ve basamak doğrusal modüldür (bina planı PB1 masif duvarla ortak). Duvar, bariyer ve menfezin yeri yolun spline verisindedir. Sığ geçiş, ahşap yürüyüş platformu, çelik köprü ve tünel ertelendi |
 | PRI-K8 | Bordür ve kaldırım | Bu planda, kesitin parçası olarak. Bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok. Tarif, procgen tarif paneliyle ve Details'ta düzenlenir; önizleme World Builder önizlemesi ve tarif önizleme sahnesiyle yapılır. Her parça bir CLI yüzeyi taşır (DU3) |
 | PRI-K10 | Bakım durumu | Üç seviye: `new`, `weathered`, `neglected`. Materyal varyantı ve tohumla gelir |
@@ -142,7 +142,7 @@ ataması ve arazi biçimi / cover belirler.
 | Beton kırsal yol | `local` | Mesh | Plaka ve derz | PRI.9 |
 | Dağ yolu (bariyerli) | `collector` | Mesh | Asfalt, istinat, bariyer | PRI.10 |
 | Basamaklı yaya yolu | `path` | Modül + arazi | Dik kesimde taş / ahşap basamak | PRI.10 |
-| Ahşap yürüyüş platformu | `path` | Modül | Islak zeminde ve kıyıda tahta tabliye | PRI.10 |
+| Ahşap yürüyüş platformu | `path` | Modül | Islak zeminde ve kıyıda tahta tabliye | Ertelendi (PRI.10) |
 
 ## 4. Fazlar ve görevler
 
@@ -683,24 +683,95 @@ Kullanıcı sürüş ve görsel kabulü.
 
 ### PRI.10 · Yol yapıları
 
-- [ ] Menfez ve sığ su geçişi (ford): `bridges.ts`'in küçük açıklıkları için.
-- [ ] İstinat duvarı: kot farkında değişken yükseklik; bina planı PB1'in
-      masif duvarıyla ortak doğrusal modül.
-- [ ] Köprü: Blender ailesi (tahta, taş kemer, beton tabliye) aile onayıyla;
-      `bridges.ts`'in greybox tabliyesinin yerine model.
-- [ ] Yol dolgusu ve yarma şevi: TGE jeolojisiyle (açık kaya, şev boyası).
-- [ ] Dağ yolu ailesi: istinat + bariyer.
-- [ ] Patika yapıları (PRI-K2, K7): dik patika kesiminde taş / ahşap basamak,
-      ıslak zeminde ve kıyıda ahşap yürüyüş platformu; doğrusal modül.
+- [ ] Yolun kaplaması ve çizgisi köprünün üstünden kesilmeden geçiyor; uçlar
+      araziye oturuyor.
+- [ ] Köprü: üç Blender ailesi (beton tabliye, taş kemer, ahşap) aile onayıyla,
+      greybox tabliyenin yerine.
+- [ ] İstinat duvarı ve bariyer: ortak doğrusal modül, değişken yükseklik; dağ
+      yolu ailesi bunlardan oluşur.
+- [ ] Menfez: yol altındaki kuru çukurlarda.
+- [ ] Şev boyası: yarmada açık kaya, dolguda toprak ve ot (TGE jeolojisi).
+- [ ] Basamak: dik patika kesiminde taş / ahşap.
 
-**Kabul:** Nehir geçişi su yatağını kapatmıyor. Çözülemeyen geçiş uyarı
-veriyor. Basamak ve platform patikanın arazi kesimine dikişsiz bağlanıyor.
-Kullanıcı görsel kabulü.
+**Kabul:** Köprüde kaplama ve çizgi kesilmiyor, nehir yatağı kapanmıyor, araç
+köprüye sıçramadan giriyor. Bariyer ve duvar kavşağı, parsel girişini ve köprü
+ağzını kapatmıyor; yapı araziden kopmuyor, içine gömülmüyor. Çözülemeyen geçiş
+uyarı veriyor. Basamak patikaya boşluksuz bağlanıyor ve yürünüyor. Performans
+eski ve yeni dünyada üç tur dönüşümlü ölçülüyor. Kullanıcı görsel kabulü.
+
+**Dilimler.** Her dilim kendi başına commit'lenir. Codex ayrı worktree'de
+çalışır; diff'i Claude inceler, testleri koşar, commit'i atar.
+
+| Dilim | İş | Kim | Önce biten |
+|---|---|---|---|
+| 10a | Yol kaplamasını köprüden geçirme, uçlarda dikişsiz birleşme, çarpışma | Claude | — |
+| 10b | Doğrusal modül (`engine/procgen`): duvar, bariyer, menfez ağzı, basamak; saf geometri + test | Codex astra, inceleme Claude | — |
+| 10c | Duvar, bariyer ve menfezin yeri: kavşak, giriş ve köprüde boşluk bırakan saf fonksiyon + test | Codex sol, inceleme Claude | — |
+| 10d | Taş duvar, ahşap ve çelik dokuları (Poly Haven, CC0); KTX2 + meta | Codex sol, inceleme Claude | — |
+| 10e | Üç köprü ailesi: Blender betiği, parçalar, kontrol çekimleri; **kullanıcının aile onayı** | Codex astra, inceleme Claude | — |
+| 10f | Köprü parçalarını açıklığa dizme, greybox'ın yerine bağlama | Claude | 10a, 10e onayı |
+| 10g | Duvar, bariyer ve menfezin çizimi, çarpışması, bitki boşluğu; şev boyası | Claude | 10b, 10c, 10d |
+| 10h | Basamak: dik patika parçalarını birleştiren planlayıcı (Codex sol), araziye bağlama (Claude) | İkisi | 10b |
+| 10i | Referans dünyalar, K-180 ile sürüş, önce / sonra performans, kabul sayfası | Claude | hepsi |
+
+10a–10e aynı anda başlayabilir.
+
+**Kararlar (kullanıcı, 2026-12-18).**
+
+- **Köprü parça takımı.** Kenar ayağı, tekrarlanan orta açıklık ve korkuluk.
+  Açıklık 31–51 m arasında değişiyor; tek model esnetilirse bozulur.
+- **Köprü türü yol sınıfından.** `collector` beton tabliye, `local` taş kemer,
+  `track` ahşap. Çelik köprü sonraya kalır.
+- **Uçurum tarafına bariyer, yarma tarafına duvar.** Bariyer `collector`'da çelik,
+  `local`'de ahşap dikme. Taş istinat duvarı yarma 2,5 m'yi geçince. Dolgu
+  tarafında duvar yok, toprak şev kalır.
+- **Veri spline'da.** Duvar, bariyer ve menfez hendek gibi yolun spline verisinde
+  durur, geometri çizimde üretilir; yol editörde taşınınca onlar da gelir.
+- **Menfez kuru çukurda.** Küçük dere üretilmediği için dere geçişi değil, yol
+  altındaki çukur.
+- **Sığ su geçişi ertelendi.** Nehir kıyısını yeniden oymak gerekir; ana plandaki
+  Yüzey.8 (nehir yatakları) ile çakışır.
+- **Ahşap yürüyüş platformu ertelendi.** Önce göl kıyısına inen patika gerekir;
+  ana plandaki Yüzey.9 (göl kıyıları) ile birlikte ele alınır.
+- **Şevde yalnız boya.** Şevin biçimi ana plandaki Yüzey.5'in işi.
+
+**Ölçüm (18 Aralık 2026).** 31 v3 dünya; 183,8 km kaplamalı yol, 27,7 km patika.
+Betikler git dışı `.forge-cache/pri/pri10-work/` (`survey.ts`, `cross.ts`).
+
+| Konu | Bulgu |
+|---|---|
+| Köprü | 59 geçiş (`collector` 32, `local` 17, `track` 10); açıklık 31–51 m, ortanca 33 m. Küçük açıklık yok: nehirler 8 m geniş, her kıyıya `BRIDGE_BANK_REACH` 12 m ekleniyor |
+| Geçiş kesiti | 28 dünyadaki 52 köprüde tabliye yatağın yaklaşık 4 m üstünde, kıyı 32–43° dik; `track` geçişlerinde 35–38° |
+| Uçurum tarafı | Düzlenen zeminin 5 m dışında zemin yol kenarlarının %16'sında 2,5 m'den, %8'inde 4 m'den fazla aşağıda. Doğal yamaç da bu sayının içinde |
+| Yarma tarafı | Aynı ölçüyle %5'inde 2,5 m'den, %1,6'sında 4 m'den fazla yukarıda |
+| Menfez adayı | Yol dibinde çukur olan 28 yer (kaba ölçüm), dünya başına yaklaşık bir |
+| Basamak adayı | Patikanın %4'ü 20°'den dik: 209 parça, ortanca 4,3 m. 30°'den dik yalnız 12 m |
+| Platform adayı | Hiçbir patika nehre 6 m'den, göle 40 m'den yakın değil |
+
+**Kodda bulunanlar.**
+
+- **Köprü** (`worldbuilder/bridges.ts`, `stages/roads.ts`). Köprü parçasının
+  spline segmentinde mesh, deformasyon ve boya yok; tabliye
+  `structure.bridge` rolünde küp. Kaplama bu yüzden köprüde kesiliyor. Küpün
+  uçları araziye tırtıklı giriyor, köprü nehri eğik geçebiliyor.
+- **Hendek örnek alınacak yol.** `worldbuilder/roadDitches.ts` yeri seçer,
+  spline'ın `deform.ditches` alanına yazar, `engine/terrain/roadDitch.ts` işler.
+  Kavşak, parsel ve su boşluğu da orada.
+- **Basamak ve istinat yer tutucuları** küp: `structure.stairs`,
+  `structure.retainingWall` (`terraces.ts`, `stairCuts.ts`, `stages/buildings.ts`).
+  Patika `stages/roadTrails.ts`'te araziye oturuyor. Bölge profilinde
+  `structure.*` rollerinin model eşlemesi yok.
+- **Şev boyası** için açık kaya kuralı `erosionPaint.ts`'te hazır.
+
+**Riskler.** Bariyer kilometrelerce tekrar eder; çizim maliyeti 10g'nin başında
+ölçülür. Taş kemer en zor aile: 33 m'lik açıklık birkaç kemer ister, orta ayaklar
+suya basar.
 
 ### Ertelenenler
 
 Kent ve otoyol ailesi (bulvar, refüj, bisiklet yolu, otoyol, rampa, döner ve
-katlı kavşak), tünel. Izgara ve radyal sokak deseni [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md). Bir oyun
+katlı kavşak), tünel. PRI.10'dan: sığ su geçişi, ahşap yürüyüş platformu, çelik
+köprü (nedenleri PRI.10 kararlarında). Izgara ve radyal sokak deseni [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md). Bir oyun
 isteyince ayrı adım olarak açılır.
 
 ## 5. Teknik notlar
@@ -774,7 +845,7 @@ ya da toprak yol, `meadow` doğal patika.
 | Road Recipe, yerel override zinciri, `generatedBy`, korumalı alan, kısmi yeniden üretim | `forge.roadRecipe` var olan tarif ailesinde; override ve yeniden üretim yok (DU4) |
 | Prosedürel PBR doku | Starter → Poly Haven / Codex imagegen (PRI-K4) |
 | Decal ile aşınma ve çizgi | Materyal varyantı ve şerit mesh'i; decal sistemi yok |
-| Parametrik köprüler (PR7) | Blender ailesi; menfez, istinat, basamak ve platform doğrusal modül (PRI-K7) |
+| Parametrik köprüler (PR7) | Blender parça takımı; menfez, istinat, bariyer ve basamak doğrusal modül (PRI-K7) |
 | Procedural Road Editor (8 panel) | Var olan tarif paneli + Details + önizleme (PRI-K9) |
 | Altı bakım seviyesi | Üç (PRI-K10) |
 | Otoyol, döner kavşak, tünel, kent | Ertelendi (PRI-K12) |
@@ -803,6 +874,10 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+18 Aralık 2026 · v0.30. PRI.10 planlandı: 31 dünyalık ölçüm, sekiz karar (kullanıcı
+onayı), dokuz dilim. Sığ su geçişi ve ahşap platform ertelendi. Uygulama başlamadı;
+ilk işler 10a–10e.
 
 18 Aralık 2026 · v0.29. PRI.9 kullanıcının görsel kabulüyle kapandı; beton yolun
 700 m kuralı onaylandı. Sırada PRI.10 (yol yapıları) var.
