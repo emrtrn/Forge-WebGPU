@@ -2,7 +2,7 @@
 // land's own plants out of the water, and is the same after save, reload and in Play.
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { RIVER_ECO_LEVEL as LEVEL, RIVER_ECO_RIVER as RIVER, writeRiverEcosystemLevel } from "../fixtures/riverEcosystemLevel.ts";
+import { RIVER_ECO_LEVEL as LEVEL, RIVER_ECO_RIVER as RIVER, RIVER_ECO_WALL, writeRiverEcosystemLevel } from "../fixtures/riverEcosystemLevel.ts";
 import { BACKEND, named, openEditor, patient, projectPath, smokeProject, testBudget, watchErrors, WEBGPU } from "./support.ts";
 
 const PROFILE = "ast_c11df84fcf5c4e99a40a8c8f5f90209a";
@@ -116,4 +116,27 @@ test("a river ecosystem survives Undo, Save, reload and Play with the same plant
   errors.push(...await openEditor(page, { level: LEVEL, drawn: true }));
   expect(errors).toEqual([]);
   expect(reloadErrors).toEqual([]);
+});
+
+test("the plants leave room for what stands by the river, and take it back when it moves away (PRE K3)", async ({ page }) => {
+  test.skip(!WEBGPU, "counts what the GPU draws");
+  testBudget(600_000);
+  const level = `${LEVEL}-wall`;
+  writeRiverEcosystemLevel(smokeProject(), level, PROFILE);
+  const errors = await openEditor(page, { level, drawn: true });
+  await named(page, "Wall").click();
+  const beside = await play(page);
+  const x = page.getByTestId("detail-transform.p[0]");
+  await x.fill("400");
+  await x.press("Tab");
+  await page.getByTestId("editor-save").click();
+  await expect.poll(() => (JSON.parse(readFileSync(projectPath(`${level}/level.json`), "utf8")) as { actors: { id: string; transform: { p: number[] } }[] })
+    .actors.find(({ id }) => id === RIVER_ECO_WALL)?.transform.p[0]).toBe(400);
+  const clear = await play(page);
+  expect(Object.keys(clear)).toEqual(Object.keys(beside));
+  const changed = Object.keys(clear).filter((name) => clear[name]!.digest !== beside[name]!.digest);
+  // The sedge comes back; the land's own grass never minded the wall.
+  expect(changed).toHaveLength(1);
+  expect(clear[changed[0]!]!.count).toBeGreaterThan(beside[changed[0]!]!.count);
+  expect(errors).toEqual([]);
 });

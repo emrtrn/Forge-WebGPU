@@ -513,6 +513,22 @@ test("water-oriented foliage faces the signed shore gradient and follows the gro
   }
 });
 
+test("a blocked centre leaves neither a ring nor attachments, even when their own sites are clear", () => {
+  const surface: FoliageSurface = { ...FLAT, water: () => ({ level: 2, distance: 0, shelter: 0 }) };
+  const base = { ...RULE, water: { body: "brook" } };
+  const tree = { ...base, cluster: { centre: true, spacing: 6, radius: 2 } };
+  const trunk = { ...normalizeFoliageTypeParams({ scaleMin: [2, 2, 2] }), footprint: Array(16).fill(0.75) };
+  const anchors = [{ rule: tree, type: trunk }];
+  const counts = () => [
+    generateFoliageCell(tree, trunk, surface, REQUEST).count,
+    generateFoliageCell({ ...base, around: { anchors, inner: 0, outer: 1 } }, TYPE, surface, REQUEST).count,
+    generateFoliageCell({ ...base, attached: anchors }, TYPE, surface, REQUEST).count,
+  ];
+  assert.ok(counts().every(count => count > 0));
+  surface.blockedAt = (body, _x, _z, radius) => body === "brook" && radius >= 1.5;
+  assert.deepEqual(counts(), [0, 0, 0]);
+});
+
 test("shore roots follow only accepted trees on steep ground, with the same pivots and scales across cell sizes", () => {
   const lake: FoliageSurface = {
     ...FLAT,

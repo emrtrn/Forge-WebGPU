@@ -65,14 +65,13 @@ import { createFoliageCellGenerator, foliageWorkerCount } from "../../render/res
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { tagFoliage } from "../../render/sync/debugTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
+import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
+import { createFoliageCollisionHost } from "./collisionHost.ts";
+import { createWaterObstacles } from "./waterObstacles.ts";
 import { componentNamed, isRiverWater, waterArea, waterEcosystemKinds, type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile } from "./waterEcosystems.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
-import { FoliageCollision } from "../../engine/foliage/foliageCollision.ts";
-import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
-import { isModelTriangleMesh, type ModelTriangleMesh } from "../../engine/physics/triangleMeshCollider.ts";
-import type { ModelCollisionSettings } from "../model/schema.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
@@ -199,41 +198,45 @@ export default defineRenderBinding({
     let painted: Painted | null = null;
     // Materials with a water line (PLE-03) read this world's lake levels.
     const untrackWaterLines = trackWaterLines(lakeShapes(ctx.world.services));
-    // Model-space convex hulls of the colliding types, by type GUID (filled as types are read).
-    const hullsByType = new Map<string, readonly ArrayLike<number>[]>();
-    const surfacesByType = new Map<string, { triangles: readonly ModelTriangleMesh[]; physicalMaterial?: string }>();
-    let collision: FoliageCollision | null = null;
-    const collisionHost = (): FoliageCollision | null => {
-      if (collision) return collision;
-      const source = ctx.world.services.get(StaticCollisionSourceKey);
-      if (!source) return null;
-      return collision = new FoliageCollision({
-        source, hulls: (typeId) => hullsByType.get(typeId.split("@")[0]!) ?? [],
-        surface: (typeId) => surfacesByType.get(typeId.split("@")[0]!),
-        warn: (message) => console.warn(`forge render: ${message}`),
-      });
-    };
-    const cacheModelCollision = (guid: string, mesh: string): void => {
-      const settings = ctx.world.services.get(PreparedPhysicsKey)?.model?.(mesh)?.settings as Partial<ModelCollisionSettings> | undefined;
-      if (!settings || settings.enabled === false) return;
-      hullsByType.set(guid, (settings.convex ?? []).flatMap(({ points }) => (Array.isArray(points) && points.length >= 12 ? [points] : [])));
-      const triangles = settings.triangles?.filter(isModelTriangleMesh);
-      if (triangles?.length) surfacesByType.set(guid, { triangles, ...(settings.physicalMaterial ? { physicalMaterial: settings.physicalMaterial } : {}) });
-    };
+    const collisionHost = createFoliageCollisionHost(ctx.world.services);
     // Development measurements stop the per-frame work for a baseline (`FoliageProbe.setActive`).
     let active = true;
     // One worker pool per world: rings come and go (an edit restarts one), their terrains with them.
     let cellGenerator: FoliageCellGenerator | null = null;
     // Water data by body (PLE-01, PRE-13a): every generator gets it, also one created after it was built.
     const waters = new Map<ActorId, FoliageWaterSource>();
+    // What already stands on a river's banks (PRE K3), by river: its ecosystem grows only round it.
+    const obstacles = createWaterObstacles({
+      modelBounds: (model) => ctx.modelBounds?.(model) ?? null,
+      worldMatrix: (actor, key) => componentWorldMatrix(ctx.world, actor, key).elements,
+    });
+    const obstacleSets = new Map<ActorId, Float32Array>();
+    const setObstacles = (body: ActorId, set: Float32Array | null): void => {
+      if (set) obstacleSets.set(body, set);
+      else { obstacleSets.delete(body); obstacles.forget(body); }
+      cellGenerator?.setObstacles(body, set);
+      farGenerator?.setObstacles(body, set);
+    };
+    const syncObstacles = (entry: Placed): void => {
+      const water = waters.get(entry.actor), area = water && isRiverWater(water) ? waterArea(water) : undefined;
+      const changed = area && obstacles.update(entry.actor, area);
+      if (!changed) return;
+      setObstacles(entry.actor, changed.obstacles);
+      entry.ring?.invalidate(changed.touches);
+      entry.far?.invalidate(changed.touches);
+      entry.planned = null;
+    };
     const withWaters = (created: FoliageCellGenerator): FoliageCellGenerator => {
       for (const [body, water] of waters) created.setWater(body, water);
+      for (const [body, set] of obstacleSets) created.setObstacles(body, set);
       return created;
     };
     const setWater = (body: ActorId, water: FoliageWaterSource | null): void => {
       const rivers = [waters.get(body), water].flatMap((source) => source && isRiverWater(source) ? [source] : []);
       if (water) waters.set(body, water);
       else waters.delete(body);
+      // Its area may have changed: `sync` reads the obstacles in it again.
+      if (obstacleSets.has(body)) setObstacles(body, null);
       cellGenerator?.setWater(body, water);
       farGenerator?.setWater(body, water);
       // The terrain's own plants keep out of this river's water (`avoidWater`): the cells it lay on and lies on grow again.
@@ -363,7 +366,7 @@ export default defineRenderBinding({
             ? await readFamilyPrototype(ctx.resources, data.family, data.prototype, keys, readFamily) : null;
           const draw = foliageTypeDraw(guid, data, family);
           if (!draw) { types.set(guid, null); return; }
-          if (data.collision && typeof data.mesh === "string" && data.mesh) cacheModelCollision(guid, data.mesh);
+          if (data.collision && typeof data.mesh === "string" && data.mesh) collisionHost.cache(guid, data.mesh);
           const far: FarBillboardType | null = foliageRuleHasFarBillboards({ cullEnd: data.cullEnd, farDistance: data.far.distance })
             ? { id: guid, mesh: draw.mesh, impostor: draw.impostor ?? null, plant: draw.plant ?? null, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: data.far.distance } : null;
           types.set(guid, { data, far, draw: far ? { ...draw, fadeSpread: 0 } : draw });
@@ -558,13 +561,13 @@ export default defineRenderBinding({
             const shape = draw.floating || draw.underwater ? shapes.get(entry.actor) : null;
             const seeds = !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
             target.set(draw, prefix + owner, matrices.subarray(0, count * 16), seeds);
-            const host = collisionHost();
+            const host = collisionHost.acquire();
             if (host?.collides(typeId)) host.set(entry.actor, prefix + owner, typeId, matrices, count);
             return count;
           },
           remove(owner) {
             target.remove(prefix + owner);
-            collision?.remove(prefix + owner);
+            collisionHost.current?.remove(prefix + owner);
           },
         },
         warn: (message) => console.warn(`forge render: foliage: ${message}`),
@@ -624,14 +627,17 @@ export default defineRenderBinding({
 
     return {
       actorsAdded(actors) {
+        obstacles.add(actors);
         for (const actor of actors) add(actor);
       },
       actorsRemoved(actors) {
+        obstacles.remove(actors);
         for (const actor of actors) remove(actor.id);
       },
       // Only a changed Landscape Foliage component (the Foliage tab's rules, F6) grows the ring again;
       // a moved or renamed terrain actor keeps it.
       actorsChanged(changes) {
+        obstacles.add(changes.map(({ actor }) => actor));
         for (const { actor, previous } of changes) {
           const ecosystem = ecosystemOf(actor)?.data ?? null;
           if (JSON.stringify(foliageOf(previous)) === JSON.stringify(foliageOf(actor))
@@ -687,6 +693,7 @@ export default defineRenderBinding({
           }
           if (eco) {
             buildWater(entry, eco);
+            syncObstacles(entry);
             // Nothing will grow on a body that is off, dry or unreadable: the level does not wait for it.
             const shape = eco.kind.shape(entry.actor);
             if (entry.busy && !eco.loading && (!shape || shape.version === eco.failed)) {
@@ -770,9 +777,9 @@ export default defineRenderBinding({
             entry.busy = ctx.resources.busy();
           }
         }
-        if (collision) {
+        if (collisionHost.current) {
           const focus = ctx.world.services.get(TerrainPhysicsFocusKey)?.sources();
-          collision.update(focus?.length ? focus.map(({ position }) => position) : [center]);
+          collisionHost.current.update(focus?.length ? focus.map(({ position }) => position) : [center]);
         }
       },
       dispose() {
@@ -782,8 +789,7 @@ export default defineRenderBinding({
         floatingWaves.dispose();
         for (const id of [...placed.keys()]) remove(id);
         dropPainted();
-        collision?.dispose();
-        collision = null;
+        collisionHost.dispose();
         batches?.dispose();
         farBillboards?.dispose();
         farBillboards = null;

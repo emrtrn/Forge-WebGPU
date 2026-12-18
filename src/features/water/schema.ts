@@ -329,6 +329,7 @@ const RiverEcosystemLayer = object({
   id: riverLayerId,
   zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
   ...riverLayerPlacement,
+  bend: band("-1..1", [-1, 1], { min: 0.2, max: 1, falloff: 0.2 }, "Kıvrım bandı: -1 dış kıyı (aşınma), 0 düz kesim, 1 iç kıyı (birikim)."),
 }, { label: "Layer" });
 
 export const RiverEcosystemProfileFields = {

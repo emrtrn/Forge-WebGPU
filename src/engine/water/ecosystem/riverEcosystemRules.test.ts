@@ -36,6 +36,19 @@ test("river zones separate bank, shallow margin and channel without floating or 
   assert.equal(defaultRiverZones(-1).bank.distance!.falloff, 0);
 });
 
+test("only enabled bend bands compile and a missing bend reads as straight", () => {
+  const bend = { min: 0.5, max: 1, falloff: 0.2 };
+  const { rules } = riverEcosystemRules("brook", ecosystem, [
+    { ...layer, bend: off }, { ...layer, id: "inside", bend: { ...bend, enabled: true } },
+  ]);
+  assert.ok(!("bend" in rules[0]!.rule.water!));
+  const band = rules[1]!.rule.water!;
+  assert.deepEqual(band.bend, bend);
+  const sample = { level: 0, distance: 1, shelter: 0 };
+  assert.equal(foliageWaterMask(band, sample, -0.3), 0);
+  assert.ok(Math.abs(foliageWaterMask(band, { ...sample, bend: 0.4 }, -0.3) - 0.5) < 1e-6);
+});
+
 test("even a reversed distance override with a long fade excludes unknown land", () => {
   const distance = { enabled: true, min: -10, max: -40, falloff: 4 };
   const { rules } = riverEcosystemRules("brook", ecosystem, [{ ...layer, zone: "bank", distance }]);

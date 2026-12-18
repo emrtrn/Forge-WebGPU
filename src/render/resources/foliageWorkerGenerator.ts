@@ -100,6 +100,12 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
     this.broadcast(() => ({ type: "water", body, field }));
   }
 
+  setObstacles(body: string, obstacles: Float32Array | null): void {
+    if (this.disposed) return;
+    this.local.setObstacles(body, obstacles);
+    this.broadcast(() => ({ type: "obstacles", body, obstacles }));
+  }
+
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {
     if (this.disposed) return Promise.reject(new Error(DISPOSED_MESSAGE));
     if (this.workers.length === 0) return this.local.generate(job);

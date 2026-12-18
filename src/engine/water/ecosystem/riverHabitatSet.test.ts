@@ -75,6 +75,46 @@ test("structured clone preserves signed patch ownership and excludes only unsafe
   assert.ok(riverPlacementSample(river, 10, 12));
 });
 
+test("a bend band keeps the inner bank on both left and right turns", () => {
+  assert.equal(riverPlacementSample(river, 10, 9)!.bend, 0);
+  for (const sign of [-1, 1]) {
+    const radius = (x: number, z: number) => Math.hypot(x - 10, z - (12 + sign * 30));
+    const groundAt = (x: number, z: number) => Math.abs(radius(x, z) - 30) - 3;
+    const points = Array.from({ length: 17 }, (_, i) => {
+      const angle = (i - 8) / 10;
+      const position: Vec3 = [10 + 30 * Math.sin(angle), 0, 12 + sign * 30 * (1 - Math.cos(angle))];
+      return { id: String(i), position, width: 5, falloff: 0 };
+    });
+    const ribbon = buildRiverWaterRibbon({
+      id: "brook", smooth: false, points,
+      segments: points.slice(1).map(({ id }, i) => ({ id: "s" + id, startPointId: String(i), endPointId: id })),
+    }, { surfaceLevel: 0, widthScale: 1, sampleSpacing: 1, heightAt: groundAt });
+    const turn = finishWork(riverHabitatSetSteps({ ...input, groundAt, ribbon }));
+    assert.ok(riverPlacementSample(turn, 10, 12 + sign * 2)!.bend > 0);
+    assert.ok(riverPlacementSample(turn, 10, 12 - sign * 2)!.bend < 0);
+    const surface = worldTerrainFoliageSurface(def, new TerrainTileMap(), new Map([["brook", turn]]));
+    surface.heightAt = groundAt;
+    surface.normalAt = () => [0, 1, 0];
+    const rule = { ...reeds, water: { ...reeds.water!, bend: { min: 0.1, max: 1, falloff: 0 } } };
+    const plants = instances(generateFoliageCell(rule, type, surface, request));
+    assert.ok(plants.length > 0);
+    for (const m of plants) assert.ok(radius(m[12]!, m[14]!) < 30);
+  }
+});
+
+test("bend fades across the centreline and ignores invalid measurements", () => {
+  const set = structuredClone(river), patch = set.patches.get("0_0")!;
+  const read = () => riverPlacementSample(set, 10, 13)!.bend;
+  patch.width.fill(8);
+  patch.curvature.fill(1 / 48);
+  assert.ok(Math.abs(read() - 0.25) < 1e-6);
+  patch.width.fill(0);
+  assert.equal(read(), 0);
+  patch.width.fill(8);
+  patch.curvature.fill(Infinity);
+  assert.equal(read(), 0);
+});
+
 test("one failed patch warns once and leaves a half-open hole, including at negative coordinates", () => {
   const warnings: string[] = [];
   const broken = finishWork(riverHabitatSetSteps({ ...input, groundAt(x, z) {
@@ -128,6 +168,33 @@ test("both banks follow the falling water line across patch seams, without gaps 
 
 const land = { layerId: "", density: 1, minWeight: 0, seed: 42 };
 const centres = { ...land, cluster: { centre: true, spacing: 2, radius: 1 } };
+
+test("obstacles remove only intersecting instances, before edge scaling, in cells and cloned far blocks", () => {
+  const store = storeFor("land");
+  store.setWater("brook", river);
+  const rule = { ...land, edgeScale: 0, water: { body: "brook", shelter: { min: 0.5, max: 1, falloff: 1 } } };
+  const rock = { ...type, footprint: Array.from({ length: 16 }, (_, i) => i % 2 ? 1.5 : 0.5) };
+  const grow = () => instances(store.generate("land", rule, rock, request));
+  const before = grow(), dry = store.generate("land", land, rock, request);
+  // Shelter is zero throughout: the drawn scale is half the clearance scale.
+  const free = before.filter(m => Math.abs(m[12]! - 10) > 2 + 2 * Math.hypot(m[0]!, m[1]!, m[2]!));
+  assert.ok(free.length > 0 && free.length < before.length);
+  const obstacles = new Float32Array([10, 10, 1, 0, 2, 20, 0]);
+  store.setObstacles("other", obstacles);
+  assert.deepEqual(grow(), before);
+  store.setObstacles("brook", obstacles);
+  assert.deepEqual(grow(), free);
+  assert.deepEqual(store.generate("land", land, rock, request), dry);
+  store.setObstacles("brook", structuredClone(obstacles));
+  store.setTerrain("land", def);
+  store.setTile("land", tile);
+  store.setGlobal("land", { map: { width: 65, height: 65, stride: 1, heights }, normals: new Float32Array(heights.length * 3), weights: tile.weights });
+  assert.deepEqual(instances(store.generateBlock("land", rule, rock, {
+    blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: request.cellSize, keepFraction: 1,
+  })), free);
+  store.setObstacles("brook", null);
+  assert.deepEqual(grow(), before);
+});
 
 test("patchless cells equal full generation without terrain queries, including centres and attachments", () => {
   const tiles = new TerrainTileMap();

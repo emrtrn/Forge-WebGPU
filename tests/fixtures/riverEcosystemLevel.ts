@@ -11,6 +11,8 @@ import { createLakeFixture } from "../../src/engine/water/lakeTestFixture.ts";
 export const RIVER_ECO_LEVEL = "content/levels/river-ecosystem-smoke";
 export const RIVER_ECO_TERRAIN = "act_00000000000000000000000000007b01";
 export const RIVER_ECO_RIVER = "act_00000000000000000000000000007b02";
+/** In the level written with `wall`: a block over the near bank (PRE K3). */
+export const RIVER_ECO_WALL = "act_00000000000000000000000000007b04";
 const ASSET: AssetId = "ast_00000000000000000000000000007b01";
 const STEM = "content/terrain/river-ecosystem-smoke";
 const GRASS = "ast_a45d5053a1844dbb434c8593f9e21d5c";
@@ -35,7 +37,8 @@ export function riverEcosystemTerrain() {
   return { def, tiles };
 }
 
-export function writeRiverEcosystemLevel(root: string): void {
+/** `planted`: the river already has this ecosystem profile, and a wall stands on its bank. */
+export function writeRiverEcosystemLevel(root: string, level = RIVER_ECO_LEVEL, planted?: string): void {
   const write = (path: string, bytes: string | Uint8Array) => {
     const file = join(root, path);
     mkdirSync(dirname(file), { recursive: true });
@@ -50,9 +53,12 @@ export function writeRiverEcosystemLevel(root: string): void {
       components: { terrain: { type: "forge.terrain@2", data: ASSET },
         foliage: { type: "forge.landscapeFoliage@1", rules: [{ id: "grass", layer: "ground", foliageType: GRASS, density: 1, minWeight: 0.5, seed: 7 }] } } },
     { id: RIVER_ECO_RIVER, name: "Test River", class: null, parent: RIVER_ECO_TERRAIN, spatiallyLoaded: false, transform: { ...IDENTITY, p: [FROM, 5, AXIS] },
-      components: { water: { type: "forge.river@1", terrain: RIVER_ECO_TERRAIN, spline: "channel" } } },
+      components: { water: { type: "forge.river@1", terrain: RIVER_ECO_TERRAIN, spline: "channel" },
+        ...(planted ? { riverEcosystem: { type: "forge.riverEcosystem@1", profile: planted, seed: 42 } } : {}) } },
+    ...(planted ? [{ id: RIVER_ECO_WALL, name: "Wall", class: null, parent: null, spatiallyLoaded: false, transform: { p: [22, 15, AXIS - 5], r: [0, 0, 0, 1], s: [30, 4, 6] },
+      components: { shape: { type: "forge.shape@2", primitive: "cube", color: "#c8c8c8" } } }] : []),
     { id: "act_00000000000000000000000000007b03", name: "Sun", class: null, parent: null, spatiallyLoaded: false,
       transform: { ...IDENTITY, p: [0, 40, 0] }, components: { light: { type: "forge.directionalLight@1" } } },
   ];
-  write(`${RIVER_ECO_LEVEL}/level.json`, `${JSON.stringify({ schema: "forge.level/1", id: "lvl_00000000000000000000000000007b01", settings: { cellSize: 128 }, actors }, null, 2)}\n`);
+  write(`${level}/level.json`, `${JSON.stringify({ schema: "forge.level/1", id: planted ? "lvl_00000000000000000000000000007b02" : "lvl_00000000000000000000000000007b01", settings: { cellSize: 128 }, actors }, null, 2)}\n`);
 }

@@ -12,6 +12,7 @@ export type FoliageWorkerRequest =
   | { type: "removeTerrain"; terrainId: string }
   | { type: "global"; terrainId: string; global: FoliageGlobalMap | null }
   | { type: "water"; body: string; field: FoliageWaterSource | null }
+  | { type: "obstacles"; body: string; obstacles: Float32Array | null }
   | { type: "generate"; id: number; job: FoliageCellJob }
   | { type: "generateBlock"; id: number; job: FoliageBlockJob };
 
@@ -39,6 +40,7 @@ scope.addEventListener?.("message", ({ data }) => {
       case "removeTerrain": store.removeTerrain(data.terrainId); break;
       case "global": store.setGlobal(data.terrainId, data.global); break;
       case "water": store.setWater(data.body, data.field); break;
+      case "obstacles": store.setObstacles(data.body, data.obstacles); break;
       case "generate": {
         id = data.id;
         const { terrainId, rule, type, request } = data.job;

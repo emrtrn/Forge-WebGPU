@@ -73,6 +73,8 @@ export interface FoliageCellGenerator {
   setGlobal(id: string, global: FoliageGlobalMap | null): void;
   /** Sets or (null) removes a water body's data (ecosystem rules read it by body id). */
   setWater(body: string, field: FoliageWaterSource | null): void;
+  /** Sets or (null) removes what stands beside a water body already (foliageObstacles.ts). */
+  setObstacles(body: string, obstacles: Float32Array | null): void;
   /** Rejects when the terrain is unknown or the generator was disposed. */
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell>;
   /** Rejects when the terrain is unknown, has no global map, or the generator was disposed. */
@@ -106,6 +108,10 @@ export class LocalFoliageCellGenerator implements FoliageCellGenerator {
 
   setWater(body: string, field: FoliageWaterSource | null): void {
     if (!this.disposed) this.store.setWater(body, field);
+  }
+
+  setObstacles(body: string, obstacles: Float32Array | null): void {
+    if (!this.disposed) this.store.setObstacles(body, obstacles);
   }
 
   async generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {

@@ -15,6 +15,7 @@ import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
 import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
+import { foliageObstacleQuery } from "./foliageObstacles.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
 import { createFoliageClusterField, foliageClusterBoost, forEachFoliageClusterCentre, type FoliageClusterCentre, type FoliageClusterParams } from "./foliageCluster.ts";
@@ -38,6 +39,8 @@ export interface FoliageSurface {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** A water body at world X/Z (`FoliageRuleParams.water`); null off its data or unknown. */
   water?(body: string, x: number, z: number): FoliageWaterSample | null;
+  /** A circle there touches something placed beside the body (PRE K3). */
+  blockedAt?(body: string, x: number, z: number, radius: number): boolean;
   /** False where the body's data covers nothing of the box. */
   waterTouches?(body: string, minX: number, minZ: number, maxX: number, maxZ: number): boolean;
   /** In the water of a river whose ecosystem is on (`FoliageRuleParams.avoidWater`). */
@@ -52,6 +55,8 @@ export interface FoliageWaterSample {
   distance: number;
   /** 0 exposed .. 1 sheltered. */
   shelter: number;
+  /** -1 outer bank .. 0 straight .. 1 inner bank. */
+  bend?: number;
 }
 
 /** A lake's field or a river's habitat patches. */
@@ -346,6 +351,7 @@ export class FoliageTerrainStore {
   }>();
   /** Water fields by body; they outlive a terrain's re-registration (a ring restart). */
   private readonly waters = new Map<string, FoliageWaterSource>();
+  private readonly obstacles = new Map<string, ReturnType<typeof foliageObstacleQuery>>();
 
   /** Sets or (null) removes a water body's field. */
   setWater(body: string, field: FoliageWaterSource | null): void {
@@ -353,7 +359,13 @@ export class FoliageTerrainStore {
     else this.waters.delete(body);
   }
 
-  private bindRivers(surface: FoliageSurface, terrainId: string): void {
+  setObstacles(body: string, obstacles: Float32Array | null): void {
+    if (obstacles?.length) this.obstacles.set(body, foliageObstacleQuery(obstacles));
+    else this.obstacles.delete(body);
+  }
+
+  private bindWater(surface: FoliageSurface, terrainId: string): void {
+    if (this.obstacles.size) surface.blockedAt = (body, x, z, radius) => this.obstacles.get(body)?.(x, z, radius) ?? false;
     const rivers: { set: RiverHabitatSet; box: NonNullable<ReturnType<typeof riverSetBounds>> }[] = [];
     for (const set of this.waters.values()) {
       if (!("kind" in set) || set.terrain !== terrainId) continue;
@@ -396,7 +408,7 @@ export class FoliageTerrainStore {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     const surface = worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters);
-    this.bindRivers(surface, terrainId);
+    this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
     return generateFoliageCell(rule, type, surface, request);
   }
@@ -408,13 +420,19 @@ export class FoliageTerrainStore {
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     if (!terrain.global) throw new Error(`Foliage terrain ${terrainId} has no global map`);
     const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles, this.waters);
-    this.bindRivers(surface, terrainId);
+    this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
   }
 
-  clear(): void { this.terrains.clear(); this.waters.clear(); }
+  clear(): void { this.terrains.clear(); this.waters.clear(); this.obstacles.clear(); }
+}
+
+/** The room an instance needs beside an obstacle: its mean outline, at least its rule's Keep Out from a rock. */
+function clearance({ around }: FoliageRuleParams, { footprint }: FoliageTypeParams, scale: number): number {
+  const radius = footprint?.length ? footprint.reduce((sum, edge) => sum + edge, 0) / footprint.length : 0;
+  return Math.max(radius * scale, around?.inner ?? 0);
 }
 
 /**
@@ -486,8 +504,10 @@ export function generateFoliageCell(
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
       if (r >= keepFraction * mask) return;
     }
+    const baseScale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT;
+    if (water && surface.blockedAt?.(water.body, x, z, clearance(rule, type, baseScale))) return;
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
-    const scale = (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT) * edge;
+    const scale = baseScale * edge;
     const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
     // Seat the open trunk base at the downhill rim of its footprint. The
@@ -546,7 +566,7 @@ function avoidsPaint(layers: readonly string[], surface: FoliageSurface, x: numb
  * thinned with distance nor by the quality's density, so its collision does not change with them, and a rule
  * growing round it can repeat the decision.
  */
-function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number) {
+function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number, scale: number) {
   if (surface.excludesPlacement?.(x, z)) return null;
   if (rule.avoidWater && surface.wetAt?.(x, z)) return null;
   if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return null;
@@ -565,14 +585,15 @@ function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: F
   if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
   if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
   if (!(mask >= CENTRE_MIN_MASK)) return null;
+  if (rule.water && surface.blockedAt?.(rule.water.body, x, z, clearance(rule, type, scale))) return null;
   return { y, normal, waterSample };
 }
 
 function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre): FoliageCentre | null {
   const { x, z } = centre;
-  const site = centreSite(rule, type, surface, x, z);
-  if (!site) return null;
   const scale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size;
+  const site = centreSite(rule, type, surface, x, z, scale);
+  if (!site) return null;
   return {
     x, y: site.y, z, normal: site.normal, scale,
     yaw: foliageYaw(type, centre.turn, surface, x, z, rule.water, site.waterSample),
@@ -629,7 +650,7 @@ function generateAttachedCell(
   for (const anchor of rule.attached!) {
     forEachCentre(anchor.rule, anchor.type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
       if (placed.length >= maxInstances) return;
-      const site = centreSite(rule, type, surface, at.x, at.z);
+      const site = centreSite(rule, type, surface, at.x, at.z, at.scale);
       if (site) placed.push({ ...at, y: site.y, normal: site.normal });
     });
   }
@@ -882,7 +903,7 @@ export interface FoliageAroundParams {
   outer: number;
 }
 
-/** Depth, signed shore distance and shelter, each with a smooth falloff. */
+/** Water bands, each with a smooth falloff. */
 export interface FoliageWaterBand {
   /** The water body's actor id. */
   body: string;
@@ -892,6 +913,8 @@ export interface FoliageWaterBand {
   distance?: LakeBand;
   /** 0 exposed .. 1 sheltered. */
   shelter?: LakeBand;
+  /** -1 outer bank .. 1 inner bank of a river. */
+  bend?: LakeBand;
   /** "surface": the plant floats on the level, upright (floating leaves). Default "ground". */
   anchor?: "ground" | "surface";
   /** Turn the model's +X toward the water or tangent to the shoreline. */
@@ -903,7 +926,8 @@ export interface FoliageWaterBand {
 /** 0..1: how well a point with ground height `ground` fits the band. */
 export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {
   const at = (value: number, b: LakeBand | undefined): number => b ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1;
-  return at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.shelter, band.shelter);
+  return at(sample.level - ground, band.depth) * at(sample.distance, band.distance)
+    * at(sample.shelter, band.shelter) * at(sample.bend ?? 0, band.bend);
 }
 
 /** Instances per m² the rule places at full paint. */
