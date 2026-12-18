@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · PRE-11a / 12a / 13a: `forge.riverEcosystem` kaydı, habitat parçalarının foliage hattına bağlanması ve maske önizlemesi. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz B bitti, K3 kararı ve ardından Faz C. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -289,10 +289,10 @@ Bunlar uygulama önerileridir. Mevcut mimarinin yanıtlamadığı karar, ilgili 
 | Karar ve zamanı | Öneri | Doğrulama veya geri dönüş |
 |---|---|---|
 | K1 · veri yolu · **onaylandı 18.12.2026** | Nehir alanı 32 m’lik, sürümlü, taşınabilir parçalarda ([riverHabitat.ts](../../src/engine/water/ecosystem/riverHabitat.ts)). Göl alanının biçimi değişmez. | Node, worker ve editör aynı örneği verir. Uzun nehrin tamamını kapsayan dev bir XZ ızgarası yok. |
-| K2 · kayıt · **onaylandı 18.12.2026** | İsteğe bağlı `forge.riverEcosystem` bileşeni ve `*.riverecosystem.json` profili. Eski brief ve sahnede yokluk kapalıdır. Şema, çalışan ilk kesitle birlikte eklenir. | Eksik profil uyarılır, su ve kayıt korunur. Paket referansı yönü korunur. Önceki üretim aynı kimlikleri verir. |
+| K2 · kayıt · **onaylandı ve uygulandı 18.12.2026** | İsteğe bağlı `forge.riverEcosystem` bileşeni ve `*.riverecosystem.json` profili. Eski brief ve sahnede yokluk kapalıdır. Şema, çalışan ilk kesitle birlikte eklenir. | Eksik profil uyarılır, su ve kayıt korunur. Paket referansı yönü korunur. Önceki üretim aynı kimlikleri verir. |
 | K3 · C öncesi · sahiplik ve fizik | İlk kesitte mevcut dünya kayalarını sabit engel kabul et. PRE yalnız boş yerlere ekler. Çarpışmalı büyük türler için mevcut convex ve halka yolunu kullanma kararını tür başına kaydet. | Eski kayaları topluca silme. Kapalı durumda ek gövde yok. Kalite değişimi çarpışma konumunu değiştiremez. |
 | K4 · D öncesi · yerel düzenleme | Reach için kalıcı kimlik ve uç bağları, fırça için dünya XZ hücreleri, kilit için yalnız seçili istisnanın kimliği ve dönüşümü önerilir. | Hat bölündüğünde bağları yeniden eşle. Çözülemeyen kilidi kaybetmeden pasif ve uyarılı tut. Tek Undo önceki durumu getirir. |
-| K6 · şerit kenarı · **onaylandı ve uygulandı 18.12.2026** | Kenarı hâlâ ıslak olan her satır, 6 m içindeki kıyıya kadar uzar ([riverRibbon.ts](../../src/engine/water/riverRibbon.ts)). §01’deki “su korunur” kuralının tek istisnası. | Kıyı yoksa genişlik aynı. Şelale perdesi ve okyanus ağzının son kesimi yazılan genişlikte kalır. |
+| K6 · şerit kenarı · **onaylandı ve uygulandı 18.12.2026** | Kenarı hâlâ ıslak olan her satır, 6 m içindeki kıyıya kadar uzar ([riverRibbon.ts](../../src/engine/water/riverRibbon.ts)). §01’deki “su korunur” kuralının tek istisnası. | Kıyı yoksa genişlik aynı. Şelale perdesi yazılan genişlikte kalır. Son kesim de yalnız bir Ocean bu spline’ı `inlets` listesinde anıyorsa öyle kalır (`95876a78`). |
 | K5 · E öncesi · yüzey takibi | [River hareketi](../../src/render/water/waterMaterial.ts) ortalama şeritten sapar. Mevcut dalga verisi salt okunur paylaşılabiliyorsa yalnız bitki tarafında izle. | Dalga fazı veya yatak görünürlüğü güvenilir değilse ilgili katman ve kadraj açık kalır. Su shader’ı değişmez. |
 
 ## 13 — WebGPU performansı ve ölçüm protokolü
@@ -459,10 +459,15 @@ K1, K2 ve K6 18.12.2026’da onaylandı.
 - [ ] **PRE-01 · Islak sınır.** §12.2’nin ilk üç maddesini uygula. Bir kesitte iki kıyı, yerel kot, taban, eğim ve bilinmeyen bölgeler ayrı renklerde görülsün. Alt ve üst kotu farklı iki noktada tek göl kotuna düşülmediğini göster.
 - [ ] **PRE-02 · Akış.** Hız, normalize yön ve göreli etkiyi ayrı örnekle. +X, −X, +Z, −Z, sıfır hız ve eksik veri kontrollerini ekle. Okların yönünü mevcut su hareketiyle karşılaştır.
 - [ ] **PRE-03a · Reach ve PRE-06a · kıvrım.** İki bağlı reach, iki kıyı, karışım aralığı, düz kesim ve S dönüşü. Aynalanan sahnede iç/dış ve sağ/sol tutarlı yer değiştirir. Düz hatta birikim rastgele taraf seçmez.
-- [ ] **PRE-11a / PRE-12a · İlk uçtan uca kesit.** Bir deneme profili, tek mevcut bitki türü, aç/kapat, seed ve maske önizlemesi. Kayıt, yeniden açma ve Play’de aynı yerleşimi göster. Varsayılan kapalıyken gereksiz alan ve worker işi oluşturma.
-- [ ] **PRE-13a · Halka bağlantısı.** Alan parçalarını mevcut foliage hattına bağla. İş iptali, eski sürümü reddetme, tek sahiplik, komşu örnekleme ve silmeyi önce bir sınır hücresinde doğrula. Eksik parçada uyarı üret, kalan sahneyi çalıştır.
+- [x] **PRE-11a / PRE-12a · İlk uçtan uca kesit.** Bir deneme profili, tek mevcut bitki türü, aç/kapat, seed ve maske önizlemesi. Kayıt, yeniden açma ve Play’de aynı yerleşimi göster. Varsayılan kapalıyken gereksiz alan ve worker işi oluşturma.
+- [x] **PRE-13a · Halka bağlantısı.** Alan parçalarını mevcut foliage hattına bağla. İş iptali, eski sürümü reddetme, tek sahiplik, komşu örnekleme ve silmeyi önce bir sınır hücresinde doğrula. Eksik parçada uyarı üret, kalan sahneyi çalıştır.
 
 **Çıkış** · A2 örnekleri otomatik olarak doğrulanır. Bir nehirde yapılan düzenleme başka nehri ve gölü değiştirmez. İki yükleme sırasında aynı hücre özeti elde edilir. Yeni su çizim yolu yoktur.
+
+**Kalan sınırlar** · Ekosistem bileşeni olan nehrin suyunda arazinin otu, çalısı
+ve ağacı büyümez, taş ile döküntü kalır. Bileşensiz nehirde eski görünüm aynıdır.
+Profil World Builder’dan seçilmez (PRE-12b), bileşen Details’ten eklenir.
+Gönderim süresi G6 sınırının üstündedir ve PRE’den bağımsızdır.
 
 ### Faz C — İlk oynanabilir kesit, kayalık orman deresi
 
@@ -575,6 +580,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | B · [Kesit, kıyı çizgisi, akış ve kıvrım](../../src/engine/water/ecosystem/riverSections.ts) (PRE-01, PRE-02, PRE-06a’nın saf kısmı) | 13 yeni test ve 8 kontrol geometrisi geçti. Üç gerçek nehirde her sınır parçasının ıslak ve kuru yanı su sorgusuyla aynı, 0 uyuşmazlık. Nehir başına 13–16 ms. Şelale ve çıkış rampası ayrı tür. | Henüz ekranda bir şey yok | K1, K2 ve K6 kararı |
 | 18.12.2026 | K6 · Su kıyıya ulaşıyor | 3 yeni test ve mevcut 101 su testi geçti. Beş kadraj gerçek WebGPU’da hatasız. | Önce / sonra G1 ve G2’de görüldü, kullanıcı kabulü bekliyor | K1 parçaları |
 | 18.12.2026 | K1 · [Habitat parçaları](../../src/engine/water/ecosystem/riverHabitat.ts) (PRE-01 ve PRE-02’nin verisi) | 12 test. Üç gerçek nehirde ıslaklık, kot ve dikiş uyuşmazlığı 0, kıyı mesafesi kaba kuvvetle aynı. Nehir başına 57–108 parça, parça 46,8 KB, ortanca 0,7–1,0 ms. Analiz 45–85 ms. | Henüz ekranda bir şey yok | PRE-11a / 12a / 13a |
+| 18.12.2026 | PRE-11a / 12a / 13a · [Bileşen ve profil](../../src/features/water/schema.ts), [foliage bağlantısı](../../src/features/foliage/waterEcosystems.ts), Show > River Habitat (`95876a78`) | [Editör testi](../../tests/editor/riverEcosystem.spec.ts) gerçek WebGPU’da geçti: ekleme, tohum, Undo, kayıt, yeniden açma ve Play’de aynı yerleşim özeti, kapalıyken ilk hâl, susuz nehirde bekleme yok. Göl ve deniz editör testleri geçti. Habitat üretimi G1 / G2 nehirlerinde Node’da 125–186 ms, en uzun dilim ısınınca 3–7,5 ms, soğukta 14,7 ms, 3 MB. Kapalı / açık GPU p50: G1 14,35 / 14,48 ms, G2 11,40 / 11,40 ms. Gönderim p50: G1 10,6 / 10,8 ms, G2 7,0 / 7,2 ms. | G1 ve G2 kapalı / açık çekimleri kullanıcı kabulü bekliyor: `render-refs/candidates/2026-12-18T15-59*`, `T16-0*` | K3 kararı, sonra Faz C |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
