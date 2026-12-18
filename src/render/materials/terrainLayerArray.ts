@@ -49,35 +49,44 @@ export function terrainLayerArraySize(sources: readonly { width: number; height:
 }
 
 /** Bilinear resample of tiling RGBA8 pixels to `width × height`, wrapping at the edges. Same size is copied. */
-function resampleWrapped(source: TerrainLayerPixels, outWidth: number, outHeight: number): Uint8Array {
+function resampleWrapped(source: TerrainLayerPixels, outWidth: number, outHeight: number, out = new Uint8Array(outWidth * outHeight * 4)): Uint8Array {
   const { width, height, data } = source;
-  if (width === outWidth && height === outHeight) return data.slice(0, outWidth * outHeight * 4);
-  const out = new Uint8Array(outWidth * outHeight * 4);
+  if (width === outWidth && height === outHeight) {
+    out.set(data.subarray(0, out.length));
+    return out;
+  }
   const scaleX = width / outWidth;
   const scaleY = height / outHeight;
-  for (let y = 0; y < outHeight; y += 1) {
-    const sy = (y + 0.5) * scaleY - 0.5;
-    const y0f = Math.floor(sy);
-    const fy = sy - y0f;
-    const y0 = ((y0f % height) + height) % height;
-    const y1 = (y0 + 1) % height;
+  // Upscaling a detail atlas reuses each source row many times. Keep two
+  // horizontally filtered rows at full precision and round only on output.
+  const rowSize = outWidth * 4;
+  let top = new Float64Array(rowSize), bottom = new Float64Array(rowSize);
+  let previous = -1;
+  const filterRow = (y: number, row: Float64Array): void => {
     for (let x = 0; x < outWidth; x += 1) {
       const sx = (x + 0.5) * scaleX - 0.5;
       const x0f = Math.floor(sx);
       const fx = sx - x0f;
       const x0 = ((x0f % width) + width) % width;
-      const x1 = (x0 + 1) % width;
-      const a = (y0 * width + x0) * 4;
-      const b = (y0 * width + x1) * 4;
-      const c = (y1 * width + x0) * 4;
-      const d = (y1 * width + x1) * 4;
-      const o = (y * outWidth + x) * 4;
+      const a = (y * width + x0) * 4;
+      const b = (y * width + (x0 + 1) % width) * 4;
       for (let channel = 0; channel < 4; channel += 1) {
-        const top = data[a + channel]! + (data[b + channel]! - data[a + channel]!) * fx;
-        const bottom = data[c + channel]! + (data[d + channel]! - data[c + channel]!) * fx;
-        out[o + channel] = Math.round(top + (bottom - top) * fy);
+        row[x * 4 + channel] = data[a + channel]! + (data[b + channel]! - data[a + channel]!) * fx;
       }
     }
+  };
+  for (let y = 0; y < outHeight; y += 1) {
+    const sy = (y + 0.5) * scaleY - 0.5;
+    const y0f = Math.floor(sy);
+    const fy = sy - y0f;
+    const y0 = ((y0f % height) + height) % height;
+    if (y0 !== previous) {
+      if (previous >= 0 && (previous + 1) % height === y0) [top, bottom] = [bottom, top];
+      else filterRow(y0, top);
+      filterRow((y0 + 1) % height, bottom);
+      previous = y0;
+    }
+    for (let i = 0; i < rowSize; i += 1) out[y * rowSize + i] = Math.round(top[i]! + (bottom[i]! - top[i]!) * fy);
   }
   return out;
 }
@@ -229,7 +238,7 @@ export function createTerrainLayerArray(sources: readonly TerrainLayerSource[], 
   const size = terrainLayerArraySize(slices);
   const texels = size * size * 4;
   const data = new Uint8Array(texels * slices.length);
-  slices.forEach((slice, layer) => data.set(resampleTerrainLayer(slice, size), layer * texels));
+  slices.forEach((slice, layer) => resampleWrapped(slice, size, size, data.subarray(layer * texels, (layer + 1) * texels)));
   const texture = new DataArrayTexture(data, size, size, slices.length);
   texture.format = RGBAFormat;
   texture.type = UnsignedByteType;

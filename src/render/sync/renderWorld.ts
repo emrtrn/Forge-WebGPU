@@ -61,6 +61,7 @@ export interface RenderWorld {
   readonly scene: Scene;
   readonly root: Group;
   readonly resources: WorldResources;
+  deferFirstDraw?(): boolean;
   /** The output transform the frame is presented with, resolved each frame. */
   readonly output: RenderOutput;
   /** Absent in older host adapters means on. This world's authored scene gate. */
@@ -183,6 +184,20 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       ctx.services.provide(PortalSidesKey, zones);
       let readinessRevision = 0;
       const invalidateReadiness = () => { readinessRevision += 1; };
+      // LOD preprocessing can outlast every queued shader (notably road
+      // chunks). Keep Play waiting until the batch can enqueue its draws.
+      // A rejected LOD can still fall back to instancing, so it isn't an
+      // asset failure.
+      const drawing = options.triangles;
+      const triangles: TriangleDrawing | undefined = drawing && {
+        async prepare(...args) {
+          const done = resources.busy();
+          try { return await drawing.prepare(...args); }
+          finally { done(); }
+        },
+        update: (...args) => drawing.update(...args),
+        dispose: () => drawing.dispose(),
+      };
       const instances: RenderBindingInstance[] = bindings.map((binding) =>
         binding.create({
           world: view, scene, root, late, resources, lighting, environment: environment.environment, output, planarReflections,
@@ -193,7 +208,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
           ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(options.prepare!(objects, scene, signal)) } : {}),
-          ...(options.triangles ? { triangles: options.triangles } : {}),
+          ...(triangles ? { triangles } : {}),
           ...(options.staticPath ? { staticPath: options.staticPath } : {}),
           ...(options.cameraViews ? { cameraViews: options.cameraViews } : {}),
           ...(options.gpuDriven ? { gpuDriven: options.gpuDriven } : {}),
@@ -210,6 +225,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       });
       const world: RenderWorld = {
         name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
+        deferFirstDraw: () => instances.some((instance) => instance.deferFirstDraw?.()),
         ...(terrainSurface ? { terrainSurface } : {}),
         get terrainShading() { return terrainBinding?.terrainShading?.() ?? null; },
         planarCaptureCount: () => planarReflections.sourceCount,

@@ -214,7 +214,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         } else if (isGrass && rootTint) {
           const painted = paintedLeaf(material);
           material.colorNode = vec4(rootTint(painted.rgb), painted.a);
-        } else if (isWood) woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
+        } else if (isWood && role !== "shadow") woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
         return swayed;
       };
     },
@@ -249,12 +249,15 @@ function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">,
   const jitter = hash(seed).sub(0.5).mul(0.24);
   const keep = clamp(leaf.x.add(jitter), 0.001, 0.999).lessThan(look.foliage);
   material.maskShadowNode = material.maskShadowNode ? (material.maskShadowNode as Node<"bool">).and(keep) : keep;
+  // Shadow draws use the original cutout alpha and seasonal mask. Avoid
+  // pulling the entire tinted, snow-covered colour into three's alpha read.
+  if (role === "shadow") return;
   const { rgb: painted, a } = rootTint ? paintedLeaf(material) : rgbOf(material);
   const rgb = crown ? termAlbedo(painted) : painted;
   const shade = crown ? crownShade(leaf.y, look.crownDepth) : null;
   let tinted = shade ? seasonTint(rgb, look.tint).mul(instanceTone(seed)).mul(shade) : rgb.mul(look.tint).mul(float(0.85).add(leaf.y.mul(0.3)));
   let visible = keep, fruitWeight: Node<"float"> | null = null;
-  if (dots && role !== "shadow") {
+  if (dots) {
     const coords = uv(), compressed = (dots.map as Texture & { isCompressedTexture?: boolean }).isCompressedTexture === true;
     const sample = texture(dots.map, compressed ? coords : vec2(coords.x, float(1).sub(coords.y)));
     const pick = fract(leaf.x.mul(57.31).add(hash(seed.add(71))));
@@ -269,7 +272,7 @@ function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">,
   }
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(visible) : visible;
   if (rootTint) tinted = rootTint(tinted);
-  if (shade && role !== "shadow") {
+  if (shade) {
     const open = material as unknown as Crowned;
     // The crown's normal on both sides of a card, with the painted leaves' own tilt over it.
     const detail = open.normalNode ? open.normalNode.sub(negateOnBackSide(normalViewGeometry)).mul(crownTerms.normalMap) : null;

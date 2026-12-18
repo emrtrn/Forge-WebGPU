@@ -520,6 +520,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     material.roughnessNode = lit.roughness;
     material.emissiveNode = rutLight ? lit.emissive.add(rutLight) : lit.emissive;
   }
+  // Three reads colorNode.a even for opaque casters. Terrain alpha is always
+  // one. Keep the layer, weather and water graphs out of the shadow fragment
+  // shader while retaining the hole mask and displaced vertices in both passes.
+  material.colorNode = Fn(([lit]: AnyNode[], builder: { material?: { isShadowPassMaterial?: boolean } }) =>
+    builder.material?.isShadowPassMaterial ? vec4(1) : lit)(material.colorNode);
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   return {
     material,

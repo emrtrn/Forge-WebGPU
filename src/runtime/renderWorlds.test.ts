@@ -11,6 +11,7 @@ import { createResourceCache, resourceKey } from "../render/resources/resourceCa
 import type { ModelSource, ModelTemplate } from "../render/resources/worldResources.ts";
 import { defineRenderBinding } from "../render/sync/renderBinding.ts";
 import { createRenderFeature, type RenderWorld } from "../render/sync/renderWorld.ts";
+import type { TriangleDrawing } from "../render/triangles/triangleDrawing.ts";
 import { createWorld } from "./world.ts";
 
 const MESH = assetId("7");
@@ -65,6 +66,34 @@ function boot(name: string, features: FeatureDef[], render: FeatureDef) {
 }
 
 describe("render worlds share the host's resource cache", () => {
+  test("LOD preprocessing keeps Play pending until a batch can warm up or fall back", async () => {
+    const cache = createResourceCache();
+    let reject!: (error: Error) => void;
+    let preparation!: ReturnType<TriangleDrawing["prepare"]>;
+    const binding = defineRenderBinding({
+      feature: "test.meshes",
+      create(ctx) {
+        const source = {} as Parameters<TriangleDrawing["prepare"]>[0];
+        preparation = ctx.triangles!.prepare(source);
+        return {};
+      },
+    });
+    const render = createRenderFeature({
+      cache, models: { load: async () => template() }, bindings: [binding], features: [meshes],
+      name: "a", camera: () => null, quality: () => resolveQualitySettings("high"),
+      triangles: {
+        prepare: () => new Promise((_, fail) => { reject = fail; }),
+        update() {}, dispose() {},
+      },
+    });
+    const world = boot("a", [meshes], render);
+    expect(cache.stats().pending).toBe(1);
+    reject(new Error("use instancing"));
+    await expect(preparation).rejects.toThrow("use instancing");
+    expect(cache.stats()).toMatchObject({ pending: 0, failed: 0 });
+    world.dispose();
+  });
+
   test("one load, a use per world; disposing one world leaves the other drawn", async () => {
     const cache = createResourceCache();
     let loads = 0;

@@ -54,6 +54,23 @@ describe("terrain layer array", () => {
     expect(resampleTerrainLayer(flat, 7).every((value) => value === 77)).toBe(true);
   });
 
+  test("row reuse keeps the wrapped bilinear result byte-exact for upscaling and downscaling", () => {
+    for (const [width, height, size] of [[3, 2, 11], [3, 7, 2], [1, 1, 4], [5, 3, 3]] as const) {
+      const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => (i * 149) % 256);
+      const expected = new Uint8Array(size * size * 4);
+      for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+        const u = (x + 0.5) * (width / size) - 0.5, v = (y + 0.5) * (height / size) - 0.5;
+        const left = Math.floor(u), top = Math.floor(v);
+        for (let c = 0; c < 4; c += 1) {
+          const pixel = (i: number, j: number) => data[4 * (((j + height) % height) * width + (i + width) % width) + c]!;
+          const row = (j: number) => pixel(left, j) + (pixel(left + 1, j) - pixel(left, j)) * (u - left);
+          expected[4 * (y * size + x) + c] = Math.round(row(top) + (row(top + 1) - row(top)) * (v - top));
+        }
+      }
+      expect(resampleTerrainLayer({ width, height, data }, size)).toEqual(expected);
+    }
+  });
+
   test("a flip reverses rows; data textures read without a canvas; unreadable sources give null", () => {
     const rows = { width: 1, height: 3, data: new Uint8Array([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]) };
     expect([...flipTerrainLayerRows(rows).data]).toEqual([3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1]);

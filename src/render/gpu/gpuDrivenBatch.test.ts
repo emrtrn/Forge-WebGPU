@@ -23,6 +23,30 @@ describe("gpu-driven batch", () => {
     return batch;
   };
 
+  test("one grounded chunk shares its material across LODs and follows its terrain without owning the material", () => {
+    const material = new MeshBasicNodeMaterial();
+    let disposed = false;
+    material.addEventListener("dispose", () => { disposed = true; });
+    const part = { geometry: new BoxGeometry(), material, local: new Matrix4().makeTranslation(2, 0, 0), name: "road" };
+    const batch = createGpuDrivenBatch({} as WebGPURenderer, {
+      name: "road", parent: new Group(), distanceMode: "scaled", bounds: { center: [2, 0, 0], radius: 1 },
+      singlePlacement: true, capacity: 1, castShadow: false, lods: [[part], [part]],
+    });
+    batch.setDistances({ fadeStart: 1e8, cullEnd: 1e8, lodStarts: [30] });
+    const handle = batch.instances.add(at(-10));
+    expect(batch.prepare([MAIN, SHADOW])).toHaveLength(DISPATCHES);
+    expect(batch.allMeshes).toHaveLength(2);
+    expect(batch.allMeshes.every((mesh) => mesh.material === material)).toBe(true);
+    expect(batch.meshes[0]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -10]);
+    batch.instances.move(handle, at(-50));
+    batch.prepare([MAIN]);
+    expect(batch.meshes[1]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -50]);
+    batch.dispose();
+    expect(disposed).toBe(false);
+    material.dispose();
+    part.geometry.dispose();
+  });
+
   test("a view that draws nothing dispatches its cull once, then not until it draws (ALWR)", async () => {
     const batch = make();
     const [handle] = batch.instances.addMany(at(-10), 1);

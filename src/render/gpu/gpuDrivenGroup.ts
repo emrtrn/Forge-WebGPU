@@ -296,8 +296,11 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
   const entriesOf = (view: View): SurfaceMesh[] => [...view.slots.values()].flatMap((slots) => [...slots.values()]);
   const dropMesh = ({ mesh }: SurfaceMesh): void => {
     mesh.removeFromParent();
-    mesh.material.dispose();
     disposePoolGeometry(renderer, mesh.geometry);
+  };
+  const dropSurface = (slots: Map<number, SurfaceMesh>): void => {
+    slots.values().next().value?.mesh.material.dispose();
+    for (const entry of slots.values()) dropMesh(entry);
   };
   const syncView = (view: View, changedPools: ReadonlySet<Surface>): void => {
     const depthOnly = depthOnlyView(view.role);
@@ -307,7 +310,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     args.fill(0);
     for (const [surface, slots] of view.slots) {
       if (live.has(surface)) continue;
-      for (const entry of slots.values()) dropMesh(entry);
+      dropSurface(slots);
       view.slots.delete(surface);
     }
     for (const surface of live) {
@@ -325,6 +328,10 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       }
       const slots = view.slots.get(surface) ?? new Map<number, SurfaceMesh>();
       view.slots.set(surface, slots);
+      // The surface key already includes the source material, local matrix
+      // and vertex layout. firstInstance selects the LOD's visible list, so
+      // all levels of this surface can share the view's shading graph.
+      const material = slots.values().next().value?.mesh.material ?? view.materialOf(surface.rows[0]!);
       for (const [lod, entry] of slots) {
         if (byLod.has(lod)) continue;
         dropMesh(entry);
@@ -343,7 +350,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         }
         const row = rows[0]!;
         const offsets: number[] = [];
-        const mesh = new Mesh(geometryForPool(surface.pool).setIndirect(view.args, offsets), view.materialOf(row));
+        const mesh = new Mesh(geometryForPool(surface.pool).setIndirect(view.args, offsets), material);
         mesh.name = `${firstName}/${view.role}${view.layer}/lod${lod}/${row.part.name}`;
         mesh.visible = false;
         mesh.frustumCulled = false;
@@ -559,7 +566,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
 
   function releaseGroup(): void {
     for (const view of views.values()) {
-      for (const entry of entriesOf(view)) dropMesh(entry);
+      for (const slots of view.slots.values()) dropSurface(slots);
       for (const node of view.dispatches) node.dispose();
       view.disposeVisible();
       view.args.dispose();

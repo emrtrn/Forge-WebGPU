@@ -264,6 +264,8 @@ export interface GpuDrivenBatchOptions {
   /** Batches with this key and parent can share draws when their shading and view settings agree. */
   readonly group?: string;
   readonly capacity?: number;
+  /** One unfaded placement without instance shading or colour. Its draws can share the source material. */
+  readonly singlePlacement?: boolean;
   /** Optional source-slot RGB, compacted with the visible list (R7). */
   readonly instanceColors?: InstancedBufferAttribute;
   /** The host's zone masks (plan 5c R9b, `ZONE_MASK_WORDS` × 2 u32): each instance's zone slot (extras.z) is culled by them. */
@@ -618,8 +620,12 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     const sources = new Map<string, NodeMaterial>();
     draws.forEach((draw, index) => {
       const key = `${draw.lod}/${options.lods[draw.lod]!.indexOf(draw.part)}/${draw.material.uuid}`;
+      // A grounded road chunk still uses indirect culling and LOD selection,
+      // but the selected instance is always slot zero. Let three reuse one
+      // material across chunks and LODs instead of building a graph per draw.
+      // The source owns that material; only clones go into view.materials.
       let material = sources.get(key);
-      if (!material) {
+      if (!material && (!options.singlePlacement || shadow)) {
         material = cloneNodeMaterial(renderer, draw.material, options.name);
         // The vertex's instance: its LOD's visible list at instance_index; the fragment reads it flat.
         // The LOD is a uniform: a part's LOD clones share one program and pipeline (P0, first use).
@@ -669,7 +675,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       // One geometry object per draw (the indirect offset is the geometry's), sharing the part's buffers.
       const geometry = indirectGeometry(draw.part.geometry);
       geometry.setIndirect(view.args, index * ARGS * 4);
-      const mesh = new Mesh(geometry, material);
+      const mesh = new Mesh(geometry, material ?? draw.material);
       mesh.name = `${label}/lod${draw.lod}/${draw.part.name}`;
       mesh.frustumCulled = false;
       mesh.castShadow = shadow;
@@ -678,7 +684,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       mesh.layers.set(view.layer);
       if (!shadow) mesh.renderOrder = options.lodOrder?.[draw.lod] ?? 0;
       if (options.source !== undefined) mesh.userData[SCENE_SOURCE_KEY] = options.source;
-      (bundle && !material.transparent ? bundle : options.parent).add(mesh);
+      (bundle && !mesh.material.transparent ? bundle : options.parent).add(mesh);
       view.meshes.push(mesh);
     });
     view.built = instances.generation;
@@ -789,7 +795,11 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount) : 0;
         view.empty = true;
         view.meshes.forEach((mesh, at) => {
-          const { lod, material } = draws[at]!;
+          const { lod, material, part } = draws[at]!;
+          if (options.singlePlacement && !depthOnlyView(view.role)) {
+            mesh.matrix.fromArray(instances.matrixBuffer.array).multiply(part.local);
+            mesh.matrixWorldNeedsUpdate = true;
+          }
           const visible = shown && ((occupied >> lod) & 1) === 1 && lodHasRange(starts, lod, distances.cullEnd);
           // A recorded bundle does not see its meshes come and go (5.3).
           if (bundle && visible !== mesh.visible && mesh.parent === bundle) bundleDirty = true;

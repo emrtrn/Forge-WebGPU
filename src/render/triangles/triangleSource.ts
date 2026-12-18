@@ -39,14 +39,16 @@ export function createTriangleSource(dev: boolean) {
   };
   const load = async (input: TriangleInput): Promise<TriangleData> => {
     if (disposed) throw new Error("triangles: source disposed");
-    const key = triangleKey(input), signature = triangleSignature(input);
     index ??= fetch(`${base}index.json`, { headers }).then(async (response) => new Set(response.ok ? await response.json() as string[] : [])).catch(() => new Set<string>());
-    if ((await index).has(key)) {
+    const keys = await index;
+    if (!keys.size) { stats.generated += 1; return prepare(input); }
+    const key = triangleKey(input);
+    if (keys.has(key)) {
       try {
         const response = await fetch(`${base}${key}.json`, { headers });
         if (response.ok) {
           const artifact = await response.json() as { signature: string; data: TriangleData };
-          if (artifact.signature === signature && artifact.data.version === TRIANGLE_VERSION && artifact.data.key === key) { stats.hits += 1; return artifact.data; }
+          if (artifact.signature === triangleSignature(input) && artifact.data.version === TRIANGLE_VERSION && artifact.data.key === key) { stats.hits += 1; return artifact.data; }
         }
       } catch { /* Offline / stale derived data is regenerated. */ }
     }

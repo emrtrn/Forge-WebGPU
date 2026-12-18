@@ -73,8 +73,12 @@ describe("GPU-driven family", () => {
     group.prepare([MAIN, SHADOW]);
     expect(a!.meshes).toEqual(b!.meshes);
     expect(a!.meshes).toHaveLength(3);
+    expect(new Set(a!.meshes.map((mesh) => mesh.material)).size).toBe(1);
+    const released = vi.fn();
+    (a!.meshes[0]!.material as MeshBasicNodeMaterial).addEventListener("dispose", released);
     const depth = meshesAt(a!.allMeshes, SHADOW.layer);
     expect(depth).toHaveLength(1);
+    expect(depth[0]!.material).not.toBe(a!.meshes[0]!.material);
     expect(depth[0]!.geometry.indirectOffset).toHaveLength(6);
     for (const mesh of a!.meshes) {
       expect(mesh.geometry.indirectOffset).toHaveLength(2);
@@ -83,6 +87,7 @@ describe("GPU-driven family", () => {
       expect(mesh.geometry.attributes.normal).toBeInstanceOf(InterleavedBufferAttribute);
     }
     group.dispose();
+    expect(released).toHaveBeenCalledOnce();
   });
 
   test("one shadow mesh, one mesh per lit LOD, and member-specific rows and counts", async () => {
@@ -166,7 +171,7 @@ describe("GPU-driven family", () => {
     expect(a.meshes[0]!.geometry.indirectOffset).toEqual([0, 2 * stride]);
   });
 
-  test("camera readying defers surface disposal and new surfaces invalidate readiness", () => {
+  test.each([true, false])("camera readying defers disposal until attach and the last LOD releases the surface (retain far LOD: %s)", (retainFar) => {
     const { group, first, options, add } = harness();
     const a = add(first, 30);
     a.instances.add(at(-10));
@@ -175,18 +180,27 @@ describe("GPU-driven family", () => {
     const camera = group.readyViews([CAMERA]);
     const [held] = camera.meshes[0]!;
     const released = vi.fn();
+    const geometryReleased = vi.fn();
+    held!.geometry.addEventListener("dispose", geometryReleased);
     (held!.material as MeshBasicNodeMaterial).addEventListener("dispose", released);
     const other = options("other");
     other.lods[0]![0]!.geometry.setAttribute("extra", new BoxGeometry().attributes.position!);
+    if (!retainFar) other.lods[1]![0]!.geometry.setAttribute("extra", new BoxGeometry().attributes.position!);
     const b = add(other, 30);
     a.dispose();
     group.prepare([MAIN]);
     expect(released).not.toHaveBeenCalled();
+    expect(geometryReleased).not.toHaveBeenCalled();
     expect(group.cameraRevision).toBe(known);
     camera.attach();
-    expect(released).toHaveBeenCalledOnce();
+    expect(geometryReleased).toHaveBeenCalledOnce();
+    expect(released).toHaveBeenCalledTimes(retainFar ? 0 : 1);
     expect(group.cameraRevision).toBeGreaterThan(known);
-    expect(meshesAt(b.allMeshes, CAMERA.layer)).toHaveLength(2);
+    const live = meshesAt(b.allMeshes, CAMERA.layer);
+    expect(live).toHaveLength(2);
+    expect(live.some((mesh) => mesh.material === held!.material)).toBe(retainFar);
+    b.dispose();
+    expect(released).toHaveBeenCalledOnce();
   });
 
   test.each([true, false])("the host groups eligible members only with indirect-first-instance (%s)", (feature) => {

@@ -426,6 +426,54 @@ describe("bootGame", () => {
       }
     });
 
+    test("new cells can grow both loading queues without moving progress backward or exposing the scene early", async () => {
+      const { render } = fakeRender([]);
+      const scene = { loaded: 30, pending: 5, failed: 0, warmups: { completed: 5, total: 10, partial: 0 } };
+      let ready = false;
+      const updates: { message: string; value: number; detail: string }[] = [];
+      const { options, step, shown } = harness({ render: { ...render, ready: () => ready, sceneProgress: () => scene } });
+      const game = await bootGame({
+        ...options, screen: { ...options.screen, progress: (message, value, detail = "") => updates.push({ message, value, detail }) },
+      });
+      try {
+        Object.assign(scene, { activity: "Preparing roads" });
+        step(16);
+        expect(updates.at(-1)!.message).toBe("Preparing roads");
+        const first = updates.at(-1)!.value;
+        Object.assign(scene, { activity: undefined });
+        scene.pending = 35;
+        scene.warmups.total = 40;
+        step(32);
+        expect(updates.at(-1)!.value).toBeGreaterThanOrEqual(first);
+        expect(updates.at(-1)!.detail).toContain("5 / 40");
+        expect(updates.at(-1)!.message).toBe("Preparing scene graphics");
+        scene.warmups.partial = 0.75;
+        step(34);
+        const during = updates.at(-1)!.value;
+        expect(during).toBeGreaterThan(first);
+        scene.warmups.partial = 0;
+        step(36);
+        expect(updates.at(-1)!.value).toBe(during);
+        scene.warmups.completed = 6;
+        step(40);
+        expect(updates.at(-1)!.value).toBeGreaterThan(first);
+        scene.pending = 1;
+        scene.warmups.completed = 39;
+        step(48);
+        expect(updates.at(-1)!.value).toBeGreaterThan(first);
+        scene.pending = 0;
+        scene.warmups.completed = 40;
+        step(64);
+        expect(updates.at(-1)!.value).toBeLessThan(1);
+        expect(shown).toEqual([]);
+        ready = true;
+        step(80);
+        expect(shown).toEqual([{ kind: "clear", title: "" }]);
+      } finally {
+        game?.stop();
+      }
+    });
+
     test("a lost device stops the loop for good, ends play and offers a reload", async () => {
       const log: string[] = [];
       const { render, lose } = fakeRender(log);

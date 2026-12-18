@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { cachedTriangles, prepareTriangleModels } from "./triangleCache.ts";
+import { cachedTriangleKeys } from "./devTriangles.ts";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { shapeMesh } from "../../src/engine/procgen/shapePrimitives.ts";
 
@@ -31,7 +32,11 @@ test("Node model preprocessing publishes the same derivatives for cache and stat
     doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(primitive)));
     const file = join(dir, "sphere.glb"), cache = join(dir, "cache"), out = join(dir, "out");
     await new NodeIO().write(file, doc);
+    expect(await cachedTriangleKeys(cache)).toEqual([]);
     const keys = await prepareTriangleModels([file], cache, out); expect(keys).toHaveLength(1);
+    await writeFile(join(cache, "index.json"), "[]");
+    await writeFile(join(cache, "0123456789abcdef.json.tmp"), "");
+    expect(await cachedTriangleKeys(cache)).toEqual(keys);
     expect(await readFile(join(cache, `${keys[0]}.json`), "utf8")).toBe(await readFile(join(out, `${keys[0]}.json`), "utf8"));
     expect(JSON.parse(await readFile(join(out, "index.json"), "utf8"))).toEqual(keys);
     const empty = join(dir, "empty"); expect(await prepareTriangleModels([], cache, empty)).toEqual([]);

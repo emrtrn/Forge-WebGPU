@@ -4,11 +4,14 @@ import { createServices, type ActorId } from "../../core/index.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import type { WorldTerrainSpline } from "../../engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
+import { captureSplineTerrain } from "../../engine/terrain/terrainSplineMeshes.ts";
 import { modelMaterialSlots } from "../resources/modelSetup.ts";
 import type { ModelTemplate, WorldResources } from "../resources/worldResources.ts";
 import { instanceActorsOf } from "./pickTags.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
 import { createRoadMeshes, roadMeshPart } from "./roadMeshes.ts";
+import { buildRoadGeometry } from "./roadGeometry.ts";
+import { roadGeometryKey } from "./roadGeometryCache.ts";
 
 const ROAD = "ast_00000000000000000000000000000001";
 
@@ -59,6 +62,55 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const camera = new PerspectiveCamera();
 
 describe("spline meshes", () => {
+  test("the editor and Play reuse unchanged roads regardless of tile load order, but edits invalidate them", async () => {
+    const document = createFlatWorldTerrain({ name: "Valley", tilesX: 2, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
+    document.def.origin = [0, 0, 0];
+    document.def.splines = [road(true)];
+    const terrain = await captureSplineTerrain(document);
+    expect(terrain.tiles.size).toBe(2);
+    const part = roadMeshPart({ geometry: new BoxGeometry(4, 0.2, 10), local: new Matrix4() });
+    const job = { terrain, models: new Map([[ROAD, { parts: [part] }]]), cellSize: 128, physics: true };
+    const key = await roadGeometryKey(job);
+    const editor = structuredClone(job);
+    editor.physics = false;
+    editor.terrain.tiles = new Map([...editor.terrain.tiles].reverse());
+    expect(await roadGeometryKey(editor)).toBe(key);
+    expect(await roadGeometryKey({ ...job, cellSize: 64 })).not.toBe(key);
+    const heights = terrain.tiles.get("0_0")!.heights;
+    heights[1] = 0.001;
+    expect(await roadGeometryKey(job)).not.toBe(key);
+    heights[1] = 0;
+    const before = part.indices[0]!;
+    part.indices[0] = before + 1;
+    expect(await roadGeometryKey(job)).not.toBe(key);
+    part.indices[0] = before;
+    expect(await roadGeometryKey(job)).toBe(key);
+    const spline = terrain.def.splines![0]!;
+    spline.points[0]!.position = [8, 1, 21];
+    expect(await roadGeometryKey(job)).not.toBe(key);
+    spline.segments[0]!.mesh!.collision = false;
+    expect(await roadGeometryKey(job)).not.toBe(await roadGeometryKey({ ...job, physics: false }));
+  });
+
+  test("a cloned road job keeps visual chunks together while respecting collision opt-outs", async () => {
+    const document = createFlatWorldTerrain({ name: "Valley", tilesX: 2, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
+    document.def.origin = [0, 0, 0];
+    const spline = road(true);
+    document.def.splines = [spline];
+    const part = roadMeshPart({ geometry: new BoxGeometry(4, 0.2, 10, 1, 1, 4), local: new Matrix4() });
+    const models = new Map([[ROAD, { parts: [part] }]]);
+    const build = async () => buildRoadGeometry(structuredClone({
+      terrain: await captureSplineTerrain(document), models, cellSize: 128, physics: true,
+    }));
+    const full = await build();
+    expect(full.visible.chunks).toHaveLength(2);
+    expect(full.collision).toBe(full.visible);
+    spline.segments[1]!.mesh!.collision = false;
+    const mixed = await build();
+    expect(mixed.visible.chunks).toEqual(full.visible.chunks);
+    expect(mixed.collision.chunks).toHaveLength(1);
+  });
+
   test("a bent road draws as chunks around the terrain's centre, its model's material, unpicked; a rebuild swaps and frees", async () => {
     const { def, root, uses, make, meshes, busy } = harness();
     def.splines = [road(true)];

@@ -104,6 +104,8 @@ export function createTriangleDrawing(renderer: WebGPURenderer, gpu: GpuDrivenDr
       const sphere = source.geometry.boundingSphere!.clone().applyMatrix4(local);
       const localScale = local.getMaxScaleOnAxis();
       const batch = gpu.createBatch({ name: root.name, parent: root, capacity: source.instanceMatrix.count, bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius }, distanceMode: "scaled", castShadow: source.castShadow, bundle,
+        // A one-slot source cannot gain a second placement without a rebuild.
+        singlePlacement: source.instanceMatrix.count === 1 && !source.castShadow && !source.instanceColor && cullDistance === null && !bundle,
         // Plan phase W3: a static batch that blocks precipitation does so on this path too.
         precipitationCover: source.userData[COVER_KEY] === true,
         ...(source.instanceColor ? { instanceColors: source.instanceColor } : {}),

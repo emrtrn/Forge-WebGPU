@@ -46,7 +46,7 @@ export interface ShadowWarmup {
    * `scene`'s shadow casting lights; nothing when shadows are off or no light casts one. The
    * objects are detached (the host's staging group, `home`) and go back there.
    */
-  compile(objects: readonly Object3D[], scene: Scene, home: Group): Promise<void>;
+  compile(objects: readonly Object3D[], scene: Scene, home: Group, progress?: (event: ProgressEvent) => void): Promise<void>;
   dispose(): void;
 }
 
@@ -106,7 +106,7 @@ export function createShadowWarmup(renderer: WebGPURenderer): ShadowWarmup {
   };
 
   return {
-    compile(objects, scene, home) {
+    compile(objects, scene, home, progress) {
       if (!renderer.shadowMap.enabled || !shadowNodesOf) return Promise.resolve();
       const lights = (renderer.lighting.getNode(scene) as unknown as { getLights(): Light[] }).getLights();
       const caster = lights.find((light) => light.castShadow && (light as { shadow?: unknown }).shadow);
@@ -133,7 +133,7 @@ export function createShadowWarmup(renderer: WebGPURenderer): ShadowWarmup {
         scene.background = null;
         (scene as Scene & { backgroundNode: unknown }).backgroundNode = null;
         // compileAsync takes the objects, materials and state before its first await.
-        compiled = renderer.compileAsync(group, camera, scene).then(() => {});
+        compiled = renderer.compileAsync(group, camera, scene, progress).then(() => {});
       } finally {
         scene.background = background;
         (scene as Scene & { backgroundNode: unknown }).backgroundNode = backgroundNode;

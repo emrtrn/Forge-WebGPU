@@ -25,7 +25,7 @@ const GPU_SAMPLES = 120;
 
 export interface PerfSampler {
   /** After a frame was drawn; `now` in ms. */
-  frame(now: number): void;
+  frame(now: number, loading?: boolean): void;
   /** Frames recorded so far. */
   readonly frames: number;
   /** Frame times over the default window (the quality driver reads it). */
@@ -72,9 +72,10 @@ export function createPerfSampler(
   };
 
   return {
-    frame(now) {
-      if (last !== null) monitor.record(now - last);
-      last = now;
+    frame(now, loading = false) {
+      // Deliberately sparse draws behind the boot screen are not gameplay FPS.
+      if (!loading && last !== null) monitor.record(now - last);
+      last = loading ? null : now;
       sampleGpu();
       if (now < nextPublish) return;
       nextPublish = now + PUBLISH_MS;

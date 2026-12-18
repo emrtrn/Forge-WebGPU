@@ -90,6 +90,8 @@ export interface InstanceBatchOptions {
   readonly source?: string;
   readonly parent: Object3D;
   readonly castShadow: boolean;
+  /** Allocate just one slot for a single chunk. Adding another forces a normal rebuild. */
+  readonly singlePlacement?: boolean;
   readonly shadowCasters?: InstancedShadowCasters;
   readonly invalidateReadiness?: () => void;
   /** False: what it draws is not picked or outlined (a terrain's spline meshes). Default true. */
@@ -295,7 +297,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       const s12 = path === "s12-gpu" && (cullOnly || s12CellSize() > 0);
       if (count > capacity || needsColor !== colored || meshes.length === 0 || s12 !== cullOnly) {
         removeMeshes(true);
-        capacity = capacityFor(count);
+        capacity = options.singlePlacement && count === 1 ? 1 : capacityFor(count);
         colored = needsColor;
         // R9.3 / R9.4: decided per set; the LOD path fades and culls on the GPU itself.
         cullOnly = s12;

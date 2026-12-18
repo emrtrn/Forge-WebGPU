@@ -167,7 +167,8 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
         framed = true;
       }
       viewModelLayer?.update(viewModel ?? null);
-      host.frame(now);
+      // Always draw the final consecutive frames at full cadence.
+      host.frame(now, !ready && pending > 0);
       if (ready) return;
       settledFrames = pending === 0 ? settledFrames + 1 : 0;
       if (settledFrames >= READY_FRAMES && !host.lost) {

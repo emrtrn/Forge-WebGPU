@@ -11,20 +11,43 @@ const BUTTON = "font: 14px system-ui, sans-serif; margin: 0 0 12px; padding: 6px
 export function createBootScreen(document: Document, root: HTMLElement): BootScreen {
   const loading = document.createElement("section");
   loading.setAttribute("data-testid", "boot-progress");
-  loading.setAttribute("role", "status");
-  loading.style.cssText = BOX;
-  const bar = document.createElement("progress");
-  bar.max = 1;
-  bar.setAttribute("aria-label", "Loading progress");
-  const stage = document.createElement("p");
-  loading.append(stage, bar);
+  loading.style.cssText = BOX + "display: grid; place-items: center; background: radial-gradient(ellipse at center, #1c2432, #111419 75%);";
   const text = (tag: string, content: string, css = ""): HTMLElement => {
     const element = document.createElement(tag);
     element.textContent = content;
     if (css !== "") element.style.cssText = css;
     return element;
   };
+  const panel = text("div", "", "width: min(100%, 440px); min-width: 0; font-variant-numeric: tabular-nums;");
+  const row = "display: flex; justify-content: space-between; align-items: baseline; gap: 12px;";
+  const header = text("div", "", row + "font-size: 18px; font-weight: 600; color: #f1f5fc;");
+  const stage = text("span", "");
+  stage.setAttribute("role", "status");
+  const percent = text("span", "", "color: #85b5ff;");
+  header.append(stage, percent);
+  const bar = document.createElement("progress");
+  bar.max = 1;
+  bar.setAttribute("aria-label", "Loading progress");
+  bar.style.cssText = "display: block; width: 100%; height: 14px; margin: 12px 0; color-scheme: dark; accent-color: #5899ff;";
+  const footer = text("div", "", row + "min-height: 1.5em; color: #b4c0d2; font-size: 13px;");
+  const detail = text("span", "");
+  const clock = text("span", "", "display: flex; align-items: center; gap: 7px; white-space: nowrap;");
+  const spinner = text("span", "", "width: 10px; height: 10px; border: 2px solid #3a475c; border-top-color: #85b5ff; border-radius: 50%;");
+  const elapsed = text("span", "");
+  clock.append(spinner, elapsed);
+  footer.append(detail, clock);
+  panel.append(header, bar, footer);
+  loading.append(panel);
+  let timer: number | undefined;
+  let spin: Animation | undefined;
+  const stopTimer = () => {
+    spin?.cancel();
+    spin = undefined;
+    if (timer !== undefined) document.defaultView?.clearInterval(timer);
+    timer = undefined;
+  };
   const show = (kind: "info" | "error", title: string, message: string, details: readonly string[], reload = false): void => {
+    stopTimer();
     const box = document.createElement("section");
     box.setAttribute("data-testid", `boot-${kind}`);
     box.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -45,12 +68,31 @@ export function createBootScreen(document: Document, root: HTMLElement): BootScr
   };
   return {
     info: (title, message) => show("info", title, message, []),
-    progress(message, fraction) {
-      stage.textContent = message;
-      bar.value = fraction;
-      if (loading.parentElement !== root) root.replaceChildren(loading);
+    progress(message, fraction, description = "") {
+      if (stage.textContent !== message) stage.textContent = message;
+      if (detail.textContent !== description) detail.textContent = description;
+      const label = `${(fraction * 100).toFixed(description ? 1 : 0)}%`;
+      if (percent.textContent !== label) {
+        bar.value = fraction;
+        percent.textContent = label;
+      }
+      if (loading.parentElement !== root) {
+        root.replaceChildren(loading);
+        if (document.defaultView?.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+          spin = spinner.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 950, iterations: Infinity });
+        }
+        const start = performance.now();
+        elapsed.textContent = "0:00";
+        timer = document.defaultView?.setInterval(() => {
+          const seconds = Math.floor((performance.now() - start) / 1000);
+          elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+        }, 1000);
+      }
     },
     error: (view: BootErrorView) => show("error", view.title, view.message, view.details, view.reload === true),
-    clear: () => root.replaceChildren(),
+    clear() {
+      stopTimer();
+      root.replaceChildren();
+    },
   };
 }

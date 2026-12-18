@@ -55,6 +55,15 @@ export async function prepareTerrainSplineMeshSource(
   load?: (key: string) => Promise<TerrainTileData>,
   roadModuleRadii?: ReadonlyMap<string, number>,
 ): Promise<TerrainSplineMeshSource> {
+  return terrainSplineMeshSource(await captureSplineTerrain(document, load, roadModuleRadii));
+}
+
+/** The serializable part of a spline build, limited to the aligned tiles. */
+export async function captureSplineTerrain(
+  document: WorldTerrainDocument,
+  load?: (key: string) => Promise<TerrainTileData>,
+  roadModuleRadii?: ReadonlyMap<string, number>,
+): Promise<WorldTerrainDocument> {
   const def = structuredClone(document.def);
   const keys = terrainSplineMeshTileKeys(def, roadModuleRadii);
   const tiles = new Map<string, TerrainTileData>();
@@ -73,6 +82,10 @@ export async function prepareTerrainSplineMeshSource(
       }
     }
   }));
+  return { def, tiles };
+}
+
+export function terrainSplineMeshSource({ def, tiles }: WorldTerrainDocument): TerrainSplineMeshSource {
   const centre = worldTerrainActorPosition(def);
   const lookup = { tile: (tx: number, tz: number) => tiles.get(tileKey(tx, tz)) };
   return {

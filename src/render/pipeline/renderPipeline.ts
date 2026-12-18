@@ -427,7 +427,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
 export interface FramePipeline {
   /** The late layer's drawings are compiling: the host's queue waits. */
   readonly preparing: boolean;
-  compile(objects: Object3D, scene: Scene, camera: Camera): Promise<void>;
+  compile(objects: Object3D, scene: Scene, camera: Camera, progress?: (event: ProgressEvent) => void): Promise<void>;
   /** Draws a frame: the plan from the gated Post Process and the quality; rebuilt only when it changes. */
   render(scene: Scene, camera: Camera, output: FrameOutput, quality: QualitySettings, late?: LateLayer | null, underwater?: UnderwaterView | null): void;
   /** The plan of the last frame. */
@@ -493,13 +493,13 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
   };
   return {
     get preparing() { return preparing; },
-    compile(objects, scene, camera) {
+    compile(objects, scene, camera, progress) {
       // Capture the actual scene pass's MRT/depth/sample formats. Restore
       // renderer state immediately; compileAsync captures it before yielding.
       const previousTarget = renderer.getRenderTarget(), previousMrt = renderer.getMRT();
       try {
         if (!direct && built) { renderer.setRenderTarget(built.scenePass.renderTarget); renderer.setMRT(built.scenePass.getMRT()); }
-        return renderer.compileAsync(objects, camera, scene).then(() => {}).finally(() => {
+        return renderer.compileAsync(objects, camera, scene, progress).then(() => {}).finally(() => {
           renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt);
         });
       } finally { renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt); }

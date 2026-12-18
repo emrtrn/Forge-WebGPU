@@ -11,6 +11,7 @@ describe("resource cache", () => {
     const [first, second] = await Promise.all([a.acquire("model:x", load), b.acquire("model:x", load)]);
     expect(first).toBe(second);
     expect(loads).toBe(1);
+    expect(cache.loadProgress()).toEqual({ loaded: 1, pending: 0, failed: 0 });
     expect(cache.uses("model:x")).toBe(2);
     a.releaseAll();
     expect(cache.uses("model:x")).toBe(1);
@@ -45,6 +46,7 @@ describe("resource cache", () => {
       return "ok";
     };
     await expect(owner.acquire("model:y", load)).rejects.toThrow("network");
+    expect(cache.loadProgress()).toEqual({ loaded: 0, pending: 0, failed: 1 });
     expect(cache.has("model:y")).toBe(false);
     expect(cache.stats().failed).toBe(1);
     expect(await owner.acquire("model:y", load)).toBe("ok");
@@ -104,6 +106,20 @@ test("releasing an old generation after a save does not release the new material
   await owner.acquire("material:a:lit", () => 2);
   owner.release("material:a:lit"); expect(cache.uses("material:a:lit")).toBe(1);
   owner.releaseAll(); expect(cache.uses("material:a:lit")).toBe(0);
+});
+
+test("loading shows the oldest active named task even when matching tasks overlap", () => {
+  const cache = createResourceCache();
+  const first = cache.busy("Preparing roads");
+  const second = cache.busy("Preparing roads");
+  const other = cache.busy("Preparing terrain");
+  first();
+  first();
+  expect(cache.loadProgress()).toMatchObject({ activity: "Preparing roads", pending: 2 });
+  second();
+  expect(cache.loadProgress().activity).toBe("Preparing terrain");
+  other();
+  expect(cache.loadProgress().activity).toBeUndefined();
 });
 
 test("tracked work and busy holds count as pending until they end; a tracked failure counts, an abort does not", async () => {

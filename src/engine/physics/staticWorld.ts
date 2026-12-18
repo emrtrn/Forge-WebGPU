@@ -13,7 +13,7 @@ import { rotatePointAboutOrigin } from "./rotatedBox.ts";
 import type { PhysicsAabb, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { MAX_NAVIGATION_DIRTY_REGIONS, type PhysicsBody, type Aabb, type StaticBodyRecord } from "./physicsTypes.ts";
-import { appendBlockerAabbs, appendSurfaceTriangles } from "./physicsBodies.ts";
+import { appendStaticGeometry } from "./physicsBodies.ts";
 
 /**
  * The static half of the physics world: every static, non-sensor body's
@@ -195,8 +195,7 @@ export class StaticWorld {
     const order = previousOrder ?? this.nextStaticOrder++;
     const blockers: Aabb[] = [];
     const surfaces: PhysicsSurfaceTriangle[] = [];
-    appendBlockerAabbs(blockers, body);
-    appendSurfaceTriangles(surfaces, body);
+    appendStaticGeometry(blockers, surfaces, body);
     // Heightfields come after the body's other items; most answer on demand.
     const fields: HeightfieldStaticSource[] = [];
     const origin = body.transform.position as Vec3;

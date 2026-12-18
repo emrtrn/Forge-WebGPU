@@ -58,7 +58,7 @@ export interface WorldResources {
   /** Counts a load outside the cache (a streamed tile) toward readiness (`ResourceCache.track`). */
   track<T>(work: Promise<T>): Promise<T>;
   /** Holds readiness until the returned call (`ResourceCache.busy`). */
-  busy(): () => void;
+  busy(activity?: string): () => void;
   /** A `forge.texture` asset; key `texture:<guid>:<colour space>` (the editor's thumbnails). */
   texture(guid: string, colorSpace: "srgb" | "linear"): Promise<Texture>;
   hasTexture?(guid: string): boolean;
@@ -106,7 +106,7 @@ export function createWorldResources(
     shapeMaterial: (color, doubleSided) =>
       owner.acquire(shapeMaterialKey(color, doubleSided), () => createShapeMaterial(color, doubleSided)),
     track: (work) => cache.track(work),
-    busy: () => cache.busy(),
+    busy: (activity) => cache.busy(activity),
     release: (key) => owner.release(key),
     releaseAll: () => owner.releaseAll(),
   };

@@ -114,13 +114,13 @@ export function bodyAabb(body: PhysicsBody): Aabb {
 }
 
 /**
- * Appends one or more movement-blocker AABBs for a static body. Plain colliders
+ * Collect blockers and walkable surfaces in one pass. Plain colliders
  * yield their single body AABB; compound colliders yield one per primitive; a
  * `trimesh` primitive yields one per triangle. The body's placement rotation (and
  * a primitive's own local rotation) is baked into the world AABB via
  * `rotatedBoxAabb`, so a rotated corner-pivoted wall lands where it is drawn.
  */
-export function appendBlockerAabbs(out: Aabb[], body: PhysicsBody): void {
+export function appendStaticGeometry(out: Aabb[], surfaces: PhysicsSurfaceTriangle[], body: PhysicsBody): void {
   const primitives = body.collider.primitives;
   const rotation = body.transform.rotation as Vec3;
   if (!primitives || primitives.length === 0) {
@@ -136,14 +136,11 @@ export function appendBlockerAabbs(out: Aabb[], body: PhysicsBody): void {
       primitive.indices &&
       primitive.indices.length >= 3
     ) {
-      appendTriangleAabbs(
-        out,
-        origin,
-        rotation,
-        primitive.vertices,
-        primitive.indices,
-        body.collider.navigationRole,
-      );
+      forEachWorldTriangle(origin, rotation, primitive.vertices, primitive.indices, (a, b, c) => {
+        const classified = classifyStaticTriangle(a, b, c, body.collider.navigationRole);
+        if ("surface" in classified) surfaces.push(classified.surface);
+        else out.push(classified.blocker as Aabb);
+      });
     } else if (primitive.shape === "heightfield" && primitive.heightfield) {
       // Its triangles are added by `recordStaticBody`, after the other primitives.
       continue;
@@ -173,61 +170,26 @@ export function primitiveAabb(
 }
 
 /** Invokes `visit` with each trimesh triangle's world-space vertices (rotation baked). */
-export function forEachWorldTriangle(
+function forEachWorldTriangle(
   origin: Vec3,
   bodyRotation: Vec3,
   vertices: readonly Vec3[],
   indices: readonly number[],
   visit: (wa: Vec3, wb: Vec3, wc: Vec3) => void,
 ): void {
+  // Adjacent triangles can share the same read-only world vertex. Only
+  // transform referenced points (a split road can use a subset of the mesh).
+  const world: Vec3[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const a = vertices[indices[t]!];
     const b = vertices[indices[t + 1]!];
     const c = vertices[indices[t + 2]!];
     if (!a || !b || !c) continue;
     visit(
-      rotatePointAboutOrigin(origin, a, bodyRotation),
-      rotatePointAboutOrigin(origin, b, bodyRotation),
-      rotatePointAboutOrigin(origin, c, bodyRotation),
+      world[indices[t]!] ??= rotatePointAboutOrigin(origin, a, bodyRotation),
+      world[indices[t + 1]!] ??= rotatePointAboutOrigin(origin, b, bodyRotation),
+      world[indices[t + 2]!] ??= rotatePointAboutOrigin(origin, c, bodyRotation),
     );
-  }
-}
-
-/** One AABB per *wall* triangle of a trimesh (flat/walkable triangles are surfaces, not blockers). */
-export function appendTriangleAabbs(
-  out: Aabb[],
-  origin: Vec3,
-  bodyRotation: Vec3,
-  vertices: readonly Vec3[],
-  indices: readonly number[],
-  navigationRole: NavigationRole | undefined,
-): void {
-  forEachWorldTriangle(origin, bodyRotation, vertices, indices, (wa, wb, wc) => {
-    const classified = classifyStaticTriangle(wa, wb, wc, navigationRole);
-    if ("blocker" in classified) out.push(classified.blocker as Aabb);
-  });
-}
-
-/** Appends walkable surface triangles for a body's trimesh primitives (world-space + normalY). */
-export function appendSurfaceTriangles(out: PhysicsSurfaceTriangle[], body: PhysicsBody): void {
-  const primitives = body.collider.primitives;
-  if (!primitives || primitives.length === 0) return;
-  const origin = body.transform.position as Vec3;
-  const rotation = body.transform.rotation as Vec3;
-  for (const primitive of primitives) {
-    if (
-      primitive.shape !== "trimesh" ||
-      !primitive.vertices ||
-      primitive.vertices.length < 3 ||
-      !primitive.indices ||
-      primitive.indices.length < 3
-    ) {
-      continue;
-    }
-    forEachWorldTriangle(origin, rotation, primitive.vertices, primitive.indices, (wa, wb, wc) => {
-      const classified = classifyStaticTriangle(wa, wb, wc, undefined);
-      if ("surface" in classified) out.push(classified.surface);
-    });
   }
 }
 

@@ -74,6 +74,11 @@ const ENVIRONMENT_CAPTURE_FAR = 1000;
  * compileAsync calls at once mix their targets and MRT (pipelines for the wrong outputs).
  */
 const WARMUP_STALL_MS = 60_000;
+// The loading screen covers Play. Keep offscreen passes progressing without
+// making every compileAsync yield compete with a full scene draw.
+const LOADING_DRAW_INTERVAL_MS = 250;
+const LOADING_BATCH_LIMIT = 24;
+const LOADING_OBJECT_LIMIT = 96;
 
 /** Sky Light captures so far and the CPU time they took. */
 export interface CaptureStats {
@@ -144,6 +149,7 @@ export interface RenderHost {
   preparingObjects(): readonly Object3D[];
   /** Shared serial warmup queue with the target scene's lights and MRT formats. */
   prepare(objects: readonly Object3D[], scene: Scene, signal?: AbortSignal): Promise<void>;
+  warmupProgress(): { completed: number; total: number; partial: number };
   setCamera(camera: Camera): void;
   readonly camera: Camera;
   /** Draws after every frame; null removes it. */
@@ -152,7 +158,7 @@ export interface RenderHost {
   setQuality(quality: RenderQuality): void;
   readonly quality: RenderQuality;
   /** Draws the presented world; `now` in ms. Does nothing once the device is lost. */
-  frame(now: number): void;
+  frame(now: number, loading?: boolean): void;
   readonly perf: PerfSampler;
   /** GPU-driven batches (phase 5c step 5): culled for the camera before each frame renders. */
   readonly gpuDriven: GpuDrivenDrawing;
@@ -294,27 +300,70 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   let width = 0;
   let height = 0;
   let lost = false;
-  type Warmup = WarmupWork & { signal?: AbortSignal; resolve(): void; reject(error: unknown): void };
+  type Warmup = WarmupWork & { signal?: AbortSignal; isolated?: boolean; jobs?: number; resolve(): void; reject(error: unknown): void };
   const warmups: Warmup[] = [];
+  let totalWarmups = 0, completedWarmups = 0, partialWarmups = 0;
+  let disposed = false;
+  let lastDraw = -Infinity;
   let compiling = false;
   const preparing = new Map<Object3D, { scene: Scene; signal?: AbortSignal }>();
   const enqueue = (work: WarmupWork, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
     const objects = work.objects ?? [];
     const entry = { scene: work.scene, ...(signal ? { signal } : {}) };
     for (const object of objects) preparing.set(object, entry);
-    const clear = (): void => { for (const object of objects) preparing.delete(object); };
+    totalWarmups += 1;
+    const clear = (): void => {
+      completedWarmups += 1;
+      for (const object of objects) preparing.delete(object);
+    };
     warmups.push({ ...work, ...(signal ? { signal } : {}), resolve: () => { clear(); resolve(); }, reject: (error) => { clear(); reject(error); } });
   });
   const prepare = (objects: readonly Object3D[], scene: Scene, signal?: AbortSignal): Promise<void> => enqueue({ objects, scene }, signal);
-  const pumpWarmups = (): void => {
+  // One serial compile can project batches for the same pass. Cancellable
+  // owners retain their objects until compile settles, including on abort.
+  const canBatch = (job: Warmup) => job.objects !== null && !job.signal?.aborted && !job.around && !job.isolated;
+  const combine = (first: Warmup): Warmup => {
+    const group = [first];
+    let count = first.objects!.length;
+    while (group.length < LOADING_BATCH_LIMIT) {
+      const next = warmups[0];
+      if (!next || !canBatch(next) || next.scene !== first.scene || next.view?.camera !== first.view?.camera
+        || next.view?.target !== first.view?.target || next.view?.layers !== first.view?.layers) break;
+      count += next.objects!.length;
+      if (count > LOADING_OBJECT_LIMIT) break;
+      group.push(warmups.shift()!);
+    }
+    if (group.length === 1) return first;
+    return {
+      // Cancellation stays per owner. A single abort must not skip its neighbours.
+      scene: first.scene, ...(first.view ? { view: first.view } : {}),
+      objects: group.flatMap((job) => job.objects!), jobs: group.length,
+      resolve: () => group.forEach((job) => job.resolve()),
+      // A broken material must not reject the other owners' work.
+      reject(error) {
+        if (disposed || lost) group.forEach((job) => job.signal?.aborted ? job.resolve() : job.reject(error));
+        else warmups.unshift(...group.map((job) => ({ ...job, isolated: true })));
+      },
+    };
+  };
+  const pumpWarmups = (batch = false): void => {
     if (compiling || lost || pipeline.preparing) return;
     let work = warmups.shift();
     while (work?.signal?.aborted) { work.resolve(); work = warmups.shift(); }
     if (!work) return;
+    if (batch && canBatch(work)) work = combine(work);
     const current = work;
     compiling = true;
     // `objects: null` compiles the scene where it is (a reflection's first capture); objects are staged.
     const objects = work.objects ?? [];
+    // Report actual compileAsync completions inside a combined job. Reserve
+    // part of its weight for shadow draws only when there are casters.
+    let settled = false;
+    const casters = batch && renderer.shadowMap.enabled ? objects.filter((object) => object.castShadow).length : 0;
+    const mainShare = casters ? objects.length / (objects.length + casters) : 1;
+    const report = (start: number, share: number) => batch ? ({ loaded, total }: ProgressEvent) => {
+      if (!settled && total > 0) partialWarmups = (current.jobs ?? 1) * (start + share * loaded / total);
+    } : undefined;
     const staging = new Group(); if (objects.length > 0) staging.add(...objects); staging.updateMatrixWorld(true);
     const culling = objects.map((object) => object.frustumCulled);
     // Every object handed in compiles, whatever this frame's culling left
@@ -332,19 +381,19 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     work.around?.before();
     try {
       compiled = work.view ? compileCameraView(renderer, group, work.scene, work.view.camera, work.view.target, work.view.layers)
-        : previewDraw ? renderer.compileAsync(group, camera, work.scene).then(() => {}) : pipeline.compile(group, work.scene, camera);
+        : previewDraw ? renderer.compileAsync(group, camera, work.scene).then(() => {}) : pipeline.compile(group, work.scene, camera, report(0, mainShare));
     } finally {
       work.around?.after();
       objects.forEach((object, index) => { object.frustumCulled = culling[index]!; object.visible = shown[index]!; });
     }
     // Then the casters' shadow pass, which compileAsync leaves out (shadowWarmup.ts).
     const preview = previewDraw !== null;
-    let settled = false;
     const settle = (end: () => void): void => {
       if (settled) return;
       settled = true;
       clearTimeout(stall);
       staging.clear();
+      partialWarmups = 0;
       compiling = false;
       end();
     };
@@ -353,7 +402,11 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       settle(() => current.resolve());
     }, WARMUP_STALL_MS);
     // A camera view draws no shadow pass; nor does a probe of a material's other variant (`castShadow` off).
-    void compiled.then(() => (preview || current.view || !current.objects || current.signal?.aborted ? undefined : shadowWarmup.compile(current.objects, current.scene, staging))).then(
+    void compiled.then(() => {
+      if (settled || preview || current.view || !current.objects || current.signal?.aborted) return;
+      const active = batch ? current.objects.filter((object) => !preparing.get(object)?.signal?.aborted) : current.objects;
+      if (active.length) return shadowWarmup.compile(active, current.scene, staging, report(mainShare, 1 - mainShare));
+    }).then(
       () => settle(() => current.resolve()),
       (error: unknown) => settle(() => (current.signal?.aborted ? current.resolve() : current.reject(error))),
     );
@@ -471,6 +524,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       return world;
     },
     prepare,
+    warmupProgress: () => ({ completed: completedWarmups, total: totalWarmups, partial: partialWarmups }),
     preparingObjects: () => [...preparing].filter(([, entry]) => entry.scene === world?.scene && !entry.signal?.aborted).map(([object]) => object),
     feature: (features, name, featureOptions) =>
       createRenderFeature({
@@ -526,13 +580,20 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     get quality() {
       return quality;
     },
-    frame(now) {
+    frame(now, loading = false) {
       if (lost) return;
       // compileAsync resumes between frames with its captured pass state.
       // The presented frame always starts at the canvas, outside an MRT pass.
       renderer.setRenderTarget(null); renderer.setMRT(null);
       if (previewDraw) { applySize(); previewDraw(renderer, width, height); pumpWarmups(); return; }
       if (world === null) return;
+      const booting = loading && proof.isWebGPUBackend;
+      if (booting && lastDraw === -Infinity && world.deferFirstDraw?.()) return;
+      if (booting && (compiling || pipeline.preparing || warmups.length > 0) && now - lastDraw < LOADING_DRAW_INTERVAL_MS) {
+        pumpWarmups(true);
+        return;
+      }
+      lastDraw = now;
       applySize();
       cache.update();
       applyShadowSwitch();
@@ -551,8 +612,8 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
       // CPU wall time for render traversal / encoding / submission; never GPU execution time.
       renderSubmitMs = performance.now() - submitted;
-      perf.frame(now);
-      pumpWarmups();
+      perf.frame(now, loading);
+      pumpWarmups(booting);
     },
     perf,
     gpuDriven,
@@ -575,6 +636,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       return lost;
     },
     dispose() {
+      disposed = true;
       for (const work of warmups.splice(0)) work.reject(new Error("Render host disposed during warmup"));
       observer.disconnect();
       badge?.remove();

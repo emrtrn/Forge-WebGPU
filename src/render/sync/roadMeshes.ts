@@ -34,10 +34,10 @@ import type { RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
-import { buildRoadMeshes, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
+import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
-import { prepareTerrainSplineMeshSource, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
+import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
@@ -48,6 +48,7 @@ import { resourceKey } from "../resources/resourceCache.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
 import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./instanceBatches.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
+import { buildRoadGeometry, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
 /** Side of a road chunk's cell, metres. */
 export const ROAD_CHUNK_CELL = 128;
@@ -133,6 +134,36 @@ export function roadMeshPart(part: Pick<InstancePart, "geometry" | "local">): Ro
   return { attributes, indices };
 }
 
+/** A fresh worker isolates the temporary clipping and welding buffers of a road network.
+ * Only the output is transferred. The live terrain and templates remain usable. */
+async function prepareRoadGeometry(job: RoadGeometryJob, signal: AbortSignal): Promise<RoadGeometry> {
+  signal.throwIfAborted();
+  if (typeof Worker === "undefined" || ![...job.models.values()].some((model) => model.roadModule)) return buildRoadGeometry(job);
+  let worker: Worker | undefined;
+  let abort: (() => void) | undefined;
+  try {
+    const active = worker = new Worker(new URL("./roadGeometryWorker.ts", import.meta.url), { type: "module" });
+    // The height queries use no paint weights or streaming metadata.
+    const tiles = new Map([...job.terrain.tiles].map(([key, { x, z, size, heights }]) =>
+      [key, { x, z, size, heights, weights: new Uint8Array(), layerCount: 0 }] as const));
+    return await new Promise<RoadGeometry>((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      active.onmessage = ({ data }: MessageEvent<RoadGeometry>) => resolve(data);
+      active.onerror = (event) => reject(new Error(event.message || "Road worker failed"));
+      active.onmessageerror = () => reject(new Error("Could not read road geometry"));
+      active.postMessage({ ...job, terrain: { def: job.terrain.def, tiles } });
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    console.warn("forge render: building roads on the main thread", error);
+    return buildRoadGeometry(job);
+  } finally {
+    if (abort) signal.removeEventListener("abort", abort);
+    worker?.terminate();
+  }
+}
+
 export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   const { ctx, actor, name } = options;
   const component = options.component ?? "terrain";
@@ -146,6 +177,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   /** Built, waiting for its batches to be ready. */
   let next: RoadSet | null = null;
   let generation = 0;
+  let currentBuild: AbortController | null = null;
   let building = 0;
   let rebuildAt: number | null = null;
   let disposed = false;
@@ -160,6 +192,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
 
   const batch = (label: string, castShadow = true): InstanceBatch => createInstanceBatch({
     name: `${name}/${label}`, source: "road", parent: group, castShadow, pick: false,
+    // Only grounded road chunks take this path. Rigid pieces can have many placements.
+    singlePlacement: !castShadow,
     ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
     ...(ctx.gpuDriven?.instancedCasters ? { shadowCasters: ctx.gpuDriven.instancedCasters } : {}),
     ...(ctx.triangles ? { triangles: ctx.triangles, ...(ctx.staticPath ? { staticPath: ctx.staticPath } : {}) } : {}),
@@ -190,11 +224,12 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
 
   const roadModuleRadii = new Map<string, number>();
 
-  const build = async (): Promise<RoadSet> => {
+  const build = async (signal: AbortSignal): Promise<RoadSet> => {
     const input = options.input();
     const keys: string[] = [];
     const problems: string[] = [];
     const templates = new Map<string, { template: ModelTemplate; parts: InstancePart[]; box: Box3 }>();
+    const materials: Promise<void>[] = [];
     const models = new Map<string, RoadMeshModel>();
     const batches: InstanceBatch[] = [];
     const geometries: BufferGeometry[] = [];
@@ -231,7 +266,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         keys.push(resourceKey.model(id));
         try {
           const template = await ctx.resources.model(id);
-          const parts = modelParts(template, await materialsOf(template, keys));
+          // Slot geometry is independent of the chosen materials. Let tile
+          // reads and road fitting overlap texture decoding.
+          const parts = modelParts(template, template.slots);
           const box = new Box3().setFromObject(template.scene);
           let section: RoadSection | undefined;
           template.scene.traverse(({ userData: { forgeGenerated } }) => {
@@ -239,7 +276,11 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
             if (forgeGenerated.section) section = forgeGenerated.section as RoadSection;
             else problems.push(`Model ${id}: made by an older road generator; generate its recipe again`);
           });
-          templates.set(id, { template, parts, box });
+          const entry = { template, parts, box };
+          templates.set(id, entry);
+          materials.push(materialsOf(template, keys).then((chosen) => {
+            entry.parts = modelParts(template, chosen);
+          }));
           models.set(id, { parts: parts.map(roadMeshPart), ...(section ? { roadModule: {
             section, partOf: section.materials.map((_, slot) => Math.max(0, parts.findIndex((part) => part.slots?.includes(slot)))),
           } } : {}) });
@@ -250,12 +291,17 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           problems.push(`Model ${id}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }));
-      const source = await prepareTerrainSplineMeshSource(
+      signal.throwIfAborted();
+      const terrain = await captureSplineTerrain(
         { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)), roadModuleRadii,
       );
-      const built = buildRoadMeshes(source, models, { cellSize: ROAD_CHUNK_CELL });
+      const [{ visible: built, collision }] = await Promise.all([
+        prepareRoadGeometry({ terrain, models, cellSize: ROAD_CHUNK_CELL, physics: !!physics }, signal),
+        Promise.all(materials),
+      ]);
+      signal.throwIfAborted();
       problems.push(...built.problems);
-      const [x, y, z] = worldTerrainActorPosition(input.def);
+      const [x, y, z] = worldTerrainActorPosition(terrain.def);
       const centre = new Matrix4().makeTranslation(x, y, z);
       let triangles = 0;
 
@@ -309,8 +355,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           const material = physicalMaterialOf(assetId), surface = surfaceOf(assetId);
           return { primitive, ...(material ? { material } : {}), ...(surface ? { surface } : {}) };
         };
-        const mixed = source.splines.some((spline) => spline.segments.some((segment) => segment.mesh?.collision === false));
-        const { chunks, instances } = mixed ? buildRoadMeshes(source, models, { cellSize: ROAD_CHUNK_CELL, collisionOnly: true }) : built;
+        const { chunks, instances } = collision;
         for (const chunk of chunks) {
           const positions = chunk.attributes.position!.values;
           // Strewn gravel grips as gravel where it lies.
@@ -339,10 +384,13 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     if (disposed) return;
     rebuildAt = null;
     const ticket = ++generation;
+    currentBuild?.abort();
     if (!drawn && !next && landscapeSplineMeshAssetIds(options.input().def).length === 0) return;
-    const free = ctx.resources.busy();
+    const free = ctx.resources.busy("Preparing roads");
     building += 1;
-    void build().then((set) => {
+    const controller = currentBuild = new AbortController();
+    void build(controller.signal).then((set) => {
+      if (currentBuild === controller) currentBuild = null;
       building -= 1;
       free();
       if (disposed || ticket !== generation) {
@@ -405,6 +453,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     dispose() {
       disposed = true;
       generation += 1;
+      currentBuild?.abort();
       disposeSet(drawn);
       disposeSet(next);
       physics?.remove(registered);

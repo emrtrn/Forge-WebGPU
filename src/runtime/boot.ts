@@ -61,7 +61,7 @@ export interface BootErrorView {
 
 export interface BootScreen {
   info(title: string, message: string): void;
-  progress?(message: string, fraction: number): void;
+  progress?(message: string, fraction: number, detail?: string): void;
   error(view: BootErrorView): void;
   /** The game is running: the screen gets out of the way. */
   clear(): void;
@@ -82,6 +82,11 @@ export interface BootRender {
   /** Draws a frame after the world ticked; `time` in ms. */
   frame(time: number, world: World): void;
   ready?(): boolean;
+  /** Discovered work grows as cells arrive. GPU preparation overlaps cache holds. */
+  sceneProgress?(): {
+    loaded: number; pending: number; failed: number; activity?: string;
+    warmups: { completed: number; total: number; partial?: number };
+  };
   /** Called once if the GPU device is lost. */
   onLost(listener: (message: string) => void): void;
   dispose(): void;
@@ -189,9 +194,38 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
   let checkpoint: ReturnType<typeof installWorldCheckpoint> | null = null;
   const progress = new LoadProgressTracker();
   progress.expectAll(render?.ready ? ["features", "render", "level", "world", "assets"] : ["features", "render", "level", "world"]);
+  const showSceneProgress = !!(render?.ready && render.sceneProgress);
+  let assets = 0, peakPending = 0;
+  let lastCompleted = 0, graphics = 0;
   const update = (message: string, completed?: string) => {
     if (completed) progress.markLoaded(completed);
-    screen.progress?.(message, progress.snapshot().fraction);
+    const fraction = progress.snapshot().fraction * (showSceneProgress ? 0.25 : 1);
+    screen.progress?.(message, fraction);
+  };
+  const updateScene = () => {
+    if (!render?.sceneProgress || !screen.progress) return;
+    const { loaded, pending, failed, warmups, activity } = render.sceneProgress();
+    const { completed, total } = warmups;
+    // Estimate by work, never elapsed time. Reserve most of the bar for GPU
+    // batches. More cells can grow both queues after a batch has finished.
+    peakPending = Math.max(peakPending, pending);
+    assets = Math.max(assets, loaded / Math.max(1, loaded + peakPending));
+    // Divide only the remaining portion among newly finished and outstanding
+    // jobs. Discovering another cell cannot undo the progress already shown.
+    const processed = completed + (warmups.partial ?? 0);
+    const finished = processed - lastCompleted;
+    // Streaming can briefly empty the GPU queue while another wave of cells
+    // is still being built. Keep room for it, scaled to work seen this boot.
+    const remaining = Math.max(pending, total - processed, peakPending * 0.2);
+    if (finished > 0) graphics += (1 - graphics) * finished / (finished + remaining);
+    // Retrying a failed group individually must not count its work twice.
+    lastCompleted = Math.max(lastCompleted, processed);
+    const fraction = 0.2 + 0.25 * Math.max(assets, graphics) + 0.53 * graphics;
+    const preparing = completed < total;
+    const message = pending === 0 ? "Finishing scene" : activity ?? (preparing ? "Preparing scene graphics" : "Loading scene assets");
+    const work = pending === 0 ? "Rendering first frames" : preparing
+      ? `GPU batches ${completed} / ${total}` : `${pending} ${pending === 1 ? "task" : "tasks"} pending`;
+    screen.progress(message, fraction, `${loaded} assets loaded · ${work}${failed ? ` · ${failed} failed` : ""}`);
   };
   try {
     update("Preparing engine features");
@@ -371,10 +405,12 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
         render.frame(time, running);
         if (profile) profile.profiler.record("render", profile.now() - renderStart);
       }
-      if (waitingForAssets && render?.ready?.()) {
-        waitingForAssets = false;
-        progress.markLoaded("assets");
-        screen.clear();
+      if (waitingForAssets) {
+        if (render?.ready?.()) {
+          waitingForAssets = false;
+          progress.markLoaded("assets");
+          screen.clear();
+        } else updateScene();
       }
       if (profile) {
         sceneSeconds += advanced;

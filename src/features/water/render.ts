@@ -132,6 +132,9 @@ export default defineRenderBinding({
   feature: "forge.water",
   create(ctx) {
     const entries = new Map<string, Entry>();
+    // Each published body changes the terrain shader. Let Play draw the
+    // assembled surface once, while simulation and streaming keep ticking.
+    const building = new Set<AbortSignal>();
     let seconds = 0;
     let preview = true;
     let foamTexture: Texture | null = null;
@@ -397,8 +400,11 @@ export default defineRenderBinding({
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
               { ...extra, effect, falls: ribbon.falls.length, ...(planar ? { planar } : {}) });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
-            if (ribbon.falls.length) await ctx.prepare?.([surface.mesh], signal)
-              .catch((error: unknown) => console.warn("forge render: river falls warmup failed", error));
+            if (ribbon.falls.length) {
+              building.delete(signal); // The warmup needs the host's first draw.
+              await ctx.prepare?.([surface.mesh], signal)
+                .catch((error: unknown) => console.warn("forge render: river falls warmup failed", error));
+            }
             // Last: it joins the late layer here, which prepares its shaders.
             return ribbon.falls.length && ctx.late && !signal.aborted ? { ...surface, spray: createRiverFallSpray(ribbon.falls, anchor, foamTexture!, ctx.late) } : surface;
           } catch (error) {
@@ -465,6 +471,7 @@ export default defineRenderBinding({
       entry.pending = controller;
       entry.status = "Su hazırlanıyor…";
       const done = ctx.resources.busy();
+      building.add(controller.signal);
       void build(entry, entry.authored, position(entry), controller.signal).then((surface) => {
         if (controller.signal.aborted) {
           if (surface) releaseSurface(surface);
@@ -493,6 +500,7 @@ export default defineRenderBinding({
         entry.status = error instanceof Error ? error.message : String(error);
         console.warn(`forge render: ${entry.authored.kind} water is not drawn`, error);
       }).finally(() => {
+        building.delete(controller.signal);
         if (entry.pending === controller) entry.pending = null;
         done();
       });
@@ -593,6 +601,7 @@ export default defineRenderBinding({
           for (const [key, data] of current) reconcile(actor, key, data);
         }
       },
+      deferFirstDraw: () => building.size > 0,
       isActorReady(actor) { return [...entries.values()].every((entry) => entry.actor.id !== actor || !entry.pending); },
       sync(frame) {
         const { camera, dt } = frame;

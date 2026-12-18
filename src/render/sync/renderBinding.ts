@@ -147,6 +147,8 @@ export interface RenderFrame {
 }
 
 export interface RenderBindingInstance {
+  /** CPU work that changes the initial shader graph. Must not wait for a draw or GPU warmup. */
+  deferFirstDraw?(): boolean;
   /** The first drawn terrain's effective shading (dev measurement). */
   terrainShading?(): TerrainSurfaceShading | null;
   isActorReady?(id: ActorId): boolean;

@@ -51,16 +51,17 @@ export function staticEntryOverlapsSquare(
 export class StaticSpatialIndex<T> {
   private readonly cells = new Map<string, Set<StaticSpatialEntry<T>>>();
   private readonly overflow = new Set<StaticSpatialEntry<T>>();
-  private readonly keys = new Map<StaticSpatialEntry<T>, string[]>();
+  // Bounds are immutable. Recompute the range on removal instead of keeping
+  // an array of cell strings for every triangle in a road network.
+  private readonly entries = new Set<StaticSpatialEntry<T>>();
   lastCandidateCount = 0;
 
   get size(): number {
-    return this.keys.size;
+    return this.entries.size;
   }
 
   add(entry: StaticSpatialEntry<T>): void {
-    const keys: string[] = [];
-    this.keys.set(entry, keys);
+    this.entries.add(entry);
     const range = staticCellRange(entry);
     if (!range) {
       this.overflow.add(entry);
@@ -72,25 +73,27 @@ export class StaticSpatialIndex<T> {
         let bucket = this.cells.get(key);
         if (!bucket) this.cells.set(key, bucket = new Set());
         bucket.add(entry);
-        keys.push(key);
       }
     }
   }
 
   remove(entry: StaticSpatialEntry<T>): void {
-    for (const key of this.keys.get(entry) ?? []) {
-      const bucket = this.cells.get(key);
-      bucket?.delete(entry);
-      if (bucket?.size === 0) this.cells.delete(key);
+    if (!this.entries.delete(entry) || this.overflow.delete(entry)) return;
+    const range = staticCellRange(entry)!;
+    for (let z = range.minZ; z <= range.maxZ; z += 1) {
+      for (let x = range.minX; x <= range.maxX; x += 1) {
+        const key = `${x},${z}`;
+        const bucket = this.cells.get(key);
+        bucket?.delete(entry);
+        if (bucket?.size === 0) this.cells.delete(key);
+      }
     }
-    this.keys.delete(entry);
-    this.overflow.delete(entry);
   }
 
   clear(): void {
     this.cells.clear();
     this.overflow.clear();
-    this.keys.clear();
+    this.entries.clear();
     this.lastCandidateCount = 0;
   }
 
@@ -109,7 +112,7 @@ export class StaticSpatialIndex<T> {
     // Huge/non-finite queries must not iterate an unbounded grid of empty cells.
     if (!Number.isFinite(cellMinX + cellMaxX + cellMinZ + cellMaxZ) ||
       (cellMaxX - cellMinX + 1) * (cellMaxZ - cellMinZ + 1) > this.cells.size) {
-      for (const entry of this.keys.keys()) candidates.add(entry);
+      for (const entry of this.entries) candidates.add(entry);
     } else {
       for (let cz = cellMinZ; cz <= cellMaxZ; cz += 1) {
         for (let cx = cellMinX; cx <= cellMaxX; cx += 1) {

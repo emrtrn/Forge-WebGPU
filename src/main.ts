@@ -125,6 +125,7 @@ function hardwareHints(gpu: string | null): HardwareHintInputs {
 }
 
 async function start(): Promise<void> {
+  screen.progress?.("Opening project", 0);
   let startLevel = "";
   let projectId: string | null = null;
   let client = pageClient;
@@ -208,6 +209,7 @@ async function start(): Promise<void> {
   });
   let lastFrame: number | null = null;
   const projectWidget = widgetProjection(viewer.camera, viewport);
+  const ready = () => viewer.host?.canvas.dataset.forgeReady === "1";
   const render: BootRender = {
     init: async () => {
       await viewer.init();
@@ -218,10 +220,16 @@ async function start(): Promise<void> {
       const camera = world.services.get(CameraServiceKey);
       viewer.frame(time, camera?.current(), camera?.currentViewModel());
       world.services.get(BrowserUiFrameKey)?.draw(projectWidget);
+      // Calibrate on gameplay, outside the loading screen's reduced draw rate.
+      if (lastFrame === null && !ready()) return;
       if (lastFrame !== null) quality.tick((time - lastFrame) / 1000);
       lastFrame = time;
     },
-    ready: () => viewer.host?.canvas.dataset.forgeReady === "1",
+    ready,
+    sceneProgress: () => {
+      const host = viewer.host!;
+      return { ...host.cache.loadProgress(), warmups: host.warmupProgress() };
+    },
     onLost: (listener) => viewer.onLost(listener),
     dispose: () => viewer.dispose(),
     streamingSources: () => [{ position: [viewer.camera.position.x, viewer.camera.position.z] }],

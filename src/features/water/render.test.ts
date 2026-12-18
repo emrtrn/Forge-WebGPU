@@ -31,7 +31,9 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
   const original = actor(defaults.ice);
   try {
     instance.actorsAdded!([original]);
+    expect(instance.deferFirstDraw?.()).toBe(true);
     await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    expect(instance.deferFirstDraw?.()).toBe(false);
     const [mesh, surface] = register.mock.calls[0]!;
     const shape = lakeShapes(services).get(original.id)!;
     const frame = () => instance.sync!({ dt: 0, camera: null });

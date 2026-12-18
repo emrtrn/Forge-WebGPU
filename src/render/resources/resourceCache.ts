@@ -66,6 +66,8 @@ export interface ResourceCache {
   /** True when `key` is held (loaded or loading). */
   has(key: string): boolean;
   stats(): ResourceCacheStats;
+  /** Successful cache loads and outstanding work, without walking residency each frame. */
+  loadProgress(): { loaded: number; pending: number; failed: number; activity?: string };
   /** Resolves once no load is in flight. */
   settled(): Promise<void>;
   /**
@@ -77,7 +79,7 @@ export interface ResourceCache {
    * Work readiness waits for that is not a load (a streamed tile's upload):
    * pending until the returned call, which ends it once.
    */
-  busy(): () => void;
+  busy(activity?: string): () => void;
   /**
    * Forgets a resource whatever its uses (the editor reimported the asset,
    * plan phase 4 step 6e): the next acquire loads it again; a release of the
@@ -106,6 +108,8 @@ export interface ResourceCacheOptions {
 export function createResourceCache(options: ResourceCacheOptions = {}): ResourceCache {
   const entries = new Map<string, Entry>();
   let pending = 0;
+  const activities = new Set<{ label: string }>();
+  let loaded = 0;
   let failed = 0;
   let evicted = 0;
   let owners = 0;
@@ -147,6 +151,7 @@ export function createResourceCache(options: ResourceCacheOptions = {}): Resourc
     const entry: Entry = {
       promise: promise.then(
         (value) => {
+          loaded += 1;
           finishLoad();
           return value;
         },
@@ -205,6 +210,10 @@ export function createResourceCache(options: ResourceCacheOptions = {}): Resourc
     uses: (key) => entries.get(key)?.uses ?? 0,
     has: (key) => entries.has(key),
     stats: () => ({ entries: entries.size, pending, failed, pendingEvict: residency.snapshot().pendingEvict, evicted }),
+    loadProgress() {
+      const activity = activities.values().next().value?.label;
+      return { loaded, pending, failed, ...(activity ? { activity } : {}) };
+    },
     settled: () => (pending === 0 ? Promise.resolve() : new Promise<void>((resolve) => waiters.push(resolve))),
     track(work) {
       pending += 1;
@@ -220,12 +229,15 @@ export function createResourceCache(options: ResourceCacheOptions = {}): Resourc
         },
       );
     },
-    busy() {
+    busy(label) {
       pending += 1;
+      const activity = label ? { label } : null;
+      if (activity) activities.add(activity);
       let open = true;
       return () => {
         if (!open) return;
         open = false;
+        if (activity) activities.delete(activity);
         finishLoad();
       };
     },
