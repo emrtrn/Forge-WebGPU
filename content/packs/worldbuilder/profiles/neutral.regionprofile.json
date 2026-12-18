@@ -139,6 +139,13 @@
           "maxSlopeDeg": 14,
           "minTurnRadius": 12
         }
+      },
+      {
+        "covers": ["farmland", "meadow"],
+        "accessRoads": {
+          "village": { "local": { "recipe": "ast_18bddbf44c484d66a3eb44d5047ad289", "maxSlopeDeg": 14, "minTurnRadius": 12 } },
+          "hamlet": { "local": { "recipe": "ast_18bddbf44c484d66a3eb44d5047ad289", "maxSlopeDeg": 14, "minTurnRadius": 12 } }
+        }
       }
     ],
     "streetPattern": {

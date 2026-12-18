@@ -11,7 +11,7 @@
   "import": {
     "sockets": [],
     "animationEvents": [],
-    "materials": ["ast_049204b9207f4435a46f88ca10186f24", "ast_47d9b3e6a15c4f80927ef60b8dc32a1e", "ast_2c85e7f10b3d4a96a4e07cd95b12f83e"],
+    "materials": ["ast_049204b9207f4435a46f88ca10186f24", "ast_47d9b3e6a15c4f80927ef60b8dc32a1e", "ast_2c85e7f10b3d4a96a4e07cd95b12f83e", "ast_8f1d60b5c7e24293bd5a1e3f0a96c47b", "ast_365cdee1a0334d19b3b7bf19f4b5c32c"],
     "uvw": {
       "mapType": "none",
       "position": [0, 0, 0],
@@ -58,7 +58,7 @@
   "generated": {
     "recipe": "ast_8c207cc969a7451bb768e30039693532",
     "generator": "road",
-    "generatorVersion": 3,
-    "contentHash": "537237fd1453eb0db961fed280c9ffbbf9519d57bc5af9541552cec14561c385"
+    "generatorVersion": 4,
+    "contentHash": "b6c16bf94793a67ca33858239d182b7de8a24d842e401989b031cf13c4cb3804"
   }
 }

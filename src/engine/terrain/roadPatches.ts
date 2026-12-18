@@ -18,6 +18,8 @@ export interface RoadPatch {
   readonly positions: number[];
   readonly lifts: number[];
   readonly uvs: number[];
+  /** The painted lines at every vertex (`ROAD_MARK_ATTRIBUTE`), where a patch carries a road's on. */
+  marks?: readonly [centre: number, left: number, right: number];
   readonly groundBlend: number[];
   readonly indices: number[];
   /** A second surface strewn over this one (roadCover.ts); `cover` holds its share and its own UV per vertex. */

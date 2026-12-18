@@ -1,0 +1,47 @@
+{
+  "schema": "forge.roadRecipe/1",
+  "id": "ast_18bddbf44c484d66a3eb44d5047ad289",
+  "generatorVersion": 4,
+  "seed": 1,
+  "condition": "weathered",
+  "carriageway": {
+    "lanes": 1,
+    "laneWidth": 4.6,
+    "crown": 0.015,
+    "centre": 0,
+    "material": "ast_e5f015981e764dfba16428340f0bdb38",
+    "weathered": "ast_85b75546cb39444d85302d7519efee34",
+    "neglected": null,
+    "physicalMaterial": "default"
+  },
+  "left": [
+    {
+      "kind": "verge",
+      "width": 0.3,
+      "height": 0,
+      "material": null
+    }
+  ],
+  "mirror": true,
+  "right": [],
+  "edge": {
+    "width": 0.4,
+    "embed": 0.05,
+    "lift": 0.02,
+    "crumble": 0.2,
+    "crumbleColor": "#8a7d69"
+  },
+  "module": {
+    "length": 8,
+    "ringSpacing": 1
+  },
+  "paintMargin": 0.5,
+  "paintFalloff": 1.5,
+  "groundMargin": 1.8,
+  "paintStrength": 1,
+  "slabs": {
+    "length": 5,
+    "joint": 0.018,
+    "centre": true
+  }
+}

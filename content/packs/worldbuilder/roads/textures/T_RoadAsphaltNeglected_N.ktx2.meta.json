@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_6d17dfb0e5874838b69cd396ca030925",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dimitrios Savva",
+    "url": "https://polyhaven.com/a/tarred_gravel"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

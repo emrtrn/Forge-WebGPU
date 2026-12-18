@@ -1,0 +1,144 @@
+{
+  "schema": "forge.material/1",
+  "id": "ast_e5f015981e764dfba16428340f0bdb38",
+  "materialType": "standard",
+  "baseColor": "#ffffff",
+  "baseColorTexture": "ast_f9ce659def49411bad3522176465bfb9",
+  "normalTexture": "ast_1c9257c1dd314f50be940d084036542d",
+  "maskTexture": null,
+  "roughnessTexture": null,
+  "metalnessTexture": null,
+  "aoTexture": null,
+  "opacityTexture": null,
+  "useBaseColorAlphaForOpacity": false,
+  "emissiveTexture": null,
+  "ormTexture": "ast_5b59f4db36bd42dcbee333aed04d0cb0",
+  "uvTiling": [
+    0.3333,
+    0.3333
+  ],
+  "terrainMetersPerRepeat": 0,
+  "flipY": true,
+  "roughness": 1,
+  "metalness": 0,
+  "aoIntensity": 1,
+  "opacity": 1,
+  "alphaMode": "opaque",
+  "alphaTest": 0.5,
+  "side": "front",
+  "emissive": "#000000",
+  "emissiveIntensity": 0,
+  "normalMotion": {
+    "enabled": false,
+    "primaryVelocity": [
+      0.012,
+      0.006
+    ],
+    "secondaryTiling": [
+      1.37,
+      1.37
+    ],
+    "secondaryVelocity": [
+      -0.009,
+      0.014
+    ],
+    "strength": 0.65
+  },
+  "layerBlend": {
+    "enabled": false,
+    "layer1": {
+      "baseColor": "#ffffff",
+      "baseColorTexture": null,
+      "normalTexture": null,
+      "roughnessTexture": null,
+      "metalnessTexture": null,
+      "opacityTexture": null,
+      "emissiveTexture": null,
+      "aoTexture": null,
+      "roughness": 0.8,
+      "metalness": 0,
+      "opacity": 1,
+      "emissive": "#000000",
+      "emissiveIntensity": 0,
+      "aoIntensity": 1,
+      "uvTiling": [
+        1,
+        1
+      ]
+    },
+    "driver": "constant",
+    "amount": 0.5,
+    "min": 0,
+    "max": 1,
+    "contrast": 1,
+    "maskTexture": null,
+    "vertexColorChannel": "r",
+    "invertVertexColor": false
+  },
+  "terrainDetail": {
+    "normalTexture": null,
+    "atlasSize": "1x1",
+    "uvTiling": [
+      1,
+      1
+    ],
+    "strength": 0.65,
+    "coverage": 0.55,
+    "baseNormalStrength": 1,
+    "patchSize": 6,
+    "direction": 0,
+    "directionVariation": 12,
+    "seed": 1,
+    "roughness": 0.4
+  },
+  "sway": {
+    "enabled": false,
+    "amplitude": 0.15,
+    "height": 1,
+    "frequency": 0.6
+  },
+  "groundBlend": {
+    "enabled": true,
+    "height": 0.35,
+    "strength": 1,
+    "breakup": 0.5,
+    "normal": 0.6,
+    "mask": "vertex"
+  },
+  "variation": {
+    "enabled": true,
+    "scale": 11,
+    "tint": "#c9c1b2",
+    "strength": 0.35,
+    "cavityColor": "#3a3229",
+    "cavity": 0,
+    "topColor": "#5b6b3c",
+    "top": 0,
+    "topSharpness": 4,
+    "waterline": {
+      "strength": 0,
+      "color": "#3b4226",
+      "above": 0.18,
+      "below": 0.6,
+      "wet": 0.4
+    }
+  },
+  "weather": {
+    "wetting": 1,
+    "porosity": 0.5,
+    "snowAccept": 1,
+    "puddleAccept": 1
+  },
+  "damage": {
+    "enabled": true,
+    "maskTexture": "ast_6b1f0d5ce8a94c27b35d7e402f9a816c",
+    "size": 8,
+    "scale": 18,
+    "cracks": 0.12,
+    "sealed": 0,
+    "patches": 0,
+    "crackColor": "#262320",
+    "sealColor": "#1b1b1d",
+    "patchTint": "#9a9a9c"
+  }
+}

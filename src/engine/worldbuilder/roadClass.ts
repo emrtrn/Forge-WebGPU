@@ -48,6 +48,12 @@ export function resolveGroundRoad(profile: RegionProfile | null, roadClass: Road
   return spec ? resolveSpec(roadClass, spec, `groundRoads.${roadClass}.${ground}`) : null;
 }
 
+/** The class's section on a road that leads to a settlement of `settlement`'s type; null when the profile names none. */
+export function resolveAccessRoad(profile: RegionProfile | null, roadClass: RoadClass, settlement: string): ResolvedRoadClass | null {
+  const spec = profile?.accessRoads?.[settlement]?.[roadClass];
+  return spec ? resolveSpec(roadClass, spec, `accessRoads.${settlement}.${roadClass}`) : null;
+}
+
 export function resolveStreetClass(profile: RegionProfile | null, settlement?: string): ResolvedRoadClass {
   const streets = (settlement === undefined ? undefined : profile?.settlementRoads?.[settlement]?.streets) ?? profile?.streets;
   return streets ? resolveSpec("local", streets, "streets") : resolveRoadClass(profile, "local");

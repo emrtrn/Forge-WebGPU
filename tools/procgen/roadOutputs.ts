@@ -37,7 +37,8 @@ export function roadOutputs(recipeId: string, data: RoadRecipeDocument, folder: 
   };
   const outputs: Output[] = [];
   binaryWithMeta(outputs, `${folder}/${name}.glb`, outputId(recipeId, ROAD_MODULE_ROLE), "forge.model@2", bytes, {
-    materials: [...module.section.materials],
+    // Past the module's own slots: the surfaces a worn road takes instead, so the asset names what it needs.
+    materials: [...new Set([...module.section.materials, ...Object.values(module.section.surfaces ?? {}).filter((id) => id !== null)])],
     optimize: GENERATED_MODEL_OPTIMIZE,
     collision,
   }, { recipe: recipeId, generator: "road", generatorVersion: version });

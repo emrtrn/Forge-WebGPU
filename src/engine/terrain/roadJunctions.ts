@@ -47,7 +47,7 @@ const ENTRANCE_REACH = 6;
 export const ROAD_JUNCTION_ROOM = 8;
 
 /** Strips on one side left out between two distances. */
-export interface RoadOpening { readonly from: number; readonly to: number; readonly side: RoadSide }
+export interface RoadOpening { readonly from: number; readonly to: number; readonly side: RoadSide; /** A side road's, not a lot's entrance. */ readonly mouth?: true }
 
 export interface RoadRun {
   readonly chain: LandscapeSplineMeshChain;
@@ -57,6 +57,8 @@ export interface RoadRun {
   from: number;
   to: number;
   readonly openings: RoadOpening[];
+  /** Whether the road runs into another one's side at its start and end. */
+  readonly joined: [boolean, boolean];
   /** Patches drawn with this run's surface. */
   readonly patches: RoadPatch[];
 }
@@ -476,6 +478,8 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
       lift: mix(carriagewayHeight(wide.module, x * wide.half), carriagewayHeight(narrow.module, x * narrow.half), t),
     };
   }, undefined, field);
+  // The centre line runs on into the other section; the edge lines stop where the width changes.
+  if ([wide, narrow].every(({ module }) => (module.section.markings?.centre ?? "none") !== "none")) surface.marks = [2, 0, 0];
   for (const side of [-1, 1] as const) {
     const strips = cornerStrips(
       { asset: wide.chain.assetId, module: wide.module, side: (wideEnd ? side : -side) as RoadSide },
@@ -510,7 +514,7 @@ export function resolveRoadNetwork(
     const points = chain.closed ? [...chain.points, chain.points[0]!] : chain.points;
     const path = pathSegmentLengths(points);
     return {
-      chain, module: entry.module, name: entry.name, from: start, to: path.total - end, openings: [], patches: [], path,
+      chain, module: entry.module, name: entry.name, from: start, to: path.total - end, openings: [], joined: [false, false], patches: [], path,
       half: entry.module.section.carriagewayWidth / 2, reach: entry.module.section.groundWidth / 2,
       ends: chain.closed ? [null, null] : [...entry.ends],
     };
@@ -608,7 +612,8 @@ export function resolveRoadNetwork(
     const at = port - branch.lead + branch.drop;
     if (branch.end) branch.line.to = branch.line.path.total - at;
     else branch.line.from = at;
-    main.openings.push({ from, to, side });
+    branch.line.joined[branch.end] = true;
+    main.openings.push({ from, to, side, mouth: true });
     main.from = Math.min(main.from, from);
     main.to = Math.max(main.to, to);
   }

@@ -1,7 +1,7 @@
 {
   "schema": "forge.roadRecipe/1",
   "id": "ast_0d6eb84fa2c741359bf07e5cd81a3c96",
-  "generatorVersion": 3,
+  "generatorVersion": 4,
   "seed": 1,
   "condition": "weathered",
   "carriageway": {
@@ -11,7 +11,7 @@
     "centre": 0,
     "material": "ast_2c85e7f10b3d4a96a4e07cd95b12f83e",
     "weathered": "ast_8f1d60b5c7e24293bd5a1e3f0a96c47b",
-    "neglected": null,
+    "neglected": "ast_365cdee1a0334d19b3b7bf19f4b5c32c",
     "physicalMaterial": "default"
   },
   "left": [
@@ -27,7 +27,9 @@
   "edge": {
     "width": 0.4,
     "embed": 0.05,
-    "lift": 0.02
+    "lift": 0.02,
+    "crumble": 0.45,
+    "crumbleColor": "#8a7d69"
   },
   "module": {
     "length": 8,

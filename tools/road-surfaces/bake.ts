@@ -42,6 +42,10 @@ const SURFACES: Readonly<Record<string, Surface>> = {
     source: "asphalt_04", metres: 4.04, size: 2048, mean: [112, 109, 105],
     ids: { BC: "ast_7b2c90f4e1d34a68bd05f7a6931ce84b", N: "ast_e83d15a7064f4bc9a2716cf0db94e352", ORM: "ast_26f9c0b8d7514e3a8c49d1e35ba7f068" },
   },
+  AsphaltNeglected: {
+    source: "tarred_gravel", metres: 2.2, size: 1024, mean: [124, 120, 113], even: true, roughness: 0.93,
+    ids: { BC: "ast_e3d1454c74534b3194d2a74f85251b82", N: "ast_6d17dfb0e5874838b69cd396ca030925", ORM: "ast_a07cc232763f42e493c6479d85ba5120" },
+  },
   Pavers: {
     source: "concrete_pavers", metres: 1.92, size: 1024, mean: [142, 138, 131],
     ids: { BC: "ast_94a6e2d05f7b4c138e60b3d9c7f1a425", N: "ast_3fd8b71ce6a9405fb85d24a0971ec36b", ORM: "ast_b05c4f93a82e47d6917ae8d36c2bf150" },

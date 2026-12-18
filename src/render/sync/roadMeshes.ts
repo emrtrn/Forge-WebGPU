@@ -30,7 +30,7 @@ import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRu
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
-import type { RoadSection } from "../../engine/procgen/road/roadSection.ts";
+import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
@@ -214,12 +214,16 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   /** The material of a part's slot, by the asset's own choice. */
   const slotMaterialOf = (template: ModelTemplate, part: InstancePart): string | null => slotMaterialIds(template, [])[part.slots?.[0] ?? -1] ?? null;
 
-  /** `part`'s material with the one of `over`'s part strewn over it; `part`'s own when either is not an asset. */
-  const strewnMaterial = async (template: ModelTemplate, part: InstancePart, over: readonly [ModelTemplate, InstancePart], keys: string[]): Promise<InstancePart["material"]> => {
-    const [under, strewn] = [slotMaterialOf(template, part), slotMaterialOf(...over)];
-    if (!under || !strewn) return part.material;
-    keys.push(ctx.resources.materialKey(under, { strewn }));
-    return ctx.resources.material(under, { strewn }).catch(() => part.material); // counted by the cache
+  /**
+   * `part`'s material as the road's condition has it (`worn`, an asset; PRI.9), with the one of `over`'s part strewn
+   * over it; `part`'s own when neither is an asset.
+   */
+  const partMaterial = (template: ModelTemplate, part: InstancePart, worn: string | null, over: readonly [ModelTemplate, InstancePart] | null, keys: string[]): Promise<InstancePart["material"]> => {
+    const strewn = over && slotMaterialOf(...over), under = worn ?? (strewn ? slotMaterialOf(template, part) : null);
+    if (!under) return Promise.resolve(part.material);
+    const look = strewn ? { strewn } : undefined;
+    keys.push(ctx.resources.materialKey(under, look));
+    return ctx.resources.material(under, look).catch(() => part.material); // counted by the cache
   };
 
   const roadModuleRadii = new Map<string, number>();
@@ -233,7 +237,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     const models = new Map<string, RoadMeshModel>();
     const batches: InstanceBatch[] = [];
     const geometries: BufferGeometry[] = [];
-    const worldMaterials = new Map<Material, Material>();
+    const worldMaterials = new Map<string, { source: Material; own: Material }>();
     const prepared = ctx.world.services.get(PreparedPhysicsKey)?.model;
     const physicalMaterials = new Map<string, string | undefined>();
     const physicalMaterialOf = (assetId: string): string | undefined => {
@@ -248,18 +252,26 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const section = models.get(assetId)?.roadModule?.section;
       return section ? { material: physicalMaterialOf(assetId) ?? null, wet: section.soil?.wet ?? null, softDepth: section.soil?.softDepth ?? 0 } : null;
     };
-    /** A carriageway's material as this world draws it: fresh tracks, water in its ruts. */
-    const carriagewayLook = (assetId: string, part: number, source: InstancePart["material"]): InstancePart["material"] => {
-      const road = models.get(assetId)?.roadModule, surface = surfaceOf(assetId);
-      if (!road || !surface || Array.isArray(source) || part !== road.partOf[road.section.pieces.find(({ kind }) => kind === "carriageway")!.material]) return source;
-      let own = worldMaterials.get(source);
-      if (!own) {
-        own = roadWorldMaterial(source, options.tracks ? { tracks: options.tracks, surface, soaked } : null, !!road.section.relief) ?? source;
-        worldMaterials.set(source, own);
-      }
-      return own;
+    /** Whether a template part is its road's carriageway. */
+    const isCarriageway = (assetId: string, part: number): boolean => {
+      const road = models.get(assetId)?.roadModule;
+      return !!road && part === road.partOf[road.section.pieces.find(({ kind }) => kind === "carriageway")!.material];
     };
-    const ownMaterials = (): Material[] => [...worldMaterials].filter(([source, own]) => own !== source).map(([, own]) => own);
+    /** A carriageway's material as this world draws it: lines and wear, fresh tracks, water in its ruts. */
+    const carriagewayLook = (assetId: string, condition: RoadCondition, source: InstancePart["material"]): InstancePart["material"] => {
+      const { section } = models.get(assetId)!.roadModule!, surface = surfaceOf(assetId);
+      if (!surface || Array.isArray(source)) return source;
+      const key = `${assetId}|${condition}|${source.uuid}`;
+      let entry = worldMaterials.get(key);
+      if (!entry) {
+        const { carriagewayWidth, markings, slabs, crumble } = section;
+        const own = roadWorldMaterial(source, options.tracks ? { tracks: options.tracks, surface, soaked } : null, !!section.relief,
+          { half: carriagewayWidth / 2, condition, ...(markings ? { markings } : {}), ...(slabs ? { slabs } : {}), ...(crumble ? { crumble } : {}) }) ?? source;
+        worldMaterials.set(key, (entry = { source, own }));
+      }
+      return entry.own;
+    };
+    const ownMaterials = (): Material[] => [...worldMaterials.values()].flatMap(({ source, own }) => (own !== source ? [own] : []));
     try {
       const visible = { splines: (input.def.splines ?? []).filter((spline) => !spline.hidden) };
       await Promise.all(landscapeSplineMeshAssetIds(visible).map(async (id) => {
@@ -310,7 +322,10 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       for (const chunk of built.chunks) {
         const { template, parts: own } = templates.get(chunk.assetId)!, part = own[chunk.part]!;
         const over = chunk.over && templates.get(chunk.over.assetId)!;
-        const material = over ? await strewnMaterial(template, part, [over.template, over.parts[chunk.over!.part]!], keys) : carriagewayLook(chunk.assetId, chunk.part, part.material);
+        const section = isCarriageway(chunk.assetId, chunk.part) ? models.get(chunk.assetId)!.roadModule!.section : null;
+        const condition = chunk.condition ?? section?.condition ?? "new";
+        const surface = await partMaterial(template, part, section?.surfaces?.[condition] ?? null, over ? [over.template, over.parts[chunk.over!.part]!] : null, keys);
+        const material = section && !over ? carriagewayLook(chunk.assetId, condition, surface) : surface;
         const geometry = new BufferGeometry();
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));

@@ -8,6 +8,8 @@ import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { resolveTerrainPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
+import { paintRoad, paintsRoad, type RoadPaint } from "./roadPaint.ts";
+import { setSurfaceDamageMasks, surfaceDamageMasks } from "./surfaceDamage.ts";
 import { MATERIAL_HOLLOW_KEY } from "./surfaceWeather.ts";
 import type { TerrainLayerTracks, TerrainTracks } from "./terrainTracks.ts";
 
@@ -34,17 +36,24 @@ export interface RoadTrackLook {
 
 /**
  * A copy of a road's material as one world draws it; null when nothing is added (not a lit node material, no track
- * field's look, no ruts). `hollow`: the mesh carries `ROAD_HOLLOW_ATTRIBUTE`, so water gathers in its ruts first.
+ * field's look, no ruts, no paint). `hollow`: the mesh carries `ROAD_HOLLOW_ATTRIBUTE`, so water gathers in its ruts first.
  */
-export function roadWorldMaterial(source: Material, tracked: RoadTrackLook | null, hollow: boolean): Material | null {
+export function roadWorldMaterial(source: Material, tracked: RoadTrackLook | null, hollow: boolean, paint: RoadPaint | null = null): Material | null {
   if (!(source instanceof MeshStandardNodeMaterial)) return null;
   const dry = tracked && look(tracked.surface.material), wet = tracked && tracked.surface.wet ? look(tracked.surface.wet) : null;
-  if (!dry && !wet && !hollow) return null;
+  const painted = paint && paintsRoad(paint) ? paint : null;
+  if (!dry && !wet && !hollow && !painted) return null;
   const copy = source.clone() as MeshStandardNodeMaterial & Record<string, AnyNode>;
   copy.name = source.name;
   // The copy holds no textures of its own (surfaceMaterials.ts releases them with the source).
   delete copy.userData.forgeTextureKeys;
   if (hollow) copy.userData[MATERIAL_HOLLOW_KEY] = true;
+  if (painted) {
+    // The masks stay with the source: cloned with it, they would be lost.
+    const damage = surfaceDamageMasks(source);
+    if (damage) setSurfaceDamageMasks(copy, damage);
+    paintRoad(copy, painted);
+  }
   if (tracked && (dry || wet)) drawTracks(copy, tracked, dry, wet);
   return copy;
 }

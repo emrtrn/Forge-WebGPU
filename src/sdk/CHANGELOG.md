@@ -10,7 +10,7 @@ the engine's major.minor (architecture §4.8, A8).
 
 ## 0.1.38
 
-API: 3c55958a96e1546b
+API: 37a02d35b5a33362
 
 `WorldEnvironmentService` has automatic seasons: `autoSeason` tells whether
 each season becomes the next by itself, and `setAutoSeason(on)` turns that on

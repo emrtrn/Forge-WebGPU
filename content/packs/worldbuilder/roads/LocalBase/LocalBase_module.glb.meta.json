@@ -58,7 +58,7 @@
   "generated": {
     "recipe": "ast_bedebc40c980ded67d241cf207c5c0ed",
     "generator": "road",
-    "generatorVersion": 3,
-    "contentHash": "b0d61a61fa1d51b69e690a670556f317c05ea4109bec5a81b88b60bcac657fc6"
+    "generatorVersion": 4,
+    "contentHash": "036d08be1187065cfbd1d3fae0495a87ca2e0761a2f4452eaf4db76e619f5147"
   }
 }

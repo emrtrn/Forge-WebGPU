@@ -75,6 +75,8 @@ export interface RoadSpec {
   ditch?: { readonly width: number; readonly depth: number };
   /** With a resolved recipe: its sidewalk's inner edge from the centre and its height, metres. */
   walk?: { readonly from: number; readonly height: number };
+  /** With a resolved recipe: it has another surface when worn, so a road of it has a condition (roadCare.ts). */
+  wears?: true;
 }
 
 /** What a road class reads from its recipe (engine/procgen/road/roadRecipe.ts). */
@@ -87,6 +89,7 @@ export interface RoadRecipeSummary {
   readonly clear?: readonly (readonly [number, number])[];
   readonly ditch?: { readonly width: number; readonly depth: number };
   readonly walk?: { readonly from: number; readonly height: number };
+  readonly wears?: true;
 }
 
 /** Ground a road of a class may have its own section on (groundRoads.ts). */
@@ -182,6 +185,8 @@ export interface RegionProfile {
   streets?: RoadSpec;
   /** Roads and streets inside a settlement of a type ("hamlet", "town"), where they differ from the ones above. */
   settlementRoads?: Record<string, SettlementRoads>;
+  /** Roads that lead to a settlement of a type ("hamlet", "village"), where they differ from the class's own. */
+  accessRoads?: AccessRoads;
   /** Road classes with another section by the ground: the whole road in the hills, stretches on soft and on rocky ground. */
   groundRoads?: GroundRoads;
   /** Every variant naming the ground cover, in order, replaces the specs it lists. */
@@ -201,6 +206,7 @@ export interface SettlementRoads {
   streets?: RoadSpec;
 }
 
+export type AccessRoads = Record<string, Partial<Record<RoadClass, RoadSpec>>>;
 export type GroundRoads = Partial<Record<RoadClass, Partial<Record<RoadGround, RoadSpec>>>>;
 
 export interface RoadVariant {
@@ -208,6 +214,8 @@ export interface RoadVariant {
   covers: string[];
   /** Per road class, in place of the profile's: a desert's hill road stays sand. */
   groundRoads?: GroundRoads;
+  /** Per settlement type, in place of the profile's. */
+  accessRoads?: AccessRoads;
   roads?: Partial<Record<RoadClass, RoadSpec>>;
   streets?: RoadSpec;
 }
@@ -260,6 +268,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
   const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, "streets", value.streets);
   const roadVariants = arrayOf(ctx, "roadVariants", value.roadVariants, normalizeRoadVariant);
   const settlementRoads = keyedEntries(ctx, "settlementRoads", value.settlementRoads, isPlacementId, "a settlement type", normalizeSettlementRoads);
+  const accessRoads = normalizeAccessRoads(ctx, "accessRoads", value.accessRoads);
   const groundRoads = normalizeGroundRoads(ctx, "groundRoads", value.groundRoads);
   const parcels = keyedEntries(ctx, "parcels", value.parcels, isLandUse, "a land use", normalizeParcel);
   const roles = normalizeRoles(ctx, value.roles, parcels);
@@ -271,6 +280,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     roads,
     ...(streets ? { streets } : {}),
     ...(Object.keys(settlementRoads).length ? { settlementRoads: settlementRoads as Record<string, SettlementRoads> } : {}),
+    ...(Object.keys(accessRoads).length ? { accessRoads } : {}),
     ...(Object.keys(groundRoads).length ? { groundRoads } : {}),
     ...(roadVariants.length ? { roadVariants } : {}),
     streetPattern: normalizeStreetPattern(ctx, value.streetPattern),
@@ -337,6 +347,10 @@ function normalizeSettlementRoads(ctx: Ctx, path: string, value: unknown): Settl
   return { ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}) };
 }
 
+function normalizeAccessRoads(ctx: Ctx, path: string, value: unknown): AccessRoads {
+  return keyedEntries(ctx, path, value, isPlacementId, "a settlement type", normalizeRoads) as AccessRoads;
+}
+
 function normalizeGroundRoads(ctx: Ctx, path: string, value: unknown): GroundRoads {
   return keyedEntries(ctx, path, value, isRoadClass, "a road class", (c, p, entry) =>
     keyedEntries(c, p, entry, isRoadGround, `one of ${ROAD_GROUNDS.join(", ")}`, normalizeRoadSpec));
@@ -349,11 +363,13 @@ function normalizeRoadVariant(ctx: Ctx, path: string, value: unknown): RoadVaria
   const roads = normalizeRoads(ctx, `${path}.roads`, value.roads);
   const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, `${path}.streets`, value.streets);
   const groundRoads = normalizeGroundRoads(ctx, `${path}.groundRoads`, value.groundRoads);
-  const hasRoads = Object.keys(roads).length > 0, hasGround = Object.keys(groundRoads).length > 0;
+  const accessRoads = normalizeAccessRoads(ctx, `${path}.accessRoads`, value.accessRoads);
+  const hasRoads = Object.keys(roads).length > 0, hasGround = Object.keys(groundRoads).length > 0, hasAccess = Object.keys(accessRoads).length > 0;
+  const empty = !hasRoads && !streets && !hasGround && !hasAccess;
   if (!covers.length) issue(ctx, `${path}.covers`, "must list at least one ground cover id");
-  if (!hasRoads && !streets && !hasGround) issue(ctx, path, "must define at least one road class or streets");
-  if (!covers.length || (!hasRoads && !streets && !hasGround)) return null;
-  return { covers, ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}), ...(hasGround ? { groundRoads } : {}) };
+  if (empty) issue(ctx, path, "must define at least one road class or streets");
+  if (!covers.length || empty) return null;
+  return { covers, ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}), ...(hasGround ? { groundRoads } : {}), ...(hasAccess ? { accessRoads } : {}) };
 }
 
 /** A class that takes its section from a recipe: only the limits are written here (PRI-K5). */
@@ -377,6 +393,7 @@ export function applyRoadVariant(profile: RegionProfile, cover: string | null): 
     if (variant.roads) profile.roads = { ...profile.roads, ...variant.roads };
     if (variant.streets) profile.streets = variant.streets;
     if (variant.groundRoads) profile.groundRoads = { ...profile.groundRoads, ...variant.groundRoads };
+    if (variant.accessRoads) profile.accessRoads = { ...profile.accessRoads, ...variant.accessRoads };
   }
   delete profile.roadVariants;
 }
@@ -389,12 +406,15 @@ export function profileRoadSpecs(profile: RegionProfile): Array<[string, RoadSpe
   ];
 }
 
-function roadSpecs(specs: Pick<RoadVariant, "roads" | "streets" | "groundRoads">, prefix = ""): Array<[string, RoadSpec]> {
+function roadSpecs(specs: Pick<RoadVariant, "roads" | "streets" | "groundRoads" | "accessRoads">, prefix = ""): Array<[string, RoadSpec]> {
   const entries: Array<[string, RoadSpec]> = [];
   for (const [roadClass, road] of Object.entries(specs.roads ?? {})) {
     if (road) entries.push([`${prefix}roads.${roadClass}`, road]);
   }
   if (specs.streets) entries.push([`${prefix}streets`, specs.streets]);
+  for (const [type, roads] of Object.entries(specs.accessRoads ?? {})) {
+    for (const [roadClass, road] of Object.entries(roads)) entries.push([`${prefix}accessRoads.${type}.${roadClass}`, road]);
+  }
   for (const [roadClass, grounds] of Object.entries(specs.groundRoads ?? {})) {
     for (const [ground, road] of Object.entries(grounds)) entries.push([`${prefix}groundRoads.${roadClass}.${ground}`, road]);
   }
@@ -422,6 +442,8 @@ export function resolveRegionProfileRoads(profile: RegionProfile, summary: (reci
     else road.paint = resolved.paint;
     if (resolved.paintStrength === undefined) delete road.paintStrength;
     else road.paintStrength = resolved.paintStrength;
+    if (resolved.wears === undefined) delete road.wears;
+    else road.wears = resolved.wears;
     if (resolved.clear === undefined) delete road.clear;
     else road.clear = resolved.clear;
     if (resolved.ditch === undefined) delete road.ditch;

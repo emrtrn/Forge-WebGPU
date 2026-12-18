@@ -13,6 +13,7 @@
 
 import { assetRef, bool, enumOf, formFields, num, vec3, type ActorId, type FieldMap } from "../../core/index.ts";
 import { pathKey } from "../../engine/edit/formPath.ts";
+import { ROAD_CONDITIONS } from "../../engine/procgen/road/roadSection.ts";
 import { DEFAULT_SEGMENT_DEFORM, DEFAULT_SEGMENT_MESH_SPACING, type LandscapeSplineSegmentPatch } from "../../engine/terrain/landscapeSplineEdit.ts";
 import type { ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "../../engine/terrain/landscape.ts";
 import type { EditableTerrain, TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
@@ -28,6 +29,7 @@ const SEGMENT_KEYS: Readonly<Record<string, readonly ["deform" | "paint" | "mesh
   paintEnabled: ["paint", "enabled"], paintLayer: ["paint", "layerId"], paintStrength: ["paint", "strength"],
   meshEnabled: ["mesh", "enabled"], meshAsset: ["mesh", "assetId"], meshDeform: ["mesh", "deform"], meshAlign: ["mesh", "alignToTerrain"],
   meshFit: ["mesh", "fitToLength"], meshSpacing: ["mesh", "spacing"], meshYaw: ["mesh", "yawOffset"], meshBank: ["mesh", "bank"], meshCollision: ["mesh", "collision"],
+  meshCondition: ["mesh", "condition"],
 };
 
 /** One segment as the form shows it. */
@@ -39,7 +41,7 @@ export function segmentFormValue(segment: ForgeLandscapeSplineSegment, paintLaye
     paintEnabled: paint?.enabled ?? false, paintLayer: paint?.layerId ?? paintLayer, paintStrength: paint?.strength ?? 1,
     meshEnabled: mesh?.enabled ?? false, meshAsset: mesh?.assetId || null, meshDeform: mesh?.deform ?? false, meshAlign: mesh?.alignToTerrain ?? false,
     meshFit: mesh?.fitToLength !== false, meshSpacing: mesh?.spacing ?? DEFAULT_SEGMENT_MESH_SPACING, meshYaw: mesh?.yawOffset ?? 0, meshBank: mesh?.bank ?? 0,
-    meshCollision: mesh?.collision !== false,
+    meshCollision: mesh?.collision !== false, meshCondition: mesh?.condition ?? "recipe",
   };
 }
 
@@ -48,7 +50,7 @@ export function segmentPatch(key: string, value: unknown): LandscapeSplineSegmen
   const found = SEGMENT_KEYS[key];
   if (!found) return null;
   const [group, field] = found;
-  return { [group]: { [field]: key === "meshAsset" ? (value ?? "") : value } } as LandscapeSplineSegmentPatch;
+  return { [group]: { [field]: key === "meshAsset" ? (value ?? "") : value === "recipe" && key === "meshCondition" ? undefined : value } } as LandscapeSplineSegmentPatch;
 }
 
 /** The picked ids after a click: plain replaces, Ctrl toggles (the last one stays), Shift takes the range from the active one. */
@@ -277,6 +279,10 @@ export function createSplineBlock(doc: Document, editing: TerrainEditing, spline
             meshAlign: bool({ default: false, label: "Align To Terrain", hint: "Modelin yukarı yönü arazinin normali." }),
             meshFit: bool({ default: true, label: "Fit To Segment", hint: "Düz dizilen parça segmentin boyuna uzatılır; kapalıyken Spacing kullanılır." }),
             meshSpacing: num({ default: DEFAULT_SEGMENT_MESH_SPACING, min: 0.01, max: 10000, step: 0.1, slider: [0.5, 50], label: "Spacing (m)", hint: "Fit kapalıyken parçalar arası uzaklık." }),
+            meshCondition: enumOf(["recipe", ...ROAD_CONDITIONS], {
+              default: "recipe", labels: { recipe: "Recipe", new: "New", weathered: "Weathered", neglected: "Neglected" }, label: "Road Condition",
+              hint: "Üretilmiş yolun bakım durumu: tarifin hangi kaplaması kullanılır. Recipe tarifin kendi durumudur; başka modelde etkisizdir.",
+            }),
             meshYaw: num({ default: 0, min: -360, max: 360, step: 1, label: "Yaw (deg)", hint: "Uzunluğu +Z olmayan model için ek dönüş." }),
             meshBank: num({ default: 0, min: -360, max: 360, step: 1, label: "Bank (deg)", hint: "Yol ekseni çevresinde yana yatma." }),
             meshCollision: bool({ default: true, label: "Mesh Collision", hint: "Oyunda çarpışır (collider Faz 6'da)." }),

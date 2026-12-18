@@ -128,5 +128,17 @@
     "porosity": 0.5,
     "snowAccept": 1,
     "puddleAccept": 1
+  },
+  "damage": {
+    "enabled": true,
+    "maskTexture": "ast_6b1f0d5ce8a94c27b35d7e402f9a816c",
+    "size": 8,
+    "scale": 18,
+    "cracks": 0.35,
+    "sealed": 0.3,
+    "patches": 0.1,
+    "crackColor": "#262320",
+    "sealColor": "#1b1b1d",
+    "patchTint": "#9a9a9c"
   }
 }

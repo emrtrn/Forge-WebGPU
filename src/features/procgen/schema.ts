@@ -316,6 +316,7 @@ export type LitterRecipeData = FieldValues<typeof LitterRecipeFields>;
 
 export const ROAD_STRIP_KINDS = ["shoulder", "gutter", "kerb", "sidewalk", "verge", "ditch"] as const;
 export const ROAD_CONDITIONS = ["new", "weathered", "neglected"] as const;
+export const ROAD_CENTRE_LINES = ["none", "dashed", "solid"] as const;
 
 const roadStrip = object({
   kind: enumOf(ROAD_STRIP_KINDS, {
@@ -330,10 +331,10 @@ const roadStrip = object({
 
 export const RoadRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
-  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Tohum şu anda kullanılmaz; aşınma için ayrılmıştır (PRI.9)." }),
+  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Tohum şu anda kullanılmaz: aşınma dünya konumundan gelir." }),
   condition: enumOf(ROAD_CONDITIONS, {
     default: "new", labels: { new: "New", weathered: "Weathered", neglected: "Neglected" },
-    hint: "Bakım durumu, taşıt yolunun kaplama materyalini seçer (PRI-K10).",
+    hint: "Bakım durumu, taşıt yolunun kaplama materyalini seçer (PRI-K10). Yol parçasında ayrı seçilirse o geçerlidir.",
   }),
   carriageway: object({
     lanes: num({ min: 1, max: 4, default: 1, step: 1, hint: "Şerit sayısı." }),
@@ -354,6 +355,24 @@ export const RoadRecipeFields = {
       bumps: num({ min: 0, max: 0.15, default: 0, label: "Bumps (m)", hint: "İz tabanları dahil yüzey engebesinin genliği, metre." }),
     }, { label: "Relief", hint: "Zemine oturan taşıt yolunda tekerlek izleri ve engebe." }),
   }, { hint: "Ortadaki taşıt yolu." }),
+  markings: object({
+    centre: enumOf(ROAD_CENTRE_LINES, {
+      default: "none", labels: { none: "None", dashed: "Dashed", solid: "Solid" }, label: "Centre Line",
+      hint: "Orta çizgi. Kesik çizgi dar virajda ve kavşak önünde düz olur; kavşağın içinde çizgi yoktur.",
+    }),
+    edges: bool({ default: false, label: "Edge Lines", hint: "Taşıt yolunun iki kenarında düz çizgi." }),
+    color: color({ default: "#d9d6cc", hint: "Boyanın rengi." }),
+    width: num({ min: 0.05, max: 0.5, default: 0.12, slider: [0.08, 0.3], label: "Line Width (m)", hint: "Çizginin genişliği, metre." }),
+    inset: num({ min: 0.05, max: 2, default: 0.25, slider: [0.1, 0.8], label: "Edge Inset (m)", hint: "Kenar çizgisinin ortasının taşıt yolu kenarından uzaklığı, metre." }),
+    dash: num({ min: 0.5, max: 20, default: 4, slider: [1, 10], label: "Dash (m)", hint: "Kesik çizgide dolu parçanın boyu, metre." }),
+    gap: num({ min: 0.5, max: 30, default: 8, slider: [1, 15], label: "Gap (m)", hint: "Kesik çizgide boşluğun boyu, metre." }),
+    wear: num({ min: 0, max: 1, default: 0.5, hint: "Boyanın dökülmesi. Eskimiş ve bakımsız yolda bunun üstüne eklenir." }),
+  }, { label: "Markings", hint: "Taşıt yolunun çizgileri; kaplamanın üstüne gölgelendiricide çizilir." }),
+  slabs: object({
+    length: num({ min: 0, max: 20, default: 0, slider: [0, 8], label: "Slab Length (m)", hint: "Beton plakanın boyu: enine derzlerin aralığı, metre. 0: derz yok." }),
+    joint: num({ min: 0.005, max: 0.1, default: 0.018, label: "Joint Width (m)", hint: "Derzin genişliği, metre." }),
+    centre: bool({ default: true, label: "Centre Joint", hint: "Yolun ortasında boyuna derz." }),
+  }, { label: "Slabs", hint: "Beton yolun plakaları ve derzleri." }),
   left: array(roadStrip, {
     default: [{ kind: "shoulder", width: 0.5, height: 0, material: null }],
     hint: "Taşıt yolunun sol kenarından dışa doğru şeritler.",
@@ -364,6 +383,8 @@ export const RoadRecipeFields = {
     width: num({ min: 0.05, max: 2, default: 0.4, slider: [0.1, 1], label: "Width (m)", hint: "Kenar karışım şeridinin genişliği: kaplama burada araziye geçer, metre." }),
     embed: num({ min: 0, max: 0.3, default: 0.05, label: "Embed (m)", hint: "Kenar şeridinin dış ucunun zemine gömüldüğü derinlik, metre." }),
     lift: num({ min: 0, max: 0.1, default: 0.02, label: "Lift (m)", hint: "Taşıt yolu kenarının düzlenmiş zeminden yüksekliği, metre." }),
+    crumble: num({ min: 0, max: 1.5, default: 0, label: "Crumble (m)", hint: "Bakımsız yolda kaplamanın kenardan içeri en çok bu kadar ufalanması, metre; eskimiş yolda üçte biri, yeni yolda yok." }),
+    crumbleColor: color({ default: "#8a7d69", label: "Crumble Color", hint: "Ufalanan kenarda görünen yol tabanının rengi." }),
   }, { hint: "Kenar karışımı (PRI-K3): opak şerit, arazi rengine geçiş, hafif gömülü kenar." }),
   module: object({
     length: num({ min: 1, max: 64, default: 8, slider: [2, 32], label: "Length (m)", hint: "Düz modülün boyu; spline boyunca tekrarlanır, metre." }),

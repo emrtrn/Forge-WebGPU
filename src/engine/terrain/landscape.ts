@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/scene/landscape.ts (ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment, splineToPolyline, SplineCorridorIndex, LANDSCAPE_DEFAULT_LAYERS, computeLandscapeSplineMeshInstances, resolveLandscapeSplineMeshChains, landscapeSplineMeshAssetIds) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { Vec3 } from "../../core/index.ts";
+import type { RoadCondition } from "../procgen/road/roadSection.ts";
 import { buildLandscapeSplineAdjacency, landscapeSplineSegmentSampler } from "./landscapeSplineAdapter.ts";
 
 export type LandscapeLayerId = "grass" | "dirt" | "rock" | "snow";
@@ -78,6 +79,8 @@ export interface ForgeLandscapeSplineSegment {
     /** Generates a unique curved geometry instead of rigid fitted instances. */
     deform?: boolean;
     collision?: boolean;
+    /** How well a generated road is kept: which of its recipe's surfaces it wears. Absent takes the recipe's own. */
+    condition?: RoadCondition;
     /** Strips free of generated foliage, in metres from the centre along the module's X axis. */
     clear?: [number, number][];
   };
@@ -157,6 +160,7 @@ export interface LandscapeSplineMeshChainSegment {
   distanceStart: number;
   /** Arc length at the end of this segment within its chain. */
   distanceEnd: number;
+  condition?: RoadCondition;
 }
 
 /**
@@ -293,6 +297,7 @@ export function resolveLandscapeSplineMeshChains(
           points: oriented,
           distanceStart: totalLength,
           distanceEnd: totalLength + length,
+          ...(next.segment.mesh?.condition ? { condition: next.segment.mesh.condition } : {}),
         });
         if (chainPoints.length === 0) chainPoints.push(...oriented);
         else chainPoints.push(...oriented.slice(1));

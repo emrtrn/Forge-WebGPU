@@ -2,11 +2,11 @@
 // widths for World Builder, and the GUID of the straight module `forge generate` writes for it.
 
 import { generatedOutputId } from "../recipeOutput.ts";
-import { roadSection, type RoadRecipeInput, type RoadReliefInput, type RoadStripInput } from "./roadSection.ts";
+import { roadSection, type RoadRecipeInput, type RoadCondition, type RoadMarkingStyle, type RoadReliefInput, type RoadSlabs, type RoadStripInput } from "./roadSection.ts";
 
 /** The fields of a normalised `forge.roadRecipe` document this reads (features/procgen/schema.ts owns them). */
 export interface RoadRecipeDocument {
-  readonly condition?: "new" | "weathered" | "neglected";
+  readonly condition?: RoadCondition;
   readonly carriageway: {
     readonly lanes: number;
     readonly laneWidth: number;
@@ -20,10 +20,12 @@ export interface RoadRecipeDocument {
     readonly softDepth?: number;
     readonly relief?: RoadReliefInput;
   };
+  readonly markings?: RoadMarkingStyle;
+  readonly slabs?: RoadSlabs;
   readonly left: readonly Partial<RoadStripInput>[];
   readonly right: readonly Partial<RoadStripInput>[];
   readonly mirror: boolean;
-  readonly edge: { readonly width: number; readonly embed: number; readonly lift: number };
+  readonly edge: { readonly width: number; readonly embed: number; readonly lift: number; readonly crumble?: number; readonly crumbleColor?: string };
   readonly module: { readonly length: number; readonly ringSpacing: number };
   readonly paintMargin: number;
   readonly groundMargin?: number;
@@ -54,18 +56,23 @@ function strips(value: unknown): RoadStripInput[] {
 
 /** The section input of a recipe document, with defaults for older recipes. */
 export function roadRecipeInput(data: RoadRecipeDocument): RoadRecipeInput {
-  const { carriageway, condition, edge, module } = data;
+  const { carriageway, condition = "new", edge, markings, module, slabs } = data;
   const { relief, softDepth = 0 } = carriageway;
   const wet = material(carriageway.wetMaterial);
-  const weathered = condition === "weathered" || condition === "neglected" ? material(carriageway.weathered) : null;
-  const neglected = condition === "neglected" ? material(carriageway.neglected) : null;
+  const fresh = material(carriageway.material), weathered = material(carriageway.weathered) ?? fresh;
+  const surfaces = { new: fresh, weathered, neglected: material(carriageway.neglected) ?? weathered };
   return {
     carriageway: {
       lanes: carriageway.lanes, laneWidth: carriageway.laneWidth, centre: carriageway.centre ?? 0, crown: carriageway.crown,
-      material: neglected ?? weathered ?? material(carriageway.material),
+      material: surfaces[condition],
       ...(LOOSE_MATERIALS.has(carriageway.physicalMaterial) ? { loose: true } : {}),
       ...(relief && (relief.depth !== 0 || relief.bumps !== 0) ? { relief } : {}),
       ...(wet || softDepth > 0 ? { soil: { wet, softDepth } } : {}),
+      ...(markings && (markings.centre !== "none" || markings.edges) ? { markings } : {}),
+      ...(slabs && slabs.length > 0 ? { slabs } : {}),
+      ...(edge.crumble && edge.crumbleColor ? { crumble: { width: edge.crumble, color: edge.crumbleColor } } : {}),
+      ...(condition === "new" ? {} : { condition }),
+      ...(surfaces.weathered !== fresh || surfaces.neglected !== fresh ? { surfaces } : {}),
     },
     left: strips(data.left),
     right: strips(data.right),
@@ -87,6 +94,7 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
   clear?: readonly (readonly [number, number])[];
   ditch?: { readonly width: number; readonly depth: number };
   walk?: { readonly from: number; readonly height: number };
+  wears?: true;
 } | null {
   try {
     const section = roadSection(roadRecipeInput(data));
@@ -100,6 +108,7 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
       ...(section.tracks.length ? { clear: section.tracks } : {}),
       ...(section.ditch ? { ditch: section.ditch } : {}),
       ...(section.sidewalk ? { walk: section.sidewalk } : {}),
+      ...(section.surfaces ? { wears: true as const } : {}),
     };
   } catch {
     return null;

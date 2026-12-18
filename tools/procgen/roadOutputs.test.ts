@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { normalizeJsonAsset } from "../../src/core/index.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
-import { ROAD_STRIP_KINDS as ENGINE_KINDS } from "../../src/engine/procgen/road/roadSection.ts";
-import { RoadRecipeAssetType, ROAD_STRIP_KINDS as SCHEMA_KINDS } from "../../src/features/procgen/schema.ts";
+import { ROAD_CONDITIONS as ENGINE_CONDITIONS, ROAD_STRIP_KINDS as ENGINE_KINDS } from "../../src/engine/procgen/road/roadSection.ts";
+import { RoadRecipeAssetType, ROAD_CONDITIONS as SCHEMA_CONDITIONS, ROAD_STRIP_KINDS as SCHEMA_KINDS } from "../../src/features/procgen/schema.ts";
 import { roadOutputs } from "./roadOutputs.ts";
 
 const localBase = "content/packs/worldbuilder/roads/LocalBase";
@@ -14,9 +14,10 @@ const recipe: RoadRecipeDocument = {
   edge: { width: 0.25, embed: 0.05, lift: 0.02 }, module: { length: 8, ringSpacing: 1 }, paintMargin: 0.5,
 };
 
-// The engine cannot import the schema (layers), so it repeats the strip kinds; the two lists must not drift.
-test("the road recipe schema and the section generator know the same strip kinds", () => {
+// The engine cannot import the schema (layers), so it repeats these; the lists must not drift.
+test("the road recipe schema and the section generator know the same strip kinds and conditions", () => {
   expect([...ENGINE_KINDS]).toEqual([...SCHEMA_KINDS]);
+  expect([...ENGINE_CONDITIONS]).toEqual([...SCHEMA_CONDITIONS]);
 });
 
 test("LocalBase regenerates its committed module bytes", () => {
@@ -43,7 +44,11 @@ test("road output selects the condition material and lets unassigned strips inhe
   ];
   for (const [data, surface] of cases) {
     const [, meta] = roadOutputs(recipeId, data, "TestRoad", "TestRoad", []);
-    expect(JSON.parse(meta!.text!).import.materials).toEqual(["shoulder", surface]);
+    const { materials } = JSON.parse(meta!.text!).import;
+    expect(materials.slice(0, 2)).toEqual(["shoulder", surface]);
+    // The surfaces of the other conditions follow, so the module names every material it may need.
+    const { material, weathered, neglected } = data.carriageway;
+    if (weathered || neglected) expect(materials).toEqual(expect.arrayContaining([material, weathered, neglected].filter(Boolean)));
   }
 });
 

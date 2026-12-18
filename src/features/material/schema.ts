@@ -242,6 +242,21 @@ export const MaterialFields = {
     },
     { hint: "Karma yolun gölgelendirici payı: dünya gürültüsüyle renk kayması, oyuk kiri, üst yüz örtüsü, göl su çizgisi." },
   ),
+  damage: object(
+    {
+      enabled: bool({ default: false, hint: "Kaplamaya çatlak, ziftli onarım ve yama ekler. Yalnız UV'si metre olan yüzeyde doğru ölçeklenir (üretilmiş yol)." }),
+      maskTexture: assetRef({ assetType: "forge.texture", label: "Mask", hint: "Hasar maskesi: R çatlak, G ziftli çatlak (döşenir), B 4 × 4 yama atlası." }),
+      size: num({ min: 0.5, max: 50, default: 8, slider: [2, 16], label: "Mask Size (m)", hint: "Döşenen maskenin yolda kapladığı boy, metre." }),
+      scale: num({ min: 1, max: 200, default: 18, slider: [4, 60], label: "Stretch Size (m)", hint: "Hasarlı kesimlerin boyu, metre." }),
+      cracks: unit(0.4, "Çatlağın görüldüğü yüzey payı."),
+      sealed: unit(0.2, "Ziftle kapatılmış çatlağın görüldüğü yüzey payı."),
+      patches: unit(0.15, "Her yedi metrede bir şeritte yama bulunma olasılığı."),
+      crackColor: color({ default: "#262320", label: "Crack Color" }),
+      sealColor: color({ default: "#1b1b1d", label: "Seal Color" }),
+      patchTint: color({ default: "#9a9a9c", label: "Patch Tint", hint: "Yamanın kaplamaya göre renk çarpanı." }),
+    },
+    { hint: "Yol aşınması (PRI.9): görüntüden maskelerle çatlak ve yama; dünya gürültüsü yalnız nerede çıkacağını seçer." },
+  ),
   sway: object(
     {
       enabled: bool({ default: false, hint: "Bu materyalle çizilen statik mesh rüzgârda salınır." }),

@@ -1,4 +1,6 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineValidation.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { ROAD_CONDITIONS, type RoadCondition } from "../procgen/road/roadSection.ts";
+
 /** Shared spline allowlist for legacy Landscape and World Terrain documents. */
 export const MAX_LANDSCAPE_SPLINES = 64;
 
@@ -136,6 +138,10 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
         if (mesh.collision !== undefined) {
           if (typeof mesh.collision !== "boolean") throw new Error(`${segmentPath}.mesh.collision must be a boolean`);
           meshResult.collision = mesh.collision;
+        }
+        if (mesh.condition !== undefined) {
+          if (!ROAD_CONDITIONS.includes(mesh.condition as RoadCondition)) throw new Error(`${segmentPath}.mesh.condition must be one of ${ROAD_CONDITIONS.join(", ")}`);
+          meshResult.condition = mesh.condition;
         }
         if (mesh.clear !== undefined) {
           const label = `${segmentPath}.mesh.clear`;

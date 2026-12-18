@@ -35,6 +35,8 @@
 //   colour R (the generator's concavity) darkens cavities, and up-facing
 //   geometry takes `topColor` (`pow(normal.y, topSharpness)`, broken up by the
 //   same noise). One noise sample per pixel.
+// - Damage (roads plan PRI.9): cracks, sealed cracks and patches from a mask
+//   texture in the mesh's own metre UV (surfaceDamage.ts).
 // - Strewn (roads plan PRI.8a): another material over this one where the mesh's
 //   cover attribute passes a world-space noise (engine/terrain/roadCover.ts):
 //   gravel thinning out over asphalt. One opaque surface shows one or the
@@ -90,6 +92,7 @@ import { MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.t
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { COVER_NOISE, COVER_NOISE_EDGE, COVER_RANGE, ROAD_COVER_ATTRIBUTE } from "../../engine/terrain/roadCover.ts";
 import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
+import { applyDamage, setSurfaceDamageMasks, type SurfaceDamage } from "./surfaceDamage.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
@@ -163,6 +166,8 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
     /** Absent in older data: off. */
     readonly waterline?: { readonly strength: number; readonly color: string; readonly above: number; readonly below: number; readonly wet: number };
   };
+  /** Absent in older data: off. Cracks, sealed cracks and patches (surfaceDamage.ts). */
+  readonly damage?: SurfaceDamage;
   /** Absent in older data: off. The terrain contact band is drawn by the world copy. */
   readonly groundBlend?: GroundBlend;
   /** Absent in older data: the defaults. How the surface takes wetness and snow (plan phase W4, surfaceWeather.ts). */
@@ -193,6 +198,7 @@ export function surfaceTextureSlots(data: SurfaceMaterialData): Array<{ slot: st
     layerSlots("layerBlend.layer1.", data.layerBlend.layer1);
     add("layerBlend.maskTexture", data.layerBlend.maskTexture);
   }
+  if (data.damage?.enabled) add("damage.maskTexture", data.damage.maskTexture);
   return out;
 }
 
@@ -446,6 +452,13 @@ export function createSurfaceMaterial(
   }
 
   if (variation) colorRgb = applyVariation(colorRgb, variation);
+  const damageMask = map("damage.maskTexture");
+  if (data.damage?.enabled && damageMask) {
+    const worn = applyDamage(data.damage, damageMask, colorRgb, roughnessNode);
+    colorRgb = worn.color;
+    roughnessNode = worn.roughness;
+    setSurfaceDamageMasks(material, worn.masks);
+  }
   if (strewn) {
     const over = strewnSurface(strewn);
     colorRgb = mix(colorRgb, over.color, over.shows);

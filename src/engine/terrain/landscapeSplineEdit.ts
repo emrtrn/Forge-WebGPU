@@ -264,6 +264,7 @@ function compactMesh(mesh: Mesh): Mesh {
     ...(mesh.bank ? { bank: mesh.bank } : {}),
     ...(mesh.deform ? { deform: true } : {}),
     ...(mesh.collision === false ? { collision: false } : {}),
+    ...(mesh.condition ? { condition: mesh.condition } : {}),
     ...(mesh.clear ? { clear: mesh.clear } : {}),
   };
 }

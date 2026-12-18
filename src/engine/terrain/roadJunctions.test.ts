@@ -4,6 +4,7 @@ import type { Vec3 } from "../../core/index.ts";
 import { generateRoadModule } from "../procgen/road/roadModule.ts";
 import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
+import { ROAD_MARK_ATTRIBUTE } from "./roadMarkings.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
 function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false): RoadMeshModel {
@@ -122,6 +123,28 @@ test("the mouth is the main road's surface and the side road starts behind it", 
   const port = Math.min(...zs("side"));
   assert.ok(port > 6 && port < 9, `port at ${port}`);
   assert.ok(Math.abs(Math.max(...zs("main")) - port) < 1e-4);
+});
+
+test("only a road's own surface has a frame for lines and a worn edge, open where a side road comes in", () => {
+  const look = { markings: { centre: "dashed", edges: true, color: "#fff", width: 0.12, inset: 0.25, dash: 4, gap: 8, wear: 0 } } as const;
+  const lined = new Map(models);
+  const main = models.get("main")!;
+  lined.set("main", { ...main, roadModule: { ...main.roadModule!, section: { ...main.roadModule!.section, ...look } } });
+  const { chunks } = buildRoadMeshes({ splines: [...mainRoad(), spline("branch", "side", ray(90, 4.5, 48))], normalAt: (): Vec3 => [0, 1, 0] }, lined, { cellSize: 1024 });
+  const frames = { beside: new Set<number>(), mouth: new Set<number>(), far: new Set<number>() };
+  for (const { attributes } of chunks) {
+    const marks = attributes[ROAD_MARK_ATTRIBUTE]?.values, p = attributes.position!.values;
+    for (let i = 0; marks && i < marks.length / 4; i++) {
+      const [x, z, frame] = [Math.abs(p[3 * i]!), p[3 * i + 2]!, marks[4 * i + 3]!];
+      if (z > 3.4) frames.mouth.add(frame); // past the edge strip
+      else if (x < 1 && frame) frames.beside.add(frame);
+      else if (x > 30 && x < 40) frames.far.add(frame); // before the rounded end
+    }
+  }
+  assert.deepEqual([...frames.mouth], [0]);
+  assert.deepEqual([...frames.far], [1]);
+  assert.equal(frames.beside.size, 1);
+  assert.ok([2, 3].includes([...frames.beside][0]!), `the mouth's side is open: ${[...frames.beside]}`);
 });
 
 test("roads of one kind run through their node as one: no gap where they turn", () => {

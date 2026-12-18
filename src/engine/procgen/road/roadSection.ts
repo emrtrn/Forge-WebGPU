@@ -1,6 +1,6 @@
 // A road recipe's cross-section (roads plan PRI.2): pieces left to right, the widths World Builder reads.
 
-/** The schema repeats them (features/procgen/schema.ts; tools/procgen/roadOutputs.test.ts keeps the two equal). */
+/** The schema repeats this and `ROAD_CONDITIONS` (features/procgen/schema.ts; tools/procgen/roadOutputs.test.ts keeps the two equal). */
 export const ROAD_STRIP_KINDS = ["shoulder", "gutter", "kerb", "sidewalk", "verge", "ditch"] as const;
 export type RoadStripKind = (typeof ROAD_STRIP_KINDS)[number];
 /** Terrain strips widen the corridor without adding mesh. */
@@ -28,6 +28,33 @@ export interface RoadSoil {
   readonly softDepth: number;
 }
 
+/** The carriageway's painted lines; where along a road they run is engine/terrain/roadMarkings.ts's. Lengths in metres. */
+export interface RoadMarkingStyle {
+  readonly centre: "none" | "dashed" | "solid";
+  readonly edges: boolean;
+  readonly color: string;
+  readonly width: number;
+  /** From the carriageway's edge to the middle of the edge line. */
+  readonly inset: number;
+  readonly dash: number;
+  readonly gap: number;
+  readonly wear: number;
+}
+
+/** A concrete carriageway's joints: across it every `length` metres, and along its middle. */
+export interface RoadSlabs {
+  readonly length: number;
+  readonly joint: number;
+  readonly centre: boolean;
+}
+
+/** How far in a neglected carriageway's edge breaks away, metres, and the bed that shows there. */
+export interface RoadCrumble { readonly width: number; readonly color: string }
+
+/** How well a road is kept (PRI-K10). */
+export const ROAD_CONDITIONS = ["new", "weathered", "neglected"] as const;
+export type RoadCondition = (typeof ROAD_CONDITIONS)[number];
+
 export interface RoadStripInput {
   readonly kind: RoadStripKind;
   readonly width: number;
@@ -50,6 +77,12 @@ export interface RoadRecipeInput {
     readonly loose?: boolean;
     readonly relief?: RoadReliefInput;
     readonly soil?: RoadSoil;
+    readonly markings?: RoadMarkingStyle;
+    readonly slabs?: RoadSlabs;
+    readonly crumble?: RoadCrumble;
+    /** The surface of each condition, where they differ. */
+    readonly surfaces?: Readonly<Record<RoadCondition, string | null>>;
+    readonly condition?: RoadCondition;
   };
   /** Each side runs from the carriageway outward. Left is -X. */
   readonly left: readonly RoadStripInput[];
@@ -107,6 +140,13 @@ export interface RoadSection {
   readonly loose?: true;
   readonly relief?: RoadRelief;
   readonly soil?: RoadSoil;
+  readonly markings?: RoadMarkingStyle;
+  readonly slabs?: RoadSlabs;
+  readonly crumble?: RoadCrumble;
+  /** The recipe's own condition, where a segment chooses none. */
+  readonly condition?: RoadCondition;
+  /** The carriageway's material asset by condition; a road's segment chooses one, else `materials` holds the recipe's own. */
+  readonly surfaces?: Readonly<Record<RoadCondition, string | null>>;
 }
 
 type UnslottedPiece = Omit<RoadSectionPiece, "material"> & { readonly material: string | null };
@@ -243,6 +283,11 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
     ...(carriageway.loose ? { loose: true as const } : {}),
     ...(relief ? { relief } : {}),
     ...(carriageway.soil ? { soil: carriageway.soil } : {}),
+    ...(carriageway.markings ? { markings: carriageway.markings } : {}),
+    ...(carriageway.slabs ? { slabs: carriageway.slabs } : {}),
+    ...(carriageway.crumble ? { crumble: carriageway.crumble } : {}),
+    ...(carriageway.surfaces ? { surfaces: carriageway.surfaces } : {}),
+    ...(carriageway.condition && carriageway.condition !== "new" ? { condition: carriageway.condition } : {}),
     ...(walks.length ? { sidewalk: walks[0]! } : {}),
     ...(ditch ? { ditch: { width: ditch.width, depth: -ditch.height } } : {}),
   };
