@@ -40,7 +40,8 @@ import { createGltfModelSource, type GltfModelSource } from "../resources/gltfMo
 import { createResourceCache, type ResourceCache } from "../resources/resourceCache.ts";
 import { disposeResource } from "../resources/disposeResource.ts";
 import { createSurfaceMaterials } from "../resources/surfaceMaterials.ts";
-import { createTerrainSource } from "../resources/terrains.ts";
+import { createTerrainSource, terrainLayerAppearance, TERRAIN_LAYER_DEFAULT_REPEAT, TERRAIN_SNOW_MATERIAL } from "../resources/terrains.ts";
+import { createTerrainLayerTextures } from "../materials/terrain.ts";
 import { createTextureSource } from "../resources/textures.ts";
 import { createWorldResources, type JsonAssetSource, type ModelSource, type WorldResources } from "../resources/worldResources.ts";
 import type { EnvironmentCapture, RenderBindingDef } from "../sync/renderBinding.ts";
@@ -257,7 +258,15 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     strict: options.dev,
   });
   releaseMaterialTextures = (material) => materials.releaseTextures(material);
-  const terrains = createTerrainSource({ urls: options.assetUrls, materials });
+  // Pack LT_Snow once for static surfaces before their weather programs warm up.
+  const snowMaterial = options.materialType && options.assetUrls.type(TERRAIN_SNOW_MATERIAL) === "forge.material"
+    ? await materials.terrainLayer(TERRAIN_SNOW_MATERIAL).catch((error: unknown) => {
+      console.warn("forge render: could not load LT_Snow", error);
+      return null;
+    }) : null;
+  const terrains = createTerrainSource({ urls: options.assetUrls, materials, ...(snowMaterial ? { snowMaterial } : {}) });
+  const snowTextures = snowMaterial?.baseColorTexture
+    ? createTerrainLayerTextures([], terrainLayerAppearance(TERRAIN_LAYER_DEFAULT_REPEAT, snowMaterial)) : undefined;
   const jsonAssets: JsonAssetSource = {
     async load(guid) {
       const url = options.assetUrls.url(guid);
@@ -531,6 +540,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
         cache,
         models,
         materials,
+        ...(snowTextures ? { snowTextures } : {}),
         terrains,
         textures,
         jsonAssets,
@@ -647,6 +657,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       triangles.dispose();
       triangleSource.dispose();
       gpuDriven.dispose();
+      snowTextures?.dispose();
       renderer.dispose();
       canvas.remove();
     },

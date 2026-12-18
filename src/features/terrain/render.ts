@@ -230,6 +230,7 @@ export default defineRenderBinding({
         global,
         tiles: session ? session.world.tiles : (terrain.tiles ?? document.tiles),
         layers,
+        ...(terrain.snowLayer ? { snowLayer: terrain.snowLayer } : {}),
         selfShadow: quality.terrainSelfShadow,
         farTiling: quality.terrainFarTiling,
         terrainSurfaceShading: terrainShading(quality.terrainSurfaceResolution),

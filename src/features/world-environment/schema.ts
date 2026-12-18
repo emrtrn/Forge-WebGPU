@@ -195,10 +195,10 @@ export const WorldEnvironment = defineComponent(
         ),
         snow: object(
           {
-            amount: num({ min: 0, max: 3, default: 1, step: 0.05, hint: "Kar tanesi sayısı çarpanı; hava şiddeti ve kalite ayrıca ölçekler." }),
+            amount: num({ min: 0, max: 3, default: 3, step: 0.05, hint: "Kar tanesi sayısı çarpanı; hava şiddeti ve kalite ayrıca ölçekler." }),
             opacity: num({ min: 0, max: 2, default: 1, step: 0.05, hint: "Kar tanelerinin görünürlüğü." }),
             speed: num({ min: 0.2, max: 6, default: 1.3, step: 0.05, label: "Speed (m/s)", hint: "Kar tanelerinin düşüş hızı, m/sn." }),
-            size: num({ min: 0.2, max: 4, default: 1, step: 0.05, hint: "Kar tanelerinin boy çarpanı." }),
+            size: num({ min: 0.2, max: 4, default: 2, step: 0.05, hint: "Kar tanelerinin boy çarpanı." }),
             flutter: num({ min: 0, max: 4, default: 1, step: 0.05, hint: "Kar tanelerinin düşerken salınması. 0 düz düşer." }),
           },
           { hint: "Karın görünüşü (hava Snow iken)." },

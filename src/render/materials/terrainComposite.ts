@@ -12,7 +12,7 @@ import { terrainForestFloor } from "./terrainForestFloor.ts";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { clamp, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mat2, max, min, mix, normalize, select, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3 } = TSL;
+const { clamp, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mat2, max, min, mix, normalize, select, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3, vec4 } = TSL;
 
 const FAR_TILING_SCALE = 0.23;
 const FAR_TILING_ANGLE = 0.6;
@@ -55,7 +55,40 @@ export interface TerrainLayerTextures {
   readonly normalIndex: readonly number[];
   /** Per layer: detail first slice, -1 for none. */
   readonly detailIndex: readonly number[];
+  /** LT_Snow in the same albedo array as the paint layers. */
+  readonly snow?: { readonly slice: number; readonly scale: TerrainLayerInput["scale"]; readonly roughness: number; readonly roughnessInAlpha: boolean };
   dispose(): void;
+}
+
+/** Sample a painted or weather layer with the same UVs and rotated far repeat. */
+export function terrainLayerAlbedo(P: AnyNode, farT?: AnyNode, gradients?: { readonly dPx: AnyNode; readonly dPy: AnyNode }) {
+  const farMatrix = farT === undefined ? null
+    : mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE));
+  const farP = farMatrix?.mul(P).mul(FAR_TILING_SCALE);
+  const farDx = gradients && farMatrix?.mul(gradients.dPx).mul(FAR_TILING_SCALE);
+  const farDy = gradients && farMatrix?.mul(gradients.dPy).mul(FAR_TILING_SCALE);
+  return (albedo: THREE.DataArrayTexture, slice: number, scale: AnyNode): AnyNode => {
+    let sample = texture(albedo, P.mul(scale)).depth(int(slice));
+    if (gradients) sample = sample.grad(gradients.dPx.mul(scale), gradients.dPy.mul(scale));
+    if (farT !== undefined) {
+      let far = texture(albedo, farP.mul(scale)).depth(int(slice));
+      if (gradients) far = far.grad(farDx.mul(scale), farDy.mul(scale));
+      sample = mix(sample, sample.add(far).mul(0.5), farT);
+    }
+    return sample;
+  };
+}
+
+/** LT_Snow's linear albedo and roughness, at twice the material's paint repeat. */
+export function terrainSnowMaterial(textures: TerrainLayerTextures, xz: AnyNode, farT?: AnyNode) {
+  const { albedo, snow } = textures;
+  if (!albedo || !snow) return undefined;
+  const sampleAlbedo = terrainLayerAlbedo(xz, farT);
+  const repeat = vec2(...snow.scale).mul(2);
+  return () => {
+    const sample = sampleAlbedo(albedo, snow.slice, repeat);
+    return vec4(sample.rgb, snow.roughnessInAlpha ? sample.a.mul(snow.roughness) : float(snow.roughness));
+  };
 }
 
 /** TSL twin of engine/terrain/terrainLayerTransition.ts. */
@@ -107,12 +140,7 @@ export function terrainComposite(
   const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint) : null;
   const dPx = gradients?.dPx ?? dFdx(P);
   const dPy = gradients?.dPy ?? dFdy(P);
-  // The rotated 0.23x far copy has a different repeat period.
-  const farMatrix = farT === undefined ? null
-    : mat2(Math.cos(FAR_TILING_ANGLE), Math.sin(FAR_TILING_ANGLE), -Math.sin(FAR_TILING_ANGLE), Math.cos(FAR_TILING_ANGLE));
-  const farP = farMatrix?.mul(P).mul(FAR_TILING_SCALE);
-  const farDx = gradients && farMatrix?.mul(dPx).mul(FAR_TILING_SCALE);
-  const farDy = gradients && farMatrix?.mul(dPy).mul(FAR_TILING_SCALE);
+  const sampleAlbedo = terrainLayerAlbedo(P, farT, gradients);
   let sum: AnyNode = vec3(0, 0, 0);
   let total: AnyNode = rawTotal;
   let rough: AnyNode = float(0);
@@ -130,13 +158,7 @@ export function terrainComposite(
     let color: AnyNode;
     let r: AnyNode = float(layer.roughness);
     if (textures.albedo && albedoSlice >= 0) {
-      let sample = texture(textures.albedo, P.mul(scale)).depth(int(albedoSlice));
-      if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
-      if (farT !== undefined) {
-        let far = texture(textures.albedo, farP.mul(scale)).depth(int(albedoSlice));
-        if (gradients) far = far.grad(farDx.mul(scale), farDy.mul(scale));
-        sample = mix(sample, sample.add(far).mul(0.5), farT);
-      }
+      const sample = sampleAlbedo(textures.albedo, albedoSlice, scale);
       color = sample.rgb;
       if (layer.forestFloorPatchSeed !== undefined) {
         const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed, gradients?.footprint);

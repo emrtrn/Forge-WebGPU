@@ -39,11 +39,14 @@
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
-import { SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE } from "../../engine/environment/terrainSnow.ts";
+import {
+  SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
+  SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE,
+} from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { waterLitSurface } from "./waterLighting.ts";
-import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight, type TerrainLayerTextures } from "./terrainComposite.ts";
+import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight, terrainSnowMaterial, type TerrainLayerTextures } from "./terrainComposite.ts";
 import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
@@ -58,8 +61,8 @@ type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
 const {
-  Fn, If, abs, attribute, clamp, dFdx, dFdy, distance, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
-  positionLocal, positionView, positionWorld, select, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
+  Fn, If, abs, attribute, clamp, dFdx, dFdy, distance, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
+  positionLocal, positionView, positionWorld, select, sin, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
   vec4, varyingProperty, modelWorldMatrix,
 } = TSL;
 
@@ -139,10 +142,14 @@ export function setTerrainInstanceCapacity(geometry: THREE.InstancedBufferGeomet
   }
 }
 
-export function createTerrainLayerTextures(input: readonly TerrainLayerInput[]): TerrainLayerTextures {
+export function createTerrainLayerTextures(input: readonly TerrainLayerInput[], snow?: TerrainLayerInput): TerrainLayerTextures {
   const layers = input.slice(0, TERRAIN_RENDER_LAYERS);
-  const roughnessInAlpha = layers.map(() => false);
-  const albedoSources: TerrainLayerSource[] = layers.map((layer, i) => {
+  let snowLayer = snow?.texture ? layers.findIndex((layer) => layer.texture === snow.texture && layer.roughnessTexture === snow.roughnessTexture
+    && layer.flipY === snow.flipY) : -1;
+  const albedoLayers = snow?.texture && snowLayer < 0 ? [...layers, snow] : layers;
+  if (albedoLayers !== layers) snowLayer = layers.length;
+  const roughnessInAlpha = albedoLayers.map(() => false);
+  const albedoSources: TerrainLayerSource[] = albedoLayers.map((layer, i) => {
     const rough = layer.roughnessTexture ? readTerrainLayerPixels(layer.roughnessTexture, layer.flipY) : null;
     if (!rough) return layer.texture ? { texture: layer.texture, flipY: layer.flipY } : null;
     const albedo = layer.texture ? readTerrainLayerPixels(layer.texture, layer.flipY) : null;
@@ -155,6 +162,7 @@ export function createTerrainLayerTextures(input: readonly TerrainLayerInput[]):
   albedo.index.forEach((slice, i) => {
     if (slice < 0) roughnessInAlpha[i] = false;
   });
+  const snowSlice = albedo.index[snowLayer] ?? -1;
   const normals = createTerrainLayerArray(
     [
       ...layers.map((layer) => (layer.normalTexture ? { texture: layer.normalTexture, flipY: layer.flipY } : null)),
@@ -166,8 +174,9 @@ export function createTerrainLayerTextures(input: readonly TerrainLayerInput[]):
   return {
     albedo: albedo.texture,
     normals: normals.texture,
-    albedoIndex: albedo.index,
-    roughnessInAlpha,
+    albedoIndex: albedo.index.slice(0, layers.length),
+    roughnessInAlpha: roughnessInAlpha.slice(0, layers.length),
+    ...(snow && snowSlice >= 0 ? { snow: { slice: snowSlice, scale: snow.scale, roughness: snow.roughness, roughnessInAlpha: roughnessInAlpha[snowLayer]! } } : {}),
     normalIndex: layers.map((_, i) => normals.index[i] ?? -1),
     detailIndex: layers.map((_, i) => normals.index[layers.length + i] ?? -1),
     dispose() {
@@ -359,11 +368,12 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     return select(useTile, clamp(divergence.negate().mul(CAVITY_CURVATURE), 0, 1), float(0));
   };
   const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowRise.sub(snowTrack.y) : snowRise, 0));
+  const snowMaterial = terrainSnowMaterial(input.layerTextures, vLocal, farT);
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal,
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
-  });
+  }, snowMaterial);
   const submerged = input.submerged;
   let rut: ReturnType<TerrainTracks["rutWater"]["surface"]> | null = null;
   if (tracks && trackSurface) {
@@ -459,7 +469,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       // Both tiles must use the same base normal on their shared edge.
       normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));
     });
-    const rise = surfaceCover.depth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY));
+    // Same broad drifts as terrainSnowDriftDepth, evaluated after the LOD morph in world metres.
+    const phase = ([kx, kz]: readonly [number, number]) => dot(world.xz, vec2(kx, kz));
+    const primary = sin(phase(SNOW_DRIFT_PRIMARY).add(sin(phase(SNOW_DRIFT_BEND)).mul(SNOW_DRIFT_BEND_AMOUNT)));
+    const secondary = sin(phase(SNOW_DRIFT_SECONDARY));
+    const wave = primary.mul(SNOW_DRIFT_PRIMARY_WEIGHT).add(secondary.mul(1 - SNOW_DRIFT_PRIMARY_WEIGHT));
+    const localDepth = surfaceCover.depth.mul(wave.mul(SNOW_DRIFT_DEPTH_SHARE).add(1));
+    const rise = localDepth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY));
     return vec2(input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise, acceptance);
   });
 
@@ -499,7 +515,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     }
     const border = xz.x.lessThanEqual(0).or(xz.y.lessThanEqual(0)).or(xz.x.greaterThanEqual(uExtent.x)).or(xz.y.greaterThanEqual(uExtent.y));
     const skirt = positionLocal.y.greaterThan(0.5).and(nodeC.greaterThan(0.5)).and(border.not());
-    height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(surfaceCover.depth), height));
+    const snowSkirt = surfaceCover.depth.mul(1 + SNOW_DRIFT_DEPTH_SHARE);
+    height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(snowSkirt), height));
     vLocal.assign(xz);
     vTile.assign(vec3(nodeA.w, nodeB.xy));
     if (vHeight) vHeight.assign(height);

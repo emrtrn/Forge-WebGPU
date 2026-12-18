@@ -12,13 +12,11 @@ import {
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { airColor } from "../../render/materials/airColor.ts";
-import { createPrecipitation, PRECIPITATION_VOLUMES, type PrecipitationDrawing } from "../../render/materials/precipitation.ts";
+import { createPrecipitation, PRECIPITATION_CLOCK_WRAP, PRECIPITATION_VOLUMES, type PrecipitationDrawing } from "../../render/materials/precipitation.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 
 /** Metres over which a particle fades into a surface. */
 const SOFTNESS = 0.2;
-/** The shader's clock wraps here (seconds): far beyond a flake's swing, small enough for float32. */
-const CLOCK_WRAP = 3600;
 /** Flakes scatter more light than drops let through. */
 const BRIGHTNESS = { rain: 2, snow: 2.6 } as const;
 /** Metres a flake sways at flutter 1. */
@@ -60,7 +58,7 @@ export default defineRenderBinding({
           late.root.add(...volumes.map(({ drawing }) => drawing.mesh));
         }
         const dt = Number.isFinite(frame.dt) && frame.dt > 0 ? frame.dt : 0;
-        seconds = (seconds + dt) % CLOCK_WRAP;
+        seconds = (seconds + dt) % PRECIPITATION_CLOCK_WRAP;
         const falling = runtime.controller.precipitation();
         if (!frame.camera || (falling.rain <= 0 && falling.snow <= 0)) {
           for (const { drawing } of volumes) drawing.hide();

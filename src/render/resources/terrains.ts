@@ -38,10 +38,14 @@ import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/wor
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
 import type { TerrainLayerTracks } from "../materials/terrainTracks.ts";
-import type { SurfaceMaterials, TerrainLayerDetail } from "./surfaceMaterials.ts";
+import type { SurfaceMaterials, TerrainLayerDetail, TerrainLayerMaterial } from "./surfaceMaterials.ts";
 import { TerrainWorkerPool } from "./terrainWorkerPool.ts";
 
 export const TERRAIN_DOCUMENT_SUFFIX = ".terrain.json";
+/** The starter pack's LT_Snow, also used by the painted Alpine ground cover. */
+export const TERRAIN_SNOW_MATERIAL = "ast_d75f05621bda85695d71e0cb6c197116";
+/** The nominal paint repeat in metres before the terrain-wide repeat count is rounded and capped. */
+export const TERRAIN_LAYER_DEFAULT_REPEAT = 8;
 const TERRAIN_SCHEMA = "forge.terrain/1";
 /** Tiles fetched at once. */
 const TILE_BATCH = 16;
@@ -105,6 +109,8 @@ export interface TerrainData {
   /** Every tile when the terrain loads at once; null when it streams. */
   readonly tiles: ReadonlyMap<string, TerrainTileData> | null;
   readonly layers: readonly TerrainLayerInput[];
+  /** Weather overlay resolved through the same material path as painted layers. */
+  readonly snowLayer?: TerrainLayerInput;
   /** A reader for streamed tiles (a terrain loaded at once reads from `tiles`). */
   openTiles(): TerrainTileReader;
   /** What the files were read as: revisions of the document, the far map part (null when absent) and each tile of `tiles`. */
@@ -131,15 +137,32 @@ export interface TerrainSource {
  * clamp(round(width / 8), 1, 128) / width; times the material's UV tiling.
  */
 export function terrainLayerScale(width: number, metersPerRepeat: number, uvTiling: readonly [number, number]): [number, number] {
-  const tiling = Math.min(128, Math.max(1, Math.round(width / 8)));
+  const tiling = Math.min(128, Math.max(1, Math.round(width / TERRAIN_LAYER_DEFAULT_REPEAT)));
   const scale = metersPerRepeat > 0 ? 1 / metersPerRepeat : tiling / width;
   return [scale * uvTiling[0], scale * uvTiling[1]];
+}
+
+export function terrainLayerAppearance(width: number, material: TerrainLayerMaterial): TerrainLayerInput {
+  const texture = material.baseColorTexture;
+  return {
+    color: material.baseColor,
+    texture,
+    scale: terrainLayerScale(width, material.terrainMetersPerRepeat, material.uvTiling),
+    // Forge: a layer without a texture is matte.
+    roughness: texture || material.roughnessTexture ? material.roughness : 1,
+    flipY: material.flipY,
+    normalTexture: material.normalTexture,
+    roughnessTexture: material.roughnessTexture,
+    detail: material.detail,
+  };
 }
 
 export interface TerrainSourceOptions {
   readonly urls: AssetUrls;
   /** Null: every layer paints with its colour. */
   readonly materials: SurfaceMaterials | null;
+  /** The render host can share LT_Snow with static surfaces. */
+  readonly snowMaterial?: TerrainLayerMaterial;
   readonly fetchJson?: (url: string, headers: Readonly<Record<string, string>>) => Promise<unknown>;
   /** A file's bytes, with its revision when the fetcher knows it. */
   readonly fetchBytes?: (url: string, headers: Readonly<Record<string, string>>, signal?: AbortSignal) => Promise<Uint8Array | TerrainFileRead>;
@@ -266,17 +289,8 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
           if (!layer.material || options.materials === null) return plain;
           try {
             const material = await options.materials.terrainLayer(layer.material);
-            const texture = material.baseColorTexture;
             return {
-              color: material.baseColor,
-              texture,
-              scale: terrainLayerScale(width, material.terrainMetersPerRepeat, material.uvTiling),
-              // Forge: a layer without a texture is matte.
-              roughness: texture || material.roughnessTexture ? material.roughness : 1,
-              flipY: material.flipY,
-              normalTexture: material.normalTexture,
-              roughnessTexture: material.roughnessTexture,
-              detail: material.detail,
+              ...terrainLayerAppearance(width, material),
               weather,
               ...trackLooks,
               ...transition,
@@ -290,8 +304,20 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         );
       };
       const layers = await resolveLayers(def);
+      let snowLayer = layers[def.layers.findIndex((layer) => layer.material === TERRAIN_SNOW_MATERIAL)];
+      if (!snowLayer?.texture && options.snowMaterial) {
+        snowLayer = terrainLayerAppearance(worldTerrainExtent(def)[0], options.snowMaterial);
+      } else if (!snowLayer?.texture && options.materials && urls.type(TERRAIN_SNOW_MATERIAL) === "forge.material") {
+        try {
+          const material = await options.materials.terrainLayer(TERRAIN_SNOW_MATERIAL);
+          snowLayer = terrainLayerAppearance(worldTerrainExtent(def)[0], material);
+        } catch (error) {
+          warn(`forge render: terrain ${guid} could not load LT_Snow`, error);
+        }
+      }
       return {
         def, global, tiles, layers, openTiles,
+        ...(snowLayer?.texture ? { snowLayer } : {}),
         revisions: { document: fetched.revision, global: globalRevision, tiles: tileFiles },
         readTile: (key, signal) => fetchRead(tileUrl(key), urls.headers, signal),
         async readGeologyAnalysis() {

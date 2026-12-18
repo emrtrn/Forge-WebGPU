@@ -49,6 +49,11 @@ const block = (index: number, name: string, p: XYZ, metres: XYZ): unknown => ({
 
 test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls across camera distances, and melts", async ({ page }, testInfo) => {
   const errors = consoleErrors(page);
+  const snowMaterialFiles = new Set<string>();
+  page.on("response", (response) => {
+    const path = new URL(response.url()).searchParams.get("path")?.replaceAll("\\", "/");
+    if (response.ok() && path) snowMaterialFiles.add(path.split("/").at(-1)!);
+  });
   // Keep the real terrain and weather. Leave only the covers this test places and probes.
   await page.route((url) => url.pathname === "/__forge/read" && /\/Derekavak\/(cells\.json|hlod\.json|terrain\/derekavak\.terrain\.json)$/.test(url.searchParams.get("path") ?? ""), async (route) => {
     const file = new URL(route.request().url()).searchParams.get("path")?.replaceAll("\\", "/");
@@ -68,6 +73,7 @@ test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls 
   await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
   await page.waitForFunction(() => "__forgeDev" in window, undefined, { timeout: 30_000 });
   await page.waitForTimeout(600);
+  expect([...snowMaterialFiles]).toEqual(expect.arrayContaining(["lt-snow.material.json", "LT_Snow_BC.png", "LT_Snow_Roughness.webp"]));
   const camera = await dev(page, (d) => { d.pause(); d.setLateVisible(false); return d.streaming().camera; }, null);
   const centre: XZ = [Math.floor(camera[0]) + 12, Math.floor(camera[2])];
   const [cx, cz] = centre;
@@ -118,6 +124,23 @@ test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls 
   expect(full.twin.p99M).toBeLessThan(0.01);
   expect(full.twin.over5cm).toBe(0);
   expect(full.spots.map((sample) => sample?.drawn ?? 0).every((rise) => rise > 0.15)).toBe(true);
+
+  const measureDepth = async (snowDepth: number) => {
+    await dev(page, (d, depth) => {
+      d.setWeatherDrivesSurface(false);
+      d.setSurface({ snowDepth: depth });
+      return d.step(0);
+    }, snowDepth);
+    return measure();
+  };
+  const shallow = await measureDepth(0.4);
+  const deep = await measureDepth(1.6);
+  expect(deep.twin.p99M).toBeLessThan(0.01);
+  for (const [index, point] of deep.spots.entries()) {
+    expect(Math.abs(point!.drawn - shallow.spots[index]!.drawn * 4)).toBeLessThan(0.005);
+  }
+  await dev(page, (d) => { d.setSurface({ snowDepth: 0.4 }); return d.step(0); }, null);
+
   const walls = [block(1, "Thin wall", [roof[0], baseHeights[0]! + 1, roof[1]], [0.2, 2, 8]),
     block(2, "Low road surface", [road[0], baseHeights[1]!, road[1]], [6, 0.24, 6]),
     block(3, "Roof above terrain", [roof[0], baseHeights[0]! + 4, roof[1]], [8, 0.2, 8])];
@@ -138,7 +161,7 @@ test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls 
     const atWall = await measure();
     for (const [index, point] of atWall.spots.entries()) {
       expect(point).not.toBeNull();
-      expect(Math.abs(point!.drawn - full.spots[index]!.drawn), `camera ${distance} m, point ${index}`).toBeLessThan(0.01);
+      expect(Math.abs(point!.drawn - shallow.spots[index]!.drawn), `camera ${distance} m, point ${index}`).toBeLessThan(0.01);
     }
     expect(atWall.twin.p99M).toBeLessThan(0.01);
   }

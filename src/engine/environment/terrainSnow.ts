@@ -21,6 +21,23 @@ export const SNOW_TRACK_BLEND_START = 0.25;
 /** Keep a compacted layer above the collider even in the deepest rut. */
 export const SNOW_RUT_DEPTH_SHARE = 0.85;
 
+/** Broad, overlapping drifts in world X/Z. Their amplitude stays proportional to snow depth. */
+export const SNOW_DRIFT_DEPTH_SHARE = 0.16;
+export const SNOW_DRIFT_PRIMARY = [0.52, 0.34] as const;
+export const SNOW_DRIFT_SECONDARY = [-0.28, 0.46] as const;
+export const SNOW_DRIFT_BEND = [0.14, -0.18] as const;
+export const SNOW_DRIFT_BEND_AMOUNT = 0.85;
+export const SNOW_DRIFT_PRIMARY_WEIGHT = 0.66;
+
+/** Nominal depth plus the local drift, before snow acceptance, slope and water masks. */
+export function terrainSnowDriftDepth(depth: number, x: number, z: number): number {
+  const phase = ([kx, kz]: readonly [number, number]) => kx * x + kz * z;
+  const primary = Math.sin(phase(SNOW_DRIFT_PRIMARY) + SNOW_DRIFT_BEND_AMOUNT * Math.sin(phase(SNOW_DRIFT_BEND)));
+  const secondary = Math.sin(phase(SNOW_DRIFT_SECONDARY));
+  const wave = SNOW_DRIFT_PRIMARY_WEIGHT * primary + (1 - SNOW_DRIFT_PRIMARY_WEIGHT) * secondary;
+  return depth * (1 + SNOW_DRIFT_DEPTH_SHARE * wave);
+}
+
 /** Snow ruts stay above the collider. Deeper cover hides the older soil surface. */
 export function terrainSnowTrackOffset(baseOffset: number, snowRut: number, snowRise: number, snowAccept: number): number {
   const snowShare = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowRise) * snowAccept;

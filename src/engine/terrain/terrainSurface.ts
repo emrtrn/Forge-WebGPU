@@ -17,7 +17,7 @@ import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeforma
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { smoothstep, snowCoversTerrain, wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
-import { SNOW_FULL_GRIP_DEPTH, terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
+import { SNOW_FULL_GRIP_DEPTH, terrainSnowDriftDepth, terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
 import { createCoastSampler } from "./coastSampler.ts";
@@ -299,7 +299,7 @@ export class TerrainSurfaceSampler {
       accepted += weight * this.layerWeather[i]!.snowAccept;
     }
     const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
-    const snowDepth = snow ? surface.snowDepth * terrainSnowShare(surface.snowCoverage, settings, {
+    const snowDepth = snow ? terrainSnowDriftDepth(surface.snowDepth, ground.position[0], ground.position[2]) * terrainSnowShare(surface.snowCoverage, settings, {
       position: ground.position, normalY: ground.snowNormalY, snowAccept,
     }) : 0;
     const depthBlend = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowDepth);

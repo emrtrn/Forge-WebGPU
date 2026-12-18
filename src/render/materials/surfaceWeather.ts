@@ -29,6 +29,7 @@ import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes }
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
+import { terrainSnowMaterial, type TerrainLayerTextures } from "./terrainComposite.ts";
 
 type Node = any;
 /** How hollow a rut's floor counts for the standing water (surfaceCover.ts `cavity`). */
@@ -133,9 +134,10 @@ export function materialWeatherOf(material: Material): MaterialWeather {
   return own ? { ...MATERIAL_WEATHER_DEFAULTS, ...own } : MATERIAL_WEATHER_DEFAULTS;
 }
 
-export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface): SurfaceWeather {
-  const cover = createSurfaceCover(sheltered);
+export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface, snowTextures?: TerrainLayerTextures): SurfaceWeather {
   const { diffuseColor, faceDirection, float, materialAO, materialMetalness, materialNormal, materialReference, materialRoughness, normalView, normalWorldGeometry, positionWorld, vec4 } = TSL;
+  // World projection keeps the texture continuous across road chunks and independent of mesh UVs.
+  const cover = createSurfaceCover(sheltered, undefined, snowTextures && terrainSnowMaterial(snowTextures, positionWorld.xz));
   // One graph for every weathered material of the world: the face's normal (both sides), its acceptance by reference.
   const response: SurfaceResponseNodes = {
     wetting: materialReference(WETTING, "float"),

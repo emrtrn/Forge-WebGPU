@@ -74,7 +74,7 @@ import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
-import { terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
+import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
@@ -138,6 +138,7 @@ export interface TerrainViewOptions {
   /** The live tile map: every tile, or the ones a stream holds (it writes this map). */
   readonly tiles: ReadonlyMap<string, TerrainTileData>;
   readonly layers: readonly TerrainLayerInput[];
+  readonly snowLayer?: TerrainLayerInput;
   /** Tile slots on the GPU (default: every tile, at most 64). */
   readonly slotCapacity?: number;
   /** New tile uploads per update (default 4). */
@@ -190,7 +191,8 @@ export class TerrainView {
   setSurfaceCover(input: SurfaceCoverInput | null): void {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
-    const padding = input && input.state.snowDepth > 0 && snowCoversTerrain(input.state.snowCoverage, input.settings.snowSpread) ? SNOW_DEPTH_LIMIT : 0;
+    const padding = input && input.state.snowDepth > 0 && snowCoversTerrain(input.state.snowCoverage, input.settings.snowSpread)
+      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;
       this.selectionDirty = true;
@@ -298,7 +300,7 @@ export class TerrainView {
 
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
-    this.layerTextures = createTerrainLayerTextures(options.layers);
+    this.layerTextures = createTerrainLayerTextures(options.layers, options.snowLayer);
     this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;

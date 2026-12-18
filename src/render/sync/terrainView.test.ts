@@ -22,6 +22,7 @@ import { prepareLocalWaterEffect } from "../water/terrainWaterEffects.ts";
 import { WaterDataPool } from "../water/terrainWaterAtlas.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
+import { terrainSnowDriftDepth } from "../../engine/environment/terrainSnow.ts";
 
 function terrain(tilesX: number, tilesZ: number) {
   const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX, tilesZ, tileQuads: 64, spacing: 2, baseHeight: 0, heightMin: -10, heightMax: 10 });
@@ -261,7 +262,7 @@ describe("terrain view", () => {
       expect(Math.abs(contact.terrain!.snowDepth - drawnDepth)).toBeLessThan(.001);
       return drawnDepth;
     });
-    expect(depths[0]).toBeCloseTo(.3);
+    expect(depths[0]).toBeCloseTo(terrainSnowDriftDepth(.4, ox + 120, oz + 60) * .75);
     expect(depths.some((depth) => depth > 0 && depth < .29)).toBe(true);
     view.dispose();
   });
@@ -279,15 +280,15 @@ describe("terrain view", () => {
       const { surface, nodes } = view.visualSurface(true);
       return surface.snowOffset!(nodes[0]!, x, 0, 1);
     };
-    const bare = read(1);
-    expect(bare).toBeGreaterThan(0);
+    const bare = [0.5, 1, 1.5, 3].map(read);
+    expect(bare.every((rise) => rise > 0)).toBe(true);
     view.setWaterLighting([water], () => vec4(0), () => null);
-    expect(read(0.5)).toBeCloseTo(bare);
-    expect(read(1)).toBeCloseTo(bare / 2);
+    expect(read(0.5)).toBeCloseTo(bare[0]!);
+    expect(read(1)).toBeCloseTo(bare[1]! / 2);
     expect(read(1.5)).toBe(0);
-    expect(read(3)).toBeCloseTo(bare);
+    expect(read(3)).toBeCloseTo(bare[3]!);
     view.setWaterLighting([], () => vec4(0), () => null);
-    expect(read(1.5)).toBeCloseTo(bare);
+    expect(read(1.5)).toBeCloseTo(bare[2]!);
     water.dispose();
     pool.dispose();
     view.dispose();

@@ -8,7 +8,8 @@
 // precipitation cover (plan phase W3: a roof, an overhang; `sheltered`,
 // render/sync/precipitationCover.ts) only terrain snow accumulates. A material takes its share
 // (`wetting`, `snowAccept`) and shows it by its porosity: porous darkens, hard
-// turns glossy; snow is white, rough, not metal and flattens the fine normal.
+// turns glossy; snow softens the underlying material normal. Its colour and
+// roughness come from LT_Snow at every depth when the project ships that asset.
 //
 // Plan phase W5, user decisions 2026-11-26: three layers of wet. The wetness
 // darkens every face evenly, without gloss; the standing water makes wet
@@ -31,7 +32,7 @@
 // static surface through the world's surface weather (surfaceWeather.ts).
 import { Color, Vector2, Vector3, Vector4 } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import type { ResolvedWorldEnvironment } from "../../engine/environment/worldEnvironment.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS, type ResolvedWorldEnvironment } from "../../engine/environment/worldEnvironment.ts";
 import type { WorldEnvironmentState } from "../../engine/environment/environmentResolve.ts";
 import {
   COVER_READ_LIFT, COVER_READ_OUT, DRY_BAND, DRY_NOISE, DRY_NOISE_EDGE, MATERIAL_WEATHER_DEFAULTS, SNOW_NORMAL_SOFTEN, SNOW_PATCH_BAND, SNOW_ROUGHNESS,
@@ -113,14 +114,25 @@ function patchyNode(amount: Node, core: Node, noiseScale: Node, position: Node, 
   };
 }
 
-export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain?: SurfaceCoverTerrain) {
-  const { uniform } = TSL;
+/** `sampleSnow` returns the snow material's linear albedo (RGB) and roughness (A). */
+export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain?: SurfaceCoverTerrain, sampleSnow?: () => Node) {
+  const { Fn, If, color: rgbNode, uniform, vec4 } = TSL;
   /** x snow coverage × its spread, y wetness (the even film), z standing water × its spread (`SurfacePattern`). */
   const amount = uniform(new Vector3());
   const depth = uniform(0);
   /** The reciprocal sizes of the two noise layers, × patch size. */
   const noiseScale = uniform(new Vector2(1 / DRY_NOISE[0][0], 1 / DRY_NOISE[1][0]));
-  const snowColor = uniform(new Color("#f2f5fa"));
+  const defaultSnowColor = WORLD_ENVIRONMENT_DEFAULTS.surface.snowColor;
+  const snowColor = uniform(new Color(defaultSnowColor));
+  const snowMaterial = sampleSnow ? Fn(() => {
+    const sample = vec4(snowColor, SNOW_ROUGHNESS).toVar();
+    // Coverage activates the texture even at zero depth. The uniform branch keeps its texture gradients valid.
+    If(amount.x.greaterThan(0), () => {
+      const base = sampleSnow().toVar();
+      sample.assign(vec4(base.rgb.mul(snowColor.div(rgbNode(defaultSnowColor))), base.a));
+    });
+    return sample;
+  })() : undefined;
   const slope = uniform(new Vector2(Math.cos(55 * Math.PI / 180), Math.cos(30 * Math.PI / 180)));
   const altitude = uniform(new Vector2(-1000000, 1));
   /** The normal Y window of wet patches and puddles (`poolSlopeWindow`). */
@@ -187,7 +199,8 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     color(rgb: Node, f: Node, response: SurfaceResponseNodes): Node {
       const { float, mix } = TSL;
       const darken = float(1).sub(wetOf(f, response).mul(response.porosity.mul(WET_DARKEN[1]).add(WET_DARKEN[0])));
-      return mix(rgb.mul(darken), snowColor, f.y.mul(response.snowAccept));
+      const snow = snowMaterial ? snowMaterial.rgb : snowColor;
+      return mix(rgb.mul(darken), snow, f.y.mul(response.snowAccept));
     },
     roughness(roughness: Node, f: Node, response: SurfaceResponseNodes): Node {
       const { float, min, mix } = TSL;
@@ -195,20 +208,20 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
       const patchFloor = min(float(1).sub(waterShape.y).mul(response.porosity.add(0.5)), 1);
       const patched = mix(roughness, min(roughness, patchFloor), patchOf(f, response));
       const pooled = mix(patched, min(patched, PUDDLE_ROUGHNESS), puddleOf(f, response));
-      return mix(pooled, SNOW_ROUGHNESS, f.y.mul(response.snowAccept));
+      const snow = snowMaterial ? snowMaterial.a : float(SNOW_ROUGHNESS);
+      return mix(pooled, snow, f.y.mul(response.snowAccept));
     },
     metalness(metalness: Node, f: Node, response: SurfaceResponseNodes): Node {
       return TSL.mix(metalness, 0, f.y.mul(response.snowAccept));
     },
     /**
-     * A view-space normal flattened toward `geometry` (view space) under snow and, fully, under a puddle's water; then
-     * the puddle's ripples at `position` (world): rain rings (a wet patch faintly) and the wind's crests.
+     * Snow softens the underlying normal. A puddle flattens the surface and adds rain rings and wind crests.
      */
     normal(normal: Node, geometry: Node, f: Node, response: SurfaceResponseNodes, position: Node): Node {
       const { cameraViewMatrix, float, max, mix, normalize, vec4 } = TSL;
       const snow = f.y.mul(response.snowAccept);
       const puddle = puddleOf(f, response);
-      const flat = normalize(mix(normal, geometry, max(snow.mul(SNOW_NORMAL_SOFTEN), puddle)));
+      const flat = normalize(mix(normal, geometry, max(snow.mul(terrain ? 1 : SNOW_NORMAL_SOFTEN), puddle)));
       const open = float(1).sub(snow);
       const slope = ripples.slope(position, max(puddle, patchOf(f, response).mul(RIPPLE_PATCH_SHARE)).mul(open), puddle.mul(open));
       return normalize(flat.add(cameraViewMatrix.mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xyz));
