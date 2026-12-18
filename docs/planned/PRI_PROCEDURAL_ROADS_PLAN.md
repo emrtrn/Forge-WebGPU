@@ -1,9 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.27 · 18 Aralık 2026
+**Sürüm:** v0.28 · 18 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. v0.4 iki
+PRI.3–PRI.7 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. PRI.9
+uygulandı; görsel kabul kullanıcıda. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -602,11 +603,11 @@ Kullanıcı sürüş ve görsel kabulü.
 
 ### PRI.9 · Aşınma ve yol çizgileri
 
-- [ ] Üç bakım seviyesi (PRI-K10): çatlak, yama, kenar bozulması, aşınmış
+- [x] Üç bakım seviyesi (PRI-K10): çatlak, yama, kenar bozulması, aşınmış
       çizgi; materyal varyantı ve tohumla. Her yolda aynı desen olmasın.
-- [ ] Yol çizgileri: yolun kendi kaplamasında, gölgelendiricide. Köy yollarında
+- [x] Yol çizgileri: yolun kendi kaplamasında, gölgelendiricide. Köy yollarında
       çizgi olmaz.
-- [ ] Aileler: iki şeritli kırsal yol, beton kırsal yol.
+- [x] Aileler: iki şeritli kırsal yol, beton kırsal yol.
 
 **Kabul:** Yeni / eskimiş / bakımsız yollar anlamlı biçimde ayrışıyor. Uzakta
 çizgi titremesi yok. Kullanıcı görsel kabulü.
@@ -651,6 +652,35 @@ Kullanıcı sürüş ve görsel kabulü.
   yalnız biri giriyor; `neglected` hiçbir tarifte dolu değil. Seviye yol başına
   seçilince üç materyal de kesite yazılır, çizim parçası seviyesine göre materyal
   alır. Tarif ve GLB çoğalmaz.
+
+**Uygulama (18 Aralık 2026).** `253ec8a1`.
+
+- **Çizim** (`render/materials/roadPaint.ts`, `surfaceDamage.ts`). Çizgi, beton
+  derzi ve kırılan kenar yolun kendi materyalinde; ayarları tarifte (`markings`,
+  `slabs`, `edge.crumble`). Çatlak, ziftli onarım ve yama materyalin `damage`
+  grubunda, maske dokusundan; dünya gürültüsü yalnız yerini seçer.
+- **Çizginin yeri** (`engine/terrain/roadMarkings.ts`) köşe niteliğiyle gelir.
+  Dördüncü bileşen yüzeyin yolun kendi çerçevesinde olup olmadığını ve hangi
+  kenarın kavşağa açıldığını söyler. Onsuz kenar kırılması kavşak ağzını toprak
+  rengine boyuyordu.
+- **Bakım seviyesi** (`worldbuilder/roadCondition.ts`, `roadCare.ts`) spline
+  parçasında `mesh.condition`; Landscape panelinden değiştirilir.
+- **Beton yolun tanımı.** Köy ve mezra halka yolun üstünde durur; `local` yollar
+  onlara doğrudan değil kavşaktan varır. Bu yüzden "köye giden" yol, bir ucundan
+  yol boyunca 700 m içinde en yakın yerleşimi köy ya da mezra olan yoldur. Kesit
+  bölge profilinin `accessRoads` alanından gelir.
+- **Referans dünyalarda dağılım.** PriVillage: 1,7 km beton; iki şeritli 4,2 km
+  eskimiş; dar asfalt 0,5 km bakımsız, 0,35 km eskimiş. PriWild: iki şeritli
+  3,6 km eskimiş, 1,2 km bakımsız. PriMountains: iki şeritli 1,2 km yeni, 2,8 km
+  eskimiş; 1,2 km beton.
+- **Titreme.** Aynı kavşak bakışı eski ve yeni kodda, kamera kare başına 8 cm yana
+  kayarken. Uzaktaki yolda değişimin %99'luk dilimi çizgili ve çizgisiz aynı
+  (7 / 255). Satır başına çizginin toplam ışığı yakında %0,7, uzakta %4,7 oynuyor:
+  çizgi kayıyor, yanıp sönmüyor.
+- **Performans.** Eski ve yeni dünya üç tur dönüşümlü. GPU ortancası eski / yeni:
+  PriVillage 9,9–10,0 / 10,1 ms, PriWild 10,3–10,5 / 10,0–10,6 ms. Kare p95'i
+  PriVillage'da üç turda da yaklaşık 1 ms yüksek (32,1–32,3 / 33,0–33,4 ms),
+  PriWild'da 34,9–35,1 / 35,1–35,6 ms. PriMountains ölçülmedi.
 
 ### PRI.10 · Yol yapıları
 
@@ -774,6 +804,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+18 Aralık 2026 · v0.28. PRI.9 uygulandı (`253ec8a1`, push yok, tam kapı koşmadı).
+Görsel kabul kullanıcıda.
 
 18 Aralık 2026 · v0.27. PRI.9 başladı: kararlar kapandı, iş sekiz dilime
 bölündü. Çizgi ayrı şerit mesh'i yerine yolun kendi kaplamasında çizilir.
