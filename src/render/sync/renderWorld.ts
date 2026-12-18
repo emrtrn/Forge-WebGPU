@@ -317,6 +317,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           surfaceWeather.dispose();
           cover.dispose();
           terrainSurface?.dispose();
+          terrainWaterEffects?.pool.dispose();
           root.clear();
           scene.clear();
         },

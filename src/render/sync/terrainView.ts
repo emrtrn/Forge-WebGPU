@@ -472,8 +472,10 @@ export class TerrainView {
 
   private rebuildMaterial(): void {
     const previous = this.mesh.material;
+    const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
+      ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
     material.setLodCamera(this.lastCamera.x, this.lastCamera.y, this.lastCamera.z);
     this.terrainMaterial = material;

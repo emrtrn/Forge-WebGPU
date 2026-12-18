@@ -73,14 +73,18 @@ export function riverSetTouches(set: RiverHabitatSet, minX: number, minZ: number
 const { wet, unknown, fall, contested } = RiverHabitatFlag;
 const signedUnit = (v: number) => Math.max(-1, Math.min(1, v));
 
+/** Shared by object placement and the terrain. Positive on the inside of the bend. */
+export function riverBend(width: number, curvature: number, lateral: number): number {
+  return width > 0 && Number.isFinite(width) && Number.isFinite(curvature) && Number.isFinite(lateral)
+    ? signedUnit(3 * curvature * width) * signedUnit(lateral / (width / 4)) || 0 : 0;
+}
+
 export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number) {
   const sample = sampleRiverSet(set, x, z);
   if (!sample || sample.flags & (unknown | fall | contested)) return null;
   const { level, distance, curvature, lateral, width } = sample;
   if (!Number.isFinite(level) || !Number.isFinite(distance)) return null;
-  const bend = width > 0 && Number.isFinite(width) && Number.isFinite(curvature) && Number.isFinite(lateral)
-    ? signedUnit(3 * curvature * width) * signedUnit(lateral / (width / 4)) : 0;
-  return { level, distance, shelter: 0 as const, bend: bend || 0 };
+  return { level, distance, shelter: 0 as const, bend: riverBend(width, curvature, lateral) };
 }
 
 /** In the river's water, also in falls and contested reaches. Where the strip ends in open water the nearest vertex decides. */

@@ -5,10 +5,11 @@ import { SNOW_WATER_DEPTH } from "../../engine/environment/terrainSnow.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
 import { causticRidge } from "./shoreSwash.ts";
-import { packedWaterScalars, TerrainWaterAtlas, waterScalar, type WaterDataPool } from "./terrainWaterAtlas.ts";
+import { packedWaterScalars, TerrainWaterAtlas, waterScalar, WaterDataPool } from "./terrainWaterAtlas.ts";
 
 export interface TerrainWaterEffect {
   readonly caustics: boolean;
+  readonly riverBank?: (xz: Node<"vec2">) => Node<"float">;
   readonly ocean?: boolean;
   readonly calm?: Node<"float">;
   /** Shore field at a point: x wetness, y the swash band coordinate (engine/water/shoreSwash.ts). */
@@ -38,7 +39,7 @@ export function createTerrainWaterEffects() {
     snapshots.set(terrain, [...next.values()]);
   };
   return {
-    time, sun, enabled,
+    time, sun, enabled, pool: new WaterDataPool(),
     set(terrain: ActorId, key: string, effect: TerrainWaterEffect | null) {
       const old = byTerrain.get(terrain);
       if ((old?.get(key) ?? null) === effect) return;

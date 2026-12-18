@@ -146,7 +146,7 @@ export default defineRenderBinding({
     let sceneDepth: ReturnType<typeof createWaterSceneDepth> | null = null;
     const opaqueDepth = () => sceneDepth ??= createWaterSceneDepth(ctx.computeRenderer?.reversedDepthBuffer ?? true);
     // Every body's data for the terrain in one texture: one binding however many lakes, rivers and oceans.
-    const pool = new WaterDataPool();
+    const pool = ctx.terrainWaterEffects?.pool ?? new WaterDataPool();
     const editing = () => ctx.world.services.get(TerrainEditingKey);
     const position = (entry: Entry) => new Vector3().setFromMatrixPosition(componentWorldMatrix(ctx.world, entry.actor, entry.key));
     const keyOf = (actor: ActorId, key: string) => `${actor}/${key}`;
@@ -751,7 +751,7 @@ export default defineRenderBinding({
         foamTexture?.dispose();
         sceneColor?.dispose();
         sceneDepth?.dispose();
-        pool.dispose();
+        if (!ctx.terrainWaterEffects) pool.dispose();
       },
     };
   },

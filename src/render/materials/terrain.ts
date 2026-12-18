@@ -46,6 +46,7 @@ import {
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { waterLitSurface } from "./waterLighting.ts";
+import { riverBankSurface, type RiverBankInput } from "./riverBankSurface.ts";
 import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight, terrainSnowMaterial, type TerrainLayerTextures } from "./terrainComposite.ts";
 import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
@@ -212,6 +213,7 @@ export interface TerrainMaterialInput {
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
   readonly farTiling: boolean;
   readonly waterLighting?: THREE.Node<"vec4"> | null;
+  readonly riverBanks?: RiverBankInput;
   readonly submerged?: THREE.Node<"float"> | null;
   readonly snowMask?: ((xz: THREE.Node<"vec2">) => THREE.Node<"float">) | null;
   /** Compile the Landscape view modes in (the editor's terrains only). */
@@ -333,6 +335,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade));
   let albedo: AnyNode = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
   let roughness: AnyNode = paintedRoughness;
+  if (input.riverBanks) {
+    const bank = riverBankSurface(input.riverBanks, layers, input.layerTextures, weightsOf, vLocal, base.y);
+    if (bank) {
+      albedo = mix(albedo, bank.rgb, bank.a);
+      roughness = mix(roughness, 0.86, bank.a);
+    }
+  }
 
   // Only the snow cover itself is differentiated across the mesh. Track slopes are sampled from the texture.
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));

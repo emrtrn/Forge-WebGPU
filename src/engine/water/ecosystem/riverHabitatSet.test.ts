@@ -11,6 +11,7 @@ import { finishWork } from "../../work/cooperativeWork.ts";
 import { buildRiverWaterRibbon } from "../riverRibbon.ts";
 import { riverEcosystemRules } from "./riverEcosystemRules.ts";
 import { RiverHabitatFlag } from "./riverHabitat.ts";
+import { riverBankSteps } from "./riverBank.ts";
 import {
   riverHabitatSetSteps, riverPlacementSample, riverSetBounds, riverSetTouches, riverWetAt,
   sampleRiverSet, type RiverHabitatSet,
@@ -113,6 +114,29 @@ test("bend fades across the centreline and ignores invalid measurements", () => 
   patch.width.fill(8);
   patch.curvature.fill(Infinity);
   assert.equal(read(), 0);
+});
+
+test("bank surface follows the falling waterline across a patch seam and cuts out unsafe cells", () => {
+  const set = structuredClone(river);
+  assert.equal(finishWork(riverBankSteps(set, 5)), null, "straight reach");
+  for (const p of set.patches.values()) p.curvature.fill(1 / 30);
+  assert.equal(finishWork(riverBankSteps(set, 0)), null);
+  const read = (x: number, z: number, corner = 0) => {
+    const field = finishWork(riverBankSteps(set, 5))!;
+    const u = x - field.minX, v = z - field.minZ;
+    const slot = field.directory[Math.floor(v / 32) * field.nx + Math.floor(u / 32)]!;
+    return field.patches[slot - 1]![(v % 32 * 32 + u % 32) * 4 + corner]!;
+  };
+  assert.ok(read(0, 16) > 0, "gravel on the inside");
+  assert.ok(read(0, 7) < 0, "soil on the outside");
+  assert.equal(read(-1, 7, 1), read(0, 7));
+  assert.equal(read(0, 7), read(32, 7));
+  assert.equal(read(0, 12), 0, "deep channel");
+  const patch = set.patches.get("0_0")!;
+  for (const flag of [RiverHabitatFlag.unknown, RiverHabitatFlag.fall, RiverHabitatFlag.contested]) {
+    patch.flags[7 * 33 + 1] = flag;
+    assert.equal(read(0, 7), 0, "no bleed through an excluded corner");
+  }
 });
 
 test("one failed patch warns once and leaves a half-open hole, including at negative coordinates", () => {

@@ -81,6 +81,7 @@ import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts
 import { SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
+import { prepareRiverBank } from "../../render/water/riverBank.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
 const CELLS_PER_FRAME = 2;
@@ -154,6 +155,7 @@ interface EcosystemPlacement {
   building: number;
   failed: number;
   abort: AbortController | null;
+  bank?: { water: FoliageWaterSource; width: number; dispose(): void };
 }
 
 interface Painted {
@@ -290,6 +292,32 @@ export default defineRenderBinding({
     const floatingWaves = createFloatingWaves(shapes);
     // Submerged plants (PLE-05) sway in the water on the same clock.
     const submergedFoliage = createSubmergedFoliage();
+
+    // Habitat and profile arrive independently. Only a readable, active river on its current terrain owns a bank.
+    const syncBank = (entry: Placed, eco: EcosystemPlacement): void => {
+      const effects = ctx.terrainWaterEffects;
+      const water = waters.get(entry.actor), terrain = eco.terrain;
+      const width = eco.profile && "bankWidth" in eco.data ? eco.data.bankWidth : 0;
+      if (eco.bank && eco.bank.water === water && eco.bank.width === width) return;
+      if (eco.bank) { eco.bank.dispose(); delete eco.bank; }
+      if (!effects || !terrain || !water || !isRiverWater(water) || !width) return;
+      const abort = new AbortController(), done = ctx.resources.busy();
+      const key = "bank/" + entry.actor;
+      let release: (() => void) | undefined;
+      eco.bank = { water, width, dispose() {
+        abort.abort();
+        effects.set(terrain, key, null);
+        release?.();
+      } };
+      void prepareRiverBank(water, width, effects, abort.signal).then(bank => {
+        if (!bank) return;
+        if (abort.signal.aborted) { bank.dispose(); return; }
+        release = bank.dispose;
+        effects.set(terrain, key, bank);
+      }).catch((error: unknown) => {
+        if (!abort.signal.aborted) console.warn(`forge render: river bank ${entry.actor}: ${String(error)}`);
+      }).finally(done);
+    };
 
     /** Asks for the body's shared water data (built off the frame) and hands it to the generators; the ring restarts in `sync`. */
     const buildWater = (entry: Placed, eco: EcosystemPlacement): void => {
@@ -613,6 +641,7 @@ export default defineRenderBinding({
       entry.removed = true;
       if (entry.eco) {
         entry.eco.abort?.abort();
+        entry.eco.bank?.dispose();
         setWater(id, null);
       }
       requireTiles(entry, null);
@@ -693,6 +722,7 @@ export default defineRenderBinding({
           }
           if (eco) {
             buildWater(entry, eco);
+            syncBank(entry, eco);
             syncObstacles(entry);
             // Nothing will grow on a body that is off, dry or unreadable: the level does not wait for it.
             const shape = eco.kind.shape(entry.actor);
