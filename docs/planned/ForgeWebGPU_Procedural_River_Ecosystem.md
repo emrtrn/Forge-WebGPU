@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz C sürüyor: iki profil çalışıyor, açık kalanlar Faz C bölümünün sonunda. Ardından Faz D. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz C’de PRE-05 kapsamında köprü altı, geçit ve görüş hattı denetimi. Ardından PRE-10 ve PRE-13b. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -472,7 +472,7 @@ Gönderim süresi G6 sınırının üstündedir ve PRE’den bağımsızdır.
 ### Faz C — İlk oynanabilir kesit, kayalık orman deresi
 
 - [ ] **PRE-05 · Ana kaya ve taş grupları.** G1’de önce büyük kütleyi seç. Mevcut kaya ayak izini dışla. Orta taşları küme kenarına, küçükleri geçişlere yerleştir. Eğimli yüzeyde taban örnekleriyle gömülmeyi kontrol et. Köprü altı, geçit ve görüş hattını koru.
-- [ ] **PRE-06b / PRE-09a · Kıyı zemini.** 21 ve 26’daki gibi yalnız uygun iç yakada çakıl dili, dışta çıplak kesit ve kök alanı oluştur. Var olan yatak boyası ve ıslaklıktan başla. Sekiz terrain boya katmanı sınırını, fizik materyalini ve elle boyanmış alanı koru. Yerel kot yoksa gölün sabit yosun bandını uygulama.
+- [x] **PRE-06b / PRE-09a · Kıyı zemini.** 21 ve 26’daki gibi yalnız uygun iç yakada çakıl dili, dışta çıplak kesit ve kök alanı oluştur. Var olan yatak boyası ve ıslaklıktan başla. Sekiz terrain boya katmanı sınırını, fizik materyalini ve elle boyanmış alanı koru. Yerel kot yoksa gölün sabit yosun bandını uygulama.
 - [x] **PRE-04a · Kıyı bitkileri.** Kayalık açıklık, seyrek alçak ot, eğrelti cebi, çalı ve arka plan ağacı arasındaki kademeleri kur. Aynı kamera ve seed’de kayalık Mountain ile gölgeli Forest ayrımını göster.
 - [ ] **PRE-10 · Odun, kök ve organik ayrıntı.** Gölün yön ve gömülme kurallarından yararlan. Devrik gövdenin iki uç temasını, açık kökün dik kıyıya bağını, dal ve yaprak birikiminin akıştan korunmasını denetle. Taş ve gövdenin içinden bitki çıkmasın.
 - [ ] **PRE-13b · İlk maliyet.** Ana kütle, orta katman ve ayrıntıyı sırayla açıp aynı açıdan çek. Play’de yürü, geçidi kullan ve kamerayı su hizasına indir. Görünür modelle fizik gövdesini karşılaştır.
@@ -507,7 +507,24 @@ Kapalı hâlin kendi G1 p95’i turlar arasında 14,55–14,88 ms oynadı, fark 
 GPU p95: ana kütle +0,5, orta katman +1,05, ayrıntı +1,4 ms. Maliyeti model çeşidi sayısı belirliyor, bu yüzden benzer
 çeşitler birleştirildi.
 
-**Açık** · Dış kıyıda boyanmış çıplak toprak kesiti yok, yalnız kök var (PRE-06b / 09a). Köprü altı ve görüş hattı ayrıca
+**Kıyı zemini (PRE-06b / 09a, 18.12.2026)** · [Maske](../../src/engine/water/ecosystem/riverBank.ts) nesnelerle aynı
+kıvrım işaretini, yerel su kotunu ve kıyıya uzaklığı kullanır. İç kıyının alçak rafında çakıl dili sığ suya uzanır.
+Dış kıyının yükselen kesitinde köklerin altındaki toprak görünür. Düz kesim, şelale, belirsiz veya çakışan örnekler
+dışarıda kalır. `Bank Width` kara tarafını sınırlar, sıfırda zemin etkisi kapanır.
+
+[Çizim](../../src/render/materials/riverBankSurface.ts) World Builder’ın dokulu `riverbed` ve `dirt` katmanlarını
+mevcut kıyı ıslaklığından önce kullanır. İkisi de gerekli. Yeni katman, kayıtlı boya, kot veya fizik değişikliği yok.
+Yol, kaya ve özel katmanlar baskınsa etki yoktur. Aynı doğal katmanda elle boyanmış zeminle otomatik boyayı
+kayıt ayırt etmez. Bu alanlar da ekosistem açıkken görsel olarak etkilenebilir. 11 ve 37687’de 5 m genişlikte
+40 ve 48 etkin parça, [ortak su atlasında](../../src/render/water/riverBank.ts) 0,63 ve 0,75 MiB ham veri.
+Önceki maliyet tablosu bu eklemeyi içermez.
+
+Forest Creek G2’de ekosistem açıkken yalnız kıyı gölgelendirmesi karşılaştırıldı. 1080p `high`, NVIDIA Ampere,
+35 ısınma ve 90 ölçüm karesiyle tek turda GPU p95 açık 12,78 ms, kapalı 12,91 ms. Gönderim p50 açık 17,7 ms,
+kapalı 12,8 ms. Gönderim farkı hedefi aşıyor. Ayrı açılışlarla alınan bu kısa örnek farkın nedenini göstermiyor.
+PRE-13b’de blok ölçümü ve ekosistem kapalı karşılaştırması gerekli.
+
+**Açık** · Köprü altı ve görüş hattı ayrıca
 denetlenmedi (PRE-05). Dal ve yaprak akıştan korunan yere göre seçilmiyor, kütüğün iki uç teması ölçülmedi (PRE-10).
 Play’de elle yürüme, su hizası kamerası ve görsel kabul kullanıcıda (PRE-13b). World Builder’ın kendi yuvarlak nehir
 kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
@@ -615,6 +632,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | K1 · [Habitat parçaları](../../src/engine/water/ecosystem/riverHabitat.ts) (PRE-01 ve PRE-02’nin verisi) | 12 test. Üç gerçek nehirde ıslaklık, kot ve dikiş uyuşmazlığı 0, kıyı mesafesi kaba kuvvetle aynı. Nehir başına 57–108 parça, parça 46,8 KB, ortanca 0,7–1,0 ms. Analiz 45–85 ms. | Henüz ekranda bir şey yok | PRE-11a / 12a / 13a |
 | 18.12.2026 | PRE-11a / 12a / 13a · [Bileşen ve profil](../../src/features/water/schema.ts), [foliage bağlantısı](../../src/features/foliage/waterEcosystems.ts), Show > River Habitat (`95876a78`) | [Editör testi](../../tests/editor/riverEcosystem.spec.ts) gerçek WebGPU’da geçti: ekleme, tohum, Undo, kayıt, yeniden açma ve Play’de aynı yerleşim özeti, kapalıyken ilk hâl, susuz nehirde bekleme yok. Göl ve deniz editör testleri geçti. Habitat üretimi G1 / G2 nehirlerinde Node’da 125–186 ms, en uzun dilim ısınınca 3–7,5 ms, soğukta 14,7 ms, 3 MB. Kapalı / açık GPU p50: G1 14,35 / 14,48 ms, G2 11,40 / 11,40 ms. Gönderim p50: G1 10,6 / 10,8 ms, G2 7,0 / 7,2 ms. | G1 ve G2 kapalı / açık çekimleri kullanıcı kabulü bekliyor: `render-refs/candidates/2026-12-18T15-59*`, `T16-0*` | K3 kararı, sonra Faz C |
 | 18.12.2026 | K3, PRE-04a, 05, 10 ve 13b’nin ilk hâli · İki profil, engeller, kıvrım bandı (`adde3100`) | Nehir, göl ve okyanus editör testleri gerçek WebGPU’da 5/5. Engel uzaklaşınca bitki geri geliyor. Yerleşim ve maliyet Faz C bölümünde. Üç eski hata düzeldi (`602a76ea`): büyük çarpışma gövdeleri, ters sarılı meşe yaprakları, sıkıştırılmış modellerin eksik sınırları. | Görsel kabul bekliyor: `render-refs/candidates/pre-c-2026-12-18`. Tam `gate` çalışmadı | PRE-06b / 09a |
+| 18.12.2026 | PRE-06b / 09a · Kıyı zemini | 37 odaklı test ve tarayıcı TypeScript kontrolü geçti. Gerçek WebGPU’da 37687, iki profil, dört açı. Forest Creek için aynı açılarda yalnız zemin etkisi kapalı kontrol. Yerel karşılaştırma `.forge-cache/pre-review/index.html` | Görsel kabul ve gönderim maliyetinin PRE-13b’de doğrulanması açık. Doğal katmanda el boyası ayrı tanınmıyor. | PRE-05 · Köprü altı, geçit ve görüş hattı |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
