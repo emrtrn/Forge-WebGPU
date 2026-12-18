@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.26 · 18 Aralık 2026
+**Sürüm:** v0.27 · 18 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. v0.4 iki
@@ -604,13 +604,53 @@ Kullanıcı sürüş ve görsel kabulü.
 
 - [ ] Üç bakım seviyesi (PRI-K10): çatlak, yama, kenar bozulması, aşınmış
       çizgi; materyal varyantı ve tohumla. Her yolda aynı desen olmasın.
-- [ ] Yol çizgileri: yol ağından ince şerit mesh'i, kesik desen
-      gölgelendiricide (bina planı Ek A.3, Slop New York notu). Köy yollarında
+- [ ] Yol çizgileri: yolun kendi kaplamasında, gölgelendiricide. Köy yollarında
       çizgi olmaz.
 - [ ] Aileler: iki şeritli kırsal yol, beton kırsal yol.
 
 **Kabul:** Yeni / eskimiş / bakımsız yollar anlamlı biçimde ayrışıyor. Uzakta
 çizgi titremesi yok. Kullanıcı görsel kabulü.
+
+**Dilimler.** Her dilim kendi başına commit'lenir.
+
+| Dilim | İş | Kim |
+|---|---|---|
+| 9a | Deneme: çizginin yalnız taşıt yolunda kalması, kavşak yüzeyinde durum, uzakta titreme ölçümü | Claude |
+| 9b | Şema: tarifte `markings`, spline parçasında `mesh.condition` | Claude |
+| 9c | `engine/terrain/roadMarkings.ts`: zincirin yolundan ve ağızlarından çizgi aralıkları, saf fonksiyon + test | Codex, inceleme Claude |
+| 9d | `engine/worldbuilder/roadCondition.ts`: ağdan ve yerleşimlerden yol başına bakım seviyesi, saf fonksiyon + test | Codex, inceleme Claude |
+| 9e | Dokular: bakımsız asfalt (Poly Haven, CC0), çatlak ve yama atlası (Codex imagegen); KTX2 + meta | Codex, inceleme Claude |
+| 9f | Gölgelendirici: çizgi, aşınma, beton derzi; ayarlar editörde açık | Claude |
+| 9g | Bağlama: köşe niteliği, seviyeye göre materyal, iki aile tarifi, profil ve World Builder aşaması | Claude |
+| 9h | Referans dünyalar, çekim, titreme ve performans ölçümü, görsel kabul | Claude |
+
+**Kararlar (kullanıcı, 2026-12-18).**
+
+- **Çizgi ayrı mesh değil.** Yolun kendi kaplamasında, gölgelendiricide çizilir.
+  Opak çizim yolunda kalır, üst üste binme olmaz, kavşakta kırpma gerekmez.
+- **Bakım seviyesi yol başına.** Kasabanın içi ve kasabaya giren ana yol yeni.
+  Kırsaldaki ana yol ve köy bağlantıları eskimiş. Çıkmaz uçlar ve yerleşimden uzak
+  bağlantılar bakımsız. Üstüne tohumla yaklaşık %20 sapma.
+- **Beton yol** `farmland` ve `meadow` örtüsünde köye ve mezraya giden `local`
+  bağlantılarda.
+- **Çizgi kuralları.** Beyaz; ortada kesik, kenarlarda düz. Kavşak önünde ve dar
+  virajda orta çizgi düz. Kasabanın kaldırımlı ana yolunda yalnız orta çizgi. Dar
+  asfaltta, sokakta ve köy yolunda çizgi yok.
+- **Çatlak ve yama dokudan gelir**, gürültü tarifinden değil. Bakımsız yolda çukur
+  (geometri) yok.
+
+**Kodda bulunanlar (18 Aralık 2026).**
+
+- **Yol UV'si metre.** `u` orta çizgiden yana uzaklık, `v` zincir boyunca kesintisiz
+  uzaklık. Kesik çizgi modül sınırında kopmaz.
+- **Kavşak ve giriş yüzeyleri başka UV kullanır.** Çizgi yalnız UV'den çizilirse
+  orada rastgele çizgiler çıkar. Bu yüzden çizgi ve aşınma bir köşe niteliğiyle
+  taşınır; `patchPart` bilmediği niteliği sıfırlar, çizgi kavşakta kendiliğinden
+  kesilir. Aşınma değeri yamaya ayrıca yazılmalı.
+- **Bakım seviyesi bugün tarifte.** Tarif üç seviyenin materyalini biliyor, GLB'ye
+  yalnız biri giriyor; `neglected` hiçbir tarifte dolu değil. Seviye yol başına
+  seçilince üç materyal de kesite yazılır, çizim parçası seviyesine göre materyal
+  alır. Tarif ve GLB çoğalmaz.
 
 ### PRI.10 · Yol yapıları
 
@@ -734,6 +774,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+18 Aralık 2026 · v0.27. PRI.9 başladı: kararlar kapandı, iş sekiz dilime
+bölündü. Çizgi ayrı şerit mesh'i yerine yolun kendi kaplamasında çizilir.
 
 18 Aralık 2026 · v0.26. PRI.8 kullanıcının sürüş ve görsel kabulüyle kapandı.
 Performansın üçüncü turu ölçüldü, maliyet görünmüyor. Sırada PRI.9 (aşınma ve yol
