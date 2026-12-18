@@ -596,10 +596,10 @@ Kullanıcı sürüş ve görsel kabulü.
   görmüyordu. Betik artık pencerenin isteğini (`randomWorldRequest`) kullanıyor.
   28 v3 dünyada 349 ağzın 4'ü sorunlu; aynı 4 ağız PRI.7 kodunda da sorunlu.
   En büyüğü ana yola neredeyse paralel sokak (PSL.5).
-- **Performans.** Eski ve yeni dünyalar iki tur dönüşümlü ölçüldü; üçüncü tur
-  eksik. GPU ortancası eski / yeni: PriVillage 10,6–11,1 / 10,6–11,1 ms, PriWild
-  16,6–17,9 / 16,4–16,7 ms, PriMountains 9,9–10,0 / 9,7 ms. Kare p95'i 35–48 /
-  35–38 ms. Bu sayılarda ölçülebilir bir maliyet yok.
+- **Performans.** Eski ve yeni dünyalar üç tur ölçüldü (sürüş kamerası, 25 m/s).
+  GPU ortancası eski / yeni: PriVillage 10,3–11,1 / 10,6–11,1 ms, PriWild
+  15,9–17,9 / 16,4–16,7 ms, PriMountains 9,7–10,0 / 9,7–9,9 ms. Kare p95'i 35–48 /
+  35–40 ms. Turlar arası oynama farktan büyük; ölçülebilir bir maliyet yok.
 
 ### PRI.9 · Aşınma ve yol çizgileri
 
