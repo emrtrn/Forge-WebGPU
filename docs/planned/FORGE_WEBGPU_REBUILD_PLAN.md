@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+18 Aralık 2026 — v3.34 · [PRI.8](PRI_PROCEDURAL_ROADS_PLAN.md) (off-road) sürüş ve görsel kabulle kapandı: araziden seçilen çamurlu / kayalık / orman / dağ / kum yolu, kalıp iz, yol yüzeyinin fiziği ve taze iz (`0c16df04` … `122efdcf`). Sırada PRI.9 (aşınma ve yol çizgileri) var.
+
 17 Aralık 2026 — v3.31 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) görsel kabulle kapandı; bordürün dikey yüzündeki doku ve normal düzeltildi (`de31b681`). Sırada PRI.8 var.
 
 17 Aralık 2026 — v3.30 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) uygulandı (`309573c3` … `117e69ae`): kaldırım, bordür rampası, hendek, yerleşime göre sokak. Görsel kabul kullanıcıda.

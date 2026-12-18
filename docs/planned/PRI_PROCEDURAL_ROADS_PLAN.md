@@ -1,10 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.25 · 17 Aralık 2026
+**Sürüm:** v0.26 · 18 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 görsel kabulle kapandı. PRI.8 uygulandı; sürüş ve görsel
-kabul kullanıcıda. v0.4 iki
+PRI.3–PRI.7 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -505,7 +504,7 @@ Bina, yol ve bitki çakışması yok (`sceneCheck`). Kullanıcı görsel kabulü
 - [x] Aileler: çamurlu / kayalık off-road, orman araç yolu, virajlı toprak dağ
       yolu (serpantin `route.ts`'ten), kumlu çöl yolu (`desert`, `steppe`
       cover'ları).
-- [x] Üç referans dünyada Doruk K-180 ile sürüş denemesi (kullanıcı sürüşü bekliyor).
+- [x] Üç referans dünyada Doruk K-180 ile sürüş denemesi (kullanıcı sürdü, 2026-12-18).
 
 **Kabul:** Araç izlere oturuyor. Collider görünen yüzeyi temsil ediyor.
 Kullanıcı sürüş ve görsel kabulü.
@@ -735,6 +734,10 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+18 Aralık 2026 · v0.26. PRI.8 kullanıcının sürüş ve görsel kabulüyle kapandı.
+Performansın üçüncü turu ölçüldü, maliyet görünmüyor. Sırada PRI.9 (aşınma ve yol
+çizgileri) var.
 
 17 Aralık 2026 · v0.25. PRI.8 uygulandı (`0c16df04` … `122efdcf`, push yok, tam
 kapı koşmadı). Sürüş ve görsel kabul kullanıcıda.
