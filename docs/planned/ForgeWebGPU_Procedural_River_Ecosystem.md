@@ -4,7 +4,7 @@
 
 Faz A sürüyor. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**İlk iş** · Faz A’da dört sabit kamera için ekosistemsiz sahneleri kur ve gerçek WebGPU çekimlerini kaydet. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Hazırlanan dört kadrajın gerçek WebGPU çekimlerini ve başlangıç maliyetini kaydet. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -350,7 +350,7 @@ PRE-01…15 mevcut iş kimlikleridir. Harfli alt işler aynı konunun farklı te
 **Tekrar kurma** · `node tests/smoke/prepareRiverReference.ts` her çalışmada
 `.forge-cache/river-reference/run-*/starter` altında ayrı bir proje ve yanında
 `survey.json` oluşturur. [Kamera ve fırça adımları](../../tests/smoke/riverReference.ts)
-iki dünyayı 1 km, yüksek dağ ve yüksek kaya yoğunluğuyla kurar. G0–G1 orman
+iki ana dünyayı 1 km, yüksek dağ ve yüksek kaya yoğunluğuyla kurar. G0–G1 orman
 (tohum 11), G2–G3 çayır (kontrol tohumu 37687). Vadi kopyasında yalnız Landscape
 Flatten ile iki kıyı çıkıntısı, aralarında sığ cep ve ileride akışa paralel
 bir sığlık hazırlanır. Brief tek başına bu fırça adımlarını içermez.
@@ -371,6 +371,40 @@ karelerinde sahnededir. Görüş ve dalga değerlendirmesi görüntülerden yap�
 `render-refs/runs/*-pre-a-G*.json` kamera, su, ortam, cihaz ve sayımları taşır.
 Kaya ve bitki aktörleri diskteki hücrelerden, hareketli foliage halkalarının
 örnek sayıları o kamerada yüklenen içerikten gelir. Bunlar toplanmaz.
+
+**Kapalı ölçüm** · [Ölçüm kodu](../../tests/smoke/riverBaseline.ts) her
+kamerada işaretleri eklemeden önce üç blok çalıştırır. Blok başına 20 ısınma
+ve 240 ölçüm karesi, 60 Hz adım. Aralık, ardışık çizim başlangıçları arasında
+ölçülür ve zaman damgasını okuma beklemesini de içerir. GPU süresi için çizim
+ve varsa compute birlikte gerekir. Eksik sayaçlar ve boş gruplar `null` kalır.
+`summary` içindeki aralık üç bloğun medyanları veya p95’leri arasındaki en büyük
+farktır. Ham kareler de kaydedilir. Sürücü sürümü web API’sinden alınamıyorsa
+koşu kaydına cihazdan ayrıca eklenir.
+
+İki ana dünyada da şelale var. Kayıtlı Planar seçimine rağmen
+[su bağlantısı](../../src/features/water/render.ts) bu nehirlerde Environment
+kullanır. Bu nedenle üçüncü dünya
+(Planar, tohum 1042, 1 km, alçak tepeler, orman) şelalesiz bir kontroldür.
+Bu çekimde her blok hem yakalamalı hem yakalamasız kare içermelidir.
+Farkı yalnız aynı kadraj ve aynı seed içinde karşılaştır. §13’teki eşikler öneri olarak kalır.
+Toplam gönderim sınırı ve PRE ek maliyeti ayrı değerlendirilir.
+
+| Dünya | Şelale | Su sorgusu üçgenleri | Nehir kayası / tüm kaya aktörleri | Jeoloji aktörleri | Foliage kuralı |
+|---|---:|---:|---:|---:|---:|
+| Pre11 | 4 | 17.960 | 69 / 355 | 178 | 109 |
+| Pre37687 | 3 | 18.460 | 67 / 403 | 198 | 74 |
+| Pre1042 | 0 | 23.520 | 40 / 40 | 146 | 109 |
+
+Bu sayımlar `c2751f4` motor koduna ve yerel kaya modelleri bulunmayan
+ortama aittir. Çalışma anındaki görünür örnek sayıları ayrıca ölçülür.
+
+**B öncesi etki** · K1 için `RiverSurfaceQuery` ve gerçek yataktan yalnız
+etkin parçaları üretmek, gölün tek kotlu alanını ve kayıtlarını korur.
+Şelale perdesi, ayaktaki çıkış rampası ve `rock-river-*-fall-*` kayaları için
+dışlama gerekir. Yalnız derinlik eşiği, 10 cm’lik filmi gerçek sığlıktan
+ayıramaz. K2 için ayrı, isteğe bağlı bileşen ve profil kullanılması
+`forge.river@1` verisini değiştirmeden eski dünyaları kapalı bırakır.
+K1 ve K2 uygulama kararı bekliyor.
 
 - [ ] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
 - [x] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
@@ -495,6 +529,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | A1 · Dört sabit kamera ve iki düzenlenebilir dünya | İki bağımsız kurulumda 12 geçiş noktası ve 4 sığlık örneği birebir aynı. G1 kıyıdan 1,60 m, G2 cebi 0,496 m derinlikte, G3 sığlığı 0,322–0,329 m. Şelale sayıları 4 ve 3. Yerel granit kütüphanesi eksik olduğundan World Builder üretilmiş kayaları kullandı. | G1 açık yaka ve G2 korunak görünümü bekliyor | A2 · Kontrol geometrileri |
 | 18.12.2026 | A2 · Kontrol geometrileri | [8 kesit testi](../../src/engine/water/ecosystem/riverControls.test.ts) ve şelale, kıyı ıslaklığı, göl alanı, şelale kayalarıyla birlikte 5 dosyada 31 test geçti. +X sağında +Z, tersinde −Z. Köprü yaklaşımı ve çift su sahipliği korunacak alan. Eksik tile, kuru eşik ve iki kol arası geçişe kapalı. | Geometri kontrolü. PRE yerleşimi henüz yok. | A3 · Temiz ve işaretli çekim |
 | 18.12.2026 | A3 · [Çekim düzeneği](../../tests/smoke/riverReference.measure.ts) | Playwright dört testi buldu. Smoke TypeScript kontrolü geçti. 11 ve 37687 için sorgu şeridi 17.960 ve 18.460 üçgen, nehir kaya aktörü 69 ve 67. | Chrome bulunamadı. Chromium 156 WebGPU adaptörü döndürmedi. Görüntü, dip görünürlüğü ve dalga sapması açık. | A4 · Ölçüm ve envanter |
+| 18.12.2026 | A4 · [Kapalı ölçüm](../../tests/smoke/riverBaseline.ts), şelalesiz kontrol, §16 envanteri ve K1–K2 etkisi | Üç dünya, beş kadraj. 56 referans tekil sınıflandırıldı. Sentetik karelerle yakalama ayrımı ve eksik zaman damgası kontrol edildi. | GPU maliyeti ve oynaklık ölçülemedi. A açık. | Donanımlı Chrome’da `npm run measure:river-reference` |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
@@ -503,6 +538,18 @@ Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sırad
 ## 16 — Görsel referans dizini ve içerik üretimi
 
 Yerel kök `C:\Users\emret\Desktop\Referans Görseller\river`. Aşağıda her başlık köke göre klasör, satırdaki ad o klasördeki dosyadır. Numaralar bu sürüme sabittir. Fotoğraflar görsel hedeftir, motor çıktısı veya doğrudan paketlenecek doku değildir. Öncelik §01’in dört kadrajında, ardından profil ve morfoloji karşılaştırmalarında, son olarak yakın plan ayrıntılarındadır.
+
+**A4 taraması** · Starter paketinde aşağıdaki 26 adın tamamı için
+`.foliagetype.json` bulundu. Dosya sayıları sırasıyla 29 kıyı bitkisi,
+22 taş, 8 odun / döküntü ve 15 su bitkisidir. Aynı ailenin tohumları
+ayrı dosyalardır. Bunlar sahnedeki örnek sayısını vermez.
+
+| İlk deneme için durum | Görsel numarası | Sınır |
+|---|---|---|
+| Hazır içerikle denenebilir | 00, 03, 08, 16, 27, 32, 33, 35–37, 39, 48, 50, 53–55 | Mevcut siluet, kaya ve odun aileleri. Temas ve dağılım ayrıca doğrulanır. |
+| Varyant veya yerel maske gerekir | 01, 04, 06, 07, 09, 10, 12, 14, 15, 17, 19, 28–30, 34, 41, 42, 49, 51, 52 | Mevcut içerikte nem, yön, yerel kot, tür karışımı veya yüzey takibi değişir. |
+| Yeni üretim gerekir | 02, 18, 31, 38, 40, 43–47 | Eklemli gövde, su nanesi, akışa uzanan çiçekli veya su altı siluetleri. Önce ortak üreticinin sınırını doğrula. |
+| Geometriye bağlı | 05, 11, 13, 20–26 | Kesit, birikim, kol, ada ya da korunak verisi yoksa profili o noktada kapalı tut. |
 
 **Üretim envanteri** · `content/packs/starter` içinde görülen tariflerden başla. Bir tarifin varlığı yakın çekim kalitesini kanıtlamaz. Silueti, fiziksel ölçeği, eğim temasını ve LOD geçişini ilgili fotoğrafla karşılaştır. Eksik türü başka adla kopyalamadan önce ortak üreticinin hangi parametresinin yetmediğini kaydet.
 

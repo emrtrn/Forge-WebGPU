@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { RenderHost } from "../../src/render/host/renderHost.ts";
+import { gpuMemory, installGpuMemory } from "./gpuMemory.ts";
+import { riverBaseline } from "./riverBaseline.ts";
 import { evaluate, settle } from "./lakeMeasurePage.ts";
 import { RENDER_REFS, SMOKE_QUALITY, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { RIVER_CAMERA, RIVER_WORLDS } from "./riverReference.ts";
@@ -70,6 +72,7 @@ for (const world of RIVER_WORLDS) {
     page.on("console", message => {
       if ((message.type() === "error" && !isOptionalHlodMiss(message)) || /Device lost|warmup failed|not drawn/.test(message.text())) errors.push(message.text());
     });
+    await installGpuMemory(page);
     await openSmokeLevel(page, world.level, shot);
     const device = await evaluate(page, (dev, camera) => {
       const probe = dev as unknown as ProbeDev;
@@ -100,10 +103,17 @@ for (const world of RIVER_WORLDS) {
     }, RIVER_CAMERA);
     await page.getByTestId("forge-canvas").screenshot({ path: path + ".png" });
     const environment = await evaluate(page, dev => dev.environmentState(), null);
+    const baseline = await riverBaseline(page, device.proof.timestampQuery);
+    const { pipelineLabels: _, ...memory } = await gpuMemory(page);
     await probes(page, shot, path);
     const record = { schema: 1, date, commit: git(["rev-parse", "HEAD"]), dirty: !!git(["status", "--porcelain"]),
-      project, survey, shot, camera: RIVER_CAMERA, viewport: SMOKE_VIEWPORT, device, environment, status, state, path, errors };
+      project, survey, shot, camera: RIVER_CAMERA, viewport: SMOKE_VIEWPORT, device, environment, status, state, baseline, memory, path, errors };
     writeFileSync(join(runs, stamp + "-pre-a-" + shot.id + ".json"), JSON.stringify(record, null, 2) + "\n");
     expect(errors).toEqual([]);
+    if (shot.id === "Planar") {
+      for (const group of Object.values(baseline.summary)) {
+        expect(group.blocks.every(block => block.count > 0), "Need both capturing and plain frames").toBe(true);
+      }
+    }
   });
 }
