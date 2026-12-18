@@ -84,7 +84,10 @@ export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number)
   if (!sample || sample.flags & (unknown | fall | contested)) return null;
   const { level, distance, curvature, lateral, width } = sample;
   if (!Number.isFinite(level) || !Number.isFinite(distance)) return null;
-  return { level, distance, shelter: 0 as const, bend: riverBend(width, curvature, lateral) };
+  // Keep the middle third open to the eye along the channel. Measure from
+  // the real bank, not the spline centre (the wet section may be asymmetric).
+  const channelMargin = (Number.isFinite(width) ? Math.max(0, width) / 3 : 0) - distance;
+  return { level, distance, shelter: 0 as const, bend: riverBend(width, curvature, lateral), channelMargin };
 }
 
 /** In the river's water, also in falls and contested reaches. Where the strip ends in open water the nearest vertex decides. */

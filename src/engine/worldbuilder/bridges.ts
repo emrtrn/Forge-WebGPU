@@ -19,6 +19,8 @@ import type { WorldPoint } from "./normalize.ts";
 export const BRIDGE_BANK_REACH = 12;
 /** The deck stands at least this far over the lowest ground under it, metres. */
 export const BRIDGE_CLEARANCE = 4;
+/** Total width added to the road for the deck, including both edges, metres. */
+export const DECK_EXTRA_WIDTH = 1;
 /** Longest span bridged; a longer wet stretch is left as it is and reported, metres. */
 export const BRIDGE_MAX_SPAN = 90;
 /** Sample spacing along the route when looking for crossings, metres. */

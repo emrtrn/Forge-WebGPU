@@ -16,6 +16,7 @@ import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
 import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
 import { foliageObstacleQuery } from "./foliageObstacles.ts";
+import { forEachBridgeSpan, hasBridgeSpan, riverCrossings } from "./riverCrossings.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
 import { forEachStandSlot, type FoliageStandParams } from "./foliageStand.ts";
 import { createFoliageClusterField, foliageClusterBoost, forEachFoliageClusterCentre, type FoliageClusterCentre, type FoliageClusterParams } from "./foliageCluster.ts";
@@ -41,6 +42,7 @@ export interface FoliageSurface {
   water?(body: string, x: number, z: number): FoliageWaterSample | null;
   /** A circle there touches something placed beside the body (PRE K3). */
   blockedAt?(body: string, x: number, z: number, radius: number): boolean;
+  riverCrossing?(x: number, z: number, radius: number): boolean;
   /** False where the body's data covers nothing of the box. */
   waterTouches?(body: string, minX: number, minZ: number, maxX: number, maxZ: number): boolean;
   /** In the water of a river whose ecosystem is on (`FoliageRuleParams.avoidWater`). */
@@ -57,6 +59,8 @@ export interface FoliageWaterSample {
   shelter: number;
   /** -1 outer bank .. 0 straight .. 1 inner bank. */
   bend?: number;
+  /** Room from this point to the open part of a river channel, in metres. */
+  channelMargin?: number;
 }
 
 /** A lake's field or a river's habitat patches. */
@@ -213,7 +217,7 @@ export interface GeneratedFoliageCell {
 export function foliageClearSplines(def: TerrainQueryDef & { splines?: readonly TerrainSpline[] }): WorldTerrainSpline[] {
   const result: WorldTerrainSpline[] = [];
   for (const spline of def.splines ?? []) {
-    if (spline.hidden || !spline.segments.some(({ mesh }) => mesh?.enabled && mesh.clear?.length)) continue;
+    if (spline.hidden || !(hasBridgeSpan(spline) || spline.segments.some(({ mesh }) => mesh?.enabled && mesh.clear?.length))) continue;
     result.push(spline.coordinateSpace === "world" ? { ...spline, coordinateSpace: "world" } : terrainSplineToWorld(def, spline));
   }
   return result;
@@ -242,11 +246,12 @@ function forEachClearPiece(spline: WorldTerrainSpline, visit: (a: Vec3, b: Vec3,
   }
 }
 
-/** Only XZ geometry and intervals affect placement, not a road's paint, width or height. */
+/** Only XZ geometry and intervals affect placement. On a bridge the points supply the width. */
 export function foliageClearanceKey(splines: readonly WorldTerrainSpline[]): string {
   const pieces: string[] = [];
   for (const spline of splines) {
     forEachClearPiece(spline, (a, b, strips) => pieces.push(`${a[0]},${a[2]},${b[0]},${b[2]}:${strips}`));
+    forEachBridgeSpan(spline, (a, b, strips) => pieces.push(`bridge:${a[0]},${a[2]},${b[0]},${b[2]}:${strips}`));
     pieces.push("|");
   }
   return pieces.join(";");
@@ -346,6 +351,7 @@ export class FoliageTerrainStore {
     def: TerrainQueryDef & { layers: readonly { id: string }[] };
     tiles: TerrainTileMap;
     excludesPlacement: FoliageSurface["excludesPlacement"];
+    riverCrossing: FoliageSurface["riverCrossing"];
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
@@ -379,9 +385,12 @@ export class FoliageTerrainStore {
 
   setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[]; splines?: readonly TerrainSpline[] }): void {
     const { tileQuads, spacing, tilesX, tilesZ } = def;
-    this.terrains.set(terrainId, { def: {
-      tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })),
-    }, excludesPlacement: foliageClearance(foliageClearSplines(def)), tiles: new TerrainTileMap(), global: null });
+    const splines = foliageClearSplines(def);
+    this.terrains.set(terrainId, {
+      def: { tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })) },
+      excludesPlacement: foliageClearance(splines), riverCrossing: riverCrossings(splines, forEachClearPiece),
+      tiles: new TerrainTileMap(), global: null,
+    });
   }
 
   /** The terrain's global map, heights in world space (far blocks read it where tiles are missing). */
@@ -410,6 +419,7 @@ export class FoliageTerrainStore {
     const surface = worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
+    if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     return generateFoliageCell(rule, type, surface, request);
   }
 
@@ -422,6 +432,7 @@ export class FoliageTerrainStore {
     const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles, this.waters);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
+    if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
   }
@@ -429,10 +440,30 @@ export class FoliageTerrainStore {
   clear(): void { this.terrains.clear(); this.waters.clear(); this.obstacles.clear(); }
 }
 
-/** The room an instance needs beside an obstacle: its mean outline, at least its rule's Keep Out from a rock. */
-function clearance({ around }: FoliageRuleParams, { footprint }: FoliageTypeParams, scale: number): number {
-  const radius = footprint?.length ? footprint.reduce((sum, edge) => sum + edge, 0) / footprint.length : 0;
-  return Math.max(radius * scale, around?.inner ?? 0);
+/** Check before edge thinning, also when regenerating a cluster's anchors.
+ * A river rock's widest rim must fit regardless of its yaw. */
+function waterBlocked(surface: FoliageSurface, rule: FoliageRuleParams, { footprint }: FoliageTypeParams,
+  sample: FoliageWaterSample, x: number, z: number, scale: number): boolean {
+  const { channelMargin } = sample;
+  if (channelMargin === undefined && !surface.blockedAt) return false;
+  let extent = 0;
+  if (footprint?.length) extent = channelMargin !== undefined
+    ? Math.max(...footprint) : footprint.reduce((a, b) => a + b, 0) / footprint.length;
+  const radius = Math.max(extent * scale, rule.around?.inner ?? 0);
+  if (channelMargin !== undefined) {
+    if (extent > 0 && radius > channelMargin) return true;
+    if (surface.riverCrossing?.(x, z, radius)) return true;
+    // A painted ford or path can have neither a deck nor a mesh strip.
+    const paint = surface.layerWeightAt("road", x, z);
+    if (paint !== null) {
+      if (paint >= 0.15) return true;
+      if (extent > 0) for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        if ((surface.layerWeightAt("road", x + radius * Math.cos(a), z + radius * Math.sin(a)) ?? 0) >= 0.15) return true;
+      }
+    }
+  }
+  return surface.blockedAt?.(rule.water!.body, x, z, radius) ?? false;
 }
 
 /**
@@ -505,7 +536,7 @@ export function generateFoliageCell(
       if (r >= keepFraction * mask) return;
     }
     const baseScale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT;
-    if (water && surface.blockedAt?.(water.body, x, z, clearance(rule, type, baseScale))) return;
+    if (waterSample && waterBlocked(surface, rule, type, waterSample, x, z, baseScale)) return;
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = baseScale * edge;
     const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
@@ -585,7 +616,7 @@ function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: F
   if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
   if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
   if (!(mask >= CENTRE_MIN_MASK)) return null;
-  if (rule.water && surface.blockedAt?.(rule.water.body, x, z, clearance(rule, type, scale))) return null;
+  if (waterSample && waterBlocked(surface, rule, type, waterSample, x, z, scale)) return null;
   return { y, normal, waterSample };
 }
 

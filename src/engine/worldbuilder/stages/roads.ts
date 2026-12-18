@@ -35,7 +35,7 @@ import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveI
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
-import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
+import { bridgeRoute, DECK_EXTRA_WIDTH, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { resolveJunctions, type FinishedJunctionRoad, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -55,9 +55,8 @@ import { fitTrail } from "./roadTrails.ts";
 export { ROUTE_SPACING } from "../route.ts";
 
 export const ROADS_STAGE_ID = "roads";
-/** Greybox bridge deck: thickness, extra width beyond the road, colour. */
+/** Greybox bridge deck: thickness and colour. */
 const DECK_THICKNESS = 0.8;
-const DECK_EXTRA_WIDTH = 1;
 const DECK_COLOR = "#9c968c";
 const EARTHWORK_M = 4;
 

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { Vec3 } from "../../../core/index.ts";
 import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
+import { foliageGeneratorTerrain } from "../../foliage/foliageCellGenerator.ts";
+import type { WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
 import {
   FoliageTerrainStore, generateFoliageCell, worldTerrainFoliageSurface,
   type FoliageRuleParams, type GeneratedFoliageCell,
@@ -200,8 +202,8 @@ test("obstacles remove only intersecting instances, before edge scaling, in cell
   const rock = { ...type, footprint: Array.from({ length: 16 }, (_, i) => i % 2 ? 1.5 : 0.5) };
   const grow = () => instances(store.generate("land", rule, rock, request));
   const before = grow(), dry = store.generate("land", land, rock, request);
-  // Shelter is zero throughout: the drawn scale is half the clearance scale.
-  const free = before.filter(m => Math.abs(m[12]! - 10) > 2 + 2 * Math.hypot(m[0]!, m[1]!, m[2]!));
+  // Shelter is zero throughout: use the longest lobe (1.5 m) at twice the drawn scale.
+  const free = before.filter(m => Math.abs(m[12]! - 10) > 2 + 3 * Math.hypot(m[0]!, m[1]!, m[2]!));
   assert.ok(free.length > 0 && free.length < before.length);
   const obstacles = new Float32Array([10, 10, 1, 0, 2, 20, 0]);
   store.setObstacles("other", obstacles);
@@ -218,6 +220,52 @@ test("obstacles remove only intersecting instances, before edge scaling, in cell
   })), free);
   store.setObstacles("brook", null);
   assert.deepEqual(grow(), before);
+});
+
+test("a bridge chord protects both approaches before the deck streams in, with clearance for the entire rim", () => {
+  const store = storeFor("land#brook");
+  store.setWater("brook", river);
+  const span: WorldTerrainSpline = {
+    id: "wb-road-test", coordinateSpace: "world",
+    points: [-2, 26].map((z, i) => ({ id: String(i), position: [10, 20, z], width: 4, falloff: 1 })),
+    segments: [{ id: "deck", startPointId: "0", endPointId: "1",
+      deform: { enabled: false, raiseTerrain: false, lowerTerrain: false, flatten: false } }],
+  };
+  const rock = { ...type, footprint: Array(16).fill(1) };
+  for (const base of [land, centres]) {
+    const rule = { ...base, water: { body: "brook" } };
+    const grow = (splines: WorldTerrainSpline[]) => {
+      store.setTerrain("land#brook", structuredClone(foliageGeneratorTerrain({ ...def, splines })));
+      store.setTile("land#brook", tile);
+      return instances(store.generate("land#brook", rule, rock, request));
+    };
+    const all = grow([]);
+    const radius = (m: Float32Array) => Math.hypot(m[0]!, m[1]!, m[2]!);
+    assert.ok(all.some(m => Math.abs(m[12]! - 10) < 2 && m[14]! < 8));
+    assert.ok(all.some(m => Math.abs(m[12]! - 10) < 2 && m[14]! > 16));
+    assert.ok(all.some(m => Math.abs(m[12]! - 10) > 2 && Math.abs(m[12]! - 10) < 2 + radius(m)));
+    for (const m of all) assert.ok(Math.abs(m[14]! - 12) >= 8 / 6 + radius(m) - 1e-5);
+    // The four-metre road carries a five-metre deck.
+    const free = all.filter(m => Math.abs(m[12]! - 10) > 2.5 + radius(m));
+    assert.deepEqual(grow([span]), free);
+    assert.deepEqual(grow([{ ...span, hidden: true }]), all);
+    const road = { ...span, id: "track", segments: [{ id: "strip", startPointId: "0", endPointId: "1",
+      mesh: { enabled: true, assetId: "path", clear: [[-2, 2] as [number, number]] } }] };
+    assert.deepEqual(grow([road]), all.filter(m => Math.abs(m[12]! - 10) > 2 + radius(m)));
+  }
+});
+
+test("painted ford rejects a river rock touching the road with its rim and leaves other candidates in place", () => {
+  const tiles = new TerrainTileMap();
+  tiles.set(tile);
+  const surface = worldTerrainFoliageSurface(def, tiles, new Map([["brook", river]]));
+  const rock = { ...type, scaleMin: [1, 1, 1] as Vec3, scaleMax: [1, 1, 1] as Vec3, footprint: Array(16).fill(1) };
+  const grow = () => instances(generateFoliageCell({ ...land, water: { body: "brook" } }, rock, surface, request));
+  const all = grow();
+  surface.layerWeightAt = (id, x) => id === "road" && Math.abs(x - 10) <= 1 ? 0.15 : 0;
+  const outside = all.filter(m => Math.abs(m[12]! - 10) > 2);
+  assert.ok(outside.length && outside.length < all.length);
+  assert.deepEqual(grow(), outside);
 });
 
 test("patchless cells equal full generation without terrain queries, including centres and attachments", () => {
