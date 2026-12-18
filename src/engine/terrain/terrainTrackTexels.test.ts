@@ -48,6 +48,49 @@ test("terrain deformation texture: filtering softens edges without changing phys
   assert.ok(texels.data!.every((value) => value === 0), "large recentre clears the filtered field too");
 });
 
+test("diagonal travel packs only changed strips and overlapping soil/snow halos once", () => {
+  const options = { windowSize: 8, cellSize: 0.125 };
+  const soil = new DeformationField(options), snow = new DeformationField(options);
+  const texture = new TerrainTrackTexels();
+  const drain = () => [...soil.takeDirty(), ...snow.takeDirty()];
+  const move = (x: number, z: number) => {
+    soil.recenter(x, z);
+    snow.recenter(x, z);
+  };
+  texture.attach(soil, null, snow);
+  drain();
+  move(0.125, -0.125);
+  assert.deepEqual(texture.update(drain()), [], "empty storage needs no upload");
+  assert.deepEqual(texture.window(), { minX: -3.875, minZ: -4.125, size: 8 });
+
+  for (const field of [soil, snow]) {
+    field.stampDisc([-3.8125, 0.0625], 0.01, 0.1);
+    field.stampDisc([0.0625, 3.8125], 0.01, 0.1);
+  }
+  texture.update(drain());
+  move(0.25, -0.25);
+  move(0.375, -0.375);
+  soil.stampDisc([0.0625, 0.0625], 0.01, 0.2);
+  snow.stampDisc([0.1875, 0.0625], 0.01, 0.1);
+  const uploads = texture.update(drain());
+  const covered = new Set<number>();
+  for (const rect of uploads) {
+    for (let y = rect.y; y < rect.y + rect.height; y++) {
+      for (let x = rect.x; x < rect.x + rect.width; x++) {
+        const index = y * texture.size + x;
+        assert.ok(!covered.has(index), "no duplicated upload");
+        covered.add(index);
+      }
+    }
+  }
+  // Two one-cell strips with halos, their intersection, and a wrapped 4x3 stamp.
+  assert.equal(covered.size, 2 * 3 * texture.size - 3 * 3 + 4 * 3);
+  const reference = new TerrainTrackTexels();
+  reference.attach(soil, null, snow);
+  assert.deepEqual(texture.data, reference.data);
+  assert.deepEqual(drain(), []);
+});
+
 test("terrain track detail: displacement dents tracks, lifts a capped berm beside them and is zero at the window edge", () => {
   const field = new DeformationField();
   // A straight 0.25 m wide, 0.1 m deep rut along Z at x = 0, plus one running off the window's edge.

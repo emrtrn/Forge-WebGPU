@@ -2,12 +2,13 @@
 // GPU-driven path for statics and foliage). A template (its LODs, each a list
 // of parts) drawn at every instance of a `GpuInstances` set:
 //
-// - Per view, three compute dispatches: reset the per-LOD counters; cull one
+// - Per view, normally three compute dispatches: reset the per-LOD counters; cull one
 //   thread per instance (bounding sphere against the six planes, measured
 //   distance against the cull end, LOD by distance; the same rules as the CPU
 //   reference `engine/world/instanceCulling.ts`) and append its index to its
 //   LOD's visible list with an atomic counter; write each draw's
-//   `instanceCount` from its LOD's counter. No CPU readback. A view whose
+//   `instanceCount` from its LOD's counter. A single placement can write its
+//   counts and draw arguments in one dispatch. No CPU readback. A view whose
 //   every draw the instance tiles rule out (instanceTiles.ts) dispatches
 //   nothing (ALWR): a World Builder forest has ~100 batches, most of them
 //   out of reach of any one view.
@@ -95,7 +96,6 @@ import {
   type Node,
   type NodeMaterial,
   type Object3D,
-  type UniformNode,
   type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -127,7 +127,6 @@ import {
   storage,
   uint,
   uniform,
-  uniformArray,
   varying,
   vec4,
   vec3,
@@ -146,6 +145,7 @@ import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
 import { createGpuInstances, ZONE_MASK_WORDS, type GpuInstances } from "./gpuInstances.ts";
 import { occupiedLods } from "./instanceTiles.ts";
+import { CullViewBuffers } from "./cullViewBuffers.ts";
 import { applyGpuInstanceShading, type InstanceShading } from "./instanceShading.ts";
 
 /** Most shadow views a batch draws into (cascades and other directional maps together). */
@@ -438,12 +438,8 @@ interface View {
   layer: number;
   readonly counters: StorageBufferAttribute;
   readonly args: IndirectStorageBufferAttribute;
-  readonly planes: Vector4[];
-  readonly planesNode: Node;
   readonly origin: Vector3;
   readonly originNode: Node<"vec3">;
-  /** What a distance is multiplied by before it picks the LOD: 1 / the view's `lodScale`. */
-  readonly lodDistance: UniformNode<"float", number>;
   readonly casterRadii: Vector4;
   readonly casterRadiiNode: Node<"vec4">;
   readonly casterEnds: Vector3;
@@ -471,10 +467,11 @@ interface BoundBuffers {
   readonly matrix: Rebindable[];
   readonly extra: Rebindable[];
   readonly visible: Rebindable[];
-  readonly cull: ComputeNode;
+  readonly cull: ComputeNode | null;
 }
 
-export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrivenBatchOptions): GpuDrivenBatch {
+export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrivenBatchOptions, sharedViews?: CullViewBuffers): GpuDrivenBatch {
+  const cullViews = sharedViews ?? new CullViewBuffers();
   const lodCount = options.lods.length;
   if (lodCount < 1 || lodCount > MAX_INSTANCE_LODS) throw new Error(`gpu batch ${options.name}: 1 to ${MAX_INSTANCE_LODS} LODs`);
   const instances = createGpuInstances(options.capacity, options.staggeredFade);
@@ -520,15 +517,13 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   const createView = (index: number): View => {
     const argsArray = new Uint32Array(draws.length * ARGS);
     draws.forEach((draw, at) => { argsArray[at * ARGS] = draw.count; argsArray[at * ARGS + 2] = draw.start; });
-    const planes = Array.from({ length: 6 }, () => new Vector4(0, 0, 0, 1));
     const origin = new Vector3();
     const casterRadii = new Vector4(), casterEnds = new Vector3();
     return {
       index, role: "main", layer: MAIN_VIEW_LAYER,
       counters: new StorageBufferAttribute(new Uint32Array(lodCount), 1),
       args: new IndirectStorageBufferAttribute(argsArray, 1),
-      planes, planesNode: uniformArray(planes, "vec4"),
-      origin, originNode: uniform(origin), lodDistance: uniform(1),
+      origin, originNode: uniform(origin),
       casterRadii, casterRadiiNode: uniform(casterRadii), casterEnds, casterEndsNode: uniform(casterEnds),
       visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1, empty: false, culled: false,
     };
@@ -550,32 +545,28 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     const capacity = instances.capacity;
     const visibleBuffer = new StorageBufferAttribute(new Uint32Array(capacity * lodCount), 1);
     view.visible = visibleBuffer;
-    const planes = view.planesNode as unknown as { element(index: number): Node<"vec4"> };
+    const inputs = cullViews.read(view.layer);
     const origin = view.originNode;
     const matrixRead = storage(instances.matrixBuffer, "mat4", capacity).toReadOnly();
     const extraRead = storage(instances.extraBuffer, "vec4", capacity).toReadOnly();
     const visibleRead = storage(visibleBuffer, "uint", capacity * lodCount).toReadOnly();
-    const measure = (matrix: Node<"mat4">): { origin: Node<"vec3">; scale: Node<"float">; measured: Node<"float"> } => {
+    const measure = (matrix: Node<"mat4">, eye: Node<"vec3"> = origin): { origin: Node<"vec3">; scale: Node<"float">; measured: Node<"float"> } => {
       const scale = max(max(length(matrix.mul(vec4(1, 0, 0, 0)).xyz), length(matrix.mul(vec4(0, 1, 0, 0)).xyz)), length(matrix.mul(vec4(0, 0, 1, 0)).xyz));
       const at = matrix.mul(vec4(0, 0, 0, 1)).xyz;
-      const raw = distance(at, origin);
+      const raw = distance(at, eye);
       return { origin: at, scale, measured: scaled ? raw.div(max(scale, 1e-6)) : raw };
     };
     const label = view.role === "main" ? options.name : `${options.name} ${view.role}${view.index}`;
-
-    const counters = storage(view.counters, "uint", lodCount).toAtomic();
-    const reset = Fn(() => {
-      If(instanceIndex.lessThan(lodCountNode), () => { atomicStore(counters.element(instanceIndex), uint(0)); });
-    })().compute(lodCount, [WORKGROUP]);
 
     const visibleWrite = storage(visibleBuffer, "uint", capacity * lodCount);
     const matrixCull = storage(instances.matrixBuffer, "mat4", capacity).toReadOnly();
     const extraCull = storage(instances.extraBuffer, "vec4", capacity).toReadOnly();
     const zoneMasks = options.zoneMasks ? storage(options.zoneMasks, "uint", ZONE_MASK_WORDS * 2).toReadOnly() : null;
-    const cull = Fn(() => {
-      If(instanceIndex.greaterThanEqual(count), () => { Return(); });
-      const matrix = matrixCull.element(instanceIndex).toVar();
-      const { scale, measured } = measure(matrix);
+    const drawLod = storage(drawLodBuffer, "uint", draws.length).toReadOnly();
+    const args = storage(view.args, "uint", draws.length * ARGS);
+    const classify = (index: Node<"uint">) => {
+      const matrix = matrixCull.element(index).toVar();
+      const { scale, measured } = measure(matrix, inputs.origin);
       const radius = bounds.w.mul(scale).toVar();
       if (shadow) If(radius.lessThan(view.casterRadiiNode.x), () => { Return(); });
       const distanceVar = measured.toVar();
@@ -583,37 +574,66 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       const reach = radius.negate().toVar();
       let inside: Node<"bool"> = bool(true);
       for (let plane = 0; plane < 6; plane += 1) {
-        const p = planes.element(plane);
+        const p = inputs.planes.element(plane);
         inside = inside.and(dot(p.xyz, center).add(p.w).greaterThanEqual(reach));
       }
-      const end = options.staggeredFade ? cullEnd.sub(extraCull.element(instanceIndex).w.mul(fadeSpread)) : cullEnd;
+      const end = options.staggeredFade ? cullEnd.sub(extraCull.element(index).w.mul(fadeSpread)) : cullEnd;
       let keep: Node<"bool"> = inside.and(distanceVar.lessThan(end));
       if (zoneMasks) {
         // R9b: the instance's zone draws in this view (shadow views read the casting mask).
-        const zone = uint(extraCull.element(instanceIndex).z).toVar();
+        const zone = uint(extraCull.element(index).z).toVar();
         const word = zoneMasks.element(zone.shiftRight(uint(5)).add(uint(shadow ? ZONE_MASK_WORDS : 0)));
         keep = keep.and(word.shiftRight(zone.bitAnd(uint(31))).bitAnd(uint(1)).equal(uint(1)));
       }
-      If(keep, () => {
+      const pickLod = () => {
         let lod: Node<"uint"> = uint(0);
         const starts = shadow ? shadowLodStarts : lodStarts;
-        const lodDistance = distanceVar.mul(view.lodDistance);
+        const lodDistance = distanceVar.mul(inputs.lodDistance);
         for (let k = 0; k < lodCount - 1; k += 1) lod = lod.add(select(lodDistance.greaterThanEqual([starts.x, starts.y, starts.z][k]!), uint(1), uint(0)));
-        const lodVar = lod.toVar();
-        const slot = atomicAdd(counters.element(lodVar), uint(1)).toVar();
-        visibleWrite.element(lodVar.mul(capacityNode).add(slot)).assign(instanceIndex);
-      });
-    })().compute(capacity, [WORKGROUP]);
+        return lod.toVar();
+      };
+      return { keep, pickLod };
+    };
 
-    const countersRead = storage(view.counters, "uint", lodCount).toReadOnly();
-    const drawLod = storage(drawLodBuffer, "uint", draws.length).toReadOnly();
-    const args = storage(view.args, "uint", draws.length * ARGS);
-    const writeArgs = Fn(() => {
-      If(instanceIndex.lessThan(drawsNode), () => {
-        args.element(instanceIndex.mul(uint(ARGS)).add(uint(1))).assign(countersRead.element(drawLod.element(instanceIndex)));
-      });
-    })().compute(draws.length, [WORKGROUP]);
-    view.dispatches = [reset, cull, writeArgs];
+    let cull: ComputeNode | null = null;
+    if (options.singlePlacement && !shadow) {
+      // Every lane evaluates slot zero. Its material reads no visible list.
+      // Each counter and draw has exactly one writer, even for a rejected slot.
+      const counts = storage(view.counters, "uint", lodCount);
+      const single = Fn(() => {
+        const { keep, pickLod } = classify(uint(0));
+        const selected = select(count.greaterThan(uint(0)).and(keep), pickLod(), lodCountNode).toVar();
+        If(instanceIndex.lessThan(lodCountNode), () => {
+          counts.element(instanceIndex).assign(select(instanceIndex.equal(selected), uint(1), uint(0)));
+        });
+        If(instanceIndex.lessThan(drawsNode), () => {
+          const matches = drawLod.element(instanceIndex).equal(selected);
+          args.element(instanceIndex.mul(uint(ARGS)).add(uint(1))).assign(select(matches, uint(1), uint(0)));
+        });
+      })().compute(Math.max(lodCount, draws.length), [WORKGROUP]);
+      view.dispatches = [single];
+    } else {
+      const counters = storage(view.counters, "uint", lodCount).toAtomic();
+      const reset = Fn(() => {
+        If(instanceIndex.lessThan(lodCountNode), () => { atomicStore(counters.element(instanceIndex), uint(0)); });
+      })().compute(lodCount, [WORKGROUP]);
+      cull = Fn(() => {
+        If(instanceIndex.greaterThanEqual(count), () => { Return(); });
+        const { keep, pickLod } = classify(instanceIndex);
+        If(keep, () => {
+          const lodVar = pickLod();
+          const slot = atomicAdd(counters.element(lodVar), uint(1)).toVar();
+          visibleWrite.element(lodVar.mul(capacityNode).add(slot)).assign(instanceIndex);
+        });
+      })().compute(capacity, [WORKGROUP]);
+      const countersRead = storage(view.counters, "uint", lodCount).toReadOnly();
+      const writeArgs = Fn(() => {
+        If(instanceIndex.lessThan(drawsNode), () => {
+          args.element(instanceIndex.mul(uint(ARGS)).add(uint(1))).assign(countersRead.element(drawLod.element(instanceIndex)));
+        });
+      })().compute(draws.length, [WORKGROUP]);
+      view.dispatches = [reset, cull, writeArgs];
+    }
     const bound: BoundBuffers = { matrix: [matrixRead, matrixCull], extra: [extraRead, extraCull], visible: [visibleRead, visibleWrite], cull };
     view.bound = bound;
 
@@ -701,7 +721,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     point(bound.extra, instances.extraBuffer, capacity);
     point(bound.visible, visibleBuffer, capacity * lodCount);
     // The cull pass's dispatch follows its count (WebGPUBackend.compute); its bounds check is the `count` uniform.
-    (bound.cull as unknown as { count: number }).count = capacity;
+    if (bound.cull) (bound.cull as unknown as { count: number }).count = capacity;
     view.visible?.dispose();
     view.visible = visibleBuffer;
     view.built = instances.generation;
@@ -748,6 +768,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     get shadowCullBatch() { return { ...batch.cullBatch, lodStarts: distances.shadowLodStarts ?? distances.lodStarts }; },
     get fadeSpread() { return options.staggeredFade ? distances.fadeSpread ?? 0 : 0; },
     prepare(list) {
+      if (!sharedViews) cullViews.update(list);
       if (colorBuffer && options.instanceColors && colorVersion !== options.instanceColors.version) {
         for (let i = 0; i < options.instanceColors.count; i += 1) colorBuffer.setXYZW(i, options.instanceColors.getX(i), options.instanceColors.getY(i), options.instanceColors.getZ(i), 1);
         colorBuffer.needsUpdate = true; colorVersion = options.instanceColors.version;
@@ -779,11 +800,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         } else if (view.built !== instances.generation) {
           rebindView(view, view.bound);
         }
-        for (let plane = 0; plane < 6; plane += 1) {
-          view.planes[plane]!.set(source.planes[plane * 4]!, source.planes[plane * 4 + 1]!, source.planes[plane * 4 + 2]!, source.planes[plane * 4 + 3]!);
-        }
         view.origin.set(...source.origin);
-        view.lodDistance.value = 1 / (source.lodScale ?? 1);
         const profile = source.casterProfile;
         const threshold = (index: number) => (profile?.texels[index] ?? 0) * (profile?.minTexels ?? 0);
         view.casterRadii.set(source.minCasterRadius ?? 0, threshold(1), threshold(2), threshold(3));
@@ -873,6 +890,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       readying.clear();
       bundle?.removeFromParent();
       instances.dispose();
+      if (!sharedViews) cullViews.dispose();
       drawLodBuffer.dispose();
       colorBuffer?.dispose();
     },

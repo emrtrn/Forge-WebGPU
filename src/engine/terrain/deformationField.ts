@@ -64,6 +64,28 @@ export interface WheelDeformationStamp {
 const mod = (value: number, size: number): number => ((value % size) + size) % size;
 const clamp = (value: number, max: number): number => Number.isFinite(value) ? Math.max(0, Math.min(value, max)) : 0;
 
+/** Accumulate multiple physics steps before rendering, then split at the storage seam. */
+class DirtySpan {
+  private min = Infinity;
+  private max = -Infinity;
+
+  include(start: number, end: number): void {
+    this.min = Math.min(this.min, start);
+    this.max = Math.max(this.max, end);
+  }
+
+  take(size: number): [number, number][] {
+    if (this.min === Infinity) return [];
+    const length = this.max - this.min;
+    const start = mod(this.min, size);
+    this.min = Infinity;
+    this.max = -Infinity;
+    if (length >= size) return [[0, size]];
+    const first = Math.min(length, size - start);
+    return first === length ? [[start, first]] : [[start, first], [0, length - first]];
+  }
+}
+
 /**
  * Cell (cx, cz) occupies [cx*s, (cx+1)*s) × [cz*s, (cz+1)*s), sampled at its
  * centre and stored at mod(cz, N)*N + mod(cx, N). The window starts centred on
@@ -82,10 +104,10 @@ export class DeformationField {
   private minX: number;
   private minZ: number;
   private readonly active = new Set<number>();
-  private dirtyMinX = Infinity;
-  private dirtyMinZ = Infinity;
-  private dirtyMaxX = -Infinity;
-  private dirtyMaxZ = -Infinity;
+  private readonly dirtyX = new DirtySpan();
+  private readonly dirtyZ = new DirtySpan();
+  private readonly clearedColumns = new DirtySpan();
+  private readonly clearedRows = new DirtySpan();
   private depthRecoveryRemainder = 0;
   private disturbanceRecoveryRemainder = 0;
   private recoverySeconds = 0;
@@ -122,6 +144,12 @@ export class DeformationField {
     const dx = nextX - this.minX;
     const dz = nextZ - this.minZ;
     if (dx === 0 && dz === 0) return;
+    if (this.active.size === 0) {
+      // The toroidal storage already contains zeros. Only the window moves.
+      this.minX = nextX;
+      this.minZ = nextZ;
+      return;
+    }
     if (this.onEvictCell) {
       for (const index of this.active) {
         const cx = this.minX + mod(index % size - this.minX, size);
@@ -138,9 +166,17 @@ export class DeformationField {
       this.active.clear();
       this.markDirty(nextX, nextZ, size, size);
     } else {
-      if (dx !== 0) this.clearRegion(dx > 0 ? this.minX + size : nextX, nextZ, Math.abs(dx), size);
+      // Opposite edges share storage. Use the lower edge in either direction
+      // so a reversal within one render frame stays a narrow strip.
+      const column = Math.min(this.minX, nextX);
+      if (dx !== 0 && this.clearRegion(column, nextZ, Math.abs(dx), size)) {
+        this.clearedColumns.include(column, column + Math.abs(dx));
+      }
       const overlapX = Math.max(this.minX, nextX);
-      if (dz !== 0) this.clearRegion(overlapX, dz > 0 ? this.minZ + size : nextZ, size - Math.abs(dx), Math.abs(dz));
+      const row = Math.min(this.minZ, nextZ);
+      if (dz !== 0 && this.clearRegion(overlapX, row, size - Math.abs(dx), Math.abs(dz))) {
+        this.clearedRows.include(row, row + Math.abs(dz));
+      }
     }
     this.minX = nextX;
     this.minZ = nextZ;
@@ -309,23 +345,17 @@ export class DeformationField {
     return visited;
   }
 
-  /** Conservative world-cell bounds, split at texture seams into at most 4 rectangles. */
+  /** Keep evicted strips separate from stamps. Bounding both axes together
+   * would invalidate the entire texture on a diagonal move. */
   takeDirty(): DeformationDirtyRect[] {
-    if (this.dirtyMinX === Infinity) return [];
-    const split = (min: number, max: number): [number, number][] => {
-      const size = this.cellsPerSide;
-      const length = Math.min(size, max - min + 1);
-      if (length === size) return [[0, size]];
-      const start = mod(min, size);
-      const first = Math.min(length, size - start);
-      return first === length ? [[start, first]] : [[start, first], [0, length - first]];
-    };
+    const size = this.cellsPerSide;
     const rects: DeformationDirtyRect[] = [];
-    for (const [x, width] of split(this.dirtyMinX, this.dirtyMaxX)) {
-      for (const [y, height] of split(this.dirtyMinZ, this.dirtyMaxZ)) rects.push({ x, y, width, height });
+    const rows = this.dirtyZ.take(size);
+    for (const [x, width] of this.dirtyX.take(size)) {
+      for (const [y, height] of rows) rects.push({ x, y, width, height });
     }
-    this.dirtyMinX = this.dirtyMinZ = Infinity;
-    this.dirtyMaxX = this.dirtyMaxZ = -Infinity;
+    for (const [x, width] of this.clearedColumns.take(size)) rects.push({ x, y: 0, width, height: size });
+    for (const [y, height] of this.clearedRows.take(size)) rects.push({ x: 0, y, width: size, height });
     return rects;
   }
 
@@ -392,13 +422,12 @@ export class DeformationField {
   }
 
   private markDirty(x: number, z: number, width: number, height: number): void {
-    this.dirtyMinX = Math.min(this.dirtyMinX, x);
-    this.dirtyMinZ = Math.min(this.dirtyMinZ, z);
-    this.dirtyMaxX = Math.max(this.dirtyMaxX, x + width - 1);
-    this.dirtyMaxZ = Math.max(this.dirtyMaxZ, z + height - 1);
+    this.dirtyX.include(x, x + width);
+    this.dirtyZ.include(z, z + height);
   }
 
-  private clearRegion(x: number, z: number, width: number, height: number): void {
+  private clearRegion(x: number, z: number, width: number, height: number): boolean {
+    const before = this.active.size;
     for (let cz = z; cz < z + height; cz += 1) {
       for (let cx = x; cx < x + width; cx += 1) {
         const index = this.index(cx, cz);
@@ -406,7 +435,7 @@ export class DeformationField {
         this.active.delete(index);
       }
     }
-    this.markDirty(x, z, width, height);
+    return this.active.size !== before;
   }
 
   private resetRecovery(): void {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { BoxGeometry, Group, Matrix4, MeshBasicNodeMaterial, type WebGPURenderer } from "three/webgpu";
 import { frustumPlanesOf } from "../../engine/world/instanceCulling.ts";
-import { createGpuDrivenBatch, MAIN_VIEW_LAYER, shadowViewLayer } from "./gpuDrivenBatch.ts";
+import { cameraViewLayer, createGpuDrivenBatch, MAIN_VIEW_LAYER, shadowViewLayer } from "./gpuDrivenBatch.ts";
+import { CullViewBuffers } from "./cullViewBuffers.ts";
 
 // A camera at the origin looking down -Z, WebGPU clip depth.
 const f = 1 / Math.tan(Math.PI / 6);
@@ -14,6 +15,22 @@ const at = (z: number): number[] => new Matrix4().makeTranslation(0, 0, z).toArr
 const DISPATCHES = 3;
 
 describe("gpu-driven batch", () => {
+  test("a reflection keeps its shared cull inputs when a preceding shadow view disappears", () => {
+    const buffers = new CullViewBuffers();
+    const camera = { ...MAIN, role: "camera" as const, layer: cameraViewLayer(0), lodScale: 2 };
+    const first = buffers.read(camera.layer).planes.value;
+    const second = buffers.read(camera.layer).planes.value;
+    const main = buffers.read(MAIN.layer).planes.value;
+    buffers.update([MAIN, SHADOW, camera]);
+    expect(second).toBe(first);
+    expect(first).not.toBe(main);
+    expect(first.array[27]).toBe(0.5);
+    buffers.update([MAIN, { ...camera, planes: SHADOW.planes, origin: [4, 5, 6], lodScale: 4 }]);
+    expect(Array.from(second.array)).toEqual(Array.from(new Float32Array([...Array.from(SHADOW.planes), 4, 5, 6, 0.25])));
+    expect(Array.from(main.array.slice(24))).toEqual([0, 0, 0, 1]);
+    buffers.dispose();
+  });
+
   const make = (compileComputeAsync?: () => Promise<void>) => {
     const batch = createGpuDrivenBatch({ compileComputeAsync } as unknown as WebGPURenderer, {
       name: "test", parent: new Group(), distanceMode: "origin", bounds: { center: [0, 0, 0], radius: 1 },
@@ -34,7 +51,7 @@ describe("gpu-driven batch", () => {
     });
     batch.setDistances({ fadeStart: 1e8, cullEnd: 1e8, lodStarts: [30] });
     const handle = batch.instances.add(at(-10));
-    expect(batch.prepare([MAIN, SHADOW])).toHaveLength(DISPATCHES);
+    expect(batch.prepare([MAIN, SHADOW])).toHaveLength(1);
     expect(batch.allMeshes).toHaveLength(2);
     expect(batch.allMeshes.every((mesh) => mesh.material === material)).toBe(true);
     expect(batch.meshes[0]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -10]);

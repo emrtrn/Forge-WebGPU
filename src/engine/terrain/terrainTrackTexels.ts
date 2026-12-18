@@ -9,7 +9,7 @@
 // this mirrors it into RGBA8 texels: R = depth over
 // TERRAIN_DEFORMATION_DEPTH_RANGE, G = disturbance, B = wet tyre prints
 // (terrainWetTrail.ts), all softened by a one-cell tent filter (rendering
-// only); A unused. The texels repeat like the field's toroidal storage, so a
+// only); A = snow depth. The texels repeat like the field's toroidal storage, so a
 // world position maps to `world / windowSize` with no shift on recentre.
 // Changes travel as the field's and the trail's dirty rectangles with a
 // one-cell filter halo, split at the wrap seam.
@@ -75,6 +75,33 @@ export interface TerrainTrackUpload {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/** Union after halo expansion: soil, snow and wet prints share one RGBA upload.
+ * Sweep only rectangle edges, then join equal spans across adjacent bands. */
+function disjointUploads(rects: TerrainTrackUpload[]): TerrainTrackUpload[] {
+  if (rects.length < 2) return rects;
+  const edges = [...new Set(rects.flatMap(rect => [rect.y, rect.y + rect.height]))].sort((a, b) => a - b);
+  rects.sort((a, b) => a.x - b.x);
+  const uploads: TerrainTrackUpload[] = [];
+  for (let i = 1; i < edges.length; i++) {
+    const y = edges[i - 1]!, bottom = edges[i]!;
+    const spans: { x: number; end: number }[] = [];
+    for (const rect of rects) {
+      if (rect.y > y || rect.y + rect.height <= y) continue;
+      const last = spans.at(-1);
+      const end = rect.x + rect.width;
+      if (last && rect.x <= last.end) last.end = Math.max(last.end, end);
+      else spans.push({ x: rect.x, end });
+    }
+    for (const { x, end } of spans) {
+      const width = end - x;
+      const above = uploads.findIndex(rect => rect.x === x && rect.width === width && rect.y + rect.height === y);
+      if (above < 0) uploads.push({ x, y, width, height: bottom - y });
+      else uploads[above] = { x, y: uploads[above]!.y, width, height: bottom - uploads[above]!.y };
+    }
+  }
+  return uploads;
 }
 
 export class TerrainTrackTexels {
@@ -185,8 +212,8 @@ export class TerrainTrackTexels {
    * texel rectangles to upload.
    */
   update(rects: readonly DeformationDirtyRect[]): TerrainTrackUpload[] {
-    const uploads: TerrainTrackUpload[] = [];
-    if (!this.field) return uploads;
+    if (!this.field) return [];
+    const expanded: TerrainTrackUpload[] = [];
     const size = this.size;
     // The filter reads one neighbouring cell. Refresh that halo too, splitting
     // it at either storage seam so retained neighbours never keep stale edges.
@@ -198,10 +225,11 @@ export class TerrainTrackTexels {
     };
     for (const rect of rects) {
       for (const [y, height] of spans(rect.y, rect.height)) for (const [x, width] of spans(rect.x, rect.width)) {
-        this.pack({ x, y, width, height });
-        uploads.push({ x, y, width, height });
+        expanded.push({ x, y, width, height });
       }
     }
+    const uploads = disjointUploads(expanded);
+    for (const rect of uploads) this.pack(rect);
     if (this.syncWindow(false)) this.recordBed(null);
     else if (this.packedBedBounds) this.recordBed(this.packedBedBounds);
     return uploads;

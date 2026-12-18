@@ -69,6 +69,7 @@ import {
   type GpuCullView, type GpuDrivenBatch, type GpuDrivenBatchOptions,
 } from "./gpuDrivenBatch.ts";
 import { createGpuDrivenGroup, groupDraws, type GpuDrivenGroup } from "./gpuDrivenGroup.ts";
+import { CullViewBuffers } from "./cullViewBuffers.ts";
 import { MAX_GROUP_ROWS } from "./groupMembers.ts";
 
 /**
@@ -322,6 +323,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
   let lastDraws = 0;
   // R9b zone masks: the main view's words, then the shadow views'; all set until zones say otherwise.
   const zoneMasks = new StorageBufferAttribute(new Uint32Array(ZONE_MASK_WORDS * 2).fill(0xffffffff), 1);
+  const cullViews = new CullViewBuffers();
   let draws = 0;
   let removedUpdates = 0;
   let triangles = 0;
@@ -385,14 +387,14 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
         const rows = groupDraws(options);
         if (rows.length <= MAX_GROUP_ROWS) {
           let group = [...groups].find((entry) => entry.name === options.group && entry.parent === options.parent && entry.canAdd(options, rows));
-          if (!group) group = createGpuDrivenGroup(renderer, zoned);
+          if (!group) group = createGpuDrivenGroup(renderer, zoned, cullViews);
           const member = group.add(zoned, rows);
           groups.add(group);
           groupOf.set(member, group);
           return member;
         }
       }
-      const batch = supported ? createGpuDrivenBatch(renderer, zoned) : createCpuDrivenBatch(renderer, zoned);
+      const batch = supported ? createGpuDrivenBatch(renderer, zoned, cullViews) : createCpuDrivenBatch(renderer, zoned);
       batches.set(batch, options.parent);
       if (options.reflected === false) unreflected.add(batch);
       return batch;
@@ -507,6 +509,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
         const coverPlanes = planesOf(entry.camera);
         if (coverPlanes) views.push({ planes: coverPlanes, origin, role: "cover", layer });
       }
+      if (supported) cullViews.update(views);
       const dispatches: ComputeNode[] = [];
       for (const [batch, parent] of batches) {
         if (!inScene(parent, scene)) continue;
@@ -556,6 +559,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
     dispose() {
       instancedCasters.clear();
       zoneMasks.dispose?.();
+      cullViews.dispose();
       for (const batch of batches.keys()) {
         const warm = warms.get(batch);
         if (warm?.pending) warm.removed = true;

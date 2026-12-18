@@ -7,13 +7,13 @@
 
 import {
   IndirectStorageBufferAttribute, Mesh, StorageBufferAttribute, Vector3, Vector4,
-  type ComputeNode, type Node, type NodeMaterial, type Object3D, type UniformNode, type WebGPURenderer,
+  type ComputeNode, type Node, type NodeMaterial, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import {
   Fn, If, Return, atomicAdd, atomicStore, bool, cameraViewMatrix, context, distance, dot, float,
   instanceIndex, length, mat3, max, modelNormalMatrix, modelPosition, modelViewPosition, modelWorldMatrix,
   modelWorldMatrixInverse, overrideNodes, positionLocal, select, smoothstep, storage, uint, uniform,
-  uniformArray, varying, vec4, velocity,
+  varying, vec4, velocity,
 } from "three/tsl";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { MAX_INSTANCE_LODS, NO_CULL_DISTANCE } from "../../engine/world/instanceCulling.ts";
@@ -31,6 +31,7 @@ import {
 import { MAX_GROUP_MEMBERS, MAX_GROUP_ROWS, MEMBER_VECTORS, createMemberInstances, writeMemberTable, type MemberTableEntry } from "./groupMembers.ts";
 import { applyGpuInstanceShading } from "./instanceShading.ts";
 import { occupiedLods } from "./instanceTiles.ts";
+import { CullViewBuffers } from "./cullViewBuffers.ts";
 import { PREWARM_SHADOW_VIEWS } from "./prewarmBatch.ts";
 
 const COUNTERS = MAX_GROUP_MEMBERS * MAX_INSTANCE_LODS;
@@ -81,9 +82,7 @@ interface SurfaceMesh {
 interface View extends ViewKey {
   readonly counters: StorageBufferAttribute;
   readonly args: IndirectStorageBufferAttribute;
-  readonly planes: Vector4[];
   readonly origin: Vector3;
-  readonly lodDistance: UniformNode<"float", number>;
   readonly casterRadii: Vector4;
   readonly casterEnds: Vector3;
   readonly slots: Map<Surface, Map<number, SurfaceMesh>>;
@@ -119,7 +118,8 @@ export function groupDraws(options: GpuDrivenBatchOptions): Draw[] {
 export function createGpuDrivenGroup(renderer: WebGPURenderer, {
   group: name, name: firstName, parent, distanceMode, castShadow, precipitationCover, staggeredFade,
   source, lodOrder, zoneMasks, capacity, instanceShading,
-}: GroupOptions): GpuDrivenGroup {
+}: GroupOptions, sharedViews?: CullViewBuffers): GpuDrivenGroup {
+  const cullViews = sharedViews ?? new CullViewBuffers();
   const members = Array<Member | undefined>(MAX_GROUP_MEMBERS).fill(undefined);
   const instances = createGpuInstances(capacity, staggeredFade, false);
   const tableData = new Float32Array(MAX_GROUP_MEMBERS * MEMBER_FLOATS);
@@ -150,9 +150,8 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
 
   const makeView = ({ role, layer }: ViewKey): View => {
     const shadow = depthOnlyView(role);
-    const planes = Array.from({ length: 6 }, () => new Vector4(0, 0, 0, 1));
-    const planesNode = uniformArray(planes, "vec4") as unknown as { element(index: number): Node<"vec4"> };
-    const origin = new Vector3(), originNode = uniform(origin), lodDistance = uniform(1);
+    const { planes: planesNode, origin: cullOrigin, lodDistance } = cullViews.read(layer);
+    const origin = new Vector3(), originNode = uniform(origin);
     const casterRadii = new Vector4(), radiiNode = uniform(casterRadii);
     const casterEnds = new Vector3(), endsNode = uniform(casterEnds);
     const counters = new StorageBufferAttribute(new Uint32Array(COUNTERS), 1);
@@ -173,10 +172,10 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     const argsWrite = storage(args, "uint", MAX_GROUP_ROWS * ARGS);
     const memberVector = (id: Node<"uint">, field: number) => table.element(id.mul(uint(MEMBER_VECTORS)).add(uint(field)));
     const memberId = (packed: Node<"float">) => uint(packed).shiftRight(uint(ZONE_SLOT_BITS));
-    const measure = (matrix: Node<"mat4">) => {
+    const measure = (matrix: Node<"mat4">, eye: Node<"vec3">) => {
       const scale = max(max(length(matrix.mul(vec4(1, 0, 0, 0)).xyz), length(matrix.mul(vec4(0, 1, 0, 0)).xyz)), length(matrix.mul(vec4(0, 0, 1, 0)).xyz));
       const at = matrix.mul(vec4(0, 0, 0, 1)).xyz;
-      const raw = distance(at, originNode);
+      const raw = distance(at, eye);
       return { at, scale, measured: distanceMode === "scaled" ? raw.div(max(scale, 1e-6)) : raw };
     };
     const reset = Fn(() => {
@@ -190,7 +189,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       const bounds = memberVector(id, 0).toVar();
       const nearLods = memberVector(id, 1).toVar();
       const shadowLods = memberVector(id, 2).toVar();
-      const { scale, measured } = measure(matrix);
+      const { scale, measured } = measure(matrix, cullOrigin);
       const radius = bounds.w.mul(scale).toVar();
       if (shadow) If(radius.lessThan(radiiNode.x), () => { Return(); });
       const center = matrix.mul(vec4(bounds.xyz, 1)).xyz.toVar();
@@ -237,7 +236,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       const instance = matrixRead.element(slot);
       const localMatrix = row.piece.local;
       const world = instance.mul(uniform(localMatrix.clone()));
-      const placement = measure(instance);
+      const placement = measure(instance, originNode);
       const extra = extraRead.element(slot);
       const id = memberId(extra.z);
       const fade = memberVector(id, 3);
@@ -272,7 +271,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       return material;
     };
     const view: View = {
-      role, layer, counters, args, planes, origin, lodDistance, casterRadii, casterEnds, materialOf, dispatches: [reset, cull, writeArgs],
+      role, layer, counters, args, origin, casterRadii, casterEnds, materialOf, dispatches: [reset, cull, writeArgs],
       slots: new Map(), occupied: new Uint8Array(MAX_GROUP_MEMBERS), drawnMembers: 0, culled: false, compiling: false,
       rebind() {
         if (generation === instances.generation) return;
@@ -443,6 +442,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
   };
 
   const prepare = (list: readonly GpuCullView[]): readonly ComputeNode[] => {
+    if (!sharedViews) cullViews.update(list);
     if (closed) return [];
     sync();
     instances.flush();
@@ -468,9 +468,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       prepared.push(view);
       previous.delete(view);
       if (!view.compiling) view.rebind();
-      for (let plane = 0; plane < 6; plane += 1) view.planes[plane]!.fromArray(input.planes, plane * 4);
       view.origin.set(...input.origin);
-      view.lodDistance.value = 1 / (input.lodScale ?? 1);
       const profile = input.casterProfile;
       const threshold = (index: number) => (profile?.texels[index] ?? 0) * (profile?.minTexels ?? 0);
       view.casterRadii.set(input.minCasterRadius ?? 0, threshold(1), threshold(2), threshold(3));
@@ -578,6 +576,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     instances.dispose();
     memberTable.dispose();
     rowOf.dispose();
+    if (!sharedViews) cullViews.dispose();
   }
 
   const remove = (member: Member): void => {
