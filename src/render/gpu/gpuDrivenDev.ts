@@ -64,6 +64,8 @@ export interface DevGpuDriven {
   level(): { rings: number; cells: number; instances: number; pending: number } | null;
   /** The level's far billboard blocks (plan 5c F3), every placement summed; null without a world or foliage. */
   levelFar(): { blocks: number; instances: number } | null;
+  /** The level foliage's batches by name: how many instances and an order-free digest of their transforms. */
+  levelInstances(): Record<string, { count: number; digest: number }>;
   /** Shows or hides the level's foliage (the smoke's image without it). */
   levelVisible(visible: boolean): void;
   /** Stops or resumes the level foliage binding's per-frame work (a measurement's baseline). */
@@ -166,6 +168,19 @@ export function createDevGpuDriven(host: () => RenderHost | null): DevGpuDriven 
     levelFar() {
       const scene = host()?.world?.scene;
       return scene ? foliageProbe(scene)?.far() ?? null : null;
+    },
+    levelInstances() {
+      const scene = host()?.world?.scene;
+      return Object.fromEntries((scene ? foliageProbe(scene)?.batches() ?? [] : []).map(({ name, instances }) => {
+        const words = new Uint32Array(instances.matrices().slice(0, instances.count * 16).buffer);
+        let digest = 0;
+        for (let at = 0; at < words.length; at += 16) {
+          let hash = 0x811c9dc5;
+          for (let k = 0; k < 16; k += 1) hash = Math.imul(hash ^ words[at + k]!, 0x01000193);
+          digest = (digest + (hash >>> 0)) >>> 0;
+        }
+        return [name, { count: instances.count, digest }];
+      }));
     },
     levelActive(active) {
       const scene = host()?.world?.scene;

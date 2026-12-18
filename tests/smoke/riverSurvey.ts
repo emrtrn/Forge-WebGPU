@@ -22,12 +22,13 @@ export function surveyRiver(project: string, { seed, level }: typeof RIVER_WORLD
   const levelActors = actors(join(folder, "level.json"));
   const components = levelActors.flatMap(actor => Object.values(actor.components));
   const river = levelActors.find(a => a.components.water?.spline === "river-1");
-  assert(!components.some(c => c.type.startsWith("forge.riverEcosystem@")), "Expected bare river reference");
   const wind = components.find(c => c.type.startsWith("forge.worldEnvironment@"))?.wind;
   const antialias = components.find(c => c.type.startsWith("forge.postProcess@"))?.antialias;
   const foliageRules = components.filter(c => c.type.startsWith("forge.landscapeFoliage@"))
     .reduce((n, c) => n + (c.rules?.length ?? 0), 0);
   const water = river?.components.water;
+  // The prepared project is bare; a copy with the component on its river is the "on" side of a comparison.
+  const ecosystem = Object.values(river?.components ?? {}).some(c => c.type.startsWith("forge.riverEcosystem@"));
   assert(river && water?.enabled, "Missing river-1 in " + level);
   const { def, tiles } = loadRiverTerrain(project, level);
   const source = def.splines?.find(s => s.id === water.spline);
@@ -87,7 +88,7 @@ export function surveyRiver(project: string, { seed, level }: typeof RIVER_WORLD
   const cells = join(folder, "cells");
   const placed = readdirSync(cells).filter(f => f.endsWith(".json")).flatMap(f => actors(join(cells, f)));
   const count = (folder: string) => placed.filter(a => a.folder === folder || a.folder?.startsWith(folder + "/")).length;
-  return { seed, level, actor: river.id, wind, antialias, foliageRules, water, falls: ribbon.falls.length, triangles: ribbon.surface.indices.length / 3,
+  return { seed, level, actor: river.id, ecosystem, wind, antialias, foliageRules, water, falls: ribbon.falls.length, triangles: ribbon.surface.indices.length / 3,
     rocks: count("World/Rocks"), formations: count("World/Geology"), vegetationActors: count("World/Vegetation"),
     riverRocks: placed.filter(a => a.name.startsWith("rock-river-")).length, poses };
 }

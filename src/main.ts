@@ -549,6 +549,7 @@ async function start(): Promise<void> {
         grow: async () => (await devGpuDriven()).grow(),
         level: async () => (await devGpuDriven()).level(),
         levelFar: async () => (await devGpuDriven()).levelFar(),
+        levelInstances: async () => (await devGpuDriven()).levelInstances(),
         levelVisible: async (visible: boolean) => (await devGpuDriven()).levelVisible(visible),
         levelActive: async (active: boolean) => (await devGpuDriven()).levelActive(active),
         stats: () => viewer.host?.gpuDriven.stats() ?? null,

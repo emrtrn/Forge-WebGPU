@@ -35,10 +35,10 @@ export interface LakeEcosystemBandInput {
   readonly falloff: number;
 }
 
-export interface LakeEcosystemLayerInput {
+export interface LakeEcosystemLayerInput<Zone extends string = LakeZoneId> {
   readonly id: string;
   readonly category: string;
-  readonly zone: LakeZoneId;
+  readonly zone: Zone;
   readonly foliageType: string | null;
   readonly density: number;
   readonly anchor: "ground" | "surface";
@@ -70,12 +70,12 @@ export interface LakeEcosystemInput {
 }
 
 export interface LakeEcosystemRule {
-  /** Stable ring rule id: `lake:<lake>/<layer>`. */
+  /** Stable ring rule id: `<prefix>:<actor>/<layer>`. */
   readonly id: string;
   readonly layer: string;
   readonly category: string;
   /** The layer's ecological zone (PLE-05: the submerged zone's depth ends at the lake's visible depth). */
-  readonly zone: LakeZoneId;
+  readonly zone: string;
   /** The `forge.foliageType` the rule places. */
   readonly foliageType: string;
   readonly rule: FoliageRuleParams;
@@ -112,7 +112,7 @@ function chosen(zone: LakeBand | undefined, layer: LakeEcosystemBandInput): Lake
 }
 
 /** The layer's water band over its zone's. */
-export function lakeEcosystemWaterBand(lake: string, zone: LakeZoneBands, layer: LakeEcosystemLayerInput): FoliageWaterBand {
+export function lakeEcosystemWaterBand(lake: string, zone: LakeZoneBands, layer: LakeEcosystemLayerInput<string>): FoliageWaterBand {
   const depth = chosen(zone.depth, layer.depth), distance = chosen(zone.distance, layer.distance), shelter = chosen(zone.shelter, layer.shelter);
   const groundInset = layer.groundInset ?? 0;
   return {
@@ -127,13 +127,20 @@ export function lakeEcosystemWaterBand(lake: string, zone: LakeZoneBands, layer:
 }
 
 export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, layers: readonly LakeEcosystemLayerInput[]): LakeEcosystemCompiled {
+  const zones = defaultLakeZones(Math.max(0, ecosystem.shoreWidth));
+  return waterEcosystemRules({ prefix: "lake", id: lake, zones }, ecosystem, layers);
+}
+
+export function waterEcosystemRules<Zone extends string>(
+  { prefix, id, zones }: { prefix: "lake" | "river"; id: string; zones: Readonly<Record<Zone, LakeZoneBands>> },
+  ecosystem: Omit<LakeEcosystemInput, "shoreWidth">, layers: readonly LakeEcosystemLayerInput<Zone>[],
+): LakeEcosystemCompiled {
   const rules: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
   if (!ecosystem.enabled) return { rules, skipped };
-  const zones = defaultLakeZones(Math.max(0, ecosystem.shoreWidth));
   const layerDensity = new Map(ecosystem.layerDensity?.map(({ layer, multiplier }) => [layer.trim(), multiplier]));
   const placementMask = compileLakePlacementMasks(ecosystem.brushMask ?? []);
   const seen = new Set<string>();
-  const placing: { layer: LakeEcosystemLayerInput; foliageType: string; density: number }[] = [];
+  const placing: { layer: LakeEcosystemLayerInput<Zone>; foliageType: string; density: number }[] = [];
   for (const layer of layers) {
     if (seen.has(layer.id)) { skipped.push({ layer: layer.id, reason: "duplicate layer id" }); continue; }
     seen.add(layer.id);
@@ -162,13 +169,13 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
       stand.taken += density;
       grid = {
         density: stand.total,
-        seed: lakeEcosystemLayerSeed(ecosystem.seed, lake, `stand:${name}`),
+        seed: lakeEcosystemLayerSeed(ecosystem.seed, id, `stand:${name}`),
         stand: { from, to: Math.min(1, stand.taken / stand.total), patch: 0 },
         ...(stand.cluster ? { cluster: { ...stand.cluster, oneSpecies: true } } : {}),
       };
     } else {
       const cluster = attachToStand ? undefined : layerCluster(layer);
-      grid = { density, seed: lakeEcosystemLayerSeed(ecosystem.seed, lake, layer.id), ...(cluster ? { cluster } : {}) };
+      grid = { density, seed: lakeEcosystemLayerSeed(ecosystem.seed, id, layer.id), ...(cluster ? { cluster } : {}) };
     }
     const avoidPaint = layer.avoidPaint?.map((id) => id.trim()).filter(Boolean);
     const painted = placementMask(layer.id);
@@ -176,7 +183,7 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
       layerId: "",
       minWeight: 0,
       ...grid,
-      water: lakeEcosystemWaterBand(lake, zones[layer.zone], layer),
+      water: lakeEcosystemWaterBand(id, zones[layer.zone], layer),
       ...(painted ? { lakeMask: painted } : {}),
       ...(slope.min > 0 ? { slopeMin: slope.min } : {}),
       ...(slope.max < 90 ? { slopeMax: slope.max } : {}),
@@ -187,7 +194,7 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
     };
     const around = layer.around?.layer.trim();
     rules.push({
-      id: lakeEcosystemRuleId(lake, layer.id), layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
+      id: `${prefix}:${id}/${layer.id}`, layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
       ...(name ? { stand: name } : {}),
       ...(attachToStand ? { attachToStand } : {}),
       ...(around && !attachToStand ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
@@ -259,7 +266,7 @@ function resolveAround(
   return { rules: resolved, skipped };
 }
 
-function layerCluster({ cluster }: LakeEcosystemLayerInput): FoliageClusterParams | undefined {
+function layerCluster({ cluster }: LakeEcosystemLayerInput<string>): FoliageClusterParams | undefined {
   if (!(cluster.enabled && cluster.spacing > 0 && cluster.radius > 0)) return undefined;
   const packing = cluster.centre && (cluster.packing ?? 0) > 0 ? cluster.packing! : 0;
   return {

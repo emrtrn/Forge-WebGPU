@@ -4,7 +4,7 @@ import type { Vec3 } from "../../../core/index.ts";
 import type { ForgeLandscapeSpline } from "../../terrain/landscape.ts";
 import { RIVER_FALL_RUNOUT } from "../riverFalls.ts";
 import { buildRiverWaterRibbon } from "../riverRibbon.ts";
-import { analyzeRiverHabitat, buildRiverPatch, RiverHabitatFlag, riverPatchKeys, riverPatchSteps,
+import { analyzeRiverHabitat, buildRiverPatch, riverHabitatAnalysisSteps, RiverHabitatFlag, riverPatchKeys, riverPatchSteps,
   sampleRiverHabitat, type RiverHabitatPatch } from "./riverHabitat.ts";
 
 const { wet, unknown, fall, contested } = RiverHabitatFlag;
@@ -70,6 +70,20 @@ test("a widening bank carries the level at the perpendicular foot onto dry groun
 
 const line: Station[] = [[0, 2, 8, 4], [64, 2, 8, 4]];
 const bed: Bed = (_, z) => Math.abs(z - 8);
+test("analysis can pause repeatedly and resume without changing patch ownership or samples", () => {
+  const ribbon = channel(line, bed);
+  const steps = riverHabitatAnalysisSteps(ribbon, zero, "brook", 7, bed);
+  let pauses = 0, step = steps.next();
+  while (!step.done) {
+    pauses++;
+    step = steps.next();
+  }
+  assert.ok(pauses > 5);
+  const synchronous = analyzeRiverHabitat(ribbon, zero, "brook", 7, bed);
+  assert.deepEqual(riverPatchKeys(step.value), riverPatchKeys(synchronous));
+  assert.deepEqual(buildRiverPatch(step.value, "1_0"), buildRiverPatch(synchronous, "1_0"));
+});
+
 test("all shared fields match, either build order, and only one patch owns a cell border", () => {
   const analysis = river(line, bed);
   const a = buildRiverPatch(analysis, "0_0"), b = buildRiverPatch(analysis, "1_0");

@@ -1,0 +1,89 @@
+import type { Vec3 } from "../../../core/index.ts";
+import type { RiverWaterRibbonData } from "../riverRibbon.ts";
+import {
+  RIVER_PATCH_SIZE as SIZE, RiverHabitatFlag, riverHabitatAnalysisSteps, riverPatchKeys, riverPatchSteps,
+  sampleRiverHabitat, type RiverHabitatPatch,
+} from "./riverHabitat.ts";
+
+export interface RiverHabitatSet {
+  readonly kind: "river";
+  readonly body: string;
+  readonly terrain: string;
+  readonly version: number;
+  readonly patches: ReadonlyMap<string, RiverHabitatPatch>;
+}
+
+export interface RiverHabitatSetInput {
+  readonly ribbon: RiverWaterRibbonData;
+  readonly origin: Vec3;
+  readonly body: string;
+  readonly terrain: string;
+  readonly version: number;
+  readonly groundAt: (x: number, z: number) => number | null;
+}
+
+export function* riverHabitatSetSteps(input: RiverHabitatSetInput, warn?: (message: string) => void): Generator<void, RiverHabitatSet> {
+  const { ribbon, origin, body, terrain, version, groundAt } = input;
+  const analysis = yield* riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt);
+  const patches = new Map<string, RiverHabitatPatch>();
+  for (const key of riverPatchKeys(analysis)) {
+    yield;
+    try {
+      patches.set(key, yield* riverPatchSteps(analysis, key));
+    } catch (error) {
+      warn?.(`River ${body} patch ${key} skipped: ${String(error)}`);
+    }
+  }
+  return { kind: "river", body, terrain, version, patches };
+}
+
+export function sampleRiverSet(set: RiverHabitatSet, x: number, z: number) {
+  const patch = set.patches.get(Math.floor(x / SIZE) + "_" + Math.floor(z / SIZE));
+  return patch ? sampleRiverHabitat(patch, x, z) : null;
+}
+
+export function riverSetBounds(set: RiverHabitatSet) {
+  if (!set.patches.size) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const patch of set.patches.values()) {
+    minX = Math.min(minX, patch.minX);
+    maxX = Math.max(maxX, patch.minX + SIZE);
+    minZ = Math.min(minZ, patch.minZ);
+    maxZ = Math.max(maxZ, patch.minZ + SIZE);
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+export function riverSetTouches(set: RiverHabitatSet, minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+  if (!(minX < maxX && minZ < maxZ)) return false;
+  const x0 = Math.floor(minX / SIZE), z0 = Math.floor(minZ / SIZE);
+  const x1 = Math.ceil(maxX / SIZE), z1 = Math.ceil(maxZ / SIZE);
+  if ((x1 - x0) * (z1 - z0) > set.patches.size) {
+    for (const p of set.patches.values()) {
+      if (p.minX < maxX && p.minX + SIZE > minX && p.minZ < maxZ && p.minZ + SIZE > minZ) return true;
+    }
+  } else {
+    for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
+      if (set.patches.has(x + "_" + z)) return true;
+    }
+  }
+  return false;
+}
+
+const { wet, unknown, fall, contested } = RiverHabitatFlag;
+export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number) {
+  const sample = sampleRiverSet(set, x, z);
+  if (!sample || sample.flags & (unknown | fall | contested)) return null;
+  const { level, distance } = sample;
+  if (!Number.isFinite(level) || !Number.isFinite(distance)) return null;
+  return { level, distance, shelter: 0 as const };
+}
+
+/** In the river's water, also in falls and contested reaches. Where the strip ends in open water the nearest vertex decides. */
+export function riverWetAt(set: RiverHabitatSet, x: number, z: number): boolean {
+  const patch = set.patches.get(Math.floor(x / SIZE) + "_" + Math.floor(z / SIZE));
+  const flags = patch && sampleRiverHabitat(patch, x, z)?.flags;
+  if (!patch || flags === undefined) return false;
+  if (!(flags & unknown)) return !!(flags & wet);
+  return !!(patch.flags[Math.round(z - patch.minZ) * (SIZE + 1) + Math.round(x - patch.minX)]! & wet);
+}

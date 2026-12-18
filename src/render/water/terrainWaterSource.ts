@@ -72,9 +72,10 @@ export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[
   return puddleBedHeight(terrain.def, tiles);
 }
 
-export function riverTiles(def: WorldTerrainDef, spline: ForgeLandscapeSpline, widthScale: number) {
+/** Tiles under the river's strip and `margin` metres past its widest bank. */
+export function riverTiles(def: WorldTerrainDef, spline: ForgeLandscapeSpline, widthScale: number, margin = 0) {
   const reaches = splineToPolyline(spline, 24).map(({ start, end }) => {
-    const radius = Math.max(start.width, end.width) * widthScale + RIVER_BANK_REACH + def.spacing;
+    const radius = Math.max(start.width, end.width) * widthScale + RIVER_BANK_REACH + def.spacing + margin;
     return {
       minX: Math.min(start.position[0], end.position[0]) - radius,
       maxX: Math.max(start.position[0], end.position[0]) + radius,

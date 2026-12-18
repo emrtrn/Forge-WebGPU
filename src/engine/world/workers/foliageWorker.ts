@@ -1,9 +1,8 @@
 // Ported from Forge WebGL engine/world/workers/foliageWorker.ts @ forge-webgl-final (04b5fb23); plan 5c F2.
 // The job carries the pure generation params (Forge sent its rule / type defs).
 import type { FoliageBlockJob, FoliageCellJob, FoliageGeneratorTerrainDef } from "../../foliage/foliageCellGenerator.ts";
-import { FoliageTerrainStore, type FoliageGlobalMap } from "../../foliage/proceduralFoliage.ts";
+import { FoliageTerrainStore, type FoliageGlobalMap, type FoliageWaterSource } from "../../foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../terrain/terrainTypes.ts";
-import type { LakeWaterField } from "../../water/ecosystem/lakeWaterField.ts";
 
 /** Terrain updates are ordered before jobs that read their resident tiles. */
 export type FoliageWorkerRequest =
@@ -12,7 +11,7 @@ export type FoliageWorkerRequest =
   | { type: "removeTile"; terrainId: string; x: number; z: number }
   | { type: "removeTerrain"; terrainId: string }
   | { type: "global"; terrainId: string; global: FoliageGlobalMap | null }
-  | { type: "water"; body: string; field: LakeWaterField | null }
+  | { type: "water"; body: string; field: FoliageWaterSource | null }
   | { type: "generate"; id: number; job: FoliageCellJob }
   | { type: "generateBlock"; id: number; job: FoliageBlockJob };
 

@@ -6,15 +6,14 @@
 import { createServiceKey, type ActorId, type Services } from "../../../core/index.ts";
 import { CooperativeWork } from "../../work/cooperativeWork.ts";
 import { lakeWaterFieldSteps, type LakeWaterField, type LakeWaterFieldInput } from "./lakeWaterField.ts";
+import { createBodyShapeStore, type BodyShape, type BodyShapeStore } from "./bodyShapes.ts";
 import type { LakeFloatingWaves } from "./lakeFloating.ts";
 import type { LakeClarity } from "./lakeSubmerged.ts";
 
-export interface LakeShape {
+export interface LakeShape extends BodyShape {
   readonly lake: ActorId;
   /** The terrain actor the lake fills. */
   readonly terrain: ActorId;
-  /** Rises with every rebuild of the lake (moved, re-levelled, terrain edited). */
-  readonly version: number;
   /** Live water binding state, independent of the shape version and its listeners. */
   iceAmount?: number;
   /** Grid, heights (world), level, connected wet triangles and world shore segments. */
@@ -25,13 +24,7 @@ export interface LakeShape {
   readonly clarity?: LakeClarity;
 }
 
-export interface LakeShapeRegistry {
-  get(lake: ActorId): LakeShape | null;
-  all(): readonly LakeShape[];
-  /** Called after any lake's shape is set or removed; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void;
-  set(shape: Omit<LakeShape, "version">): LakeShape;
-  remove(lake: ActorId): void;
+export interface LakeShapeRegistry extends Omit<BodyShapeStore<LakeShape, LakeWaterField>, "derived"> {
   /**
    * The shape's water field, built once per shape version off the frame (cooperative) and shared by its
    * consumers (the ecosystem's foliage, the editor's view). Rejects if the shape is replaced or removed first.
@@ -46,46 +39,13 @@ export interface LakeShapeRegistry {
 export const LakeShapesKey = createServiceKey<LakeShapeRegistry>("forge.water.lakeShapes");
 
 export function createLakeShapeRegistry(): LakeShapeRegistry {
-  const shapes = new Map<ActorId, LakeShape>();
-  const listeners = new Set<() => void>();
-  let version = 0;
-  const changed = (): void => { for (const listener of [...listeners]) listener(); };
-  const fields = new Map<ActorId, { version: number; field: Promise<LakeWaterField>; abort: AbortController }>();
+  const { derived, ...store } = createBodyShapeStore<LakeShape, LakeWaterField>(({ lake }) => lake,
+    (shape, signal) => new CooperativeWork({ signal }).run("lake-field", lakeWaterFieldSteps(shape.input)));
   let clock = 0;
   let ticked: object | null = null;
-  const drop = (lake: ActorId): void => {
-    fields.get(lake)?.abort.abort();
-    fields.delete(lake);
-  };
   return {
-    get: (lake) => shapes.get(lake) ?? null,
-    all: () => [...shapes.values()],
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-    set(shape) {
-      drop(shape.lake);
-      const next = { ...shape, version: ++version };
-      shapes.set(shape.lake, next);
-      changed();
-      return next;
-    },
-    remove(lake) {
-      drop(lake);
-      if (shapes.delete(lake)) changed();
-    },
-    field(shape) {
-      const cached = fields.get(shape.lake);
-      if (cached?.version === shape.version) return cached.field;
-      if (shapes.get(shape.lake)?.version !== shape.version) return Promise.reject(new Error(`Lake shape ${shape.lake} v${shape.version} is not current`));
-      const abort = new AbortController();
-      const field = new CooperativeWork({ signal: abort.signal }).run("lake-field", lakeWaterFieldSteps(shape.input));
-      fields.set(shape.lake, { version: shape.version, field, abort });
-      // A failed build is not kept: the next ask tries again.
-      field.catch(() => { if (fields.get(shape.lake)?.field === field) fields.delete(shape.lake); });
-      return field;
-    },
+    ...store,
+    field: derived,
     tick(frame, seconds) {
       ticked = frame;
       clock = seconds;

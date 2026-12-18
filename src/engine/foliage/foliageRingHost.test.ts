@@ -269,6 +269,35 @@ test("update respects the in-flight cap and prepare applies replies in completio
   assert.deepEqual(sink.sets.map(({ owner }) => owner), [INITIAL_OWNERS[2], INITIAL_OWNERS[0], INITIAL_OWNERS[1]]);
 });
 
+test("invalidate keeps drawing a touched cell, rejects its late answer and leaves its neighbours alone", async () => {
+  const { terrain } = makeTerrain();
+  const generator = new RecordingGenerator(), sink = new RecordingSink();
+  const ring = new FoliageRing({ rules: [makeRule(terrain)], generator, sink });
+  await ring.prepare(CENTER, 1, 1);
+  const before = ring.snapshot();
+  const middle = (x: number, z: number, right: number, bottom: number) => x === 32 && z === 0 && right === 64 && bottom === 32;
+  const finish: ((result: GeneratedFoliageCell) => void)[] = [];
+  generator.generateCell = () => new Promise(resolve => finish.push(resolve));
+  for (let i = 0; i < 2; i++) {
+    ring.invalidate(middle);
+    assert.deepEqual(ring.snapshot(), before);
+    ring.update(CENTER, 1, 1);
+    assert.equal(ring.pending, 1);
+  }
+  assert.deepEqual(generator.jobs.slice(before.cells).map(job => job.request.cellX), [1, 1]);
+  finish[0]!({ count: 0, matrices: new Float32Array() });
+  await waitForJobs();
+  ring.update(CENTER, 1, 1);
+  assert.equal(ring.pending, 1);
+  assert.equal(sink.sets.length, before.cells);
+  assert.deepEqual(sink.removes, []);
+  finish[1]!({ count: 1, matrices: new Float32Array(16) });
+  await ring.prepare(CENTER, 1, 1);
+  assert.equal(ring.pending, 0);
+  assert.deepEqual(sink.sets.slice(before.cells).map(s => [s.owner, s.count]), [["ring:grass:1_0", 1]]);
+  ring.dispose();
+});
+
 test("replaceTerrain invalidates every built cell and keeps its owner until new tiles are drawn", async () => {
   const { terrain } = makeTerrain();
   const sink = new RecordingSink();

@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import type { Vec3 } from "../../../core/index.ts";
+import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
+import {
+  FoliageTerrainStore, generateFoliageCell, worldTerrainFoliageSurface,
+  type FoliageRuleParams, type GeneratedFoliageCell,
+} from "../../foliage/proceduralFoliage.ts";
+import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
+import { finishWork } from "../../work/cooperativeWork.ts";
+import { buildRiverWaterRibbon } from "../riverRibbon.ts";
+import { riverEcosystemRules } from "./riverEcosystemRules.ts";
+import { RiverHabitatFlag } from "./riverHabitat.ts";
+import {
+  riverHabitatSetSteps, riverPlacementSample, riverSetBounds, riverSetTouches, riverWetAt,
+  sampleRiverSet, type RiverHabitatSet,
+} from "./riverHabitatSet.ts";
+
+const origin: Vec3 = [0, 0, 0];
+const level = (x: number) => 12 - x / 8;
+const depth = (z: number) => (4 - Math.abs(z - 12)) / 2;
+const groundAt = (x: number, z: number) => level(x) - depth(z);
+const ribbon = buildRiverWaterRibbon({
+  id: "brook", smooth: false,
+  points: [-16, 80].map(x => ({ id: String(x), position: [x, level(x), 12], width: 6, falloff: 0 })),
+  segments: [{ id: "reach", startPointId: "-16", endPointId: "80" }],
+}, { surfaceLevel: level(-16), widthScale: 1, sampleSpacing: 1, heightAt: groundAt });
+const input = { ribbon, origin, groundAt, body: "brook", terrain: "land", version: 3 };
+const river = finishWork(riverHabitatSetSteps(input));
+const def = { origin, tileQuads: 64, tilesX: 1, tilesZ: 1, spacing: 1, layers: [] };
+const heights = Float32Array.from({ length: 65 ** 2 }, (_, i) => groundAt(i % 65, Math.floor(i / 65)));
+const tile = { x: 0, z: 0, size: 65, heights, weights: new Uint8Array(0), layerCount: 0 };
+const type = normalizeFoliageTypeParams({ randomYaw: true, scaleMin: [0.6, 0.6, 0.6], scaleMax: [1.4, 1.4, 1.4] });
+const request = { cellX: 0, cellZ: 0, cellSize: 20, keepFraction: 1 };
+const reeds = riverEcosystemRules("brook", { enabled: true, seed: 17, bankWidth: 4 }, [{
+  id: "reed", zone: "margin", foliageType: "reeds", density: 1,
+  distance: { enabled: false, min: 0, max: 0, falloff: 0 },
+  depth: { enabled: true, min: 0, max: 0.5, falloff: 0 },
+  cluster: { enabled: false, spacing: 1, radius: 1 }, slope: { min: 0, max: 90, falloff: 0 },
+  noise: { amount: 0, scale: 1 }, edgeScale: 1,
+}]).rules[0]!.rule;
+
+function storeFor(...ids: string[]) {
+  const store = new FoliageTerrainStore();
+  for (const id of ids) {
+    store.setTerrain(id, def);
+    store.setTile(id, tile);
+  }
+  return store;
+}
+
+function instances({ count, matrices }: GeneratedFoliageCell) {
+  return Array.from({ length: count }, (_, i) => matrices.slice(i * 16, (i + 1) * 16));
+}
+
+test("structured clone preserves signed patch ownership and excludes only unsafe sites", () => {
+  const copy = structuredClone(river);
+  for (const x of [-4, -0.01, 0, 31.9, 32, 32.1]) {
+    assert.ok(sampleRiverSet(river, x, 12));
+    assert.deepEqual(sampleRiverSet(copy, x, 12), sampleRiverSet(river, x, 12));
+  }
+  const patch = copy.patches.get("0_0")!;
+  const i = 12 * 33 + 10;
+  for (const flag of [RiverHabitatFlag.fall, RiverHabitatFlag.contested]) {
+    patch.flags[i] = RiverHabitatFlag.wet | flag;
+    assert.ok(riverWetAt(copy, 10, 12));
+    assert.equal(riverPlacementSample(copy, 10, 12), null);
+  }
+  patch.flags[i] = 0;
+  patch.level[i] = Infinity;
+  assert.equal(riverPlacementSample(copy, 10, 12), null);
+  patch.level[i] = level(10);
+  patch.distance[i] = NaN;
+  assert.equal(riverPlacementSample(copy, 10, 12), null);
+  assert.ok(riverPlacementSample(river, 10, 12));
+});
+
+test("one failed patch warns once and leaves a half-open hole, including at negative coordinates", () => {
+  const warnings: string[] = [];
+  const broken = finishWork(riverHabitatSetSteps({ ...input, groundAt(x, z) {
+    if (x === 12 && z === 12) throw new Error("bad tile");
+    return groundAt(x, z);
+  } }, message => warnings.push(message)));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /0_0/);
+  assert.equal(broken.patches.size, river.patches.size - 1);
+  assert.equal(sampleRiverSet(broken, 0, 12), null);
+  assert.equal(riverSetTouches(broken, 0, 0, 32, 32), false);
+  assert.equal(riverSetTouches(broken, -0.01, 0, 32, 32), true);
+  assert.equal(riverSetTouches(broken, 32, 0, 32, 32), false);
+  assert.deepEqual(sampleRiverSet(broken, 32, 12), sampleRiverSet(river, 32, 12));
+  const single = { ...river, patches: new Map([["-1_0", river.patches.get("-1_0")!]]) };
+  assert.deepEqual(riverSetBounds(single), { minX: -32, maxX: 0, minZ: 0, maxZ: 32 });
+  assert.equal(riverSetBounds({ ...river, patches: new Map() }), null);
+});
+
+test("both banks follow the falling water line across patch seams, without gaps or duplicates", () => {
+  const store = storeFor("land#brook");
+  const grow = (set: RiverHabitatSet) => {
+    store.setWater("brook", set);
+    return [0, 1, 2].flatMap(cellX => instances(store.generate("land#brook", reeds, type, { ...request, cellX })));
+  };
+  const all = grow(river);
+  assert.deepEqual(grow({ ...river, patches: new Map([...river.patches].reverse()) }), all);
+  // One jittered candidate per square metre, exactly one metre of accepted depth on each bank.
+  const slots = new Set<string>();
+  for (const m of all) {
+    const x = m[12]!, y = m[13]!, z = m[14]!;
+    assert.ok(Math.abs(y - groundAt(x, z)) < 1e-5);
+    assert.ok(level(x) - y >= -1e-5 && level(x) - y <= 0.50001);
+    slots.add(Math.floor(x) + "_" + Math.floor(z));
+  }
+  assert.equal(all.length, 120);
+  for (let x = 0; x < 60; x++) for (const z of [8, 15]) assert.ok(slots.has(x + "_" + z));
+
+  const patches = new Map(river.patches);
+  patches.delete("1_0");
+  assert.deepEqual(grow({ ...river, patches }), all.filter(m => m[12]! < 32));
+
+  const flagged = structuredClone(river);
+  const { flags } = flagged.patches.get("0_0")!;
+  const { unknown, fall, contested } = RiverHabitatFlag;
+  for (const [x, flag] of [[5, unknown], [12, fall], [21, contested]] as const) {
+    for (let z = 0; z <= 32; z++) flags[z * 33 + x] = flags[z * 33 + x]! | flag;
+  }
+  assert.deepEqual(grow(flagged), all.filter(m => [5, 12, 21].every(x => Math.abs(m[12]! - x) >= 1)));
+});
+
+const land = { layerId: "", density: 1, minWeight: 0, seed: 42 };
+const centres = { ...land, cluster: { centre: true, spacing: 2, radius: 1 } };
+
+test("patchless cells equal full generation without terrain queries, including centres and attachments", () => {
+  const tiles = new TerrainTileMap();
+  tiles.set(tile);
+  const set = { ...river, patches: new Map([["1_0", river.patches.get("1_0")!]]) };
+  const surface = worldTerrainFoliageSurface(def, tiles, new Map([["brook", set]]));
+  const { waterTouches, ...full } = surface;
+  assert.ok(waterTouches?.("missing", 0, 0, 20, 20));
+  const skip = { ...surface, heightAt: () => assert.fail("sampled height"), normalAt: () => assert.fail("sampled normal") };
+  for (const rule of [reeds, { ...reeds, cluster: centres.cluster },
+    { ...reeds, cluster: { ...centres.cluster, packing: 0.5 } }, { ...reeds, attached: [{ rule: centres, type }] }]) {
+    const expected = generateFoliageCell(rule, type, full, request);
+    assert.equal(expected.count, 0);
+    assert.deepEqual(generateFoliageCell(rule, type, skip, request), expected);
+  }
+});
+
+test("land avoidance removes only wet matrices in cells, centres and far blocks on the owning terrain", () => {
+  const store = storeFor("land", "land#brook", "other");
+  store.setGlobal("land", { map: { width: 65, height: 65, stride: 1, heights }, normals: new Float32Array(heights.length * 3), weights: tile.weights });
+  for (const original of [land, centres]) {
+    const rule = { ...original, avoidWater: true };
+    const grow = (id = "land") => instances(store.generate(id, rule, type, request));
+    const before = grow();
+    const dry = before.filter(m => m[14]! < 8 || m[14]! > 16);
+    assert.ok(dry.length > 0 && dry.length < before.length);
+    store.setWater("brook", river);
+    assert.deepEqual(grow(), dry);
+    assert.deepEqual(instances(store.generateBlock("land", rule, type, {
+      blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: request.cellSize, keepFraction: 1,
+    })), dry);
+    assert.deepEqual(instances(store.generate("land", original, type, request)), before);
+    assert.deepEqual(grow("other"), before);
+    assert.deepEqual(grow("land#brook"), before);
+    store.setWater("brook", null);
+    assert.deepEqual(grow(), before);
+  }
+});
+
+test("replacing and removing one river leaves the second river and lake byte-identical", () => {
+  const store = storeFor("land");
+  store.setWater("brook", river);
+  store.setWater("other", finishWork(riverHabitatSetSteps({
+    ...input, body: "other", origin: [0, 0, 10], groundAt: (x, z) => groundAt(x, z - 10),
+  })));
+  store.setWater("lake", {
+    min: [0, 0], nx: 1, nz: 1, spacing: 64, level: 14, maxDistance: 64,
+    distance: new Float32Array(4).fill(2), shelter: new Float32Array(4),
+  });
+  const grow = (body: string) => {
+    const rule: FoliageRuleParams = { ...land, water: { body, distance: { min: 0, max: 10, falloff: 0 } } };
+    return store.generate("land", rule, type, request);
+  };
+  const other = grow("other"), lake = grow("lake");
+  assert.ok(other.count > 0 && other.count < grow("brook").count && grow("brook").count < lake.count);
+  for (const replacement of [{ ...river, version: 4, patches: new Map() }, null]) {
+    store.setWater("brook", replacement);
+    assert.equal(grow("brook").count, 0);
+    assert.deepEqual(grow("other"), other);
+    assert.deepEqual(grow("lake"), lake);
+  }
+});

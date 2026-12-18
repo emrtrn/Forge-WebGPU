@@ -36,11 +36,12 @@ const FLAGS: readonly MenuChoice[] = [
   ["collision", "Collision"],
   ["navigation", "AI Navigation"],
   ["lakeEcosystem", "Lake Ecosystem"],
+  ["riverHabitat", "River Habitat"],
   ["fps", "FPS", "Stats"],
   ...STATS_SECTIONS.map((section) => [`${SECTION_FLAG_PREFIX}${section}`, STATS_SECTION_LABELS[section], "Stats"] as const),
 ];
 
-const HELPER_FLAGS: readonly EditorHelperFlag[] = ["collision", "navigation", "lakeEcosystem"];
+const HELPER_FLAGS: readonly EditorHelperFlag[] = ["collision", "navigation", "lakeEcosystem", "riverHabitat"];
 const isHelperFlag = (id: string): id is EditorHelperFlag => (HELPER_FLAGS as readonly string[]).includes(id);
 
 function sectionOfFlag(id: string): StatsSection | undefined {

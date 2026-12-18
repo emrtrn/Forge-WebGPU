@@ -128,6 +128,39 @@ test("far foliage: blocks build within the budget, nearest first, and unload pas
   far.dispose();
 });
 
+test("far invalidate only rebuilds the touched block and ignores stale answers without losing pending work", async () => {
+  const tiles = allTiles();
+  const terrain = { id: "ground", def, tiles, existingTiles: null, global: worldGlobalMap(relativeGlobal(tiles), DATUM) };
+  const { drawn, sink, sets } = recordingSink();
+  const generator = new LocalFoliageCellGenerator();
+  const far = new FoliageFar({ rules: [farRule(terrain)], sink, generator });
+  const center = [100, 100] as const;
+  await settle(far, center, 1);
+  const before = new Map(drawn), owner = foliageFarOwner("trees", "1_0");
+  assert.ok(before.has(owner) && before.size > 1);
+  const east = (x: number, z: number, right: number, bottom: number) => x === 512 && z === 0 && right === 1024 && bottom === 512;
+  const jobs: number[] = [];
+  generator.generateBlock = async ({ request }) => {
+    jobs.push(request.blockX);
+    return { count: 1, matrices: new Float32Array(16).fill(jobs.length), exact: true };
+  };
+  for (let i = 0; i < 2; i++) {
+    far.invalidate(east);
+    assert.equal(far.pending, 0);
+    far.update(center, 1, 1, Infinity);
+    assert.equal(far.pending, 1);
+    assert.equal(drawn.get(owner), before.get(owner));
+  }
+  await far.whenIdle();
+  far.flush();
+  assert.equal(far.pending, 0);
+  assert.deepEqual(jobs, [1, 1]);
+  assert.equal(sets(), before.size + 1);
+  assert.equal(drawn.get(owner)![0], 2);
+  for (const [key, matrices] of before) if (key !== owner) assert.equal(drawn.get(key), matrices);
+  far.dispose();
+});
+
 test("far foliage: an answer for a block unloaded while it was generated is dropped", async () => {
   const tiles = allTiles();
   const terrain: FoliageFarTerrain = { id: "ground", def, tiles, existingTiles: null, global: worldGlobalMap(relativeGlobal(tiles), DATUM) };

@@ -4,10 +4,9 @@ import { coastBandNear } from "../terrain/coastSampler.ts";
 import { formationBounds, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { TerrainSpline, TerrainTileData } from "../terrain/terrainTypes.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
-import type { LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
 import {
   FoliageTerrainStore, foliageAnchorReach, foliageClearSplines, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
-  type GeneratedFoliageBlock, type GeneratedFoliageCell,
+  type FoliageWaterSource, type GeneratedFoliageBlock, type GeneratedFoliageCell,
 } from "./proceduralFoliage.ts";
 
 /** A terrain the generator knows by id. */
@@ -72,8 +71,8 @@ export interface FoliageCellGenerator {
   removeTerrain(id: string): void;
   /** Sets the terrain's global map (far blocks); the terrain must be known. */
   setGlobal(id: string, global: FoliageGlobalMap | null): void;
-  /** Sets or (null) removes a water body's field (lake ecosystem rules read it by body id). */
-  setWater(body: string, field: LakeWaterField | null): void;
+  /** Sets or (null) removes a water body's data (ecosystem rules read it by body id). */
+  setWater(body: string, field: FoliageWaterSource | null): void;
   /** Rejects when the terrain is unknown or the generator was disposed. */
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell>;
   /** Rejects when the terrain is unknown, has no global map, or the generator was disposed. */
@@ -105,7 +104,7 @@ export class LocalFoliageCellGenerator implements FoliageCellGenerator {
     if (!this.disposed) this.store.setGlobal(id, global);
   }
 
-  setWater(body: string, field: LakeWaterField | null): void {
+  setWater(body: string, field: FoliageWaterSource | null): void {
     if (!this.disposed) this.store.setWater(body, field);
   }
 

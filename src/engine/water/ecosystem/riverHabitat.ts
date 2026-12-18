@@ -5,8 +5,9 @@ import type { RiverWaterRibbonData } from "../riverRibbon.ts";
 import { riverSections, riverShoreSegments, RiverShoreKind, type RiverSection } from "./riverSections.ts";
 
 export const RIVER_PATCH_SIZE = 32;
+export const RIVER_HABITAT_REACH = 16;
 const SIZE = RIVER_PATCH_SIZE, STRIDE = SIZE + 1, COUNT = STRIDE * STRIDE;
-const REACH = 16, BIN = 4;
+const REACH = RIVER_HABITAT_REACH, BIN = 4;
 const CHAIN_OFFSET = 10 * Float32Array.BYTES_PER_ELEMENT * COUNT;
 const FLAG_OFFSET = CHAIN_OFFSET + Uint16Array.BYTES_PER_ELEMENT * COUNT;
 export const RiverHabitatFlag = { wet: 1, unknown: 2, fall: 4, contested: 8 } as const;
@@ -138,23 +139,36 @@ function inReach(e: Edge, x: number, z: number) {
 
 export function analyzeRiverHabitat(ribbon: RiverWaterRibbonData, origin: Vec3, body: string, version: number,
   groundAt: RiverHabitatAnalysis["groundAt"]): RiverHabitatAnalysis {
+  return finishWork(riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt));
+}
+
+export function* riverHabitatAnalysisSteps(ribbon: RiverWaterRibbonData, origin: Vec3, body: string, version: number,
+  groundAt: RiverHabitatAnalysis["groundAt"]): Generator<void, RiverHabitatAnalysis> {
   const analysis: RiverHabitatAnalysis = { ribbon, origin, body, version, groundAt, bins: new Map(), keys: new Set() };
-  const rows = riverSections(ribbon).map(row => ({
-    ...row, center: row.center.map((v, axis) => v + origin[axis]!) as Vec3,
-  }));
+  const rows = riverSections(ribbon);
   if (!rows.length) return analysis;
+  yield;
+  for (let r = 0; r < rows.length; r++) {
+    if (r && r % 256 === 0) yield;
+    const row = rows[r]!;
+    rows[r] = { ...row, center: row.center.map((v, axis) => v + origin[axis]!) as Vec3 };
+  }
   const width = ribbon.lateralOffsets.length / rows.length;
   if (rows.at(-1)!.chain >= 0xffff) throw new Error("River habitat exceeds the chain budget");
   let until = -Infinity;
-  const strips = rows.map((a, r) => {
+  const strips: Strip[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    if (r % 256 === 0) yield;
+    const a = rows[r]!;
     if (!a.row) until = -Infinity;
     if (ribbon.fall[4 * r * width + 3]) {
       until = ribbon.fall[4 * (r + 1) * width + 2] ? Infinity : a.distance + RIVER_FALL_RUNOUT;
     }
-    return { a, b: rows[r + 1] ?? a, fallUntil: until };
-  });
+    strips.push({ a, b: rows[r + 1] ?? a, fallUntil: until });
+  }
   const { positions: p, indices, bedDepths: d } = ribbon.surface;
   for (let n = 0; n < indices.length; n += 3) {
+    if (n % (3 * 256) === 0) yield;
     const i = indices[n]!, j = indices[n + 1]!, k = indices[n + 2]!;
     if (Math.max(d[i]!, d[j]!, d[k]!) <= 0) continue;
     const x = p[3 * i]! + origin[0], z = p[3 * i + 2]! + origin[2];
@@ -170,14 +184,18 @@ export function analyzeRiverHabitat(ribbon: RiverWaterRibbonData, origin: Vec3, 
       x + Math.max(0, ux, vx) + pad, z + Math.max(0, uz, vz) + pad, bin => bin.faces.push(face));
   }
   // A patch entirely surrounded by water need not have a boundary nearby.
+  let visited = 0;
   for (const [key, bin] of analysis.bins) {
+    if (visited++ % 256 === 0) yield;
     const [x, z] = key.split("_").map(n => Number(n) * BIN);
     if (x! % SIZE === 0 && z! % SIZE === 0 && bin.faces.some(f => project(analysis, f, x!, z!))) {
       analysis.keys.add(x! / SIZE + "_" + z! / SIZE);
     }
   }
+  yield;
   const { positions, kinds } = riverShoreSegments(ribbon);
   for (let i = 0; i < kinds.length; i++) {
+    if (i % 64 === 0) yield;
     const j = i * 6, x = positions[j]! + origin[0], y = positions[j + 1]! + origin[1], z = positions[j + 2]! + origin[2];
     const dx = positions[j + 3]! - positions[j]!, dy = positions[j + 4]! - positions[j + 1]!, dz = positions[j + 5]! - positions[j + 2]!;
     const edge = attach(analysis, x, y, z, dx, dy, dz, kinds[i]! as RiverShoreKind);

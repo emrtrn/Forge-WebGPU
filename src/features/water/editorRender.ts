@@ -7,15 +7,21 @@
 // The shore band is the lake's ecosystem's (`forge.lakeEcosystem.shoreWidth`), else the component default.
 // Built only while the flag is on, from the field the ecosystem's foliage shares (engine/water/ecosystem/lakeShapes.ts);
 // never picked (a lake-sized grid would swallow the clicks inside it).
+//
+// Show > River Habitat does the same for rivers (PRE-01 / PRE-02): banks, depth, flow arrows and the places the
+// habitat leaves out, from the patches the river's ecosystem grows on (engine/water/ecosystem/riverHabitatGrid.ts).
 
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicNodeMaterial, Uint32BufferAttribute } from "three/webgpu";
 import { attribute } from "three/tsl";
 import { parseComponentTypeTag, type ActorId } from "../../core/index.ts";
+import type { BodyShape, BodyShapeStore } from "../../engine/water/ecosystem/bodyShapes.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import { defaultLakeZones, LAKE_ZONE_IDS, lakeZoneWeights, type LakeZoneId } from "../../engine/water/ecosystem/lakeZones.ts";
-import { defineEditorRenderBinding, type EditorHelperContext } from "../../render/editor/editorBinding.ts";
-import { LakeEcosystem, type LakeEcosystemData } from "./schema.ts";
+import { riverHabitatGrid } from "../../engine/water/ecosystem/riverHabitatGrid.ts";
+import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
+import { defineEditorRenderBinding, type EditorHelperContext, type EditorHelperFlag } from "../../render/editor/editorBinding.ts";
+import { LakeEcosystem, RiverEcosystem, type LakeEcosystemData, type RiverEcosystemData } from "./schema.ts";
 
 const ZONE_COLORS: Readonly<Record<LakeZoneId, readonly [number, number, number]>> = {
   shore: [0.85, 0.62, 0.18],
@@ -30,15 +36,26 @@ const MAX_VERTICES = 65_536;
 /** Above the ground or the water, metres. */
 const LIFT = 0.08;
 const DEFAULT_SHORE_WIDTH = LakeEcosystem.fields.shoreWidth.default as number;
+const DEFAULT_BANK_WIDTH = RiverEcosystem.fields.bankWidth.default as number;
 
-interface View { readonly version: number; readonly shoreWidth: number; mesh: Mesh | null; building: boolean }
+interface View { readonly version: number; readonly width: number; mesh: Mesh | null }
 
-function shoreWidthOf(ctx: EditorHelperContext, lake: ActorId): number {
-  const actor = ctx.world.actor(lake);
-  for (const component of Object.values(actor?.components ?? {})) {
-    if (parseComponentTypeTag(component.type)?.name === LakeEcosystem.name) return (component as unknown as LakeEcosystemData).shoreWidth;
+/** One body kind's grids: a flag shows them, the shapes say when they are stale. */
+interface BodyViews<S extends BodyShape> {
+  readonly flag: EditorHelperFlag;
+  readonly name: string;
+  readonly shapes: Pick<BodyShapeStore<S, unknown>, "all" | "subscribe">;
+  bodyOf(shape: S): ActorId;
+  /** The ecosystem's shore band, metres. */
+  width(body: ActorId): number;
+  grid(shape: S, width: number): Promise<BufferGeometry>;
+}
+
+function ecosystemValue<T>(ctx: EditorHelperContext, body: ActorId, name: string): T | null {
+  for (const component of Object.values(ctx.world.actor(body)?.components ?? {})) {
+    if (parseComponentTypeTag(component.type)?.name === name) return component as unknown as T;
   }
-  return DEFAULT_SHORE_WIDTH;
+  return null;
 }
 
 function zoneGrid(shape: LakeShape, field: LakeWaterField, shoreWidth: number): BufferGeometry {
@@ -73,6 +90,10 @@ function zoneGrid(shape: LakeShape, field: LakeWaterField, shoreWidth: number): 
     indices.set([a, c, b, b, c, d], at);
     at += 6;
   }
+  return coloredGrid(positions, colors, alphas, indices);
+}
+
+function coloredGrid(positions: Float32Array, colors: Float32Array, alphas: Float32Array, indices: Uint32Array): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("zoneColor", new Float32BufferAttribute(colors, 3));
@@ -82,68 +103,93 @@ function zoneGrid(shape: LakeShape, field: LakeWaterField, shoreWidth: number): 
   return geometry;
 }
 
+function bodyViews<S extends BodyShape>(ctx: EditorHelperContext, material: MeshBasicNodeMaterial, kind: BodyViews<S>) {
+  const root = new Group();
+  root.name = kind.name;
+  root.visible = false;
+  ctx.root.add(root);
+  const views = new Map<ActorId, View>();
+  let dirty = true;
+  const unsubscribe = kind.shapes.subscribe(() => { dirty = true; });
+
+  const drop = (body: ActorId): void => {
+    const view = views.get(body);
+    if (!view) return;
+    view.mesh?.removeFromParent();
+    view.mesh?.geometry.dispose();
+    views.delete(body);
+  };
+
+  const reconcile = (): void => {
+    const current = new Map(kind.shapes.all().map((shape) => [kind.bodyOf(shape), shape]));
+    for (const body of [...views.keys()]) if (!current.has(body)) drop(body);
+    for (const [body, shape] of current) {
+      const width = kind.width(body), view = views.get(body);
+      if (view && view.version === shape.version && view.width === width) continue;
+      drop(body);
+      const next: View = { version: shape.version, width, mesh: null };
+      views.set(body, next);
+      void kind.grid(shape, width).then((geometry) => {
+        if (views.get(body) !== next) { geometry.dispose(); return; }
+        const mesh = new Mesh(geometry, material);
+        mesh.name = `${kind.name}/${body}`;
+        // Never picked: the grid covers the water.
+        mesh.raycast = () => {};
+        mesh.renderOrder = 1;
+        root.add(mesh);
+        next.mesh = mesh;
+      }).catch((error: unknown) => {
+        // A replaced shape: the subscription marks the view dirty again.
+        if (views.get(body) === next && kind.shapes.all().includes(shape)) console.warn(`forge editor: ${kind.name} ${body}: ${String(error)}`);
+      });
+    }
+  };
+
+  return {
+    markDirty() { dirty = true; },
+    sync() {
+      root.visible = ctx.show?.(kind.flag) === true;
+      if (!root.visible || !dirty) return;
+      dirty = false;
+      reconcile();
+    },
+    dispose() {
+      unsubscribe();
+      for (const body of [...views.keys()]) drop(body);
+      root.removeFromParent();
+    },
+  };
+}
+
 export default defineEditorRenderBinding({
   feature: "forge.water",
   create(ctx: EditorHelperContext) {
-    const root = new Group();
-    root.name = "lake ecosystem zones";
-    root.visible = false;
-    ctx.root.add(root);
-    const shapes = lakeShapes(ctx.world.services);
-    const views = new Map<ActorId, View>();
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide });
     material.colorNode = attribute("zoneColor", "vec3");
     material.opacityNode = attribute("zoneAlpha", "float").mul(ctx.sceneVisibility);
-    let dirty = true;
-    const unsubscribe = shapes.subscribe(() => { dirty = true; });
-
-    const drop = (lake: ActorId): void => {
-      const view = views.get(lake);
-      if (!view) return;
-      view.mesh?.removeFromParent();
-      view.mesh?.geometry.dispose();
-      views.delete(lake);
-    };
-
-    const reconcile = (): void => {
-      const current = new Map(shapes.all().map((shape) => [shape.lake, shape]));
-      for (const lake of [...views.keys()]) if (!current.has(lake)) drop(lake);
-      for (const shape of current.values()) {
-        const shoreWidth = shoreWidthOf(ctx, shape.lake);
-        const view = views.get(shape.lake);
-        if (view && view.version === shape.version && view.shoreWidth === shoreWidth) continue;
-        drop(shape.lake);
-        const next: View = { version: shape.version, shoreWidth, mesh: null, building: true };
-        views.set(shape.lake, next);
-        void shapes.field(shape).then((field) => {
-          if (views.get(shape.lake) !== next) return;
-          const mesh = new Mesh(zoneGrid(shape, field, shoreWidth), material);
-          mesh.name = `lake ecosystem zones/${shape.lake}`;
-          // Never picked: the grid covers the lake.
-          mesh.raycast = () => {};
-          mesh.renderOrder = 1;
-          root.add(mesh);
-          next.mesh = mesh;
-        }).catch(() => {
-          // A replaced shape: the subscription marks the view dirty again.
-        }).finally(() => { next.building = false; });
-      }
-    };
-
+    const lakes = lakeShapes(ctx.world.services), rivers = riverShapes(ctx.world.services);
+    const views = [
+      bodyViews(ctx, material, {
+        flag: "lakeEcosystem", name: "lake ecosystem zones", shapes: lakes, bodyOf: ({ lake }) => lake,
+        width: (lake) => ecosystemValue<LakeEcosystemData>(ctx, lake, LakeEcosystem.name)?.shoreWidth ?? DEFAULT_SHORE_WIDTH,
+        grid: async (shape, width) => zoneGrid(shape, await lakes.field(shape), width),
+      }),
+      bodyViews(ctx, material, {
+        flag: "riverHabitat", name: "river habitat", shapes: rivers, bodyOf: ({ river }) => river,
+        width: (river) => ecosystemValue<RiverEcosystemData>(ctx, river, RiverEcosystem.name)?.bankWidth ?? DEFAULT_BANK_WIDTH,
+        async grid(shape, width) {
+          const { positions, colors, alphas, indices } = riverHabitatGrid(await rivers.derived(shape), width);
+          return coloredGrid(positions, colors, alphas, indices);
+        },
+      }),
+    ];
     return {
       // The ecosystem's shore band changes the colours: look again.
-      actorsChanged() { dirty = true; },
-      sync() {
-        root.visible = ctx.show?.("lakeEcosystem") === true;
-        if (!root.visible || !dirty) return;
-        dirty = false;
-        reconcile();
-      },
+      actorsChanged() { for (const view of views) view.markDirty(); },
+      sync() { for (const view of views) view.sync(); },
       dispose() {
-        unsubscribe();
-        for (const lake of [...views.keys()]) drop(lake);
+        for (const view of views) view.dispose();
         material.dispose();
-        root.removeFromParent();
       },
     };
   },

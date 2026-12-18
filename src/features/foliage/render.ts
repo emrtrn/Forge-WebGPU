@@ -45,10 +45,10 @@
 // - No lake bed mesh (user decision 2026-12-09, PLE-06a removed): the terrain's own bed is drawn alone.
 
 import { Group, PerspectiveCamera, Vector3, type Camera, type Object3D } from "three/webgpu";
-import { LevelSettingsKey, normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
+import { LevelSettingsKey, normalizeJsonAsset, type ActorId, type WorldActor } from "../../core/index.ts";
 import { foliageRuleParamsOf, foliageStandReach, foliageTypeParamsOf, type FoliageTypeAssetFields } from "../../engine/foliage/foliageAsset.ts";
 import type { FoliageCellGenerator } from "../../engine/foliage/foliageCellGenerator.ts";
-import { foliageClearanceKey, foliageClearSplines } from "../../engine/foliage/proceduralFoliage.ts";
+import { foliageClearanceKey, foliageClearSplines, type FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { FoliageFar, foliageRuleHasFarBillboards, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain } from "../../engine/foliage/foliageFarHost.ts";
 import { FoliageRing } from "../../engine/foliage/foliageRingHost.ts";
@@ -67,8 +67,8 @@ import { tagFoliage } from "../../render/sync/debugTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
-import { LakeEcosystem, LakeEcosystemProfileAssetType, type LakeEcosystemData, type LakeEcosystemProfileData } from "../water/schema.ts";
-import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import { componentNamed, isRiverWater, waterArea, waterEcosystemKinds, type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile } from "./waterEcosystems.ts";
+import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { FoliageCollision } from "../../engine/foliage/foliageCollision.ts";
 import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { isModelTriangleMesh, type ModelTriangleMesh } from "../../engine/physics/triangleMeshCollider.ts";
@@ -81,7 +81,7 @@ import { createFloatingWaves } from "../../render/foliage/floatingFoliage.ts";
 import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts";
 import { SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
-import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
+import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
 const CELLS_PER_FRAME = 2;
@@ -106,13 +106,6 @@ interface LoadedType {
   readonly far: FarBillboardType | null;
 }
 
-/** The ground a lake's field covers: its ecosystem grows nowhere else. */
-function fieldArea(field: LakeWaterField | undefined): FoliageRingBounds | undefined {
-  if (!field) return undefined;
-  const { min: [minX, minZ], nx, nz, spacing } = field;
-  return { minX, maxX: minX + nx * spacing, minZ, maxZ: minZ + nz * spacing };
-}
-
 /** A rule with what it draws: its type's, or with a stand's own reach a draw of its own (the type's stays as other rules use it). */
 interface RuleDraw {
   readonly source: FoliageFarRule;
@@ -123,8 +116,8 @@ interface RuleDraw {
 interface Placed {
   readonly actor: ActorId;
   readonly rules: LandscapeFoliageData["rules"];
-  /** A lake ecosystem's placement (PLE-01): its compiled rules once the profile is read, and its lake's field. */
-  readonly lake?: LakePlacement;
+  /** A water body's ecosystem (PLE-01, PRE-13a): its compiled rules once the profile is read, and its water. */
+  readonly eco?: EcosystemPlacement;
   /** Types by GUID once read (null: failed or no model). */
   types: Map<string, LoadedType | null> | null;
   readonly keys: string[];
@@ -146,24 +139,22 @@ interface Placed {
   removed: boolean;
 }
 
-interface LakePlacement {
+interface EcosystemPlacement {
+  readonly kind: WaterEcosystemKind;
   /** The component. */
-  data: LakeEcosystemData;
-  profile: LakeEcosystemProfileData | null;
+  data: WaterEcosystemData;
+  profile: WaterEcosystemProfile | null;
   loading: symbol | null;
   rulesChanged: boolean;
   /** Compiled from the profile; null until read (or unreadable: nothing grows). */
   rules: LakeEcosystemRule[] | null;
-  /** The terrain the lake fills and the shape version whose field the generator holds; null until built. */
+  /** The terrain the body lies on and the shape version whose water the generator holds; null until built. */
   terrain: ActorId | null;
-  fieldVersion: number;
-  /** The field being built for this shape version. */
+  waterVersion: number;
+  /** The water being built for this shape version, and the last one that could not be built (not asked for again). */
   building: number;
+  failed: number;
   abort: AbortController | null;
-  /** The profile's Open Water (PLE-04): the share of the surface its floating layers leave free. */
-  openWater: number;
-  /** The profile's Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
-  submergedVisibility: number;
 }
 
 interface Painted {
@@ -233,22 +224,32 @@ export default defineRenderBinding({
     let active = true;
     // One worker pool per world: rings come and go (an edit restarts one), their terrains with them.
     let cellGenerator: FoliageCellGenerator | null = null;
-    // Lake ecosystem fields by lake (PLE-01): every generator gets them, also one created after the field.
-    const lakeFields = new Map<ActorId, LakeWaterField>();
-    const withFields = (created: FoliageCellGenerator): FoliageCellGenerator => {
-      for (const [lake, field] of lakeFields) created.setWater(lake, field);
+    // Water data by body (PLE-01, PRE-13a): every generator gets it, also one created after it was built.
+    const waters = new Map<ActorId, FoliageWaterSource>();
+    const withWaters = (created: FoliageCellGenerator): FoliageCellGenerator => {
+      for (const [body, water] of waters) created.setWater(body, water);
       return created;
     };
-    const setLakeField = (lake: ActorId, field: LakeWaterField | null): void => {
-      if (field) lakeFields.set(lake, field);
-      else lakeFields.delete(lake);
-      cellGenerator?.setWater(lake, field);
-      farGenerator?.setWater(lake, field);
+    const setWater = (body: ActorId, water: FoliageWaterSource | null): void => {
+      const rivers = [waters.get(body), water].flatMap((source) => source && isRiverWater(source) ? [source] : []);
+      if (water) waters.set(body, water);
+      else waters.delete(body);
+      cellGenerator?.setWater(body, water);
+      farGenerator?.setWater(body, water);
+      // The terrain's own plants keep out of this river's water (`avoidWater`): the cells it lay on and lies on grow again.
+      for (const entry of placed.values()) {
+        const touched = entry.eco ? [] : rivers.filter(({ terrain }) => terrain === entry.actor);
+        if (!touched.length) continue;
+        const touches = (...box: [number, number, number, number]): boolean => touched.some((river) => riverSetTouches(river, ...box));
+        entry.ring?.invalidate(touches);
+        entry.far?.invalidate(touches);
+        entry.planned = null;
+      }
     };
-    const generator = (): FoliageCellGenerator => (cellGenerator ??= withFields(createFoliageCellGenerator(foliageWorkerCount())));
+    const generator = (): FoliageCellGenerator => (cellGenerator ??= withWaters(createFoliageCellGenerator(foliageWorkerCount())));
     // Far billboard blocks have their own worker: a block takes far longer than a ring cell.
     let farGenerator: FoliageCellGenerator | null = null;
-    const blockGenerator = (): FoliageCellGenerator => (farGenerator ??= withFields(createFoliageCellGenerator()));
+    const blockGenerator = (): FoliageCellGenerator => (farGenerator ??= withWaters(createFoliageCellGenerator()));
     tagFoliage(group, {
       ring() {
         let rings = 0, cells = 0, instances = 0, pending = 0;
@@ -272,49 +273,53 @@ export default defineRenderBinding({
       setActive: (next) => { active = next; },
     });
 
-    const foliageOf = (actor: WorldActor): LandscapeFoliageData | null => {
-      for (const component of Object.values(actor.components)) {
-        if (parseComponentTypeTag(component.type)?.name === LandscapeFoliage.name) return component as unknown as LandscapeFoliageData;
+    const foliageOf = (actor: WorldActor): LandscapeFoliageData | null => componentNamed(actor, LandscapeFoliage.name);
+    const kinds = waterEcosystemKinds(ctx.world.services);
+    const ecosystemOf = (actor: WorldActor): { kind: WaterEcosystemKind; data: WaterEcosystemData } | null => {
+      for (const kind of kinds) {
+        const data = kind.component(actor);
+        if (data) return { kind, data };
       }
       return null;
     };
-
-    const ecosystemOf = (actor: WorldActor): LakeEcosystemData | null => {
-      for (const component of Object.values(actor.components)) {
-        if (parseComponentTypeTag(component.type)?.name === LakeEcosystem.name) return component as unknown as LakeEcosystemData;
-      }
-      return null;
-    };
-    const readProfile = (raw: unknown): LakeEcosystemProfileData | null =>
-      (normalizeJsonAsset(LakeEcosystemProfileAssetType, raw, { strict: false }).value as unknown as LakeEcosystemProfileData | null) ?? null;
-    // Lake shapes come from the water binding; a new shape rebuilds its ecosystem's field.
     const shapes = lakeShapes(ctx.world.services);
     // Floating plants (PLE-04) ride the lakes' waves: one table for every floating batch.
     const floatingWaves = createFloatingWaves(shapes);
     // Submerged plants (PLE-05) sway in the water on the same clock.
     const submergedFoliage = createSubmergedFoliage();
 
-    /** Asks for the lake's shared field (built off the frame) and hands it to the generators; the ring restarts in `sync`. */
-    const buildField = (entry: Placed, lake: LakePlacement): void => {
-      const shape = shapes.get(entry.actor);
-      if (!shape || shape.version === lake.fieldVersion || shape.version === lake.building) return;
+    /** Asks for the body's shared water data (built off the frame) and hands it to the generators; the ring restarts in `sync`. */
+    const buildWater = (entry: Placed, eco: EcosystemPlacement): void => {
+      const shape = eco.kind.shape(entry.actor);
+      if (!shape || shape.version === eco.waterVersion || shape.version === eco.building || shape.version === eco.failed) return;
       const abort = new AbortController();
-      lake.abort?.abort();
-      lake.abort = abort;
-      lake.building = shape.version;
-      void shapes.field(shape).then((field) => {
+      eco.abort?.abort();
+      eco.abort = abort;
+      eco.building = shape.version;
+      void eco.kind.water(entry.actor).then((water) => {
         if (abort.signal.aborted || entry.removed) return;
-        setLakeField(entry.actor, field);
-        lake.terrain = shape.terrain;
-        lake.fieldVersion = shape.version;
+        eco.terrain = shape.terrain;
+        eco.waterVersion = shape.version;
+        setWater(entry.actor, water);
       }).catch((error: unknown) => {
         // A replaced shape cancels its build: the next frame asks for the new one.
-        const replaced = (error instanceof Error && error.name === "AbortError") || shapes.get(entry.actor)?.version !== shape.version;
-        if (!abort.signal.aborted && !replaced) console.warn(`forge render: lake ecosystem field ${entry.actor}: ${String(error)}`);
+        const replaced = (error instanceof Error && error.name === "AbortError") || eco.kind.shape(entry.actor)?.version !== shape.version;
+        if (abort.signal.aborted || replaced) return;
+        eco.failed = shape.version;
+        console.warn(`forge render: ${eco.kind.label} water ${entry.actor}: ${String(error)}`);
       }).finally(() => {
-        if (lake.abort === abort) { lake.abort = null; lake.building = 0; }
+        if (eco.abort === abort) { eco.abort = null; eco.building = 0; }
       });
     };
+
+    // New water holds readiness again before the water binding lets go of it, so the level never looks done in between.
+    const stopShapes = kinds.map((kind) => kind.subscribe(() => {
+      for (const entry of placed.values()) {
+        if (entry.eco?.kind !== kind || entry.busy) continue;
+        const shape = kind.shape(entry.actor);
+        if (shape && shape.version !== entry.eco.waterVersion) entry.busy = ctx.resources.busy();
+      }
+    }));
 
     // New batches compile in the host's warmup queue before they draw (render/gpu/prewarmBatch.ts).
     const prepare = ctx.prepare ? (objects: readonly Object3D[]) => ctx.prepare!(objects) : null;
@@ -370,19 +375,17 @@ export default defineRenderBinding({
       return types;
     };
 
-    const compileLakeRules = (entry: Placed, lake: LakePlacement, types: Map<string, LoadedType | null>): void => {
-      const compiled = lake.profile ? lakeEcosystemRules(entry.actor, lake.data, lake.profile.layers.map((layer) => ({
-        ...layer, foliageType: typeof layer.foliageType === "string" && layer.foliageType ? layer.foliageType : null,
-      }))) : { rules: [], skipped: [] };
+    const compileRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): void => {
+      const compiled = eco.profile?.rules(entry.actor, eco.data) ?? { rules: [], skipped: [] };
       const resolved = resolveLakeEcosystemAround(compiled.rules, (guid) => {
         const type = types.get(guid);
         return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
       });
       for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) {
-        if (reason !== "zero density") console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: ${reason}`);
+        if (reason !== "zero density") console.warn(`forge render: ${eco.kind.label} ${entry.actor} layer ${layer}: ${reason}`);
       }
-      lake.rules = resolved.rules;
-      lake.rulesChanged = true;
+      eco.rules = resolved.rules;
+      eco.rulesChanged = true;
     };
 
     const releaseKeys = (keys: readonly string[]): void => {
@@ -390,33 +393,30 @@ export default defineRenderBinding({
     };
 
     const loadTypes = async (entry: Placed): Promise<void> => {
-      const lake = entry.lake;
+      const eco = entry.eco;
       const keys: string[] = [];
-      if (lake) {
-        const guid = lake.data.profile as string;
+      if (eco) {
+        const guid = eco.data.profile as string;
         const request = Symbol();
-        lake.loading = request;
+        eco.loading = request;
         entry.busy ??= ctx.resources.busy();
-        const current = () => !entry.removed && lake.loading === request;
-        let profile: LakeEcosystemProfileData | null = null;
+        const current = () => !entry.removed && eco.loading === request;
+        let profile: WaterEcosystemProfile | null = null;
         try {
           keys.push(resourceKey.json(guid));
-          profile = readProfile(await ctx.resources.json(guid));
+          profile = eco.kind.profile(await ctx.resources.json(guid));
         } catch (error) {
-          if (current()) console.warn(`forge render: lake ecosystem profile ${guid} not read: ${String(error)}`);
+          if (current()) console.warn(`forge render: ${eco.kind.label} profile ${guid} not read: ${String(error)}`);
         }
         if (!current()) { releaseKeys(keys); return; }
-        const guids = profile?.layers.flatMap(({ foliageType }) => typeof foliageType === "string" && foliageType ? [foliageType] : []) ?? [];
-        const types = await readTypes(guids, keys);
+        const types = await readTypes(profile?.foliageTypes ?? [], keys);
         if (!current()) { releaseKeys(keys); return; }
         releaseKeys(entry.keys);
         entry.keys.splice(0, entry.keys.length, ...keys);
-        lake.loading = null;
-        lake.profile = profile;
-        lake.openWater = profile?.openWater ?? 1;
-        lake.submergedVisibility = profile?.submergedVisibility ?? SUBMERGED_VISIBILITY;
+        eco.loading = null;
+        eco.profile = profile;
         entry.types = types;
-        compileLakeRules(entry, lake, types);
+        compileRules(entry, eco, types);
         return;
       }
       const types = await readTypes(entry.rules.flatMap((rule) => (rule.foliageType ? [rule.foliageType as string] : [])), keys);
@@ -464,7 +464,7 @@ export default defineRenderBinding({
       }
     };
 
-    const lakeRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, area?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
+    const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, area?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
       const type = types.get(rule.foliageType);
       if (!type) return [];
       const { data } = type, params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
@@ -479,23 +479,26 @@ export default defineRenderBinding({
       return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}), ...(area ? { area } : {}) }, draw, far }];
     });
 
-    /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field. */
-    const openWaterRules = (entry: Placed, lake: LakePlacement, types: Map<string, LoadedType | null>): LakeEcosystemRule[] => {
-      const field = lakeFields.get(entry.actor), shape = shapes.get(entry.actor);
-      const { rules, dropped } = limitLakeEcosystemPlacement(lake.rules ?? [], field, shape?.input.heights, (id) => {
+    /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field; a river's as compiled. */
+    const openWaterRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): LakeEcosystemRule[] => {
+      const water = waters.get(entry.actor), shape = shapes.get(entry.actor);
+      if (water && isRiverWater(water)) return eco.rules ?? [];
+      const { rules, dropped } = limitLakeEcosystemPlacement(eco.rules ?? [], water, shape?.input.heights, (id) => {
         const data = types.get(id)?.data;
         return data ? { ...foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields), radius: data.radius } : null;
-      }, lake.openWater, lake.submergedVisibility, shape?.clarity);
-      for (const layer of dropped) console.warn(`forge render: lake ecosystem ${entry.actor} layer ${layer}: deeper than the water shows`);
+      }, eco.profile?.openWater ?? 1, eco.profile?.submergedVisibility ?? SUBMERGED_VISIBILITY, shape?.clarity);
+      for (const layer of dropped) console.warn(`forge render: ${eco.kind.label} ${entry.actor} layer ${layer}: deeper than the water shows`);
       return rules;
     };
 
-    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.lake ? lakeRuleDraws(openWaterRules(entry, entry.lake, types), terrain, types, fieldArea(lakeFields.get(entry.actor))) : entry.rules.flatMap((rule): RuleDraw[] => {
+    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.eco ? ecosystemRuleDraws(openWaterRules(entry, entry.eco, types), terrain, types, waterArea(waters.get(entry.actor))) : entry.rules.flatMap((rule): RuleDraw[] => {
       const type = typeof rule.foliageType === "string" ? types.get(rule.foliageType) : undefined;
       if (!type) return [];
       const { data } = type, reach = foliageStandReach(rule.stand);
       const params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
-      const source = { id: rule.id, rule: foliageRuleParamsOf(rule), terrain };
+      // A land plant does not stand in a river whose ecosystem is on; stones and litter may.
+      const land = Boolean(data.family) && !type.draw.underwater;
+      const source = { id: rule.id, rule: { ...foliageRuleParamsOf(rule), ...(land ? { avoidWater: true } : {}) }, terrain };
       if (!reach) {
         const { cullStart, cullEnd } = data;
         return [{ source: { ...source, typeId: type.draw.id, type: params, cullStart, cullEnd, farDistance: type.far?.farDistance ?? 0 }, draw: type.draw, far: type.far }];
@@ -577,10 +580,10 @@ export default defineRenderBinding({
 
     const add = (actor: WorldActor): void => {
       const ecosystem = ecosystemOf(actor);
-      if (ecosystem?.enabled && typeof ecosystem.profile === "string" && ecosystem.profile) {
+      if (ecosystem?.data.enabled && typeof ecosystem.data.profile === "string" && ecosystem.data.profile) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], lake: { data: ecosystem, profile: null, loading: null, rules: null, rulesChanged: false, terrain: null, fieldVersion: 0, building: 0, abort: null, openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY },
+          actor: actor.id, rules: [], eco: { ...ecosystem, profile: null, loading: null, rules: null, rulesChanged: false, terrain: null, waterVersion: 0, building: 0, failed: 0, abort: null },
           types: null, keys: [], ring: null, far: null, surface: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -605,9 +608,9 @@ export default defineRenderBinding({
       placed.delete(id);
       actors.delete(id);
       entry.removed = true;
-      if (entry.lake) {
-        entry.lake.abort?.abort();
-        setLakeField(id, null);
+      if (entry.eco) {
+        entry.eco.abort?.abort();
+        setWater(id, null);
       }
       requireTiles(entry, null);
       entry.ring?.dispose();
@@ -630,16 +633,16 @@ export default defineRenderBinding({
       // a moved or renamed terrain actor keeps it.
       actorsChanged(changes) {
         for (const { actor, previous } of changes) {
-          const ecosystem = ecosystemOf(actor);
+          const ecosystem = ecosystemOf(actor)?.data ?? null;
           if (JSON.stringify(foliageOf(previous)) === JSON.stringify(foliageOf(actor))
-            && JSON.stringify(ecosystemOf(previous)) === JSON.stringify(ecosystem)) continue;
-          const entry = placed.get(actor.id), lake = entry?.lake;
-          if (entry && lake && ecosystem?.enabled && ecosystem.profile) {
-            const profileChanged = ecosystem.profile !== lake.data.profile;
-            lake.data = ecosystem;
+            && JSON.stringify(ecosystemOf(previous)?.data ?? null) === JSON.stringify(ecosystem)) continue;
+          const entry = placed.get(actor.id), eco = entry?.eco;
+          if (entry && eco && ecosystem?.enabled && ecosystem.profile && eco.kind.component(actor)) {
+            const profileChanged = ecosystem.profile !== eco.data.profile;
+            eco.data = ecosystem;
             actors.set(actor.id, actor);
             if (profileChanged) void loadTypes(entry);
-            else if (!lake.loading && entry.types) compileLakeRules(entry, lake, entry.types);
+            else if (!eco.loading && entry.types) compileRules(entry, eco, entry.types);
             continue;
           }
           remove(actor.id);
@@ -670,24 +673,32 @@ export default defineRenderBinding({
         syncPainted(target, center);
         const editing = ctx.world.services.get(TerrainEditingKey);
         for (const entry of placed.values()) {
-          const lake = entry.lake;
-          if (lake && lake.fieldVersion && !shapes.get(entry.actor)) {
-            // The lake went dry, off or away: its plants go with its field.
-            setLakeField(entry.actor, null);
-            lake.fieldVersion = 0;
-            lake.terrain = null;
+          const eco = entry.eco;
+          if (eco && eco.waterVersion && !eco.kind.shape(entry.actor)) {
+            // The body went dry, off or away: its plants go with its water.
+            setWater(entry.actor, null);
+            eco.waterVersion = 0;
+            eco.terrain = null;
             requireTiles(entry, null);
             entry.ring?.dispose();
             entry.ring = null;
             entry.far?.dispose();
             entry.far = null;
           }
-          if (lake) buildField(entry, lake);
-          const terrainId = lake ? lake.terrain : entry.actor;
+          if (eco) {
+            buildWater(entry, eco);
+            // Nothing will grow on a body that is off, dry or unreadable: the level does not wait for it.
+            const shape = eco.kind.shape(entry.actor);
+            if (entry.busy && !eco.loading && (!shape || shape.version === eco.failed)) {
+              entry.busy();
+              entry.busy = null;
+            }
+          }
+          const terrainId = eco ? eco.terrain : entry.actor;
           const surface = terrainId ? terrainSurface(ctx.scene, terrainId) : undefined;
           if (!entry.types || !surface) continue;
-          // A lake ring restarts with a new field too (the shape's version: moved, re-levelled, terrain edited).
-          const version = lake ? surface.version * 1_000_003 + lake.fieldVersion : surface.version;
+          // An ecosystem's ring restarts with new water too (the shape's version: moved, re-levelled, terrain edited).
+          const version = eco ? surface.version * 1_000_003 + eco.waterVersion : surface.version;
           const rebuild = !entry.ring || entry.surfaceVersion !== version;
           // Drag previews swap the spline array. The edit revision advances on drop, undo and redo.
           const revision = editing?.find(terrainId!)?.session.waterRevision;
@@ -701,13 +712,13 @@ export default defineRenderBinding({
               entry.clearance = { revision, source, key };
             }
           }
-          if (rebuild || lake?.rulesChanged || stripsChanged) {
+          if (rebuild || eco?.rulesChanged || stripsChanged) {
             entry.planned = null;
             // The far map's heights are relative to the datum; the far surface reads world heights.
-            // A lake ring holds its own copy of the terrain in the generators: re-registering the terrain's
+            // An ecosystem's ring holds its own copy of the terrain in the generators: re-registering the terrain's
             // own id would drop the tiles its landscape ring already sent.
             const terrain: FoliageFarTerrain = {
-              id: lake ? `${terrainId!}#${entry.actor}` : entry.actor, def: surface.def, tiles: surface.tiles, existingTiles: surface.existingTiles,
+              id: eco ? `${terrainId!}#${entry.actor}` : entry.actor, def: surface.def, tiles: surface.tiles, existingTiles: surface.existingTiles,
               global: worldGlobalMap(surface.global, surface.def.origin[1]),
             };
             if (stripsChanged) {
@@ -730,7 +741,7 @@ export default defineRenderBinding({
               entry.far.setRules(draws.filter(({ source, far }) => far || (source.type.farTint ?? 0) > 0).map(({ source }) => source));
             }
             entry.surfaceVersion = version;
-            if (lake) lake.rulesChanged = false;
+            if (eco) eco.rulesChanged = false;
           }
           if (!entry.ring) continue;
           const plan = entry.planned;
@@ -746,7 +757,7 @@ export default defineRenderBinding({
             entry.far?.flush();
             plan.frames += 1;
           }
-          const settled = !lake?.loading && surface.settled() && entry.ring.pending === 0 && (entry.far?.pending ?? 0) === 0;
+          const settled = !eco?.loading && surface.settled() && entry.ring.pending === 0 && (entry.far?.pending ?? 0) === 0;
           if (settled && entry.busy) {
             // The batches' models: readiness waits for them too.
             const release = entry.busy;
@@ -766,6 +777,7 @@ export default defineRenderBinding({
       },
       dispose() {
         overrideListeners.delete(regrow);
+        for (const stop of stopShapes) stop();
         untrackWaterLines();
         floatingWaves.dispose();
         for (const id of [...placed.keys()]) remove(id);

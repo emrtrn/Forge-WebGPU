@@ -96,7 +96,7 @@ for (const world of RIVER_WORLDS) {
     const images = join(RENDER_REFS, "candidates", stamp), runs = join(RENDER_REFS, "runs");
     mkdirSync(images, { recursive: true });
     mkdirSync(runs, { recursive: true });
-    const path = join(images, `pre-a-${shot.id}-${world.seed}-off`);
+    const path = join(images, `pre-a-${shot.id}-${world.seed}-${survey.ecosystem ? "on" : "off"}`);
     await evaluate(page, async (dev, camera) => {
       dev.setHour(camera.hour);
       if (!(await dev.step(1000 / camera.hz, false)).ran) throw new Error("Skipped reference frame");
@@ -108,7 +108,7 @@ for (const world of RIVER_WORLDS) {
     await probes(page, shot, path);
     const record = { schema: 1, date, commit: git(["rev-parse", "HEAD"]), dirty: !!git(["status", "--porcelain"]),
       project, survey, shot, camera: RIVER_CAMERA, viewport: SMOKE_VIEWPORT, device, environment, status, state, baseline, memory, path, errors };
-    writeFileSync(join(runs, stamp + "-pre-a-" + shot.id + ".json"), JSON.stringify(record, null, 2) + "\n");
+    writeFileSync(join(runs, stamp + "-pre-a-" + shot.id + (survey.ecosystem ? "-on" : "") + ".json"), JSON.stringify(record, null, 2) + "\n");
     expect(errors).toEqual([]);
     if (shot.id === "Planar") {
       for (const group of Object.values(baseline.summary)) {

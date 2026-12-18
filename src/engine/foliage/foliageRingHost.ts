@@ -82,6 +82,23 @@ export function foliageRingOwner(ruleId: string, cellKey: string): string {
   return `ring:${ruleId}:${cellKey}`;
 }
 
+export type FoliageTouches = (minX: number, minZ: number, maxX: number, maxZ: number) => boolean;
+
+export function invalidateFoliageCells(
+  built: ReadonlyMap<string, { keep: number }>, pending: Map<string, PendingCell>, size: number, touches: FoliageTouches,
+): number {
+  const before = pending.size;
+  // A rebuild can be both drawn and pending. Dropping its token also rejects queued answers.
+  for (const key of new Set([...built.keys(), ...pending.keys()])) {
+    const [x, z] = key.split("_").map(Number) as [number, number];
+    if (!touches(x * size, z * size, (x + 1) * size, (z + 1) * size)) continue;
+    const entry = built.get(key);
+    if (entry) entry.keep = Number.NaN;
+    pending.delete(key);
+  }
+  return before - pending.size;
+}
+
 export function sameFoliageRingRule(a: FoliageRingRule, b: FoliageRingRule): boolean {
   return a.typeId === b.typeId && a.terrain.id === b.terrain.id
     && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd && a.full === b.full
@@ -205,6 +222,14 @@ export class FoliageRing {
       state.pending.clear();
     }
     this.queue = [];
+  }
+
+  /** The ground changed only where `touches` says: those cells grow again, their instances stay until replaced. */
+  invalidate(touches: FoliageTouches): void {
+    if (this.disposed) return;
+    for (const state of this.rules) invalidateFoliageCells(state.built, state.pending, state.cellSize, touches);
+    this.queue = [];
+    this.waiting = 0;
   }
 
   snapshot(): FoliageRingSnapshot {

@@ -314,3 +314,41 @@ export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
 }, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne.", migrations: { 1: singleLakeBedMaterial, 2: withoutLakeBed } });
 
 export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
+
+// Procedural river ecosystem (docs/planned/ForgeWebGPU_Procedural_River_Ecosystem.md, PRE-11a; K2, user
+// 2026-12-18). The same split as the lake's: a profile (`*.riverecosystem.json`) lists the layers, the component
+// on the river's actor picks one with a seed and the bank band, nothing generated is saved. A river without the
+// component has no ecosystem.
+
+/** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
+export const RIVER_ECOSYSTEM_ZONES = ["bank", "margin", "channel"] as const;
+
+const { id: riverLayerId, category: _category, zone: _zone, anchor: _anchor, shelter: _shelter, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
+
+const RiverEcosystemLayer = object({
+  id: riverLayerId,
+  zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
+  ...riverLayerPlacement,
+}, { label: "Layer" });
+
+export const RiverEcosystemProfileFields = {
+  layers: array(RiverEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
+};
+
+export const RiverEcosystemProfileAssetType = defineJsonAssetType(
+  "forge.riverEcosystemProfile",
+  1,
+  { suffix: ".riverecosystem.json", fields: RiverEcosystemProfileFields },
+  { label: "River Ecosystem Profile", hint: "Nehir ekosistemi profili: kıyı, sığ kenar ve yatak için bitki ve nesne katmanları." },
+);
+
+export type RiverEcosystemProfileData = FieldValues<typeof RiverEcosystemProfileFields>;
+
+export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
+  enabled: bool({ default: true, label: "Enable", hint: "Nehir boyunca prosedürel ekosistem üretilir. Açıkken arazinin kendi bitkileri bu nehrin suyunda büyümez." }),
+  profile: assetRef({ assetType: "forge.riverEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
+  seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
+  bankWidth: num({ min: 0, max: 12, default: 5, slider: [0, 12], label: "Bank Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
+}, { label: "River Ecosystem", hint: "Nehrin kıyısı, sığ kenarı ve yatağı için prosedürel bitki ve nesne." });
+
+export type RiverEcosystemData = ComponentData<typeof RiverEcosystem>;

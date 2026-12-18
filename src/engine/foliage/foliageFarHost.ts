@@ -19,7 +19,7 @@ import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FAR_BLOCK_SIZE, FOLIAGE_RING_BANDS, foliageFullCellSize, foliageRingCellSize, planFarFoliage, type FoliageRingBounds } from "../world/foliageRing.ts";
 import { foliageFadeWindow } from "../world/instanceCulling.ts";
 import { foliageFormationRegion, foliageGeneratorTerrain, type FoliageCellGenerator } from "./foliageCellGenerator.ts";
-import { sameFoliageRingRule, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
+import { invalidateFoliageCells, sameFoliageRingRule, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain, type FoliageTouches } from "./foliageRingHost.ts";
 import {
   foliageFarTintMap, foliageRuleDensity,
   type FoliageFarTintMap, type FoliageFarTintSource, type FoliageGlobalMap,
@@ -214,6 +214,14 @@ export class FoliageFar {
     }
     this.tints.set(terrain.id, this.computeTint(terrain.id));
     this.tintVersion += 1;
+  }
+
+  /** The blocks `touches` names are built again; the rest and the tint stay. */
+  invalidate(touches: FoliageTouches): void {
+    if (this.disposed) return;
+    for (const state of this.rules) {
+      this.pendingCount -= invalidateFoliageCells(state.blocks, state.pending, FOLIAGE_FAR_BLOCK_SIZE, touches);
+    }
   }
 
   snapshot(): FoliageFarSnapshot {

@@ -1,0 +1,28 @@
+{
+  "schema": "forge.riverEcosystemProfile/1",
+  "id": "ast_c11df84fcf5c4e99a40a8c8f5f90209a",
+  "layers": [
+    {
+      "id": "sedge",
+      "zone": "bank",
+      "foliageType": "ast_3474b26c9af28b508686adb41773eb7a",
+      "density": 0.5,
+      "distance": {
+        "enabled": true,
+        "min": -2.5,
+        "max": 0.3,
+        "falloff": 1.2
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 9,
+        "radius": 3.5
+      },
+      "noise": {
+        "amount": 0.3,
+        "scale": 8
+      },
+      "edgeScale": 0.7
+    }
+  ]
+}

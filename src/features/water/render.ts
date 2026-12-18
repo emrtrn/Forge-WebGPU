@@ -23,6 +23,8 @@ import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
+import { riverShapes, type RiverShape } from "../../engine/water/ecosystem/riverShapes.ts";
+import { RIVER_HABITAT_REACH } from "../../engine/water/ecosystem/riverHabitat.ts";
 import { lakeFieldInput } from "../../engine/water/ecosystem/lakeEcosystemPlacement.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
@@ -80,6 +82,8 @@ interface Surface {
   readonly disposeLake?: () => void;
   /** A lake's shape for its ecosystem (PLE-01); published when the surface goes live. */
   readonly lakeShape?: Omit<LakeShape, "version">;
+  /** A river's shape for its ecosystem (PRE-13a); published the same way. */
+  readonly riverShape?: Omit<RiverShape, "version">;
   /** The lake's or ocean's shore motion (PLE-11), shared by its material and its terrain effect. */
   readonly shore?: ShoreMotion;
   /** Waterfalls on a river (engine/water/riverFalls.ts). */
@@ -149,6 +153,7 @@ export default defineRenderBinding({
     const reflections = ctx.planarReflections;
     const mirrors = createReflectiveSurfaces(ctx, MirrorPlane.name, ReflectiveSurface.name);
     const shapes = lakeShapes(ctx.world.services);
+    const rivers = riverShapes(ctx.world.services);
     ctx.world.services.provide(WaterSurfaceLevelKey, (x, z) => {
       let level: number | null = null;
       for (const { surface } of entries.values()) {
@@ -223,7 +228,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, lake?: LakeMaterialOptions): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, lake?: LakeMaterialOptions): Surface {
       const material = makeMaterial(authored, extra.ocean, lake, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -244,6 +249,8 @@ export default defineRenderBinding({
     function releaseSurface(surface: Surface) {
       const lake = surface.lakeShape?.lake;
       if (lake && surface.published !== undefined && shapes.get(lake)?.version === surface.published) shapes.remove(lake);
+      const river = surface.riverShape?.river;
+      if (river && surface.published !== undefined && rivers.get(river)?.version === surface.published) rivers.remove(river);
       reflections?.remove(surface.mesh);
       surface.mesh.removeFromParent();
       surface.mesh.geometry.dispose();
@@ -255,6 +262,18 @@ export default defineRenderBinding({
       surface.ocean?.simulation?.dispose();
       surface.ocean?.depth.dispose();
     }
+
+    /** An ocean is cut open for this spline's last reach; any other river's water runs on to its banks there too. */
+    const isOceanMouth = (spline: string | null): boolean => ctx.world.componentsOf(Ocean.name).some(({ component }) => {
+      const { enabled, inlets } = component as unknown as OceanData;
+      return enabled && spline !== null && inlets.includes(spline);
+    });
+
+    /** Rivers whose mouth an ocean just opened or closed are built again. */
+    const updateMouths = (actors: readonly WorldActor[]): void => {
+      if (!actors.some((actor) => waterComponents(actor).some(([, { kind }]) => kind === "ocean"))) return;
+      for (const { actor, key, authored } of entries.values()) if (authored.kind === "river") reconcile(actor, key, authored);
+    };
 
     function updateInlets() {
       for (const { surface } of entries.values()) {
@@ -354,7 +373,7 @@ export default defineRenderBinding({
           const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
           const inlet = !worldSpline.smooth && a && b && a.width === b.width;
           const ribbon = buildRiverWaterRibbon(spline, {
-            inlet: !!inlet,
+            inlet: !!inlet && isOceanMouth(worldSpline.id),
             surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, sampleSpacing: Math.min(def.spacing, 1.25),
             ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
             heightAt: (x, z) => {
@@ -393,6 +412,14 @@ export default defineRenderBinding({
             return { ...hit, flowX: hit.flowX * speed, flowZ: hit.flowZ * speed };
           };
           const data = authored.data;
+          const riverShape: Omit<RiverShape, "version"> = {
+            river: entry.actor.id, terrain: terrain.actor, ribbon, origin: anchor,
+            async ground(reading) {
+              const source = await findWaterTerrain(ctx, terrain.actor, [at.x, at.z], data.spline, reading);
+              try { return await readWaterBed(source, riverTiles(source.def, worldSpline, data.widthScale, RIVER_HABITAT_REACH), reading); }
+              finally { source.release(); }
+            },
+          };
           const shore = data.shoreWetness && data.shoreWetnessStrength > 0 ? (atlas: TerrainWaterAtlas) =>
             prepareRiverShoreWetness(query, data, atlas, work) : undefined;
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
@@ -400,7 +427,7 @@ export default defineRenderBinding({
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, falls: ribbon.falls.length, ...(planar ? { planar } : {}) });
+              { ...extra, effect, riverShape, falls: ribbon.falls.length, ...(planar ? { planar } : {}) });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
               building.delete(signal); // The warmup needs the host's first draw.
@@ -492,6 +519,7 @@ export default defineRenderBinding({
             surface.material.setIce?.(amount, entry.authored.data.ice);
             surface.published = shapes.set({ ...surface.lakeShape, iceAmount: amount }).version;
           }
+          if (surface.riverShape) surface.published = rivers.set(surface.riverShape).version;
           ctx.root.add(surface.mesh);
           registerReflection(surface);
           ctx.terrainWaterEffects?.set(surface.terrain, id, surface.effect ?? null);
@@ -531,6 +559,7 @@ export default defineRenderBinding({
       const placement = authored.kind === "river" ? {
         // The spray's look is read every frame.
         ...authored, data: { ...authored.data, waterfalls: { ...authored.data.waterfalls, spray: 0, mist: 0, mistSize: 1, sprayBrightness: 1 } },
+        mouth: isOceanMouth(authored.data.spline),
       } : {
         ...authored, data: { ...authored.data, wheelRipples: undefined, ...(authored.kind === "lake" ? { ice: undefined } : {}) },
       };
@@ -588,12 +617,14 @@ export default defineRenderBinding({
           mirrors.set(actor);
           for (const [key, data] of waterComponents(actor)) reconcile(actor, key, data);
         }
+        updateMouths(actors);
       },
       actorsRemoved(actors) {
         for (const actor of actors) {
           mirrors.remove(actor);
           for (const [key] of waterComponents(actor)) remove(keyOf(actor.id, key));
         }
+        updateMouths(actors);
       },
       actorsChanged(changes) {
         for (const { actor, previous } of changes) {
@@ -602,6 +633,7 @@ export default defineRenderBinding({
           for (const [key] of waterComponents(previous)) if (!current.has(key)) remove(keyOf(actor.id, key));
           for (const [key, data] of current) reconcile(actor, key, data);
         }
+        updateMouths(changes.flatMap(({ actor, previous }) => [actor, previous]));
       },
       deferFirstDraw: () => building.size > 0,
       isActorReady(actor) { return [...entries.values()].every((entry) => entry.actor.id !== actor || !entry.pending); },

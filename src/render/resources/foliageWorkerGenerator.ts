@@ -15,9 +15,8 @@
 import {
   LocalFoliageCellGenerator, foliageGeneratorTerrain, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
 } from "../../engine/foliage/foliageCellGenerator.ts";
-import type { FoliageGlobalMap, GeneratedFoliageBlock, GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
+import type { FoliageGlobalMap, FoliageWaterSource, GeneratedFoliageBlock, GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
-import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import type { FoliageWorkerRequest, FoliageWorkerResponse } from "../../engine/world/workers/foliageWorker.ts";
 
 const DISPOSED_MESSAGE = "Foliage cell generator disposed";
@@ -94,7 +93,7 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
     this.broadcast(() => ({ type: "global", terrainId, global }));
   }
 
-  setWater(body: string, field: LakeWaterField | null): void {
+  setWater(body: string, field: FoliageWaterSource | null): void {
     if (this.disposed) return;
     this.local.setWater(body, field);
     // Structured clone: each worker gets its own copy of the field's arrays.
