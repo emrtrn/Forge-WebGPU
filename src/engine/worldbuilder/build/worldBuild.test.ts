@@ -110,6 +110,26 @@ describe("buildWorldFromBrief", () => {
     expect(result.def.splines!.map((spline) => spline.id)).toEqual(expect.arrayContaining(roads.splines.map(({ spline }) => spline.id)));
   });
 
+  test("a world with more than 64 roads retains all its terrain splines", () => {
+    const brief = smallBrief();
+    delete brief.terrain.relief;
+    brief.settlements = [];
+    brief.water = [];
+    brief.landmarks = [];
+    brief.roads = { nodes: [], edges: [] };
+    for (let i = 0; i < 72; i++) {
+      const east = -320 + (i % 9) * 80;
+      const north = -280 + Math.floor(i / 9) * 80;
+      brief.roads.nodes.push(
+        { id: `start-${i}`, at: [east, north], kind: "end", source: "generated" },
+        { id: `end-${i}`, at: [east + 30, north], kind: "end", source: "generated" },
+      );
+      brief.roads.edges.push({ id: `road-${i}`, from: `start-${i}`, to: `end-${i}`, roadClass: "local", source: "generated" });
+    }
+    const result = build(brief);
+    expect(result.def.splines?.map(({ id }) => id)).toEqual(brief.roads.edges.map(({ id }) => `wb-road-${id}`));
+  });
+
   test("a single Plain town grows across the centre and builds all 60 homes", () => {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Main", name: "Main", seed: 97218, size: "2km", landform: "plain", mountainHeight: "medium",

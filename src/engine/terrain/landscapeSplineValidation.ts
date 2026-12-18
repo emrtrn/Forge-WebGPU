@@ -1,8 +1,8 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineValidation.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { ROAD_CONDITIONS, type RoadCondition } from "../procgen/road/roadSection.ts";
 
-/** Shared spline allowlist for legacy Landscape and World Terrain documents. */
-export const MAX_LANDSCAPE_SPLINES = 64;
+/** Shared spline budget for terrain documents. One multi-tile World Terrain can hold a region's entire road and water network. */
+export const MAX_LANDSCAPE_SPLINES = 1024;
 
 function isNumberTuple(value: unknown): value is [number, number, number] {
   return Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === "number" && Number.isFinite(n));
