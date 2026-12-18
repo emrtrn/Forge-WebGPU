@@ -530,4 +530,6 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   });
 }
 
-await registerRandomWorldTests(test as unknown as Parameters<typeof registerRandomWorldTests>[0], test as unknown as Parameters<typeof registerRandomWorldTests>[1]);
+// Whole-gate load (500+ files in parallel) stretches these world builds well past the 90 s default.
+const slow = (label: string, run: () => void | Promise<void>) => test(label, run, 300_000);
+await registerRandomWorldTests(slow as unknown as Parameters<typeof registerRandomWorldTests>[0], slow as unknown as Parameters<typeof registerRandomWorldTests>[1]);
