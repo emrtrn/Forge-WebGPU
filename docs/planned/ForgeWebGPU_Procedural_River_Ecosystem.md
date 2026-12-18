@@ -363,7 +363,7 @@ Yerel hız düşüşü doğrulanana kadar yüzen türler için kabul verilmez.
 
 
 - [ ] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
-- [ ] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
+- [x] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
 - [ ] **A3 · Önceki durum.** G0–G3’ü mevcut dünyada çek. Oluşmuş kaya ve bitkiyi say. Aynı açılarda yalnız teşhis için bilinen yükseklikte taban, yüzey ve kıyı işaretleri dene. Dalgada görünen yüzey sapmasını, dip görünürlüğünü ve mevcut hat sınırlarını kaydet. İşaretleri nihai çekimden kaldır.
 - [ ] **A4 · Ölçüm temeli.** §13’teki sahne tanımı, kapalı maliyet, doğal ölçüm oynaklığı ve sabit kamera kaydını sakla. §16’daki içerikleri hazır, varyant gerekli, yeni üretim gerekli veya geometriye bağlı olarak sınıflandır. K1–K2 için en küçük değişikliğin etkisini doğrula.
 
@@ -483,6 +483,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 |---|---|---|---|---|
 | 16.12.2026 | v2.0 · Plan ve referans eşlemesi | Kod yolları ve 56 fotoğraf incelendi. Çalışma zamanı ölçülmedi. | Bekliyor | A1 · G0–G3 sahne ve kamera tanımı |
 | 18.12.2026 | A1 · Dört sabit kamera ve iki düzenlenebilir dünya | İki bağımsız kurulumda 12 geçiş noktası ve 4 sığlık örneği birebir aynı. G1 kıyıdan 1,60 m, G2 cebi 0,496 m derinlikte, G3 sığlığı 0,322–0,329 m. Şelale sayıları 4 ve 3. Yerel granit kütüphanesi eksik olduğundan World Builder üretilmiş kayaları kullandı. | G1 açık yaka ve G2 korunak görünümü bekliyor | A2 · Kontrol geometrileri |
+| 18.12.2026 | A2 · Kontrol geometrileri | [8 kesit testi](../../src/engine/water/ecosystem/riverControls.test.ts) ve şelale, kıyı ıslaklığı, göl alanı, şelale kayalarıyla birlikte 5 dosyada 31 test geçti. +X sağında +Z, tersinde −Z. Köprü yaklaşımı ve çift su sahipliği korunacak alan. Eksik tile, kuru eşik ve iki kol arası geçişe kapalı. | Geometri kontrolü. PRE yerleşimi henüz yok. | A3 · Temiz ve işaretli çekim |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
