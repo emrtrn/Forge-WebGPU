@@ -1,6 +1,10 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.13 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulle kapandı. Sırada PSL.5 var.
+**Güncelleme** v3.33 · 2026-12-18 — [Bölgesel arazi detaylandırma planı](#arazi-yuzeyi) Yüzey.0–14 olarak genişletildi. İlk görsel teslimat orman patikası. Uygulama başlamadı.
+
+**Önceki güncelleme** v3.32 · 2026-12-18 — [World Builder arazi yüzeyi](#arazi-yuzeyi) için geometri, boya ve materyal yenileme planı eklendi. Uygulama başlamadı.
+
+**Önceki güncelleme** v3.13 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) görsel kabulle kapandı. Sırada PSL.5 var.
 
 **Önceki güncelleme** v3.12 · 2026-12-16 — [PSL.4](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı, görsel kabul açık.
 
@@ -510,6 +514,7 @@ Büyüklükler görelidir (S < M < L < XL); süre tahmini değildir.
 | 7 | Su ve yansımalar | L | 5 | Su görsel kabulü |
 | 8 | Terrain deformasyonu + araç hasarı | L | 5, 6 (araç) | `samples/offroad` deneme sahnesinde senaryolar (F8-I) |
 | TGE ✓ | World Builder jeolojisi ve ortak arazi yüzeyi | L | 5a/5c/5d, kıyı için 7 | §4 Faz TGE, kayalık kıyıda çıplak arazi, fizik ve yüzey kabulü |
+| [Yüzey](#arazi-yuzeyi) | World Builder ve Landscape için bölgesel geometri, boya ve yeni arazi materyalleri | XL | 5a, 7, 8, TGE, PRI yol kesitleri | Önce yol ve sürüş, sonra su, tarla, yerleşim, elle düzenleme ve birleşik WebGPU ölçümü |
 | 9 | İleri aydınlatma (her teknik ölçümle) | M–L | 5 | Teknik başına ölçüm + kullanıcı kararı |
 | 10 | Ridgebound göçü + sürüm | M | 8 | Ridgebound Forge WebGPU'da tam akışla çalışıyor |
 
@@ -952,6 +957,204 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 - **Ölçüm.** Başlıklı gerçek WebGPU, 1080p High, DPR 1, sabit kalite ve aynı cihaz. 1 km’de TGE.0 ölçüm rotasını yeni yürüyüşten ayrı raporla. Mevcut karşılaştırma bütçesi ortalama ≤14 ms ve p95 ≤16,6 ms. Üretim süresi, CPU, GPU, p99, draw, bellek ve çarpışma sayısını önce ve sonra yaz. 4 km Valley’deki mevcut CPU aşımını ayrıca göster. Bir başarısızlığı diğer sahnelerin ortalamasıyla kapatma.
 - **Teslim.** Her aday için referans, önceki görünüm, aday ve ölçüm farkını yan yana sun. Kalan kusurları sahne bazında yaz. Kullanıcı görsel kararından önce kutuları kapatma veya referans görüntüleri değiştirme.
 
+<a id="arazi-yuzeyi"></a>
+
+### Faz Yüzey — World Builder ve Landscape için bölgesel arazi detaylandırma sistemi
+
+**18 Aralık 2026 · Planlandı.** İlk teslimat orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
+
+**Ortak hedef.** World Builder'ın ürettiği ve Landscape'te elle oluşturulan çok parçalı araziler aynı bölgede geometri ve boya çözünürlüğünü bağımsız seçebilsin. Örneğin bir nehir kıvrımında hem yatak hem çakıl sınırı sıklaşırken, düz bir tarlada yalnız ürün sınırı daha ince boyanabilsin. Maliyet görünür bölge ve değişen sayfalarla sınırlı kalsın.
+
+**Sınırlar.** Mevcut arazi aralığını koru (World Builder'da 2 m). TGE.7'de seçilen klasik gölgeleme ve tek `road` dahil sekiz boya katmanı başlangıç noktasıdır. Materyal yenilemesi altı arazi örtüsünü kapsar. [PRI-K1–K4](PRI_PROCEDURAL_ROADS_PLAN.md) geçerli kalır. Patika arazide oluşur, kaplamalı yolun kendi mesh'i ve çarpışması korunur. Yol çizgileri ve bakım durumları PRI.9'da kalır.
+
+| Grup | Sıra ve bağımlılık | Teslimat |
+|---|---|---|
+| [A · Ortak altyapı](#yuzey-a) | 0 → 1 → 2 ve 3. Doku üretimi (4) referanslardan sonra başlayabilir. | Üç bölge türünde yükseklik ve boya örnekleri, ilk materyal seti |
+| [B · Yol uygulaması](#yuzey-b) | 2, 3 ve 4a → 5 → 6 → 7 | Aynı virajın karşılaştırması, sürüş ve maliyet. Bu aşamada yol için kalite seçilir. |
+| [C · Diğer alanlar](#yuzey-c) | 7 → 8–10 (4c ile su), 11–12 (4b ile tarla ve yerleşim), 13 (editör) → 14 | Beş alan uygulaması, kalıcı elle düzenleme ve tümünün aynı dünyada kabulü |
+
+Çözünürlükler ve hata hedefleri deney adaylarıdır. Yüzey.1'de saklama ve çakışma seçeneklerini küçük örneklerle sınayıp kararları kaydet. Eski dünyaları dönüştürmeden önce uyumluluğu göster. Her aşamanın teknik sonuçlarını ve görsel kabulünü ayrı izle.
+
+<a id="yuzey-a"></a>
+
+#### Grup A · Ortak altyapı ve materyaller
+
+##### Yüzey.0 · Referans ve ölçüm
+
+- [ ] [PRI hazırlığını](../../tests/smoke/pri/prepare.mjs) geçici proje kopyasında kullan. `randomWorldRequest` çıktısında arazi sürümünü doğrula. Brief, tohum, paket sürümü, kamera, güneş, hava ve sürüş rotasını sabitle.
+- [ ] Aynı noktayı tepeden, yüzeye yakın yandan, yaya ve araç kamerasından çek. Bitkiyi kapatarak çıplak zemini, açarak son görünümü kaydet. Tel kafes, yükseklik profili ve ham boya ağırlığını renkli görüntüden ayrı göster.
+
+| Sahne | İncelenecek kesit | Karşılaştırma |
+|---|---|---|
+| PriWild · 2 km · tohum 4 | Dar orman patikası, çapraz viraj, orman yolu | Genişlik, çanak, iz, ot sınırı |
+| PriVillage · 2 km · tohum 2 | Köy girişi, kavşak, köprü ucu, tarla yolu | Banket, iki iz arası çim, avlu ve döşeme birleşimi |
+| PriMountains · 2 km · tohum 2 | Eğimli viraj, kazı ve dolgu | Şev, hendek, havada kalan veya zemine gömülen kenar |
+| Kontrollü düz arazi | 1,5 m patika, tile sınırı ve yol dışı kontrol noktası | Açı ve konuma bağlı boya hatası, kesit ve maliyet |
+| World Builder kullanmayan test arazisi | Aynı tile sınırını kesen eğri, çokgen ve fırça darbesi | Üç kaynakta eş konum, örtüşme, silme ve geri alma |
+
+**Kabul.** Her sahne için kesit koordinatları ve önceki görünüm yeniden üretilebilir. Eksik yol türünü sabit bir ek örnekle tamamla. Mevcut kusurları ayrı kaydet.
+
+##### Yüzey.1 · Bölge tanımı, çakışmalar ve kalıcı veri
+
+| Kaynak | Girdi | İlk küçük örnek |
+|---|---|---|
+| Spline | Merkez çizgisi, değişken genişlik, boyuna kot ve enkesit | Yol virajı ve altından geçen dere |
+| Çokgen (Polygon) | Kapalı sınır, iç ve dış mesafe, geçiş genişliği, hedef yüzey | Bir kenarı eğimli tarla ve bina tabanı |
+| Fırça (Brush) | Dünya konumu, yarıçap, güç, düşüş eğrisi, işlem ve seçili katman | İki tile'a taşan boya ve tek taraflı yükseltme |
+
+- [ ] Ortak sorguyu tanımla. Her bölge kararlı kimlik, kaynak ve sürüm, etki sınırı, geçiş mesafesi ve ayrı geometri / boya aralığı taşısın. Dünya X/Z noktasında etki payını, hedef kotu veya yükseklik farkını ve değişen katman ağırlıklarını döndür. Temel aralığı koruyan kanalın verisini değiştirme.
+- [ ] Bölgeyi kestiği tile ve sayfalarla ilişkilendir. Taşıma, silme ve genişlik değişiminde eski ve yeni sınırları geçiş payıyla birlikte yenile. Aynı girdiden editörde, CLI'da ve Play'de aynı örnekleri üret.
+- [ ] Çözünürlük ve içerik önceliğini ayır. Örtüşmede kanal başına gereken en ince aralığı dene. İçerik için aşağıdaki örnekleri iki farklı yükleme sırasıyla çalıştır. Eşitlikleri kararlı kimlikle çöz. Bir kaynak kaldırıldığında altındaki yüzeyi geri getir.
+
+| Kesişim | Sınanacak davranış |
+|---|---|
+| Köprü ve nehir | Açıklık boyunca yatak ve su sürer. Yol tesviyesi yalnız bağlantı uçlarında işler. |
+| Nehir ve göl | Birleşimde ortak kot ve kesintisiz taban geçişi. Aynı yatağı iki kez oyma. |
+| Tarla, yol ve bina | Tarla dolgusu taşıt yüzeyini veya temeli değiştirmez. Girişte yol ve avlu kotu buluşur. |
+| Elle düzenleme ve yeniden üretim | Boya ve kot değişikliklerini ayrı koru. Dayanak yüzey değiştiğinde çakışmayı göster, kullanıcının çalışmasını sessizce silme. |
+
+- [ ] Üretilebilen veriyi, elle yapılan değişiklikleri ve geçici çizim sayfalarını ayır. Fırça işlem geçmişi ile yalnız değişen hücreleri tutan sürümlü veriyi dosya boyutu, yükleme, geri alma ve yeniden üretim açısından karşılaştır. [Arazi kayıt oturumunun](../../src/engine/terrain/terrainEditSession.ts) revizyon ve çakışma denetimini koru. Biçim kararını Yüzey.13'e bırakma.
+- [ ] Eski dünyada kaynak eksikse kaydedilmiş yükseklik ve ağırlıkları kullan. Aynı yolun hem temel veride hem ayrıntı katmanında uygulanmasını önle. Geçiş denemesini kopyada yap, önceki sürüme dönüşü doğrula.
+
+**Kabul.** Üç örnek tile sınırında aynı sonucu verir. Kaynak yükleme sırası sonucu değiştirmez. Yalnız boya kotu, yalnız kot boyayı değiştirmez. Elle düzenleme kaydet–aç ve yeniden üretimden sonra korunur veya çözülecek çakışma olarak gösterilir.
+
+##### Yüzey.2 · Bölgesel geometri ve gerçek yükseklik ayrıntısı
+
+- [ ] [Arazi LOD seçicisini](../../src/engine/terrain/terrainLod.ts) birden fazla bölgenin etki alanıyla çalıştır. Tüm bölgeleri saran tek bir dikdörtgen yerine parça bazında kesişim sorgula. 2 m temelde 1 m, 50 cm ve 25 cm aralıkları karşılaştır. Farklı temel aralıklarda erişilebilen en ince seviyeyi raporla.
+- [ ] Yeni noktalarda kaynak profilden yükseklik farkı hesapla. Sabit su yatağı geometrisi, kar ve tekerlek izleriyle birlikte dene. Yer değiştirme sınırlarını görünürlük ve gölge hesabına kat. Normalleri ayrıntılı yüzeyden türet.
+- [ ] Komşu parçaların seviyelerini ve dış kenar geçişlerini eşleştir. Dar bir koridor, içi geniş çokgen ve tek fırça darbesinde değişen üçgen sayısını, etki alanı dışında kalan ek geometriyi ve kamera hareketindeki kot farkını ölç.
+
+**Kabul.** Yakın alanda tanımlı kesite göre düşey sapma için ilk hedef p95 ≤ 2 cm. Sınırda çatlak ve ani sıçrama yok. Kamera geri döndüğünde yüzey aynı. Yalnız boya isteyen bölge ek üçgen üretmiyor. Sürüş kabulü Yüzey.6'da yapılır.
+
+##### Yüzey.3 · Bölgesel yüksek çözünürlüklü boya
+
+- [ ] Maskeyi spline mesafesinden, çokgen sınırından veya saklanan fırça verisinden örnekle. 2 m temel örneklemeyi 50, 25 ve 12,5 cm ile aynı geometride karşılaştır. İlk adayda kamerayı izleyen 64 / 128 / 256 m genişliğindeki alanları sırasıyla 12,5 / 25 / 50 cm aralıkla örnekle.
+- [ ] [Yüzey sayfalarının](../../src/engine/terrain/terrainSurfacePages.ts) dünya koordinatlarına sabitleme ve kısmi güncelleme yaklaşımını dene. Yalnız giren veya düzenlenen bölgeleri yenile. Hazır olmayan ve uzak bölgelerde mevcut boyaya yumuşak dön. Sınır örneklerini komşu sayfayla eşleştir.
+- [ ] Yüzey.1'deki kaynak sırasıyla katman paylarını birleştir. Etkilenmeyen katmanların kendi aralarındaki oranı koru ve toplamı normalize et. Tam kapatılan katmanı silme, geri alma ve uzaklaşıp dönme örneklerinde denetle.
+
+**Kabul.** Gürültü kapalıyken 1,5 m gövde ve iki yanda 1 m geçiş için %50 boya sınırları arası hedef 2,50 m. 0–45° arasında 7 açı ve 2 m boyunca 33 konumda ortalama mutlak genişlik hatası ≤ 2 cm hedefle. Geçişi 25 cm'ye indirerek aynı deneyi 1,75 m hedef genişlikle tekrarla. Çokgen ve fırça sınırlarını bilinen eğriyle karşılaştır. Hareket halinde sayfa dikişi ve çift kenar yok.
+
+##### Yüzey.4 · Arazi dokularını yeniden üretme
+
+Altı [arazi örtüsünde](../../content/packs/worldbuilder/covers/) `road` ve `dirt` aynı [lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) materyalini paylaşıyor. İlk adımda yol tabanına ayrı materyal kimliği ver. Paylaşılan starter varlığını yerinde değiştirerek diğer projelerin görünümünü değiştirme.
+
+| Sıra | Üretilecek yüzeyler | Ayırt edici ayrıntı |
+|---|---|---|
+| 4a · İlk kesit | Sıkışmış yol tabanı, doğal toprak, orman zemini, çayır | İnce çakıl, toprak topakları, yaprak ve kısa ot dipleri |
+| 4b · Arazi aileleri | Kaya ve kırıntı, bozkır, tarla, çayır çeşitleri | Tabaka yönü, kuru kökler, sürüm ve örtü geçişleri |
+| 4c · Su ve iklim | Dere yatağı, sahil ve çöl kumu, kar | Taş boyu, tane, rüzgâr izi ve kar pürüzü |
+
+- [ ] `forest`, `meadow`, `farmland`, `steppe`, `desert` ve `alpine` için katman → mevcut materyal → yeni set eşlemesini çıkar. Önce 4a'yı sahnede değerlendir. Kabul edilen ölçek ve renk aralığıyla 4b–4c'yi üret. Ortak kullanılabilecek setleri tekilleştir.
+- [ ] Her set için dikişsiz, gölgesiz temel renk (sRGB), aynı ayrıntıyla hizalı normal ve pürüzlülük (doğrusal), gerekiyorsa mikro normal ve yükseklik kaynağı hazırla. Metre başına ölçeği, kaynak ve lisansı, üretim yöntemini, sürümü ve varlık kimliğini kaydet. Görünür doku kaynağında PRI-K4'ü izle.
+- [ ] 1K ve 2K adayları [doku dizisinin](../../src/render/materials/terrainLayerArray.ts) 2048 sınırı içinde karşılaştır. Pürüzlülüğün renk dokusunun alfa kanalına doğru aktarıldığını doğrula. Dizi boyutu değiştiğinde bütün katmanların bellek maliyetini ölç.
+
+**Kabul.** Her sette 4 × 4 döşeme, eğik ışık, yaya yakın planı ve uzak eğimli bakış incelenir. Dikiş, gömülü ışık, ters kabartı, ölçek sıçraması ve belirgin tekrar yok. Kuru ve ıslak karşılaştırma ile varlık denetimi kaydedilir.
+
+<a id="yuzey-b"></a>
+
+#### Grup B · İlk uygulama ve yol kabulü
+
+##### Yüzey.5 · Yollar, patikalar ve çevreyle birleşim
+
+- [ ] [Spline koridorundan](../../src/engine/terrain/terrainSplines.ts) merkez çizgisine mesafeyi, yol boyunca konumu, hedef kotu, tesviye ve boya genişliklerini ayrı hesapla. Boya geçişi, gücü ve değişken patika genişliğini koru. Yakın bölgeyi kesen parçaları mekânsal dizinden seç.
+- [ ] Kavşak önceliği, köprü açıklığı, hendek, yalnız boyanan yaya yolu ve tarla yolunun boş orta şeridi için beklenen kesitleri çiz. Aynı kuralları üretici, editör ve Play'de kullan.
+- [ ] Yol öncesi zemin ve boya ile son halini karşılaştır. Tam kapatılmış zeminin alttaki ağırlıkları kaybolabilir. Yeni üretimde gerekli veriyi nerede tutacağını, eski veya elle düzenlenmiş dünyada hangi durumda mevcut veriye döneceğini prototiple. Spline değişikliğinin açık Deform / Paint işlemleriyle ilişkisini tanımla.
+- [ ] Patikada sığ çanak, kenarda banket ve aşınma, eğimde hendek ve şev üret. Yol mesh'inin bombesini ve kalıcı oluklarını arazide tekrarlama. Yol mesh'inin kenar karışımı ve arazi aynı boya sınırını görsün.
+
+- [ ] [Katman geçişini](../../src/render/materials/terrainComposite.ts) yol kenarında dene. Dünya koordinatında iki ölçekte düzensizlik, toprak–çim sınırında yükseklik destekli karışım ve seyrek çakıl kullan. Kenar aşınmasını dönüş ve eğime bağla. Uzakta ince ayrıntıyı süz.
+- [ ] Sıkışmış şeritleri renk, pürüzlülük ve mikro normalle ayır. İki izli yolda ortadaki otları koru. Patikaya araç izi ekleme. Taze tekerlek izleri, su ve kar mevcut dinamik sistemlerden gelsin.
+- [ ] Her sahnede mevcut görünüm, yalnız geometri, yalnız boya, yalnız yeni materyal ve birleşik sonucu aynı ışıkta yan yana göster.
+
+**Kabul.** Köprü altına boya düşmüyor. Yalnız boyanan yaya yolu kotu değiştirmiyor. Şev ve banket profili görünür, yol kenarı zemine oturuyor. Çim yol gövdesine taşmıyor, bankette yapay boş şerit kalmıyor. Yağmurda parlama ve uzakta titreşim yok. Görsel seçimleri sahne bazında kaydet.
+
+##### Yüzey.6 · Fizik, bitki ve düzenleme
+
+- [ ] Sürüşü etkileyen kotları kamera LOD'undan bağımsız tut. Patikada arazi çarpışmasını, kaplamalı yolda mesh çarpışmasını esas al. Oyuncu ve tekerlek temasında çizim–çarpışma farkını, tutuşu ve yüzey türünü ölç. Gerekirse yerel çarpışma geometrisini ortak kesitten üret.
+- [ ] Bitki dışlama, yüzey sorgusu, kar, çamur, dinamik iz ve su birikintisini aynı rotada denetle. Kamera uzaklaştığında temas ve bitki dağılımı değişmemeli.
+- [ ] Editör ve CLI üretimini karşılaştır. Spline taşıma, boya silme, elle şekillendirme, Undo/Redo, kaydet–aç, Play ve tile boşaltıp yeniden yükleme sonrası değişiklikleri doğrula. Kayıtlı dünyaların geçiş kuralını yaz.
+
+**Kabul.** Kontrollü sürüşte kamera hareketinden kaynaklanan temas sıçraması yok. Görünen zeminle temas farkının p95 ve en yüksek değerleri yol sınıfına göre raporlanır. Elle yapılan düzenlemeler korunur ve eski dünyalar kendiliğinden yeniden üretilmez.
+
+##### Yüzey.7 · Yol performansı ve kalite profilleri
+
+- [ ] Başlıklı gerçek WebGPU'da aynı cihaz, 1080p High, DPR 1 ve sabit rota ile önce/sonra ölç. 1 km TGE karşılaştırmasını, 2 km PRI sahnelerini ve mevcut CPU aşımı olan 4 km Valley'yi ayrı raporla. Yürüyüş, hızlı sürüş ve ani kamera geçişi dahil olsun.
+- [ ] CPU/GPU süresi, kare p95/p99, üçgen, çizim çağrısı, güncellenen sayfa, yüklenen bayt, doku ve çarpışma belleği, dünya üretim süresi ve paket büyüklüğündeki farkı yaz. TGE'nin 1 km rotasında ortalama ≤ 14 ms ve p95 ≤ 16,6 ms bütçesini koru.
+- [ ] Kalite profillerinde önce ayrıntı mesafesini, sonra örnekleme aralığını karşılaştır. WebGL2 geri dönüşünü ayrıca doğrula. Seçilen ayarları, kalan kusurları ve eski içerik davranışını kaydet.
+
+**Yol kabulü.** Geometri, boya, 4a materyalleri, sürüş ve performans kanıtlarını ayrı sun. Hangi kalite profilinin hangi mesafede hangi aralığı kullandığını kaydet. Görsel ve sürüş kabulü ile yol maliyeti değerlendirilince diğer alanlara geç. Birleşik bütçe Yüzey.14'te doğrulanır.
+
+<a id="yuzey-c"></a>
+
+#### Grup C · Su, tarım, yerleşim ve elle düzenleme
+
+Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesitini kaydet. Geometri ve boyayı ayrı açıp kapatarak katkılarını ölç. Son olarak bitki ve su dahil tam sahneyi aynı kamerayla karşılaştır. Her alanın kabulünde tile geçişi, yükle–boşalt, kaydet–aç ve aynı tohumla üretim sonuçlarını kaydet.
+
+##### Yüzey.8 · Nehir yatakları
+
+- [ ] [Nehir profilinden](../../src/engine/worldbuilder/riverCourse.ts) akış yönü, boyuna su kotu, genişlik, kıyıya uzaklık ve düşü noktalarını al. Viraj, yan kol birleşimi, köprü açıklığı ve nehir ağzı için enkesit çıkar.
+- [ ] [Mevcut oyulmuş tabana](../../src/engine/worldbuilder/briefTerrain.ts) göre yalnız eksik yükseklik ayrıntısını uygula. Yatak, sığ raf ve şev arasında geçiş kur. Düşü basamaklarını koru. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet.
+- [ ] PriWild'da kıvrımı, PriVillage'da köprü altını ve düşü içeren ek örneği incele. Akış boyunca su kotunu ve su–taban farkını, kıyıya dik kesitlerde ıslak sınırı ve çarpışmayı ölç.
+
+**Kabul.** Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez.
+
+##### Yüzey.9 · Göl kıyıları ve sığlıklar
+
+- [ ] PriWild gölü ile Landscape'te oluşturulan bir gölü karşılaştır. [Göl yatağı](../../src/engine/water/terrainLakeBed.ts) ve World Builder'ın aynı kıyı mesafesi, su kotu, sığlık eğimi ve derinlik anlamlarını kullanmasını sağla. İnce aralığı kıyı bandında tut.
+- [ ] Detaylı taban, suyun kesildiği sınır ve çarpışmayı aynı profilden örnekle. Nehir girişindeki eşiği koru. Çamur, çakıl ve kuru zemini bağla. [Göl ekosistemi fırçasının](../../src/engine/water/ecosystem/lakeBrushMask.ts) 2 m yerleşim hücrelerini koru. Kıyı değiştiğinde etkilenen bitkileri güncelle, elle dışlanan alanları koru.
+- [ ] Bir dar koyu ve geniş sığlığı yürüyerek geç. Kıyı düzenleme, geri alma ve uzaklaşıp dönme sonrasında su sınırı, taban, bitki kökleri ve fizik örneklerini karşılaştır.
+
+**Kabul.** Sabit su kotunda kamerayla kıyı çizgisi oynamaz. Yeni kuru boşluk, yüzen bitki veya kesilen nehir bağlantısı yoktur. Elle silinen ve dışlanan bitkiler kendiliğinden geri gelmez.
+
+##### Yüzey.10 · Deniz kıyıları ve sahiller
+
+- [ ] [Coast 1203](../research/worldbuilder-naturalness/COAST_1203.md) ile bir Island sahnesinde açık plaj, dar koy, kayalık burun ve nehir ağzını sabitle. Denize bağlı su sınırını iç göllerden ayır. Mevcut ada silüetini ve ana kıyı eğimini koru.
+- [ ] [Kumlu kıyı kesitini](../../src/engine/worldbuilder/naturalCoast.ts) sığ taban, dalga erişim bandı ve kuru sahil olarak örnekle. Küçük kum sırtlarını ve taş ceplerini yerel yükseklikle, tane ve ıslaklığı 4c materyalleriyle üret. `seabed` rolü olmayan örtüde mevcut taban katmanını koru.
+- [ ] [Kıyı mesafesi ve dalga erişimini](../../src/engine/water/oceanShore.ts) ayrıntılı zeminle karşılaştır. Statik sahili her dalgada yeniden üretmeden köpük, ıslaklık ve taban temasını bir dalga çevriminde izle. İlk karşılaştırmada su ayarlarını sabit tut.
+
+**Kabul.** Yakın ve uzak geçişte yeni duvar, paralel kum şeridi veya kopuk köpük oluşmaz. Su çizgisi ve yürünebilir kıyı aynı kesiti izler. Nehir ağzı açık kalır.
+
+##### Yüzey.11 · Tarla sınırları ve teraslar
+
+- [ ] PriVillage çevresinde düz tarla ile [yamaç terasını](../../src/engine/worldbuilder/build/hillsideFields.ts) seç. Parsel çokgeni, ortak kenar, sürüm yönü ve teras kotunu ayrı oku. Komşu iki parselin aynı sete iki kez yükseklik eklemesini önle.
+- [ ] Düz tarlada önce yalnız boya kullan. Gerçek kot farkı gereken set, teras ve drenaj oluğunda geometriyi aç. 4b toprak ve ürün geçişini sürüm yönüne uyarla. Bitki sıraları, tarla yolu ve suya bırakılan boşluğu aynı sınırdan türet.
+- [ ] Çapraz parsel sınırını tepeden, teras basamağını yandan ve tarla girişini araçla değerlendir. Sınır çizgisi hatasını, teras yüksekliğini ve parsel dışına taşan ekim sayısını kaydet.
+
+**Kabul.** Düz parselde boya ayrıntısı ek üçgen üretmez. Ortak kenarda çift set veya çıplak yarık yoktur. Ekim yol ve su koridorlarını işgal etmez, giriş geçilebilir kalır.
+
+##### Yüzey.12 · Bina çevreleri, avlular ve girişler
+
+- [ ] [Bina tabanının](../../src/engine/terrain/terrainPads.ts) çokgenini ve hedef kotunu koru. İnce geometriyi temelin dış geçişine, avluya ve girişe sınırla. Mevcut asgari geçiş genişliğinin eğimli ve çapraz kenarlardaki etkisini ölç.
+- [ ] Kapı eşiği ile yol bağlantısını tek kesitte çöz. Komşu temeller, bordür, kaldırım rampası ve drenajı birlikte değerlendir. 4a/4b toprak ve çakılını yapı, döşeme ve bitki sınırlarına göre karıştır.
+- [ ] PriVillage'da düz ve yamaçtaki iki yapının köşelerinde temel–zemin farkını, kapı önünde basamak yüksekliğini, avlu girişinde temas ve eğimi ölç. Bir tabanı taşıyıp yeniden uyguladığında eski izin ve diğer yapıların durumunu karşılaştır.
+
+**Kabul.** Temel açıkta kalmaz, zemin iç mekâna taşmaz. Yol ve avlu birleşiminde ilave basamak oluşmaz. Yaya girişi ve araç için tasarlanan geçişler kullanılabilir kalır.
+
+##### Yüzey.13 · Landscape'te hassas Paint ve Sculpt
+
+- [ ] [Landscape araçlarında](../../src/engine/terrain/terrainEditing.ts) otomatik seçim, spline, çokgen ve serbest fırçayla bölge tanımlamayı dene. Geometri ve boyayı bağımsız aç. Uygulamadan önce gerçek örnekleme aralığını, etkilenen tile'ları ve tahmini maliyeti göster.
+
+| Denenecek ayar | Aday değerler |
+|---|---|
+| Geometri aralığı | Temel, 1 m, 50 cm, 25 cm |
+| Boya aralığı | Temel, 50 cm, 25 cm, 12,5 cm |
+| Ayrıntı mesafesi | 25, 50, 100 m |
+| Dış geçiş genişliği | 2–20 m |
+
+- [ ] Boya, silgi ve ağırlık yumuşatmayı yüksek çözünürlükte uygula. [Şekillendirmede](../../src/engine/terrain/terrainSculpt.ts) yükseltme, alçaltma, düzleme ve yumuşatmayı dene. Fırça imleci, önizleme, son yükseklik ve çarpışmayı eşleştir. Desteklenmeyen araç veya aralıkta mevcut davranışı açıkça göster.
+- [ ] Yüzey.1'de seçilen biçimi [kayıt akışına](../../src/engine/terrain/worldTerrainSave.ts) bağla. Bir darbeyi kestiği tüm tile'larla tek geri alma işlemine dahil et. Bölgeyi gizleme, ayrıntıyı silme ve üretilmiş zemine dönme işlemlerini ayır. Değiştirilen dosya revizyonunu denetle.
+- [ ] World Builder olmayan dünyada yeni bir bölge boya. Üretilmiş dünyada yol, kıyı ve avluya elle müdahale et. Undo/Redo, kaydet–aç, Play, tile boşaltma ve yeniden üretim sonrası örnekleri karşılaştır. Aynı ayarların proje verisinden tekrar okunabildiğini doğrula.
+
+**Kabul.** Boya ve kot birbirinden bağımsız düzenlenir. Tile sınırında dikiş ve çift darbe yoktur. Geri alma önceki örnekleri geri getirir. Kaydetme sırasında yapılan ikinci düzenleme kaybolmaz. Yeniden üretimde çakışma varsa kullanıcı değişikliği korunur ve konumu gösterilir.
+
+##### Yüzey.14 · Birleşik maliyet ve nihai kabul
+
+- [ ] Köprü–dere–göl, tarla–yol–avlu ve elle düzenlenmiş sahil kesitlerini aynı test dünyasında birleştir. Her kaynağı tek başına, sonra tümünü açık çalıştır. Farklı yükleme sırası, hızlı kamera geçişi ve bölge silme sonrasında kalan yükseklik, boya ve sayfaları denetle.
+- [ ] Yüzey.7 rotalarını aynı cihaz ve ayarlarda tekrarla. En yoğun kesitte her kaynak ve toplam için üçgen, CPU/GPU süresi, kare p95/p99, sayfa yenileme, bellek, kayıt boyutu ve üretim süresini karşılaştır. Yol dışı kontrol noktasını ve 4 km Valley'nin önceki CPU aşımını ayrı raporla.
+- [ ] Profil başına sınırları ölçüme göre belirle. Bütçe dolduğunda görsel ayrıntının hangi mesafede azalacağını dene. Kalite geçişi fizik, su kotu ve kaydedilmiş düzenlemeleri değiştirmesin. Gerçek WebGPU ve WebGL2 sonuçlarını ayır.
+- [ ] Her alan için önce/sonra görüntüleri, kesit hatası, temas, düzenleme ve maliyet sonuçlarını tek tabloda topla. Başarısız sahneyi ve eksik kabulü açık bırak. Eski dünyanın özelliği kapalı ve açık halini, yeni üretimi ve geri dönüşü belgele.
+
+**Kapanış.** Yüzey.7 bütçesi ve alanlara özgü kabul ölçütleri birlikte değerlendirilir. Görsel ve sürüş kabulü sonrasında varsayılanları ve geçiş kararını kaydet. Uygulanan kararları mimari rapora, ilerlemeyi §11'e işle.
+
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
 
 Her teknik için: hipotez, küçük deneme, §2.10 ölçümü, geri alma yolu, kullanıcı
@@ -1061,6 +1264,10 @@ silinebilir.
 18 Aralık 2026 — v3.35 · [PRI.9](PRI_PROCEDURAL_ROADS_PLAN.md) (aşınma ve yol çizgileri) görsel kabulle kapandı: kaplamada çizilen yol çizgileri, yol başına yeni / eskimiş / bakımsız, beton köy yolu (`253ec8a1`). Sırada PRI.10 (yol yapıları) var.
 
 18 Aralık 2026 — v3.34 · [PRI.8](PRI_PROCEDURAL_ROADS_PLAN.md) (off-road) sürüş ve görsel kabulle kapandı: araziden seçilen çamurlu / kayalık / orman / dağ / kum yolu, kalıp iz, yol yüzeyinin fiziği ve taze iz (`0c16df04` … `122efdcf`). Sırada PRI.9 (aşınma ve yol çizgileri) var.
+
+18 Aralık 2026 — v3.33 · [Yüzey.0–14](#arazi-yuzeyi) ortak bölge tanımı, yol uygulaması ve diğer alanlar olarak düzenlendi. Nehir, göl, deniz, tarla, bina çevresi, Landscape fırçaları ve birleşik kabul eklendi. Sırada Yüzey.0 referansları var. Uygulama başlamadı.
+
+18 Aralık 2026 — v3.32 · [Yüzey.0–7](#arazi-yuzeyi) planlandı. İlk iş PriWild, PriVillage, PriMountains ve kontrollü patikada referans çekimleri ve kesit ölçümleri. Uygulama ve kabul açık.
 
 17 Aralık 2026 — v3.31 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) görsel kabulle kapandı; bordürün dikey yüzündeki doku ve normal düzeltildi (`de31b681`). Sırada PRI.8 var.
 
