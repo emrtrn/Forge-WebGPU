@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.164 · 2026-12-18 — §8 PRI.8 kabulü: off-road aileleri, kalıp iz, yol yüzeyinin fiziği ve taze iz.
+**Güncelleme** v1.165 · 2026-12-18 — §8 PRI.9 kabulü: yol çizgileri, yol başına bakım seviyesi, beton köy yolu.
+
+**Önceki güncelleme** v1.164 · 2026-12-18 — §8 PRI.8 kabulü: off-road aileleri, kalıp iz, yol yüzeyinin fiziği ve taze iz.
 
 **Önceki güncelleme** v1.163 · 2026-12-17 — §8 PRI.7 kabulü: kesit koridoru, kaldırım, giriş ve hendek verisi.
 
@@ -3292,7 +3294,7 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K7 | Yapılar | Köprü gövdesi Blender / hazır model; menfez, istinat duvarı, basamak ve ahşap yürüyüş platformu doğrusal modül; tünel ertelendi |
 | PRI-K8 | Bordür, kaldırım | Yol kesitinin parçası; bina planı PB6'dan çıktı |
 | PRI-K9 | Editör | Ayrı yol editörü yok; tarif paneli, Details, önizleme ve CLI (DU3) |
-| PRI-K10 | Bakım | `new`, `weathered`, `neglected` |
+| PRI-K10 | Bakım | `new`, `weathered`, `neglected`; yol başına, spline parçasının `mesh.condition` alanında |
 | PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar, sonra köy + off-road: tarla yolu, stabilize çakıl, çizgisiz dar asfalt, kilit taşı köy sokağı |
 | PRI-K12 | Kapsam dışı | Otoyol, döner / katlı kavşak, tünel, bulvar, bisiklet yolu, trafik semantiği (K12), decal sistemi; ızgara / radyal desen PSL planında; kent büyüyünce ağın ana yolu omurgası olur |
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez; ağ sınırdan bir kenar bandı kadar içeride kalır; `exits` kalkar |
@@ -3366,6 +3368,18 @@ bölge profilinin `groundRoads` alanı): yamaç, alçak düzlük ve dik yamaç p
 dağ, çamurlu ve kayalık kesite döner; kayalık parçaya dünyanın kaya ailesinden taş
 konur (`build/trackRocks.ts`), tekerlek izinde en çok 12 cm. Hepsi arazi sürümü 3 ile
 sınırlıdır. Kullanıcı sürüşü ve görsel sonucu onayladı.
+
+**PRI.9 uygulaması** (`253ec8a1`). Çizgi, beton derzi ve kırılan kenar ayrı mesh
+değil, yolun kendi opak materyalinde metre UV'den çizilir (`roadPaint.ts`); pikselden
+ince çizgi titremeden yolun tonuna karışır. Çizginin nerede olduğunu zincir ve
+kavşak ağızları belirler (`roadMarkings.ts`), köşe niteliği taşır; aynı nitelik
+kavşak yüzeyini yolun kendi yüzeyinden ayırır. Yol GLB'si tek kalır: kesit üç
+seviyenin materyalini adıyla taşır, çizim parçası `mesh.condition`'a göre seçer.
+Çatlak ve yama `forge.material`'ın `damage` grubunda, maske dokusundan
+(`surfaceDamage.ts`). World Builder seviyeyi ağdan ve yerleşimlerden verir
+(`roadCondition.ts`); köy ve mezra yakınındaki `local` yolun kesiti bölge profilinin
+`accessRoads` alanından gelir (`roadCare.ts`, arazi sürümü 3). Kullanıcı görsel
+sonucu onayladı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 

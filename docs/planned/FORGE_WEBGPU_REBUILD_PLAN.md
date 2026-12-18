@@ -1058,6 +1058,8 @@ silinebilir.
 
 ## 11. İlerleme kaydı
 
+18 Aralık 2026 — v3.35 · [PRI.9](PRI_PROCEDURAL_ROADS_PLAN.md) (aşınma ve yol çizgileri) görsel kabulle kapandı: kaplamada çizilen yol çizgileri, yol başına yeni / eskimiş / bakımsız, beton köy yolu (`253ec8a1`). Sırada PRI.10 (yol yapıları) var.
+
 18 Aralık 2026 — v3.34 · [PRI.8](PRI_PROCEDURAL_ROADS_PLAN.md) (off-road) sürüş ve görsel kabulle kapandı: araziden seçilen çamurlu / kayalık / orman / dağ / kum yolu, kalıp iz, yol yüzeyinin fiziği ve taze iz (`0c16df04` … `122efdcf`). Sırada PRI.9 (aşınma ve yol çizgileri) var.
 
 17 Aralık 2026 — v3.31 · [PRI.7](PRI_PROCEDURAL_ROADS_PLAN.md) (kesit ayrıntısı, kenar ve yerleşim) görsel kabulle kapandı; bordürün dikey yüzündeki doku ve normal düzeltildi (`de31b681`). Sırada PRI.8 var.

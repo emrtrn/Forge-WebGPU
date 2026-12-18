@@ -1,10 +1,9 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.28 · 18 Aralık 2026
+**Sürüm:** v0.29 · 18 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. PRI.9
-uygulandı; görsel kabul kullanıcıda. v0.4 iki
+PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -667,8 +666,8 @@ Kullanıcı sürüş ve görsel kabulü.
   parçasında `mesh.condition`; Landscape panelinden değiştirilir.
 - **Beton yolun tanımı.** Köy ve mezra halka yolun üstünde durur; `local` yollar
   onlara doğrudan değil kavşaktan varır. Bu yüzden "köye giden" yol, bir ucundan
-  yol boyunca 700 m içinde en yakın yerleşimi köy ya da mezra olan yoldur. Kesit
-  bölge profilinin `accessRoads` alanından gelir.
+  yol boyunca 700 m içinde en yakın yerleşimi köy ya da mezra olan yoldur
+  (kullanıcı onayı, 2026-12-18). Kesit bölge profilinin `accessRoads` alanından gelir.
 - **Referans dünyalarda dağılım.** PriVillage: 1,7 km beton; iki şeritli 4,2 km
   eskimiş; dar asfalt 0,5 km bakımsız, 0,35 km eskimiş. PriWild: iki şeritli
   3,6 km eskimiş, 1,2 km bakımsız. PriMountains: iki şeritli 1,2 km yeni, 2,8 km
@@ -804,6 +803,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+18 Aralık 2026 · v0.29. PRI.9 kullanıcının görsel kabulüyle kapandı; beton yolun
+700 m kuralı onaylandı. Sırada PRI.10 (yol yapıları) var.
 
 18 Aralık 2026 · v0.28. PRI.9 uygulandı (`253ec8a1`, push yok, tam kapı koşmadı).
 Görsel kabul kullanıcıda.
