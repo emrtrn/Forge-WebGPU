@@ -2,9 +2,9 @@
 
 **v2.0 · 16 Aralık 2026 · Uygulama planı**
 
-Faz A sürüyor. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
+Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Hazırlanan dört kadrajın gerçek WebGPU çekimlerini ve başlangıç maliyetini kaydet. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · K1, K2 ve su şeridinin kenarı (K6) için karar. Ardından PRE-01’in habitat parçaları. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -292,6 +292,7 @@ Bunlar uygulama önerileridir. Mevcut mimarinin yanıtlamadığı karar, ilgili 
 | K2 · B öncesi · kayıt | Önerilen `forge.riverEcosystem` ve `*.riverecosystem.json` için şema, varsayılan ve sürüm belirle. Eski brief ve sahnede yokluk kapalıdır. Yeni dünyada ilk tercih açık kullanıcı seçimi. | Eksik profil uyarılır, su ve kayıt korunur. Paket referansı yönü korunur. Önceki üretim aynı kimlikleri verir. |
 | K3 · C öncesi · sahiplik ve fizik | İlk kesitte mevcut dünya kayalarını sabit engel kabul et. PRE yalnız boş yerlere ekler. Çarpışmalı büyük türler için mevcut convex ve halka yolunu kullanma kararını tür başına kaydet. | Eski kayaları topluca silme. Kapalı durumda ek gövde yok. Kalite değişimi çarpışma konumunu değiştiremez. |
 | K4 · D öncesi · yerel düzenleme | Reach için kalıcı kimlik ve uç bağları, fırça için dünya XZ hücreleri, kilit için yalnız seçili istisnanın kimliği ve dönüşümü önerilir. | Hat bölündüğünde bağları yeniden eşle. Çözülemeyen kilidi kaybetmeden pasif ve uyarılı tut. Tek Undo önceki durumu getirir. |
+| K6 · B öncesi · şerit kenarı | Üretilen nehirde su, zemin kota ulaşmadan şeridin dış kenarında bitiyor ([ölçüm](#serit-kenari)). Seçenekler: suyu olduğu gibi bırakıp aradaki bandı ayrı bir “su kotu altında kuru kıyı” habitatı saymak, ya da PRE’den ayrı bir su işinde şeridi kıyıya kadar genişletmek. | İlk seçenekte bant `ribbon` türüyle bilinir, sucul bitki almaz. İkincisi §01’deki “su korunur” kuralının dışındadır ve açık karar ister. |
 | K5 · E öncesi · yüzey takibi | [River hareketi](../../src/render/water/waterMaterial.ts) ortalama şeritten sapar. Mevcut dalga verisi salt okunur paylaşılabiliyorsa yalnız bitki tarafında izle. | Dalga fazı veya yatak görünürlüğü güvenilir değilse ilgili katman ve kadraj açık kalır. Su shader’ı değişmez. |
 
 ## 13 — WebGPU performansı ve ölçüm protokolü
@@ -398,18 +399,51 @@ Toplam gönderim sınırı ve PRE ek maliyeti ayrı değerlendirilir.
 Bu sayımlar `c2751f4` motor koduna ve yerel kaya modelleri bulunmayan
 ortama aittir. Çalışma anındaki görünür örnek sayıları ayrıca ölçülür.
 
+**Ölçülen temel maliyet** · RTX 3060, sürücü 32.0.16.1060, gerçek WebGPU,
+1080p `high`, DPR 1, TRAA, `5fd6678f` motor kodu. Üç bloğun p50 ve p95 aralığı,
+milisaniye. Kayıtlar `render-refs/runs/2026-12-18T15*-pre-a-*.json` ve G1 için
+`2026-12-18T14-59-54-649Z-pre-a-G1.json`.
+
+| Kadraj | GPU p50 / p95 | Gönderim p50 / p95 | Draw | GPU p95 oynaklığı |
+|---|---:|---:|---:|---:|
+| G0 | 17,5–17,6 / 17,7–17,8 | 8,7–8,8 / 10,2–14,1 | 390 | 0,07 |
+| G1 | 14,8 / 14,9–15,0 | 10,4–10,7 / 11,2–15,3 | 616 | 0,07 |
+| G2 | 11,4 / 11,6 | 7,0–7,1 / 7,9–11,8 | 235 | 0,00 |
+| G3 | 11,4–11,5 / 11,7 | 7,4–7,6 / 9,4–10,5 | 296 | 0,00 |
+| Planar, yakalamasız | 15,5 / 15,7–15,8 | 10,6–10,7 / 11,5–12,3 | 585 | 0,13 |
+| Planar, yakalamalı | 17,5–17,6 / 17,8 | 17,9–18,0 / 19,1–19,4 | 788 | 0,07 |
+
+Ekosistem yokken gönderim, 3 ms’lik G6 sınırını her kadrajda aşıyor. Bu,
+PRE’den bağımsız açık bir risktir. GPU p95 oynaklığı en çok 0,13 ms olduğundan
+§13’teki +1,0 ve +1,5 ms’lik GPU eşikleri ölçülebilir. Gönderimin p95’i bloktan
+bloğa 4 ms’ye kadar oynuyor, orada medyan farkı kullanılır.
+
+**Görüntüden okunanlar** · Taban işaretleri G2, G3 ve Planar’da açıkça, aynı
+yaklaşık 1,1 m derinlikteki G1’de soluk görünüyor. Su altı katmanı bu kadrajlarda denenebilir.
+G2’de ortalama kottaki işaret 30 kare sonra su altında kalıyor, sabit kotta
+yüzen yaprak batar (K5). Mevcut dünya örtüsünün ot ve eğreltileri, Planar’da bir
+ağaç da su içinde duruyor. PRE bunların üstüne ekleme yapmamalı.
+
+<a id="serit-kenari"></a>
+
+**Şerit kenarı** · Üç dünyada da şelale dışındaki su, 12 m’lik şeridin dış
+kenarında kesiliyor. Kenarda su derinliği ortanca 0,67–0,68 m, zemin su kotuna
+ortanca 1,75 m dışarıda ulaşıyor. Gerçek ıslak/kuru sınırı yalnız G2–G3
+dünyasında elle hazırlanan sığlıklarda, toplam 17 m. `RiverSurfaceQuery`
+tek başına bu nehirlerde kıyıyı bulamaz.
+
 **B öncesi etki** · K1 için `RiverSurfaceQuery` ve gerçek yataktan yalnız
 etkin parçaları üretmek, gölün tek kotlu alanını ve kayıtlarını korur.
 Şelale perdesi, ayaktaki çıkış rampası ve `rock-river-*-fall-*` kayaları için
 dışlama gerekir. Yalnız derinlik eşiği, 10 cm’lik filmi gerçek sığlıktan
 ayıramaz. K2 için ayrı, isteğe bağlı bileşen ve profil kullanılması
 `forge.river@1` verisini değiştirmeden eski dünyaları kapalı bırakır.
-K1 ve K2 uygulama kararı bekliyor.
+K1, K2 ve K6 uygulama kararı bekliyor.
 
-- [ ] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
+- [x] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
 - [x] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
-- [ ] **A3 · Önceki durum.** G0–G3’ü mevcut dünyada çek. Oluşmuş kaya ve bitkiyi say. Aynı açılarda yalnız teşhis için bilinen yükseklikte taban, yüzey ve kıyı işaretleri dene. Dalgada görünen yüzey sapmasını, dip görünürlüğünü ve mevcut hat sınırlarını kaydet. İşaretleri nihai çekimden kaldır.
-- [ ] **A4 · Ölçüm temeli.** §13’teki sahne tanımı, kapalı maliyet, doğal ölçüm oynaklığı ve sabit kamera kaydını sakla. §16’daki içerikleri hazır, varyant gerekli, yeni üretim gerekli veya geometriye bağlı olarak sınıflandır. K1–K2 için en küçük değişikliğin etkisini doğrula.
+- [x] **A3 · Önceki durum.** G0–G3’ü mevcut dünyada çek. Oluşmuş kaya ve bitkiyi say. Aynı açılarda yalnız teşhis için bilinen yükseklikte taban, yüzey ve kıyı işaretleri dene. Dalgada görünen yüzey sapmasını, dip görünürlüğünü ve mevcut hat sınırlarını kaydet. İşaretleri nihai çekimden kaldır.
+- [x] **A4 · Ölçüm temeli.** §13’teki sahne tanımı, kapalı maliyet, doğal ölçüm oynaklığı ve sabit kamera kaydını sakla. §16’daki içerikleri hazır, varyant gerekli, yeni üretim gerekli veya geometriye bağlı olarak sınıflandır. K1–K2 için en küçük değişikliğin etkisini doğrula.
 
 **Çıkış** · Aynı komut veya kayıtlı adımlarla aynı dört kadraj elde edilir. Eski su görünümü, kontrol verisi, eksik geometri ve hangi sucul katmanın denenebileceği bellidir. Yalnız statik kod incelemesi A’yı kapatmaz.
 
@@ -530,6 +564,8 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | A2 · Kontrol geometrileri | [8 kesit testi](../../src/engine/water/ecosystem/riverControls.test.ts) ve şelale, kıyı ıslaklığı, göl alanı, şelale kayalarıyla birlikte 5 dosyada 31 test geçti. +X sağında +Z, tersinde −Z. Köprü yaklaşımı ve çift su sahipliği korunacak alan. Eksik tile, kuru eşik ve iki kol arası geçişe kapalı. | Geometri kontrolü. PRE yerleşimi henüz yok. | A3 · Temiz ve işaretli çekim |
 | 18.12.2026 | A3 · [Çekim düzeneği](../../tests/smoke/riverReference.measure.ts) | Playwright dört testi buldu. Smoke TypeScript kontrolü geçti. 11 ve 37687 için sorgu şeridi 17.960 ve 18.460 üçgen, nehir kaya aktörü 69 ve 67. | Chrome bulunamadı. Chromium 156 WebGPU adaptörü döndürmedi. Görüntü, dip görünürlüğü ve dalga sapması açık. | A4 · Ölçüm ve envanter |
 | 18.12.2026 | A4 · [Kapalı ölçüm](../../tests/smoke/riverBaseline.ts), şelalesiz kontrol, §16 envanteri ve K1–K2 etkisi | Üç dünya, beş kadraj. 56 referans tekil sınıflandırıldı. Sentetik karelerle yakalama ayrımı ve eksik zaman damgası kontrol edildi. | GPU maliyeti ve oynaklık ölçülemedi. A açık. | Donanımlı Chrome’da `npm run measure:river-reference` |
+| 18.12.2026 | A1, A3, A4 · Gerçek WebGPU çekimi ve ölçümü | Beş kadraj hatasız geçti, maliyet ve oynaklık Faz A bölümünde. G0 kamerası değişti: eski açıda su ağaçların altında kalıyordu, yenisi suyun 68 m üstünden koridoru ve dönüşü gösteriyor. | Çekimler kullanıcı kabulü bekliyor: `render-refs/candidates/2026-12-18T15*` ve `T14-59-54-649Z` | B · Saf geometri |
+| 18.12.2026 | B · [Kesit, kıyı çizgisi, akış ve kıvrım](../../src/engine/water/ecosystem/riverSections.ts) (PRE-01, PRE-02, PRE-06a’nın saf kısmı) | 13 yeni test ve 8 kontrol geometrisi geçti. Üç gerçek nehirde her sınır parçasının ıslak ve kuru yanı su sorgusuyla aynı, 0 uyuşmazlık. Nehir başına 13–16 ms. Şelale ve çıkış rampası ayrı tür. | Henüz ekranda bir şey yok | K1, K2 ve K6 kararı, sonra habitat parçaları |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
