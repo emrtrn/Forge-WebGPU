@@ -2,7 +2,7 @@
 
 **v2.0 · 16 Aralık 2026 · Uygulama planı**
 
-Kod ve 56 yerel görsel incelendi. PRE uygulaması, başlangıç ölçümleri ve görsel kabul henüz yapılmadı.
+Faz A sürüyor. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
 **İlk iş** · Faz A’da dört sabit kamera için ekosistemsiz sahneleri kur ve gerçek WebGPU çekimlerini kaydet. İlk oynanabilir kesit Faz C’deki kayalık orman deresi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
@@ -347,6 +347,21 @@ PRE-01…15 mevcut iş kimlikleridir. Harfli alt işler aynı konunun farklı te
 
 ### Faz A — Referans sahneleri ve başlangıç ölçümü
 
+**Tekrar kurma** · `node tests/smoke/prepareRiverReference.ts` her çalışmada
+`.forge-cache/river-reference/run-*/starter` altında ayrı bir proje ve yanında
+`survey.json` oluşturur. [Kamera ve fırça adımları](../../tests/smoke/riverReference.ts)
+iki dünyayı 1 km, yüksek dağ ve yüksek kaya yoğunluğuyla kurar. G0–G1 orman
+(tohum 11), G2–G3 çayır (kontrol tohumu 37687). Vadi kopyasında yalnız Landscape
+Flatten ile iki kıyı çıkıntısı, aralarında sığ cep ve ileride akışa paralel
+bir sığlık hazırlanır. Brief tek başına bu fırça adımlarını içermez.
+
+[Kesit denetimi](../../tests/smoke/riverSurvey.ts) kayıtlı tile’ları açar.
+Şelale güncellemesinden sonra sorguya `ribbon.surface` verilir. Perdenin
+arkasındaki ince ıslak film ve çıkış rampası sucul yerleşime kanıt sayılmaz.
+G2’de iki kuru nokta arasında su bulunması geometrik ön koşuldur.
+Yerel hız düşüşü doğrulanana kadar yüzen türler için kabul verilmez.
+
+
 - [ ] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
 - [ ] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
 - [ ] **A3 · Önceki durum.** G0–G3’ü mevcut dünyada çek. Oluşmuş kaya ve bitkiyi say. Aynı açılarda yalnız teşhis için bilinen yükseklikte taban, yüzey ve kıyı işaretleri dene. Dalgada görünen yüzey sapmasını, dip görünürlüğünü ve mevcut hat sınırlarını kaydet. İşaretleri nihai çekimden kaldır.
@@ -467,6 +482,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | Tarih | Çalışma | Teknik kanıt | Görsel kabul | Sonraki adım |
 |---|---|---|---|---|
 | 16.12.2026 | v2.0 · Plan ve referans eşlemesi | Kod yolları ve 56 fotoğraf incelendi. Çalışma zamanı ölçülmedi. | Bekliyor | A1 · G0–G3 sahne ve kamera tanımı |
+| 18.12.2026 | A1 · Dört sabit kamera ve iki düzenlenebilir dünya | İki bağımsız kurulumda 12 geçiş noktası ve 4 sığlık örneği birebir aynı. G1 kıyıdan 1,60 m, G2 cebi 0,496 m derinlikte, G3 sığlığı 0,322–0,329 m. Şelale sayıları 4 ve 3. Yerel granit kütüphanesi eksik olduğundan World Builder üretilmiş kayaları kullandı. | G1 açık yaka ve G2 korunak görünümü bekliyor | A2 · Kontrol geometrileri |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
