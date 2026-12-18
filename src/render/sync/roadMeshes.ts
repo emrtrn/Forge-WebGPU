@@ -399,7 +399,10 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     if (disposed) return;
     rebuildAt = null;
     const ticket = ++generation;
-    currentBuild?.abort();
+    // A superseded build is not aborted: ground edits and streamed tiles call
+    // rebuild() faster than a large network builds, so aborting each one
+    // starved the editor of roads for good. Its result is dropped by ticket;
+    // only dispose() aborts.
     if (!drawn && !next && landscapeSplineMeshAssetIds(options.input().def).length === 0) return;
     const free = ctx.resources.busy("Preparing roads");
     building += 1;
