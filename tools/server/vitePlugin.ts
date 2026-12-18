@@ -35,6 +35,12 @@ import { triangleMiddleware } from "../triangles/devTriangles.ts";
 export const GAME_MODULE_ID = "virtual:forge/game-module";
 const RESOLVED_GAME_MODULE = `\0${GAME_MODULE_ID}`;
 const RESOLVED_GAME_EDITORS = `\0${GAME_EDITORS_ID}`;
+/**
+ * Rapier (physics) and the mesh simplifier (the triangle worker) first load on demand, where Vite's scan does not
+ * see them: found at run time, they are optimised then and the open page reloads, with its unsaved edits. Here, not
+ * in vite.config.ts: a server made without that file (the editor smokes' own) needs them too.
+ */
+const ON_DEMAND_DEPENDENCIES = ["@dimforge/rapier3d-compat", "meshoptimizer/simplifier"];
 
 /** Source of the virtual game module. */
 export function gameModuleSource(project: DevProject | null): string {
@@ -82,7 +88,7 @@ export function forgeServerPlugin(options: ForgeServerPluginOptions = {}): Plugi
       };
       // Vite reloads for any watched tsconfig, even one generated for a different project.
       const ignored = [inactiveTsconfig, inCache];
-      return { server: { fs: { allow: [engineRoot, project.root] }, watch: { ignored } } };
+      return { optimizeDeps: { include: [...ON_DEMAND_DEPENDENCIES] }, server: { fs: { allow: [engineRoot, project.root] }, watch: { ignored } } };
     },
     resolveId(id) {
       if (id === GAME_MODULE_ID) return RESOLVED_GAME_MODULE;

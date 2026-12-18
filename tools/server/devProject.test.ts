@@ -100,6 +100,8 @@ describe("a real dev server on a project", () => {
   test("identity, the game module, and saves checked against the game's own components", async () => {
     const project = await copyFixture("good");
     const { vite, base } = await serve(project);
+    // Found at run time instead, a dependency reloads the open editor (this server has no vite.config.ts).
+    expect(vite.config.optimizeDeps.include).toEqual(expect.arrayContaining(["@dimforge/rapier3d-compat", "meshoptimizer/simplifier"]));
     const identity: unknown = await (await fetch(`${base}/__forge/identity`, { headers })).json();
     expect(identity).toMatchObject({ engine: { sdkVersion: SDK_VERSION }, project: { id: "good", root: project, problems: [] } });
 
