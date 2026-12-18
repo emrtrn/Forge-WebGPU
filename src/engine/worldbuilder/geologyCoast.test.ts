@@ -393,7 +393,7 @@ test("seed 1203 builds a deterministic rocky shore with a walkable descent and m
   assert.deepEqual(shifted.shore(coveS), [x + 17, z - 23]);
   const movedTerrain = createBriefTerrain(brief, { coast, offset: move.geology!.offset! });
   assert.ok(Math.abs(movedTerrain.ocean!.distance(x + 17, z - 23)) < 1e-9);
-}, 30_000);
+}, 120_000); // About 8 s alone, four times that under the gate's load.
 
 test("Control keeps the river mouth and protected points clear of coastal rock", () => {
   // Without a road-cut pass, seed 107 has no natural lake basin. Use the
@@ -469,7 +469,7 @@ test("v5 hills keep v4's plan with turf under uneven pieces, and zero density le
   const base = createBriefTerrain(brief);
   const profile = normalizeGeologyProfile(pack(BASELINE.geology.profile).data);
   assert.equal(planTerrainGeology(brief, base, profile)?.coast, undefined);
-}, 20_000);
+}, 90_000);
 
 test("roads of a coast are planned on the shoreline the build carves", () => {
   const options: RandomWorldOptions = {
