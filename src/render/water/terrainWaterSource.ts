@@ -5,6 +5,7 @@ import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { terrainSplineToWorld } from "../../engine/terrain/terrainSplineData.ts";
 import { terrainTileWorldBounds, parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { readLakeTile } from "../../engine/water/lakeTileReads.ts";
+import { RIVER_BANK_REACH } from "../../engine/water/riverRibbon.ts";
 import type { TerrainData } from "../resources/terrains.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { RenderBindingContext } from "../sync/renderBinding.ts";
@@ -73,7 +74,7 @@ export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[
 
 export function riverTiles(def: WorldTerrainDef, spline: ForgeLandscapeSpline, widthScale: number) {
   const reaches = splineToPolyline(spline, 24).map(({ start, end }) => {
-    const radius = Math.max(start.width, end.width) * widthScale + def.spacing;
+    const radius = Math.max(start.width, end.width) * widthScale + RIVER_BANK_REACH + def.spacing;
     return {
       minX: Math.min(start.position[0], end.position[0]) - radius,
       maxX: Math.max(start.position[0], end.position[0]) + radius,

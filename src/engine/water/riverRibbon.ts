@@ -46,6 +46,8 @@ export interface BuildRiverWaterRibbonOptions {
   /** Per-segment flow/rapid overrides keyed by the Landscape spline segment id. */
   segmentProfiles?: readonly RiverSegmentProfile[];
   falls?: { readonly width: number };
+  /** The last segment is an ocean inlet: the ocean is cut to its authored width, so it is never widened. */
+  inlet?: boolean;
 }
 
 interface RiverPolylineSample extends LandscapeSplinePolylineSample {
@@ -65,6 +67,9 @@ interface RiverSample extends RiverPolylineSample {
 const EPSILON = 1e-5;
 /** Below a fall the ground is read this far to either side of a vertex as well: the ramp has edges between two of them. */
 const RUNOUT_PROBES = [0.6, -0.6] as const;
+/** Water that is still over its bed at the authored width runs on to a bank this far out, metres. */
+export const RIVER_BANK_REACH = 6;
+const BANK_STEP = 0.25;
 const DEFAULT_SAMPLE_SPACING = 1.25;
 const DEFAULT_NORMAL_TILE_LENGTH = 3;
 const MAX_RIVER_VERTICES = 1_048_576;
@@ -165,6 +170,27 @@ function rowFlow(chain: RiverSample[], index: number) {
   return { flowX: dx / length, flowZ: dz / length, length };
 }
 
+/** Half widths of one row. A side without a bank in reach keeps the authored width. */
+function bankSpans(chain: RiverSample[], index: number, options: BuildRiverWaterRibbonOptions, referenceHeight: number) {
+  const sample = chain[index]!;
+  const full = sample.width * options.widthScale;
+  const { heightAt } = options;
+  if (!heightAt) return { left: full, right: full };
+  const { flowX, flowZ } = rowFlow(chain, index);
+  const [x, y, z] = sample.position;
+  const surface = options.surfaceLevel + (y - referenceHeight);
+  const reach = (side: number) => {
+    for (let out = 0; out <= RIVER_BANK_REACH; out += BANK_STEP) {
+      const offset = side * (full + out);
+      const ground = heightAt(x - flowZ * offset, z + flowX * offset);
+      if (ground === null) break;
+      if (ground >= surface) return full + out;
+    }
+    return full;
+  };
+  return { left: reach(-1), right: reach(1) };
+}
+
 function sheetSpans(
   chain: RiverSample[], row: number, options: BuildRiverWaterRibbonOptions, referenceHeight: number,
 ) {
@@ -199,6 +225,7 @@ function sheetSpans(
 
 function applyFalls(
   chain: RiverSample[], falls: RiverFallShape[], options: BuildRiverWaterRibbonOptions, referenceHeight: number,
+  banks: readonly { left: number; right: number }[],
 ) {
   for (const [index, fall] of falls.entries()) {
     const { row, foot, height } = fall;
@@ -213,10 +240,10 @@ function applyFalls(
       if (distance >= 4 || sample.sheet) break;
       const t = Math.max(0, (distance - 1) / 3);
       const blend = t * t * (3 - 2 * t);
-      const full = sample.width * options.widthScale;
+      const bank = banks[i]!;
       sample.spans = {
-        left: spans.left + (full - spans.left) * blend,
-        right: spans.right + (full - spans.right) * blend,
+        left: spans.left + (bank.left - spans.left) * blend,
+        right: spans.right + (bank.right - spans.right) * blend,
       };
     }
     const end = falls[index + 1]?.row ?? chain.length;
@@ -225,8 +252,8 @@ function applyFalls(
       const past = sample.distance - chain[foot]!.distance;
       if (past < RIVER_FALL_RUNOUT) {
         sample.runout = spans;
-        const t = past / RIVER_FALL_RUNOUT, blend = t * t * (3 - 2 * t), full = sample.width * options.widthScale;
-        if (i > foot) sample.spans = { left: spans.left + (full - spans.left) * blend, right: spans.right + (full - spans.right) * blend };
+        const t = past / RIVER_FALL_RUNOUT, blend = t * t * (3 - 2 * t), bank = banks[i]!;
+        if (i > foot) sample.spans = { left: spans.left + (bank.left - spans.left) * blend, right: spans.right + (bank.right - spans.right) * blend };
       }
       const plunge = Math.exp(-past / (1.5 + 0.35 * height));
       if (plunge < 0.01) break;
@@ -268,10 +295,19 @@ export function buildRiverWaterRibbon(
   const surfacePositions = hasFalls ? [] : positions;
   const surfaceDepths = hasFalls ? [] : bedDepths;
   const localPosition = ({ position: [x, y, z] }: RiverSample): Vec3 => [x, options.surfaceLevel + (y - referenceHeight), z];
+  const lastSegment = spline.segments.at(-1)?.id;
   let vertexBase = 0;
   for (const { samples: chain, falls: shapes } of chains) {
     if (positions.length / 3 + chain.length * width > MAX_RIVER_VERTICES) throw new Error("River Water exceeds the ribbon vertex budget");
-    applyFalls(chain, shapes, options, referenceHeight);
+    const banks = chain.map((sample, index) => {
+      if (options.inlet && sample.segmentId === lastSegment) {
+        const full = sample.width * options.widthScale;
+        return { left: full, right: full };
+      }
+      return bankSpans(chain, index, options, referenceHeight);
+    });
+    for (const [index, sample] of chain.entries()) sample.spans = banks[index]!;
+    applyFalls(chain, shapes, options, referenceHeight, banks);
     for (const { row, foot, height, seconds, initialDrop } of shapes) {
       falls.push({ height, lip: localPosition(chain[row]!), foot: localPosition(chain[foot]!), ...chain[row]!.spans!, seconds, initialDrop });
     }

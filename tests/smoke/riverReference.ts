@@ -26,7 +26,7 @@ export interface RiverPose extends Pose {
 export const RIVER_POSES: RiverPose[] = [
   { id: "G0", seed: 11, position: [100, 200, -105], target: [120, 119, -175],
     passage: [[109, -128], [114, -166], [138, -206]] },
-  { id: "G1", seed: 11, position: [184, 98.49, -277], target: [185, 99.3, -265],
+  { id: "G1", seed: 11, position: [184, 98.83, -279.5], target: [185, 99.3, -265],
     passage: [[180, -261], [183, -265], [190, -274]] },
   { id: "G2", seed: 37687, position: [38, 12.06, 50], target: [40, 8.9, 62],
     passage: [[38, 50], [38, 60], [38, 70]] },

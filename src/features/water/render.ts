@@ -351,7 +351,10 @@ export default defineRenderBinding({
           const heightAt = await readWaterBed(terrain, riverTiles(def, worldSpline, authored.data.widthScale), signal);
           const first = spline.points[0];
           if (!first) return null;
+          const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
+          const inlet = !worldSpline.smooth && a && b && a.width === b.width;
           const ribbon = buildRiverWaterRibbon(spline, {
+            inlet: !!inlet,
             surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, sampleSpacing: Math.min(def.spacing, 1.25),
             ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
             heightAt: (x, z) => {
@@ -369,7 +372,6 @@ export default defineRenderBinding({
             geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
           }
-          const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
           const start = worldSpline.points[0]?.position;
           const end = b?.position;
           const slope = start && end ? new Vector3(...end).sub(new Vector3(...start)) : null;
@@ -379,7 +381,7 @@ export default defineRenderBinding({
             const plane = new Vector3(-slope.x * slope.y / run, 1, -slope.z * slope.y / run).normalize();
             planar = { level: plane.dot(new Vector3(start[0], start[1] + authored.data.surfaceOffset, start[2])), normal: [plane.x, plane.y, plane.z] };
           }
-          const extra = !worldSpline.smooth && a && b && a.width === b.width ? { inlet: {
+          const extra = inlet ? { inlet: {
             spline: worldSpline.id, endY: b.position[1] + authored.data.surfaceOffset, reach: {
               start: [a.position[0], a.position[2]], end: [b.position[0], b.position[2]], width: b.width * authored.data.widthScale,
             } satisfies OceanInlet,
