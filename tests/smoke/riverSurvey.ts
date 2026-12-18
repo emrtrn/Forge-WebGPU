@@ -51,7 +51,23 @@ export function surveyRiver(project: string, { seed, level }: typeof RIVER_WORLD
     if (pose.id === "G2") {
       for (const z of [54, 66]) assert.equal(query.sampleAt(42, z), null, "Missing dry shelter beside pocket");
     }
-    return { ...pose, height: y - base, passage: pose.passage.map(sample), shallow };
+    const passage = pose.passage.map(sample);
+    // First wet-to-dry crossing on either side of the middle section. Never
+    // label the back of a waterfall or a missing terrain tile as a bank.
+    const mid = passage[1]!;
+    const [fx, fz] = mid.flow as [number, number];
+    const banks = [-1, 1].map(side => {
+      const scale = side / Math.hypot(fx, fz);
+      const at = (d: number): [number, number] => [mid.x - fz * scale * d, mid.z + fx * scale * d];
+      let d = 0;
+      while (d <= 16 && query.sampleAt(...at(d))) d += 0.05;
+      assert(d <= 16, pose.id + " missing edge");
+      const [x, z] = at(d - 0.025);
+      const ground = bed(x, z);
+      assert(ground !== null);
+      return { x, z, ground, level: query.sampleAt(...at(d - 0.05))!.level };
+    });
+    return { ...pose, height: y - base, passage, shallow, banks };
   });
   const cells = join(folder, "cells");
   const placed = readdirSync(cells).filter(f => f.endsWith(".json")).flatMap(f => actors(join(cells, f)));

@@ -47,6 +47,7 @@
     "measure:lake-seasons": "playwright test -c tests/smoke/lakeSeasonsMeasure.config.ts",
     "measure:lake-ice": "playwright test -c tests/smoke/lakeIceMeasure.config.ts",
     "measure:river-falls": "playwright test -c tests/smoke/riverFallsMeasure.config.ts",
+    "measure:river-reference": "playwright test -c tests/smoke/riverReference.config.ts",
     "measure:water-ssr": "playwright test -c tests/smoke/waterSsrMeasure.config.ts",
     "measure:weather": "playwright test -c tests/smoke/weatherMeasure.config.ts",
     "measure:ocean": "playwright test -c tests/smoke/oceanMeasure.config.ts",

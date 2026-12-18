@@ -312,7 +312,7 @@ Uzun nehirler için tüm koridoru aynı anda üretme. Mevcut chunk/streaming sis
 
 ### Ölçüm düzeni ve bütçe
 
-[PLE ölçümü](../../tests/smoke/lakeEcosystem.measure.ts) ve [World Builder rotası](../../tests/smoke/worldBuilder.measure.ts) yöntem örnekleridir. PRE’ye özel ölçüm komutu bugün yok. Faz A’da tekrar üretilebilir sahne ve çekim tanımı, Faz B’de karşılaştırma anahtarı eklenir. Başlangıç koşulu başlıklı Chrome, gerçek WebGPU, 1920×1080, DPR 1 ve `high`. Cihaz, sürücü, tarayıcı, kod sürümü, paket, seed, görüş açısı, AA, yansıma, ışık, rüzgâr, zaman adımı ve rota kayda girer.
+[PLE ölçümü](../../tests/smoke/lakeEcosystem.measure.ts) ve [World Builder rotası](../../tests/smoke/worldBuilder.measure.ts) yöntem örnekleridir. PRE için `npm run measure:river-reference` Faz A’daki sahneleri kurar. Kapalı/açık karşılaştırması Faz B’ye aittir. Başlangıç koşulu başlıklı Chrome, gerçek WebGPU, 1920×1080, DPR 1 ve `high`. Cihaz, sürücü, tarayıcı, kod sürümü, paket, seed, görüş açısı, AA, yansıma, ışık, rüzgâr, zaman adımı ve rota kayda girer.
 
 | Deney | Uygulama | Kayıt ve karar |
 |---|---|---|
@@ -361,6 +361,16 @@ arkasındaki ince ıslak film ve çıkış rampası sucul yerleşime kanıt say�
 G2’de iki kuru nokta arasında su bulunması geometrik ön koşuldur.
 Yerel hız düşüşü doğrulanana kadar yüzen türler için kabul verilmez.
 
+**Çekim** · `npm run measure:river-reference` yeni kopyayı başlıklı Chrome’da
+açar. Önceden hazırlanmış kopyayı kullanmak için `FORGE_PRE_PROJECT` değerini
+kopyanın mutlak `starter` yoluna ayarla. Her kadraj ayrı oturumda çizilir.
+`render-refs/candidates/<zaman>/` altında önce temiz kare, ardından 15 kare
+arayla üç işaretli görüntü yazılır. Mor zemin, sarı ortalama su kotu, turkuaz
+iki yaka, siyah/beyaz çizgiler birer santimetredir. İşaretler yalnız teşhis
+karelerinde sahnededir. Görüş ve dalga değerlendirmesi görüntülerden yapılır.
+`render-refs/runs/*-pre-a-G*.json` kamera, su, ortam, cihaz ve sayımları taşır.
+Kaya ve bitki aktörleri diskteki hücrelerden, hareketli foliage halkalarının
+örnek sayıları o kamerada yüklenen içerikten gelir. Bunlar toplanmaz.
 
 - [ ] **A1 · Sahne listesi.** Düzenlenebilir geçici proje kopyasında G0–G3 için aynı sürümden tekrar kurulabilen brief veya kayıtlı düzenleme adımları hazırla. Sabit seed ve ikinci bir kontrol seed’i seç. G1’de kayalık ve açık yakayı, G2’de sığ korunaklı cebi, G3’te sığ yönlü akışı sahada doğrula. Uygun örnek yoksa mevcut düzenleyiciyle yalnız deneme sahnesi oluştur.
 - [x] **A2 · Kontrol geometrileri.** Düz ve eğimli hat, S dönüşü, ters yön, değişken genişlik, kuru kesik ve delik, tile sınırı, iki yaklaşan kol, köprü/geçit, göle giriş ve Coast nehir ağzını küçük test sahnelerine dağıt. Her biri için beklenen ıslaklık, taraf ve korunacak alanı işaretle.
@@ -484,6 +494,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 16.12.2026 | v2.0 · Plan ve referans eşlemesi | Kod yolları ve 56 fotoğraf incelendi. Çalışma zamanı ölçülmedi. | Bekliyor | A1 · G0–G3 sahne ve kamera tanımı |
 | 18.12.2026 | A1 · Dört sabit kamera ve iki düzenlenebilir dünya | İki bağımsız kurulumda 12 geçiş noktası ve 4 sığlık örneği birebir aynı. G1 kıyıdan 1,60 m, G2 cebi 0,496 m derinlikte, G3 sığlığı 0,322–0,329 m. Şelale sayıları 4 ve 3. Yerel granit kütüphanesi eksik olduğundan World Builder üretilmiş kayaları kullandı. | G1 açık yaka ve G2 korunak görünümü bekliyor | A2 · Kontrol geometrileri |
 | 18.12.2026 | A2 · Kontrol geometrileri | [8 kesit testi](../../src/engine/water/ecosystem/riverControls.test.ts) ve şelale, kıyı ıslaklığı, göl alanı, şelale kayalarıyla birlikte 5 dosyada 31 test geçti. +X sağında +Z, tersinde −Z. Köprü yaklaşımı ve çift su sahipliği korunacak alan. Eksik tile, kuru eşik ve iki kol arası geçişe kapalı. | Geometri kontrolü. PRE yerleşimi henüz yok. | A3 · Temiz ve işaretli çekim |
+| 18.12.2026 | A3 · [Çekim düzeneği](../../tests/smoke/riverReference.measure.ts) | Playwright dört testi buldu. Smoke TypeScript kontrolü geçti. 11 ve 37687 için sorgu şeridi 17.960 ve 18.460 üçgen, nehir kaya aktörü 69 ve 67. | Chrome bulunamadı. Chromium 156 WebGPU adaptörü döndürmedi. Görüntü, dip görünürlüğü ve dalga sapması açık. | A4 · Ölçüm ve envanter |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
