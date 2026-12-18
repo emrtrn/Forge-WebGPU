@@ -39,3 +39,17 @@ test("litter linked to a tree or rock inherits species traits", () => {
   assert.equal(pebbles.lods.length, 2);
   assert.equal(generateLitter({ kind: "pebbles", count: 18, lods: [2, 1] }).ok, false);
 });
+
+test("fallen leaves face up, so the double-sided material lights them from above", () => {
+  for (const leafShape of ["ovate", "lobed", "needle"]) {
+    const result = generateLitter({ seed: 3, kind: "leaves", leafShape });
+    assert.ok(result.ok);
+    for (const { positions: p, indices } of result.lods) {
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3];
+        const up = (p[b + 2]! - p[a + 2]!) * (p[c]! - p[a]!) - (p[b]! - p[a]!) * (p[c + 2]! - p[a + 2]!);
+        assert.ok(up > 0, `${leafShape} triangle ${i / 3}`);
+      }
+    }
+  }
+});

@@ -15,7 +15,7 @@
   "generated": {
     "recipe": "ast_5788af48d5d04d00a0e673098c2fc1b6",
     "generator": "deadwood",
-    "generatorVersion": 1,
+    "generatorVersion": 2,
     "contentHash": "e641651d1199b06bbaac4dd65db5498408dd94c78fa7b0b0063da28b85a63e61"
   }
 }

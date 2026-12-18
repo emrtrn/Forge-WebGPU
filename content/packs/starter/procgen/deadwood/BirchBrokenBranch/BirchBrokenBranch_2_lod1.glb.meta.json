@@ -52,7 +52,7 @@
   "generated": {
     "recipe": "ast_5788af48d5d04d00a0e673098c2fc1b6",
     "generator": "deadwood",
-    "generatorVersion": 1,
-    "contentHash": "759e3a90290e163e901847fbf092e3abd8b9609849e15ef296c3c2c2a8b526f7"
+    "generatorVersion": 2,
+    "contentHash": "d39dc8674795f92191b6cadfb157dc89a9eb64292ac5565ac39643b6fc00e840"
   }
 }

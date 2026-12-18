@@ -18,11 +18,14 @@ interface BoundsDocument {
     extensions?: Record<string, unknown>;
   }[];
   meshes?: { primitives?: { attributes?: { POSITION?: number }; targets?: { POSITION?: number }[] }[] }[];
-  accessors?: { min?: Vec3; max?: Vec3; normalized?: boolean }[];
+  accessors?: { min?: Vec3; max?: Vec3; normalized?: boolean; componentType?: number }[];
 }
 
 const vec3 = (value: unknown): value is Vec3 =>
   Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+
+/** The integer that stands for 1 in a normalized accessor, by component type (quantized models). */
+const NORMALIZED_ONE: Readonly<Record<number, number>> = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 
 /** Matches the default-scene local Box3 used by the static mesh binding. */
 export function gltfModelBounds(json: BoundsDocument): ZoneBox | null {
@@ -44,8 +47,11 @@ export function gltfModelBounds(json: BoundsDocument): ZoneBox | null {
         const position = primitive.attributes?.POSITION;
         if (position === undefined || primitive.targets?.some((target) => target.POSITION !== undefined)) return false;
         const accessor = json.accessors?.[position];
-        if (accessor?.normalized || !vec3(accessor?.min) || !vec3(accessor?.max)) return false;
-        const { min: localMin, max: localMax } = accessor;
+        if (!vec3(accessor?.min) || !vec3(accessor?.max)) return false;
+        const one = accessor.normalized ? NORMALIZED_ONE[accessor.componentType ?? 0] : 1;
+        if (!one) return false;
+        const local = ([x, y, z]: Vec3): Vec3 => one === 1 ? [x, y, z] : [Math.max(-1, x / one), Math.max(-1, y / one), Math.max(-1, z / one)];
+        const localMin = local(accessor.min), localMax = local(accessor.max);
         if (localMin.some((value, axis) => value > localMax[axis]!)) return false;
         const box = transformZoneBox({ min: localMin, max: localMax }, world);
         for (const axis of [0, 1, 2] as const) {

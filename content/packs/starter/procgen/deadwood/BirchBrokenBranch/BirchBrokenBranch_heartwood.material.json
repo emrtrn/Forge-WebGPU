@@ -5,6 +5,7 @@
   "baseColor": "#ffffff",
   "baseColorTexture": "ast_466cba6eadc4a83f06857c7e592d4ff7",
   "normalTexture": "ast_0949f6bd732a56ee649043e6b7639e9b",
+  "normalSpace": "tangent",
   "maskTexture": null,
   "roughnessTexture": null,
   "metalnessTexture": null,
@@ -96,11 +97,31 @@
       "wet": 0.4
     }
   },
+  "damage": {
+    "enabled": false,
+    "maskTexture": null,
+    "size": 8,
+    "scale": 18,
+    "cracks": 0.4,
+    "sealed": 0.2,
+    "patches": 0.15,
+    "crackColor": "#262320",
+    "sealColor": "#1b1b1d",
+    "patchTint": "#9a9a9c"
+  },
   "sway": {
     "enabled": false,
     "amplitude": 0.15,
     "height": 1,
     "frequency": 0.6
+  },
+  "groundBlend": {
+    "enabled": false,
+    "height": 0.35,
+    "strength": 0.85,
+    "breakup": 0.5,
+    "normal": 0.6,
+    "mask": "height"
   },
   "weather": {
     "wetting": 1,

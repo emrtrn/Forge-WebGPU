@@ -52,7 +52,7 @@
   "generated": {
     "recipe": "ast_85c66a08376f4cbba92eafebacee2b23",
     "generator": "litter",
-    "generatorVersion": 1,
-    "contentHash": "4a50c2c473c4b4a2ef4281937a91660f6ef49b4a98dce0a25bc5f30e006c5e7a"
+    "generatorVersion": 2,
+    "contentHash": "66cf798e1e329dff81fe3dfe36257930199f76578e206789780e1d4e95e826d7"
   }
 }

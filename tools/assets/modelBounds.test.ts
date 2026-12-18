@@ -19,3 +19,15 @@ test("leaves absent position bounds to the runtime model loader", () => {
     accessors: [{}],
   })).toBeNull();
 });
+
+test("reads a quantized model's normalized integers as the fractions the loader draws", () => {
+  const document = {
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, translation: [0, 1, 0] as [number, number, number], scale: [2, 2, 2] as [number, number, number] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ min: [-32768, -32767, 0] as [number, number, number], max: [32767, 0, 32767] as [number, number, number], normalized: true, componentType: 5122 }],
+  };
+  expect(gltfModelBounds(document)).toEqual({ min: [-2, -1, 0], max: [2, 1, 2] });
+  document.accessors[0]!.componentType = 5126;
+  expect(gltfModelBounds(document)).toBeNull();
+});

@@ -157,7 +157,7 @@ function addLeafPiece(
     const b = mesh.addVertex(pt(0, -hw, 0.002), [0, 1, 0], rgba(0.85));
     const c = mesh.addVertex(pt(0, hw, 0.002), [0, 1, 0], rgba(0.85));
     const t = mesh.addVertex(pt(length, 0, 0.003 + tipLift), [0, 1, 0], rgba(1.1));
-    mesh.addTriangle(b, t, c);
+    mesh.addTriangle(b, c, t);
     return;
   }
 
@@ -174,8 +174,8 @@ function addLeafPiece(
       const b = mesh.addVertex(pt(0, hw * 0.85, lift + curl * 0.006), [0, 1, 0], rgba(1));
       const c = mesh.addVertex(pt(length * 0.5, 0, lift), [0, 1, 0], rgba(1.06));
       const d = mesh.addVertex(pt(0, -hw * 0.85, lift + curl * 0.006), [0, 1, 0], rgba(0.92));
-      mesh.addTriangle(a, c, b);
-      mesh.addTriangle(a, d, c);
+      mesh.addTriangle(a, b, c);
+      mesh.addTriangle(a, c, d);
       return;
     }
     const left = mesh.addVertex(pt(along, -hw * wProfile, lift + curl * hw * 0.25), [0, 1, 0], rgba(0.92 + 0.1 * u));
@@ -185,10 +185,10 @@ function addLeafPiece(
   }
   for (let i = 0; i < rows.length - 1; i++) {
     const r0 = rows[i]!, r1 = rows[i + 1]!;
-    mesh.addTriangle(r0[0]!, r1[0]!, r1[1]!);
-    mesh.addTriangle(r0[0]!, r1[1]!, r0[1]!);
-    mesh.addTriangle(r0[1]!, r1[1]!, r1[2]!);
-    mesh.addTriangle(r0[1]!, r1[2]!, r0[2]!);
+    mesh.addTriangle(r0[0]!, r1[1]!, r1[0]!);
+    mesh.addTriangle(r0[0]!, r0[1]!, r1[1]!);
+    mesh.addTriangle(r0[1]!, r1[2]!, r1[1]!);
+    mesh.addTriangle(r0[1]!, r0[2]!, r1[2]!);
   }
 }
 
