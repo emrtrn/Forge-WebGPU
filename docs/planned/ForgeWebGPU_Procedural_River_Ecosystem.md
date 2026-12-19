@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz C’nin görsel kabulü kullanıcıda. Ardından Faz D, PRE-04b / PRE-11b. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz D, PRE-12b. Profil paketinin görsel kabulü verildi (19.12.2026). İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -599,15 +599,23 @@ Kalan iki duruşta karakterin 0,3 m yanında gerçek bir dal ve taş var. 11’d
 fark p95 kayada en çok 0,19 m, kütükte 0,22 m, dalda 0,29 m.
 
 **Açık** · Arazinin kendi ağaçları kütüklerden uzak durmuyor, 11’de bir huş bir kütüğün ucuna değiyor. Ağaçların çarpışma gövdesi
-yok (PLE planında ayrı iş), karakter kıyı ağacının içinden geçer. Köprü üstünde yürüyüş denenmedi. Görsel kabul kullanıcıda. World Builder’ın kendi yuvarlak nehir
+yok (PLE planında ayrı iş), karakter kıyı ağacının içinden geçer. Köprü üstünde yürüyüş denenmedi. Forest’ın GPU aşımı PRE-13e’de. Görsel kabul verildi (kullanıcı, 19.12.2026). World Builder’ın kendi yuvarlak nehir
 kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
 
 ### Faz D — Kesintisiz koridor, üç profil ve World Builder
 
-- [ ] **PRE-04b / PRE-11b · Profil paketi.** Mountain, Forest ve Temperate için tekrar kullanılan ve eksik türleri tamamla. G0’da yamaç ağaçlarıyla kıyı ağaçlarının birleşimini, 14’te gölgeli sık örtüyü, 17’de açık çakıl bankını göster. Üç profili ortak geometride ve kendi uygun sahnesinde karşılaştır.
+- [x] **PRE-04b / PRE-11b · Profil paketi.** Mountain, Forest ve Temperate için tekrar kullanılan ve eksik türleri tamamla. G0’da yamaç ağaçlarıyla kıyı ağaçlarının birleşimini, 14’te gölgeli sık örtüyü, 17’de açık çakıl bankını göster. Üç profili ortak geometride ve kendi uygun sahnesinde karşılaştır.
 - [ ] **PRE-12b · Üretim ve kayıt.** World Builder’da profil veya kapalı seçimi, aktörde kategori ve katman yoğunluğu, kıyı genişliği, eğrilik ve korunak etkisi. Seed ve ayarlar brief’ten Play’e korunur. Eski brief, eksik paket, kopyalama, silme, geri alma ve yeniden açmayı dene.
 - [ ] **PRE-12c · Yerel düzenleme.** Reach seçimi, sağ/sol, geçiş, boya, silgi, dışlama, kilit, yerel yeniden üretim ve maske önizlemesi. Tek fırça hareketi tek Undo olur. Hat kısaltma, bölme ve profili geri yükleme sonrası kilit ve kullanıcı nesnelerini denetle.
 - [ ] **PRE-03b / PRE-13c · Teşhis.** Editör ve ajan için §11 sayımlarını ekle. Tek kıyı düzenlemesi öncesi/sonrası değişen hücreleri, bağımlı stand’ları ve değişmeyen komşu özetlerini kaydet. G0 uzak LOD ve yakın geçiş ölçümünü tekrarlanabilir rotaya bağla.
+
+**Profil paketi (PRE-04b / PRE-11b, 19.12.2026)** · Mountain River’ın üst kıyısında seyrek genç çam ve su kenarında atkuyruğu var. Forest Creek’te kızılağaçlar yamaç örtüsüne bağlanıyor. Eğreltilerin arasına yer yer geniş yapraklı Petasites ve bataklık çiçeği giriyor. Temperate River’da söğüt, kızılağaç, kavak ve çalılar ağırlıkla dış kıyıda. İç kıvrımın alçak rafına çakıl ve yuvarlak taş, üst kenarına su nanesi ve korunaklı ceplere seyrek kamış ile hasır otu geliyor. İlgili profil River aktörünün Details alanında seçilebilir. [MountainRiver](../../content/packs/starter/ecosystems/MountainRiver.riverecosystem.json) · [ForestCreek](../../content/packs/starter/ecosystems/ForestCreek.riverecosystem.json) · [TemperateRiver](../../content/packs/starter/ecosystems/TemperateRiver.riverecosystem.json)
+
+Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. Her tarif iki tohum ve iki ayrıntı düzeyi üretir. Üç tarif tekrar üretildiğinde toplam 33 çıktı aynı kaldı. [Atkuyruğu](../../content/packs/starter/procgen/grass/RiverHorsetail.grassrecipe.json) · [Petasites](../../content/packs/starter/procgen/grass/RiverButterbur.grassrecipe.json) · [Su nanesi](../../content/packs/starter/procgen/grass/RiverWaterMint.grassrecipe.json)
+
+**Yerleşim** · 11, 37687 ve 1042 dünyalarında 32 m’lik hücreler tam yoğunlukla üretildi. Kayıt `.forge-cache/pre04b-review/placement-all.json`. Sayıma çevredeki sabit sahne engelleri ve kameranın görüş bütçesi dahil değil. Ortak 11 dünyasında Mountain 182, Forest 77, Temperate 22 büyük kaya üretti. Forest’ta 2.458 eğrelti ve 422 Petasites öbeği var. Temperate’in çakıl katmanında 11’de 1.144, 37687’de 2.461 örnek var. Üç dünyada da Temperate’in çakıl ve çakıl bankı taşları dış kıyıya veya ana akışın ortasına taşmadı.
+
+**Çekimler** · `.forge-cache/pre04b-review/index.html`. 11’de üç profil G0 ve G1’de aynı kamera ve saatle karşılaştırıldı. Forest Creek için 1042’nin alçak tepeleri, Temperate River için 37687’nin kıvrımı kullanıldı. Üç yeni bitkinin yakın çekimi de var. Kullanıcı üç profilin görsel kabulünü verdi (19.12.2026). 37687’de çakıl bankı 17 numaralı referanstakinden dar ve bu vadide hasır otu çıkmadı. Maliyet, yürüyüş ve hareketli LOD için §13’teki ölçümler ayrıca yapılacak.
 
 **Paket 1 çıkışı** · G0 ve G1, üç ayırt edilebilir profil, yeni ve eski dünya, editör → kayıt → Play, Lake ve nehir ağzı kontrolü, §13 maliyet farkı birlikte değerlendirilir. Su altına bağlı iş beklese de kıyı paketi bağımsız teslim edilebilir.
 
@@ -669,7 +677,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 - [ ] Ekosistem kapalıyken mevcut River su parametreleri, shader ve su görünümü korunuyor. Aynı kamera ve ayarlarla regresyon kontrolü yapıldı. Ekosistem açıkken bitki/prop gölgesi ve örtüşmesinden doğan doğal çevre farkları su shader değişikliğiyle karıştırılmadı.
 - [ ] Göl/PLE'nin mevcut işlevleri, profilleri, editörü, save/load ve üretimi korunuyor. İlgili mevcut testler çalıştırıldı. Ocean davranışı bozulmadı.
 - [ ] World Builder'da yeni nehir eklenip ekosistem etkinleştirildiğinde otomatik doğal çevre oluşuyor. Eski sahneler değişmeden yükleniyor.
-- [ ] Mountain, Forest ve Temperate test sahneleri birbirinden görsel olarak ayırt ediliyor. Yoğun kümeler ve doğal açıklıklar var.
+- [x] Mountain, Forest ve Temperate test sahneleri birbirinden görsel olarak ayırt ediliyor. Yoğun kümeler ve doğal açıklıklar var.
 - [ ] Sağ/sol kıyılar ve nehir boyunca reach'ler bağımsız değişebiliyor. Uygun kıvrımlarda birikim/aşınma kompozisyonları farklı.
 - [ ] Bitkiler gerçek kıyı/derinlik/akıntı uygunluğuna göre yerleşiyor. Hızlı ana kanalda nilüfer/su mercimeği varsayılan olarak üretilmiyor. Görünür kuru zemin/su uyumsuzluğu yok.
 - [ ] Kayalar tabana oturuyor. İlişkili yosun, küçük taş, dal ve kıyı bitkileri doğal kompozisyon oluşturuyor. Rastgele tekdüze dağılım yok.
@@ -709,6 +717,8 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | PRE-05 · Kaya tabanı, köprü altı, geçit ve görüş hattı | [Yerleşim testleri](../../src/engine/water/ecosystem/riverHabitatSet.test.ts), 3.517 taş, üç tabliye, iki profil. Yerel denetim `.forge-cache/pre05-check.mts`. Gerçek WebGPU’da Mountain River G1, ters açı ve köprü çekimleri `.forge-cache/pre05-review/` | Köprü uçlarında ot ve zemin görünüyor. Play geçişi ve görsel kabul açık. | PRE-10 · Kütük ve kök desteği |
 | 19.12.2026 | PRE-10 · Odun, kök ve birikinti | Foliage, su, üretim ve starter testleri geçti (`geologyCoast` toplu koşuda zaman aşımına uğradı, tek başına geçti). Nehir editör testi gerçek WebGPU’da 2/2. Göl profillerinin yerleşimi sentetik gölde HEAD ile aynı bayt. İki profil, iki dünya gerçek WebGPU’da hatasız. Yerel yerleşim denetimi `.forge-cache/pre10-check.mts`, çekimler `.forge-cache/pre10-review/`. | Görsel kabul açık. Arazi ağacı ile kütük çakışabiliyor. Kökler uzaktan ince görünüyor. | PRE-13b · İlk maliyet |
 | 19.12.2026 | PRE-13b · İlk maliyet ve yürüyüş | Gerçek WebGPU’da dört maliyet, dört yürüyüş ve dört çarpışma ölçümü tamamlandı. Forest 37687’de GPU p95 +1,44 ms, sınır +1,0. Dışbükey gövdelerin görünmez duvarı düzeltildi, yeni test eski kodda düşüyor. Fizik, hareket, navigasyon ve foliage testleri 542/542, tip, katman, dosya boyutu ve Node yükleme denetimleri temiz | Görsel kabul, köprü üstünde yürüyüş, Forest GPU aşımı (PRE-13e). | Görsel kabul, ardından PRE-04b / PRE-11b |
+| 19.12.2026 | Faz C · Görsel kabul | PRE-13b katman karşılaştırması, su hizası ve yürüyüş çekimleri (`render-refs/candidates/pre13b-*`) | Kullanıcı kabul etti. Köprü üstünde yürüyüş, ağaç gövdesi çarpışması ve Forest GPU aşımı açık | PRE-04b / PRE-11b |
+| 19.12.2026 | PRE-04b / PRE-11b · Üç profil ve yeni kıyı bitkileri | 27 odaklı test, TypeScript, varlık denetimi ve 33 deterministik çıktı kontrolü. Üç dünyada yerleşim sayımı ve 16 gerçek WebGPU çekimi `.forge-cache/pre04b-review/` | Kullanıcı görsel kabulü verdi. 37687’de çakıl bankı 17 numaralı referanstakinden dar. | PRE-12b · Üretim ve kayıt |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
