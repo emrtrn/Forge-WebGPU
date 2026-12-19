@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz C’de PRE-13b: katman katman maliyet, Play’de yürüyüş, geçit ve su hizası kamerası. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz C’nin görsel kabulü kullanıcıda. Ardından Faz D, PRE-04b / PRE-11b. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -475,7 +475,7 @@ Gönderim süresi G6 sınırının üstündedir ve PRE’den bağımsızdır.
 - [x] **PRE-06b / PRE-09a · Kıyı zemini.** 21 ve 26’daki gibi yalnız uygun iç yakada çakıl dili, dışta çıplak kesit ve kök alanı oluştur. Var olan yatak boyası ve ıslaklıktan başla. Sekiz terrain boya katmanı sınırını, fizik materyalini ve elle boyanmış alanı koru. Yerel kot yoksa gölün sabit yosun bandını uygulama.
 - [x] **PRE-04a · Kıyı bitkileri.** Kayalık açıklık, seyrek alçak ot, eğrelti cebi, çalı ve arka plan ağacı arasındaki kademeleri kur. Aynı kamera ve seed’de kayalık Mountain ile gölgeli Forest ayrımını göster.
 - [x] **PRE-10 · Odun, kök ve organik ayrıntı.** Gölün yön ve gömülme kurallarından yararlan. Devrik gövdenin iki uç temasını, açık kökün dik kıyıya bağını, dal ve yaprak birikiminin akıştan korunmasını denetle. Taş ve gövdenin içinden bitki çıkmasın.
-- [ ] **PRE-13b · İlk maliyet.** Ana kütle, orta katman ve ayrıntıyı sırayla açıp aynı açıdan çek. Play’de yürü, geçidi kullan ve kamerayı su hizasına indir. Görünür modelle fizik gövdesini karşılaştır.
+- [x] **PRE-13b · İlk maliyet.** Ana kütle, orta katman ve ayrıntıyı sırayla açıp aynı açıdan çek. Play’de yürü, geçidi kullan ve kamerayı su hizasına indir. Görünür modelle fizik gövdesini karşılaştır.
 
 **Çıkış** · G1 yakın, karşı yaka ve hareketli çekimde okunur. Taşlar zemine basar, küçük parçalar büyük şekli örtmez. Çift kaya, kesintisiz yosun kaplaması, havada kütük veya kapanan geçit kalmaz. Aynı anda PLE ve değişmeyen su kontrol edilir.
 
@@ -503,7 +503,7 @@ suyun en dar yerinde genişliğin %77’sini açık bırakıyor. Yarıdan çok �
 | Forest | G1 | +0,4 ms | +1,2 ms | +18 |
 | Forest | G2 | +1,05 ms | +1,4 ms | +19 |
 
-Kapalı hâlin kendi G1 p95’i turlar arasında 14,55–14,88 ms oynadı, fark en son temiz tura göredir. Forest G2 sınırda. Mountain ölçümünden sonra üç kopya katman daha çıktı. İlk Forest’ta (41 katman) sırayla açınca G2
+Bu tablonun yerini aşağıdaki PRE-13b ölçümü aldı. Kapalı hâlin kendi G1 p95’i turlar arasında 14,55–14,88 ms oynadı, fark en son temiz tura göredir. Forest G2 sınırda. Mountain ölçümünden sonra üç kopya katman daha çıktı. İlk Forest’ta (41 katman) sırayla açınca G2
 GPU p95: ana kütle +0,5, orta katman +1,05, ayrıntı +1,4 ms. Maliyeti model çeşidi sayısı belirliyor, bu yüzden benzer
 çeşitler birleştirildi.
 
@@ -522,7 +522,7 @@ kayıt ayırt etmez. Bu alanlar da ekosistem açıkken görsel olarak etkilenebi
 Forest Creek G2’de ekosistem açıkken yalnız kıyı gölgelendirmesi karşılaştırıldı. 1080p `high`, NVIDIA Ampere,
 35 ısınma ve 90 ölçüm karesiyle tek turda GPU p95 açık 12,78 ms, kapalı 12,91 ms. Gönderim p50 açık 17,7 ms,
 kapalı 12,8 ms. Gönderim farkı hedefi aşıyor. Ayrı açılışlarla alınan bu kısa örnek farkın nedenini göstermiyor.
-PRE-13b’de blok ölçümü ve ekosistem kapalı karşılaştırması gerekli.
+PRE-13b’nin blok ölçümünde bu fark çıkmadı: kıyı zemini gönderime en çok +0,1 ms ekliyor.
 
 **Geçişler (PRE-05, 18.12.2026)** · [Köprü ve yol şeritleri](../../src/engine/foliage/riverCrossings.ts) tabliye
 aktörü yüklenmeden önce de çalışır. World Builder’ın deformasyonu kapalı `wb-road-` kesimlerinde iki uç arasındaki
@@ -559,8 +559,47 @@ World Builder kıyısı dik bir kesit değil, yaklaşık 21° eğimli. Kök bu e
 
 Korunak seçimi dalları iç yakada topladı ve sayılarını azalttı, en seyrek yer 37687’de Mountain (32 daldan 10’a).
 
-**Açık** · Arazinin kendi ağaçları kütüklerden uzak durmuyor, 11’de bir huş bir kütüğün ucuna değiyor. PRE-10’un çizim maliyeti ölçülmedi (PRE-13b).
-Play’de elle yürüme, su hizası kamerası ve görsel kabul kullanıcıda (PRE-13b). World Builder’ın kendi yuvarlak nehir
+**İlk maliyet (PRE-13b, 19.12.2026)** · `npm run measure:river-ecosystem`. Beş durum ayrı sayfalarda, dönüşümlü bloklarla, 1080p `high`.
+Değerler aynı turdaki ekosistemsiz hâle göre farkın altı turdaki ortancası. 11’de G1, 37687’de G2 pozu:
+
+| Profil, dünya | Durum | GPU p95 (sınır +1,0 ms) | GPU p50 | Gönderim p50 (sınır +1,5 ms) | Bellek (sınır +48 MiB) |
+|---|---|---|---|---|---|
+| Forest, 37687 | Kıyı zemini | +0,13 | +0,07 | +0,1 | +5,9 |
+| | + ana kütle | +0,72 | +0,72 | +0,8 | +23,6 |
+| | + orta katman | +0,79 | +0,79 | +1,0 | +24,1 |
+| | Tam | **+1,44** | +1,31 | +0,9 | +25,0 |
+| Forest, 11 | Kıyı zemini | 0 | +0,13 | +0,1 | +5,7 |
+| | + ana kütle | +0,33 | +0,26 | +1,0 | +22,8 |
+| | + orta katman | +0,26 | +0,33 | +0,9 | +22,9 |
+| | Tam | +0,52 | +0,66 | +1,1 | +23,6 |
+| Mountain, 37687 | Kıyı zemini | 0 | +0,07 | −0,1 | +6,4 |
+| | + ana kütle | +0,26 | +0,20 | +0,3 | +10,1 |
+| | + orta katman | +0,20 | +0,26 | +0,7 | +11,0 |
+| | Tam | +0,85 | +0,72 | +0,8 | +11,9 |
+| Mountain, 11 | Kıyı zemini | +0,26 | +0,07 | −0,1 | +5,6 |
+| | + ana kütle | +0,13 | +0,13 | +0,4 | +9,7 |
+| | + orta katman | +0,72 | +0,13 | +0,3 | +10,9 |
+| | Tam | +0,33 | +0,39 | +0,6 | +11,6 |
+
+Forest 37687’de GPU sınırı aşılıyor, altı turun hepsinde (+1,25 ile +1,77). Artışın yarısı ana kütleden, yarısı ayrıntıdan
+(ot, eğrelti, yaprak). Azaltma PRE-13e’de. Diğer üçü sınırın altında, ama 11’de p95 turdan tura 1–2 ms oynuyor, orada p50’ye bak.
+
+**Yürüyüş ve çarpışma (PRE-13b)** · Starter karakteri gerçek tuşlarla iki kıyıyı ve sığ geçişleri 1,6 m/s ile yürüdü.
+İlk koşuda çapraz kütüklerin çevresinde görünmez duvar çıktı: hareket, dışbükey gövdenin kendisine değil eksenlere hizalı
+kutusuna çarpıyordu. [Gövde artık yere düşen siluetini veriyor](../../src/engine/physics/physicsBodies.ts). Bu bütün
+oyunlardaki statik dışbükey gövdeleri etkiler. Navigasyon aynı silueti okur, testleri geçti, tarayıcıda ayrıca denenmedi.
+
+| 37687 | Önce | Sonra |
+|---|---|---|
+| Forest, durduğu yer / varamadığı durak | 18 / 2 | 2 / 0 |
+| Mountain, durduğu yer / varamadığı durak | 14 / 2 | 0 / 0 |
+
+Kalan iki duruşta karakterin 0,3 m yanında gerçek bir dal ve taş var. 11’de iki profil de takılmadan bitti. Dört koşuda
+50 ms’yi aşan kare en çok 3. Çarpışmalı kaya, kütük ve dallarda fizik ile LOD0 karşılaştırması: delik 0, görünmez gövde 0,
+fark p95 kayada en çok 0,19 m, kütükte 0,22 m, dalda 0,29 m.
+
+**Açık** · Arazinin kendi ağaçları kütüklerden uzak durmuyor, 11’de bir huş bir kütüğün ucuna değiyor. Ağaçların çarpışma gövdesi
+yok (PLE planında ayrı iş), karakter kıyı ağacının içinden geçer. Köprü üstünde yürüyüş denenmedi. Görsel kabul kullanıcıda. World Builder’ın kendi yuvarlak nehir
 kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
 
 ### Faz D — Kesintisiz koridor, üç profil ve World Builder
@@ -669,6 +708,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | PRE-06b / 09a · Kıyı zemini | 37 odaklı test ve tarayıcı TypeScript kontrolü geçti. Gerçek WebGPU’da 37687, iki profil, dört açı. Forest Creek için aynı açılarda yalnız zemin etkisi kapalı kontrol. Yerel karşılaştırma `.forge-cache/pre-review/index.html` | Görsel kabul ve gönderim maliyetinin PRE-13b’de doğrulanması açık. Doğal katmanda el boyası ayrı tanınmıyor. | PRE-05 · Köprü altı, geçit ve görüş hattı |
 | 18.12.2026 | PRE-05 · Kaya tabanı, köprü altı, geçit ve görüş hattı | [Yerleşim testleri](../../src/engine/water/ecosystem/riverHabitatSet.test.ts), 3.517 taş, üç tabliye, iki profil. Yerel denetim `.forge-cache/pre05-check.mts`. Gerçek WebGPU’da Mountain River G1, ters açı ve köprü çekimleri `.forge-cache/pre05-review/` | Köprü uçlarında ot ve zemin görünüyor. Play geçişi ve görsel kabul açık. | PRE-10 · Kütük ve kök desteği |
 | 19.12.2026 | PRE-10 · Odun, kök ve birikinti | Foliage, su, üretim ve starter testleri geçti (`geologyCoast` toplu koşuda zaman aşımına uğradı, tek başına geçti). Nehir editör testi gerçek WebGPU’da 2/2. Göl profillerinin yerleşimi sentetik gölde HEAD ile aynı bayt. İki profil, iki dünya gerçek WebGPU’da hatasız. Yerel yerleşim denetimi `.forge-cache/pre10-check.mts`, çekimler `.forge-cache/pre10-review/`. | Görsel kabul açık. Arazi ağacı ile kütük çakışabiliyor. Kökler uzaktan ince görünüyor. | PRE-13b · İlk maliyet |
+| 19.12.2026 | PRE-13b · İlk maliyet ve yürüyüş | Gerçek WebGPU’da dört maliyet, dört yürüyüş ve dört çarpışma ölçümü tamamlandı. Forest 37687’de GPU p95 +1,44 ms, sınır +1,0. Dışbükey gövdelerin görünmez duvarı düzeltildi, yeni test eski kodda düşüyor. Fizik, hareket, navigasyon ve foliage testleri 542/542, tip, katman, dosya boyutu ve Node yükleme denetimleri temiz | Görsel kabul, köprü üstünde yürüyüş, Forest GPU aşımı (PRE-13e). | Görsel kabul, ardından PRE-04b / PRE-11b |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
