@@ -44,6 +44,7 @@
     "measure:impostor": "playwright test -c tests/smoke/impostorMeasure.config.ts",
     "measure:impostor:world": "playwright test -c tests/smoke/impostorWorldMeasure.config.ts",
     "measure:lake-ecosystem": "playwright test -c tests/smoke/lakeEcosystemMeasure.config.ts",
+    "measure:river-ecosystem": "playwright test -c tests/smoke/riverEcosystemMeasure.config.ts",
     "measure:lake-seasons": "playwright test -c tests/smoke/lakeSeasonsMeasure.config.ts",
     "measure:lake-ice": "playwright test -c tests/smoke/lakeIceMeasure.config.ts",
     "measure:river-falls": "playwright test -c tests/smoke/riverFallsMeasure.config.ts",
