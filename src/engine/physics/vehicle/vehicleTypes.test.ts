@@ -30,7 +30,7 @@ async function withQuietRapierInit(run: () => Promise<void>): Promise<void> {
 
 const VEHICLE_SLICE = 1 / 60;
 
-async function createVehicleTestWorld(options: { slopeDeg?: number; groundSize?: number; fixedTimestep?: number } = {}) {
+async function createVehicleTestWorld(options: { slopeDeg?: number; groundSize?: number; groundThickness?: number; fixedTimestep?: number } = {}) {
   const physics = new PhysicsSubsystem({ backend: "rapier", fixedTimestep: options.fixedTimestep });
   physics.setGravity([0, -9.81, 0]);
   let pose: TransformComponent | null = null;
@@ -38,12 +38,14 @@ async function createVehicleTestWorld(options: { slopeDeg?: number; groundSize?:
     if (entityId === "car") pose = transform;
   });
   const slope = options.slopeDeg ?? 0;
+  const groundSize = options.groundSize ?? 400;
+  const groundThickness = options.groundThickness ?? 1;
   const entities: Entity[] = [
     {
       id: "ground",
       components: {
-        Transform: { position: [0, -0.5, 0], rotation: [-slope, 0, 0], scale: [1, 1, 1] },
-        Collider: { shape: "box", size: [options.groundSize ?? 400, 1, options.groundSize ?? 400], isStatic: true, isSensor: false },
+        Transform: { position: [0, -groundThickness / 2, 0], rotation: [-slope, 0, 0], scale: [1, 1, 1] },
+        Collider: { shape: "box", size: [groundSize, groundThickness, groundSize], isStatic: true, isSensor: false },
       },
     },
     {
@@ -221,6 +223,33 @@ await checkAsync("rapier vehicle handbrake holds on a slope and releasing it rol
     const rolled = world.position();
     assert.ok(later[2] - rolled[2] > 1, `rolled ${later[2] - rolled[2]} m downhill`);
     world.physics.dispose();
+  });
+});
+
+await checkAsync("rapier vehicle brakes and shifts forward after rolling back on a thin fixed ramp", async () => {
+  await withQuietRapierInit(async () => {
+    const world = await createVehicleTestWorld({ slopeDeg: 6, groundSize: 40, groundThickness: 0.005 });
+    try {
+      const definition = vehicleDefinitionFromComponent({ drivetrain: { enabled: true } })!;
+      world.physics.createVehicle("car", definition);
+      world.drive({ brake: 1 });
+      world.tick(0.8);
+      world.drive({});
+      world.tick(0.25);
+
+      const rolling = world.physics.vehicleState("car")!;
+      assert.equal(rolling.drivetrain?.gear, -1);
+      assert.ok(rolling.forwardSpeed < -definition.reverseSpeedThreshold, `rollback speed ${rolling.forwardSpeed}`);
+      assert.ok(rolling.wheels.every((wheel) => wheel.inContact));
+
+      world.drive({ throttle: 1 });
+      world.tick(1);
+      const recovered = world.physics.vehicleState("car")!;
+      assert.equal(recovered.drivetrain?.gear, 1, `still rolling at ${recovered.forwardSpeed} m/s`);
+      assert.ok(recovered.forwardSpeed > 0, `uphill speed ${recovered.forwardSpeed}`);
+    } finally {
+      world.physics.dispose();
+    }
   });
 });
 

@@ -911,6 +911,9 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     const rigidBody = this.rapierWorld.createRigidBody(desc);
     const solverGroups = body.collider.profile && collisionSolverGroups(body.collider.profile);
     const colliders = colliderDescsForBody(RAPIER, body).map((colliderDesc) => {
+      // Rapier's ray-cast brakes read local inverse mass even for fixed ground.
+      // Keep fixed colliders massless so their shape cannot weaken braking.
+      if (body.collider.isStatic) colliderDesc.setDensity(0);
       if (solverGroups !== undefined) colliderDesc.setSolverGroups(solverGroups);
       return this.rapierWorld!.createCollider(colliderDesc.setSensor(body.collider.isSensor), rigidBody);
     });

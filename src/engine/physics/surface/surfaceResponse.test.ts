@@ -349,15 +349,19 @@ export async function registerSurfaceResponseRapierTests(
     }
   };
 
-  await checkAsync("surface response rapier: no provider and neutral providers preserve the legacy speed curve exactly", async () => {
+  await checkAsync("surface response rapier: neutral providers match the baseline speed curve exactly", async () => {
     // Captured before the surface-response change, using this same scenario.
     const legacy = [2.423356630827677, 4.706326462197407, 6.856473538317414, 8.88154189164081, 10.788810524948119, 12.585117386888854];
-    assert.deepEqual(await curve(null), legacy);
-    assert.deepEqual(await curve(() => null), legacy);
+    const baseline = await curve(null);
+    // Massless fixed ground changes the initial settling at floating-point precision.
+    baseline.forEach((speed, index) => {
+      assert.ok(Math.abs(speed - legacy[index]!) < 1e-8, `sample ${index}: ${speed} != ${legacy[index]}`);
+    });
+    assert.deepEqual(await curve(() => null), baseline);
     for (const id of [undefined, "default", "slippery", "rubber", "metal", "wood", "stone"]) {
-      assert.deepEqual(await curve("mesh", id), legacy, String(id));
+      assert.deepEqual(await curve("mesh", id), baseline, String(id));
     }
-    assert.deepEqual(await curve(null, "mud"), legacy, "an authored soft surface also needs a provider");
+    assert.deepEqual(await curve(null, "mud"), baseline, "an authored soft surface also needs a provider");
   });
 
   await checkAsync("surface response rapier: mud mesh provider reduces acceleration under identical throttle", async () => {
