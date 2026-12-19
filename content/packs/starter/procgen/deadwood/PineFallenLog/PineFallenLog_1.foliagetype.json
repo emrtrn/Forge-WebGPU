@@ -22,6 +22,7 @@
   "castShadow": true,
   "collision": true,
   "footprint": [],
+  "contacts": [-2.267, -0.024, -0.314, 2.274, 0.063, 0.261, 0.363],
   "sink": 0,
   "cullStart": 80,
   "cullEnd": 140,

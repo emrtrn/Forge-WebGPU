@@ -97,6 +97,7 @@ export async function deadwoodOutputs(
       randomYaw: true,
       lods: lodIds.slice(1).map((mesh, index) => ({ mesh, screenSize: round(0.28 / 2.4 ** index) })),
       ...placementFoliageFields(data.foliage),
+      ...(result.contacts.length ? { contacts: result.contacts.map(value => Math.round(value * 1000) / 1000) } : {}),
       ...placementSinkField(data.foliage, result.lods[0]!.bark),
     });
   }

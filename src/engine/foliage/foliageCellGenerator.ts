@@ -32,7 +32,9 @@ export function foliageFormationRegion(
 ): Pick<FoliageCellRequest, "formationGeology"> {
   if (!geology?.formations?.length && !geology?.coast) return {};
   const [ox, oz] = geology.offset ?? [0, 0];
-  const reach = rule.around ? Math.max(0, ...rule.around.anchors.map(({ type }) => foliageAnchorReach(rule.around!, type))) : 0;
+  const { around, clear = [] } = rule;
+  const reach = Math.max(0, ...(around?.anchors ?? []).map(({ type }) => foliageAnchorReach(around!, type)),
+    ...clear.map(({ type }) => foliageAnchorReach({ anchors: clear, inner: 0, outer: 0 }, type)));
   const formations = geology.formations?.filter((box) => {
     const { min, max } = formationBounds(box);
     return min[0] + ox <= x + span + reach && max[0] + ox >= x - reach

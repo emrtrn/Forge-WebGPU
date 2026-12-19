@@ -323,13 +323,20 @@ export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
 /** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
 export const RIVER_ECOSYSTEM_ZONES = ["bank", "margin", "channel"] as const;
 
-const { id: riverLayerId, category: _category, zone: _zone, anchor: _anchor, shelter: _shelter, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
+const { id: riverLayerId, category: _category, zone: _zone, anchor: _anchor, shelter: _shelter, around: lakeAround, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
 
 const RiverEcosystemLayer = object({
   id: riverLayerId,
   zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
   ...riverLayerPlacement,
   bend: band("-1..1", [-1, 1], { min: 0.2, max: 1, falloff: 0.2 }, "Kıvrım bandı: -1 dış kıyı (aşınma), 0 düz kesim, 1 iç kıyı (birikim)."),
+  shelter: band("0..1", [0, 1], { min: 0.5, max: 1, falloff: 0.2 }, "Akıştan korunma bandı: 0 akıntının önü, 1 kıvrımın iç yakası ya da bir burnun hemen arkasındaki kuytu (dal ve yaprak burada birikir)."),
+  around: object({
+    ...lakeAround.fields,
+    side: enumOf(["all", "downstream", "upstream"], { default: "all", labels: { all: "All Around", downstream: "Downstream", upstream: "Upstream" }, hint: "Reach ile: çapanın hangi yanında birikir. Downstream: akıntının arkasında kalan kuytu. Upstream: akıntının getirdiğinin takıldığı yan." }),
+  }, { hint: "Kompozisyon: büyük örneğin çevresi (taş, çakıl, dal, yaprak)." }),
+  restOnEnds: bool({ default: false, label: "Rest On Both Ends", hint: "Devrik gövde, dal ya da kıyı kökü tek noktanın eğimine değil iki ucuna oturur; oturmadığı yere yerleştirilmez. Türün End Contacts değeri gerekir." }),
+  keepClear: bool({ default: false, label: "Keep Clear", hint: "One per Cluster ile: bu katmandan sonra yazılan katmanlar bu örneklerin içinde büyümez (devrik gövdenin içinden ot çıkmaz)." }),
 }, { label: "Layer" });
 
 export const RiverEcosystemProfileFields = {

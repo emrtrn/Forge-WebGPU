@@ -5,6 +5,8 @@ import {
   sampleRiverHabitat, type RiverHabitatPatch,
 } from "./riverHabitat.ts";
 
+import { riverFlowShelter } from "./riverShelter.ts";
+
 export interface RiverHabitatSet {
   readonly kind: "river";
   readonly body: string;
@@ -82,12 +84,18 @@ export function riverBend(width: number, curvature: number, lateral: number): nu
 export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number) {
   const sample = sampleRiverSet(set, x, z);
   if (!sample || sample.flags & (unknown | fall | contested)) return null;
-  const { level, distance, curvature, lateral, width } = sample;
+  const { level, distance, curvature, lateral, width, flowX, flowZ } = sample;
   if (!Number.isFinite(level) || !Number.isFinite(distance)) return null;
   // Keep the middle third open to the eye along the channel. Measure from
   // the real bank, not the spline centre (the wet section may be asymmetric).
   const channelMargin = (Number.isFinite(width) ? Math.max(0, width) / 3 : 0) - distance;
-  return { level, distance, shelter: 0 as const, bend: riverBend(width, curvature, lateral), channelMargin };
+  const bend = riverBend(width, curvature, lateral);
+  return {
+    level, distance, bend, channelMargin, flowX, flowZ,
+    // Slow water: the inside of a bend, or behind a headland. The walk up the current
+    // costs a few samples, so only a rule with a shelter band asks.
+    get shelter() { return bend >= 1 ? 1 : Math.max(0, bend, riverFlowShelter((px, pz) => sampleRiverSet(set, px, pz), x, z)); },
+  };
 }
 
 /** In the river's water, also in falls and contested reaches. Where the strip ends in open water the nearest vertex decides. */

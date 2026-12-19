@@ -22,17 +22,18 @@ export interface RiverEcosystemInput {
 
 export type RiverEcosystemLayerInput = Omit<LakeEcosystemLayerInput<RiverZoneId>, "category" | "anchor" | "shelter"> & {
   readonly bend?: LakeEcosystemBandInput;
+  readonly shelter?: LakeEcosystemBandInput;
 };
 
 export function riverEcosystemRules(river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[]) {
   const zones = defaultRiverZones(ecosystem.bankWidth);
-  const shelter = { enabled: false, min: 0, max: 0, falloff: 0 };
+  const noShelter = { enabled: false, min: 0, max: 0, falloff: 0 };
   const compiled = waterEcosystemRules({ prefix: "river", id: river, zones }, { ...ecosystem, density: {} }, layers.map(layer => {
     // Even the fade must reach zero at the habitat's -16 m sentinel.
     const min = Math.max(0.5 - REACH, layer.distance.min), max = Math.max(0.5 - REACH, layer.distance.max);
     const falloff = Math.min(layer.distance.falloff, Math.min(min, max) + REACH);
     const distance = { ...layer.distance, min, max, falloff };
-    return { ...layer, distance, category: "", anchor: "ground" as const, shelter };
+    return { ...layer, distance, category: "", anchor: "ground" as const, shelter: layer.shelter ?? noShelter };
   }));
   for (const { layer, rule } of compiled.rules) {
     const bend = layers.find(input => input.id === layer)?.bend;

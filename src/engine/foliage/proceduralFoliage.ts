@@ -26,6 +26,7 @@ import { riverPlacementSample, riverSetBounds, riverSetTouches, riverWetAt, type
 import { applyLakePlacementMask, type LakePlacementMask } from "../water/ecosystem/lakeBrushMask.ts";
 import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
 import { foliageSeatDrop, foliageYaw, UP, writeMatrix } from "./foliagePlacement.ts";
+import { foliageContactReach, nearestOnTrunk, restOnEnds, someAlongTrunk, type FoliageRest, type FoliageTrunk } from "./foliageRest.ts";
 export { foliageSeatDrop } from "./foliagePlacement.ts";
 
 export interface FoliageSurface {
@@ -61,6 +62,9 @@ export interface FoliageWaterSample {
   bend?: number;
   /** Room from this point to the open part of a river channel, in metres. */
   channelMargin?: number;
+  /** Unit direction a river flows here, world X/Z. */
+  flowX?: number;
+  flowZ?: number;
 }
 
 /** A lake's field or a river's habitat patches. */
@@ -443,9 +447,13 @@ export class FoliageTerrainStore {
 /** Check before edge thinning, also when regenerating a cluster's anchors.
  * A river rock's widest rim must fit regardless of its yaw. */
 function waterBlocked(surface: FoliageSurface, rule: FoliageRuleParams, { footprint }: FoliageTypeParams,
-  sample: FoliageWaterSample, x: number, z: number, scale: number): boolean {
+  sample: FoliageWaterSample, x: number, z: number, scale: number, trunk?: FoliageTrunk): boolean {
   const { channelMargin } = sample;
   if (channelMargin === undefined && !surface.blockedAt) return false;
+  if (trunk) return someAlongTrunk(trunk, (tx, tz, radius) => {
+    const at = surface.water?.(rule.water!.body, tx, tz);
+    return !at || waterBlocked(surface, rule, { footprint: [radius] } as FoliageTypeParams, at, tx, tz, 1);
+  });
   let extent = 0;
   if (footprint?.length) extent = channelMargin !== undefined
     ? Math.max(...footprint) : footprint.reduce((a, b) => a + b, 0) / footprint.length;
@@ -497,6 +505,9 @@ export function generateFoliageCell(
   if (rule.attached) return generateAttachedCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
   if (rule.cluster?.centre) return generateCentredCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
   const anchors = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, minX + cellSize, minZ + cellSize) : null;
+  // Looked up when a candidate has passed everything cheaper: many cells never need them.
+  let clear: FoliageAnchor[] | null | undefined;
+  const contacts = restContacts(rule, type);
   // Clusters keep the rule's average: their candidates are denser by the inverse of their cover (foliageCluster.ts).
   const boost = rule.cluster ? foliageClusterBoost(rule.cluster) : 1;
   const clusterSeed = rule.cluster?.maskSeed ?? noiseSeed;
@@ -516,7 +527,7 @@ export function generateFoliageCell(
     if (weight === null || weight + 1e-6 < rule.minWeight) return;
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
     if (clusterField && r < keepFraction * mask) mask *= clusterField.weight(x, z);
-    if (anchors && r < keepFraction * mask) mask *= foliageAroundWeight(anchors, rule.around!.outer > 0, x, z);
+    if (anchors && r < keepFraction * mask) mask *= foliageAroundWeight(anchors, rule.around!.outer > 0, x, z, rule.around!.side);
     if (r >= keepFraction * mask) return;
     const ground = surface.heightAt(x, z);
     const groundNormal = surface.normalAt(x, z);
@@ -536,11 +547,15 @@ export function generateFoliageCell(
       if (r >= keepFraction * mask) return;
     }
     const baseScale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT;
+    clear ??= clearAnchorsNear(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize) ?? [];
+    if (clear.length && insideTrunk(clear, x, z, typeRadius(type) * baseScale)) return;
     if (waterSample && waterBlocked(surface, rule, type, waterSample, x, z, baseScale)) return;
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = baseScale * edge;
     const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
+    const rest = contacts && restAt(rule, type, surface, x, z, yaw, scale, waterSample, anchors, clear);
+    if (rest === null) return;
     // Seat the open trunk base at the downhill rim of its footprint. The
     // normal estimates the local slope without a second, possibly unloaded tile.
     const groundDrop = groundRadius > 0
@@ -548,9 +563,10 @@ export function generateFoliageCell(
       : 0;
     // A type with a base outline (rocks) sits on its rim's lowest ground; `sink` rolls from the yaw's draw
     // (four turns of it), so the stream of draws stays as it was.
-    const seat = type.footprint && water?.anchor !== "surface" ? foliageSeatDrop(type, surface, x, y, z, n, yaw, scale) : 0;
+    const seat = !rest && type.footprint && water?.anchor !== "surface" ? foliageSeatDrop(type, surface, x, y, z, n, yaw, scale) : 0;
     const sink = type.sink ? type.sink * ((yawT * 4) % 1) * scale : 0;
-    writeMatrix(matrices, count * 16, x, y - groundDrop - seat - sink - (water?.groundInset ?? 0), z, n, type.alignToNormal, yaw, scale, offset);
+    if (rest) writeMatrix(matrices, count * 16, x, rest.y - sink - (water?.groundInset ?? 0), z, rest.normal, true, yaw, scale, offset);
+    else writeMatrix(matrices, count * 16, x, y - groundDrop - seat - sink - (water?.groundInset ?? 0), z, n, type.alignToNormal, yaw, scale, offset);
     count += 1;
   };
   if (rule.stand) {
@@ -571,6 +587,42 @@ export function generateFoliageCell(
   return { count, matrices: matrices.slice(0, count * 16) };
 }
 
+function restContacts(rule: FoliageRuleParams, type: FoliageTypeParams): number[] | undefined {
+  return rule.restOnEnds && type.contacts?.length === 7 ? type.contacts : undefined;
+}
+
+/** The type laid on its two ends, or null where it does not fit: in the water's open part, on a road or through an anchor. */
+function restAt(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number, yaw: number, scale: number,
+  sample: FoliageWaterSample | null, keepOut: readonly FoliageAnchor[] | null, clear: readonly FoliageAnchor[] | null,
+): FoliageRest | null {
+  const rest = restOnEnds(type.contacts!, surface, x, z, yaw, scale);
+  if (!rest) return null;
+  if (keepOut?.length && someAlongTrunk(rest.trunk, (tx, tz) => foliageAroundWeight(keepOut, false, tx, tz) === 0)) return null;
+  if (clear?.length && someAlongTrunk(rest.trunk, (tx, tz, radius) => insideTrunk(clear, tx, tz, radius))) return null;
+  return sample && waterBlocked(surface, rule, type, sample, x, z, scale, rest.trunk) ? null : rest;
+}
+
+/** The base radius that has to stay out of a trunk: a stem is a point, a stone its outline's mean. */
+function typeRadius({ footprint }: FoliageTypeParams): number {
+  return footprint?.length ? footprint.reduce((a, b) => a + b, 0) / footprint.length : 0;
+}
+
+function clearAnchorsNear(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number,
+): FoliageAnchor[] | null {
+  if (!rule.clear?.length) return null;
+  const pad = Math.max(typeRadius(type), foliageContactReach(restContacts(rule, type))) * type.scaleMax[0];
+  return foliageAnchorsNear({ anchors: rule.clear, inner: 0, outer: 0 }, surface, minX - pad, minZ - pad, maxX + pad, maxZ + pad);
+}
+
+function insideTrunk(anchors: readonly FoliageAnchor[], x: number, z: number, radius: number): boolean {
+  return anchors.some((anchor) => {
+    const [distance, edge] = anchorDistance(anchor, x, z);
+    return distance < edge + radius;
+  });
+}
+
 /** A centre needs at least this much of its rule's masks (paint ramps, water and height / slope / noise bands). */
 const CENTRE_MIN_MASK = 0.5;
 
@@ -585,6 +637,9 @@ interface FoliageCentre {
   sink: number;
   /** On the ground (not floating on a water surface): it is seated on its outline. */
   grounded: boolean;
+  water: FoliageWaterSample | null;
+  /** It lies on its two ends ({@link restOnEnds}); `y` and `normal` are then its own. */
+  trunk?: FoliageTrunk;
 }
 
 function avoidsPaint(layers: readonly string[], surface: FoliageSurface, x: number, z: number): boolean {
@@ -620,14 +675,23 @@ function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: F
   return { y, normal, waterSample };
 }
 
-function foliageCentreAt(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre): FoliageCentre | null {
+function foliageCentreAt(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre,
+  near: () => { keepOut: readonly FoliageAnchor[] | null; clear: readonly FoliageAnchor[] | null },
+): FoliageCentre | null {
   const { x, z } = centre;
   const scale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size;
   const site = centreSite(rule, type, surface, x, z, scale);
   if (!site) return null;
+  const { keepOut, clear } = near();
+  if (keepOut?.length && foliageAroundWeight(keepOut, false, x, z) === 0) return null;
+  if (clear?.length && insideTrunk(clear, x, z, typeRadius(type) * scale)) return null;
+  const yaw = foliageYaw(type, centre.turn, surface, x, z, rule.water, site.waterSample);
+  const rest = restContacts(rule, type) && restAt(rule, type, surface, x, z, yaw, scale, site.waterSample, keepOut, clear);
+  if (rest === null) return null;
   return {
-    x, y: site.y, z, normal: site.normal, scale,
-    yaw: foliageYaw(type, centre.turn, surface, x, z, rule.water, site.waterSample),
+    x, y: rest?.y ?? site.y, z, normal: rest?.normal ?? site.normal, scale, yaw, water: site.waterSample,
+    ...(rest ? { trunk: rest.trunk } : {}),
     offset: type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * centre.lift,
     sink: (type.sink ?? 0) * centre.sink * scale + (rule.water?.groundInset ?? 0),
     grounded: rule.water?.anchor !== "surface",
@@ -647,11 +711,16 @@ function forEachCentre(
   const cluster = rule.cluster;
   if (!cluster?.centre) return;
   const stand = rule.stand;
-  const keepOut = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, maxX, maxZ) : null;
+  const reach = foliageContactReach(restContacts(rule, type)) * type.scaleMax[0];
+  // Looked up at the first centre its own ground and water take: most cells have none.
+  let found: ReturnType<Parameters<typeof foliageCentreAt>[4]> | undefined;
+  const near = () => found ??= {
+    keepOut: rule.around ? foliageAnchorsNear(rule.around, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach) : null,
+    clear: clearAnchorsNear(rule, type, surface, minX, minZ, maxX, maxZ),
+  };
   forEachFoliageClusterCentre(cluster, cluster.maskSeed ?? rule.seed | 0, minX, minZ, maxX, maxZ, (centre) => {
     if (stand && (centre.pick < stand.from || centre.pick >= stand.to)) return;
-    if (keepOut?.length && foliageAroundWeight(keepOut, false, centre.x, centre.z) === 0) return;
-    const at = foliageCentreAt(rule, type, surface, centre);
+    const at = foliageCentreAt(rule, type, surface, centre, near);
     if (at) visit(at);
   });
 }
@@ -667,28 +736,36 @@ function generateCentredCell(
   const matrices = new Float32Array(placed.length * 16);
   placed.forEach((at, index) => {
     // Seated here, not in foliageCentreAt: the rules growing round the instances need only where they stand.
-    const seat = at.grounded ? foliageSeatDrop(type, surface, at.x, at.y, at.z, at.normal, at.yaw, at.scale) : 0;
-    writeMatrix(matrices, index * 16, at.x, at.y - seat - at.sink, at.z, at.normal, type.alignToNormal, at.yaw, at.scale, at.offset);
+    const seat = at.grounded && !at.trunk ? foliageSeatDrop(type, surface, at.x, at.y, at.z, at.normal, at.yaw, at.scale) : 0;
+    writeMatrix(matrices, index * 16, at.x, at.y - seat - at.sink, at.z, at.normal, type.alignToNormal || !!at.trunk, at.yaw, at.scale, at.offset);
   });
   return { count: placed.length, matrices };
 }
 
-/** Reuse the accepted stand centres in this cell. The attachment follows the terrain normal at the trunk. */
+/** Reuse the accepted stand centres in this cell. The attachment follows the terrain normal at the trunk, or lies
+ * on its own two ends: bank roots run from the tree down to the water. */
 function generateAttachedCell(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, cellSize: number, maxInstances: number,
 ): GeneratedFoliageCell {
   const placed: FoliageCentre[] = [];
+  const contacts = restContacts(rule, type);
+  let clear: FoliageAnchor[] | null | undefined;
   for (const anchor of rule.attached!) {
     forEachCentre(anchor.rule, anchor.type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
       if (placed.length >= maxInstances) return;
       const site = centreSite(rule, type, surface, at.x, at.z, at.scale);
-      if (site) placed.push({ ...at, y: site.y, normal: site.normal });
+      if (!site) return;
+      const { trunk: _trunk, ...tree } = at;
+      const yaw = rule.water?.orientation ? foliageYaw({ ...type, randomYaw: false }, 0, surface, at.x, at.z, rule.water, site.waterSample) : at.yaw;
+      if (contacts) clear ??= clearAnchorsNear(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize) ?? [];
+      const rest = contacts && restAt(rule, type, surface, at.x, at.z, yaw, at.scale, site.waterSample, null, clear ?? null);
+      if (rest !== null) placed.push({ ...tree, yaw, y: rest?.y ?? site.y, normal: rest?.normal ?? site.normal, ...(rest ? { trunk: rest.trunk } : {}) });
     });
   }
   const matrices = new Float32Array(placed.length * 16);
-  placed.forEach(({ x, y, z, normal, yaw, scale }, index) => {
-    const seat = foliageSeatDrop(type, surface, x, y, z, normal, yaw, scale);
-    writeMatrix(matrices, index * 16, x, y - seat - (rule.water?.groundInset ?? 0), z, normal, type.alignToNormal, yaw, scale, 0);
+  placed.forEach(({ x, y, z, normal, yaw, scale, trunk }, index) => {
+    const seat = trunk ? 0 : foliageSeatDrop(type, surface, x, y, z, normal, yaw, scale);
+    writeMatrix(matrices, index * 16, x, y - seat - (rule.water?.groundInset ?? 0), z, normal, type.alignToNormal || !!trunk, yaw, scale, 0);
   });
   return { count: placed.length, matrices };
 }
@@ -703,10 +780,15 @@ export interface FoliageAnchor {
   readonly footprint: readonly number[] | null;
   readonly inner: number;
   readonly outer: number;
+  /** It lies on its two ends: distances are from this, not from an outline. */
+  readonly trunk?: FoliageTrunk;
+  /** The river's flow where it stands. */
+  readonly flowX?: number;
+  readonly flowZ?: number;
 }
 
 export function foliageAnchorReach(around: FoliageAroundParams, type: FoliageTypeParams): number {
-  const edge = type.footprint?.length ? Math.max(...type.footprint) : 0;
+  const edge = Math.max(type.footprint?.length ? Math.max(...type.footprint) : 0, foliageContactReach(type.contacts));
   return (edge + Math.max(around.inner, around.outer)) * Math.max(type.scaleMin[0], type.scaleMax[0]);
 }
 
@@ -717,7 +799,10 @@ function foliageAnchorsNear(around: FoliageAroundParams, surface: FoliageSurface
     const footprint = type.footprint?.length ? type.footprint : null;
     const reach = foliageAnchorReach(around, type);
     forEachCentre(rule, type, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach, (at) => {
-      anchors.push({ x: at.x, z: at.z, yaw: at.yaw, scale: at.scale, footprint, inner: around.inner, outer: around.outer });
+      anchors.push({
+        x: at.x, z: at.z, yaw: at.yaw, scale: at.scale, footprint, inner: around.inner, outer: around.outer,
+        ...(at.trunk ? { trunk: at.trunk } : {}), ...(at.water?.flowX !== undefined ? { flowX: at.water.flowX, flowZ: at.water.flowZ } : {}),
+      });
     });
   }
   return anchors;
@@ -734,21 +819,37 @@ export function foliageAnchorEdge(anchor: Pick<FoliageAnchor, "x" | "z" | "yaw" 
   return (outline[i]! * (1 - t) + outline[(i + 1) % outline.length]! * t) * anchor.scale;
 }
 
+/** Metres from the anchor (its centre, or the nearest point of its trunk), and its edge that way. */
+function anchorDistance(anchor: FoliageAnchor, x: number, z: number): [number, number] {
+  if (!anchor.trunk) return [Math.hypot(x - anchor.x, z - anchor.z), foliageAnchorEdge(anchor, x, z)];
+  const [tx, tz] = nearestOnTrunk(anchor.trunk, x, z);
+  return [Math.hypot(x - tx, z - tz), anchor.trunk.radius];
+}
+
+/** 0..1: how far toward the asked side of the current the point lies; 1 without a current. */
+function anchorSide(anchor: FoliageAnchor, side: FoliageAroundParams["side"], x: number, z: number): number {
+  if (!side || side === "all" || anchor.flowX === undefined) return 1;
+  const [tx, tz] = anchor.trunk ? nearestOnTrunk(anchor.trunk, x, z) : [anchor.x, anchor.z];
+  const along = ((x - tx) * anchor.flowX + (z - tz) * anchor.flowZ!) / Math.max(1e-6, Math.hypot(x - tx, z - tz));
+  return smoothstep((side === "upstream" ? -along : along) / 0.7);
+}
+
 /**
  * 0 inside any anchor's keep-out: its outline (turned and scaled) plus `inner` × its scale. Outside: with a reach
  * (`ring`), densest at the keep-out and gone at the outline plus `outer` × scale (the strongest anchor counts);
  * without one, 1.
  */
-export function foliageAroundWeight(anchors: readonly FoliageAnchor[], ring: boolean, x: number, z: number): number {
+export function foliageAroundWeight(
+  anchors: readonly FoliageAnchor[], ring: boolean, x: number, z: number, side?: FoliageAroundParams["side"],
+): number {
   let best = ring ? 0 : 1;
   for (const anchor of anchors) {
-    const distance = Math.hypot(x - anchor.x, z - anchor.z);
-    const edge = foliageAnchorEdge(anchor, x, z);
+    const [distance, edge] = anchorDistance(anchor, x, z);
     const inner = edge + anchor.inner * anchor.scale, outer = edge + anchor.outer * anchor.scale;
     if (distance < inner) return 0;
     if (!ring || distance >= outer) continue;
     const t = (distance - inner) / Math.max(1e-6, outer - inner);
-    best = Math.max(best, 1 - t * t * (3 - 2 * t));
+    best = Math.max(best, (1 - t * t * (3 - 2 * t)) * anchorSide(anchor, side, x, z));
   }
   return best;
 }
@@ -910,6 +1011,10 @@ export interface FoliageRuleParams {
   around?: FoliageAroundParams;
   /** Place at accepted ground centres of a stand, inheriting their scale and yaw. */
   attached?: FoliageAroundParams["anchors"];
+  /** Nothing of this rule stands inside these rules' instances (PRE-10: no fern through a fallen trunk). */
+  clear?: FoliageAroundParams["anchors"];
+  /** Lay each instance on the two ends its type names (`contacts`) and drop it where it does not fit (foliageRest.ts). */
+  restOnEnds?: boolean;
   /** Exclude terrain paint at or above 0.15 (forest, waterside, paths). */
   avoidPaint?: readonly string[];
 }
@@ -932,6 +1037,8 @@ export interface FoliageAroundParams {
   inner: number;
   /** The rule is densest at `inner` and gone at `outer` beyond the outline; 0: everywhere outside `inner` (it only keeps out). */
   outer: number;
+  /** With a reach, beside a river: only on the side the current leaves behind the anchor, or the side it arrives at. */
+  side?: "all" | "downstream" | "upstream";
 }
 
 /** Water bands, each with a smooth falloff. */
@@ -957,8 +1064,9 @@ export interface FoliageWaterBand {
 /** 0..1: how well a point with ground height `ground` fits the band. */
 export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {
   const at = (value: number, b: LakeBand | undefined): number => b ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1;
-  return at(sample.level - ground, band.depth) * at(sample.distance, band.distance)
-    * at(sample.shelter, band.shelter) * at(sample.bend ?? 0, band.bend);
+  const open = at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.bend ?? 0, band.bend);
+  // A river works its shelter out when asked.
+  return open > 0 && band.shelter ? open * at(sample.shelter, band.shelter) : open;
 }
 
 /** Instances per m² the rule places at full paint. */

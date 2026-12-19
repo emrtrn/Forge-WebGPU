@@ -23,7 +23,7 @@
  * (features/water/schema.ts); this module does not import the feature. Pure and deterministic.
  */
 import type { FoliageClusterParams } from "../../foliage/foliageCluster.ts";
-import type { FoliageRuleParams, FoliageWaterBand } from "../../foliage/proceduralFoliage.ts";
+import type { FoliageAroundParams, FoliageRuleParams, FoliageWaterBand } from "../../foliage/proceduralFoliage.ts";
 import type { FoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
 import { compileLakePlacementMasks, type LakeBrushLayer } from "./lakeBrushMask.ts";
 import { defaultLakeZones, type LakeBand, type LakeZoneBands, type LakeZoneId } from "./lakeZones.ts";
@@ -56,7 +56,11 @@ export interface LakeEcosystemLayerInput<Zone extends string = LakeZoneId> {
   readonly attachToStand?: string;
   readonly avoidPaint?: readonly string[];
   /** PLE-03: the layer grows round a `centre` layer's instances (its id) and never inside them. */
-  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
+  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number; readonly side?: FoliageAroundParams["side"] };
+  /** Lay the instances on their types' two end contacts (PRE-10). */
+  readonly restOnEnds?: boolean;
+  /** A One per Cluster layer the layers written after it stay out of (PRE-10: fallen trunks). */
+  readonly keepClear?: boolean;
 }
 
 export interface LakeEcosystemInput {
@@ -82,7 +86,8 @@ export interface LakeEcosystemRule {
   readonly stand?: string;
   readonly attachToStand?: string;
   /** The `centre` layer the rule grows round; {@link resolveLakeEcosystemAround} sets `rule.around` once the types are read. */
-  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number };
+  readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number; readonly side?: FoliageAroundParams["side"] };
+  readonly keepClear?: boolean;
 }
 
 export interface LakeEcosystemCompiled {
@@ -191,13 +196,16 @@ export function waterEcosystemRules<Zone extends string>(
       ...(noise.amount > 0 ? { noiseAmount: noise.amount, noiseScale: noise.scale } : {}),
       ...(layer.edgeScale < 1 ? { edgeScale: layer.edgeScale } : {}),
       ...(avoidPaint?.length ? { avoidPaint } : {}),
+      ...(layer.restOnEnds ? { restOnEnds: true } : {}),
     };
     const around = layer.around?.layer.trim();
     rules.push({
       id: `${prefix}:${id}/${layer.id}`, layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
       ...(name ? { stand: name } : {}),
       ...(attachToStand ? { attachToStand } : {}),
-      ...(around && !attachToStand ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer) } } : {}),
+      ...(around && !attachToStand ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer),
+        ...(layer.around!.side && layer.around!.side !== "all" ? { side: layer.around!.side } : {}) } } : {}),
+      ...(layer.keepClear && rule.cluster?.centre ? { keepClear: true } : {}),
     });
   }
   return { rules, skipped };
@@ -211,17 +219,30 @@ export function waterEcosystemRules<Zone extends string>(
  * A One per Cluster rule may itself keep out of another (PLE-06b: shore cobbles out of the boulders). Those are
  * resolved first, against the plain rules; every other rule then grows round the resolved ones, so gravel does
  * not grow round a cobble that was kept out.
+ *
+ * Every rule also stays out of the Keep Clear layers written before it (their own stand excepted), whatever it
+ * grows round.
  */
 export function resolveLakeEcosystemAround(
   rules: readonly LakeEcosystemRule[], typeOf: (foliageType: string) => FoliageTypeParams | null,
 ): LakeEcosystemCompiled {
   const centres = resolveAround(rules.filter((rule) => rule.rule.cluster?.centre), rules, typeOf);
-  const byLayer = new Map(centres.rules.map((rule) => [rule.layer, rule]));
+  const byLayer = new Map<string, LakeEcosystemRule>();
+  const clearOf = (rule: LakeEcosystemRule): LakeEcosystemRule => {
+    const clear = rules.slice(0, rules.findIndex(({ layer }) => layer === rule.layer)).flatMap(({ layer, stand }) => {
+      const solid = byLayer.get(layer);
+      const type = solid?.keepClear && !(stand && stand === rule.stand) ? typeOf(solid.foliageType) : null;
+      return type ? [{ rule: solid!.rule, type }] : [];
+    });
+    return clear.length ? { ...rule, rule: { ...rule.rule, clear } } : rule;
+  };
+  for (const rule of centres.rules) byLayer.set(rule.layer, clearOf(rule));
   const kept = rules.flatMap((rule) => !rule.rule.cluster?.centre ? [rule] : byLayer.has(rule.layer) ? [byLayer.get(rule.layer)!] : []);
   const others = resolveAround(rules.filter((rule) => !rule.rule.cluster?.centre), kept, typeOf);
   const resolved = rules.flatMap((rule) => {
-    const one = rule.rule.cluster?.centre ? byLayer.get(rule.layer) : others.rules.find((other) => other.layer === rule.layer);
-    return one ? [one] : [];
+    if (rule.rule.cluster?.centre) return byLayer.get(rule.layer) ?? [];
+    const one = others.rules.find((other) => other.layer === rule.layer);
+    return one ? [clearOf(one)] : [];
   });
   return { rules: resolved, skipped: [...centres.skipped, ...others.skipped] };
 }
@@ -251,7 +272,7 @@ function resolveAround(
       const type = typeOf(member.foliageType);
       return type ? [{ rule: member.rule, type }] : [];
     });
-    const { inner } = rule.around;
+    const { inner, side } = rule.around;
     // A One per Cluster rule only keeps out: a reach does not apply to its centres.
     const outer = rule.rule.cluster?.centre ? 0 : rule.around.outer;
     if (anchors.length === 0) {
@@ -261,7 +282,7 @@ function resolveAround(
       else skipped.push({ layer: rule.layer, reason: `around layer ${rule.around.layer} is not a placed One per Cluster layer` });
       continue;
     }
-    resolved.push({ ...rule, rule: { ...rule.rule, around: { anchors, inner, outer: outer > inner ? outer : 0 } } });
+    resolved.push({ ...rule, rule: { ...rule.rule, around: { anchors, inner, outer: outer > inner ? outer : 0, ...(side && outer > inner ? { side } : {}) } } });
   }
   return { rules: resolved, skipped };
 }

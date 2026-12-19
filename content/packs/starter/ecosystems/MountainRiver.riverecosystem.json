@@ -415,7 +415,7 @@
       "id": "branch-a",
       "zone": "bank",
       "foliageType": "ast_1288213bf0dcfded129ab14342f0315f",
-      "density": 0.006,
+      "density": 0.02,
       "orientation": "alongShore",
       "depth": {
         "enabled": true,
@@ -439,16 +439,23 @@
       },
       "around": {
         "layer": "boulder-a",
-        "inner": 0.75,
+        "inner": 0.1,
         "outer": 0
       },
-      "stand": "branches"
+      "groundInset": 0.01,
+      "restOnEnds": true,
+      "shelter": {
+        "enabled": true,
+        "min": 0.5,
+        "max": 1,
+        "falloff": 0.2
+      }
     },
     {
       "id": "branch-b",
       "zone": "bank",
       "foliageType": "ast_2bb1e9ac644414703d2565d8f27266ab",
-      "density": 0.006,
+      "density": 0.45,
       "orientation": "alongShore",
       "depth": {
         "enabled": true,
@@ -458,8 +465,8 @@
       },
       "distance": {
         "enabled": true,
-        "min": -2.4,
-        "max": -0.1,
+        "min": -3,
+        "max": 0.3,
         "falloff": 0.4
       },
       "slope": {
@@ -472,10 +479,12 @@
       },
       "around": {
         "layer": "boulder-a",
-        "inner": 0.75,
-        "outer": 0
+        "inner": 0.05,
+        "outer": 1.6,
+        "side": "upstream"
       },
-      "stand": "branches"
+      "groundInset": 0.01,
+      "restOnEnds": true
     }
   ]
 }

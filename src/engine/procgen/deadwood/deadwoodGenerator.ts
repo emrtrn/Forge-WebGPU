@@ -10,7 +10,7 @@ import { MeshBuilder, meshBounds, type ProcMesh } from "../mesh.ts";
 import { createStream } from "../random.ts";
 import { meshStats, type MeshStats } from "../stats.ts";
 import { normalizeCrownParams } from "../tree/crown/crownParams.ts";
-import { addScaled, createStemSampler, perpendicular, type TreeStem } from "../tree/stems.ts";
+import { addScaled, arcLengths, createStemSampler, perpendicular, type TreeStem } from "../tree/stems.ts";
 import { cross, dot, unit, type Vec3 } from "../vector.ts";
 
 export type DeadwoodKind = "stump" | "log" | "branch";
@@ -70,6 +70,7 @@ export type DeadwoodResult =
       collider: ConvexCollider | null;
       stats: { bark: MeshStats; heartwood: MeshStats | null; triangles: number }[];
       bounds: { min: Vec3; max: Vec3 };
+      contacts: number[];
     }
   | { ok: false; report: { code: "budget" | "collider-failed"; message: string } };
 
@@ -385,7 +386,29 @@ function buildLod(params: DeadwoodParams, pieces: readonly DeadwoodPiece[], lod:
   return { bark: barkMesh, heartwood: heartMesh };
 }
 
-function groundAndMeasure(lods: DeadwoodLodMesh[], embedDepth: number, kind: DeadwoodKind): { min: Vec3; max: Vec3 } {
+function endContacts(piece: DeadwoodPiece, shiftY: number): number[] {
+  const { stem, buttress } = piece;
+  const sampler = createStemSampler(stem);
+  const a = sampler(0.06), b = sampler(0.94);
+  const dx = b.point[0] - a.point[0], dz = b.point[2] - a.point[2];
+  const length = Math.hypot(dx, dz);
+  const distances = arcLengths(stem.points);
+  let halfWidth = 0;
+  for (let i = 0; i < stem.points.length; i++) {
+    const [x, , z] = stem.points[i]!;
+    // Across the line only: the tips past the contacts are length, not width.
+    const distance = Math.abs((z - a.point[2]) * dx - (x - a.point[0]) * dz) / length;
+    const lobeDecay = Math.max(0, 1 - distances[i]! / stem.length / 0.45) ** 2;
+    halfWidth = Math.max(halfWidth, distance + stem.radii[i]! * (1 + buttress * lobeDecay));
+  }
+  return [
+    a.point[0], a.point[1] - a.radius + shiftY, a.point[2],
+    b.point[0], b.point[1] - b.radius + shiftY, b.point[2],
+    halfWidth,
+  ];
+}
+
+function groundAndMeasure(lods: DeadwoodLodMesh[], embedDepth: number, kind: DeadwoodKind): { bounds: MeshBounds; shiftY: number } {
   const combined = (lod: DeadwoodLodMesh): MeshBounds => {
     const b0 = meshBounds(lod.bark);
     if (!lod.heartwood) return b0;
@@ -395,9 +418,10 @@ function groundAndMeasure(lods: DeadwoodLodMesh[], embedDepth: number, kind: Dea
       max: [Math.max(b0.max[0], b1.max[0]), Math.max(b0.max[1], b1.max[1]), Math.max(b0.max[2], b1.max[2])],
     };
   };
+  let shiftY = 0;
   if (kind !== "stump") {
     const minY = combined(lods[0]!).min[1];
-    const shiftY = -embedDepth - minY;
+    shiftY = -embedDepth - minY;
     for (const lod of lods) {
       for (const mesh of [lod.bark, lod.heartwood]) {
         if (!mesh) continue;
@@ -405,7 +429,7 @@ function groundAndMeasure(lods: DeadwoodLodMesh[], embedDepth: number, kind: Dea
       }
     }
   }
-  return combined(lods[0]!);
+  return { bounds: combined(lods[0]!), shiftY };
 }
 
 type MeshBounds = ReturnType<typeof meshBounds>;
@@ -420,7 +444,7 @@ export function generateDeadwood(
   const params = normalizeDeadwoodParams(input, options.linkedTree);
   const pieces = buildSkeleton(params);
   const lods = params.lods.map((lod) => buildLod(params, pieces, lod));
-  const bounds = groundAndMeasure(lods, params.embedDepth, params.kind);
+  const { bounds, shiftY } = groundAndMeasure(lods, params.embedDepth, params.kind);
 
   const stats = lods.map((lod, index) => {
     const bark = meshStats(lod.bark);
@@ -454,5 +478,6 @@ export function generateDeadwood(
     collider,
     stats: stats.map(({ bark, heartwood, triangles }) => ({ bark, heartwood, triangles })),
     bounds,
+    contacts: params.kind === "stump" ? [] : endContacts(pieces[0]!, shiftY),
   };
 }
