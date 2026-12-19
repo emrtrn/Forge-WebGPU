@@ -1,9 +1,9 @@
-// The analog instrument cluster (hız, devir, vites, lambalar) of the vehicle the
+// The analog instrument cluster (hız, devir, vites, lambalar, yol sayacı) of the vehicle the
 // player drives. It needs the browser's HUD overlay: a headless boot has none and
 // the subsystem stays idle.
 
 import { defineFeature, defineSubsystem, parseComponentTypeTag, type ComponentData, type WorldActor } from "../../core/index.ts";
-import { readVehicleDashboard, rpmDial, speedDial } from "../../engine/physics/vehicle/vehicleDashboard.ts";
+import { advanceTrip, readVehicleDashboard, rpmDial, speedDial } from "../../engine/physics/vehicle/vehicleDashboard.ts";
 import { VehicleHeadlightsKey, VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { PlayerServiceKey } from "../../gameplay/player/playerSpawn.ts";
 import { BrowserUiHostKey } from "../../runtime/ui/uiHost.ts";
@@ -25,6 +25,8 @@ export default defineFeature({
       const host = world.services.get(BrowserUiHostKey);
       if (!host) return {};
       let shown: { readonly key: string; readonly view: VehicleDashboardView } | null = null;
+      // Meters driven per vehicle this play session; it lives and dies with the world.
+      const trips = new Map<string, number>();
       const hide = () => { shown?.view.dispose(); shown = null; };
       return {
         tick(_group, dt) {
@@ -44,9 +46,11 @@ export default defineFeature({
               rpm: maxRpm === null ? null : rpmDial(maxRpm), scale: settings.scale,
             }) };
           }
-          shown.view.update(readVehicleDashboard(state, settings.speedUnit, world.services.get(VehicleHeadlightsKey)?.enabled(actor.id) === true), dt);
+          const trip = advanceTrip(trips.get(actor.id) ?? 0, state.forwardSpeed, dt);
+          trips.set(actor.id, trip);
+          shown.view.update(readVehicleDashboard(state, settings.speedUnit, world.services.get(VehicleHeadlightsKey)?.enabled(actor.id) === true, trip), dt);
         },
-        endPlay: hide,
+        endPlay() { hide(); trips.clear(); },
         dispose: hide,
       };
     },

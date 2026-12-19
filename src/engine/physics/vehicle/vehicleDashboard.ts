@@ -27,13 +27,31 @@ export interface DashboardReadout {
   readonly handbrake: boolean;
   readonly slip: boolean;
   readonly headlights: boolean;
+  /** Distance driven this play session, in meters (the trip odometer). */
+  readonly tripMeters: number;
 }
 
 export function speedInUnit(metersPerSecond: number, unit: DashboardSpeedUnit): number {
   return Math.abs(metersPerSecond) * (unit === "mph" ? MPS_TO_MPH : MPS_TO_KMH);
 }
 
-export function readVehicleDashboard(state: VehicleState, unit: DashboardSpeedUnit, headlights: boolean): DashboardReadout {
+/** A frame longer than this (a stalled tab, a breakpoint) counts as this long toward the trip. */
+const MAX_TRIP_STEP_SECONDS = 0.1;
+const METERS_PER_MILE = 1609.344;
+
+/** The trip distance after `dt` more seconds at `forwardSpeed` (m/s); driving backwards counts too. */
+export function advanceTrip(meters: number, forwardSpeed: number, dt: number): number {
+  if (!Number.isFinite(forwardSpeed) || !Number.isFinite(dt) || dt <= 0) return meters;
+  return meters + Math.abs(forwardSpeed) * Math.min(dt, MAX_TRIP_STEP_SECONDS);
+}
+
+/** The trip odometer's digits in the cluster's unit: 12.34 up to 100, then one decimal, then whole numbers. */
+export function formatTrip(meters: number, unit: DashboardSpeedUnit): string {
+  const distance = Math.max(0, Number.isFinite(meters) ? meters : 0) / (unit === "mph" ? METERS_PER_MILE : 1000);
+  return distance < 100 ? distance.toFixed(2) : distance < 1000 ? distance.toFixed(1) : String(Math.round(distance));
+}
+
+export function readVehicleDashboard(state: VehicleState, unit: DashboardSpeedUnit, headlights: boolean, tripMeters = 0): DashboardReadout {
   const drivetrain = state.drivetrain;
   const gear = drivetrain === null ? null
     : drivetrain.shiftTimeRemaining > 0 ? "N"
@@ -46,6 +64,7 @@ export function readVehicleDashboard(state: VehicleState, unit: DashboardSpeedUn
     handbrake: state.telemetry?.input.handbrake === true,
     slip: state.wheels.some((wheel) => (wheel.tractionSlip ?? 0) > SLIP_LAMP_THRESHOLD),
     headlights,
+    tripMeters,
   };
 }
 

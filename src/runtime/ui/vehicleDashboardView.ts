@@ -1,9 +1,9 @@
 // The analog instrument cluster of a driven vehicle (a work truck's dash, not a
-// race car's): a speedometer, a tachometer, a gear window and three lamps,
+// race car's): a speedometer, a tachometer, a gear window, three lamps and a trip odometer,
 // drawn as one SVG. What the dials show is `engine/physics/vehicle/vehicleDashboard.ts`.
 
 import {
-  DIAL_START_DEG, dialAngle, type DashboardReadout, type DashboardSpeedUnit, type DialModel,
+  DIAL_START_DEG, dialAngle, formatTrip, type DashboardReadout, type DashboardSpeedUnit, type DialModel,
 } from "../../engine/physics/vehicle/vehicleDashboard.ts";
 
 export interface VehicleDashboardOptions {
@@ -97,6 +97,9 @@ export function vehicleDashboardMarkup(options: VehicleDashboardOptions): string
     + `<text x="302" y="94" fill="${DIM}" font-size="9" letter-spacing="1.2" text-anchor="middle">GEAR</text>`
     + `<text data-dash="gear" x="302" y="134" fill="${AMBER}" font-size="42" font-weight="700" text-anchor="middle" style="filter:drop-shadow(0 0 4px #ff9f2a99)">${options.rpm ? "1" : "–"}</text>`
     + lamps
+    + `<rect x="256" y="212" width="92" height="30" rx="6" fill="#07090a" stroke="#3a4044" stroke-width="2"/>`
+    + `<text x="302" y="223" fill="${DIM}" font-size="8" letter-spacing="1.2" text-anchor="middle">TRIP</text>`
+    + `<text data-dash="trip" x="302" y="237" fill="${AMBER}" font-size="14" font-weight="700" text-anchor="middle" style="filter:drop-shadow(0 0 3px #ff9f2a88)">${formatTrip(0, options.unit)} ${unit === "mph" ? "mi" : "km"}</text>`
     + `</svg>`;
 }
 
@@ -111,10 +114,11 @@ export function createVehicleDashboard(parent: HTMLElement, options: VehicleDash
   element.innerHTML = vehicleDashboardMarkup(options);
   const find = (name: string): SVGElement | null => element.querySelector<SVGElement>(`[data-dash="${name}"]`);
   const speedNeedle = find("speed-needle"), rpmNeedle = find("rpm-needle");
-  const speedValue = find("speed-value"), gear = find("gear");
+  const speedValue = find("speed-value"), gear = find("gear"), trip = find("trip");
   const lamps = new Map(LAMPS.map((lamp) => [lamp.key, { node: find(`lamp-${lamp.key}`), on: lamp.on }]));
   let speedAngle = DIAL_START_DEG, rpmAngle = DIAL_START_DEG;
-  let shownSpeed = "", shownGear = "";
+  let shownSpeed = "", shownGear = "", shownTrip = "";
+  const tripUnit = options.unit === "mph" ? "mi" : "km";
   const place = (needle: SVGElement | null, at: { cx: number; cy: number }, angle: number) =>
     needle?.setAttribute("transform", `translate(${at.cx} ${at.cy}) rotate(${round(angle)})`);
   parent.append(element);
@@ -132,6 +136,8 @@ export function createVehicleDashboard(parent: HTMLElement, options: VehicleDash
       }
       const speed = String(Math.round(readout.speed));
       if (speedValue && speed !== shownSpeed) { speedValue.textContent = speed; shownSpeed = speed; }
+      const odometer = `${formatTrip(readout.tripMeters, options.unit)} ${tripUnit}`;
+      if (trip && odometer !== shownTrip) { trip.textContent = odometer; shownTrip = odometer; }
       const label = readout.gear ?? "–";
       if (gear && label !== shownGear) {
         gear.textContent = label;

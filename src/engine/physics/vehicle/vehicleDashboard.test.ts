@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  DIAL_START_DEG, DIAL_SWEEP_DEG, dialAngle, readVehicleDashboard, rpmDial, speedDial, speedInUnit,
+  DIAL_START_DEG, DIAL_SWEEP_DEG, advanceTrip, dialAngle, formatTrip, readVehicleDashboard, rpmDial, speedDial, speedInUnit,
 } from "./vehicleDashboard.ts";
 import type { VehicleState, VehicleWheelState } from "./vehicleTypes.ts";
 
@@ -65,4 +65,23 @@ test("the tachometer reads in thousands and reddens from 92% of the engine's lim
   expect(dial.redZone!.from).toBeCloseTo(dialAngle(2760, 3500), 6);
   expect(dial.redZone!.to).toBe(DIAL_START_DEG + DIAL_SWEEP_DEG);
   expect(rpmDial(6500).max).toBe(7500);
+});
+
+test("the trip adds distance in either direction, ignores bad frames and caps a stalled one", () => {
+  expect(advanceTrip(0, 20, 0.05)).toBeCloseTo(1, 9);
+  expect(advanceTrip(1, -20, 0.05)).toBeCloseTo(2, 9);
+  expect(advanceTrip(5, 20, 0)).toBe(5);
+  expect(advanceTrip(5, 20, Number.NaN)).toBe(5);
+  expect(advanceTrip(5, Number.NaN, 0.016)).toBe(5);
+  expect(advanceTrip(0, 20, 10)).toBeCloseTo(2, 9);
+  expect(readVehicleDashboard(state({ forwardSpeed: 1 }), "kmh", false, 123).tripMeters).toBe(123);
+});
+
+test("the trip reads in the cluster's unit with fewer decimals as it grows", () => {
+  expect(formatTrip(0, "kmh")).toBe("0.00");
+  expect(formatTrip(1234, "kmh")).toBe("1.23");
+  expect(formatTrip(123_456, "kmh")).toBe("123.5");
+  expect(formatTrip(1_234_567, "kmh")).toBe("1235");
+  expect(formatTrip(1609.344, "mph")).toBe("1.00");
+  expect(formatTrip(-5, "kmh")).toBe("0.00");
 });
