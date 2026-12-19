@@ -12,7 +12,18 @@
     "controller": {
       "type": "forge.vehicleController@1",
       "cameraDistance": 11,
-      "pivotHeight": 2.2
+      "pivotHeight": 2.2,
+      "farCameraDistance": 22,
+      "cockpitEye": [0.45, 2.15, 0.5],
+      "cockpitFov": 75,
+      "bumperEye": [0, 1.15, 3.3],
+      "bumperFov": 80
+    },
+    "dashboard": {
+      "type": "forge.vehicleDashboard@1",
+      "speedUnit": "kmh",
+      "speedDialMax": 220,
+      "scale": 1
     },
     "chassis": {
       "type": "forge.collider@1",

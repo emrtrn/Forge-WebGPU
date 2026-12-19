@@ -41,6 +41,15 @@ export interface VehicleCameraSettings {
   readonly pitchMaxDeg: number;
   readonly probeRadius: number;
   readonly followHeading: boolean;
+  readonly farCameraDistance: number;
+  /** Driver's eye and the front bumper camera, in the vehicle's own space. */
+  readonly cockpitEye: readonly [number, number, number];
+  readonly cockpitFov: number;
+  readonly bumperEye: readonly [number, number, number];
+  readonly bumperFov: number;
+  /** How far the mouse turns the head in the attached views. */
+  readonly interiorLookYawDeg: number;
+  readonly interiorLookPitchDeg: number;
 }
 
 export interface TopDownCameraSettings {

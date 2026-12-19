@@ -27,6 +27,8 @@ export const DEFAULT_INPUT_BINDINGS: ActionBindings = {
   ArrowRight: "move-right",
   KeyE: "interact",
   KeyF: "toggle-headlights",
+  // Cycles a vehicle's driving cameras (chase, far chase, cockpit, bumper).
+  KeyC: "switch-camera",
   KeyQ: "emote",
   Space: "jump",
   ShiftLeft: "sprint",

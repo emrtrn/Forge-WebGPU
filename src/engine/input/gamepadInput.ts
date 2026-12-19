@@ -45,6 +45,7 @@ export const GAMEPAD_AXIS_BINDINGS: AxisBindings = {
 export const GAMEPAD_BUTTON_BINDINGS: ActionBindings = {
   Pad_A: "jump",
   Pad_X: "interact",
+  Pad_Y: "switch-camera",
   Pad_B: "emote",
   Pad_RB: "sprint",
   Pad_RT: "fire",

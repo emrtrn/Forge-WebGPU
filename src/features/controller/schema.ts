@@ -4,7 +4,7 @@
 // Defaults are the pilots' values (Starter TPS and vehicle, FPS Sandbox M1,
 // samples/rts; the top-down zoom, edge band and pan speeds are Forge's).
 
-import { assetRef, bool, defineComponent, defineJsonAssetType, num, text, type ComponentData, type FieldValues } from "../../core/index.ts";
+import { assetRef, bool, defineComponent, defineJsonAssetType, num, text, vec3, type ComponentData, type FieldValues } from "../../core/index.ts";
 
 const sensitivity = (value: number) => num({
   default: value, min: 0, max: 0.02, step: 0.0001, label: "Look Sensitivity", hint: "Fare pikseli başına dönüş, radyan.",
@@ -46,7 +46,14 @@ export const VehicleController = defineComponent("forge.vehicleController", 1, {
   pitchMaxDeg: num({ default: 37.2, min: -89, max: 89, step: 0.1, label: "Pitch Max (°)", hint: "Kameranın en yukarı bakışı, derece." }),
   probeRadius,
   followHeading: bool({ default: true, hint: "Araç dönünce kamera da onunla döner." }),
-}, { label: "Vehicle Controller", hint: "Sürüş kamerası. Sürüş girdisi Vehicle bileşeninin Player Input ayarındadır; Interact araçtan indirir." });
+  farCameraDistance: num({ default: 13, min: 0, max: 100, slider: [0, 40], step: 0.1, hint: "Uzak takip kamerasının aracın arkasındaki mesafesi, metre. C tuşu kameralar arasında geçer." }),
+  cockpitEye: vec3({ default: [0.35, 1.25, 0.2], min: -50, max: 50, hint: "Kabin içi kamerasının araç uzayındaki konumu (x sol, y yukarı, z ileri), metre." }),
+  cockpitFov: fov(75),
+  bumperEye: vec3({ default: [0, 0.7, 2.4], min: -50, max: 50, hint: "Tampon kamerasının araç uzayındaki konumu (x sol, y yukarı, z ileri), metre." }),
+  bumperFov: fov(80),
+  interiorLookYawDeg: num({ default: 120, min: 0, max: 180, step: 1, label: "Interior Look Yaw (°)", hint: "Kabin içi ve tampon kameralarında fareyle sağa ve sola en çok bakılan açı, derece." }),
+  interiorLookPitchDeg: num({ default: 50, min: 0, max: 89, step: 1, label: "Interior Look Pitch (°)", hint: "Kabin içi ve tampon kameralarında fareyle yukarı ve aşağı en çok bakılan açı, derece." }),
+}, { label: "Vehicle Controller", hint: "Sürüş kamerası: takip, uzak takip, kabin içi ve tampon. C tuşu sırayla geçer. Sürüş girdisi Vehicle bileşeninin Player Input ayarındadır; Interact araçtan indirir." });
 
 export const TopDownCamera = defineComponent("forge.topDownCamera", 1, {
   yawDeg: num({ default: 0, min: -180, max: 180, step: 1, label: "Yaw (°)", hint: "Kameranın sabit pusula yönü; 0 = -Z'ye bakar." }),
