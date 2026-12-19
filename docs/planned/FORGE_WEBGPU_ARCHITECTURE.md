@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.168 · 2026-12-19 — §4.10 Yüzey.1 bölge sorgusu, çakışmalar ve fırça kaydı.
+**Güncelleme** v1.169 · 2026-12-19 — §4.10 Yüzey.2 bölgesel geometri, kenar geçişleri ve ayrıntılı yüzey normalleri.
+
+**Önceki güncelleme** v1.168 · 2026-12-19 — §4.10 Yüzey.1 bölge sorgusu, çakışmalar ve fırça kaydı.
 
 **Önceki güncelleme** v1.167 · 2026-12-19 — §4.10 Yüzey.0 arazi yüzeyi referans ölçümü.
 
@@ -2922,6 +2924,9 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   yakalama, terrain haritası, hız kontrolü 5a / 6 (kullanıcı kararı).
 
 ### 4.10 Kalite altyapısı
+
+- **Bölgesel geometri (Yüzey.2, 2026-12-19).** [TerrainView.setSurfaceRegions](../../src/render/sync/terrainView.ts) dünya koordinatlarında kaynakları ve isteğe bağlı sabit yatak sınırlarını alır. Yalnız boya veya işlenmiş kaynaklar geometri istemez. [Bölge sorgusu](../../src/engine/terrain/regionalLod.ts) kesişen parçada en fazla üç alt seviye ister. Mutlak hedef aralığı ve üst üste binebilen göreli kot farkları görünürlük ve gölge kutularına girer. [Seçici](../../src/engine/terrain/terrainLod.ts) komşu parçalar arasında en fazla bir seviye bırakır. İnce kenardaki tek indisli noktaları kaba ızgaraya taşır ve eşleşen kaba kenarı kilitler. Sabit yataklar seçilen seviyeyi kamera uzaklaşınca da korur.
+- **Kot ve aydınlatma.** [Yükseklik ızgarası](../../src/render/materials/terrainRegional.ts) taban üçgeninden farkı R32F olarak tutar. Pencere araziye hizalı 16 × 16 örneklik bloklarla kayar, ortak örnekleri kullanır ve en fazla 416 × 416 örnek taşır. Hareket, düzenleme ve tile değişimlerini [görünüm bağlantısı](../../src/render/sync/terrainRegionGeometry.ts) izler. Ayrıntı kamera uzaklığı taban aralığının 16 katından 24 katına çıkarken yumuşakça azalır. Işıklı geçiş, gölge ve ölçüm aynı yer değiştirmeyi kar ve izlerden önce uygular. Normallerde komşu kot farklarının merkezî türevi ile uzaklığa bağlı azalma birlikte hesaba katılır. Bu aşamada etkinleştirme isteğe bağlıdır. Kayıtlı dünya, yol üretimi ve fizik yüzeyi değişmez.
 
 - **Bölgesel arazi sorgusu (Yüzey.1, 2026-12-19).** [Sorgu](../../src/engine/terrain/regionalTerrain.ts) bellekteki taban kotunu ve boya ağırlıklarını okur. Temel aralığı koruyan kanal aynen kalır. [Spline, çokgen ve fırça](../../src/engine/terrain/surfaceRegions.ts) için çözünürlük kanal başına etkin en ince aralıktır. İçerik artan öncelik ve eşitlikte kararlı bölge kimliği sırasıyla uygulanır. Aynı yatağın (`bedId`) eş öncelikli parçaları tek kot etkisi üretir. Hedef, kotların etki ağırlıklı ortalaması, etki ise en büyük paydır. [Dizin](../../src/engine/terrain/surfaceRegionIndex.ts) eski ve yeni sınırları geçişleriyle ayrı bildirir. Bölge kaldırılınca sorgu kalan kaynakları tabandan başlayarak yeniden birleştirir.
 - **Kaynağın korunması.** Eski dünyada kaynak bulunmazsa kayıtlı tile verisi geçerlidir. Şema 1 hangi spline'ın işlendiğini bildirmez. Tabanın kökenini açıkça veren bir kaynak kümesi (`bakedSources`) yoksa kayıtlı spline kimlikleri işlenmiş sayılır. [Elle düzenleme kaydı](../../src/engine/terrain/surfaceEdits.ts) v1 yalnız fırça girdilerini ve kot ile boyanın ayrı dayanak sürümlerini taşır. Boya sürümü katman sırasını da kapsar. Değişen kanaldaki darbeler özgün girdileriyle çakışma listesine ayrılır. Çözülmeden yalnız uyumlu alt kümeyi kaydetmek veri kaybettirir. Üretilebilen kaynaklar ve çizim sayfaları bu kayda girmez. Yüzey.13'te dosya revizyonları ile `TerrainEditSession` kayıt ve onay denetimleri ayrıca korunacak.

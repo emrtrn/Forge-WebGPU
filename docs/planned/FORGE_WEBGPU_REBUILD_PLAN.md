@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.37 · 2026-12-19 — [Yüzey.1](#arazi-yuzeyi) bölge sorgusu ve kayıt denemeleri tamamlandı. Sırada Yüzey.2 bölgesel geometri var.
+**Güncelleme** v3.38 · 2026-12-19 — [Yüzey.2](#arazi-yuzeyi) bölgesel geometri doğrulandı. Sırada Yüzey.3 bölgesel boya var.
+
+**Önceki güncelleme** v3.37 · 2026-12-19 — [Yüzey.1](#arazi-yuzeyi) bölge sorgusu ve kayıt denemeleri tamamlandı. Sırada Yüzey.2 bölgesel geometri var.
 
 **Önceki güncelleme** v3.36 · 2026-12-19 — [Yüzey.0](#arazi-yuzeyi) referansları tamamlandı. Sırada Yüzey.1 bölge tanımı ve kalıcı veri denemeleri var.
 
@@ -965,7 +967,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ### Faz Yüzey — World Builder ve Landscape için bölgesel arazi detaylandırma sistemi
 
-**19 Aralık 2026 · Yüzey.0 ve Yüzey.1 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
+**19 Aralık 2026 · Yüzey.0–2 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
 
 **Ortak hedef.** World Builder'ın ürettiği ve Landscape'te elle oluşturulan çok parçalı araziler aynı bölgede geometri ve boya çözünürlüğünü bağımsız seçebilsin. Örneğin bir nehir kıvrımında hem yatak hem çakıl sınırı sıklaşırken, düz bir tarlada yalnız ürün sınırı daha ince boyanabilsin. Maliyet görünür bölge ve değişen sayfalarla sınırlı kalsın.
 
@@ -1055,11 +1057,28 @@ Seyrek kayıtta son darbeyi geri almak için ayrıca sırasıyla 3.663, 2.607 ve
 
 ##### Yüzey.2 · Bölgesel geometri ve gerçek yükseklik ayrıntısı
 
-- [ ] [Arazi LOD seçicisini](../../src/engine/terrain/terrainLod.ts) birden fazla bölgenin etki alanıyla çalıştır. Tüm bölgeleri saran tek bir dikdörtgen yerine parça bazında kesişim sorgula. 2 m temelde 1 m, 50 cm ve 25 cm aralıkları karşılaştır. Farklı temel aralıklarda erişilebilen en ince seviyeyi raporla.
-- [ ] Yeni noktalarda kaynak profilden yükseklik farkı hesapla. Sabit su yatağı geometrisi, kar ve tekerlek izleriyle birlikte dene. Yer değiştirme sınırlarını görünürlük ve gölge hesabına kat. Normalleri ayrıntılı yüzeyden türet.
-- [ ] Komşu parçaların seviyelerini ve dış kenar geçişlerini eşleştir. Dar bir koridor, içi geniş çokgen ve tek fırça darbesinde değişen üçgen sayısını, etki alanı dışında kalan ek geometriyi ve kamera hareketindeki kot farkını ölç.
+- [x] [Arazi LOD seçicisini](../../src/engine/terrain/terrainLod.ts) birden fazla bölgenin etki alanıyla çalıştır. Tüm bölgeleri saran tek bir dikdörtgen yerine parça bazında kesişim sorgula. 2 m temelde 1 m, 50 cm ve 25 cm aralıkları karşılaştır. Farklı temel aralıklarda erişilebilen en ince seviyeyi raporla.
+- [x] Yeni noktalarda kaynak profilden yükseklik farkı hesapla. Sabit su yatağı geometrisi, kar ve tekerlek izleriyle birlikte dene. Yer değiştirme sınırlarını görünürlük ve gölge hesabına kat. Normalleri ayrıntılı yüzeyden türet.
+- [x] Komşu parçaların seviyelerini ve dış kenar geçişlerini eşleştir. Dar bir koridor, içi geniş çokgen ve tek fırça darbesinde değişen üçgen sayısını, etki alanı dışında kalan ek geometriyi ve kamera hareketindeki kot farkını ölç.
 
 **Kabul.** Yakın alanda tanımlı kesite göre düşey sapma için ilk hedef p95 ≤ 2 cm. Sınırda çatlak ve ani sıçrama yok. Kamera geri döndüğünde yüzey aynı. Yalnız boya isteyen bölge ek üçgen üretmiyor. Sürüş kabulü Yüzey.6'da yapılır.
+
+**19 Aralık 2026 · Yüzey.2 teknik kontrolü.** [CPU ölçümü](../../tests/smoke/yuzey/geometry.mjs) için `node tests/smoke/yuzey/geometry.mjs`. İki tile'lık düz arazinin taban aralığı 2 m. Her satırda sonuçlar **1 m / 50 cm / 25 cm** sırasıyla verildi. Hata hesabı, kaynağın geçişi dahil etki alanında ve merkezin 24 m çevresindeki 8.192 ızgara dışı noktayı kullanır.
+
+| Kaynak | p95 düşey hata (cm) | Gönderilen ek üçgen | Etki alanı dışındaki ek yüzey üçgeni |
+|---|---:|---:|---:|
+| 2,4 m patika | 4,843 / 1,669 / 0,545 | 30.720 / 92.160 / 276.480 | 23.322 / 64.872 / 141.209 |
+| Eğimli çokgen | 0,811 / 0,181 / 0,048 | 15.360 / 107.520 / 314.880 | 6.777 / 55.130 / 100.143 |
+| Tek yükseltme darbesi | 0,917 / 0,231 / 0,054 | 15.360 / 61.440 / 92.160 | 12.026 / 48.166 / 70.370 |
+| Yalnız boya | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Tabanda 20.480 üçgen gönderildi. Gönderim sayısı kenar perdelerini ve sıfır alanlı üçgenleri içerir. Dış alan sütunu bunları çıkarır ve yüzey üçgenlerini ağırlık merkezine göre sınıflandırır. Özellikle küçük fırçada fazladan geometrinin büyük bölümü etki alanı dışında kalıyor. Ayrık 25 cm ve 1 m kaynaklar arasındaki boşluk 2 m kaldı. Üç alt seviyede 0,5 / 1 / 2 / 4 / 8 m tabanlardan sırasıyla 6,25 / 12,5 / 25 / 50 / 100 cm aralığa ulaşıldı.
+
+**Geçişler.** Her koşuda 545 kamera konumu ve 128 kot sondası kullanıldı. Ölçülen ortak kenarlarda, seçim değiştiğinde aynı kamera konumundaki iki geometri arasında ve dönüşte tekrarlanan 272 konumda kot farkı sıfırdı. 32–48 m arasında ayrıntı kademeli azalırken kameranın 1 m hareketi başına en büyük kot değişimi patikada 2,65 cm, çokgende 11,19 cm, fırçada 4,16 cm oldu.
+
+**Gerçek WebGPU.** [GPU kontrolü](../../tests/smoke/yuzey/geometryGpu.mjs) için `node tests/smoke/yuzey/geometryGpu.mjs .forge-cache/pri/yuzey0-1219`. Chrome, High, NVIDIA Ampere, geçici SurfaceFlat kopyası. 16 × 16 m alanın her metresinde 16 piksel örneklendi. Etki alanı içindeki p95 hata patikada 3,53 / 1,68 / 0,59 cm, çokgenin düzleminde 0,05 / 0,05 / 0,05 cm, fırçada 0,76 / 0,22 / 0,07 cm oldu. CPU taraması ayrıca çokgenin dış geçişini kapsıyor. 50 cm, bu üç örneğin tamamında 2 cm hedefini tutan en seyrek aday. Patikanın bu aralıktaki tekil en büyük GPU hatası 4,52 cm.
+
+Birleşik denemede sabit yatak bölgesinin 50 cm aralığı korundu. Kar ve iki yapay tekerlek izinin ölçülen en büyük kot etkileri sırasıyla 40,63 ve 8,79 cm oldu. 80 × 80 m yakın ve uzak ölçümlerde açık piksel kalmadı. Kamera geri geldiğinde yükseklikler aynıydı. Azalma bandındaki 12,5 cm kamera adımı en fazla 3,42 mm fark üretti ve dönüş farkı sıfırdı. GPU ile çizilen üçgenin CPU hesabı arasındaki en büyük fark 0,57 mm'nin altında kaldı. Bu deney isteğe bağlı çizim yolunu doğrular. Yol üretimi, gerçek araç sürüşü ve performans kabulü Yüzey.5–7'de kalır.
 
 ##### Yüzey.3 · Bölgesel yüksek çözünürlüklü boya
 
@@ -1295,6 +1314,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+19 Aralık 2026 — v3.38 · [Yüzey.2](#arazi-yuzeyi) tamamlandı. Bölge başına geometri seçimi, yükseklik farkları ve kenar geçişleri bağlandı. İki tile üzerinde gerçek WebGPU ile patikanın p95 hatası 50 cm aralıkta 1,68 cm oldu. Sırada Yüzey.3 var.
 
 19 Aralık 2026 — v3.37 · [Yüzey.1](#arazi-yuzeyi) tamamlandı. Spline, çokgen ve fırça aynı sorguda birleşti. İki kanalda ayrı çakışma denetimi yapan sürümlü fırça geçmişi seçildi. Kopyadaki dokuz örnek Node, editör ve Play'de eşleşti. Sırada Yüzey.2 var.
 
