@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.169 · 2026-12-19 — §4.10 Yüzey.2 bölgesel geometri, kenar geçişleri ve ayrıntılı yüzey normalleri.
+**Güncelleme** v1.170 · 2026-12-19 — §4.10 Yüzey.3 bölgesel boya sayfaları ve çözünürlük geçişleri.
+
+**Önceki güncelleme** v1.169 · 2026-12-19 — §4.10 Yüzey.2 bölgesel geometri, kenar geçişleri ve ayrıntılı yüzey normalleri.
 
 **Önceki güncelleme** v1.168 · 2026-12-19 — §4.10 Yüzey.1 bölge sorgusu, çakışmalar ve fırça kaydı.
 
@@ -2925,6 +2927,8 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 
 ### 4.10 Kalite altyapısı
 
+- **Bölgesel boya (Yüzey.3, 2026-12-19).** [TerrainView.setSurfaceRegions](../../src/render/sync/terrainView.ts) tabandan ince boya isteyen ve tabana işlenmemiş kaynakları [boya sayfalarına](../../src/render/sync/terrainRegionPaint.ts) verir. 64 / 128 / 256 m pencereleri dünya ızgarasında 8 × 8 sayfadır. 65 × 65 kenar dahil örnek, sırasıyla 12,5 / 25 / 50 cm aralık verir. [Örnekleyici](../../src/engine/terrain/regionalPaint.ts) Yüzey.1 kaynak sırasını kullanıp taban ağırlıklarına göre işaretli farkları üretir. Eski veya yeni sınırı kesen sayfalar ile pencereye giren sayfalar yenilenir. Taban tile'ı yüklenince bekleyen sayfalar tekrar işlenir.
+- [Arazi materyali](../../src/render/materials/terrainRegionalPaint.ts) aynı dünya noktasında ortak kenar örneğini kullanır. Komşu sayfaların hazır olma payı kenarlarda eşleşir. Mesafe ve hazır olma durumuna göre ince örnekten kaba örneğe, ardından taban boyasına geçilir. Materyal sekiz katmanın toplamını normalize eder. Değişen sayfalar dizi dokusuna dilim olarak yüklenir. Bu yol arazi örtüsünün çizim ağırlıklarını günceller. World Builder yol üretimi ve Landscape fırça kaydı Yüzey.5 ve Yüzey.13'te bağlanacak.
 - **Bölgesel geometri (Yüzey.2, 2026-12-19).** [TerrainView.setSurfaceRegions](../../src/render/sync/terrainView.ts) dünya koordinatlarında kaynakları ve isteğe bağlı sabit yatak sınırlarını alır. Yalnız boya veya işlenmiş kaynaklar geometri istemez. [Bölge sorgusu](../../src/engine/terrain/regionalLod.ts) kesişen parçada en fazla üç alt seviye ister. Mutlak hedef aralığı ve üst üste binebilen göreli kot farkları görünürlük ve gölge kutularına girer. [Seçici](../../src/engine/terrain/terrainLod.ts) komşu parçalar arasında en fazla bir seviye bırakır. İnce kenardaki tek indisli noktaları kaba ızgaraya taşır ve eşleşen kaba kenarı kilitler. Sabit yataklar seçilen seviyeyi kamera uzaklaşınca da korur.
 - **Kot ve aydınlatma.** [Yükseklik ızgarası](../../src/render/materials/terrainRegional.ts) taban üçgeninden farkı R32F olarak tutar. Pencere araziye hizalı 16 × 16 örneklik bloklarla kayar, ortak örnekleri kullanır ve en fazla 416 × 416 örnek taşır. Hareket, düzenleme ve tile değişimlerini [görünüm bağlantısı](../../src/render/sync/terrainRegionGeometry.ts) izler. Ayrıntı kamera uzaklığı taban aralığının 16 katından 24 katına çıkarken yumuşakça azalır. Işıklı geçiş, gölge ve ölçüm aynı yer değiştirmeyi kar ve izlerden önce uygular. Normallerde komşu kot farklarının merkezî türevi ile uzaklığa bağlı azalma birlikte hesaba katılır. Bu aşamada etkinleştirme isteğe bağlıdır. Kayıtlı dünya, yol üretimi ve fizik yüzeyi değişmez.
 

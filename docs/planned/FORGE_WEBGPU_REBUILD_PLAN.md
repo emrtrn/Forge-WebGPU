@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.38 · 2026-12-19 — [Yüzey.2](#arazi-yuzeyi) bölgesel geometri doğrulandı. Sırada Yüzey.3 bölgesel boya var.
+**Güncelleme** v3.39 · 2026-12-19 — [Yüzey.3](#arazi-yuzeyi) bölgesel boya doğrulandı. Sırada Yüzey.4a ilk materyal seti var.
+
+**Önceki güncelleme** v3.38 · 2026-12-19 — [Yüzey.2](#arazi-yuzeyi) bölgesel geometri doğrulandı. Sırada Yüzey.3 bölgesel boya var.
 
 **Önceki güncelleme** v3.37 · 2026-12-19 — [Yüzey.1](#arazi-yuzeyi) bölge sorgusu ve kayıt denemeleri tamamlandı. Sırada Yüzey.2 bölgesel geometri var.
 
@@ -967,7 +969,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ### Faz Yüzey — World Builder ve Landscape için bölgesel arazi detaylandırma sistemi
 
-**19 Aralık 2026 · Yüzey.0–2 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
+**19 Aralık 2026 · Yüzey.0–3 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
 
 **Ortak hedef.** World Builder'ın ürettiği ve Landscape'te elle oluşturulan çok parçalı araziler aynı bölgede geometri ve boya çözünürlüğünü bağımsız seçebilsin. Örneğin bir nehir kıvrımında hem yatak hem çakıl sınırı sıklaşırken, düz bir tarlada yalnız ürün sınırı daha ince boyanabilsin. Maliyet görünür bölge ve değişen sayfalarla sınırlı kalsın.
 
@@ -1082,15 +1084,32 @@ Birleşik denemede sabit yatak bölgesinin 50 cm aralığı korundu. Kar ve iki 
 
 ##### Yüzey.3 · Bölgesel yüksek çözünürlüklü boya
 
-- [ ] Maskeyi spline mesafesinden, çokgen sınırından veya saklanan fırça verisinden örnekle. 2 m temel örneklemeyi 50, 25 ve 12,5 cm ile aynı geometride karşılaştır. İlk adayda kamerayı izleyen 64 / 128 / 256 m genişliğindeki alanları sırasıyla 12,5 / 25 / 50 cm aralıkla örnekle.
-- [ ] [Yüzey sayfalarının](../../src/engine/terrain/terrainSurfacePages.ts) dünya koordinatlarına sabitleme ve kısmi güncelleme yaklaşımını dene. Yalnız giren veya düzenlenen bölgeleri yenile. Hazır olmayan ve uzak bölgelerde mevcut boyaya yumuşak dön. Sınır örneklerini komşu sayfayla eşleştir.
-- [ ] Yüzey.1'deki kaynak sırasıyla katman paylarını birleştir. Etkilenmeyen katmanların kendi aralarındaki oranı koru ve toplamı normalize et. Tam kapatılan katmanı silme, geri alma ve uzaklaşıp dönme örneklerinde denetle.
+- [x] Maskeyi spline mesafesinden, çokgen sınırından veya saklanan fırça verisinden örnekle. 2 m temel örneklemeyi 50, 25 ve 12,5 cm ile aynı geometride karşılaştır. İlk adayda kamerayı izleyen 64 / 128 / 256 m genişliğindeki alanları sırasıyla 12,5 / 25 / 50 cm aralıkla örnekle.
+- [x] [Yüzey sayfalarının](../../src/engine/terrain/terrainSurfacePages.ts) dünya koordinatlarına sabitleme ve kısmi güncelleme yaklaşımını dene. Yalnız giren veya düzenlenen bölgeleri yenile. Hazır olmayan ve uzak bölgelerde mevcut boyaya yumuşak dön. Sınır örneklerini komşu sayfayla eşleştir.
+- [x] Yüzey.1'deki kaynak sırasıyla katman paylarını birleştir. Etkilenmeyen katmanların kendi aralarındaki oranı koru ve toplamı normalize et. Tam kapatılan katmanı silme, geri alma ve uzaklaşıp dönme örneklerinde denetle.
 
 **Kabul.** Gürültü kapalıyken 1,5 m gövde ve iki yanda 1 m geçiş için %50 boya sınırları arası hedef 2,50 m. 0–45° arasında 7 açı ve 2 m boyunca 33 konumda ortalama mutlak genişlik hatası ≤ 2 cm hedefle. Geçişi 25 cm'ye indirerek aynı deneyi 1,75 m hedef genişlikle tekrarla. Çokgen ve fırça sınırlarını bilinen eğriyle karşılaştır. Hareket halinde sayfa dikişi ve çift kenar yok.
 
+**19 Aralık 2026 · Yüzey.3 CPU ölçümü.** [Boya taraması](../../tests/smoke/yuzey/paint.mjs) için `node tests/smoke/yuzey/paint.mjs`. Her aralık ve geçiş için 231 kesit ölçüldü. Patika sütunları ortalama mutlak genişlik hatasını, çokgen ve fırça sütunları 33'er noktadaki en büyük sınır hatasını santimetre olarak verir.
+
+| Örnek aralığı | Patika, 1 m geçiş | Patika, 25 cm geçiş | Çokgen | Fırça |
+|---|---:|---:|---:|---:|
+| 2 m | 34,84 | 59,59 | 75,38 | 75,43 |
+| 50 cm | 0,94 | 9,69 | 7,70 | 2,99 |
+| 25 cm | 0,09 | 1,54 | 0,90 | 0,73 |
+| 12,5 cm | 0,02 | 0,21 | 0,11 | 0,23 |
+
+2 m tabanda dar geçişli patikanın 25 kesiti %50 ağırlığa ulaşmadı. Bölgesel aralıklarda bütün kesitlerde tek boya şeridi ölçüldü. 25 cm iki patika hedefini de karşılayan en seyrek aday. Yakın pencere 12,5 cm olarak denendi. Yol kalite profili Yüzey.7'de seçilecek.
+
+**Gerçek WebGPU.** [GPU kontrolü](../../tests/smoke/yuzey/paintGpu.mjs) için `node tests/smoke/yuzey/paintGpu.mjs .forge-cache/pri/yuzey0-1219`. Chrome, NVIDIA Ampere, High ve iki tile'lı SurfaceFlat kopyası. Her iki çizimde 32 arazi parçası kullanıldı. 25 cm geçişli patikanın 128 kesitinde ortalama genişlik hatası **0,29 cm**, ortak sayfa ve tile sınırındaki iki kesit arasındaki genişlik farkı **0,71 mm** oldu. Her kesitte iki %50 geçişi ölçüldü. Geçiş bandında 12,5 cm kamera adımı en fazla 0,61 yüzde puanı ağırlık farkı üretti.
+
+Kameranın bir yakın sayfa sütunu ilerlemesi 192 sayfanın sekizini yeniledi ve bir GPU dilimi yükledi. Çokgen eklenince on sayfa yenilendi. Çokgenin merkezinde yol payı 0, kaya payı 1 oldu. Fırça silgisi kaya payını ölçüm noktasında 0,086'ya düşürdü. Silgiyi geri alma, çokgeni kaldırma, uzaklaşıp dönme ve tüm bölgeleri temizleme karşılaştırmalarında beklenen ağırlıklar birebir eşleşti. Yüklenmemiş taban ağırlıklarını bekleyen sayfaların tile geri geldiğinde yenilendiği odaklı testte doğrulandı. Kod `TerrainView.setSurfaceRegions` ile çağrılır. Üretilen patikaya bağlama Yüzey.5'te, saklanan fırça darbelerine bağlama Yüzey.13'te yapılacak.
+
 ##### Yüzey.4 · Arazi dokularını yeniden üretme
 
-Altı [arazi örtüsü tanımında](../../content/packs/worldbuilder/covers/) `road` ve `dirt` aynı [starter lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) materyalini paylaşıyor. World Builder v3 üretimde [`HILLS_MATERIALS`](../../src/engine/worldbuilder/naturalTerrain.ts) `dirt` için [natural-hills lt-earth](../../content/packs/worldbuilder/natural-hills/lt-earth.material.json) kimliğini atar; `road` starter materyalini kullanır. Ölçülen üç PRI sahnesi bu ayrımı, iki kontrol arazisi ise ortak örtü tanımını kullanır. İlk adımda yol tabanına ayrı materyal kimliği ver. Paylaşılan starter varlığını yerinde değiştirerek diğer projelerin görünümünü değiştirme.
+Altı [arazi örtüsü tanımı](../../content/packs/worldbuilder/covers/) artık `road` katmanına ayrı [M_Terrain_PathGround](../../content/packs/worldbuilder/roads/M_Terrain_PathGround.material.json) materyalini atar. Materyal, [starter lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) renk dokusunu **3 m** dünya tekrar aralığıyla kullanır. World Builder v3 üretimde [`HILLS_MATERIALS`](../../src/engine/worldbuilder/naturalTerrain.ts) `dirt` için [natural-hills lt-earth](../../content/packs/worldbuilder/natural-hills/lt-earth.material.json) kimliğini atar. Önceden kaydedilmiş level'lar kendi materyal kimliklerini taşır.
+
+**Yüzey.4a doku ölçeği.** 2 km'lik PriWild'de eski yol materyali dünya genişliğine göre hesaplanan tekrar sınırı nedeniyle 13,91 m aralıkla döşeniyordu. Aynı virajda 4,5, 3 ve 2 m aralıklar gerçek WebGPU'da karşılaştırıldı. 3 m aralıkta çakıl yaya yüksekliğinde seçiliyor ve uzak bakışta iri taş lekeleri küçülüyor. PriWild'de çayır 3,8 m, orman zemini 1,6 m, kaya 5,4 m, doğal toprak 3,3 m ve dere yatağı 2,4 m aralık kullanıyor. Yeni materyal setlerini mevcut ölçeğe göre değerlendir.
 
 | Sıra | Üretilecek yüzeyler | Ayırt edici ayrıntı |
 |---|---|---|
@@ -1314,6 +1333,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+19 Aralık 2026 — v3.39 · [Yüzey.3](#arazi-yuzeyi) tamamlandı. Bölgesel boya sayfaları, kısmi yenileme ve taban boyasına geçiş bağlandı. Gerçek WebGPU'da dar patikanın ortalama genişlik hatası 0,29 cm oldu. Sırada Yüzey.4a var.
 
 19 Aralık 2026 — v3.38 · [Yüzey.2](#arazi-yuzeyi) tamamlandı. Bölge başına geometri seçimi, yükseklik farkları ve kenar geçişleri bağlandı. İki tile üzerinde gerçek WebGPU ile patikanın p95 hatası 50 cm aralıkta 1,68 cm oldu. Sırada Yüzey.3 var.
 
