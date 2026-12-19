@@ -36,6 +36,8 @@ export interface VehicleDriveResult {
  * forward (braking first if rolling backwards); brake slows a forward-rolling
  * car and reverses once it is below `reverseSpeedThreshold`. With no pedal the
  * wheels take a light rolling-resistance brake so the car coasts to a stop.
+ * The opposite pedal is a hard stop first and a direction change second: the
+ * car is held by the brake through the gear change instead of rolling free.
  */
 export function computeVehicleDrive(
   definition: VehicleDefinition,
@@ -79,6 +81,15 @@ export function computeVehicleDrive(
     definition, forwardPedal - reversePedal, forwardSpeed, previousDrivetrain, dt, surfaceResistanceForce,
   ) : null;
 
+  // Turning from reverse to forward (or back) is a gear change with a power
+  // cut. The pedal is held but the car is not yet driven; on a slope it would
+  // roll away through the cut and brake again, so the foot brake holds it until
+  // the new gear takes over.
+  const pedal = forwardPedal - reversePedal;
+  if (drivetrain && drivetrain.state.shiftTimeRemaining > 0 && pedal !== 0 && Math.sign(pedal) * forwardSpeed <= threshold) {
+    footBrake = 1;
+  }
+
   const wheels = definition.wheels;
   const driveCount = wheels.filter((wheel) => wheel.drive).length;
   const brakeCount = wheels.filter((wheel) => wheel.brake).length;
@@ -99,7 +110,11 @@ export function computeVehicleDrive(
         brakeForce += definition.handbrakeForce / handbrakeCount;
       }
       return {
-        engineForce: drivetrain ? drivetrain.forces[index]! : wheel.drive && driveCount > 0 ? drive / driveCount : 0,
+        // The handbrake cuts the drive: a wheel that is both driven and braked
+        // would otherwise keep its engine force, and the wheel brake is skipped
+        // for a wheel with engine force, so Space would do nothing under W.
+        engineForce: input.handbrake ? 0
+          : drivetrain ? drivetrain.forces[index]! : wheel.drive && driveCount > 0 ? drive / driveCount : 0,
         brakeForce,
         steering: wheel.steer ? steering : 0,
         sideFrictionStiffness: wheel.sideFrictionStiffness

@@ -10,7 +10,7 @@
   "maxEngineForce": 50400,
   "maxReverseForce": 14400,
   "maxBrakeForce": 48600,
-  "handbrakeForce": 14400,
+  "handbrakeForce": 36000,
   "rollingResistanceForce": 1080,
   "maxSteerAngleDeg": 32,
   "steerSpeed": 2,
