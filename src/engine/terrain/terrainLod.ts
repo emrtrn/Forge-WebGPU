@@ -1,6 +1,6 @@
 // Ported from Forge WebGL engine/terrain/terrainLod.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { worldCellsInRadius } from "../../core/grid/worldGrid.ts";
-import { terrainTileWorldSize, tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
+import { terrainTileWorldSize, tileKey, type TerrainWorldBounds, type WorldTerrainDef } from "./terrainTypes.ts";
 
 /** CDLOD selection in world coordinates; level 0 is one patch over a leaf. */
 export type TerrainLodWorld = Pick<WorldTerrainDef, "tileQuads" | "spacing" | "tilesX" | "tilesZ" | "origin">;
@@ -63,8 +63,21 @@ export interface TerrainLodDetail {
 /** Deepest track refinement: 1 m tiles reach 0.125 m, the deformation field's cell. */
 export const TERRAIN_LOD_MAX_DETAIL_LEVELS = 3;
 
+/** Absolute heights in the selector frame and cumulative signed displacements. */
+export interface TerrainRegionalPatch {
+  readonly levels: number;
+  readonly min: number;
+  readonly max: number;
+  readonly lower: number;
+  readonly raise: number;
+}
+
+export interface TerrainRegionalLod {
+  query(box: TerrainWorldBounds): TerrainRegionalPatch | null;
+}
+
 export interface TerrainLodNode {
-  /** Quadtree level; negative inside a {@link TerrainLodDetail} rectangle. */
+  /** Quadtree level; negative for detail or its transition to the base grid. */
   level: number;
   ix: number;
   iz: number;
@@ -74,6 +87,8 @@ export interface TerrainLodNode {
   size: number;
   box: TerrainLodBox;
   morphRange: TerrainMorphRange;
+  /** minX, maxX, minZ, maxZ: collapse a fine edge (+1), hold a coarse edge (-1). */
+  edgeMorph?: readonly [number, number, number, number];
   /** False for a child outside its own range, drawn at its parent's resolution. */
   inRange: boolean;
   /** Fully morphed tile-level nodes already match the global map's grid. */
@@ -164,6 +179,60 @@ function boxDistanceSquared(box: TerrainLodBox, camera: readonly [number, number
   return dx * dx + dy * dy + dz * dz;
 }
 
+const fixedMorph: TerrainMorphRange = [1e20, 2e20];
+
+/** Visit each shared edge from the fine side, or the positive side for equal
+ * grids. Work in quadtree indices so non-integral world origins are harmless. */
+function sharedEdges(nodes: TerrainLodNode[], visit: (a: TerrainLodNode, b: TerrainLodNode, edge: number) => void): void {
+  const grids = new Map<number, Map<string, TerrainLodNode>>();
+  let top = -Infinity;
+  for (const node of nodes) {
+    let grid = grids.get(node.level);
+    if (!grid) grids.set(node.level, grid = new Map());
+    grid.set(`${node.ix}:${node.iz}`, node);
+    top = Math.max(top, node.level);
+  }
+  for (const node of nodes) {
+    for (let edge = 0; edge < 4; edge++) {
+      const vertical = edge < 2, positive = edge % 2 === 1;
+      let x = node.ix + (vertical ? positive ? 1 : -1 : 0);
+      let z = node.iz + (vertical ? 0 : positive ? 1 : -1);
+      if (x < 0 || z < 0) continue;
+      for (let level = node.level; level <= top; level++) {
+        const neighbour = grids.get(level)?.get(`${x}:${z}`);
+        if (neighbour) {
+          if (positive || level > node.level) visit(node, neighbour, edge);
+          break;
+        }
+        // Ascend only while the ancestor's near edge stays on this line.
+        if ((vertical ? x : z) % 2 !== (positive ? 0 : 1)) break;
+        x = Math.floor(x / 2);
+        z = Math.floor(z / 2);
+      }
+    }
+  }
+}
+
+function stitchEdges(nodes: TerrainLodNode[]): void {
+  const flags = new Map<TerrainLodNode, [number, number, number, number]>();
+  const mark = (node: TerrainLodNode, edge: number, morph: number) => {
+    let edges = flags.get(node);
+    if (!edges) flags.set(node, edges = [0, 0, 0, 0]);
+    edges[edge] = morph;
+    node.edgeMorph = edges;
+  };
+  sharedEdges(nodes, (a, b, edge) => {
+    if (a.level !== b.level) {
+      mark(a, edge, 1);
+      mark(b, edge ^ 1, -1);
+    } else if (a.morphRange[0] !== b.morphRange[0] || a.morphRange[1] !== b.morphRange[1]) {
+      // Same level, but a fixed bed or a shorter snow/track band on one side.
+      mark(a, edge, -1);
+      mark(b, edge ^ 1, -1);
+    }
+  });
+}
+
 export class TerrainLodSelector {
   readonly settings: TerrainLodSettings;
   readonly ranges: readonly number[];
@@ -214,8 +283,9 @@ export class TerrainLodSelector {
     camera: readonly [number, number, number],
     visible: TerrainLodVisibility = () => true,
     detail: TerrainLodDetail | null = null,
+    regional: TerrainRegionalLod | null = null,
   ): TerrainLodNode[] {
-    const nodes: TerrainLodNode[] = [];
+    let nodes: TerrainLodNode[] = [];
     const { leafSize, levels, tileLevel, range0 } = this.settings;
     const tileSize = terrainTileWorldSize(this.world);
     const width = this.extentX;
@@ -230,19 +300,48 @@ export class TerrainLodSelector {
       ? Math.min(detail.range0, range0) : range0;
     const detailMorph = { range0: detailRange0, morphStartRatio: this.settings.morphStartRatio };
     const range = (level: number): number => level >= 0 ? this.ranges[level]! : detailRange0 * 2 ** level;
+    // Keep all three subdivisions through the shader's 16..24 spacing fade.
+    // Leave two more base intervals for the deepest grid to slide to its parent.
+    const regionalRange = (level: number) => Math.max(26 * this.world.spacing, range0 * 2 ** level);
+    const regionalMorph = (level: number): TerrainMorphRange => {
+      const end = regionalRange(level) * 0.99;
+      return [Math.max(24 * this.world.spacing, end * this.settings.morphStartRatio), end];
+    };
+    // A bed pins whole patches. Reserve enough space outside their snapped
+    // bounds for 2:1 transitions, so balancing a finer source cannot subdivide
+    // the triangles used by water clipping.
+    const beds = detail?.fixed?.map(bed => {
+      const depth = Math.max(0, Math.min(TERRAIN_LOD_MAX_DETAIL_LEVELS, Math.floor(bed.levels)));
+      const size = leafSize * 2 ** -depth;
+      const [x, , z] = this.world.origin;
+      return {
+        depth, size,
+        minX: x + Math.floor((bed.minX - x) / size) * size,
+        minZ: z + Math.floor((bed.minZ - z) / size) * size,
+        maxX: x + Math.ceil((bed.maxX - x) / size) * size,
+        maxZ: z + Math.ceil((bed.maxZ - z) / size) * size,
+      };
+    });
     const fixedDepth = (box: TerrainLodBox): number => {
       let depth = -1;
-      for (const fixed of detail?.fixed ?? []) if (box.minX < fixed.maxX && box.maxX > fixed.minX && box.minZ < fixed.maxZ && box.maxZ > fixed.minZ) {
-        depth = Math.max(depth, Math.max(0, Math.min(TERRAIN_LOD_MAX_DETAIL_LEVELS, Math.floor(fixed.levels))));
+      if (beds) for (const bed of beds) {
+        if (box.minX < bed.maxX && box.maxX > bed.minX && box.minZ < bed.maxZ && box.maxZ > bed.minZ) {
+          depth = Math.max(depth, bed.depth);
+        }
       }
       return depth;
     };
-    const emit = (level: number, ix: number, iz: number, box: TerrainLodBox, inRange: boolean): void => {
-      const needsTileSlot = fixedDepth(box) >= 0 || level <= tileLevel && (level < tileLevel || inRange);
+    const bordersBed = (box: TerrainLodBox, size: number) => beds?.some(bed => {
+      const pad = bed.size - size;
+      return pad > 0 && box.minX < bed.maxX + pad && box.maxX > bed.minX - pad
+        && box.minZ < bed.maxZ + pad && box.maxZ > bed.minZ - pad;
+    });
+    const emit = (level: number, ix: number, iz: number, box: TerrainLodBox, inRange: boolean, morphRange: TerrainMorphRange): void => {
+      const needsTileSlot = morphRange === fixedMorph || level <= tileLevel && (level < tileLevel || inRange);
       const size = leafSize * 2 ** level;
       nodes.push({
         level, ix, iz, offsetX: box.minX, offsetZ: box.minZ, size, box,
-        morphRange: fixedDepth(box) >= 0 ? [1e20, 2e20] : level >= 0 ? this.morphRanges[level]! : terrainLodDetailMorphRange(detailMorph, level, detailLevels),
+        morphRange,
         inRange, needsTileSlot,
         tileKey: needsTileSlot ? tileKey(Math.floor(ix * size / tileSize), Math.floor(iz * size / tileSize)) : null,
       });
@@ -251,17 +350,27 @@ export class TerrainLodSelector {
       const size = leafSize * 2 ** level;
       if (ix * size >= width || iz * size >= depth) return;
       let box = this.nodeBox(level, ix, iz);
+      const patch = regional?.query(box);
+      if (patch) {
+        box.minY = Math.min(box.minY, patch.min) + patch.lower;
+        box.maxY = Math.max(box.maxY, patch.max) + patch.raise;
+      }
       const refinable = inDetail(box);
       const fixed = fixedDepth(box);
       if ((refinable || fixed >= 0) && margin > 0) box = { ...box, minY: box.minY - margin, maxY: box.maxY + margin };
       if (!visible(box)) return;
       const distanceSquared = boxDistanceSquared(box, camera);
-      const inRange = distanceSquared <= range(level) ** 2;
-      // A detail child that misses the rectangle stops at its own level.
-      const finest = level <= -(fixed >= 0 ? fixed : refinable ? detailLevels : 0);
-      if (finest || (fixed < 0 && distanceSquared > range(level - 1) ** 2)) {
+      const split = fixed >= 0 ? level > -fixed
+        : level > 0 ? distanceSquared <= range(level - 1) ** 2
+        : (refinable && level > -detailLevels && distanceSquared <= range(level - 1) ** 2)
+          || (patch && level > -patch.levels && distanceSquared <= regionalRange(level - 1) ** 2);
+      if (!split || (fixed < 0 && level < 0 && bordersBed(box, size))) {
+        const useRegion = level < 0 && patch && level >= -patch.levels;
+        const inRange = distanceSquared <= (useRegion ? regionalRange(level) : range(level)) ** 2;
+        const morph = fixed >= 0 ? fixedMorph : level >= 0 ? this.morphRanges[level]!
+          : useRegion ? regionalMorph(level) : terrainLodDetailMorphRange(detailMorph, level, detailLevels);
         // Roots always cover the horizon, even outside the finite top range.
-        emit(level, ix, iz, box, level === levels - 1 || inRange);
+        emit(level, ix, iz, box, level === levels - 1 || inRange, morph);
         return;
       }
       for (let child = 0; child < 4; child += 1) {
@@ -272,6 +381,26 @@ export class TerrainLodSelector {
     const rootSize = leafSize * 2 ** top;
     for (let iz = 0; iz < Math.ceil(depth / rootSize); iz += 1) {
       for (let ix = 0; ix < Math.ceil(width / rootSize); ix += 1) visit(top, ix, iz);
+    }
+    if (regional || detail?.fixed?.length) {
+      // A regional boundary can skip several distance bands. Refine the
+      // coarse side until each edge can be joined by one odd-vertex collapse.
+      for (;;) {
+        const split = new Set<TerrainLodNode>();
+        sharedEdges(nodes, (a, b) => {
+          if (b.level > a.level + (a.morphRange === fixedMorph ? 0 : 1)) split.add(b);
+        });
+        if (!split.size) break;
+        const previous = nodes;
+        nodes = [];
+        for (const node of previous) {
+          if (!split.has(node)) nodes.push(node);
+          else for (let child = 0; child < 4; child++) {
+            visit(node.level - 1, node.ix * 2 + (child & 1), node.iz * 2 + (child >> 1));
+          }
+        }
+      }
+      stitchEdges(nodes);
     }
     return nodes;
   }
