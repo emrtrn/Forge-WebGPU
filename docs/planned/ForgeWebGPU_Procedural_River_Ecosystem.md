@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz C’de PRE-10 kapsamında devrik gövdelerin iki uç temasını ve köklerin kıyıya bağını denetle. Ardından dal ve yaprak birikimi ile PRE-13b. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz C’de PRE-13b: katman katman maliyet, Play’de yürüyüş, geçit ve su hizası kamerası. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -474,7 +474,7 @@ Gönderim süresi G6 sınırının üstündedir ve PRE’den bağımsızdır.
 - [x] **PRE-05 · Ana kaya ve taş grupları.** G1’de önce büyük kütleyi seç. Mevcut kaya ayak izini dışla. Orta taşları küme kenarına, küçükleri geçişlere yerleştir. Eğimli yüzeyde taban örnekleriyle gömülmeyi kontrol et. Köprü altı, geçit ve görüş hattını koru.
 - [x] **PRE-06b / PRE-09a · Kıyı zemini.** 21 ve 26’daki gibi yalnız uygun iç yakada çakıl dili, dışta çıplak kesit ve kök alanı oluştur. Var olan yatak boyası ve ıslaklıktan başla. Sekiz terrain boya katmanı sınırını, fizik materyalini ve elle boyanmış alanı koru. Yerel kot yoksa gölün sabit yosun bandını uygulama.
 - [x] **PRE-04a · Kıyı bitkileri.** Kayalık açıklık, seyrek alçak ot, eğrelti cebi, çalı ve arka plan ağacı arasındaki kademeleri kur. Aynı kamera ve seed’de kayalık Mountain ile gölgeli Forest ayrımını göster.
-- [ ] **PRE-10 · Odun, kök ve organik ayrıntı.** Gölün yön ve gömülme kurallarından yararlan. Devrik gövdenin iki uç temasını, açık kökün dik kıyıya bağını, dal ve yaprak birikiminin akıştan korunmasını denetle. Taş ve gövdenin içinden bitki çıkmasın.
+- [x] **PRE-10 · Odun, kök ve organik ayrıntı.** Gölün yön ve gömülme kurallarından yararlan. Devrik gövdenin iki uç temasını, açık kökün dik kıyıya bağını, dal ve yaprak birikiminin akıştan korunmasını denetle. Taş ve gövdenin içinden bitki çıkmasın.
 - [ ] **PRE-13b · İlk maliyet.** Ana kütle, orta katman ve ayrıntıyı sırayla açıp aynı açıdan çek. Play’de yürü, geçidi kullan ve kamerayı su hizasına indir. Görünür modelle fizik gövdesini karşılaştır.
 
 **Çıkış** · G1 yakın, karşı yaka ve hareketli çekimde okunur. Taşlar zemine basar, küçük parçalar büyük şekli örtmez. Çift kaya, kesintisiz yosun kaplaması, havada kütük veya kapanan geçit kalmaz. Aynı anda PLE ve değişmeyen su kontrol edilir.
@@ -538,7 +538,28 @@ kesişim 0, yerel zemine değen veya gömülen en az bir köşesi olmayan model 
 sabit engelli yerleşimden ayrı bir kontrol. 11’deki köprünün iki ucunda tabliye üstünde ot ve zemin görünüyor.
 Bu çalışma nehir ekosisteminin kaya yerleşimini denetledi. Yol ile arazi birleşimi, elle yürüyüş ve araç geçişi açık.
 
-**Açık** · Dal ve yaprak akıştan korunan yere göre seçilmiyor, kütüğün iki uç teması ölçülmedi (PRE-10).
+**Odun, kök ve birikinti (PRE-10, 19.12.2026)** · Kütük ve dal türleri iki uç temasını (`contacts`) model uzayında taşır.
+[Oturtma](../../src/engine/foliage/foliageRest.ts) parçayı bu iki noktadan araziye yatırır. Ucu boşta kalan, 35°’den dik
+duran veya ortası toprağa gömülen yer reddedilir. Nehir profilinde dört yeni alan var, hepsi varsayılan kapalı:
+`restOnEnds`, `keepClear` (sonraki katmanlar gövdenin içine girmez), `shelter` bandı ve `around.side` (akışın üstü veya altı).
+Korunak, kıyı mesafesinden bulunan burun arkası ile kıvrımın iç yakasından büyük olanıdır. Göl profilleri bu alanları almaz.
+
+Kıyı kökü `BankRoots` yeni üretildi (LOD0 1.400, LOD1 336 üçgen) ve kıyı ağacına bağlı, suya dönük durur.
+World Builder kıyısı dik bir kesit değil, yaklaşık 21° eğimli. Kök bu eğime göre yapıldı.
+
+11 ve 37687, aynı denetim önce ve sonra, yerleşim oyundakiyle aynı hücrelerden. Nehrin yanındaki sabit aktörler hesaba katılmadı:
+
+| | Önce | Sonra |
+|---|---|---|
+| Forest kütüğü, bir ucu 2 cm’den çok havada | 50’de 16 | 40’ta 0 |
+| Forest dalı | 177’de 64 | 120’de 0 |
+| Mountain dalı | 67’de 33 | 25’te 0 |
+| Kütük içinde kalan bitki, taş ve yaprak | 242 | 11 |
+| Forest’ın bütün nehir üretimi, Node | 0,89–1,00 sn | 1,33–1,42 sn |
+
+Korunak seçimi dalları iç yakada topladı ve sayılarını azalttı, en seyrek yer 37687’de Mountain (32 daldan 10’a).
+
+**Açık** · Arazinin kendi ağaçları kütüklerden uzak durmuyor, 11’de bir huş bir kütüğün ucuna değiyor. PRE-10’un çizim maliyeti ölçülmedi (PRE-13b).
 Play’de elle yürüme, su hizası kamerası ve görsel kabul kullanıcıda (PRE-13b). World Builder’ın kendi yuvarlak nehir
 kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
 
@@ -647,6 +668,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 18.12.2026 | K3, PRE-04a, 05, 10 ve 13b’nin ilk hâli · İki profil, engeller, kıvrım bandı (`adde3100`) | Nehir, göl ve okyanus editör testleri gerçek WebGPU’da 5/5. Engel uzaklaşınca bitki geri geliyor. Yerleşim ve maliyet Faz C bölümünde. Üç eski hata düzeldi (`602a76ea`): büyük çarpışma gövdeleri, ters sarılı meşe yaprakları, sıkıştırılmış modellerin eksik sınırları. | Görsel kabul bekliyor: `render-refs/candidates/pre-c-2026-12-18`. Tam `gate` çalışmadı | PRE-06b / 09a |
 | 18.12.2026 | PRE-06b / 09a · Kıyı zemini | 37 odaklı test ve tarayıcı TypeScript kontrolü geçti. Gerçek WebGPU’da 37687, iki profil, dört açı. Forest Creek için aynı açılarda yalnız zemin etkisi kapalı kontrol. Yerel karşılaştırma `.forge-cache/pre-review/index.html` | Görsel kabul ve gönderim maliyetinin PRE-13b’de doğrulanması açık. Doğal katmanda el boyası ayrı tanınmıyor. | PRE-05 · Köprü altı, geçit ve görüş hattı |
 | 18.12.2026 | PRE-05 · Kaya tabanı, köprü altı, geçit ve görüş hattı | [Yerleşim testleri](../../src/engine/water/ecosystem/riverHabitatSet.test.ts), 3.517 taş, üç tabliye, iki profil. Yerel denetim `.forge-cache/pre05-check.mts`. Gerçek WebGPU’da Mountain River G1, ters açı ve köprü çekimleri `.forge-cache/pre05-review/` | Köprü uçlarında ot ve zemin görünüyor. Play geçişi ve görsel kabul açık. | PRE-10 · Kütük ve kök desteği |
+| 19.12.2026 | PRE-10 · Odun, kök ve birikinti | Foliage, su, üretim ve starter testleri geçti (`geologyCoast` toplu koşuda zaman aşımına uğradı, tek başına geçti). Nehir editör testi gerçek WebGPU’da 2/2. Göl profillerinin yerleşimi sentetik gölde HEAD ile aynı bayt. İki profil, iki dünya gerçek WebGPU’da hatasız. Yerel yerleşim denetimi `.forge-cache/pre10-check.mts`, çekimler `.forge-cache/pre10-review/`. | Görsel kabul açık. Arazi ağacı ile kütük çakışabiliyor. Kökler uzaktan ince görünüyor. | PRE-13b · İlk maliyet |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
