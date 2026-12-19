@@ -6,7 +6,7 @@
 import { classifyStaticTriangle } from "./staticTriangles.ts";
 import type { ColliderComponent, ColliderPrimitive, TransformComponent } from "./colliderTypes.ts";
 import { type NavigationRole } from "./collision.ts";
-import { rotatePointAboutOrigin, rotatedBoxAabb, rotatedBoxFootprintXZ } from "./rotatedBox.ts";
+import { convexHullXZ, rotatePointAboutOrigin, rotatedBoxAabb, rotatedBoxFootprintXZ } from "./rotatedBox.ts";
 import { type ImpactVec3 } from "./impactEvents.ts";
 import type { VehicleVec3 } from "./vehicle/vehicleTypes.ts";
 import type { PhysicsSurfaceTriangle } from "./physicsQuery.ts";
@@ -161,6 +161,15 @@ export function primitiveAabb(
   const half: Vec3 = [primitive.size[0] / 2, primitive.size[1] / 2, primitive.size[2] / 2];
   const aabb = rotatedBoxAabb(origin, center, half, bodyRotation, primitive.rotation);
   const base: Aabb = navigationRole ? { ...aabb, navigationRole } : aabb;
+  // A convex hull's silhouette: without it a log lying diagonally stops the character at the enclosing box's
+  // empty corners, metres from what is drawn (PRE-13b). Its points are body-local, as Rapier takes them.
+  if (primitive.shape === "convex" && primitive.points && primitive.points.length >= 4) {
+    const silhouette = convexHullXZ(primitive.points.map((point): [number, number] => {
+      const [x, , z] = rotatePointAboutOrigin(origin, point, bodyRotation);
+      return [x, z];
+    }));
+    return silhouette ? { ...base, footprint: silhouette } : base;
+  }
   // Only a box primitive's oriented footprint equals its projected corners; other
   // authored shapes (sphere/capsule/cylinder/cone) keep the AABB, matching how
   // this function already models them as boxes for the enclosing AABB.
