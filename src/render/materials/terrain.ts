@@ -54,6 +54,7 @@ import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./terrainSurfaceShading.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
+import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 
 export type { TerrainLayerTextures } from "./terrainComposite.ts";
@@ -215,6 +216,7 @@ export interface TerrainMaterialInput {
   readonly surfaceShading?: TerrainSurfaceShadingInput;
   /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
   readonly regional?: TerrainRegional;
+  readonly regionalPaint?: TerrainRegionalPaintInput;
   /** A fixed bed can need stitched edges even without a displacement grid. */
   readonly regionalEdges?: boolean;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
@@ -265,6 +267,7 @@ export interface TerrainMaterial {
   setLodCamera(x: number, y: number, z: number): void;
   /** The height probe: this material's vertex stage and hole cut, world Y / X / Z (+ the offset) per pixel; built on first use. */
   heightProbe(): THREE.MeshBasicNodeMaterial;
+  paintProbe(block: 0 | 1): THREE.MeshBasicNodeMaterial;
   /** The Landscape view mode; ignored by a material built without `editorViews`. */
   setEditorView(view: TerrainEditorView): void;
 }
@@ -327,11 +330,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nTile = texture(normalTex, tileUv).depth(slotI).rg;
   const globalNormal = texture(globalNormalTex, globalUv);
   const nXZ = select(useTile, nTile, globalNormal.rg);
-  const w0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
-  const w1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
+  const base0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
+  const base1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
+  const paint = input.regionalPaint ? regionalPaintWeights(input.regionalPaint, positionWorld.xz, base0, base1) : null;
+  const w0 = paint?.w0 ?? base0, w1 = paint?.w1 ?? base1;
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
-    ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0))
+    ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed)
     : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
   const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
@@ -578,6 +583,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   material.colorNode = Fn(([lit]: AnyNode[], builder: { material?: { isShadowPassMaterial?: boolean } }) =>
     builder.material?.isShadowPassMaterial ? vec4(1) : lit)(material.colorNode);
   let probe: THREE.MeshBasicNodeMaterial | null = null;
+  const paintProbes: THREE.MeshBasicNodeMaterial[] = [];
   return {
     material,
     setSurfaceCover: (input) => surfaceCover.update(input),
@@ -614,6 +620,19 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       probe.toneMapped = false;
       material.addEventListener("dispose", () => probe?.dispose());
       return probe;
+    },
+    paintProbe(block) {
+      const previous = paintProbes[block];
+      if (previous) return previous;
+      const raw = new THREE.MeshBasicNodeMaterial();
+      raw.name = "terrain-paint-probe";
+      raw.positionNode = material.positionNode;
+      raw.fragmentNode = block === 0 ? w0 : w1;
+      raw.maskNode = material.maskNode;
+      raw.toneMapped = false;
+      material.addEventListener("dispose", () => raw.dispose());
+      paintProbes[block] = raw;
+      return raw;
     },
   };
 }

@@ -43,7 +43,7 @@ function rawBlend(layers: readonly TerrainLayerInput[], w0: AnyNode, w1: AnyNode
 
 export function buildTerrainSurfaceShading(
   shading: TerrainSurfaceShadingInput, layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures,
-  local: AnyNode, w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
+  local: AnyNode, w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode, regionalPaint?: AnyNode,
 ): ReturnType<typeof terrainComposite> & { readonly worldNormal?: (raisedNormal: AnyNode) => AnyNode } {
   // Cache mode uses raw paint for weather and tracks. Transition edges still affect the visible fallback surface.
   const raw = rawBlend(layers, w0, w1);
@@ -73,11 +73,12 @@ export function buildTerrainSurfaceShading(
     const footprint = max(length(dPx), length(dPy)).toVar();
     const paint0 = w0.toVar(), paint1 = w1.toVar();
     const cached = shading.sample(positionWorld);
+    const weight = regionalPaint ? cached.weight.mul(regionalPaint.oneMinus()).toVar() : cached.weight;
     const albedo = cached.albedo.toVar();
     const roughness = cached.roughness.toVar();
     const normalSum = vec3(0, 0, 1).toVar();
     const painted = float(0).toVar();
-    If(cached.weight.lessThan(0.999), () => {
+    If(weight.lessThan(0.999), () => {
       const classic = terrainComposite(layers, textures, local, positionWorld.xz, paint0, paint1, farT, edgesEnabled, { dPx, dPy, footprint });
       albedo.assign(classic.albedo);
       roughness.assign(classic.roughness);
@@ -85,8 +86,8 @@ export function buildTerrainSurfaceShading(
       painted.assign(select(classic.painted, float(1), float(0)));
     });
     return mat4(
-      vec4(mix(albedo, cached.albedo, cached.weight), mix(roughness, cached.roughness, cached.weight)),
-      vec4(normalSum, painted), vec4(cached.normal, cached.weight), vec4(dPx, dPy),
+      vec4(mix(albedo, cached.albedo, weight), mix(roughness, cached.roughness, weight)),
+      vec4(normalSum, painted), vec4(cached.normal, weight), vec4(dPx, dPy),
     );
   })().toVar();
   const material = surface.element(0);

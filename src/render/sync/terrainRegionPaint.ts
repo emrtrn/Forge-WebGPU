@@ -1,0 +1,168 @@
+import * as THREE from "three/webgpu";
+import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS, writeRegionalPaint } from "../../engine/terrain/regionalPaint.ts";
+import { type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
+import { SurfaceRegionIndex } from "../../engine/terrain/surfaceRegionIndex.ts";
+import { terrainLayerWeightsAt, terrainTileAddressAt } from "../../engine/terrain/terrainHeightQuery.ts";
+import { terrainSourceQueryDef, type TerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
+import {
+  SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE, TerrainSurfacePages, surfacePageBounds, surfacePageIndex, surfacePageSize,
+  surfaceWrap, type SurfaceBounds, type SurfacePage,
+} from "../../engine/terrain/terrainSurfacePages.ts";
+import { TERRAIN_MAX_LAYERS, tileKey, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { PAINT_READINESS_SIDE, REGIONAL_PAINT_VERTICES, type TerrainRegionalPaintInput } from "../materials/terrainRegionalPaint.ts";
+
+const PAGE_COUNT = REGIONAL_PAINT_SPANS.length * SURFACE_PAGES_PER_LEVEL;
+const PAGE_VALUES = REGIONAL_PAINT_VERTICES ** 2 * TERRAIN_MAX_LAYERS;
+const PAGE_BUDGET = 12;
+const FADE_FRAMES = 8;
+
+export class TerrainRegionPaint {
+  private readonly pages = new TerrainSurfacePages(REGIONAL_PAINT_QUADS * SURFACE_PAGE_SIDE, REGIONAL_PAINT_SPANS);
+  private readonly index: SurfaceRegionIndex<SurfaceRegion>;
+  private readonly source: TerrainRenderSource;
+  private readonly local: ReturnType<typeof terrainSourceQueryDef>;
+  private readonly keys: ReadonlySet<string>;
+  private readonly regions = new Map<string, SurfaceRegion>();
+  private readonly sample = new Float32Array(PAGE_VALUES);
+  private readonly atlas = new Uint16Array(PAGE_VALUES * PAGE_COUNT);
+  private readonly occupied = new Uint8Array(PAGE_COUNT);
+  private readonly revisions = new Float64Array(PAGE_COUNT);
+  private readonly ages = new Uint8Array(PAGE_COUNT);
+  private readonly availability = new Uint8Array(PAINT_READINESS_SIDE ** 2 * 4);
+  private readonly placed = new THREE.Vector2();
+  private paintedPages = 0;
+  private uploadedPages = 0;
+  private fading = false;
+  readonly input: TerrainRegionalPaintInput;
+
+  constructor(def: WorldTerrainDef, source: TerrainRenderSource) {
+    this.source = source;
+    this.index = new SurfaceRegionIndex(def);
+    this.local = terrainSourceQueryDef(source);
+    this.keys = new Set(source.keys());
+    const vertices = REGIONAL_PAINT_VERTICES;
+    const deltas = new THREE.DataArrayTexture(this.atlas, vertices * 2, vertices, PAGE_COUNT);
+    deltas.type = THREE.HalfFloatType;
+    deltas.magFilter = deltas.minFilter = THREE.LinearFilter;
+    deltas.needsUpdate = true;
+    const readiness = new THREE.DataTexture(this.availability, PAINT_READINESS_SIDE, PAINT_READINESS_SIDE);
+    readiness.magFilter = readiness.minFilter = THREE.LinearFilter;
+    readiness.wrapS = readiness.wrapT = THREE.RepeatWrapping;
+    readiness.needsUpdate = true;
+    this.input = { deltas, readiness, windows: REGIONAL_PAINT_SPANS.map(() => new THREE.Vector2()), camera: new THREE.Vector2() };
+  }
+
+  setRegions(profiles: readonly SurfaceRegion[]): void {
+    const next = new Map(profiles.map(region => [region.id, region]));
+    for (const id of this.regions.keys()) {
+      if (next.has(id)) continue;
+      for (const bounds of this.index.remove(id).bounds) this.invalidate(bounds);
+      this.regions.delete(id);
+    }
+    for (const region of next.values()) {
+      if (region === this.regions.get(region.id)) continue;
+      for (const bounds of this.index.upsert(region).bounds) this.invalidate(bounds);
+      this.regions.set(region.id, region);
+    }
+  }
+
+  invalidate(bounds: SurfaceBounds): void { this.pages.markDirty(bounds); }
+
+  update(x: number, z: number, originX: number, originZ: number): void {
+    if (originX !== this.placed.x || originZ !== this.placed.y) {
+      this.placed.set(originX, originZ);
+      this.pages.markDirty(null);
+    }
+    this.input.camera.set(x, z);
+    const uploads = this.uploadedPages;
+    let changed = this.pages.update(x, z);
+    let work = 0;
+    for (const page of this.pages.take(PAGE_COUNT)) {
+      if (work === PAGE_BUDGET) break;
+      const bounds = surfacePageBounds(page, REGIONAL_PAINT_SPANS);
+      const regions = this.index.forPage(page, REGIONAL_PAINT_SPANS).filter(region => !region.intersects || region.intersects(bounds));
+      if (regions.length) work += 1;
+      this.draw(page, bounds, regions);
+      changed = true;
+    }
+    if (this.uploadedPages !== uploads) this.input.deltas.needsUpdate = true;
+    if (changed || this.fading) this.publish();
+  }
+
+  private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]): void {
+    const index = surfacePageIndex(page);
+    const spacing = surfacePageSize(page.level, REGIONAL_PAINT_SPANS) / REGIONAL_PAINT_QUADS;
+    const weights: number[] = [];
+    const result = regions.length ? writeRegionalPaint(regions, bounds, spacing, this.source.spacing, (x, z) => {
+      const lx = x - this.placed.x, lz = z - this.placed.y;
+      const base = terrainLayerWeightsAt(this.local, this.source, lx, lz, weights);
+      if (base) return base;
+      return terrainTileAddressAt(this.local, lx, lz, (tx, tz) => this.keys.has(tileKey(tx, tz))) ? null : undefined;
+    }, this.sample) : { painted: false, waiting: false };
+    this.pages.commit(page, result.waiting);
+    if (result.waiting) return;
+    if (regions.length) this.paintedPages += 1;
+    if (!result.painted && !this.occupied[index]) return;
+    const from = index * PAGE_VALUES;
+    if (result.painted) {
+      const vertices = REGIONAL_PAINT_VERTICES;
+      for (let row = 0; row < vertices; row += 1) {
+        for (let col = 0; col < vertices; col += 1) {
+          const src = (row * vertices + col) * TERRAIN_MAX_LAYERS;
+          const dst = from + (row * vertices * 2 + col) * 4;
+          for (let i = 0; i < TERRAIN_MAX_LAYERS; i += 1) {
+            this.atlas[dst + (i < 4 ? i : vertices * 4 + i - 4)] = THREE.DataUtils.toHalfFloat(this.sample[src + i]!);
+          }
+        }
+      }
+    } else this.atlas.fill(0, from, from + PAGE_VALUES);
+    this.occupied[index] = Number(result.painted);
+    this.input.deltas.addLayerUpdate(index);
+    this.uploadedPages += 1;
+  }
+
+  private publish(): void {
+    this.fading = false;
+    for (let i = 0; i < PAGE_COUNT; i += 1) {
+      const revision = this.pages.readyPage(i)?.revision ?? 0;
+      const age = revision === this.revisions[i] ? this.ages[i]! + 1 : this.occupied[i] ? 1 : FADE_FRAMES;
+      this.ages[i] = revision ? Math.min(age, FADE_FRAMES) : 0;
+      if (revision && age < FADE_FRAMES) this.fading = true;
+      this.revisions[i] = revision;
+    }
+    let changed = false;
+    for (const level of REGIONAL_PAINT_SPANS.keys()) {
+      const window = this.pages.window(level)!;
+      const size = surfacePageSize(level, REGIONAL_PAINT_SPANS);
+      this.input.windows[level]!.set(window.x * size, window.z * size);
+      const ageAt = (x: number, z: number) => {
+        const index = surfacePageIndex({ level, x, z });
+        const page = this.pages.readyPage(index);
+        return page?.x === x && page.z === z ? this.ages[index]! : 0;
+      };
+      for (let j = 0; j < PAINT_READINESS_SIDE; j += 1) {
+        for (let i = 0; i < PAINT_READINESS_SIDE; i += 1) {
+          const x = window.x + Math.floor(i / 2), z = window.z + Math.floor(j / 2);
+          const west = x - Number(i % 2 === 0), north = z - Number(j % 2 === 0);
+          const age = Math.min(ageAt(x, z), ageAt(west, z), ageAt(x, north), ageAt(west, north));
+          const u = surfaceWrap(window.x * 2 + i, PAINT_READINESS_SIDE);
+          const v = surfaceWrap(window.z * 2 + j, PAINT_READINESS_SIDE);
+          const offset = (v * PAINT_READINESS_SIDE + u) * 4 + level;
+          const value = Math.round(age * 255 / FADE_FRAMES);
+          if (this.availability[offset] !== value) changed = true;
+          this.availability[offset] = value;
+        }
+      }
+    }
+    if (changed) this.input.readiness.needsUpdate = true;
+  }
+
+  get stats() {
+    return { ...this.pages.stats, painted: this.paintedPages, uploaded: this.uploadedPages };
+  }
+
+  dispose(): void {
+    this.input.deltas.dispose();
+    this.input.readiness.dispose();
+  }
+}

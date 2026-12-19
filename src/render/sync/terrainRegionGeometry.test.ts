@@ -26,14 +26,19 @@ function fixture() {
 const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
 const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
 
-test("paint and baked sources keep the ordinary material and topology, toggling detail releases the edge buffer", () => {
+test("regional paint changes the material without changing topology, and removing geometry detail releases the edge buffer", () => {
   const { view, draw } = fixture();
   const plain = draw(), { geometry, material } = view.mesh;
-  const paint = createBrushRegion({ ...brush, id: "paint", source: "paint", operation: "paint", paintSpacing: .125, layer: 2 });
+  const paint = createBrushRegion({ ...brush, id: "paint", source: "paint", operation: "paint", paintSpacing: .125, layer: 0 });
+  view.setSurfaceRegions([target]);
+  expect(view.mesh.material === material).toBe(true);
   view.setSurfaceRegions([target, paint]);
   expect(draw().nodes).toEqual(plain.nodes);
   expect(view.mesh.geometry).toBe(geometry);
-  expect(view.mesh.material).toBe(material);
+  const paintMaterial = view.mesh.material;
+  expect(paintMaterial === material).toBe(false);
+  view.setSurfaceRegions([target, createBrushRegion({ ...brush, id: "paint", source: "paint", operation: "paint", paintSpacing: .125, layer: 0, x: 31 })]);
+  expect(view.mesh.material === paintMaterial).toBe(true);
 
   view.setSurfaceRegions([target, paint], { bakedSources: new Set() });
   const detailed = draw();
@@ -72,6 +77,29 @@ test("absolute world heights survive base edits, tile reload and a moving datum 
   expect(terrainVisualSample(moved.surface, moved.nodes, 54, 72)?.height).toBeCloseTo(5);
   expect(moved.surface.regionalOffset!(64, 64, 2)).toBe(0);
   expect(first.surface.regionalOffset!(64, 64, 0)).toBeCloseTo(6);
+  view.dispose();
+});
+
+test("regional paint waits for missing base weights and retries only affected pages when the tile returns", () => {
+  const { view, draw, tiles } = fixture();
+  const tile = tiles.get("0_0")!;
+  tiles.delete("0_0");
+  view.refreshTile("0_0");
+  const paint = createBrushRegion({ ...brush, source: "paint", operation: "paint", paintSpacing: .125, layer: 0 });
+  view.setSurfaceRegions([paint]);
+  for (let i = 0; i < 16; i++) draw();
+  const missing = view.regionalPaintStats!;
+  expect(missing.missing).toBeGreaterThan(0);
+  expect(missing.painted).toBe(0);
+  draw();
+  expect(view.regionalPaintStats).toEqual(missing);
+  tiles.set("0_0", tile);
+  view.refreshTile("0_0");
+  for (let i = 0; i < 16; i++) draw();
+  const ready = view.regionalPaintStats!;
+  expect(ready.missing).toBe(0);
+  expect(ready.painted).toBe(missing.missing);
+  expect(ready.drawn - missing.drawn).toBeLessThan(192);
   view.dispose();
 });
 

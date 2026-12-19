@@ -172,8 +172,20 @@ export class SurfaceRegionIndex<T extends IndexedRegion = IndexedRegion> {
     return [...(this.tiles.get(tileKey(x, z)) ?? [])].map(({ region }) => region).sort(compareRegionIds);
   }
 
-  forPage(page: SurfacePageAddress): readonly T[] {
-    return this.query(surfacePageBounds(page));
+  forPage(page: SurfacePageAddress, spans?: readonly number[]): readonly T[] {
+    const bounds = surfacePageBounds(page, spans);
+    const regions = new Set<T>();
+    for (const [size, buckets] of this.pageCells) {
+      const range = gridRange(bounds, size);
+      for (let z = range.minZ; z <= range.maxZ; z += 1) {
+        for (let x = range.minX; x <= range.maxX; x += 1) {
+          for (const entry of buckets.get(tileKey(x, z)) ?? []) {
+            if (overlaps(entry.bounds, bounds)) regions.add(entry.region);
+          }
+        }
+      }
+    }
+    return [...regions].sort(compareRegionIds);
   }
 
   at(x: number, z: number): readonly T[] {

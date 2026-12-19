@@ -79,6 +79,7 @@ import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/env
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
+import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
@@ -271,6 +272,7 @@ export class TerrainView {
   private trackDetailLevels: number;
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
+  private regionalPaint: TerrainRegionPaint | null = null;
 
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
@@ -390,16 +392,21 @@ export class TerrainView {
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
     const previous = this.regional;
     const next = terrainRegionGeometry(this.def, this.source, regions, options);
-    if (!previous && !next) return;
+    const priorPaint = this.regionalPaint;
+    const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
+    const paint = regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
+    this.regionalPaint = paint.length ? priorPaint ?? new TerrainRegionPaint(this.def, this.source) : null;
+    this.regionalPaint?.setRegions(paint);
     this.regional = next;
     if (!!previous !== !!next) {
       const geometry = this.mesh.geometry;
       this.mesh.geometry = createTerrainPatchGeometry(TERRAIN_PATCH_QUADS, geometry.getAttribute("terrainNodeA").count, !!next);
       geometry.dispose();
     }
-    if (previous?.grid || next?.grid || !previous || !next) this.rebuildMaterial();
+    if (previous?.grid || next?.grid || !!previous !== !!next || this.regionalPaint !== priorPaint) this.rebuildMaterial();
     previous?.grid?.dispose();
-    this.selectionDirty = true;
+    if (priorPaint !== this.regionalPaint) priorPaint?.dispose();
+    if (previous || next) this.selectionDirty = true;
   }
 
   /** Terrain-local height range including regional targets and additive strokes. */
@@ -412,6 +419,12 @@ export class TerrainView {
   heightProbe(): THREE.MeshBasicNodeMaterial {
     return this.terrainMaterial.heightProbe();
   }
+
+  paintProbe(block: 0 | 1): THREE.MeshBasicNodeMaterial {
+    return this.terrainMaterial.paintProbe(block);
+  }
+
+  get regionalPaintStats() { return this.regionalPaint?.stats; }
 
   /** The drawn surface as the CPU twin reads it: the last selection, its LOD camera, the tiles and the filled far map. */
   visualSurface(includeSnow = false): { surface: TerrainVisualSurface; nodes: TerrainDrawnNode[] } {
@@ -499,6 +512,7 @@ export class TerrainView {
     const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
       ...(this.regional ? { regionalEdges: true } : {}),
       ...(this.regional?.grid ? { regional: this.regional.grid } : {}),
+      ...(this.regionalPaint ? { regionalPaint: this.regionalPaint.input } : {}),
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
@@ -548,7 +562,8 @@ export class TerrainView {
     this.regional?.grid?.invalidate();
     this.bounds.refreshTile(key);
     this.active.delete(key);
-    if (this.uploaded.delete(key)) this.invalidateSurface(key);
+    const uploaded = this.uploaded.delete(key);
+    if (uploaded || this.regionalPaint) this.invalidateSurface(key, undefined, uploaded);
     this.pool.release(key);
     const { x, z } = parseTileKey(key)!;
     if (this.allResident && this.source.tile(x, z)) this.makeResident(key);
@@ -584,6 +599,7 @@ export class TerrainView {
     invalidateTerrainTileRange(tile);
     this.bounds.updateTile(key, rect);
     if (this.uploaded.has(key)) this.uploadTile(key, this.pool.slotOf(key)!, rect);
+    else if (this.regionalPaint) this.invalidateSurface(key, rect, false);
     // The dirty vertices and their one-vertex normal reach, in the adjacent tiles (corner copies of a seam vertex too).
     const last = this.def.tileQuads;
     for (let dz = -1; dz <= 1; dz += 1) {
@@ -617,9 +633,15 @@ export class TerrainView {
   update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true): void {
     this.mesh.updateWorldMatrix(true, false);
     if (this.regional?.place(this.mesh.matrixWorld, this.origin)) this.selectionDirty = true;
-    const local = this.mesh.worldToLocal(camera.getWorldPosition(this.cameraScratch)).sub(this.origin);
+    const world = camera.getWorldPosition(this.cameraScratch);
+    const { x, z } = world;
+    const local = this.mesh.worldToLocal(world).sub(this.origin);
     if (this.seamDirty.size > 0) this.flushSeams();
     const residencyChanged = this.allResident ? false : this.updateResidency(local);
+    if (this.regionalPaint) {
+      const origin = this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin);
+      this.regionalPaint.update(x, z, origin.x, origin.z);
+    }
     const threshold = this.selector.settings.leafSize * 0.01;
     let viewChanged: boolean;
     if (cull) {
@@ -642,6 +664,7 @@ export class TerrainView {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.regional?.grid?.dispose();
+    this.regionalPaint?.dispose();
     this.layerTextures.dispose();
     this.materialInput.geologyOverlay?.dispose();
     for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();
@@ -810,13 +833,16 @@ export class TerrainView {
     this.selectionDirty = true;
   }
 
-  private invalidateSurface(key: string, rect?: TerrainVertexRect): void {
-    if (!this.surfaceCache || !this.removeSurface) return;
+  private invalidateSurface(key: string, rect?: TerrainVertexRect, cache = true): void {
+    const surfaceCache = cache && this.removeSurface ? this.surfaceCache : undefined;
+    if (!surfaceCache && !this.regionalPaint) return;
     const { x, z } = parseTileKey(key)!;
     const { tileQuads, spacing } = this.def;
     const origin = this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin);
     const tile = surfaceTileBounds(x, z, tileQuads * spacing, origin.x, origin.z);
-    this.surfaceCache.invalidate(rect ? surfaceEditBounds(tile, rect, spacing) : tile);
+    const bounds = rect ? surfaceEditBounds(tile, rect, spacing) : tile;
+    surfaceCache?.invalidate(bounds);
+    this.regionalPaint?.invalidate(bounds);
   }
 
   private select(cameraLocal: THREE.Vector3, cull: boolean): void {

@@ -29,27 +29,28 @@ interface PageState {
   waiting: boolean;
 }
 
-export function surfacePageSize(level: number): number {
-  return SURFACE_LEVEL_SPANS[level]! / SURFACE_PAGE_SIDE;
+export function surfacePageSize(level: number, spans: readonly number[] = SURFACE_LEVEL_SPANS): number {
+  return spans[level]! / SURFACE_PAGE_SIDE;
 }
 
 export function surfaceWrap(value: number, size: number): number {
   return ((value % size) + size) % size;
 }
 
-/** Index in the two consecutive 64-entry page tables. */
+/** Index in consecutive 64-entry page tables. */
 export function surfacePageIndex({ level, x, z }: SurfacePageAddress): number {
   return level * SURFACE_PAGES_PER_LEVEL + surfaceWrap(z, SURFACE_PAGE_SIDE) * SURFACE_PAGE_SIDE + surfaceWrap(x, SURFACE_PAGE_SIDE);
 }
 
-export function surfacePageBounds(page: SurfacePageAddress): SurfaceBounds {
-  const size = surfacePageSize(page.level);
+export function surfacePageBounds(page: SurfacePageAddress, spans?: readonly number[]): SurfaceBounds {
+  const size = surfacePageSize(page.level, spans);
   return { minX: page.x * size, minZ: page.z * size, maxX: (page.x + 1) * size, maxZ: (page.z + 1) * size };
 }
 
 export class TerrainSurfacePages {
   private readonly resolution: number;
-  private readonly slots: (PageState | undefined)[] = Array(SURFACE_LEVEL_SPANS.length * SURFACE_PAGES_PER_LEVEL).fill(undefined);
+  private readonly spans: readonly number[];
+  private readonly slots: (PageState | undefined)[];
   private readonly windows: (SurfacePageAddress | undefined)[] = [];
   private centerX = 0;
   private centerZ = 0;
@@ -57,8 +58,10 @@ export class TerrainSurfacePages {
   private drawn = 0;
   private invalidated = 0;
 
-  constructor(resolution: number) {
+  constructor(resolution: number, spans: readonly number[] = SURFACE_LEVEL_SPANS) {
     this.resolution = resolution;
+    this.spans = spans;
+    this.slots = Array(spans.length * SURFACE_PAGES_PER_LEVEL).fill(undefined);
   }
 
   /** Returns whether the page table or either window moved. */
@@ -67,8 +70,8 @@ export class TerrainSurfacePages {
     this.centerX = centerX;
     this.centerZ = centerZ;
     let changed = false;
-    for (let level = 0; level < SURFACE_LEVEL_SPANS.length; level += 1) {
-      const size = surfacePageSize(level);
+    for (let level = 0; level < this.spans.length; level += 1) {
+      const size = surfacePageSize(level, this.spans);
       const x = Math.floor(centerX / size) - SURFACE_PAGE_SIDE / 2;
       const z = Math.floor(centerZ / size) - SURFACE_PAGE_SIDE / 2;
       const window = this.windows[level];
@@ -95,8 +98,8 @@ export class TerrainSurfacePages {
     for (const state of this.slots) {
       if (!state) continue;
       const { page } = state;
-      const rect = surfacePageBounds(page);
-      const pad = SURFACE_LEVEL_SPANS[page.level]! / this.resolution;
+      const rect = surfacePageBounds(page, this.spans);
+      const pad = this.spans[page.level]! / this.resolution;
       if (bounds && (bounds.maxX + pad < rect.minX || bounds.minX - pad > rect.maxX
         || bounds.maxZ + pad < rect.minZ || bounds.minZ - pad > rect.maxZ)) continue;
       if (state.drawnRevision === page.revision) {
@@ -116,7 +119,7 @@ export class TerrainSurfacePages {
     for (const state of this.slots) {
       if (!state?.dirty || state.waiting) continue;
       const { page } = state;
-      const size = surfacePageSize(page.level);
+      const size = surfacePageSize(page.level, this.spans);
       const distance = ((page.x + 0.5) * size - this.centerX) ** 2 + ((page.z + 0.5) * size - this.centerZ) ** 2;
       ranked.push({ page, distance });
     }
@@ -142,6 +145,11 @@ export class TerrainSurfacePages {
   validPage(index: number): SurfacePage | undefined {
     const state = this.slots[index];
     return state && state.drawnRevision === state.page.revision ? state.page : undefined;
+  }
+
+  /** Unlike a partial draw, a complete page can be filtered across its full area. */
+  readyPage(index: number): SurfacePage | undefined {
+    return this.slots[index]?.waiting ? undefined : this.validPage(index);
   }
 
   get stats() {
