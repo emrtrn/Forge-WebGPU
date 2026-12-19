@@ -7,7 +7,7 @@ import * as TSLTyped from "three/tsl";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, distance, float, floor, ivec2, mix, smoothstep, textureLoad, uniform, vec3 } = TSLTyped as unknown as Record<string, any>;
+const { clamp, distance, float, floor, ivec2, mix, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
 
 const BLOCK = 16;
 const MAX_RADIUS = 192;
@@ -92,16 +92,21 @@ export class TerrainRegional {
 
   /** After CDLOD slides vertices, interpolate between the original samples.
    * R32F textureLoad needs no float32-filterable feature or extra sampler. */
-  displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode): AnyNode {
+  displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode) {
     const { spacing, range } = this.grid;
     const coord = xz.sub(this.origin).div(spacing);
     const cell = floor(coord);
     const f = coord.sub(cell);
-    const load = (x: number, z: number) => textureLoad(this.texture,
-      clamp(ivec2(cell).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1))).r;
+    const load = (x: number, z: number, origin = cell) => textureLoad(this.texture,
+      clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1))).r;
     const delta = mix(mix(load(0, 0), load(1, 0), f.x), mix(load(0, 1), load(1, 1), f.x), f.y);
     const d = distance(vec3(xz.x, baseHeight, xz.y), camera);
-    return delta.mul(float(1).sub(smoothstep(range * FADE_START, range, d)));
+    const fade = float(1).sub(smoothstep(range * FADE_START, range, d));
+    // The regional grid stays aligned until after the fade. Average the two
+    // slopes at a vertex so the shared edges don't shade as separate facets.
+    const at = floor(coord.add(0.5));
+    const slope = vec2(load(1, 0, at).sub(load(-1, 0, at)), load(0, 1, at).sub(load(0, -1, at))).div(2 * spacing);
+    return { delta, fade, slope };
   }
 
   /** Frozen CPU twin for comparisons after the GPU readback completes. */

@@ -286,7 +286,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nodeB = attribute("terrainNodeB", "vec4");
   const nodeC = attribute("terrainNodeC", "float");
   const edgeMorph = input.regional || input.regionalEdges ? attribute("terrainNodeD", "vec4") : null;
-  const regionalHeight = input.regional ? varyingProperty("vec2", "vTerrainRegionalHeight") : null;
+  const regionalHeight = input.regional ? varyingProperty("vec4", "vTerrainRegionalHeight") : null;
 
   const globalTexel = (cell: AnyNode): AnyNode => {
     const last = ivec2(uGlobalSize).sub(ivec2(1, 1));
@@ -343,11 +343,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   };
   let base = terrainNormalFromXZ(nXZ);
   if (regionalHeight) {
-    // Derive the actual morphed triangle's slope, including the distance fade.
-    // Return to the smooth tile normal in the final millimetres of displacement.
-    const slope = heightGradient(regionalHeight.x);
-    const detailed = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
-    base = normalize(mix(base, detailed, smoothstep(0, 0.005, regionalHeight.y)));
+    // Gradient of delta * fade, added to the underlying terrain's smooth slope.
+    const slope = regionalHeight.zw.add(heightGradient(regionalHeight.y).mul(regionalHeight.x));
+    base = normalize(base.sub(vec3(slope.x, 0, slope.y).mul(base.y)));
   }
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
@@ -522,9 +520,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
     if (input.regional && regionalHeight) {
-      const delta = input.regional.displacement(xz, height, uLodCamera).toVar();
-      height.addAssign(delta);
-      regionalHeight.assign(vec2(height, abs(delta)));
+      const { delta, fade, slope } = input.regional.displacement(xz, height, uLodCamera);
+      regionalHeight.assign(vec4(delta, fade, slope.mul(fade)));
+      height.addAssign(regionalHeight.x.mul(regionalHeight.y));
     }
     const rise = float(0).toVar();
     const snowShare = float(0).toVar();
