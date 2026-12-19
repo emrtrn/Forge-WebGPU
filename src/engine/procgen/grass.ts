@@ -2,7 +2,10 @@ import { MeshBuilder, type ProcMesh } from "./mesh.ts";
 import { generateGrassClump, type GrassClumpShape } from "./grassClump.ts";
 import { generateHerbPatch, herbWind } from "./grassHerbPatch.ts";
 import { bellflowerMesh, cloverMesh, cropSeedHeadMesh, rosetteMesh, strawHeadMesh, umbelMesh, yellowFlowerMesh, type CropStage } from "./grassHerbs.ts";
-import { cattailMesh, irisMesh, marshMarigoldMesh, reedMesh, rushMesh, sedgeMesh, type WetlandShape } from "./grassWetland.ts";
+import {
+  butterburMesh, cattailMesh, horsetailMesh, irisMesh, marshMarigoldMesh, reedMesh, rushMesh, sedgeMesh,
+  waterMintMesh, type WetlandShape,
+} from "./grassWetland.ts";
 import { floatingMeshes, isFloatingForm, waterLilyMesh, type FloatingForm } from "./grassFloating.ts";
 import { isSubmergedForm, submergedMeshes, type SubmergedForm } from "./grassSubmerged.ts";
 import { createStream } from "./random.ts";
@@ -42,18 +45,20 @@ const HERBS = {
   rosette: rosetteMesh, bellflower: bellflowerMesh, umbel: umbelMesh,
   // Lake shore and shallow water (PLE-02): one rhizome node each, grown as a stand with Plants per Patch.
   reed: reedMesh, cattail: cattailMesh, sedge: sedgeMesh, rush: rushMesh, iris: irisMesh, "marsh-marigold": marshMarigoldMesh,
+  horsetail: horsetailMesh, butterbur: butterburMesh, "water-mint": waterMintMesh,
 };
 const SWAY = {
   ribbon: 0.38, clump: 0.3, "ground-mat": 0.24, clover: 0.18, wildflower: 0.23, "seed-head": 0.21,
   rosette: 0.13, bellflower: 0.22, umbel: 0.26,
   reed: 0.1, cattail: 0.07, sedge: 0.18, rush: 0.12, iris: 0.08, "marsh-marigold": 0.12,
+  horsetail: 0.09, butterbur: 0.10, "water-mint": 0.14,
   // Floating plants (PLE-04) do not sway: they ride the lake's waves.
   "water-lily": 0, duckweed: 0,
   // Submerged plants (PLE-05) do not sway in the wind: the water moves them (render/foliage/submergedFoliage.ts).
   hornwort: 0, milfoil: 0,
 };
 /** Wetland forms whose instances sway each at their own phase (a reed bed does not swing in step). */
-const WETLAND = new Set<string>(["reed", "cattail", "sedge", "rush", "iris", "marsh-marigold"]);
+const WETLAND = new Set<string>(["reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "horsetail", "butterbur", "water-mint"]);
 
 export const grassIsWetland = (form: GrassShape["form"]): boolean => WETLAND.has(grassHerbForm(form)?.herb ?? "");
 

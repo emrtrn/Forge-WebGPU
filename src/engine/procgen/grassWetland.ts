@@ -473,6 +473,123 @@ function marigoldFlower(builder: MeshBuilder, top: Vec3, heading: number, size: 
   for (let index = 0; index < 5; index++) builder.addTriangle(centre, rim[(index + 1) % 5]!, rim[index]!);
 }
 
+export function horsetailMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
+  const builder = new MeshBuilder();
+  const rng = createStream(seed, "pre/horsetail");
+  const pigments = palette(shape, "#78714b");
+  const detailed = lod === 0;
+  const phase = rng.range(0, TAU);
+  const dryPhase = rng.next();
+  for (let index = 0; index < shape.shoots; index++) {
+    const shoot = rng.fork(String(index));
+    const heading = phase + index * GOLDEN_ANGLE;
+    const young = isYoung(shoot, shape);
+    const green = pigments.leaf(shoot, isDry(shape, dryPhase, index, shape.shoots), young);
+    const root = add(ROOT, heading, shoot.range(0.01, 0.045));
+    const height = shape.height * shoot.range(0.7, 1.08) * (young ? 0.65 : 1);
+    const reach = height * shape.bend * shoot.range(0.24, 0.55);
+    const radius = shape.width * shoot.range(0.34, 0.48);
+    const nodes = [0.23, 0.37, 0.51, 0.65, 0.79];
+    tube(builder, detailed ? 5 : 3, heading, [0, 0.12, ...nodes, 0.89, 1], t => ({
+      center: stalkPoint(root, heading, reach, height, t), radius: t === 1 ? 0 : radius * (1 - 0.65 * t),
+      tint: green, shade: 0.65 + 0.35 * t,
+    }));
+    for (const t of nodes) {
+      const joint = stalkPoint(root, heading, reach, height, t);
+      if (detailed) tube(builder, 5, heading, TWO_SECTIONS, u => ({
+        center: add(joint, heading, 0, height * 0.028 * u), radius: radius * (1 - 0.65 * t) * (1.11 + 0.34 * u),
+        tint: mix(green, pigments.head, 0.65), shade: 0.85,
+      }));
+      const branches = detailed ? 5 : 3;
+      for (let branch = 0; branch < branches; branch++) {
+        const angle = heading + branch * TAU / branches + t;
+        const length = height * (1 - t) * shoot.range(0.17, 0.27);
+        ribbon(builder, THREE_SECTIONS, angle + Math.PI / 2, green, u => ({
+          center: add(joint, angle, length * u, length * (0.3 * u + 0.8 * u * u)),
+          halfWidth: radius * (1 - u) * (detailed ? 0.55 : 0.8),
+        }));
+      }
+    }
+  }
+  return builder.build();
+}
+
+export function butterburMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
+  const builder = new MeshBuilder();
+  const rng = createStream(seed, "pre/butterbur");
+  const pigments = palette(shape, "#698644");
+  const detailed = lod === 0;
+  const phase = rng.range(0, TAU);
+  const dryPhase = rng.next();
+  for (let index = 0; index < shape.shoots; index++) {
+    const leaf = rng.fork(String(index));
+    const heading = phase + index * GOLDEN_ANGLE;
+    const young = isYoung(leaf, shape);
+    const green = pigments.leaf(leaf, isDry(shape, dryPhase, index, shape.shoots), young);
+    const height = shape.height * leaf.range(0.47, 1) * (young ? 0.7 : 1);
+    const root = add(ROOT, heading, 0.016);
+    const top = stem(builder, root, heading, height * (0.22 + 0.6 * shape.bend), height, 0.004, detailed, green);
+    const radius = shape.width * leaf.range(1.5, 2.1) * (young ? 0.65 : 1);
+    const centre = builder.addVertex(top, undefined, color(green, 0.62));
+    const sections = detailed ? 16 : 8;
+    let prior = centre;
+    for (let point = 0; point <= sections; point++) {
+      const angle = (point / sections - 0.5) * TAU * 0.87;
+      const reach = radius * (0.75 + 0.25 * Math.cos(angle * 1.65)) * (point % 2 ? 1 : 0.91);
+      const lift = radius * (0.12 - 0.22 * Math.cos(angle) + (point % 2 ? 0.07 : 0));
+      const edge = builder.addVertex(add(top, heading + angle, reach, lift), undefined, color(green, 0.84 + 0.1 * Math.cos(angle)));
+      if (point > 0) builder.addTriangle(centre, edge, prior);
+      prior = edge;
+    }
+  }
+  return builder.build();
+}
+
+export function waterMintMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
+  const builder = new MeshBuilder();
+  const rng = createStream(seed, "pre/water-mint");
+  const pigments = palette(shape, "#bc94c6");
+  const detailed = lod === 0;
+  const phase = rng.range(0, TAU);
+  const dryPhase = rng.next();
+  for (let index = 0; index < shape.shoots; index++) {
+    const shoot = rng.fork(String(index));
+    const heading = phase + index * GOLDEN_ANGLE;
+    const young = isYoung(shoot, shape), dry = isDry(shape, dryPhase, index, shape.shoots);
+    const green = pigments.leaf(shoot, dry, young);
+    const root = add(ROOT, heading, 0.022);
+    const height = shape.height * shoot.range(0.72, 1.05) * (young ? 0.65 : 1);
+    const reach = height * (0.06 + 0.23 * shape.bend);
+    const leafNodes = [0.31, 0.52, 0.73];
+    const flowerNodes = [0.85, 1];
+    stem(builder, root, heading, reach, height, 0.0029, detailed, green, [0, ...leafNodes, ...flowerNodes]);
+    for (const t of leafNodes) for (const side of [0, Math.PI]) {
+      const base = stalkPoint(root, heading, reach, height, t);
+      const angle = heading + t * TAU + side;
+      const length = shape.width * (2.7 - t);
+      ribbon(builder, detailed ? FOUR_SECTIONS : TWO_SECTIONS, angle + Math.PI / 2, green, u => ({
+        center: add(base, angle, length * u, length * u * (0.52 - 0.47 * u)),
+        halfWidth: u === 1 ? 0 : length * 0.29 * Math.sin(Math.PI * u),
+      }), detailed ? LEAF_CREASE : undefined);
+    }
+    if (young || dry) continue;
+    for (const t of flowerNodes) {
+      const base = stalkPoint(root, heading, reach, height, t);
+      const size = shape.width * (t === 1 ? 0.68 : 0.51);
+      tube(builder, detailed ? 8 : 5, heading, FOUR_SECTIONS, u => ({
+        center: add(base, heading, 0, size * (u - 0.36)), radius: u === 1 ? 0 : size * Math.sin(Math.PI * u),
+        tint: pigments.head, shade: 0.6 + 0.4 * u,
+      }));
+      if (detailed) for (let floret = 0; floret < 8; floret++) {
+        const angle = heading + floret * GOLDEN_ANGLE;
+        const lift = size * shoot.range(-0.28, 0.4);
+        grain(builder, add(base, angle, size * 0.48, lift), angle, size * 0.65, size * 0.38, size * 0.2, pigments.head, false);
+      }
+    }
+  }
+  return builder.build();
+}
+
 export function marshMarigoldMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
   const builder = new MeshBuilder();
   const rng = createStream(seed, "ple/marsh-marigold");

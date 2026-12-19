@@ -1,0 +1,21 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_14aae70292de4b7cae92fe99389c6ffd",
+  "form": "horsetail",
+  "variants": [13, 41],
+  "height": 0.57,
+  "width": 0.012,
+  "bend": 0.36,
+  "shoots": 4,
+  "patchPlants": 4,
+  "footprint": 0.34,
+  "aspect": 1.4,
+  "dome": 0.2,
+  "dryBlades": 0.08,
+  "youngShoots": 0.2,
+  "toneSpread": 0.52,
+  "lushColor": "#527d2f",
+  "toneColor": "#819b40",
+  "dryColor": "#aaa066",
+  "headColor": "#666341"
+}

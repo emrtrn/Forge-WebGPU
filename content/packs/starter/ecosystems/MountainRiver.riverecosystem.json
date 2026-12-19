@@ -81,6 +81,90 @@
       "stand": "boulders"
     },
     {
+      "id": "bank-tree-upland-1",
+      "foliageType": "ast_0af0bc073c6844205a952c3c8fd6bb97",
+      "density": 0.018,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -7,
+        "max": -0.7,
+        "falloff": 0.5
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -4.7,
+        "falloff": 1.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 39,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.38,
+        "falloff": 0.18
+      },
+      "groundInset": 0.14,
+      "cluster": {
+        "enabled": true,
+        "spacing": 23,
+        "radius": 5,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.2,
+        "outer": 0
+      },
+      "stand": "upland-pines"
+    },
+    {
+      "id": "bank-tree-upland-2",
+      "foliageType": "ast_cefef7d734efb2655964fa27d48181c9",
+      "density": 0.018,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -7,
+        "max": -0.7,
+        "falloff": 0.5
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -4.7,
+        "falloff": 1.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 39,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.38,
+        "falloff": 0.18
+      },
+      "groundInset": 0.14,
+      "cluster": {
+        "enabled": true,
+        "spacing": 23,
+        "radius": 5,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.2,
+        "outer": 0
+      },
+      "stand": "upland-pines"
+    },
+    {
       "id": "stones-a",
       "zone": "margin",
       "foliageType": "ast_68cbe689352e616bbf56816f081ce6c4",
@@ -485,6 +569,86 @@
       },
       "groundInset": 0.01,
       "restOnEnds": true
+    },
+    {
+      "id": "horsetail-a",
+      "foliageType": "ast_53f2af2bf12e735014c512f4ba632f17",
+      "density": 0.065,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.48,
+        "max": 0.04,
+        "falloff": 0.08
+      },
+      "distance": {
+        "enabled": true,
+        "min": -1.6,
+        "max": 0.1,
+        "falloff": 0.3
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 4
+      },
+      "shelter": {
+        "enabled": true,
+        "min": 0.23,
+        "max": 1,
+        "falloff": 0.2
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 1.45
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.13,
+        "outer": 0
+      },
+      "stand": "horsetail"
+    },
+    {
+      "id": "horsetail-b",
+      "foliageType": "ast_0ad15f7b11c15e58d11bc3e3c8f45daa",
+      "density": 0.065,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.48,
+        "max": 0.04,
+        "falloff": 0.08
+      },
+      "distance": {
+        "enabled": true,
+        "min": -1.6,
+        "max": 0.1,
+        "falloff": 0.3
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 4
+      },
+      "shelter": {
+        "enabled": true,
+        "min": 0.23,
+        "max": 1,
+        "falloff": 0.2
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 12,
+        "radius": 1.45
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.13,
+        "outer": 0
+      },
+      "stand": "horsetail"
     }
   ]
 }

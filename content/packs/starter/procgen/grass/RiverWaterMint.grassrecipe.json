@@ -1,0 +1,21 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_7b9f1d8d1c1548ae8db1a412ed1f5b0d",
+  "form": "water-mint",
+  "variants": [11, 47],
+  "height": 0.38,
+  "width": 0.026,
+  "bend": 0.45,
+  "shoots": 4,
+  "patchPlants": 4,
+  "footprint": 0.26,
+  "aspect": 1.55,
+  "dome": 0.3,
+  "dryBlades": 0.04,
+  "youngShoots": 0.28,
+  "toneSpread": 0.65,
+  "lushColor": "#4e773a",
+  "toneColor": "#6d8850",
+  "dryColor": "#958357",
+  "headColor": "#c49acb"
+}

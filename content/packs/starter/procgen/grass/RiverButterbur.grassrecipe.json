@@ -1,0 +1,20 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_957bd1bf36c345fa9a056e1cba7b2f2b",
+  "form": "butterbur",
+  "variants": [7, 33],
+  "height": 0.56,
+  "width": 0.105,
+  "bend": 0.62,
+  "shoots": 5,
+  "patchPlants": 4,
+  "footprint": 0.48,
+  "aspect": 1.34,
+  "dome": 0.28,
+  "dryBlades": 0.04,
+  "youngShoots": 0.18,
+  "toneSpread": 0.64,
+  "lushColor": "#416b29",
+  "toneColor": "#67943a",
+  "dryColor": "#a09653"
+}

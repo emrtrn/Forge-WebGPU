@@ -384,7 +384,7 @@ export const GRASS_FORMS = [
   "ribbon", "clump", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel",
   "clover-clump", "wildflower-clump", "seed-head-clump", "rosette-clump", "bellflower-clump", "umbel-clump",
   "reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "water-lily", "duckweed",
-  "hornwort", "milfoil",
+  "hornwort", "milfoil", "horsetail", "butterbur", "water-mint",
 ] as const;
 
 const GrassRecipeFields = {
@@ -395,6 +395,7 @@ const GrassRecipeFields = {
     "rosette-clump": "Broadleaf Rosette Clump", "bellflower-clump": "Violet Bellflower Clump", "umbel-clump": "Cream Umbel Clump",
     reed: "Common Reed", cattail: "Cattail", sedge: "Sedge", rush: "Soft Rush", iris: "Yellow Iris", "marsh-marigold": "Marsh Marigold",
     "water-lily": "Water Lily", duckweed: "Duckweed", hornwort: "Hornwort", milfoil: "Water Milfoil",
+    horsetail: "Horsetail", butterbur: "Butterbur", "water-mint": "Water Mint",
   }, hint: "Clump biçimleri, Grass Clump gibi tek mesh'te sık bir öbek üretir: bitkiler yapraklı bir tabandan yükselir, zemin görünmez. Kıyı biçimleri (kamış, hasır otu, saz, kofa, iris, bataklık nergisi) dik durur; Plants per Patch ile bir mesh'te küçük bir topluluk olur. Yüzen biçimler (nilüfer, su mercimeği) su yüzeyinde yatar; göl ekosisteminde Surface çapalı katmanla kullanılır, gölün dalgasıyla iner çıkar. Su altı biçimleri (boynuzyaprak, su civanperçemi) dipte köklenir, ince gövdelerinde halka halka tüysü yapraklar taşır; Ground çapalı Submerged katmanıyla kullanılır, suda yavaşça salınır." }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
   height: num({ min: 0.08, max: 4, default: 0.42, label: "Height", hint: "Bitkinin nominal boyu, metre." }),

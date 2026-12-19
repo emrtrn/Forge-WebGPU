@@ -27,6 +27,9 @@ const REACH = {
   rush: { lod: 0.025, start: 35, end: 52, spread: 8 },
   iris: { lod: 0.02, start: 35, end: 52, spread: 8 },
   "marsh-marigold": { lod: 0.015, start: 28, end: 43, spread: 6 },
+  horsetail: { lod: 0.03, start: 29, end: 44, spread: 6 },
+  butterbur: { lod: 0.025, start: 33, end: 50, spread: 7 },
+  "water-mint": { lod: 0.025, start: 26, end: 40, spread: 6 },
   // Floating plants (PLE-04): lily pads read from across a lake; a duckweed patch drops its fronds for the
   // blended mat (LOD 1) within a few metres, so the far patches never shimmer.
   "water-lily": { lod: 0.03, patchLod: 0.019, start: 60, end: 90, spread: 10 },

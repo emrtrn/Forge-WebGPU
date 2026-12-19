@@ -438,6 +438,90 @@
       "stand": "bank-trees"
     },
     {
+      "id": "bank-tree-upland-1",
+      "foliageType": "ast_bdc4cd37f47b83566106ff60468f5860",
+      "density": 0.021,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -5.8,
+        "max": -1.4,
+        "falloff": 0.4
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -6.9,
+        "falloff": 1.15
+      },
+      "slope": {
+        "min": 0,
+        "max": 39,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.55,
+        "falloff": 0.24
+      },
+      "groundInset": 0.14,
+      "cluster": {
+        "enabled": true,
+        "spacing": 16,
+        "radius": 4.8,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.2,
+        "outer": 0
+      },
+      "stand": "upland-alders"
+    },
+    {
+      "id": "bank-tree-upland-2",
+      "foliageType": "ast_6b42816fc4780764dec407371e1ab26f",
+      "density": 0.021,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -5.8,
+        "max": -1.4,
+        "falloff": 0.4
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -6.9,
+        "falloff": 1.15
+      },
+      "slope": {
+        "min": 0,
+        "max": 39,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.55,
+        "falloff": 0.24
+      },
+      "groundInset": 0.14,
+      "cluster": {
+        "enabled": true,
+        "spacing": 16,
+        "radius": 4.8,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 1.2,
+        "outer": 0
+      },
+      "stand": "upland-alders"
+    },
+    {
       "id": "bank-roots",
       "zone": "bank",
       "foliageType": "ast_9640762561a6b231a00fca00af8906ce",
@@ -961,6 +1045,125 @@
         "inner": 0.03,
         "outer": 1.1,
         "side": "downstream"
+      }
+    },
+    {
+      "id": "butterbur-a",
+      "foliageType": "ast_3dc7b6bb676c0f7d8fa9ebcf3798f372",
+      "density": 0.08,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4.5,
+        "max": -0.65,
+        "falloff": 0.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 33,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.22,
+        "falloff": 0.2
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 9.5,
+        "radius": 2.2
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.12,
+        "outer": 0
+      },
+      "stand": "butterbur"
+    },
+    {
+      "id": "butterbur-b",
+      "foliageType": "ast_8ecd9167488dbf60dd65664f74421f6e",
+      "density": 0.08,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.12,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4.5,
+        "max": -0.65,
+        "falloff": 0.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 33,
+        "falloff": 4
+      },
+      "bend": {
+        "enabled": true,
+        "min": -1,
+        "max": 0.22,
+        "falloff": 0.2
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 9.5,
+        "radius": 2.2
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.12,
+        "outer": 0
+      },
+      "stand": "butterbur"
+    },
+    {
+      "id": "marigold",
+      "foliageType": "ast_10a0d405d32b6266fcb01cb0cc8e7746",
+      "density": 0.125,
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.1,
+        "max": -0.1,
+        "falloff": 0.08
+      },
+      "distance": {
+        "enabled": true,
+        "min": -3.9,
+        "max": -0.4,
+        "falloff": 0.35
+      },
+      "slope": {
+        "min": 0,
+        "max": 25,
+        "falloff": 4
+      },
+      "shelter": {
+        "enabled": true,
+        "min": 0.2,
+        "max": 1,
+        "falloff": 0.16
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 13,
+        "radius": 1.9
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.08,
+        "outer": 0
       }
     }
   ]
