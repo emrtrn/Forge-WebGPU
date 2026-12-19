@@ -26,6 +26,8 @@ export interface TerrainDrawnNode {
   readonly tile: { readonly x: number; readonly z: number } | null;
   /** Morph start and end, 3D distance from the LOD camera. */
   readonly morph: readonly [number, number];
+  /** minX, maxX, minZ, maxZ. Collapse fine edges (+1) and hold shared coarse edges (-1). */
+  readonly edgeMorph?: readonly [number, number, number, number];
 }
 
 export interface TerrainVisualSurface {
@@ -40,6 +42,8 @@ export interface TerrainVisualSurface {
   readonly global: { readonly width: number; readonly height: number; readonly spacing: number; readonly heights: Float32Array };
   /** Terrain-local LOD camera the morph reads. */
   readonly camera: readonly [number, number, number];
+  /** Profile displacement in metres at the morphed vertex, before snow and tracks. */
+  readonly regionalOffset?: (x: number, z: number, baseHeight: number) => number;
   /** W7: optional render-only snow above the morphed base vertex. */
   readonly snowOffset?: (node: TerrainDrawnNode, x: number, y: number, z: number) => number;
   /** Phase 8b: the runtime tracks' height change at the morphed vertex (terrain-local X / Z; terrainTrackTexels.ts). */
@@ -98,11 +102,14 @@ export function terrainVisualVertex(surface: TerrainVisualSurface, node: Terrain
   const h0 = terrainShaderHeight(surface, node, clamp(sx, 0, width), clamp(sz, 0, depth));
   const [cx, cy, cz] = surface.camera;
   const span = node.morph[1] - node.morph[0];
-  const morph = clamp((Math.hypot(sx - cx, h0 - cy, sz - cz) - node.morph[0]) / span, 0, 1);
+  const edges = node.edgeMorph;
+  const edge = !edges ? 0 : ix === 0 ? edges[0] : ix === q ? edges[1] : iz === 0 ? edges[2] : iz === q ? edges[3] : 0;
+  const morph = edge ? Number(edge > 0) : clamp((Math.hypot(sx - cx, h0 - cy, sz - cz) - node.morph[0]) / span, 0, 1);
   // Odd grid vertices slide onto the even (parent) grid as morph -> 1.
   const x = clamp(sx - (ix % 2) * (node.size / q) * morph, 0, width);
   const z = clamp(sz - (iz % 2) * (node.size / q) * morph, 0, depth);
-  const baseY = terrainShaderHeight(surface, node, x, z);
+  const base = terrainShaderHeight(surface, node, x, z);
+  const baseY = base + (surface.regionalOffset?.(x, z, base) ?? 0);
   return { x, y: baseY + (surface.snowOffset?.(node, x, baseY, z) ?? 0) + (surface.trackOffset?.(x, z) ?? 0), z, morph };
 }
 

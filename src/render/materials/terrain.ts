@@ -53,6 +53,7 @@ import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./terrainSurfaceShading.ts";
+import type { TerrainRegional } from "./terrainRegional.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 
 export type { TerrainLayerTextures } from "./terrainComposite.ts";
@@ -85,7 +86,7 @@ const FAR_TILING_START = 25;
 const FAR_TILING_END = 100;
 
 /** Unit patch with a skirt ring at y = 1 (Forge's createPatchGeometry). */
-export function createTerrainPatchGeometry(patchQuads: number, capacity: number): THREE.InstancedBufferGeometry {
+export function createTerrainPatchGeometry(patchQuads: number, capacity: number, regional = false): THREE.InstancedBufferGeometry {
   const verts = patchQuads + 1;
   const ring: [number, number][] = [];
   for (let i = 0; i < patchQuads; i += 1) ring.push([i, 0]);
@@ -129,14 +130,16 @@ export function createTerrainPatchGeometry(patchQuads: number, capacity: number)
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  setTerrainInstanceCapacity(geometry, capacity);
+  setTerrainInstanceCapacity(geometry, capacity, regional);
   geometry.instanceCount = 0;
   return geometry;
 }
 
 /** (Re)allocates the per-node attributes (Forge's setInstanceCapacity). */
-export function setTerrainInstanceCapacity(geometry: THREE.InstancedBufferGeometry, capacity: number): void {
-  for (const [name, size] of [["terrainNodeA", 4], ["terrainNodeB", 4], ["terrainNodeC", 1]] as const) {
+export function setTerrainInstanceCapacity(geometry: THREE.InstancedBufferGeometry, capacity: number, regional = false): void {
+  const attributes: [string, number][] = [["terrainNodeA", 4], ["terrainNodeB", 4], ["terrainNodeC", 1]];
+  if (regional) attributes.push(["terrainNodeD", 4]);
+  for (const [name, size] of attributes) {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
     attr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, attr);
@@ -210,6 +213,10 @@ export interface TerrainMaterialInput {
   readonly layers: readonly TerrainLayerInput[];
   readonly layerTextures: TerrainLayerTextures;
   readonly surfaceShading?: TerrainSurfaceShadingInput;
+  /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
+  readonly regional?: TerrainRegional;
+  /** A fixed bed can need stitched edges even without a displacement grid. */
+  readonly regionalEdges?: boolean;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
   readonly farTiling: boolean;
   readonly waterLighting?: THREE.Node<"vec4"> | null;
@@ -278,6 +285,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nodeA = attribute("terrainNodeA", "vec4");
   const nodeB = attribute("terrainNodeB", "vec4");
   const nodeC = attribute("terrainNodeC", "float");
+  const edgeMorph = input.regional || input.regionalEdges ? attribute("terrainNodeD", "vec4") : null;
+  const regionalHeight = input.regional ? varyingProperty("vec2", "vTerrainRegionalHeight") : null;
 
   const globalTexel = (cell: AnyNode): AnyNode => {
     const last = ivec2(uGlobalSize).sub(ivec2(1, 1));
@@ -318,7 +327,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nTile = texture(normalTex, tileUv).depth(slotI).rg;
   const globalNormal = texture(globalNormalTex, globalUv);
   const nXZ = select(useTile, nTile, globalNormal.rg);
-  const base = terrainNormalFromXZ(nXZ);
   const w0 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2)), texture(globalWeightTex, globalUv).depth(int(0)));
   const w1 = select(useTile, texture(weightTex, tileUv).depth(slotI.mul(2).add(1)), texture(globalWeightTex, globalUv).depth(int(1)));
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
@@ -327,6 +335,20 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
   const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
+  const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
+  const heightGradient = (height: AnyNode): AnyNode => {
+    const dx = dFdx(height), dy = dFdy(height);
+    return vec2(dx.mul(dPy.y).sub(dy.mul(dPx.y)), dPx.x.mul(dy).sub(dPy.x.mul(dx)))
+      .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
+  };
+  let base = terrainNormalFromXZ(nXZ);
+  if (regionalHeight) {
+    // Derive the actual morphed triangle's slope, including the distance fade.
+    // Return to the smooth tile normal in the final millimetres of displacement.
+    const slope = heightGradient(regionalHeight.x);
+    const detailed = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
+    base = normalize(mix(base, detailed, smoothstep(0, 0.005, regionalHeight.y)));
+  }
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
   const uFarTint = uniform(new THREE.Vector2(0, 0));
@@ -343,13 +365,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     }
   }
 
-  // Only the snow cover itself is differentiated across the mesh. Track slopes are sampled from the texture.
-  const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
-  const heightGradient = (height: AnyNode): AnyNode => {
-    const dx = dFdx(height), dy = dFdy(height);
-    return vec2(dx.mul(dPy.y).sub(dy.mul(dPx.y)), dPx.x.mul(dy).sub(dPy.x.mul(dx)))
-      .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
-  };
+  // Differentiate the snow cover separately. Track slopes are sampled from the texture.
   const gradient = heightGradient(snowRise);
   const trackSurface = tracks && trackBerm && snowTrack ? tracks.surface(positionWorld.xz, trackBerm, {
     blend: snowTrack.x,
@@ -493,11 +509,23 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const grid = positionLocal.xz;
     const start = nodeA.xy.add(grid.mul(nodeA.z));
     const h0 = terrainHeight(clamp(start, vec2(0, 0), uExtent), nodeB.xy, slot);
-    const morph = clamp(distance(vec3(start.x, h0, start.y), uLodCamera).sub(nodeB.z).div(nodeB.w.sub(nodeB.z)), 0, 1);
+    let morph = clamp(distance(vec3(start.x, h0, start.y), uLodCamera).sub(nodeB.z).div(nodeB.w.sub(nodeB.z)), 0, 1);
+    if (edgeMorph) {
+      // minX, maxX, minZ, maxZ: collapse the fine edge and lock its coarse
+      // neighbour. Corners are even vertices on both axes and never move.
+      const edge = select(grid.x.equal(0), edgeMorph.x, select(grid.x.equal(1), edgeMorph.y,
+        select(grid.y.equal(0), edgeMorph.z, select(grid.y.equal(1), edgeMorph.w, float(0)))));
+      morph = select(edge.greaterThan(0), float(1), select(edge.lessThan(0), float(0), morph));
+    }
     // Odd grid vertices slide onto the even (parent) grid as morph -> 1.
     const fracGrid = fract(grid.mul(uPatchQuads).mul(0.5)).mul(2).div(uPatchQuads);
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
+    if (input.regional && regionalHeight) {
+      const delta = input.regional.displacement(xz, height, uLodCamera).toVar();
+      height.addAssign(delta);
+      regionalHeight.assign(vec2(height, abs(delta)));
+    }
     const rise = float(0).toVar();
     const snowShare = float(0).toVar();
     If(surfaceCover.depth.greaterThan(0), () => {

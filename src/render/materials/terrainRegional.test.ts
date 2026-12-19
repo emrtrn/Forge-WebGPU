@@ -1,0 +1,53 @@
+import { expect, test } from "vitest";
+import { TerrainRegional } from "./terrainRegional.ts";
+
+test("regional samples stay on the same lattice through moves, edits and a teleport", () => {
+  let reads = 0, version = 1;
+  const grid = new TerrainRegional({
+    spacing: 0.25, range: 12,
+    sampleDelta(x, z) { reads++; return version + x - z; },
+  });
+  grid.update(0, 0, 0);
+  const initial = reads;
+  const before = grid.capture();
+  expect(before(1.125, -1.5, 0)).toBe(3.625);
+  expect(before(0, 0, 10)).toBeCloseTo(0.5);
+  expect(before(0, 0, 12)).toBe(0);
+  grid.update(0, 12, 0);
+  expect(grid.capture()(0, 0, 0)).toBe(0);
+  expect(reads).toBe(initial);
+  grid.update(4, 0, -4);
+  expect(reads).toBeGreaterThan(initial);
+  expect(reads).toBeLessThan(2 * initial);
+  expect(grid.capture()(1.125, -1.5, 0)).toBe(3.625);
+  version++;
+  grid.invalidate();
+  grid.update(4, 0, -4);
+  expect(grid.capture()(1.125, -1.5, 0)).toBe(4.625);
+  const oldReads = reads;
+  grid.update(-6000, 0, 7000);
+  expect(reads - oldReads).toBe(initial);
+  expect(grid.capture()(-6000, 7000, 0)).toBe(-12998);
+  expect(before(1.125, -1.5, 0)).toBe(3.625);
+  grid.dispose();
+});
+
+test("disjoint sources skip empty blocks and leave no stale texels in a reused window", () => {
+  let reads = 0;
+  const grid = new TerrainRegional({
+    spacing: 0.25, range: 48,
+    intersects: (x0, z0, x1, z1) => z0 <= 0 && z1 >= 0 && [-30, 30].some(x => x0 <= x && x1 >= x),
+    sampleDelta(x, z) { reads++; return Math.abs(x) === 30 && z === 0 ? Math.sign(x) : 0; },
+  });
+  grid.update(0, 0, 0);
+  const sample = grid.capture();
+  expect(sample(-30, 0, 0)).toBe(-1);
+  expect(sample(30, 0, 0)).toBe(1);
+  expect(sample(30.125, 0, 0)).toBe(0.5);
+  expect(sample(0, 0, 0)).toBe(0);
+  expect(reads).toBeLessThan(1000);
+  grid.update(120, 0, 0);
+  grid.update(240, 0, 0);
+  expect(grid.capture()(270, 0, 0)).toBe(0);
+  grid.dispose();
+});
