@@ -54,6 +54,7 @@ import { TerrainLodSelector, terrainResidentTileKeys, type TerrainLodBox, type T
 import { TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_DEPTH_RANGE } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } from "../../engine/terrain/terrainRenderData.ts";
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
+import type { SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { geologyOverlaySize, rasterizeGeologyOverlay, type GeologyView } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainSlotPool } from "../../engine/terrain/terrainSlotPool.ts";
 import { parseTileKey, tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
@@ -77,6 +78,7 @@ import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentContr
 import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
+import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
@@ -268,6 +270,7 @@ export class TerrainView {
   private readonly tracks: TerrainTracks | null;
   private trackDetailLevels: number;
   private trackRevision = -1;
+  private regional: ReturnType<typeof terrainRegionGeometry> = null;
 
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
@@ -383,9 +386,26 @@ export class TerrainView {
     this.selectionDirty = true;
   }
 
-  /** Terrain-local height range (relative to the datum), resident tiles and declared summaries. */
+  /** Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them. */
+  setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
+    const previous = this.regional;
+    const next = terrainRegionGeometry(this.def, this.source, regions, options);
+    if (!previous && !next) return;
+    this.regional = next;
+    if (!!previous !== !!next) {
+      const geometry = this.mesh.geometry;
+      this.mesh.geometry = createTerrainPatchGeometry(TERRAIN_PATCH_QUADS, geometry.getAttribute("terrainNodeA").count, !!next);
+      geometry.dispose();
+    }
+    if (previous?.grid || next?.grid || !previous || !next) this.rebuildMaterial();
+    previous?.grid?.dispose();
+    this.selectionDirty = true;
+  }
+
+  /** Terrain-local height range including regional targets and additive strokes. */
   heightRange(): { min: number; max: number } {
-    return this.bounds.range();
+    const range = this.bounds.range();
+    return this.regional?.range(range) ?? range;
   }
 
   /** The material's height probe (G8): same vertex stage and hole cut, world position per pixel. */
@@ -398,6 +418,7 @@ export class TerrainView {
     const geometry = this.mesh.geometry;
     const a = geometry.getAttribute("terrainNodeA");
     const b = geometry.getAttribute("terrainNodeB");
+    const d = geometry.getAttribute("terrainNodeD");
     const tileSize = this.def.tileQuads * this.def.spacing;
     const nodes: TerrainDrawnNode[] = [];
     for (let i = 0; i < geometry.instanceCount; i += 1) {
@@ -406,6 +427,7 @@ export class TerrainView {
         x0: a.getX(i), z0: a.getY(i), size: a.getZ(i),
         tile: slot >= 0 ? { x: Math.round(b.getX(i) / tileSize), z: Math.round(b.getY(i) / tileSize) } : null,
         morph: [b.getZ(i), b.getW(i)],
+        ...(d ? { edgeMorph: [d.getX(i), d.getY(i), d.getZ(i), d.getW(i)] as const } : {}),
       });
     }
     const { map } = this.global;
@@ -433,6 +455,7 @@ export class TerrainView {
         tiles: this.source,
         global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.farTextures.heights },
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
+        ...(this.regional?.grid ? { regionalOffset: this.regional.grid.capture() } : {}),
         ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
           const { rise, snowAccept } = snowAt(node, x, y, z);
           if (!snowTracks || !tracks) return rise;
@@ -474,6 +497,8 @@ export class TerrainView {
     const previous = this.mesh.material;
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+      ...(this.regional ? { regionalEdges: true } : {}),
+      ...(this.regional?.grid ? { regional: this.regional.grid } : {}),
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
@@ -520,6 +545,7 @@ export class TerrainView {
 
   /** Streaming changed tile `key`'s residency; the global map never changes (Forge's refreshTile). */
   refreshTile(key: string): void {
+    this.regional?.grid?.invalidate();
     this.bounds.refreshTile(key);
     this.active.delete(key);
     if (this.uploaded.delete(key)) this.invalidateSurface(key);
@@ -554,6 +580,7 @@ export class TerrainView {
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;
+    this.regional?.grid?.invalidate();
     invalidateTerrainTileRange(tile);
     this.bounds.updateTile(key, rect);
     if (this.uploaded.has(key)) this.uploadTile(key, this.pool.slotOf(key)!, rect);
@@ -589,6 +616,7 @@ export class TerrainView {
    */
   update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true): void {
     this.mesh.updateWorldMatrix(true, false);
+    if (this.regional?.place(this.mesh.matrixWorld, this.origin)) this.selectionDirty = true;
     const local = this.mesh.worldToLocal(camera.getWorldPosition(this.cameraScratch)).sub(this.origin);
     if (this.seamDirty.size > 0) this.flushSeams();
     const residencyChanged = this.allResident ? false : this.updateResidency(local);
@@ -601,7 +629,10 @@ export class TerrainView {
       this.cullPlanes = null;
     }
     if (this.tracks && this.tracks.texels.revision !== this.trackRevision) this.selectionDirty = true;
-    if (!residencyChanged && !viewChanged && !this.selectionDirty && local.distanceToSquared(this.lastCamera) < threshold * threshold) return;
+    // A leaf's ordinary movement tolerance can freeze the regional height fade
+    // over several frames. Keep the grid, shader and CPU probe on the same pose.
+    const samePose = this.regional?.grid ? local.equals(this.lastCamera) : local.distanceToSquared(this.lastCamera) < threshold * threshold;
+    if (!residencyChanged && !viewChanged && !this.selectionDirty && samePose) return;
     this.select(local, cull);
   }
 
@@ -610,6 +641,7 @@ export class TerrainView {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    this.regional?.grid?.dispose();
     this.layerTextures.dispose();
     this.materialInput.geologyOverlay?.dispose();
     for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();
@@ -658,7 +690,7 @@ export class TerrainView {
   private cullVisibility(cameraLocal: THREE.Vector3, cull: boolean): ((box: TerrainLodBox) => boolean) | undefined {
     const sets = cull ? this.cullPlanes : null;
     if (!sets) return undefined;
-    const range = this.bounds.range();
+    const range = this.heightRange();
     const mirrorMin = 2 * range.min - range.max;
     const mirrorMax = 2 * (range.max + this.snowPadding) - range.min;
     const pad = this.selector.settings.leafSize * 0.01;
@@ -791,22 +823,26 @@ export class TerrainView {
     this.lastCamera.copy(cameraLocal);
     this.selectionDirty = false;
     this.terrainMaterial.setLodCamera(cameraLocal.x, cameraLocal.y, cameraLocal.z);
+    this.regional?.grid?.update(cameraLocal.x, cameraLocal.y, cameraLocal.z);
     const geometry = this.mesh.geometry;
     const tileSize = this.def.tileQuads * this.def.spacing;
     const [width, depth] = this.source.extent;
     // Refine the snow surface within the CDLOD distance band. The whole extent is eligible
     // so the distance morph can join the coarser mesh without a hard refinement-window edge.
     const snowDetail = this.snowPadding > 0 ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 1, range0: 48 } : null;
+    const detail = this.trackDetail() ?? snowDetail;
     const nodes: TerrainLodNode[] = this.selector
-      .select([cameraLocal.x, cameraLocal.y, cameraLocal.z], this.cullVisibility(cameraLocal, cull), this.trackDetail() ?? snowDetail)
+      .select([cameraLocal.x, cameraLocal.y, cameraLocal.z], this.cullVisibility(cameraLocal, cull),
+        this.regional?.detail(detail) ?? detail, this.regional?.lod ?? null)
       // Nodes wholly past the drawn extent or on a missing tile draw nothing.
       .filter((node) => node.offsetX < width && node.offsetZ < depth && (!node.tileKey || this.declared.has(node.tileKey)));
     if (nodes.length > (geometry.getAttribute("terrainNodeA") as THREE.InstancedBufferAttribute).count) {
-      setTerrainInstanceCapacity(geometry, 2 ** Math.ceil(Math.log2(nodes.length)));
+      setTerrainInstanceCapacity(geometry, 2 ** Math.ceil(Math.log2(nodes.length)), !!this.regional);
     }
     const a = geometry.getAttribute("terrainNodeA") as THREE.InstancedBufferAttribute;
     const b = geometry.getAttribute("terrainNodeB") as THREE.InstancedBufferAttribute;
     const c = geometry.getAttribute("terrainNodeC") as THREE.InstancedBufferAttribute;
+    const d = geometry.getAttribute("terrainNodeD") as THREE.InstancedBufferAttribute | undefined;
     const slots = nodes.map((node) => (node.tileKey && this.uploaded.has(node.tileKey) ? this.pool.slotOf(node.tileKey)! : -1));
     // A node that wants its tile's slot but has none yet stands in from the
     // coarser global map; on an edge it shares with a slot node the two
@@ -822,10 +858,15 @@ export class TerrainView {
       a.setXYZW(i, node.offsetX, node.offsetZ, node.size, slot);
       b.setXYZW(i, tile.x * tileSize, tile.z * tileSize, node.morphRange[0], node.morphRange[1]);
       c.setX(i, skirt ? 1 : 0);
+      if (d) {
+        if (node.edgeMorph) d.setXYZW(i, ...node.edgeMorph);
+        else d.setXYZW(i, 0, 0, 0, 0);
+      }
     });
     a.needsUpdate = true;
     b.needsUpdate = true;
     c.needsUpdate = true;
+    if (d) d.needsUpdate = true;
     geometry.instanceCount = nodes.length;
     this.last = { nodes: nodes.length, slotNodes: slots.filter((slot) => slot >= 0).length, standIns: standIns.length };
   }

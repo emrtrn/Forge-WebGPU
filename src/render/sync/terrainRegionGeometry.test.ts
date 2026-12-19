@@ -1,0 +1,89 @@
+import { expect, test } from "vitest";
+import { PerspectiveCamera } from "three/webgpu";
+import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
+import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
+import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
+import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
+import { TerrainView } from "./terrainView.ts";
+
+function fixture() {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 100 });
+  def.splines = [{ id: "road", points: [], segments: [] }];
+  const global = buildTerrainGlobalAttributes(worldTerrainRenderSource(def, tiles));
+  const view = new TerrainView({ def, tiles, global, layers: [{
+    color: "#808080", texture: null, scale: [0.1, 0.1], roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null,
+  }] });
+  const camera = new PerspectiveCamera();
+  camera.position.set(30, 112, 18);
+  view.mesh.position.set(30, 4, 18);
+  const draw = () => {
+    view.update(camera, [], false);
+    return view.visualSurface();
+  };
+  return { view, camera, draw, tiles };
+}
+
+const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
+const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
+
+test("paint and baked sources keep the ordinary material and topology, toggling detail releases the edge buffer", () => {
+  const { view, draw } = fixture();
+  const plain = draw(), { geometry, material } = view.mesh;
+  const paint = createBrushRegion({ ...brush, id: "paint", source: "paint", operation: "paint", paintSpacing: .125, layer: 2 });
+  view.setSurfaceRegions([target, paint]);
+  expect(draw().nodes).toEqual(plain.nodes);
+  expect(view.mesh.geometry).toBe(geometry);
+  expect(view.mesh.material).toBe(material);
+
+  view.setSurfaceRegions([target, paint], { bakedSources: new Set() });
+  const detailed = draw();
+  expect(detailed.nodes.some(n => n.edgeMorph?.some(v => v !== 0))).toBe(true);
+  expect(Math.min(...detailed.nodes.map(n => n.size)) / detailed.surface.patchQuads).toBe(.25);
+  const edges = view.mesh.geometry;
+  expect(edges.getAttribute("terrainNodeD").count).toBeGreaterThanOrEqual(detailed.nodes.length);
+  let released = false;
+  edges.addEventListener("dispose", () => { released = true; });
+  view.setSurfaceRegions([]);
+  expect(released).toBe(true);
+  expect(view.mesh.geometry.hasAttribute("terrainNodeD")).toBe(false);
+  expect(draw().nodes).toEqual(plain.nodes);
+  view.dispose();
+});
+
+test("absolute world heights survive base edits, tile reload and a moving datum even if the local camera stays still", () => {
+  const { view, camera, draw, tiles } = fixture();
+  view.setSurfaceRegions([target], { bakedSources: new Set() });
+  const first = draw();
+  expect(terrainVisualSample(first.surface, first.nodes, 64, 64)?.height).toBeCloseTo(6);
+  expect(view.heightRange().max).toBe(6);
+  const tile = tiles.get("0_0")!;
+  tile.heights[32 * tile.size + 32] = 2;
+  view.updateTile("0_0", { x0: 32, x1: 32, z0: 32, z1: 32 });
+  expect(draw().surface.regionalOffset!(64, 64, 2)).toBeCloseTo(4);
+  tiles.delete("0_0");
+  view.refreshTile("0_0");
+  expect(draw().surface.regionalOffset!(64, 64, 0)).toBe(0);
+  tiles.set("0_0", tile);
+  view.refreshTile("0_0");
+  expect(draw().surface.regionalOffset!(64, 64, 2)).toBeCloseTo(4);
+  camera.position.set(40, 113, 10);
+  view.mesh.position.set(40, 5, 10);
+  const moved = draw();
+  expect(terrainVisualSample(moved.surface, moved.nodes, 54, 72)?.height).toBeCloseTo(5);
+  expect(moved.surface.regionalOffset!(64, 64, 2)).toBe(0);
+  expect(first.surface.regionalOffset!(64, 64, 0)).toBeCloseTo(6);
+  view.dispose();
+});
+
+test("a fixed world bed without profiles holds its grid from far away and needs no displacement texture", () => {
+  const { view, camera, draw } = fixture();
+  view.setSurfaceRegions([], { fixed: [{ minX: 32, minZ: 20, maxX: 35, maxZ: 23, levels: 2 }] });
+  camera.position.set(1500, 200, 1000);
+  const { nodes, surface } = draw();
+  const bed = terrainVisualSample(surface, nodes, 67, 67)!.node;
+  expect(bed.size / surface.patchQuads).toBe(.5);
+  expect(bed.morph[0]).toBeGreaterThan(1e15);
+  expect(surface.regionalOffset).toBeUndefined();
+  expect(view.mesh.geometry.hasAttribute("terrainNodeD")).toBe(true);
+  view.dispose();
+});
