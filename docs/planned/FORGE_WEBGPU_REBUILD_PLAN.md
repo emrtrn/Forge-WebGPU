@@ -1,6 +1,10 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.33 · 2026-12-18 — [Bölgesel arazi detaylandırma planı](#arazi-yuzeyi) Yüzey.0–14 olarak genişletildi. İlk görsel teslimat orman patikası. Uygulama başlamadı.
+**Güncelleme** v3.37 · 2026-12-19 — [Yüzey.1](#arazi-yuzeyi) bölge sorgusu ve kayıt denemeleri tamamlandı. Sırada Yüzey.2 bölgesel geometri var.
+
+**Önceki güncelleme** v3.36 · 2026-12-19 — [Yüzey.0](#arazi-yuzeyi) referansları tamamlandı. Sırada Yüzey.1 bölge tanımı ve kalıcı veri denemeleri var.
+
+**Önceki güncelleme** v3.33 · 2026-12-18 — [Bölgesel arazi detaylandırma planı](#arazi-yuzeyi) Yüzey.0–14 olarak genişletildi. İlk görsel teslimat orman patikası. Uygulama başlamadı.
 
 **Önceki güncelleme** v3.32 · 2026-12-18 — [World Builder arazi yüzeyi](#arazi-yuzeyi) için geometri, boya ve materyal yenileme planı eklendi. Uygulama başlamadı.
 
@@ -961,7 +965,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ### Faz Yüzey — World Builder ve Landscape için bölgesel arazi detaylandırma sistemi
 
-**18 Aralık 2026 · Planlandı.** İlk teslimat orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
+**19 Aralık 2026 · Yüzey.0 ve Yüzey.1 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
 
 **Ortak hedef.** World Builder'ın ürettiği ve Landscape'te elle oluşturulan çok parçalı araziler aynı bölgede geometri ve boya çözünürlüğünü bağımsız seçebilsin. Örneğin bir nehir kıvrımında hem yatak hem çakıl sınırı sıklaşırken, düz bir tarlada yalnız ürün sınırı daha ince boyanabilsin. Maliyet görünür bölge ve değişen sayfalarla sınırlı kalsın.
 
@@ -973,7 +977,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 | [B · Yol uygulaması](#yuzey-b) | 2, 3 ve 4a → 5 → 6 → 7 | Aynı virajın karşılaştırması, sürüş ve maliyet. Bu aşamada yol için kalite seçilir. |
 | [C · Diğer alanlar](#yuzey-c) | 7 → 8–10 (4c ile su), 11–12 (4b ile tarla ve yerleşim), 13 (editör) → 14 | Beş alan uygulaması, kalıcı elle düzenleme ve tümünün aynı dünyada kabulü |
 
-Çözünürlükler ve hata hedefleri deney adaylarıdır. Yüzey.1'de saklama ve çakışma seçeneklerini küçük örneklerle sınayıp kararları kaydet. Eski dünyaları dönüştürmeden önce uyumluluğu göster. Her aşamanın teknik sonuçlarını ve görsel kabulünü ayrı izle.
+Çözünürlükler ve hata hedefleri deney adaylarıdır. Saklama ve çakışma denemeleri Yüzey.1'de kayıtlı. Her aşamanın teknik sonuçlarını ve görsel kabulünü ayrı izle.
 
 <a id="yuzey-a"></a>
 
@@ -981,16 +985,31 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ##### Yüzey.0 · Referans ve ölçüm
 
-- [ ] [PRI hazırlığını](../../tests/smoke/pri/prepare.mjs) geçici proje kopyasında kullan. `randomWorldRequest` çıktısında arazi sürümünü doğrula. Brief, tohum, paket sürümü, kamera, güneş, hava ve sürüş rotasını sabitle.
-- [ ] Aynı noktayı tepeden, yüzeye yakın yandan, yaya ve araç kamerasından çek. Bitkiyi kapatarak çıplak zemini, açarak son görünümü kaydet. Tel kafes, yükseklik profili ve ham boya ağırlığını renkli görüntüden ayrı göster.
+- [x] [PRI hazırlığını](../../tests/smoke/pri/prepare.mjs) geçici proje kopyasında kullan. `randomWorldRequest` çıktısında arazi sürümünü doğrula. Brief, tohum, paket sürümü, kamera, güneş, hava ve sürüş rotasını sabitle. Üç PRI sahnesinde `terrainVersion: 3` doğrulandı. Çekim koşulu 16:00, yaz, açık ve kuru hava, 60° FOV, `high`, 1920 × 1080, DPR 1 olarak sabitlendi.
+- [x] Aynı noktayı tepeden, yüzeye yakın yandan, yaya ve araç kamerasından çek. Bitkiyi kapatarak çıplak zemini, açarak son görünümü kaydet. Tel kafes, yükseklik profili ve ham boya ağırlığını renkli görüntüden ayrı göster.
 
 | Sahne | İncelenecek kesit | Karşılaştırma |
 |---|---|---|
 | PriWild · 2 km · tohum 4 | Dar orman patikası, çapraz viraj, orman yolu | Genişlik, çanak, iz, ot sınırı |
-| PriVillage · 2 km · tohum 2 | Köy girişi, kavşak, köprü ucu, tarla yolu | Banket, iki iz arası çim, avlu ve döşeme birleşimi |
+| PriVillage · 2 km · tohum 2 | Köy girişi, kavşak, köprü ucu, tarlalar arasındaki beton yerel yol | Banket, avlu ve döşeme birleşimi |
 | PriMountains · 2 km · tohum 2 | Eğimli viraj, kazı ve dolgu | Şev, hendek, havada kalan veya zemine gömülen kenar |
-| Kontrollü düz arazi | 1,5 m patika, tile sınırı ve yol dışı kontrol noktası | Açı ve konuma bağlı boya hatası, kesit ve maliyet |
+| Kontrollü düz arazi · SurfaceFlat | 1,5 m patika, tile sınırı, yol dışı kontrol noktası, FarmTrack | Açı ve konuma bağlı boya hatası, kesit, maliyet, iki iz arası çim |
 | World Builder kullanmayan test arazisi | Aynı tile sınırını kesen eğri, çokgen ve fırça darbesi | Üç kaynakta eş konum, örtüşme, silme ve geri alma |
+
+**19 Aralık 2026 · Referans kaydı.** [Ölçüm komutları](../../tests/smoke/yuzey/prepare.mjs) yeni bir PRI koşusunda çalışır. `.forge-cache/pri/yuzey0-1219/` altında `surface.json` kaynak commit'i (`e71055b5`), brief ve paketlerin SHA-256 değerlerini, tohumları, 18 kesitin X/Z koordinatlarını, kamera pozlarını ve PRI sürüş rotalarını içerir. `sections/index.json` her kesitin taban ızgarasına, yükseklik profiline ve ham boya ağırlıklarına bağlanır. PriVillage tohum 2'de `track` yok. Tarlalar arasındaki `ConcreteRoad` incelendi ve iki izli yol için SurfaceFlat'ta `FarmTrack` modülünden ek örnek oluşturuldu.
+
+`controls.json` içindeki 2 m taban ölçümleri iki adet 231 kesitlik tarama (0–45° arası 7 açı, 2 m boyunca 33 konum) içerir. 1,5 m patika için `%50` boya sınırları arasındaki genişlik şu şekilde değişti.
+
+| Boya geçişi | Hedef | Ölçülen aralık | Ortalama mutlak hata |
+|---|---:|---:|---:|
+| 1 m | 2,50 m | 1,69–3,63 m | 34,83 cm |
+| 25 cm | 1,75 m | 0–2,83 m | 59,63 cm |
+
+Dar geçişte 30 kesitte ağırlık %50'ye ulaşmadı (genişlik 0 sayıldı). İki kontrol arazisinde kaydet–aç sonrasında tile sınırındaki 65 sırada yükseklik ve sekiz katmanın ağırlıkları eşleşti. SurfaceManual'da silgi, kaya boyasını taban çayırına aktardı. Geri Al silgiden önceki ağırlıkları tam geri getirdi. Eğri, çokgen ve fırça dizisinin Geri Al ve Yinele işlemlerinde iki tile'ın verileri tam eşleşti. Spline silme yalnız spline tanımını kaldırdı. Çokgen ve fırça için bağımsız silinebilir kaynak henüz yok.
+
+**Görsel referans.** Yerel koşunun `index.html` galerisinde 33 konumda bitki açık ve kapalı çiftler, beş canlı arazi tel kafesi ve 18 kesitin üçer grafiği var. Her sahnenin ilk kesiti dört açıdan, diğerleri tepeden çekildi. Bitki kapatıldığında aynı sistemin dağıttığı kayalar da gizlenir. Chrome WebGPU (NVIDIA Ampere) üzerinde 71 PNG doğrulandı. Sahne kayıtlarındaki tarayıcı ve kaynak hata sayıları sıfır. Three.js ve bitki çizim mesafesi uyarıları çekim kayıtlarında duruyor. Sonraki karşılaştırmada ayrı PRI kopyasını `--reference=.forge-cache/pri/yuzey0-1219` ile hazırla. Araç kamerası sabit bir bakış. Sürüş, maliyet ve yeni görünümün kabulü sonraki adımlarda.
+
+**Mevcut görünümde izlenecek noktalar.** PriWild `trail-bend` merkezinde (X −124,78 m / Z −368,62 m) tepe görünümünü ağaçlar örtüyor. Örtü kaldırıldığında patika sınırı yer yer silik, yandan çanak ve banket güç seçiliyor. PriVillage köprü ucunda kaplama ile tabliye arasında toprak şeridi görünüyor. PriMountains kazı ve dolgu merkezlerinin yol öncesi doğal kota göre farkları −4,161 m ve +4,155 m. Bu iki değer yükseklik hatası ölçüsü olarak kullanılmaz.
 
 **Kabul.** Her sahne için kesit koordinatları ve önceki görünüm yeniden üretilebilir. Eksik yol türünü sabit bir ek örnekle tamamla. Mevcut kusurları ayrı kaydet.
 
@@ -1002,9 +1021,9 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 | Çokgen (Polygon) | Kapalı sınır, iç ve dış mesafe, geçiş genişliği, hedef yüzey | Bir kenarı eğimli tarla ve bina tabanı |
 | Fırça (Brush) | Dünya konumu, yarıçap, güç, düşüş eğrisi, işlem ve seçili katman | İki tile'a taşan boya ve tek taraflı yükseltme |
 
-- [ ] Ortak sorguyu tanımla. Her bölge kararlı kimlik, kaynak ve sürüm, etki sınırı, geçiş mesafesi ve ayrı geometri / boya aralığı taşısın. Dünya X/Z noktasında etki payını, hedef kotu veya yükseklik farkını ve değişen katman ağırlıklarını döndür. Temel aralığı koruyan kanalın verisini değiştirme.
-- [ ] Bölgeyi kestiği tile ve sayfalarla ilişkilendir. Taşıma, silme ve genişlik değişiminde eski ve yeni sınırları geçiş payıyla birlikte yenile. Aynı girdiden editörde, CLI'da ve Play'de aynı örnekleri üret.
-- [ ] Çözünürlük ve içerik önceliğini ayır. Örtüşmede kanal başına gereken en ince aralığı dene. İçerik için aşağıdaki örnekleri iki farklı yükleme sırasıyla çalıştır. Eşitlikleri kararlı kimlikle çöz. Bir kaynak kaldırıldığında altındaki yüzeyi geri getir.
+- [x] Ortak sorguyu tanımla. Her bölge kararlı kimlik, kaynak ve sürüm, etki sınırı, geçiş mesafesi ve ayrı geometri / boya aralığı taşısın. Dünya X/Z noktasında etki payını, hedef kotu veya yükseklik farkını ve değişen katman ağırlıklarını döndür. Temel aralığı koruyan kanalın verisini değiştirme.
+- [x] Bölgeyi kestiği tile ve sayfalarla ilişkilendir. Taşıma, silme ve genişlik değişiminde eski ve yeni sınırları geçiş payıyla birlikte yenile. Aynı girdiden editörde, CLI'da ve Play'de aynı örnekleri üret.
+- [x] Çözünürlük ve içerik önceliğini ayır. Örtüşmede kanal başına gereken en ince aralığı dene. İçerik için aşağıdaki örnekleri iki farklı yükleme sırasıyla çalıştır. Eşitlikleri kararlı kimlikle çöz. Bir kaynak kaldırıldığında altındaki yüzeyi geri getir.
 
 | Kesişim | Sınanacak davranış |
 |---|---|
@@ -1013,10 +1032,26 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 | Tarla, yol ve bina | Tarla dolgusu taşıt yüzeyini veya temeli değiştirmez. Girişte yol ve avlu kotu buluşur. |
 | Elle düzenleme ve yeniden üretim | Boya ve kot değişikliklerini ayrı koru. Dayanak yüzey değiştiğinde çakışmayı göster, kullanıcının çalışmasını sessizce silme. |
 
-- [ ] Üretilebilen veriyi, elle yapılan değişiklikleri ve geçici çizim sayfalarını ayır. Fırça işlem geçmişi ile yalnız değişen hücreleri tutan sürümlü veriyi dosya boyutu, yükleme, geri alma ve yeniden üretim açısından karşılaştır. [Arazi kayıt oturumunun](../../src/engine/terrain/terrainEditSession.ts) revizyon ve çakışma denetimini koru. Biçim kararını Yüzey.13'e bırakma.
-- [ ] Eski dünyada kaynak eksikse kaydedilmiş yükseklik ve ağırlıkları kullan. Aynı yolun hem temel veride hem ayrıntı katmanında uygulanmasını önle. Geçiş denemesini kopyada yap, önceki sürüme dönüşü doğrula.
+- [x] Üretilebilen veriyi, elle yapılan değişiklikleri ve geçici çizim sayfalarını ayır. Fırça işlem geçmişi ile yalnız değişen hücreleri tutan sürümlü veriyi dosya boyutu, yükleme, geri alma ve yeniden üretim açısından karşılaştır. [Arazi kayıt oturumunun](../../src/engine/terrain/terrainEditSession.ts) revizyon ve çakışma denetimini koru. Biçim kararını Yüzey.13'e bırakma.
+- [x] Eski dünyada kaynak eksikse kaydedilmiş yükseklik ve ağırlıkları kullan. Aynı yolun hem temel veride hem ayrıntı katmanında uygulanmasını önle. Geçiş denemesini kopyada yap, önceki sürüme dönüşü doğrula.
 
 **Kabul.** Üç örnek tile sınırında aynı sonucu verir. Kaynak yükleme sırası sonucu değiştirmez. Yalnız boya kotu, yalnız kot boyayı değiştirmez. Elle düzenleme kaydet–aç ve yeniden üretimden sonra korunur veya çözülecek çakışma olarak gösterilir.
+
+**19 Aralık 2026 · Yüzey.1 teknik kontrolü.** [Bölge sorgusunu](../../src/engine/terrain/regionalTerrain.ts) yalnız çağıran kullanır. [16 test](../../src/engine/terrain/regionalTerrain.test.ts) dört dosyada iki yükleme sırasını, kısmi örtüşmeleri, tek komşu bellekteyken ortak sınırı ve değişen sayfaları kapsar. Köprü açıklığında yolun kot ve boya etkisi yok. Nehir ve göl aynı yatağı paylaşınca tek kot geçişi uygulanır. Testte tarla, avlu, yol, temel sırasıyla artan öncelik kullanır. Bu sıra ölçüm örneğine aittir.
+
+[Geçiş deneyi](../../tests/smoke/yuzey/regions.mjs) için `node tests/smoke/yuzey/regions.mjs .forge-cache/pri/yuzey0-1219` komutu SurfaceFlat'i yeni bir dizine kopyalar. X=0 sınırında ve ±25 cm'de üç kaynak için toplam dokuz örnekte Node, WebGPU editöründeki gerçek düzenleme oturumu ve Play'deki yüklü tile'lar aynı kot, ağırlık, etki sayısı ve örnek aralıklarını verdi. Kayıtlı patika ikinci kez uygulanmadı. Bölgeler kaldırıldığında özgün örnekler geri geldi. Dünyayı yeniden açınca dosya özetleri ve örnekler aynı kaldı. Yerel kayıt `.forge-cache/yuzey1-nRnXkb/regions.json`. Deney CPU sorgusunu çağırır. Çizim, fizik ve oyun dosyası biçimi değişmedi.
+
+**Kayıt seçimi.** Sürümlü [fırça geçmişi](../../src/engine/terrain/surfaceEdits.ts) kimlik ve geri alma sırasını korur, farklı aralıkta yeniden örneklenebilir. Yalnız değişen hücreler özellikle aynı noktada çok sayıda darbede küçük ve hızlı, ancak kimlikleri taşımaz. Bunlar ileride gerekirse geçici önbellek olabilir. Elle yapılan değişikliklerin kaydı denemede proje dışında. Canlı kayıt bağlantısı Yüzey.13'te yapılacak.
+
+[Depolama deneyi](../../tests/smoke/yuzey/storage.mjs) için `node tests/smoke/yuzey/storage.mjs`. Her hücrede **geçmiş / seyrek hücre** sırası kullanıldı. 0,5 m aralıklı 257 × 129 örnek, sekiz katman, üç ısınma ve 11 koşunun ortancası. Yükleme sıcak dosya okumasını ve uygulamayı içerir. Yeniden üretim sütunu kot değiştiğinde boyanın tekrar uygulanmasını ölçer.
+
+| Darbeler | Boyut (bayt) | Yükleme (ms) | Son darbeyi geri alma (ms) | Yeniden üretim (ms) |
+|---|---:|---:|---:|---:|
+| Sınırda 2 | 379 / 8.525 | 1,326 / 0,521 | 0,428 / 0,019 | 0,386 / 0,060 |
+| Yol boyunca 32 | 5.098 / 71.407 | 4,850 / 0,691 | 0,199 / 0,010 | 2,536 / 0,181 |
+| Üst üste 96 | 15.074 / 1.067 | 1,432 / 0,399 | 0,454 / 0,006 | 0,479 / 0,006 |
+
+Seyrek kayıtta son darbeyi geri almak için ayrıca sırasıyla 3.663, 2.607 ve 526 bayt gerekti. İki biçimdeki çıktı ızgaraları eşleşti. Yerel sonuçlar `.forge-cache/yuzey-storage-A1cWhu/report.json`. Bu süreler küçük veri denemesine ait. Dünya üretimi ve kare maliyeti ayrıca ölçülecek.
 
 ##### Yüzey.2 · Bölgesel geometri ve gerçek yükseklik ayrıntısı
 
@@ -1036,7 +1071,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ##### Yüzey.4 · Arazi dokularını yeniden üretme
 
-Altı [arazi örtüsünde](../../content/packs/worldbuilder/covers/) `road` ve `dirt` aynı [lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) materyalini paylaşıyor. İlk adımda yol tabanına ayrı materyal kimliği ver. Paylaşılan starter varlığını yerinde değiştirerek diğer projelerin görünümünü değiştirme.
+Altı [arazi örtüsü tanımında](../../content/packs/worldbuilder/covers/) `road` ve `dirt` aynı [starter lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) materyalini paylaşıyor. World Builder v3 üretimde [`HILLS_MATERIALS`](../../src/engine/worldbuilder/naturalTerrain.ts) `dirt` için [natural-hills lt-earth](../../content/packs/worldbuilder/natural-hills/lt-earth.material.json) kimliğini atar; `road` starter materyalini kullanır. Ölçülen üç PRI sahnesi bu ayrımı, iki kontrol arazisi ise ortak örtü tanımını kullanır. İlk adımda yol tabanına ayrı materyal kimliği ver. Paylaşılan starter varlığını yerinde değiştirerek diğer projelerin görünümünü değiştirme.
 
 | Sıra | Üretilecek yüzeyler | Ayırt edici ayrıntı |
 |---|---|---|
@@ -1260,6 +1295,10 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+19 Aralık 2026 — v3.37 · [Yüzey.1](#arazi-yuzeyi) tamamlandı. Spline, çokgen ve fırça aynı sorguda birleşti. İki kanalda ayrı çakışma denetimi yapan sürümlü fırça geçmişi seçildi. Kopyadaki dokuz örnek Node, editör ve Play'de eşleşti. Sırada Yüzey.2 var.
+
+19 Aralık 2026 — v3.36 · [Yüzey.0](#arazi-yuzeyi) tamamlandı. Üç PRI dünyasında ve iki kontrollü arazide 18 kesit ve 71 WebGPU çekimi doğrulandı. 2 m tabanda boya genişliği ve düzenleme davranışı ölçüldü. Sırada Yüzey.1 var.
 
 18 Aralık 2026 — v3.35 · [PRI.9](PRI_PROCEDURAL_ROADS_PLAN.md) (aşınma ve yol çizgileri) görsel kabulle kapandı: kaplamada çizilen yol çizgileri, yol başına yeni / eskimiş / bakımsız, beton köy yolu (`253ec8a1`). Sırada PRI.10 (yol yapıları) var.
 

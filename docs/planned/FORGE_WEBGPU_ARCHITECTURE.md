@@ -1,6 +1,10 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.166 · 2026-12-18 — §8 PRI-K7: köprü parça takımı, bariyer, yapıların spline verisi, ertelenenler.
+**Güncelleme** v1.168 · 2026-12-19 — §4.10 Yüzey.1 bölge sorgusu, çakışmalar ve fırça kaydı.
+
+**Önceki güncelleme** v1.167 · 2026-12-19 — §4.10 Yüzey.0 arazi yüzeyi referans ölçümü.
+
+**Önceki güncelleme** v1.166 · 2026-12-18 — §8 PRI-K7: köprü parça takımı, bariyer, yapıların spline verisi, ertelenenler.
 
 **Önceki güncelleme** v1.165 · 2026-12-18 — §8 PRI.9 kabulü: yol çizgileri, yol başına bakım seviyesi, beton köy yolu.
 
@@ -2919,6 +2923,10 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 
 ### 4.10 Kalite altyapısı
 
+- **Bölgesel arazi sorgusu (Yüzey.1, 2026-12-19).** [Sorgu](../../src/engine/terrain/regionalTerrain.ts) bellekteki taban kotunu ve boya ağırlıklarını okur. Temel aralığı koruyan kanal aynen kalır. [Spline, çokgen ve fırça](../../src/engine/terrain/surfaceRegions.ts) için çözünürlük kanal başına etkin en ince aralıktır. İçerik artan öncelik ve eşitlikte kararlı bölge kimliği sırasıyla uygulanır. Aynı yatağın (`bedId`) eş öncelikli parçaları tek kot etkisi üretir. Hedef, kotların etki ağırlıklı ortalaması, etki ise en büyük paydır. [Dizin](../../src/engine/terrain/surfaceRegionIndex.ts) eski ve yeni sınırları geçişleriyle ayrı bildirir. Bölge kaldırılınca sorgu kalan kaynakları tabandan başlayarak yeniden birleştirir.
+- **Kaynağın korunması.** Eski dünyada kaynak bulunmazsa kayıtlı tile verisi geçerlidir. Şema 1 hangi spline'ın işlendiğini bildirmez. Tabanın kökenini açıkça veren bir kaynak kümesi (`bakedSources`) yoksa kayıtlı spline kimlikleri işlenmiş sayılır. [Elle düzenleme kaydı](../../src/engine/terrain/surfaceEdits.ts) v1 yalnız fırça girdilerini ve kot ile boyanın ayrı dayanak sürümlerini taşır. Boya sürümü katman sırasını da kapsar. Değişen kanaldaki darbeler özgün girdileriyle çakışma listesine ayrılır. Çözülmeden yalnız uyumlu alt kümeyi kaydetmek veri kaybettirir. Üretilebilen kaynaklar ve çizim sayfaları bu kayda girmez. Yüzey.13'te dosya revizyonları ile `TerrainEditSession` kayıt ve onay denetimleri ayrıca korunacak.
+
+- **Arazi yüzeyi referansı (Yüzey.0, 2026-12-19).** [Ölçüm düzeneği](../../tests/smoke/yuzey/prepare.mjs) geçici PRI proje kopyasında üç üretilmiş ve iki World Builder'sız arazinin sabit kesitlerini karşılaştırır. Kayıtlı 2 m aralıklı tabanda yükseklik üçgenlerden, boya ağırlıkları komşu örneklerden çift doğrusal aradeğerlemeyle okunur. Ekran rengi materyal, ışık, katman geçişi ve yol mesh'inden de etkilenir. Taban profili, ham boya verisi ve ızgara ayrı kaydedilir. Düz arazide iki boya geçişi, elle düzenlenen arazide örtüşme, silgi ve geri alma ölçülür.
 - **World Builder arazi referansı (TGE.0).** Kıyı ve vadi için aynı brief iki kez üretilir. Tile baytları, global harita, yerleşimler ve foliage kuralları karşılaştırılır. Çıplak görünüm aynı terrain ve aydınlatmayla, bitki kuralları ve yerleştirilmiş nesneler çıkarılarak oluşturulur. İki görünümde kamera pozları ve ölçüm rotası sabittir. [Ölçüm düzeneği](../../tests/smoke/tge/capture.mjs)
 - **Jeoloji sözleşmesi (TGE.1, 2026-12-10).** Seçim ve sürümler brief'te (`geology`), parametreler World Builder paketindeki `*.geology.json` profilinde, üretilen adaylar terrain tanımında (`def.geology`) durur. Yayımlanmış profil dosyası ve üretici sürümü değiştirilmez; yeni çıktı yeni sürüm alır, alan yoksa eski çıktı baytı baytına korunur. Adaylar üretim çerçevesindedir, taşınan arazi `offset` ile eşlenir. Yüzey sorgusunun tek kapısı `engine/terrain/terrainSurface.ts#createTerrainSurfaceQuery`; arazi dışını ve yüklenmemiş tile'ı ayrı bildirir.
 - **Jeoloji arazi şekilleri (TGE.3, 2026-12-10).** Üretici sürümü 2, seki ve yarıntıyı `def.geology.landforms` içine planlar ve yükseklik alanına uygular (`engine/worldbuilder/geologyLandforms.ts`). Sıra: makro arazi ve su → seki → yarıntı → koruma ağırlığı → boya, yol, taban, yerleşim. Yarıntı drenajı sekili zeminden hesaplanır. Önizleme ve build aynı `shapeBriefTerrain` fonksiyonunu kullanır. Sürüm 1 yükseklik değiştirmez.
