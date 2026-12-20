@@ -36,12 +36,15 @@ import * as THREE from "three/webgpu";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import {
-  puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleRegionTouches, puddleTrackLevels, terrainContainsSeed,
+  puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleRegionTouches, puddleRegionalLevels, puddleTrackLevels, terrainContainsSeed,
 } from "../../engine/terrain/puddleBed.ts";
 import { samplePuddleWater, terrainPuddleSteps, type TerrainPuddleGeometry, type TerrainPuddleRegion } from "../../engine/terrain/terrainPuddle.ts";
 import { PuddleSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
+import { roadRegions } from "../../engine/terrain/roadRegions.ts";
+import type { RoadGround } from "../../engine/terrain/roadGround.ts";
+import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { PUDDLE_MAX_RIPPLES, PUDDLE_MAX_WHEEL_CONTACTS, PUDDLE_TOTAL_RIPPLES, puddleWheelContact, PuddleRippleState } from "../../engine/terrain/puddleInteraction.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -81,6 +84,8 @@ interface Bed {
   readonly region: TerrainPuddleRegion;
   readonly terrain: TerrainSource;
   readonly height: (x: number, z: number) => number | null;
+  readonly regionalLevels: number;
+  readonly roadGround: RoadGround | undefined;
   /** Grid halvings it followed the tracks with; null: outside their window. */
   levels: number | null;
   /** Track bed revision it was filled at. */
@@ -213,8 +218,8 @@ export default defineRenderBinding({
       bed.levels = levels;
       bed.seen = drawn?.revision ?? 0;
       bed.builtAt = performance.now();
-      if (levels === null || !drawn) return terrainPuddleSteps(bed.region, bed.height);
-      const region = { ...bed.region, cellSize: bed.region.cellSize / 2 ** levels };
+      const region = { ...bed.region, cellSize: bed.region.cellSize / 2 ** Math.max(bed.regionalLevels, levels ?? 0) };
+      if (levels === null || !drawn) return terrainPuddleSteps(region, bed.height);
       return terrainPuddleSteps(region, (x, z) => {
         const height = bed.height(x, z);
         return height === null ? null : height + drawn.offsetAt(x, z);
@@ -268,7 +273,11 @@ export default defineRenderBinding({
         const region = puddleRegionAroundSeed(def, seed, size, level);
         const tiles = await readTiles(found.terrain, puddleBedTileKeys(def, region));
         if (entry.removed || revision !== entry.revision) return;
-        entry.bed = { region, terrain: found.source, height: puddleBedHeight(def, tiles), levels: null, seen: 0, builtAt: 0 };
+        const surface = terrainSurface(ctx.scene, found.source.actor);
+        const ground = surface ? surface.roadGround() : found.terrain.roadSurface?.ground;
+        const regions = roadRegions(def, ground);
+        entry.bed = { region, terrain: found.source, height: puddleBedHeight(def, tiles, regions), roadGround: ground,
+          regionalLevels: puddleRegionalLevels(region, regions), levels: null, seen: 0, builtAt: 0 };
         entry.job = { revision, level, terrain: found.source, steps: bedSteps(entry.bed) };
       })().catch((error: unknown) => {
         if (entry.removed || revision !== entry.revision) return;
@@ -479,6 +488,9 @@ export default defineRenderBinding({
         const surface = ctx.surfaceWeather?.input ?? null;
         const ripples = surface ? { rain: surface.rain ?? 0, seconds: surface.seconds ?? 0, settings: surface.settings } : null;
         for (const entry of placed.values()) {
+          const bed = entry.bed;
+          const terrain = bed && terrainSurface(ctx.scene, bed.terrain.actor);
+          if (bed && terrain && terrain.roadGround() !== bed.roadGround) fill(entry, entry.fillPlacement);
           followTracks(entry);
           applyWeather(entry, false, live);
           entry.material.updateRipples(ripples);

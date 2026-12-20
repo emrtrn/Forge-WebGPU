@@ -893,7 +893,13 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
 
   const savedDef = normalizeWorldTerrain(structuredClone(def));
   const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
-  if (roadGround?.order.length) savedDef.regionalRoads = 1;
+  if (roadGround?.order.length) {
+    savedDef.regionalRoads = 1;
+    // Compacted path ground keeps its dry response and takes the existing mud
+    // profile when soaked. Paved modules continue to own their contact material.
+    const layer = savedDef.layers.find(layer => layer.id === roadLayer)!;
+    layer.weather = { wetPhysicalMaterial: "mud", ...layer.weather };
+  }
   return {
     def: savedDef,
     tiles: world.tiles,

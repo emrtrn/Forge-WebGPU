@@ -99,11 +99,13 @@ test("a new regional road world persists its exact tile source and replays it fr
   const bytes = await readFile(join(project, part));
   expect(JSON.parse(await text(first.brief)).data.regionalRoads).toBe(1);
   expect(first.build.def.regionalRoads).toBe(1);
+  expect(first.build.def.layers.find(layer => layer.id === first.build.roadGround?.layer)?.weather?.wetPhysicalMaterial).toBe("mud");
   const file = decodeRoadSurfaceFile(bytes, first.build.def);
   expect(file.ground.changes.length).toBeGreaterThan(0);
   expect(file.tileRevisions["0_0"]).toBe(await projectFileRevision(project, `${first.folder}/terrain/terrain.tiles/0_0.tile.bin`));
   const replay = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
   expect(fingerprint(replay)).toEqual(fingerprint(first));
+  expect(replay.build.def.layers).toEqual(first.build.def.layers);
   expect(await readFile(join(project, part))).toEqual(bytes);
 }, 120_000);
 

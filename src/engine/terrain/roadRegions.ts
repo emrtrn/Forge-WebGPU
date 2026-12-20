@@ -142,6 +142,23 @@ function roadIndex(corridors: readonly Corridor[]) {
   };
 }
 
+/** Painted corridors without explicit mesh clearance strips still own their
+ * core, including bridge approaches where the road paint fades out. */
+export function roadCoreExclusion(def: WorldTerrainDef, ground: RoadGround): (x: number, z: number) => boolean {
+  const ids = new Set(ground.order);
+  const paths = (def.splines ?? []).filter((s): s is WorldTerrainSpline =>
+    s.coordinateSpace === "world" && ids.has(s.id) && !s.hidden);
+  const network = roadIndex(paths.map(path => roadCorridor(path)));
+  return (x, z) => {
+    for (const corridor of network.at(x, z) ?? []) {
+      const hit = corridor.sample(x, z);
+      if (hit && !(hit.segment.mesh?.enabled && hit.segment.mesh.clear?.length) && hit.segment.paint?.enabled && hit.segment.paint.strength > 0
+        && hit.distance <= hit.paintWidth / 2) return true;
+    }
+    return false;
+  };
+}
+
 /** Opt-in only. Unknown history, an edited world or a missing source keeps the saved tiles. */
 export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceRegion[] {
   if (!ground?.order.length || ground.signature !== roadGroundSignature(def)) return [];

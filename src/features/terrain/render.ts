@@ -80,6 +80,7 @@ import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { roadRegions } from "../../engine/terrain/roadRegions.ts";
+import type { RoadGround } from "../../engine/terrain/roadGround.ts";
 import { roadDeckPlacement } from "../../engine/terrain/roadSurfaceFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
@@ -249,9 +250,11 @@ export default defineRenderBinding({
         } : {}),
       });
       let collisionWorker: ReturnType<typeof roadTerrainCollisionWorker> = null;
+      let activeRoadGround: RoadGround | undefined;
       if (terrain.roadSurface) {
         let applied = false;
         let previousDecks: readonly ActorId[] = [];
+        let foliageDecks: readonly ActorId[] = [];
         entry.syncRoadSurface = () => {
           const surface = terrain.roadSurface;
           if (!surface || (session && (session.waterRevision !== 0 || view.mesh.position.lengthSq() > 0))) {
@@ -262,12 +265,24 @@ export default defineRenderBinding({
               collisionWorker = null;
             }
             applied = false;
+            activeRoadGround = undefined;
             return;
           }
           const activeDecks = surface.bridges.filter(bridge => {
             const actor = ctx.world.actor(bridge.actor);
             return actor && roadDeckPlacement(actor)?.revision === bridge.revision;
           });
+          // A streamed-out deck still owns its saved footprint. An actor that
+          // is present but moved no longer owns the old footprint.
+          const plantedDecks = surface.bridges.filter(bridge => {
+            const actor = ctx.world.actor(bridge.actor);
+            return !actor || roadDeckPlacement(actor)?.revision === bridge.revision;
+          });
+          const plantedIds = plantedDecks.map(b => b.actor);
+          if (!activeRoadGround || plantedIds.length !== foliageDecks.length || plantedIds.some((id, i) => id !== foliageDecks[i])) {
+            activeRoadGround = { ...surface.ground, bridgeDecks: plantedDecks.map(b => b.deck) };
+            foliageDecks = plantedIds;
+          }
           const ids = activeDecks.map(b => b.actor);
           if (applied && ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i])) return;
           const ground = { ...surface.ground, bridgeDecks: activeDecks.map(b => b.deck) };
@@ -341,6 +356,7 @@ export default defineRenderBinding({
       let farTint = false;
       publishTerrainSurface(ctx.scene, actor.id, {
         def, tiles: view.source, existingTiles: new Set(def.tiles.map((tile) => tile.key)), global,
+        roadGround: () => activeRoadGround,
         settled: () => entry.settled,
         requireTiles: (owner, metres) => {
           if (metres > 0) entry.tileRanges.set(owner, metres);

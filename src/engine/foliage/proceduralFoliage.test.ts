@@ -15,6 +15,9 @@ import { resolveLandscapeSplineMeshChains } from "../terrain/landscape.ts";
 import { roundedRoadChain } from "../terrain/roadCentreline.ts";
 import { deformRoadPart } from "../terrain/roadMesh.ts";
 import { buildTerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
+import { createFlatWorldTerrain } from "../terrain/worldTerrainCreate.ts";
+import { roadGroundSignature } from "../terrain/roadGround.ts";
+import { foliageGeneratorTerrain } from "./foliageCellGenerator.ts";
 const RULE: FoliageRuleParams = {
   layerId: "grass",
   density: 2, minWeight: 0.5, seed: 17,
@@ -312,6 +315,42 @@ function track(points: [number, number][], clear: [number, number][]): WorldTerr
     })),
   };
 }
+
+check("regional painted paths clear the core in resident and distant foliage, and retain bank plants", () => {
+  const { def } = createFlatWorldTerrain({ name: "Path", tileQuads: 64, tilesX: 1, tilesZ: 1, spacing: 0.25, baseHeight: 0 });
+  def.origin = [0, 0, 0];
+  def.layers = [{ id: "grass", name: "Grass", color: "#00ff00" }, { id: "road", name: "Road", color: "#777777" }];
+  const path = track([[8, 0], [8, 16]], []);
+  delete path.segments[0]!.mesh;
+  path.segments[0]!.paint = { enabled: true, strength: 1, layerId: "road", width: 2, falloff: 1 };
+  def.splines = [path];
+  const ground = { signature: roadGroundSignature(def), order: [path.id], changes: [], bridgeDecks: [
+    { center: [3, 8] as const, direction: [1, 0] as const, halfLength: 1, halfWidth: 2, top: 0.05 },
+  ] };
+  const store = new FoliageTerrainStore();
+  const tile = createFlatTerrainTile(def, 0, 0);
+  const register = (regional: boolean) => {
+    store.setTerrain("ground", foliageGeneratorTerrain({ ...def, ...(regional ? { regionalRoad: { def, ground } } : {}) }));
+    store.setTile("ground", tile);
+    return store.generate("ground", RULE, TYPE, REQUEST);
+  };
+  const legacy = register(false), cell = register(true);
+  const distances = (result: GeneratedFoliageCell) => translations(result).map(t => Math.abs(Number(t.split(",")[0]) - 8));
+  assert.ok(distances(legacy).some(d => d < 1));
+  assert.ok(distances(cell).every(d => d > 1));
+  assert.ok(distances(cell).some(d => d > 1 && d < 2));
+  assert.ok(translations(cell).every(t => {
+    const [x, , z] = t.split(",").map(Number);
+    return Math.abs(x! - 3) > 1 || Math.abs(z! - 8) > 2;
+  }));
+  store.removeTile("ground", 0, 0);
+  const weights = new Uint8Array(16);
+  for (let i = 0; i < 4; i++) weights[i * 4] = 255;
+  store.setGlobal("ground", { map: { width: 2, height: 2, stride: 64, heights: new Float32Array(4) },
+    normals: new Float32Array(12), weights });
+  const block = store.generateBlock("ground", RULE, TYPE, { blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: 16, keepFraction: 1 });
+  assert.deepEqual(block, { ...cell, exact: false });
+});
 
 check("wheel tracks remove only their own matrices from cells, cluster centres, attachments and distant blocks", () => {
   const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number],

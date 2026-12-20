@@ -10,6 +10,8 @@ import { terrainHeightAt } from "./terrainHeightQuery.ts";
 import type { TerrainPuddleRegion } from "./terrainPuddle.ts";
 import { PUDDLE_LIMITS } from "./puddleWater.ts";
 import { tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
+import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
+import { regionalLodLevels } from "./regionalLod.ts";
 
 export function puddleRegionAroundSeed(def: WorldTerrainDef, seed: readonly [number, number], size: number, level: number): TerrainPuddleRegion {
   const s = def.spacing, cells = Math.max(2, Math.ceil(size / s));
@@ -47,8 +49,22 @@ export function puddleBedTileKeys(def: WorldTerrainDef, region: TerrainPuddleReg
 }
 
 /** The bed: the terrain's surface (the collider's triangles) over the tiles read for it; null outside them. */
-export function puddleBedHeight(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>): (x: number, z: number) => number | null {
-  return (x, z) => terrainHeightAt(def, { tile: (tx, tz) => tiles.get(tileKey(tx, tz)) }, x, z);
+export function puddleBedHeight(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, regions: readonly SurfaceRegion[] = []): (x: number, z: number) => number | null {
+  const lookup = { tile: (tx: number, tz: number) => tiles.get(tileKey(tx, tz)) };
+  const query = createSurfaceQuery(regions.filter(r => r.geometrySpacing !== undefined));
+  return (x, z) => {
+    const height = terrainHeightAt(def, lookup, x, z);
+    return height === null || !regions.length ? height : query(x, z, { height, weights: [], geometrySpacing: def.spacing, paintSpacing: 0 }).height;
+  };
+}
+
+/** Follow the fixed regional ground detail within the existing puddle grid budget. */
+export function puddleRegionalLevels(region: TerrainPuddleRegion, regions: readonly SurfaceRegion[]): number {
+  const box = { minX: region.minX, minZ: region.minZ, maxX: region.minX + region.size, maxZ: region.minZ + region.size };
+  let levels = regions.reduce((count, r) => r.geometrySpacing !== undefined && puddleRegionTouches(r.bounds, region)
+    && (r.intersects?.(box) ?? true) ? Math.max(count, regionalLodLevels(region.cellSize, r.geometrySpacing)) : count, 0);
+  while (levels > 0 && Math.round(region.size / (region.cellSize / 2 ** levels)) > 128) levels--;
+  return levels;
 }
 
 /** World X/Z bounds (a track bed change, a window) against a puddle's working area, edges included. */

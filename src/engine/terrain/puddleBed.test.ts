@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionAroundSeed, puddleTrackLevels, terrainContainsSeed } from "./puddleBed.ts";
+import { puddleBedHeight, puddleBedTileKeys, puddleMaxSize, puddleRegionalLevels, puddleRegionAroundSeed, puddleTrackLevels, terrainContainsSeed } from "./puddleBed.ts";
+import type { SurfaceRegion } from "./surfaceRegions.ts";
 import { buildTerrainPuddle } from "./terrainPuddle.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
@@ -66,4 +67,22 @@ test("puddle track bed: refines only where the track window reaches, as far as 1
   assert.equal(puddleTrackLevels(region(64), window, 2), 1, "a 64-cell area halves once (Forge refused it)");
   assert.equal(puddleTrackLevels(region(128), window, 2), 0);
   assert.equal(puddleTrackLevels(region(16), window, 0), 0, "low quality: tracks on the plain grid");
+});
+
+test("puddle bed: a shallow regional depression can hold water above its reconstructed floor", () => {
+  const { def, tiles } = bowl(2, 2);
+  const region = puddleRegionAroundSeed(def, [0, 0], 4, 3.95);
+  const road: SurfaceRegion = {
+    id: "road", source: "road", version: 1, priority: 0, transition: 1, geometrySpacing: 0.25,
+    bounds: { minX: -1, maxX: 1, minZ: -1, maxZ: 1 },
+    sample: (x, z) => ({ id: "road", distance: Math.hypot(x, z), influence: Math.max(0, 1 - Math.hypot(x, z)), heightDelta: -0.1 }),
+  };
+  const levels = puddleRegionalLevels(region, [road]);
+  assert.equal(levels, 2);
+  assert.equal(buildTerrainPuddle(region, puddleBedHeight(def, tiles)).status, "dry");
+  const refined = { ...region, cellSize: region.cellSize / 2 ** levels };
+  const fill = buildTerrainPuddle(refined, puddleBedHeight(def, tiles, [road]));
+  assert.equal(fill.status, "ready");
+  assert.ok(fill.area > 0);
+  assert.equal(puddleRegionalLevels({ ...region, minX: 10 }, [road]), 0);
 });

@@ -6,6 +6,9 @@ import {
 } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
+import { roadCoreExclusion, roadRegions } from "../terrain/roadRegions.ts";
+import { createSurfaceQuery, type SurfaceRegion } from "../terrain/surfaceRegions.ts";
+import type { FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import { resolveLandscapeSplineMeshChains, splineToPolyline } from "../terrain/landscape.ts";
 import { roundedRoadChain } from "../terrain/roadCentreline.ts";
 import { createFormationSampler, type TerrainGeology } from "../terrain/terrainGeology.ts";
@@ -349,6 +352,35 @@ export function foliageClearance(splines: readonly WorldTerrainSpline[]): Foliag
   };
 }
 
+/** Use the same ordered road reconstruction for both the resident and far rings. */
+function regionalFoliageSurface(def: FoliageGeneratorTerrainDef, regions: readonly SurfaceRegion[]) {
+  const query = createSurfaceQuery(regions);
+  const layers = def.layers.map(layer => layer.id);
+  return (surface: FoliageSurface): void => {
+    const heightAt = surface.heightAt, layerWeightAt = surface.layerWeightAt;
+    const affected = (x: number, z: number) => regions.some(region =>
+      x >= region.bounds.minX && x <= region.bounds.maxX && z >= region.bounds.minZ && z <= region.bounds.maxZ
+      && (!region.intersects || region.intersects({ minX: x, maxX: x, minZ: z, maxZ: z })));
+    let lastX = NaN, lastZ = NaN;
+    let last: ReturnType<typeof query> | null = null;
+    function sample(x: number, z: number) {
+      if (x === lastX && z === lastZ) return last;
+      lastX = x;
+      lastZ = z;
+      last = null;
+      const height = heightAt(x, z);
+      if (height === null) return null;
+      const weights = layers.map(layer => layerWeightAt(layer, x, z) ?? 0);
+      return last = query(x, z, { height, weights, geometrySpacing: def.spacing, paintSpacing: def.spacing });
+    }
+    surface.heightAt = (x, z) => affected(x, z) ? sample(x, z)?.height ?? null : heightAt(x, z);
+    surface.layerWeightAt = (layer, x, z) => {
+      const index = layers.indexOf(layer);
+      return index < 0 ? null : affected(x, z) ? sample(x, z)?.weights[index] ?? null : layerWeightAt(layer, x, z);
+    };
+  };
+}
+
 /** Copied terrain state shared by worker and same-thread foliage generators. */
 export class FoliageTerrainStore {
   private readonly terrains = new Map<string, {
@@ -356,6 +388,8 @@ export class FoliageTerrainStore {
     tiles: TerrainTileMap;
     excludesPlacement: FoliageSurface["excludesPlacement"];
     riverCrossing: FoliageSurface["riverCrossing"];
+    regionalSurface?: (surface: FoliageSurface) => void;
+    deckClear?: (x: number, z: number, radius: number) => boolean;
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
@@ -387,12 +421,21 @@ export class FoliageTerrainStore {
       x >= box.minX && x < box.maxX && z >= box.minZ && z < box.maxZ && riverWetAt(set, x, z));
   }
 
-  setTerrain(terrainId: string, def: TerrainQueryDef & { layers: readonly { id: string }[]; splines?: readonly TerrainSpline[] }): void {
+  setTerrain(terrainId: string, def: FoliageGeneratorTerrainDef): void {
     const { tileQuads, spacing, tilesX, tilesZ } = def;
     const splines = foliageClearSplines(def);
+    const regional = def.regionalRoad;
+    const regions = regional ? roadRegions(regional.def, regional.ground) : [];
+    const clear = foliageClearance(splines);
+    const pathClear = regional && regions.length ? roadCoreExclusion(regional.def, regional.ground) : undefined;
+    const decks = regions.length ? regional?.ground.bridgeDecks : undefined;
     this.terrains.set(terrainId, {
       def: { tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })) },
-      excludesPlacement: foliageClearance(splines), riverCrossing: riverCrossings(splines, forEachClearPiece),
+      excludesPlacement: pathClear ? (x, z) => !!clear?.(x, z) || pathClear(x, z) : clear,
+      riverCrossing: riverCrossings(splines, forEachClearPiece),
+      ...(regions.length ? { regionalSurface: regionalFoliageSurface(def, regions) } : {}),
+      ...(decks?.length ? { deckClear: foliageObstacleQuery(Float32Array.from(decks.flatMap(deck =>
+        [...deck.center, ...deck.direction, deck.halfLength, deck.halfWidth, 0]))) } : {}),
       tiles: new TerrainTileMap(), global: null,
     });
   }
@@ -421,8 +464,11 @@ export class FoliageTerrainStore {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     const surface = worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters);
+    terrain.regionalSurface?.(surface);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
+    if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
+      !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     return generateFoliageCell(rule, type, surface, request);
   }
@@ -434,8 +480,11 @@ export class FoliageTerrainStore {
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     if (!terrain.global) throw new Error(`Foliage terrain ${terrainId} has no global map`);
     const surface = globalFoliageSurface(terrain.def, terrain.global, terrain.tiles, this.waters);
+    terrain.regionalSurface?.(surface);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
+    if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
+      !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
