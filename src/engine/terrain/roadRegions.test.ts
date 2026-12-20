@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { captureRoadGround, type RoadBridgeDeck } from "./roadGround.ts";
+import { captureRoadGround, createRoadGroundCapture, type RoadBridgeDeck } from "./roadGround.ts";
 import { roadCorridor, roadRegions } from "./roadRegions.ts";
 import { createSurfaceQuery } from "./surfaceRegions.ts";
 import { applyTerrainUndoPatches, createTerrainEditWorld } from "./terrainEdit.ts";
@@ -144,4 +144,26 @@ test("joining two partial dirt paths keeps coverage continuous rather than stack
   branch.points[0]!.position = [0, 5, -15];
   branch.points[1]!.position = [0, 5, 0];
   expect(baked([branch, main]).at(0, 0).weights[4]).toBeCloseTo(0.5);
+});
+
+test("a later ground or paint operation keeps its own output in a generated road region", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Pad above road", tileQuads: 64, tilesX: 1, tilesZ: 1, spacing: 2, baseHeight: 2 });
+  const path = road();
+  def.layers = ["grass", "road", "pad"].map(id => ({ id, name: id, color: "#777777" }));
+  def.splines = [path];
+  const world = createTerrainEditWorld(def, [...tiles.values()].map(t => ({ ...t, layerCount: 3 })));
+  const capture = createRoadGroundCapture(def);
+  const patches = createTerrainSplinePatches(world, path);
+  capture.add(path.id, patches);
+  applyTerrainUndoPatches(world, patches);
+  const tile = world.tiles.get("0_0")!;
+  const center = (tile.size ** 2 - 1) / 2;
+  tile.heights[center] = 7 - def.origin[1];
+  tile.weights.set([0, 0, 255, 0], center * 4);
+  const query = createSurfaceQuery(roadRegions(def, capture.finish(def, world.tiles)));
+  const sample = (x: number) => query(x, 0, { height: terrainHeightAt(def, world, x, 0)!,
+    weights: terrainLayerWeightsAt(def, world, x, 0)!, geometrySpacing: 2, paintSpacing: 2 });
+  expect(sample(0)).toMatchObject({ height: 7, weights: [0, 0, 1] });
+  expect(sample(8)).toMatchObject({ weights: [0, 1, 0] });
+  expect(sample(8).height).toBeLessThan(5);
 });

@@ -27,6 +27,7 @@ function terrainFiles(folder: string, id = TERRAIN): ContentFile[] {
     json(`${folder}/valley.terrain.json`, { schema: "forge.terrain/1", id, data: { schema: 1, type: "worldTerrain" } }),
     binary(`${folder}/valley.global.bin`),
     binary(`${folder}/valley.geology.bin`),
+    binary(`${folder}/valley.roads.bin`),
     binary(`${folder}/valley.tiles/0_0.tile.bin`),
     binary(`${folder}/valley.tiles/1_0.tile.bin`),
   ];
@@ -118,6 +119,7 @@ describe("data documents", () => {
     const matches = (path: string) => matchers.some((matcher) => matcher.test(path));
     expect(matches("levels/a(1)/valley.global.bin")).toBe(true);
     expect(matches("levels/a(1)/valley.geology.bin")).toBe(true);
+    expect(matches("levels/a(1)/valley.roads.bin")).toBe(true);
     expect(matches("levels/a(1)/valley.tiles/3_4.tile.bin")).toBe(true);
     expect(matches("levels/a(1)/valley.tiles/x/3_4.tile.bin")).toBe(false);
     expect(matches("levels/a(1)/other.global.bin")).toBe(false);
@@ -134,6 +136,7 @@ describe("data documents", () => {
     expect(result.documentParts.map((file) => file.path)).toEqual([
       "levels/a/terrain/valley.geology.bin",
       "levels/a/terrain/valley.global.bin",
+      "levels/a/terrain/valley.roads.bin",
       "levels/a/terrain/valley.tiles/0_0.tile.bin",
       "levels/a/terrain/valley.tiles/1_0.tile.bin",
     ]);

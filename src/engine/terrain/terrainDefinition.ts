@@ -141,5 +141,6 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
     tilesX, tilesZ, origin, heightMin, heightMax, layers, tiles, collision: input.collision,
     ...(input.splines === undefined ? {} : { splines: normalizeTerrainSplines(input.splines) }),
     ...(input.geology === undefined ? {} : { geology: normalizeTerrainGeology(input.geology) }),
+    ...(input.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
   };
 }

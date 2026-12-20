@@ -27,6 +27,9 @@ import {
   type LevelDoc,
 } from "../../src/core/index.ts";
 import type { WorldLevel } from "../../src/engine/worldbuilder/build/worldLevel.ts";
+import type { WorldBuild } from "../../src/engine/worldbuilder/build/worldBuild.ts";
+import { encodeRoadSurfaceFile, roadDeckPlacement } from "../../src/engine/terrain/roadSurfaceFile.ts";
+import { TERRAIN_ROADS_SUFFIX } from "../../src/engine/terrain/terrainTypes.ts";
 import { fileRevision } from "../assets/revision.ts";
 import { createDocumentCheck, createClassStore } from "../save/documentCheck.ts";
 import { createSaveService, type SaveDelete, type SaveWrite } from "../save/transaction.ts";
@@ -43,6 +46,7 @@ export interface WorldFiles {
   readonly tileBytes: ReadonlyMap<string, Uint8Array>;
   readonly globalBytes: Uint8Array;
   readonly geologyAnalysisBytes?: Uint8Array;
+  readonly roadGround?: NonNullable<WorldBuild["roadGround"]>;
   /** Other text files to write, folder-relative (the recipe and terrain documents are added here). */
   readonly texts?: ReadonlyArray<{ readonly path: string; readonly text: string; readonly base?: string | null }>;
 }
@@ -132,6 +136,16 @@ export async function writeWorld(project: WorldProject, files: WorldFiles): Prom
   for (const [key, bytes] of files.tileBytes) binaries.set(`${stem}.tiles/${key}.tile.bin`, bytes);
   binaries.set(`${stem}.global.bin`, files.globalBytes);
   if (files.geologyAnalysisBytes) binaries.set(`${stem}.geology.bin`, files.geologyAnalysisBytes);
+  if (files.roadGround) {
+    const bridges = (normalized.value as LevelDoc).actors.flatMap(actor => {
+      const bridge = actor.class === null ? roadDeckPlacement(actor) : null;
+      return bridge ? [bridge] : [];
+    });
+    binaries.set(stem + TERRAIN_ROADS_SUFFIX, encodeRoadSurfaceFile({
+      version: 1, ...files.roadGround, bridges, globalRevision: fileRevision(files.globalBytes),
+      tileRevisions: Object.fromEntries([...files.tileBytes].map(([key, bytes]) => [key, fileRevision(bytes)])),
+    }));
+  }
 
   if (level.painted?.index) {
     texts.set(FOLIAGE_INDEX_FILE, stringifyDocument(level.painted.index));

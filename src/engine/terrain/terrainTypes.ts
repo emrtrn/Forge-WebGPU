@@ -128,6 +128,8 @@ export interface WorldTerrainDef {
   splines?: TerrainSpline[];
   /** Deterministic World Builder surface candidates, in world metres. */
   geology?: import("./terrainGeology.ts").TerrainGeology;
+  /** Associated generated road surface, stored as a separate terrain part. */
+  regionalRoads?: 1;
 }
 
 /**
@@ -140,6 +142,7 @@ export const TERRAIN_DEF_SUFFIX = ".terrain.json";
 export const TERRAIN_TILE_SUFFIX = ".tile.bin";
 export const TERRAIN_GLOBAL_SUFFIX = ".global.bin";
 export const TERRAIN_GEOLOGY_SUFFIX = ".geology.bin";
+export const TERRAIN_ROADS_SUFFIX = ".roads.bin";
 
 export function isWorldTerrainPath(path: string): boolean {
   return path.endsWith(TERRAIN_DEF_SUFFIX);

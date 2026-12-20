@@ -5,7 +5,9 @@ import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
 import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsService.ts";
 import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
 import type { StreamingSource } from "../world/streamingPolicy.ts";
+import { createRoadTerrainCollision, type RoadTerrainPatch } from "./roadTerrainCollision.ts";
 import { createRoadSurfaceSampler, roadSurfaceResponds, type RoadSurface } from "./roadSurface.ts";
+import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
 import type { TerrainTileData } from "./terrainTypes.ts";
@@ -32,9 +34,12 @@ interface TerrainPlacement {
 
 export interface TerrainResidencyHandle {
   readonly stream: TerrainRuntimeStreaming | null;
+  setRoadRegions(regions: readonly SurfaceRegion[], prepare?: PrepareRoadTerrainCollision): void;
   update(viewSources: readonly StreamingSource[], kept: readonly string[]): void;
   dispose(): void;
 }
+
+type PrepareRoadTerrainCollision = (tile: TerrainTileData, signal: AbortSignal) => Promise<readonly RoadTerrainPatch[]>;
 
 export const TerrainResidencyKey = createServiceKey<ReturnType<typeof createTerrainResidency>>("forge.terrain.residency");
 
@@ -70,6 +75,23 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       const ids = new Set<string>();
       colliderIds.set(key, ids);
       const surface = worldTerrainSurfaceSource(input.document, true);
+      const { document } = input;
+      let paint: ReturnType<typeof createSurfaceQuery> | undefined;
+      let roadGround: ReturnType<typeof createRoadTerrainCollision> | undefined;
+      let prepareRoadGround: PrepareRoadTerrainCollision | undefined;
+      if (surface) {
+        const savedWeights = surface.weightsAt;
+        surface.weightsAt = (point, out) => {
+          if (!savedWeights(point, out)) return false;
+          const sampled = paint?.(point[0], point[2], {
+            height: point[1], weights: out, paintSpacing: document.def.spacing, geometrySpacing: 0,
+          });
+          if (sampled && sampled.weights !== out) {
+            for (let i = 0; i < out.length; i++) out[i] = sampled.weights[i]!;
+          }
+          return true;
+        };
+      }
       const sampler = surface ? new TerrainSurfaceSampler(surface, readWeather) : null;
       const add = (id: string, { translation, primitive }: Omit<TerrainColliderTile, "id">) => {
         physics?.add(id, input.actor, input.component, translation, primitive);
@@ -83,10 +105,21 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
           samplers.delete(id);
         }
       };
-      const { document } = input;
       documents.set(key, document);
       generation += 1;
       const collision = physics !== undefined && document.def.collision;
+      const identify = (id: string, patches: readonly RoadTerrainPatch[]) =>
+        patches.map(({ suffix, ...body }) => ({ id: id + suffix, ...body }));
+      const saved = (id: string, tile: TerrainTileData) => [{ id, ...terrainTileHeightfield(document.def, tile) }];
+      const colliders = (tileKey: string, tile: TerrainTileData, signal: AbortSignal) => {
+        const id = worldTerrainColliderEntityId(key, tileKey);
+        if (!roadGround?.affects(tile)) return saved(id, tile);
+        return prepareRoadGround ? prepareRoadGround(tile, signal).then(patches => identify(id, patches))
+          : identify(id, roadGround.patches(tile));
+      };
+      const addColliders = (bodies: readonly TerrainColliderTile[]) => {
+        for (const body of bodies) add(body.id, body);
+      };
       const stream = input.fetch ? new TerrainRuntimeStreaming(document, {
         id: key, name: document.def.name, collision,
       }, {
@@ -95,7 +128,8 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
           generation += 1;
           input.changed?.(tile);
         },
-        addColliders: (tiles) => { for (const tile of tiles) add(tile.id, tile); },
+        colliders,
+        addColliders,
         removeColliders: remove,
         clock: input.clock ?? (() => performance.now()),
         warn: input.warn ?? ((message) => console.warn(message)),
@@ -108,6 +142,25 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       let disposed = false;
       const handle: TerrainResidencyHandle = {
         stream,
+        setRoadRegions(regions, prepare) {
+          if (disposed) return;
+          const painted = regions.filter(r => r.paintSpacing !== undefined && r.paintSpacing < document.def.spacing);
+          paint = painted.length ? createSurfaceQuery(painted) : undefined;
+          if (!collision) return;
+          const previous = roadGround;
+          roadGround = regions.length ? createRoadTerrainCollision(document.def, regions) : undefined;
+          prepareRoadGround = prepare;
+          const affected = (tile: TerrainTileData) => Boolean(previous?.affects(tile) || roadGround?.affects(tile));
+          if (stream) stream.refreshColliders(affected);
+          else for (const [tileKey, tile] of document.tiles) {
+            if (!affected(tile)) continue;
+            const base = worldTerrainColliderEntityId(key, tileKey);
+            const next = roadGround?.affects(tile) ? identify(base, roadGround.patches(tile)) : saved(base, tile);
+            remove([...ids].filter(id => id === base || id.startsWith(base + "@")));
+            addColliders(next);
+          }
+          generation += 1;
+        },
         update(viewSources, kept) {
           if (disposed) return;
           const focus = services.get(TerrainPhysicsFocusKey)?.sources();

@@ -310,6 +310,8 @@ export interface WorldBrief {
   geology?: TerrainGeologySelection;
   /** Shared relief, cover and shore generation for all new World Builder landforms. */
   terrainVersion?: 3;
+  /** Persist the regional road source produced with this recipe. */
+  regionalRoads?: 1;
   /**
    * Ready rock models (`rockFamilies.ts`) for the formations and loose rocks, in place of the profile's and the `prop.rock`
    * rows; the build keeps those where the local library lacks the family's models.
@@ -366,7 +368,7 @@ export interface WorldBriefNormalization {
 }
 
 const TOP_LEVEL_FIELDS = new Set([
-  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
+  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "terrainVersion", "regionalRoads", "rockFamily", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
   "valleys", "regions", "water", "ocean", "roads", "landmarks", "settlements", "props", "environment", "models",
 ]);
 
@@ -883,6 +885,9 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     area.east - area.west !== area.north - area.south || value.naturalHills !== undefined || value.naturalShore !== undefined)) {
     issue(ctx, "terrainVersion", "requires version 3, square terrain, 2 m spacing, v5 geology and a built-in ground cover");
   }
+  if (value.regionalRoads !== undefined && (value.regionalRoads !== 1 || value.terrainVersion !== 3)) {
+    issue(ctx, "regionalRoads", "requires regional roads version 1 and terrain version 3");
+  }
   const rockFamily = ROCK_FAMILY_NAMES.find((family) => family === value.rockFamily);
   if (value.rockFamily !== undefined && !rockFamily) issue(ctx, "rockFamily", `must be one of ${ROCK_FAMILY_NAMES.join(", ")}`);
   const current = builtIn && geology?.density !== 0;
@@ -910,6 +915,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       schema: WORLD_BRIEF_SCHEMA_VERSION, type: "worldBrief", id, ...(name ? { name } : {}), seed, frame, area, terrain,
       ...(geology ? { geology } : {}),
       ...(value.terrainVersion === 3 ? { terrainVersion: 3 } : {}),
+      ...(value.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
       ...(rockFamily ? { rockFamily } : {}),
       ...(value.naturalHills === 1 || value.naturalHills === 2 ? { naturalHills: value.naturalHills } : {}),
       ...(value.naturalShore === 1 || value.naturalShore === 2 ? { naturalShore: value.naturalShore } : {}),

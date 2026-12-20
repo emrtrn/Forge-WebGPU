@@ -79,6 +79,8 @@ import { surfaceViewColors, TerrainEditingKey, type EditableTerrain } from "../.
 import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
+import { roadRegions } from "../../engine/terrain/roadRegions.ts";
+import { roadDeckPlacement } from "../../engine/terrain/roadSurfaceFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
@@ -92,6 +94,7 @@ import type { StreamingSource } from "../../engine/world/streamingPolicy.ts";
 import { worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import { TerrainTracks } from "../../render/materials/terrainTracks.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
+import { roadTerrainCollisionWorker } from "../../render/resources/roadTerrainCollisionWorker.ts";
 import type { TerrainData as LoadedTerrain, TerrainLayerInput } from "../../render/resources/terrains.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { tagTerrainStreaming, tagTerrainView } from "../../render/sync/debugTags.ts";
@@ -133,6 +136,7 @@ export function terrainPickSurface(terrain: Pick<LoadedTerrain, "def">, view: Te
 interface Placed {
   readonly actor: ActorId;
   view: TerrainView | null;
+  syncRoadSurface?: (() => void) | undefined;
   roads: RoadMeshes | null;
   stream: TerrainRuntimeStreaming | null;
   residency: TerrainResidencyHandle | null;
@@ -200,6 +204,7 @@ export default defineRenderBinding({
         return null;
       }
       session.global ??= cloneGlobal(terrain.global);
+      session.roadSurfaceRevision = terrain.roadSurfaceRevision ?? null;
       const { tiles } = session.world;
       // What a former binding's stream left is read again; edited tiles stay.
       for (const tileKey of [...tiles.keys()]) if (!session.edited.has(tileKey)) tiles.delete(tileKey);
@@ -243,6 +248,46 @@ export default defineRenderBinding({
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
         } : {}),
       });
+      let collisionWorker: ReturnType<typeof roadTerrainCollisionWorker> = null;
+      if (terrain.roadSurface) {
+        let applied = false;
+        let previousDecks: readonly ActorId[] = [];
+        entry.syncRoadSurface = () => {
+          const surface = terrain.roadSurface;
+          if (!surface || (session && (session.waterRevision !== 0 || view.mesh.position.lengthSq() > 0))) {
+            if (applied) {
+              view.discardGeneratedSurface();
+              entry.residency?.setRoadRegions([]);
+              collisionWorker?.dispose();
+              collisionWorker = null;
+            }
+            applied = false;
+            return;
+          }
+          const activeDecks = surface.bridges.filter(bridge => {
+            const actor = ctx.world.actor(bridge.actor);
+            return actor && roadDeckPlacement(actor)?.revision === bridge.revision;
+          });
+          const ids = activeDecks.map(b => b.actor);
+          if (applied && ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i])) return;
+          const ground = { ...surface.ground, bridgeDecks: activeDecks.map(b => b.deck) };
+          const regions = roadRegions(def, ground);
+          const roadLayer = def.layers.findIndex(l => l.id === surface.layer);
+          if (regions.length && roadLayer >= 0) {
+            view.setSurfaceRegions(regions, { roadLayer });
+            const previous = collisionWorker;
+            collisionWorker = null;
+            if (entry.stream && def.collision && regions.some(r => r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing)) {
+              try { collisionWorker = roadTerrainCollisionWorker(def, ground); }
+              catch (error) { console.warn("forge render: road terrain collision worker unavailable", error); }
+            }
+            entry.residency?.setRoadRegions(regions, collisionWorker?.build);
+            previous?.dispose();
+          }
+          applied = true;
+          previousDecks = ids;
+        };
+      }
       const reader = terrain.tiles === null && !session ? terrain.openTiles() : null;
       let fetch: ((tile: string, signal: AbortSignal) => Promise<TerrainTileData>) | undefined;
       if (terrain.tiles === null) {
@@ -262,11 +307,18 @@ export default defineRenderBinding({
       entry.residency = residency.place({
         actor: actor.id, component: key, document,
         ...(fetch ? { fetch } : {}),
-        ...(reader ? { disposeReader: () => reader.dispose() } : {}),
-        changed: (tile) => view.refreshTile(tile),
+        disposeReader: () => {
+          reader?.dispose();
+          collisionWorker?.dispose();
+        },
+        changed: (tile) => {
+          entry.syncRoadSurface?.();
+          view.refreshTile(tile);
+        },
         warn: (message) => console.warn(`forge render: terrain ${actor.name}: ${message}`),
       });
       entry.stream = entry.residency.stream;
+      entry.syncRoadSurface?.();
       view.mesh.name = `${actor.name}/${key}`;
       // Forge framed a level by its placements, never its terrain.
       view.mesh.userData.framing = false;
@@ -322,10 +374,12 @@ export default defineRenderBinding({
             return { detailLayers, farTint, wetness, snow, trackLayers, snowTracks };
           },
           changed: (dirty) => {
+            entry.syncRoadSurface?.();
             for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect);
             entry.roads?.groundChanged(dirty.keys());
           },
           splinesChanged: () => {
+            entry.syncRoadSurface?.();
             view.discardGeneratedSurface();
             entry.roads?.rebuild();
           },
@@ -382,6 +436,7 @@ export default defineRenderBinding({
 
     /** Takes the drawn terrain down, keeping the placement, its session and the strokes' waits (a rebuild for new layers). */
     const hide = (entry: Placed): void => {
+      entry.syncRoadSurface = undefined;
       entry.unregister?.();
       entry.unregister = null;
       if (entry.view && terrainSurface(ctx.scene, entry.actor)?.tiles === entry.view.source) withdrawTerrainSurface(ctx.scene, entry.actor);
@@ -484,6 +539,7 @@ export default defineRenderBinding({
         for (const entry of placed.values()) {
           const { view, stream } = entry;
           if (!view) continue;
+          entry.syncRoadSurface?.();
           view.setSelfShadow(quality.terrainSelfShadow);
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
           view.setFarTiling(quality.terrainFarTiling, shading);

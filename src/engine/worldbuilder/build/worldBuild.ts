@@ -36,6 +36,7 @@ import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
+import { createRoadGroundCapture, type RoadGround } from "../../terrain/roadGround.ts";
 import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../terrain/terrainRenderSource.ts";
 import { createTerrainSplinePatches } from "../../terrain/terrainSplines.ts";
@@ -206,6 +207,7 @@ export interface WorldBuild {
   tileBytes: Map<string, Uint8Array>;
   globalBytes: Uint8Array;
   geologyAnalysisBytes?: Uint8Array;
+  roadGround?: { readonly ground: RoadGround; readonly layer: string };
   /** Every placement of the level, by asset; placeholders under `shape:<type>`. */
   groups: WorldPlacementGroup[];
   /** Plant rules of the ground cover, on the terrain's paint layers. */
@@ -541,6 +543,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const layoutForStages: StageLayout = { instances: [] };
   const stages: StageRun[] = [];
   let roadNetwork!: BuiltRoadNetwork;
+  const roadLayer = cover?.roles.road ?? PILOT_TUNING.roadLayer;
   const measurements: RoadMeasurements = { profiles: new Map(), omitted: new Map() };
   const stageTerrainNow = (): StageTerrain => ({
     id: terrain.id,
@@ -548,7 +551,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     max: [def.origin[0] + tilesX * tileSpan, def.origin[2] + tilesZ * tileSpan],
     spacing: terrain.spacing,
     layers: def.layers.map(({ id, name }) => ({ id, name })),
-    roadLayer: cover?.roles.road ?? PILOT_TUNING.roadLayer,
+    roadLayer,
     splines: def.splines ?? [],
     locked: false,
   });
@@ -593,10 +596,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   progress("roads");
   // Roads and streets, then the building pads over them (a road ends at its pad's edge).
   let hold: ((x: number, z: number) => number) | undefined;
+  const roadCapture = brief.regionalRoads === 1 ? createRoadGroundCapture(def) : undefined;
   const bakeRoads = (splines: readonly TerrainSpline[]): void => {
     const roads = splines.filter((spline): spline is WorldTerrainSpline => !waterIds.has(spline.id) && spline.coordinateSpace === "world");
     const bake = (road: WorldTerrainSpline, options: Parameters<typeof createTerrainSplinePatches>[3] = {}, effect: "deform" | "both" = "both"): void => {
       const patches = createTerrainSplinePatches(world, road, effect, { split: true, ...options });
+      roadCapture?.add(road.id, patches);
       input.onRoadBake?.(road, patches);
       applyTerrainUndoPatches(world, patches);
     };
@@ -886,11 +891,15 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   deferred.push(...ground.deferred);
   for (const valley of brief.valleys) if (valley.ridgeElevation) deferred.push(`valleys.${valley.id}.ridgeElevation: not used by the terrain step yet`);
 
+  const savedDef = normalizeWorldTerrain(structuredClone(def));
+  const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
+  if (roadGround?.order.length) savedDef.regionalRoads = 1;
   return {
-    def: normalizeWorldTerrain(structuredClone(def)),
+    def: savedDef,
     tiles: world.tiles,
     tileBytes,
     globalBytes,
+    ...(roadGround?.order.length ? { roadGround: { ground: roadGround, layer: roadLayer } } : {}),
     ...(analysis && obstacles ? { geologyAnalysisBytes: buildGeologyAnalysis(brief, ground, def, obstacles.pointBlocked) } : {}),
     groups: [...groups].map(([assetId, placements]) => ({ assetId, placements })),
     foliage: plants.rules,

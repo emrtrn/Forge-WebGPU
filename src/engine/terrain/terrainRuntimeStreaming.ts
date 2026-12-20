@@ -17,10 +17,17 @@ export interface TerrainColliderTile {
 export interface TerrainStreamingHooks {
   fetch(key: string, signal: AbortSignal): Promise<TerrainTileData>;
   changed(key: string): void;
+  colliders?(key: string, tile: TerrainTileData, signal: AbortSignal):
+    readonly TerrainColliderTile[] | Promise<readonly TerrainColliderTile[]>;
   addColliders(tiles: readonly TerrainColliderTile[]): void;
   removeColliders(ids: string[]): void;
   clock(): number;
   warn(message: string): void;
+}
+
+interface PendingColliders {
+  readonly controller: AbortController;
+  ready?: readonly TerrainColliderTile[];
 }
 
 /** A tile's streaming state for the `?debug` map. `undeclared` is a grid gap, never fetched. */
@@ -40,12 +47,14 @@ export interface TerrainStreamingDebugGrid {
  * the document exposes only activated render data, and physics has a smaller ring. */
 export class TerrainRuntimeStreaming {
   readonly world: WorldStreamingSubsystem<TerrainTileData | null>;
-  readonly colliders = new Map<string, TerrainColliderTile>();
+  readonly colliders = new Map<string, readonly TerrainColliderTile[]>();
   readonly residentTiles = new Set<TerrainTileData>();
   readonly surfaceAt: ReturnType<typeof createTerrainSurfaceQuery>;
   lastFrameMs = 0;
   private readonly declared: Set<string>;
   private readonly settings: GridStreamingSettings;
+  private readonly fallbackTiles = new WeakSet<TerrainTileData>();
+  private readonly pendingColliders = new Map<string, PendingColliders>();
   private readonly bounds;
   private sources: readonly StreamingSource[] = [];
   private activations = 0;
@@ -67,11 +76,10 @@ export class TerrainRuntimeStreaming {
     this.actor = actor;
     this.hooks = hooks;
     const { def, tiles } = document;
-    const fallbackTiles = new WeakSet<TerrainTileData>();
     this.surfaceAt = createTerrainSurfaceQuery(actor.id, def, {
       tile: (x, z) => {
         const tile = tiles.get(tileKey(x, z));
-        return tile && !fallbackTiles.has(tile) ? tile : undefined;
+        return tile && !this.fallbackTiles.has(tile) ? tile : undefined;
       },
     });
     const size = terrainTileWorldSize(def);
@@ -97,10 +105,11 @@ export class TerrainRuntimeStreaming {
           tiles.set(key, tile);
           hooks.changed(key);
           // Collider creation shares the core's atomic activation time slice.
-          if (this.physicsTargets().has(key)) this.addCollider(key, tile);
+          if (this.actor.collision && this.physicsTargets().has(key)) this.prepareColliders(key, tile);
         },
         deactivate: (key, tile) => {
           if (!tile) return;
+          this.cancelColliders(key);
           this.removeCollider(key);
           tiles.delete(key);
           hooks.changed(key);
@@ -110,7 +119,7 @@ export class TerrainRuntimeStreaming {
           if (!this.declared.has(key)) return null;
           const { x, z } = parseTileKey(key)!;
           const tile = createFlatTerrainTile(def, x, z);
-          fallbackTiles.add(tile);
+          this.fallbackTiles.add(tile);
           const summary = def.tiles.find((entry) => entry.key === key)!;
           tile.heights.fill(summary.minHeight);
           return tile;
@@ -131,19 +140,21 @@ export class TerrainRuntimeStreaming {
       ...(physicsSources !== sources && this.actor.collision ? this.targetKeys(physicsSources, this.physicsRange) : []),
     ]);
     const wanted = this.physicsTargets();
-    const removed = [...this.colliders.keys()].filter((key) => !wanted.has(key));
-    if (removed.length) {
-      this.hooks.removeColliders(removed.map((key) => this.colliders.get(key)!.id));
-      for (const key of removed) this.colliders.delete(key);
+    for (const key of this.pendingColliders.keys()) if (!wanted.has(key)) this.cancelColliders(key);
+    const removed: string[] = [];
+    for (const [key, colliders] of this.colliders) {
+      if (wanted.has(key)) continue;
+      this.colliders.delete(key);
+      removed.push(...colliders.map(({ id }) => id));
     }
+    if (removed.length) this.hooks.removeColliders(removed);
     for (const key of wanted) {
       if (this.activations > 0 && this.hooks.clock() - started >= 4) break;
       const tile = this.document.tiles.get(key);
-      if (tile && !this.colliders.has(key) && this.actor.collision) {
+      if (tile && this.actor.collision) {
         // Even when policy work consumed the frame, one atomic activation must
         // make progress or a busy frame could hold the pawn indefinitely.
-        this.addCollider(key, tile);
-        this.activations += 1;
+        if (this.prepareColliders(key, tile)) this.activations += 1;
       }
     }
     this.lastFrameMs = Math.max(0, this.hooks.clock() - started);
@@ -172,7 +183,22 @@ export class TerrainRuntimeStreaming {
     }, this.bounds).toLoad.filter((key) => this.declared.has(key));
   }
 
-  dispose(): void { this.world.dispose(); }
+  dispose(): void {
+    for (const key of this.pendingColliders.keys()) this.cancelColliders(key);
+    this.world.dispose();
+  }
+
+  refreshColliders(affected: (tile: TerrainTileData) => boolean): void {
+    for (const key of this.pendingColliders.keys()) {
+      const tile = this.document.tiles.get(key);
+      if (tile && affected(tile)) this.cancelColliders(key);
+    }
+    for (const key of [...this.colliders.keys()]) {
+      const tile = this.document.tiles.get(key)!;
+      if (this.fallbackTiles.has(tile) || !affected(tile)) continue;
+      this.prepareColliders(key, tile, true);
+    }
+  }
 
   debugGrid(): TerrainStreamingDebugGrid {
     const { def } = this.document;
@@ -202,15 +228,51 @@ export class TerrainRuntimeStreaming {
     return wanted;
   }
 
-  private addCollider(key: string, tile: TerrainTileData): void {
-    if (this.colliders.has(key) || !this.actor.collision) return;
-    const collider = { id: worldTerrainColliderEntityId(this.actor.id, key), ...terrainTileHeightfield(this.document.def, tile) };
-    this.hooks.addColliders([collider]);
-    this.colliders.set(key, collider);
+  private prepareColliders(key: string, tile: TerrainTileData, replace = false): boolean {
+    const pending = this.pendingColliders.get(key);
+    if (pending) {
+      if (!pending.ready) return false;
+      this.pendingColliders.delete(key);
+      this.installColliders(key, pending.ready);
+      return true;
+    }
+    if (this.colliders.has(key) && !replace) return false;
+    const controller = new AbortController();
+    const built = this.fallbackTiles.has(tile) ? this.savedColliders(key, tile)
+      : this.hooks.colliders?.(key, tile, controller.signal) ?? this.savedColliders(key, tile);
+    if (!(built instanceof Promise)) {
+      this.installColliders(key, built);
+      return true;
+    }
+    const job: PendingColliders = { controller };
+    this.pendingColliders.set(key, job);
+    void built.then(colliders => { job.ready = colliders; }, error => {
+      if (controller.signal.aborted) return;
+      this.hooks.warn(`could not prepare road collision for ${key}, using saved heightfield: ${String(error)}`);
+      job.ready = this.savedColliders(key, tile);
+    });
+    return false;
+  }
+
+  private savedColliders(key: string, tile: TerrainTileData): readonly TerrainColliderTile[] {
+    return [{ id: worldTerrainColliderEntityId(this.actor.id, key), ...terrainTileHeightfield(this.document.def, tile) }];
+  }
+
+  private installColliders(key: string, colliders: readonly TerrainColliderTile[]): void {
+    this.removeCollider(key);
+    this.hooks.addColliders(colliders);
+    this.colliders.set(key, colliders);
+  }
+
+  private cancelColliders(key: string): void {
+    this.pendingColliders.get(key)?.controller.abort();
+    this.pendingColliders.delete(key);
   }
 
   private removeCollider(key: string): void {
-    if (!this.colliders.delete(key)) return;
-    this.hooks.removeColliders([worldTerrainColliderEntityId(this.actor.id, key)]);
+    const colliders = this.colliders.get(key);
+    if (!colliders) return;
+    this.colliders.delete(key);
+    this.hooks.removeColliders(colliders.map(({ id }) => id));
   }
 }

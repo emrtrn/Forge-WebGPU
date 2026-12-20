@@ -26,6 +26,7 @@
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
 import { decodeGeologyAnalysis } from "../../engine/terrain/geologyAnalysis.ts";
+import { decodeRoadSurfaceFile, type RoadSurfaceFile } from "../../engine/terrain/roadSurfaceFile.ts";
 import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
@@ -33,7 +34,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlo
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import { decodeTerrainTileForStreaming, type StreamingTerrainTile } from "../../engine/terrain/terrainTileStreaming.ts";
 import type { TerrainHeightFormat } from "../../engine/terrain/terrainTileCodec.ts";
-import { parseTileKey, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
@@ -112,6 +113,9 @@ export interface TerrainData {
   readonly layers: readonly TerrainLayerInput[];
   /** Weather overlay resolved through the same material path as painted layers. */
   readonly snowLayer?: TerrainLayerInput;
+  /** Clears when a tile read no longer matches the generated source. */
+  readonly roadSurface?: RoadSurfaceFile | undefined;
+  readonly roadSurfaceRevision?: string | null;
   /** A reader for streamed tiles (a terrain loaded at once reads from `tiles`). */
   openTiles(): TerrainTileReader;
   /** What the files were read as: revisions of the document, the far map part (null when absent) and each tile of `tiles`. */
@@ -154,7 +158,7 @@ export function terrainLayerAppearance(width: number, material: TerrainLayerMate
     flipY: material.flipY,
     normalTexture: material.normalTexture,
     roughnessTexture: material.roughnessTexture,
-    heightTexture: material.heightTexture ?? null,
+    ...(material.heightTexture ? { heightTexture: material.heightTexture } : {}),
     detail: material.detail,
   };
 }
@@ -182,12 +186,20 @@ const defaultFetchBytes = async (url: string, headers: Readonly<Record<string, s
   return { bytes: new Uint8Array(await response.arrayBuffer()), revision: response.headers.get(REVISION_HEADER) };
 };
 
+async function matchesRevision(read: TerrainFileRead, expected: string): Promise<boolean> {
+  if (read.revision !== null) return read.revision === expected;
+  if (!globalThis.crypto?.subtle) return false;
+  const { bytes } = read;
+  const data = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Uint8Array.from(bytes);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", data));
+  return Array.from(digest.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("") === expected;
+}
+
 export function createTerrainSource(options: TerrainSourceOptions): TerrainSource {
   const fetchRead = async (url: string, headers: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<TerrainFileRead> => {
     const read = await (options.fetchBytes ?? defaultFetchBytes)(url, headers, signal);
     return read instanceof Uint8Array ? { bytes: read, revision: null } : read;
   };
-  const fetchBytes = async (url: string, headers: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<Uint8Array> => (await fetchRead(url, headers, signal)).bytes;
   // A given JSON fetcher (tests) reports no revision; the default reads the document's bytes with theirs.
   const fetchDocument = async (url: string, headers: Readonly<Record<string, string>>): Promise<{ value: unknown; revision: string | null }> => {
     if (options.fetchJson) return { value: await options.fetchJson(url, headers), revision: null };
@@ -204,22 +216,56 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
       const document = fetched.value as { schema?: unknown; data?: unknown };
       if (document.schema !== TERRAIN_SCHEMA) throw new TerrainNotFoundError(guid, `expected "${TERRAIN_SCHEMA}"`);
       const def = normalizeWorldTerrain(document.data);
+      let roadSurface: RoadSurfaceFile | undefined;
+      let roadSurfaceRevision: string | null = null;
+      if (def.regionalRoads === 1) {
+        const path = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}" + TERRAIN_ROADS_SUFFIX);
+        try {
+          if (!path) throw new Error("the road surface part has no address");
+          const read = await fetchRead(path, urls.headers);
+          roadSurfaceRevision = read.revision;
+          roadSurface = decodeRoadSurfaceFile(read.bytes, def);
+        } catch (error) {
+          warn(`forge render: terrain ${guid} uses saved tiles without the road surface part`, error);
+        }
+      }
       const tileUrl = (key: string): string => {
         const found = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, `{stem}.tiles/${key}.tile.bin`);
         if (found === null) throw new TerrainNotFoundError(guid, "its tiles have no address");
         return found;
       };
+      const readTile = async (key: string, signal?: AbortSignal): Promise<TerrainFileRead> => {
+        const expected = roadSurface?.tileRevisions[key];
+        let read: TerrainFileRead;
+        try {
+          read = await fetchRead(tileUrl(key), urls.headers, signal);
+        } catch (error) {
+          if (expected && !signal?.aborted) roadSurface = undefined;
+          throw error;
+        }
+        if (roadSurface && expected && !await matchesRevision(read, expected) && !signal?.aborted) {
+          roadSurface = undefined;
+          warn(`forge render: terrain ${guid} uses saved tiles after a road source revision mismatch`, key);
+        }
+        return read;
+      };
       let global: TerrainGlobalAttributes | null = null;
       let globalRevision: string | null = null;
       const tileFiles = new Map<string, { format: TerrainHeightFormat; revision: string | null }>();
-      if (isMultiTileTerrain(def)) {
+      const streams = isMultiTileTerrain(def);
+      if (streams || roadSurface) {
         const mapUrl = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}.global.bin");
         try {
           if (mapUrl === null) throw new Error("the global map has no address");
           const read = await fetchRead(mapUrl, urls.headers);
-          global = validateTerrainGlobalMap(def, read.bytes);
-          globalRevision = read.revision;
+          const map = validateTerrainGlobalMap(def, read.bytes);
+          if (streams) {
+            global = map;
+            globalRevision = read.revision;
+          }
+          if (roadSurface && !await matchesRevision(read, roadSurface.globalRevision)) roadSurface = undefined;
         } catch (error) {
+          roadSurface = undefined;
           warn(`forge render: terrain ${guid} loads every tile: its global map is missing or does not match`, error);
         }
       }
@@ -230,7 +276,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         for (let start = 0; start < keys.length; start += TILE_BATCH) {
           await Promise.all(
             keys.slice(start, start + TILE_BATCH).map(async (key) => {
-              const read = await fetchRead(tileUrl(key), urls.headers);
+              const read = await readTile(key);
               const tile = validateTerrainTile(def, key, read.bytes);
               all.set(key, tile);
               tileFiles.set(key, { format: tile.heightFormat, revision: read.revision });
@@ -251,7 +297,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         const pool = useWorkers ? new TerrainWorkerPool(def) : null;
         return {
           async read(key, signal) {
-            const bytes = await fetchBytes(tileUrl(key), urls.headers, signal);
+            const { bytes } = await readTile(key, signal);
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
             if (!pool) return asTile(key, decodeTerrainTileForStreaming(bytes, def));
             // The pool transfers its buffer: give it one of its own.
@@ -319,9 +365,10 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
       }
       return {
         def, global, tiles, layers, openTiles,
+        get roadSurface() { return roadSurface; }, roadSurfaceRevision,
         ...(snowLayer?.texture ? { snowLayer } : {}),
         revisions: { document: fetched.revision, global: globalRevision, tiles: tileFiles },
-        readTile: (key, signal) => fetchRead(tileUrl(key), urls.headers, signal),
+        readTile,
         async readGeologyAnalysis() {
           if ((def.geology?.selection.generatorVersion ?? 0) < 5) return null;
           const path = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}.geology.bin");

@@ -1,8 +1,8 @@
-// Optional, transient input for the regional road comparison. Never infer ground
-// from saved splines: full-strength road paint can have erased every other layer.
+// Source of the regional road reconstruction. A full-strength road bake can
+// erase the underlying paint, so capture it while the builder still has it.
 import type { TerrainUndoPatch } from "./terrainEdit.ts";
 import { hashString } from "../procgen/random.ts";
-import { parseTileKey, type WorldTerrainDef } from "./terrainTypes.ts";
+import { parseTileKey, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
 /** Horizontal footprint and top of a generated deck, measured from its placement. */
 export interface RoadBridgeDeck {
@@ -19,21 +19,34 @@ export interface RoadGround {
   order: string[];
   /** Global vertex index, metres to undo, then signed RGBA8 corrections in layer order. */
   changes: [number, number, ...number[]][];
-  /** Optional actual deck placements in the same disposable generated world. */
+  /** Actual deck placements in the same generated world. */
   bridgeDecks?: readonly RoadBridgeDeck[];
+  /** Vertex index and channel mask (height 1, paint 2) changed by a later operation. */
+  protectedVertices?: readonly (readonly [number, number])[];
 }
 
-/** Transient snapshot only. Discard on tile edits as well as a changed definition. */
+/** Grid and authored input identity. Tile byte revisions are checked independently. */
 export function roadGroundSignature(def: WorldTerrainDef): number {
   return hashString(JSON.stringify([def.origin, def.spacing, def.tilesX, def.tilesZ, def.tileQuads,
     def.layers.map(l => l.id), def.splines]));
 }
 
-/** Collapse successive road passes and duplicated tile edges to one correction per vertex. */
-export function captureRoadGround(def: WorldTerrainDef, passes: readonly { id: string; patches: readonly TerrainUndoPatch[] }[]): RoadGround {
-  const corrections = new Map<number, RoadGround["changes"][number]>();
+interface CapturedVertex {
+  delta: RoadGround["changes"][number];
+  height: number;
+  weights: number[];
+  protection: number;
+}
+
+/** Fold the road passes in order and detect where later stages changed their output. */
+export function createRoadGroundCapture(def: WorldTerrainDef) {
+  const vertices = new Map<number, CapturedVertex>();
+  const order = new Set<string>();
   const stride = def.tilesX * def.tileQuads + 1;
-  for (const { patches } of passes) {
+  const layers = def.layers.length;
+
+  function add(id: string, patches: readonly TerrainUndoPatch[]) {
+    order.add(id);
     for (const { key, rect, before, after } of patches) {
       const tile = parseTileKey(key)!;
       const width = rect.x1 - rect.x0 + 1, count = before.heights.length;
@@ -43,33 +56,78 @@ export function captureRoadGround(def: WorldTerrainDef, passes: readonly { id: s
         if ((!x && tile.x) || (!z && tile.z)) continue;
         const index = (tile.z * def.tileQuads + z) * stride + tile.x * def.tileQuads + x;
         const dh = before.heights[i]! - after.heights[i]!;
-        let delta = corrections.get(index);
-        for (let layer = 0; layer < def.layers.length; layer++) {
+        let vertex = vertices.get(index);
+        for (let layer = 0; layer < layers; layer++) {
           const offset = (Math.floor(layer / 4) * count + i) * 4 + layer % 4;
           const dw = before.weights[offset]! - after.weights[offset]!;
-          if (!dw && !dh) continue;
-          if (!delta) {
-            delta = [index, 0, ...def.layers.map(() => 0)];
-            corrections.set(index, delta);
+          if (!vertex && (dw || dh)) {
+            const weights = Array.from({ length: layers }, (_, k) => before.weights[(Math.floor(k / 4) * count + i) * 4 + k % 4]!);
+            vertex = { delta: [index, 0, ...weights.map(() => 0)], height: before.heights[i]!, weights, protection: 0 };
+            vertices.set(index, vertex);
           }
-          delta[layer + 2] = delta[layer + 2]! + dw;
+          if (!vertex) continue;
+          if (vertex.weights[layer] !== before.weights[offset]) vertex.protection |= 2;
+          vertex.weights[layer] = after.weights[offset]!;
+          vertex.delta[layer + 2] = vertex.delta[layer + 2]! + dw;
         }
-        if (delta) delta[1] += dh;
+        if (!vertex) continue;
+        if (vertex.height !== before.heights[i]) vertex.protection |= 1;
+        vertex.height = after.heights[i]!;
+        vertex.delta[1] += dh;
       }
     }
   }
-  return { signature: roadGroundSignature(def), order: [...new Set(passes.map(p => p.id))], changes: [...corrections.values()] };
+
+  function finish(finalDef: WorldTerrainDef, tiles?: ReadonlyMap<string, TerrainTileData>): RoadGround {
+    const changes: RoadGround["changes"] = [];
+    const protectedVertices: [number, number][] = [];
+    const quads = def.tileQuads;
+    for (const [index, vertex] of vertices) {
+      let protection = tiles ? vertex.protection : 0;
+      if (tiles) {
+        const x = index % stride, z = Math.floor(index / stride);
+        const tx = Math.max(0, Math.ceil(x / quads) - 1), tz = Math.max(0, Math.ceil(z / quads) - 1);
+        const tile = tiles.get(tileKey(tx, tz));
+        if (!tile) continue;
+        const i = (z - tz * quads) * tile.size + x - tx * quads;
+        if (tile.heights[i] !== vertex.height) protection |= 1;
+        if (vertex.weights.some((weight, k) => tile.weights[(Math.floor(k / 4) * tile.size ** 2 + i) * 4 + k % 4] !== weight)) protection |= 2;
+      }
+      const [key, height, ...paint] = vertex.delta;
+      changes.push([key, protection & 1 ? 0 : height, ...paint.map(w => protection & 2 ? 0 : w)]);
+      if (protection) protectedVertices.push([index, protection]);
+    }
+    return { signature: roadGroundSignature(finalDef), order: [...order], changes,
+      ...(protectedVertices.length ? { protectedVertices } : {}) };
+  }
+  return { add, finish };
+}
+
+/** Collapse successive road passes and duplicated tile edges to one correction per vertex. */
+export function captureRoadGround(def: WorldTerrainDef, passes: readonly { id: string; patches: readonly TerrainUndoPatch[] }[]): RoadGround {
+  const capture = createRoadGroundCapture(def);
+  for (const { id, patches } of passes) capture.add(id, patches);
+  return capture.finish(def);
 }
 
 /** Same diagonal as terrainHeightAt, same bilinear weights as terrainLayerWeightsAt. */
 export function roadGroundAt(def: WorldTerrainDef, ground: RoadGround) {
   const changes = new Map(ground.changes.map(row => [row[0], row]));
+  const protectedVertices = new Map(ground.protectedVertices);
   const stride = def.tilesX * def.tileQuads + 1;
-  return (x: number, z: number, weights?: number[]) => {
+  return (x: number, z: number, weights?: number[], protection?: { height: number; paint: number }) => {
     const gx = (x - def.origin[0]) / def.spacing, gz = (z - def.origin[2]) / def.spacing;
     const col = Math.floor(gx), row = Math.floor(gz), i = row * stride + col;
     const u = gx - col, v = gz - row;
     const a = changes.get(i), b = changes.get(i + 1), c = changes.get(i + stride), d = changes.get(i + stride + 1);
+    if (protection && protectedVertices.size) {
+      const sample = (index: number, mask: number) => ((protectedVertices.get(index) ?? 0) & mask) ? 1 : 0;
+      protection.height = u + v <= 1
+        ? sample(i, 1) * (1 - u - v) + sample(i + 1, 1) * u + sample(i + stride, 1) * v
+        : sample(i + stride + 1, 1) * (u + v - 1) + sample(i + 1, 1) * (1 - v) + sample(i + stride, 1) * (1 - u);
+      protection.paint = sample(i, 2) * (1-u) * (1-v) + sample(i+1, 2) * u * (1-v)
+        + sample(i+stride, 2) * (1-u) * v + sample(i+stride+1, 2) * u * v;
+    }
     if (!a && !b && !c && !d) return 0;
     if (weights) {
       for (let k = 0; k < weights.length; k++) {

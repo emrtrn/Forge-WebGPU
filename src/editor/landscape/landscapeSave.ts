@@ -29,6 +29,7 @@
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId, type ChangedFileBody, type SaveClient, type SaveRequestBody } from "../../core/index.ts";
 import type { TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
 import type { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
+import { TERRAIN_ROADS_SUFFIX } from "../../engine/terrain/terrainTypes.ts";
 import { reencodeTerrainTileRange } from "../../engine/terrain/worldTerrainSave.ts";
 import type { SessionParticipant } from "../session/editorSession.ts";
 
@@ -54,9 +55,10 @@ export interface LandscapeSave extends SessionParticipant {
 }
 
 /** The generation analysis is watched for external changes but never part of an edit transaction. */
-export function terrainPartPaths(documentPath: string): { readonly global: string; readonly analysis: string; readonly tiles: string; tile(key: string): string } {
+export function terrainPartPaths(documentPath: string): { readonly global: string; readonly analysis: string; readonly roads: string; readonly tiles: string; tile(key: string): string } {
   const stem = documentPath.slice(0, -DOCUMENT_SUFFIX.length);
-  return { global: `${stem}.global.bin`, analysis: `${stem}.geology.bin`, tiles: `${stem}.tiles/`, tile: (key) => `${stem}.tiles/${key}.tile.bin` };
+  return { global: `${stem}.global.bin`, analysis: `${stem}.geology.bin`, roads: stem + TERRAIN_ROADS_SUFFIX,
+    tiles: `${stem}.tiles/`, tile: (key) => `${stem}.tiles/${key}.tile.bin` };
 }
 
 /** Unsaved items of a session: its dirty tiles, at least one when only the definition is. */
@@ -148,6 +150,7 @@ export function createLandscapeSave(options: LandscapeSaveOptions): LandscapeSav
           if (file.path === path) return file.revision === session.documentRevision;
           if (file.path === parts.global) return file.revision === session.globalRevision;
           if (file.path === parts.analysis) return file.revision === (session.geologyAnalysis?.revision ?? null);
+          if (file.path === parts.roads) return file.revision === session.roadSurfaceRevision;
           if (!file.path.startsWith(parts.tiles) || !file.path.endsWith(".tile.bin")) return true;
           const read = session.files.get(file.path.slice(parts.tiles.length, -".tile.bin".length));
           return read === undefined || file.revision === read.revision;

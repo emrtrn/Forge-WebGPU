@@ -184,12 +184,13 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
         const candidates = network.at(x, z);
         if (!base || (!candidates && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
         const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
+        const protection = { height: 0, paint: 0 };
         for (const corridor of candidates ?? []) {
           const hit = corridor.sample(x, z);
           if (hit) hits.push(hit);
         }
         if (geometry) {
-          let height = base.height + restore(x, z);
+          let height = base.height + restore(x, z, undefined, protection);
           let hold = 0, meshInfluence = 0;
           for (const h of hits) {
             hold = Math.max(hold, h.bridgeHold);
@@ -206,7 +207,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
             if (h.segment.mesh?.enabled) hold = Math.max(hold, fade(h.distance - h.width / 2, Math.max(0.65, Math.min(1.5, h.falloff * 0.55))));
             if (d.flatten || (h.height > height ? d.raiseTerrain : d.lowerTerrain)) height = mix(height, h.height, h.influence);
           }
-          height = mix(height, base.height, hold);
+          height = mix(height, base.height, Math.max(hold, protection.height));
           // Keep the bank under the actual deck surface, including the ends
           // where the saved coarse approach can protrude a few centimetres.
           // Never raise the riverbed, and ease the cut outside the rectangle.
@@ -221,7 +222,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
           return height === base.height ? null : { id, distance: 0, influence: 1, targetHeight: height };
         }
         const weights = [...base.weights];
-        restore(x, z, weights);
+        restore(x, z, weights, protection);
         const sum = weights.reduce((a, b) => a + b, 0);
         if (!sum) return null;
         for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
@@ -240,7 +241,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
           const scale = (1 - target) / (1 - old);
           for (let i = 0; i < weights.length; i++) weights[i] = i === layer ? target : weights[i]! * scale;
         }
-        return { id, distance: 0, influence: 1, targetWeights: weights };
+        return { id, distance: 0, influence: 1, targetWeights: weights.map((w, i) => mix(w, base.weights[i]!, protection.paint)) };
       },
     });
   }

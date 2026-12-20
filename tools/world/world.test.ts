@@ -22,6 +22,7 @@ import type { GeologyLandform } from "../../src/engine/terrain/terrainGeology.ts
 import { createTerrainSurfaceQuery } from "../../src/engine/terrain/terrainSurface.ts";
 import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
+import { decodeRoadSurfaceFile } from "../../src/engine/terrain/roadSurfaceFile.ts";
 import { TerrainRuntimeStreaming } from "../../src/engine/terrain/terrainRuntimeStreaming.ts";
 import { terrainTileLayerWeight, terrainTileWorldSize, type TerrainTileData } from "../../src/engine/terrain/terrainTypes.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
@@ -90,6 +91,21 @@ function study(landform: "hills" | "coast" | "island", version: 1 | 2) {
   return { ...world, geology: worldGeologySelection("rugged", "granite"),
     ...(hills ? { naturalHills: version } : { naturalShore: version }) };
 }
+
+test("a new regional road world persists its exact tile source and replays it from the brief", async () => {
+  const { rockFamily: _family, ...world } = randomWorldRequest(readRandomWorldChoices({ landform: "plain", size: "1km", seed: 5, cover: "steppe", settlements: ["hamlet"] }));
+  const first = await run("content/levels/RegionalRoad", { world });
+  const part = `${first.folder}/terrain/terrain.roads.bin`;
+  const bytes = await readFile(join(project, part));
+  expect(JSON.parse(await text(first.brief)).data.regionalRoads).toBe(1);
+  expect(first.build.def.regionalRoads).toBe(1);
+  const file = decodeRoadSurfaceFile(bytes, first.build.def);
+  expect(file.ground.changes.length).toBeGreaterThan(0);
+  expect(file.tileRevisions["0_0"]).toBe(await projectFileRevision(project, `${first.folder}/terrain/terrain.tiles/0_0.tile.bin`));
+  const replay = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
+  expect(fingerprint(replay)).toEqual(fingerprint(first));
+  expect(await readFile(join(project, part))).toEqual(bytes);
+}, 120_000);
 
 test("Natural Hills 91 reproduces the reviewed terrain, formations and vegetation through the saved brief", async () => {
   const out = "content/levels/Hills";

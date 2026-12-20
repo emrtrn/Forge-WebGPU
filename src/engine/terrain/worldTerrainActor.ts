@@ -1,6 +1,6 @@
 // Ported from Forge WebGL engine/terrain/worldTerrainActor.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { Vec3 } from "../../core/index.ts";
-import type { ColliderPrimitive } from "../physics/colliderTypes.ts";
+import type { ColliderHeightfield, ColliderPrimitive } from "../physics/colliderTypes.ts";
 import { parseTileKey, terrainTileWorldBounds, terrainTileWorldSize, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
 /**
@@ -60,21 +60,30 @@ export function terrainTileHeightfield(
   tile: TerrainTileData,
 ): { translation: Vec3; primitive: ColliderPrimitive & { center: Vec3 } } {
   const quads = tile.size - 1;
-  const extent = quads * def.spacing;
+  const bounds = terrainTileWorldBounds(def, tile.x, tile.z);
+  return terrainHeightfield(bounds.minX, def.origin[1], bounds.minZ, {
+    quadsX: quads, quadsZ: quads, spacing: def.spacing, heights: tile.heights,
+  });
+}
+
+export function terrainHeightfield(
+  minX: number, datum: number, minZ: number, heightfield: ColliderHeightfield,
+): { translation: Vec3; primitive: ColliderPrimitive & { center: Vec3 } } {
+  const extentX = heightfield.quadsX * heightfield.spacing;
+  const extentZ = heightfield.quadsZ * heightfield.spacing;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const height of tile.heights) {
+  for (const height of heightfield.heights) {
     if (height < minY) minY = height;
     if (height > maxY) maxY = height;
   }
-  const bounds = terrainTileWorldBounds(def, tile.x, tile.z);
   return {
-    translation: [(bounds.minX + bounds.maxX) / 2, def.origin[1], (bounds.minZ + bounds.maxZ) / 2],
+    translation: [minX + extentX / 2, datum, minZ + extentZ / 2],
     primitive: {
       shape: "heightfield",
-      size: [extent, maxY - minY, extent],
+      size: [extentX, maxY - minY, extentZ],
       center: [0, (minY + maxY) / 2, 0],
-      heightfield: { quadsX: quads, quadsZ: quads, spacing: def.spacing, heights: tile.heights },
+      heightfield,
     },
   };
 }
@@ -93,5 +102,5 @@ export function landscapeColliderActorId(entityId: string): string | null {
   if (!entityId.startsWith("landscape:")) return null;
   const rest = entityId.slice("landscape:".length);
   const split = rest.lastIndexOf(":");
-  return split >= 0 && parseTileKey(rest.slice(split + 1)) ? rest.slice(0, split) : rest;
+  return split >= 0 && parseTileKey(rest.slice(split + 1).replace(/@\d+_\d+$/, "")) ? rest.slice(0, split) : rest;
 }
