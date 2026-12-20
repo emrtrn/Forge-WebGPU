@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.170 · 2026-12-19 — §4.10 Yüzey.3 bölgesel boya sayfaları ve çözünürlük geçişleri.
+**Güncelleme** v1.171 · 2026-12-20 — §4.10 Yüzey.4a ortak arazi materyalleri ve kayıtlı dünyalarda materyal seçimi.
+
+**Önceki güncelleme** v1.170 · 2026-12-19 — §4.10 Yüzey.3 bölgesel boya sayfaları ve çözünürlük geçişleri.
 
 **Önceki güncelleme** v1.169 · 2026-12-19 — §4.10 Yüzey.2 bölgesel geometri, kenar geçişleri ve ayrıntılı yüzey normalleri.
 
@@ -2927,6 +2929,8 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
 
 ### 4.10 Kalite altyapısı
 
+- **Ortak arazi materyalleri (Yüzey.4a, 2026-12-20).** Altı [örtü](../../content/packs/worldbuilder/covers/) aynı [dört materyali](../../content/packs/worldbuilder/surfaces/) paylaşır. Dünya tekrar aralığı yol tabanında 3 m, doğal toprakta 3,3 m, orman zemininde 1,6 m, çayır ve çayır adalarında 3,8 m'dir. [World Builder](../../src/engine/worldbuilder/build/worldBuild.ts) v3'te yalnız kaya için `HILLS_MATERIALS` kullanır. Eski `naturalHills` denemelerinde çayır, çayır adaları, toprak ve kaya seçimleri de bu tablodan gelir. Kayıtlı arazi açılırken kendi materyal kimliklerini kullanır. Brief'ten yeniden üretim güncel paket örtüsünü okur.
+- [Renk dizisi](../../src/render/materials/terrainLayerArray.ts) sRGB renk ve doğrusal alfa taşır. Pürüzlülük haritasının yeşil kanalı alfaya yazılır ve [gölgelendiricide](../../src/render/materials/terrainComposite.ts) materyalin pürüzlülük katsayısıyla çarpılır. Normal dizisi doğrusaldır. Her dizide en büyük dilim kenarı, 2048 sınırı içinde diğer dilimlerin boyutunu da belirler. Katman sayısı ve arazi kayıt biçimi değişmez.
 - **Bölgesel boya (Yüzey.3, 2026-12-19).** [TerrainView.setSurfaceRegions](../../src/render/sync/terrainView.ts) tabandan ince boya isteyen ve tabana işlenmemiş kaynakları [boya sayfalarına](../../src/render/sync/terrainRegionPaint.ts) verir. 64 / 128 / 256 m pencereleri dünya ızgarasında 8 × 8 sayfadır. 65 × 65 kenar dahil örnek, sırasıyla 12,5 / 25 / 50 cm aralık verir. [Örnekleyici](../../src/engine/terrain/regionalPaint.ts) Yüzey.1 kaynak sırasını kullanıp taban ağırlıklarına göre işaretli farkları üretir. Eski veya yeni sınırı kesen sayfalar ile pencereye giren sayfalar yenilenir. Taban tile'ı yüklenince bekleyen sayfalar tekrar işlenir.
 - [Arazi materyali](../../src/render/materials/terrainRegionalPaint.ts) aynı dünya noktasında ortak kenar örneğini kullanır. Komşu sayfaların hazır olma payı kenarlarda eşleşir. Mesafe ve hazır olma durumuna göre ince örnekten kaba örneğe, ardından taban boyasına geçilir. Materyal sekiz katmanın toplamını normalize eder. Değişen sayfalar dizi dokusuna dilim olarak yüklenir. Bu yol arazi örtüsünün çizim ağırlıklarını günceller. World Builder yol üretimi ve Landscape fırça kaydı Yüzey.5 ve Yüzey.13'te bağlanacak.
 - **Bölgesel geometri (Yüzey.2, 2026-12-19).** [TerrainView.setSurfaceRegions](../../src/render/sync/terrainView.ts) dünya koordinatlarında kaynakları ve isteğe bağlı sabit yatak sınırlarını alır. Yalnız boya veya işlenmiş kaynaklar geometri istemez. [Bölge sorgusu](../../src/engine/terrain/regionalLod.ts) kesişen parçada en fazla üç alt seviye ister. Mutlak hedef aralığı ve üst üste binebilen göreli kot farkları görünürlük ve gölge kutularına girer. [Seçici](../../src/engine/terrain/terrainLod.ts) komşu parçalar arasında en fazla bir seviye bırakır. İnce kenardaki tek indisli noktaları kaba ızgaraya taşır ve eşleşen kaba kenarı kilitler. Sabit yataklar seçilen seviyeyi kamera uzaklaşınca da korur.

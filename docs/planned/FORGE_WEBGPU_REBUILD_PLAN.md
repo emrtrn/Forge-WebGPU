@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.39 · 2026-12-19 — [Yüzey.3](#arazi-yuzeyi) bölgesel boya doğrulandı. Sırada Yüzey.4a ilk materyal seti var.
+**Güncelleme** v3.40 · 2026-12-20 — [Yüzey.4a](#arazi-yuzeyi) tamamlandı. Altı örtünün paylaştığı dört 1K materyal görsel onay aldı. Sıradaki uygulama Yüzey.5 yol kesitleri.
+
+**Önceki güncelleme** v3.39 · 2026-12-19 — [Yüzey.3](#arazi-yuzeyi) bölgesel boya doğrulandı. Sırada Yüzey.4a ilk materyal seti var.
 
 **Önceki güncelleme** v3.38 · 2026-12-19 — [Yüzey.2](#arazi-yuzeyi) bölgesel geometri doğrulandı. Sırada Yüzey.3 bölgesel boya var.
 
@@ -969,7 +971,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 
 ### Faz Yüzey — World Builder ve Landscape için bölgesel arazi detaylandırma sistemi
 
-**19 Aralık 2026 · Yüzey.0–3 tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
+**20 Aralık 2026 · Yüzey.0–4a tamamlandı.** İlk görsel iyileştirme orman patikasının aynı virajında üç farkı ayrı ayrı göstermeli. Yandan bakıldığında patikanın sığ çanağı ve banketi seçilmeli. Yukarıdan bakıldığında kenar, ızgaranın yönünden bağımsız olarak virajı izlemeli. Yaya yüksekliğinde sıkışmış toprak, ince çakıl ve orman zemini ayırt edilebilmeli. Geometri, boya ve materyal için ayrı kabul alınır.
 
 **Ortak hedef.** World Builder'ın ürettiği ve Landscape'te elle oluşturulan çok parçalı araziler aynı bölgede geometri ve boya çözünürlüğünü bağımsız seçebilsin. Örneğin bir nehir kıvrımında hem yatak hem çakıl sınırı sıklaşırken, düz bir tarlada yalnız ürün sınırı daha ince boyanabilsin. Maliyet görünür bölge ve değişen sayfalarla sınırlı kalsın.
 
@@ -1107,7 +1109,7 @@ Kameranın bir yakın sayfa sütunu ilerlemesi 192 sayfanın sekizini yeniledi v
 
 ##### Yüzey.4 · Arazi dokularını yeniden üretme
 
-Altı [arazi örtüsü tanımı](../../content/packs/worldbuilder/covers/) artık `road` katmanına ayrı [M_Terrain_PathGround](../../content/packs/worldbuilder/roads/M_Terrain_PathGround.material.json) materyalini atar. Materyal, [starter lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) renk dokusunu **3 m** dünya tekrar aralığıyla kullanır. World Builder v3 üretimde [`HILLS_MATERIALS`](../../src/engine/worldbuilder/naturalTerrain.ts) `dirt` için [natural-hills lt-earth](../../content/packs/worldbuilder/natural-hills/lt-earth.material.json) kimliğini atar. Önceden kaydedilmiş level'lar kendi materyal kimliklerini taşır.
+**4a öncesi referans.** Altı [arazi örtüsü](../../content/packs/worldbuilder/covers/) `road` katmanında [M_Terrain_PathGround](../../content/packs/worldbuilder/roads/M_Terrain_PathGround.material.json) üzerinden [starter lt-earth](../../content/packs/starter/starter-content/Materials/lt-earth.material.json) renk dokusunu **3 m** aralıkla kullanıyordu. World Builder v3, doğal toprak ve çayır için [natural-hills](../../content/packs/worldbuilder/natural-hills/) materyallerini atıyordu.
 
 **Yüzey.4a doku ölçeği.** 2 km'lik PriWild'de eski yol materyali dünya genişliğine göre hesaplanan tekrar sınırı nedeniyle 13,91 m aralıkla döşeniyordu. Aynı virajda 4,5, 3 ve 2 m aralıklar gerçek WebGPU'da karşılaştırıldı. 3 m aralıkta çakıl yaya yüksekliğinde seçiliyor ve uzak bakışta iri taş lekeleri küçülüyor. PriWild'de çayır 3,8 m, orman zemini 1,6 m, kaya 5,4 m, doğal toprak 3,3 m ve dere yatağı 2,4 m aralık kullanıyor. Yeni materyal setlerini mevcut ölçeğe göre değerlendir.
 
@@ -1117,11 +1119,48 @@ Altı [arazi örtüsü tanımı](../../content/packs/worldbuilder/covers/) artı
 | 4b · Arazi aileleri | Kaya ve kırıntı, bozkır, tarla, çayır çeşitleri | Tabaka yönü, kuru kökler, sürüm ve örtü geçişleri |
 | 4c · Su ve iklim | Dere yatağı, sahil ve çöl kumu, kar | Taş boyu, tane, rüzgâr izi ve kar pürüzü |
 
-- [ ] `forest`, `meadow`, `farmland`, `steppe`, `desert` ve `alpine` için katman → mevcut materyal → yeni set eşlemesini çıkar. Önce 4a'yı sahnede değerlendir. Kabul edilen ölçek ve renk aralığıyla 4b–4c'yi üret. Ortak kullanılabilecek setleri tekilleştir.
-- [ ] Her set için dikişsiz, gölgesiz temel renk (sRGB), aynı ayrıntıyla hizalı normal ve pürüzlülük (doğrusal), gerekiyorsa mikro normal ve yükseklik kaynağı hazırla. Metre başına ölçeği, kaynak ve lisansı, üretim yöntemini, sürümü ve varlık kimliğini kaydet. Görünür doku kaynağında PRI-K4'ü izle.
-- [ ] 1K ve 2K adayları [doku dizisinin](../../src/render/materials/terrainLayerArray.ts) 2048 sınırı içinde karşılaştır. Pürüzlülüğün renk dokusunun alfa kanalına doğru aktarıldığını doğrula. Dizi boyutu değiştiğinde bütün katmanların bellek maliyetini ölç.
+- [x] Altı örtü için katmanları, önceki materyalleri ve yeni setleri eşleştir. Ortak 4a setlerini tekilleştir.
+- [x] 4a için gölgesiz temel renk (sRGB), aynı ayrıntıyla hizalı normal ve pürüzlülük (doğrusal) üret. Metre başına ölçeği, kaynak ve lisansı, üretim yöntemini, sürümü ve varlık kimliğini kaydet. Görünür doku kaynağında PRI-K4'ü izle.
+- [x] 4a için 1K ve 2K adayları [doku dizisinin](../../src/render/materials/terrainLayerArray.ts) 2048 sınırı içinde karşılaştır. Pürüzlülüğün renk dokusunun alfa kanalına doğru aktarıldığını doğrula. Dizi boyutu değiştiğinde bütün katmanların bellek maliyetini ölç.
+- [x] 4a materyallerini kuru ve ıslak zeminde karşılaştır. Kullanıcı 20 Aralık 2026'da dört yüzeyin 1K sürümünü görsel olarak onayladı.
+- [ ] 4a'nın sahne değerlendirmesinde kabul edilen ölçek ve renk aralığıyla 4b–4c'yi üret. Aynı haritaları, gerekiyorsa mikro normal ve yükseklik kaynağını hazırla. Her yeni sette 4a'nın kaynak, kimlik, çözünürlük, bellek ve görsel denetimlerini tekrarla.
 
 **Kabul.** Her sette 4 × 4 döşeme, eğik ışık, yaya yakın planı ve uzak eğimli bakış incelenir. Dikiş, gömülü ışık, ters kabartı, ölçek sıçraması ve belirgin tekrar yok. Kuru ve ıslak karşılaştırma ile varlık denetimi kaydedilir.
+
+**20 Aralık 2026 · Katman eşlemesi.** “Tümü” `forest`, `meadow`, `farmland`, `steppe`, `desert` ve `alpine` örtülerini kapsar. İlk dört satırdaki [4a materyalleri](../../content/packs/worldbuilder/surfaces/) ortaktır. 4b ve 4c satırları planlanan değişikliklerdir.
+
+| Örtü | Katman | 4a öncesi materyal | Yeni set ve tekrar aralığı |
+|---|---|---|---|
+| Tümü | `road` | M_Terrain_PathGround | 4a · PathGround · 3 m |
+| Tümü | `dirt` | starter lt-earth, v3'te natural-hills lt-earth | 4a · Earth · 3,3 m |
+| Tümü | `forest` | `forest` örtüsünde M_ForestFloor, diğerlerinde M_Grass | 4a · ForestFloor · 1,6 m |
+| Tümü ve ayrıca `meadow` örtüsündeki adalar | `meadow`, `meadow-islands` | starter lt-meadow, v3'te natural-hills lt-meadow | 4a · Meadow · 3,8 m |
+| Tümü | `rock` | starter lt-rock, v3'te natural-hills lt-rock | 4b · Kaya ve kırıntı |
+| `steppe`, `farmland` | `steppe`, `field-gold` | Düz renk | 4b · Bozkır ve tarla |
+| Tümü | `riverbed` | M_Sand_Dry | 4c · Dere yatağı |
+| Okyanus içeren dünyalar | `seabed`, boş kanala göre `swash` ve `drift` | M_SeabedSand, [doğal sahilde](../../src/engine/worldbuilder/build/beach.ts) grain, wet ve drift | 4c · Sahil kumu |
+| `desert`, `alpine` | `sand`, `snow` | M_Sand_Dry, lt-snow | 4c · Çöl kumu ve kar |
+
+**Üretim.** [Kaynaklar, ölçekler ve yeniden üretim komutu](../../tools/terrain-surfaces/README.md) dört setin de 1K ve 2K sürümlerini kapsar. Starter'da aynı yüzeylerin üç haritası da özgün 2K çözünürlükte bulunmadığı için [Poly Haven CC0](https://polyhaven.com/license) taramaları kullanıldı. [Üretici](../../tools/terrain-surfaces/bake.ts) normal yönünü iki eksende yükseklik haritasıyla karşılaştırır. Yükseklik oyuna eklenmez. 1K paket ve 2K karşılaştırma kopyası aynı materyal kimliklerini kullanır. İkinci kopya yalnız `.forge-cache/yuzey/materials/2048/` altındadır.
+
+**Kayıt davranışı.** [World Builder v3](../../src/engine/worldbuilder/build/worldBuild.ts) dört seti örtüden, kayayı `HILLS_MATERIALS` tablosundan alır. `naturalHills` denemelerinde bu tablo çayır, çayır adaları ve toprak için de geçerlidir. Kayıtlı level açıldığında kendi materyal kimlikleri korunur. Aynı brief'i güncel paketle yeniden üretmek yeni örtü seçimlerini uygular.
+
+**4a dizi ölçümü.** [WebGPU denetimi](../../tests/smoke/yuzey/textureArrays.mjs) için `node tests/smoke/yuzey/textureArrays.mjs`. Altı iç kara örtüsünün tüm katmanları ve hava sisteminin kar dilimi dahil. 1K adayda kar dokusu renk dizisini 1254 × 1254'e büyütür, normal dizisi 1024 × 1024 kalır. 2K adayda ikisi de 2048 × 2048 olur. CPU sütunu iki dizinin taban piksel tamponlarının toplamıdır. GPU sütunu WebGPU doku tanımlarından hesaplanan tüm mip seviyelerinin RGBA8 yüküdür. Kaynak dokular, sürücü ek yükü ve sahnenin diğer kaynakları bu sayılara dahil değildir.
+
+| İç kara örtüleri | Renk / normal dilimleri | 1K CPU / GPU (MiB) | 2K CPU / GPU (MiB) |
+|---|---:|---:|---:|
+| forest, farmland, steppe, alpine | 7 / 6 | 65,99 / 87,97 | 208 / 277,33 |
+| meadow, desert | 8 / 7 | 75,99 / 101,30 | 240 / 320,00 |
+
+Renk ve alfa bir arada sınandı. Her setin kendi çözünürlüğünde RGB baytları korundu ve pürüzlülük haritasının yeşil kanalı alfayla eşleşti. İki aday toplam 20.971.520 piksel kapsar. Ayrıca 1254'e büyütülen dilimlerde kenarlar dahil 900 örnek bağımsız çift doğrusal hesapla karşılaştırıldı. Ayrıntılı kayıt `.forge-cache/yuzey/arrays/texture-arrays.json` içindedir.
+
+**4a görsel karşılaştırma yöntemi.** [Çekim betiği](../../tests/smoke/yuzey/materialGpu.mjs) bir Yüzey.0 koşusundaki PriWild ve SurfaceFlat sahnelerini geçici projeye kopyalar. `node tests/smoke/yuzey/materialGpu.mjs .forge-cache/pri/yuzey0-1219` önceki 3 m yol materyaliyle referansı, ardından 1K ve 2K adaylarını çeker. [Galeri betiğine](../../tests/smoke/yuzey/materialReview.mjs) sıra ile bu üç çıktı klasörünü ver. SurfaceFlat'ta her seti tek başına incelemek için bitki ve orman rengi yamaları kapalıdır. PriWild'de aynı viraj, bitkiler ve boya korunur. Her kamerada yüzey ıslaklığı 0 ve 1 olarak denenir. Eğik ışıkta saat 17.15, diğer çekimlerde 16.00'dır.
+
+**4a sonucu ve kabul sınırı.** NVIDIA Ampere üzerinde Chrome WebGPU, `high`, 1920 × 1080 ve DPR 1 ile 120 görüntü karşılaştırıldı. Yerel galeri `.forge-cache/yuzey/material-review/review-0lbBzR/index.html`. Üç koşuda kamera, ışık ve ortam değerleri eşleşti. İlk denemede çakıl ve toprak şeritleri yerel kontrast ve geniş ölçekli normal eğimi dengelenerek azaltıldı. Orman zeminindeki açık dalın yeri dört kaynak haritada aynı yaprak bölgesiyle kapatıldı. Son değişiklikte iki çözünürlükte orman zemini ve PriWild yeniden çekildi. Değişmeyen üç setin 48 görüntüsü kaynak özetleri denetlenerek korundu.
+
+Yaya bakışında çakıl ve toprak topakları seçiliyor. Orman zemini önceki sürümden daha koyu. Düz alanda 4 × 4 döşemede dikiş veya ters kabartı görülmedi. Uzak ve eğimli, tek katmanlı orman zemininde hafif tekrar seçilebiliyor. PriWild'de ağaç gölgesi ve mevcut boya patika sınırını yer yer gizliyor. Bu çekim yalnız materyal değişimini gösterir. Yol şekli ve boya birleşimi Yüzey.5'te değerlendirilecek.
+
+**Paket seçimi 1K.** 2K en çok eğik ışıkta çok yakından ek ayrıntı verdi. Kuru uzak bakışta dört yüzeyin merkezindeki 512 × 288 pikselde iki çözünürlük arasındaki ortalama mutlak parlaklık farkı 255 üzerinden 0,80–1,12 oldu. 2K dizi yükü yaklaşık 3,15 katına çıkıyor. On iki doku dosyası 1K'da 15,91 MiB, 2K'da 66,18 MiB. Dört odaklı World Builder testi ve `npm run verify:assets` geçti (1.575 varlık, 0 hata).
 
 <a id="yuzey-b"></a>
 
@@ -1333,6 +1372,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+20 Aralık 2026 — v3.40 · [Yüzey.4a](#arazi-yuzeyi) tamamlandı. İç kara örtülerinde 1K ve 2K dizi yükü, pürüzlülük aktarımı ve kayıt davranışı doğrulandı. Kullanıcı altı örtünün paylaştığı dört 1K materyali onayladı. Sıradaki uygulama Yüzey.5 yol kesitleri ve araziyle birleşim.
 
 19 Aralık 2026 — v3.39 · [Yüzey.3](#arazi-yuzeyi) tamamlandı. Bölgesel boya sayfaları, kısmi yenileme ve taban boyasına geçiş bağlandı. Gerçek WebGPU'da dar patikanın ortalama genişlik hatası 0,29 cm oldu. Sırada Yüzey.4a var.
 
