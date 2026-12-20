@@ -15,14 +15,14 @@
         "id": "meadow",
         "name": "Meadow",
         "color": "#6f9a4a",
-        "material": "ast_23112d5005133ab41ee14b6af7c2cf41",
+        "material": "ast_d79dccb613fc5396b91cc7bf0d7041b7",
         "physicalMaterial": "default"
       },
       {
         "id": "forest",
         "name": "Forest Floor",
         "color": "#807058",
-        "material": "ast_b28b29e19d664efd81d42d55934a8aed",
+        "material": "ast_432349b236355af8b133db768e8b4016",
         "physicalMaterial": "default",
         "forestFloorPatches": true
       },
@@ -37,7 +37,7 @@
         "id": "dirt",
         "name": "Dirt",
         "color": "#8a6441",
-        "material": "ast_a44f386e641435b2260732fd15a1f5df",
+        "material": "ast_aae22ebad74a5daabef027d9b66542ba",
         "physicalMaterial": "default"
       },
       {
@@ -51,7 +51,7 @@
         "id": "road",
         "name": "Road",
         "color": "#8f877a",
-        "material": "ast_020e6184f34bc4deca662859f23ad463",
+        "material": "ast_8d2a4b58483e582fabcf3380348402d3",
         "physicalMaterial": "default"
       }
     ],

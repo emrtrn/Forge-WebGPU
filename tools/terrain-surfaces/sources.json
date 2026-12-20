@@ -1,0 +1,42 @@
+{
+  "gravel_ground_01": {
+    "author": "Rob Tuytel",
+    "millimeters": 3000,
+    "sha256": {
+      "Diffuse": "b5ba2a265b4412366dfeba09427a0bf351b49d14a3dcb5c3f7fc5fd4404c8b41",
+      "nor_gl": "f395e13c6952c58bde883a01a59d65834adcca976509074dc485a760863b7d2d",
+      "Rough": "9f7060c601c5335be696572350b1a3519cae1c9a24162cf347f221d0879c7f29",
+      "Displacement": "6da9f9c002857ee2ebe8c31f15356a1de367d5bc93b1d1a40d6862bdd86488af"
+    }
+  },
+  "dry_mud_field_001": {
+    "author": "Rob Tuytel, Rico Cilliers",
+    "millimeters": 3000,
+    "sha256": {
+      "Diffuse": "c567bbce1c60d8bb55fea80fe7e747e7941c99ba9375b85901939f31d82f76ed",
+      "nor_gl": "dcc1759dfc39abe33d5c0e47d2db1912eb8952f6965770097af255e999da2114",
+      "Rough": "74d90efac32ddb32f0fca08081caceff2ec7f6388f7d47fdf6880248bdc702b2",
+      "Displacement": "35b6d9f07039bf77db8424299df476a6e6ecb207f18307f62474e29a19a2e0c1"
+    }
+  },
+  "forest_leaves_04": {
+    "author": "Rob Tuytel",
+    "millimeters": 1500,
+    "sha256": {
+      "Diffuse": "9ecd60bb97fa26139de6729b4baa817672acdee34f1853618c8930dde7833da7",
+      "nor_gl": "4bdcfe8df17aba2bca329cb2d785a7ee36f0aa7bebbbd29f29ebfdc36a47c093",
+      "Rough": "9c38cdaa2f8cb926773ac4c2e306e14351373a8e4b551caf116c996ca5d4397e",
+      "Displacement": "c12974df23b6437bad50640e094f0b490e7528de9b77a8fefc0f50f24e46ecf6"
+    }
+  },
+  "grass_ground": {
+    "author": "Charlotte Baglioni",
+    "millimeters": 2510,
+    "sha256": {
+      "Diffuse": "711341bcef8c1e7317a70e6bb39e1e63878e3946e26c93b78e3835f26bd26620",
+      "nor_gl": "d215b1ef91e7fddaef060064b3a9219551bdec51c64a14deed8aa7ce0e68d012",
+      "Rough": "4bb2ecca7bca7aa8a84a8b4fc604abad633e7d1b73c0bf62c3279a2f28554da2",
+      "Displacement": "536f0c619ba74e3b29c9d38b7e9dcdcc2d8f597acb6cf297a6c752ec9e90e082"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_0d480f9557eb50abaf03f845617cc4f0",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (tools/terrain-surfaces/bake.ts v1)",
+    "author": "Charlotte Baglioni",
+    "url": "https://polyhaven.com/a/grass_ground"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

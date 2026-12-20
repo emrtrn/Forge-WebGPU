@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_0835a100f5f259619986807084df35a8",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (tools/terrain-surfaces/bake.ts v1)",
+    "author": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/forest_leaves_04"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

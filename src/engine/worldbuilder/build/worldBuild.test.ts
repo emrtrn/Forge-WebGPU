@@ -74,6 +74,8 @@ describe("buildWorldFromBrief", () => {
     expect(Buffer.from(first.globalBytes).equals(Buffer.from(again.globalBytes))).toBe(true);
     expect(first.def.tiles.length).toBe(first.tileBytes.size);
     expect(first.def.layers.map((layer) => layer.id)).toContain("meadow");
+    expect(first.def.layers.find(({ id }) => id === "meadow-islands")?.material)
+      .toBe(first.def.layers.find(({ id }) => id === "meadow")?.material);
     expect(first.def.layers.every((layer) => layer.transition === undefined)).toBe(true);
   });
 
@@ -94,6 +96,30 @@ describe("buildWorldFromBrief", () => {
     expect(edges).toEqual([expect.objectContaining({
       id: cover.roles.rock, transition: { amount: 0.75, scale: 6, edgeLayer: cover.roles.pad, edgeWidth: 0.6 },
     })]);
+  });
+
+  test("terrain v3 takes updated cover materials and keeps the hills rock", () => {
+    const geology = worldGeologySelection("rugged", "granite", undefined, 5);
+    const { brief, issues } = normalizeWorldBrief({
+      ...smallBrief(), terrainVersion: 3, geology,
+      cover: { file: "engine:content/packs/worldbuilder/covers/forest.cover.json" },
+    });
+    expect(issues).toEqual([]);
+    const cover = normalizeGroundCover(packData(brief!.cover!.file)).cover!;
+    const { def } = buildWorldFromBrief({
+      brief: brief!, cover, profile: null, assetIdForFile: () => null,
+      geologyProfile: normalizeGeologyProfile(packData(geology.profile)),
+    });
+    const materialId = (path: string): string =>
+      JSON.parse(readFileSync(`content/packs/worldbuilder/${path}.material.json`, "utf8")).id;
+    expect(Object.fromEntries(def.layers.map(({ id, material }) => [id, material]))).toMatchObject({
+      meadow: materialId("surfaces/Meadow"),
+      forest: materialId("surfaces/ForestFloor"),
+      dirt: materialId("surfaces/Earth"),
+      road: materialId("surfaces/PathGround"),
+      rock: materialId("natural-hills/lt-rock"),
+    });
+    expect(def.layers.find(({ id }) => id === "forest")?.forestFloorPatchSeed).toBe(brief!.seed);
   });
 
   test("every stage runs once, in order, and the recipe records what each placed", () => {

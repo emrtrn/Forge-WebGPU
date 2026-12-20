@@ -426,14 +426,19 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const naturalSoil = edgeCover ? openGroundSoilTransfer(edgeCover, brief) : null;
   const soil = edgeCover && ((naturalSoil && edgeCover.layers[naturalSoil.soil]?.id)
     || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
-  def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => ({
-    ...layer,
-    ...((brief.terrainVersion === 3 || brief.naturalHills) && HILLS_MATERIALS.has(layer.id) ? { material: HILLS_MATERIALS.get(layer.id)! } : {}),
-    ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
-    ...(layer.id === edgeCover?.roles.rock ? { transition: {
-      amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
-    } } : {}),
-  })) ?? structuredClone(ground.ocean ? [...PILOT_TUNING.layers, PILOT_TUNING.beach] : PILOT_TUNING.layers);
+  def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => {
+    // Current covers supply their own surfaces. Keep the hills rock until its replacement is ready.
+    const hillsMaterial = brief.naturalHills || (brief.terrainVersion === 3 && layer.id === "rock")
+      ? HILLS_MATERIALS.get(layer.id) : undefined;
+    return {
+      ...layer,
+      ...(hillsMaterial ? { material: hillsMaterial } : {}),
+      ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
+      ...(layer.id === edgeCover?.roles.rock ? { transition: {
+        amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
+      } } : {}),
+    };
+  }) ?? structuredClone(ground.ocean ? [...PILOT_TUNING.layers, PILOT_TUNING.beach] : PILOT_TUNING.layers);
   const size = terrain.tileQuads + 1;
   const tiles = def.tiles.map(({ key }) => {
     const { x, z } = created.tiles.get(key)!;
