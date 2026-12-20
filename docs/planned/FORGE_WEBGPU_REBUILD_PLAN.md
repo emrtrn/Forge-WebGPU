@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.41 · 2026-12-20 — [Yüzey.5](#arazi-yuzeyi) yol kesitleri, patikalar ve araziyle birleşim görsel kabulü tamamlandı. Sırada Yüzey.6 ortak yüzeyin fizik, bitki, üretim ve editöre bağlanması var.
+**Güncelleme** v3.42 · 2026-12-20 — [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyinin fizik, bitki, hava, iz, su birikintisi ve kayıt davranışı doğrulandı. Kullanıcı kontrollü yürüyüşü ve sürüşü kabul etti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
+
+**Önceki güncelleme** v3.41 · 2026-12-20 — [Yüzey.5](#arazi-yuzeyi) yol kesitleri, patikalar ve araziyle birleşim görsel kabulü tamamlandı. Sırada Yüzey.6 ortak yüzeyin fizik, bitki, üretim ve editöre bağlanması var.
 
 **Önceki güncelleme** v3.40 · 2026-12-20 — [Yüzey.4a](#arazi-yuzeyi) tamamlandı. Altı örtünün paylaştığı dört 1K materyal görsel onay aldı. Sıradaki uygulama Yüzey.5 yol kesitleri.
 
@@ -1214,10 +1216,10 @@ Son galeri `.forge-cache/yuzey5-S21m4h/review-3/index.html`. Başlıklı gerçek
 
 ##### Yüzey.6 · Fizik, bitki ve düzenleme
 
-- [ ] Görsel kabul alan ortak yol kesitini ve boya sorgusunu yeni World Builder üretimi, yol mesh'inin kenar karışımı, editör ve Play'e bağla. Yol öncesi kaynak, sonraki işlemlerin sırası ve tile/aktör revizyonlarını birlikte sakla. Eski veya elle düzenlenen dünyada kayıtlı veriye güvenli dönüşü koru.
-- [ ] Sürüşü etkileyen kotları kamera LOD'undan bağımsız tut. Patikada arazi çarpışmasını, kaplamalı yolda mesh çarpışmasını esas al. Oyuncu ve tekerlek temasında çizim–çarpışma farkını, tutuşu ve yüzey türünü ölç. Gerekirse yerel çarpışma geometrisini ortak kesitten üret.
-- [ ] Bitki dışlama, yüzey sorgusu, kar, çamur, dinamik iz ve su birikintisini aynı rotada denetle. Kamera uzaklaştığında temas ve bitki dağılımı değişmemeli.
-- [ ] Editör ve CLI üretimini karşılaştır. Spline taşıma, boya silme, elle şekillendirme, Undo/Redo, kaydet–aç, Play ve tile boşaltıp yeniden yükleme sonrası değişiklikleri doğrula. Kayıtlı dünyaların geçiş kuralını yaz.
+- [x] Görsel kabul alan ortak yol kesitini ve boya sorgusunu yeni World Builder üretimi, yol mesh'inin kenar karışımı, editör ve Play'e bağla. Yol öncesi kaynak, sonraki işlemlerin sırası ve tile/aktör revizyonlarını birlikte sakla. Eski veya elle düzenlenen dünyada kayıtlı veriye güvenli dönüşü koru.
+- [x] Sürüşü etkileyen kotları kamera LOD'undan bağımsız tut. Patikada arazi çarpışmasını, kaplamalı yolda mesh çarpışmasını esas al. Oyuncu ve tekerlek temasında çizim–çarpışma farkını, tutuşu ve yüzey türünü ölç. Gerekirse yerel çarpışma geometrisini ortak kesitten üret.
+- [x] Bitki dışlama, yüzey sorgusu, kar, çamur, dinamik iz ve su birikintisini aynı rotada denetle. Kamera uzaklaştığında temas ve bitki dağılımı değişmemeli.
+- [x] Editör ve CLI üretimini karşılaştır. Spline taşıma, boya silme, elle şekillendirme, Undo/Redo, kaydet–aç, Play ve tile boşaltıp yeniden yükleme sonrası değişiklikleri doğrula. Kayıtlı dünyaların geçiş kuralını yaz.
 
 **Kabul.** Kontrollü sürüşte kamera hareketinden kaynaklanan temas sıçraması yok. Görünen zeminle temas farkının p95 ve en yüksek değerleri yol sınıfına göre raporlanır. Elle yapılan düzenlemeler korunur ve eski dünyalar kendiliğinden yeniden üretilmez.
 
@@ -1238,7 +1240,56 @@ Başlıklı WebGPU çalıştırmasında çizilen arazi ile fizik kotu karşıla�
 
 Köy girişinde aşağı yönlü temas ışını yol mesh'ine, köprü başında tabliyeye çarptı. Çizime verilen kaplama ve tabliye geometrileriyle ayrı karşılaştırmada en yüksek kot farkı her ikisinde 0,01 mm'nin altında kaldı. Köprüde arazi teması tabliyenin 4,5 cm altında kaldı. Dört kesitte kapsül teması bulundu. Sabit fizik odağında kamerayı yatayda 110 m ötelerken arazi ve üst temas kotları aynı kaldı. Bu referanslarda araç yüzeyi varsayılan tutuş profilini verdi. Ayrı çakıl profili, bölgesel boya ve temasla otomatik testte doğrulandı. Yerel kayıt `.forge-cache/yuzey6-collision-qkQNW1/collision.json`.
 
-Kullanıcı kalıcı yol kaynağı ve bölgesel çarpışma uygulamasını onayladı. Kontrollü yürüyüş ve sürüş, hava ve iz etkileri, bitki dağılımı ile elle düzenlemelerin kayıt ve geri alma kabulü açık.
+Kullanıcı kalıcı yol kaynağı ve bölgesel çarpışma uygulamasını onayladı. Sahnedeki kontrollü yürüyüşü ve sürüşü bizzat gerçekleştirerek ikisini de kabul etti. Hava ve iz etkileri, bitki dağılımı ile elle düzenlemelerin kayıt ve geri alma kabulü aşağıda izlenir.
+
+**20 Aralık 2026 · Bitki ve yüzey bağlantısı.** Yerleşim üreticisinin eski kaba boya ve kotu okuması düzeltildi. Aynı kayıtlı bölgesel yol sorgusu yakın model ve uzak billboard üreticilerine aktarılıyor. Açık mesh temizleme şeritleri korunuyor. Diğer boyalı yolların gövdesi ile kayıtlı köprü tabliyesinin ayak izi kara bitkisinden arındırılıyor. Tabliyenin akış nedeniyle yüklenip boşalması bitki halkasını yeniden başlatmıyor. Su ekosistemi kuralları kara bitkisi için eklenen tabliye dışlamasını kullanmıyor.
+
+Gerçek PriWild ve PriVillage üretim dosyalarında 24 m kesit ve aynı bitki adaylarıyla yapılan tam yoğunluklu CPU örneklemesi aşağıda. Banket ilk 1 m, dış kuşak sonraki 2 m. Kaplamalı yollarda ölçü mesh'in toplam genişliğinin dışından başlar. Köprüde yalnız boyalı yaklaşım kesimi sayılır.
+
+| Kesit | Kayıtlı kök / banket / dış | Bölgesel kök / banket / dış | Tile yokken uzak harita kök / banket / dış |
+| --- | ---: | ---: | ---: |
+| PriWild patika virajı | 1 / 22 / 36 | 0 / 16 / 16 | 0 / 17 / 36 |
+| PriWild dar patika | 4 / 25 / 30 | 0 / 14 / 15 | 0 / 15 / 48 |
+| PriVillage köy girişi | 0 / 2 / 156 | 0 / 14 / 212 | 0 / 13 / 98 |
+| PriVillage köprü yaklaşımı | 0 / 25 / 117 | 0 / 21 / 132 | 0 / 21 / 137 |
+
+Gövde içine kök düşmüyor. Tahmini kenar taşması yakın örneklerde sırasıyla 2, 2, 1 ve 3; bitki geometrisinin gerçek silueti ayrıca görsel değerlendirilir. Banket sayıları uzak harita ile en fazla bir değişirken dış kuşak sayılarında kaba global haritadan kaynaklanan fark sürüyor. Uzak halkada daha önce yerleşik tile'larla üretilen bloklar kesin yerleşimlerini koruyor, ilk kez yalnız global haritadan üretilen bloklar tile'lar geldiğinde yeniden kuruluyor. Tam yerleşim eşitliği tüm mesafeler için kanıtlanmadı. Kayıt `.forge-cache/yuzey6-final/review/foliage.json`.
+
+Yeni bölgesel yol üretiminde kuru temas profili korunarak ortak yol katmanına mevcut `mud` ıslak fizik profili bağlandı. Kaplamalı modüller kendi temas malzemesini kullanıyor. Su birikintisinin yatağı ortak bölgesel kotu örnekliyor. Bölgesel ve iz ayrıntısı mevcut 128 × 128 hücre sınırında ortak çözünürlüğe getiriliyor; kaynak geçersizleşince dolgu yeniden hesaplanıyor. Düzenlenmiş/eski dünyalarda bölgesel yol kaynağı yoksa kayıtlı arazi kullanılıyor.
+
+Yeniden üretilen iki dünyada başlıklı NVIDIA Ampere WebGPU, High profili, 1280 × 720 görüntüde dört kesit kuru, uzak, geri dönüş, karlı ve ıslak durumlarda çekildi. Kar örtüsü 1, kar derinliği yaklaşık 8,6–8,8 cm, ıslaklık yaklaşık 0,968 ve su doluluğu 1. Köprü tabliyesinde önceki ıslak görüntüde görülen ot taşması son çekimde yok. Köy girişi ve köprü yaklaşımında kaplamanın kenar şeridi bitişik yol boyasıyla birlikte görsel olarak kesintisiz. Yol kenarı malzemesi terrain surface cache'in bölgesel boya girdisini okuyor.
+
+Ayrı kamera denetiminde 110 m yatay uzaklaşma ve geri dönüş sonrası her durakta bitki halkasının bekleyen işi sıfıra indi ve art arda üç yerleşim örneği eşleşti. Kesitin 24 m uzunluğundaki, gövde ve iki yanındaki 3 m kuşak içinde çizim gruplarının benzersiz X/Z koordinatları 1 mm çözünürlükte karşılaştırıldı.
+
+| Kesit | Yakın | Uzak | Yakında da bulunan uzak koordinat | Geri dönüşte aynı koordinat |
+| --- | ---: | ---: | ---: | ---: |
+| PriWild patika virajı | 25 | 5 | 5 / 5 | 25 / 25 |
+| PriWild dar patika | 21 | 7 | 7 / 7 | 21 / 21 |
+| PriVillage köy girişi | 173 | 33 | 33 / 33 | 173 / 173 |
+| PriVillage köprü yaklaşımı | 175 | 21 | 21 / 21 | 175 / 175 |
+
+Uzakta çizilen tüm yerleşimler yakın kümenin alt kümesiydi. Kamera döndüğünde dört kesitte de koordinat kümesi aynıydı (`.forge-cache/yuzey6-final/review/camera-foliage.json`). İlk kez yalnız global haritadan doğan uzak blokların banket dışındaki yoğunluk farkı yukarıdaki CPU ölçümünde kalıyor.
+
+Yürüyüş veya sürüş tekrarlanmadan, gerçek çalışma zamanı iz alanına 6 cm derinlikli tekerlek izi damgası uygulandı. Dört kesitte 2.304 GPU kot örneğinin bölgesel kot + iz CPU karşılığıyla ölçümü aşağıdaki sonuçları verdi. Kaplama altındaki arazi GPU ölçümünde iz oluştu, kaplamalı mesh görüntüsünde görünmedi.
+
+| Kesit | En derin çizilen iz | CPU/GPU en yüksek fark |
+| --- | ---: | ---: |
+| PriWild patika virajı | 5,68 cm | 0,50 mm |
+| PriWild dar patika | 5,66 cm | 0,63 mm |
+| PriVillage köy girişi | 5,66 cm | 0,25 mm |
+| PriVillage köprü yaklaşımı | 5,35 cm | 0,25 mm |
+
+Çekimler ve durum kaydı `.forge-cache/yuzey6-final/review/review.json` yanında. Bu koşuda sayfa hatası kaydedilmedi. Damga doğrudan iz alanına verildiği için yeni araç sürüş kabulü olarak sayılmadı.
+
+Gerçek yağmur durumunda PriWild'ın iki yol gövdesinde bölgesel arazi collider'ından yapılan temas sorgusu `mud`, tutuş katsayısı 0,4 ve yumuşak zemin sınırı 22 cm verdi. Köy girişi ve köprü yaklaşımında temas kaplamalı yol mesh'ine geldi. 12 cm derinlikli yerel iz alanı çukuru üzerinde yüzeyden 1,5 cm yukarıya yerleştirilen su birikintisi PriWild virajında 0,53 m², köprü yaklaşımında (kaplamanın altında) 0,59 m² hazır sonucu verdi. Dar patikada ve köy girişinde çalışma bölgesinin sınırına taşma tespit edildi, dolgu oluşturulmadı. Bu sonuçlar çukurda suyu tutan ve açık kenarda taşmayı reddeden ortak yatak sorgusuyla uyumlu. Aynı kesitlerde yol merkezi, kenarın 20 cm içi, kenar ve 80 cm dışındaki 16 surface cache örneğinin tümü geçerli. Köy girişinde kenarın doğrusal RGB değeri (0,369 / 0,236 / 0,116), 80 cm dışarıda (0,482 / 0,337 / 0,087), pürüzlülük 0,812'den 0,957'ye değişti. Kayıt `.forge-cache/yuzey6-final/review/puddle-contact.json`.
+
+**Üretim ve düzenleme denetimi.** Geçici `RoadEditorCli` dünyasını editörün World Builder istemcisi ile oluşturup aynı kayıtlı brief'i CLI üzerinden yeniden çalıştırınca arazi tanımı, tile'lar, global harita ve yol kaynağı dahil 68 dosyanın SHA-256 özeti eşleşti (`.forge-cache/yuzey6-final/editor-cli.json`). Başlıklı gerçek WebGPU editöründe mevcut Landscape spline, paint ve sculpt denetimleri 3/3 geçti. Bu üç denetim kendi küçük akışlı test dünyalarını kullanır. Yol kaynağının bozulması/eskimesi halinde kayıtlı tile'a dönüş ve Landscape kayıt denetimleri de geçti.
+
+Yeni üretilmiş PriWild'ın ayrı, geçici kopyasında gerçek editör üzerinden patika spline'ının bir noktası X yönünde 2 m taşındı. Undo eski konumu, Redo yeni konumu getirdi. Aynı kesitte yol boya payı %86,69'dan %71,36'ya silindi. Undo/Redo özgün ve düzenlenmiş ağırlıkları birebir geri getirdi. Elle şekillendirmeyle kot 11,5224 m'den 11,6744 m'ye çıktı, Undo/Redo iki kotu da birebir geri getirdi. Kaydetmede bölgesel kaynak işareti kalktı. Yeniden açılan editörde spline ve ağırlıklar, Play'de boya ve kot aynıydı. Kamerayı başka bölgeye götürünce düzenlenen `3_2` tile örnekleri yükten çıktı (`null`), geri dönünce aynı kot ve boya elde edildi. Kayıt `.forge-cache/yuzey6-edit-review/edit.json`. Elle düzenlemeden sonra kayıtlı kaba veriye dönüş kuralı geçerli olduğundan Undo eski kayıtlı grid değerini geri getirir, oluşturulan bölgesel görünümün yeniden kurulmasını tetiklemez.
+
+Yüzey.5'ten kalma PriWild kopyası gerçek WebGPU Play'de açıldı. 64 tile'lık kayıtlı tanım kullanıldı, bölgesel boya ve yol kaynağı etkinleşmedi. Araziye ait 67 dosyanın SHA-256 özetleri açılış öncesi ve sonrasında aynı kaldı (`.forge-cache/yuzey6-final/legacy.json`). Eski kayıtlara kendiliğinden yeni yol ve ıslak fizik profili uygulanmaz.
+
+**Doğrulama sınırı.** Dört kesit ve kullanıcı kontrollü sürüş/yürüyüş kabulüyle Yüzey.6 kutuları kapatıldı. Kaba uzak haritadan ilk kez üretilen banket dışı bitkilerin birebir eşleşmesi, farklı kar kabulü katsayıları ve kaplamalı mesh'in üstündeki bağımsız su birikintisi geometrisi bu koşuda doğrulanmadı. Su birikintisi aktörü arazi yatağını kullanıyor. Son kod değişiklikleri için bitki, bölgesel yol ve su birikintisi testleri 41/41, bölgesel CLI replay testi 1/1, tarayıcı TypeScript denetimi ve diff kontrolü geçti. Önceki odaklı kayıt/üretim paketi 80/80, WebGPU editör düzenleme paketi 3/3 geçti. Yüzey.7 performans ve kalite profili kabulüne henüz geçilmedi.
 
 ##### Yüzey.7 · Yol performansı ve kalite profilleri
 
@@ -1425,6 +1476,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+20 Aralık 2026 — v3.42 · [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyi fizik, bitki, hava, iz, su birikintisi ve editör kayıt davranışıyla doğrulandı. Kullanıcı kontrollü yürüyüş ve sürüşü onayladı. Dört kesitte yol gövdesinde bitki kökü kalmadı, kamera geri dönüşünde benzersiz X/Z koordinatları eşleşti. Editör/CLI üretiminde 68, eski kaydın açılışında 67 dosya özeti eşleşti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
 
 20 Aralık 2026 — v3.41 · [Yüzey.5](#arazi-yuzeyi) görsel kabulü tamamlandı. Bölgesel yol kesitleri, gerçek yükseklik haritalı materyal karışımı, köprü tabliyesi, FarmTrack, gerçek yağış ve hareketli kamera karşılaştırmaları 239 görüntüyle değerlendirildi. Kullanıcı son galeriye onay verdi. Sırada Yüzey.6 ortak yüzey bağlantısı, fizik, bitki ve düzenleme var.
 
