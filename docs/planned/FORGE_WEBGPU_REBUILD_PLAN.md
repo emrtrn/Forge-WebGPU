@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.40 · 2026-12-20 — [Yüzey.4a](#arazi-yuzeyi) tamamlandı. Altı örtünün paylaştığı dört 1K materyal görsel onay aldı. Sıradaki uygulama Yüzey.5 yol kesitleri.
+**Güncelleme** v3.41 · 2026-12-20 — [Yüzey.5](#arazi-yuzeyi) yol kesitleri, patikalar ve araziyle birleşim görsel kabulü tamamlandı. Sırada Yüzey.6 ortak yüzeyin fizik, bitki, üretim ve editöre bağlanması var.
+
+**Önceki güncelleme** v3.40 · 2026-12-20 — [Yüzey.4a](#arazi-yuzeyi) tamamlandı. Altı örtünün paylaştığı dört 1K materyal görsel onay aldı. Sıradaki uygulama Yüzey.5 yol kesitleri.
 
 **Önceki güncelleme** v3.39 · 2026-12-19 — [Yüzey.3](#arazi-yuzeyi) bölgesel boya doğrulandı. Sırada Yüzey.4a ilk materyal seti var.
 
@@ -1168,19 +1170,51 @@ Yaya bakışında çakıl ve toprak topakları seçiliyor. Orman zemini önceki 
 
 ##### Yüzey.5 · Yollar, patikalar ve çevreyle birleşim
 
-- [ ] [Spline koridorundan](../../src/engine/terrain/terrainSplines.ts) merkez çizgisine mesafeyi, yol boyunca konumu, hedef kotu, tesviye ve boya genişliklerini ayrı hesapla. Boya geçişi, gücü ve değişken patika genişliğini koru. Yakın bölgeyi kesen parçaları mekânsal dizinden seç.
-- [ ] Kavşak önceliği, köprü açıklığı, hendek, yalnız boyanan yaya yolu ve tarla yolunun boş orta şeridi için beklenen kesitleri çiz. Aynı kuralları üretici, editör ve Play'de kullan.
-- [ ] Yol öncesi zemin ve boya ile son halini karşılaştır. Tam kapatılmış zeminin alttaki ağırlıkları kaybolabilir. Yeni üretimde gerekli veriyi nerede tutacağını, eski veya elle düzenlenmiş dünyada hangi durumda mevcut veriye döneceğini prototiple. Spline değişikliğinin açık Deform / Paint işlemleriyle ilişkisini tanımla.
-- [ ] Patikada sığ çanak, kenarda banket ve aşınma, eğimde hendek ve şev üret. Yol mesh'inin bombesini ve kalıcı oluklarını arazide tekrarlama. Yol mesh'inin kenar karışımı ve arazi aynı boya sınırını görsün.
+- [x] [Spline koridorundan](../../src/engine/terrain/terrainSplines.ts) merkez çizgisine mesafeyi, yol boyunca konumu, hedef kotu, tesviye ve boya genişliklerini ayrı hesapla. Boya geçişi, gücü ve değişken patika genişliğini koru. Yakın bölgeyi kesen parçaları mekânsal dizinden seç.
+- [x] Kavşak önceliği, köprü açıklığı, hendek, yalnız boyanan yaya yolu ve tarla yolunun boş orta şeridi için beklenen kesitleri çiz. Aynı kuralların kalıcı üretici, editör ve Play bağlantısı Yüzey.6'da.
+- [x] Yol öncesi zemin ve boya ile son halini karşılaştır. Tam kapatılmış zeminin alttaki ağırlıkları kaybolabilir. Yeni üretimde gerekli veriyi nerede tutacağını, eski veya elle düzenlenmiş dünyada hangi durumda mevcut veriye döneceğini prototiple. Spline değişikliğinin açık Deform / Paint işlemleriyle ilişkisini tanımla.
+- [x] Patikada sığ çanak, kenarda banket ve aşınma, eğimde hendek ve şev üret. Yol mesh'inin bombesini ve kalıcı oluklarını arazide tekrarlama. Yol mesh'inin kenar karışımı ile arazi boya sınırının kalıcı ortak bağlantısı Yüzey.6'da.
 
-- [ ] [Katman geçişini](../../src/render/materials/terrainComposite.ts) yol kenarında dene. Dünya koordinatında iki ölçekte düzensizlik, toprak–çim sınırında yükseklik destekli karışım ve seyrek çakıl kullan. Kenar aşınmasını dönüş ve eğime bağla. Uzakta ince ayrıntıyı süz.
-- [ ] Sıkışmış şeritleri renk, pürüzlülük ve mikro normalle ayır. İki izli yolda ortadaki otları koru. Patikaya araç izi ekleme. Taze tekerlek izleri, su ve kar mevcut dinamik sistemlerden gelsin.
-- [ ] Her sahnede mevcut görünüm, yalnız geometri, yalnız boya, yalnız yeni materyal ve birleşik sonucu aynı ışıkta yan yana göster.
+- [x] [Katman geçişini](../../src/render/materials/terrainComposite.ts) yol kenarında dene. Dünya koordinatında iki ölçekte düzensizlik, toprak–çim sınırında yükseklik destekli karışım ve seyrek çakıl kullan. Kenar aşınmasını dönüş ve eğime bağla. Uzakta ince ayrıntıyı süz.
+- [x] Sıkışmış şeritleri renk, pürüzlülük ve mikro normalle ayır. İki izli yolda ortadaki otların zemin payını koru. Patikaya araç izi ekleme. Taze tekerlek izleri, su, kar ve gerçek bitki yerleşiminin ortak yüzeyle sınanması Yüzey.6'da.
+- [x] Her sahnede mevcut görünüm, yalnız geometri, yalnız boya, yalnız yeni materyal ve birleşik sonucu aynı ışıkta yan yana göster.
+- [x] Tek bir çift izli tarla yolunda kayıtlı arazi ile bölgesel adayı aynı üç enkesitte ölç. Kesitleri düz parçada, virajda ve tile birleşiminde al. İki teker izinin eksen aralığını, her izin iki kenarını birleştiren çizgiye göre derinliğini, banket kotunu ve birleşimdeki kot farkını kaydet. Çim orta şeridinin genişliğini ve yol boyasının çevre zemine geçişini aynı kot ve boya grafiklerinde göster. Varsa mesh üzerindeki kalıcı izleri çizilen yol yüzeyinden ölç. [EnglandRPG yol ölçümleri](https://github.com/SamG-Coder/EnglandRPG/blob/236f2631158f401035e35ee2c0189b66885bfe17/docs/engineering/holding/routes.md#mesh-and-checks)
 
 **Kabul.** Köprü altına boya düşmüyor. Yalnız boyanan yaya yolu kotu değiştirmiyor. Şev ve banket profili görünür, yol kenarı zemine oturuyor. Çim yol gövdesine taşmıyor, bankette yapay boş şerit kalmıyor. Yağmurda parlama ve uzakta titreşim yok. Görsel seçimleri sahne bazında kaydet.
 
+**20 Aralık 2026 · İlk karşılaştırma, görsel karar açık.** [Üretim deneyi](../../tests/smoke/yuzey/roadPrepare.mjs) Yüzey.0 brief'lerini ayrı bir proje kopyasında çalıştırıyor. [Yol öncesi zemini](../../src/engine/terrain/roadGround.ts) yaklaşık olarak geri almak için yol işlemlerinin kot ve katman farklarını topluyor. Sonradan boyanan tarla veya bina tabanında bu işlem özgün ağırlıkların tamamını geri getirmeyebilir. Deneme verisi yalnız koşu klasöründe. Normal açılış kayıtlı tile'ları kullanır. Spline veya katman tanımı uyuşmazsa önizleme kurulmaz. Canlı tile düzenlemesi üretilen önizlemeyi kaldırır. Spline hareketi açık Deform / Paint işlemlerini kendiliğinden çalıştırmaz.
+
+[Ortak kesit](../../src/engine/terrain/roadRegions.ts) üretim sırasını ve uçların gövdeden önce işlenmesini koruyor. Yakında 25 cm geometri, 12,5 cm boya kullanıldı. Yalnız boya isteyen patika kotu değiştirmedi. Kaplamanın altında kayıtlı üçgenleri korumak dağ virajında zeminin yola çıkmasını giderdi. Yüzey eğimi düzeltilmiş kotlardan hesaplanınca kazı ve dolguda üçgen gölgeler azaldı. Yükseklik ve düzeltmeyi birlikte tutan yakın alan dokusu artık RG32F. Ek maliyeti Yüzey.7'de ölç.
+
+| Sahne | [Enkesit](../../tests/smoke/yuzey/roadSections.mjs) ve [WebGPU](../../tests/smoke/yuzey/roadGpu.mjs) gözlemi |
+|---|---|
+| PriWild | Virajda merkez 3,33 cm, dar patikada 3,90 cm alçaldı. Merkezde yol boya payı sırasıyla %86,7 ve %92,6'dan %100'e çıktı. Gölge altında kenar yer yer silik. |
+| PriVillage | Köprü açıklığında 19 eksen örneğinde yol boya payı sıfır. Köprü başındaki keskin kot geçişi ve kavşak kenarı yeniden incelenecek. |
+| PriMountains | Kazı ve dolgu kesitlerinde yol ekseni kotu korundu. Kesit boyunca kayıtlı zemine göre en büyük mutlak farklar 33,2 ve 40,5 cm. Bunlar şev biçimi farkı, çarpışma ölçümü değil. |
+
+[FarmTrack](../../tests/smoke/yuzey/farmSections.mjs) tek düz arazide iki kayıtlı tile ve çizim üçgenleriyle ölçüldü. Düz, viraj, birleşim sırasıyla iz eksen aralığı 1,8000 / 1,7996 / 1,8001 m. Reçetede kalıcı oluk yok. İki izde üst kenarlar arasındaki doğruya göre derinlik 0 mm. Her iki banket kotu 0 m, iki tile kopyası arasındaki en büyük kot farkı her iki sürümde 0 mm. Modelin açık bıraktığı ve yol payı %1'in altında kalan orta şerit 0'dan 37 / 36 / 37 cm'ye çıktı. Örnek aralığı 5 mm. Bu, bitki dağılımı ölçümü sayılmaz.
+
+Yerel galeri `.forge-cache/yuzey5-S21m4h/review/index.html` içinde. Başlıklı Chrome, NVIDIA Ampere WebGPU, 1080p High, saat 16.00. 19 kamera × beş görünüm ve altı ek karşılaştırma çifti toplam 107 görüntü verdi. Islak zemin çekimi sabit açık havada yapıldı. Gerçek yağış, hareketli kamerada titreşim, bitki sınırı, malzeme yüksekliğine dayalı geçiş ve editör–Play eşliği açık. Şimdiki kenar karışımı iki ölçekli gürültü kullanıyor. Sürüş ve bütçe Yüzey.6–7'de.
+
+**20 Aralık 2026 · İkinci ve üçüncü karşılaştırma, görsel karar açık.** İlk galeri korunarak iki iyileştirme turu yapıldı. [Bölgesel kesitte](../../src/engine/terrain/roadRegions.ts) patika çanağı ve banket daha sığ, boya geçişi daha kademeli. Aynı katmana boyanan kavşak kollarında en yüksek örtü kullanılıyor. Mesh altında kayıtlı destek korunuyor ve tesviye kenarının yumuşama bandı genişletildi. PriWild virajında merkez kayıtlı zeminden 2,37 cm, dar patikada 3,27 cm aşağıda. İki izli FarmTrack'in 36–37 cm orta şeridi ve sıfır tile sınırı farkı korundu. PriMountains kazı ve dolgusunda eksen kotları aynı kaldı. Orman gölgesinde patika hâlâ yer yer zor seçiliyor. Bazı dik şevler geometrik görünüyor.
+
+[Yüzey.4a taramalarının](../../tools/terrain-surfaces/bake.ts) gerçek displacement haritaları renk ve normallerle aynı koordinatlarda 1K doğrusal yükseklik olarak eklendi. Opsiyonel `terrainHeightTexture` normal dizisinin alfa kanalına paketleniyor, ek shader örnekleyicisi gerekmiyor. [Karışım](../../src/render/materials/terrainComposite.ts) yol ve çevre katmanlarının örneklenmiş yüksekliklerini karşılaştırıyor. Sıkışmış toprak normalinin gücü ve pürüzlülüğü azaltıldı, seyrek çakıl yakın görüntüde korunuyor ve piksel ayak izi büyüdüğünde süzülüyor. Yüzey.4a'nın renk, normal ve pürüzlülük dosyaları aynı kaldı.
+
+PriVillage'da önce açıklık başındaki keskin arazi basamağı kaldırıldı. Tam sahne çekiminde ayrıca kayıtlı arazinin tabliyenin üstüne 2,36 cm taşabildiği görüldü. [Deneme verisine](../../tests/smoke/yuzey/roadGroundForLevel.mjs) üretilmiş `structure.bridge` aktörlerinin gerçek yatay sınırı ve üst kotu eklendi. Bölgesel arazi bu sınır içinde gerektiği kadar indiriliyor ve dışında 1,5 m'de çevreye karışıyor. Üç dünyadaki yedi tabliye altında 25 cm aralıklı CPU örneklerinde en yüksek arazi kotu tabliye üstünden 4,5 cm aşağıda. PriVillage köprü eksenindeki 19 açıklık örneğinde yol boya payı sıfır. Üst ve çapraz tam sahne WebGPU çekimlerinde tabliyeyi örten arazi kalktı. Diğer altı tabliye için CPU ölçümü var. Fizik ve gerçek araç teması bu ölçüme dahil değil.
+
+[Bitki sınırı denemesi](../../tests/smoke/yuzey/roadFoliage.mjs) gerçek dünya bitki kurallarının aynı tohum ve hücre boyutlarıyla CPU yerleşimini karşılaştırıyor. PriWild viraj ve dar patikada yol gövdesindeki kök adayları 1/4'ten 0/0'a, ilk bir metrelik banketteki adaylar 22/25'ten 16/14'e indi. Yaklaşık taban taşmaları 7/7'den 2/2'ye indi. Orman içi mesh yolda bankette 17 yerine 2 aday var. İlk metreye çakıl banketi de dahil; çevre bitkisinin daha doğal yoğunlukta yeniden bağlanması açık. Üç görünümde gerçek bitki çizimi hâlâ kayıtlı tile'lardan besleniyor. Bu CPU denemesi mevcut bitkileri kaydetmiyor veya silmiyor.
+
+[Yağış ve kamera ölçümü](../../tests/smoke/yuzey/roadMotion.mjs) açık hava ve tam yüzey ıslaklığı çekimlerine ek olarak gerçek yağışı doğruladı. Üç sahnede ıslaklık ve birikinti doluluğu 1, çizilen yağmur parçacığı 23.200. Yaya ön planının ölçülen ortak bölgesinde 220 üzeri parlaklık örneği yok. 6,65 m kamera rotasında 20 kare ve 20/35/55/80 m mesafelerde ortak noktalar izlendi. PriWild'de 80 m p95 parlaklık farkı 0,26'dan 0,16'ya, PriMountains'de 0,23'ten 0,19'a indi (0–255 ölçeği). PriVillage 80 m p95 4,94'ten 4,32'ye indi, tekil maksimum 6,26'dan 9,11'e çıktı. Bu ekran uzayı ölçümünde örtülme ve bakış açısı da etkili, bu yüzden tam titreşimsizlik kararı görsel incelemeye açık.
+
+Üretici ve editör World Builder aynı `runWorldBrief` / `buildWorldFromBrief` yolunu kullanıyor. Editor ve Play'de `TerrainView` kayıtlı tile verisiyle kuruluyor. Deneysel önizleme bir tile veya spline düzenlenince kaldırılıyor, ayrı fırça bölgeleri korunuyor. Def imzası uyuşmazsa yol rekonstrüksiyonu kurulmaz. Yol sonrası tarla/pad/erozyon boyası özgün katman verisinin bir kısmını örtebilir. Kalıcı üretimde yol öncesi kaynak, sonraki işlemlerin sırası ve tile/aktör revizyonları birlikte saklanmalı. Şu aşamada varsayılan yüklere otomatik bağlama ve elle düzenlenen dünyaya geçiş yok. Kullanıcı görsel onayı, tam editör–Play eşliği ve sürüş/bütçe doğrulaması açık.
+
+Son galeri `.forge-cache/yuzey5-S21m4h/review-3/index.html`. Başlıklı gerçek WebGPU, NVIDIA Ampere, 1920 × 1080, High, saat 16.00. 107 sabit karşılaştırma görüntüsü, altı gerçek yağış görüntüsü, 120 hareketli kamera karesi ve altı tam sahne köprü/kavşak görüntüsü. Salt geometri, boya ve birleşik çekimler yenilendi, aynı koşullardaki 44 kayıtlı/materyal görüntüsü ikinci turdan alındı. Enkesit, FarmTrack, bitki sınırı ve hareket ölçümü galeriden açılır. Odaklı Vitest kontrolleri ve ilgili TypeScript derlemesi geçti.
+
+**20 Aralık 2026 · Görsel kabul.** Kullanıcı son galerideki üç sahnenin birleşik yol ve patika görünümünü onayladı. Yüzey.5'in görsel deneyi tamamlandı. Kalıcı ortak yüzey bağlantısı, gerçek bitki dağılımı, çarpışma ve kayıt davranışı Yüzey.6'nın kapsamındadır. Performans ölçümü Yüzey.7'de kalır.
+
 ##### Yüzey.6 · Fizik, bitki ve düzenleme
 
+- [ ] Görsel kabul alan ortak yol kesitini ve boya sorgusunu yeni World Builder üretimi, yol mesh'inin kenar karışımı, editör ve Play'e bağla. Yol öncesi kaynak, sonraki işlemlerin sırası ve tile/aktör revizyonlarını birlikte sakla. Eski veya elle düzenlenen dünyada kayıtlı veriye güvenli dönüşü koru.
 - [ ] Sürüşü etkileyen kotları kamera LOD'undan bağımsız tut. Patikada arazi çarpışmasını, kaplamalı yolda mesh çarpışmasını esas al. Oyuncu ve tekerlek temasında çizim–çarpışma farkını, tutuşu ve yüzey türünü ölç. Gerekirse yerel çarpışma geometrisini ortak kesitten üret.
 - [ ] Bitki dışlama, yüzey sorgusu, kar, çamur, dinamik iz ve su birikintisini aynı rotada denetle. Kamera uzaklaştığında temas ve bitki dağılımı değişmemeli.
 - [ ] Editör ve CLI üretimini karşılaştır. Spline taşıma, boya silme, elle şekillendirme, Undo/Redo, kaydet–aç, Play ve tile boşaltıp yeniden yükleme sonrası değişiklikleri doğrula. Kayıtlı dünyaların geçiş kuralını yaz.
@@ -1372,6 +1406,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+20 Aralık 2026 — v3.41 · [Yüzey.5](#arazi-yuzeyi) görsel kabulü tamamlandı. Bölgesel yol kesitleri, gerçek yükseklik haritalı materyal karışımı, köprü tabliyesi, FarmTrack, gerçek yağış ve hareketli kamera karşılaştırmaları 239 görüntüyle değerlendirildi. Kullanıcı son galeriye onay verdi. Sırada Yüzey.6 ortak yüzey bağlantısı, fizik, bitki ve düzenleme var.
 
 20 Aralık 2026 — v3.40 · [Yüzey.4a](#arazi-yuzeyi) tamamlandı. İç kara örtülerinde 1K ve 2K dizi yükü, pürüzlülük aktarımı ve kayıt davranışı doğrulandı. Kullanıcı altı örtünün paylaştığı dört 1K materyali onayladı. Sıradaki uygulama Yüzey.5 yol kesitleri ve araziyle birleşim.
 

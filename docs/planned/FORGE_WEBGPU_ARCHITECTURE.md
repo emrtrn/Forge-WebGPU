@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.171 · 2026-12-20 — §4.10 Yüzey.4a ortak arazi materyalleri ve kayıtlı dünyalarda materyal seçimi.
+**Güncelleme** v1.172 · 2026-12-20 — §4.10 Yüzey.5 görsel kabul alan deneysel yol kesitleri ve yükseklik destekli katman karışımı.
+
+**Önceki güncelleme** v1.171 · 2026-12-20 — §4.10 Yüzey.4a ortak arazi materyalleri ve kayıtlı dünyalarda materyal seçimi.
 
 **Önceki güncelleme** v1.170 · 2026-12-19 — §4.10 Yüzey.3 bölgesel boya sayfaları ve çözünürlük geçişleri.
 
@@ -2928,6 +2930,8 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   yakalama, terrain haritası, hız kontrolü 5a / 6 (kullanıcı kararı).
 
 ### 4.10 Kalite altyapısı
+
+- **Deneysel bölgesel yol kesitleri (Yüzey.5, 2026-12-20).** [Yol zemini](../../src/engine/terrain/roadGround.ts) uyumlu bir üretimin yol işlemlerinden kot ve boya farklarını toplar. [Kesit sorgusu](../../src/engine/terrain/roadRegions.ts) bu veriyle spline koridorunu geometri ve boya kanallarında ayrı değerlendirir. Gerçek tabliye sınırını kullanır, mesh'in kayıtlı arazi desteğini korur. `TerrainView.setSurfaceRegions` ile isteğe bağlı çizilir. Tile veya spline düzenlemesi geçici rekonstrüksiyonu kaldırır. Görsel kabul almış deneyin üretim, fizik, bitki ve kayıt entegrasyonu Yüzey.6'da tamamlanır. Opsiyonel `terrainHeightTexture`, doğrusal tarama yüksekliğini normal dizi dokusunun alfa kanalına taşır. [Katman karışımı](../../src/render/materials/terrainComposite.ts) yol bölgesinde bu yüksekliği kullanır; normal dizi bağının sayısı değişmez.
 
 - **Ortak arazi materyalleri (Yüzey.4a, 2026-12-20).** Altı [örtü](../../content/packs/worldbuilder/covers/) aynı [dört materyali](../../content/packs/worldbuilder/surfaces/) paylaşır. Dünya tekrar aralığı yol tabanında 3 m, doğal toprakta 3,3 m, orman zemininde 1,6 m, çayır ve çayır adalarında 3,8 m'dir. [World Builder](../../src/engine/worldbuilder/build/worldBuild.ts) v3'te yalnız kaya için `HILLS_MATERIALS` kullanır. Eski `naturalHills` denemelerinde çayır, çayır adaları, toprak ve kaya seçimleri de bu tablodan gelir. Kayıtlı arazi açılırken kendi materyal kimliklerini kullanır. Brief'ten yeniden üretim güncel paket örtüsünü okur.
 - [Renk dizisi](../../src/render/materials/terrainLayerArray.ts) sRGB renk ve doğrusal alfa taşır. Pürüzlülük haritasının yeşil kanalı alfaya yazılır ve [gölgelendiricide](../../src/render/materials/terrainComposite.ts) materyalin pürüzlülük katsayısıyla çarpılır. Normal dizisi doğrusaldır. Her dizide en büyük dilim kenarı, 2048 sınırı içinde diğer dilimlerin boyutunu da belirler. Katman sayısı ve arazi kayıt biçimi değişmez.
