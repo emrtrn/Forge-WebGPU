@@ -53,6 +53,7 @@ import { writeWorld } from "./worldWrite.ts";
 export interface WorldBriefRunOptions {
   /** Only supplied by the isolated terrain comparison runner. */
   readonly terrainExperiment?: WorldBuildInput["terrainExperiment"];
+  readonly onRoadBake?: WorldBuildInput["onRoadBake"];
   readonly engineRoot: string;
   readonly projectRoot: string;
   /** Project-relative `*.worldbrief.json`; its folder is the level's. */
@@ -264,6 +265,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
 
   const build = buildWorldFromBrief({
     terrainExperiment: options.terrainExperiment,
+    onRoadBake: options.onRoadBake,
     brief, profile, cover, geologyProfile, generated, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
   });
   options.onProgress?.("files");

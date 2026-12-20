@@ -32,7 +32,7 @@ import { settlementLandform } from "../settlementLayout.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
-import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
+import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights, type TerrainUndoPatch } from "../../terrain/terrainEdit.ts";
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
@@ -186,6 +186,8 @@ export interface WorldBuildInput {
   geologyProfile?: GeologyProfile | undefined;
   /** In-memory comparison only. Never read from or saved in a world brief. */
   terrainExperiment?: TerrainPass | undefined;
+  /** Optional comparison probe. Consume in bake order, before the patches are applied. */
+  onRoadBake?: ((road: WorldTerrainSpline, patches: readonly TerrainUndoPatch[]) => void) | undefined;
   /** Told as each build step starts (`WORLD_BUILD_STEPS`); it only reports, the build does not wait. */
   onProgress?: ((step: WorldBuildStep) => void) | undefined;
 }
@@ -594,7 +596,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const bakeRoads = (splines: readonly TerrainSpline[]): void => {
     const roads = splines.filter((spline): spline is WorldTerrainSpline => !waterIds.has(spline.id) && spline.coordinateSpace === "world");
     const bake = (road: WorldTerrainSpline, options: Parameters<typeof createTerrainSplinePatches>[3] = {}, effect: "deform" | "both" = "both"): void => {
-      applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, effect, { split: true, ...options }));
+      const patches = createTerrainSplinePatches(world, road, effect, { split: true, ...options });
+      input.onRoadBake?.(road, patches);
+      applyTerrainUndoPatches(world, patches);
     };
     if (!roadSections) return roads.forEach((road) => bake(road));
     const order = worldRoadOrder(recipe, roads);

@@ -80,6 +80,33 @@ test("absolute world heights survive base edits, tile reload and a moving datum 
   view.dispose();
 });
 
+test("tile streaming retains a generated preview but editing drops its reconstruction and keeps independent strokes", () => {
+  const { view, draw, tiles } = fixture();
+  const paint = createBrushRegion({ ...brush, source: "paint", operation: "paint", paintSpacing: .125, layer: 0 });
+  view.setSurfaceRegions([{ ...target, discardOnEdit: true }, paint], { bakedSources: new Set(), roadLayer: 0 });
+  view.refreshTile("0_0");
+  expect(draw().surface.regionalOffset!(64, 64, 0)).toBeCloseTo(6);
+  const tile = tiles.get("0_0")!;
+  tile.heights[32 * tile.size + 32] = 2;
+  view.updateTile("0_0", { x0: 32, x1: 32, z0: 32, z1: 32 });
+  expect(draw().surface.regionalOffset).toBeUndefined();
+  expect(view["surfaceInput"].roadLayer).toBeUndefined();
+  expect(view.regionalPaintStats).toBeDefined();
+  view.dispose();
+});
+
+test("a spline edit clears the generated preview including material-only comparisons", () => {
+  const { view, draw } = fixture();
+  view.setSurfaceRegions([{ ...target, discardOnEdit: true }], { bakedSources: new Set(), roadLayer: 0 });
+  view.discardGeneratedSurface();
+  expect(draw().surface.regionalOffset).toBeUndefined();
+  expect(view["surfaceInput"].roadLayer).toBeUndefined();
+  view.setSurfaceRegions([], { roadLayer: 0 });
+  view.discardGeneratedSurface();
+  expect(view["surfaceInput"].roadLayer).toBeUndefined();
+  view.dispose();
+});
+
 test("regional paint waits for missing base weights and retries only affected pages when the tile returns", () => {
   const { view, draw, tiles } = fixture();
   const tile = tiles.get("0_0")!;

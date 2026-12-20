@@ -29,6 +29,8 @@ export interface SurfaceEffect {
   /** Absolute world height or relative metres, both before applying influence. */
   targetHeight?: number;
   heightDelta?: number;
+  /** Complete normalized reconstruction of the base paint, before additive edits. */
+  targetWeights?: readonly number[];
   /** Generated layer coverage, or an additive Landscape brush operation. */
   layer?: number;
   operation?: "paint" | "erase";
@@ -36,6 +38,8 @@ export interface SurfaceEffect {
 }
 
 export interface SurfaceRegion extends Identity, Channels {
+  /** A reconstruction of a particular bake must not override subsequent tile edits. */
+  readonly discardOnEdit?: boolean;
   readonly transition: number;
   /** Inclusive world XZ bounds including the transition. */
   readonly bounds: TerrainWorldBounds;
@@ -46,7 +50,7 @@ export interface SurfaceRegion extends Identity, Channels {
   readonly heightDelta?: number;
   /** Parts of one continuous bed share a single height blend and must have the same priority. */
   readonly bedId?: string;
-  sample(x: number, z: number): SurfaceEffect | null;
+  sample(x: number, z: number, base?: SurfacePoint): SurfaceEffect | null;
 }
 
 export interface SurfacePoint {
@@ -346,9 +350,15 @@ export function createSurfaceQuery(regions: readonly SurfaceRegion[], bakedSourc
       const geometry = region.geometrySpacing !== undefined && region.geometrySpacing < base.geometrySpacing;
       const colour = region.paintSpacing !== undefined && region.paintSpacing < base.paintSpacing;
       if (!geometry && !colour) continue;
-      const hit = region.sample(x, z);
+      const hit = region.sample(x, z, base);
       if (!hit) continue;
       const effect: SurfaceEffect = { id: hit.id, distance: hit.distance, influence: hit.influence };
+      if (colour && hit.targetWeights) {
+        check(hit.targetWeights.length === base.weights.length, "paint layer count");
+        weights = [...hit.targetWeights];
+        effect.targetWeights = hit.targetWeights;
+        paintSpacing = Math.min(paintSpacing, region.paintSpacing!);
+      }
       if (colour && hit.layer !== undefined) {
         check(hit.layer < base.weights.length, "missing terrain layer");
         paintSpacing = Math.min(paintSpacing, region.paintSpacing!);

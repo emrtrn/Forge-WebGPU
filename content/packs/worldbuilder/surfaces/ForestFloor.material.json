@@ -12,5 +12,6 @@
   ],
   "terrainMetersPerRepeat": 1.6,
   "flipY": true,
-  "roughness": 1
+  "roughness": 1,
+  "terrainHeightTexture": "ast_a5b9aae7850059eea52fb97e2e6f80d9"
 }

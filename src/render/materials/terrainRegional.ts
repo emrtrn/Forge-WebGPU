@@ -7,7 +7,7 @@ import * as TSLTyped from "three/tsl";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { clamp, distance, float, floor, ivec2, mix, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
+const { abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
 
 const BLOCK = 16;
 const MAX_RADIUS = 192;
@@ -18,7 +18,7 @@ interface RegionalGrid {
   readonly spacing: number;
   readonly range: number;
   /** Zero outside all sources. The view owns the terrain-local to world conversion. */
-  readonly sampleDelta: (x: number, z: number) => number;
+  readonly sampleDelta: (x: number, z: number, surface: { height: number }) => number;
   /** Conservative test of inclusive sample bounds to skip empty blocks. */
   readonly intersects?: (minX: number, minZ: number, maxX: number, maxZ: number) => boolean;
 }
@@ -43,9 +43,11 @@ export class TerrainRegional {
     this.grid = grid;
     // One extra block on each side for snapping the centre and for bilinear taps.
     this.size = (Math.ceil(range / spacing / BLOCK) + 1) * BLOCK * 2;
-    this.data = new Float32Array(this.size ** 2);
+    // R is the displacement. G is the reconstructed height for normals. A
+    // displacement alone contains the inverse facets of the coarse grid.
+    this.data = new Float32Array(this.size ** 2 * 2);
     this.spare = new Float32Array(this.data.length);
-    this.texture = new THREE.DataTexture(this.data, this.size, this.size, THREE.RedFormat, THREE.FloatType);
+    this.texture = new THREE.DataTexture(this.data, this.size, this.size, THREE.RGFormat, THREE.FloatType);
   }
 
   invalidate(): void {
@@ -66,9 +68,10 @@ export class TerrainRegional {
       const left = Math.max(0, -dx), count = size - Math.abs(dx);
       for (let z = Math.max(0, -dz); z < Math.min(size, size - dz); z++) {
         const src = (z + dz) * size + left + dx;
-        next.set(this.data.subarray(src, src + count), z * size + left);
+        next.set(this.data.subarray(src * 2, (src + count) * 2), (z * size + left) * 2);
       }
     }
+    const surface = { height: 0 };
     for (let z = 0; z < size; z += BLOCK) {
       for (let x = 0; x < size; x += BLOCK) {
         if (!this.dirty && x + dx >= 0 && x + dx < size && z + dz >= 0 && z + dz < size) continue;
@@ -76,7 +79,10 @@ export class TerrainRegional {
         if (intersects && !intersects(gx * spacing, gz * spacing, (gx + BLOCK - 1) * spacing, (gz + BLOCK - 1) * spacing)) continue;
         for (let j = 0; j < BLOCK; j++) {
           const row = (z + j) * size + x;
-          for (let i = 0; i < BLOCK; i++) next[row + i] = sampleDelta((gx + i) * spacing, (gz + j) * spacing);
+          for (let i = 0; i < BLOCK; i++) {
+            next[(row + i) * 2] = sampleDelta((gx + i) * spacing, (gz + j) * spacing, surface);
+            next[(row + i) * 2 + 1] = Number.isFinite(surface.height) ? surface.height : -1e20;
+          }
         }
       }
     }
@@ -91,22 +97,26 @@ export class TerrainRegional {
   }
 
   /** After CDLOD slides vertices, interpolate between the original samples.
-   * R32F textureLoad needs no float32-filterable feature or extra sampler. */
+   * RG32F textureLoad needs no float32-filterable feature or extra sampler. */
   displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode) {
     const { spacing, range } = this.grid;
     const coord = xz.sub(this.origin).div(spacing);
     const cell = floor(coord);
     const f = coord.sub(cell);
     const load = (x: number, z: number, origin = cell) => textureLoad(this.texture,
-      clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1))).r;
-    const delta = mix(mix(load(0, 0), load(1, 0), f.x), mix(load(0, 1), load(1, 1), f.x), f.y);
+      clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1))).rg;
+    const delta = mix(mix(load(0, 0).r, load(1, 0).r, f.x), mix(load(0, 1).r, load(1, 1).r, f.x), f.y);
     const d = distance(vec3(xz.x, baseHeight, xz.y), camera);
     const fade = float(1).sub(smoothstep(range * FADE_START, range, d));
     // The regional grid stays aligned until after the fade. Average the two
     // slopes at a vertex so the shared edges don't shade as separate facets.
     const at = floor(coord.add(0.5));
-    const slope = vec2(load(1, 0, at).sub(load(-1, 0, at)), load(0, 1, at).sub(load(0, -1, at))).div(2 * spacing);
-    return { delta, fade, slope };
+    const l = load(-1, 0, at), r = load(1, 0, at), b = load(0, -1, at), t = load(0, 1, at);
+    const slope = vec2(r.g.sub(l.g), t.g.sub(b.g)).div(2 * spacing);
+    const change = max(abs(delta), max(max(abs(l.r), abs(r.r)), max(abs(t.r), abs(b.r))));
+    const available = min(min(l.g, r.g), min(b.g, t.g)).greaterThan(-1e19);
+    const weight = select(available, smoothstep(0, 0.008, change).mul(fade), float(0));
+    return { delta, fade, slope, weight };
   }
 
   /** Frozen CPU twin for comparisons after the GPU readback completes. */
@@ -121,9 +131,9 @@ export class TerrainRegional {
       const gx = (x - x0 * spacing) / spacing, gz = (z - z0 * spacing) / spacing;
       const ix = Math.floor(gx), iz = Math.floor(gz);
       const fx = gx - ix, fz = gz - iz;
-      const i = iz * size + ix;
-      const top = data[i]! * (1 - fx) + data[i + 1]! * fx;
-      const bottom = data[i + size]! * (1 - fx) + data[i + size + 1]! * fx;
+      const i = (iz * size + ix) * 2;
+      const top = data[i]! * (1 - fx) + data[i + 2]! * fx;
+      const bottom = data[i + size * 2]! * (1 - fx) + data[i + size * 2 + 2]! * fx;
       return (top * (1 - fz) + bottom * fz) * (1 - t * t * (3 - 2 * t));
     };
   }

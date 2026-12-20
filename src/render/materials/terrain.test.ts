@@ -82,7 +82,7 @@ describe("terrain material", () => {
     const layers = [
       layer({ texture: rgba(2, 2, [200, 10, 10, 255]) }),
       layer(),
-      layer({ texture: rgba(2, 2, [10, 200, 10, 255]), roughnessTexture: rgba(2, 2, [0, 64, 0, 255]), normalTexture: rgba(2, 2, [128, 128, 255, 255]) }),
+      layer({ texture: rgba(2, 2, [10, 200, 10, 255]), roughnessTexture: rgba(2, 2, [0, 64, 0, 255]), normalTexture: rgba(2, 2, [128, 128, 255, 255]), heightTexture: rgba(2, 2, [73, 0, 0, 255]) }),
       layer({ roughnessTexture: rgba(1, 1, [0, 32, 0, 255]), color: "#102030", detail: detail(rgba(4, 4, [128, 128, 255, 255]), 2) }),
     ];
     const textures = createTerrainLayerTextures(layers);
@@ -93,6 +93,8 @@ describe("terrain material", () => {
     // No albedo: the base colour carries the packed roughness.
     expect([...albedo.subarray(2 * 16, 2 * 16 + 4)]).toEqual([0x10, 0x20, 0x30, 32]);
     expect(textures.normalIndex).toEqual([-1, -1, 0, -1]);
+    expect(textures.heightInAlpha).toEqual([false, false, true, false]);
+    expect([...((textures.normals!.image.data as Uint8Array).subarray(0, 4))]).toEqual([128, 128, 255, 73]);
     expect(textures.detailIndex).toEqual([-1, -1, -1, 1]);
     // One normal map and a 2 x 2 detail atlas: five slices.
     expect(textures.normals!.image.depth).toBe(5);

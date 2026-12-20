@@ -43,7 +43,7 @@ function rawBlend(layers: readonly TerrainLayerInput[], w0: AnyNode, w1: AnyNode
 
 export function buildTerrainSurfaceShading(
   shading: TerrainSurfaceShadingInput, layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures,
-  local: AnyNode, w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode, regionalPaint?: AnyNode,
+  local: AnyNode, w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode, regionalPaint?: AnyNode, roadLayer?: number,
 ): ReturnType<typeof terrainComposite> & { readonly worldNormal?: (raisedNormal: AnyNode) => AnyNode } {
   // Cache mode uses raw paint for weather and tracks. Transition edges still affect the visible fallback surface.
   const raw = rawBlend(layers, w0, w1);
@@ -79,7 +79,7 @@ export function buildTerrainSurfaceShading(
     const normalSum = vec3(0, 0, 1).toVar();
     const painted = float(0).toVar();
     If(weight.lessThan(0.999), () => {
-      const classic = terrainComposite(layers, textures, local, positionWorld.xz, paint0, paint1, farT, edgesEnabled, { dPx, dPy, footprint });
+      const classic = terrainComposite(layers, textures, local, positionWorld.xz, paint0, paint1, farT, edgesEnabled, { dPx, dPy, footprint }, roadLayer);
       albedo.assign(classic.albedo);
       roughness.assign(classic.roughness);
       normalSum.assign(classic.normalSum);

@@ -7,6 +7,7 @@ import { DataTexture, FloatType, LinearMipmapLinearFilter, NoColorSpace, RedForm
 import {
   createTerrainLayerArray,
   flipTerrainLayerRows,
+  packTerrainLayerHeight,
   packTerrainLayerRoughness,
   readTerrainLayerPixels,
   resampleTerrainLayer,
@@ -35,6 +36,12 @@ function layerPixels(array: DataArrayTexture, layer: number): Uint8Array {
 }
 
 describe("terrain layer array", () => {
+  test("height stays in the normal array alpha without changing normal RGB", () => {
+    const normal = { width: 2, height: 1, data: new Uint8Array([128, 129, 255, 255, 100, 130, 250, 255]) };
+    const height = { width: 2, height: 1, data: new Uint8Array([31, 0, 0, 255, 200, 0, 0, 255]) };
+    expect([...packTerrainLayerHeight(normal, height).data]).toEqual([128, 129, 255, 31, 100, 130, 250, 200]);
+    expect(normal.data[3]).toBe(255);
+  });
   test("shared size is the largest edge, capped", () => {
     expect(terrainLayerArraySize([{ width: 512, height: 512 }, { width: 1254, height: 1254 }, { width: 1024, height: 256 }])).toBe(1254);
     expect(terrainLayerArraySize([{ width: 300, height: 900 }])).toBe(900);

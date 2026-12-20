@@ -121,6 +121,7 @@ export const MaterialFields = {
   emissiveTexture: texture("Işıma dokusu (sRGB)."),
   ormTexture: texture("Paketli doku: R ortam kapanması, G pürüzlülük, B metaliklik. Varsa ayrı dokuların yerini alır.", "ORM Texture"),
   uvTiling: uvTiling("Dokuların tekrar sayısı (U, V)."),
+  terrainHeightTexture: texture("Yalnız terrain katman geçişlerinde kullanılan doğrusal yükseklik haritası (R kanalı)."),
   terrainMetersPerRepeat: num({
     min: 0,
     max: 1000,

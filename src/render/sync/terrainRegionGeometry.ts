@@ -8,6 +8,8 @@ import type { WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { TerrainRegional } from "../materials/terrainRegional.ts";
 
 export interface TerrainRegionOptions {
+  /** Apply the experimental path material to this terrain layer only. */
+  readonly roadLayer?: number;
   /** Defaults to the saved spline IDs, as in createRegionalTerrain. */
   readonly bakedSources?: ReadonlySet<string>;
   /** World-space XZ rectangles where a water bed requires a fixed topology. */
@@ -42,12 +44,19 @@ export function terrainRegionGeometry(
   const grid = levels ? new TerrainRegional({
     spacing: def.spacing / 2 ** levels,
     range: 24 * def.spacing,
-    intersects: (minX, minZ, maxX, maxZ) => !!lod?.query({ minX, minZ, maxX, maxZ }),
-    sampleDelta(x, z) {
+    intersects: (minX, minZ, maxX, maxZ) => {
+      const pad = 2 * def.spacing / 2 ** levels;
+      return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad });
+    },
+    sampleDelta(x, z, surface) {
       const height = terrainHeightAt(local, source, x, z);
-      if (height === null) return 0;
+      if (height === null) {
+        surface.height = Number.NEGATIVE_INFINITY;
+        return 0;
+      }
       base.height = height + placed.y;
-      return query(x + placed.x, z + placed.z, base).height - base.height;
+      surface.height = query(x + placed.x, z + placed.z, base).height;
+      return surface.height - base.height;
     },
   }) : null;
   return {

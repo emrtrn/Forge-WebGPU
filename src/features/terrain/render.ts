@@ -325,7 +325,10 @@ export default defineRenderBinding({
             for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect);
             entry.roads?.groundChanged(dirty.keys());
           },
-          splinesChanged: () => entry.roads?.rebuild(),
+          splinesChanged: () => {
+            view.discardGeneratedSurface();
+            entry.roads?.rebuild();
+          },
           roads: () => entry.roads?.stats() ?? { chunks: 0, pieces: 0, triangles: 0, problems: [], building: false },
           definitionChanged: async () => {
             const generation = ++entry.generation;

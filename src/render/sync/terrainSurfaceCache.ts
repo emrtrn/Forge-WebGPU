@@ -30,6 +30,7 @@ interface TerrainBatch {
   readonly origin: Vector3;
   readonly quads: SurfaceQuad[];
   batch?: ReturnType<typeof createSurfaceBatch>;
+  input?: TerrainSurfaceInput;
 }
 
 export interface TerrainSurfaceReadback {
@@ -242,8 +243,10 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
       let order = 0;
       for (const terrain of terrains.values()) {
         order += 1;
-        if (!terrain.batch && terrain.quads.length) {
-          terrain.batch = createSurfaceBatch(terrain.view.input);
+        if (terrain.quads.length && (!terrain.batch || terrain.input !== terrain.view.input)) {
+          terrain.batch?.dispose();
+          terrain.input = terrain.view.input;
+          terrain.batch = createSurfaceBatch(terrain.input);
           scene.add(terrain.batch.mesh);
         }
         if (!terrain.batch) continue;

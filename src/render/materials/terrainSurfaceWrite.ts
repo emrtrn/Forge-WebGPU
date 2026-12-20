@@ -7,6 +7,7 @@ import {
 import * as TSLTyped from "three/tsl";
 import { TERRAIN_RENDER_LAYERS, TERRAIN_WEIGHT_BLOCKS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainMaterialInput } from "./terrain.ts";
+import { regionalPaintWeights } from "./terrainRegionalPaint.ts";
 import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight } from "./terrainComposite.ts";
 import type { SurfaceQuad } from "../sync/terrainSurfaceLayout.ts";
 
@@ -17,7 +18,7 @@ const { attribute, clamp, floor, int, mix, mrt, positionGeometry, sqrt, texture,
 export const SURFACE_COLOR = "surfaceColor";
 export const SURFACE_GROUND = "surfaceGround";
 
-export type TerrainSurfaceInput = Pick<TerrainMaterialInput, "heights" | "normals" | "weights" | "spacing" | "tileVertices" | "layers" | "layerTextures">;
+export type TerrainSurfaceInput = Pick<TerrainMaterialInput, "heights" | "normals" | "weights" | "spacing" | "tileVertices" | "layers" | "layerTextures" | "regionalPaint" | "roadLayer">;
 
 export function createSurfaceBatch(input?: TerrainSurfaceInput) {
   const resolution = uniform(1);
@@ -44,8 +45,11 @@ export function createSurfaceBatch(input?: TerrainSurfaceInput) {
     const w1 = texture(input.weights, tileUv).depth(weightSlice.add(1));
     const base = terrainNormalFromXZ(texture(input.normals, tileUv).depth(slot).rg);
     // Omitting the far copy is the near (zero mix) case.
+    const world = local.add(origin.xz);
+    const paint = input.regionalPaint ? regionalPaintWeights(input.regionalPaint, world, w0, w1) : null;
     const { albedo, roughness, normalSum, painted } = terrainComposite(
-      input.layers.slice(0, TERRAIN_RENDER_LAYERS), input.layerTextures, local, local.add(origin.xz), w0, w1,
+      input.layers.slice(0, TERRAIN_RENDER_LAYERS), input.layerTextures, local, world, paint?.w0 ?? w0, paint?.w1 ?? w1,
+      undefined, undefined, undefined, input.roadLayer,
     );
     const normal = input.layerTextures.normals ? terrainLayerWorldNormal(base, normalSum, painted) : base;
     const height = terrainSlotHeight(input.heights, grid, slot, input.tileVertices).add(origin.y);

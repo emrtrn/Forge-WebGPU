@@ -1,0 +1,248 @@
+// World Builder's regional road candidate. Operates only on a matching, freshly
+// generated bake. No geometry is inferred from the name or id of a road.
+import { smoothstep, valueNoise } from "../environment/surfaceResponse.ts";
+import { SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
+import { roadPartOf } from "./roadBake.ts";
+import { DitchIndex } from "./roadDitch.ts";
+import { roadGroundAt, roadGroundSignature, type RoadGround } from "./roadGround.ts";
+import { mix } from "./roadPath.ts";
+import type { SurfaceRegion } from "./surfaceRegions.ts";
+import type { TerrainWorldBounds, WorldTerrainDef, WorldTerrainSpline } from "./terrainTypes.ts";
+
+const CELL = 12;
+const fade = (away: number, width: number) => away <= 0 ? 1 : width <= 0 ? 0 : 1 - smoothstep(0, width, away);
+
+function vector({ start: a, end: b }: LandscapeSplineSubSegment) {
+  const x = b.position[0] - a.position[0], z = b.position[2] - a.position[2];
+  return { x, z, length: Math.hypot(x, z) };
+}
+
+/** Project onto the complete centreline, including disabled spans. Otherwise the
+ * round end caps of two approaches would paint and level the water between them. */
+export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
+  const pieces = splineToPolyline(spline);
+  const vectors = pieces.map(vector);
+  const stations = new Map<LandscapeSplinePolylineSample, { piece: LandscapeSplineSubSegment; from: number; index: number }>();
+  const partOf = roadPartOf(pieces);
+  const ditches = new DitchIndex(pieces.filter(p => p.segment.deform?.enabled), CELL);
+  const boxes: TerrainWorldBounds[] = [];
+  const bridgeEnds: number[] = [];
+  let length = 0;
+  const index = new SplineCorridorIndex(pieces.map((piece, i) => {
+    const { start, end, segment } = piece;
+    const previous = pieces[i - 1]?.segment;
+    if (previous && ((previous.mesh?.enabled && !segment.deform?.enabled && !segment.paint?.enabled)
+      || (segment.mesh?.enabled && !previous.deform?.enabled && !previous.paint?.enabled))) bridgeEnds.push(length);
+    const half = Math.max(start.width, end.width, segment.paint?.width ?? 0) / 2;
+    const reach = half + Math.max(start.falloff, end.falloff, segment.paint?.falloff ?? 0)
+      + Math.max(0, ...segment.deform?.ditches?.flatMap(d => d.width) ?? []) + padding;
+    const a = start.position, b = end.position;
+    boxes.push({ minX: Math.min(a[0], b[0]) - reach, minZ: Math.min(a[2], b[2]) - reach,
+      maxX: Math.max(a[0], b[0]) + reach, maxZ: Math.max(a[2], b[2]) + reach });
+    const wide = { ...start, width: reach * 2, falloff: 0 };
+    stations.set(wide, { piece, from: length, index: i });
+    length += vectors[i]!.length;
+    return { segment, start: wide, end: { ...end, width: wide.width, falloff: 0 } };
+  }), CELL);
+
+  function sample(x: number, z: number) {
+    const hit = index.sample(x, z);
+    if (!hit) return null;
+    const { segment, t } = hit;
+    const { piece, from, index: i } = stations.get(hit.start)!;
+    const { start, end } = piece;
+    const { paint, deform } = segment;
+    const level = deform?.enabled && (deform.flatten || deform.raiseTerrain || deform.lowerTerrain);
+    const a = start.position, b = end.position;
+    const ox = x - mix(a[0], b[0], t), oz = z - mix(a[2], b[2], t);
+    const distance = Math.hypot(ox, oz), dir = vectors[i]!;
+    const across = (ox * dir.z - oz * dir.x < 0 ? -1 : 1) * distance;
+    const width = mix(start.width, end.width, t), falloff = mix(start.falloff, end.falloff, t);
+    const along = from + dir.length * t;
+    const bridgeDistance = Math.min(Infinity, ...bridgeEnds.map(end => Math.abs(along - end)));
+    // A fitted mesh needs the existing approach support. Ease the regional
+    // correction out on both sides of the cut, using the saved graded cap.
+    const bridgeHold = fade(bridgeDistance - width / 2 - falloff, Math.max(width / 2, falloff));
+    if (!level && !paint?.enabled && !bridgeHold) return null;
+    const paintWidth = paint?.width ?? width, paintFalloff = paint?.falloff ?? falloff;
+    const slope = (b[1] - a[1]) / Math.max(dir.length, 1e-6);
+    const prev = vectors[i - 1] ?? dir, next = vectors[i + 1] ?? dir;
+    const turn = (prev.x * next.z - prev.z * next.x) / Math.max(1e-6, prev.length * next.length);
+    const wear = Math.min(1, Math.abs(slope) * 3 + Math.abs(turn) * 2);
+    const noise = (valueNoise(x / 2.8, z / 2.8) - 0.5) * 0.56 + (valueNoise(x / 0.48, z / 0.48) - 0.5) * 0.24;
+    const mesh = segment.mesh?.enabled ? segment.mesh : undefined;
+    const edge = distance - width / 2;
+    // Finish the bank inside the authored falloff. On a fill, blending to the
+    // low ground before the lip even peaks would swallow the entire shoulder.
+    const shoulder = mesh ? 0 : Math.min(0.12, falloff * 0.25);
+    const ground = level ? fade(edge - shoulder, falloff - shoulder) : 0;
+    const beside = level ? ditches.sample(x, z) : null;
+    const ditch = beside && beside.influence >= ground ? beside : null;
+    const target = mix(a[1], b[1], t) + (deform?.targetOffset ?? 0);
+    // Path centre is worn down, the displaced soil forms a low lip at either
+    // side. Mesh roads already own their crown, wheel ruts and edge strip.
+    const depth = Math.min(1, width / 2) * (0.052 + 0.018 * wear);
+    const bowl = depth * fade(distance, width * (0.66 + noise * 0.35));
+    const lip = Math.max(0, 0.014 + 0.014 * wear + noise * 0.075) * fade(Math.abs(edge - shoulder - noise * 0.65), Math.min(width * 0.42, 0.58));
+    const height = ditch?.level ?? target + (mesh ? 0 : lip - bowl);
+    const strips = mesh?.clear;
+    // Keep the centre clear right up to the mesh clearance strips. Blend
+    // towards the outside only. The two wheel surfaces own their relief.
+    const mask = strips && strips.length > 1 ? Math.max(...strips.map(([lo, hi]) => {
+      const inner = hi < 0 ? hi - across : across - lo;
+      const outer = hi < 0 ? lo - across : across - hi;
+      return smoothstep(0, Math.min(0.15, (hi - lo) / 2), inner) * fade(outer, Math.min(0.55, paintFalloff));
+    })) : 1;
+    const shift = noise * (1 + wear) * Math.min(1, paintFalloff, paintWidth * 0.5);
+    // Leave a wider range of partially painted soil for plants at the rim.
+    // The full-strength centre and the authored outer extent stay intact.
+    const coverage = fade(distance - paintWidth / 2 - shift, paintFalloff) ** (mesh ? 1.35 : 1.8) * mask
+      * smoothstep(0, Math.max(0.25, Math.min(1.5, paintFalloff)), bridgeDistance);
+    const strength = paint?.enabled ? paint.strength : 0;
+    return {
+      segment, along, across, distance, width, falloff, paintWidth, paintFalloff, bridgeHold,
+      part: partOf({ ...hit, start, end }), target, height, influence: ditch?.influence ?? ground,
+      paint: Math.max(coverage, ditch?.paint ?? 0) * strength, ditch: !!ditch,
+    };
+  }
+  return { boxes, sample };
+}
+
+type Corridor = ReturnType<typeof roadCorridor>;
+
+/** One spatial lookup for the entire ordered network. Keep the halo where the
+ * saved 2 m grid still interpolates road into the surrounding terrain. */
+function roadIndex(corridors: readonly Corridor[]) {
+  const cells = new Map<string, Set<Corridor>>();
+  const bounds = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
+  const cell = (x: number) => Math.floor(x / CELL);
+  for (const corridor of corridors) {
+    for (const box of corridor.boxes) {
+      bounds.minX = Math.min(box.minX, bounds.minX);
+      bounds.minZ = Math.min(box.minZ, bounds.minZ);
+      bounds.maxX = Math.max(box.maxX, bounds.maxX);
+      bounds.maxZ = Math.max(box.maxZ, bounds.maxZ);
+      for (let j = cell(box.minZ); j <= cell(box.maxZ); j++) for (let i = cell(box.minX); i <= cell(box.maxX); i++) {
+        const key = i + "_" + j;
+        let bucket = cells.get(key);
+        if (!bucket) cells.set(key, bucket = new Set());
+        bucket.add(corridor);
+      }
+    }
+  }
+  return {
+    bounds,
+    intersects(b: TerrainWorldBounds) {
+      for (let j = cell(b.minZ); j <= cell(b.maxZ); j++) for (let i = cell(b.minX); i <= cell(b.maxX); i++) {
+        if (cells.has(i + "_" + j)) return true;
+      }
+      return false;
+    },
+    at(x: number, z: number) { return cells.get(cell(x) + "_" + cell(z)); },
+  };
+}
+
+/** Opt-in only. Unknown history, an edited world or a missing source keeps the saved tiles. */
+export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceRegion[] {
+  if (!ground?.order.length || ground.signature !== roadGroundSignature(def)) return [];
+  const byId = new Map(def.splines?.map(s => [s.id, s]));
+  const roads: WorldTerrainSpline[] = [];
+  for (const id of ground.order) {
+    const road = byId.get(id);
+    if (road?.coordinateSpace !== "world") return [];
+    roads.push({ ...road, coordinateSpace: "world" });
+  }
+  const layers = new Map(def.layers.map((l, i) => [l.id, i]));
+  const restore = roadGroundAt(def, ground);
+  const deckBlend = 1.5;
+  const decks = (ground.bridgeDecks ?? []).map(deck => {
+    const [x, z] = deck.center, [dx, dz] = deck.direction;
+    const rx = Math.abs(dx) * deck.halfLength + Math.abs(dz) * deck.halfWidth + deckBlend;
+    const rz = Math.abs(dz) * deck.halfLength + Math.abs(dx) * deck.halfWidth + deckBlend;
+    return { ...deck, bounds: { minX: x-rx, maxX: x+rx, minZ: z-rz, maxZ: z+rz } };
+  });
+  const overlaps = (a: TerrainWorldBounds, b: TerrainWorldBounds) =>
+    a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
+  const regions: SurfaceRegion[] = [];
+  const corridors = new Map<WorldTerrainSpline, Corridor>();
+  for (const geometry of [true, false]) {
+    const active = roads.filter(r => r.segments.some(s => geometry ? s.deform?.enabled : s.paint?.enabled && layers.has(s.paint.layerId)));
+    if (!active.length) continue;
+    for (const road of active) if (!corridors.has(road)) corridors.set(road, roadCorridor(road, Math.SQRT2 * def.spacing));
+    const network = roadIndex(active.map(r => corridors.get(r)!));
+    const bounds = geometry ? decks.reduce((b, { bounds: d }) => ({
+      minX: Math.min(b.minX, d.minX), minZ: Math.min(b.minZ, d.minZ),
+      maxX: Math.max(b.maxX, d.maxX), maxZ: Math.max(b.maxZ, d.maxZ),
+    }), network.bounds) : network.bounds;
+    const id = geometry ? "roads:section" : "roads:coverage";
+    regions.push({
+      id, source: id, version: 1, priority: 0, transition: def.spacing, discardOnEdit: true,
+      bounds, intersects: b => network.intersects(b) || (geometry && decks.some(d => overlaps(b, d.bounds))),
+      ...(geometry ? { geometrySpacing: 0.25, heightRange: [def.origin[1] + def.heightMin, def.origin[1] + def.heightMax] as const }
+        : { paintSpacing: 0.125 }),
+      sample(x, z, base) {
+        const candidates = network.at(x, z);
+        if (!base || (!candidates && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
+        const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
+        for (const corridor of candidates ?? []) {
+          const hit = corridor.sample(x, z);
+          if (hit) hits.push(hit);
+        }
+        if (geometry) {
+          let height = base.height + restore(x, z);
+          let hold = 0, meshInfluence = 0;
+          for (const h of hits) {
+            hold = Math.max(hold, h.bridgeHold);
+            if (!h.segment.mesh?.enabled) continue;
+            hold = Math.max(hold, Math.min(meshInfluence, h.influence));
+            meshInfluence = Math.max(meshInfluence, h.influence);
+          }
+          for (const part of ["ends", "body"]) for (const h of hits) {
+            if (h.part !== part || !h.influence) continue;
+            const d = h.segment.deform!;
+            // The module was fitted to the saved triangles. Even a few cm of
+            // re-levelling under it can poke through a turn. Keep that support
+            // through the rim, then hand over to the ditch and cut/fill slope.
+            if (h.segment.mesh?.enabled) hold = Math.max(hold, fade(h.distance - h.width / 2, Math.max(0.65, Math.min(1.5, h.falloff * 0.55))));
+            if (d.flatten || (h.height > height ? d.raiseTerrain : d.lowerTerrain)) height = mix(height, h.height, h.influence);
+          }
+          height = mix(height, base.height, hold);
+          // Keep the bank under the actual deck surface, including the ends
+          // where the saved coarse approach can protrude a few centimetres.
+          // Never raise the riverbed, and ease the cut outside the rectangle.
+          for (const deck of decks) {
+            const [cx, cz] = deck.center, [dx, dz] = deck.direction;
+            const vx = x - cx, vz = z - cz;
+            const along = Math.max(0, Math.abs(vx*dx + vz*dz) - deck.halfLength);
+            const across = Math.max(0, Math.abs(vx*dz - vz*dx) - deck.halfWidth);
+            const limit = Math.min(height, deck.top - 0.045);
+            height = mix(height, limit, fade(Math.hypot(along, across), deckBlend));
+          }
+          return height === base.height ? null : { id, distance: 0, influence: 1, targetHeight: height };
+        }
+        const weights = [...base.weights];
+        restore(x, z, weights);
+        const sum = weights.reduce((a, b) => a + b, 0);
+        if (!sum) return null;
+        for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
+        const coverage = new Map<number, number>();
+        for (const h of hits) {
+          if (!h.paint) continue;
+          const layer = layers.get(h.segment.paint!.layerId);
+          if (layer === undefined) continue;
+          const strongest = Math.max(coverage.get(layer) ?? 0, h.paint);
+          coverage.delete(layer);
+          coverage.set(layer, strongest);
+        }
+        for (const [layer, paint] of coverage) {
+          const old = weights[layer]!, target = Math.min(1, old + paint);
+          if (target <= old) continue;
+          const scale = (1 - target) / (1 - old);
+          for (let i = 0; i < weights.length; i++) weights[i] = i === layer ? target : weights[i]! * scale;
+        }
+        return { id, distance: 0, influence: 1, targetWeights: weights };
+      },
+    });
+  }
+  return regions;
+}

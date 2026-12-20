@@ -1,0 +1,147 @@
+import { expect, test } from "vitest";
+import { captureRoadGround, type RoadBridgeDeck } from "./roadGround.ts";
+import { roadCorridor, roadRegions } from "./roadRegions.ts";
+import { createSurfaceQuery } from "./surfaceRegions.ts";
+import { applyTerrainUndoPatches, createTerrainEditWorld } from "./terrainEdit.ts";
+import { terrainHeightAt, terrainLayerWeightsAt } from "./terrainHeightQuery.ts";
+import { createTerrainSplinePatches } from "./terrainSplines.ts";
+import { createFlatTerrainTile, type WorldTerrainSpline } from "./terrainTypes.ts";
+import { createFlatWorldTerrain } from "./worldTerrainCreate.ts";
+
+function road(id = "path", xs = [-18, 18]): WorldTerrainSpline {
+  const points = xs.map((x, i) => ({ id: String(i), position: [x, 5, 0] as [number, number, number], width: 2, falloff: 1 }));
+  return { id, points, coordinateSpace: "world", segments: points.slice(1).map((end, i) => ({
+    id: "s" + i, startPointId: String(i), endPointId: end.id,
+    deform: { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true },
+    paint: { enabled: true, layerId: "road", strength: 1 },
+  })) };
+}
+
+function baked(roads: WorldTerrainSpline[], bridgeDecks?: readonly RoadBridgeDeck[]) {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Roads", tileQuads: 64, tilesX: 2, tilesZ: 1, spacing: 2, baseHeight: 0 });
+  def.splines = roads;
+  def.layers = ["grass", "soil", "rock", "field", "road"].map(id => ({ id, name: id, color: "#777777" }));
+  const world = createTerrainEditWorld(def, [...tiles.values()].map(({ x, z }) => {
+    const tile = createFlatTerrainTile(def, x, z, 2);
+    for (let i = 0; i < tile.size ** 2; i++) tile.weights.set([170, 85], i * 4);
+    return tile;
+  }));
+  const passes = roads.map(r => {
+    const patches = createTerrainSplinePatches(world, r);
+    applyTerrainUndoPatches(world, patches);
+    return { id: r.id, patches };
+  });
+  const ground = captureRoadGround(def, passes);
+  if (bridgeDecks) ground.bridgeDecks = bridgeDecks;
+  const regions = roadRegions(def, ground);
+  const query = createSurfaceQuery(regions);
+  const at = (x: number, z: number) => query(x, z, { height: terrainHeightAt(def, world, x, z)!,
+    weights: terrainLayerWeightsAt(def, world, x, z)!, geometrySpacing: 2, paintSpacing: 2 });
+  return { def, ground, at, regions, saved: (x: number, z: number) => terrainHeightAt(def, world, x, z) };
+}
+
+test("a path has a shallow bowl and two lips, with no repeated bake at a tile seam", () => {
+  const { at, def, ground } = baked([road()]);
+  expect(at(0, 0).height).toBeCloseTo(4.948);
+  expect(at(0, 1.12).height).toBeGreaterThan(5);
+  expect(at(0, -1.12).height).toBeGreaterThan(5);
+  expect(at(0, 0).weights[4]).toBe(1);
+  expect(at(0, 3).height).toBe(2);
+  expect(at(0, 3).weights[1]).toBeCloseTo(1 / 3);
+  expect(roadRegions(def)).toEqual([]);
+  expect(roadRegions({ ...def, splines: [] }, ground)).toEqual([]);
+  def.splines![0]!.points[0]!.width += 1;
+  expect(roadRegions(def, ground)).toEqual([]);
+});
+
+test("the opening restores the buried layer mix and bed under both overlapping approach caps", () => {
+  const r = road("bridge", [-18, -0.6, 0.6, 18]);
+  r.segments[1] = { id: "span", startPointId: "1", endPointId: "2" };
+  const { at } = baked([r]);
+  for (const x of [-0.5, 0, 0.5]) {
+    const p = at(x, 0);
+    expect(p.height).toBeCloseTo(2);
+    expect(p.weights[0]).toBeCloseTo(2 / 3);
+    expect(p.weights[1]).toBeCloseTo(1 / 3);
+    expect(p.weights[4]).toBeCloseTo(0);
+  }
+});
+
+test("mesh approach support fades continuously into the unpainted bridge opening", () => {
+  const r = road("bridge", [-18, -3, 12, 18]);
+  r.segments[0]!.mesh = { enabled: true, assetId: "paved" };
+  r.segments[1] = { id: "span", startPointId: "1", endPointId: "2" };
+  r.segments[2]!.mesh = { enabled: true, assetId: "paved" };
+  const { at, saved } = baked([r]);
+  expect(at(-3, 0).height).toBeCloseTo(saved(-3, 0)!);
+  expect(Math.abs(at(-3.01, 0).height - at(-2.99, 0).height)).toBeLessThan(0.06);
+  expect(at(-2.99, 0).weights[4]).toBeCloseTo(0);
+  expect(at(4, 0).height).toBeCloseTo(2);
+  expect(at(4, 0).weights[4]).toBeCloseTo(0);
+});
+
+test("actual deck footprint lowers only the terrain protruding through its top", () => {
+  const r = road("bridge", [-18, -3, 12, 18]);
+  r.segments[0]!.mesh = { enabled: true, assetId: "paved" };
+  r.segments[1] = { id: "span", startPointId: "1", endPointId: "2" };
+  r.segments[2]!.mesh = { enabled: true, assetId: "paved" };
+  const { at, saved } = baked([r], [{ center: [4.5, 0], direction: [1, 0], halfLength: 7.5, halfWidth: 1.5, top: 4.9 }]);
+  expect(at(-3, 0).height).toBeLessThanOrEqual(4.855 + 1e-6);
+  expect(at(-5, 0).height).toBe(saved(-5, 0));
+  expect(at(4.5, 0).height).toBeCloseTo(2);
+  expect(at(-2.9, 0).weights[4]).toBeCloseTo(0);
+});
+
+test("paint-only footpaths retain authored strength without requesting extra triangles", () => {
+  const r = road();
+  delete r.segments[0]!.deform;
+  r.segments[0]!.paint!.strength = 0.65;
+  const { at, regions } = baked([r]);
+  expect(regions).toHaveLength(1);
+  expect(regions[0]!.geometrySpacing).toBeUndefined();
+  expect(at(0, 0).height).toBe(2);
+  expect(at(0, 0).weights[4]).toBeCloseTo(0.65, 5);
+});
+
+test("the farm track keeps its grass centre and does not duplicate the road mesh ruts", () => {
+  const r = road(), segment = r.segments[0]!;
+  segment.mesh = { enabled: true, assetId: "farm", clear: [[-1, -0.45], [0.45, 1]] };
+  const { at, saved } = baked([r]);
+  expect(at(0, 0).weights[4]).toBeCloseTo(0);
+  expect(at(0, 0).weights[1]).toBeCloseTo(1 / 3);
+  for (const z of [-0.65, 0.65]) {
+    expect(at(0, z).weights[4]).toBe(1);
+    expect(at(0, z).height).toBe(saved(0, z));
+  }
+});
+
+test("station, taper, paint extent, ditch side and target offset are independent", () => {
+  const r = road();
+  r.points[1]!.width = 6;
+  const s = r.segments[0]!;
+  s.paint = { ...s.paint!, width: 1.5, falloff: 0.3 };
+  s.deform!.targetOffset = -0.25;
+  s.deform!.ditches = [{ side: 1, width: [1, 1], depth: [0.3, 0.3] }];
+  const corridor = roadCorridor(r);
+  const hit = corridor.sample(0, -2.5)!;
+  expect(hit).toMatchObject({ width: 4, paintWidth: 1.5, paintFalloff: 0.3, along: 18, across: 2.5, target: 4.75, ditch: true });
+  expect(hit.height).toBeCloseTo(4.45);
+  expect(corridor.sample(0, 2.5)!.ditch).toBe(false);
+});
+
+test("a through road keeps its grade where a lower-priority branch ends", () => {
+  const main = road("main"), branch = road("branch");
+  main.segments[0]!.mesh = { enabled: true, assetId: "paved" };
+  branch.points[0]!.position = [0, 4, -15];
+  branch.points[1]!.position = [0, 4, -0.2];
+  expect(baked([branch, main]).at(0, 0).height).toBe(5);
+});
+
+test("joining two partial dirt paths keeps coverage continuous rather than stacking paint", () => {
+  const main = road("main"), branch = road("branch");
+  main.segments[0]!.paint!.strength = 0.5;
+  branch.segments[0]!.paint!.strength = 0.5;
+  branch.points[0]!.position = [0, 5, -15];
+  branch.points[1]!.position = [0, 5, 0];
+  expect(baked([branch, main]).at(0, 0).weights[4]).toBeCloseTo(0.5);
+});

@@ -172,15 +172,40 @@ const json = (file: string, data: unknown) => writeFile(file, JSON.stringify(dat
 await mkdir(cache + "sources/", { recursive: true });
 await mkdir(cache + "2048/", { recursive: true });
 await mkdir(pack, { recursive: true });
-const requested = process.argv.slice(2);
+const heightOnly = process.argv.includes("--height-only");
+const requested = process.argv.slice(2).filter(arg => arg !== "--height-only");
 for (const name of requested) if (!Object.hasOwn(surfaces, name)) throw new Error("Unknown terrain surface " + name);
 for (const [name, { source, metres, mean: target, strength, rough }] of Object.entries(surfaces)) {
   if (requested.length && !requested.includes(name)) continue;
+  const height = await sourceMap(source, "Displacement");
+  if (name === "ForestFloor") coverStick([height]);
+  // Retain the relief of the aligned scan, with a common neutral height
+  // between materials. This is a blend signal, not a vertex displacement.
+  const relief = Float32Array.from({ length: count }, (_, i) => height[i * 3]! / 255);
+  const average = mean(relief);
+  for (let i = 0; i < count; i++) relief[i] = 0.5 + (relief[i]! - average) * (name === "PathGround" ? 0.8 : 1.35);
+  const heightFile = name + "_Height.png";
+  for (const width of [1024, 2048]) {
+    const dir = width === size ? cache + "2048/" : pack;
+    const bytes = Buffer.from((width === size ? relief : reduce(relief)).map(byte));
+    await sharp(bytes, { raw: { width, height: width, channels: 1 } }).toColourspace("b-w").png().toFile(dir + heightFile);
+    await json(dir + heightFile + ".meta.json", {
+      schema: "forge.assetMeta/1", id: id(heightFile), type: "forge.texture@2", license: "CC0-1.0",
+      source: { origin: "Poly Haven (tools/terrain-surfaces/bake.ts v1)", author: scans[source]!.author, url: "https://polyhaven.com/a/" + source },
+      import: { anisotropy: 8, mipmaps: true },
+    });
+    if (heightOnly) {
+      const file = dir + name + ".material.json";
+      const material = JSON.parse(await readFile(file, "utf8"));
+      await json(file, { ...material, terrainHeightTexture: id(heightFile) });
+    }
+    console.log(name, "height", width);
+  }
+  if (heightOnly) continue;
   const diffuse = await sourceMap(source, "Diffuse");
   const normals = await sourceMap(source, "nor_gl");
   const roughness = await sourceMap(source, "Rough");
-  const height = await sourceMap(source, "Displacement");
-  if (name === "ForestFloor") coverStick([diffuse, normals, roughness, height]);
+  if (name === "ForestFloor") coverStick([diffuse, normals, roughness]);
   const channels = [0, 1, 2].map((c) => {
     const data = Float32Array.from({ length: count }, (_, i) => linear(diffuse[3 * i + c]! / 255));
     balance(data, target[c]!, name);
@@ -254,6 +279,7 @@ for (const [name, { source, metres, mean: target, strength, rough }] of Object.e
       schema: "forge.material/1", id: id(material), materialType: "standard",
       baseColor: "#" + Buffer.from(target).toString("hex"), baseColorTexture: id(colorFile),
       normalTexture: id(normalFile), roughnessTexture: id(roughFile),
+      terrainHeightTexture: id(heightFile),
       uvTiling: [1, 1], terrainMetersPerRepeat: metres, flipY: true, roughness: 1,
     });
     console.log(id(material), width, (width / metres).toFixed(1), "px/m");

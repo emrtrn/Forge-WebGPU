@@ -34,8 +34,10 @@ export class TerrainRegionPaint {
   private uploadedPages = 0;
   private fading = false;
   readonly input: TerrainRegionalPaintInput;
+  private readonly onReady: ((bounds: SurfaceBounds) => void) | undefined;
 
-  constructor(def: WorldTerrainDef, source: TerrainRenderSource) {
+  constructor(def: WorldTerrainDef, source: TerrainRenderSource, onReady?: (bounds: SurfaceBounds) => void) {
+    this.onReady = onReady;
     this.source = source;
     this.index = new SurfaceRegionIndex(def);
     this.local = terrainSourceQueryDef(source);
@@ -116,6 +118,7 @@ export class TerrainRegionPaint {
         }
       }
     } else this.atlas.fill(0, from, from + PAGE_VALUES);
+    if (!result.painted) this.onReady?.(bounds);
     this.occupied[index] = Number(result.painted);
     this.input.deltas.addLayerUpdate(index);
     this.uploadedPages += 1;
@@ -126,6 +129,10 @@ export class TerrainRegionPaint {
     for (let i = 0; i < PAGE_COUNT; i += 1) {
       const revision = this.pages.readyPage(i)?.revision ?? 0;
       const age = revision === this.revisions[i] ? this.ages[i]! + 1 : this.occupied[i] ? 1 : FADE_FRAMES;
+      // Refresh the mesh rim once the terrain's paint has settled, not on every fade frame.
+      if (revision && this.occupied[i] && age === FADE_FRAMES && this.onReady) {
+        this.onReady(surfacePageBounds(this.pages.readyPage(i)!, REGIONAL_PAINT_SPANS));
+      }
       this.ages[i] = revision ? Math.min(age, FADE_FRAMES) : 0;
       if (revision && age < FADE_FRAMES) this.fading = true;
       this.revisions[i] = revision;

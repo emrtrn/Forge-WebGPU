@@ -246,6 +246,7 @@ export class TerrainView {
   private readonly surfaceOrigin = new THREE.Vector3();
   private readonly layerTextures: TerrainLayerTextures;
   private readonly materialInput: Omit<TerrainMaterialInput, "farTiling">;
+  private surfaceInput: Omit<TerrainMaterialInput, "farTiling">;
   private surfaceShading: TerrainMaterialInput["surfaceShading"];
   private farTiling: boolean;
   /** Tiles that hold a slot and want it; the pool may still cache released ones. */
@@ -273,6 +274,7 @@ export class TerrainView {
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
   private regionalPaint: TerrainRegionPaint | null = null;
+  private discardBake: (() => void) | undefined;
 
   constructor(options: TerrainViewOptions) {
     const { def, global, tiles } = options;
@@ -351,8 +353,11 @@ export class TerrainView {
     this.mesh.receiveShadow = true;
 
     if (this.allResident) for (const key of this.declared) this.makeResident(key);
+    this.surfaceInput = this.materialInput;
+    const terrain = this;
     this.removeSurface = this.surfaceCache?.register({
-      input: this.materialInput, tilesX: def.tilesX, tilesZ: def.tilesZ, tileSize: def.tileQuads * def.spacing,
+      get input() { return terrain.surfaceInput; },
+      tilesX: def.tilesX, tilesZ: def.tilesZ, tileSize: def.tileQuads * def.spacing,
       origin: () => this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin),
       slot: (x, z) => {
         const key = tileKey(x, z);
@@ -390,12 +395,17 @@ export class TerrainView {
 
   /** Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them. */
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
+    const { roadLayer: _discardedRoadLayer, ...otherOptions } = options;
+    this.discardBake = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit)
+      ? () => this.setSurfaceRegions(regions.filter(r => !r.discardOnEdit), otherOptions)
+      : undefined;
     const previous = this.regional;
     const next = terrainRegionGeometry(this.def, this.source, regions, options);
     const priorPaint = this.regionalPaint;
     const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
     const paint = regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
-    this.regionalPaint = paint.length ? priorPaint ?? new TerrainRegionPaint(this.def, this.source) : null;
+    this.regionalPaint = paint.length ? priorPaint ?? new TerrainRegionPaint(this.def, this.source,
+      bounds => this.surfaceCache?.invalidate(bounds)) : null;
     this.regionalPaint?.setRegions(paint);
     this.regional = next;
     if (!!previous !== !!next) {
@@ -403,10 +413,22 @@ export class TerrainView {
       this.mesh.geometry = createTerrainPatchGeometry(TERRAIN_PATCH_QUADS, geometry.getAttribute("terrainNodeA").count, !!next);
       geometry.dispose();
     }
-    if (previous?.grid || next?.grid || !!previous !== !!next || this.regionalPaint !== priorPaint) this.rebuildMaterial();
+    const changed = this.regionalPaint !== priorPaint || options.roadLayer !== this.surfaceInput.roadLayer;
+    if (changed) {
+      this.surfaceInput = { ...this.materialInput,
+        ...(this.regionalPaint ? { regionalPaint: this.regionalPaint.input } : {}),
+        ...(options.roadLayer === undefined ? {} : { roadLayer: options.roadLayer }) };
+      this.surfaceCache?.invalidate(null);
+    }
+    if (previous?.grid || next?.grid || !!previous !== !!next || changed) this.rebuildMaterial();
     previous?.grid?.dispose();
     if (priorPaint !== this.regionalPaint) priorPaint?.dispose();
     if (previous || next) this.selectionDirty = true;
+  }
+
+  /** A live terrain or spline edit invalidates any reconstruction from its old bake. */
+  discardGeneratedSurface(): void {
+    this.discardBake?.();
   }
 
   /** Terrain-local height range including regional targets and additive strokes. */
@@ -509,10 +531,9 @@ export class TerrainView {
   private rebuildMaterial(): void {
     const previous = this.mesh.material;
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
-    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+    const material = createTerrainMaterial({ ...this.surfaceInput, farTiling: this.farTiling,
       ...(this.regional ? { regionalEdges: true } : {}),
       ...(this.regional?.grid ? { regional: this.regional.grid } : {}),
-      ...(this.regionalPaint ? { regionalPaint: this.regionalPaint.input } : {}),
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
@@ -595,6 +616,7 @@ export class TerrainView {
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;
+    this.discardGeneratedSurface();
     this.regional?.grid?.invalidate();
     invalidateTerrainTileRange(tile);
     this.bounds.updateTile(key, rect);

@@ -51,7 +51,7 @@ import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrain
 import { applyContributions } from "./contributions.ts";
 import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
-import { createTerrainLayerArray, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
+import { createTerrainLayerArray, packTerrainLayerHeight, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./terrainSurfaceShading.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
@@ -168,9 +168,20 @@ export function createTerrainLayerTextures(input: readonly TerrainLayerInput[], 
     if (slice < 0) roughnessInAlpha[i] = false;
   });
   const snowSlice = albedo.index[snowLayer] ?? -1;
+  const heightInAlpha = layers.map(() => false);
+  const normalSources = layers.map((layer, i): TerrainLayerSource => {
+    if (!layer.normalTexture) return null;
+    const source = { texture: layer.normalTexture, flipY: layer.flipY };
+    if (!layer.heightTexture) return source;
+    const normal = readTerrainLayerPixels(layer.normalTexture, layer.flipY);
+    const height = readTerrainLayerPixels(layer.heightTexture, layer.flipY);
+    if (!normal || !height) return source;
+    heightInAlpha[i] = true;
+    return { ...packTerrainLayerHeight(normal, height), anisotropy: layer.normalTexture.anisotropy };
+  });
   const normals = createTerrainLayerArray(
     [
-      ...layers.map((layer) => (layer.normalTexture ? { texture: layer.normalTexture, flipY: layer.flipY } : null)),
+      ...normalSources,
       ...layers.map((layer) => (layer.detail ? { texture: layer.detail.normalTexture, flipY: layer.flipY } : null)),
     ],
     true,
@@ -183,6 +194,7 @@ export function createTerrainLayerTextures(input: readonly TerrainLayerInput[], 
     roughnessInAlpha: roughnessInAlpha.slice(0, layers.length),
     ...(snow && snowSlice >= 0 ? { snow: { slice: snowSlice, scale: snow.scale, roughness: snow.roughness, roughnessInAlpha: roughnessInAlpha[snowLayer]! } } : {}),
     normalIndex: layers.map((_, i) => normals.index[i] ?? -1),
+    heightInAlpha,
     detailIndex: layers.map((_, i) => normals.index[layers.length + i] ?? -1),
     dispose() {
       albedo.texture?.dispose();
@@ -217,6 +229,7 @@ export interface TerrainMaterialInput {
   /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
   readonly regional?: TerrainRegional;
   readonly regionalPaint?: TerrainRegionalPaintInput;
+  readonly roadLayer?: number;
   /** A fixed bed can need stitched edges even without a displacement grid. */
   readonly regionalEdges?: boolean;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
@@ -290,6 +303,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nodeC = attribute("terrainNodeC", "float");
   const edgeMorph = input.regional || input.regionalEdges ? attribute("terrainNodeD", "vec4") : null;
   const regionalHeight = input.regional ? varyingProperty("vec4", "vTerrainRegionalHeight") : null;
+  const regionalWeight = input.regional ? varyingProperty("float", "vTerrainRegionalWeight") : null;
 
   const globalTexel = (cell: AnyNode): AnyNode => {
     const last = ivec2(uGlobalSize).sub(ivec2(1, 1));
@@ -336,8 +350,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const w0 = paint?.w0 ?? base0, w1 = paint?.w1 ?? base1;
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
-    ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed)
-    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0));
+    ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed, input.roadLayer)
+    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer);
   const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
@@ -347,10 +361,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
   };
   let base = terrainNormalFromXZ(nXZ);
-  if (regionalHeight) {
-    // Gradient of delta * fade, added to the underlying terrain's smooth slope.
+  if (regionalHeight && regionalWeight) {
+    // Interpolate slopes of the two surfaces, including the derivative of the camera fade.
     const slope = regionalHeight.zw.add(heightGradient(regionalHeight.y).mul(regionalHeight.x));
-    base = normalize(base.sub(vec3(slope.x, 0, slope.y).mul(base.y)));
+    base = normalize(vec3(base.xz.mul(regionalWeight.oneMinus()).sub(slope.mul(base.y)), base.y).xzy);
   }
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
@@ -524,9 +538,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const fracGrid = fract(grid.mul(uPatchQuads).mul(0.5)).mul(2).div(uPatchQuads);
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
-    if (input.regional && regionalHeight) {
-      const { delta, fade, slope } = input.regional.displacement(xz, height, uLodCamera);
-      regionalHeight.assign(vec4(delta, fade, slope.mul(fade)));
+      if (input.regional && regionalHeight && regionalWeight) {
+        const { delta, fade, slope, weight } = input.regional.displacement(xz, height, uLodCamera);
+        regionalWeight.assign(weight);
+        regionalHeight.assign(vec4(delta, fade, slope.mul(weight)));
       height.addAssign(regionalHeight.x.mul(regionalHeight.y));
     }
     const rise = float(0).toVar();

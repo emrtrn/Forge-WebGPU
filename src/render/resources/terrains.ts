@@ -71,6 +71,7 @@ export interface TerrainLayerInput {
   readonly normalTexture: Texture | null;
   /** Roughness map (green), packed into the albedo's alpha by the layer array. */
   readonly roughnessTexture: Texture | null;
+  readonly heightTexture?: Texture | null;
   /** Forge's static normal stamps; null when off. */
   readonly detail: TerrainLayerDetail | null;
   /** How the layer takes wetness and snow (plan phase W5): its `weather`, else its physical material's default; absent: the defaults. */
@@ -153,6 +154,7 @@ export function terrainLayerAppearance(width: number, material: TerrainLayerMate
     flipY: material.flipY,
     normalTexture: material.normalTexture,
     roughnessTexture: material.roughnessTexture,
+    heightTexture: material.heightTexture ?? null,
     detail: material.detail,
   };
 }

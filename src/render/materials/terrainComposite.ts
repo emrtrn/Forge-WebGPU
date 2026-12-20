@@ -53,6 +53,7 @@ export interface TerrainLayerTextures {
   readonly roughnessInAlpha: readonly boolean[];
   /** Per layer: normal map slice, -1 for none. */
   readonly normalIndex: readonly number[];
+  readonly heightInAlpha: readonly boolean[];
   /** Per layer: detail first slice, -1 for none. */
   readonly detailIndex: readonly number[];
   /** LT_Snow in the same albedo array as the paint layers. */
@@ -127,6 +128,7 @@ export function terrainComposite(
   layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
   w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
   gradients?: { readonly dPx: AnyNode; readonly dPy: AnyNode; readonly footprint: AnyNode },
+  roadLayer?: number,
 ) {
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
@@ -134,13 +136,45 @@ export function terrainComposite(
   });
   const defaultResponse = responses[0] ?? vec3(1, 0.5, 1);
   const weightsOf = (i: number): AnyNode => (i < 4 ? w0.element(int(i)) : w1.element(int(i - 4)));
-  const hasEdges = layers.some((layer) => (layer.transition?.amount ?? 0) > 0);
+  const hasEdges = roadLayer !== undefined || layers.some((layer) => (layer.transition?.amount ?? 0) > 0);
   const rawWeights = hasEdges ? layers.map((_, i) => weightsOf(i)) : [];
   const rawTotal = rawWeights.reduce((sum, w) => sum.add(w), float(0));
   const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint) : null;
   const dPx = gradients?.dPx ?? dFdx(P);
   const dPy = gradients?.dPy ?? dFdy(P);
   const sampleAlbedo = terrainLayerAlbedo(P, farT, gradients);
+  const normalSamples = layers.map((layer, i) => {
+    const slice = textures.normalIndex[i] ?? -1;
+    if (!textures.normals || slice < 0) return undefined;
+    const scale = vec2(...layer.scale);
+    let sample = texture(textures.normals, P.mul(scale)).depth(int(slice));
+    if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
+    return sample;
+  });
+  // Compare the scan heights at identical UVs to the normal maps. Keep the
+  // painted core and the untouched ground, and filter narrow relief by footprint.
+  let compact: AnyNode, gravel: AnyNode;
+  if (adjusted && roadLayer !== undefined && layers[roadLayer]) {
+    const w = adjusted[roadLayer];
+    const footprint = gradients?.footprint ?? max(length(dPx), length(dPy)).toVar();
+    const near = smoothstep(0.025, 0.12, footprint).oneMinus().toVar();
+    const heights = normalSamples.map((sample, i) => sample && textures.heightInAlpha[i] ? sample.a : float(0.5));
+    const roadHeight = heights[roadLayer];
+    const otherHeight = heights.reduce((sum, h, i) => i === roadLayer ? sum : sum.add(h.mul(adjusted[i])), float(0))
+      .div(max(w.oneMinus(), 0.00001));
+    const relief = roadHeight.sub(otherHeight).mul(near).mul(1.25)
+      .add(detailNoise(worldXZ.div(0.85)).sub(0.5).mul(0.4))
+      .add(detailNoise(worldXZ.div(0.22)).sub(0.5).mul(0.22).mul(near));
+    const grain = detailNoise(worldXZ.div(0.065));
+    gravel = smoothstep(0.58, 0.8, roadHeight).mul(smoothstep(0.67, 0.9, grain))
+      .mul(smoothstep(0.008, 0.045, footprint).oneMinus()).toVar();
+    const edge = clamp(w.add(relief.mul(w).mul(w.oneMinus()).mul(2.4)), 0, 1).toVar();
+    const shaped = mix(w, edge, float(0.88)).toVar();
+    const rest = shaped.oneMinus().div(max(w.oneMinus(), 0.00001)).toVar();
+    adjusted.forEach((weight, j) => { adjusted[j] = j === roadLayer ? shaped : weight.mul(rest); });
+    compact = smoothstep(0.48, 0.96, shaped)
+      .mul(detailNoise(worldXZ.div(1.6)).mul(0.25).add(0.75)).toVar();
+  }
   let sum: AnyNode = vec3(0, 0, 0);
   let total: AnyNode = rawTotal;
   let rough: AnyNode = float(0);
@@ -169,14 +203,14 @@ export function terrainComposite(
     } else {
       color = vec3(uniform(new THREE.Color(layer.color)));
     }
+    if (i === roadLayer && compact) {
+      color = color.mul(mix(vec3(1), vec3(0.96, 0.86, 0.75), compact))
+        .add(vec3(0.045, 0.038, 0.027).mul(gravel));
+      r = mix(r, max(0.74, r.mul(0.92)), compact);
+    }
     if (normalMapped) {
-      const normalSlice = textures.normalIndex[i] ?? -1;
-      let n: AnyNode;
-      if (normalSlice >= 0) {
-        let sample = texture(textures.normals!, P.mul(scale)).depth(int(normalSlice));
-        if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
-        n = sample.xyz.mul(2).sub(1);
-      } else n = vec3(0, 0, 1);
+      const sample = normalSamples[i];
+      let n: AnyNode = sample ? sample.xyz.mul(2).sub(1) : vec3(0, 0, 1);
       const detailSlice = textures.detailIndex[i] ?? -1;
       if (layer.detail && detailSlice >= 0) {
         const d = layer.detail;
@@ -197,6 +231,7 @@ export function terrainComposite(
         r = mix(r, float(d.roughness), stamp.w);
       }
       if (forestFloorRelief) n = normalize(vec3(n.xy.mul(forestFloorRelief), n.z));
+      if (i === roadLayer && compact) n = normalize(vec3(n.xy.mul(compact.mul(-0.48).add(1).add(gravel.mul(0.32))), n.z));
       normalSum = normalSum.add(n.mul(w));
     }
     sum = sum.add(color.mul(w));

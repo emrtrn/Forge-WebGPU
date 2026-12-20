@@ -129,6 +129,15 @@ export function packTerrainLayerRoughness(albedo: TerrainLayerPixels | null, rou
   return { width, height, data };
 }
 
+/** Preserve the tangent normal's RGB and pack linear scan height into the unused alpha. */
+export function packTerrainLayerHeight(normal: TerrainLayerPixels, height: TerrainLayerPixels): TerrainLayerPixels {
+  const { width, height: rows } = normal;
+  const data = normal.data.slice();
+  const relief = resampleWrapped(height, width, rows);
+  for (let i = 0; i < width * rows; i++) data[i * 4 + 3] = relief[i * 4]!;
+  return { width, height: rows, data };
+}
+
 /** Decoded pixels per source texture and flip: rebuilds reuse them. */
 const decoded = new WeakMap<Texture, Map<boolean, { version: number; pixels: TerrainLayerPixels | null }>>();
 
@@ -181,7 +190,7 @@ function createCanvas(width: number, height: number): HTMLCanvasElement | Offscr
 }
 
 /** One layer's source: decoded pixels, or a texture read on demand. */
-export type TerrainLayerSource = TerrainLayerPixels | { readonly texture: Texture; readonly flipY: boolean } | null | undefined;
+export type TerrainLayerSource = (TerrainLayerPixels & { readonly anisotropy?: number }) | { readonly texture: Texture; readonly flipY: boolean } | null | undefined;
 
 export interface TerrainLayerArray {
   /** Null when no layer has a readable source: the material then samples no layer texture. */
@@ -192,7 +201,7 @@ export interface TerrainLayerArray {
 
 function pixelsOf(source: TerrainLayerSource): { pixels: TerrainLayerPixels; anisotropy: number } | null {
   if (!source) return null;
-  if ("data" in source) return { pixels: source, anisotropy: 1 };
+  if ("data" in source) return { pixels: source, anisotropy: source.anisotropy ?? 1 };
   const pixels = readTerrainLayerPixels(source.texture, source.flipY);
   return pixels ? { pixels, anisotropy: source.texture.anisotropy } : null;
 }

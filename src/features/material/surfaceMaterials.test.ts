@@ -45,4 +45,14 @@ describe("material assets for the renderer", () => {
     await expect(source({ schema: "forge.material/1", id: MATERIAL, shiny: true }).materials.build(MATERIAL)).rejects.toThrow(/no such field/);
     await expect(source({}, "forge.texture").materials.build(MATERIAL)).rejects.toThrow(/not a material/);
   });
+
+  test("terrain height maps use linear data and are optional for old materials", async () => {
+    const doc = createJsonAsset(MaterialAssetType, { terrainHeightTexture: TEXTURE }, MATERIAL).value;
+    const { materials, loads } = source(doc);
+    expect((await materials.terrainLayer(MATERIAL)).heightTexture).toBeNull();
+    expect(loads).toEqual([`${TEXTURE}:linear`]);
+    const old = source({ schema: "forge.material/1", id: MATERIAL });
+    expect((await old.materials.terrainLayer(MATERIAL)).heightTexture).toBeNull();
+    expect(old.loads).toEqual([]);
+  });
 });

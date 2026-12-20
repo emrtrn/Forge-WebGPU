@@ -69,6 +69,7 @@ export interface TerrainLayerMaterial {
   readonly normalTexture: Texture | null;
   /** Roughness map (linear, green); Forge packs it into the albedo's alpha. */
   readonly roughnessTexture: Texture | null;
+  readonly heightTexture?: Texture | null;
   /** Static detail; null when off (no detail normal map, Forge's rule) or when its map failed. */
   readonly detail: TerrainLayerDetail | null;
   readonly uvTiling: readonly [number, number];
@@ -156,7 +157,7 @@ export function createSurfaceMaterials(options: SurfaceMaterialOptions): Surface
       data![TEXTURE_KEYS] = [];
     },
     async terrainLayer(guid) {
-      const fields = (await data(guid)) as SurfaceMaterialData & { terrainMetersPerRepeat?: number; terrainDetail?: TerrainDetailFields | null };
+      const fields = (await data(guid)) as SurfaceMaterialData & { terrainMetersPerRepeat?: number; terrainHeightTexture?: string | null; terrainDetail?: TerrainDetailFields | null };
       const load = async (texture: string | null | undefined, colorSpace: "srgb" | "linear", slot: string): Promise<Texture | null> => {
         if (!texture) return null;
         try {
@@ -167,10 +168,11 @@ export function createSurfaceMaterials(options: SurfaceMaterialOptions): Surface
         }
       };
       const detailFields = fields.terrainDetail ?? null;
-      const [baseColorTexture, normalTexture, roughnessTexture, detailTexture] = await Promise.all([
+      const [baseColorTexture, normalTexture, roughnessTexture, heightTexture, detailTexture] = await Promise.all([
         load(fields.baseColorTexture, "srgb", "base colour texture"),
         load(fields.normalTexture, "linear", "normal map"),
         load(fields.roughnessTexture, "linear", "roughness map"),
+        load(fields.terrainHeightTexture, "linear", "terrain height map"),
         load(detailFields?.normalTexture, "linear", "detail normal map"),
       ]);
       const detail: TerrainLayerDetail | null = detailFields && detailTexture
@@ -193,6 +195,7 @@ export function createSurfaceMaterials(options: SurfaceMaterialOptions): Surface
         baseColorTexture,
         normalTexture,
         roughnessTexture,
+        heightTexture,
         detail,
         uvTiling: [fields.uvTiling[0], fields.uvTiling[1]],
         roughness: fields.roughness,
