@@ -1221,6 +1221,25 @@ Son galeri `.forge-cache/yuzey5-S21m4h/review-3/index.html`. Başlıklı gerçek
 
 **Kabul.** Kontrollü sürüşte kamera hareketinden kaynaklanan temas sıçraması yok. Görünen zeminle temas farkının p95 ve en yüksek değerleri yol sınıfına göre raporlanır. Elle yapılan düzenlemeler korunur ve eski dünyalar kendiliğinden yeniden üretilmez.
 
+**20 Aralık 2026 · Kalıcı yol kaynağı.** Yeni v3 World Builder brief'leri `regionalRoads: 1` taşır. Üretim, yol işlemlerini uygulama sırasıyla işler ve sonradan değişen kot ile boya kanallarını korur. `.roads.bin` arazi parçası seyrek yol düzeltmesini, tabliye aktörü bilgilerini, tile ve global harita revizyonlarını aynı kayıt işleminde yazar. Editör ve Play bu parçayı aynı terrain bağlayıcısında okur. Köprü düzeltmesi, kayıtlı konum ve boyutuyla eşleşen tabliye sahnede bulunduğunda uygulanır. Eski brief'ler işaret taşımadan yeniden üretilebilir. Eksik kaynak ve revizyon uyuşmazlığında kayıtlı tile'lar kullanılır. Elle yapılan arazi düzenlemesi çizimde yol düzeltmesini kaldırır ve kayıtta arazi tanımındaki işareti temizler. Çarpışma, oyuncu ve tekerlek teması, bitki dağılımı ile kayıt–geri alma kabulü açık.
+
+PriVillage kopyasında 46 yol ve 33.672 kot veya boya düzeltmesi kaydedildi. Sonraki işlemlerden etkilenen 6.095 köşede ilgili kanal korunuyor. Başlıklı WebGPU editörü ve editörden açılan Play aynı yol katmanını okudu. Play'de boya sayfalarının bekleyen işi sıfıra indi. Köprü başından 0,5 m içeride çizilen zemin tabliye üstünden 4,5 cm aşağıda ölçüldü. Yerel kayıt `.forge-cache/yuzey6-nghqHE/report.json`. Üretim ve brief'ten yeniden üretim testi aynı baytları verdi. Tile revizyonu ve elle kayıt için odaklı kontroller geçti.
+
+**20 Aralık 2026 · Yol bölgesinde fizik.** Patika zemini, çizimde kullanılan yol kesitinden aynı alt ızgarada örneklenir. Fizik odağındaki yol koridorlarında bölgesel heightfield'lar, çevrede kayıtlı arazi ızgarası kullanılır. Kamera LOD'u fizik ızgarasını değiştirmez. Kaplamalı yolun mesh çarpışması ve köprü tabliyesinin aktör çarpışması korunur. Tekerlek yüzey örnekleyicisi ortak yol boyasını arazi katmanlarının fizik profilleriyle değerlendirir. Akış sırasında ince ızgarayı bir Web Worker hazırlar. Kaynak geçersizleşirse bekleyen iş iptal edilir ve kayıtlı çarpışma geri yüklenir.
+
+Başlıklı WebGPU çalıştırmasında çizilen arazi ile fizik kotu karşılaştırıldı. Kayıtlı p95, aynı çizimin kayıtlı kaba ızgaraya göre kot farkıdır.
+
+| Kesit | Örnek | Kayıtlı p95 | Bölgesel p95 | Bölgesel en yüksek |
+| --- | ---: | ---: | ---: | ---: |
+| PriWild patika virajı | 284 | 3,40 cm | 0,05 cm | 0,05 cm |
+| PriWild dar patika | 186 | 4,52 cm | 0,05 cm | 0,06 cm |
+| PriVillage köy girişi, kaplama altındaki zemin | 767 | 0,02 cm | 0,02 cm | 0,02 cm |
+| PriVillage köprü başı, tabliye altındaki zemin | 88 | 6,11 cm | 0,02 cm | 0,02 cm |
+
+Köy girişinde aşağı yönlü temas ışını yol mesh'ine, köprü başında tabliyeye çarptı. Çizime verilen kaplama ve tabliye geometrileriyle ayrı karşılaştırmada en yüksek kot farkı her ikisinde 0,01 mm'nin altında kaldı. Köprüde arazi teması tabliyenin 4,5 cm altında kaldı. Dört kesitte kapsül teması bulundu. Sabit fizik odağında kamerayı yatayda 110 m ötelerken arazi ve üst temas kotları aynı kaldı. Bu referanslarda araç yüzeyi varsayılan tutuş profilini verdi. Ayrı çakıl profili, bölgesel boya ve temasla otomatik testte doğrulandı. Yerel kayıt `.forge-cache/yuzey6-collision-qkQNW1/collision.json`.
+
+Kullanıcı kalıcı yol kaynağı ve bölgesel çarpışma uygulamasını onayladı. Kontrollü yürüyüş ve sürüş, hava ve iz etkileri, bitki dağılımı ile elle düzenlemelerin kayıt ve geri alma kabulü açık.
+
 ##### Yüzey.7 · Yol performansı ve kalite profilleri
 
 - [ ] Başlıklı gerçek WebGPU'da aynı cihaz, 1080p High, DPR 1 ve sabit rota ile önce/sonra ölç. 1 km TGE karşılaştırmasını, 2 km PRI sahnelerini ve mevcut CPU aşımı olan 4 km Valley'yi ayrı raporla. Yürüyüş, hızlı sürüş ve ani kamera geçişi dahil olsun.
