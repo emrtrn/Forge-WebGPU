@@ -41,7 +41,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
         || x + radius > max[0] || z + radius > max[1]) continue;
       if (terrain.ocean && terrain.ocean.distance(x, z) < radius + 8 + (coast ? COAST_ROCK_REACH : 0)) continue;
       const water = terrain.water(x, z), lake = terrain.lake(x, z);
-      if ((water && water.distance < water.course.width / 2 + radius + 4) || (lake && lake.inside > -radius - 4)) continue;
+      if ((water && water.distance < water.halfWidth + radius + 4) || (lake && lake.inside > -radius - 4)) continue;
       if (reserved.some(({ center, radius: margin }) => Math.hypot(x - center[0], z - center[1]) < margin + radius)) continue;
       const angle = selection.character === "terraced"
         ? (hash(seed, 0, 0, 5) / 2 ** 32 * 0.9 + roll(4) * 0.1) * Math.PI

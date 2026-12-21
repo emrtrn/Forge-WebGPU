@@ -9,7 +9,9 @@
  * Pure and deterministic.
  */
 import type { WorldTerrainLayerDef, WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
-import { WATER_BED_MARGIN, type BriefTerrain, type WaterCourse } from "../briefTerrain.ts";
+import type { BriefTerrain, WaterCourse } from "../briefTerrain.ts";
+import { riverBedAt, riverDistances, WATER_BED_MARGIN } from "../riverBed.ts";
+import { RIVER_BANK_REACH } from "../../water/riverRibbon.ts";
 import { fbm } from "../noise.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { briefToWorld, type WorldBrief } from "../worldBrief.ts";
@@ -75,7 +77,7 @@ function smoothstep(value: number): number {
  */
 function wetGround(terrain: BriefTerrain, x: number, z: number): number {
   const hit = terrain.water(x, z);
-  const river = hit ? 1 - smoothstep((hit.distance - (hit.course.width / 2 + WATER_BED_MARGIN)) / 3) : 0;
+  const river = hit ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
   const lake = terrain.lake(x, z);
   const [reach, fade] = PILOT_TUNING.lakeShore;
   const shore = lake ? 1 - smoothstep((-lake.inside - reach) / fade) : 0;
@@ -138,12 +140,43 @@ export function paintWeights(
   };
 }
 
+/** Cover each interval's widest bank, allowing a metre for the terrain grid. */
+function ribbonWidths(course: WaterCourse): number[] {
+  const { anchors, sections, width } = course;
+  const widths = anchors.map(() => width);
+  if (!sections) return widths;
+  const arc = riverDistances(course.points);
+  const inlet = course.water.outlet === "ocean";
+  let station = 0;
+  for (let i = 0; i < anchors.length - (inlet ? 2 : 1); i++) {
+    const start = arc[anchors[i]!]!, end = arc[anchors[i + 1]!]!;
+    const fixedEnd = inlet && i === anchors.length - 3;
+    const cover = (d: number) => {
+      const s = riverBedAt(sections, d);
+      const extra = Math.max(s.left + s.leftBank, s.right + s.rightBank) + 1 - RIVER_BANK_REACH - width;
+      if (extra <= 0) return;
+      if (fixedEnd) {
+        // Linear interpolation to the fixed inlet width.
+        if (d < end) widths[i] = Math.max(widths[i]!, width + extra * (end - start) / (end - d));
+      } else {
+        widths[i] = Math.max(widths[i]!, width + extra);
+        widths[i + 1] = Math.max(widths[i + 1]!, width + extra);
+      }
+    };
+    cover(start);
+    while (sections.distance[station]! < end) cover(sections.distance[station++]!);
+    cover(end);
+  }
+  return widths;
+}
+
 /** A water line as a terrain spline at the water surface; its river actor reads it. */
 export function waterSpline(course: WaterCourse): WorldTerrainSpline {
+  const widths = ribbonWidths(course);
   const points = course.anchors.map((anchor, index) => ({
     id: `p${index}`,
     position: [course.points[anchor]![0], Number(course.surface[anchor]!.toFixed(3)), course.points[anchor]![1]] as [number, number, number],
-    width: course.width,
+    width: widths[index]!,
     falloff: PILOT_TUNING.waterFalloff,
   }));
   return {
@@ -249,12 +282,17 @@ export function scatterRocks(
   }
   // Rivers only: a lake is not a course, its shore rocks are its ecosystem's (PLE-03), so it never gets both.
   const { courses } = terrain;
+  const arcs = courses.map(c => c.sections && riverDistances(c.points));
   for (let index = 0, tries = 0; courses.length && index < counts.water && tries < 5000; tries += 1) {
-    const course = courses[Math.floor(random() * courses.length)]!;
+    const river = Math.floor(random() * courses.length);
+    const course = courses[river]!;
     const at = Math.min(course.points.length - 2, Math.floor(random() * (course.points.length - 1)));
     const [a, b] = [course.points[at]!, course.points[at + 1]!];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const offset = (random() < 0.5 ? -1 : 1) * (course.width / 2 + 0.5 + random() * 4);
+    const sign = random() < 0.5 ? -1 : 1;
+    const section = course.sections && riverBedAt(course.sections, arcs[river]![at]!);
+    const halfWidth = section ? (sign < 0 ? section.left : section.right) - WATER_BED_MARGIN : course.width / 2;
+    const offset = sign * (halfWidth + 0.5 + random() * 4);
     const spot: WorldPoint = [a[0] - (b[1] - a[1]) / length * offset, a[1] + (b[0] - a[0]) / length * offset];
     if (inside(spot, 10)) rock(`rock-river-${index++}`, spot, "river");
   }
@@ -287,7 +325,7 @@ export function scatterOutcrops(
     if (slope < minSlopeDeg) continue;
     if (settlements.some(([x, z, reach]) => Math.hypot(at[0] - x, at[1] - z) < reach)) continue;
     const water = terrain.water(at[0], at[1]);
-    if ((water && water.distance < water.course.width / 2 + 12) || terrain.lake(at[0], at[1]) || (terrain.ocean && oceanLandDistance(terrain.ocean, ...at) < 32)) continue;
+    if ((water && water.distance < water.halfWidth + 12) || terrain.lake(at[0], at[1]) || (terrain.ocean && oceanLandDistance(terrain.ocean, ...at) < 32)) continue;
     const variant = slope >= minSlopeDeg + 10 ? "high" : "slope";
     const pick = random();
     const [low, high] = PILOT_TUNING.rockScale[variant];

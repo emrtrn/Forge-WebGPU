@@ -798,7 +798,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       const height = sampleHeight(...at);
       if (height === null || obstacles?.pointBlocked(at)) continue;
       const river = ground.water(...at), lake = ground.lake(...at);
-      if ((river && river.distance <= river.course.width / 2) || (lake && lake.inside >= 0)
+      if ((river && river.distance <= river.halfWidth) || (lake && lake.inside >= 0)
         || (ground.ocean && (height <= ground.ocean.surfaceLevel || oceanLandDistance(ground.ocean, ...at) <= 0))) continue;
       const scale = 0.35 + 0.55 * pick("scale") ** 2;
       recipe.generatedBy.placements[id] = { stage: module.formation };

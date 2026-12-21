@@ -40,7 +40,7 @@ export function settlementTrees(
     if (pads.some((pad) => padWeight(pad, at[0], at[1]) > 0)) return false;
     if (roads.some(([a, b]) => segmentDistance(at, a, b) < CLEAR.road)) return false;
     const river = terrain.water(at[0], at[1]), lake = terrain.lake(at[0], at[1]);
-    if (river && river.distance < river.course.width / 2 + CLEAR.water) return false;
+    if (river && river.distance < river.halfWidth + CLEAR.water) return false;
     if (lake && lake.inside > -CLEAR.water) return false;
     return !terrain.ocean || oceanLandDistance(terrain.ocean, ...at) > CLEAR.water;
   };

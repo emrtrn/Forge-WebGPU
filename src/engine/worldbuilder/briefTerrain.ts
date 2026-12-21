@@ -46,6 +46,7 @@ import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeB
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import { islandMountainWeight } from "./islandRelief.ts";
 import { RIFFLE, RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
+import { riverBedAt, riverBedSections, riverDepthShare, riverDistances, WATER_BANK, WATER_BED_MARGIN, type RiverBedSections } from "./riverBed.ts";
 import { createCoastTerrain } from "./geologyCoast.ts";
 import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
@@ -60,10 +61,7 @@ import {
   type WorldBrief,
 } from "./worldBrief.ts";
 
-/** The bed is this much wider than the water on each side, metres. */
-export const WATER_BED_MARGIN = 1;
-/** Distance over which the bed eases into its banks, metres; the valley floor is flat as far. */
-export const WATER_BANK = 7;
+export { WATER_BANK, WATER_BED_MARGIN };
 /** Share of the hills' height kept on the ground the mountains stay off. */
 export const HILLS_KEPT_CLEAR = 0.35;
 /** Four-octave fbm rarely leaves ±0.4: this brings the hills to about ±`height`. */
@@ -130,12 +128,17 @@ export interface WaterCourse {
   side: number[];
   /** Steps in the level, downstream: where a waterfall belongs. */
   falls: RiverFall[];
+  sections?: RiverBedSections;
 }
 
 export interface WaterHit {
   course: WaterCourse;
   /** Horizontal distance from the centreline. */
   distance: number;
+  /** Local half widths and bank slope length on this side. */
+  halfWidth: number;
+  halfBed: number;
+  bank: number;
   /** Water surface height at the closest centreline point. */
   surface: number;
   bed: number;
@@ -431,6 +434,7 @@ export function createBriefTerrain(
     });
   }
   const profiles = riverProfiles(lines, ground);
+  const sills = new Map<BriefWater, number>();
   const courses = lines.map(({ water, halfBed }, index): WaterCourse => {
     const { points, anchors, level, side, falls, surface: fitted } = profiles[index]!;
     // No river lies below the sea: one that joins another at its mouth would read the sea bed.
@@ -454,6 +458,7 @@ export function createBriefTerrain(
         const sill = SILL + halfBed + 2;
         const shore = -lakeBedDistance(lake.polygon, x, z) - sill;
         const t = smoothstep(Math.min(upstream / reach, shore / Math.max(1, reach - sill)));
+        if (brief.riverBeds === 1 && t < 1) sills.set(water, i);
         bed[i] = surface[i]! - (MOUTH_DEPTH + (depth - MOUTH_DEPTH) * t);
       }
     }
@@ -478,7 +483,7 @@ export function createBriefTerrain(
   });
 
   /** The closest point of each course within reach. */
-  const nearby = (x: number, z: number): WaterHit[] => {
+  const projections = (x: number, z: number) => {
     const best = new Map<number, { distance: number; index: number; t: number }>();
     const [cx, cz] = [cell(x), cell(z)];
     for (let dx = -1; dx <= 1; dx += 1) {
@@ -495,12 +500,46 @@ export function createBriefTerrain(
         }
       }
     }
-    return [...best].map(([courseIndex, { distance, index, t }]) => {
+    return best;
+  };
+
+  const arcs = brief.riverBeds === 1 ? courses.map(c => riverDistances(c.points)) : [];
+  if (brief.riverBeds === 1) {
+    const joints = courses.map((): number[] => []);
+    courses.forEach((course, i) => {
+      if (inlets.has(course.water)) return;
+      for (const [j, hit] of projections(...course.points.at(-1)!)) {
+        if (i === j || hit.distance > courses[j]!.width / 2) continue;
+        const arc = arcs[j]!, { index, t } = hit;
+        joints[j]!.push(arc[index]! + (arc[index + 1]! - arc[index]!) * t);
+      }
+    });
+    courses.forEach((course, i) => {
+      const arc = arcs[i]!, sill = sills.get(course.water);
+      const mouth = course.water.outlet === "ocean" ? arc.at(-2)! :
+        sill === undefined ? Infinity : Math.min(arc[sill]!, arc.at(-1)! - RIFFLE - SILL);
+      course.sections = riverBedSections({ ...course, arc, ground, seed: seed + i, joints: joints[i]!, mouth });
+    });
+  }
+
+  const nearby = (x: number, z: number): WaterHit[] =>
+    [...projections(x, z)].map(([courseIndex, { distance, index, t }]) => {
       const course = courses[courseIndex]!;
       const lerp = (values: number[]): number => values[index]! + (values[index + 1]! - values[index]!) * t;
-      return { course, distance, surface: lerp(course.surface), bed: lerp(course.bed), level: lerp(course.level), side: lerp(course.side) };
+      const surface = lerp(course.surface), bed = lerp(course.bed), level = lerp(course.level), side = lerp(course.side);
+      const section = course.sections && riverBedAt(course.sections, lerp(arcs[courseIndex]!));
+      if (!section || section.hold === 1) {
+        const halfWidth = course.width / 2;
+        return { course, distance, surface, bed, level, side, halfWidth, halfBed: halfWidth + WATER_BED_MARGIN, bank: WATER_BANK };
+      }
+      const a = course.points[index]!, b = course.points[index + 1]!;
+      const right = (b[0] - a[0]) * (z - a[1]) >= (b[1] - a[1]) * (x - a[0]);
+      const halfBed = right ? section.right : section.left;
+      const bank = right ? section.rightBank : section.leftBank;
+      const share = riverDepthShare(section, right ? distance : -distance);
+      return { course, distance, surface, bed: surface - (surface - bed) * share, level, side,
+        halfWidth: halfBed - WATER_BED_MARGIN, halfBed, bank };
     });
-  };
 
   /** Ground with the river valleys and beds carved in. */
   const riverCarved = !courses.length ? ground : (x: number, z: number, skip?: WaterLake): number => {
@@ -508,12 +547,11 @@ export function createBriefTerrain(
     const all = nearby(x, z);
     const hits = skip ? all.filter(hit => inlets.get(hit.course.water) !== skip) : all;
     for (const hit of hits) {
-      const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
-      result = Math.min(result, riverValley(result, hit.level, hit.distance - halfBed, WATER_BANK, hit.side));
+      const side = hit.course.sections ? Math.min(hit.side, RIVER_REACH - hit.halfBed - hit.bank) : hit.side;
+      result = Math.min(result, riverValley(result, hit.level, hit.distance - hit.halfBed, hit.bank, side));
     }
     for (const hit of hits) {
-      const halfBed = hit.course.width / 2 + WATER_BED_MARGIN;
-      const weight = 1 - smoothstep((hit.distance - halfBed) / WATER_BANK);
+      const weight = 1 - smoothstep((hit.distance - hit.halfBed) / hit.bank);
       if (weight > 0) result = Math.min(result, result + (hit.bed - result) * weight);
     }
     return result;
@@ -544,7 +582,7 @@ export function createBriefTerrain(
       }
       // Don't shave the sill off where the wet margin crosses the channel.
       if (inside < 0 && inside >= -SILL && target < lake.surface + 0.05 && inlets.size &&
-        nearby(x, z).some(hit => inlets.get(hit.course.water) === lake && hit.distance <= hit.course.width / 2 + WATER_BED_MARGIN)) {
+        nearby(x, z).some(hit => inlets.get(hit.course.water) === lake && hit.distance <= hit.halfBed)) {
         target = lake.surface + 0.05;
       }
       result = Math.min(result, target);

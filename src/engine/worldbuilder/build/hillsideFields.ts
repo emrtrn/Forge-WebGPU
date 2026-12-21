@@ -61,7 +61,7 @@ export function hillsideFields(input: MaskInput, cover: GroundCover, density: Co
       if (fieldAt(roadDistance, x, z) < CLEAR.road + CELL / 2 || fieldAt(lotDistance, x, z) < CLEAR.lot + CELL / 2) return true;
       if (recipe.protectedRegions.some(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1])) return true;
       const river = ground.water(x, z), lake = ground.lake(x, z);
-      if ((river && river.distance < river.course.width / 2 + CLEAR.water) || (lake && lake.inside > -CLEAR.water)) return true;
+      if ((river && river.distance < river.halfWidth + CLEAR.water) || (lake && lake.inside > -CLEAR.water)) return true;
       if (ground.ocean && oceanLandDistance(ground.ocean, x, z) < CLEAR.water) return true;
       return result.fields.some(({ outline }) => insidePolygon(x, z, outline));
     };

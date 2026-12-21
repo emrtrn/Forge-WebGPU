@@ -33,7 +33,6 @@
  */
 import { isId, type AssetId } from "../../core/index.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
-import { WATER_BED_MARGIN } from "./briefTerrain.ts";
 import type { GeneratedSources } from "./generatedModels.ts";
 import { oceanBeachWeight } from "./island.ts";
 import { rimForest } from "./edgeRim.ts";
@@ -660,7 +659,7 @@ export function coverPaint(
   return (x, z, slopeDeg, height) => {
     const weights = new Array<number>(cover.layers.length).fill(0);
     const hit = terrain.water(x, z);
-    const river = hit ? 1 - smoothstep((hit.distance - (hit.course.width / 2 + WATER_BED_MARGIN)) / 3) : 0;
+    const river = hit ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
     const lake = terrain.lake(x, z);
     const shore = lake ? 1 - smoothstep((-lake.inside - 3) / 4) : 0;
     const coast = terrain.ocean ? oceanBeachWeight(terrain.ocean, x, z) : 0;
@@ -710,7 +709,7 @@ export function coverPaint(
     // The waterside band: its own paint, and its trees.
     let side = 0;
     if (cover.waterside && roles.waterside) {
-      const near = Math.min(hit ? hit.distance - hit.course.width / 2 : Infinity, lake ? -lake.inside : Infinity);
+      const near = Math.min(hit ? hit.distance - hit.halfWidth : Infinity, lake ? -lake.inside : Infinity);
       side = 1 - smoothstep((near - cover.waterside.width) / 15);
       forest = Math.max(forest, side * cover.waterside.trees * smoothstep((watersideGap - 10) / 20));
     }

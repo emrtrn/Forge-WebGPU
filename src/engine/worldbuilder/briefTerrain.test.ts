@@ -10,6 +10,10 @@ import { lakeBedDistance } from "../terrain/lakeBed.ts";
 import { splineToPolyline } from "../terrain/landscape.ts";
 import { createBriefTerrain, type BriefTerrain } from "./briefTerrain.ts";
 import { waterSpline } from "./build/temporarySteps.ts";
+import { buildRiverWaterRibbon } from "../water/riverRibbon.ts";
+import { worldGeologySelection } from "./geologyProfile.ts";
+import { riverBedAt, riverDistances } from "./riverBed.ts";
+import { BRIDGE_BANK_REACH } from "./bridges.ts";
 import { randomWorldBrief } from "./randomWorld.ts";
 import { normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
@@ -150,6 +154,83 @@ export function registerBriefTerrainTests(check: Check): void {
 }
 
 registerBriefTerrainTests(test as unknown as Parameters<typeof registerBriefTerrainTests>[0]);
+
+/** Lazily sample the two triangles of each 2 m terrain cell. */
+function terrainGrid(terrain: BriefTerrain) {
+  const heights = new Map<string, number>();
+  const read = (x: number, z: number) => {
+    const key = `${x},${z}`;
+    if (!heights.has(key)) heights.set(key, terrain.height(x, z));
+    return heights.get(key)!;
+  };
+  return (x: number, z: number) => {
+    const a = 2 * Math.floor(x / 2), b = 2 * Math.floor(z / 2);
+    const u = (x - a) / 2, v = (z - b) / 2;
+    const east = read(a + 2, b), south = read(a, b + 2);
+    return u + v <= 1 ? read(a, b) * (1 - u - v) + east * u + south * v
+      : read(a + 2, b + 2) * (u + v - 1) + east * (1 - v) + south * (1 - u);
+  };
+}
+
+test("2 km valley: organic beds preserve the fitted river and meet both ribbon edges on the terrain grid", () => {
+  const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+    id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
+    rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology: worldGeologySelection("auto", "granite"),
+  }).brief);
+  assert.ok(brief, issues.join(", "));
+  assert.equal(brief.riverBeds, 1);
+  const terrain = createBriefTerrain(brief);
+  const legacy = { ...brief };
+  delete legacy.riverBeds;
+  const plain = createBriefTerrain(legacy);
+  const [course] = terrain.courses;
+  assert.ok(course?.sections && course.falls.length);
+  const { sections, ...profile } = course;
+  assert.deepEqual(profile, plain.courses[0]);
+  const spline = waterSpline(course);
+  assert.ok(spline.points.every(p => p.width >= course.width) && spline.points.some(p => p.width > course.width));
+  const heightAt = terrainGrid(terrain);
+  const ribbon = buildRiverWaterRibbon(spline, { heightAt, widthScale: 1, surfaceLevel: spline.points[0]!.position[1], falls: { width: 1 } });
+  const columns = ribbon.uvs.findIndex((v, i) => i % 2 === 0 && v > 0) / 2;
+  assert.ok(columns >= 5);
+  const ends = [course.points[0]!, course.points.at(-1)!, ...course.falls.flatMap(f => [course.points[f.top]!, course.points[f.bottom]!])];
+  let checked = 0;
+  for (let i = 0; i < ribbon.bedDepths.length; i += columns) {
+    const offset = ribbon.lateralOffsets[i]!;
+    const x = ribbon.positions[3 * i]! + offset * ribbon.flowDirections[2 * i + 1]!;
+    const z = ribbon.positions[3 * i + 2]! - offset * ribbon.flowDirections[2 * i]!;
+    if (ends.some(([a, b]) => Math.hypot(x - a, z - b) < 24)) continue;
+    assert.ok(heightAt(x, z) < ribbon.positions[3 * i + 1]!, `dry centre at ${x},${z}`);
+    assert.ok(ribbon.bedDepths[i]! <= 0 && ribbon.bedDepths[i + columns - 1]! <= 0, `missing shore at ${x},${z}`);
+    checked++;
+  }
+  assert.ok(checked > 1000);
+
+  const arc = riverDistances(course.points);
+  let cuts = 0;
+  for (let i = 1; i < course.points.length - 1; i += 9) {
+    if (riverBedAt(sections, arc[i]!).hold === 1) continue;
+    const [x, z] = course.points[i]!, a = course.points[i - 1]!, b = course.points[i + 1]!;
+    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    const reach = course.width / 2 + BRIDGE_BANK_REACH;
+    let previous: number | undefined;
+    for (let k = -20 * reach; k <= 20 * reach; k++) {
+      const h = terrain.height(x - dz / length * k / 20, z + dx / length * k / 20);
+      if (previous !== undefined) assert.ok(Math.abs(h - previous) < .06, `height step at point ${i}, offset ${k / 20}`);
+      previous = h;
+    }
+    cuts++;
+  }
+  assert.ok(cuts > 60);
+  let outside = 0;
+  for (let x = -200; x <= 200; x += 10) for (let z = -950; z <= 950; z += 10) {
+    const hit = plain.water(x, z);
+    if (hit && hit.distance <= hit.halfWidth + BRIDGE_BANK_REACH + hit.side) continue;
+    assert.equal(terrain.height(x, z), plain.height(x, z));
+    outside++;
+  }
+  assert.ok(outside > 3000);
+});
 
 const pond = {
   id: "pond", kind: "lake",
