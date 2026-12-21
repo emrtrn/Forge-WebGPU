@@ -7,6 +7,16 @@ function limitSpeed(ratio: number): number {
   return ratio;
 }
 
+/** Metres the current covers at the authored speed while it runs down a chain at its local ones. */
+export function riverTravel(distance: ArrayLike<number>, multiplier: ArrayLike<number>): number[] {
+  const travel = [0];
+  for (let i = 1; i < distance.length; i++) {
+    const slowness = (1 / multiplier[i - 1]! + 1 / multiplier[i]!) / 2;
+    travel.push(travel[i - 1]! + (distance[i]! - distance[i - 1]!) * slowness);
+  }
+  return travel;
+}
+
 /** Distances are nondecreasing arc lengths in metres along one chain. */
 export function riverFlowMultipliers({ distance, area, held }: {
   distance: ArrayLike<number>;

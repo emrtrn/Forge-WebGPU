@@ -21,6 +21,23 @@ const inlandReflectionMode = enumOf(["off", "environment", "planar", "ssr"], {
   hint: "Environment yalnız gökyüzünü yansıtır. Planar sahneyi su düzleminden yeniden çizer. SSR ekranda görünenleri yansıtır, ekran dışında gökyüzüne döner; kalite profilinin su kalitesi Low iken kapanır.",
 });
 
+/** The water of a lake and a river (render/water/inlandWater.ts). */
+const inlandLook = {
+  ...appearance,
+  shallowColor: color({ default: "#779a82" }),
+  deepColor: color({ default: "#234f4b" }),
+  absorptionDistance: num({ min: 0.01, max: 100, default: 2 }),
+  roughness: num({ min: 0.04, max: 1, default: 0.2 }),
+  reflectionMode: inlandReflectionMode,
+  reflectionStrength: num({ min: 0, max: 2, default: 0.34 }),
+  opacity: num({ min: 0, max: 1, default: 0.35 }),
+  bedVisibility: num({ min: 0, max: 1, default: 0.9 }),
+  normalScale: num({ min: 0.05, max: 20, default: 1 }),
+  surfaceStrength: num({ min: 0, max: 2, default: 2 }),
+  refractionStrength: num({ min: 0, max: 2, default: 0.65 }),
+  shoreBlendDepth: num({ min: 0, max: 2, default: 0.25 }),
+};
+
 const shoreWetness = {
   shoreWetness: bool({ default: true }),
   shoreWetnessWidth: num({ min: 0.2, max: 4, default: 1, label: "Shore Wetness Width (m)" }),
@@ -103,20 +120,8 @@ export const Lake = defineComponent("forge.lake", 1, {
     shoreLayer: text({ label: "Shore Paint Layer" }),
     shorePaint: num({ min: 0, max: 1, default: 0.7, label: "Shore Paint Strength" }),
   }, { label: "Lake Bed" }),
-  ...appearance,
-  shallowColor: color({ default: "#779a82" }),
-  deepColor: color({ default: "#234f4b" }),
-  absorptionDistance: num({ min: 0.01, max: 100, default: 2 }),
-  roughness: num({ min: 0.04, max: 1, default: 0.2 }),
-  reflectionMode: inlandReflectionMode,
-  reflectionStrength: num({ min: 0, max: 2, default: 0.34 }),
-  opacity: num({ min: 0, max: 1, default: 0.35 }),
-  bedVisibility: num({ min: 0, max: 1, default: 0.9 }),
-  normalScale: num({ min: 0.05, max: 20, default: 1 }),
-  surfaceStrength: num({ min: 0, max: 2, default: 2 }),
+  ...inlandLook,
   rippleSpeed: num({ min: 0, max: 10, default: 2 }),
-  refractionStrength: num({ min: 0, max: 2, default: 0.65 }),
-  shoreBlendDepth: num({ min: 0, max: 2, default: 0.25 }),
   ...shoreWetness,
   foamStrength: num({ min: 0, max: 2, default: 0.7 }),
   foamWidth: num({ min: 0.2, max: 4, default: 1 }),
@@ -125,7 +130,10 @@ export const Lake = defineComponent("forge.lake", 1, {
   ...shoreMotion,
 }, { label: "Lake", hint: "XZ konumu havza tohumu, Y konumu su kotudur.", spatial: true });
 
-export const River = defineComponent("forge.river", 1, {
+/** The river's look before it shared the lake's water: a value nobody changed takes the shared default. */
+const FIRST_RIVER_LOOK: Readonly<Record<string, unknown>> = { shallowColor: "#32a69a", deepColor: "#073448", absorptionDistance: 9, roughness: 0.16, reflectionStrength: 1 };
+
+export const River = defineComponent("forge.river", 2, {
   terrain: actorRef({ label: "Terrain" }),
   spline: text({ label: "Terrain Spline" }),
   surfaceOffset: num({ min: -10_000, max: 10_000, default: 0, label: "Surface Offset (m)" }),
@@ -146,10 +154,12 @@ export const River = defineComponent("forge.river", 1, {
     mistSize: num({ min: 0.3, max: 3, default: 1, label: "Mist Size", hint: "Su sisi bulutlarının boyu." }),
     sprayBrightness: num({ min: 0, max: 4, default: 1, slider: [0, 2], label: "Spray Brightness", hint: "Tellerin ve su sisinin parlaklığı; rengi havanın ve sisin renginden gelir." }),
   }, { label: "Waterfalls" }),
-  ...appearance,
-  reflectionMode: inlandReflectionMode,
+  ...inlandLook,
   ...shoreWetness,
-}, { label: "River", hint: "Terrain üzerindeki su spline'ını kullanır." });
+}, {
+  label: "River", hint: "Terrain üzerindeki su spline'ını kullanır.",
+  migrations: { 1: (data) => Object.fromEntries(Object.entries(data).filter(([key, value]) => FIRST_RIVER_LOOK[key] !== value)) },
+});
 
 export type OceanData = ComponentData<typeof Ocean>;
 export type LakeData = ComponentData<typeof Lake>;

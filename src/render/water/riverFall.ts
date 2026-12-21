@@ -44,6 +44,8 @@ export function createRiverFallNodes(look: RiverFallLook, foamTexture: Texture, 
     return vec3(foam, cover, foot);
   })().toVar();
   return {
+    /** 1 on the sheet, 0 on the river. */
+    share: fall.x,
     /** The river's foam with the sheet's own and the boil at its foot. */
     foam: (river: ShaderNode): ShaderNode => clamp(mix(river, masks.x, fall.x).add(masks.z), 0, 1),
     /** Opacity of the sheet between its strands; 1 on the river. */

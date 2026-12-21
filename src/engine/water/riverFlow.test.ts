@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { riverFlowMultipliers } from "./riverFlow.ts";
+import { riverFlowMultipliers, riverTravel } from "./riverFlow.ts";
 
 function section(distance: number): number {
   if (distance >= 10 && distance <= 25) return 8;
@@ -51,4 +51,13 @@ test("dry gaps borrow neighbouring speeds and extreme sections stay within the c
   assert.ok(speed.every((value) => value >= 0.5 && value <= 1.8));
   assert.ok(speed[18]! > 1.79);
   assert.ok(speed[75]! < 0.51);
+});
+
+test("a pattern moving along the travel at the authored speed runs at each reach's own speed", () => {
+  const distance = [0, 10, 20, 24, 44], multiplier = [1, 1, 2, 2, 0.5];
+  const travel = riverTravel(distance, multiplier);
+  assert.equal(travel[1], 10);
+  // The local speed over the authored one is metres of river per metre of travel.
+  assert.equal((distance[3]! - distance[2]!) / (travel[3]! - travel[2]!), 2);
+  assert.ok(travel.every((value, i) => i === 0 || value > travel[i - 1]!));
 });

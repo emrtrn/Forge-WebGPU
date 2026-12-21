@@ -7,7 +7,7 @@ import { createLakeFixture } from "../../engine/water/lakeTestFixture.ts";
 import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import type { createWaterMaterial } from "../../render/water/waterMaterial.ts";
 import binding from "./render.ts";
-import { Lake, type LakeData } from "./schema.ts";
+import { Lake, River, type LakeData } from "./schema.ts";
 
 test("live ice edits keep the built lake and its planar warmup on the same uniforms", async () => {
   const { def, tiles } = createLakeFixture();
@@ -83,4 +83,10 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
       expect(surface.material.version).toBe(version);
     } finally { planar.dispose(); }
   } finally { instance.dispose!(); loader.mockRestore(); }
+});
+
+test("an older river takes the shared water unless its look was authored", () => {
+  const migrate = River.migrations![1]!;
+  expect(migrate({ flowSpeed: 2, shallowColor: "#32a69a", absorptionDistance: 9 })).toEqual({ flowSpeed: 2 });
+  expect(migrate({ shallowColor: "#102030", absorptionDistance: 4 })).toEqual({ shallowColor: "#102030", absorptionDistance: 4 });
 });

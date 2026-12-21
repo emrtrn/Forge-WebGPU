@@ -49,6 +49,7 @@ import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrai
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
 import { airColor } from "../../render/materials/airColor.ts";
 import { createRiverFallSpray } from "../../render/water/riverFallSpray.ts";
+import type { RiverMaterialOptions } from "../../render/water/riverMaterial.ts";
 import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/waterMaterial.ts";
 import { OCEAN_SWASH_WIDTH } from "../../engine/water/shoreSwash.ts";
 import { createLakeShoreMotion, createOceanShoreMotion, swashGround, type ShoreMotion } from "../../render/water/shoreSwash.ts";
@@ -81,7 +82,7 @@ interface Surface {
   readonly lakeRipples?: { readonly query: LakeSurfaceQuery; readonly waves: LakeWaveParameters };
   readonly effect?: TerrainWaterEffect & { dispose?: () => void };
   readonly planar?: Pick<PuddleReflectionSettings, "level" | "normal">;
-  readonly disposeLake?: () => void;
+  readonly releaseTextures?: () => void;
   /** A lake's shape for its ecosystem (PLE-01); published when the surface goes live. */
   readonly lakeShape?: Omit<LakeShape, "version">;
   /** A river's shape for its ecosystem (PRE-13a); published the same way. */
@@ -191,7 +192,17 @@ export default defineRenderBinding({
       return { textures: guids.length === 2 && detail && surface ? { detail, surface } : null, release };
     }
 
-    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, lake?: LakeMaterialOptions, shore?: ShoreMotion, falls = 0) {
+    /** The starter pack's ripples, held once per body; without the pack the procedural bands carry the water alone. */
+    async function acquireRipples(kind: string): Promise<{ normal: Texture | null; release(): void }> {
+      if (ctx.resources.hasTexture?.(STARTER_WATER_NORMAL) === false) return { normal: null, release: () => {} };
+      const normal = await ctx.resources.texture(STARTER_WATER_NORMAL, "linear").catch((error: unknown) => {
+        if (!(error instanceof TextureNotFoundError)) console.warn(`forge render: ${kind} normal`, error);
+        return null;
+      });
+      return { normal, release: () => ctx.resources.release(resourceKey.texture(STARTER_WATER_NORMAL, "linear")) };
+    }
+
+    function makeMaterial(authored: AuthoredWater, ocean?: OceanView, inland: { lake?: LakeMaterialOptions; river?: RiverMaterialOptions } = {}, shore?: ShoreMotion, falls = 0) {
       sceneColor ??= createWaterSceneColor();
       return createWaterMaterial({
         ...(shore ? { shore } : {}),
@@ -201,10 +212,8 @@ export default defineRenderBinding({
           ocean: ocean.depth, oceanWaves: authored.data.waves, oceanSun: uniform(ctx.lighting.sunDirection),
           oceanSceneDepth: opaqueDepth(), cascades: ocean.simulation?.textures ?? [],
         } : {}),
-        ...(lake ? { lake } : {}),
-        waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : authored.data.waveHeight,
-        flowSpeed: authored.kind === "river" ? authored.data.flowSpeed : 0,
-        river: authored.kind === "river",
+        ...inland,
+        waveHeight: authored.kind === "ocean" ? Math.min(authored.data.waves.windSpeed / 22, 1) : 0,
         ...(authored.kind !== "ocean" && authored.data.reflectionMode === "ssr" ? { ssr: { sceneDepth: opaqueDepth(), quality: authored.data.reflectionQuality } } : {}),
         ...(authored.kind === "river" && falls > 0 ? { falls: authored.data.waterfalls } : {}),
         foamTexture: foamTexture ??= loadWaterFoamTexture(),
@@ -232,8 +241,8 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "disposeLake" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, lake?: LakeMaterialOptions): Surface {
-      const material = makeMaterial(authored, extra.ocean, lake, extra.shore, extra.falls);
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "releaseTextures" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
+      const material = makeMaterial(authored, extra.ocean, inland, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
       mesh.position.set(...anchor);
@@ -259,7 +268,7 @@ export default defineRenderBinding({
       surface.mesh.removeFromParent();
       surface.mesh.geometry.dispose();
       surface.material.dispose();
-      surface.disposeLake?.();
+      surface.releaseTextures?.();
       surface.spray?.dispose();
       surface.effect?.dispose?.();
       surface.ocean?.next?.controller.abort();
@@ -312,19 +321,11 @@ export default defineRenderBinding({
             return depth === null ? null : { depth, level: at.y, normal: [0, 1, 0] };
           };
           const data = authored.data;
-          const normalKey = resourceKey.texture(STARTER_WATER_NORMAL, "linear");
-          const hasNormal = ctx.resources.hasTexture?.(STARTER_WATER_NORMAL) !== false;
-          const releaseNormal = () => { if (hasNormal) ctx.resources.release(normalKey); };
-          const normal = hasNormal
-            ? await ctx.resources.texture(STARTER_WATER_NORMAL, "linear").catch((error: unknown) => {
-              if (!(error instanceof TextureNotFoundError)) console.warn("forge render: lake normal", error);
-              return null;
-            })
-            : null;
+          const ripples = await acquireRipples("lake");
           const ice = await acquireIceTextures();
           const connected = shape.coverage;
           const coverage = createLakeCoverage(connected);
-          const disposeLake = () => { coverage.dispose(); releaseNormal(); ice.release(); };
+          const releaseTextures = () => { coverage.dispose(); ripples.release(); ice.release(); };
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             signal.throwIfAborted();
@@ -358,11 +359,11 @@ export default defineRenderBinding({
               clarity: { absorptionDistance: data.absorptionDistance, bedVisibility: data.bedVisibility },
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
-              { effect, disposeLake, lakeShape, lakeRipples: { query, waves }, shore: motion },
-              { ...data, iceState, iceTextures: ice.textures, waves, normal, coverage, sceneDepth: opaqueDepth() });
+              { effect, releaseTextures, lakeShape, lakeRipples: { query, waves }, shore: motion },
+              { lake: { ...data, iceState, iceTextures: ice.textures, waves, normal: ripples.normal, coverage, sceneDepth: opaqueDepth() } });
           } catch (error) {
             effect?.dispose();
-            disposeLake();
+            releaseTextures();
             throw error;
           }
         }
@@ -390,8 +391,13 @@ export default defineRenderBinding({
           const query = new RiverSurfaceQuery(ribbon.surface, anchor);
           const sample = (x: number, z: number) => query.sampleAt(x, z);
           const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
-          geometry.setAttribute("waterCourse", new Float32BufferAttribute(ribbon.uvs.filter((_, index) => index % 2 === 0).map((u) => u * 3), 1));
-          geometry.setAttribute("waterFoam", new Float32BufferAttribute(ribbon.foamMasks, 1));
+          const flow = new Float32Array(ribbon.travel.length * 4), state = new Float32Array(ribbon.travel.length * 2);
+          for (const [i, travel] of ribbon.travel.entries()) {
+            flow.set([travel, ribbon.lateralOffsets[i]!, ribbon.flowDirections[i * 2]!, ribbon.flowDirections[i * 2 + 1]!], i * 4);
+            state.set([ribbon.foamMasks[i]!, ribbon.flowSpeedMultipliers[i]!], i * 2);
+          }
+          geometry.setAttribute("waterFlow", new BufferAttribute(flow, 4));
+          geometry.setAttribute("waterFoam", new BufferAttribute(state, 2));
           if (ribbon.falls.length) {
             geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
@@ -427,12 +433,14 @@ export default defineRenderBinding({
           };
           const shore = data.shoreWetness && data.shoreWetnessStrength > 0 ? (atlas: TerrainWaterAtlas) =>
             prepareRiverShoreWetness(query, data, atlas, work) : undefined;
+          const ripples = await acquireRipples("river");
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, riverShape, falls: ribbon.falls.length, ...(planar ? { planar } : {}) });
+              { ...extra, effect, riverShape, releaseTextures: ripples.release, falls: ribbon.falls.length, ...(planar ? { planar } : {}) },
+              { river: { ...data, normal: ripples.normal, sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
               building.delete(signal); // The warmup needs the host's first draw.
@@ -444,6 +452,7 @@ export default defineRenderBinding({
           } catch (error) {
             effect?.dispose();
             geometry.dispose();
+            ripples.release();
             throw error;
           }
         }
@@ -714,7 +723,7 @@ export default defineRenderBinding({
                 ocean.simulation = simulation;
                 ocean.quality = quality;
                 ocean.simulatedAt = -1;
-                surface.material = makeMaterial(surface.authored, ocean, undefined, surface.shore);
+                surface.material = makeMaterial(surface.authored, ocean, {}, surface.shore);
                 mesh.material = surface.material.material;
                 registerReflection(surface);
                 previousMaterial.dispose();

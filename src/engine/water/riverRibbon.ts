@@ -3,7 +3,7 @@ import type { Vec3 } from "../../core/index.ts";
 import { splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplinePolylineSample } from "../terrain/landscape.ts";
 import { RIVER_FALL_RUNOUT, riverFallSegments, shapeRiverFalls, type RiverFallShape } from "./riverFalls.ts";
 import type { RiverFall } from "./riverFallSpray.ts";
-import { riverFlowMultipliers } from "./riverFlow.ts";
+import { riverFlowMultipliers, riverTravel } from "./riverFlow.ts";
 import type { RiverSurfaceData } from "./riverSurface.ts";
 
 export interface RiverSegmentProfile {
@@ -25,6 +25,8 @@ export interface RiverWaterRibbonData {
   /** Signed metres from the centreline, for flow-aligned foam sampling. */
   lateralOffsets: number[];
   flowSpeedMultipliers: number[];
+  /** How far the current has come, in metres of a reach at the authored speed (riverTravel). */
+  travel: number[];
   indices: number[];
   falls: RiverFall[];
   /** Weight, lateral metres, age in seconds and normalized distance from the centre. */
@@ -307,6 +309,7 @@ export function buildRiverWaterRibbon(
   const foamMasks: number[] = [];
   const lateralOffsets: number[] = [];
   const flowSpeedMultipliers: number[] = [];
+  const travel: number[] = [];
   const indices: number[] = [];
   const valid: boolean[] = [];
   // Strip Foam has been retired. Keep the legacy data loadable, but do not
@@ -412,6 +415,10 @@ export function buildRiverWaterRibbon(
         for (let i = start; i < start + width; i++) flowSpeedMultipliers[i] = flowSpeedMultipliers[i]! * local[row]!;
       }
     }
+    const rowSpeed = chain.map((_, row) => Math.max(0.05, flowSpeedMultipliers[vertexBase + row * width]!));
+    for (const value of riverTravel(distance, rowSpeed)) {
+      for (let lateral = 0; lateral < width; lateral += 1) travel.push(value);
+    }
     for (const value of riverFoamTrail(distance, chainRapidness)) {
       for (let lateral = 0; lateral < width; lateral += 1) foamMasks.push(value);
     }
@@ -428,6 +435,6 @@ export function buildRiverWaterRibbon(
   const surface = { positions: surfacePositions, bedDepths: surfaceDepths, indices, flowDirections, flowSpeedMultipliers };
   return {
     bedDepths, positions, uvs, flowDirections, shoreDistances, waterDepths, rapidness, foamMasks, lateralOffsets,
-    flowSpeedMultipliers, indices, falls, fall, plunge, surface,
+    flowSpeedMultipliers, travel, indices, falls, fall, plunge, surface,
   };
 }
