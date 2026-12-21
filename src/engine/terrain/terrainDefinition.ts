@@ -142,5 +142,6 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
     ...(input.splines === undefined ? {} : { splines: normalizeTerrainSplines(input.splines) }),
     ...(input.geology === undefined ? {} : { geology: normalizeTerrainGeology(input.geology) }),
     ...(input.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
+    ...(input.regionalRivers === 1 ? { regionalRivers: 1 } : {}),
   };
 }

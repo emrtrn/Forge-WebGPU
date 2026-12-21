@@ -48,9 +48,11 @@ export interface SurfaceRegion extends Identity, Channels {
   /** Conservative world target and additive displacement for visibility, before influence. */
   readonly heightRange?: readonly [number, number];
   readonly heightDelta?: number;
+  readonly heightDeltaRange?: readonly [number, number];
   /** Parts of one continuous bed share a single height blend and must have the same priority. */
   readonly bedId?: string;
-  sample(x: number, z: number, base?: SurfacePoint): SurfaceEffect | null;
+  /** Absolute reconstructions can fade earlier generated detail back into their edges. */
+  sample(x: number, z: number, base?: SurfacePoint, generatedDelta?: number): SurfaceEffect | null;
 }
 
 export interface SurfacePoint {
@@ -340,6 +342,7 @@ export function createSurfaceQuery(regions: readonly SurfaceRegion[], bakedSourc
 
   return (x: number, z: number, base: SurfacePoint): SurfacePoint & { effects: SurfaceEffect[] } => {
     let { geometrySpacing, paintSpacing } = base;
+    let generatedDelta = 0;
     let weights: number[] | undefined;
     const effects: SurfaceEffect[] = [];
     const heights: SurfaceEffect[] = [];
@@ -350,7 +353,7 @@ export function createSurfaceQuery(regions: readonly SurfaceRegion[], bakedSourc
       const geometry = region.geometrySpacing !== undefined && region.geometrySpacing < base.geometrySpacing;
       const colour = region.paintSpacing !== undefined && region.paintSpacing < base.paintSpacing;
       if (!geometry && !colour) continue;
-      const hit = region.sample(x, z, base);
+      const hit = region.sample(x, z, base, generatedDelta);
       if (!hit) continue;
       const effect: SurfaceEffect = { id: hit.id, distance: hit.distance, influence: hit.influence };
       if (colour && hit.targetWeights) {
@@ -371,7 +374,10 @@ export function createSurfaceQuery(regions: readonly SurfaceRegion[], bakedSourc
       if (geometry) {
         geometrySpacing = Math.min(geometrySpacing, region.geometrySpacing!);
         if (hit.targetHeight !== undefined) effect.targetHeight = hit.targetHeight;
-        if (hit.heightDelta !== undefined) effect.heightDelta = hit.heightDelta;
+        if (hit.heightDelta !== undefined) {
+          effect.heightDelta = hit.heightDelta;
+          if (region.discardOnEdit) generatedDelta += hit.heightDelta * hit.influence;
+        }
         // A bed occupies its first contributing id's slot at the shared priority. Blend the
         // influence-weighted mean target once at maximum coverage. Paint keeps its own id order.
         if (region.bedId === undefined) heights.push(effect);

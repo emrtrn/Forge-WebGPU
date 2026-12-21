@@ -116,7 +116,7 @@ function cellHeights(tile: TerrainTileData, cx: number, cz: number): [number, nu
 }
 
 /** Surface height relative to the terrain datum inside one cell (no origin offset). */
-function heightInCell(ha: number, hb: number, hc: number, hd: number, fx: number, fz: number): number {
+export function heightInCell(ha: number, hb: number, hc: number, hd: number, fx: number, fz: number): number {
   if (fx + fz <= 1) return ha + (hb - ha) * fx + (hc - ha) * fz;
   return hd + (hc - hd) * (1 - fx) + (hb - hd) * (1 - fz);
 }

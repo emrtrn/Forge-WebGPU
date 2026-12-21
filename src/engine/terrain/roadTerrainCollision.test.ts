@@ -4,8 +4,11 @@ import { createServices, type ActorId, type Vec3 } from "../../core/index.ts";
 import { primitiveColliderDesc } from "../physics/physicsBodies.ts";
 import type { RayCast } from "../physics/physicsCasts.ts";
 import { StaticCollisionSourceKey } from "../physics/physicsService.ts";
+import { riverGroundSignature, riverRegions, RIVER_BLOCK_SAMPLES } from "./riverGround.ts";
+import { terrainHeightAt } from "./terrainHeightQuery.ts";
+import { createFlatWorldTerrain } from "./worldTerrainCreate.ts";
 import { createRoadTerrainCollision } from "./roadTerrainCollision.ts";
-import { createBrushRegion, type SurfaceRegion } from "./surfaceRegions.ts";
+import { createBrushRegion, createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { createTerrainResidency, TerrainPhysicsFocusKey } from "./terrainResidency.ts";
 import { createFlatTerrainTile, tileKey, type WorldTerrainDef } from "./terrainTypes.ts";
 import { landscapeColliderActorId } from "./worldTerrainActor.ts";
@@ -129,5 +132,42 @@ test("regional terrain contacts cross tile and resolution boundaries, follow the
     resident.dispose();
     assert.equal(bodies.size, 0);
     world.free();
+  }
+});
+
+test("mixed collision grids follow the query and meet along every edge sample", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Bed", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  def.origin = [0, 10, 0];
+  const tile = tiles.get("0_0")!;
+  for (let k = 0; k < tile.heights.length; k++) tile.heights[k] = (k % 13) / 8;
+  const a = new Int16Array(RIVER_BLOCK_SAMPLES), b = a.slice();
+  a[17 * 4 + 16] = b[17 * 4] = 125;
+  a[17 * 5 + 16] = b[17 * 5] = -150;
+  const regions = riverRegions(def, { signature: riverGroundSignature(def), spacing: 0.5, blocks: new Map([[1, a], [2, b]]) });
+  assert.equal(createRoadTerrainCollision(def, regions).patches(tile)[0]!.primitive.heightfield!.spacing, 0.5);
+  regions.push(createBrushRegion({ id: "road", source: "road", version: 1, priority: 0, operation: "lower",
+    x: 5, z: 5, radius: 3, strength: 1, falloff: 1, geometrySpacing: 0.25 }));
+  const query = createSurfaceQuery(regions);
+  const patches = createRoadTerrainCollision(def, regions).patches(tile);
+  const grids = patches.map(({ translation, primitive }) => {
+    const grid = primitive.heightfield!;
+    const { spacing, quadsX, quadsZ, heights } = grid;
+    const x = translation[0] - quadsX * spacing / 2, z = translation[2] - quadsZ * spacing / 2;
+    for (let j = 0; j <= quadsZ; j++) for (let i = 0; i <= quadsX; i++) {
+      const u = x + i * spacing, v = z + j * spacing;
+      const height = terrainHeightAt(def, { tile: () => tile }, u, v)!;
+      const expected = query(u, v, { height, geometrySpacing: 2, paintSpacing: 0, weights: [] });
+      assert.equal(heights[j * (quadsX + 1) + i], Math.fround(expected.height - 10));
+    }
+    return grid;
+  });
+  for (const [fine, coarse] of [[grids[0]!, grids[1]!], [grids[1]!, grids[2]!]] as const) {
+    const ratio = coarse.spacing / fine.spacing;
+    assert.equal(ratio, fine.spacing === 0.25 ? 2 : 4);
+    for (let j = 0; j <= fine.quadsZ; j++) {
+      const v = j / ratio, k = Math.floor(v), stride = coarse.quadsX + 1;
+      const y = coarse.heights[k * stride]! * (1 - v + k) + coarse.heights[Math.ceil(v) * stride]! * (v - k);
+      assert.ok(Math.abs(y - fine.heights[j * (fine.quadsX + 1) + fine.quadsX]!) < 1e-6);
+    }
   }
 });

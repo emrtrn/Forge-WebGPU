@@ -50,8 +50,8 @@ export function createRegionalLod(
         max = Math.max(max, region.heightRange[1] - worldOffsetY);
       }
       // Additive strokes can stack on top of any absolute profile.
-      lower += Math.min(0, region.heightDelta ?? 0);
-      raise += Math.max(0, region.heightDelta ?? 0);
+      lower += Math.min(0, region.heightDeltaRange?.[0] ?? region.heightDelta ?? 0);
+      raise += Math.max(0, region.heightDeltaRange?.[1] ?? region.heightDelta ?? 0);
     }
     const patch = levels ? { levels, min, max, lower, raise } : null;
     // Bound retained misses as the camera travels across a large world.

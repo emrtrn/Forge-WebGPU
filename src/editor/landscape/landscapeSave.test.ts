@@ -51,6 +51,7 @@ describe("saving edited terrains (plan 5d step 2)", () => {
     const edit = session();
     edit.geologyAnalysis = { bytes: new Uint8Array([1, 2]), revision: "original" };
     edit.world.def.regionalRoads = 1;
+    edit.world.def.regionalRivers = 1;
     const editing = createTerrainEditing();
     editing.session(GUID, () => edit);
     const [ox, , oz] = edit.world.def.origin;
@@ -64,7 +65,9 @@ describe("saving edited terrains (plan 5d step 2)", () => {
     const report = await save.save();
     expect(report).toEqual({ ok: true, files: 3, message: "Saved 3 terrain files" });
     expect(saves[0]!.deletes).toEqual([]);
-    expect(JSON.parse(saves[0]!.writes.find(write => write.path === DOCUMENT)!.text!).data.regionalRoads).toBeUndefined();
+    const data = JSON.parse(saves[0]!.writes.find(write => write.path === DOCUMENT)!.text!).data;
+    expect(data.regionalRoads).toBeUndefined();
+    expect(data.regionalRivers).toBeUndefined();
     expect(edit.geologyAnalysis.revision).toBe("original");
     expect(saves[0]!.writes.map((write) => [write.path, write.base])).toEqual([
       ["content/terrain/hill.tiles/0_0.tile.bin", "t0_0"],

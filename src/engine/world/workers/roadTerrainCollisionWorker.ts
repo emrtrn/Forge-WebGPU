@@ -1,10 +1,11 @@
+import { riverRegions, type RiverGround } from "../../terrain/riverGround.ts";
 import { type RoadGround } from "../../terrain/roadGround.ts";
 import { roadRegions } from "../../terrain/roadRegions.ts";
 import { createRoadTerrainCollision, type RoadTerrainPatch } from "../../terrain/roadTerrainCollision.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../terrain/terrainTypes.ts";
 
 export type RoadTerrainCollisionRequest =
-  | { def: WorldTerrainDef; ground: RoadGround }
+  | { def: WorldTerrainDef; ground?: RoadGround | undefined; riverGround?: RiverGround | undefined }
   | { id: number; tile: Pick<TerrainTileData, "x" | "z" | "size" | "heights"> };
 export type RoadTerrainCollisionResponse = { id: number; patches: RoadTerrainPatch[] } | { id: number; error: string };
 
@@ -16,7 +17,9 @@ let collision: ReturnType<typeof createRoadTerrainCollision> | undefined;
 
 scope.addEventListener?.("message", ({ data }) => {
   if ("def" in data) {
-    collision = createRoadTerrainCollision(data.def, roadRegions(data.def, data.ground));
+    collision = createRoadTerrainCollision(data.def, [
+      ...riverRegions(data.def, data.riverGround), ...roadRegions(data.def, data.ground),
+    ]);
     return;
   }
   try {

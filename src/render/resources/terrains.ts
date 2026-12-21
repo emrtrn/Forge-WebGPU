@@ -26,6 +26,7 @@
 import { resolveLayerWeather, type LayerWeather } from "../../engine/environment/layerWeather.ts";
 import { normalizeWorldTerrain } from "../../engine/terrain/terrainDefinition.ts";
 import { decodeGeologyAnalysis } from "../../engine/terrain/geologyAnalysis.ts";
+import { decodeRiverSurfaceFile, type RiverSurfaceFile } from "../../engine/terrain/riverSurfaceFile.ts";
 import { decodeRoadSurfaceFile, type RoadSurfaceFile } from "../../engine/terrain/roadSurfaceFile.ts";
 import { resolveTerrainPhysicalMaterial, resolveTerrainWetPhysicalMaterial } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
@@ -34,7 +35,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlo
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import { decodeTerrainTileForStreaming, type StreamingTerrainTile } from "../../engine/terrain/terrainTileStreaming.ts";
 import type { TerrainHeightFormat } from "../../engine/terrain/terrainTileCodec.ts";
-import { parseTileKey, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
@@ -116,6 +117,8 @@ export interface TerrainData {
   /** Clears when a tile read no longer matches the generated source. */
   readonly roadSurface?: RoadSurfaceFile | undefined;
   readonly roadSurfaceRevision?: string | null;
+  readonly riverSurface?: RiverSurfaceFile | undefined;
+  readonly riverSurfaceRevision?: string | null;
   /** A reader for streamed tiles (a terrain loaded at once reads from `tiles`). */
   openTiles(): TerrainTileReader;
   /** What the files were read as: revisions of the document, the far map part (null when absent) and each tile of `tiles`. */
@@ -216,44 +219,59 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
       const document = fetched.value as { schema?: unknown; data?: unknown };
       if (document.schema !== TERRAIN_SCHEMA) throw new TerrainNotFoundError(guid, `expected "${TERRAIN_SCHEMA}"`);
       const def = normalizeWorldTerrain(document.data);
-      let roadSurface: RoadSurfaceFile | undefined;
-      let roadSurfaceRevision: string | null = null;
-      if (def.regionalRoads === 1) {
-        const path = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}" + TERRAIN_ROADS_SUFFIX);
-        try {
-          if (!path) throw new Error("the road surface part has no address");
-          const read = await fetchRead(path, urls.headers);
-          roadSurfaceRevision = read.revision;
-          roadSurface = decodeRoadSurfaceFile(read.bytes, def);
-        } catch (error) {
-          warn(`forge render: terrain ${guid} uses saved tiles without the road surface part`, error);
+      async function surfacePart<T>(enabled: boolean, suffix: string, decode: (bytes: Uint8Array, def: WorldTerrainDef) => T) {
+        let revision: string | null = null;
+        let surface: T | undefined;
+        if (enabled) {
+          try {
+            const path = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}" + suffix);
+            if (!path) throw new Error("the surface part has no address");
+            const read = await fetchRead(path, urls.headers);
+            revision = read.revision;
+            surface = decode(read.bytes, def);
+          } catch (error) {
+            warn(`forge render: terrain ${guid} uses saved tiles without ${suffix}`, error);
+          }
         }
+        return { surface, revision };
       }
+      const [roads, rivers] = await Promise.all([
+        surfacePart(def.regionalRoads === 1, TERRAIN_ROADS_SUFFIX, decodeRoadSurfaceFile),
+        surfacePart(def.regionalRivers === 1, TERRAIN_RIVERS_SUFFIX, decodeRiverSurfaceFile),
+      ]);
+      const discard = () => { roads.surface = undefined; rivers.surface = undefined; };
+      const verify = async (read: TerrainFileRead, key?: string, signal?: AbortSignal) => {
+        const expected = (part: RoadSurfaceFile | RiverSurfaceFile) => key === undefined ? part.globalRevision : part.tileRevisions[key];
+        const source = roads.surface ?? rivers.surface;
+        if (!source) return;
+        const revision = expected(source);
+        if ((!revision || (rivers.surface && revision !== expected(rivers.surface)) || !await matchesRevision(read, revision))
+          && !signal?.aborted) {
+          discard();
+          warn(`forge render: terrain ${guid} uses saved tiles after a surface revision mismatch`, key ?? "global");
+        }
+      };
       const tileUrl = (key: string): string => {
         const found = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, `{stem}.tiles/${key}.tile.bin`);
         if (found === null) throw new TerrainNotFoundError(guid, "its tiles have no address");
         return found;
       };
       const readTile = async (key: string, signal?: AbortSignal): Promise<TerrainFileRead> => {
-        const expected = roadSurface?.tileRevisions[key];
         let read: TerrainFileRead;
         try {
           read = await fetchRead(tileUrl(key), urls.headers, signal);
         } catch (error) {
-          if (expected && !signal?.aborted) roadSurface = undefined;
+          if (!signal?.aborted) discard();
           throw error;
         }
-        if (roadSurface && expected && !await matchesRevision(read, expected) && !signal?.aborted) {
-          roadSurface = undefined;
-          warn(`forge render: terrain ${guid} uses saved tiles after a road source revision mismatch`, key);
-        }
+        await verify(read, key, signal);
         return read;
       };
       let global: TerrainGlobalAttributes | null = null;
       let globalRevision: string | null = null;
       const tileFiles = new Map<string, { format: TerrainHeightFormat; revision: string | null }>();
       const streams = isMultiTileTerrain(def);
-      if (streams || roadSurface) {
+      if (streams || roads.surface || rivers.surface) {
         const mapUrl = urls.part(guid, TERRAIN_DOCUMENT_SUFFIX, "{stem}.global.bin");
         try {
           if (mapUrl === null) throw new Error("the global map has no address");
@@ -263,9 +281,9 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
             global = map;
             globalRevision = read.revision;
           }
-          if (roadSurface && !await matchesRevision(read, roadSurface.globalRevision)) roadSurface = undefined;
+          await verify(read);
         } catch (error) {
-          roadSurface = undefined;
+          discard();
           warn(`forge render: terrain ${guid} loads every tile: its global map is missing or does not match`, error);
         }
       }
@@ -365,7 +383,8 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
       }
       return {
         def, global, tiles, layers, openTiles,
-        get roadSurface() { return roadSurface; }, roadSurfaceRevision,
+        get roadSurface() { return roads.surface; }, roadSurfaceRevision: roads.revision,
+        get riverSurface() { return rivers.surface; }, riverSurfaceRevision: rivers.revision,
         ...(snowLayer?.texture ? { snowLayer } : {}),
         revisions: { document: fetched.revision, global: globalRevision, tiles: tileFiles },
         readTile,

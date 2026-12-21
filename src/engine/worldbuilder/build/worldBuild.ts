@@ -36,6 +36,8 @@ import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
+import type { RiverGround } from "../../terrain/riverGround.ts";
+import { bakeRiverGround } from "./bakeRiverGround.ts";
 import { createRoadGroundCapture, type RoadGround } from "../../terrain/roadGround.ts";
 import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../terrain/terrainRenderSource.ts";
@@ -207,6 +209,7 @@ export interface WorldBuild {
   tileBytes: Map<string, Uint8Array>;
   globalBytes: Uint8Array;
   geologyAnalysisBytes?: Uint8Array;
+  riverGround?: RiverGround;
   roadGround?: { readonly ground: RoadGround; readonly layer: string };
   /** Every placement of the level, by asset; placeholders under `shape:<type>`. */
   groups: WorldPlacementGroup[];
@@ -892,6 +895,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const valley of brief.valleys) if (valley.ridgeElevation) deferred.push(`valleys.${valley.id}.ridgeElevation: not used by the terrain step yet`);
 
   const savedDef = normalizeWorldTerrain(structuredClone(def));
+  const riverGround = brief.riverBeds === 1 ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed) : undefined;
+  if (riverGround) savedDef.regionalRivers = 1;
   const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
   if (roadGround?.order.length) {
     savedDef.regionalRoads = 1;
@@ -905,6 +910,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     tiles: world.tiles,
     tileBytes,
     globalBytes,
+    ...(riverGround ? { riverGround } : {}),
     ...(roadGround?.order.length ? { roadGround: { ground: roadGround, layer: roadLayer } } : {}),
     ...(analysis && obstacles ? { geologyAnalysisBytes: buildGeologyAnalysis(brief, ground, def, obstacles.pointBlocked) } : {}),
     groups: [...groups].map(([assetId, placements]) => ({ assetId, placements })),

@@ -22,6 +22,7 @@ import type { GeologyLandform } from "../../src/engine/terrain/terrainGeology.ts
 import { createTerrainSurfaceQuery } from "../../src/engine/terrain/terrainSurface.ts";
 import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
+import { decodeRiverSurfaceFile } from "../../src/engine/terrain/riverSurfaceFile.ts";
 import { decodeRoadSurfaceFile } from "../../src/engine/terrain/roadSurfaceFile.ts";
 import { TerrainRuntimeStreaming } from "../../src/engine/terrain/terrainRuntimeStreaming.ts";
 import { terrainTileLayerWeight, terrainTileWorldSize, type TerrainTileData } from "../../src/engine/terrain/terrainTypes.ts";
@@ -91,6 +92,27 @@ function study(landform: "hills" | "coast" | "island", version: 1 | 2) {
   return { ...world, geology: worldGeologySelection("rugged", "granite"),
     ...(hills ? { naturalHills: version } : { naturalShore: version }) };
 }
+
+test("a river part belongs to its terrain bake and disappears on a legacy rebuild", async () => {
+  const out = "content/levels/RegionalRiver";
+  const { rockFamily: _family, ...world } = randomWorldRequest(readRandomWorldChoices({
+    landform: "valley", size: "1km", seed: 37687, cover: "meadow", rivers: 1, lakes: 0, settlements: [],
+  }));
+  const first = await runBare(out, world);
+  const stem = out + "/terrain/terrain";
+  const part = stem + ".rivers.bin";
+  const file = decodeRiverSurfaceFile(await readFile(join(project, part)), first.build.def);
+  expect(first.build.def.regionalRivers).toBe(1);
+  expect(file.globalRevision).toBe(await projectFileRevision(project, stem + ".global.bin"));
+  expect(file.tileRevisions["0_0"]).toBe(await projectFileRevision(project, stem + ".tiles/0_0.tile.bin"));
+  const doc = JSON.parse(await text(first.brief));
+  delete doc.data.riverBeds;
+  await writeFile(join(project, first.brief), JSON.stringify(doc));
+  const legacy = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
+  expect(legacy.build.riverGround).toBeUndefined();
+  expect(legacy.build.def.regionalRivers).toBeUndefined();
+  expect(await exists(part)).toBe(false);
+}, 120_000);
 
 test("a new regional road world persists its exact tile source and replays it from the brief", async () => {
   const { rockFamily: _family, ...world } = randomWorldRequest(readRandomWorldChoices({ landform: "plain", size: "1km", seed: 5, cover: "steppe", settlements: ["hamlet"] }));

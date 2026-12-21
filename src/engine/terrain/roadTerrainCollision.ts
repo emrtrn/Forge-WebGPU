@@ -11,14 +11,19 @@ export type RoadTerrainPatch = ReturnType<typeof terrainHeightfield> & { readonl
 /** Compile the same fixed detail grid that the renderer reaches near the road. */
 export function createRoadTerrainCollision(def: WorldTerrainDef, regions: readonly SurfaceRegion[]) {
   const profiles = regions.filter(r => r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing);
-  const division = 2 ** profiles.reduce((levels, r) => Math.max(levels, regionalLodLevels(def.spacing, r.geometrySpacing!)), 0);
+  const scales = profiles.map(r => 2 ** regionalLodLevels(def.spacing, r.geometrySpacing!));
   const sample = createSurfaceQuery(profiles);
-  const intersects = (box: TerrainWorldBounds) => profiles.some(region => {
-    const b = region.bounds;
-    return box.minX <= b.maxX && box.maxX >= b.minX && box.minZ <= b.maxZ && box.maxZ >= b.minZ
-      && (region.intersects?.(box) ?? true);
-  });
-  const affects = (tile: TerrainTileData) => intersects(terrainTileWorldBounds(def, tile.x, tile.z));
+  function division(box: TerrainWorldBounds) {
+    let scale = 1;
+    for (let i = 0; i < profiles.length; i++) {
+      if (scales[i]! <= scale) continue;
+      const region = profiles[i]!, b = region.bounds;
+      if (box.minX <= b.maxX && box.maxX >= b.minX && box.minZ <= b.maxZ && box.maxZ >= b.minZ
+        && (region.intersects?.(box) ?? true)) scale = scales[i]!;
+    }
+    return scale;
+  }
+  const affects = (tile: TerrainTileData) => division(terrainTileWorldBounds(def, tile.x, tile.z)) > 1;
 
   return {
     affects,
@@ -28,13 +33,13 @@ export function createRoadTerrainCollision(def: WorldTerrainDef, regions: readon
       const blocks = Math.ceil(def.tileQuads / BLOCK_QUADS);
       const edge = (i: number) => Math.min(i * BLOCK_QUADS, def.tileQuads);
       const resolution = new Uint8Array(blocks ** 2);
-      // Test closed rectangles. Where a profile can touch a shared edge,
-      // both sides sample it at the same resolution, even across tiles.
+      // Closed rectangles give both sides of a seam at least the resolution
+      // of every profile crossing it, even across tiles.
       for (let j = 0; j < blocks; j++) for (let i = 0; i < blocks; i++) {
-        resolution[j * blocks + i] = intersects({
+        resolution[j * blocks + i] = division({
           minX: cornerX(edge(i)), minZ: cornerZ(edge(j)),
           maxX: cornerX(edge(i + 1)), maxZ: cornerZ(edge(j + 1)),
-        }) ? division : 1;
+        });
       }
       const local: TerrainQueryDef = { tileQuads: def.tileQuads, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, def.origin[1], 0] };
       const localLookup = { tile: () => tile };

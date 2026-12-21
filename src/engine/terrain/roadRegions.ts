@@ -35,10 +35,12 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
   const ditches = new DitchIndex(pieces.filter(p => p.segment.deform?.enabled), CORRIDOR_CELL);
   const boxes: TerrainWorldBounds[] = [];
   const bridgeEnds: number[] = [];
+  const gradingEnds: number[] = [];
   let length = 0;
   const index = new SplineCorridorIndex(pieces.map((piece, i) => {
     const { start, end, segment } = piece;
     const previous = pieces[i - 1]?.segment;
+    if (previous && !!previous.deform?.enabled !== !!segment.deform?.enabled) gradingEnds.push(length);
     if (previous && ((previous.mesh?.enabled && !segment.deform?.enabled && !segment.paint?.enabled)
       || (segment.mesh?.enabled && !previous.deform?.enabled && !previous.paint?.enabled))) bridgeEnds.push(length);
     const half = Math.max(start.width, end.width, segment.paint?.width ?? 0) / 2;
@@ -53,7 +55,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     return { segment, start: wide, end: { ...end, width: wide.width, falloff: 0 } };
   }), CORRIDOR_CELL);
 
-  function sample(x: number, z: number, heightOnly = false) {
+  function sample(x: number, z: number, heightOnly = false, detail = false) {
     const hit = index.sample(x, z);
     if (!hit) return null;
     const { segment, t } = hit;
@@ -72,7 +74,12 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     // A fitted mesh needs the existing approach support. Ease the regional
     // correction out on both sides of the cut, using the saved graded cap.
     const bridgeHold = fade(bridgeDistance - width / 2 - falloff, Math.max(width / 2, falloff));
-    if (!level && !paint?.enabled && !bridgeHold) return null;
+    // Unmeshed roads have no fitted cap. Still ease fine detail into the opening.
+    let detailHold = deform?.enabled ? 1 : bridgeHold;
+    if (detail && detailHold < 1) {
+      for (const end of gradingEnds) detailHold = Math.max(detailHold, fade(Math.abs(along - end), padding));
+    }
+    if (!level && !paint?.enabled && !bridgeHold && !(detail && detailHold)) return null;
     const paintWidth = paint?.width ?? width, paintFalloff = paint?.falloff ?? falloff;
     const wear = wearByPiece[i]!;
     const mesh = segment.mesh?.enabled ? segment.mesh : undefined;
@@ -111,7 +118,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
       * smoothstep(0, Math.max(0.25, Math.min(1.5, paintFalloff)), bridgeDistance);
     const strength = paint?.enabled ? paint.strength : 0;
     return {
-      segment, along, across, distance, width, falloff, paintWidth, paintFalloff, bridgeHold,
+      segment, along, across, distance, width, falloff, paintWidth, paintFalloff, bridgeHold, detailHold,
       part: partOf({ ...hit, start, end }), target, height, influence: ditch?.influence ?? ground,
       paint: Math.max(coverage, ditch?.paint ?? 0) * strength, ditch: !!ditch,
     };
@@ -208,13 +215,13 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
       bounds, intersects: b => network.intersects(b) || (geometry && decks.some(d => overlaps(b, d.bounds))),
       ...(geometry ? { geometrySpacing: 0.25, heightRange: [def.origin[1] + def.heightMin, def.origin[1] + def.heightMax] as const }
         : { paintSpacing: 0.125 }),
-      sample(x, z, base) {
+      sample(x, z, base, generatedDelta = 0) {
         const candidates = network.at(x, z);
         if (!base || (!candidates && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
         const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
         const protection = { height: 0, paint: 0 };
         for (const corridor of candidates ?? []) {
-          const hit = corridor.sample(x, z, geometry);
+          const hit = corridor.sample(x, z, geometry, geometry && generatedDelta !== 0);
           if (hit) hits.push(hit);
         }
         if (geometry) {
@@ -236,6 +243,17 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
             if (d.flatten || (h.height > height ? d.raiseTerrain : d.lowerTerrain)) height = mix(height, h.height, h.influence);
           }
           height = mix(height, base.height, Math.max(hold, protection.height));
+          // Keep the saved approach even where its correction is zero. Outside
+          // the corridor, return the fine bed through the padded search halo.
+          if (generatedDelta) {
+            let mask = protection.height;
+            for (const h of hits) {
+              const rim = h.distance - h.width / 2 - h.falloff;
+              const side = fade(rim, def.spacing);
+              mask = Math.max(mask, h.influence, side * h.detailHold);
+            }
+            height += (1 - mask) * generatedDelta;
+          }
           // Keep the bank under the actual deck surface, including the ends
           // where the saved coarse approach can protrude a few centimetres.
           // Never raise the riverbed, and ease the cut outside the rectangle.
@@ -247,7 +265,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
             const limit = Math.min(height, deck.top - 0.045);
             height = mix(height, limit, fade(Math.hypot(along, across), deckBlend));
           }
-          return height === base.height ? null : { id, distance: 0, influence: 1, targetHeight: height };
+          return height === base.height + generatedDelta ? null : { id, distance: 0, influence: 1, targetHeight: height };
         }
         const weights = [...base.weights];
         restore(x, z, weights, protection);

@@ -3,6 +3,9 @@ import { describe, expect, test } from "vitest";
 import { isId, type AssetId } from "../../../core/index.ts";
 import { plantAssetId } from "../../forgeImport/placements.ts";
 import { SplineCorridorIndex, splineToPolyline } from "../../terrain/landscape.ts";
+import { riverGroundAt } from "../../terrain/riverGround.ts";
+import { riverBedAt, riverDistances } from "../riverBed.ts";
+import { bakeRiverGround } from "./bakeRiverGround.ts";
 import { padWeight } from "../../terrain/terrainPads.ts";
 import { terrainTileLayerWeight } from "../../terrain/terrainTypes.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
@@ -78,6 +81,91 @@ describe("buildWorldFromBrief", () => {
       .toBe(first.def.layers.find(({ id }) => id === "meadow")?.material);
     expect(first.def.layers.every((layer) => layer.transition === undefined)).toBe(true);
   });
+
+  test("2 km river detail recovers the analytic bed, preserving holds and later grading", () => {
+    const geology = worldGeologySelection("auto", "granite");
+    const { brief } = normalizeWorldBrief(randomWorldBrief({
+      id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
+      rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology,
+    }).brief);
+    const { riverGround, def, ground, tiles, sampleHeight } = buildWorldFromBrief({
+      brief: brief!, cover: normalizeGroundCover(packData(brief!.cover!.file)).cover, profile: null,
+      geologyProfile: normalizeGeologyProfile(packData(geology.profile)), assetIdForFile: () => null,
+    });
+    expect(def.regionalRivers).toBe(1);
+    const at = riverGroundAt(riverGround!);
+    const course = ground.courses[0]!, arc = riverDistances(course.points);
+    // Road fills are intentionally different from the analytic channel.
+    const changed = new Map<number, boolean>();
+    function gradedNode(x: number, z: number) {
+      const key = (z - def.origin[2]) * (def.tilesX * def.tileQuads * def.spacing + 1) + x - def.origin[0];
+      if (!changed.has(key)) {
+        const graded = sampleHeight(x, z) !== Math.fround(ground.height(x, z));
+        if (graded) expect(at(x, z)).toBe(0);
+        changed.set(key, graded);
+      }
+      return changed.get(key);
+    }
+    let old = 0, fine = 0, depth = Infinity, held = 0, heldCount = 0, samples = 0, gradedSamples = 0;
+    for (let i = 1; i + 1 < arc.length; i++) {
+      const [x, z] = course.points[i]!, a = course.points[i - 1]!, b = course.points[i + 1]!;
+      const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+      const s = riverBedAt(course.sections!, arc[i]!);
+      const u = x - dz * s.axis / length, v = z + dx * s.axis / length;
+      if (s.hold === 1) {
+        held = Math.max(held, Math.abs(at(x, z)));
+        heldCount++;
+        continue;
+      }
+      depth = Math.min(depth, course.surface[i]! - sampleHeight(u, v)! - at(u, v));
+      if (s.hold > 0) continue;
+      for (let d = -s.left - s.leftBank; d < s.right + s.rightBank; d += 0.5) {
+        const px = x - dz * d / length, pz = z + dx * d / length;
+        const base = sampleHeight(px, pz);
+        if (base === null) continue;
+        const x0 = def.origin[0] + Math.floor((px - def.origin[0]) / 2) * 2;
+        const z0 = def.origin[2] + Math.floor((pz - def.origin[2]) / 2) * 2;
+        if (gradedNode(x0, z0) || gradedNode(x0 + 2, z0) || gradedNode(x0, z0 + 2) || gradedNode(x0 + 2, z0 + 2)) {
+          expect(at(px, pz)).toBe(0);
+          gradedSamples++;
+          continue;
+        }
+        const error = base - ground.height(px, pz);
+        old += error ** 2;
+        fine += (error + at(px, pz)) ** 2;
+        samples++;
+      }
+    }
+    expect(gradedSamples).toBeGreaterThan(0);
+    expect(samples).toBeGreaterThan(10000);
+    expect(Math.sqrt(fine / samples)).toBeLessThan(0.65 * Math.sqrt(old / samples));
+    expect(depth).toBeGreaterThanOrEqual(0.3);
+    expect(heldCount).toBeGreaterThan(10);
+    expect(held).toBe(0);
+    const again = bakeRiverGround(def, ground, tiles, tiles, brief!.seed)!;
+    expect(again.blocks.size).toBe(riverGround!.blocks.size);
+    for (const [key, block] of again.blocks) {
+      expect(Buffer.from(block.buffer).equals(Buffer.from(riverGround!.blocks.get(key)!.buffer))).toBe(true);
+    }
+    // Grade a pad at a previously detailed node. Its entire incident triangles must stay clear.
+    const graded = new Map(tiles);
+    for (const [key, tile] of tiles) {
+      for (let j = 2; j < def.tileQuads - 1; j++) for (let i = 2; i < def.tileQuads - 1; i++) {
+        const x = def.origin[0] + (tile.x * def.tileQuads + i) * def.spacing;
+        const z = def.origin[2] + (tile.z * def.tileQuads + j) * def.spacing;
+        if (Math.abs(at(x, z)) < 0.01) continue;
+        const heights = tile.heights.slice();
+        const index = j * tile.size + i;
+        heights[index] = heights[index]! + 1;
+        graded.set(key, { ...tile, heights });
+        const changed = riverGroundAt(bakeRiverGround(def, ground, tiles, graded, brief!.seed)!);
+        expect(changed(x, z)).toBe(0);
+        expect(changed(x + 0.5, z - 1)).toBe(0);
+        return;
+      }
+    }
+    throw new Error("Expected gravel relief at a terrain node");
+  }, 180_000);
 
   test("geology v2 and v3 author a visual rock edge with the cover's soil", () => {
     const brief = smallBrief();

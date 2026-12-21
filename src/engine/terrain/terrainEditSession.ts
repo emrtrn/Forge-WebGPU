@@ -60,6 +60,7 @@ export class TerrainEditSession {
   /** Immutable generation snapshot. Landscape saves never write or delete this part. */
   geologyAnalysis: { bytes: Uint8Array; revision: string | null } | null = null;
   roadSurfaceRevision: string | null = null;
+  riverSurfaceRevision: string | null = null;
   /** The far map the editor keeps current per dab; null until a view gives one. */
   global: TerrainGlobalAttributes | null = null;
   private readonly revisions = new Map<string, number>();
@@ -160,6 +161,7 @@ export class TerrainEditSession {
     const snapshot = captureWorldTerrainSave(this.world, keys, this.formats(), this.global ?? undefined);
     // An authored save replaces the input provenance of a generated overlay.
     delete snapshot.def.regionalRoads;
+    delete snapshot.def.regionalRivers;
     return { snapshot, tiles: new Map(keys.map((key) => [key, this.revisions.get(key)!] as const)), definition: this.definitionRevision, deletes };
   }
 

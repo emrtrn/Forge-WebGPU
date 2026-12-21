@@ -130,6 +130,7 @@ export interface WorldTerrainDef {
   geology?: import("./terrainGeology.ts").TerrainGeology;
   /** Associated generated road surface, stored as a separate terrain part. */
   regionalRoads?: 1;
+  regionalRivers?: 1;
 }
 
 /**
@@ -143,6 +144,7 @@ export const TERRAIN_TILE_SUFFIX = ".tile.bin";
 export const TERRAIN_GLOBAL_SUFFIX = ".global.bin";
 export const TERRAIN_GEOLOGY_SUFFIX = ".geology.bin";
 export const TERRAIN_ROADS_SUFFIX = ".roads.bin";
+export const TERRAIN_RIVERS_SUFFIX = ".rivers.bin";
 
 export function isWorldTerrainPath(path: string): boolean {
   return path.endsWith(TERRAIN_DEF_SUFFIX);

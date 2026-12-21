@@ -175,3 +175,33 @@ test("a later ground or paint operation keeps its own output in a generated road
   expect(sample(8)).toMatchObject({ weights: [0, 1, 0] });
   expect(sample(8).height).toBeLessThan(5);
 });
+
+test("fine bed detail yields to the road, fitted approaches and deck cuts without a step", () => {
+  const r = road("bridge", [-18, -3, 12, 18]);
+  r.segments[0]!.mesh = { enabled: true, assetId: "paved" };
+  r.segments[1] = { id: "span", startPointId: "1", endPointId: "2" };
+  r.segments[2]!.mesh = { enabled: true, assetId: "paved" };
+  const { at, saved, regions } = baked([r], [{ center: [4.5, 0], direction: [1, 0], halfLength: 7.5, halfWidth: 1.5, top: 4.9 }]);
+  const bed = {
+    id: "bed", source: "bed", priority: -1, version: 1, geometrySpacing: 0.5, transition: 0, discardOnEdit: true,
+    bounds: regions[0]!.bounds, sample: () => ({ id: "bed", heightDelta: 0.15, distance: 0, influence: 1 }),
+  };
+  const query = createSurfaceQuery([...regions, bed]);
+  const height = (x: number, z: number) => query(x, z, {
+    height: saved(x, z)!, weights: [1, 0, 0, 0, 0], geometrySpacing: 2, paintSpacing: 0,
+  }).height;
+  for (const x of [-10, -5, -3, -2.9]) expect(height(x, 0)).toBeCloseTo(at(x, 0).height, 8);
+  expect(height(4.5, 0)).toBeCloseTo(2.15);
+  for (const x of [-3, -1, 0, 9, 10, 12]) expect(Math.abs(height(x - 1e-5, 0) - height(x + 1e-5, 0))).toBeLessThan(1e-4);
+  for (const z of [1, 2, 4]) expect(Math.abs(height(-8, z - 1e-5) - height(-8, z + 1e-5))).toBeLessThan(1e-4);
+
+  delete r.segments[0]!.mesh;
+  delete r.segments[2]!.mesh;
+  const path = baked([r]);
+  const opening = createSurfaceQuery([...path.regions, bed]);
+  const residual = (x: number) => opening(x, 0, {
+    height: path.saved(x, 0)!, weights: [], geometrySpacing: 2, paintSpacing: 0,
+  }).height - path.at(x, 0).height;
+  expect(residual(-3 + 1e-5)).toBeCloseTo(0, 8);
+  expect(residual(4.5)).toBeCloseTo(0.15);
+});

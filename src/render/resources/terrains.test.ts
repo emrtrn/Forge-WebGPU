@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Texture } from "three/webgpu";
+import { riverGroundSignature, RIVER_BLOCK_SAMPLES } from "../../engine/terrain/riverGround.ts";
+import { encodeRiverSurfaceFile } from "../../engine/terrain/riverSurfaceFile.ts";
 import { roadGroundSignature } from "../../engine/terrain/roadGround.ts";
 import { encodeRoadSurfaceFile } from "../../engine/terrain/roadSurfaceFile.ts";
 import { encodeTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
@@ -59,7 +61,7 @@ function fixture(withGlobalMap = false) {
 }
 
 describe("terrain source", () => {
-  test("a road surface loads against its original files and falls back after a streamed tile changes", async () => {
+  test("road and river surfaces fall back together on a changed global map or streamed tile", async () => {
     const { files, source, document, def, tiles } = fixture(true);
     const terrain = await source.load(TERRAIN);
     const path = (suffix: string) => FILE.replace(".terrain.json", suffix);
@@ -67,13 +69,25 @@ describe("terrain source", () => {
       const data = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
       return Array.from(data.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
     };
-    Object.assign(document.data as object, { regionalRoads: 1, splines: [{ id: "path", coordinateSpace: "world", points: [], segments: [] }] });
+    Object.assign(document.data as object, { regionalRoads: 1, regionalRivers: 1, splines: [{ id: "path", coordinateSpace: "world", points: [], segments: [] }] });
     const normalized = (await source.load(TERRAIN)).def;
     files[path(".roads.bin")] = encodeRoadSurfaceFile({
       version: 1, ground: { signature: roadGroundSignature(normalized), order: ["path"], changes: [] }, layer: "meadow", bridges: [],
       globalRevision: await revision(files[path(".global.bin")]!),
       tileRevisions: { "0_0": await revision(files[path(".tiles/0_0.tile.bin")]!), "1_0": await revision(files[path(".tiles/1_0.tile.bin")]!) },
     });
+    const block = new Int16Array(RIVER_BLOCK_SAMPLES);
+    block[22] = -123;
+    const river = {
+      version: 1 as const, ground: { signature: riverGroundSignature(normalized), spacing: 0.5, blocks: new Map([[1, block]]) },
+      globalRevision: await revision(files[path(".global.bin")]!),
+      tileRevisions: { "0_0": await revision(files[path(".tiles/0_0.tile.bin")]!), "1_0": await revision(files[path(".tiles/1_0.tile.bin")]!) },
+    };
+    files[path(".rivers.bin")] = encodeRiverSurfaceFile({ ...river, globalRevision: "0".repeat(16) });
+    const mismatch = await source.load(TERRAIN);
+    expect(mismatch.roadSurface).toBeUndefined();
+    expect(mismatch.riverSurface).toBeUndefined();
+    files[path(".rivers.bin")] = encodeRiverSurfaceFile(river);
     expect(terrain.roadSurface).toBeUndefined();
     const generated = await source.load(TERRAIN);
     expect(generated.roadSurface?.ground.order).toEqual(["path"]);
@@ -81,6 +95,7 @@ describe("terrain source", () => {
     const signal = new AbortController().signal;
     await reader.read("0_0", signal);
     expect(generated.roadSurface).toBeDefined();
+    expect(generated.riverSurface?.ground.blocks.get(1)).toEqual(block);
     const edited = tiles.get("1_0")!;
     // Keep the bounds unchanged: paint bytes alone suffice to invalidate the source.
     edited.weights[4] = 220;
@@ -88,6 +103,7 @@ describe("terrain source", () => {
     files[path(".tiles/1_0.tile.bin")] = encodeTerrainTile(edited, def);
     expect((await reader.read("1_0", signal)).weights[5]).toBe(35);
     expect(generated.roadSurface).toBeUndefined();
+    expect(generated.riverSurface).toBeUndefined();
     reader.dispose();
   });
   test("only an editor request reads the optional generation analysis", async () => {

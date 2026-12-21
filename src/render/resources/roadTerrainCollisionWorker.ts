@@ -1,3 +1,4 @@
+import type { RiverGround } from "../../engine/terrain/riverGround.ts";
 import type { RoadGround } from "../../engine/terrain/roadGround.ts";
 import type { RoadTerrainPatch } from "../../engine/terrain/roadTerrainCollision.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
@@ -10,7 +11,7 @@ interface Job {
   reject(error: unknown): void;
 }
 
-export function roadTerrainCollisionWorker(def: WorldTerrainDef, ground: RoadGround) {
+export function roadTerrainCollisionWorker(def: WorldTerrainDef, ground?: RoadGround, riverGround?: RiverGround) {
   if (typeof Worker === "undefined") return null;
   const worker = new Worker(new URL("../../engine/world/workers/roadTerrainCollisionWorker.ts", import.meta.url), { type: "module" });
   const queue: Job[] = [];
@@ -50,7 +51,7 @@ export function roadTerrainCollisionWorker(def: WorldTerrainDef, ground: RoadGro
   };
   worker.onerror = event => stop(new Error(event.message || "Road terrain collision worker failed"));
   worker.onmessageerror = () => stop(new Error("Could not decode road terrain collision geometry"));
-  post({ def, ground });
+  post({ def, ground, riverGround });
   return {
     build({ x, z, size, heights }: TerrainTileData, signal: AbortSignal): Promise<RoadTerrainPatch[]> {
       if (failure) return Promise.reject(failure);
