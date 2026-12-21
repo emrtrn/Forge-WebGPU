@@ -6,7 +6,7 @@
 // wrappers, keeping the materials and compute nodes that are already warm.
 
 import {
-  IndirectStorageBufferAttribute, Mesh, StorageBufferAttribute, Vector3, Vector4,
+  Color, Euler, IndirectStorageBufferAttribute, Mesh, MeshStandardMaterial, StorageBufferAttribute, Vector2, Vector3, Vector4,
   type ComputeNode, type Node, type NodeMaterial, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -112,6 +112,25 @@ export interface GpuDrivenGroup {
 
 export function groupDraws(options: GpuDrivenBatchOptions): Draw[] {
   return options.lods.flatMap((parts, lod) => parts.flatMap((part) => partDraws(lod, part)));
+}
+
+// Generated grass GLBs repeat the same untextured standard material for every
+// prototype and LOD. Compare the exact inputs copied to the view's clone.
+// Custom nodes, textures, callbacks and nonstandard state keep their own key.
+function surfaceMaterialId(material: Draw["material"]): string {
+  if (Object.getPrototypeOf(material) !== MeshStandardMaterial.prototype || material.transparent ||
+    (material.name !== "Grass" && material.name !== "GrassBase")) return material.uuid;
+  const inputs: unknown[] = [];
+  for (const [key, value] of Object.entries(material)) {
+    if (key === "uuid" || key === "_listeners") continue;
+    if (value instanceof Color || value instanceof Euler || value instanceof Vector2) inputs.push(key, value.toArray());
+    else if (key === "defines" || key === "userData") {
+      if (!value || typeof value !== "object" || Object.values(value).some(item => typeof item !== "string")) return material.uuid;
+      inputs.push(key, value);
+    } else if (value === null || typeof value === "boolean" || typeof value === "string" || Number.isFinite(value)) inputs.push(key, value);
+    else return material.uuid;
+  }
+  return JSON.stringify(inputs);
 }
 
 export function createGpuDrivenGroup(renderer: WebGPURenderer, {
@@ -238,9 +257,11 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       const extra = extraRead.element(slot);
       const id = memberId(extra.z);
       const fade = memberVector(id, 3);
+      const fadeEnd = memberVector(id, 1).w;
       if (instanceShading) {
         applyGpuInstanceShading(instanceShading, material, shadingRole(role), {
-          instance, world, scale: placement.scale, extraY: extra.y, partLocal: localMatrix, fadeEnd: fade.y,
+          instance, world, scale: placement.scale, extraY: extra.y, partLocal: localMatrix, fadeEnd,
+          ...(row.member.options.groundTintHeight === undefined ? {} : { groundTintHeight: fade.y }),
         });
       }
       if (shadow) {
@@ -258,7 +279,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         ]), (material.contextNode as unknown as { getFlowContextData(): Record<string, unknown> } | null)?.getFlowContextData() ?? {});
       }
       const fadeDistance = staggeredFade ? placement.measured.add(extra.w.mul(memberVector(id, 2).w)) : placement.measured;
-      let opacity = float(1).sub(smoothstep(fade.x, fade.y, fadeDistance)).mul(extra.x);
+      let opacity = float(1).sub(smoothstep(fade.x, fadeEnd, fadeDistance)).mul(extra.x);
       if (shadow) {
         const radius = memberVector(id, 0).w.mul(placement.scale);
         const end = select(radius.lessThan(radiiNode.y), endsNode.x,
@@ -669,7 +690,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         }
         return {
           ...draw, member, piece, index: -1, passes: drawPasses(draw.material),
-          key: groupSurfaceKey(piece, draw.material.uuid, `${id}/${draw.lod}/${options.lods[draw.lod]!.indexOf(draw.part)}`),
+          key: groupSurfaceKey(piece, surfaceMaterialId(draw.material), `${id}/${draw.lod}/${options.lods[draw.lod]!.indexOf(draw.part)}`),
         };
       });
       members[id] = member;

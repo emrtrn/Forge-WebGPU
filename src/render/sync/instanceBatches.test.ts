@@ -15,6 +15,26 @@ function batch() {
 }
 
 describe("instance batches", () => {
+  test("different fade distances reuse the shader without sharing the placement attribute", () => {
+    const material = new MeshStandardNodeMaterial(), geometry = new BoxGeometry();
+    const make = (x: number) => {
+      const instances = createInstanceBatch({ name: "fading", parent: new Group(), castShadow: true, shadowCasters: createInstancedShadowCasters() });
+      instances.setParts([{ geometry, material, local: new Matrix4(), name: "box" }], x);
+      instances.set("a", at(x), null, "act_a");
+      instances.flush();
+      instances.updateCulling(new PerspectiveCamera(), 1);
+      return instances;
+    };
+    const a = make(1), b = make(2);
+    const [first, second] = [a, b].map(batch => batch.meshes[0]!.material as MeshStandardNodeMaterial);
+    expect(first!.customProgramCacheKey()).toBe(second!.customProgramCacheKey());
+    expect(first!.maskShadowNode).toBe(second!.maskShadowNode);
+    const positions = (batch: typeof a) => (batch.meshes[0]! as unknown as { forgePlacements: { getX(i: number): number } }).forgePlacements;
+    a.move("a", at(7)); a.flush();
+    expect(positions(a).getX(0)).toBe(7);
+    expect(positions(b).getX(0)).toBe(2);
+    a.dispose(); b.dispose(); geometry.dispose(); material.dispose();
+  });
   test("detached batches become ready only after preparation; a disposed pending batch never returns", async () => {
     const parent = new Group(); let finish!: () => void, signal: AbortSignal | undefined;
     const instances = createInstanceBatch({ name: "prepare", parent, castShadow: true, prepare: (_meshes, pendingSignal) => new Promise<void>((resolve) => { finish = resolve; signal = pendingSignal; }) });

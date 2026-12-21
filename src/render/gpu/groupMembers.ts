@@ -20,7 +20,7 @@ export function memberVisibleBases(counts: readonly number[]): number[] {
 }
 
 export interface MemberTableEntry {
-  readonly options: Pick<GpuDrivenBatchOptions, "bounds" | "staggeredFade">;
+  readonly options: Pick<GpuDrivenBatchOptions, "bounds" | "staggeredFade" | "groundTintHeight">;
   readonly distances: GpuBatchDistances;
   readonly instances: Pick<GpuInstances, "count">;
 }
@@ -39,7 +39,8 @@ export function writeMemberTable(table: Float32Array, members: readonly (MemberT
       ...bounds.center, bounds.radius,
       start(lodStarts, 0), start(lodStarts, 1), start(lodStarts, 2), end,
       start(shadowLodStarts, 0), start(shadowLodStarts, 1), start(shadowLodStarts, 2), staggeredFade ? fadeSpread ?? 0 : 0,
-      Math.min(fadeStart, end * 0.999999), end, bases[id]!, counts[id]!,
+      // The fade end already lives in the second vector's w.
+      Math.min(fadeStart, end * 0.999999), member.options.groundTintHeight ?? 0, bases[id]!, counts[id]!,
     ], id * MEMBER_VECTORS * 4);
   });
 }

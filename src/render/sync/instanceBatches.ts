@@ -318,6 +318,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           const material = lodOf[partIndex] ? own
             : Array.isArray(own) ? own.map(materialOf) : materialOf(own);
           const mesh = new InstancedMesh(part.geometry, material, capacity);
+          fade?.bind(mesh);
+          casterFade?.bind(mesh);
           mesh.name = `${options.name}/${part.name}`;
           mesh.castShadow = options.castShadow;
           mesh.receiveShadow = true;

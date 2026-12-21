@@ -83,7 +83,7 @@ test("plant points distinguish families and only plain types split by impostor p
   const key = foliageGroupKey(roots, false);
   expect(foliageGroupKey({ ...roots, id: "same-tint" }, false)).toBe(key);
   expect(foliageGroupKey({ ...roots, groundTint: 0.4 }, false)).not.toBe(key);
-  expect(foliageGroupKey({ ...roots, groundTintHeight: 0.2 }, false)).not.toBe(key);
+  expect(foliageGroupKey({ ...roots, groundTintHeight: 0.2 }, false)).toBe(key);
   expect(foliageGroupKey({ ...roots, groundTint: 0, groundTintHeight: 0.2 }, false)).toBe(foliageGroupKey(family, false));
 });
 

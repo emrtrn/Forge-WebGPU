@@ -4,6 +4,7 @@
 // FORGE_ROAD_DIAG=1 adds a Chrome CPU profile; FORGE_ROAD_SUBMIT=1 splits submission (diagnostics only).
 // FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
 // FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only).
+// FORGE_ROAD_COMPILE=1 records shader reuse and warmup costs separately from the frame probes.
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -23,8 +24,9 @@ const webgl = process.env.FORGE_ROAD_WEBGL === "1";
 const tuning = process.env.FORGE_ROAD_TUNING;
 const diagnose = process.env.FORGE_ROAD_DIAG === "1";
 const trace = process.env.FORGE_ROAD_TRACE === "1";
+const compile = process.env.FORGE_ROAD_COMPILE === "1";
 const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, viewport: SMOKE_VIEWPORT, cases: [] };
+const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, compile, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -59,6 +61,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         await page.waitForTimeout(webgl ? 3000 : 10000);
         await settle(page, false);
         row.boot = await page.evaluate(() => window.__roadBudget.snapshot());
+        if (compile) await (await import("./roadCompile.mjs")).installCompileProbe(page);
         if (webgl && variant === "regional") {
           assert.equal(row.boot.regionalSource, 1);
           assert.equal(row.boot.paintConfig, null);
@@ -86,6 +89,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
           if (splitSubmit === "flight" && segment.id === "flight") await installSubmitProbe(page, true);
           const before = await cdp.send("Performance.getMetrics");
           const result = await measure(page, segment, trace);
+          if (compile) result.compile = await page.evaluate(() => window.__roadCompile.take());
           const after = await cdp.send("Performance.getMetrics");
           if (diagnose) {
             const { profile } = await cdp.send("Profiler.stop");

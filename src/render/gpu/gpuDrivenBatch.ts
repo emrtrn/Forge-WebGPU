@@ -271,6 +271,8 @@ export interface GpuDrivenBatchOptions {
   readonly bundle?: boolean;
   /** Batches with this key and parent can share draws when their shading and view settings agree. */
   readonly group?: string;
+  /** Vertex tint transition, in metres. A grouped surface can span several prototype heights. */
+  readonly groundTintHeight?: number;
   readonly capacity?: number;
   /** One unfaded placement without instance shading or colour. Its draws can share the source material. */
   readonly singlePlacement?: boolean;

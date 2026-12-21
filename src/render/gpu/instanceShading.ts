@@ -44,6 +44,7 @@ export interface InstanceShadingNodes {
   readonly basis: Node<"mat3">;
   /** Grouped draws read the instance's own cull distance. */
   readonly fadeEnd?: Node<"float">;
+  readonly groundTintHeight?: Node<"float">;
 }
 
 export interface InstanceShadingResult {
@@ -67,7 +68,7 @@ export function applyGpuInstanceShading(
   hook: InstanceShading,
   material: NodeMaterial,
   role: "main" | "shadow" | "camera",
-  nodes: { instance: Node<"mat4">; world: Node<"mat4">; scale: Node<"float">; extraY: Node<"float">; partLocal: Matrix4; fadeEnd?: Node<"float"> },
+  nodes: { instance: Node<"mat4">; world: Node<"mat4">; scale: Node<"float">; extraY: Node<"float">; partLocal: Matrix4; fadeEnd?: Node<"float">; groundTintHeight?: Node<"float"> },
 ): void {
   const result = hook(material, {
     origin: nodes.instance.mul(vec4(0, 0, 0, 1)).xyz,
@@ -76,6 +77,7 @@ export function applyGpuInstanceShading(
     template: templateOf(nodes.partLocal),
     basis: mat3(nodes.instance),
     ...(nodes.fadeEnd === undefined ? {} : { fadeEnd: nodes.fadeEnd }),
+    ...(nodes.groundTintHeight === undefined ? {} : { groundTintHeight: nodes.groundTintHeight }),
   }, role);
   if (!result?.worldOffset) return;
   // World -> template space: the transpose of rotation × scale, divided by scale².

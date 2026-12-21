@@ -17,7 +17,7 @@
 // never rebuilds a program. A type's sway and fade end are uniforms too, so
 // types of one material share their programs (three keys them by WGSL text).
 
-import { attribute, cos, distance, dot, float, Fn, fract, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
+import { attribute, cos, distance, dot, float, Fn, fract, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 import { Vector2, Vector3, type Node } from "three/webgpu";
 import type { ResolvedWind } from "../../engine/environment/wind.ts";
 import type { InstanceShading, InstanceShadingNodes } from "../gpu/instanceShading.ts";
@@ -55,11 +55,12 @@ interface SwayNodes {
 }
 
 export function createFoliageWind(): FoliageWind {
-  const time = uniform(0);
-  const direction = uniform(new Vector2(0, 1));
-  const strength = uniform(0);
-  const gust = uniform(0);
-  const viewOrigin = uniform(new Vector3());
+  // The world clock and wind are common to all species in this pass.
+  const time = uniform(0).setGroup(renderGroup);
+  const direction = uniform(new Vector2(0, 1)).setGroup(renderGroup);
+  const strength = uniform(0).setGroup(renderGroup);
+  const gust = uniform(0).setGroup(renderGroup);
+  const viewOrigin = uniform(new Vector3()).setGroup(renderGroup);
 
   const common = (instance: InstanceShadingNodes, sway: SwayNodes) => {
     const fadeEnd = instance.fadeEnd ?? sway.fadeEnd;

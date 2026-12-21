@@ -1,6 +1,34 @@
 import { expect, test } from "vitest";
 import { TerrainRegional } from "./terrainRegional.ts";
 
+test("a predicted strip is CPU-only, survives a correct move and expires on a neighbouring tile change", () => {
+  let version = 0, reads = 0;
+  const grid = new TerrainRegional({
+    spacing: 0.25, range: 12, intersects: () => true,
+    sampleDelta(x, z, surface) { reads++; surface.height = x + z + version; return surface.height; },
+  });
+  grid.update(0, 0, 0);
+  const texture = grid["texture"], initial = grid["data"].slice();
+  texture.clearLayerUpdates();
+  reads = 0;
+  for (let i = 1; i <= 8; i++) grid.update(i / 5, 0, 0);
+  expect(reads).toBe(8 * 16 * 16);
+  expect(grid["data"]).toEqual(initial);
+  expect(texture.layerUpdates.size).toBe(0);
+  grid.update(2, 0, 0);
+  expect(reads).toBe(8 * 16 * 16);
+  expect(texture.layerUpdates.size).toBe(4);
+  for (let i = 1; i <= 8; i++) grid.update(2 + i / 5, 0, 0);
+  version = 10;
+  grid.invalidateTile(1, 0, 20);
+  reads = 0;
+  grid.update(6, 0, 0);
+  expect(reads).toBe(8 * 16 * 16);
+  // The new far corner at (23.75, 15.75) must reflect the changed source.
+  expect(Math.max(...grid["data"])).toBe(23.75 + 15.75 + version);
+  grid.dispose();
+});
+
 test("High reuses overlapping pages and refreshes a shared border only for intersecting tiles", () => {
   let version = 0, reads = 0;
   const grid = new TerrainRegional({

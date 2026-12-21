@@ -161,7 +161,7 @@ export function foliageGroupKey(type: FoliageTypeDraw, hasWindWeights: boolean, 
   const tint = groundTintOf(type);
   return JSON.stringify([
     plant ?? null, sway ? [sway.amplitude, sway.frequency, sway.source, sway.instancePhase ?? 0] : null,
-    castShadow, Boolean(type.fadeSpread), plant ? null : Boolean(type.impostor), ...(tint ? [tint.strength, tint.height] : []),
+    castShadow, Boolean(type.fadeSpread), plant ? null : Boolean(type.impostor), ...(tint ? [tint.strength] : []),
   ]);
 }
 
@@ -291,6 +291,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       entry.radius = sphere.radius;
       const capacity = [...entry.owners.values()].reduce((sum, owned) => sum + owned.matrices.length / MATRIX_FLOATS, 0);
       const instanceShading = shadingOf(entry.type, points);
+      const tint = groundTintOf(entry.type);
       entry.batch = options.gpuDriven.createBatch({
         name: `foliage/${entry.type.id}`, parent: options.parent, lods: lods.map((lod) => lod.parts),
         bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius },
@@ -299,6 +300,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
         ...(options.bundle !== undefined ? { bundle: options.bundle } : {}),
         ...(capacity > 0 ? { capacity } : {}),
         ...(instanceShading ? { instanceShading } : {}),
+        ...(tint ? { groundTintHeight: tint.height } : {}),
         ...(group !== undefined ? { group } : {}),
         // Under the water or flat on it: a lake's reflection does not show it (PLE-09).
         ...(entry.type.floating || entry.type.underwater ? { reflected: false } : {}),

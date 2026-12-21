@@ -41,6 +41,12 @@ export class TerrainRegional {
   private readonly camera = new THREE.Vector3();
   private readonly data: Float32Array;
   private readonly occupied: Uint8Array;
+  // CPU samples only, for the next strip. GPU slots remain untouched until
+  // the snapped window moves. A turn or a missed prediction falls back to
+  // the normal synchronous fill in the very same update.
+  private readonly ahead = new Map<string, Float32Array>();
+  private edge = "";
+  private cursor = 0;
   private x0 = 0;
   private z0 = 0;
   private dirty = true;
@@ -64,29 +70,72 @@ export class TerrainRegional {
   }
 
   invalidate(): void {
+    this.resetAhead();
     this.dirty = true;
   }
 
-  /** Only samples in the current window can be reused on the next move.
-   * Include shared tile borders, where either copy can supply the height. */
+  /** Include shared tile borders, where either copy can supply the height. */
   invalidateTile(x: number, z: number, span: number): void {
+    // A tile just outside the visible window may supply the predicted strip.
+    this.resetAhead();
     const { spacing } = this.grid;
     if (x * span <= (this.x0 + this.size - 1) * spacing && (x + 1) * span >= this.x0 * spacing &&
         z * span <= (this.z0 + this.size - 1) * spacing && (z + 1) * span >= this.z0 * spacing) this.invalidate();
   }
 
+  private resetAhead(): void {
+    this.ahead.clear();
+    this.edge = "";
+    this.cursor = 0;
+  }
+
+  private fillBlock(gx: number, gz: number, data: Float32Array, start: number, stride: number): void {
+    const { spacing, sampleDelta } = this.grid;
+    const surface = { height: 0 };
+    for (let j = 0; j < BLOCK; j++) {
+      let at = start + j * stride;
+      for (let i = 0; i < BLOCK; i++) {
+        data[at++] = sampleDelta((gx + i) * spacing, (gz + j) * spacing, surface);
+        data[at++] = Number.isFinite(surface.height) ? surface.height : -1e20;
+      }
+    }
+  }
+
+  private prepareEdge(vx: number, vz: number): void {
+    const { spacing, intersects } = this.grid;
+    if (!intersects || (!vx && !vz)) return;
+    const until = (v: number, p: number, start: number) => v === 0 ? Infinity
+      : ((start + this.size / 2 + Math.sign(v) * BLOCK / 2) * spacing - p) / v;
+    const alongX = until(vx, this.camera.x, this.x0) <= until(vz, this.camera.z, this.z0);
+    const side = (alongX ? vx : vz) > 0 ? this.size : -BLOCK;
+    const edge = alongX ? "x" + side : "z" + side;
+    if (edge !== this.edge) { this.resetAhead(); this.edge = edge; }
+    // During motion spread the cost of one 4 m High strip over the frames
+    // between snaps. Read resident data only, at most one occupied block.
+    while (this.cursor < this.size) {
+      const x = this.x0 + (alongX ? side : this.cursor);
+      const z = this.z0 + (alongX ? this.cursor : side);
+      this.cursor += BLOCK;
+      if (!intersects(x * spacing, z * spacing, (x + BLOCK - 1) * spacing, (z + BLOCK - 1) * spacing)) continue;
+      const block = new Float32Array(BLOCK * BLOCK * 2);
+      this.fillBlock(x, z, block, 0, BLOCK * 2);
+      this.ahead.set(x + "/" + z, block);
+      break;
+    }
+  }
+
   /** Reuse the intersection on a camera move. A teleport is still at most 416² texels. */
   update(cameraX: number, cameraY: number, cameraZ: number): void {
+    const vx = cameraX - this.camera.x, vz = cameraZ - this.camera.z;
     this.camera.set(cameraX, cameraY, cameraZ);
-    const { size, grid: { spacing, sampleDelta, intersects } } = this;
+    const { size, grid: { spacing, intersects } } = this;
     const start = (x: number) => Math.round(x / spacing / BLOCK) * BLOCK - size / 2;
     const x0 = start(cameraX), z0 = start(cameraZ);
     const dx = x0 - this.x0, dz = z0 - this.z0;
-    if (!this.dirty && dx === 0 && dz === 0) return;
+    if (!this.dirty && dx === 0 && dz === 0) return this.prepareEdge(vx, vz);
     // Stable physical slots for the overlapping window. Upload only layers
     // with new samples or old data that needs clearing on reuse.
     let changed = false;
-    const surface = { height: 0 };
     for (let z = 0; z < size; z += BLOCK) {
       for (let x = 0; x < size; x += BLOCK) {
         if (!this.dirty && x + dx >= 0 && x + dx < size && z + dz >= 0 && z + dz < size) continue;
@@ -98,19 +147,19 @@ export class TerrainRegional {
         const start = address(gx, gz, size);
         this.texture.addLayerUpdate(Math.floor(start / (2 * PAGE * PAGE)));
         changed = true;
+        const block = active && this.ahead.get(gx + "/" + gz);
+        if (active && !block) {
+          this.fillBlock(gx, gz, this.data, start, PAGE * 2);
+          continue;
+        }
         for (let j = 0; j < BLOCK; j++) {
           const row = start + j * PAGE * 2;
-          if (!active) {
-            this.data.fill(0, row, row + BLOCK * 2);
-            continue;
-          }
-          for (let i = 0; i < BLOCK; i++) {
-            this.data[row + i * 2] = sampleDelta((gx + i) * spacing, (gz + j) * spacing, surface);
-            this.data[row + i * 2 + 1] = Number.isFinite(surface.height) ? surface.height : -1e20;
-          }
+          if (block) this.data.set(block.subarray(j * BLOCK * 2, (j + 1) * BLOCK * 2), row);
+          else this.data.fill(0, row, row + BLOCK * 2);
         }
       }
     }
+    this.resetAhead();
     this.x0 = x0;
     this.z0 = z0;
     this.origin.value.set(x0 * spacing, z0 * spacing);

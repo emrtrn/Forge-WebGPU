@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { BoxGeometry, Group, InterleavedBufferAttribute, Matrix4, MeshBasicNodeMaterial, PerspectiveCamera, WebGPUCoordinateSystem, type Mesh, type WebGPURenderer } from "three/webgpu";
+import { BoxGeometry, Group, InterleavedBufferAttribute, Matrix4, MeshBasicNodeMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, WebGPUCoordinateSystem, type Mesh, type WebGPURenderer } from "three/webgpu";
 import { modelParts } from "../resources/modelParts.ts";
 import { modelMaterialSlots } from "../resources/modelSetup.ts";
 import { createGpuDriven } from "./gpuDriven.ts";
@@ -43,6 +43,39 @@ function harness() {
 }
 
 describe("GPU-driven family", () => {
+  test("plain grass prototypes share a shader and keep per-LOD offsets, distinct colours stay separate", async () => {
+    const options = makeOptions();
+    const grass = (name: string, color = 0xffffff) => {
+      const source = options(name);
+      return { ...source, lods: source.lods.map(parts => parts.map(part => ({
+        ...part, material: new MeshStandardMaterial({ name: "Grass", vertexColors: true, color }),
+      }))) };
+    };
+    const renderer = { library: { fromMaterial: () => new MeshStandardNodeMaterial() }, compileComputeAsync: async () => {} };
+    const group = createGpuDrivenGroup(renderer as unknown as WebGPURenderer, grass("family"));
+    const warm = vi.fn(async () => {});
+    const add = async (source: GpuDrivenBatchOptions) => {
+      const member = group.add(source, groupDraws(source));
+      member.setDistances({ fadeStart: 80, cullEnd: 100, lodStarts: [30] });
+      member.instances.add(at(-10));
+      member.instances.add(at(-55));
+      await prewarmGpuBatch(member, false, warm);
+      group.prepare([MAIN]);
+      return member;
+    };
+    const first = await add(grass("first")), second = await add(grass("second"));
+    expect(warm).toHaveBeenCalledTimes(1);
+    expect(second.meshes).toEqual(first.meshes);
+    expect(first.meshes.map(mesh => mesh.geometry.indirectOffset)).toEqual([[0, 2 * stride], [stride, 3 * stride]]);
+    expect(first.meshes[0]!.material).toBe(first.meshes[1]!.material);
+    const other = await add(grass("other", 0xffeecc));
+    expect(other.meshes[0]!.material).not.toBe(first.meshes[0]!.material);
+    first.dispose();
+    group.prepare([MAIN]);
+    expect(second.meshes.map(mesh => mesh.geometry.indirectOffset)).toEqual([[0], [stride]]);
+    group.dispose();
+  });
+
   test("two generated Broadleaf prototypes share each lit LOD and one depth-only mesh for their leaf material", async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const parent = new Group(), material = new MeshBasicNodeMaterial();

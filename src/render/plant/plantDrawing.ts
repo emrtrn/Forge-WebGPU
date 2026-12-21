@@ -202,7 +202,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
           const world = instance.origin.add(instance.basis.mul(instance.template)).add(growth?.worldOffset ?? swayed?.worldOffset ?? vec3(0));
           const ground = groundTint.sample(world);
           const above = world.y.sub(ground.height);
-          const weight = tintStrength.mul(ground.weight).mul(float(1).sub(smoothstep(0, tintHeight, above))).toVar();
+          const weight = tintStrength.mul(ground.weight).mul(float(1).sub(smoothstep(0, instance.groundTintHeight ?? tintHeight, above))).toVar();
           // Interpolate premultiplied colour so a vertex outside the band contributes no terrain colour.
           const tint = varying(vec4(ground.albedo.mul(weight), weight));
           rootTint = (rgb) => rgb.mul(float(1).sub(tint.a)).add(tint.rgb);

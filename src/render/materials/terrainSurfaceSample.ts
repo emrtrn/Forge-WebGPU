@@ -35,12 +35,14 @@ export function createTerrainSurfaceSampler() {
   const ground = texture(emptyGround).setUpdateMatrix(false);
   // Binding identity stays with the nodes across allocation, resize and eviction.
   color.mergeable = ground.mergeable = false;
-  const enabled = uniform(0);
-  const resolution = uniform(1);
+  // One snapshot per pass. In the object group r187 uploads the full
+  // 128-entry page table again for every tinted plant and ground blend.
+  const enabled = uniform(0).setGroup(TSL.renderGroup);
+  const resolution = uniform(1).setGroup(TSL.renderGroup);
   const windows = SURFACE_LEVEL_SPANS.map(() => new Vector2());
-  const windowNodes = windows.map((value) => uniform(value));
+  const windowNodes = windows.map((value) => uniform(value).setGroup(TSL.renderGroup));
   const pages = Array.from({ length: SURFACE_LEVEL_SPANS.length * SURFACE_PAGES_PER_LEVEL }, () => new Vector4());
-  const table = uniformArray(pages, "vec4");
+  const table = uniformArray(pages, "vec4").setGroup(TSL.renderGroup);
 
   const wrap = (p: AnyNode, size: AnyNode): AnyNode => p.sub(floor(p.div(size)).mul(size));
   const bilinear = (a: AnyNode, b: AnyNode, c: AnyNode, d: AnyNode, f: AnyNode): AnyNode =>
