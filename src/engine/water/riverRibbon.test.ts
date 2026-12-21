@@ -38,3 +38,26 @@ test("the last reach of an ocean inlet keeps the width the ocean is cut to", () 
   assert.equal(river.depthAt(30, 5), null);
   assert.equal(river.depthAt(30, 3.9), 2);
 });
+
+test("opt-in local flow speeds up in a constriction and slows down in a pool", () => {
+  let probes = 0;
+  const heightAt = (x: number, z: number) => {
+    probes++;
+    const halfWidth = x < 8 ? 2 : x > 32 ? 5 : 3;
+    return 2 - (halfWidth - Math.abs(z)) / 2;
+  };
+  const base = { ...options, heightAt };
+  const off = buildRiverWaterRibbon(spline, { ...base, localFlow: false });
+  const offProbes = probes;
+  assert.deepEqual(off, buildRiverWaterRibbon(spline, base));
+  assert.ok(off.flowSpeedMultipliers.every((value) => value === 1));
+
+  probes = 0;
+  const segmentProfiles = [{ splineSegmentRef: "s0", flowSpeedMultiplier: 1.25 }];
+  const on = buildRiverWaterRibbon(spline, { ...base, segmentProfiles, localFlow: true });
+  assert.equal(probes, offProbes);
+  const river = new RiverSurfaceQuery(on.surface);
+  assert.ok(river.sampleAt(3, 0)!.multiplier > 1.25);
+  assert.equal(river.sampleAt(15, 0)!.multiplier, 1.25);
+  assert.ok(river.sampleAt(37, 0)!.multiplier < 1);
+});

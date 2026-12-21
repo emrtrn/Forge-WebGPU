@@ -3,6 +3,7 @@ import type { Vec3 } from "../../core/index.ts";
 import { splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplinePolylineSample } from "../terrain/landscape.ts";
 import { RIVER_FALL_RUNOUT, riverFallSegments, shapeRiverFalls, type RiverFallShape } from "./riverFalls.ts";
 import type { RiverFall } from "./riverFallSpray.ts";
+import { riverFlowMultipliers } from "./riverFlow.ts";
 import type { RiverSurfaceData } from "./riverSurface.ts";
 
 export interface RiverSegmentProfile {
@@ -45,6 +46,8 @@ export interface BuildRiverWaterRibbonOptions {
   heightAt?: (x: number, z: number) => number | null;
   /** Per-segment flow/rapid overrides keyed by the Landscape spline segment id. */
   segmentProfiles?: readonly RiverSegmentProfile[];
+  /** Scale flow by the wetted cross-section along each chain. */
+  localFlow?: boolean;
   falls?: { readonly width: number };
   /** The last segment is an ocean inlet: the ocean is cut to its authored width, so it is never widened. */
   inlet?: boolean;
@@ -262,6 +265,33 @@ function applyFalls(
   }
 }
 
+function wettedArea(depths: number[], offsets: number[], valid: boolean[], start: number, width: number): number {
+  const end = start + width;
+  let deepest = start, maxDepth = 0;
+  for (let i = start; i < end; i++) {
+    if (valid[i] && depths[i]! > maxDepth) {
+      deepest = i;
+      maxDepth = depths[i]!;
+    }
+  }
+  if (maxDepth === 0) return 0;
+
+  let area = 0;
+  for (const step of [-1, 1]) {
+    for (let i = deepest, j = i + step; j >= start && j < end && valid[j]; i = j, j += step) {
+      const wet = depths[i]!, next = depths[j]!;
+      const span = Math.abs(offsets[j]! - offsets[i]!);
+      if (next <= 0) {
+        // Integrate only up to the interpolated shore. Holes have no shore sample.
+        area += span * (wet / (wet - next)) * wet / 2;
+        break;
+      }
+      area += span * (wet + next) / 2;
+    }
+  }
+  return area;
+}
+
 /** Builds a spline ribbon with arc-length UVs and per-vertex flow data. */
 export function buildRiverWaterRibbon(
   spline: ForgeLandscapeSpline,
@@ -372,7 +402,17 @@ export function buildRiverWaterRibbon(
         flowSpeedMultipliers.push(flowSpeedMultiplier);
       }
     }
-    for (const value of riverFoamTrail(chain.map((sample) => sample.distance), chainRapidness)) {
+    const distance = chain.map((sample) => sample.distance);
+    if (options.localFlow) {
+      const held = chain.map((sample) => Boolean(sample.sheet || sample.runout || (options.inlet && sample.segmentId === lastSegment)));
+      const area = chain.map((_, row) => held[row] ? 0 : wettedArea(bedDepths, lateralOffsets, valid, vertexBase + row * width, width));
+      const local = riverFlowMultipliers({ distance, area, held });
+      for (let row = 0; row < chain.length; row++) {
+        const start = vertexBase + row * width;
+        for (let i = start; i < start + width; i++) flowSpeedMultipliers[i] = flowSpeedMultipliers[i]! * local[row]!;
+      }
+    }
+    for (const value of riverFoamTrail(distance, chainRapidness)) {
       for (let lateral = 0; lateral < width; lateral += 1) foamMasks.push(value);
     }
     for (let row = 0; row < chain.length - 1; row += 1) {
