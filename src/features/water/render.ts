@@ -30,7 +30,6 @@ import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { STARTER_ICE_DETAIL, STARTER_ICE_SURFACE, STARTER_WATER_NORMAL, TextureNotFoundError } from "../../render/resources/textures.ts";
-import type { PuddleReflectionSettings } from "../../render/sync/puddleReflections.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { createOceanDepth } from "../../render/water/oceanDepth.ts";
@@ -81,7 +80,6 @@ interface Surface {
   readonly wheelRipples: LakeRippleState | null;
   readonly lakeRipples?: { readonly query: LakeSurfaceQuery; readonly waves: LakeWaveParameters };
   readonly effect?: TerrainWaterEffect & { dispose?: () => void };
-  readonly planar?: Pick<PuddleReflectionSettings, "level" | "normal">;
   readonly releaseTextures?: () => void;
   /** A lake's shape for its ecosystem (PLE-01); published when the surface goes live. */
   readonly lakeShape?: Omit<LakeShape, "version">;
@@ -224,10 +222,10 @@ export default defineRenderBinding({
     }
 
     function registerReflection(surface: Surface) {
+      if (surface.authored.kind === "river") return;
       const { data } = surface.authored;
       reflections?.set(surface.mesh, surface.material, {
-        // One plane cannot follow a river that falls tens of metres (user decision 2026-12-16).
-        level: surface.mesh.position.y, mode: data.reflectionMode === "planar" && !surface.falls ? "planar" : "environment",
+        level: surface.mesh.position.y, mode: data.reflectionMode === "planar" ? "planar" : "environment",
         quality: data.reflectionQuality,
         // The ice has its own live reflection strength even when open water reflects nothing.
         planarStrength: surface.authored.kind === "lake" ? 1 : data.reflectionStrength, screenRefraction: true,
@@ -235,13 +233,12 @@ export default defineRenderBinding({
         ...(surface.authored.kind === "lake" ? { lake: true } : {}),
         // The ocean spans terrain tiles whose skirts hang below it: clip the capture at the water plane.
         ...(surface.authored.kind === "ocean" ?{ clip: true } : {}),
-        ...surface.planar,
       });
     }
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "planar" | "releaseTextures" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "releaseTextures" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
       const material = makeMaterial(authored, extra.ocean, inland, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -402,15 +399,6 @@ export default defineRenderBinding({
             geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
           }
-          const start = worldSpline.points[0]?.position;
-          const end = b?.position;
-          const slope = start && end ? new Vector3(...end).sub(new Vector3(...start)) : null;
-          const run = slope ? slope.x * slope.x + slope.z * slope.z : 0;
-          let planar: Surface["planar"];
-          if (slope && start && run > 0.01) {
-            const plane = new Vector3(-slope.x * slope.y / run, 1, -slope.z * slope.y / run).normalize();
-            planar = { level: plane.dot(new Vector3(start[0], start[1] + authored.data.surfaceOffset, start[2])), normal: [plane.x, plane.y, plane.z] };
-          }
           const extra = inlet ? { inlet: {
             spline: worldSpline.id, endY: b.position[1] + authored.data.surfaceOffset, reach: {
               start: [a.position[0], a.position[2]], end: [b.position[0], b.position[2]], width: b.width * authored.data.widthScale,
@@ -439,7 +427,7 @@ export default defineRenderBinding({
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, riverShape, releaseTextures: ripples.release, falls: ribbon.falls.length, ...(planar ? { planar } : {}) },
+              { ...extra, effect, riverShape, releaseTextures: ripples.release, falls: ribbon.falls.length },
               { river: { ...data, normal: ripples.normal, sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {

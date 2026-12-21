@@ -73,7 +73,7 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
       }
       for (const [legacy, target] of Object.entries(APPEARANCE)) {
         const value = appearance[legacy];
-        if (value !== undefined) data[target] = legacy === "reflectionMode" && value === "sharedPlanar" ? "planar" : value;
+        if (value !== undefined) data[target] = legacy === "reflectionMode" && value === "sharedPlanar" ? (kind === "river" ? "ssr" : "planar") : value;
       }
       let [x, y, z] = owner.position;
       if (kind === "ocean") {

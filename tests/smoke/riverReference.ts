@@ -18,7 +18,7 @@ export const RIVER_WORLDS = [
 
 export const RIVER_CAMERA = { hour: 12, fov: 60, hz: 60 } as const;
 export interface RiverPose extends Pose {
-  id: "G0" | "G1" | "G2" | "G3" | "Planar";
+  id: "G0" | "G1" | "G2" | "G3" | "NoFalls";
   seed: typeof RIVER_WORLDS[number]["seed"];
   /** Upstream, open channel, downstream. World XZ, never the waterfall sheet. */
   passage: [number, number][];
@@ -32,8 +32,8 @@ export const RIVER_POSES: RiverPose[] = [
     passage: [[38, 50], [38, 60], [38, 70]] },
   { id: "G3", seed: 37687, position: [67, 5.81, 216], target: [65, 5.22, 228],
     passage: [[67, 216], [66, 228], [65, 238]] },
-  // Waterfalls disable planar reflection on the whole river in both main worlds.
-  { id: "Planar", seed: 1042, position: [-422, -2.818, 204], target: [-424, -4.818, 184],
+  // Both main worlds have waterfalls.
+  { id: "NoFalls", seed: 1042, position: [-422, -2.818, 204], target: [-424, -4.818, 184],
     passage: [[-422, 204], [-423, 194], [-424, 184]] },
 ];
 

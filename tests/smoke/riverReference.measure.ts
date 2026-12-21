@@ -110,10 +110,5 @@ for (const world of RIVER_WORLDS) {
       project, survey, shot, camera: RIVER_CAMERA, viewport: SMOKE_VIEWPORT, device, environment, status, state, baseline, memory, path, errors };
     writeFileSync(join(runs, stamp + "-pre-a-" + shot.id + (survey.ecosystem ? "-on" : "") + ".json"), JSON.stringify(record, null, 2) + "\n");
     expect(errors).toEqual([]);
-    if (shot.id === "Planar") {
-      for (const group of Object.values(baseline.summary)) {
-        expect(group.blocks.every(block => block.count > 0), "Need both capturing and plain frames").toBe(true);
-      }
-    }
   });
 }

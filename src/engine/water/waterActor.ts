@@ -2,7 +2,7 @@ import type { ActorDoc, ActorId, ComponentMap, Vec3 } from "../../core/index.ts"
 
 export function waterActor(kind: "lake" | "river" | "ocean", id: ActorId, name: string, worldPosition: Vec3,
   terrain: { readonly id: ActorId; readonly position: Vec3 }, data: Record<string, unknown>, locked = false): ActorDoc {
-  const type = `forge.${kind}@1`;
+  const type = `forge.${kind}@${kind === "river" ? 2 : 1}`;
   return {
     id, name, class: null, parent: terrain.id, spatiallyLoaded: false,
     ...(locked ? { locked: true } : {}),

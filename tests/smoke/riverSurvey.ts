@@ -58,10 +58,7 @@ export function surveyRiver(project: string, { seed, level }: typeof RIVER_WORLD
     return { x, z, ground, level: hit.level, depth: hit.level - ground, flow: [hit.flowX, hit.flowZ] };
   };
   const poses = RIVER_POSES.filter(pose => pose.seed === seed).map(pose => {
-    if (pose.id === "Planar") {
-      assert.equal(water.reflectionMode, "planar");
-      assert.equal(ribbon.falls.length, 0, "Planar reference must have no falls");
-    }
+    if (pose.id === "NoFalls") assert.equal(ribbon.falls.length, 0, "Expected a river without falls");
     const [x, y, z] = pose.position;
     const base = query.sampleAt(x, z)?.level ?? bed(x, z);
     assert(base !== null && y > base, pose.id + " camera below water or ground");

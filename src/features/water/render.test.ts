@@ -87,6 +87,6 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
 
 test("an older river takes the shared water unless its look was authored", () => {
   const migrate = River.migrations![1]!;
-  expect(migrate({ flowSpeed: 2, shallowColor: "#32a69a", absorptionDistance: 9 })).toEqual({ flowSpeed: 2 });
+  expect(migrate({ flowSpeed: 2, shallowColor: "#32a69a", absorptionDistance: 9, reflectionMode: "planar", reflectionInterval: 50 })).toEqual({ flowSpeed: 2 });
   expect(migrate({ shallowColor: "#102030", absorptionDistance: 4 })).toEqual({ shallowColor: "#102030", absorptionDistance: 4 });
 });
