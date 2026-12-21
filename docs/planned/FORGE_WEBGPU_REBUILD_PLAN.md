@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.42 · 2026-12-20 — [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyinin fizik, bitki, hava, iz, su birikintisi ve kayıt davranışı doğrulandı. Kullanıcı kontrollü yürüyüşü ve sürüşü kabul etti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
+**Güncelleme** v3.43 · 2026-12-21 — [Yüzey.7](#yuzey-7) 1 / 2 / 4 km yol maliyetleri, kalite profilleri ve WebGL2 geri dönüşü ölçüldü. TGE kontrol rotaları bütçede. Yollu 1 km Valley ve 4 km Valley'nin kare süresi aşımı açık.
+
+**Önceki güncelleme** v3.42 · 2026-12-20 — [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyinin fizik, bitki, hava, iz, su birikintisi ve kayıt davranışı doğrulandı. Kullanıcı kontrollü yürüyüşü ve sürüşü kabul etti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
 
 **Önceki güncelleme** v3.41 · 2026-12-20 — [Yüzey.5](#arazi-yuzeyi) yol kesitleri, patikalar ve araziyle birleşim görsel kabulü tamamlandı. Sırada Yüzey.6 ortak yüzeyin fizik, bitki, üretim ve editöre bağlanması var.
 
@@ -1291,13 +1293,86 @@ Yüzey.5'ten kalma PriWild kopyası gerçek WebGPU Play'de açıldı. 64 tile'l�
 
 **Doğrulama sınırı.** Dört kesit ve kullanıcı kontrollü sürüş/yürüyüş kabulüyle Yüzey.6 kutuları kapatıldı. Kaba uzak haritadan ilk kez üretilen banket dışı bitkilerin birebir eşleşmesi, farklı kar kabulü katsayıları ve kaplamalı mesh'in üstündeki bağımsız su birikintisi geometrisi bu koşuda doğrulanmadı. Su birikintisi aktörü arazi yatağını kullanıyor. Son kod değişiklikleri için bitki, bölgesel yol ve su birikintisi testleri 41/41, bölgesel CLI replay testi 1/1, tarayıcı TypeScript denetimi ve diff kontrolü geçti. Önceki odaklı kayıt/üretim paketi 80/80, WebGPU editör düzenleme paketi 3/3 geçti. Yüzey.7 performans ve kalite profili kabulüne henüz geçilmedi.
 
+<a id="yuzey-7"></a>
+
 ##### Yüzey.7 · Yol performansı ve kalite profilleri
 
-- [ ] Başlıklı gerçek WebGPU'da aynı cihaz, 1080p High, DPR 1 ve sabit rota ile önce/sonra ölç. 1 km TGE karşılaştırmasını, 2 km PRI sahnelerini ve mevcut CPU aşımı olan 4 km Valley'yi ayrı raporla. Yürüyüş, hızlı sürüş ve ani kamera geçişi dahil olsun.
-- [ ] CPU/GPU süresi, kare p95/p99, üçgen, çizim çağrısı, güncellenen sayfa, yüklenen bayt, doku ve çarpışma belleği, dünya üretim süresi ve paket büyüklüğündeki farkı yaz. TGE'nin 1 km rotasında ortalama ≤ 14 ms ve p95 ≤ 16,6 ms bütçesini koru.
-- [ ] Kalite profillerinde önce ayrıntı mesafesini, sonra örnekleme aralığını karşılaştır. WebGL2 geri dönüşünü ayrıca doğrula. Seçilen ayarları, kalan kusurları ve eski içerik davranışını kaydet.
+- [x] Başlıklı gerçek WebGPU'da aynı cihaz, 1080p High, DPR 1 ve sabit rota ile önce/sonra ölç. 1 km TGE karşılaştırmasını, 2 km PRI sahnelerini ve mevcut CPU aşımı olan 4 km Valley'yi ayrı raporla. Yürüyüş, hızlı sürüş ve ani kamera geçişi dahil olsun.
+- [x] CPU/GPU süresi, kare p95/p99, üçgen, çizim çağrısı, güncellenen sayfa, yüklenen bayt, doku ve çarpışma belleği, dünya üretim süresi ve paket büyüklüğündeki farkı yaz. TGE'nin 1 km rotasında ortalama ≤ 14 ms ve p95 ≤ 16,6 ms bütçesini koru.
+- [x] Kalite profillerinde önce ayrıntı mesafesini, sonra örnekleme aralığını karşılaştır. WebGL2 geri dönüşünü ayrıca doğrula. Seçilen ayarları, kalan kusurları ve eski içerik davranışını kaydet.
 
 **Yol kabulü.** Geometri, boya, 4a materyalleri, sürüş ve performans kanıtlarını ayrı sun. Hangi kalite profilinin hangi mesafede hangi aralığı kullandığını kaydet. Görsel ve sürüş kabulü ile yol maliyeti değerlendirilince diğer alanlara geç. Birleşik bütçe Yüzey.14'te doğrulanır.
+
+**21 Aralık 2026 · Karşılaştırma düzeni.** [Hazırlama](../../tests/smoke/yuzey/roadBudgetPrepare.mjs) ve [tarayıcı ölçümü](../../tests/smoke/yuzey/roadBudget.mjs) ayrı yerel proje kopyalarında çalışır. Önceki yol kayıtlı tile kotunu ve boyasını kullanır. Bölgesel yol aynı brief'in `regionalRoads: 1` sürümünü açar. Çiftler aynı motoru, materyalleri, çözünürlüğü ve kamera rotasını kullanır. TGE.0'un yolsuz Coast ve Valley rotaları ayrıca korunur. 1 km Valley yol çifti aynı 37687 tohumu ile köylü bir v3 brief kullanır. 4 km Valley, TGE.7'nin 37687 tohumu, jeolojisi, su seçimi ve rotasını koruyan v3 brief çiftidir. Eski şemadaki üç `relief.clear` alanı iki koldan da çıkarıldı. Yürüyüş, 25 m/s takip kamerası ve ani kamera geçişi performans rotalarıdır. Kontrollü karakter ve araç teması Yüzey.6'da kullanıcı tarafından kabul edildi.
+
+**Üretim ve disk boyutu.** Beş çiftte 64'er kayıtlı tile ve global harita özetleri eşleşti. Süre proje açılışı, üretim ve yazmayı kapsar. Yol aşaması, yol bake'inden sonra gelen pad ve zemin işlemlerini de kapsar. Her kol birer kez üretildi. Valley 4 km'nin önceki kolu başka yerel ölçümler de çalışırken üretildi. İki kol arasındaki toplam süre farkı yol hızlanması olarak değerlendirilmedi.
+
+| Sahne | Toplam üretim önce / bölgesel, sn | Yol ve ardılı zemin, sn | Kayıtlı level önce / bölgesel, MiB | `.roads.bin`, KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Valley 1 km | 23,15 / 22,50 | 0,87 / 0,68 | 5,47 / 5,88 | 426,6 |
+| PriWild 2 km | 49,94 / 59,51 | 1,08 / 1,08 | 16,31 / 17,83 | 1.553,5 |
+| PriVillage 2 km | 71,15 / 67,15 | 0,87 / 0,91 | 18,80 / 20,34 | 1.570,4 |
+| PriMountains 2 km | 84,72 / 82,22 | 1,80 / 1,79 | 17,00 / 18,40 | 1.439,3 |
+| Valley 4 km | 356,62 / 249,95 | 4,18 / 4,34 | 59,70 / 60,19 | 501,1 |
+
+**Kalite ayarları.** [Yol profilleri](../../src/engine/terrain/roadRenderQuality.ts) görüntü mesafesini ve boya örneklerini belirler. Geometri 25 cm'lik ızgarayı kullanır. Geometri sönümü tablodaki mesafenin üçte ikisinde başlar. Boya pencereleri XZ'de kare, değerler pencere genişliğidir. Her pencerenin katkısı, kamera uzaklığında genişliğin %32–46'sı arasında sönümlenir. Grafik profili kayıtlı yolu, fizik ızgarasını ve bitki adaylarının ortak yüzey sorgusunu değiştirmez.
+
+| Profil | Geometri sönüm sonu, m | Boya pencereleri, m | Boya örnek aralıkları, m | Boya dizisi, MiB |
+| --- | ---: | --- | --- | ---: |
+| Cinematic / Ultra | 48 | 64 / 128 / 256 | 0,125 / 0,25 / 0,50 | 12,38 |
+| High | 32 | 32 / 64 / 128 | 0,25 / 0,50 / 1,00 | 0,85 |
+| Medium | 24 | 32 / 64 | 0,25 / 0,50 | 0,56 |
+| Low | 16 | 16 / 32 | 0,25 / 0,50 | 0,16 |
+
+PriWild 2 km'de önce mesafe daraltıldı. Geometri 48 m'den 32 m'ye, boya pencereleri 64 / 128 / 256 m'den 32 / 64 / 128 m'ye indi. Sayfadaki 64 örnek aralığı 32'ye inince metre başına örnek sıklığı aynı kaldı. Ardından mesafeler sabit tutularak sayfa ızgarası 16 aralığa indirildi. Yüzey.3'ün dar kenar deneyinde 25 cm örnekleme 2 cm hata hedefini karşılıyordu. PriWild'ın aynı gölgeli yaya pozunun iki çekiminde patika kenarı biçimi korundu. Yol ve zeminin görsel kabulü Yüzey.5–6 kayıtlarında, yeni ayarların ölçümü aşağıdadır.
+
+| PriWild High | Kare ort. / p95 / p99, ms | Çizim GPU ort., ms | Arazi güncellemesi ort. / p95, ms | Boya dizisi, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Yüzey.6 bölgesel ayarları | 45,21 / 150,20 / 345,20 | 23,34 | 18,00 / 116,90 | 12,38 |
+| Kısa mesafe, aynı aralık | 33,77 / 71,40 / 149,40 | 22,57 | 8,81 / 35,60 | 3,19 |
+| Kısa mesafe, seçilen aralık | 28,43 / 51,10 / 117,70 | 22,45 | 4,66 / 12,40 | 0,85 |
+
+**WebGPU sonuçları.** i5-11400F, RTX 3060 12 GB, sürücü 610.60 ve başlıklı Chrome 159.0.8154.108. High, 1920 × 1080 çizim tamponu, DPR 1, sabit kalite ve serbest kare hızı. Her kol 10 sn ısındı. Kare aralıkları rAF'tan, ana iş parçacığı CPU süresi Chrome `TaskDuration` farkından, gönderim motorun kare sayacından alındı. GPU çizim süresi timestamp sorgularının yuvarlanan ortalaması. GPU compute, rota bitiş pozunda 60 Hz adımlanan 24 karenin ortalaması. Üçgen ve draw ortalamaları motorun çizim sayaçlarından. Koşu başına bir rota örneği alındı.
+
+| Sahne | Kare ort. / p95 / p99, ms | CPU ana iş parçacığı / gönderim, ms | GPU çizim / sabit compute, ms | Üçgen, milyon | Draw |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TGE Coast 1 km | 4,20 / 6,20 / 13,60 | 3,99 / 1,97 | 2,49 / — | 0,58 | 27 |
+| TGE Valley 1 km | 5,00 / 8,70 / 10,80 | 5,00 / 3,80 | 2,21 / — | 1,46 | 99 |
+| Valley 1 km önceki | 12,92 / 17,40 / 32,90 | 12,94 / 10,44 | 8,72 / 0,78 | 4,62 | 263 |
+| Valley 1 km bölgesel | 19,20 / 35,50 / 53,00 | 19,25 / 12,62 | 15,16 / 0,76 | 4,12 | 226 |
+| PriWild önceki | 20,30 / 35,20 / 51,50 | 20,36 / 16,68 | 16,37 / 1,28 | 6,71 | 574 |
+| PriWild bölgesel | 29,53 / 52,50 / 141,60 | 29,68 / 19,69 | 22,46 / 1,21 | 8,60 | 582 |
+| PriVillage önceki | 14,32 / 17,90 / 33,30 | 14,32 / 11,47 | 10,61 / 1,07 | 3,54 | 368 |
+| PriVillage bölgesel | 20,77 / 36,30 / 60,00 | 20,80 / 14,44 | 17,84 / 1,05 | 5,50 | 358 |
+| PriMountains önceki | 14,58 / 20,90 / 34,50 | 14,59 / 11,79 | 8,33 / 0,98 | 4,31 | 286 |
+| PriMountains bölgesel | 20,26 / 35,30 / 101,90 | 20,33 / 12,91 | 14,62 / 0,92 | 5,85 | 275 |
+| Valley 4 km önceki | 15,04 / 32,30 / 41,20 | 15,06 / 9,83 | 7,60 / 0,61 | 2,82 | 232 |
+| Valley 4 km bölgesel | 16,13 / 33,20 / 45,10 | 16,08 / 9,79 | 11,38 / 0,62 | 3,84 | 223 |
+
+TGE.0 kontrol rotaları 14 ms ortalama ve 16,6 ms p95 hedefini karşıladı. Köy ve yol içeren 1 km çiftte önceki kolun p95'i 17,40 ms, bölgesel kolun 35,50 ms. Bölgesel kolun hızlı takip kesitinde arazi güncellemesi ortalama 6,73 ms sürdü. 4 km Valley'nin önceden kaydedilmiş CPU aşımı sürüyor. Aynı rota çiftinde GPU çizimi 3,78 ms, kare p95'i 0,90 ms arttı. PRI sahnelerinde esas kalan maliyet çizim GPU süresi ve hareket sırasında arazi güncellemesidir. Tam yol bütçesi açık.
+
+**Bellek ve aktarım.** Doku belleği rota sonunda canlı WebGPU doku tanımlarından, tepe toplamı aynı sayacın doku ve buffer kayıtlarından hesaplandı. Çarpışma sütunu kesit başı ve sonu gözlemlerindeki en yüksek arazi heightfield yüküdür. Rapier'in iç bellek kopyaları bu sayaca dahil değil. Sayfa sayıları bölgesel yol boyasına aittir. Aktarım sütunu ölçülen kesitlerdeki toplam GPU `writeTexture`, GPU `writeBuffer` ve tarayıcı HTTP `transferSize` tutarlarını verir. Medya kopyaları, rota öncesi yükleme ve ısınma bu tutarlara dahil değil.
+
+| Sahne | GPU canlı doku / tepe toplam, MiB | Çarpışma, MiB | Boyanan / yüklenen sayfa | Doku / buffer / HTTP aktarımı, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Valley 1 km önceki | 563,40 / 619,80 | 0,10 | 0 / 0 | 2,45 / 685,88 / 0,19 |
+| Valley 1 km bölgesel | 564,88 / 620,69 | 2,59 | 1.058 / 827 | 63,37 / 386,22 / 0,19 |
+| PriWild önceki | 723,43 / 804,60 | 0,51 | 0 / 0 | 40,38 / 422,20 / 4,31 |
+| PriWild bölgesel | 724,91 / 806,03 | 9,56 | 1.370 / 1.020 | 105,24 / 344,03 / 19,36 |
+| PriVillage önceki | 615,68 / 690,36 | 0,38 | 0 / 0 | 14,47 / 1.210,13 / 1,34 |
+| PriVillage bölgesel | 618,16 / 692,49 | 7,12 | 1.704 / 1.220 | 112,99 / 877,99 / 1,34 |
+| PriMountains önceki | 732,79 / 821,10 | 0,44 | 0 / 0 | 20,82 / 1.258,00 / 1,95 |
+| PriMountains bölgesel | 734,27 / 822,44 | 10,91 | 2.521 / 1.751 | 155,92 / 886,47 / 1,97 |
+| Valley 4 km önceki | 655,17 / 725,84 | 1,76 | 0 / 0 | 114,13 / 2.703,69 / 16,26 |
+| Valley 4 km bölgesel | 657,65 / 728,29 | 10,46 | 1.944 / 1.183 | 432,24 / 2.734,17 / 16,26 |
+
+Yerel ham veriler ve çekimler `.forge-cache/yuzey7/{before,distance,spacing,final}/` ile `.forge-cache/yuzey7-small/final/` içinde. Son eşli ölçümlerde on koşunun tamamı gerçek WebGPU, NVIDIA, 1080p ve DPR 1 kanıtı verdi. Kaynak ve sayfa hatası kaydedilmedi. Yüzey.6'nın hareketli temas kabulü yeniden koşturulmadı. Geometri, boya ve 4a materyal kabulü Yüzey.4a–6 kayıtlarında. Bu çalışmanın sabit çekimlerinde PriWild'ın gölgeli patika kenarı ve 1 km Valley'nin iki izli yolundaki yeşil orta şerit görülebiliyor.
+
+**Profil geçişi.** Valley 1 km'de High → Medium → Low → Ultra → Cinematic → High sırası gerçek WebGPU'da çalıştırıldı. Her adımda bekleyen boya sayfaları tamamlandı ve ayrılan boya dizisi tablodaki boyuta eşleşti. Aynı pozdaki çarpışma gövdelerinin kimliği ve yükseklik dizisi boyutu eşleşti. Kayıt `.forge-cache/yuzey7-small/road-profiles.json` içinde.
+
+**WebGL2 test kipi.** Eski PriWild sahnesi 16 vertex özniteliği sınırını, bölgesel boya ise 16 fragment doku birimi sınırını aşıyordu. CPU instancing solma ve bitki tohumunu aynı iki kanallı öznitelikte taşır. `?forceWebGL` kayıtlı tile kotu, boyası ve çarpışmasını birlikte kullanır. Yol mesh'leri yüklenir. Düzeltmeden sonra PriWild High'ın iki kolunda shader hatası görülmedi, açılış 120 sn içinde hazır olmadı. Valley 1 km'nin bölgesel kaydı Low ve High'da WebGL2 Play'de açıldı. İki profilde de 93 yol mesh'i, dört çarpışma tile'ı, sıfır sayfa ve kaynak hatası görüldü. Başlangıçta TSL uyarıları kaydedildi. Geçişte kayıtlı tile yolu seçildi ve bölgesel boya dizisi ayrılmadı. Kayıtlar `.forge-cache/yuzey7-small/webgl-{low,high}.json` yanında.
+
+**Odaklı doğrulama.** Altı pakette 41 birim testi, profil geçişi ve iki WebGL2 tarayıcı koşusu, tarayıcı TypeScript denetimi ve diff kontrolü geçti. Yüzey.7'nin ölçüm işleri tamamlandı. Yollu 1 km Valley'nin ve 4 km Valley'nin kare bütçesi ile PriWild High'ın WebGL2 Play açılışı açık.
 
 <a id="yuzey-c"></a>
 
@@ -1305,13 +1380,16 @@ Yüzey.5'ten kalma PriWild kopyası gerçek WebGPU Play'de açıldı. 64 tile'l�
 
 Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesitini kaydet. Geometri ve boyayı ayrı açıp kapatarak katkılarını ölç. Son olarak bitki ve su dahil tam sahneyi aynı kamerayla karşılaştır. Her alanın kabulünde tile geçişi, yükle–boşalt, kaydet–aç ve aynı tohumla üretim sonuçlarını kaydet.
 
+<a id="yuzey-8"></a>
+
 ##### Yüzey.8 · Nehir yatakları
 
 - [ ] [Nehir profilinden](../../src/engine/worldbuilder/riverCourse.ts) akış yönü, boyuna su kotu, genişlik, kıyıya uzaklık ve düşü noktalarını al. Viraj, yan kol birleşimi, köprü açıklığı ve nehir ağzı için enkesit çıkar.
-- [ ] [Mevcut oyulmuş tabana](../../src/engine/worldbuilder/briefTerrain.ts) göre yalnız eksik yükseklik ayrıntısını uygula. Yatak, sığ raf ve şev arasında geçiş kur. Düşü basamaklarını koru. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet.
-- [ ] PriWild'da kıvrımı, PriVillage'da köprü altını ve düşü içeren ek örneği incele. Akış boyunca su kotunu ve su–taban farkını, kıyıya dik kesitlerde ıslak sınırı ve çarpışmayı ölç.
+- [ ] [PRE-06d · Organik yatak](ForgeWebGPU_Procedural_River_Ecosystem.md#dogal-nehir-yatagi) kapsamında [mevcut oyulmuş tabanı](../../src/engine/worldbuilder/briefTerrain.ts) yerel genişlik, derinlik ve asimetrik enkesitlerle geliştir. Seed, topoğrafya, kıvrım ve jeolojiyle uyumlu daralma, genişleme, sığ taşlık geçiş, derin cep, iç kıyıda çakıl rafı ve dış kıyıda derin kenar oluştur. Makro kazıyı ve bölgesel ince ayrıntıyı ortak kesitlerle bağla. Düşü basamaklarını, geçitleri, kol birleşimi ve ağızları koru.
+- [ ] Yatak geometrisi, su şeridi, gerçek yerel derinlik, ıslak sınır, fizik, kıyı boyası ve habitat aynı tabanı kullansın. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet. Sabit genişliğe dayanan yakın yerleşim ve yol kararlarını yerel koridorla karşılaştır. Kamera ayrıntı seviyesi su sınırını veya fizik tabanını değiştirmesin.
+- [ ] Temperate River 37687 kıvrımı, PriWild, PriVillage'da köprü altı ve düşü içeren ek örneği incele. İkinci seed/profilde tekrarla. Akış boyunca su kotunu, gerçek ıslak genişliği ve derinlik değişimini, kıyıya dik kesitlerde derin eksenin konumunu, ıslak sınırı ve çarpışmayı ölç. [PRE-09c](ForgeWebGPU_Procedural_River_Ecosystem.md#su-gorunumu) su adayını yeni yatakla birlikte yeniden incele.
 
-**Kabul.** Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez.
+**Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
 ##### Yüzey.9 · Göl kıyıları ve sığlıklar
 
@@ -1476,6 +1554,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.43 · [Yüzey.7](#yuzey-7) WebGPU yol karşılaştırmaları, üretim, bellek ve aktarım sonuçları kaydedildi. High boya dizisi 12,38 MiB'den 0,85 MiB'ye, PriWild bölgesel yol kare p95'i 150,20 ms'den 51,10 ms'ye indi. TGE kontrol rotaları bütçeyi karşıladı. Yollu 1 km ve 4 km Valley için kare bütçesi açık.
 
 20 Aralık 2026 — v3.42 · [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyi fizik, bitki, hava, iz, su birikintisi ve editör kayıt davranışıyla doğrulandı. Kullanıcı kontrollü yürüyüş ve sürüşü onayladı. Dört kesitte yol gövdesinde bitki kökü kalmadı, kamera geri dönüşünde benzersiz X/Z koordinatları eşleşti. Editör/CLI üretiminde 68, eski kaydın açılışında 67 dosya özeti eşleşti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
 

@@ -1,10 +1,10 @@
 # ForgeWebGPU — Prosedürel nehir ekosistemi (PRE)
 
-**v2.0 · 16 Aralık 2026 · Uygulama planı**
+**v2.2 · 20 Aralık 2026 · Uygulama planı**
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz D, PRE-12b. Profil paketinin görsel kabulü verildi (19.12.2026). İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Faz D, PRE-12b. Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -12,7 +12,7 @@ Oyuncu kıyıda yürürken suyun nereden aktığını, karşı kıyının nasıl
 
 ### Dört ana kadraj
 
-Görsel numaraları §16’daki yerel dosyalara aittir. Aşağıdaki yükseklikler çekim için başlangıç önerisidir. Faz A’da konum, bakış, FOV, saat ve çözünürlük sabitlenir. Görseldeki ışık ve su rengi mevcut sahneyi yeniden ayarlamak için gerekçe oluşturmaz.
+Görsel numaraları §16’daki yerel dosyalara aittir. Aşağıdaki yükseklikler çekim için başlangıç önerisidir. Faz A’da konum, bakış, FOV, saat ve çözünürlük sabitlenir. Ekosistem karşılaştırmalarında ışık ve su görünümü sabit tutulur. Su görünümü adayları §06.2’de aynı çevre koşullarıyla karşılaştırılır.
 
 | Kod ve kaynak | Bakış ve sahne düzeni | Kabulde aranacak ayrıntı | Ret örneği |
 |---|---|---|---|
@@ -25,14 +25,14 @@ G1’in açık, kayalık düzeni ile **14** numaralı gölgeli, yosunlu Forest C
 
 ### Değişmezler
 
-- **Su korunur.** River oluşturma ve düzenleme, şerit geometrisi, shader, materyal, akıntı, dalga, köpük, kostik, yansıma ve kırılma aynı kalır. PRE yalnız mevcut veriyi okur. Ekosistem kapalı veya bileşen yokken su, arazi, fizik ve eski kayıt aynı davranır.
-- **Mevcut dünya korunur.** Yeni kanal, ada, şelale, vadi, yatak kazısı, taşkın, erozyon veya fiziksel akış simülasyonu üretilmez. Gerekli şekil yoksa sahne uygunluğu raporlanır. Göl, okyanus, ışık, sis ve kamera ayarları hedefe benzetmek için değiştirilmez.
+- **Ekosistem ve su bağımsız ayarlanır.** Profil, katman, aç/kapat ve bitki yoğunluğu değişiklikleri mevcut yatağı ve su parametrelerini korur. Kullanıcının 20.12.2026 kararıyla doğal yatak geometrisi ve su görünümü, §06.1 ve §06.2’de ayrı uygulama işleri olarak kapsama alındı. Yeni yatak ekosistem kapalıyken de çalışır. Eski kayıtlar kendi verileriyle açılır ve yeni üretim davranışı açık bir yeniden üretim veya düzenleme işlemiyle uygulanır.
+- **Mevcut dünya korunur.** Yüzey.8 kapsamında mevcut nehir koridorunun genişliği, derinliği ve kıyı biçimi geliştirilebilir. Mevcut kol bağlantıları, şelaleler, korunan geçişler ve kullanıcı düzenlemeleri üretime girdi olur. Yeni ada veya yan kanal topolojisi Faz H kapsamındadır. Dinamik taşkın, tortu ve fiziksel akış simülasyonu ayrı kapsamdır. Göl, okyanus, ışık, sis ve kamera ayarları hedefe benzetmek için değiştirilmez.
 - **Tek üretim yolu.** [PLE](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md), [bitki ve nesne üretimi](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md) ve mevcut foliage sistemi temel alınır. PAE ortak veri ve kural paylaşımını ifade eder. Ayrı bir dağıtım motoru, kayıt servisi veya Ocean uygulaması açılmaz.
 - **Kanıt ayrımı.** §12’deki kod tespitleri `2edab45f` çalışma tabanına aittir. Yeni alanlar, eşikler ve dosya önerileri uygulama kararı bekler. [Mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md), [ana plan](FORGE_WEBGPU_REBUILD_PLAN.md) ve [depo kuralları](../../CLAUDE.md) geçerlidir. A–H harfleri bu belgenin çalışma sırasıdır.
 
 ## 02 — Ekolojik bölgeler ve nehir morfolojisi
 
-Kanal genişliği, derinlik, akıntı, eğim, gölge, zemin ve nem nehir boyunca değişir. İki kıyıyı ayrı değerlendir. Bölgeler arasında türe göre değişen, yumuşak geçişli uygunluk maskeleri kullan.
+Kanal genişliği, derinlik, akıntı, eğim, gölge, zemin ve nem nehir boyunca değişir. Yeni World Builder yatakları bu çeşitliliğin fiziksel karşılığını §06.1’deki yerel genişlik, derinlik ve enkesitlerle üretir. İki kıyıyı ayrı değerlendir. Bölgeler arasında türe göre değişen, yumuşak geçişli uygunluk maskeleri kullan.
 
 | Bölge | Üretilecek içerik / kural |
 |---|---|
@@ -112,11 +112,64 @@ Ana kütleleri iri kayalar ve devrilmiş gövdelerle kur. Yuvarlak taşlar, çak
 
 ## 06 — Landscape ve nehir morfolojisi
 
-Kıyı materyalleri mevcut Landscape üzerinden yönetilir. Islak toprak, aşınmış kil, yuvarlak nehir çakılı, nemli kum, yosunlu kaya, dip tortusu, açık toprak katmanları, organik zemin ve ana kaya yüzeyi önerilen malzemelerdir. Materyaller arasındaki geçişler kıyı mesafesi, eğim, nem, zemin ve düşük frekanslı gürültüyle yumuşatılır. Islaklık/roughness desteği varsa zemin üzerinde kullan. Su materyaline müdahale etme.
+Kıyı materyalleri mevcut Landscape üzerinden yönetilir. Islak toprak, aşınmış kil, yuvarlak nehir çakılı, nemli kum, yosunlu kaya, dip tortusu, açık toprak katmanları, organik zemin ve ana kaya yüzeyi önerilen malzemelerdir. Materyaller arasındaki geçişler kıyı mesafesi, eğim, nem, zemin ve düşük frekanslı gürültüyle yumuşatılır. Islaklık/roughness desteği varsa zemin üzerinde kullan. Su materyali adayları §06.2’de ayrıca incelenir.
 
 Spline üzerindeki işaretli eğriliği §12.2’ye göre hesapla. Düz kesimde maske nötr kalır. Yalnız uygun zeminde dış kıyıda çıplak toprak ve açık kök, iç kıyıda kum, çakıl ve seyrek öncü bitkiler kullan. Maskeler arazi yüksekliğini değiştirmez.
 
 Yol, köprü, araç geçişi, iskele, bina, kullanıcı tarafından yerleştirilen nesne ve korunan alanlar için ortak exclusion maskesi kullanılmalı. Ekosistem navigasyon, fizik veya araç geçişini istenmeden engellememeli. Büyük topoğrafik değişiklik, gerçek tortu simülasyonu ve dinamik taşkın ayrı kapsamdır.
+
+<a id="dogal-nehir-yatagi"></a>
+
+### 06.1 Organik yatak geometrisi ve değişken kanal genişliği (Yüzey.8 / PRE-06d)
+
+**Başlangıç durumu · 20.12.2026.** [randomWater.ts](../../src/engine/worldbuilder/randomWater.ts) dünya boyutuna göre nehir başına tek `width`, `bedDepth` ve `surfaceDepth` seçiyor. [briefTerrain.ts](../../src/engine/worldbuilder/briefTerrain.ts) normal tabanı `surface - (bedDepth - surfaceDepth)` ile oluşturuyor. Göl ağzında sığ eşik istisnası var. [temporarySteps.ts](../../src/engine/worldbuilder/build/temporarySteps.ts) bütün spline noktalarına aynı `course.width` değerini yazıyor. [riverCourse.ts](../../src/engine/worldbuilder/riverCourse.ts) boyuna kotu ve şelaleleri, K6 gerçek ıslak sınırı çözüyor. Bu altyapı uzun kesimlerde benzer genişlikte, düz tabanlı bir kanal üretebiliyor. §02’nin habitat sınıfları ve PRE-06c’nin profil karışımı kendi başlarına yatak şekli üretmiyor.
+
+**Hedef.** [Ana planın Yüzey.8 işi](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-8) ortak bölgesel arazi detaylandırmasını kullanarak makro nehir hattını doğal bir yatağa dönüştürür. Nehir boyunca geniş ve dar kesimler, derin cepler, sığ taşlık geçişler, değişken kıyı eğimleri ve su altında devam eden çakıl rafları birbirine bağlanır. Su kotu akış yönünde tutarlıdır. Derinlik, gerçek taban kotuyla değişir.
+
+| Kesim | Enkesit ve boyuna şekil | Su ve ekosisteme yansıması |
+|---|---|---|
+| Run / akış koridoru | Daralıp genişleyebilen, derin ekseni ötelenebilen devamlı kanal | Açık akış çizgisi, taş ve bitkiler için yeterli geçiş |
+| Riffle / sığ geçiş | Genişleyebilen, tabanı yükselen düzensiz çakıl ve taş rafı, aralarında ıslak oluklar | Okunur sığlık, yerel hızlı akış etkisi, taşla ilişkili yüzey hareketi |
+| Pool / derin cep | Boyuna kademeli çukurlaşma, kıvrıma uygun derin eksen ve yan sığlıklar | Derin merkezde açık su, kıyılarda sığ habitat |
+| İç / dış kıvrım | Uygun alüvyal iç kıyıda su altında süren alçak Point Bar, dışta daha derin kesit ve daha dik kıyı | Açık çakıl dili, asimetrik su çizgisi, dış kıyıda kökler |
+| Geniş sakin kesim / Backwater | Ana kanala bağlı yanal girinti ve raf, uygun düşük eğimde kontrollü genişleme | Sakin yüzey ve saz kümeleri, ana kanalın açıklığı |
+
+**Üretim sırası ve ortak veri.**
+
+1. Var olan hat, boyuna kot çözümü, yerel topoğrafya, eğim, jeoloji, kıvrım, kol birleşimi ve seed’den fiziksel yay mesafesine bağlı bir kesit dizisi türet. Başlangıç `width` ve `bedDepth` değerlerini nominal ölçek olarak kullan. Her kesitte sol/sağ genişliği, yerel derin ekseninin yeri ve kotu, sığ raflar, kıyı kotu ve şev geçişini tanımla. Daralma ve genişlemeyi birbiriyle ilişkili, yumuşak geçişlerle üret. Referans 20, 21, 22, 23, 25 ve 26’daki çeşitlilik profil ve topoğrafyaya göre değişir. İlk denemeden önce profil başına anlamlı genişlik/derinlik aralığı, geçiş uzunluğu ve korunan asgari kanal açıklığını metre cinsinden kaydet.
+2. Makro kazı ve yerel ince ayrıntıyı aynı kesit dizisinden hesapla. Bölgesel örnekleme aralığı yatak çukurlarını, çakıl rafını, küçük sığ olukları ve kıyı kırıklarını çözebilsin. Düşük eğimde geniş sığlık, uygun kaya yatağında dar ve dik kenarlar kullanılabilir. En ince ayrıntı taş, materyal ve normal haritasının ölçeğine göre paylaşılır. Kesitler arası ve tile sınırında tek, kesintisiz taban üret.
+3. Yerel genişlik ve kot bilgisi mevcut terrain, spline, River şeridi ve su sorgusuna ulaşsın. Islak sınır ve derinlik, son tabanın su kotuyla kesişiminden örneklensin. K6’nın kıyı düzeltmesi, düşü perdesi ve göl eşiği davranışını yeni kesitlerle doğrula. Sabit `course.width` kullanan yol/köprü açıklığı, yerleşim, örtü, kaya, erozyon koruması ve ağız kararlarını yerel koridorla karşılaştırarak güncelle.
+4. Geometri, boya, kıyı ıslaklığı, kostik, fizik, su altı görünürlüğü ve habitat aynı nihai taban ve yerel su kotunu okusun. Kamera LOD’u suyun fiziksel derinliğini, kıyı sınırını ve bitki kökünü değiştiremez. Habitat, yeni ıslak/kuru sınır ve derinliklerden yeniden hesaplanır. Görsel akışın mevcut nehir yönüyle uyumunu koru, daralma ve sığlık için yerel hız etkisini doğrula. Ekolojik hız tahmini fiziksel debi ölçümü olarak kullanılmaz.
+5. Şelale dudağı ve ayağında, yan kol birleşiminde, göl/deniz ağzında, köprü ve geçitlerde kesitleri mevcut bağlantılara uydur. Kuru eşik, havada su, ters boyuna kot, üst üste su, yol dolgusuyla kapanan yatak ve istenmeyen geçiş kaybı kontrol edilir. Eski brief ve kayıtların davranışı, yeniden üretim, editör Undo/Redo ve yerel değişikliklerin kayıt biçimi uygulamada doğrulanır.
+
+**Karşılaştırma.** İlk World Builder örneği Temperate River 37687 olsun. Yüzey.8’in PriWild kıvrımı, PriVillage köprüsü ve şelaleli kontrolüyle birlikte ikinci bir seed/profilde de dene. Her örnekte önce/sonra üstten kıyı çizgisi, boyuna kot ve derinlik grafiği, daralma, genişleme, sığlık, derin cep ve iç/dış kıvrım enkesitleri kaydedilir. Gerçek ıslak genişlik, maksimum/ortalama derinlik, sığ alan payı, derin eksen konumu ve çizilen taban–fizik farkı ölçülür. Tekrarlayan düzenli sinüs biçimi, kesitler arası sıçrama ve yapay paralel kıyılar görsel incelemede düzeltilir. Seed, profil ve arazi aynıyken yeniden üretim aynı sonucu verir. Kamera yürüyüşü, su hizası ve üstten görüntü ile §13’ün maliyet ölçümleri birlikte değerlendirilir.
+
+<a id="su-gorunumu"></a>
+
+### 06.2 Su yüzeyi ve kıyı geçişi (PRE-09c)
+
+**Görsel referans · EnglandRPG.** Kullanıcının 20.12.2026’da paylaştığı dört kare ile [galeri göleti](https://github.com/SamG-Coder/EnglandRPG/blob/236f2631158f401035e35ee2c0189b66885bfe17/docs/images/pond.webp) sakin, geniş bir nehir kıvrımı için görsel hedef oluşturuyor. Yansımada gökyüzü ve karşı yaka okunuyor, dalgacıklar farklı ölçeklerde kırılıyor ve sığda görünür taban, nemli tortu ile saz kökleri su çizgisine bağlanıyor. Kaynak yerleşim bir gölettir. [Su tekniği](https://github.com/SamG-Coder/EnglandRPG/blob/236f2631158f401035e35ee2c0189b66885bfe17/docs/engineering/holding/pond.md) üç dalga eğim bandı, sığda azalan dalga eğimi, yaklaşık ilk 11,5 cm’de dip görünürlüğüne doğru yansıma ağırlığı geçişi ve ışın izlemeli yansıma/kırılmayı anlatıyor. [Kıyı çalışması](https://github.com/SamG-Coder/EnglandRPG/blob/236f2631158f401035e35ee2c0189b66885bfe17/docs/engineering/holding/pond-edge.md) ıslak zemin, tortu, ince kök ve kırık sapların gerçek su çizgisine oturmasını doğruluyor. Bu değerler görsel deney için referanstır. Forge’un akarsuyunda uygun geçiş mesafesi ve dalga ölçeği ölçülerek seçilir.
+
+Forge’da [waterMaterial.ts](../../src/render/water/waterMaterial.ts) River için boyuna analitik dalga, derinlikten türetilen optik kalınlık, ekran görüntüsünden kırılma ve mevcut yansıma yollarını kullanıyor. [37687 Temperate River çekiminde](../../.forge-cache/pre04b-review/shots/37687-TemperateRiver-gravel-bank.png) daha homojen açık mavi yüzey, düzenli dalga çizgileri ve keskin kıyı geçişi dikkat çekiyor. Yansıma karşılaştırmasında [waterSsr.ts](../../src/render/water/waterSsr.ts) ekran dışındaki nesneleri kaybeder. Mevcut planar seçenek şelaleli nehirlerde bütün nehre uygulanamaz.
+
+**Uygulama temeli · mevcut Forge göl suyu.** 20.12.2026 tarihli kullanıcı kararıyla PRE-09c, görsel kabulü alınmış gölün [su materyalini](../../src/render/water/lakeMaterial.ts) ve [dalga hesabını](../../src/engine/water/lakeWaves.ts) ortaklaştırarak başlar. EnglandRPG, suyun doğallığı ve kıyı kompozisyonu için görsel hedef olarak kullanılır. Gölün çalışan görünümü ve ayarları, ortak parçaların çıkarılması öncesi ve sonrası aynı sahnede karşılaştırılır. Göl ve nehir aynı su optiği, dalga ayrıntısı ve filtreleme işlevlerinden yararlanır. Her su türü kendi geometri, hareket ve çevre verisini bu işlevlere sağlar.
+
+| Mevcut göl işlevi | Nehre uyarlama |
+|---|---|
+| `lakeWaterColumn` | Derinliğe ve optik yol uzunluğuna bağlı RGB soğurulma, saçılma, dip görünürlüğü ve kırılma. Kırılan ekran örneğini gerçek nehir kapsamı ve o noktadaki su kotuyla denetle. Kıyının kuru tarafı, su üstündeki nesne ve başka su gövdesi yanlışlıkla dip örneği olmasın. |
+| `createLakeWaveNodes` | Farklı ölçekli geometrik dalgalar, derinliğe bağlı genlik sınırı ve kıyıda sönüm. Dalga fazını nehir şeridinin boyuna konumu, yerel yönü ve hızıyla ilişkilendir. Gölün buz hareketi göle özgü çağrıda kalır. |
+| `lakeMicroSlope` ve `filteredRoughness` | Döndürülmüş, bozulmuş ince dalga bantları, rüzgâr değişkenliği ve ekran piksel boyutuna göre filtreleme. Nehirde yerel akıntıya bağlı yön ve taşıma, farklı fazlar ve korunaklı sığlık etkisi ekle. |
+| `lakePlanarColor` | Uygun düzlemli kesimde açıya, dalga normaline, pürüzlülüğe ve kıyı derinliğine bağlı Fresnel yansıması. Environment / SSR / Planar yollarında aynı normal ve su sütunu hesabını kullan. Eğimli ve şelaleli kesimler kendi geçerli yansıma yollarını kullanır. |
+
+Nehre özgü hareket için [riverRibbon.ts](../../src/engine/water/riverRibbon.ts) tarafından üretilen akış yönü, hız çarpanı, derinlik, hızlı su ve köpük verilerini incele. Mevcut şeritteki boyuna dalga fazı ile ortak dalga modelini uyumlu kıl. PRE-06d’nin yerel enkesitleri hazır olduğunda daralmada daha yönlü ve hızlı yüzey hareketi, geniş ve derin ceplerde daha sakin dalgalar, sığ taşlık geçişte düzensiz küçük dalgacıklar ve uygun kaya çevresinde yerel türbülans/köpük etkisi oluştur. Bu hareket mevcut akıntı yönüne ve gerçek zemin şekline dayanır. Yerel hız etkisi görsel bir yaklaşımdır. Su yüzeyindeki dalga takibi, kıyı ıslaklığı, kostik ve yüzen bitkilerin fazı ortak değerlendirilir. Su ve optik parametrelerin göl ve nehir için uygun aralıkları gerçek WebGPU karşılaştırmasında seçilir.
+
+- **Mevcut (A0).** 37687 Temperate River kıvrımının aynı yatak, profil, saat, rüzgâr, FOV, yansıma modu ve kalite ayarlarıyla başlangıç kaydını al.
+- **Aday A.** Gölün ortaklaştırılan su sütunu, derinlik ve yansıma/kırılma hesabını River’ın yerel su kotu ve ıslak sınırıyla kullan. Sığlıkta dip görünürlüğünü ve kıyı geçişini iyileştir. Kıyıya yaklaşan dalganın geometrik yüksekliği ve ince eğimleri yumuşakça sönsün. Açık suyun mevcut akışı sürsün. Kıyıda renk, geçirgenlik ve nem geçişini gerçek zeminle karşılaştır.
+- **Aday B.** Aday A’ya gölden ortaklaştırılan çok ölçekli geometrik dalgaları, mikro dalgacıkları ve uzak mesafe filtrelemesini ekle. Bunları nehrin yerel akış yönü, hızı ve derinliğine uyarla. Korunaklı ceplerde yüzey hareketini azalt. Uzakta düzenli şerit ve titreşimi azaltmayı dene.
+- **Yeni yatak kontrolü.** Seçilen adayı PRE-06d’nin daralan, genişleyen, derinleşen ve sığlaşan kesitlerine taşı. Daralma ve taş çevresindeki yerel akış hareketi ile sakin cep farkını önce tek başına, sonra tam kıyı ekosistemiyle karşılaştır. Şelale geçişi, taş çevresi köpüğü ve yüzen bitki hareketi uyumlu olsun.
+- **Yansıma kontrolü.** Aynı su adayını, mümkün olan şelalesiz kontrol kesiminde Environment / SSR / Planar ile ayrı karşılaştır. Kamera aşağı döndüğünde ağaç ve kıyı yansımasının kaybını, hareketli ve sabit durumda yansıma kararlılığını ve GPU maliyetini kaydet. Şelaleli sahnede mevcut yansıma kısıtını ayrıca değerlendir.
+
+İlk çekimlerde yatak ve çevre sabit tutulur. Su hizasında ve yukarıdan kıyıya eğik bakan iki açı ile sabit kamera ve kıyı yürüyüşünde karşılaştır. Sığda görünen taban, doğal dalga ölçeği, kıyıya oturan su çizgisi, açık sudaki yansıma, köpük ve kostik görsel olarak değerlendirilir. Görüntü kararlılığı ve §13 GPU maliyeti kayıt altına alınır. [EnglandRPG hareket deneyi](https://github.com/SamG-Coder/EnglandRPG/blob/236f2631158f401035e35ee2c0189b66885bfe17/tools/studio/check_pond_motion.py) karşılaştırılabilir su maskeleri ve eşleşen kamera koşulları için yöntem örneğidir. Ortaklaştırılan işlevler için gölün kabul edilmiş sabit ve hareketli çekimlerini aynı ayarlarla yeniden al. Açık su, buzlu görünüm, sığlık, yansıma ve kıyı hareketi gibi etkilenen göl davranışlarını kontrol et. Okyanusla paylaşılan kod değişirse ilgili okyanus karşılaştırmasını da yap. Kullanıcı aday görüntüyü değerlendirdikten sonra seçilen ayarlar ve ölçümler kaydedilir.
 
 ## 07 — River Habitat Analysis / Flow Awareness
 
@@ -292,8 +345,9 @@ Bunlar uygulama önerileridir. Mevcut mimarinin yanıtlamadığı karar, ilgili 
 | K2 · kayıt · **onaylandı ve uygulandı 18.12.2026** | İsteğe bağlı `forge.riverEcosystem` bileşeni ve `*.riverecosystem.json` profili. Eski brief ve sahnede yokluk kapalıdır. Şema, çalışan ilk kesitle birlikte eklenir. | Eksik profil uyarılır, su ve kayıt korunur. Paket referansı yönü korunur. Önceki üretim aynı kimlikleri verir. |
 | K3 · sahiplik ve fizik · **onaylandı ve uygulandı 18.12.2026** | İlk kesitte mevcut dünya kayalarını sabit engel kabul et. PRE yalnız boş yerlere ekler. Çarpışmalı büyük türler için mevcut convex ve halka yolunu kullanma kararını tür başına kaydet. | Eski kayaları topluca silme. Kapalı durumda ek gövde yok. Kalite değişimi çarpışma konumunu değiştiremez. |
 | K4 · D öncesi · yerel düzenleme | Reach için kalıcı kimlik ve uç bağları, fırça için dünya XZ hücreleri, kilit için yalnız seçili istisnanın kimliği ve dönüşümü önerilir. | Hat bölündüğünde bağları yeniden eşle. Çözülemeyen kilidi kaybetmeden pasif ve uyarılı tut. Tek Undo önceki durumu getirir. |
-| K6 · şerit kenarı · **onaylandı ve uygulandı 18.12.2026** | Kenarı hâlâ ıslak olan her satır, 6 m içindeki kıyıya kadar uzar ([riverRibbon.ts](../../src/engine/water/riverRibbon.ts)). §01’deki “su korunur” kuralının tek istisnası. | Kıyı yoksa genişlik aynı. Şelale perdesi yazılan genişlikte kalır. Son kesim de yalnız bir Ocean bu spline’ı `inlets` listesinde anıyorsa öyle kalır (`95876a78`). |
-| K5 · E öncesi · yüzey takibi | [River hareketi](../../src/render/water/waterMaterial.ts) ortalama şeritten sapar. Mevcut dalga verisi salt okunur paylaşılabiliyorsa yalnız bitki tarafında izle. | Dalga fazı veya yatak görünürlüğü güvenilir değilse ilgili katman ve kadraj açık kalır. Su shader’ı değişmez. |
+| K6 · şerit kenarı · **onaylandı ve uygulandı 18.12.2026** | Kenarı hâlâ ıslak olan her satır, 6 m içindeki kıyıya kadar uzar ([riverRibbon.ts](../../src/engine/water/riverRibbon.ts)). Yüzey.8’de yerel kesitlerle tekrar doğrulanır. | Kıyı yoksa genişlik aynı. Şelale perdesi yazılan genişlikte kalır. Son kesim de yalnız bir Ocean bu spline’ı `inlets` listesinde anıyorsa öyle kalır (`95876a78`). |
+| K5 · E öncesi · yüzey takibi | [River hareketi](../../src/render/water/waterMaterial.ts) ortalama şeritten sapar. Bitki takibi mevcut dalga verisini salt okunur paylaşır. PRE-09c’de seçilen dalga modeli bu takibe de yansır. | Dalga fazı veya yatak görünürlüğü güvenilir değilse ilgili katman ve kadraj açık kalır. |
+| K7 · doğal yatak ve su görünümü · **kapsam ve göl temeli 20.12.2026’da kullanıcı tarafından onaylandı** | §06.1’deki organik kesitlerin üretimi Yüzey.8 / PRE-06d kapsamında. PRE-09c, §06.2’deki mevcut göl su işlevlerini ortaklaştırarak başlar ve nehrin yerel akış/yatak verisine uyarlar. | Kesitlerin kayıt biçimi, bölgesel çözünürlük ve su adayının seçimi uygulama ve görsel karşılaştırmada belirlenir. Eski sahne, göl görünümü, etkilenen ortak su yolları ve korunan geçişler denetlenir. |
 
 ## 13 — WebGPU performansı ve ölçüm protokolü
 
@@ -341,10 +395,12 @@ PRE-01…15 mevcut iş kimlikleridir. Harfli alt işler aynı konunun farklı te
 | B · Habitat | A, K1–K2 | İki kıyıyı ve akışı gösteren düzenlenebilir deneme kesiti | 1 |
 | C · Kayalık dere | B, K3 | G1’de ilk oynanabilir çevre | 1 |
 | D · Koridor ve editör | C, K4 | G0, üç profil, yerel düzenleme ve kayıt | 1 |
-| E · Canlı su | D, K5 ve katmana özgü görünürlük | G2 ve G3, iki sucul profil | 2 |
-| F · Çeşitlilik | D, sucul katmanlarda E | Kalan profiller, geçişler ve mevsimler | 2–3 |
+| E · Canlı su | D, K5 ve katmana özgü görünürlük | Su görünümü deneyi, G2 ve G3, iki sucul profil | 2 |
+| F · Çeşitlilik | D, sucul katmanlarda E, doğal yatak için Yüzey.8 | Kalan profiller, gerçek yatak kesitleri, geçişler ve mevsimler | 2–3 |
 | G · Son kabul | C–F kanıtları | Tüm kadrajlar, hareket, bütçe ve geriye uyum | 1–3 toplamı |
-| H · Ayrı seçenek | Yeni geometri için ayrı kapsam kararı | PRE-14b fizibilitesi | 3, ana teslim dışında |
+| H · Ayrı seçenek | Yeni ada veya yan kanal topolojisi için kapsam kararı | PRE-14b fizibilitesi | 3, ana teslim dışında |
+
+Yüzey.8 / PRE-06d, ana plandaki bölgesel arazi ve yol kabulünden sonra uygulanır. PRE-09c ilk su denemesini mevcut yatakta yapabilir. Yeni yatak hazır olduğunda su ve habitat çekimleri tekrar alınır, PRE-06c / PRE-11e boyuna geçiş kabulü gerçek kesitler üzerinden tamamlanır.
 
 ### Faz A — Referans sahneleri ve başlangıç ölçümü
 
@@ -621,19 +677,21 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 
 ### Faz E — Sığ akarsu, yüzen yaprak ve hareket
 
+- [ ] **PRE-09c · Su yüzeyi ve kıyı geçişi.** [§06.2’deki](#su-gorunumu) göl suyu işlevlerini ortaklaştır ve nehrin yerel kot/derinlik/akış verisine bağla. EnglandRPG referansıyla 37687 Temperate River’da A0 / A / B karşılaştırmasını yap. Su hizası ve eğik kıyı bakışında sığlığı, çok ölçekli dalgacıkları, yansımayı ve hareket kararlılığını ölç. Gölün kabul edilmiş görünümünü karşılaştır. Seçilen adayı PRE-06d yatağında yerel akıntı ve taş çevresi etkileriyle yeniden değerlendir.
 - [ ] **PRE-07a / PRE-09b · Görünürlük deneyi.** G2 ve G3’te birer yüzey yaprağı, köklü dal ve dip taşı dene. Kıyıdan, su hizasından ve yukarıdan dalga boyunca izle. Kökün gerçek yüksekliğini ve görülebildiği mesafeyi kaydet. Bir katmandaki başarısızlık diğerinin durumunu değiştirmez.
 - [ ] **PRE-07b · Sakin cep.** 01, 19, 20, 41 ve 42’ye göre sığ kenarda saz, korunaklı suda nilüfer ve küçük yüzen yaprak kümeleri. Açık su payını cep başına sınırla. Korunak kaybolduğunda ve hızlı ana kanalda yüzücü sayısı sıfır olmalı.
 - [ ] **PRE-07c · Yönlü akarsu.** 02, 18 ve 40 için önce tek bir Ranunculus kümesinin dallı yaprağını, beyaz çiçeğini ve kökünü yakın planda doğrula. Sonra akışa uzanan kesikli kümeler kur. Su teresi, su yıldızı, su otu, şerit yaprak ve kayaya tutunan yosunu §03’e göre farklı bölgelerde dene.
 - [ ] **PRE-08 · Hareket.** Kökten uca artan eğilme, tür sertliği, farklı fazlar, su üstü rüzgârı ve dalga takibini bitki tarafında uygula. Akıntıyı durdur, yönü ters çevir, kamera ve yansıma LOD sınırlarını geç. Kök kayması, suya girip çıkan yüzücü, senkron salınım veya kırpılan yaprak varsa kabul etme.
 - [ ] **PRE-11c · Wetland ve Vegetated Stream.** Aynı ışıkta birinde yanal saz ve sakin cep, diğerinde akış içi çiçek adaları baskın olsun. Su altı görünürlüğü düşük durumda yalnız fayda sağlayan katman kalsın.
 
-**Çıkış** · G2 ve G3 ayrı ayrı sabit görüntü ve hareketle değerlendirilir. Gerekli veri veya görünürlük sağlanmadığında ilgili satır “engelli” kalır. Bir bitkiyi görünür kılmak için suyun rengini, saydamlığını ya da dalgasını değiştirme.
+**Çıkış** · G2 ve G3 ayrı ayrı sabit görüntü ve hareketle değerlendirilir. Gerekli veri veya görünürlük sağlanmadığında ilgili satır “engelli” kalır. Su görünümü PRE-09c’nin kendi görsel ölçütleriyle seçilir ve bitki görünürlüğü bu su üzerinden değerlendirilir.
 
 ### Faz F — Profil çeşitliliği, doğal geçiş ve mevsim
 
 - [ ] **PRE-11d · Mediterranean.** Açık taş, kuru üst yaka, dar nemli alt bölge ve noktasal çiçekli çalı. 15’teki ayrımı ortam ışığını veya su rengini değiştirerek üretme.
 - [ ] **PRE-14a · Braided ve mevcut adalar.** 13 ve 24 için mevcut su kolları ile gerçek kuru adayı doğrula. İki kıyıya tek sahiplik ver. Uygun örnek yoksa profili gerekçesiyle devre dışı göster. Tek bant çakıl görüntüsü çok kollu nehir kabulü sağlamaz.
-- [ ] **PRE-06c / PRE-11e · Boyuna geçiş.** Taşlık sığ geçiş → derin cep → açık akış → çakıl bankı → korunaklı cep dizisini uygun kesimlerde kur. Profil sınırından iki yönde geç. Aynı türler çizgi halinde kesilmez, uygun olmayan habitat karışımla açılmaz.
+- [ ] **PRE-06d / Yüzey.8 · Organik yatak.** [§06.1’deki](#dogal-nehir-yatagi) boyuna ve enine geometrik değişkenliği gerçek bölgesel terrain tabanında üret. İlk örnekte aynı nehir boyunca daralma, genişleme, sığ geçiş, derin cep ve asimetrik kıvrım oluştur. Kesitlerden yerel genişlik ve derinliği, ortak su–taban–fizik sınırını ve köprü/ağız/düşü geçişlerini doğrula. İkinci seed/profil ve kamera hareketiyle karşılaştır.
+- [ ] **PRE-06c / PRE-11e · Boyuna geçiş.** PRE-06d’nin gerçek yatağında taşlık sığ geçiş → derin cep → açık akış → çakıl bankı → korunaklı cep dizisini uygun kesimlerde kur. Profil sınırından iki yönde geç. Aynı türler çizgi halinde kesilmez, uygun olmayan habitat karışımla açılmaz.
 - [ ] **PRE-15 · Mevsim.** Mevcut mevsim girdisiyle ilkbahar sürgünü, yaz çiçeklenmesi, sonbahar kuruması ve kış siluetini karşılaştır. Tür bazında görünürlük ve renk değişir. Sabit kaya, odun, kullanıcı kilidi ve kök konumları değişmez. Nehirde buz üretme.
 
 **Çıkış** · Yedi profil için ayrı sonuç satırı, uygun sahne ve karşı örnek bulunur. Braided için geometri eksikliği belirtilir. Mevsim geçişinde yerleşim sıçraması ve ilk kullanım takılması kontrol edilir.
@@ -658,10 +716,10 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 
 | Değişen alan | Mevcut dayanak | PRE’de eklenecek kanıt |
 |---|---|---|
-| Su, geometri ve maske | [shoreWetness.test.ts](../../src/render/water/shoreWetness.test.ts), [waterPort.test.ts](../../src/engine/water/waterPort.test.ts), [lakeWaterField.test.ts](../../src/engine/water/ecosystem/lakeWaterField.test.ts) | A2 kesitlerinde bilinen kot, kuru delik, taraf, kıvrım ve ağız sahipliği. Geçersiz suda üretilen örnek sayısı 0. |
+| Su, geometri ve maske | [shoreWetness.test.ts](../../src/render/water/shoreWetness.test.ts), [waterPort.test.ts](../../src/engine/water/waterPort.test.ts), [lakeWaterField.test.ts](../../src/engine/water/ecosystem/lakeWaterField.test.ts), [riverCourse.test.ts](../../src/engine/worldbuilder/riverCourse.test.ts) | A2 kesitlerinde bilinen kot, kuru delik, taraf, kıvrım ve ağız sahipliği. Geçersiz suda üretilen örnek sayısı 0. PRE-06d’de boyuna genişlik/derinlik, asimetrik enkesit, ortak fizik tabanı, tile sınırı ve eski brief karşılaştırması. |
 | Yerleşim ve maliyet | [proceduralFoliage.test.ts](../../src/engine/foliage/proceduralFoliage.test.ts), [foliageAnchor.test.ts](../../src/engine/foliage/foliageAnchor.test.ts), [lakeEcosystemRules.test.ts](../../src/engine/water/ecosystem/lakeEcosystemRules.test.ts) | Aynı girdiyle sıralanmış kimlik ve dönüşüm özeti eşit. İkinci seed’de desen farklı. Yinelenen kimlik, sınır kopyası, dışlamaya giren ayak izi ve eski iş kabulü 0. |
 | Üretim ve editör | [worldLevel.test.ts](../../src/engine/worldbuilder/build/worldLevel.test.ts), [waterAuthoring.spec.ts](../../tests/editor/waterAuthoring.spec.ts), [World Builder](../../tests/editor/worldBuilder.spec.ts) | Eski brief karşılaştırması, tek Undo, kayıt/yükleme, seçili nehir/katman dışında değişim 0. Paylaşılan göl yolu değişirse PLE-08 kontrolü. |
-| Görüntü ve hareket | [Ocean yüzeyi](../../tests/smoke/oceanSurface.smoke.ts), [göl sahnesi](../../tests/smoke/lakeEcosystemScene.ts), §13 | Ekosistemsiz önce/sonra, aynı koşullarda açık görünüm, yürüyüş ve su hizası kaydı. WebGPU hataları, yansıma ve gölge kontrolü. |
+| Görüntü ve hareket | [Ocean yüzeyi](../../tests/smoke/oceanSurface.smoke.ts), [göl sahnesi](../../tests/smoke/lakeEcosystemScene.ts), §13 | Ekosistemsiz önce/sonra, aynı koşullarda açık görünüm, yürüyüş ve su hizası kaydı. WebGPU hataları, yansıma ve gölge kontrolü. PRE-09c’de A0 / A / B, sabit ve hareketli kamera, sığlık, dalga filtreleme ve yansıma kaybı. |
 
 Örneğin ortak foliage davranışı değiştiğinde `npm.cmd run test -- src/engine/foliage/proceduralFoliage.test.ts src/engine/water/ecosystem/lakeEcosystemRules.test.ts` uygulanabilir. Ortak düzenleme yolunda `npm.cmd run smoke:editor:webgpu -- worldBuilder.spec.ts -g "PLE-08"` yalnız göl regresyonudur. Yeni PRE editör testi ayrıca seçilir. İçerik değiştiğinde ilgili asset, şema veya katman sınırı kontrolünü ekle. Belge değişikliğinde diff ve doğrudan tutarlılık kontrolü yeterlidir. Tam kapı yalnız açık talep veya istenmiş push öncesindedir.
 
@@ -674,7 +732,10 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 
 ### Fonksiyonel ve görsel kabul
 
-- [ ] Ekosistem kapalıyken mevcut River su parametreleri, shader ve su görünümü korunuyor. Aynı kamera ve ayarlarla regresyon kontrolü yapıldı. Ekosistem açıkken bitki/prop gölgesi ve örtüşmesinden doğan doğal çevre farkları su shader değişikliğiyle karıştırılmadı.
+- [ ] Ekosistem açılıp kapatıldığında seçilmiş River yatak ve su ayarları korunuyor. Aynı kamera ve ayarlarla regresyon kontrolü yapıldı. Bitki/prop gölgesi ve örtüşmesinden doğan doğal çevre farkları ayrı su görünümü adaylarıyla karşılaştırıldı.
+- [ ] Yeni nehirde ıslak kanal genişliği ve gerçek derinlik boyuna değişiyor. Dar ve geniş kesimler, sığ taşlık geçiş, derin cep, su altına devam eden iç kıyı rafı ve derin dış kıyı uygun yerlerde okunuyor. Boyuna su kotu sürekli, iki kıyı asimetrik ve geçişler doğal.
+- [ ] Yatak, su şeridi, kıyı maskeleri, bitki kökleri ve fizik aynı yerel yüzeyden örnekleniyor. Tile geçişi ve kamera LOD’u boyunca kuru boşluk, su sızıntısı, yükseklik sıçraması ve yol/köprü/ağız bağlantısı kaybı yok.
+- [ ] Göl ve nehir ortak su optiği, çok ölçekli dalga ayrıntısı ve filtreleme işlevlerini kullanıyor. Gölün kabul edilmiş görünümü, ayarları ve ilgili hareket davranışları önce/sonra karşılaştırıldı. Su hizasında ve eğik kıyı bakışında sığda dip okunuyor, dalgalar kıyıya doğru yatışıyor, yansıma doğal biçimde kırılıyor. Daralma, sığ taşlık kesim ve sakin cep arasında yerel akış farkı okunuyor. A0 / A / B görüntüleri ve seçilen yansıma yolu için hareket kararlılığı ve GPU maliyeti kaydedildi. Yeni yatakla birleşik görsel sonuç kullanıcı tarafından değerlendirildi.
 - [ ] Göl/PLE'nin mevcut işlevleri, profilleri, editörü, save/load ve üretimi korunuyor. İlgili mevcut testler çalıştırıldı. Ocean davranışı bozulmadı.
 - [ ] World Builder'da yeni nehir eklenip ekosistem etkinleştirildiğinde otomatik doğal çevre oluşuyor. Eski sahneler değişmeden yükleniyor.
 - [x] Mountain, Forest ve Temperate test sahneleri birbirinden görsel olarak ayırt ediliyor. Yoğun kümeler ve doğal açıklıklar var.
@@ -719,6 +780,8 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 19.12.2026 | PRE-13b · İlk maliyet ve yürüyüş | Gerçek WebGPU’da dört maliyet, dört yürüyüş ve dört çarpışma ölçümü tamamlandı. Forest 37687’de GPU p95 +1,44 ms, sınır +1,0. Dışbükey gövdelerin görünmez duvarı düzeltildi, yeni test eski kodda düşüyor. Fizik, hareket, navigasyon ve foliage testleri 542/542, tip, katman, dosya boyutu ve Node yükleme denetimleri temiz | Görsel kabul, köprü üstünde yürüyüş, Forest GPU aşımı (PRE-13e). | Görsel kabul, ardından PRE-04b / PRE-11b |
 | 19.12.2026 | Faz C · Görsel kabul | PRE-13b katman karşılaştırması, su hizası ve yürüyüş çekimleri (`render-refs/candidates/pre13b-*`) | Kullanıcı kabul etti. Köprü üstünde yürüyüş, ağaç gövdesi çarpışması ve Forest GPU aşımı açık | PRE-04b / PRE-11b |
 | 19.12.2026 | PRE-04b / PRE-11b · Üç profil ve yeni kıyı bitkileri | 27 odaklı test, TypeScript, varlık denetimi ve 33 deterministik çıktı kontrolü. Üç dünyada yerleşim sayımı ve 16 gerçek WebGPU çekimi `.forge-cache/pre04b-review/` | Kullanıcı görsel kabulü verdi. 37687’de çakıl bankı 17 numaralı referanstakinden dar. | PRE-12b · Üretim ve kayıt |
+| 20.12.2026 | v2.1 · Organik yatak ve su görünümü kapsamı | Kullanıcı talebi, mevcut World Builder genişlik/derinlik kodu ve EnglandRPG su/kıyı referansı incelendi. Yüzey.8 / PRE-06d ve PRE-09c planlandı. | Uygulama, ölçüm ve görsel kabul açık. | PRE-12b · Üretim ve kayıt, Yüzey.8 sırasında organik yatak ve Faz E’de su denemesi |
+| 20.12.2026 | v2.2 · Ortak göl ve nehir su yüzeyi | Kullanıcı, PRE-09c’nin mevcut göl suyu işlevleri üzerinden geliştirilmesini onayladı. Optik, çok ölçekli dalga, yansıma ve filtreleme ile nehre özgü akış uyarlaması §06.2’ye işlendi. | Ortaklaştırma, ölçüm ve görsel kabul açık. | Mevcut faz sırası, PRE-09c’de önce göl referansını kaydet ve ortak su işlevlerini çıkar. |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
@@ -859,7 +922,7 @@ Yeni içerik gerekiyorsa mevcut tarif → üretim → meta, köken, lisans ve pa
 
 ### Araştırma geçmişi
 
-[İlk nehir araştırması](ForgeWebGPU_Procedural_River_Ecosystem.pdf), [göl uygulama kaydı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md), [okyanus ekosistemi önerisi](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) ve [kıyı dalgası planı](OCEAN_SHORE_SURF_PLAN.md) bağlam sağlar. Aşağıdaki bağlantılar ilk sürümden korunmuştur. Bu sürümde harici kaynak doğrulaması yapılmadı. Tür ağırlıkları ve eşikler görsel tasarım önerileridir.
+[İlk nehir araştırması](ForgeWebGPU_Procedural_River_Ecosystem.pdf), [göl uygulama kaydı](PLE_PROCEDURAL_LAKE_ECOSYSTEM_PLAN.md), [okyanus ekosistemi önerisi](ForgeWebGPU_Procedural_Ocean_Ecosystem.md) ve [kıyı dalgası planı](OCEAN_SHORE_SURF_PLAN.md) bağlam sağlar. Aşağıdaki bağlantılar ilk sürümden korunmuştur. Tür ağırlıkları ve eşikler görsel tasarım önerileridir. 20.12.2026’da §06.2 için EnglandRPG’nin `236f263` sürümündeki kaynaklar ve galeri karesi incelendi.
 
 - [EPA — Physical Habitat](https://www.epa.gov/caddis/physical-habitat) — akarsu habitatı ve fiziksel çevre.
 - [Nature Education — Rivers and Streams: Life in Flowing Water](https://www.nature.com/scitable/knowledge/library/rivers-and-streams-life-in-flowing-water-23587918/) — akarsu habitat çeşitliliği.

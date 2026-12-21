@@ -3,6 +3,10 @@
 Project rules, commands, ports and layer boundaries are in [CLAUDE.md](CLAUDE.md)
 (Turkish). Read it first; it applies to every agent working in this repo.
 
+For this project, carry out in-scope changes and focused tests without asking
+for routine permission in any session. Use existing approvals and continue with
+available checks when a platform permission blocks one approach.
+
 For delegated tasks (Codex):
 
 - Work only in the files named by the task. Do not commit or push; the diff is
