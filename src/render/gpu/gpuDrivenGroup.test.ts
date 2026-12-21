@@ -95,6 +95,8 @@ describe("GPU-driven family", () => {
     const a = add(first, 0);
     const removed = a.instances.add(at(-10));
     const prepared = group.prepare([MAIN, SHADOW]);
+    expect(prepared[1]!.count).toBeNull();
+    expect(prepared[1]!.dispatchSize).toBe(1);
     const materials = a.allMeshes.map((mesh) => mesh.material);
     const oldGeometry = a.meshes[0]!.geometry;
     const b = add(options("second"), 80);
@@ -102,6 +104,8 @@ describe("GPU-driven family", () => {
     b.instances.setZone(kept, 23);
     const rank = b.instances.fadeRank(0);
     expect(group.prepare([MAIN, SHADOW])).toEqual(prepared);
+    expect(prepared[1]!.dispatchSize).toBe(2);
+    expect(prepared[2]!.dispatchSize).toBe(4);
     expect(a.allMeshes.map((mesh) => mesh.material)).toEqual(materials);
     expect(a.meshes[0]!.geometry).not.toBe(oldGeometry);
     expect(a.meshes).toEqual(b.meshes);
@@ -128,6 +132,8 @@ describe("GPU-driven family", () => {
     expect([...b.instances.matrices()]).toEqual(at(-60));
     expect(b.instances.count).toBe(1);
     group.prepare([MAIN, SHADOW]);
+    expect(prepared[1]!.dispatchSize).toBe(1);
+    expect(prepared[2]!.dispatchSize).toBe(2);
     expect(b.meshes.map((mesh) => mesh.geometry.indirectOffset)).toEqual([[], [stride]]);
     expect(shadow!.geometry.indirectOffset).toEqual([0]);
     expect(group.lastDraws).toBe(2);

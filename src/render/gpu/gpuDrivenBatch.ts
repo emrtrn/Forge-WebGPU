@@ -235,6 +235,14 @@ export interface GpuCullView extends InstanceCullView {
 export const ARGS = 5;
 export const WORKGROUP = 64;
 
+/** These cull kernels already guard their own indices. Dispatch the live
+ * range without three's additional count uniform and bounds check. */
+export function guardedCullDispatch(node: Node, count: number): ComputeNode {
+  const kernel = node.computeKernel([WORKGROUP]);
+  kernel.dispatchSize = Math.max(1, count);
+  return kernel;
+}
+
 export interface GpuBatchPart {
   readonly geometry: BufferGeometry;
   readonly material: Material | Material[];
@@ -438,8 +446,6 @@ interface View {
   layer: number;
   readonly counters: StorageBufferAttribute;
   readonly args: IndirectStorageBufferAttribute;
-  readonly origin: Vector3;
-  readonly originNode: Node<"vec3">;
   readonly casterRadii: Vector4;
   readonly casterRadiiNode: Node<"vec4">;
   readonly casterEnds: Vector3;
@@ -517,13 +523,11 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   const createView = (index: number): View => {
     const argsArray = new Uint32Array(draws.length * ARGS);
     draws.forEach((draw, at) => { argsArray[at * ARGS] = draw.count; argsArray[at * ARGS + 2] = draw.start; });
-    const origin = new Vector3();
     const casterRadii = new Vector4(), casterEnds = new Vector3();
     return {
       index, role: "main", layer: MAIN_VIEW_LAYER,
       counters: new StorageBufferAttribute(new Uint32Array(lodCount), 1),
       args: new IndirectStorageBufferAttribute(argsArray, 1),
-      origin, originNode: uniform(origin),
       casterRadii, casterRadiiNode: uniform(casterRadii), casterEnds, casterEndsNode: uniform(casterEnds),
       visible: null, bound: null, dispatches: [], meshes: [], materials: [], built: -1, empty: false, culled: false,
     };
@@ -546,7 +550,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     const visibleBuffer = new StorageBufferAttribute(new Uint32Array(capacity * lodCount), 1);
     view.visible = visibleBuffer;
     const inputs = cullViews.read(view.layer);
-    const origin = view.originNode;
+    const origin = inputs.renderOrigin;
     const matrixRead = storage(instances.matrixBuffer, "mat4", capacity).toReadOnly();
     const extraRead = storage(instances.extraBuffer, "vec4", capacity).toReadOnly();
     const visibleRead = storage(visibleBuffer, "uint", capacity * lodCount).toReadOnly();
@@ -614,10 +618,10 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       view.dispatches = [single];
     } else {
       const counters = storage(view.counters, "uint", lodCount).toAtomic();
-      const reset = Fn(() => {
+      const reset = guardedCullDispatch(Fn(() => {
         If(instanceIndex.lessThan(lodCountNode), () => { atomicStore(counters.element(instanceIndex), uint(0)); });
-      })().compute(lodCount, [WORKGROUP]);
-      cull = Fn(() => {
+      })(), lodCount);
+      cull = guardedCullDispatch(Fn(() => {
         If(instanceIndex.greaterThanEqual(count), () => { Return(); });
         const { keep, pickLod } = classify(instanceIndex);
         If(keep, () => {
@@ -625,13 +629,13 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
           const slot = atomicAdd(counters.element(lodVar), uint(1)).toVar();
           visibleWrite.element(lodVar.mul(capacityNode).add(slot)).assign(instanceIndex);
         });
-      })().compute(capacity, [WORKGROUP]);
+      })(), instances.count);
       const countersRead = storage(view.counters, "uint", lodCount).toReadOnly();
-      const writeArgs = Fn(() => {
+      const writeArgs = guardedCullDispatch(Fn(() => {
         If(instanceIndex.lessThan(drawsNode), () => {
           args.element(instanceIndex.mul(uint(ARGS)).add(uint(1))).assign(countersRead.element(drawLod.element(instanceIndex)));
         });
-      })().compute(draws.length, [WORKGROUP]);
+      })(), draws.length);
       view.dispatches = [reset, cull, writeArgs];
     }
     const bound: BoundBuffers = { matrix: [matrixRead, matrixCull], extra: [extraRead, extraCull], visible: [visibleRead, visibleWrite], cull };
@@ -720,8 +724,6 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     point(bound.matrix, instances.matrixBuffer, capacity);
     point(bound.extra, instances.extraBuffer, capacity);
     point(bound.visible, visibleBuffer, capacity * lodCount);
-    // The cull pass's dispatch follows its count (WebGPUBackend.compute); its bounds check is the `count` uniform.
-    if (bound.cull) (bound.cull as unknown as { count: number }).count = capacity;
     view.visible?.dispose();
     view.visible = visibleBuffer;
     view.built = instances.generation;
@@ -800,7 +802,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         } else if (view.built !== instances.generation) {
           rebindView(view, view.bound);
         }
-        view.origin.set(...source.origin);
+        if (view.bound?.cull) view.bound.cull.dispatchSize = Math.max(1, instances.count);
         const profile = source.casterProfile;
         const threshold = (index: number) => (profile?.texels[index] ?? 0) * (profile?.minTexels ?? 0);
         view.casterRadii.set(source.minCasterRadius ?? 0, threshold(1), threshold(2), threshold(3));

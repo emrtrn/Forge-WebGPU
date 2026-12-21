@@ -98,16 +98,28 @@ export function occupiedLods(
     if (!inside) continue;
     // The distances of the origins from the view's origin lie in [near, far].
     let near = Math.hypot(Math.max(tile.minX - ox, 0, ox - tile.maxX), Math.max(tile.minY - oy, 0, oy - tile.maxY), Math.max(tile.minZ - oz, 0, oz - tile.maxZ));
-    let far = Math.hypot(Math.max(ox - tile.minX, tile.maxX - ox), Math.max(oy - tile.minY, tile.maxY - oy), Math.max(oz - tile.minZ, tile.maxZ - oz));
-    if (scaled) {
-      near /= Math.max(tile.maxScale, 1e-6);
-      far /= Math.max(tile.minScale, 1e-6);
-    }
-    near = Math.max(0, near - SLACK); far += SLACK;
+    if (scaled) near /= Math.max(tile.maxScale, 1e-6);
+    near = Math.max(0, near - SLACK);
     if (near >= end) continue;
+    // A band containing the near end of the distance interval needs no
+    // far-end calculation. Only compute that end for a still missing band
+    // farther away; the same hypot and slack determine its boundary.
+    let far: number | undefined;
     for (let lod = 0; lod < lodCount; lod += 1) {
+      const bit = 1 << lod;
+      if ((full & bit) === 0 || (mask & bit) !== 0) continue;
       const from = lod === 0 ? 0 : starts[lod - 1]!, to = lod < lodCount - 1 ? starts[lod]! : Infinity;
-      if (far >= from && near < to) mask |= 1 << lod;
+      if (near >= to) continue;
+      if (near >= from) {
+        mask |= bit;
+        continue;
+      }
+      if (far === undefined) {
+        far = Math.hypot(Math.max(ox - tile.minX, tile.maxX - ox), Math.max(oy - tile.minY, tile.maxY - oy), Math.max(oz - tile.minZ, tile.maxZ - oz));
+        if (scaled) far /= Math.max(tile.minScale, 1e-6);
+        far += SLACK;
+      }
+      if (far >= from) mask |= bit;
     }
     if ((mask & full) === full) break;
   }

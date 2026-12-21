@@ -21,13 +21,18 @@ describe("gpu-driven batch", () => {
     const first = buffers.read(camera.layer).planes.value;
     const second = buffers.read(camera.layer).planes.value;
     const main = buffers.read(MAIN.layer).planes.value;
+    const renderOrigin = buffers.read(camera.layer).renderOrigin;
     buffers.update([MAIN, SHADOW, camera]);
     expect(second).toBe(first);
     expect(first).not.toBe(main);
+    expect(buffers.read(camera.layer).renderOrigin).toBe(renderOrigin);
+    expect(buffers.read(MAIN.layer).renderOrigin).not.toBe(renderOrigin);
     expect(first.array[27]).toBe(0.5);
     buffers.update([MAIN, { ...camera, planes: SHADOW.planes, origin: [4, 5, 6], lodScale: 4 }]);
     expect(Array.from(second.array)).toEqual(Array.from(new Float32Array([...Array.from(SHADOW.planes), 4, 5, 6, 0.25])));
     expect(Array.from(main.array.slice(24))).toEqual([0, 0, 0, 1]);
+    expect(renderOrigin.value.toArray()).toEqual([4, 5, 6]);
+    expect(buffers.read(MAIN.layer).renderOrigin.value.toArray()).toEqual([0, 0, 0]);
     buffers.dispose();
   });
 
@@ -71,6 +76,8 @@ describe("gpu-driven batch", () => {
     expect(batch.prepare([MAIN, SHADOW])).toHaveLength(2 * DISPATCHES);
     const drawn = batch.prepare([MAIN, SHADOW]);
     expect(drawn).toHaveLength(DISPATCHES);
+    expect(drawn[1]!.count).toBeNull();
+    expect(drawn[1]!.dispatchSize).toBe(1);
     expect(batch.allMeshes.map((mesh) => mesh.visible)).toEqual([true, false]);
     expect(await batch.readCounts({} as WebGPURenderer, 1)).toEqual([0]);
 

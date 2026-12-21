@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.45 · 2026-12-21 — [Yüzey.7](#yuzey-7) 1 km sürüşte en yavaş CPU karelerinin boya maliyeti %70 azaldı. 4 km uçuşta ilk tampon aktarımının tekrarı önlendi ve göl yansıması önceden hazırlandı. TGE kontrolleri bütçede. İki bölgesel rotanın kare p95'i 30,50 ms ile açık.
+**Güncelleme** v3.46 · 2026-12-21 — [Yüzey.7](#yuzey-7) rAF ile CPU işleyicisi eşleştirildi. 4 km'de kareler arasındaki uzun boşlukların çoğu three shader derlemesinde. Görünürlük, compute ve bölgesel geometri shader maliyeti azaltıldı. Valley 1 / 4 km bölgesel ortalama 14,27 / 14,07 ms, p95 her ikisinde 31,00 ms ile açık.
+
+**Önceki güncelleme** v3.45 · 2026-12-21 — [Yüzey.7](#yuzey-7) 1 km sürüşte en yavaş CPU karelerinin boya maliyeti %70 azaldı. 4 km uçuşta ilk tampon aktarımının tekrarı önlendi ve göl yansıması önceden hazırlandı. TGE kontrolleri bütçede. İki bölgesel rotanın kare p95'i 30,50 ms ile açık.
 
 **Önceki güncelleme** v3.44 · 2026-12-21 — [Yüzey.7](#yuzey-7) High ayrıntısı korunarak bölgesel yolun GPU çizimi, arazi güncellemesi ve doku aktarımı azaltıldı. TGE kontrolleri bütçede. Yollu Valley 1 ve 4 km'de kare bütçesi açık.
 
@@ -1499,6 +1501,113 @@ Uçuşun ilk 4,3 sn'sinde en büyük compute yazımı iki kolda da yaklaşık %6
 
 **Yerel kayıtlar.** Profil kapalı tam rotalar `.forge-cache/yuzey7-small/mapped/report.json` ve `.forge-cache/yuzey7/mapped/report.json`. Tampon değişikliği öncesi ara koşular iki dizinde `followup/report.json`, 1 km tekrarı `yuzey7-small/repeat/report.json`. Ayrıntılı teşhisler `.forge-cache/yuzey7/{submit-detail,submit-projected}/report.json`, kısa uçuş teşhisleri `.forge-cache/yuzey7/{early,compute,writes,flight-start,dirty,pending,flight-mapped}/report.json`. Yüzey karşılaştırması `.forge-cache/y7baseline/compare.json`, sürüş tekrarı `.forge-cache/y7drive.mjs`, boya testi `.forge-cache/yuzey3-gpu-NTyAVK/paintGpu.json`.
 
+**21 Aralık 2026 · Yüzey.7 kare zamanlaması ve ortak motor maliyeti.** Karşılaştırma tabanı `a9713671`'in iki `mapped/report.json` kaydı. Önce ham rAF aralıkları kesit başına ayrıldı. Aşağıdaki sayımlar özgün ölçümün ham kayan nokta değerleriyle yapıldı. 28–35 ms sütunu kümelenmenin çevresini, 30–35 ms aynı kümenin dar aralığını gösteriyor. Son üç sütun ayrı bir teşhis koşusunun p95 değerleridir (`FORGE_ROAD_SUBMIT=1` ve `FORGE_ROAD_TRACE=1`). Teşhis sayaçları ek yük getirir. Süreler ms.
+
+| Sahne / kesit | Taban kare | >16,6 ms | 28–35 / 30–35 ms | Taban p95 | Teşhis rAF p95 | İşleyici başlangıçları p95 | Compositor DrawFrame p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| TGE Coast | 3.489 | 53 | 3 / 2 | 8,00 | 7,30 | 7,20 | 7,21 |
+| TGE Valley | 3.314 | 0 | 0 / 0 | 5,80 | — | — | — |
+| 1 km eski / yürüyüş | 466 | 20 | 10 / 8 | 16,00 | 33,90 | 22,70 | 22,84 |
+| 1 km eski / sürüş | 912 | 24 | 11 / 3 | 15,60 | 25,00 | 19,90 | 19,99 |
+| 1 km eski / sıçrama | 329 | 25 | 6 / 6 | 20,60 | 34,20 | 27,00 | 26,60 |
+| 1 km bölgesel / yürüyüş | 384 | 43 | 18 / 17 | 26,50 | 34,50 | 29,90 | 30,25 |
+| 1 km bölgesel / sürüş | 789 | 121 | 55 / 47 | 31,00 | 34,80 | 29,30 | 29,94 |
+| 1 km bölgesel / sıçrama | 301 | 29 | 13 / 11 | 23,40 | 31,20 | 21,60 | 21,55 |
+| 4 km eski / yer | 1.637 | 100 | 24 / 18 | 17,40 | 32,80 | 23,50 | 23,45 |
+| 4 km eski / uçuş | 2.753 | 504 | 207 / 140 | 31,90 | 35,00 | 32,80 | 33,83 |
+| 4 km eski / ışınlanma | 461 | 42 | 10 / 6 | 24,00 | 30,00 | 21,40 | 22,40 |
+| 4 km eski / sürüş | 1.817 | 247 | 97 / 60 | 29,40 | 34,20 | 31,40 | 31,55 |
+| 4 km bölgesel / yer | 1.583 | 117 | 46 / 30 | 19,70 | 33,30 | 25,90 | 26,06 |
+| 4 km bölgesel / uçuş | 2.684 | 528 | 216 / 135 | 32,00 | 34,60 | 32,20 | 32,73 |
+| 4 km bölgesel / ışınlanma | 480 | 32 | 11 / 4 | 19,40 | 31,50 | 21,80 | 24,29 |
+| 4 km bölgesel / sürüş | 1.620 | 366 | 162 / 110 | 31,10 | 32,70 | 25,40 | 25,43 |
+
+**Zaman eşleştirme.** Önceki betik rAF aralığı bittiğinde aynı zaman damgasındaki yeni motor işleyicisini okuyordu. [Ölçüm betiği](../../tests/smoke/yuzey/roadBudget.mjs) artık aralığın başındaki işleyicinin gönderim, arazi, boya ve ızgara değerlerini o aralıkla kaydediyor. Başlangıç/bitiş rAF damgaları, gerçek işleyici başlangıç ve bitiş saatleri, sonraki işleyiciye kadar boşluk ve rAF zaman damgasına göre işleyici başlangıç gecikmesi ayrı. Her örnekte motor ile rota rAF damgaları eşitliği denetlendi. Chrome `FireAnimationFrame` olaylarının başlangıç ve süreleriyle 1 km'de 2.590/2.590, 4 km'de 10.571/10.790 ve Coast'ta 3.237/3.237 örnek 0,4 ms başlangıç ve 0,5 ms süre toleransında eşleşti. Eski ham kayıtlarda ayrıntılı gerçek başlangıç ve bitiş saatleri bulunmadığından o kayıtlara kesin eşleştirme uygulanamaz.
+
+30,50 ms rAF aralığına denk gelen bir 1 km eski yol yürüyüş karesinde önceki işleyici 17,20 ms, sonraki işleyiciye boşluk 0,80 ms ve gerçek başlangıçlar arasındaki süre 18,00 ms idi. Başlangıç gecikmesi 13,60 → 1,10 ms değişti. Ardından 0,70 ms rAF aralığı geldi. Serbest kare hızında Chrome'un rAF zaman damgası dağılımı gerçek işleyici başlangıç aralığından farklılaşabiliyor. Compositor izindeki `DrawFrame` aralıkları gerçek işleyici başlangıçlarıyla yakın dağılım verdi. Ölçüm tarayıcı compositor çizim olaylarının zamanlamasını kapsıyor. Bütçe karşılaştırmasında v3.45'in rAF ölçütü korunuyor.
+
+Son teşhis compositor p95'i 1 km eski yürüyüş/sürüş/sıçramada 15,96/15,86/16,07 ms, bölgeselde 19,40/23,06/16,72 ms. Dört km eski yer/uçuş/ışınlanma/sürüşte 16,28/28,82/22,05/24,56 ms, bölgeselde 18,07/33,89/29,80/26,95 ms. TGE Coast/Valley 6,14/6,03 ms. Örneğin son 1 km bölgesel sürüş teşhisinde rAF 32,50 ms, gerçek işleyici başlangıcı 23,30 ms ve compositor 23,06 ms p95 verdi.
+
+**Gönderim.** Aşağıdaki değerler 28–35 ms rAF kümelerinde önce → son teşhis çiftinin ortalamasıdır. Coast ve TGE Valley'de tüm rota örnekleri kullanıldı. Hazırlık `triangles.update`, görünürlük GPU güdümlü elemenin CPU bölümü, compute çekirdek gönderimi, nesne `drawObjects` + `encodeDraw`, binding ve renderer kalan ayrık sürelerdir. Pipeline sütunu pipeline güncellemesi, senkron shader üretimi ve pipeline oluşturmanın toplamı. API sütununda `submit`, `finish` ve `getCurrentTexture` var. GPU tampon yazımı ayrı. İlk 1 km izinde ek benchmark olayları, son izlerde zamanlayıcı kökeni ve mevcut GPU sorgusunu gözleyen ek sayaçlar kullanıldı. Bu yüzden bileşen karşılaştırmaları teşhis kanıtıdır ve temiz kare bütçesinin yerine geçmez.
+
+| Sahne | Küme kare önce → son | İşleyici / boşluk | Gönderim | Hazırlık / görünürlük / compute | Renderer / nesne / binding | Pipeline / writeBuffer / API |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Coast (tümü) | 3.237 → 3.561 | 3,64 / 0,99 → 3,30 / 0,91 | 2,44 → 2,21 | 0,00 / 0,48 / 0,17 → 0,00 / 0,44 / 0,14 | 0,38 / 0,56 / 0,47 → 0,32 / 0,50 / 0,46 | 0,06 / 0,10 / 0,19 → 0,05 / 0,08 / 0,19 |
+| TGE Valley (tümü) | — → 3.082 | — → 4,45 / 0,41 | — → 3,68 | — → 0,00 / 0,59 / 0,62 | — → 0,30 / 1,04 / 0,71 | — → 0,09 / 0,19 / 0,10 |
+| 1 km eski | 102 → 23 | 20,10 / 1,26 → 19,29 / 0,93 | 17,62 → 15,96 | 0,20 / 1,27 / 1,60 → 0,18 / 1,14 / 1,39 | 1,76 / 5,80 / 4,17 → 1,50 / 4,70 / 4,07 | 0,67 / 1,53 / 0,52 → 1,00 / 1,46 / 0,43 |
+| 1 km bölgesel | 140 → 108 | 20,76 / 1,17 → 19,43 / 1,16 | 15,21 → 13,24 | 0,18 / 1,22 / 1,39 → 0,14 / 0,98 / 0,99 | 1,58 / 4,88 / 3,60 → 1,36 / 4,10 / 3,33 | 0,40 / 1,37 / 0,49 → 0,41 / 1,45 / 0,42 |
+| 4 km eski | 572 → 426 | 18,99 / 3,15 → 17,86 / 3,69 | 15,13 → 13,80 | 0,23 / 1,62 / 1,33 → 0,22 / 1,37 / 1,11 | 1,70 / 4,38 / 3,56 → 1,55 / 3,90 / 3,44 | 0,53 / 1,19 / 0,48 → 0,60 / 1,09 / 0,42 |
+| 4 km bölgesel | 659 → 608 | 19,00 / 2,85 → 18,75 / 2,81 | 14,18 → 13,93 | 0,22 / 1,44 / 1,28 → 0,20 / 1,42 / 1,10 | 1,62 / 4,06 / 3,33 → 1,62 / 4,02 / 3,38 | 0,44 / 1,25 / 0,44 → 0,50 / 1,14 / 0,45 |
+
+Son teşhiste kümedeki mevcut GPU timestamp sorgusu sonuçları 1 km eski/bölgesel yolda sırasıyla 8/21 örnekte ortalama 9,08/10,16 ms, 4 km'de 145/226 örnekte 7,55/8,74 ms çizim süresi verdi. Kontroller tüm rota örneklerinde Coast 2,35 ms (96 sorgu), Valley 2,12 ms (1.024 sorgu). Mevcut perf örnekleyicisinin promise sonucu gözlendi ve CPU işleyicisi olağan akışta devam etti. Bütün rota boyunca her 16 karede bir ve önceki sorgu tamamlanmışsa alınan `onSubmittedWorkDone` medyan/p95 süreleri aşağıdadır. CPU işleyicisi ve senkron API çağrıları kendi duvar süreleriyle ölçüldü. Kuyruk bildirimi asenkron GPU tamamlanması ve tarayıcı yanıtına kadar geçen ayrı süredir.
+
+| Sahne | Kuyruk bildirimi medyan / p95 önce → son | Son çizim timestamp bildirimi medyan / p95 (küme) |
+| --- | ---: | ---: |
+| Coast (tümü) | 135,00 / 213,80 → 144,05 / 216,80 | 143,20 / 209,20 |
+| TGE Valley (tümü) | — → 9,80 / 15,20 | 9,70 / 15,20 |
+| 1 km eski | 30,60 / 46,50 → 28,45 / 51,00 | 29,45 / 39,50 |
+| 1 km bölgesel | 43,80 / 216,30 → 40,85 / 512,70 | 33,40 / 47,70 |
+| 4 km eski | 30,65 / 57,80 → 31,50 / 65,90 | 33,90 / 63,40 |
+| 4 km bölgesel | 34,00 / 67,70 → 35,50 / 102,40 | 35,70 / 63,10 |
+
+**Ortak uçuş takılması.** İlk 4 km izinde işleyiciler arasında 5 ms'yi geçen 337/315 uçuş boşluğunda eski/bölgesel ortalama 12,32/11,77 ms, `TimerFire` örtüşmesi 9,63/9,00 ms. Son izde sıfır gecikmeli zamanlayıcıların kimliği çağıran yığınla eşleştirildi. Başlıca yığın three r187 `Renderer.compileAsync` içindeki `CompileScheduler.yield()` çağrısı. Kaynakta derleme diliminin eşiği 8 ms ve iş bölümü sonraki rAF'tan sonra bir zamanlayıcıyla sürüyor. Önceki `diag` CPU profillerinde uçuşta `compileAsync` altındaki CPU örneklerinin 1,55/1,61 saniyesi bu derleme yolu içinde, en büyük pay düğüm graph'ının `build` / `setup` işlemlerinde. Son izde 5 ms üzeri boşlukların gerçek duvar ve derleme diliminin CPU payı aşağıda.
+
+| 4 km kesit | Eski / bölgesel uzun boşluk sayısı | Boşluk eski / bölgesel | Derleme zamanlayıcısı duvar eski / bölgesel | Derleme CPU eski / bölgesel |
+| --- | ---: | ---: | ---: | ---: |
+| Yer | 13 / 14 | 9,11 / 8,98 | 5,23 / 5,15 | 5,17 / 5,14 |
+| Uçuş | 306 / 301 | 11,40 / 12,79 | 8,65 / 9,89 | 8,45 / 9,69 |
+| Işınlanma | 29 / 35 | 9,14 / 10,35 | 5,03 / 7,42 | 4,98 / 7,14 |
+| Sürüş | 90 / 104 | 13,51 / 11,86 | 11,52 / 9,31 | 11,26 / 9,17 |
+
+Uçuşta model yükleyicisinin `frameTurn` zamanlayıcılarının aynı boşluklardaki payı 0,14/0,21 ms. İki yolun ortak CPU yükü sahnenin nesne gönderimiyle yeni shader hazırlığının peş peşe gelmesi. 1 km bölgesel sürüşte boya/ızgara yükü de buna ekleniyor. Derleme zamanlayıcısındaki CPU süresi Chrome izinin `tdur` değerinden hesaplandı.
+
+**Ölçülmüş maliyetlere yönelik düzenlemeler.**
+
+- GPU güdümlü görünümün sönüm kökeni [görünüm katmanı](../../src/render/gpu/cullViewBuffers.ts) başına paylaşılan render uniformuna taşındı. Yansıma ve gölge katmanlarının kendi kamera değerleri korunuyor. [Tekil ve grup eleme](../../src/render/gpu/gpuDrivenBatch.ts) çekirdeklerinin kendi indis sınırı zaten var. Tekrarlanan compute count uniformu kaldırıldı, eleme gönderimi ayrılmış kapasite yerine etkin örnek sayısına göre yapılıyor. Sayaç sıfırlama ve indirect args yazımı aynı sınırları kullanıyor.
+- [CPU LOD elemesinde](../../src/render/gpu/instanceTiles.ts) uzak kutu mesafesi yalnız henüz dolmamış ve yakın mesafe sınırının ötesindeki bir LOD bandı için hesaplanıyor. 4 km rotasından alınan kamera pozları ve yapay tile kutularıyla 3.360 sorguda eski ve yeni LOD maskeleri eşleşti. Altı dönüşümlü Node turunda 26.880 sorgunun medyan süresi 102,25 → 92,88 ms. Bu bağımsız sorgu süresidir.
+- [Bölgesel geometri shader'ı](../../src/render/materials/terrainRegional.ts) aynı dört bilineer yükseklik örneğini ve sönüm değerini bir kez hesaplıyor. Sönüm sıfırsa normal komşuluğunun dört ek texel okuması atlanıyor. Sönüm türevi için gerekli delta korunuyor. High geometri 25 cm / 32 m, boya pencereleri 32/64/128 m ve örnekleri 25/50/100 cm. Boya sayfa hazırlığı, kayıtlı yol, fizik ve yükleme sırası aynı kod yolunda.
+
+**Teşhis kapalı tam rotalar.** Aynı yerel dünyalar, `generation.json` kamera anahtarları, RTX 3060 12 GB / 610.60 sürücüsü, başlıklı Chrome 159.0.8154.108, gerçek WebGPU, High, 1920 × 1080, DPR 1, 10 sn ısınma ve kapalı kalite uyarlaması. Ağır ölçümler sırayla yapıldı. `FORGE_ROAD_DIAG`, `FORGE_ROAD_SUBMIT` ve `FORGE_ROAD_TRACE` kapalı. Ana iş parçacığı ortalaması Chrome `TaskDuration` farkının kare sayısıyla ağırlıklı değeri. CPU işleyicisi rAF duvar süresi, GPU çizimi hareketli timestamp ortalaması, compute rota sonundaki 24 sabit adımın ortalaması. Boya ve ızgara arazi süresinin içindedir. Eski değerler v3.45'in `mapped` kayıtlarıdır.
+
+| Sahne | Kare ort. / p95 / p99 önce → son | CPU ana ort. / işleyici p95 / gönderim ort. önce → son | GPU çizim / compute önce → son |
+| --- | ---: | ---: | ---: |
+| TGE Coast | 4,30 / 8,00 / 19,20 → 4,46 / 6,50 / 8,40 | 3,92 / 4,60 / 1,93 → 4,59 / 5,20 / 2,18 | 2,54 / 0,34 → 2,60 / 0,38 |
+| TGE Valley | 4,53 / 5,80 / 7,10 → 4,73 / 6,30 / 8,80 | 4,57 / 5,30 / 3,44 → 4,95 / 5,90 / 3,57 | 2,24 / 0,40 → 2,26 / 0,38 |
+| Valley 1 km eski | 12,48 / 16,10 / 30,50 → 12,32 / 15,30 / 29,70 | 12,53 / 15,10 / 10,21 → 12,44 / 14,50 / 9,96 | 8,57 / 0,76 → 8,54 / 0,75 |
+| Valley 1 km bölgesel | 14,46 / 30,50 / 34,10 → 14,27 / 31,00 / 33,80 | 14,52 / 18,60 / 10,64 → 14,40 / 17,80 / 10,43 | 10,96 / 0,78 → 10,80 / 0,75 |
+| Valley 4 km eski | 13,50 / 29,50 / 36,40 → 13,89 / 30,30 / 36,20 | 13,34 / 17,80 / 9,86 → 13,99 / 18,90 / 10,13 | 7,99 / 0,61 → 7,87 / 0,59 |
+| Valley 4 km bölgesel | 14,15 / 30,50 / 37,00 → 14,07 / 31,00 / 37,40 | 14,11 / 18,60 / 9,73 → 14,16 / 19,30 / 9,58 | 9,27 / 0,63 → 8,92 / 0,61 |
+
+| Sahne | Arazi / boya / ızgara ort. önce → son | Son işleyici başlangıç / boşluk p95 | Son >16,6 ms / toplam | Son 28–35 ms | Son milyon üçgen / draw |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TGE Coast | 0,07 / 0,00 / 0,00 → 0,08 / 0,00 / 0,00 | 6,50 / 1,60 | 4 / 3.366 | 0 | 0,54 / 25 |
+| TGE Valley | 0,06 / 0,00 / 0,00 → 0,06 / 0,00 / 0,00 | 6,40 / 0,60 | 1 / 3.172 | 0 | 1,45 / 99 |
+| Valley 1 km eski | 0,13 / 0,00 / 0,00 → 0,13 / 0,00 / 0,00 | 15,50 / 1,20 | 45 / 1.729 | 21 | 3,31 / 264 |
+| Valley 1 km bölgesel | 1,46 / 0,69 / 0,25 → 1,47 / 0,68 / 0,25 | 18,80 / 1,30 | 183 / 1.494 | 99 | 4,40 / 244 |
+| Valley 4 km eski | 0,21 / 0,00 / 0,00 → 0,23 / 0,00 / 0,00 | 24,00 / 8,40 | 992 / 6.479 | 396 | 2,90 / 235 |
+| Valley 4 km bölgesel | 0,88 / 0,22 / 0,06 → 0,90 / 0,23 / 0,06 | 24,60 / 8,70 | 1.064 / 6.398 | 444 | 3,45 / 230 |
+
+| Sahne | Doku MiB (fark) | Buffer MiB (fark) | Buffer KiB/kare önce → son | HTTP MiB (fark) | Boyanan / yüklenen |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TGE Coast | 0,26 (0,00) | 80,41 (-2,22) | 24,25 → 24,46 | 0,05 (0,00) | 0 / 0 |
+| TGE Valley | 0,26 (0,00) | 401,35 (-13,59) | 128,22 → 129,57 | 0,05 (0,00) | 0 / 0 |
+| Valley 1 km eski | 2,45 (0,00) | 716,32 (-5,29) | 432,88 → 424,24 | 0,19 (0,00) | 0 / 0 |
+| Valley 1 km bölgesel | 12,10 (0,00) | 587,92 (+7,34) | 403,34 → 402,97 | 0,19 (0,00) | 1.058 / 827 |
+| Valley 4 km eski | 111,10 (-3,02) | 2.945,40 (-191,91) | 481,79 → 465,52 | 16,40 (0,00) | 0 / 0 |
+| Valley 4 km bölgesel | 130,08 (+3,02) | 3.214,41 (-0,51) | 517,05 → 514,47 | 16,18 (0,00) | 1.944 / 1.183 |
+
+**Kesit p95'i ve önceki düzeltmeler.** 1 km eski yol yürüyüş / sürüş / sıçrama sonuçları 16,00 / 15,60 / 20,60 → 14,80 / 15,90 / 14,50 ms. Bölgesel 26,50 / 31,00 / 23,40 → 30,40 / 31,50 / 17,70 ms. 1 km bölgesel sürüşün en yavaş %5 işleyicisinde boya 2,76 → 2,48 ms, ızgara 1,72 → 1,81 ms, toplam işleyici 23,11 → 22,29 ms ve gönderim 15,39 → 14,88 ms. Sürüş boya / ızgara p95'i 2,70 / 4,40 → 2,90 / 4,40 ms. Dört km bölgesel sürüşte aynı yavaş işleyici örneklerinde boya 1,33 → 1,51 ms, ızgara 0,69 → 0,48 ms. Dört km eski yer / uçuş / ışınlanma / sürüş p95'i 17,40 / 31,90 / 24,00 / 29,40 → 16,60 / 32,70 / 22,00 / 28,90 ms, bölgesel 19,70 / 32,00 / 19,40 / 31,10 → 15,60 / 32,40 / 24,80 / 31,30 ms. İki uçuşta gerçek işleyici başlangıçları p95'i 27,40/27,30 ms ve boşluk p95'i 11,20/11,10 ms.
+
+İlk 4,3 sn uçuşta temiz en uzun gönderim eski / bölgesel yolda 35,90 / 100,60 → 32,40 / 85,50 ms. Son ayrıntılı koşuda erken uçuşun en büyük compute yazımları 3,67/4,14 MiB (v3.45 kısa uçuş teşhisinde 4,10/4,18 MiB). Göl geçişi 24–26 sn temiz koşuda 41,10/50,60 → 98,50/106,50 ms'ye çıktı ve toplam uçuş tepe gönderimleri 99,00/100,60 → 98,50/106,50 ms oldu. Düzeltme öncesi yeni teşhis koşusunda aynı göl kesitindeki en uzun gönderimler 101,90/96,70 ms ve senkron shader süreleri 72,00/68,60 ms idi. Son teşhiste 95,70/78,60 ms, shader 68,80/44,70 ms. Bölgesel teşhisin 26,84 sn'deki en uzun gönderimi 148,20 ms, bunun 100,80 ms'si senkron shader üretimi. Eski yolda asfalt ve göl, bölgesel yolda yağış siperi ve başka bir karede asfalt/göl programları kaldı. Önceki kaya gruplarının toplu derleme sıçraması bu izlerde görülmedi. Tek temiz koşuyla göl sıçramasının kalıcı değişimi gösterilemedi.
+
+**Bütçe ve ortak maliyet.** TGE kontrolleri ve 1 km eski yol ≤14 / ≤16,6 ms hedefini karşılıyor. Coast p99 19,20 → 8,40 ms ve 16,6 ms üzeri 53 → 4 kare, son teşhis p99 8,20 ms. Temiz koşuda tek 300,70 ms karede 302,30 ms işleyicinin yalnız 3,20 ms'si gönderimdeydi. Ayrı teşhis koşusunun 194,30 ms karesinde senkron `queue.submit` çağrısı 190,20 ms sürdü. Sürekli bir Coast p99 artışı tekrar edilmedi.
+
+1 km bölgesel yol ort. 0,27 ms, p95 14,40 ms üzerinde. GPU çizim farkı eski yola göre +2,26 ms, arazi +1,34 ms, gönderim +0,47 ms. Dört km eski yol ortalaması bütçede, p95 13,70 ms açık. Bölgesel 4 km ort. 0,07 ms, p95 14,40 ms açık. Son çiftte bölgesel eksi eski kare ortalaması +0,18 ms, GPU +1,05 ms, arazi +0,67 ms ve gönderim −0,55 ms. 4 km iki kolunda shader hazırlığının kareler arasındaki yükü yol ek maliyetinden bağımsız görülüyor. Bu koşularda aktarım ve GPU çizim maliyeti düşse de 30 ms rAF kümesi kapanmadı. Sıradaki Yüzey.7 işi aynı görünürlük ve yükleme zamanlamasıyla derlenen shader varyantlarının ve tekrar hazırlanan işlerin sayısını azaltmak, nesne/binding hazırlığının kalan maliyetini ölçmek. Diğer yüzeylere geçiş için performans kabulü açık.
+
+**Doğrulama ve kayıtlar.** İlk düzenlemede dört dosyada 22/22, ek compute ve CPU elemesi düzenlemesinden sonra üç etkilenen dosyada 14/14 test geçti. Tarayıcı ve odaklı test TypeScript denetimleri, betik sözdizimi ve diff kontrolü geçti. Gerçek WebGPU Derekavak eleme testinde P2, büyütülmüş 17.184 örnek, yansıma, uzak poz ve gökyüzü sayıları CPU referansıyla uyumlu. Aynı sahnenin doğrudan yeniden kurulum görüntü farkı sıfır. Bölgesel geometri GPU kontrolünde CPU ikiziyle en büyük kot farkı 0,56 mm, kamera dönüşünde ölçülen geri dönüş farkı sıfır. İki bölgesel rotanın bitiş çekimlerinde yol, banket ve bitki dağılımı korunuyor. Yüzey.6 kullanıcı kontrollü karakter ve araç teması tekrar edilmedi. Altı temiz koşuda gerçek WebGPU, NVIDIA Ampere, 1920 × 1080 DPR 1, doğru profil, kaynak/sayfa hatası sıfır ve kesit sonunda bekleyen sayfa sıfır doğrulandı.
+
+Ham kayıtlar iki `.forge-cache/yuzey7-small/kernels-v346/report.json` ve `.forge-cache/yuzey7/kernels-v346/report.json` dosyasında. İlk aday 1 km `shared-v346/report.json`, ilk ve son ayrıntılı ölçümler iki dizinde `timing-v346/` ve `kernels-timing-v346/` (rapor, Chrome trace, zamanlayıcı kökeni ve `timing-analysis.json`). 4 km derleme kaydı `.forge-cache/yuzey7/kernels-timing-v346/timer-analysis.json`, CPU LOD karşılaştırması `.forge-cache/y7v346-cull-check.json`, geometri kontrolü `.forge-cache/yuzey2-gpu-YUHr7t/`. Önceki ham kayıtlar korundu.
+
 <a id="yuzey-c"></a>
 
 #### Grup C · Su, tarım, yerleşim ve elle düzenleme
@@ -1679,6 +1788,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.46 · [Yüzey.7](#yuzey-7) rAF/CPU eşleştirmesi ve compositor iziyle 4 km uçuşta uzun boşlukların three `compileAsync` derleme dilimlerinden geldiği doğrulandı. GPU çizimi 1 / 4 km bölgesel 10,96 / 9,27 → 10,80 / 8,92 ms. TGE ve 1 km eski yol bütçede. 1 / 4 km bölgesel ort. 14,27 / 14,07, p95 31,00 / 31,00 ms, 4 km eski p95 30,30 ms açık.
 
 21 Aralık 2026 — v3.45 · [Yüzey.7](#yuzey-7) Valley 1 km sürüşte boya p95'i 9,40 → 2,70 ms, 4 km bölgesel uçuşta en uzun gönderim 296,10 → 100,60 ms oldu. TGE kontrolleri bütçede. Valley 1 / 4 km bölgesel ortalama 14,46 / 14,15 ms ve her ikisinde p95 30,50 ms ile açık.
 

@@ -7,7 +7,7 @@ import * as TSLTyped from "three/tsl";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
+const { If, abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
 
 const BLOCK = 16;
 // Four blocks per upload layer. Even the 416² grid fits in 169 layers.
@@ -133,17 +133,24 @@ export class TerrainRegional {
       const layer = page.y.mul(ivec2(this.size / PAGE).x).add(page.x);
       return textureLoad(this.texture, uv.mod(ivec2(PAGE))).depth(layer).rg;
     };
-    const delta = mix(mix(load(0, 0).r, load(1, 0).r, f.x), mix(load(0, 1).r, load(1, 1).r, f.x), f.y);
+    // Materialize before the normal calculation: three otherwise emits these
+    // same four loads inside its availability branch and again for height.
+    const delta = mix(mix(load(0, 0).r, load(1, 0).r, f.x), mix(load(0, 1).r, load(1, 1).r, f.x), f.y).toVar();
     const d = distance(vec3(xz.x, baseHeight, xz.y), camera);
-    const fade = float(1).sub(smoothstep(range * FADE_START, range, d));
+    const fade = float(1).sub(smoothstep(range * FADE_START, range, d)).toVar();
     // The regional grid stays aligned until after the fade. Average the two
     // slopes at a vertex so the shared edges don't shade as separate facets.
-    const at = floor(coord.add(0.5));
-    const l = load(-1, 0, at), r = load(1, 0, at), b = load(0, -1, at), t = load(0, 1, at);
-    const slope = vec2(r.g.sub(l.g), t.g.sub(b.g)).div(2 * spacing);
-    const change = max(abs(delta), max(max(abs(l.r), abs(r.r)), max(abs(t.r), abs(b.r))));
-    const available = min(min(l.g, r.g), min(b.g, t.g)).greaterThan(-1e19);
-    const weight = select(available, smoothstep(0, 0.008, change).mul(fade), float(0));
+    // Only the weighted slope is consumed, so no normal taps are needed
+    // outside the fade. Keep delta itself for the interpolated fade derivative.
+    const slope = vec2(0).toVar(), weight = float(0).toVar();
+    If(fade.greaterThan(0), () => {
+      const at = floor(coord.add(0.5));
+      const l = load(-1, 0, at), r = load(1, 0, at), b = load(0, -1, at), t = load(0, 1, at);
+      slope.assign(vec2(r.g.sub(l.g), t.g.sub(b.g)).div(2 * spacing));
+      const change = max(abs(delta), max(max(abs(l.r), abs(r.r)), max(abs(t.r), abs(b.r))));
+      const available = min(min(l.g, r.g), min(b.g, t.g)).greaterThan(-1e19);
+      weight.assign(select(available, smoothstep(0, 0.008, change).mul(fade), float(0)));
+    });
     return { delta, fade, slope, weight };
   }
 

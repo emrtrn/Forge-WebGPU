@@ -3,8 +3,9 @@
 // FORGE_ROAD_TUNING=original|distance|spacing tests just the road settings on High.
 // FORGE_ROAD_DIAG=1 adds a Chrome CPU profile; FORGE_ROAD_SUBMIT=1 splits submission (diagnostics only).
 // FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
+// FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only).
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { gpuMemory, installGpuMemory } from "../gpuMemory.ts";
 import { SMOKE_VIEWPORT } from "../renderPaths.ts";
@@ -21,8 +22,9 @@ const variants = process.env.FORGE_ROAD_VARIANTS?.split(",");
 const webgl = process.env.FORGE_ROAD_WEBGL === "1";
 const tuning = process.env.FORGE_ROAD_TUNING;
 const diagnose = process.env.FORGE_ROAD_DIAG === "1";
+const trace = process.env.FORGE_ROAD_TRACE === "1";
 const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, viewport: SMOKE_VIEWPORT, cases: [] };
+const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -50,7 +52,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         if (webgl) assert.equal(row.proof.backend, "webgl2");
         else assert.ok(row.proof.timestampQuery);
         await setCaptureEnvironment(page);
-        await installRouteProbe(page, tuning);
+        await installRouteProbe(page, tuning, trace || splitSubmit === true);
         if (splitSubmit === true) await installSubmitProbe(page, false);
         row.size = await canvas.evaluate(node => [node.width, node.height, devicePixelRatio]);
         if (profile === "high") assert.deepEqual(row.size, [1920, 1080, 1]);
@@ -63,6 +65,13 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
           assert.ok(row.boot.colliders > 0);
         }
         const segments = webgl ? [{ ...route[0], durationMs: 2000 }] : route;
+        if (trace) {
+          await installTimerSites(page);
+          await cdp.send("Tracing.start", {
+            categories: "devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing",
+            transferMode: "ReturnAsStream",
+          });
+        }
         for (const segment of segments) {
           if (segment.id === "drive") {
             const pose = segment.keyframes[0];
@@ -76,7 +85,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
           }
           if (splitSubmit === "flight" && segment.id === "flight") await installSubmitProbe(page, true);
           const before = await cdp.send("Performance.getMetrics");
-          const result = await measure(page, segment);
+          const result = await measure(page, segment, trace);
           const after = await cdp.send("Performance.getMetrics");
           if (diagnose) {
             const { profile } = await cdp.send("Profiler.stop");
@@ -88,6 +97,10 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
           summary.scriptMsPerFrame = delta("ScriptDuration") / summary.frameMs.samples;
           row.segments.push({ id: segment.id, ...summary, ...result });
           await save();
+        }
+        if (trace) {
+          row.timerSites = await page.evaluate(() => window.__roadTimerSites);
+          await saveTrace(cdp, join(output, `${name}-${variant}.trace.json`));
         }
         const combined = summarize({ samples: row.segments.flatMap(segment => segment.samples), witnesses: row.segments.flatMap(segment => segment.witnesses) });
         row.summary = combined;
@@ -119,10 +132,41 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
   }
 }, { cache: "vite-budget" });
 
+async function saveTrace(cdp, path) {
+  const complete = new Promise(resolve => cdp.once("Tracing.tracingComplete", resolve));
+  await cdp.send("Tracing.end");
+  const { stream } = await complete;
+  const file = await open(path, "wx");
+  try {
+    for (;;) {
+      const { data, base64Encoded, eof } = await cdp.send("IO.read", { handle: stream });
+      await file.write(base64Encoded ? Buffer.from(data, "base64") : data);
+      if (eof) break;
+    }
+  } finally {
+    await file.close();
+    await cdp.send("IO.close", { handle: stream });
+  }
+}
+
+async function installTimerSites(page) {
+  await page.evaluate(() => {
+    // DevTools' TimerFire event includes the browser's timer id, but not the
+    // async continuation's origin. Match zero-delay timers to their callers.
+    const sites = window.__roadTimerSites = {};
+    const timeout = window.setTimeout;
+    window.setTimeout = function (callback, delay, ...args) {
+      const id = timeout.call(this, callback, delay, ...args);
+      if (!delay) sites[id] = new Error().stack;
+      return id;
+    };
+  });
+}
+
 function summarize({ samples, witnesses }) {
   const values = (rows, key) => stats(rows.map(sample => sample[key]).filter(Number.isFinite));
   return {
-    ...Object.fromEntries(["frameMs", "callbackMs", "submitMs", "terrainMs", "paintMs", "gridMs"].map(key => [key, values(samples, key)])),
+    ...Object.fromEntries(["frameMs", "callbackMs", "callbackGapMs", "callbackStartIntervalMs", "callbackStartDelayMs", "submitMs", "terrainMs", "paintMs", "gridMs"].map(key => [key, values(samples, key)])),
     ...Object.fromEntries(["gpuMs", "triangles", "drawCalls", "jsHeapBytes"].map(key => [key, values(witnesses, key)])),
   };
 }
@@ -155,8 +199,8 @@ async function installUploads(page) {
   });
 }
 
-async function installRouteProbe(page, tuning) {
-  await page.evaluate(async tuning => {
+async function installRouteProbe(page, tuning, gpuDiagnostics) {
+  await page.evaluate(async ({ tuning, gpuDiagnostics }) => {
     const dev = window.__forgeDev, host = dev.host();
     const { taggedTerrainViews, terrainStreamingProbes } = await import("/src/render/sync/debugTags.ts");
     const tag = taggedTerrainViews(host.world.scene)[0];
@@ -164,7 +208,25 @@ async function installRouteProbe(page, tuning) {
     const view = tag.view;
     // Time only the rAF callback that actually submits a frame, including simulation.
     const raf = window.requestAnimationFrame.bind(window);
-    let submitted = false, callbackMs = 0;
+    let submitted = false, completed = null, gpuQuery;
+    if (gpuDiagnostics) {
+      const perfFrame = host.perf.frame;
+      host.perf.frame = function (...args) {
+        const previous = host.perf.pendingGpu;
+        perfFrame.apply(this, args);
+        const pending = host.perf.pendingGpu;
+        if (pending && pending !== previous) {
+          const row = gpuQuery = {};
+          const start = performance.now();
+          // Observe the existing timestamp query, without requesting another
+          // GPU readback or waiting on the main thread.
+          void pending.then(ms => {
+            row.drawMs = ms;
+            row.notificationMs = performance.now() - start;
+          });
+        }
+      };
+    }
     const frame = host.frame;
     host.frame = function (...args) {
       submitted = true;
@@ -172,9 +234,15 @@ async function installRouteProbe(page, tuning) {
     };
     window.requestAnimationFrame = callback => raf(time => {
       submitted = false;
+      gpuQuery = undefined;
       const start = performance.now();
       callback(time);
-      if (submitted) callbackMs = performance.now() - start;
+      if (submitted) {
+        const end = performance.now();
+        completed = { rafMs: time, callbackStartMs: start, callbackEndMs: end, callbackStartDelayMs: start - time,
+          callbackMs: end - start, submitMs: host.renderSubmitMs, terrainMs, ...parts,
+          parts: window.__roadBudget.submitParts?.(), gpuQuery };
+      }
     });
     if (tuning) {
       const candidates = {
@@ -224,8 +292,8 @@ async function installRouteProbe(page, tuning) {
         colliderBytes, colliders, resourceBytes, ...window.__roadUploads(),
         gpuLiveBytes: gpu.liveBytes, gpuTextureBytes: gpu.textureBytes, gpuPeakBytes: gpu.peakBytes };
     };
-    window.__roadBudget = { host, tag, snapshot, timings: () => ({ terrainMs, callbackMs, ...parts }) };
-  }, tuning);
+    window.__roadBudget = { host, tag, snapshot, completed: () => completed };
+  }, { tuning, gpuDiagnostics });
 }
 
 async function fixedPose(page) {
@@ -318,7 +386,28 @@ async function installSubmitProbe(page, flightOnly) {
         const start = performance.now();
         try { return write.apply(this, args); } finally { times.computeWriteMs += performance.now() - start; }
       };
-    } else wrap(queue, "writeBuffer", "writeBuffer");
+    } else {
+      const write = queue.writeBuffer;
+      queue.writeBuffer = function (...args) {
+        if (!active) return write.apply(this, args);
+        const parent = phase;
+        const [, , data, offset = 0, size] = args;
+        const stride = data.BYTES_PER_ELEMENT ?? 1;
+        const bytes = size === undefined ? data.byteLength - offset * stride : size * stride;
+        times.writeBufferCalls++;
+        times.writeBufferBytes += bytes;
+        const start = performance.now();
+        switchTo("writeBuffer");
+        try { return write.apply(this, args); } finally {
+          switchTo(parent);
+          if (parent === "compute") {
+            times.computeWriteMs += performance.now() - start;
+            times.computeBytes += bytes;
+            times.computeWrites++;
+          }
+        }
+      };
+    }
     wrap(GPUCommandEncoder.prototype, "finish", "finish");
     wrap(GPUCanvasContext.prototype, "getCurrentTexture", "acquire");
     const frame = host.frame;
@@ -326,7 +415,8 @@ async function installSubmitProbe(page, flightOnly) {
       const row = times = { drawPrep: 0, visibility: 0, compute: 0, renderer: 0, drawObjects: 0,
         queueSubmit: 0, writeBuffer: 0, finish: 0, acquire: 0, encodeDraw: 0, pipelines: 0,
         bindings: 0, createPipeline: 0, buildShader: 0 };
-      if (light) row.computeWrites = row.computeBytes = row.computeWriteMs = 0;
+      row.computeWrites = row.computeBytes = row.computeWriteMs = 0;
+      if (!light) row.writeBufferCalls = row.writeBufferBytes = 0;
       inFrame = true;
       try { return frame.apply(this, args); } finally {
         active = inFrame = false;
@@ -344,21 +434,32 @@ async function installSubmitProbe(page, flightOnly) {
   }, flightOnly);
 }
 
-function measure(page, segment) {
-  return page.evaluate(async ({ durationMs, keyframes }) => {
+function measure(page, segment, trace) {
+  return page.evaluate(async ({ durationMs, keyframes, id, trace }) => {
     const dev = window.__forgeDev, probe = window.__roadBudget;
     const canvas = probe.host.canvas;
     const samples = [], witnesses = [];
     const next = () => new Promise(requestAnimationFrame);
     const before = probe.snapshot();
     let now = await next(), previous = now, ms = 0, key = 0, witness = null, visible = true;
+    let prior = probe.completed();
+    if (prior?.rafMs !== now) throw new Error("Engine callback did not precede the route sample");
     const started = now;
+    if (trace) performance.mark(`road:${id}:start`);
     dev.moveCamera(...keyframes[0].position, keyframes[0].target);
     do {
       now = await next();
       ms = now - started;
       visible &&= !document.hidden;
-      samples.push({ frameMs: now - previous, submitMs: probe.host.renderSubmitMs, ...probe.timings(), parts: probe.submitParts?.() });
+      const current = probe.completed();
+      if (current?.rafMs !== now || prior.rafMs !== previous) throw new Error("Engine/route rAF mismatch");
+      // An interval ending at 'now' contains the callback at 'previous',
+      // not the callback that just ran at 'now'. Retain actual wall times.
+      samples.push({ frameMs: now - previous, ...prior, rafEndMs: now,
+        nextCallbackStartDelayMs: current.callbackStartDelayMs,
+        callbackGapMs: current.callbackStartMs - prior.callbackEndMs,
+        callbackStartIntervalMs: current.callbackStartMs - prior.callbackStartMs });
+      prior = current;
       previous = now;
       const value = canvas.getAttribute("data-forge-perf");
       if (value && value !== witness) { witnesses.push(JSON.parse(value)); witness = value; }
@@ -369,6 +470,7 @@ function measure(page, segment) {
       const interpolate = (from, to) => from.map((v, index) => v + (to[index] - v) * t);
       dev.moveCamera(...interpolate(a.position, b.position), interpolate(a.target, b.target));
     } while (ms < durationMs);
+    if (trace) performance.mark(`road:${id}:end`);
     return { before, after: probe.snapshot(), visible, durationMs: ms, samples, witnesses };
-  }, segment);
+  }, { ...segment, trace });
 }
