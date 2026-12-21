@@ -679,7 +679,7 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 
 ### Faz E — Sığ akarsu, yüzen yaprak ve hareket
 
-- [ ] **PRE-09c · Su yüzeyi ve kıyı geçişi.** [§06.2’deki](#su-gorunumu) göl suyu işlevlerini ortaklaştır ve nehrin yerel kot/derinlik/akış verisine bağla. EnglandRPG referansıyla 37687 Temperate River’da A0 / A / B karşılaştırmasını yap. Su hizası ve eğik kıyı bakışında sığlığı, çok ölçekli dalgacıkları, yansımayı ve hareket kararlılığını ölç. Gölün kabul edilmiş görünümünü karşılaştır. Seçilen adayı PRE-06d yatağında yerel akıntı ve taş çevresi etkileriyle yeniden değerlendir.
+- [x] **PRE-09c · Su yüzeyi ve kıyı geçişi.** (Görsel kabul: kullanıcı, 21.12.2026. Hareketli kararlılık ve yeni banklarla kontrol Yüzey.8.5’te.) [§06.2’deki](#su-gorunumu) göl suyu işlevlerini ortaklaştır ve nehrin yerel kot/derinlik/akış verisine bağla. EnglandRPG referansıyla 37687 Temperate River’da A0 / A / B karşılaştırmasını yap. Su hizası ve eğik kıyı bakışında sığlığı, çok ölçekli dalgacıkları, yansımayı ve hareket kararlılığını ölç. Gölün kabul edilmiş görünümünü karşılaştır. Seçilen adayı PRE-06d yatağında yerel akıntı ve taş çevresi etkileriyle yeniden değerlendir.
 - [ ] **PRE-07a / PRE-09b · Görünürlük deneyi.** G2 ve G3’te birer yüzey yaprağı, köklü dal ve dip taşı dene. Kıyıdan, su hizasından ve yukarıdan dalga boyunca izle. Kökün gerçek yüksekliğini ve görülebildiği mesafeyi kaydet. Bir katmandaki başarısızlık diğerinin durumunu değiştirmez.
 - [ ] **PRE-07b · Sakin cep.** 01, 19, 20, 41 ve 42’ye göre sığ kenarda saz, korunaklı suda nilüfer ve küçük yüzen yaprak kümeleri. Açık su payını cep başına sınırla. Korunak kaybolduğunda ve hızlı ana kanalda yüzücü sayısı sıfır olmalı.
 - [ ] **PRE-07c · Yönlü akarsu.** 02, 18 ve 40 için önce tek bir Ranunculus kümesinin dallı yaprağını, beyaz çiçeğini ve kökünü yakın planda doğrula. Sonra akışa uzanan kesikli kümeler kur. Su teresi, su yıldızı, su otu, şerit yaprak ve kayaya tutunan yosunu §03’e göre farklı bölgelerde dene.
@@ -705,6 +705,8 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 - [ ] **Kapanış.** §15’i gerçek kanıtlarla doldur. G0–G3, yedi profil, morfoloji, dört mevsim ve hareket kayıtlarında açık kalan kusurları ayrı listele. Aynı sonuç ikinci seed’de de aranır. Görsel kapanış kullanıcı değerlendirmesiyle kaydedilir.
 
 ### Faz H — Ayrı kapsam, PRE-14b
+
+**21.12.2026** · Aynı kanal içinde kalan kuru bank ve adacık kullanıcının [görsel hedefiyle](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-8-hedef) Yüzey.8.4a kapsamına alındı. Aşağısı ayrı spline isteyen ada ve yan kanal içindir.
 
 Yeni adacık veya yan kanal oluşturmak için önce terrain değişikliği, spline topolojisi, su sahipliği, köprüler, kayıt ve geri dönüş etkisini ayrı incele. Açık kapsam kararı olmadan uygulanmaz. H, mevcut geometri üzerindeki PRE tesliminin ön koşulu değildir.
 
@@ -786,7 +788,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 20.12.2026 | v2.2 · Ortak göl ve nehir su yüzeyi | Kullanıcı, PRE-09c’nin mevcut göl suyu işlevleri üzerinden geliştirilmesini onayladı. Optik, çok ölçekli dalga, yansıma ve filtreleme ile nehre özgü akış uyarlaması §06.2’ye işlendi. | Ortaklaştırma, ölçüm ve görsel kabul açık. | Mevcut faz sırası, PRE-09c’de önce göl referansını kaydet ve ortak su işlevlerini çıkar. |
 | 21.12.2026 | PRE-06d · Yüzey.8.1 kesitler ve makro yatak | `803abf0e`. Yeni dünyalarda nehir boyunca daralma, genişleme, sığ geçiş, derin cep ve asimetrik kıvrım. Beş dünyada hat, su kotu ve düşüler önceyle aynı, kuru kesinti yok. World Builder, su ve dünya yazma testleri geçti. | 0,5 m ayrıntı, boya, habitat, su görünümü, köprülü dünya ve görsel kabul açık. | Yüzey.8.2 · Bölgesel yatak ve yerel akış |
 | 21.12.2026 | PRE-06d · Yüzey.8.2 bölgesel yatak ve yerel akış | `e2b3bdb6`. 0,5 m yatak ayrıntısı çizim, fizik, su ve bitkide ortak. Su hızı dar kesitte artıyor, geniş ve derin kesitte azalıyor. İki dünya üç sürümle gerçek WebGPU’da çekildi, sabit pozda GPU 0,3–1,1 ms arttı. | Su görünümü, yatak boyası, habitat ve görsel kabul açık. | Yüzey.8.3 · PRE-09c su görünümü |
-| 21.12.2026 | PRE-09c · Yüzey.8.3 su görünümü | `3a4771cf`, `b9ca505d`. Aday B seçildi. Göl ve nehir su sütunu, dalgacık ve filtreyi paylaşıyor. A ayrı çekilmedi, A0 ile B karşılaştırıldı. Kullanıcı kararıyla nehirde Planar kaldırıldı, SSR varsayılan. SSR rota boyunca GPU’ya Environment’a göre 0,2–0,6 ms ekliyor. | Kullanıcının görsel kabulü, hareketli kararlılık ve gece kontrolü açık. | Yüzey.8.4 · yatak örtüsü, PRE-06c / 11e / 12b üretim kısmı |
+| 21.12.2026 | PRE-09c · Yüzey.8.3 su görünümü | `3a4771cf`, `b9ca505d`. Aday B seçildi. Göl ve nehir su sütunu, dalgacık ve filtreyi paylaşıyor. A ayrı çekilmedi, A0 ile B karşılaştırıldı. Kullanıcı kararıyla nehirde Planar kaldırıldı, SSR varsayılan. SSR rota boyunca GPU’ya Environment’a göre 0,2–0,6 ms ekliyor. | Görsel kabul verildi (kullanıcı, 21.12.2026). Hareketli kararlılık ve gece kontrolü Yüzey.8.5’te. | Yüzey.8.4 · yatak örtüsü, PRE-06c / 11e / 12b üretim kısmı |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
@@ -832,6 +834,7 @@ Yeni içerik gerekiyorsa mevcut tarif → üretim → meta, köken, lisans ve pa
 | 01 | Botanik açıdan zengin sığ akarsu.jpg | E · G2 | Saz lobları, yanal yaprak kümeleri ve açık kanal. |
 | 02 | Geniş doğal nehir vadisi.jpg | E · G3 | Yakın beyaz çiçekler, suya yatmış yapraklar ve aradaki akış. |
 | 03 | Orman içerisinde doğal dere.jpg | C · G1 | Bir yakada baskın anakaya, ayağında çakıl ve dar yatak. |
+| 56 | RDR2 nehir vadisi.png | Yüzey.8.4–8.5 · ana hedef | Kuru çakıl bankı ve adacık, oyulmuş dış kıyı, sığdan derine yeşil su, seyrek kıyı bitkisi. |
 
 ### Kıyı ve Nehir Tabanı
 
