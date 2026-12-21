@@ -80,6 +80,7 @@ import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { roadRegions } from "../../engine/terrain/roadRegions.ts";
+import { ROAD_RENDER_DETAIL } from "../../engine/terrain/roadRenderQuality.ts";
 import type { RoadGround } from "../../engine/terrain/roadGround.ts";
 import { roadDeckPlacement } from "../../engine/terrain/roadSurfaceFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
@@ -251,7 +252,10 @@ export default defineRenderBinding({
       });
       let collisionWorker: ReturnType<typeof roadTerrainCollisionWorker> = null;
       let activeRoadGround: RoadGround | undefined;
-      if (terrain.roadSurface) {
+      // The regional paint needs two fragment samplers beyond the WebGL2 terrain budget.
+      // Keep the saved geometry, paint and contact surface together on that backend.
+      if (terrain.roadSurface && ctx.computeRenderer) {
+        view.setRoadDetail(ROAD_RENDER_DETAIL[quality.terrainRoadDetail]);
         let applied = false;
         let previousDecks: readonly ActorId[] = [];
         let foliageDecks: readonly ActorId[] = [];
@@ -555,6 +559,7 @@ export default defineRenderBinding({
         for (const entry of placed.values()) {
           const { view, stream } = entry;
           if (!view) continue;
+          if (entry.syncRoadSurface) view.setRoadDetail(ROAD_RENDER_DETAIL[quality.terrainRoadDetail]);
           entry.syncRoadSurface?.();
           view.setSelfShadow(quality.terrainSelfShadow);
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);

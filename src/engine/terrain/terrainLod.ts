@@ -73,6 +73,8 @@ export interface TerrainRegionalPatch {
 }
 
 export interface TerrainRegionalLod {
+  /** Minimum end of the refined bands, including room for the displacement fade. */
+  readonly range?: number;
   query(box: TerrainWorldBounds): TerrainRegionalPatch | null;
 }
 
@@ -302,7 +304,7 @@ export class TerrainLodSelector {
     const range = (level: number): number => level >= 0 ? this.ranges[level]! : detailRange0 * 2 ** level;
     // Keep all three subdivisions through the shader's 16..24 spacing fade.
     // Leave two more base intervals for the deepest grid to slide to its parent.
-    const regionalRange = (level: number) => Math.max(26 * this.world.spacing, range0 * 2 ** level);
+    const regionalRange = (level: number) => Math.max(regional?.range ?? 26 * this.world.spacing, range0 * 2 ** level);
     const regionalMorph = (level: number): TerrainMorphRange => {
       const end = regionalRange(level) * 0.99;
       return [Math.max(24 * this.world.spacing, end * this.settings.morphStartRatio), end];

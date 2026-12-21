@@ -1,5 +1,6 @@
 import { Vector3, type Matrix4 } from "three/webgpu";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
+import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { TerrainLodDetail } from "../../engine/terrain/terrainLod.ts";
@@ -21,6 +22,7 @@ export interface TerrainRegionOptions {
 /** Terrain vertices are local to the datum. Profiles and their target heights stay fixed in the world. */
 export function terrainRegionGeometry(
   def: WorldTerrainDef, source: TerrainRenderSource, regions: readonly SurfaceRegion[], options: TerrainRegionOptions,
+  roadDetail?: RoadRenderDetail,
 ) {
   const baked = options.bakedSources ?? new Set(def.splines?.map(s => s.id));
   const profiles = regions.filter(r => !baked.has(r.source) && r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing);
@@ -29,9 +31,14 @@ export function terrainRegionGeometry(
   const query = createSurfaceQuery(profiles);
   const local = terrainSourceQueryDef(source);
   const levels = profiles.reduce((max, r) => Math.max(max, regionalLodLevels(def.spacing, r.geometrySpacing!)), 0);
+  const spacing = def.spacing / 2 ** levels;
+  const range = Math.min(roadDetail?.geometryRange ?? 24 * def.spacing, 24 * def.spacing);
   const placed = new Vector3();
   const position = new Vector3();
-  const compile = () => createRegionalLod(profiles, def.spacing, placed.x, placed.z, placed.y, options.margin);
+  const compile = () => {
+    const lod = createRegionalLod(profiles, def.spacing, placed.x, placed.z, placed.y, options.margin);
+    return lod && { ...lod, range: range + 2 * def.spacing };
+  };
   let lod = compile();
   const beds = () => options.fixed?.map(b => ({
     minX: b.minX - placed.x, minZ: b.minZ - placed.z,
@@ -42,10 +49,10 @@ export function terrainRegionGeometry(
   // the same base as the material and falls back to either copy on a seam.
   const base = { height: 0, geometrySpacing: def.spacing, paintSpacing: 0, weights: [] };
   const grid = levels ? new TerrainRegional({
-    spacing: def.spacing / 2 ** levels,
-    range: 24 * def.spacing,
+    spacing,
+    range,
     intersects: (minX, minZ, maxX, maxZ) => {
-      const pad = 2 * def.spacing / 2 ** levels;
+      const pad = 2 * spacing;
       return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad });
     },
     sampleDelta(x, z, surface) {

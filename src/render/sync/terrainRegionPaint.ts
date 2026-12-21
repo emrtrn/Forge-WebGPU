@@ -9,25 +9,24 @@ import {
   surfaceWrap, type SurfaceBounds, type SurfacePage,
 } from "../../engine/terrain/terrainSurfacePages.ts";
 import { TERRAIN_MAX_LAYERS, tileKey, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
-import { PAINT_READINESS_SIDE, REGIONAL_PAINT_VERTICES, type TerrainRegionalPaintInput } from "../materials/terrainRegionalPaint.ts";
+import { PAINT_READINESS_SIDE, type TerrainRegionalPaintInput } from "../materials/terrainRegionalPaint.ts";
 
-const PAGE_COUNT = REGIONAL_PAINT_SPANS.length * SURFACE_PAGES_PER_LEVEL;
-const PAGE_VALUES = REGIONAL_PAINT_VERTICES ** 2 * TERRAIN_MAX_LAYERS;
 const PAGE_BUDGET = 12;
 const FADE_FRAMES = 8;
 
 export class TerrainRegionPaint {
-  private readonly pages = new TerrainSurfacePages(REGIONAL_PAINT_QUADS * SURFACE_PAGE_SIDE, REGIONAL_PAINT_SPANS);
+  private readonly pages: TerrainSurfacePages;
+  private readonly pageCount: number;
   private readonly index: SurfaceRegionIndex<SurfaceRegion>;
   private readonly source: TerrainRenderSource;
   private readonly local: ReturnType<typeof terrainSourceQueryDef>;
   private readonly keys: ReadonlySet<string>;
   private readonly regions = new Map<string, SurfaceRegion>();
-  private readonly sample = new Float32Array(PAGE_VALUES);
-  private readonly atlas = new Uint16Array(PAGE_VALUES * PAGE_COUNT);
-  private readonly occupied = new Uint8Array(PAGE_COUNT);
-  private readonly revisions = new Float64Array(PAGE_COUNT);
-  private readonly ages = new Uint8Array(PAGE_COUNT);
+  private readonly sample: Float32Array;
+  private readonly atlas: Uint16Array;
+  private readonly occupied: Uint8Array;
+  private readonly revisions: Float64Array;
+  private readonly ages: Uint8Array;
   private readonly availability = new Uint8Array(PAINT_READINESS_SIDE ** 2 * 4);
   private readonly placed = new THREE.Vector2();
   private paintedPages = 0;
@@ -36,14 +35,23 @@ export class TerrainRegionPaint {
   readonly input: TerrainRegionalPaintInput;
   private readonly onReady: ((bounds: SurfaceBounds) => void) | undefined;
 
-  constructor(def: WorldTerrainDef, source: TerrainRenderSource, onReady?: (bounds: SurfaceBounds) => void) {
+  constructor(def: WorldTerrainDef, source: TerrainRenderSource, onReady?: (bounds: SurfaceBounds) => void,
+    spans: readonly number[] = REGIONAL_PAINT_SPANS, quads = REGIONAL_PAINT_QUADS) {
     this.onReady = onReady;
     this.source = source;
     this.index = new SurfaceRegionIndex(def);
     this.local = terrainSourceQueryDef(source);
     this.keys = new Set(source.keys());
-    const vertices = REGIONAL_PAINT_VERTICES;
-    const deltas = new THREE.DataArrayTexture(this.atlas, vertices * 2, vertices, PAGE_COUNT);
+    const vertices = quads + 1;
+    const pageValues = vertices ** 2 * TERRAIN_MAX_LAYERS;
+    this.pageCount = spans.length * SURFACE_PAGES_PER_LEVEL;
+    this.pages = new TerrainSurfacePages(quads * SURFACE_PAGE_SIDE, spans);
+    this.sample = new Float32Array(pageValues);
+    this.atlas = new Uint16Array(pageValues * this.pageCount);
+    this.occupied = new Uint8Array(this.pageCount);
+    this.revisions = new Float64Array(this.pageCount);
+    this.ages = new Uint8Array(this.pageCount);
+    const deltas = new THREE.DataArrayTexture(this.atlas, vertices * 2, vertices, this.pageCount);
     deltas.type = THREE.HalfFloatType;
     deltas.magFilter = deltas.minFilter = THREE.LinearFilter;
     deltas.needsUpdate = true;
@@ -51,7 +59,7 @@ export class TerrainRegionPaint {
     readiness.magFilter = readiness.minFilter = THREE.LinearFilter;
     readiness.wrapS = readiness.wrapT = THREE.RepeatWrapping;
     readiness.needsUpdate = true;
-    this.input = { deltas, readiness, windows: REGIONAL_PAINT_SPANS.map(() => new THREE.Vector2()), camera: new THREE.Vector2() };
+    this.input = { deltas, readiness, windows: spans.map(() => new THREE.Vector2()), camera: new THREE.Vector2(), spans, quads };
   }
 
   setRegions(profiles: readonly SurfaceRegion[]): void {
@@ -79,10 +87,11 @@ export class TerrainRegionPaint {
     const uploads = this.uploadedPages;
     let changed = this.pages.update(x, z);
     let work = 0;
-    for (const page of this.pages.take(PAGE_COUNT)) {
+    const { spans } = this.input;
+    for (const page of this.pages.take(this.pageCount)) {
       if (work === PAGE_BUDGET) break;
-      const bounds = surfacePageBounds(page, REGIONAL_PAINT_SPANS);
-      const regions = this.index.forPage(page, REGIONAL_PAINT_SPANS).filter(region => !region.intersects || region.intersects(bounds));
+      const bounds = surfacePageBounds(page, spans);
+      const regions = this.index.forPage(page, spans).filter(region => !region.intersects || region.intersects(bounds));
       if (regions.length) work += 1;
       this.draw(page, bounds, regions);
       changed = true;
@@ -93,7 +102,8 @@ export class TerrainRegionPaint {
 
   private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]): void {
     const index = surfacePageIndex(page);
-    const spacing = surfacePageSize(page.level, REGIONAL_PAINT_SPANS) / REGIONAL_PAINT_QUADS;
+    const { spans, quads } = this.input;
+    const spacing = surfacePageSize(page.level, spans) / quads;
     const weights: number[] = [];
     const result = regions.length ? writeRegionalPaint(regions, bounds, spacing, this.source.spacing, (x, z) => {
       const lx = x - this.placed.x, lz = z - this.placed.y;
@@ -105,9 +115,9 @@ export class TerrainRegionPaint {
     if (result.waiting) return;
     if (regions.length) this.paintedPages += 1;
     if (!result.painted && !this.occupied[index]) return;
-    const from = index * PAGE_VALUES;
+    const from = index * this.sample.length;
     if (result.painted) {
-      const vertices = REGIONAL_PAINT_VERTICES;
+      const vertices = quads + 1;
       for (let row = 0; row < vertices; row += 1) {
         for (let col = 0; col < vertices; col += 1) {
           const src = (row * vertices + col) * TERRAIN_MAX_LAYERS;
@@ -117,7 +127,7 @@ export class TerrainRegionPaint {
           }
         }
       }
-    } else this.atlas.fill(0, from, from + PAGE_VALUES);
+    } else this.atlas.fill(0, from, from + this.sample.length);
     if (!result.painted) this.onReady?.(bounds);
     this.occupied[index] = Number(result.painted);
     this.input.deltas.addLayerUpdate(index);
@@ -126,21 +136,22 @@ export class TerrainRegionPaint {
 
   private publish(): void {
     this.fading = false;
-    for (let i = 0; i < PAGE_COUNT; i += 1) {
+    const { spans } = this.input;
+    for (let i = 0; i < this.pageCount; i += 1) {
       const revision = this.pages.readyPage(i)?.revision ?? 0;
       const age = revision === this.revisions[i] ? this.ages[i]! + 1 : this.occupied[i] ? 1 : FADE_FRAMES;
       // Refresh the mesh rim once the terrain's paint has settled, not on every fade frame.
       if (revision && this.occupied[i] && age === FADE_FRAMES && this.onReady) {
-        this.onReady(surfacePageBounds(this.pages.readyPage(i)!, REGIONAL_PAINT_SPANS));
+        this.onReady(surfacePageBounds(this.pages.readyPage(i)!, spans));
       }
       this.ages[i] = revision ? Math.min(age, FADE_FRAMES) : 0;
       if (revision && age < FADE_FRAMES) this.fading = true;
       this.revisions[i] = revision;
     }
     let changed = false;
-    for (const level of REGIONAL_PAINT_SPANS.keys()) {
+    for (const level of spans.keys()) {
       const window = this.pages.window(level)!;
-      const size = surfacePageSize(level, REGIONAL_PAINT_SPANS);
+      const size = surfacePageSize(level, spans);
       this.input.windows[level]!.set(window.x * size, window.z * size);
       const ageAt = (x: number, z: number) => {
         const index = surfacePageIndex({ level, x, z });

@@ -1,6 +1,5 @@
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS } from "../../engine/terrain/regionalPaint.ts";
 import { SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE, surfacePageSize } from "../../engine/terrain/terrainSurfacePages.ts";
 
 // The node types omit several valid vector overloads in r187.
@@ -9,7 +8,6 @@ type AnyNode = any;
 const { Fn, If, abs, dot, floor, fract, int, max, min, mix, select, smoothstep, texture, uniform, vec2, vec4, mat4 } =
   TSLTyped as unknown as Record<string, AnyNode>;
 
-export const REGIONAL_PAINT_VERTICES = REGIONAL_PAINT_QUADS + 1;
 export const PAINT_READINESS_SIDE = SURFACE_PAGE_SIDE * 2;
 
 export interface TerrainRegionalPaintInput {
@@ -17,10 +15,13 @@ export interface TerrainRegionalPaintInput {
   readonly readiness: THREE.DataTexture;
   readonly windows: readonly THREE.Vector2[];
   readonly camera: THREE.Vector2;
+  readonly spans: readonly number[];
+  readonly quads: number;
 }
 
 export function regionalPaintWeights(input: TerrainRegionalPaintInput, world: AnyNode, base0: AnyNode, base1: AnyNode) {
   const camera = uniform(input.camera);
+  const { spans, quads } = input;
   const windows = input.windows.map(window => uniform(window));
   const lanes = vec4(1);
   // Readiness is continuous across pages. Each shared corner uses the least ready
@@ -29,8 +30,8 @@ export function regionalPaintWeights(input: TerrainRegionalPaintInput, world: An
     const delta0 = vec4(0).toVar(), delta1 = vec4(0).toVar();
     const offset = abs(xz.sub(camera));
     const distance = max(offset.x, offset.y).toVar();
-    for (let level = REGIONAL_PAINT_SPANS.length - 1; level >= 0; level -= 1) {
-      const span = REGIONAL_PAINT_SPANS[level]!;
+    for (let level = spans.length - 1; level >= 0; level -= 1) {
+      const span = spans[level]!;
       const window = windows[level]!;
       const relative = xz.sub(window);
       const inside = min(relative.x, relative.y).greaterThanEqual(0).and(max(relative.x, relative.y).lessThan(span));
@@ -39,10 +40,10 @@ export function regionalPaintWeights(input: TerrainRegionalPaintInput, world: An
         const ready = texture(input.readiness, availabilityUv).level(0).element(int(level));
         const share = ready.mul(smoothstep(span * 0.32, span * 0.46, distance).oneMinus()).toVar();
         If(share.greaterThan(0), () => {
-          const grid = xz.div(surfacePageSize(level, REGIONAL_PAINT_SPANS));
+          const grid = xz.div(surfacePageSize(level, spans));
           const wrapped = floor(fract(floor(grid).div(SURFACE_PAGE_SIDE)).mul(SURFACE_PAGE_SIDE));
           const index = int(wrapped.x.add(wrapped.y.mul(SURFACE_PAGE_SIDE)).add(level * SURFACE_PAGES_PER_LEVEL));
-          const sampleAt = fract(grid).mul(REGIONAL_PAINT_QUADS).add(0.5).div(REGIONAL_PAINT_VERTICES);
+          const sampleAt = fract(grid).mul(quads).add(0.5).div(quads + 1);
           const uv = vec2(sampleAt.x.mul(0.5), sampleAt.y);
           delta0.assign(mix(delta0, texture(input.deltas, uv).depth(index).level(0), share));
           delta1.assign(mix(delta1, texture(input.deltas, uv.add(vec2(0.5, 0))).depth(index).level(0), share));

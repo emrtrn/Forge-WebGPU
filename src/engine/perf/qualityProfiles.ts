@@ -125,6 +125,8 @@ export interface QualitySettings {
    * tracks drawn by shading only, the Faz 2 look).
    */
   terrainTrackDetailLevels: number;
+  /** Visual detail of generated road regions. Physics retains its own spacing. */
+  terrainRoadDetail: import("../terrain/roadRenderQuality.ts").RoadDetailQuality;
   /** Terrain surface cache texels per level (0 off). */
   terrainSurfaceResolution: number;
   /**
@@ -195,6 +197,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 4,
     grassDensity: 1.0,
     terrainTrackDetailLevels: 2,
+    terrainRoadDetail: "ultra",
     terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
@@ -230,6 +233,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 3,
     grassDensity: 0.8,
     terrainTrackDetailLevels: 2,
+    terrainRoadDetail: "high",
     terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
@@ -265,6 +269,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 2,
     grassDensity: 0.55,
     terrainTrackDetailLevels: 1,
+    terrainRoadDetail: "medium",
     terrainSurfaceResolution: 512,
     terrainSelfShadow: false,
     terrainFarTiling: false,
@@ -300,6 +305,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     deformableDentsPerFrame: 1,
     grassDensity: 0.3,
     terrainTrackDetailLevels: 0,
+    terrainRoadDetail: "low",
     terrainSurfaceResolution: 0,
     terrainSelfShadow: false,
     terrainFarTiling: false,
@@ -476,6 +482,9 @@ function normalizeCustomSettings(value: unknown): Partial<QualitySettings> | nul
   num("deformableDentsPerFrame");
   num("grassDensity");
   num("terrainTrackDetailLevels");
+  if (raw.terrainRoadDetail === "low" || raw.terrainRoadDetail === "medium" || raw.terrainRoadDetail === "high" || raw.terrainRoadDetail === "ultra") {
+    out.terrainRoadDetail = raw.terrainRoadDetail;
+  }
   num("terrainSurfaceResolution");
   bool("terrainSelfShadow");
   bool("terrainFarTiling");

@@ -88,7 +88,7 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       mesh.removeFromParent(); mesh.dispose();
       // The mesh's own attributes; mesh.dispose() releases only its instance matrix / colour.
       shown.dispose();
-      if (shading) { shading.placement.dispose(); shading.seed.dispose(); for (const column of shading.basis) column.dispose(); }
+      if (shading) { shading.placement.dispose(); for (const column of shading.basis) column.dispose(); }
     }
     for (const material of view.materials) material.dispose();
     view.meshes = []; view.materials = []; view.built = -1;
@@ -100,13 +100,15 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     const capacity = instances.capacity;
     options.lods.forEach((parts, lod) => {
       for (const part of parts) {
-        // Each mesh its own fade attribute, so each material its own clone.
-        const shown = new InstancedBufferAttribute(new Float32Array(capacity), 1);
-        const fade = varying(instancedDynamicBufferAttribute<"float">(shown, "float"), "vForgeCpuFade");
-        const shading: CpuInstanceShadingAttributes | null = options.instanceShading
+        // Keep fade and seed in one vertex slot: detailed foliage can use all 16 WebGL2 slots.
+        const lanes = options.instanceShading ? 2 : 1;
+        const shown = new InstancedBufferAttribute(new Float32Array(capacity * lanes), lanes);
+        const packed = options.instanceShading ? instancedDynamicBufferAttribute<"vec2">(shown, "vec2") : null;
+        const fade = varying(packed?.x ?? instancedDynamicBufferAttribute<"float">(shown, "float"), "vForgeCpuFade");
+        const shading: CpuInstanceShadingAttributes | null = packed
           ? {
             placement: new InstancedBufferAttribute(new Float32Array(capacity * 4), 4),
-            seed: new InstancedBufferAttribute(new Float32Array(capacity), 1),
+            seed: packed.y,
             basis: [0, 1, 2].map(() => new InstancedBufferAttribute(new Float32Array(capacity * 3), 3)) as unknown as CpuInstanceShadingAttributes["basis"],
           }
           : null;
@@ -200,7 +202,7 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
             if (shading) {
               const e = instance.elements;
               shading.placement.setXYZW(slot, e[12]!, e[13]!, e[14]!, Math.max(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!)));
-              shading.seed.setX(slot, seedBits[at * EXTRA_FLOATS + 1]! & INSTANCE_SEED_MASK);
+              shown.setY(slot, seedBits[at * EXTRA_FLOATS + 1]! & INSTANCE_SEED_MASK);
               shading.basis.forEach((column, k) => column.setXYZ(slot, e[k * 4]!, e[k * 4 + 1]!, e[k * 4 + 2]!));
             }
             mesh.setMatrixAt(slot, world.multiplyMatrices(instance, local));
@@ -218,7 +220,7 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
           mesh.instanceMatrix.needsUpdate = true;
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
           shown.needsUpdate = true;
-          if (shading) { shading.placement.needsUpdate = true; shading.seed.needsUpdate = true; for (const column of shading.basis) column.needsUpdate = true; }
+          if (shading) { shading.placement.needsUpdate = true; for (const column of shading.basis) column.needsUpdate = true; }
         }
         view.counts = masks ? lists.map(list => list.length) : [...result.counts];
       }

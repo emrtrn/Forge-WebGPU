@@ -55,6 +55,8 @@ import { TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_DEPTH_RANGE } from ".
 import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } from "../../engine/terrain/terrainRenderData.ts";
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
+import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS } from "../../engine/terrain/regionalPaint.ts";
+import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
 import { geologyOverlaySize, rasterizeGeologyOverlay, type GeologyView } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainSlotPool } from "../../engine/terrain/terrainSlotPool.ts";
 import { parseTileKey, tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
@@ -274,6 +276,8 @@ export class TerrainView {
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
   private regionalPaint: TerrainRegionPaint | null = null;
+  private roadDetail: RoadRenderDetail | undefined;
+  private roadRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } | undefined;
   private discardBake: (() => void) | undefined;
 
   constructor(options: TerrainViewOptions) {
@@ -393,19 +397,30 @@ export class TerrainView {
     this.selectionDirty = true;
   }
 
+  setRoadDetail(detail: RoadRenderDetail): void {
+    if (detail === this.roadDetail) return;
+    this.roadDetail = detail;
+    if (this.roadRegions) this.setSurfaceRegions(this.roadRegions.regions, this.roadRegions.options);
+  }
+
   /** Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them. */
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
     const { roadLayer: _discardedRoadLayer, ...otherOptions } = options;
+    this.roadRegions = options.roadLayer === undefined ? undefined : { regions, options };
+    const detail = this.roadRegions ? this.roadDetail : undefined;
     this.discardBake = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit)
       ? () => this.setSurfaceRegions(regions.filter(r => !r.discardOnEdit), otherOptions)
       : undefined;
     const previous = this.regional;
-    const next = terrainRegionGeometry(this.def, this.source, regions, options);
+    const next = terrainRegionGeometry(this.def, this.source, regions, options, detail);
     const priorPaint = this.regionalPaint;
     const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
     const paint = regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
-    this.regionalPaint = paint.length ? priorPaint ?? new TerrainRegionPaint(this.def, this.source,
-      bounds => this.surfaceCache?.invalidate(bounds)) : null;
+    const reusePaint = priorPaint && (detail
+      ? priorPaint.input.spans === detail.paintSpans && priorPaint.input.quads === detail.paintQuads
+      : priorPaint.input.spans === REGIONAL_PAINT_SPANS && priorPaint.input.quads === REGIONAL_PAINT_QUADS);
+    this.regionalPaint = paint.length ? (reusePaint ? priorPaint : new TerrainRegionPaint(this.def, this.source,
+      bounds => this.surfaceCache?.invalidate(bounds), detail?.paintSpans, detail?.paintQuads)) : null;
     this.regionalPaint?.setRegions(paint);
     this.regional = next;
     if (!!previous !== !!next) {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { BoxGeometry, Group, InstancedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+import { float } from "three/tsl";
 import { createServices } from "../../core/index.ts";
 import { createCpuDrivenBatch } from "../gpu/cpuDrivenBatch.ts";
 import { MAIN_VIEW_LAYER, type GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
@@ -96,7 +97,7 @@ test("grass draws sample the terrain only in the vertex stage, without adding a 
   const sampler = createTerrainSurfaceSampler();
   const instanceAttribute = (...values: number[]) => new InstancedBufferAttribute(new Float32Array(values), values.length);
   const instance = {
-    placement: instanceAttribute(0, 0, 0, 1), seed: instanceAttribute(1),
+    placement: instanceAttribute(0, 0, 0, 1), seed: float(1),
     basis: [instanceAttribute(1, 0, 0), instanceAttribute(0, 1, 0), instanceAttribute(0, 0, 1)] as const,
   };
   const local = new Matrix4();

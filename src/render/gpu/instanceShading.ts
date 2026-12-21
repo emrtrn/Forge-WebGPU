@@ -85,10 +85,10 @@ export function applyGpuInstanceShading(
   material.positionNode = offsetPosition(local, transpose(basis).mul(result.worldOffset).div(dot(column, column).max(1e-8)) as unknown as Node<"vec3">);
 }
 
-/** The twin's per-instance attributes for a hook: origin + scale, the seed, the basis columns. */
+/** The twin's per-instance shading inputs. The seed can share the fade attribute. */
 export interface CpuInstanceShadingAttributes {
   readonly placement: InstancedBufferAttribute;
-  readonly seed: InstancedBufferAttribute;
+  readonly seed: Node<"float">;
   /** The instance matrix's first three columns (rotation × scale), vec3 each. */
   readonly basis: readonly [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
 }
@@ -102,13 +102,12 @@ export function applyCpuInstanceShading(
   partLocal: Matrix4,
 ): void {
   const placement = instancedDynamicBufferAttribute<"vec4">(attributes.placement, "vec4");
-  const seed = instancedDynamicBufferAttribute<"float">(attributes.seed, "float");
   const [bx, by, bz] = attributes.basis.map((column) => instancedDynamicBufferAttribute<"vec3">(column, "vec3"));
   const result = hook(material, {
     origin: placement.xyz,
     scale: placement.w,
     // Rounded: an interpolated seed lands a hair under its integer, and a truncated one differs from pixel to pixel.
-    seed: uint(seed.add(0.5)),
+    seed: uint(attributes.seed.add(0.5)),
     template: templateOf(partLocal),
     basis: mat3(bx!, by!, bz!),
   }, role);

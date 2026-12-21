@@ -52,7 +52,7 @@ async function probeDisplacedVelocity() {
       const column = (x: number, y: number, z: number) => new InstancedBufferAttribute(new Float32Array([x, y, z]), 3);
       applyCpuInstanceShading(sway, material, "main", {
         placement: new InstancedBufferAttribute(new Float32Array([0, 0, 0, 1]), 4),
-        seed: new InstancedBufferAttribute(new Float32Array([0]), 1),
+        seed: float(0),
         basis: [column(1, 0, 0), column(0, 1, 0), column(0, 0, 1)],
       }, identity);
       const mesh = new InstancedMesh(geometry, material, 1);
