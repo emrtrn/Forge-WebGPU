@@ -21,6 +21,7 @@
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
+import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { GPU_VIEW_LAYER_BITS, type CameraViews, type CameraViewWarmup } from "../gpu/gpuDriven.ts";
 import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
@@ -417,12 +418,29 @@ export class PuddleReflections {
     camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
     const waters = [...this.entries.values()].map(({ mesh }) => mesh);
     const hidden: THREE.Object3D[] = [];
+    const instances: { mesh: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
     const captured = this.warm({
       objects: null, scene: world,
       view: { camera: eye, target: source.warmup.target, layers: camera.layers.mask & ~GPU_VIEW_LAYER_BITS },
       around: {
-        before: () => { for (const mesh of waters) if (mesh.visible) { mesh.visible = false; hidden.push(mesh); } },
-        after: () => { for (const mesh of hidden.splice(0)) mesh.visible = true; },
+        before: () => {
+          for (const mesh of waters) if (mesh.visible) { mesh.visible = false; hidden.push(mesh); }
+          // The main camera's frustum and distance fade omit resident batches
+          // the moving mirror will see. Include those only during projection.
+          this.root.traverse(mesh => {
+            if (!(mesh as THREE.InstancedMesh).isInstancedMesh || mesh.userData[SCENE_SOURCE_KEY] !== "staticMesh") return;
+            instances.push({ mesh, visible: mesh.visible, culled: mesh.frustumCulled });
+            mesh.visible = true;
+            mesh.frustumCulled = false;
+          });
+        },
+        after: () => {
+          for (const { mesh, visible, culled } of instances.splice(0)) {
+            mesh.visible = visible;
+            mesh.frustumCulled = culled;
+          }
+          for (const mesh of hidden.splice(0)) mesh.visible = true;
+        },
       },
     });
     const settled = Promise.all([variants, captured]).then(() => undefined, () => undefined);

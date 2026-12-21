@@ -40,6 +40,14 @@ function baked(roads: WorldTerrainSpline[], bridgeDecks?: readonly RoadBridgeDec
   return { def, ground, at, regions, saved: (x: number, z: number) => terrainHeightAt(def, world, x, z) };
 }
 
+test("a hard corridor includes its exact edge and preserves the first segment on equal projections", () => {
+  const path = road("tie", [-10, 0, 10]);
+  const corridor = roadCorridor(path);
+  expect(corridor.sample(0, 2)?.segment.id).toBe("s0");
+  expect(corridor.sample(0, 2 + 1e-13)).toBeNull();
+  expect(corridor.sample(1e-6, 1)?.segment.id).toBe("s1");
+});
+
 test("a path has a shallow bowl and two lips, with no repeated bake at a tile seam", () => {
   const { at, def, ground } = baked([road()]);
   expect(at(0, 0).height).toBeCloseTo(4.948);

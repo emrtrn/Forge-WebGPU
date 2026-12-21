@@ -591,6 +591,7 @@ const CORRIDOR_INDEX_MAX_BUCKETS = 1 << 18;
  * to the earliest, because buckets keep insertion (i.e. polyline) order.
  */
 export class SplineCorridorIndex {
+  private readonly hardEdges: boolean;
   private readonly buckets: (Array<{
     sub: LandscapeSplineSubSegment;
     ax: number; az: number; dx: number; dz: number; lengthSq: number;
@@ -609,6 +610,8 @@ export class SplineCorridorIndex {
   private readonly subSegments: readonly LandscapeSplineSubSegment[];
   constructor(subSegments: readonly LandscapeSplineSubSegment[], cellSize: number) {
     this.subSegments = subSegments;
+    this.hardEdges = subSegments.every(({ start, end }) =>
+      start.width === end.width && start.width >= 0 && start.falloff === 0 && end.falloff === 0);
     let minX = Infinity;
     let minZ = Infinity;
     let maxX = -Infinity;
@@ -687,16 +690,34 @@ export class SplineCorridorIndex {
     if (bx < 0 || bz < 0 || bx >= this.gridX || bz >= this.gridZ) return null;
     const candidates = this.buckets[bz * this.gridX + bx];
     if (!candidates) return null;
-    let best: SplineCorridorSample | null = null;
+    let best: LandscapeSplineSubSegment | undefined;
+    let bestT = 0, bestInfluence = 0;
     let bestDistance = Infinity;
+    let bestX = 0, bestZ = 0;
     for (const { sub, ax, az, dx, dz, lengthSq, reach } of candidates) {
       const t = lengthSq <= 1e-9 ? 0 : Math.min(1, Math.max(0, ((localX - ax) * dx + (localZ - az) * dz) / lengthSq));
       const x = localX - (ax + dx * t), z = localZ - (az + dz * t);
       // A full-strength hit can only lose to a nearer piece. Keep the
       // original hypot and tie order for contenders, including roundoff.
-      const limit = best?.influence === 1 ? Math.min(bestDistance, reach) : reach;
-      if (x * x + z * z > limit * limit * (1 + 1e-12)) continue;
-      const { segment, start, end } = sub;
+      const limit = bestInfluence === 1 ? Math.min(bestDistance, reach) : reach;
+      const squared = x * x + z * z;
+      if (squared > limit * limit * (1 + 1e-12)) continue;
+      // The regional road index uses hard, constant radii per piece. Only
+      // boundaries and near-ties require the exact hypot comparison.
+      if (this.hardEdges) {
+        if (squared >= limit * limit * (1 - 1e-12)) {
+          const distance = Math.hypot(x, z);
+          if (distance > reach || (best && distance >= Math.hypot(bestX, bestZ))) continue;
+        }
+        best = sub;
+        bestT = t;
+        bestInfluence = 1;
+        bestDistance = Math.sqrt(squared);
+        bestX = x;
+        bestZ = z;
+        continue;
+      }
+      const { start, end } = sub;
       const distance = Math.hypot(x, z);
       const halfWidth = (start.width + (end.width - start.width) * t) / 2;
       const falloff = start.falloff + (end.falloff - start.falloff) * t;
@@ -704,11 +725,13 @@ export class SplineCorridorIndex {
       if (influence <= 0) continue;
       // Inside the full-strength core several pieces tie at 1: the nearest one gives the height,
       // or a slope flattens into steps at each piece's end (a deform takes `t` from the winner).
-      if (!best || influence > best.influence || (influence === best.influence && distance < bestDistance)) {
-        best = { influence, t, segment, start, end };
+      if (!best || influence > bestInfluence || (influence === bestInfluence && distance < bestDistance)) {
+        best = sub;
+        bestT = t;
+        bestInfluence = influence;
         bestDistance = distance;
       }
     }
-    return best;
+    return best ? { influence: bestInfluence, t: bestT, segment: best.segment, start: best.start, end: best.end } : null;
   }
 }

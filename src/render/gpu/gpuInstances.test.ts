@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { WebGPURenderer } from "three/webgpu";
 import { EXTRA_FLOATS, MAX_ZONE_SLOTS, ZONE_SLOT_BITS, createGpuInstances } from "./gpuInstances.ts";
 
 const matrix = (x: number): number[] => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
@@ -6,6 +7,31 @@ const xs = (set: ReturnType<typeof createGpuInstances>): number[] =>
   Array.from({ length: set.count }, (_, slot) => set.matrices()[slot * 16 + 12]!);
 
 describe("gpu instances", () => {
+  test("initial mapped storage does not replay the whole batch on its first edit", () => {
+    const set = createGpuInstances(1024);
+    const allocated = new Set<unknown>();
+    const renderer = { backend: allocated } as unknown as WebGPURenderer;
+    set.addMany(new Float32Array(1024 * 16), 1024);
+    set.flush(renderer);
+    for (const buffer of [set.matrixBuffer, set.extraBuffer]) {
+      expect(buffer.updateRanges).toEqual([]);
+      allocated.add(buffer);
+    }
+    set.move(42, matrix(2));
+    set.flush(renderer);
+    set.move(45, matrix(3));
+    set.flush(renderer);
+    expect(set.matrixBuffer.updateRanges).toEqual([{ start: 42 * 16, count: 4 * 16 }]);
+    expect(set.extraBuffer.updateRanges).toEqual([{ start: 42 * 4, count: 4 * 4 }]);
+
+    // Warmup can bind the empty store before its first populated flush.
+    const warm = createGpuInstances();
+    allocated.add(warm.matrixBuffer);
+    warm.add(matrix(1));
+    warm.flush(renderer);
+    expect(warm.matrixBuffer.updateRanges).toEqual([{ start: 0, count: 16 }]);
+  });
+
   test("zone changes and slot compaction preserve the packed member", () => {
     const set = createGpuInstances();
     const first = set.add(matrix(1));

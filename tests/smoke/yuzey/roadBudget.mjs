@@ -1,7 +1,8 @@
 // FORGE_SMOKE_PORT=... node tests/smoke/yuzey/roadBudget.mjs <run> <label> [scene ...]
 // FORGE_ROAD_VARIANTS=legacy,regional FORGE_ROAD_PROFILE=high FORGE_ROAD_WEBGL=1
 // FORGE_ROAD_TUNING=original|distance|spacing tests just the road settings on High.
-// FORGE_ROAD_DIAG=1 adds a Chrome CPU profile for each segment (diagnostic runs only).
+// FORGE_ROAD_DIAG=1 adds a Chrome CPU profile; FORGE_ROAD_SUBMIT=1 splits submission (diagnostics only).
+// FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -20,7 +21,8 @@ const variants = process.env.FORGE_ROAD_VARIANTS?.split(",");
 const webgl = process.env.FORGE_ROAD_WEBGL === "1";
 const tuning = process.env.FORGE_ROAD_TUNING;
 const diagnose = process.env.FORGE_ROAD_DIAG === "1";
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, viewport: SMOKE_VIEWPORT, cases: [] };
+const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
+const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -49,6 +51,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         else assert.ok(row.proof.timestampQuery);
         await setCaptureEnvironment(page);
         await installRouteProbe(page, tuning);
+        if (splitSubmit === true) await installSubmitProbe(page, false);
         row.size = await canvas.evaluate(node => [node.width, node.height, devicePixelRatio]);
         if (profile === "high") assert.deepEqual(row.size, [1920, 1080, 1]);
         await page.waitForTimeout(webgl ? 3000 : 10000);
@@ -71,6 +74,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
             await cdp.send("Profiler.enable");
             await cdp.send("Profiler.start");
           }
+          if (splitSubmit === "flight" && segment.id === "flight") await installSubmitProbe(page, true);
           const before = await cdp.send("Performance.getMetrics");
           const result = await measure(page, segment);
           const after = await cdp.send("Performance.getMetrics");
@@ -211,12 +215,12 @@ async function installRouteProbe(page, tuning) {
           colliders += 1;
         }
       }
-      const { painted = 0, uploaded = 0, pending = 0 } = view.regionalPaintStats ?? {};
+      const { painted = 0, uploaded = 0, pending = 0, prefetched = 0, reused = 0 } = view.regionalPaintStats ?? {};
       const paint = view.regionalPaint?.input;
       const paintConfig = paint ? { quads: paint.quads, spans: [...paint.spans], bytes: paint.deltas.image.data.byteLength } : null;
       const resourceBytes = performance.getEntriesByType("resource").reduce((sum, resource) => sum + resource.transferSize, 0);
       const gpu = window.__forgeGpuMemory;
-      return { painted, uploaded, pending, paintConfig, regionalSource: tag.def.regionalRoads ?? 0,
+      return { painted, uploaded, pending, prefetched, reused, paintConfig, regionalSource: tag.def.regionalRoads ?? 0,
         colliderBytes, colliders, resourceBytes, ...window.__roadUploads(),
         gpuLiveBytes: gpu.liveBytes, gpuTextureBytes: gpu.textureBytes, gpuPeakBytes: gpu.peakBytes };
     };
@@ -241,6 +245,105 @@ async function fixedPose(page) {
   return Object.fromEntries(["cpuMs", "gpuMs", "computeMs", "submitMs"].map(key => [key, stats(frames.map(frame => frame[key]).filter(Number.isFinite))]));
 }
 
+// Exclusive synchronous wall time inside the host's submission interval. A queue
+// fence every 16 frames samples completion latency separately, without draining
+// the queue or adding that asynchronous latency to a CPU phase.
+async function installSubmitProbe(page, flightOnly) {
+  await page.evaluate(light => {
+    const probe = window.__roadBudget, host = probe.host, renderer = host.renderer;
+    const queue = renderer.backend.device.queue;
+    let times, inFrame = false, active = false, phase, mark, sequence = 0, fencePending = false;
+    const switchTo = next => {
+      const now = performance.now();
+      if (phase) times[phase] += now - mark;
+      phase = next;
+      mark = now;
+    };
+    const wrap = (object, method, key) => {
+      const original = object[method];
+      object[method] = function (...args) {
+        if (!active) return original.apply(this, args);
+        const parent = phase;
+        switchTo(key);
+        try { return original.apply(this, args); } finally { switchTo(parent); }
+      };
+    };
+    wrap(host.triangles, "update", "drawPrep");
+    const triangles = host.triangles.update, perf = host.perf.frame;
+    host.triangles.update = function (...args) {
+      active = inFrame;
+      return triangles.apply(this, args);
+    };
+    host.perf.frame = function (...args) {
+      active = false;
+      return perf.apply(this, args);
+    };
+    wrap(host.gpuDriven, "cull", "visibility");
+    wrap(renderer, "compute", "compute");
+    wrap(renderer, "_renderScene", "renderer");
+    wrap(renderer, "_renderObjects", "drawObjects");
+    if (!light) {
+      wrap(renderer.backend, "draw", "encodeDraw");
+      wrap(renderer._pipelines, "updateForRender", "pipelines");
+      wrap(renderer._bindings, "updateForRender", "bindings");
+      wrap(renderer._bindings, "updateSharedForRender", "bindings");
+    }
+    wrap(GPUDevice.prototype, "createRenderPipeline", "createPipeline");
+    const createBuilder = renderer.backend.createNodeBuilder;
+    renderer.backend.createNodeBuilder = function (...args) {
+      const builder = createBuilder.apply(this, args);
+      wrap(builder, "build", "buildShader");
+      return builder;
+    };
+    const draw = renderer._renderObjectDirect;
+    if (!light) renderer._renderObjectDirect = function (object, material, ...args) {
+      const start = performance.now();
+      try { return draw.call(this, object, material, ...args); } finally {
+        const elapsed = performance.now() - start;
+        if (active && elapsed > 8) (times.slowDraws ??= []).push({ elapsed, object: object.name,
+          type: object.type, parent: object.parent?.name, geometry: object.geometry?.name,
+          material: material.name, materialType: material.type });
+      }
+    };
+    wrap(queue, "submit", "queueSubmit");
+    if (light) {
+      // Keep compute inclusive here. Its writes are a subset, not a separate phase.
+      const write = queue.writeBuffer;
+      queue.writeBuffer = function (...args) {
+        if (!active || phase !== "compute") return write.apply(this, args);
+        const [, , data, offset = 0, size] = args;
+        const stride = data.BYTES_PER_ELEMENT ?? 1;
+        times.computeBytes += size === undefined ? data.byteLength - offset * stride : size * stride;
+        times.computeWrites++;
+        const start = performance.now();
+        try { return write.apply(this, args); } finally { times.computeWriteMs += performance.now() - start; }
+      };
+    } else wrap(queue, "writeBuffer", "writeBuffer");
+    wrap(GPUCommandEncoder.prototype, "finish", "finish");
+    wrap(GPUCanvasContext.prototype, "getCurrentTexture", "acquire");
+    const frame = host.frame;
+    host.frame = function (...args) {
+      const row = times = { drawPrep: 0, visibility: 0, compute: 0, renderer: 0, drawObjects: 0,
+        queueSubmit: 0, writeBuffer: 0, finish: 0, acquire: 0, encodeDraw: 0, pipelines: 0,
+        bindings: 0, createPipeline: 0, buildShader: 0 };
+      if (light) row.computeWrites = row.computeBytes = row.computeWriteMs = 0;
+      inFrame = true;
+      try { return frame.apply(this, args); } finally {
+        active = inFrame = false;
+        if ((light ? host.renderSubmitMs > 60 : ++sequence % 16 === 0) && !fencePending) {
+          fencePending = true;
+          const since = performance.now();
+          queue.onSubmittedWorkDone().then(() => {
+            row.fenceMs = performance.now() - since;
+            fencePending = false;
+          });
+        }
+      }
+    };
+    probe.submitParts = () => times;
+  }, flightOnly);
+}
+
 function measure(page, segment) {
   return page.evaluate(async ({ durationMs, keyframes }) => {
     const dev = window.__forgeDev, probe = window.__roadBudget;
@@ -255,7 +358,7 @@ function measure(page, segment) {
       now = await next();
       ms = now - started;
       visible &&= !document.hidden;
-      samples.push({ frameMs: now - previous, submitMs: probe.host.renderSubmitMs, ...probe.timings() });
+      samples.push({ frameMs: now - previous, submitMs: probe.host.renderSubmitMs, ...probe.timings(), parts: probe.submitParts?.() });
       previous = now;
       const value = canvas.getAttribute("data-forge-perf");
       if (value && value !== witness) { witnesses.push(JSON.parse(value)); witness = value; }

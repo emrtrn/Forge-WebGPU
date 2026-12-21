@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshBasicNodeMaterial, PerspectiveCamera } from "three/webgpu";
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene } from "three/webgpu";
+import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
 import { PUDDLE_REFLECTION_SOURCES, PuddleReflections, type PuddleReflectionSettings, type PuddleSourceFactory } from "./puddleReflections.ts";
 
@@ -35,6 +36,35 @@ function camera(): PerspectiveCamera {
 }
 
 describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
+  test("a planar warmup projects resident static batches and restores the main view's visibility immediately", () => {
+    const root = new Group();
+    new Scene().add(root);
+    const lake = surface(root, 0, .5);
+    const rocks = new InstancedMesh(new BoxGeometry(), new MeshBasicNodeMaterial(), 1);
+    rocks.userData[SCENE_SOURCE_KEY] = "staticMesh";
+    rocks.visible = false;
+    root.add(rocks);
+    const target = new RenderTarget();
+    const create: PuddleSourceFactory = () => ({
+      reflection: { node: {}, texel: 1, depth: {} }, target: new Group(),
+      warmup: { key: "lake", target }, dispose: () => target.dispose(),
+    });
+    let projected = false;
+    const reflections = new PuddleReflections(root, create, undefined, work => {
+      work.around!.before();
+      projected = rocks.visible && !rocks.frustumCulled && !lake.mesh.visible;
+      work.around!.after();
+      return Promise.resolve();
+    });
+    reflections.set(lake.mesh, lake.material, { ...planar(.5), lake: true });
+    reflections.update(camera(), 0);
+    expect(projected).toBe(true);
+    expect(rocks.visible).toBe(false);
+    expect(rocks.frustumCulled).toBe(true);
+    expect(lake.mesh.visible).toBe(true);
+    reflections.dispose();
+  });
+
   test("puddles at one level share a capture; at most two captures; the quality ceiling lowers them", () => {
     const root = new Group();
     const { made, create } = factory();

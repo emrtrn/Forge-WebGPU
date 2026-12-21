@@ -5,6 +5,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../en
 import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import { TerrainView } from "./terrainView.ts";
+import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
 
 function fixture() {
   const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 100 });
@@ -25,6 +26,35 @@ function fixture() {
 
 const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
 const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
+
+test("preparing road paint ahead preserves each frame's atlas and readiness through edits and reversals", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  const source = worldTerrainRenderSource(def, tiles);
+  const create = () => new TerrainRegionPaint(def, source, undefined, [32], 16);
+  const ahead = create(), demand = create();
+  const setStroke = (strength: number) => {
+    const region = createBrushRegion({ ...brush, x: 0, z: 0, radius: 60, strength, operation: "paint", paintSpacing: .125, layer: 1 });
+    for (const view of [ahead, demand]) view.setRegions([region]);
+  };
+  setStroke(1);
+  for (let frame = 0; frame < 120; frame++) {
+    const x = frame < 16 ? 0 : frame < 60 ? (frame - 16) * .4 : 20 - (frame - 60) * .4;
+    if (frame === 45) setStroke(.35);
+    const originX = def.origin[0] + Number(frame >= 80);
+    // The reference has the same world windows and no movement prediction.
+    demand.input.camera.set(x, 0);
+    for (const view of [ahead, demand]) view.update(x, 0, originX, def.origin[2]);
+    for (const channel of ["deltas", "readiness"] as const) {
+      const a = ahead.input[channel].image.data!, b = demand.input[channel].image.data!;
+      const expected = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+      expect(new Uint8Array(a.buffer, a.byteOffset, a.byteLength).every((v, i) => v === expected[i])).toBe(true);
+    }
+  }
+  expect(ahead.stats.reused).toBeGreaterThan(0);
+  expect(demand.stats.prefetched).toBe(0);
+  ahead.dispose();
+  demand.dispose();
+});
 
 test("regional paint changes the material without changing topology, and removing geometry detail releases the edge buffer", () => {
   const { view, draw } = fixture();

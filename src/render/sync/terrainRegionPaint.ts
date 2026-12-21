@@ -6,13 +6,14 @@ import { terrainLayerWeightsAt, terrainTileAddressAt } from "../../engine/terrai
 import { terrainSourceQueryDef, type TerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
 import {
   SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE, TerrainSurfacePages, surfacePageBounds, surfacePageIndex, surfacePageSize,
-  surfaceWrap, type SurfaceBounds, type SurfacePage,
+  surfaceWrap, type SurfaceBounds, type SurfacePage, type SurfacePageAddress,
 } from "../../engine/terrain/terrainSurfacePages.ts";
 import { TERRAIN_MAX_LAYERS, tileKey, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { PAINT_READINESS_SIDE, type TerrainRegionalPaintInput } from "../materials/terrainRegionalPaint.ts";
 
 const PAGE_BUDGET = 12;
 const FADE_FRAMES = 8;
+const LOOKAHEAD_FRAMES = 24;
 
 export class TerrainRegionPaint {
   private readonly pages: TerrainSurfacePages;
@@ -23,6 +24,9 @@ export class TerrainRegionPaint {
   private readonly keys: ReadonlySet<string>;
   private readonly regions = new Map<string, SurfaceRegion>();
   private readonly sample: Float32Array;
+  // World addresses, never atlas slots. Speculation only supplies sample data:
+  // the normal queue still decides when a page is committed, uploaded and faded.
+  private readonly ahead = new Map<string, { painted: boolean; waiting: boolean; samples?: Float32Array }>();
   private readonly atlas: Uint16Array;
   private readonly occupied: Uint8Array;
   private readonly revisions: Float64Array;
@@ -31,6 +35,8 @@ export class TerrainRegionPaint {
   private readonly placed = new THREE.Vector2();
   private paintedPages = 0;
   private uploadedPages = 0;
+  private prefetchedPages = 0;
+  private reusedPages = 0;
   private fading = false;
   readonly input: TerrainRegionalPaintInput;
   private readonly onReady: ((bounds: SurfaceBounds) => void) | undefined;
@@ -76,13 +82,18 @@ export class TerrainRegionPaint {
     }
   }
 
-  invalidate(bounds: SurfaceBounds): void { this.pages.markDirty(bounds); }
+  invalidate(bounds: SurfaceBounds): void {
+    this.ahead.clear();
+    this.pages.markDirty(bounds);
+  }
 
   update(x: number, z: number, originX: number, originZ: number): void {
     if (originX !== this.placed.x || originZ !== this.placed.y) {
       this.placed.set(originX, originZ);
+      this.ahead.clear();
       this.pages.markDirty(null);
     }
+    const dx = x - this.input.camera.x, dz = z - this.input.camera.y;
     this.input.camera.set(x, z);
     const uploads = this.uploadedPages;
     let changed = this.pages.update(x, z);
@@ -91,39 +102,91 @@ export class TerrainRegionPaint {
     for (const page of this.pages.take(this.pageCount)) {
       if (work === PAGE_BUDGET) break;
       const bounds = surfacePageBounds(page, spans);
-      const regions = this.index.forPage(page, spans).filter(region => !region.intersects || region.intersects(bounds));
+      const regions = this.regionsFor(page, bounds);
       if (regions.length) work += 1;
       this.draw(page, bounds, regions);
       changed = true;
     }
     if (this.uploadedPages !== uploads) this.input.deltas.needsUpdate = true;
     if (changed || this.fading) this.publish();
+    if (!work && (dx || dz)) this.prepareAhead(x, z, dx, dz);
   }
 
-  private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]): void {
-    const index = surfacePageIndex(page);
+  private regionsFor(page: SurfacePageAddress, bounds: SurfaceBounds) {
+    return this.index.forPage(page, this.input.spans).filter(region => !region.intersects || region.intersects(bounds));
+  }
+
+  private samplePage(page: SurfacePageAddress, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]) {
     const { spans, quads } = this.input;
     const spacing = surfacePageSize(page.level, spans) / quads;
     const weights: number[] = [];
-    const result = regions.length ? writeRegionalPaint(regions, bounds, spacing, this.source.spacing, (x, z) => {
+    return regions.length ? writeRegionalPaint(regions, bounds, spacing, this.source.spacing, (x, z) => {
       const lx = x - this.placed.x, lz = z - this.placed.y;
       const base = terrainLayerWeightsAt(this.local, this.source, lx, lz, weights);
       if (base) return base;
       return terrainTileAddressAt(this.local, lx, lz, (tx, tz) => this.keys.has(tileKey(tx, tz))) ? null : undefined;
     }, this.sample) : { painted: false, waiting: false };
+  }
+
+  private prepareAhead(x: number, z: number, dx: number, dz: number): void {
+    const { spans } = this.input;
+    const edges: { level: number; alongX: boolean; step: number; frames: number }[] = [];
+    for (const level of spans.keys()) {
+      const size = surfacePageSize(level, spans);
+      for (const alongX of [true, false]) {
+        const delta = alongX ? dx : dz;
+        if (!delta || Math.abs(delta) >= size) continue;
+        const pos = alongX ? x : z, step = Math.sign(delta);
+        const boundary = (Math.floor(pos / size) + Number(step > 0)) * size;
+        const frames = (boundary - pos) / delta;
+        if (frames <= LOOKAHEAD_FRAMES) edges.push({ level, alongX, step, frames });
+      }
+    }
+    // Keep spare work small even on the finer profiles. A reversal or
+    // teleport falls back to the normal same-frame demand path.
+    let budget = this.input.quads <= 16 ? 2 : 1;
+    for (const { level, alongX, step } of edges.sort((a, b) => a.frames - b.frames)) {
+      const win = this.pages.window(level)!;
+      const outer = step > 0 ? SURFACE_PAGE_SIDE : -1;
+      for (let i = 0; i < SURFACE_PAGE_SIDE; i++) {
+        const page = { level, x: win.x + (alongX ? outer : i), z: win.z + (alongX ? i : outer) };
+        const key = this.pageKey(page);
+        if (this.ahead.has(key)) continue;
+        const bounds = surfacePageBounds(page, spans);
+        const regions = this.regionsFor(page, bounds);
+        const result = this.samplePage(page, bounds, regions);
+        if (this.ahead.size >= 2 * SURFACE_PAGE_SIDE * spans.length) this.ahead.delete(this.ahead.keys().next().value!);
+        this.ahead.set(key, result.painted ? { ...result, samples: this.sample.slice() } : result);
+        if (regions.length) {
+          this.prefetchedPages++;
+          if (--budget === 0) return;
+        }
+      }
+    }
+  }
+
+  private pageKey({ level, x, z }: SurfacePageAddress): string { return level + ":" + x + ":" + z; }
+
+  private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]): void {
+    const index = surfacePageIndex(page), key = this.pageKey(page);
+    const prepared = this.ahead.get(key);
+    this.ahead.delete(key);
+    if (prepared && !prepared.waiting && regions.length) this.reusedPages++;
+    const result = prepared && !prepared.waiting ? prepared : this.samplePage(page, bounds, regions);
+    const samples = prepared?.samples ?? this.sample;
     this.pages.commit(page, result.waiting);
     if (result.waiting) return;
     if (regions.length) this.paintedPages += 1;
     if (!result.painted && !this.occupied[index]) return;
     const from = index * this.sample.length;
     if (result.painted) {
-      const vertices = quads + 1;
+      const vertices = this.input.quads + 1;
       for (let row = 0; row < vertices; row += 1) {
         for (let col = 0; col < vertices; col += 1) {
           const src = (row * vertices + col) * TERRAIN_MAX_LAYERS;
           const dst = from + (row * vertices * 2 + col) * 4;
           for (let i = 0; i < TERRAIN_MAX_LAYERS; i += 1) {
-            this.atlas[dst + (i < 4 ? i : vertices * 4 + i - 4)] = THREE.DataUtils.toHalfFloat(this.sample[src + i]!);
+            this.atlas[dst + (i < 4 ? i : vertices * 4 + i - 4)] = THREE.DataUtils.toHalfFloat(samples[src + i]!);
           }
         }
       }
@@ -176,7 +239,8 @@ export class TerrainRegionPaint {
   }
 
   get stats() {
-    return { ...this.pages.stats, painted: this.paintedPages, uploaded: this.uploadedPages };
+    return { ...this.pages.stats, painted: this.paintedPages, uploaded: this.uploadedPages,
+      prefetched: this.prefetchedPages, reused: this.reusedPages };
   }
 
   dispose(): void {

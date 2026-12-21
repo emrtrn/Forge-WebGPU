@@ -23,6 +23,13 @@ function vector({ start: a, end: b }: LandscapeSplineSubSegment) {
 export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
   const pieces = splineToPolyline(spline);
   const vectors = pieces.map(vector);
+  const wearByPiece = vectors.map((dir, i) => {
+    const { start, end } = pieces[i]!;
+    const slope = (end.position[1] - start.position[1]) / Math.max(dir.length, 1e-6);
+    const prev = vectors[i - 1] ?? dir, next = vectors[i + 1] ?? dir;
+    const turn = (prev.x * next.z - prev.z * next.x) / Math.max(1e-6, prev.length * next.length);
+    return Math.min(1, Math.abs(slope) * 3 + Math.abs(turn) * 2);
+  });
   const stations = new Map<LandscapeSplinePolylineSample, { piece: LandscapeSplineSubSegment; from: number; index: number }>();
   const partOf = roadPartOf(pieces);
   const ditches = new DitchIndex(pieces.filter(p => p.segment.deform?.enabled), CORRIDOR_CELL);
@@ -67,10 +74,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const bridgeHold = fade(bridgeDistance - width / 2 - falloff, Math.max(width / 2, falloff));
     if (!level && !paint?.enabled && !bridgeHold) return null;
     const paintWidth = paint?.width ?? width, paintFalloff = paint?.falloff ?? falloff;
-    const slope = (b[1] - a[1]) / Math.max(dir.length, 1e-6);
-    const prev = vectors[i - 1] ?? dir, next = vectors[i + 1] ?? dir;
-    const turn = (prev.x * next.z - prev.z * next.x) / Math.max(1e-6, prev.length * next.length);
-    const wear = Math.min(1, Math.abs(slope) * 3 + Math.abs(turn) * 2);
+    const wear = wearByPiece[i]!;
     const mesh = segment.mesh?.enabled ? segment.mesh : undefined;
     const noise = heightOnly && mesh ? 0 :
       (valueNoise(x / 2.8, z / 2.8) - 0.5) * 0.56 + (valueNoise(x / 0.48, z / 0.48) - 0.5) * 0.24;
@@ -91,11 +95,15 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const strips = mesh?.clear;
     // Keep the centre clear right up to the mesh clearance strips. Blend
     // towards the outside only. The two wheel surfaces own their relief.
-    const mask = !heightOnly && strips && strips.length > 1 ? Math.max(...strips.map(([lo, hi]) => {
-      const inner = hi < 0 ? hi - across : across - lo;
-      const outer = hi < 0 ? lo - across : across - hi;
-      return smoothstep(0, Math.min(0.15, (hi - lo) / 2), inner) * fade(outer, Math.min(0.55, paintFalloff));
-    })) : 1;
+    let mask = 1;
+    if (!heightOnly && strips && strips.length > 1) {
+      mask = 0;
+      for (const [lo, hi] of strips) {
+        const inner = hi < 0 ? hi - across : across - lo;
+        const outer = hi < 0 ? lo - across : across - hi;
+        mask = Math.max(mask, smoothstep(0, Math.min(0.15, (hi - lo) / 2), inner) * fade(outer, Math.min(0.55, paintFalloff)));
+      }
+    }
     const shift = noise * (1 + wear) * Math.min(1, paintFalloff, paintWidth * 0.5);
     // Leave a wider range of partially painted soil for plants at the rim.
     // The full-strength centre and the authored outer extent stay intact.
@@ -246,22 +254,35 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
         const sum = weights.reduce((a, b) => a + b, 0);
         if (!sum) return null;
         for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
-        const coverage = new Map<number, number>();
+        // Only intersections between different paint layers need an ordered map.
+        let coverage: Map<number, number> | undefined;
+        let firstLayer = -1, firstPaint = 0;
         for (const h of hits) {
           if (!h.paint) continue;
           const layer = layers.get(h.segment.paint!.layerId);
           if (layer === undefined) continue;
+          if (!coverage && (firstLayer === -1 || firstLayer === layer)) {
+            firstLayer = layer;
+            firstPaint = Math.max(firstPaint, h.paint);
+            continue;
+          }
+          coverage ??= new Map([[firstLayer, firstPaint]]);
           const strongest = Math.max(coverage.get(layer) ?? 0, h.paint);
           coverage.delete(layer);
           coverage.set(layer, strongest);
         }
-        for (const [layer, paint] of coverage) {
+        const apply = (layer: number, paint: number) => {
           const old = weights[layer]!, target = Math.min(1, old + paint);
-          if (target <= old) continue;
+          if (target <= old) return;
           const scale = (1 - target) / (1 - old);
           for (let i = 0; i < weights.length; i++) weights[i] = i === layer ? target : weights[i]! * scale;
+        };
+        if (coverage) for (const [layer, paint] of coverage) apply(layer, paint);
+        else if (firstLayer >= 0) apply(firstLayer, firstPaint);
+        if (protection.paint) {
+          for (let i = 0; i < weights.length; i++) weights[i] = mix(weights[i]!, base.weights[i]!, protection.paint);
         }
-        return { id, distance: 0, influence: 1, targetWeights: weights.map((w, i) => mix(w, base.weights[i]!, protection.paint)) };
+        return { id, distance: 0, influence: 1, targetWeights: weights };
       },
     });
   }

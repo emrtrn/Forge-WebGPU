@@ -773,7 +773,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         for (let i = 0; i < options.instanceColors.count; i += 1) colorBuffer.setXYZW(i, options.instanceColors.getX(i), options.instanceColors.getY(i), options.instanceColors.getZ(i), 1);
         colorBuffer.needsUpdate = true; colorVersion = options.instanceColors.version;
       }
-      instances.flush();
+      instances.flush(renderer);
       count.value = instances.count;
       // Every view drawn this frame is built or bound below for this capacity; the others are hidden.
       capacityNode.value = instances.capacity;

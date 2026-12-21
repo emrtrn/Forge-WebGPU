@@ -445,7 +445,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     if (!sharedViews) cullViews.update(list);
     if (closed) return [];
     sync();
-    instances.flush();
+    instances.flush(renderer);
     instanceCount.value = instances.count;
     // Counts can change at the same total when one member streams in as another streams out.
     if (tableDirty || members.some((member, id) => member && member.instances.count !== tableData[(id + 1) * MEMBER_FLOATS - 1])) {

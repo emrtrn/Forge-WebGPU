@@ -19,7 +19,7 @@
 // - `tiles`: where the instances are, coarsely (instanceTiles.ts), kept as they come, move and go; a view's
 //   draws of LODs no instance can reach are skipped without the GPU.
 
-import { StorageBufferAttribute } from "three/webgpu";
+import { StorageBufferAttribute, type WebGPURenderer } from "three/webgpu";
 import { addToTile, removeFromTile, type InstanceTile, type InstanceTiles } from "./instanceTiles.ts";
 
 export const MATRIX_FLOATS = 16;
@@ -56,7 +56,7 @@ export interface GpuInstances {
   /** The packed matrices `0 … count - 1` (a view, valid until the next change). */
   matrices(): Float32Array;
   /** Uploads what changed since the last flush. */
-  flush(): void;
+  flush(renderer?: WebGPURenderer): void;
   dispose(): void;
 }
 
@@ -215,12 +215,18 @@ export function createGpuInstances(initialCapacity = MIN_CAPACITY, staggeredFade
     matrices() {
       return matrixArray.subarray(0, count * MATRIX_FLOATS);
     },
-    flush() {
-      if (replaced) {
-        // A new buffer uploads whole.
+    flush(renderer) {
+      if (!replaced && dirtyHigh < dirtyLow) return;
+      // WebGPU initializes new storage from the entire array via mappedAtCreation.
+      // That path doesn't clear updateRanges. A queued initial range would be
+      // uploaded again on the first edit, often long after camera warmup.
+      const backend = renderer?.backend as { has?(attribute: StorageBufferAttribute): boolean } | undefined;
+      const initial = matrixBuffer.version === 0 && backend?.has?.(matrixBuffer) === false &&
+        backend.has?.(extraBuffer) === false;
+      if (replaced || initial) {
         replaced = false;
         matrixBuffer.needsUpdate = true; extraBuffer.needsUpdate = true;
-      } else if (dirtyHigh >= dirtyLow) {
+      } else {
         widenUpdate(matrixBuffer, MATRIX_FLOATS, dirtyLow, dirtyHigh);
         widenUpdate(extraBuffer, EXTRA_FLOATS, dirtyLow, dirtyHigh);
       }
