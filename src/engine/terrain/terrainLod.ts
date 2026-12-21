@@ -186,12 +186,16 @@ const fixedMorph: TerrainMorphRange = [1e20, 2e20];
 /** Visit each shared edge from the fine side, or the positive side for equal
  * grids. Work in quadtree indices so non-integral world origins are harmless. */
 function sharedEdges(nodes: TerrainLodNode[], visit: (a: TerrainLodNode, b: TerrainLodNode, edge: number) => void): void {
-  const grids = new Map<number, Map<string, TerrainLodNode>>();
+  // Include the neighbour just beyond the last column. A numeric row key
+  // avoids allocating four or more strings per patch on every balance pass.
+  let stride = 1;
+  for (const node of nodes) stride = Math.max(stride, node.ix + 2);
+  const grids = new Map<number, Map<number, TerrainLodNode>>();
   let top = -Infinity;
   for (const node of nodes) {
     let grid = grids.get(node.level);
     if (!grid) grids.set(node.level, grid = new Map());
-    grid.set(`${node.ix}:${node.iz}`, node);
+    grid.set(node.iz * stride + node.ix, node);
     top = Math.max(top, node.level);
   }
   for (const node of nodes) {
@@ -201,7 +205,7 @@ function sharedEdges(nodes: TerrainLodNode[], visit: (a: TerrainLodNode, b: Terr
       let z = node.iz + (vertical ? 0 : positive ? 1 : -1);
       if (x < 0 || z < 0) continue;
       for (let level = node.level; level <= top; level++) {
-        const neighbour = grids.get(level)?.get(`${x}:${z}`);
+        const neighbour = grids.get(level)?.get(z * stride + x);
         if (neighbour) {
           if (positive || level > node.level) visit(node, neighbour, edge);
           break;

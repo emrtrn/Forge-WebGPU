@@ -64,5 +64,5 @@ export function regionalPaintWeights(input: TerrainRegionalPaintInput, world: An
     return mat4(result0, result1, vec4(smoothstep(0, 0.005, change), 0, 0, 0), vec4(0));
   });
   const result = sample(world, base0, base1).toVar();
-  return { w0: result.element(0), w1: result.element(1), changed: result.element(2).x };
+  return { result, w0: result.element(0), w1: result.element(1), changed: result.element(2).x };
 }

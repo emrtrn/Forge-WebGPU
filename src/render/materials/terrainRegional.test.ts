@@ -1,6 +1,32 @@
 import { expect, test } from "vitest";
 import { TerrainRegional } from "./terrainRegional.ts";
 
+test("High reuses overlapping pages and refreshes a shared border only for intersecting tiles", () => {
+  let version = 0, reads = 0;
+  const grid = new TerrainRegional({
+    spacing: 0.25, range: 32,
+    sampleDelta(x, z) { reads++; return x + 2 * z + version; },
+  });
+  grid.update(36, 0, 36);
+  const initial = reads;
+  const texture = grid["texture"];
+  texture.clearLayerUpdates();
+  grid.invalidateTile(1, 0, 128);
+  grid.update(36, 0, 36);
+  expect(reads).toBe(initial);
+  expect(texture.layerUpdates.size).toBe(0);
+  // Move one block along each axis. Both strips share one corner page.
+  grid.update(40, 0, 40);
+  expect(texture.layerUpdates.size).toBe(17);
+  expect(grid.capture()(39.875, 39.875, 0)).toBe(119.625);
+  grid.update(92, 0, 36);
+  version++;
+  grid.invalidateTile(0, 1, 64);
+  grid.update(92, 0, 36);
+  expect(grid.capture()(92, 36, 0)).toBe(165);
+  grid.dispose();
+});
+
 test("regional samples stay on the same lattice through moves, edits and a teleport", () => {
   let reads = 0, version = 1;
   const grid = new TerrainRegional({

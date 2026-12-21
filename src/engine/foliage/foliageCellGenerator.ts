@@ -1,7 +1,7 @@
 // Ported from Forge WebGL src/scene/foliageCellGenerator.ts @ forge-webgl-final (04b5fb23); same-thread generator only (the worker one is phase 5c F2, outside src/engine).
 import type { TerrainQueryDef } from "../terrain/terrainHeightQuery.ts";
 import { coastBandNear } from "../terrain/coastSampler.ts";
-import { formationBounds, type TerrainGeology } from "../terrain/terrainGeology.ts";
+import { formationBounds, type GeologyFormation, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import type { RoadGround } from "../terrain/roadGround.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
@@ -29,6 +29,29 @@ export function foliageGeneratorTerrain(def: FoliageGeneratorTerrainDef): Foliag
   };
 }
 
+// Formation lists belong to a terrain version. Keep the original order and
+// precision, and apply the current world offset at query time.
+const footprintBounds = new WeakMap<GeologyFormation[], Float64Array>();
+
+function formationsIn(boxes: GeologyFormation[], ox: number, oz: number, x0: number, z0: number, x1: number, z1: number) {
+  let bounds = footprintBounds.get(boxes);
+  if (!bounds || bounds.length !== boxes.length * 4) {
+    bounds = new Float64Array(boxes.length * 4);
+    for (let i = 0; i < boxes.length; i++) {
+      const { min, max } = formationBounds(boxes[i]!);
+      bounds.set(min, 4 * i);
+      bounds.set(max, 4 * i + 2);
+    }
+    footprintBounds.set(boxes, bounds);
+  }
+  const hits: GeologyFormation[] = [];
+  for (let i = 0; i < bounds.length; i += 4) {
+    if (bounds[i]! + ox <= x1 && bounds[i + 2]! + ox >= x0 &&
+        bounds[i + 1]! + oz <= z1 && bounds[i + 3]! + oz >= z0) hits.push(boxes[i / 4]!);
+  }
+  return hits;
+}
+
 /** Send only the footprints a cell or block job can sample, including its anchor search. */
 export function foliageFormationRegion(
   geology: TerrainGeology | undefined, rule: FoliageRuleParams, x: number, z: number, span: number,
@@ -38,11 +61,8 @@ export function foliageFormationRegion(
   const { around, clear = [] } = rule;
   const reach = Math.max(0, ...(around?.anchors ?? []).map(({ type }) => foliageAnchorReach(around!, type)),
     ...clear.map(({ type }) => foliageAnchorReach({ anchors: clear, inner: 0, outer: 0 }, type)));
-  const formations = geology.formations?.filter((box) => {
-    const { min, max } = formationBounds(box);
-    return min[0] + ox <= x + span + reach && max[0] + ox >= x - reach
-      && min[1] + oz <= z + span + reach && max[1] + oz >= z - reach;
-  }) ?? [];
+  const formations = geology.formations
+    ? formationsIn(geology.formations, ox, oz, x - reach, z - reach, x + span + reach, z + span + reach) : [];
   const { offset } = geology;
   const coast = geology.coast && coastBandNear(geology.coast, x + span / 2 - ox, z + span / 2 - oz, span / 2 + reach)
     ? geology.coast : undefined;

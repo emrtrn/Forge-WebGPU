@@ -10,6 +10,7 @@ import type { SurfaceRegion } from "./surfaceRegions.ts";
 import type { TerrainWorldBounds, WorldTerrainDef, WorldTerrainSpline } from "./terrainTypes.ts";
 
 const CELL = 12;
+const CORRIDOR_CELL = 4;
 const fade = (away: number, width: number) => away <= 0 ? 1 : width <= 0 ? 0 : 1 - smoothstep(0, width, away);
 
 function vector({ start: a, end: b }: LandscapeSplineSubSegment) {
@@ -24,7 +25,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
   const vectors = pieces.map(vector);
   const stations = new Map<LandscapeSplinePolylineSample, { piece: LandscapeSplineSubSegment; from: number; index: number }>();
   const partOf = roadPartOf(pieces);
-  const ditches = new DitchIndex(pieces.filter(p => p.segment.deform?.enabled), CELL);
+  const ditches = new DitchIndex(pieces.filter(p => p.segment.deform?.enabled), CORRIDOR_CELL);
   const boxes: TerrainWorldBounds[] = [];
   const bridgeEnds: number[] = [];
   let length = 0;
@@ -43,9 +44,9 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     stations.set(wide, { piece, from: length, index: i });
     length += vectors[i]!.length;
     return { segment, start: wide, end: { ...end, width: wide.width, falloff: 0 } };
-  }), CELL);
+  }), CORRIDOR_CELL);
 
-  function sample(x: number, z: number) {
+  function sample(x: number, z: number, heightOnly = false) {
     const hit = index.sample(x, z);
     if (!hit) return null;
     const { segment, t } = hit;
@@ -59,7 +60,8 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const across = (ox * dir.z - oz * dir.x < 0 ? -1 : 1) * distance;
     const width = mix(start.width, end.width, t), falloff = mix(start.falloff, end.falloff, t);
     const along = from + dir.length * t;
-    const bridgeDistance = Math.min(Infinity, ...bridgeEnds.map(end => Math.abs(along - end)));
+    let bridgeDistance = Infinity;
+    for (const end of bridgeEnds) bridgeDistance = Math.min(bridgeDistance, Math.abs(along - end));
     // A fitted mesh needs the existing approach support. Ease the regional
     // correction out on both sides of the cut, using the saved graded cap.
     const bridgeHold = fade(bridgeDistance - width / 2 - falloff, Math.max(width / 2, falloff));
@@ -69,8 +71,9 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const prev = vectors[i - 1] ?? dir, next = vectors[i + 1] ?? dir;
     const turn = (prev.x * next.z - prev.z * next.x) / Math.max(1e-6, prev.length * next.length);
     const wear = Math.min(1, Math.abs(slope) * 3 + Math.abs(turn) * 2);
-    const noise = (valueNoise(x / 2.8, z / 2.8) - 0.5) * 0.56 + (valueNoise(x / 0.48, z / 0.48) - 0.5) * 0.24;
     const mesh = segment.mesh?.enabled ? segment.mesh : undefined;
+    const noise = heightOnly && mesh ? 0 :
+      (valueNoise(x / 2.8, z / 2.8) - 0.5) * 0.56 + (valueNoise(x / 0.48, z / 0.48) - 0.5) * 0.24;
     const edge = distance - width / 2;
     // Finish the bank inside the authored falloff. On a fill, blending to the
     // low ground before the lip even peaks would swallow the entire shoulder.
@@ -88,7 +91,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const strips = mesh?.clear;
     // Keep the centre clear right up to the mesh clearance strips. Blend
     // towards the outside only. The two wheel surfaces own their relief.
-    const mask = strips && strips.length > 1 ? Math.max(...strips.map(([lo, hi]) => {
+    const mask = !heightOnly && strips && strips.length > 1 ? Math.max(...strips.map(([lo, hi]) => {
       const inner = hi < 0 ? hi - across : across - lo;
       const outer = hi < 0 ? lo - across : across - hi;
       return smoothstep(0, Math.min(0.15, (hi - lo) / 2), inner) * fade(outer, Math.min(0.55, paintFalloff));
@@ -96,7 +99,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const shift = noise * (1 + wear) * Math.min(1, paintFalloff, paintWidth * 0.5);
     // Leave a wider range of partially painted soil for plants at the rim.
     // The full-strength centre and the authored outer extent stay intact.
-    const coverage = fade(distance - paintWidth / 2 - shift, paintFalloff) ** (mesh ? 1.35 : 1.8) * mask
+    const coverage = heightOnly ? 0 : fade(distance - paintWidth / 2 - shift, paintFalloff) ** (mesh ? 1.35 : 1.8) * mask
       * smoothstep(0, Math.max(0.25, Math.min(1.5, paintFalloff)), bridgeDistance);
     const strength = paint?.enabled ? paint.strength : 0;
     return {
@@ -203,7 +206,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
         const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
         const protection = { height: 0, paint: 0 };
         for (const corridor of candidates ?? []) {
-          const hit = corridor.sample(x, z);
+          const hit = corridor.sample(x, z, geometry);
           if (hit) hits.push(hit);
         }
         if (geometry) {

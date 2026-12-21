@@ -595,13 +595,14 @@ export class TerrainView {
 
   /** Streaming changed tile `key`'s residency; the global map never changes (Forge's refreshTile). */
   refreshTile(key: string): void {
-    this.regional?.grid?.invalidate();
+    const { x, z } = parseTileKey(key)!;
+    const span = this.def.tileQuads * this.def.spacing;
+    this.regional?.grid?.invalidateTile(x, z, span);
     this.bounds.refreshTile(key);
     this.active.delete(key);
     const uploaded = this.uploaded.delete(key);
     if (uploaded || this.regionalPaint) this.invalidateSurface(key, undefined, uploaded);
     this.pool.release(key);
-    const { x, z } = parseTileKey(key)!;
     if (this.allResident && this.source.tile(x, z)) this.makeResident(key);
     // A neighbour arriving / leaving changes central differences along the seam: re-uploaded at the next update.
     for (let dz = -1; dz <= 1; dz += 1) {

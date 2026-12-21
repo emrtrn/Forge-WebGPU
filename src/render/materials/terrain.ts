@@ -352,8 +352,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
     ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed, input.roadLayer)
     : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer);
-  const { albedo: paintedAlbedo, roughness: paintedRoughness, normalSum, painted, total, response,
+  const { albedo: paintedAlbedo, roughness: paintedRoughness, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
+  const normalSum = input.roadLayer === undefined ? composite.normalSum : composite.normalSum.toVar();
   const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
   const heightGradient = (height: AnyNode): AnyNode => {
     const dx = dFdx(height), dy = dFdy(height);
@@ -595,8 +596,14 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // Three reads colorNode.a even for opaque casters. Terrain alpha is always
   // one. Keep the layer, weather and water graphs out of the shadow fragment
   // shader while retaining the hole mask and displaced vertices in both passes.
-  material.colorNode = Fn(([lit]: AnyNode[], builder: { material?: { isShadowPassMaterial?: boolean } }) =>
-    builder.material?.isShadowPassMaterial ? vec4(1) : lit)(material.colorNode);
+  material.colorNode = Fn(([lit]: AnyNode[], builder: { material?: { isShadowPassMaterial?: boolean } }) => {
+    if (builder.material?.isShadowPassMaterial) return vec4(1);
+    // Build the shared road composite before the conditional track / weather
+    // paths. Otherwise TSL emits paint and relief again in each branch.
+    paint?.result.toStack();
+    if (input.roadLayer !== undefined) normalSum.toStack();
+    return lit;
+  })(material.colorNode);
   let probe: THREE.MeshBasicNodeMaterial | null = null;
   const paintProbes: THREE.MeshBasicNodeMaterial[] = [];
   return {

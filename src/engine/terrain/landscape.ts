@@ -551,6 +551,7 @@ function corridorInfluence(distance: number, halfWidth: number, falloff: number)
 
 /** Landscape-local reach box of one sub-segment's corridor (centerline + falloff). */
 function subSegmentReachBox(sub: LandscapeSplineSubSegment): {
+  reach: number;
   minX: number;
   minZ: number;
   maxX: number;
@@ -563,6 +564,7 @@ function subSegmentReachBox(sub: LandscapeSplineSubSegment): {
   const bx = sub.end.position[0];
   const bz = sub.end.position[2];
   return {
+    reach,
     minX: Math.min(ax, bx) - reach,
     minZ: Math.min(az, bz) - reach,
     maxX: Math.max(ax, bx) + reach,
@@ -589,7 +591,11 @@ const CORRIDOR_INDEX_MAX_BUCKETS = 1 << 18;
  * to the earliest, because buckets keep insertion (i.e. polyline) order.
  */
 export class SplineCorridorIndex {
-  private readonly buckets: (LandscapeSplineSubSegment[] | undefined)[];
+  private readonly buckets: (Array<{
+    sub: LandscapeSplineSubSegment;
+    ax: number; az: number; dx: number; dz: number; lengthSq: number;
+    reach: number;
+  }> | undefined)[];
   private readonly bucketSize: number;
   private readonly gridX: number;
   private readonly gridZ: number;
@@ -644,6 +650,11 @@ export class SplineCorridorIndex {
     this.buckets = new Array(gridX * gridZ);
     for (const [index, box] of boxes.entries()) {
       const sub = subSegments[index]!;
+      const { start, end } = sub;
+      const ax = start.position[0], az = start.position[2];
+      const dx = end.position[0] - ax, dz = end.position[2] - az;
+      const { reach } = box;
+      const entry = { sub, ax, az, dx, dz, lengthSq: dx * dx + dz * dz, reach };
       const x0 = Math.max(0, Math.floor((box.minX - minX) / size));
       const x1 = Math.min(gridX - 1, Math.floor((box.maxX - minX) / size));
       const z0 = Math.max(0, Math.floor((box.minZ - minZ) / size));
@@ -652,8 +663,8 @@ export class SplineCorridorIndex {
         for (let x = x0; x <= x1; x += 1) {
           const key = z * gridX + x;
           const bucket = this.buckets[key];
-          if (bucket) bucket.push(sub);
-          else this.buckets[key] = [sub];
+          if (bucket) bucket.push(entry);
+          else this.buckets[key] = [entry];
         }
       }
     }
@@ -678,16 +689,15 @@ export class SplineCorridorIndex {
     if (!candidates) return null;
     let best: SplineCorridorSample | null = null;
     let bestDistance = Infinity;
-    for (const { segment, start, end } of candidates) {
-      const ax = start.position[0];
-      const az = start.position[2];
-      const dx = end.position[0] - ax;
-      const dz = end.position[2] - az;
-      const lengthSq = dx * dx + dz * dz;
+    for (const { sub, ax, az, dx, dz, lengthSq, reach } of candidates) {
       const t = lengthSq <= 1e-9 ? 0 : Math.min(1, Math.max(0, ((localX - ax) * dx + (localZ - az) * dz) / lengthSq));
-      const closestX = ax + dx * t;
-      const closestZ = az + dz * t;
-      const distance = Math.hypot(localX - closestX, localZ - closestZ);
+      const x = localX - (ax + dx * t), z = localZ - (az + dz * t);
+      // A full-strength hit can only lose to a nearer piece. Keep the
+      // original hypot and tie order for contenders, including roundoff.
+      const limit = best?.influence === 1 ? Math.min(bestDistance, reach) : reach;
+      if (x * x + z * z > limit * limit * (1 + 1e-12)) continue;
+      const { segment, start, end } = sub;
+      const distance = Math.hypot(x, z);
       const halfWidth = (start.width + (end.width - start.width) * t) / 2;
       const falloff = start.falloff + (end.falloff - start.falloff) * t;
       const influence = corridorInfluence(distance, halfWidth, falloff);

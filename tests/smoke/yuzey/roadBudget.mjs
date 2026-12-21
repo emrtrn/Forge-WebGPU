@@ -1,6 +1,7 @@
 // FORGE_SMOKE_PORT=... node tests/smoke/yuzey/roadBudget.mjs <run> <label> [scene ...]
 // FORGE_ROAD_VARIANTS=legacy,regional FORGE_ROAD_PROFILE=high FORGE_ROAD_WEBGL=1
 // FORGE_ROAD_TUNING=original|distance|spacing tests just the road settings on High.
+// FORGE_ROAD_DIAG=1 adds a Chrome CPU profile for each segment (diagnostic runs only).
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -18,7 +19,8 @@ const profile = process.env.FORGE_ROAD_PROFILE ?? "high";
 const variants = process.env.FORGE_ROAD_VARIANTS?.split(",");
 const webgl = process.env.FORGE_ROAD_WEBGL === "1";
 const tuning = process.env.FORGE_ROAD_TUNING;
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, viewport: SMOKE_VIEWPORT, cases: [] };
+const diagnose = process.env.FORGE_ROAD_DIAG === "1";
+const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -65,9 +67,17 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
             await page.waitForTimeout(2500);
             await settle(page, false);
           }
+          if (diagnose) {
+            await cdp.send("Profiler.enable");
+            await cdp.send("Profiler.start");
+          }
           const before = await cdp.send("Performance.getMetrics");
           const result = await measure(page, segment);
           const after = await cdp.send("Performance.getMetrics");
+          if (diagnose) {
+            const { profile } = await cdp.send("Profiler.stop");
+            await writeFile(join(output, `${name}-${variant}-${segment.id}.cpuprofile`), JSON.stringify(profile));
+          }
           const summary = summarize(result);
           const delta = key => 1000 * (after.metrics.find(metric => metric.name === key).value - before.metrics.find(metric => metric.name === key).value);
           summary.taskMsPerFrame = delta("TaskDuration") / summary.frameMs.samples;
@@ -108,7 +118,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
 function summarize({ samples, witnesses }) {
   const values = (rows, key) => stats(rows.map(sample => sample[key]).filter(Number.isFinite));
   return {
-    ...Object.fromEntries(["frameMs", "submitMs", "terrainMs"].map(key => [key, values(samples, key)])),
+    ...Object.fromEntries(["frameMs", "callbackMs", "submitMs", "terrainMs", "paintMs", "gridMs"].map(key => [key, values(samples, key)])),
     ...Object.fromEntries(["gpuMs", "triangles", "drawCalls", "jsHeapBytes"].map(key => [key, values(witnesses, key)])),
   };
 }
@@ -117,7 +127,8 @@ async function installUploads(page) {
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(10000);
     let textureBytes = 0, bufferBytes = 0;
-    window.__roadUploads = () => ({ textureBytes, bufferBytes });
+    const textures = {};
+    window.__roadUploads = () => ({ textureBytes, bufferBytes, textures: { ...textures } });
     const queue = globalThis.GPUQueue?.prototype;
     if (!queue) return;
     const { writeTexture, writeBuffer } = queue;
@@ -125,7 +136,10 @@ async function installUploads(page) {
       const [, data, layout, size] = args;
       const rows = layout.rowsPerImage ?? (size.height ?? size[1] ?? 1);
       const depth = size.depthOrArrayLayers ?? size[2] ?? 1;
-      textureBytes += Math.min(data.byteLength, layout.bytesPerRow ? layout.bytesPerRow * rows * depth : data.byteLength);
+      const bytes = Math.min(data.byteLength, layout.bytesPerRow ? layout.bytesPerRow * rows * depth : data.byteLength);
+      textureBytes += bytes;
+      const t = args[0].texture, key = `${t.format}:${t.width}x${t.height}x${t.depthOrArrayLayers}`;
+      textures[key] = (textures[key] ?? 0) + bytes;
       return writeTexture.apply(this, args);
     };
     queue.writeBuffer = function (...args) {
@@ -144,6 +158,20 @@ async function installRouteProbe(page, tuning) {
     const tag = taggedTerrainViews(host.world.scene)[0];
     if (!tag) throw new Error("No terrain view");
     const view = tag.view;
+    // Time only the rAF callback that actually submits a frame, including simulation.
+    const raf = window.requestAnimationFrame.bind(window);
+    let submitted = false, callbackMs = 0;
+    const frame = host.frame;
+    host.frame = function (...args) {
+      submitted = true;
+      return frame.apply(this, args);
+    };
+    window.requestAnimationFrame = callback => raf(time => {
+      submitted = false;
+      const start = performance.now();
+      callback(time);
+      if (submitted) callbackMs = performance.now() - start;
+    });
     if (tuning) {
       const candidates = {
         original: { geometryRange: 48, paintSpans: [64, 128, 256], paintQuads: 64 },
@@ -159,7 +187,18 @@ async function installRouteProbe(page, tuning) {
     const streams = terrainStreamingProbes(host.world.scene).map(probe => probe.stream);
     const { update } = view;
     let terrainMs = 0;
+    const parts = { paintMs: 0, gridMs: 0 };
+    for (const [name, part] of [["paintMs", view.regionalPaint], ["gridMs", view.regional?.grid]]) {
+      if (!part) continue;
+      const original = part.update;
+      part.update = function (...args) {
+        const start = performance.now();
+        original.apply(this, args);
+        parts[name] = performance.now() - start;
+      };
+    }
     view.update = function (...args) {
+      parts.paintMs = parts.gridMs = 0;
       const start = performance.now();
       update.apply(this, args);
       terrainMs = performance.now() - start;
@@ -181,7 +220,7 @@ async function installRouteProbe(page, tuning) {
         colliderBytes, colliders, resourceBytes, ...window.__roadUploads(),
         gpuLiveBytes: gpu.liveBytes, gpuTextureBytes: gpu.textureBytes, gpuPeakBytes: gpu.peakBytes };
     };
-    window.__roadBudget = { host, tag, snapshot, terrainMs: () => terrainMs };
+    window.__roadBudget = { host, tag, snapshot, timings: () => ({ terrainMs, callbackMs, ...parts }) };
   }, tuning);
 }
 
@@ -216,7 +255,7 @@ function measure(page, segment) {
       now = await next();
       ms = now - started;
       visible &&= !document.hidden;
-      samples.push({ frameMs: now - previous, submitMs: probe.host.renderSubmitMs, terrainMs: probe.terrainMs() });
+      samples.push({ frameMs: now - previous, submitMs: probe.host.renderSubmitMs, ...probe.timings() });
       previous = now;
       const value = canvas.getAttribute("data-forge-perf");
       if (value && value !== witness) { witnesses.push(JSON.parse(value)); witness = value; }

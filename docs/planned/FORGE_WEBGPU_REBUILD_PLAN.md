@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.43 · 2026-12-21 — [Yüzey.7](#yuzey-7) 1 / 2 / 4 km yol maliyetleri, kalite profilleri ve WebGL2 geri dönüşü ölçüldü. TGE kontrol rotaları bütçede. Yollu 1 km Valley ve 4 km Valley'nin kare süresi aşımı açık.
+**Güncelleme** v3.44 · 2026-12-21 — [Yüzey.7](#yuzey-7) High ayrıntısı korunarak bölgesel yolun GPU çizimi, arazi güncellemesi ve doku aktarımı azaltıldı. TGE kontrolleri bütçede. Yollu Valley 1 ve 4 km'de kare bütçesi açık.
+
+**Önceki güncelleme** v3.43 · 2026-12-21 — [Yüzey.7](#yuzey-7) 1 / 2 / 4 km yol maliyetleri, kalite profilleri ve WebGL2 geri dönüşü ölçüldü. TGE kontrol rotaları bütçede. Yollu 1 km Valley ve 4 km Valley'nin kare süresi aşımı açık.
 
 **Önceki güncelleme** v3.42 · 2026-12-20 — [Yüzey.6](#arazi-yuzeyi) ortak yol yüzeyinin fizik, bitki, hava, iz, su birikintisi ve kayıt davranışı doğrulandı. Kullanıcı kontrollü yürüyüşü ve sürüşü kabul etti. Yüzey.7 maliyet ve kalite ölçümü bekliyor.
 
@@ -1374,6 +1376,43 @@ Yerel ham veriler ve çekimler `.forge-cache/yuzey7/{before,distance,spacing,fin
 
 **Odaklı doğrulama.** Altı pakette 41 birim testi, profil geçişi ve iki WebGL2 tarayıcı koşusu, tarayıcı TypeScript denetimi ve diff kontrolü geçti. Yüzey.7'nin ölçüm işleri tamamlandı. Yollu 1 km Valley'nin ve 4 km Valley'nin kare bütçesi ile PriWild High'ın WebGL2 Play açılışı açık.
 
+**21 Aralık 2026 · Valley darboğazları ve düzeltmeler.** Yukarıdaki tablolarda geçen “önceki” ve “bölgesel” iki ayrı yol kaydıdır. Aşağıdaki karşılaştırmada her kayıt kendi ilk ölçümüyle eşleştirildi. Aynı yerel proje kopyaları, `generation.json` kamera anahtarları, 10 sn ısınma, RTX 3060, Chrome 159.0.8154.108, gerçek WebGPU, High, 1920 × 1080 ve DPR 1 kullanıldı. Kalite uyarlaması kapalı. High geometri aralığı 25 cm, menzil 32 m, boya pencereleri 32 / 64 / 128 m ve örnek aralıkları 25 / 50 / 100 cm olarak kaldı.
+
+- **1 km GPU.** Yürüyüş başlangıcında bölgesel kayıt açıkken yalnız arazi çizim bileşenleri ayrıldı. Her adımda ilk 14 kare atıldı, 60 sabit adımın GPU çizim ortalaması alındı. Temel arazi 10,49 ms, yol materyaliyle 14,07 ms, geometri de eklenince 15,73 ms, boyayla birlikte 16,27 ms ölçüldü. Tam görünümü geri kurunca 16,25 ms elde edildi. Bunlar tüm sahne süreleridir. Malzeme ve boya sonuçlarını iz ve hava dallarından önce bir kez hesaplatınca üretilen ana fragment shader'ında boya penceresi hesabı tek kopyaya indi. Tam görünüm aynı pozda 12,10 ms sürdü.
+- **1 km sürüş.** İlk kayıtta arazi 6,73 ms idi. Ayrı CPU profilli koşuda 7,16 ms'nin 3,43 ms'si yükseklik ızgarasına, 2,61 ms'si boyaya gitti. Spline koridoru sorgusu CPU örneklerinin %16,4'ünü tek başına aldı. Alt parça vektörleri artık bir kez hesaplanıyor. Kazanamayacak adaylar kesin mesafe hesabından önce eleniyor. Yükseklik sorgusu boya şeritlerini işlemiyor. LOD komşuluğunda sayısal anahtar kullanılıyor. Son sürüşte arazi 2,59 ms, ızgara 0,60 ms ve boya 1,29 ms. Boya p95'i 9,40 ms, ızgara p95'i 6,10 ms. Aynı karede gerçekleşmeleri gerekmediği için p95 değerleri toplanmaz.
+- **Doku aktarımı.** Kaydırma sırasında 288 × 288 RG32F dokunun tamamı yeniden yükleniyordu. Yeni dizide her 32 × 32 sayfa dört 16 × 16 blok içeriyor. Örtüşen örnekler yerinde kalıyor, boşalan bloklar temizleniyor ve yalnız değişen sayfalar yükleniyor. Uzak tile değişimleri pencereyi sıfırlamıyor. 1 km sürüşte RG32F yazımı 55,05 → 4,72 MiB, boya dizisi 3,07 → 3,07 MiB. İlk değerler biçime göre sayaç eklenen teşhis koşusundan. 4 km uçuşta iki ölçümde de sıfır boya sayfası yüklenirken RG32F yazımı 165,16 → 0 MiB oldu. Sürüşte 112,01 → 9,27 MiB ölçüldü.
+- **4 km CPU.** Chrome CPU profilli eski / bölgesel çiftte motorun rAF işleyicisi p95'i 22,70 / 24,50 ms, uçuşta 23,90 / 25,00 ms oldu. Uçuşta bu p95'e ulaşan veya aşan işleyiciler ortalama 32,09 / 35,39 ms sürdü. Bunun 20,48 / 23,37 ms'si çizim gönderimi, 1,08 / 2,09 ms'si arazi güncellemesi. Uçuşun tamamında render pipeline CPU örneklerinin %43,5 / %41,6'sını, GPU güdümlü görünürlük hazırlığı %13,5 / %13,0'ını, bitki hücreleri için jeolojik oluşum seçimi %9,8 / %10,1'ini aldı. İki kolda da her hücre isteğinde 2.302 kutunun sınırları tekrar hesaplanıyordu. Artık oluşum listesi başına sınırlar bir kez hesaplanıyor. Valley 4 km verisiyle 64 m'lik 4.096 hücrenin bağımsız Node karşılaştırmasında aynı sırada 2.901 eşleşme alındı. Isınmış sorguların toplamı 529,26 → 32,93 ms oldu (`y7ref/formation.json`). Bu süre ayrı bir sorgu deneyi, kare kazancı olarak yorumlanamaz.
+
+**Tekrar ölçümü.** Son koşuda CPU örnekleyicisi kapalı. Ana iş parçacığı ortalaması kesitlerin kare sayılarıyla ağırlıklandırılmış Chrome `TaskDuration` farkı. İşleyici p95'i motorun simülasyon ve gönderimi kapsayan rAF çağrısında geçen duvar süresi. Tarayıcının bu çağrı dışındaki işleri ve rAF aralığı ayrı. Gönderim GPU beklemesi içerebilir. GPU çizimi yuvarlanan ortalama, compute rota sonundaki sabit poz ölçümüdür. Süreler ms.
+
+| Sahne | Kare ort. / p95 / p99 ilk → son | Son CPU ana ort. / işleyici p95 / gönderim ort. | Son GPU çizim / compute ort. | Son arazi ort. / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| TGE Coast | 4,20 / 6,20 / 13,60 → 4,58 / 7,00 / 9,40 | 4,56 / 5,30 / 2,24 | 2,59 / 0,34 | 0,08 / 0,20 |
+| TGE Valley | 5,00 / 8,70 / 10,80 → 4,61 / 6,10 / 7,50 | 4,62 / 5,60 / 3,48 | 2,29 / 0,40 | 0,06 / 0,10 |
+| Valley 1 km eski | 12,92 / 17,40 / 32,90 → 12,55 / 16,70 / 32,10 | 12,58 / 15,80 / 10,26 | 8,37 / 0,78 | 0,13 / 0,30 |
+| Valley 1 km bölgesel | 19,20 / 35,50 / 53,00 → 14,46 / 31,40 / 34,60 | 14,49 / 21,50 / 10,49 | 10,58 / 0,77 | 1,59 / 8,70 |
+| Valley 4 km eski | 15,04 / 32,30 / 41,20 → 15,57 / 33,00 / 45,30 | 15,59 / 22,40 / 11,35 | 7,91 / 0,66 | 0,29 / 0,50 |
+| Valley 4 km bölgesel | 16,13 / 33,20 / 45,10 → 14,06 / 30,60 / 36,90 | 14,06 / 19,60 / 9,73 | 8,86 / 0,63 | 0,92 / 3,30 |
+
+**Rota aktarımı.** Daha fazla kare çizildiğinde toplam buffer yazımı artabildiği için kare başına miktar da verildi. HTTP sütunu son koşudaki kaynak aktarımıdır.
+
+| Sahne | Doku ilk → son, MiB | Doku farkı, MiB | Buffer ilk → son, MiB | Buffer ilk → son, KiB/kare | HTTP, MiB | Boyanan / yüklenen sayfa |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TGE Coast | 0,26 → 0,26 | 0,00 | 84,28 → 77,98 | 24,17 → 24,37 | 0,05 | 0 / 0 |
+| TGE Valley | 0,26 → 0,26 | 0,00 | 381,76 → 415,99 | 130,31 → 130,91 | 0,05 | 0 / 0 |
+| Valley 1 km eski | 2,45 → 2,45 | 0,00 | 685,88 → 696,27 | 425,92 → 420,14 | 0,19 | 0 / 0 |
+| Valley 1 km bölgesel | 63,37 → 12,10 | -51,27 | 386,22 → 576,17 | 356,30 → 399,73 | 0,19 | 1.058 / 827 |
+| Valley 4 km eski | 114,13 → 114,13 | 0,00 | 2.703,69 → 2.578,69 | 462,51 → 456,45 | 16,18 | 0 / 0 |
+| Valley 4 km bölgesel | 432,24 → 129,83 | -302,41 | 2.734,17 → 3.248,37 | 501,57 → 519,50 | 16,40 | 1.944 / 1.183 |
+
+**Bütçe ve kalan maliyet.** Yolsuz TGE kontrolleri 14 ms ortalama ve 16,6 ms p95 sınırlarını karşıladı. Coast'ta tekil 160,20 ms kare de görüldü. Yollu 1 km'de eski kolun p95'i sınırın 0,10 ms üzerinde. Bölgesel kol ortalamada 0,46 ms, p95'te 14,80 ms aşıyor. GPU çizim farkı ilk çiftte +6,44 ms iken son çiftte +2,21 ms. Sürüşte işleyici p95'ine ulaşan veya aşan 38 karede ortalama 27,06 ms'nin 13,34 ms'si gönderim, 11,54 ms'si arazi güncellemesiydi. Bunun 9,32 ms'si boya sayfalarına gitti. Yürüyüşte ise aynı ölçüte göre 22,80 ms'nin 18,74 ms'si gönderimdi.
+
+4 km'de iki kol da 14 / 16,6 ms karşılaştırma sınırlarını aşıyor. Son çiftte bölgesel yol ortalama +0,64 ms arazi güncellemesi, +0,95 ms GPU çizimi ve +15,70 MiB doku yazımı getirdi. Eski kolun kare p95'i kendi ilk ölçümünden 0,70 ms yüksek. Son çiftte bölgesel kolun kare p95'i eski koldan 2,40 ms düşük, gönderim ortalaması da 1,62 ms daha kısa. Tek koşu bu farkın yoldan kaynaklandığını göstermiyor. Bölgesel sürüşte arazi 3,02 → 2,05 ms. Uçuşta işleyici p95'ine ulaşan veya aşan karelerde eski / bölgesel işleyici ortalaması 35,46 / 31,72 ms, gönderim 25,03 / 22,88 ms, arazi 1,53 / 1,53 ms. Bölgesel kolun en uzun işleyicisinde 305,10 ms'nin 296,10 ms'si gönderimde, arazi 0,50 ms. Bu sıçramanın nedeni gönderim içinde henüz ayrıştırılmadı. Bölgesel iki sahnede de doku yazımı azalırken kare başına buffer yazımı arttı. Boyanan ve yüklenen sayfa sayıları değişmedi, kesit sonlarında bekleyen sayfa yoktu. Sıradaki Yüzey.7 işi hızlı sürüşte boya üretimindeki yığılmayı azaltmak ve 4 km'de gönderim sıçramalarını görünürlük, çizim hazırlığı ve GPU beklemesi olarak ayırmak.
+
+**Doğrulama sınırı.** On bir dosyada 76 odaklı test, tarayıcı TypeScript denetimi ve başlıklı WebGPU geometri testi geçti. Altı koşuda da sayfa ve kaynak hatası yoktu. GPU ile CPU kot farkı en çok 0,49 mm. Kamera dönüşünde fark sıfır. İlk kodla (`f73d9614`) yeni kodun bölgesel yüzey sorguları, Valley 1 km'de 39.022 ve 4 km'de 136.904 rota ve spline çevresi örneğinde aynı kotu ve aynı katman ağırlıklarını verdi. 1 km son pozunda iki iz ve yeşil orta şerit korunuyor. Yüzey.6'daki kullanıcı kontrollü yürüyüş ve sürüş tekrar edilmedi. PriWild High WebGL2 açılışı açık kaldı.
+
+**Yerel kayıtlar.** `.forge-cache/yuzey7-small/` altında 1 km yol çifti, `.forge-cache/yuzey7/` altında 4 km çifti ve yolsuz kontroller bulunuyor. İlk TGE verisi `before/report.json`, ilk yol çiftleri `final/report.json`. `FORGE_ROAD_DIAG=1` ile alınan profiller `diag/`, yeni ölçümler `optimized/report.json`. 4 km eski kolun ilk tekrarı birim testiyle çakıştığı için tabloda bu kol için yalnız `yuzey7/optimized-isolated/report.json` kullanıldı. Sabit poz deneyleri `yuzey7-small/{stages,paintShared}.json`, yüzey karşılaştırması `y7ref/compare.json`, geometri testi `yuzey2-gpu-3tenXJ/geometryGpu.json`. Her son değer tek bir rota koşusundan geliyor.
+
 <a id="yuzey-c"></a>
 
 #### Grup C · Su, tarım, yerleşim ve elle düzenleme
@@ -1554,6 +1593,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.44 · [Yüzey.7](#yuzey-7) Bölgesel yolun GPU çizimi 1 km'de 15,16 → 10,58 ms, 4 km'de 11,38 → 8,86 ms oldu. Doku yazımı sırasıyla 51,27 ve 302,41 MiB azaldı. TGE Coast ve Valley bütçede. Yollu Valley 1 / 4 km kare p95'i 31,40 / 30,60 ms ile açık.
 
 21 Aralık 2026 — v3.43 · [Yüzey.7](#yuzey-7) WebGPU yol karşılaştırmaları, üretim, bellek ve aktarım sonuçları kaydedildi. High boya dizisi 12,38 MiB'den 0,85 MiB'ye, PriWild bölgesel yol kare p95'i 150,20 ms'den 51,10 ms'ye indi. TGE kontrol rotaları bütçeyi karşıladı. Yollu 1 km ve 4 km Valley için kare bütçesi açık.
 
