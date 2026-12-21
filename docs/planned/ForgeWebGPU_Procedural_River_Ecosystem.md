@@ -400,6 +400,8 @@ PRE-01…15 mevcut iş kimlikleridir. Harfli alt işler aynı konunun farklı te
 | G · Son kabul | C–F kanıtları | Tüm kadrajlar, hareket, bütçe ve geriye uyum | 1–3 toplamı |
 | H · Ayrı seçenek | Yeni ada veya yan kanal topolojisi için kapsam kararı | PRE-14b fizibilitesi | 3, ana teslim dışında |
 
+**21.12.2026 sırası.** [Yüzey.8](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-8) PRE-06d ile birlikte PRE-09c’yi, PRE-06c / PRE-11e’yi, PRE-12b’nin World Builder üretim kısmını ve PRE-13e’nin Forest ölçümünü taşır. PRE-12b’nin editör yoğunluk ayarları, PRE-12c ve PRE-03b / PRE-13c Faz D’de, bitki işleri (PRE-07a–c, 08, 09b, 11c) su görünümü seçildikten sonra Faz E’de, PRE-11d, 14a, 15 ve 13d kendi fazlarında kalır.
+
 Yüzey.8 / PRE-06d, ana plandaki bölgesel arazi ve yol kabulünden sonra uygulanır. PRE-09c ilk su denemesini mevcut yatakta yapabilir. Yeni yatak hazır olduğunda su ve habitat çekimleri tekrar alınır, PRE-06c / PRE-11e boyuna geçiş kabulü gerçek kesitler üzerinden tamamlanır.
 
 ### Faz A — Referans sahneleri ve başlangıç ölçümü

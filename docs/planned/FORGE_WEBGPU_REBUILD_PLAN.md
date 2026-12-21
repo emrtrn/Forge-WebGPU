@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.48 · 2026-12-21 — [Yüzey.8](#yuzey-8) nehir yatakları dört dilime ayrıldı, kararlar ve başlangıç aralıkları yazıldı. Sırada 8.1 kesit çözücüsü ve makro yatak. Yüzey.7 performans kabulü açık.
+**Güncelleme** v3.49 · 2026-12-21 — [Yüzey.8](#yuzey-8) beş dilim oldu. PRE-09c su görünümü, PRE-06c / 11e boyuna geçiş, PRE-12b'nin üretim kısmı ve Forest GPU ölçümü nehir yataklarıyla birlikte ele alınacak. 8.1 uygulamada.
+
+**Önceki güncelleme** v3.48 · 2026-12-21 — [Yüzey.8](#yuzey-8) nehir yatakları dilimlere ayrıldı, kararlar ve başlangıç aralıkları yazıldı. Yüzey.7 performans kabulü açık.
 
 **Önceki güncelleme** v3.47 · 2026-12-21 — [Yüzey.7](#yuzey-7) 4 km bölgesel rotada asenkron shader grafiği kurulumları 408'den 216'ya indi. Altı temiz koşu ortalamada bütçede. 1 km bölgesel, 4 km eski ve 4 km bölgesel kare p95'i 29,70 / 28,60 / 29,10 ms ile açık. Üçünde de p99 yükseldi.
 
@@ -1672,14 +1674,17 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 - [ ] Yatak geometrisi, su şeridi, gerçek yerel derinlik, ıslak sınır, fizik, kıyı boyası ve habitat aynı tabanı kullansın. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet. Sabit genişliğe dayanan yakın yerleşim ve yol kararlarını yerel koridorla karşılaştır. Kamera ayrıntı seviyesi su sınırını veya fizik tabanını değiştirmesin.
 - [ ] Temperate River 37687 kıvrımı, PriWild, PriVillage'da köprü altı ve düşü içeren ek örneği incele. İkinci seed/profilde tekrarla. Akış boyunca su kotunu, gerçek ıslak genişliği ve derinlik değişimini, kıyıya dik kesitlerde derin eksenin konumunu, ıslak sınırı ve çarpışmayı ölç. [PRE-09c](ForgeWebGPU_Procedural_River_Ecosystem.md#su-gorunumu) su adayını yeni yatakla birlikte yeniden incele.
 
-**21 Aralık 2026 · Uygulama planı.** Kesitler, bugünkü nehir çözümünün (hat, su kotu, düşüler) üstüne eklenir. İş dört dilimde ilerler. Her dilim kendi başına çalışır, ölçülür ve commit'lenir.
+**21 Aralık 2026 · Uygulama planı.** Kesitler, bugünkü nehir çözümünün (hat, su kotu, düşüler) üstüne eklenir. İş beş dilimde ilerler. Her dilim kendi başına çalışır, ölçülür ve commit'lenir.
 
 | Dilim | İçerik | Çıkış |
 |---|---|---|
 | 8.1 · Kesitler ve makro yatak | Saf kesit çözücüsü, 2 m tabana asimetrik kazı, spline genişliği, sabit `course.width` okuyan yerleşim / boya / kaya kuralları, brief sürümü, ölçüm raporu | Dört dünyada önce / sonra kesit ve boyuna grafik. Eski brief aynı baytları verir |
-| 8.2 · Bölgesel yatak | Kayıtlı kesit parçası, 0,5 m ince ayrıntı bölgesi, çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir |
-| 8.3 · Yatak örtüsü | Derinlik, eğim ve iç / dış kıyıya göre yatak ve kaya boyası, 4c dere yatağı materyali, habitat denetimi | Çakıl rafı ve dış kıyı renkten de okunur |
-| 8.4 · Ölçüm ve kabul | Yürüyüş, köprü altı, düşü, maliyet, ikinci tohum / profil, PRE-09c su adayı | Görsel kabul kullanıcıda |
+| 8.2 · Bölgesel yatak ve yerel akış | Kayıtlı kesit parçası, 0,5 m ince ayrıntı bölgesi, çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi. Kesit alanından türetilen yerel hız çarpanı (PRE-09c'nin akış verisi) | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir. Daralmada hız artar, cepte azalır |
+| 8.3 · Su görünümü (PRE-09c) | Gölün su sütunu, dalga ve filtre işlevlerini ortaklaştırma, A0 / A / B karşılaştırması 37687'de, seçilen adayın yeni yatakta ve yerel akıntıyla kontrolü | Sığ geçiş ve derin cep sudan okunur, gölün kabul edilmiş görünümü aynı kalır |
+| 8.4 · Yatak örtüsü ve habitat (PRE-06c / 11e, PRE-12b'nin üretim kısmı) | Derinlik, eğim ve iç / dış kıyıya göre boya, 4c dere yatağı materyali. World Builder nehirlerine gölde olduğu gibi örtüden gelen ekosistem profili ve tohumu, brief'te kapatma. Sığ geçiş → derin cep → akış → çakıl bankı → sakin cep habitat dizisi | Yeni üretilen dünyada nehir kıyısı boş değil, habitat gerçek kesite uyuyor |
+| 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
+
+**PRE işlerinin sırası.** Aynı kesit verisini kullanan veya yatağın okunmasını belirleyen işler yukarıdaki dilimlere alındı. İki eksik kodda doğrulandı. World Builder göllere ekosistem yazıyor, nehirlere yazmıyor. Su şeridinin hız çarpanı hiçbir yerde beslenmiyor, bütün nehirde 1. Kalanlar [PRE planında](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) kendi sırasında duruyor.
 
 | Karar | Seçim | Gerekçe |
 |---|---|---|
@@ -1864,6 +1869,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.49 · [Yüzey.8](#yuzey-8) Beş dilim. PRE-09c, PRE-06c / 11e, PRE-12b'nin üretim kısmı ve PRE-13e'nin Forest ölçümü bu işe bağlandı.
 
 21 Aralık 2026 — v3.48 · [Yüzey.8](#yuzey-8) Uygulama planı yazıldı. Dört dilim, altı karar (Y8-K1–K6) ve kesit aralıkları. Uygulama 8.1 ile başlıyor.
 
