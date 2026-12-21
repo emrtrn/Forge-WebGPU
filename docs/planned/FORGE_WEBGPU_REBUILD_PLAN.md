@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.50 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.1 kesitler ve makro yatak uygulandı (`803abf0e`). Yeni dünyalarda nehirler yerel genişlik, derinlik ve asimetrik kesitle oyuluyor. 8.2 uygulamada.
+**Güncelleme** v3.51 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.2 uygulandı (`2d22c98d`, `42586782`, `e2b3bdb6`). Kayıtlı 0,5 m yatak ayrıntısını çizim, fizik, su, bitki ve su birikintisi birlikte okuyor. Akış hızı yerel kesitten geliyor. Sırada 8.3 su görünümü.
+
+**Önceki güncelleme** v3.50 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.1 kesitler ve makro yatak uygulandı (`803abf0e`). Yeni dünyalarda nehirler yerel genişlik, derinlik ve asimetrik kesitle oyuluyor. 8.2 uygulamada.
 
 **Önceki güncelleme** v3.49 · 2026-12-21 — [Yüzey.8](#yuzey-8) beş dilim oldu. PRE-09c su görünümü, PRE-06c / 11e boyuna geçiş, PRE-12b'nin üretim kısmı ve Forest GPU ölçümü nehir yataklarıyla birlikte ele alınacak. 8.1 uygulamada.
 
@@ -1719,6 +1721,22 @@ Sığ geçişler arası düzensiz 5–8 ıslak genişlik, geçiş uzunluğu en a
 
 En büyük su derinliği serbest kesimde yaklaşık 0,5–1,9 m. Dağ nehirlerinde düşü koruması kanalın daha büyük bölümünü nominal kesitte tutar. Gerçek WebGPU görünümü ve köprülü dünya 8.2 ile birlikte bakılacak.
 
+**21 Aralık 2026 · 8.2 sonucu.** World Builder nehir çevresindeki 0,5 m'lik yükseklik farklarını `.rivers.bin` parçasına yazar. [generatedGround.ts](../../src/engine/terrain/generatedGround.ts) nehir ve yol verisini tek kaynakta toplar. Arazi düzenlenince veya bir tile'ın sürümü tutmayınca ikisi birlikte kalkar ve bütün okuyucular kayıtlı tile'a döner. Yol, köprü yaklaşımı ve tabliye kendi kotunu korur. Göl ve okyanus kayıtlı tile'ı okumaya devam eder. `forge.river` bileşenine `localFlow` eklendi. World Builder yeni nehirlerde açar, eski kayıtlarda kapalıdır.
+
+| Tohum, 2 km dünya | Fark aralığı (cm) | Kesite göre RMS hata önce / sonra (cm) | Dosya (KB) |
+|---|---:|---:|---:|
+| 4 | −42,3 / +33,5 | 3,64 / 1,63 | 584 |
+| 37687 | −35,6 / +25,7 | 3,31 / 1,51 | 435 |
+
+Gerçek WebGPU, High, 1080p, DPR 1. Yalnız 8.1 ile ayrıntılı sürümün sabit poz farkı:
+
+| Dünya | GPU önce / sonra (ms) | Ek süre (ms) |
+|---|---:|---:|
+| River37687, dört çift | 11,91–12,51 / 12,54–13,28 | 0,3–1,1 |
+| PriWild, iki çift | 15,82–16,03 / 16,33–16,58 | 0,5 |
+
+Rota boyunca GPU ortalaması 0,1–0,9 ms artıyor. Ters sıralı koşuda CPU farkı kayboldu. PriWild'ın rota kareleri ayrıntı olmadan da ortalama 19,6–26,0 ms sürüyor ve havadan geçişte bir kez 1 sn'yi aşan takılma oluyor. Bu, Yüzey.7'nin açık performans işidir. Düzenek [riverWaterPrepare.mjs](../../tests/smoke/yuzey/riverWaterPrepare.mjs), [riverShots.mjs](../../tests/smoke/yuzey/riverShots.mjs) ve [roadBudget.mjs](../../tests/smoke/yuzey/roadBudget.mjs). Yürüyüş, köprü altı ve görsel kabul 8.5'te.
+
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
 ##### Yüzey.9 · Göl kıyıları ve sığlıklar
@@ -1884,6 +1902,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.51 · [Yüzey.8](#yuzey-8) 8.2 uygulandı (`e2b3bdb6`). Bölgesel yatak, ortak zemin kaynağı ve yerel akış hızı.
 
 21 Aralık 2026 — v3.50 · [Yüzey.8](#yuzey-8) 8.1 uygulandı (`803abf0e`). 8.2 ince tabanı kesit formülüyle değil, kayıtlı 0,5 m yükseklik farkıyla taşıyacak. Çizim, fizik, su ve bitki aynı sayıları okur, formül değişince kayıtlı dünya değişmez.
 
