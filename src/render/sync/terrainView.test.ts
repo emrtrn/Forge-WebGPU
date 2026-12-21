@@ -48,6 +48,8 @@ function buildSurfaceShader(renderer: WebGPURenderer, mesh: Mesh, camera: Perspe
   };
   renderer.hasFeature = () => false;
   backend.capabilities.getUniformBufferLimit = () => 65536;
+  // Shared uniform groups go through the bindings that init() creates; this renderer never starts.
+  Object.assign(renderer, { _bindings: { getSharedBindGroup: <T>(group: T): T => group } });
   const builder = backend.createNodeBuilder(mesh, renderer);
   builder.camera = camera;
   builder.scene = scene;
