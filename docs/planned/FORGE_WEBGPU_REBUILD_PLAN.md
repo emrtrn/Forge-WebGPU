@@ -1694,6 +1694,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | Y8-K4 · Korunan kesimler | Düşü dudağı ve ayağı, kol birleşimi, kaynak ve ağız, göl eşiği ve okyanusa inen son düz kesim nominal kesite yumuşak geçişle döner. | Bağlantılar bugünkü doğrulanmış geometriyi kullanır. |
 | Y8-K5 · Araziden türetme | Seçenek eklenmez. Kıvrım, su eğimi ve yamaç payı kesiti belirler, tohum yalnız düzensizliği verir. | Dik yamaç yatağı daraltır, düz zemin genişletir. |
 | Y8-K6 · İnce ayrıntı | Bölgesel katman taban kotuna fark ekler, kayıtlı tile değişmez. WebGL2 kayıtlı tabanı kullanır. | Yüzey.6 yol kuralının aynısı. |
+| Y8-K7 · Nehir ekosistemi (kullanıcı, 2026-12-21) | Yeni üretilen dünyalarda varsayılan açık. Profil göldeki gibi örtüden gelir, brief'te `"none"` kapatır. Eski brief'ler değişmez. | Nehir kıyısı yeni dünyada boş gelmez. Maliyeti 8.5'te ölçülür. |
 
 **Başlangıç aralıkları (metre).** Nominal yatak yarı genişliği `width / 2 + 1`, nominal su derinliği `bedDepth - surfaceDepth` (yeni dünyalarda 1,1 / 1,2 / 1,4).
 
