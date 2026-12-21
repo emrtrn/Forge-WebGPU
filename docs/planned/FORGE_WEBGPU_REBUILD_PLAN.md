@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.49 · 2026-12-21 — [Yüzey.8](#yuzey-8) beş dilim oldu. PRE-09c su görünümü, PRE-06c / 11e boyuna geçiş, PRE-12b'nin üretim kısmı ve Forest GPU ölçümü nehir yataklarıyla birlikte ele alınacak. 8.1 uygulamada.
+**Güncelleme** v3.50 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.1 kesitler ve makro yatak uygulandı (`803abf0e`). Yeni dünyalarda nehirler yerel genişlik, derinlik ve asimetrik kesitle oyuluyor. 8.2 uygulamada.
+
+**Önceki güncelleme** v3.49 · 2026-12-21 — [Yüzey.8](#yuzey-8) beş dilim oldu. PRE-09c su görünümü, PRE-06c / 11e boyuna geçiş, PRE-12b'nin üretim kısmı ve Forest GPU ölçümü nehir yataklarıyla birlikte ele alınacak. 8.1 uygulamada.
 
 **Önceki güncelleme** v3.48 · 2026-12-21 — [Yüzey.8](#yuzey-8) nehir yatakları dilimlere ayrıldı, kararlar ve başlangıç aralıkları yazıldı. Yüzey.7 performans kabulü açık.
 
@@ -1679,7 +1681,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | Dilim | İçerik | Çıkış |
 |---|---|---|
 | 8.1 · Kesitler ve makro yatak | Saf kesit çözücüsü, 2 m tabana asimetrik kazı, spline genişliği, sabit `course.width` okuyan yerleşim / boya / kaya kuralları, brief sürümü, ölçüm raporu | Dört dünyada önce / sonra kesit ve boyuna grafik. Eski brief aynı baytları verir |
-| 8.2 · Bölgesel yatak ve yerel akış | Kayıtlı kesit parçası, 0,5 m ince ayrıntı bölgesi, çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi. Kesit alanından türetilen yerel hız çarpanı (PRE-09c'nin akış verisi) | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir. Daralmada hız artar, cepte azalır |
+| 8.2 · Bölgesel yatak ve yerel akış | Kayıtlı 0,5 m yükseklik farkı parçası (`.rivers.bin`), çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi. Kesit alanından türetilen yerel hız çarpanı (PRE-09c'nin akış verisi) | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir. Daralmada hız artar, cepte azalır |
 | 8.3 · Su görünümü (PRE-09c) | Gölün su sütunu, dalga ve filtre işlevlerini ortaklaştırma, A0 / A / B karşılaştırması 37687'de, seçilen adayın yeni yatakta ve yerel akıntıyla kontrolü | Sığ geçiş ve derin cep sudan okunur, gölün kabul edilmiş görünümü aynı kalır |
 | 8.4 · Yatak örtüsü ve habitat (PRE-06c / 11e, PRE-12b'nin üretim kısmı) | Derinlik, eğim ve iç / dış kıyıya göre boya, 4c dere yatağı materyali. World Builder nehirlerine gölde olduğu gibi örtüden gelen ekosistem profili ve tohumu, brief'te kapatma. Sığ geçiş → derin cep → akış → çakıl bankı → sakin cep habitat dizisi | Yeni üretilen dünyada nehir kıyısı boş değil, habitat gerçek kesite uyuyor |
 | 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
@@ -1704,6 +1706,18 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | Yatak genişliği / nominal | 1,15–1,45 | 0,80–1,05 | 0,90–1,20 |
 
 Sığ geçişler arası düzensiz 5–8 ıslak genişlik, geçiş uzunluğu en az 12 m. Derin eksen kıvrımda dış kıyıya yarı genişliğin en çok 0,55'i kadar kayar. İç kıyı rafının kenar derinliği 0,12–0,20 m, dış kıyı şevi 4,5–7 m, iç kıyı şevi 7–10 m. Derin eksende su hiçbir yerde 0,35 m'nin altına inmez, korunan göl eşiği (0,2 m) kendi değerinde kalır. Su eğimi %4'ü geçtikçe genişleme ve derinlik farkı azalır. Değerler ilk ölçümden sonra düzeltilebilir.
+
+**21 Aralık 2026 · 8.1 sonucu.** [riverBed.ts](../../src/engine/worldbuilder/riverBed.ts) her nehre yaklaşık 2 m aralıklı kesit dizisi çıkarır. Beş dünyada hat, su kotu, düşüler ve koridor dışındaki arazi önceyle aynı, kuru kesinti yok. [Ölçüm](../../tests/smoke/yuzey/riverBeds.mjs) `node tests/smoke/yuzey/riverBeds.mjs` ile yaklaşık 15 sn sürer, önce / sonra planı ve kesitleri `.forge-cache/yuzey8/beds/index.html`'e yazar.
+
+| Dünya | Islak genişlik önce, ortanca (m) | Sonra p10 / ortanca / p90 / en çok (m) |
+|---|---:|---:|
+| PriWild | 17,4 | 14,4 / 17,4 / 21,3 / 24,8 |
+| PriVillage | 17,4 | 14,0 / 17,4 / 20,7 / 23,1 |
+| River37687 | 15,5 | 14,1 / 15,6 / 20,1 / 21,8 |
+| River11 | 15,5 | 13,9 / 15,5 / 16,8 / 18,7 |
+| PriMountains | 17,4 | 15,4 / 17,5 / 20,6 / 24,6 |
+
+En büyük su derinliği serbest kesimde yaklaşık 0,5–1,9 m. Dağ nehirlerinde düşü koruması kanalın daha büyük bölümünü nominal kesitte tutar. Gerçek WebGPU görünümü ve köprülü dünya 8.2 ile birlikte bakılacak.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -1870,6 +1884,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.50 · [Yüzey.8](#yuzey-8) 8.1 uygulandı (`803abf0e`). 8.2 ince tabanı kesit formülüyle değil, kayıtlı 0,5 m yükseklik farkıyla taşıyacak. Çizim, fizik, su ve bitki aynı sayıları okur, formül değişince kayıtlı dünya değişmez.
 
 21 Aralık 2026 — v3.49 · [Yüzey.8](#yuzey-8) Beş dilim. PRE-09c, PRE-06c / 11e, PRE-12b'nin üretim kısmı ve PRE-13e'nin Forest ölçümü bu işe bağlandı.
 
