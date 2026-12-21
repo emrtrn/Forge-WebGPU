@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.47 · 2026-12-21 — [Yüzey.7](#yuzey-7) 4 km bölgesel rotada asenkron shader grafiği kurulumları 408'den 216'ya indi. Altı temiz koşu ortalamada bütçede. 1 km bölgesel, 4 km eski ve 4 km bölgesel kare p95'i 29,70 / 28,60 / 29,10 ms ile açık. Üçünde de p99 yükseldi.
+**Güncelleme** v3.48 · 2026-12-21 — [Yüzey.8](#yuzey-8) nehir yatakları dört dilime ayrıldı, kararlar ve başlangıç aralıkları yazıldı. Sırada 8.1 kesit çözücüsü ve makro yatak. Yüzey.7 performans kabulü açık.
+
+**Önceki güncelleme** v3.47 · 2026-12-21 — [Yüzey.7](#yuzey-7) 4 km bölgesel rotada asenkron shader grafiği kurulumları 408'den 216'ya indi. Altı temiz koşu ortalamada bütçede. 1 km bölgesel, 4 km eski ve 4 km bölgesel kare p95'i 29,70 / 28,60 / 29,10 ms ile açık. Üçünde de p99 yükseldi.
 
 **Önceki güncelleme** v3.46 · 2026-12-21 — [Yüzey.7](#yuzey-7) rAF ile CPU işleyicisi eşleştirildi. 4 km'de kareler arasındaki uzun boşlukların çoğu three shader derlemesinde. Görünürlük, compute ve bölgesel geometri shader maliyeti azaltıldı. Valley 1 / 4 km bölgesel ortalama 14,27 / 14,07 ms, p95 her ikisinde 31,00 ms ile açık.
 
@@ -1670,6 +1672,33 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 - [ ] Yatak geometrisi, su şeridi, gerçek yerel derinlik, ıslak sınır, fizik, kıyı boyası ve habitat aynı tabanı kullansın. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet. Sabit genişliğe dayanan yakın yerleşim ve yol kararlarını yerel koridorla karşılaştır. Kamera ayrıntı seviyesi su sınırını veya fizik tabanını değiştirmesin.
 - [ ] Temperate River 37687 kıvrımı, PriWild, PriVillage'da köprü altı ve düşü içeren ek örneği incele. İkinci seed/profilde tekrarla. Akış boyunca su kotunu, gerçek ıslak genişliği ve derinlik değişimini, kıyıya dik kesitlerde derin eksenin konumunu, ıslak sınırı ve çarpışmayı ölç. [PRE-09c](ForgeWebGPU_Procedural_River_Ecosystem.md#su-gorunumu) su adayını yeni yatakla birlikte yeniden incele.
 
+**21 Aralık 2026 · Uygulama planı.** Kesitler, bugünkü nehir çözümünün (hat, su kotu, düşüler) üstüne eklenir. İş dört dilimde ilerler. Her dilim kendi başına çalışır, ölçülür ve commit'lenir.
+
+| Dilim | İçerik | Çıkış |
+|---|---|---|
+| 8.1 · Kesitler ve makro yatak | Saf kesit çözücüsü, 2 m tabana asimetrik kazı, spline genişliği, sabit `course.width` okuyan yerleşim / boya / kaya kuralları, brief sürümü, ölçüm raporu | Dört dünyada önce / sonra kesit ve boyuna grafik. Eski brief aynı baytları verir |
+| 8.2 · Bölgesel yatak | Kayıtlı kesit parçası, 0,5 m ince ayrıntı bölgesi, çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir |
+| 8.3 · Yatak örtüsü | Derinlik, eğim ve iç / dış kıyıya göre yatak ve kaya boyası, 4c dere yatağı materyali, habitat denetimi | Çakıl rafı ve dış kıyı renkten de okunur |
+| 8.4 · Ölçüm ve kabul | Yürüyüş, köprü altı, düşü, maliyet, ikinci tohum / profil, PRE-09c su adayı | Görsel kabul kullanıcıda |
+
+| Karar | Seçim | Gerekçe |
+|---|---|---|
+| Y8-K1 · Sıra | Hat, su kotu, vadi ve düşüler [riverProfiles](../../src/engine/worldbuilder/riverCourse.ts) çözümünden aynen gelir. Kesitler ondan sonra türetilir. | Su kotu akış yönünde yükselemez, düşüler yerinde kalır. |
+| Y8-K2 · Sürüm | Brief'te `riverBeds: 1`, yalnız yeni üretilen v3 dünyalarda. Alan yoksa bugünkü taban bayt bayt aynıdır. | Eski kayıtlar kendi verisiyle açılır. |
+| Y8-K3 · Koridor | Yatak ve kıyı şevi, merkezden her iki yana en çok `width / 2 + 12 m` (`BRIDGE_BANK_REACH`). | Yol ağı ve köprü açıklığı bu sınırı zaten bırakıyor. Yol çözücüsü değişmez. |
+| Y8-K4 · Korunan kesimler | Düşü dudağı ve ayağı, kol birleşimi, kaynak ve ağız, göl eşiği ve okyanusa inen son düz kesim nominal kesite yumuşak geçişle döner. | Bağlantılar bugünkü doğrulanmış geometriyi kullanır. |
+| Y8-K5 · Araziden türetme | Seçenek eklenmez. Kıvrım, su eğimi ve yamaç payı kesiti belirler, tohum yalnız düzensizliği verir. | Dik yamaç yatağı daraltır, düz zemin genişletir. |
+| Y8-K6 · İnce ayrıntı | Bölgesel katman taban kotuna fark ekler, kayıtlı tile değişmez. WebGL2 kayıtlı tabanı kullanır. | Yüzey.6 yol kuralının aynısı. |
+
+**Başlangıç aralıkları (metre).** Nominal yatak yarı genişliği `width / 2 + 1`, nominal su derinliği `bedDepth - surfaceDepth` (yeni dünyalarda 1,1 / 1,2 / 1,4).
+
+| Büyüklük | Sığ geçiş | Akış koridoru | Derin cep |
+|---|---:|---:|---:|
+| Derinlik / nominal | 0,40–0,60 | 0,85–1,15 | 1,35–1,60 |
+| Yatak genişliği / nominal | 1,15–1,45 | 0,80–1,05 | 0,90–1,20 |
+
+Sığ geçişler arası düzensiz 5–8 ıslak genişlik, geçiş uzunluğu en az 12 m. Derin eksen kıvrımda dış kıyıya yarı genişliğin en çok 0,55'i kadar kayar. İç kıyı rafının kenar derinliği 0,12–0,20 m, dış kıyı şevi 4,5–7 m, iç kıyı şevi 7–10 m. Derin eksende su hiçbir yerde 0,35 m'nin altına inmez, korunan göl eşiği (0,2 m) kendi değerinde kalır. Su eğimi %4'ü geçtikçe genişleme ve derinlik farkı azalır. Değerler ilk ölçümden sonra düzeltilebilir.
+
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
 ##### Yüzey.9 · Göl kıyıları ve sığlıklar
@@ -1835,6 +1864,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.48 · [Yüzey.8](#yuzey-8) Uygulama planı yazıldı. Dört dilim, altı karar (Y8-K1–K6) ve kesit aralıkları. Uygulama 8.1 ile başlıyor.
 
 21 Aralık 2026 — v3.47 · [Yüzey.7](#yuzey-7) Çim ve statik nesne grafikleri, arazi sayfa tablosu ve rüzgâr verileri paylaşıldı. 4 km bölgesel uçuşta işleyici boşluğu p95'i 11,10 → 6,50 ms. 1 km bölgesel, 4 km eski ve 4 km bölgesel ortalamaları 13,69 / 12,51 / 12,78 ms, p95 hedef aşımları 13,10 / 12,00 / 12,50 ms. Üç rotanın p99 artışı ve gönderim sıçramaları açık.
 
