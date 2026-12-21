@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.51 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.2 uygulandı (`2d22c98d`, `42586782`, `e2b3bdb6`). Kayıtlı 0,5 m yatak ayrıntısını çizim, fizik, su, bitki ve su birikintisi birlikte okuyor. Akış hızı yerel kesitten geliyor. Sırada 8.3 su görünümü.
+**Güncelleme** v3.52 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.3 uygulandı (`3a4771cf`, `b9ca505d`). Nehir gölün su sütununu ve dalgacıklarını kendi akıntısıyla kullanıyor, planar yansıma nehirden kaldırıldı. Görsel kabul kullanıcıda. Sırada 8.4 yatak örtüsü ve habitat.
+
+**Önceki güncelleme** v3.51 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.2 uygulandı (`2d22c98d`, `42586782`, `e2b3bdb6`). Kayıtlı 0,5 m yatak ayrıntısını çizim, fizik, su, bitki ve su birikintisi birlikte okuyor. Akış hızı yerel kesitten geliyor. Sırada 8.3 su görünümü.
 
 **Önceki güncelleme** v3.50 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.1 kesitler ve makro yatak uygulandı (`803abf0e`). Yeni dünyalarda nehirler yerel genişlik, derinlik ve asimetrik kesitle oyuluyor. 8.2 uygulamada.
 
@@ -1737,6 +1739,23 @@ Gerçek WebGPU, High, 1080p, DPR 1. Yalnız 8.1 ile ayrıntılı sürümün sabi
 
 Rota boyunca GPU ortalaması 0,1–0,9 ms artıyor. Ters sıralı koşuda CPU farkı kayboldu. PriWild'ın rota kareleri ayrıntı olmadan da ortalama 19,6–26,0 ms sürüyor ve havadan geçişte bir kez 1 sn'yi aşan takılma oluyor. Bu, Yüzey.7'nin açık performans işidir. Düzenek [riverWaterPrepare.mjs](../../tests/smoke/yuzey/riverWaterPrepare.mjs), [riverShots.mjs](../../tests/smoke/yuzey/riverShots.mjs) ve [roadBudget.mjs](../../tests/smoke/yuzey/roadBudget.mjs). Yürüyüş, köprü altı ve görsel kabul 8.5'te.
 
+**21 Aralık 2026 · 8.3 sonucu.** Göl ile nehir [inlandWater.ts](../../src/render/water/inlandWater.ts) içindeki su sütununu, ince dalgacıkları ve filtreyi paylaşır. Gölün shader metni ayırmadan önce ve sonra karşılaştırıldı, tek fark aynı koşulun başka yazılışı. [riverMaterial.ts](../../src/render/water/riverMaterial.ts) dalgayı, dalgacığı ve köpüğü akıntının koordinatında kurar (`riverTravel`). Desen yerel hızla akar ve iki kesim arasında kopmaz. Nehrin saçtığı ışık yüzey gibi aydınlanır, gölgede ve gecede kararır. `forge.river@2` elle değiştirilmemiş eski renkleri gölün değerlerine taşır.
+
+| Karar | Seçim | Gerekçe |
+|---|---|---|
+| Y8-K8 · Nehir yansıması (kullanıcı, 2026-12-21) | Nehirde Planar yok. SSR varsayılan, Environment ve Off seçilebilir. Gölde ve okyanusta Planar kalır. | Alçalan nehre tek düzlem oturmuyor. PriWild'da derin su siyaha, tepeden bakış parlak maviye dönüyordu. |
+
+Gerçek WebGPU, High, 1080p, DPR 1, ters sıralı iki koşu, sayılar rota boyunca:
+
+| Dünya · rota | Environment GPU (ms) | SSR GPU (ms) | Planar GPU (ms) | En uzun kare Environment / SSR / Planar (ms) |
+|---|---:|---:|---:|---:|
+| PriWild · yürüyüş | 15,69–15,90 | 16,15–16,28 | 15,17–15,29 | 51 / 78 / 55 |
+| PriWild · havadan | 15,75–15,95 | 16,06–16,28 | 15,30–15,43 | 338 / 336 / 1288 |
+| River37687 · yürüyüş | 10,87–11,06 | 11,22–11,36 | şelaleli, kapalıydı | 78 / 69 / – |
+| River37687 · havadan | 11,40–11,62 | 11,88–11,91 | şelaleli, kapalıydı | 151 / 161 / – |
+
+8.2'de açık kalan PriWild takılmasının (1 sn'yi aşan kare) büyük kısmı planar yakalamadan geliyordu. Kalan 0,3 sn'lik kare Yüzey.7'nin işi. Yeni su materyali aynı yansıma ayarıyla sabit pozda GPU'yu 37687'de 0,26 ms, PriWild'da 0,04 ms artırdı. Hareketli kararlılık ve gece görünümü ayrıca ölçülmedi, görsel kabulle 8.5'te bakılacak.
+
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
 ##### Yüzey.9 · Göl kıyıları ve sığlıklar
@@ -1902,6 +1921,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+21 Aralık 2026 — v3.52 · [Yüzey.8](#yuzey-8) 8.3 uygulandı (`3a4771cf`, `b9ca505d`). Ortak göl ve nehir suyu, akıntıyla taşınan dalgalar, Y8-K8 nehirde planar yok.
 
 21 Aralık 2026 — v3.51 · [Yüzey.8](#yuzey-8) 8.2 uygulandı (`e2b3bdb6`). Bölgesel yatak, ortak zemin kaynağı ve yerel akış hızı.
 
