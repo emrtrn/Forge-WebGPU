@@ -277,7 +277,7 @@ export class TerrainView {
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
   private regionalPaint: TerrainRegionPaint | null = null;
   private roadDetail: RoadRenderDetail | undefined;
-  private roadRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } | undefined;
+  private generatedRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } | undefined;
   private discardBake: (() => void) | undefined;
 
   constructor(options: TerrainViewOptions) {
@@ -400,15 +400,15 @@ export class TerrainView {
   setRoadDetail(detail: RoadRenderDetail): void {
     if (detail === this.roadDetail) return;
     this.roadDetail = detail;
-    if (this.roadRegions) this.setSurfaceRegions(this.roadRegions.regions, this.roadRegions.options);
+    if (this.generatedRegions) this.setSurfaceRegions(this.generatedRegions.regions, this.generatedRegions.options);
   }
 
   /** Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them. */
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
     const { roadLayer: _discardedRoadLayer, ...otherOptions } = options;
-    this.roadRegions = options.roadLayer === undefined ? undefined : { regions, options };
-    const detail = this.roadRegions ? this.roadDetail : undefined;
-    this.discardBake = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit)
+    this.generatedRegions = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit) ? { regions, options } : undefined;
+    const detail = this.generatedRegions ? this.roadDetail : undefined;
+    this.discardBake = this.generatedRegions
       ? () => this.setSurfaceRegions(regions.filter(r => !r.discardOnEdit), otherOptions)
       : undefined;
     const previous = this.regional;

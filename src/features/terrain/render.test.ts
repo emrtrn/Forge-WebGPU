@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, Perspe
 import { createServices, type ComponentEntry, type WorldActor } from "../../core/index.ts";
 import { createTerrainResidency, TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
+import { riverGroundSignature, RIVER_BLOCK_SAMPLES } from "../../engine/terrain/riverGround.ts";
 import { tileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import type { TerrainData, TerrainTileReader } from "../../render/resources/terrains.ts";
@@ -10,12 +11,13 @@ import type { WorldResources } from "../../render/resources/worldResources.ts";
 import { terrainStreamingProbes } from "../../render/sync/debugTags.ts";
 import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
+import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { TerrainView } from "../../render/sync/terrainView.ts";
 import binding, { terrainPickSurface } from "./render.ts";
 
 const DATA = "ast_00000000000000000000000000000001";
 
-function harness(options: { tilesX: number; tilesZ: number; streams: boolean }) {
+function harness(options: { tilesX: number; tilesZ: number; streams: boolean; river?: boolean }) {
   const { def, tiles } = createFlatWorldTerrain({ name: "Valley", tilesX: options.tilesX, tilesZ: options.tilesZ, tileQuads: 64, spacing: 2, baseHeight: 0, heightMin: -10, heightMax: 10 });
   const reads: string[] = [];
   const readers: { disposed: boolean }[] = [];
@@ -41,6 +43,12 @@ function harness(options: { tilesX: number; tilesZ: number; streams: boolean }) 
       };
     },
   };
+  if (options.river) {
+    const block = new Int16Array(RIVER_BLOCK_SAMPLES);
+    block[40] = -300;
+    Object.assign(terrain, { riverSurface: { version: 1, globalRevision: "", tileRevisions: {},
+      ground: { signature: riverGroundSignature(def), spacing: 0.5, blocks: new Map([[0, block]]) } } });
+  }
   const actor = {
     id: "act_00000000000000000000000000000001",
     name: "Valley",
@@ -75,11 +83,12 @@ function harness(options: { tilesX: number; tilesZ: number; streams: boolean }) 
     root,
     resources,
     quality: () => quality,
+    ...(options.river ? { computeRenderer: {} } : {}),
   } as unknown as RenderBindingContext;
   const instance = binding.create(ctx);
   instance.actorsAdded?.([actor]);
   const camera = new PerspectiveCamera(44, 1, 0.1, 4000);
-  return { instance, actor, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera }) };
+  return { instance, actor, terrain, scene: ctx.scene, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera }) };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -150,6 +159,27 @@ describe("terrain binding", () => {
     expect(readers[0]!.disposed).toBe(true);
     expect(root.children).toEqual([]);
     expect(released).toEqual([`terrain:${DATA}`]);
+  });
+
+  test("a river's bed detail is drawn without a road part and leaves once a tile no longer matches it", async () => {
+    const { root, scene, actor, terrain, camera, def, frame, holds } = harness({ tilesX: 6, tilesZ: 6, streams: true, river: true });
+    await settle();
+    const surface = terrainSurface(scene, actor.id)!;
+    const ground = surface.generatedGround();
+    expect(ground).toEqual({ river: terrain.riverSurface!.ground });
+    const view = (root.children[0] as Mesh).userData.forgeDebugTerrainView.view as TerrainView;
+    camera.position.set(def.origin[0] + 64, 30, def.origin[2] + 64);
+    frame();
+    expect(view.heightRange().min).toBeCloseTo(-0.3);
+    expect(surface.generatedGround()).toBe(ground);
+    // The reader found a tile the part was not made for.
+    Object.assign(terrain, { riverSurface: undefined });
+    for (let i = 0; i < 20 && holds.open > 0; i += 1) {
+      frame();
+      await settle();
+    }
+    expect(surface.generatedGround()).toBeUndefined();
+    expect(view.heightRange().min).toBe(0);
   });
 
   test("removing the actor disposes the view and gives the terrain's use back", async () => {

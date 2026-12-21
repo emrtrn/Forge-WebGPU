@@ -1,6 +1,7 @@
 import type { ActorId } from "../../core/index.ts";
 import { splineToPolyline, type ForgeLandscapeSpline } from "../../engine/terrain/landscape.ts";
 import { puddleBedHeight, terrainContainsSeed } from "../../engine/terrain/puddleBed.ts";
+import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { terrainSplineToWorld } from "../../engine/terrain/terrainSplineData.ts";
 import { terrainTileWorldBounds, parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
@@ -9,6 +10,7 @@ import { RIVER_BANK_REACH } from "../../engine/water/riverRibbon.ts";
 import type { TerrainData } from "../resources/terrains.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { RenderBindingContext } from "../sync/renderBinding.ts";
+import { terrainSurface } from "../sync/terrainSurfaces.ts";
 
 export function sourceSplines(def: WorldTerrainDef) {
   return (def.splines ?? []).map((spline) => spline.coordinateSpace === "world" ? spline : terrainSplineToWorld(def, spline));
@@ -19,6 +21,8 @@ export interface WaterTerrain {
   readonly def: WorldTerrainDef;
   readonly resident: Map<string, TerrainTileData>;
   read(key: string, signal?: AbortSignal): Promise<TerrainTileData>;
+  /** The generated detail the terrain is drawn with, or will be before its first draw. Read it after the tiles: one that changed drops it. */
+  ground(): GeneratedGround | undefined;
   release(): void;
 }
 
@@ -49,13 +53,21 @@ export async function findWaterTerrain(ctx: RenderBindingContext, terrainActor: 
     return {
       actor: actor.id, def: structuredClone(def), resident,
       read: (key, readSignal) => reader.read(key, readSignal ?? signal),
+      ground() {
+        const live = terrainSurface(ctx.scene, actor.id);
+        if (live) return live.generatedGround();
+        const road = data.roadSurface?.ground, river = data.riverSurface?.ground;
+        if (!ctx.computeRenderer || session?.waterRevision || (!road && !river)) return undefined;
+        return { ...(river ? { river } : {}), ...(road ? { road } : {}) };
+      },
       release() { reader.dispose(); releaseResource(); },
     };
   }
   throw new Error("Suya bağlı bir terrain veya spline bulunamadı.");
 }
 
-export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[], signal: AbortSignal) {
+/** With `detail` the bed is the drawn and collided one, else the saved tiles. */
+export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[], signal: AbortSignal, detail = false) {
   const tiles = new Map<string, TerrainTileData>();
   let next = 0;
   const results = await Promise.allSettled(Array.from({ length: Math.min(4, keys.length) }, async () => {
@@ -69,7 +81,7 @@ export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[
   signal.throwIfAborted();
   const failure = results.find((result) => result.status === "rejected");
   if (failure?.status === "rejected") throw failure.reason;
-  return puddleBedHeight(terrain.def, tiles);
+  return puddleBedHeight(terrain.def, tiles, detail ? generatedRegions(terrain.def, terrain.ground()) : []);
 }
 
 /** Tiles under the river's strip and `margin` metres past its widest bank. */

@@ -130,7 +130,7 @@ interface Placed {
   surface: TerrainSurface | null;
   /** The terrain surface version the ring grows on. */
   surfaceVersion: number;
-  roadGround?: ReturnType<TerrainSurface["roadGround"]>;
+  generatedGround?: ReturnType<TerrainSurface["generatedGround"]>;
   clearance?: { revision: number; source: TerrainSurface["def"]["splines"]; key: string };
   /** Where and with which quality the ring was last planned, and the frames since. */
   planned: { x: number; z: number; quality: string; frames: number } | null;
@@ -737,8 +737,8 @@ export default defineRenderBinding({
           if (!entry.types || !surface) continue;
           // An ecosystem's ring restarts with new water too (the shape's version: moved, re-levelled, terrain edited).
           const version = eco ? surface.version * 1_000_003 + eco.waterVersion : surface.version;
-          const roadGround = surface.roadGround();
-          const rebuild = !entry.ring || entry.surfaceVersion !== version || entry.roadGround !== roadGround;
+          const generatedGround = surface.generatedGround();
+          const rebuild = !entry.ring || entry.surfaceVersion !== version || entry.generatedGround !== generatedGround;
           // Drag previews swap the spline array. The edit revision advances on drop, undo and redo.
           const revision = editing?.find(terrainId!)?.session.waterRevision;
           let stripsChanged = false;
@@ -758,7 +758,7 @@ export default defineRenderBinding({
             // own id would drop the tiles its landscape ring already sent.
             const terrain: FoliageFarTerrain = {
               id: eco ? `${terrainId!}#${entry.actor}` : entry.actor,
-              def: roadGround ? { ...surface.def, regionalRoad: { def: surface.def, ground: roadGround } } : surface.def,
+              def: generatedGround ? { ...surface.def, generatedGround: { def: surface.def, ground: generatedGround } } : surface.def,
               tiles: surface.tiles, existingTiles: surface.existingTiles,
               global: worldGlobalMap(surface.global, surface.def.origin[1]),
             };
@@ -782,7 +782,7 @@ export default defineRenderBinding({
               entry.far.setRules(draws.filter(({ source, far }) => far || (source.type.farTint ?? 0) > 0).map(({ source }) => source));
             }
             entry.surfaceVersion = version;
-            entry.roadGround = roadGround;
+            entry.generatedGround = generatedGround;
             if (eco) eco.rulesChanged = false;
           }
           if (!entry.ring) continue;

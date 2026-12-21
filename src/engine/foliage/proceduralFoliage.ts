@@ -6,7 +6,8 @@ import {
 } from "../terrain/terrainHeightQuery.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
-import { roadCoreExclusion, roadRegions } from "../terrain/roadRegions.ts";
+import { generatedRegions } from "../terrain/generatedGround.ts";
+import { roadCoreExclusion } from "../terrain/roadRegions.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../terrain/surfaceRegions.ts";
 import type { FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import { resolveLandscapeSplineMeshChains, splineToPolyline } from "../terrain/landscape.ts";
@@ -352,7 +353,7 @@ export function foliageClearance(splines: readonly WorldTerrainSpline[]): Foliag
   };
 }
 
-/** Use the same ordered road reconstruction for both the resident and far rings. */
+/** Use the same generated ground for both the resident and far rings. */
 function regionalFoliageSurface(def: FoliageGeneratorTerrainDef, regions: readonly SurfaceRegion[]) {
   const query = createSurfaceQuery(regions);
   const layers = def.layers.map(layer => layer.id);
@@ -424,11 +425,11 @@ export class FoliageTerrainStore {
   setTerrain(terrainId: string, def: FoliageGeneratorTerrainDef): void {
     const { tileQuads, spacing, tilesX, tilesZ } = def;
     const splines = foliageClearSplines(def);
-    const regional = def.regionalRoad;
-    const regions = regional ? roadRegions(regional.def, regional.ground) : [];
+    const regional = def.generatedGround;
+    const regions = regional ? generatedRegions(regional.def, regional.ground) : [];
     const clear = foliageClearance(splines);
-    const pathClear = regional && regions.length ? roadCoreExclusion(regional.def, regional.ground) : undefined;
-    const decks = regions.length ? regional?.ground.bridgeDecks : undefined;
+    const pathClear = regional?.ground.road && regions.length ? roadCoreExclusion(regional.def, regional.ground.road) : undefined;
+    const decks = regions.length ? regional?.ground.road?.bridgeDecks : undefined;
     this.terrains.set(terrainId, {
       def: { tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })) },
       excludesPlacement: pathClear ? (x, z) => !!clear?.(x, z) || pathClear(x, z) : clear,

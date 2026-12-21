@@ -42,8 +42,7 @@ import { samplePuddleWater, terrainPuddleSteps, type TerrainPuddleGeometry, type
 import { PuddleSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
-import { roadRegions } from "../../engine/terrain/roadRegions.ts";
-import type { RoadGround } from "../../engine/terrain/roadGround.ts";
+import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { PUDDLE_MAX_RIPPLES, PUDDLE_MAX_WHEEL_CONTACTS, PUDDLE_TOTAL_RIPPLES, puddleWheelContact, PuddleRippleState } from "../../engine/terrain/puddleInteraction.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
@@ -85,7 +84,7 @@ interface Bed {
   readonly terrain: TerrainSource;
   readonly height: (x: number, z: number) => number | null;
   readonly regionalLevels: number;
-  readonly roadGround: RoadGround | undefined;
+  readonly generatedGround: GeneratedGround | undefined;
   /** Grid halvings it followed the tracks with; null: outside their window. */
   levels: number | null;
   /** Track bed revision it was filled at. */
@@ -274,9 +273,9 @@ export default defineRenderBinding({
         const tiles = await readTiles(found.terrain, puddleBedTileKeys(def, region));
         if (entry.removed || revision !== entry.revision) return;
         const surface = terrainSurface(ctx.scene, found.source.actor);
-        const ground = surface ? surface.roadGround() : found.terrain.roadSurface?.ground;
-        const regions = roadRegions(def, ground);
-        entry.bed = { region, terrain: found.source, height: puddleBedHeight(def, tiles, regions), roadGround: ground,
+        const ground = surface?.generatedGround();
+        const regions = generatedRegions(def, ground);
+        entry.bed = { region, terrain: found.source, height: puddleBedHeight(def, tiles, regions), generatedGround: ground,
           regionalLevels: puddleRegionalLevels(region, regions), levels: null, seen: 0, builtAt: 0 };
         entry.job = { revision, level, terrain: found.source, steps: bedSteps(entry.bed) };
       })().catch((error: unknown) => {
@@ -490,7 +489,7 @@ export default defineRenderBinding({
         for (const entry of placed.values()) {
           const bed = entry.bed;
           const terrain = bed && terrainSurface(ctx.scene, bed.terrain.actor);
-          if (bed && terrain && terrain.roadGround() !== bed.roadGround) fill(entry, entry.fillPlacement);
+          if (bed && terrain?.generatedGround() !== bed.generatedGround) fill(entry, entry.fillPlacement);
           followTracks(entry);
           applyWeather(entry, false, live);
           entry.material.updateRipples(ripples);

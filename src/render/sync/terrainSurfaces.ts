@@ -13,7 +13,7 @@ import type { ActorId } from "../../core/index.ts";
 import type { TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import type { TerrainTileLookup } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
-import type { RoadGround } from "../../engine/terrain/roadGround.ts";
+import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import type { TerrainFarTint } from "../materials/terrain.ts";
 
 export interface TerrainSurface {
@@ -24,7 +24,7 @@ export interface TerrainSurface {
   readonly existingTiles: ReadonlySet<string>;
   /** The always-resident far map (heights in the terrain's local frame, relative to the datum). */
   readonly global: TerrainGlobalAttributes;
-  roadGround(): RoadGround | undefined;
+  generatedGround(): GeneratedGround | undefined;
   /**
    * The stream has nothing queued or in flight and the view no tile waiting
    * (the terrain's own readiness): a binding growing on the tiles holds its

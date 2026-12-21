@@ -42,6 +42,8 @@ import { prepareOceanGrid } from "../../render/water/oceanGrid.ts";
 import { prepareOceanSimulation } from "../../render/water/oceanSimulation.ts";
 import { createReflectiveSurfaces } from "../../render/water/reflectiveSurfaces.ts";
 import { prepareLakeShoreWetness, prepareRiverShoreWetness } from "../../render/water/shoreWetness.ts";
+import type { RiverGround } from "../../engine/terrain/riverGround.ts";
+import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../../render/water/terrainWaterSource.ts";
 import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
@@ -103,6 +105,8 @@ interface Entry {
   pending: AbortController | null;
   surface: Surface | null;
   revision: number | null;
+  /** A river's saved bed detail its water was cut on. */
+  bed?: RiverGround | undefined;
   signature: string;
 }
 
@@ -367,14 +371,15 @@ export default defineRenderBinding({
           const worldSpline = sourceSplines(def).find((spline) => spline.id === authored.data.spline)!;
           const spline = terrainSplineInLocalFrame(def, worldSpline);
           const anchor = worldTerrainActorPosition(def);
-          const heightAt = await readWaterBed(terrain, riverTiles(def, worldSpline, authored.data.widthScale), signal);
+          const heightAt = await readWaterBed(terrain, riverTiles(def, worldSpline, authored.data.widthScale), signal, true);
+          entry.bed = terrain.ground()?.river;
           const first = spline.points[0];
           if (!first) return null;
           const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
           const inlet = !worldSpline.smooth && a && b && a.width === b.width;
           const ribbon = buildRiverWaterRibbon(spline, {
             inlet: !!inlet && isOceanMouth(worldSpline.id),
-            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, sampleSpacing: Math.min(def.spacing, 1.25),
+            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, localFlow: authored.data.localFlow, sampleSpacing: Math.min(def.spacing, 1.25),
             ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
             heightAt: (x, z) => {
               const height = heightAt(x + anchor[0], z + anchor[2]);
@@ -416,7 +421,7 @@ export default defineRenderBinding({
             river: entry.actor.id, terrain: terrain.actor, ribbon, origin: anchor,
             async ground(reading) {
               const source = await findWaterTerrain(ctx, terrain.actor, [at.x, at.z], data.spline, reading);
-              try { return await readWaterBed(source, riverTiles(source.def, worldSpline, data.widthScale, RIVER_HABITAT_REACH), reading); }
+              try { return await readWaterBed(source, riverTiles(source.def, worldSpline, data.widthScale, RIVER_HABITAT_REACH), reading, true); }
               finally { source.release(); }
             },
           };
@@ -663,6 +668,10 @@ export default defineRenderBinding({
           if (entry.revision !== revision) { entry.revision = revision; rebuild(entry); }
           const surface = entry.surface;
           if (!surface) continue;
+          if (surface.riverShape && !entry.pending) {
+            const ground = terrainSurface(ctx.scene, surface.terrain);
+            if (ground && ground.generatedGround()?.river !== entry.bed) rebuild(entry);
+          }
           const { mesh, ocean } = surface;
           mesh.visible = preview;
           const amount = entry.authored.kind === "lake" ? iceAmount(entry.authored.data) : 0;

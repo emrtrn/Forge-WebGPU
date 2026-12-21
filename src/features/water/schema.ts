@@ -131,6 +131,7 @@ export const River = defineComponent("forge.river", 1, {
   surfaceOffset: num({ min: -10_000, max: 10_000, default: 0, label: "Surface Offset (m)" }),
   widthScale: num({ min: 0.1, max: 4, default: 1 }),
   flowSpeed: num({ min: 0, max: 16, default: 1.2, label: "Flow Speed (m/s)" }),
+  localFlow: bool({ default: false, label: "Local Flow", hint: "Su dar ve sığ kesitte hızlanır, geniş ve derin kesitte yavaşlar. Flow Speed ortalama kesitteki hızdır." }),
   waveHeight: num({ min: 0, max: 0.3, default: 0.015, label: "Wave Height (m)" }),
   // Falls are not stored: they are the spline's own steep stretches (engine/water/riverFalls.ts).
   waterfalls: object({

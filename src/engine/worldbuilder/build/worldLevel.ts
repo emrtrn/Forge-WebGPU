@@ -152,7 +152,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   const owner = { id: terrain.id, position: terrain.transform.p };
   for (const course of build.ground.courses) {
     const first = course.points[0]!;
-    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id, ...PLANAR_WATER }));
+    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id, ...(course.sections ? { localFlow: true } : {}), ...PLANAR_WATER }));
   }
   for (const lake of build.ground.lakes.slice(0, LAKE_LIMITS.bodies)) {
     const [minX, minZ] = lake.min, [maxX, maxZ] = lake.max;

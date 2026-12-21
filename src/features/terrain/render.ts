@@ -79,9 +79,8 @@ import { surfaceViewColors, TerrainEditingKey, type EditableTerrain } from "../.
 import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
-import { roadRegions } from "../../engine/terrain/roadRegions.ts";
+import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { ROAD_RENDER_DETAIL } from "../../engine/terrain/roadRenderQuality.ts";
-import type { RoadGround } from "../../engine/terrain/roadGround.ts";
 import { roadDeckPlacement } from "../../engine/terrain/roadSurfaceFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
@@ -207,6 +206,7 @@ export default defineRenderBinding({
       }
       session.global ??= cloneGlobal(terrain.global);
       session.roadSurfaceRevision = terrain.roadSurfaceRevision ?? null;
+      session.riverSurfaceRevision = terrain.riverSurfaceRevision ?? null;
       const { tiles } = session.world;
       // What a former binding's stream left is read again; edited tiles stay.
       for (const tileKey of [...tiles.keys()]) if (!session.edited.has(tileKey)) tiles.delete(tileKey);
@@ -251,17 +251,17 @@ export default defineRenderBinding({
         } : {}),
       });
       let collisionWorker: ReturnType<typeof roadTerrainCollisionWorker> = null;
-      let activeRoadGround: RoadGround | undefined;
+      let activeGround: GeneratedGround | undefined;
       // The regional paint needs two fragment samplers beyond the WebGL2 terrain budget.
       // Keep the saved geometry, paint and contact surface together on that backend.
-      if (terrain.roadSurface && ctx.computeRenderer) {
+      if ((terrain.roadSurface || terrain.riverSurface) && ctx.computeRenderer) {
         view.setRoadDetail(ROAD_RENDER_DETAIL[quality.terrainRoadDetail]);
         let applied = false;
         let previousDecks: readonly ActorId[] = [];
         let foliageDecks: readonly ActorId[] = [];
         entry.syncRoadSurface = () => {
-          const surface = terrain.roadSurface;
-          if (!surface || (session && (session.waterRevision !== 0 || view.mesh.position.lengthSq() > 0))) {
+          const { roadSurface: surface, riverSurface } = terrain;
+          if ((!surface && !riverSurface) || (session && (session.waterRevision !== 0 || view.mesh.position.lengthSq() > 0))) {
             if (applied) {
               view.discardGeneratedSurface();
               entry.residency?.setRoadRegions([]);
@@ -269,31 +269,33 @@ export default defineRenderBinding({
               collisionWorker = null;
             }
             applied = false;
-            activeRoadGround = undefined;
+            activeGround = undefined;
             return;
           }
-          const activeDecks = surface.bridges.filter(bridge => {
+          const bridges = surface?.bridges ?? [];
+          const river = riverSurface && { river: riverSurface.ground };
+          const activeDecks = bridges.filter(bridge => {
             const actor = ctx.world.actor(bridge.actor);
             return actor && roadDeckPlacement(actor)?.revision === bridge.revision;
           });
           // A streamed-out deck still owns its saved footprint. An actor that
           // is present but moved no longer owns the old footprint.
-          const plantedDecks = surface.bridges.filter(bridge => {
+          const plantedDecks = bridges.filter(bridge => {
             const actor = ctx.world.actor(bridge.actor);
             return !actor || roadDeckPlacement(actor)?.revision === bridge.revision;
           });
           const plantedIds = plantedDecks.map(b => b.actor);
-          if (!activeRoadGround || plantedIds.length !== foliageDecks.length || plantedIds.some((id, i) => id !== foliageDecks[i])) {
-            activeRoadGround = { ...surface.ground, bridgeDecks: plantedDecks.map(b => b.deck) };
+          if (!activeGround || plantedIds.length !== foliageDecks.length || plantedIds.some((id, i) => id !== foliageDecks[i])) {
+            activeGround = { ...river, ...(surface ? { road: { ...surface.ground, bridgeDecks: plantedDecks.map(b => b.deck) } } : {}) };
             foliageDecks = plantedIds;
           }
           const ids = activeDecks.map(b => b.actor);
           if (applied && ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i])) return;
-          const ground = { ...surface.ground, bridgeDecks: activeDecks.map(b => b.deck) };
-          const regions = roadRegions(def, ground);
-          const roadLayer = def.layers.findIndex(l => l.id === surface.layer);
-          if (regions.length && roadLayer >= 0) {
-            view.setSurfaceRegions(regions, { roadLayer });
+          const roadLayer = surface ? def.layers.findIndex(l => l.id === surface.layer) : -1;
+          const ground = { ...river, ...(surface && roadLayer >= 0 ? { road: { ...surface.ground, bridgeDecks: activeDecks.map(b => b.deck) } } : {}) };
+          const regions = generatedRegions(def, ground);
+          if (regions.length) {
+            view.setSurfaceRegions(regions, ground.road ? { roadLayer } : {});
             const previous = collisionWorker;
             collisionWorker = null;
             if (entry.stream && def.collision && regions.some(r => r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing)) {
@@ -360,7 +362,7 @@ export default defineRenderBinding({
       let farTint = false;
       publishTerrainSurface(ctx.scene, actor.id, {
         def, tiles: view.source, existingTiles: new Set(def.tiles.map((tile) => tile.key)), global,
-        roadGround: () => activeRoadGround,
+        generatedGround: () => activeGround,
         settled: () => entry.settled,
         requireTiles: (owner, metres) => {
           if (metres > 0) entry.tileRanges.set(owner, metres);

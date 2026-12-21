@@ -3,7 +3,7 @@ import type { TerrainQueryDef } from "../terrain/terrainHeightQuery.ts";
 import { coastBandNear } from "../terrain/coastSampler.ts";
 import { formationBounds, type GeologyFormation, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainDef } from "../terrain/terrainTypes.ts";
-import type { RoadGround } from "../terrain/roadGround.ts";
+import type { GeneratedGround } from "../terrain/generatedGround.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import {
   FoliageTerrainStore, foliageAnchorReach, foliageClearSplines, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
@@ -15,7 +15,7 @@ export type FoliageGeneratorTerrainDef = TerrainQueryDef & {
   readonly layers: readonly { readonly id: string }[];
   readonly geology?: TerrainGeology;
   readonly splines?: readonly TerrainSpline[];
-  readonly regionalRoad?: { def: WorldTerrainDef; ground: RoadGround };
+  readonly generatedGround?: { def: WorldTerrainDef; ground: GeneratedGround };
 };
 
 /** Only the grid, layer ids and world-space clearing splines are shared by all jobs. */
@@ -25,7 +25,7 @@ export function foliageGeneratorTerrain(def: FoliageGeneratorTerrainDef): Foliag
   return {
     tileQuads, spacing, tilesX, tilesZ, origin: [...origin], layers: layers.map(({ id }) => ({ id })),
     ...(splines.length ? { splines } : {}),
-    ...(def.regionalRoad ? { regionalRoad: def.regionalRoad } : {}),
+    ...(def.generatedGround ? { generatedGround: def.generatedGround } : {}),
   };
 }
 

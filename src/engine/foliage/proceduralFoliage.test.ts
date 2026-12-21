@@ -330,7 +330,7 @@ check("regional painted paths clear the core in resident and distant foliage, an
   const store = new FoliageTerrainStore();
   const tile = createFlatTerrainTile(def, 0, 0);
   const register = (regional: boolean) => {
-    store.setTerrain("ground", foliageGeneratorTerrain({ ...def, ...(regional ? { regionalRoad: { def, ground } } : {}) }));
+    store.setTerrain("ground", foliageGeneratorTerrain({ ...def, ...(regional ? { generatedGround: { def, ground: { road: ground } } } : {}) }));
     store.setTile("ground", tile);
     return store.generate("ground", RULE, TYPE, REQUEST);
   };
