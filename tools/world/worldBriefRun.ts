@@ -247,6 +247,11 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     && project.index.entries.get(lakeProfile)?.type !== "forge.lakeEcosystemProfile") {
     throw new Error(`Lake ecosystem profile ${lakeProfile} is not available in the project.`);
   }
+  const riverProfile = brief.cover?.riverEcosystem ?? cover?.riverEcosystem?.profile;
+  if (riverProfile && riverProfile !== "none" && brief.riverBeds === 2 && brief.water.some(({ kind }) => kind === "river")
+    && project.index.entries.get(riverProfile)?.type !== "forge.riverEcosystemProfile") {
+    throw new Error(`River ecosystem profile ${riverProfile} is not available in the project.`);
+  }
 
   const readProfile = readGeologyProfile(project, brief.geology);
   const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;

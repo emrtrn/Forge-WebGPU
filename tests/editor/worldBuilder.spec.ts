@@ -251,6 +251,13 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   await expect(field(page, "lakeEcosystem")).toHaveCount(0);
   await field(page, "size").selectOption("2km");
   await field(page, "landform").selectOption("valley");
+  await expect(field(page, "riverEcosystem")).toHaveCount(0);
+  await field(page, "rivers").fill("1");
+  await field(page, "rivers").press("Tab");
+  await expect(field(page, "riverEcosystem")).toHaveValue("cover");
+  await expect(field(page, "riverEcosystem").locator("option")).toHaveText(["Cover Default", "None", "Forest Creek", "Mountain River", "River Sedge", "Temperate River"]);
+  await field(page, "rivers").fill("0");
+  await field(page, "rivers").press("Tab");
   await field(page, "lakes").fill("2");
   await field(page, "lakes").press("Tab");
   await field(page, "cover").selectOption("alpine");

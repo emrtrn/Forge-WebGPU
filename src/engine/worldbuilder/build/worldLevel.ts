@@ -124,10 +124,14 @@ export interface WorldLevel {
 
 /** `forge.lakeEcosystem` (features/water/schema.ts; the engine does not import features). */
 const LAKE_ECOSYSTEM_TAG = "forge.lakeEcosystem@1";
+const RIVER_ECOSYSTEM_TAG = "forge.riverEcosystem@1";
 /** Generated lakes, rivers and oceans reflect planar at the medium tier (the quality profile still caps it). */
 const PLANAR_WATER = { reflectionMode: "planar", reflectionQuality: "medium", reflectionRealtime: false, reflectionInterval: 50 } as const;
 /** Least water over the point a lake fills from, metres. */
 const LAKE_SEED_DEPTH = 0.3;
+
+/** Each body of water its own stable seed. */
+const ecosystemSeed = (seed: number, body: string): number => parseInt(stableHex(`${seed}/${body}`).slice(0, 8), 16) >>> 0;
 
 export function worldLevel(build: WorldBuild, options: WorldLevelOptions): WorldLevel {
   const { levelId, terrainId, keep } = options;
@@ -152,7 +156,13 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   const owner = { id: terrain.id, position: terrain.transform.p };
   for (const course of build.ground.courses) {
     const first = course.points[0]!;
-    actors.push(waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id, ...(course.sections ? { localFlow: true } : {}) }));
+    const actor = waterActor("river", actorId(`water/river/${course.id}`), `River ${course.id}`, [first[0], course.surface[0]!, first[1]], owner, { spline: course.id, ...(course.sections ? { localFlow: true } : {}) });
+    if (build.riverEcosystem && "components" in actor) {
+      const { profile, bankWidth } = build.riverEcosystem;
+      const seed = ecosystemSeed(build.riverEcosystem.seed, `river/${course.id}`);
+      actor.components = { ...actor.components, ecosystem: { type: RIVER_ECOSYSTEM_TAG, profile, seed, bankWidth } as (typeof actor.components)[string] };
+    }
+    actors.push(actor);
   }
   for (const lake of build.ground.lakes.slice(0, LAKE_LIMITS.bodies)) {
     const [minX, minZ] = lake.min, [maxX, maxZ] = lake.max;
@@ -177,7 +187,7 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
     // PLE-08: the cover's (or the brief's) lake ecosystem, a seed of its own per lake.
     if (build.lakeEcosystem && "components" in actor) {
       const { profile, shoreWidth } = build.lakeEcosystem;
-      const lakeSeed = parseInt(stableHex(`${build.lakeEcosystem.seed}/lake/${lake.id}`).slice(0, 8), 16) >>> 0;
+      const lakeSeed = ecosystemSeed(build.lakeEcosystem.seed, `lake/${lake.id}`);
       actor.components = { ...actor.components, ecosystem: { type: LAKE_ECOSYSTEM_TAG, profile, seed: lakeSeed, shoreWidth } as (typeof actor.components)[string] };
     }
     actors.push(actor);

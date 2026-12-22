@@ -32,7 +32,7 @@ const GROUND_FACTOR_FIELDS = { low: "groundLow", medium: "groundMedium", high: "
 const MEADOW_BASE_FACTOR_FIELDS = { low: "baseLow", medium: "baseMedium", high: "baseHigh" } as const;
 const WORLD_BUILDER_GROUND_FACTORS: Readonly<Record<CoverDensityLevel, number>> = { low: 0.5, medium: 1, high: 2 };
 const WORLD_BUILDER_GEOLOGY_DENSITIES: Readonly<Record<CoverDensityLevel, number>> = { low: 0.4, medium: 0.6, high: 0.8 };
-export type LakeEcosystemChoice = "cover" | "none" | AssetId;
+export type WaterEcosystemChoice = "cover" | "none" | AssetId;
 
 interface WorldLayoutChoices {
   readonly seed: number;
@@ -47,7 +47,8 @@ interface WorldLayoutChoices {
   readonly lakes: number;
   readonly cover: CoverName;
   readonly fields: CoverDensityLevel;
-  readonly lakeEcosystem: LakeEcosystemChoice;
+  readonly lakeEcosystem: WaterEcosystemChoice;
+  readonly riverEcosystem: WaterEcosystemChoice;
 }
 
 export interface WorldBuilderChoices extends WorldLayoutChoices {
@@ -71,7 +72,7 @@ export interface RandomWorldChoices extends WorldLayoutChoices {
 /** Forge's default selection starts with no river. */
 const DEFAULT_WORLD_LAYOUT: WorldLayoutChoices = {
   seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"],
-  rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover",
+  rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover", riverEcosystem: "cover",
 };
 
 export const DEFAULT_WORLD_BUILDER_CHOICES: WorldBuilderChoices = { ...DEFAULT_WORLD_LAYOUT, naturalDensity: "medium" };
@@ -126,7 +127,10 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
       return [layout ?? "auto"];
     })
     : fallback.settlementLayouts;
-  const lakeEcosystem = given.lakeEcosystem;
+  const ecosystem = (key: "lakeEcosystem" | "riverEcosystem"): WaterEcosystemChoice => {
+    const value = given[key];
+    return value === false || value === "none" ? "none" : value === true || value === "cover" ? "cover" : isId(value, "asset") ? value : fallback[key];
+  };
   return settleRandomWorldChoices({
     seed: whole("seed", 0xffffffff, fallback.seed),
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
@@ -140,9 +144,8 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
     lakes: whole("lakes", MOST_WATER, fallback.lakes),
     cover: pick("cover", Object.keys(COVERS) as CoverName[], fallback.cover),
     fields: pick("fields", COVER_DENSITY_LEVELS, fallback.fields),
-    lakeEcosystem: lakeEcosystem === false || lakeEcosystem === "none" ? "none"
-      : lakeEcosystem === true || lakeEcosystem === "cover" ? "cover"
-        : isId(lakeEcosystem, "asset") ? lakeEcosystem : fallback.lakeEcosystem,
+    lakeEcosystem: ecosystem("lakeEcosystem"),
+    riverEcosystem: ecosystem("riverEcosystem"),
   });
 }
 
@@ -190,6 +193,7 @@ function worldLayoutRequest(choices: WorldLayoutChoices) {
     terrainVersion: 3 as const,
     rockFamily: worldRockFamily(choices.cover, choices.landform),
     ...(choices.lakeEcosystem === "cover" ? {} : { lakeEcosystem: choices.lakeEcosystem === "none" ? false as const : choices.lakeEcosystem }),
+    ...(choices.riverEcosystem === "cover" ? {} : { riverEcosystem: choices.riverEcosystem === "none" ? false as const : choices.riverEcosystem }),
   };
 }
 

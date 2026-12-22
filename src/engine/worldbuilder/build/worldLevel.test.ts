@@ -39,6 +39,21 @@ describe("worldLevel", () => {
     expect(ecosystems(build)).toEqual([undefined, undefined]);
   });
 
+  test("rivers get the build's ecosystem profile, each its own stable seed", () => {
+    const course = (id: string, x: number) => ({ id, points: [[x, 0], [x, 50]], surface: [4, 3] });
+    const build = { ...buildWith([]), ground: { lakes: [], courses: [course("river-1", 40), course("river-2", 200)] } } as unknown as WorldBuild;
+    const ecosystems = (from: WorldBuild) => worldLevel(from, { levelId: LEVEL, terrainId: "valley" }).level.actors
+      .filter((actor) => actor.name.startsWith("River ")).map((actor) => actor.class === null ? actor.components.ecosystem as unknown as { seed: number } | undefined : undefined);
+    const profile = "ast_f2db54276d694e2ca9cb4dd23498c4e8";
+    const withProfile = { ...build, riverEcosystem: { profile, bankWidth: 5, seed: 1042 } } as WorldBuild;
+    const [first, second] = ecosystems(withProfile);
+    expect(first).toMatchObject({ type: "forge.riverEcosystem@1", profile, bankWidth: 5 });
+    expect(second).toMatchObject({ profile });
+    expect(first!.seed).not.toBe(second!.seed);
+    expect(ecosystems(withProfile)).toEqual([first, second]);
+    expect(ecosystems(build)).toEqual([undefined, undefined]);
+  });
+
   test("a placeholder becomes a shape actor with its colour, role and the stage that placed it", () => {
     const level = worldLevel(buildWith([{ assetId: "shape:cube", placements: [house] }]), { levelId: LEVEL, terrainId: "valley" });
     const actor = level.level.actors.find((entry) => entry.name === "House")!;

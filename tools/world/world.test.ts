@@ -719,6 +719,9 @@ describe("random world request", () => {
     expect(request(profile).world.lakeEcosystem).toBe(profile);
     expect(request(false).world.lakeEcosystem).toBe(false);
     expect(() => request("alpine")).toThrow(/lake ecosystem profile asset id/);
+    const river = (riverEcosystem: unknown) => validateRandomWorldRequest({ ...VALID, world: { ...VALID.world, riverEcosystem } });
+    expect(river(profile).world.riverEcosystem).toBe(profile);
+    expect(() => river("alpine")).toThrow(/river ecosystem profile asset id/);
   });
 
   test("levels are folders inside a content root with plain names", () => {

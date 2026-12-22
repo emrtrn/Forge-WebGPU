@@ -79,6 +79,7 @@ import {
   type CoverPlantRule,
   type GroundCover,
   LAKE_ECOSYSTEM_SHORE_WIDTH,
+  RIVER_ECOSYSTEM_BANK_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
 import { insidePolygon } from "../field.ts";
@@ -240,6 +241,8 @@ export interface WorldBuild {
   review: string[];
   /** The ecosystem every lake gets (PLE-08): the brief's or the cover's profile, the world seed; null for none. */
   lakeEcosystem?: { profile: AssetId; shoreWidth: number; seed: number } | null;
+  /** What every river with bars and cut banks gets; null: none. */
+  riverEcosystem?: { profile: AssetId; bankWidth: number; seed: number } | null;
 }
 
 /** Millimetres, as the editor saves positions. */
@@ -407,6 +410,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const riverPaint = ground.courses.some(({ shape }) => shape);
   const palette = input.cover && riverPaint ? { ...input.cover, layers: [...input.cover.layers, RIVER_GRAVEL_LAYER] } : input.cover;
   const cover = palette ? groundCoverForTerrain(palette, !!ground.ocean) : null;
+  const riverEcosystem = briefRiverEcosystem(brief, cover);
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
     forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields),
@@ -826,7 +830,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   warnings.push(...trees.warnings);
   const scatter: ScatterPlacement[] = [
     ...trees.placements,
-    ...scatterRocks(brief, ground, bounds, rockCounts ?? undefined),
+    // A river with an ecosystem gets its boulders from it, in groups; the rocks strewn along the others are single.
+    ...scatterRocks(brief, ground, bounds, rockCounts ?? undefined).filter(({ variant }) => variant !== "river" || !riverEcosystem),
     ...(cover && rockCounts && rockCounts.outcrops > 0 ? scatterOutcrops(brief, ground, bounds, rockCounts.outcrops, cover.rock.slope[0]) : []),
   ];
   const surfaceAt = geology ? createTerrainSurfaceQuery(terrain.id, def, world) : null;
@@ -942,6 +947,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     deferred,
     review: reviewOf(worldRecipes(brief, cover, input.geologyProfile), generated),
     lakeEcosystem: briefLakeEcosystem(brief, cover),
+    riverEcosystem,
   };
 }
 
@@ -952,4 +958,13 @@ function briefLakeEcosystem(brief: WorldBrief, cover: GroundCover | null): NonNu
   const profile = chosen ?? cover?.lakeEcosystem?.profile;
   if (!profile) return null;
   return { profile, shoreWidth: cover?.lakeEcosystem?.shoreWidth ?? LAKE_ECOSYSTEM_SHORE_WIDTH, seed: brief.seed >>> 0 };
+}
+
+/** Only for `riverBeds: 2`: the banks of an older brief stay as they were. */
+function briefRiverEcosystem(brief: WorldBrief, cover: GroundCover | null): NonNullable<WorldBuild["riverEcosystem"]> | null {
+  const chosen = brief.cover?.riverEcosystem;
+  if (brief.riverBeds !== 2 || chosen === "none") return null;
+  const profile = chosen ?? cover?.riverEcosystem?.profile;
+  if (!profile) return null;
+  return { profile, bankWidth: cover?.riverEcosystem?.bankWidth ?? RIVER_ECOSYSTEM_BANK_WIDTH, seed: brief.seed >>> 0 };
 }

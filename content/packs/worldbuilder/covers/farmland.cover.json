@@ -6,6 +6,9 @@
     "type": "groundCover",
     "id": "farmland",
     "name": "Farmland",
+    "riverEcosystem": {
+      "profile": "ast_f2db54276d694e2ca9cb4dd23498c4e8"
+    },
     "soilPattern": "natural",
     "layers": [
       {

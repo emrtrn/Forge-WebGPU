@@ -258,6 +258,7 @@ const LakeEcosystemLayer = object({
   stand: text({ default: "", label: "Stand", hint: "Aynı stand adını taşıyan katmanlar tek yerleşim ızgarasını ve ilk katmanın kümelerini paylaşır; kümeli standda her küme tek türü taşır (tek türlü öbekler). Boş: bağımsız katman." }),
   attachToStand: text({ default: "", label: "Attach to Stand", hint: "One per Cluster açık bir stand adı. Bu katman kendi ızgarası yerine standın zemin çapalarına bağlanır (ör. ağacın kökü)." }),
   avoidPaint: array(text(), { label: "Avoid Paint Layers", hint: "Bu zemin katmanlarından biri %15 veya üstüyse örnek yerleştirilmez." }),
+  onPaint: text({ default: "", label: "On Paint Layer", hint: "Yalnız bu zemin katmanının en az yarı yarıya boyandığı yerde büyür (ör. rivergravel). Arazide katman yoksa hiç yerleşmez. Boş: her zeminde." }),
 }, { label: "Layer" });
 
 export const LakeEcosystemProfileFields = {

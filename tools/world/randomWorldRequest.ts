@@ -39,7 +39,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "riverEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -111,7 +111,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     else if (factor !== undefined) throw new Error(`world.${key} must be a number 0..${MAX_GROUND_VEGETATION_FACTOR}`);
   }
   const mostWater = maxRandomWater(world.size as keyof typeof WORLD_SIZES);
-  const lakeEcosystem = world.lakeEcosystem;
+  const { lakeEcosystem, riverEcosystem } = world;
   const geology = world.geology === undefined ? undefined : normalizeTerrainGeologySelection(world.geology);
   if (world.terrainVersion !== undefined && (world.terrainVersion !== 3 || geology?.generatorVersion !== 5 ||
     world.naturalHills !== undefined || world.naturalShore !== undefined)) {
@@ -137,6 +137,9 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
   if (lakeEcosystem !== undefined && typeof lakeEcosystem !== "boolean" && !isId(lakeEcosystem, "asset")) {
     throw new Error("world.lakeEcosystem must be a boolean or a lake ecosystem profile asset id");
   }
+  if (riverEcosystem !== undefined && typeof riverEcosystem !== "boolean" && !isId(riverEcosystem, "asset")) {
+    throw new Error("world.riverEcosystem must be a boolean or a river ecosystem profile asset id");
+  }
   return {
     out,
     force: input.force === true,
@@ -161,6 +164,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ...(world.naturalHills === 1 || world.naturalHills === 2 ? { naturalHills: world.naturalHills } : {}),
       ...(world.naturalShore === 1 || world.naturalShore === 2 ? { naturalShore: world.naturalShore } : {}),
       ...(lakeEcosystem === undefined ? {} : { lakeEcosystem }),
+      ...(riverEcosystem === undefined ? {} : { riverEcosystem }),
     },
   };
 }

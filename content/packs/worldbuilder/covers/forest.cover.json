@@ -10,6 +10,9 @@
     "lakeEcosystem": {
       "profile": "ast_af28e102746830f0d2ced1e61df8ecab"
     },
+    "riverEcosystem": {
+      "profile": "ast_c7f0e2b8593d4a1c8d6b41f7905a2e33"
+    },
     "layers": [
       {
         "id": "meadow",

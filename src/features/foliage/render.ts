@@ -80,6 +80,7 @@ import { createFloatingWaves } from "../../render/foliage/floatingFoliage.ts";
 import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts";
 import { SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
+import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
 import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { prepareRiverBank } from "../../render/water/riverBank.ts";
 
@@ -302,6 +303,9 @@ export default defineRenderBinding({
       if (eco.bank && eco.bank.water === water && eco.bank.width === width) return;
       if (eco.bank) { eco.bank.dispose(); delete eco.bank; }
       if (!effects || !terrain || !water || !isRiverWater(water) || !width) return;
+      // A river with painted gravel and cut earth needs no second bank shading over them.
+      const layers = terrainSurface(ctx.scene, terrain)?.def.layers;
+      if (!layers || layers.some(({ id }) => id === RIVER_GRAVEL)) return;
       const abort = new AbortController(), done = ctx.resources.busy();
       const key = "bank/" + entry.actor;
       let release: (() => void) | undefined;

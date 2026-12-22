@@ -83,12 +83,13 @@ function shapeFields(choices: WorldBuilderChoices): FieldMap {
   };
 }
 
-function detailFields(choices: WorldBuilderChoices, profiles: Readonly<Record<string, string>>): FieldMap {
+function detailFields(choices: WorldBuilderChoices, lakeProfiles: Readonly<Record<string, string>>, riverProfiles: Readonly<Record<string, string>>): FieldMap {
   const island = choices.landform === "island";
   return {
     ...(island ? {} : { rivers: water(choices.size, "Rivers", "Nehir sayısı; 1 km'de en çok 1. Nehirler yüksekten başlar, yokuş aşağı akar; yol nehri köprüyle geçer.") }),
+    ...(!island && choices.rivers > 0 ? { riverEcosystem: enumOf(Object.keys(riverProfiles), { default: "cover", labels: riverProfiles, label: "River Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile nehir ekosistemini kapatabilirsin." }) } : {}),
     lakes: water(choices.size, "Lakes", "Göl sayısı; 1 km'de en çok 1. Göller önce doğal çanaklara, yoksa nehrin aşağı kısmına ya da düz bir yere konur."),
-    ...(choices.lakes > 0 ? { lakeEcosystem: enumOf(Object.keys(profiles), { default: "cover", labels: profiles, label: "Lake Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile göl ekosistemini kapatabilirsin." }) } : {}),
+    ...(choices.lakes > 0 ? { lakeEcosystem: enumOf(Object.keys(lakeProfiles), { default: "cover", labels: lakeProfiles, label: "Lake Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile göl ekosistemini kapatabilirsin." }) } : {}),
     cover: enumOf(Object.keys(COVERS) as (keyof typeof COVERS)[], {
       default: "forest", labels: { forest: "Forest", meadow: "Meadow", farmland: "Farmland", steppe: "Steppe", desert: "Desert", alpine: "Alpine" }, label: "Cover",
       hint: "Örtü / iklim: boya katmanları, bitki, tarla ve kar kuralları.",
@@ -383,11 +384,13 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       const apply = (next: Record<string, unknown>): void => change(next as Partial<WorldBuilderChoices>);
       const shape = shapeFields(choices);
       showForm(shapeHost, shape, only(shape), apply);
-      const profiles = { cover: "Cover Default", none: "None", ...Object.fromEntries(options.assets.ofType("forge.lakeEcosystemProfile").map(({ guid, name }) => [
+      const profiles = (type: string): Record<string, string> => ({ cover: "Cover Default", none: "None", ...Object.fromEntries(options.assets.ofType(type).map(({ guid, name }) => [
         guid, name === "MarshWetland" ? "Marsh & Wetland" : name.replace(/([a-z])([A-Z])/g, "$1 $2"),
-      ])) };
-      if (choices.lakes > 0 && !Object.hasOwn(profiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
-      const detail = detailFields(choices, profiles);
+      ])) });
+      const lakeProfiles = profiles("forge.lakeEcosystemProfile"), riverProfiles = profiles("forge.riverEcosystemProfile");
+      if (choices.lakes > 0 && !Object.hasOwn(lakeProfiles, choices.lakeEcosystem)) choices = { ...choices, lakeEcosystem: "cover" };
+      if (choices.rivers > 0 && !Object.hasOwn(riverProfiles, choices.riverEcosystem)) choices = { ...choices, riverEcosystem: "cover" };
+      const detail = detailFields(choices, lakeProfiles, riverProfiles);
       showForm(detailHost, detail, only(detail), apply);
       const layouts = choices.settlements.map((_, index) => choices.settlementLayouts?.[index] ?? "auto");
       const layoutLabels = { auto: "Auto", organic: "Organic", linear: "Linear", contourFollow: "Contour Following" };

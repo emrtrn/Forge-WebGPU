@@ -88,11 +88,13 @@ describe("buildWorldFromBrief", () => {
       id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
       rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology,
     }).brief, riverBeds: 1 });
-    const { riverGround, def, ground, tiles, sampleHeight } = buildWorldFromBrief({
+    const { riverGround, def, ground, tiles, sampleHeight, riverEcosystem } = buildWorldFromBrief({
       brief: brief!, cover: normalizeGroundCover(packData(brief!.cover!.file)).cover, profile: null,
       geologyProfile: normalizeGeologyProfile(packData(geology.profile)), assetIdForFile: () => null,
     });
     expect(def.regionalRivers).toBe(1);
+    // The banks of a version 1 bed stay bare: the cover's river profile is for the bars and cut banks of version 2.
+    expect(riverEcosystem).toBeNull();
     const at = riverGroundAt(riverGround!);
     const course = ground.courses[0]!, arc = riverDistances(course.points);
     // Road fills are intentionally different from the analytic channel.

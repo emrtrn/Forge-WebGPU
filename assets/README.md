@@ -30,7 +30,7 @@ ve uyarı yazılır. `rockFamily` satırı brief'ten silinirse brief'in kendi
 `prop.rock` satırları ve jeoloji profilinin modelleri geçerlidir.
 
 Yerleştirilmeyen, elle kullanılacaklar: `SandstoneArch`, `SandstoneCliffFace`.
-`Pebble*` altı çakıl türüdür; World Builder yeni nehirlerin çakıl bantlarına kaya ailesiyle birlikte serer (`RIVER_PEBBLES`, `rockFamilies.ts`).
+`Pebble*` altı çakıl türüdür (Flint ve Serpentinite şimdilik seçilmez, çakıl zeminde parlak ve koyu durur); World Builder yeni nehirlerin çakıl bantlarına kaya ailesiyle birlikte serer (`RIVER_PEBBLES`, `rockFamilies.ts`).
 
 Yeniden üretim (aynı baytlar):
 

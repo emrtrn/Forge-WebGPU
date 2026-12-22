@@ -33,9 +33,9 @@ test("the bed and the bar are gravel, the waterline has sand, the cut bank shows
 test("loose stones share one stand on the gravel, whatever the rock", () => {
   for (const family of ROCK_FAMILY_NAMES) {
     const rules = riverPebbleRules(RIVER_PEBBLES[family], 4);
-    expect(new Set(rules.map(({ foliageTypeId }) => foliageTypeId)).size).toBe(3);
+    expect(new Set(rules.map(({ foliageTypeId }) => foliageTypeId)).size).toBe(RIVER_PEBBLES[family].length);
     expect(new Set(rules.map(({ seed, density, layerId }) => `${seed}/${density}/${layerId}`)).size).toBe(1);
-    expect(rules.map(({ stand }) => [stand!.from, stand!.to])).toEqual([[0, .5], [.5, .8], [.8, 1]]);
+    expect(rules.map(({ stand }) => [stand!.from, stand!.to])).toEqual(rules.length === 1 ? [[0, 1]] : [[0, .8], [.8, 1]]);
   }
   expect(riverPebbleRules([], 4)).toEqual([]);
 });

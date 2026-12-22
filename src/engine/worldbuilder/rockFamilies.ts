@@ -96,18 +96,19 @@ export const ROCK_FAMILIES: Readonly<Record<RockFamilyName, RockFamily>> = {
 };
 
 /**
- * Foliage types of the loose stones on a river's gravel, commonest first. Not among the family's models: without them
+ * Foliage types of the loose stones on a river's gravel, commonest first, near the painted gravel in tone: polished dark
+ * ones (flint) read as plastic on it, pale pink ones (quartzite) as sweets. Not among the family's models: without them
  * the bed keeps its painted gravel and the world its rocks.
  */
 export const RIVER_PEBBLES: Readonly<Record<RockFamilyName, readonly AssetId[]>> = {
-  // diorite, flint, basalt
-  granite: ids("ast_d101a540c08038af35d41f29222a7c07", "ast_b44f4dd3ab8177e7c0db3a93f0bd25a5", "ast_979d672cd98e49662b43cf398cd14a51"),
-  // chert, flint, quartzite
-  sandstone: ids("ast_725a0722f3a48f1eb58244963223c339", "ast_b44f4dd3ab8177e7c0db3a93f0bd25a5", "ast_f7dfdca72d64b0cfd647c8b92bb98286"),
-  // diorite, flint, chert
-  limestone: ids("ast_d101a540c08038af35d41f29222a7c07", "ast_b44f4dd3ab8177e7c0db3a93f0bd25a5", "ast_725a0722f3a48f1eb58244963223c339"),
-  // basalt, diorite, serpentinite
-  basalt: ids("ast_979d672cd98e49662b43cf398cd14a51", "ast_d101a540c08038af35d41f29222a7c07", "ast_a3c61b092cb68eb164c930419ac65a46"),
+  // diorite
+  granite: ids("ast_d101a540c08038af35d41f29222a7c07"),
+  // chert, quartzite
+  sandstone: ids("ast_725a0722f3a48f1eb58244963223c339", "ast_f7dfdca72d64b0cfd647c8b92bb98286"),
+  // diorite
+  limestone: ids("ast_d101a540c08038af35d41f29222a7c07"),
+  // diorite, basalt
+  basalt: ids("ast_d101a540c08038af35d41f29222a7c07", "ast_979d672cd98e49662b43cf398cd14a51"),
 };
 
 const COVER_ROCKS: Readonly<Record<CoverName, RockFamilyName>> = {

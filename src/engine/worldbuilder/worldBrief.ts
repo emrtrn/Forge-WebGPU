@@ -362,6 +362,8 @@ export interface BriefCover extends Partial<Record<(typeof COVER_DENSITY_KEYS)[n
   meadowBaseFactor?: number;
   /** The lakes' ecosystem profile (PLE-08): absent, the cover's; `"none"`, no ecosystem. */
   lakeEcosystem?: AssetId | "none";
+  /** The rivers' ecosystem profile, for `riverBeds: 2`: absent, the cover's; `"none"`, no ecosystem. */
+  riverEcosystem?: AssetId | "none";
 }
 
 export interface WorldBriefNormalization {
@@ -724,7 +726,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   const cover = optional(value.cover, (): BriefCover | null => {
     if (!isRecord(value.cover)) return reject(ctx, "cover", "must be an object");
     const factorKeys = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-    const keys = ["file", ...COVER_DENSITY_KEYS, ...factorKeys, "lakeEcosystem"];
+    const keys = ["file", ...COVER_DENSITY_KEYS, ...factorKeys, "lakeEcosystem", "riverEcosystem"];
     for (const key of Object.keys(value.cover)) if (!keys.includes(key)) issue(ctx, `cover.${key}`, "is not a cover field");
     const file = normalizeAssetPath(value.cover.file, ".cover.json") ?? reject(ctx, "cover.file", "must be a public-root-relative *.cover.json");
     const levels: Partial<Record<(typeof COVER_DENSITY_KEYS)[number], CoverDensityLevel>> = {};
@@ -743,7 +745,10 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     const lake = value.cover.lakeEcosystem;
     const lakeEcosystem = lake === undefined ? undefined : lake === "none" || isId(lake, "asset") ? lake
       : reject(ctx, "cover.lakeEcosystem", 'must be a lake ecosystem profile asset id or "none"') ?? undefined;
-    return file === null ? null : { file, ...levels, ...factors, ...(lakeEcosystem ? { lakeEcosystem } : {}) };
+    const river = value.cover.riverEcosystem;
+    const riverEcosystem = river === undefined ? undefined : river === "none" || isId(river, "asset") ? river
+      : reject(ctx, "cover.riverEcosystem", 'must be a river ecosystem profile asset id or "none"') ?? undefined;
+    return file === null ? null : { file, ...levels, ...factors, ...(lakeEcosystem ? { lakeEcosystem } : {}), ...(riverEcosystem ? { riverEcosystem } : {}) };
   });
   const reference = optional(value.reference, () => {
     if (!isRecord(value.reference)) return reject(ctx, "reference", "must be an object");

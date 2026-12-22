@@ -22,6 +22,9 @@ that does not, and the editor's World Builder window adds them.
   `lakeEcosystem.profile` is the starter lake ecosystem profile World Builder
   gives every lake it makes (PLE-08; forest: `TemperateForestLake`); a brief's
   `cover.lakeEcosystem` names another or `"none"`.
+  `riverEcosystem.profile` does the same for every river with bars and cut banks
+  (a brief with `riverBeds: 2`, which new worlds write): Forest Creek, Mountain
+  River or Temperate River, unless `cover.riverEcosystem` says otherwise.
 - `profiles/neutral.regionprofile.json`: a culture-neutral region profile,
   the random world's default. Region profiles of a game live in the game's
   repository.

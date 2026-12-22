@@ -55,6 +55,102 @@
       "stand": "boulders"
     },
     {
+      "id": "bar-boulder-a",
+      "zone": "margin",
+      "foliageType": "ast_6bf53d6c8db866d937f5f1d0f925a401",
+      "density": 0.4,
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.6,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": true,
+        "min": -8,
+        "max": 2.6,
+        "falloff": 1
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 15,
+        "radius": 3.4,
+        "packing": 1.9,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.2,
+        "outer": 0
+      },
+      "stand": "bar-boulders",
+      "onPaint": "rivergravel"
+    },
+    {
+      "id": "bar-boulder-b",
+      "zone": "margin",
+      "foliageType": "ast_fde4f71d9b7ed11830bed2c40b10dd83",
+      "density": 0.35,
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.6,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": true,
+        "min": -8,
+        "max": 2.6,
+        "falloff": 1
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 15,
+        "radius": 3.4,
+        "packing": 1.9,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.2,
+        "outer": 0
+      },
+      "stand": "bar-boulders",
+      "onPaint": "rivergravel"
+    },
+    {
+      "id": "bar-boulder-c",
+      "zone": "margin",
+      "foliageType": "ast_7fb829f0a21afd7afa32ff968a585338",
+      "density": 0.25,
+      "depth": {
+        "enabled": true,
+        "min": -1.2,
+        "max": 0.6,
+        "falloff": 0.3
+      },
+      "distance": {
+        "enabled": true,
+        "min": -8,
+        "max": 2.6,
+        "falloff": 1
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 15,
+        "radius": 3.4,
+        "packing": 1.9,
+        "centre": true
+      },
+      "around": {
+        "layer": "boulder-a",
+        "inner": 0.2,
+        "outer": 0
+      },
+      "stand": "bar-boulders",
+      "onPaint": "rivergravel"
+    },
+    {
       "id": "bank-tree-willow",
       "foliageType": "ast_28f2a04f98bf5d3cf1864701f7b4405c",
       "density": 0.019,
@@ -94,7 +190,10 @@
         "inner": 1.2,
         "outer": 0
       },
-      "stand": "bank-trees"
+      "stand": "bank-trees",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "bank-tree-alder",
@@ -136,7 +235,10 @@
         "inner": 1.2,
         "outer": 0
       },
-      "stand": "bank-trees"
+      "stand": "bank-trees",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "bank-tree-poplar",
@@ -178,7 +280,10 @@
         "inner": 1.2,
         "outer": 0
       },
-      "stand": "bank-trees"
+      "stand": "bank-trees",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "bank-roots",
@@ -292,7 +397,10 @@
         "inner": 0.065,
         "outer": 0
       },
-      "stand": "bar-cobbles"
+      "stand": "bar-cobbles",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "bar-cobble-b",
@@ -334,7 +442,10 @@
         "inner": 0.065,
         "outer": 0
       },
-      "stand": "bar-cobbles"
+      "stand": "bar-cobbles",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "bar-gravel-a",
@@ -376,7 +487,10 @@
         "amount": 0.56,
         "scale": 6
       },
-      "stand": "bar-gravel"
+      "stand": "bar-gravel",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "dogwood",
@@ -416,7 +530,10 @@
         "inner": 0.5,
         "outer": 0
       },
-      "edgeScale": 0.75
+      "edgeScale": 0.75,
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "wet-grass-a",
@@ -456,7 +573,10 @@
         "scale": 7
       },
       "edgeScale": 0.67,
-      "stand": "wet-grass"
+      "stand": "wet-grass",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "wet-grass-b",
@@ -496,7 +616,10 @@
         "scale": 7
       },
       "edgeScale": 0.67,
-      "stand": "wet-grass"
+      "stand": "wet-grass",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "sedge-a",
@@ -537,7 +660,10 @@
         "radius": 2
       },
       "edgeScale": 0.72,
-      "stand": "sedge"
+      "stand": "sedge",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "sedge-b",
@@ -578,7 +704,10 @@
         "radius": 2
       },
       "edgeScale": 0.72,
-      "stand": "sedge"
+      "stand": "sedge",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "iris",
@@ -623,7 +752,10 @@
         "min": 0.25,
         "max": 1,
         "falloff": 0.2
-      }
+      },
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "reed",
@@ -662,7 +794,10 @@
         "enabled": true,
         "spacing": 18,
         "radius": 2.2
-      }
+      },
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "cattail",
@@ -701,7 +836,10 @@
         "enabled": true,
         "spacing": 23,
         "radius": 1.8
-      }
+      },
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "water-mint-a",
@@ -747,7 +885,10 @@
         "spacing": 11,
         "radius": 1.8
       },
-      "stand": "water-mint"
+      "stand": "water-mint",
+      "avoidPaint": [
+        "rivergravel"
+      ]
     },
     {
       "id": "water-mint-b",
@@ -793,7 +934,82 @@
         "spacing": 11,
         "radius": 1.8
       },
-      "stand": "water-mint"
+      "stand": "water-mint",
+      "avoidPaint": [
+        "rivergravel"
+      ]
+    },
+    {
+      "id": "bar-grass-a",
+      "zone": "bank",
+      "foliageType": "ast_83df33cba32ac205f4d7f3f02c8c35ac",
+      "density": 0.16,
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.24,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -15,
+        "max": -1.3,
+        "falloff": 0.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 25,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 6.5,
+        "radius": 1.5
+      },
+      "around": {
+        "layer": "bar-boulder-a",
+        "inner": 0.05,
+        "outer": 0
+      },
+      "edgeScale": 0.5,
+      "stand": "bar-grass",
+      "onPaint": "rivergravel"
+    },
+    {
+      "id": "bar-grass-b",
+      "zone": "bank",
+      "foliageType": "ast_f4f03632de423fb606996d9b1d0d3072",
+      "density": 0.16,
+      "depth": {
+        "enabled": true,
+        "min": -1.6,
+        "max": -0.24,
+        "falloff": 0.1
+      },
+      "distance": {
+        "enabled": true,
+        "min": -15,
+        "max": -1.3,
+        "falloff": 0.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 25,
+        "falloff": 4
+      },
+      "cluster": {
+        "enabled": true,
+        "spacing": 6.5,
+        "radius": 1.5
+      },
+      "around": {
+        "layer": "bar-boulder-a",
+        "inner": 0.05,
+        "outer": 0
+      },
+      "edgeScale": 0.5,
+      "stand": "bar-grass",
+      "onPaint": "rivergravel"
     }
   ]
 }

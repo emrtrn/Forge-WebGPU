@@ -57,7 +57,7 @@ export function riverPaintAt(s: RiverShapeRow, x: number, z: number, across: num
 }
 
 /** Shares of the pebble types, commonest first. */
-const PEBBLE_SHARES = [.5, .8, 1];
+const PEBBLE_SHARES = [.8, 1];
 /** Loose stones on the painted gravel, in drifts, near the camera only: beyond it the texture carries the same tone. */
 export function riverPebbleRules(types: readonly AssetId[], seed: number): CoverPlantRule[] {
   return types.slice(0, PEBBLE_SHARES.length).map((foliageTypeId, i): CoverPlantRule => ({

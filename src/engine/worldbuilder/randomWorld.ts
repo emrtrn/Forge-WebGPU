@@ -176,6 +176,8 @@ export interface RandomWorldOptions {
   meadowBaseFactor?: number;
   /** False disables the ecosystem; an asset ID overrides the cover default. */
   lakeEcosystem?: boolean | AssetId;
+  /** The same for the rivers (`riverBeds: 2`). */
+  riverEcosystem?: boolean | AssetId;
   /** Rivers and lakes, 0–3 each (`randomWater.ts`); none by default. */
   rivers?: number;
   lakes?: number;
@@ -373,6 +375,8 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
         ...(options.meadowBaseFactor !== undefined ? { meadowBaseFactor: options.meadowBaseFactor } : {}),
         ...(options.lakeEcosystem === false ? { lakeEcosystem: "none" as const }
           : typeof options.lakeEcosystem === "string" ? { lakeEcosystem: options.lakeEcosystem } : {}),
+        ...(options.riverEcosystem === false ? { riverEcosystem: "none" as const }
+          : typeof options.riverEcosystem === "string" ? { riverEcosystem: options.riverEcosystem } : {}),
       },
     } : {}),
     valleys: options.landform === "valley" ? [{

@@ -197,10 +197,17 @@ export interface GroundCover {
    * the wet shore band. A brief may name another profile or none (`cover.lakeEcosystem`).
    */
   lakeEcosystem?: { profile: AssetId; shoreWidth: number };
+  /**
+   * The rivers' ecosystem (Yuzey.8.4c): the `forge.riverEcosystemProfile` of the rivers with bars and cut banks
+   * (`riverBeds: 2`), and the damp bank band. A brief may name another profile or none (`cover.riverEcosystem`).
+   */
+  riverEcosystem?: { profile: AssetId; bankWidth: number };
 }
 
 /** `forge.lakeEcosystem`'s default wet shore band, metres. */
 export const LAKE_ECOSYSTEM_SHORE_WIDTH = 8;
+/** `forge.riverEcosystem`'s default damp bank band, metres. */
+export const RIVER_ECOSYSTEM_BANK_WIDTH = 5;
 
 export interface CoverDensities {
   forest: CoverDensity;
@@ -212,7 +219,7 @@ export interface CoverDensities {
 
 export const DEFAULT_COVER_DENSITIES: Readonly<CoverDensities> = { forest: "medium", rocks: "medium", fields: "medium" };
 
-const COVER_KEYS = ["schema", "type", "id", "name", "layers", "beach", "roles", "rock", "forest", "waterside", "meadowPatches", "soilPattern", "fields", "snow", "stands", "plants", "rocks", "lakeEcosystem"];
+const COVER_KEYS = ["schema", "type", "id", "name", "layers", "beach", "roles", "rock", "forest", "waterside", "meadowPatches", "soilPattern", "fields", "snow", "stands", "plants", "rocks", "lakeEcosystem", "riverEcosystem"];
 
 function known(ctx: Ctx, value: Record<string, unknown>, path: string, keys: readonly string[]): void {
   for (const key of Object.keys(value)) if (!keys.includes(key)) issue(ctx, `${path}${path ? "." : ""}${key}`, "is not a ground cover field");
@@ -320,6 +327,14 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     const profile = isId(raw.profile, "asset") ? raw.profile : reject(ctx, "lakeEcosystem.profile", "must be a lake ecosystem profile asset id");
     const shoreWidth = raw.shoreWidth === undefined ? LAKE_ECOSYSTEM_SHORE_WIDTH : requireNumber(ctx, "lakeEcosystem.shoreWidth", raw.shoreWidth, 0, 60);
     if (profile && shoreWidth !== null) lakeEcosystem = { profile, shoreWidth };
+  }
+  let riverEcosystem: GroundCover["riverEcosystem"];
+  if (value.riverEcosystem !== undefined) {
+    const raw = record(ctx, "riverEcosystem", value.riverEcosystem) ?? {};
+    known(ctx, raw, "riverEcosystem", ["profile", "bankWidth"]);
+    const profile = isId(raw.profile, "asset") ? raw.profile : reject(ctx, "riverEcosystem.profile", "must be a river ecosystem profile asset id");
+    const bankWidth = raw.bankWidth === undefined ? RIVER_ECOSYSTEM_BANK_WIDTH : requireNumber(ctx, "riverEcosystem.bankWidth", raw.bankWidth, 0, 12);
+    if (profile && bankWidth !== null) riverEcosystem = { profile, bankWidth };
   }
   let fields: GroundCover["fields"];
   if (value.fields !== undefined) {
@@ -459,6 +474,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
       plants,
       rocks: { high: high!, slopes: slopes!, water: water!, outcrops: outcrops! },
       ...(lakeEcosystem ? { lakeEcosystem } : {}),
+      ...(riverEcosystem ? { riverEcosystem } : {}),
     },
     issues: [],
   };

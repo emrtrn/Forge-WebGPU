@@ -83,6 +83,15 @@ describe("random world choices", () => {
     expect(randomWorldBrief({ id: "lakes", name: "Lakes", ...world, lakeEcosystem: false }).brief.cover).toMatchObject({ lakeEcosystem: "none" });
   });
 
+  test("a river profile, or none, reaches the brief; the cover's own needs no field", () => {
+    const profile = `ast_${"2".repeat(32)}`;
+    const cover = (riverEcosystem?: string) => randomWorldBrief({ id: "rivers", name: "Rivers",
+      ...randomWorldRequest(readRandomWorldChoices({ size: "2km", rivers: 1, riverEcosystem })) }).brief.cover;
+    expect(cover(profile)).toMatchObject({ riverEcosystem: profile });
+    expect(cover("none")).toMatchObject({ riverEcosystem: "none" });
+    expect(cover()).not.toHaveProperty("riverEcosystem");
+  });
+
   test("the active ground preset uses its edited multiplier, including zero", () => {
     const choices = readRandomWorldChoices({ groundVegetation: "low", groundLow: 0, groundMedium: 2.4, groundHigh: -1 });
     expect(choices).toMatchObject({ groundLow: 0, groundMedium: 2.4, groundHigh: DEFAULT_RANDOM_WORLD_CHOICES.groundHigh });
