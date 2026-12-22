@@ -38,5 +38,15 @@
       "Rough": "4bb2ecca7bca7aa8a84a8b4fc604abad633e7d1b73c0bf62c3279a2f28554da2",
       "Displacement": "536f0c619ba74e3b29c9d38b7e9dcdcc2d8f597acb6cf297a6c752ec9e90e082"
     }
+  },
+  "rocky_trail": {
+    "author": "Amal Kumar",
+    "millimeters": 2000,
+    "sha256": {
+      "Diffuse": "4969e3a0d9fedb38337bdf50b9fe2a787970b82fc905eac3e448f95d1dc74e97",
+      "nor_gl": "c2f2cbfc525426bba32d513a2feeeb3453032f9fb992cb17bfd9fbd70e0b76d4",
+      "Rough": "78626c465a8c33edc3a7610ac1f58f175c70e34d034f3c1465b84166b41496a7",
+      "Displacement": "700c110fd229c1299b40738ff764813fa50dcb1e734d7f65f0b6f2ab6345c7ff"
+    }
   }
 }

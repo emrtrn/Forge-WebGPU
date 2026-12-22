@@ -37,6 +37,7 @@ import { decodeTerrainTileForStreaming, type StreamingTerrainTile } from "../../
 import type { TerrainHeightFormat } from "../../engine/terrain/terrainTileCodec.ts";
 import { parseTileKey, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
+import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
 import type { Texture } from "three/webgpu";
 import type { AssetUrls } from "./assetUrls.ts";
 import type { TerrainLayerTracks } from "../materials/terrainTracks.ts";
@@ -79,6 +80,8 @@ export interface TerrainLayerInput {
   /** How the layer takes wetness and snow (plan phase W5): its `weather`, else its physical material's default; absent: the defaults. */
   readonly weather?: LayerWeather;
   readonly forestFloorPatchSeed?: number;
+  /** Painted on little of the ground: its textures and edge noise run only where it has weight. */
+  readonly sparse?: boolean;
   /** Visual edge with its optional band layer resolved to a paint channel. */
   readonly transition?: Omit<TerrainLayerTransition, "edgeLayer"> & { readonly edgeIndex?: number };
   /** How the layer's runtime tracks look (phase 8b): its physical material's soft profile; absent: it takes no tracks. */
@@ -360,6 +363,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
               weather,
               ...trackLooks,
               ...transition,
+              ...(layer.id === RIVER_GRAVEL ? { sparse: true } : {}),
               ...(layer.forestFloorPatchSeed === undefined ? {} : { forestFloorPatchSeed: layer.forestFloorPatchSeed }),
             };
           } catch (error) {

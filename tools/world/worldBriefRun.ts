@@ -42,7 +42,7 @@ import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
 import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
-import { rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
+import { RIVER_PEBBLES, rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
 import { applyRoadVariant, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
@@ -203,6 +203,8 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const missingRocks = family ? rockFamilyModels(family).filter((id) => project.index.entries.get(id)?.type !== "forge.model") : [];
   const rocks = family && missingRocks.length === 0 ? family : null;
   const brief = rocks ? withFamilyRocks(sourceWorld, rocks) : sourceWorld;
+  const pebbles = rocks ? RIVER_PEBBLES[rocks] : [];
+  const missingPebbles = pebbles.filter((id) => project.index.entries.get(id)?.type !== "forge.foliageType");
 
   const previous = await existingLevel(project, folder);
   if (previous !== undefined && !options.force) {
@@ -266,7 +268,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const build = buildWorldFromBrief({
     terrainExperiment: options.terrainExperiment,
     onRoadBake: options.onRoadBake,
-    brief, profile, cover, geologyProfile, generated, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
+    brief, profile, cover, geologyProfile, generated, riverPebbles: missingPebbles.length ? [] : pebbles, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
   });
   options.onProgress?.("files");
   const level = worldLevel(build, { levelId, terrainId: brief.terrain.id, keep: previous?.keep });
@@ -293,6 +295,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     ],
   });
   const warnings = [...build.warnings, ...(level.waterWarnings ?? []),
-    ...(missingRocks.length ? [`${family} rock models are not in the local library (${LIBRARY_DIR}/rocks, ${missingRocks.length} missing); generated rocks stand in`] : [])];
+    ...(missingRocks.length ? [`${family} rock models are not in the local library (${LIBRARY_DIR}/rocks, ${missingRocks.length} missing); generated rocks stand in`] : []),
+    ...(missingPebbles.length && build.ground.courses.some(({ shape }) => shape) ? [`${rocks} river pebbles are not in the local library (${LIBRARY_DIR}/rocks, ${missingPebbles.length} missing); the bed keeps its painted gravel only`] : [])];
   return { folder, levelId, build: { ...build, warnings }, level, written, removed };
 }

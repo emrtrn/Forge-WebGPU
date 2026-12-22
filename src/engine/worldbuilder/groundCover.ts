@@ -659,7 +659,8 @@ export function coverPaint(
   return (x, z, slopeDeg, height) => {
     const weights = new Array<number>(cover.layers.length).fill(0);
     const hit = terrain.water(x, z);
-    const river = hit ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
+    // A version 2 bed brings its own paint once the roads are down (`paintRiverBed`).
+    const river = hit && !hit.course.shape ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
     const lake = terrain.lake(x, z);
     const shore = lake ? 1 - smoothstep((-lake.inside - 3) / 4) : 0;
     const coast = terrain.ocean ? oceanBeachWeight(terrain.ocean, x, z) : 0;

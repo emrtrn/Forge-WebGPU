@@ -6,7 +6,7 @@ import { writeGlb, type GlbPrimitive } from "../../src/engine/procgen/glb.ts";
 import { rockFootprint } from "../../src/engine/procgen/rock/rockFootprint.ts";
 import { compressGlb } from "./glbCompress.ts";
 import { decodeKtx2Rgba, encodeRgbaKtx2 } from "./ktx2.ts";
-import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, srgbTriple, type Output } from "./outputs.ts";
+import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, placementFoliageFields, placementSinkField, round, srgbTriple, type Output } from "./outputs.ts";
 import { makeFarOak, makeMiddleOak } from "./treegenCards.mjs";
 import { resolveTreeGenSource, TREEGEN_PIN, treegenSourceUrl, withTreeGenSource, type TreeGenSource } from "./treegenSource.ts";
 import { clusterRock, originAtTopFront, readRockCluster } from "./treegenRock.ts";
@@ -111,6 +111,7 @@ export async function treegenOutputs(
   if (data.origin !== undefined && data.origin !== "base" && (data.origin !== "front" || kind !== "rock")) {
     throw new Error("TreeGen front origin is only available for rocks.");
   }
+  if (data.foliage !== undefined && kind !== "rock") throw new Error("TreeGen foliage placement is only available for rocks.");
   const cluster = readRockCluster(data.cluster);
   if (cluster && kind !== "rock") throw new Error("TreeGen clusters are only available for rocks.");
   const native = cluster ? clusterRock(generatedLods, cluster, input.recipe.seed as number) : generatedLods;
@@ -253,6 +254,7 @@ export async function treegenOutputs(
     schema: "forge.foliageType/1", id: id(`${seed}/foliageType`),
     ...(staticModel ? {} : { family, prototype: 0 }), mesh: chain[0]!.mesh, lods: chain.slice(1), radius: round(radius),
     collision: collider !== null || surface !== null, ...(footprint ? { footprint } : {}),
+    ...placementFoliageFields(data.foliage), ...placementSinkField(data.foliage, lods[0]!.primitives[0]!.mesh),
     alignToNormal: false, sway: environment ? { enabled: true, source: "vertex", amplitude: 0.22, height: round(height) } : { enabled: false },
     ...(impostor ? { impostor } : {}),
   });

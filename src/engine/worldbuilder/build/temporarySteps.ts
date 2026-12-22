@@ -78,7 +78,7 @@ function smoothstep(value: number): number {
  */
 function wetGround(terrain: BriefTerrain, x: number, z: number): number {
   const hit = terrain.water(x, z);
-  const river = hit ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
+  const river = hit && !hit.course.shape ? 1 - smoothstep((hit.distance - hit.halfBed) / 3) : 0;
   const lake = terrain.lake(x, z);
   const [reach, fade] = PILOT_TUNING.lakeShore;
   const shore = lake ? 1 - smoothstep((-lake.inside - reach) / fade) : 0;

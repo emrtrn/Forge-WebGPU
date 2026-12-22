@@ -12,7 +12,7 @@ import { terrainForestFloor } from "./terrainForestFloor.ts";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { clamp, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mat2, max, min, mix, normalize, select, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3, vec4 } = TSL;
+const { Fn, If, clamp, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mat2, max, min, mix, normalize, select, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3, vec4 } = TSL;
 
 const FAR_TILING_SCALE = 0.23;
 const FAR_TILING_ANGLE = 0.6;
@@ -97,15 +97,24 @@ function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly A
   const denominator = select(total.greaterThan(0), total, float(1)).toVar();
   const weights = raw.map((w) => w.div(denominator).toVar());
   const footprint = suppliedFootprint ?? max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
-  layers.forEach(({ transition }, i) => {
+  layers.forEach(({ transition, sparse }, i) => {
     if (!transition || transition.amount === 0) return;
     const { amount, scale, edgeIndex, edgeWidth } = transition;
     const w = weights[i];
     const offset = vec2(19.19 + i * 37.7, 47.53 + i * 23.3);
     const fineScale = scale * 0.31;
-    const fine = detailNoise(worldXZ.div(fineScale).add(offset));
-    const fineFade = smoothstep(fineScale * 0.25, fineScale * 0.5, footprint);
-    const noise = detailNoise(worldXZ.div(scale).add(offset)).mul(0.65).add(mix(fine, float(0.5), fineFade).mul(0.35));
+    const edgeNoise = (): AnyNode => {
+      const fine = detailNoise(worldXZ.div(fineScale).add(offset));
+      const fineFade = smoothstep(fineScale * 0.25, fineScale * 0.5, footprint);
+      return detailNoise(worldXZ.div(scale).add(offset)).mul(0.65).add(mix(fine, float(0.5), fineFade).mul(0.35));
+    };
+    // The noise moves only a mixed weight: 0 and 1 stay as they are.
+    const noise = sparse ? Fn(() => {
+      const value = float(0.5).toVar();
+      footprint.toVar();
+      If(w.greaterThan(0).and(w.lessThan(1)), () => { value.assign(edgeNoise()); });
+      return value;
+    })() : edgeNoise();
     const v = clamp(w.add(noise.sub(0.5).mul(amount * 4).mul(w).mul(float(1).sub(w))), 0, 1).toVar();
     const f = 0.5 - 0.4 * amount;
     const core = mix(w, smoothstep(0.5 - f, 0.5 + f, v), amount).toVar();
@@ -143,10 +152,18 @@ export function terrainComposite(
   const dPx = gradients?.dPx ?? dFdx(P);
   const dPy = gradients?.dPy ?? dFdy(P);
   const sampleAlbedo = terrainLayerAlbedo(P, farT, gradients);
+  /** A sparse layer's texture, read under its paint only. The derivatives are taken before the branch. */
+  const underPaint = (i: number, read: (slopes: { readonly dPx: AnyNode; readonly dPy: AnyNode }) => AnyNode): AnyNode => Fn(() => {
+    const slopes = { dPx: dPx.toVar(), dPy: dPy.toVar() };
+    const value = vec4(0.5).toVar();
+    If(weightsOf(i).greaterThan(0), () => { value.assign(read(slopes)); });
+    return value;
+  })().toVar();
   const normalSamples = layers.map((layer, i) => {
     const slice = textures.normalIndex[i] ?? -1;
     if (!textures.normals || slice < 0) return undefined;
     const scale = vec2(...layer.scale);
+    if (layer.sparse) return underPaint(i, (slopes) => texture(textures.normals, P.mul(scale)).depth(int(slice)).grad(slopes.dPx.mul(scale), slopes.dPy.mul(scale)));
     let sample = texture(textures.normals, P.mul(scale)).depth(int(slice));
     if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
     return sample;
@@ -192,7 +209,8 @@ export function terrainComposite(
     let color: AnyNode;
     let r: AnyNode = float(layer.roughness);
     if (textures.albedo && albedoSlice >= 0) {
-      const sample = sampleAlbedo(textures.albedo, albedoSlice, scale);
+      const sample = layer.sparse ? underPaint(i, (slopes) => terrainLayerAlbedo(P, farT, slopes)(textures.albedo!, albedoSlice, scale))
+        : sampleAlbedo(textures.albedo, albedoSlice, scale);
       color = sample.rgb;
       if (layer.forestFloorPatchSeed !== undefined) {
         const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed, gradients?.footprint);

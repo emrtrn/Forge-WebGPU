@@ -36,8 +36,10 @@ import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
-import type { RiverGround } from "../../terrain/riverGround.ts";
+import type { RiverGround, RiverPaintLayers } from "../../terrain/riverGround.ts";
 import { bakeRiverGround } from "./bakeRiverGround.ts";
+import { paintRiverBed } from "./paintRiverBed.ts";
+import { RIVER_GRAVEL_LAYER, riverPebbleRules } from "../riverPaint.ts";
 import { createRoadGroundCapture, type RoadGround } from "../../terrain/roadGround.ts";
 import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../terrain/terrainRenderSource.ts";
@@ -187,6 +189,8 @@ export interface WorldBuildInput {
   /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
   cover?: GroundCover | null;
   geologyProfile?: GeologyProfile | undefined;
+  /** Foliage types of the loose stones on a version 2 river's gravel (`RIVER_PEBBLES`); none: painted gravel only. */
+  riverPebbles?: readonly AssetId[] | undefined;
   /** In-memory comparison only. Never read from or saved in a world brief. */
   terrainExperiment?: TerrainPass | undefined;
   /** Optional comparison probe. Consume in bake order, before the patches are applied. */
@@ -400,7 +404,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const ground = pass && geology ? pass.shape(landscape, shaped, geology) : shaped;
   const formationPlan = geology && geology.selection.generatorVersion >= 4
     ? planFormations(brief, ground, geology, input.geologyProfile!) : [];
-  const cover = input.cover ? groundCoverForTerrain(input.cover, !!ground.ocean) : null;
+  const riverPaint = ground.courses.some(({ shape }) => shape);
+  const palette = input.cover && riverPaint ? { ...input.cover, layers: [...input.cover.layers, RIVER_GRAVEL_LAYER] } : input.cover;
+  const cover = palette ? groundCoverForTerrain(palette, !!ground.ocean) : null;
   if (brief.cover && !cover) throw new Error(`the brief names ground cover ${brief.cover.file}; load it into the build input`);
   const densities: CoverDensities = {
     forest: coverDensity(brief.cover?.forest), rocks: coverDensity(brief.cover?.rocks), fields: coverDensity(brief.cover?.fields),
@@ -445,7 +451,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
       } } : {}),
     };
-  }) ?? structuredClone(ground.ocean ? [...PILOT_TUNING.layers, PILOT_TUNING.beach] : PILOT_TUNING.layers);
+  }) ?? structuredClone([...PILOT_TUNING.layers, ...(ground.ocean ? [PILOT_TUNING.beach] : []), ...(riverPaint ? [RIVER_GRAVEL_LAYER] : [])]);
   const size = terrain.tileQuads + 1;
   const tiles = def.tiles.map(({ key }) => {
     const { x, z } = created.tiles.get(key)!;
@@ -698,7 +704,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const inland = seated.filter(({ coastal }) => !coastal).map((module) => ({ kind: "polygon" as const, polygon: formationCorners(module) }));
     clearLayer(def, world.tiles, inland, cover.roles.rock, cover.roles.open);
   }
-  paintRiverFalls(def, world.tiles, falls, cover?.roles.bed ?? "riverbed", cover?.roles.rock ?? "rock");
+  const riverLayers: RiverPaintLayers = [RIVER_GRAVEL_LAYER.id, cover?.roles.bed ?? "riverbed", cover?.roles.pad ?? PILOT_TUNING.padPaint.layerId, roadLayer];
+  if (riverPaint) paintRiverBed(def, world.tiles, ground, brief.seed, riverLayers);
+  paintRiverFalls(def, world.tiles, falls, riverPaint ? RIVER_GRAVEL_LAYER.id : cover?.roles.bed ?? "riverbed", cover?.roles.rock ?? "rock");
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -886,6 +894,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   // Older worlds keep their plants.
   if (brief.terrainVersion !== 3) for (const rule of plants.rules) delete rule.avoidPaint;
   pass?.mix?.(plants.rules);
+  if (riverPaint && input.riverPebbles?.length) plants.rules.push(...riverPebbleRules(input.riverPebbles, brief.seed));
   if (!cover) deferred.push("foliage: the pilot's plants have no foliage type here; name a ground cover");
   else if (plants.missing.length) deferred.push(`foliage: no foliage type yet for ${plants.missing.join(", ")}`);
   if (plants.rejected.length) deferred.push(`foliage: rejected on a family sheet: ${plants.rejected.join(", ")}`);
@@ -895,7 +904,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const valley of brief.valleys) if (valley.ridgeElevation) deferred.push(`valleys.${valley.id}.ridgeElevation: not used by the terrain step yet`);
 
   const savedDef = normalizeWorldTerrain(structuredClone(def));
-  const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed) : undefined;
+  const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed, riverPaint ? riverLayers : undefined) : undefined;
   if (riverGround) savedDef.regionalRivers = 1;
   const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
   if (roadGround?.order.length) {

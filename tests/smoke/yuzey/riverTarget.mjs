@@ -34,6 +34,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
     for (const pose of poses) {
       await page.setViewportSize(pose.size);
       await moveAndSettle(page, pose, true);
+      await plantsSettled(page);
       await writeFile(file(pose.id, variant), await canvas.screenshot({ timeout: 45000 }));
     }
     assert.equal(await canvas.getAttribute("data-forge-resource-errors"), "0");
@@ -52,6 +53,21 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
   await sheet("close.png", poses.slice(1).flatMap(p => [["Önce · " + p.id, file(p.id, "before")], ["Sonra · " + p.id, file(p.id, "after")]]), 2);
 }, { cache: "vite-shots" });
 console.log(output);
+
+/** After a jump the ring replans some frames later and reads as settled until then: wait for it to stop changing. */
+async function plantsSettled(page) {
+  await page.evaluate(async () => {
+    let last = "", since = 0, frames = 0;
+    for (const end = performance.now() + 45000; performance.now() < end;) {
+      await new Promise(requestAnimationFrame);
+      const ring = await window.__forgeDev.gpuDriven.level();
+      const now = `${ring?.cells}/${ring?.instances}/${ring?.pending}`;
+      if (now !== last || ring?.pending) { last = now; since = performance.now(); frames = 0; }
+      else if (++frames >= 45 && performance.now() - since > 1500) return;
+    }
+    throw new Error("the plants did not settle");
+  });
+}
 
 /** Metres along the course, across it (downstream right) and over the water; the course is the same in every version. */
 async function framePoses() {

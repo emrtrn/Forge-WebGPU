@@ -10,7 +10,12 @@ const surfaces = {
   Earth: { source: "dry_mud_field_001", metres: 3.3, mean: [139, 107, 75], strength: 0.76, rough: 0.87 },
   ForestFloor: { source: "forest_leaves_04", metres: 1.6, mean: [132, 105, 73], strength: 0.65, rough: 0.82 },
   Meadow: { source: "grass_ground", metres: 3.8, mean: [116, 124, 58], strength: 0.8, rough: 0.91 },
+  // The river's bars and bed (Yuzey.8.4b). The scan also paves the rocky track.
+  RiverGravel: { source: "rocky_trail", metres: 2.6, mean: [126, 123, 117], strength: 1, rough: 0.86 },
 } as const;
+
+// Turf and stones larger than the balancing radius keep their own light and relief.
+const COARSE = new Set(["Meadow", "RiverGravel"]);
 
 type MapName = "Diffuse" | "nor_gl" | "Rough" | "Displacement";
 interface Scan {
@@ -92,7 +97,7 @@ function blur(data: Float32Array, radius: number) {
 // Reduce large pools of light or colour that would reveal the repeat. Keep local
 // differences in linear light. Use a shorter radius for small gravel and twigs.
 function balance(data: Float32Array, target: number, name: string) {
-  const fine = name !== "Meadow";
+  const fine = !COARSE.has(name);
   const broad = blur(data, fine ? 28 : 100);
   const average = mean(data);
   for (let i = 0; i < count; i++) {
@@ -220,7 +225,7 @@ for (const [name, { source, metres, mean: target, strength, rough }] of Object.e
     if (c < 2) {
       const bias = mean(data);
       // Suppress long ridges in raking light while retaining local slopes.
-      const broad = name === "Meadow" ? null : blur(data, 14);
+      const broad = COARSE.has(name) ? null : blur(data, 14);
       const suppression = name === "PathGround" ? 0.8 : 0.94;
       for (let i = 0; i < count; i++) {
         const ridge = broad ? suppression * (broad[i]! - bias) : 0;

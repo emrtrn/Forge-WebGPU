@@ -1,11 +1,12 @@
 import { smoothstep } from "../../environment/surfaceResponse.ts";
-import { riverGrid, riverGroundSignature, RIVER_BLOCK_SAMPLES, RIVER_DIVISION, RIVER_LIMIT_MM, type RiverGround } from "../../terrain/riverGround.ts";
+import { packRiverPaint, riverGrid, riverGroundSignature, RIVER_BLOCK_SAMPLES, RIVER_DIVISION, RIVER_LIMIT_MM, type RiverGround, type RiverPaintLayers } from "../../terrain/riverGround.ts";
 import { heightInCell } from "../../terrain/terrainHeightQuery.ts";
 import { tileKey, type TerrainTileData, type WorldTerrainDef } from "../../terrain/terrainTypes.ts";
 import type { BriefTerrain } from "../briefTerrain.ts";
 import { BRIDGE_BANK_REACH } from "../bridges.ts";
 import { gradientNoise } from "../noise.ts";
-import { RIVER_LIP_MARGIN } from "../riverShape.ts";
+import { riverPaintAt } from "../riverPaint.ts";
+import { RIVER_LIP_MARGIN, riverShapeAt } from "../riverShape.ts";
 
 type Tiles = ReadonlyMap<string, TerrainTileData>;
 
@@ -21,7 +22,7 @@ function sheets(along: number, across: number, depth: number, seed: number): num
   return .085 * tongue * (1 + smoothstep(.5, 1.4, depth));
 }
 
-export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, initial: Tiles, final: Tiles, seed: number): RiverGround | undefined {
+export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, initial: Tiles, final: Tiles, seed: number, layers?: RiverPaintLayers): RiverGround | undefined {
   const sample = terrain.riverSample;
   if (!sample) return;
   const [ox, , oz] = def.origin;
@@ -72,10 +73,10 @@ export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, ini
     }
   }
 
-  const blocks = new Map<number, Int16Array>();
+  const blocks = new Map<number, Int16Array>(), painted = new Map<number, Uint16Array>();
   for (const [key, segments] of candidates) {
     const x = key % columns * cells, z = Math.floor(key / columns) * cells;
-    const block = new Int16Array(RIVER_BLOCK_SAMPLES);
+    const block = new Int16Array(RIVER_BLOCK_SAMPLES), paint = new Uint16Array(RIVER_BLOCK_SAMPLES);
     let occupied = false;
     for (let j = z; j <= z + cells; j++) for (let i = x; i <= x + cells; i++) {
       if (!i || !j || i === columns * cells || j === rows * cells) continue;
@@ -97,11 +98,18 @@ export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, ini
         : hit.distance < hit.halfBed ? sheets(along, across, depth, seed) : 0;
       const fade = weight * (1 - hold) * smoothstep(0, shape ? RIVER_LIP_MARGIN - .5 : Math.min(2, hit.bank), outer);
       const delta = Math.round(1000 * fade * (carved - base + relief));
+      const at = (j - z) * (cells + 1) + i - x;
+      if (layers && shape && weight > .5) {
+        const { gravel, sand, earth } = riverPaintAt(riverShapeAt(shape, along), ox + i * spacing, oz + j * spacing, across, carved + relief - hit.surface, seed);
+        paint[at] = packRiverPaint(gravel, sand, earth);
+      }
       if (!delta) continue;
-      block[(j - z) * (cells + 1) + i - x] = Math.max(-RIVER_LIMIT_MM, Math.min(RIVER_LIMIT_MM, delta));
+      block[at] = Math.max(-RIVER_LIMIT_MM, Math.min(RIVER_LIMIT_MM, delta));
       occupied = true;
     }
-    if (occupied) blocks.set(key, block);
+    if (!occupied) continue;
+    blocks.set(key, block);
+    if (paint.some(v => v)) painted.set(key, paint);
   }
-  if (blocks.size) return { signature: riverGroundSignature(def), spacing, blocks };
+  if (blocks.size) return { signature: riverGroundSignature(def), spacing, blocks, ...(layers && painted.size ? { paint: { layers, blocks: painted } } : {}) };
 }

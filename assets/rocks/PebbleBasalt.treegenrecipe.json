@@ -19,6 +19,11 @@
     },
     "profile": "game",
     "lodFactors": [0.008, 0.003, 0.001],
-    "collision": "hull"
+    "collision": "none",
+    "foliage": {
+      "scaleMin": 0.3,
+      "scaleMax": 1.4,
+      "sink": 0.55
+    }
   }
 }
