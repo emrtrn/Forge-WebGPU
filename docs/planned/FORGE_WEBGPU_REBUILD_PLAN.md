@@ -1807,7 +1807,7 @@ River37687'nin sürümsüz ve `riverBeds: 1` brief'leri yine aynı baytları ver
 | River37687 · Forest Creek, ağaç aralığı 10 m | 11,59 / 12,80 | 12,10 / 13,11 | +1,21 / +1,01 |
 | River37687 · Forest Creek, ağaç aralığı 13,5 m | 11,52 / 12,19 | 12,10 / 12,74 | +0,67 / +0,64 |
 
-Forest Creek'in aşımında gölge, kökler ve üst sıradaki ağaçlar ölçülebilir pay almadı, maliyet su kenarındaki kızılağaçlardaydı. Aralarını açmak bu profili kullanan eski level'larda da kıyı ağaçlarını seyreltir. Temperate River'ın payı River37687'de az. Yalnız ilk iki satır, son çakıl ve kaya değişikliğinden önce ölçüldü. Görsel kabul kullanıcıda.
+Forest Creek'in aşımında gölge, kökler ve üst sıradaki ağaçlar ölçülebilir pay almadı, maliyet su kenarındaki kızılağaçlardaydı. Aralarını açmak bu profili kullanan eski level'larda da kıyı ağaçlarını seyreltir. Temperate River'ın payı River37687'de az. Son çakıl ve kaya değişikliğinden sonra yalnız River37687 · Temperate River satırı ölçüldü, öbürleri önceki çakıl karışımıyladır. Görsel kabul kullanıcıda.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
