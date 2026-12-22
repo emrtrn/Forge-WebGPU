@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { BoxGeometry, Group, Matrix4, MeshBasicNodeMaterial, type WebGPURenderer } from "three/webgpu";
 import { frustumPlanesOf } from "../../engine/world/instanceCulling.ts";
-import { cameraViewLayer, createGpuDrivenBatch, MAIN_VIEW_LAYER, shadowViewLayer } from "./gpuDrivenBatch.ts";
+import { cameraViewLayer, coverViewLayer, createGpuDrivenBatch, MAIN_VIEW_LAYER, shadowViewLayer } from "./gpuDrivenBatch.ts";
 import { CullViewBuffers } from "./cullViewBuffers.ts";
 
 // A camera at the origin looking down -Z, WebGPU clip depth.
@@ -45,14 +45,14 @@ describe("gpu-driven batch", () => {
     return batch;
   };
 
-  test("one grounded chunk shares its material across LODs and follows its terrain without owning the material", () => {
+  test("one grounded chunk shares its material across LODs and the precipitation cover, and follows its terrain without owning the material", () => {
     const material = new MeshBasicNodeMaterial();
     let disposed = false;
     material.addEventListener("dispose", () => { disposed = true; });
     const part = { geometry: new BoxGeometry(), material, local: new Matrix4().makeTranslation(2, 0, 0), name: "road" };
     const batch = createGpuDrivenBatch({} as WebGPURenderer, {
       name: "road", parent: new Group(), distanceMode: "scaled", bounds: { center: [2, 0, 0], radius: 1 },
-      singlePlacement: true, capacity: 1, castShadow: false, lods: [[part], [part]],
+      singlePlacement: true, capacity: 1, castShadow: false, precipitationCover: true, lods: [[part], [part]],
     });
     batch.setDistances({ fadeStart: 1e8, cullEnd: 1e8, lodStarts: [30] });
     const handle = batch.instances.add(at(-10));
@@ -60,6 +60,10 @@ describe("gpu-driven batch", () => {
     expect(batch.allMeshes).toHaveLength(2);
     expect(batch.allMeshes.every((mesh) => mesh.material === material)).toBe(true);
     expect(batch.meshes[0]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -10]);
+    batch.prepare([MAIN, { ...MAIN, role: "cover", layer: coverViewLayer(0) }]);
+    expect(batch.allMeshes).toHaveLength(4);
+    expect(batch.allMeshes.every((mesh) => mesh.material === material)).toBe(true);
+    expect(batch.allMeshes[2]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -10]);
     batch.instances.move(handle, at(-50));
     batch.prepare([MAIN]);
     expect(batch.meshes[1]!.matrix.elements.slice(12, 15)).toEqual([2, 0, -50]);

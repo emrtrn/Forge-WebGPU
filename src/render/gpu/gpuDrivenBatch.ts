@@ -274,7 +274,7 @@ export interface GpuDrivenBatchOptions {
   /** Vertex tint transition, in metres. A grouped surface can span several prototype heights. */
   readonly groundTintHeight?: number;
   readonly capacity?: number;
-  /** One unfaded placement without instance shading or colour. Its draws can share the source material. */
+  /** One unfaded placement without shadow, instance shading or colour. Its draws share the source material, in the precipitation cover too. */
   readonly singlePlacement?: boolean;
   /** Optional source-slot RGB, compacted with the visible list (R7). */
   readonly instanceColors?: InstancedBufferAttribute;
@@ -503,6 +503,8 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   const capacityNode = uniform(instances.capacity, "uint");
   const lodCountNode = uniform(lodCount, "uint");
   const drawsNode = uniform(draws.length, "uint");
+  /** The draws carry the placement in their own matrix and keep the source material; a shadow view would need its caster fade. */
+  const placed = options.singlePlacement === true && options.castShadow === false;
   const scaled = options.distanceMode === "scaled";
   let distances: GpuBatchDistances = { fadeStart: NO_CULL_DISTANCE, cullEnd: NO_CULL_DISTANCE, lodStarts: [] };
 
@@ -649,9 +651,10 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       // A grounded road chunk still uses indirect culling and LOD selection,
       // but the selected instance is always slot zero. Let three reuse one
       // material across chunks and LODs instead of building a graph per draw.
-      // The source owns that material; only clones go into view.materials.
+      // The source owns that material; only clones go into view.materials. The precipitation
+      // cover's views too: a clone per chunk and LOD built 6-8 graphs in one frame, 20-50 ms (Yuzey.7).
       let material = sources.get(key);
-      if (!material && (!options.singlePlacement || shadow)) {
+      if (!material && !placed) {
         material = cloneNodeMaterial(renderer, draw.material, options.name);
         // The vertex's instance: its LOD's visible list at instance_index; the fragment reads it flat.
         // The LOD is a uniform: a part's LOD clones share one program and pipeline (P0, first use).
@@ -817,7 +820,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         view.empty = true;
         view.meshes.forEach((mesh, at) => {
           const { lod, material, part } = draws[at]!;
-          if (options.singlePlacement && !depthOnlyView(view.role)) {
+          if (placed) {
             mesh.matrix.fromArray(instances.matrixBuffer.array).multiply(part.local);
             mesh.matrixWorldNeedsUpdate = true;
           }
