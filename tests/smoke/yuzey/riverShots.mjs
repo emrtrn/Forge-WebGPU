@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { SMOKE_VIEWPORT } from "../renderPaths.ts";
 import { openSmokeLevel } from "../smokePage.ts";
-import { moveAndSettle, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "../tge/shared.mjs";
+import { moveAndSettle, plantsSettled, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "../tge/shared.mjs";
 
 const [directory, label = "shots", ...only] = process.argv.slice(2);
 assert.ok(directory);
@@ -28,7 +28,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         await setCaptureEnvironment(page);
         for (const pose of scenes[name].poses) {
           await moveAndSettle(page, pose, true);
-          await page.waitForTimeout(1500);
+          await plantsSettled(page);
           const png = await canvas.screenshot({ timeout: 45000 });
           await writeFile(join(output, `${name}-${pose.id}-${variant}.png`), png);
           shots.set(`${name}/${pose.id}/${variant}`, png.toString("base64"));

@@ -37,8 +37,8 @@ test("river zones separate bank, shallow margin and channel without floating or 
 });
 
 test("a layer with a paint grows only on that paint", () => {
-  const { rules } = riverEcosystemRules("brook", ecosystem, [layer, { ...layer, id: "bar", onPaint: " rivergravel " }]);
-  assert.deepEqual(rules.map(({ rule }) => [rule.layerId, rule.minWeight]), [["", 0], ["rivergravel", 0.5]]);
+  const { rules } = riverEcosystemRules("brook", ecosystem, [layer, { ...layer, id: "bar", onPaint: " rivergravel " }, { ...layer, id: "turf", onPaint: "rivergravel", onPaintWeight: 0 }]);
+  assert.deepEqual(rules.map(({ rule }) => [rule.layerId, rule.minWeight]), [["", 0], ["rivergravel", 0.5], ["rivergravel", 0]]);
 });
 
 test("only enabled bend bands compile and a missing bend reads as straight", () => {

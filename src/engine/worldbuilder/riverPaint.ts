@@ -49,7 +49,7 @@ export function riverPaintAt(s: RiverShapeRow, x: number, z: number, across: num
   const patch = noise(5.2, 75) + .7 * noise(1.9, 76);
   // A broken strip of fines the water has just left, and drifts of it behind the bar's crest.
   const line = (1 - smooth(.03, .13, Math.abs(rise - .02) + .05 * noise(1.5, 77))) * smooth(-.35, -.05, patch);
-  const drift = .6 * smooth(.7, 1.05, patch + .35 * smooth(.5, .95, out / toe) - .1) * smooth(0, .06, rise);
+  const drift = .8 * smooth(.45, .85, patch + .35 * smooth(.5, .95, out / toe) - .1) * smooth(0, .06, rise);
   // Fines settle in the pools; the stream keeps the riffles clean.
   const settled = .7 * smooth(.9, 1.6, -rise) * smooth(0, .3, patch);
   const sand = Math.max(line, drift, settled);

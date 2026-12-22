@@ -114,6 +114,21 @@ export async function moveAndSettle(page, pose, covered = false) {
   await page.waitForTimeout(1200);
 }
 
+/** After a jump the ring replans some frames later and reads as settled until then: wait for it to stop changing. */
+export async function plantsSettled(page) {
+  await page.evaluate(async () => {
+    let last = "", since = 0, frames = 0;
+    for (const end = performance.now() + 45000; performance.now() < end;) {
+      await new Promise(requestAnimationFrame);
+      const ring = await window.__forgeDev.gpuDriven.level();
+      const now = `${ring?.cells}/${ring?.instances}/${ring?.pending}`;
+      if (now !== last || ring?.pending) { last = now; since = performance.now(); frames = 0; }
+      else if (++frames >= 45 && performance.now() - since > 1500) return;
+    }
+    throw new Error("the plants did not settle");
+  });
+}
+
 export async function setCaptureEnvironment(page) {
   const settings = { hour: 16, season: "summer", weather: "clear", snowCoverage: 0, wetness: 0 };
   const state = await page.evaluate(({ type, settings }) => {

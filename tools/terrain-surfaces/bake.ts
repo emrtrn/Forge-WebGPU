@@ -11,7 +11,7 @@ const surfaces = {
   ForestFloor: { source: "forest_leaves_04", metres: 1.6, mean: [132, 105, 73], strength: 0.65, rough: 0.82 },
   Meadow: { source: "grass_ground", metres: 3.8, mean: [116, 124, 58], strength: 0.8, rough: 0.91 },
   // The river's bars and bed (Yuzey.8.4b). The scan also paves the rocky track.
-  RiverGravel: { source: "rocky_trail", metres: 2.6, mean: [126, 123, 117], strength: 1, rough: 0.86 },
+  RiverGravel: { source: "rocky_trail", metres: 4.2, mean: [150, 145, 136], strength: 1, rough: 0.86 },
 } as const;
 
 // Turf and stones larger than the balancing radius keep their own light and relief.
@@ -216,6 +216,13 @@ for (const [name, { source, metres, mean: target, strength, rough }] of Object.e
     balance(data, target[c]!, name);
     return data;
   });
+  if (name === "RiverGravel") {
+    // Pale stones over dark gaps, hue kept: the bars are seen from far above, where the scan's own contrast is one grey.
+    const [r, g, b] = channels as [Float32Array, Float32Array, Float32Array];
+    const light = r.map((v, i) => 0.2126 * v + 0.7152 * g[i]! + 0.0722 * b[i]!), average = mean(light);
+    const gain = light.map((v) => Math.max(0.12, 1 + (v / average - 1) * 1.9) * average / Math.max(v, 1e-4));
+    for (const data of channels) for (let i = 0; i < count; i++) data[i] = Math.min(1, data[i]! * gain[i]!);
+  }
   const normal = [0, 1, 2].map((c) => {
     const data = Float32Array.from({ length: count }, (_, i) => {
       const v = normals[3 * i + c]! / 255;

@@ -55,8 +55,9 @@ export interface LakeEcosystemLayerInput<Zone extends string = LakeZoneId> {
   readonly stand?: string;
   readonly attachToStand?: string;
   readonly avoidPaint?: readonly string[];
-  /** Grow only where this terrain layer has at least half the paint; nowhere on a terrain without it. */
+  /** Grow only where this terrain layer has at least `onPaintWeight` of the paint (default half; 0: anywhere on a terrain that has the layer); nowhere on a terrain without it. */
   readonly onPaint?: string;
+  readonly onPaintWeight?: number;
   /** PLE-03: the layer grows round a `centre` layer's instances (its id) and never inside them. */
   readonly around?: { readonly layer: string; readonly inner: number; readonly outer: number; readonly side?: FoliageAroundParams["side"] };
   /** Lay the instances on their types' two end contacts (PRE-10). */
@@ -189,7 +190,7 @@ export function waterEcosystemRules<Zone extends string>(
     const painted = placementMask(layer.id);
     const rule: FoliageRuleParams = {
       layerId: onPaint,
-      minWeight: onPaint ? 0.5 : 0,
+      minWeight: onPaint ? layer.onPaintWeight ?? 0.5 : 0,
       ...grid,
       water: lakeEcosystemWaterBand(id, zones[layer.zone], layer),
       ...(painted ? { lakeMask: painted } : {}),
