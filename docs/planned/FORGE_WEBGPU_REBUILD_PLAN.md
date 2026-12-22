@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.55 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4c uygulandı (`cd5e2835`). Yeni dünyalarda nehirler örtünün ekosistemini alıyor, çakıl banklarında kaya kümeleri ve seyrek ot var. Forest Creek GPU sınırının altına indi. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
+**Güncelleme** v3.56 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4d uygulandı (`ec223829`). Yeni nehirlerin kıyısında alçak çalı ve ot, banklarında iri çakıl kümeleri var. Üç profil de GPU sınırının altında. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
+
+**Önceki güncelleme** v3.55 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4c uygulandı (`cd5e2835`). Yeni dünyalarda nehirler örtünün ekosistemini alıyor, çakıl banklarında kaya kümeleri ve seyrek ot var. Forest Creek GPU sınırının altına indi. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
 **Önceki güncelleme** v3.54 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4a (`aea24925`) ve 8.4b (`c62d2857`) uygulandı. Yeni nehirlerde kuru çakıl bankı, adacık, oyulmuş kıyı ve bunlara göre boya var. Eski brief'ler aynı baytları veriyor. Sırada 8.4c habitat ve varsayılan ekosistem.
 
@@ -1696,6 +1698,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | 8.4a · Banklar, adacıklar ve oyulmuş kıyı (`aea24925`) | Su üstüne çıkan çakıl bankları (iç kıvrım ve sığ geçiş), aynı kanal içinde adacık, dış kıvrımda dik ve çentikli kıyı. Kesit çözücüsü, makro kazı ve 0,5 m ayrıntı birlikte | Kuru bank ve adacık doğru su çizgisiyle okunur. Yol, köprü, düşü, göl ağzı ve eski brief korunur |
 | 8.4b · Yatak ve kıyı materyali (`c62d2857`) | Derinlik, eğim, kot ve iç / dış kıyıya göre boya. Kuru kumun yerine taş ve çakıl yatağı, bankta kaba çakıl, kıyıda ıslak kum ve toprak kesiti, çim kenarının kırılması. Gevşek çakıl için `Pebble*` ailesi | Kuru, nemli ve su altı taban ayrı okunur, su çizgisi çakıla oturur |
 | 8.4c · Habitat ve varsayılan ekosistem (`cd5e2835`, PRE-06c / 11e, PRE-12b'nin üretim kısmı) | World Builder nehirlerine gölde olduğu gibi örtüden gelen ekosistem profili ve tohumu (Y8-K7), brief'te kapatma. Sığ geçiş → derin cep → akış → çakıl bankı → sakin cep habitat dizisi | Yeni üretilen dünyada nehir kıyısı boş değil, habitat gerçek kesite uyuyor |
+| 8.4d · Kıyı bitkisi ve iri çakıl (`ec223829`) | Bankın geriye ittiği çimde alçak çalı ve ot, bankta iri çakıl kümeleri, daha iri ve kontrastlı çakıl boyası | Kıyı havadan ve yakından çıplak okunmaz, üç profil GPU sınırının altında |
 | 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
 
 <a id="yuzey-8-hedef"></a>
@@ -1706,8 +1709,8 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 |---|---|---|
 | Kuru çakıl bankları, kanal içinde adacıklar, bölünüp birleşen su | Uygulandı, bank kenarları hedefteki kadar kırık değil | 8.4a |
 | Dış kıyıda oyulmuş, çentikli, çıplak toprak kenar | Uygulandı, dış kıyıda çentikli dik kenar ve toprak boyası | 8.4a, 8.4b |
-| Kaba çakıl, ıslak kum, toprak ve çimin düzensiz geçişi | Uygulandı, çakıl boyası ve üstünde gevşek taş kümeleri | 8.4b |
-| Bankta seyrek ot, kıyıda kaya kümeleri, dış kıyıda çalı ve tek ağaçlar | Uygulandı, hedefteki alçak kıyı çalısı ve otu kadar sık değil | 8.4c |
+| Kaba çakıl, ıslak kum, toprak ve çimin düzensiz geçişi | Uygulandı, iri çakıl boyası, kum yamaları ve taş kümeleri. Tonu hedeften mavimsi | 8.4b, 8.4d |
+| Bankta seyrek ot, kıyıda kaya kümeleri, dış kıyıda çalı ve tek ağaçlar | Uygulandı, çim havadan hedefteki kadar canlı ve dokulu değil | 8.4c, 8.4d |
 | Sığda taban, derinde yeşil su, sığ geçişte beyaz su | 8.3'te kabul edildi. Yeni banklarda beyaz su yeniden denenecek | 8.3, 8.5 |
 | Kanyon duvarları, masa tepeler, sırtta çam ormanı | Jeoloji profilleri ve kaya aileleri | Yüzey.8 dışında, 8.5'te fark listesine yazılır |
 | Işık, uzak pus | World Environment ayarı | Kullanıcı ayarlar |
@@ -1808,6 +1811,25 @@ River37687'nin sürümsüz ve `riverBeds: 1` brief'leri yine aynı baytları ver
 | River37687 · Forest Creek, ağaç aralığı 13,5 m | 11,52 / 12,19 | 12,10 / 12,74 | +0,67 / +0,64 |
 
 Forest Creek'in aşımında gölge, kökler ve üst sıradaki ağaçlar ölçülebilir pay almadı, maliyet su kenarındaki kızılağaçlardaydı. Aralarını açmak bu profili kullanan eski level'larda da kıyı ağaçlarını seyreltir. Temperate River'ın payı River37687'de az. Son çakıl ve kaya değişikliğinden sonra yalnız River37687 · Temperate River satırı ölçüldü, öbürleri önceki çakıl karışımıyladır. Görsel kabul kullanıcıda.
+
+**22 Aralık 2026 · 8.4d sonucu.** Kullanıcı 8.5'ten önce kıyı bitkisi ve çakıl farkının kapatılmasını istedi. Kıyı çıplaktı, çünkü eski bitki bantları sudan yaklaşık 4 m sonra bitiyor, yeni banklar ise çimi 5–15 m geriye itiyor. Profil katmanına `onPaintWeight` alanı geldi. 0 değerinde katman, paletinde o boya olan arazide her zeminde büyür. `avoidPaint` ile birlikte bu, çakılın yanındaki çim demektir. Paletinde `rivergravel` olmayan eski yataklarda yeni katmanlar hiç yerleşmez. Üç profil bununla alçak çalı öbekleri ve ot alır, çakıl bankına da iri çakıl kümeleri gelir (`ecosystems/stones/RiverCobble_*`). Çakıl dokusu daha iri ve kontrastlı, bankta kum yamaları daha geniş.
+
+Temperate River'ın kıyı ağaçları 14 m yerine 21 m aralıkla durur. Bu, profili kullanan eski level'larda da kıyı ağaçlarını seyreltir. `riverBeds: 2` ile üretilmiş bir dünya yeniden üretilirse kum yamaları değişir, River37687'nin sürümsüz ve `riverBeds: 1` brief'leri aynı baytları verdi.
+
+Son profillerle ekosistemin gerçek WebGPU maliyeti, High, 1080p, DPR 1, GPU p95 (ms), sınır +1,0. 8.4c tablosunun yerine geçer:
+
+| Dünya · profil | Yürüyüş farkı | Havadan farkı |
+|---|---:|---:|
+| RiverValley · Temperate River | +0,15 | +0,43 |
+| River37687 · Temperate River | +0,77 | +0,98 |
+| River37687 · Forest Creek | +0,67 | +0,84 |
+| River37687 · Mountain River, ilk yoğunluk | +1,29 | +1,56 |
+| River37687 · Mountain River, seyreltilmiş | +0,36 | +0,56 |
+| PriWild · Forest Creek | +0,42 | +0,36 |
+
+Mountain River'da çalı 0,6, ot 0,4–0,6, iri çakıl 0,2–0,35 ms tutuyordu, üçü de seyreltildi. Temperate River'ın River37687'deki havadan payı sınırın hemen altında.
+
+Hedefe kalan üç büyük fark: çimin havadan düz ve koyu okunması, bank kenarlarının düzgünlüğü ile suyun koyuluğu ve beyaz su eksikliği, hedefteki çam yerine kıyıdaki yuvarlak yapraklı ağaçlar ve çakılın mavimsi tonu. Görsel kabul kullanıcıda.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -1974,6 +1996,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+22 Aralık 2026 — v3.56 · [Yüzey.8](#yuzey-8) 8.4d kıyı çalısı, ot ve iri çakıl, `onPaintWeight` (`ec223829`). 8.4'ün görsel kabulü kullanıcıda, sırada 8.5.
 
 22 Aralık 2026 — v3.55 · [Yüzey.8](#yuzey-8) 8.4c varsayılan nehir ekosistemi, bank kaya kümeleri ve otu, Forest Creek maliyeti (`cd5e2835`). 8.4'ün görsel kabulü kullanıcıda, sırada 8.5.
 
