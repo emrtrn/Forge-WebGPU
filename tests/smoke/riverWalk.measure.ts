@@ -138,7 +138,10 @@ const walk = (page: Page, stops: XZ[], field: Field) => page.evaluate(async ({ s
   const began = await frame();
   let previous = began;
   for (const stop of stops) {
-    const here = () => dev.actor(walker).transform.p, goal = nearestOpen(cellAt(...stop));
+    // A stop that fell on or against a stone: beside it, where the character's box has room.
+    const asked = cellAt(...stop), roomy = (cell: number) => open(cell) && around(cell, 1).every(open);
+    const here = () => dev.actor(walker).transform.p;
+    const goal = [asked, ...around(asked, 5).sort((a, b) => length(a, asked) - length(b, asked))].find(roomy) ?? nearestOpen(asked);
     const route = () => { const [x, , z] = here(), from = nearestOpen(cellAt(x, z)); return goal < 0 || from < 0 ? null : plan(from, goal); };
     let way = route(), index = 0, reached = false, seen = 0;
     const metres = way && way.slice(1).reduce((sum, cell, i) => sum + length(way![i]!, cell), 0);
