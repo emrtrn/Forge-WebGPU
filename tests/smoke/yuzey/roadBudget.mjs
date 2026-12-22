@@ -3,7 +3,7 @@
 // FORGE_ROAD_TUNING=original|distance|spacing tests just the road settings on High.
 // FORGE_ROAD_DIAG=1 adds a Chrome CPU profile; FORGE_ROAD_SUBMIT=1 splits submission (diagnostics only).
 // FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
-// FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only).
+// FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only); `gpu` the GPU process's work instead.
 // FORGE_ROAD_FRAMES=1 attributes each frame to the calls that spent it (diagnostics only).
 // A variant named `after~raw` runs `after` with large uploads written straight to the queue (render/gpu/stagedUploads.ts).
 // FORGE_ROAD_COMPILE=1 records shader reuse and warmup costs separately from the frame probes.
@@ -25,7 +25,8 @@ const variants = process.env.FORGE_ROAD_VARIANTS?.split(",");
 const webgl = process.env.FORGE_ROAD_WEBGL === "1";
 const tuning = process.env.FORGE_ROAD_TUNING;
 const diagnose = process.env.FORGE_ROAD_DIAG === "1";
-const trace = process.env.FORGE_ROAD_TRACE === "1";
+const gpuTrace = process.env.FORGE_ROAD_TRACE === "gpu";
+const trace = gpuTrace || process.env.FORGE_ROAD_TRACE === "1";
 const compile = process.env.FORGE_ROAD_COMPILE === "1";
 const frames = process.env.FORGE_ROAD_FRAMES === "1";
 const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
@@ -81,7 +82,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         if (trace) {
           await installTimerSites(page);
           await cdp.send("Tracing.start", {
-            categories: "devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing",
+            categories: gpuTrace ? "blink.user_timing,gpu,gpu.dawn,v8" : "devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing",
             transferMode: "ReturnAsStream",
           });
         }

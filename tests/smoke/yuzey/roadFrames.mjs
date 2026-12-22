@@ -1,11 +1,11 @@
 // Attributes a frame's main-thread time to the call that spent it (FORGE_ROAD_FRAMES=1, diagnostics only).
-// Exclusive wall time per kind for the whole host frame, and each call of 1 ms or more with its size,
-// label and caller. The probe adds its own cost: its frame times are not acceptance numbers.
+// Exclusive wall time per kind for the whole host frame, and each call of 1 ms or more, each texture
+// write of 256 KB or more and a sample of the buffer writes of 8 KB or more, with size, label and caller. The probe adds its own cost: its frame times are not acceptance numbers.
 export async function installFrameProbe(page) {
   await page.evaluate(() => {
     const probe = window.__roadBudget, host = probe.host, renderer = host.renderer;
     const backend = renderer.backend;
-    let row = null, last = null;
+    let row = null, last = null, heavyWrites = 0;
     const stack = [];
     const sizeOf = (data, offset = 0, size) => {
       const stride = data.BYTES_PER_ELEMENT ?? 1;
@@ -25,7 +25,8 @@ export async function installFrameProbe(page) {
           const total = row.kinds[kind] ??= { ms: 0, calls: 0, bytes: 0 };
           const what = describe?.(args, this);
           total.ms += own; total.calls++; total.bytes += what?.bytes ?? 0;
-          if (own >= 1) row.long.push({ kind, ms: own, ...what,
+          const heavy = kind === "writeTexture" ? what.bytes >= 262144 : kind === "writeBuffer" && what.bytes >= 8192 && ++heavyWrites % 23 === 0;
+          if (own >= 1 || heavy) row.long.push({ kind, ms: own, ...what,
             stack: new Error().stack.split("\n").slice(2, 9).map(line => line.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:)]*/, "")) });
         }
       };
@@ -57,6 +58,21 @@ export async function installFrameProbe(page) {
     wrap(backend, "draw", "encodeDraw", named);
     wrap(renderer, "_renderObjects", "objects");
     wrap(renderer, "_renderScene", "scene");
+    // The scene's own parts: matrices, the traversal and the bounds a first look computes.
+    // `project` recurses: only its first level is timed.
+    const pipeline = renderer.drawingPipeline, project = pipeline.project;
+    let projecting = false;
+    pipeline.projectScene = (...args) => { projecting = true; try { return project.apply(pipeline, args); } finally { projecting = false; } };
+    wrap(pipeline, "projectScene", "project");
+    pipeline.project = (...args) => (projecting || !row ? project.apply(pipeline, args) : pipeline.projectScene(...args));
+    wrap(renderer.backend, "beginRender", "beginRender");
+    wrap(renderer._background, "update", "background");
+    wrap(host.world.scene, "updateMatrixWorld", "matrices");
+    let shape = host.world.scene, geometry = null, instanced = null;
+    shape.traverse((object) => { if (object.isInstancedMesh) instanced ??= object; if (object.isMesh) geometry ??= object.geometry; });
+    const owner = (from, method) => { while (from && !Object.hasOwn(from, method)) from = Object.getPrototypeOf(from); return from; };
+    if (geometry) wrap(owner(Object.getPrototypeOf(geometry), "computeBoundingSphere"), "computeBoundingSphere", "geometrySphere", (_, g) => ({ label: g.name, of: g.attributes.position?.count }));
+    if (instanced) wrap(owner(Object.getPrototypeOf(instanced), "computeBoundingSphere"), "computeBoundingSphere", "instancedSphere", (_, m) => ({ label: m.name, of: m.count }));
     wrap(renderer, "compute", "compute");
     wrap(host.gpuDriven, "cull", "cull");
     wrap(host.triangles, "update", "triangles");
