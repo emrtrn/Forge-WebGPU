@@ -70,6 +70,7 @@ import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSu
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
 import { createFoliageCollisionHost } from "./collisionHost.ts";
 import { createWaterObstacles } from "./waterObstacles.ts";
+import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { componentNamed, isRiverWater, waterArea, waterEcosystemKinds, type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile } from "./waterEcosystems.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
@@ -210,7 +211,9 @@ export default defineRenderBinding({
     // Water data by body (PLE-01, PRE-13a): every generator gets it, also one created after it was built.
     const waters = new Map<ActorId, FoliageWaterSource>();
     // What already stands on a river's banks (PRE K3), by river: its ecosystem grows only round it.
+    const wakes = riverObstacles(ctx.world.services);
     const obstacles = createWaterObstacles({
+      wakes,
       modelBounds: (model) => ctx.modelBounds?.(model) ?? null,
       worldMatrix: (actor, key) => componentWorldMatrix(ctx.world, actor, key).elements,
     });
@@ -594,6 +597,17 @@ export default defineRenderBinding({
             const shape = draw.floating || draw.underwater ? shapes.get(entry.actor) : null;
             const seeds = !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
             target.set(draw, prefix + owner, matrices.subarray(0, count * 16), seeds);
+            // Keep the LOD0 footprint, independent of the GPU's choice of mesh or billboard.
+            const water = entry.eco && waters.get(entry.actor);
+            if (water && isRiverWater(water) && !draw.plant && !draw.sway && !draw.underwater) {
+              const bounds = ctx.modelBounds?.(draw.mesh);
+              const items = [];
+              if (bounds) for (let i = 0; i < count; i++) {
+                const obstacle = riverObstacle([...bounds.min], [...bounds.max], matrices.subarray(i * 16, i * 16 + 16), true);
+                if (obstacle && Math.max(obstacle.a, obstacle.b) >= 0.1) items.push(obstacle);
+              }
+              wakes.set(prefix + owner, items);
+            } else if (entry.eco) wakes.set(prefix + owner, []);
             const host = collisionHost.acquire();
             if (host?.collides(typeId)) host.set(entry.actor, prefix + owner, typeId, matrices, count);
             return count;
@@ -601,6 +615,7 @@ export default defineRenderBinding({
           remove(owner) {
             target.remove(prefix + owner);
             collisionHost.current?.remove(prefix + owner);
+            wakes.set(prefix + owner, []);
           },
         },
         warn: (message) => console.warn(`forge render: foliage: ${message}`),
@@ -829,6 +844,7 @@ export default defineRenderBinding({
         for (const id of [...placed.keys()]) remove(id);
         dropPainted();
         collisionHost.dispose();
+        wakes.clear();
         batches?.dispose();
         farBillboards?.dispose();
         farBillboards = null;

@@ -146,6 +146,10 @@ export const River = defineComponent("forge.river", 2, {
   flowSpeed: num({ min: 0, max: 16, default: 1.2, label: "Flow Speed (m/s)" }),
   localFlow: bool({ default: false, label: "Local Flow", hint: "Su dar ve sığ kesitte hızlanır, geniş ve derin kesitte yavaşlar. Flow Speed ortalama kesitteki hızdır." }),
   waveHeight: num({ min: 0, max: 0.3, default: 0.015, label: "Wave Height (m)" }),
+  bankFoam: num({ min: 0, max: 2, default: 1, slider: [0, 2], label: "Bank Foam", hint: "Kıyıda ve adacıkların suya bakan ucunda biriken ince köpük." }),
+  obstacleFoam: num({ min: 0, max: 2, default: 1, slider: [0, 2], label: "Obstacle Foam", hint: "Taş, kütük ve köprü ayaklarında oluşan köpük ve arkalarında açılan iz." }),
+  driftFoam: num({ min: 0, max: 2, default: 1, slider: [0, 2], label: "Drift Foam", hint: "Sığ geçişlerde oluşup akıntıyla taşınan köpük şeritleri ve öbekleri." }),
+  currentMotion: num({ min: 0, max: 2, default: 1, slider: [0, 2], label: "Current Motion", hint: "Akıntının dalgacıkları, duran dalgalar ve derin yerdeki yüzey kabarmaları." }),
   // Falls are not stored: they are the spline's own steep stretches (engine/water/riverFalls.ts).
   waterfalls: object({
     enabled: bool({ default: true, hint: "Spline'ın 45 dereceden dik kesimleri şelale olarak çizilir." }),

@@ -166,7 +166,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const surf = ocean && options.oceanWaves && motion?.settings.enabled ? createOceanSurf(options.oceanWaves) : null;
   const surfSlope = surf ? TSL.varyingProperty("vec2", "waterSurfSlope") : null;
   const lakeWaves = lake ? createLakeWaveNodes(lake.waves, waveTime, lake.iceState) : null;
-  const current = river ? createRiverNodes(river, time) : null;
+  const current = river ? createRiverNodes(river, options.foamTexture, meanPosition.xz) : null;
   const fall = options.falls ? createRiverFallNodes(options.falls, options.foamTexture, meanPosition, time) : null;
   const depthOf = (at: ShaderNode): ShaderNode => ocean ? ocean.depthAndWet(at.xz) : vec2(attribute("waterDepth", "float"), 1);
   const wavePhase = (at: ShaderNode, rate: number) => at.x.mul(rate).add(at.z.mul(rate * 0.67)).sub(time.mul(1.5));
@@ -370,7 +370,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     return broken.add(wash).add(residue).mul(foamStrength.mul(3.5)).mul(mouth)
       .mul(smoothstep(0, OCEAN_FILM_BLEND_DEPTH, shoreDepth));
   })() : float(0);
-  const surfaceFoam = current ? current.foam(options.foamTexture, edgeDepth) : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
+  const surfaceFoam = current ? current.foam(edgeDepth) : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
   const waterFoam = clamp(surfaceFoam.mul(foamStrength).add(surfFoam).add(wheelEffect.z), 0, 1);
   const foam = ice ? waterFoam.mul(ice.open) : fall ? fall.foam(waterFoam) : waterFoam;
   // Diffuse scattering in a layer of bubbles supplies the fill that a
@@ -475,6 +475,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     },
     update(seconds: number, input: WaterRippleInput | null) {
       time.value = seconds % (2 * Math.PI * 1000);
+      current?.update(seconds);
       if (motion) motion.update(seconds);
       else if (lake && waveTime) waveTime.value = lakeWaveTime(seconds, lake.waves);
       ripple.update(input);

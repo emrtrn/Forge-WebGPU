@@ -20,6 +20,9 @@ import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
 import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
 import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
+import { riverFoamState } from "../../engine/water/riverFoam.ts";
+import { riverObstacles } from "../../engine/water/riverObstacles.ts";
+import { createRiverWakes } from "../../render/water/riverWakes.ts";
 import { RIVER_SURFACE_TRIANGLES, RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
@@ -85,6 +88,7 @@ interface Surface {
   readonly lakeShape?: Omit<LakeShape, "version">;
   /** A river's shape for its ecosystem (PRE-13a); published the same way. */
   readonly riverShape?: Omit<RiverShape, "version">;
+  readonly wakes?: ReturnType<typeof createRiverWakes>;
   /** The lake's or ocean's shore motion (PLE-11), shared by its material and its terrain effect. */
   readonly shore?: ShoreMotion;
   /** Waterfalls on a river (engine/water/riverFalls.ts). */
@@ -238,7 +242,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "releaseTextures" | "lakeShape" | "riverShape" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "releaseTextures" | "lakeShape" | "riverShape" | "wakes" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
       const material = makeMaterial(authored, extra.ocean, inland, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -267,6 +271,7 @@ export default defineRenderBinding({
       surface.material.dispose();
       surface.releaseTextures?.();
       surface.spray?.dispose();
+      surface.wakes?.dispose();
       surface.effect?.dispose?.();
       surface.ocean?.next?.controller.abort();
       surface.ocean?.simulation?.dispose();
@@ -395,13 +400,12 @@ export default defineRenderBinding({
           const query = new RiverSurfaceQuery(ribbon.surface, anchor);
           const sample = (x: number, z: number) => query.sampleAt(x, z);
           const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
-          const flow = new Float32Array(ribbon.travel.length * 4), state = new Float32Array(ribbon.travel.length * 2);
+          const flow = new Float32Array(ribbon.travel.length * 4);
           for (const [i, travel] of ribbon.travel.entries()) {
             flow.set([travel, ribbon.lateralOffsets[i]!, ribbon.flowDirections[i * 2]!, ribbon.flowDirections[i * 2 + 1]!], i * 4);
-            state.set([ribbon.foamMasks[i]!, ribbon.flowSpeedMultipliers[i]!], i * 2);
           }
           geometry.setAttribute("waterFlow", new BufferAttribute(flow, 4));
-          geometry.setAttribute("waterFoam", new BufferAttribute(state, 2));
+          geometry.setAttribute("waterFoam", new BufferAttribute(riverFoamState(ribbon), 4));
           if (ribbon.falls.length) {
             geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
@@ -429,13 +433,14 @@ export default defineRenderBinding({
           const shore = data.shoreWetness && data.shoreWetnessStrength > 0 ? (atlas: TerrainWaterAtlas) =>
             prepareRiverShoreWetness(query, data, atlas, work) : undefined;
           const ripples = await acquireRipples("river");
+          const wakes = data.obstacleFoam > 0 && data.flowSpeed > 0 ? createRiverWakes(query, riverObstacles(ctx.world.services)) : null;
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, riverShape, releaseTextures: ripples.release, falls: ribbon.falls.length },
-              { river: { ...data, normal: ripples.normal, sceneDepth: opaqueDepth() } });
+              { ...extra, effect, riverShape, ...(wakes ? { wakes } : {}), releaseTextures: ripples.release, falls: ribbon.falls.length },
+              { river: { ...data, wakes, hasFalls: !!ribbon.falls.length, normal: ripples.normal, sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
               building.delete(signal); // The warmup needs the host's first draw.
@@ -447,6 +452,7 @@ export default defineRenderBinding({
           } catch (error) {
             effect?.dispose();
             geometry.dispose();
+            wakes?.dispose();
             ripples.release();
             throw error;
           }
@@ -672,6 +678,7 @@ export default defineRenderBinding({
           if (entry.revision !== revision) { entry.revision = revision; rebuild(entry); }
           const surface = entry.surface;
           if (!surface) continue;
+          if (eye) surface.wakes?.update(eye.x, eye.z);
           if (surface.riverShape && !entry.pending) {
             const ground = terrainSurface(ctx.scene, surface.terrain);
             if (ground && ground.generatedGround()?.river !== entry.bed) rebuild(entry);

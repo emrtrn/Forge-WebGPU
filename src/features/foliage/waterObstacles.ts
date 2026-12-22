@@ -3,15 +3,18 @@
 // indexed bounds, so nothing is loaded for it and the order actors arrive in does not change the planting.
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import {
-  diffFoliageObstacles, FOLIAGE_OBSTACLE_STRIDE as STRIDE, writeFoliageObstacle,
+  diffFoliageObstacles, FOLIAGE_OBSTACLE_STRIDE as STRIDE,
 } from "../../engine/foliage/foliageObstacles.ts";
 import type { FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
+import { riverObstacle, type riverObstacles } from "../../engine/water/riverObstacles.ts";
+import type { RiverObstacle } from "../../engine/water/riverFoam.ts";
 import { Shape, SHAPE_BASE_SIZE, type ShapeData } from "../shape/schema.ts";
 import { StaticMesh, type StaticMeshData } from "../static-mesh/schema.ts";
 
 export interface WaterObstaclesOptions {
+  wakes?: ReturnType<typeof riverObstacles>;
   modelBounds(model: string): ZoneBox | null;
   /** Column-major world matrix of the actor's component. */
   worldMatrix(actor: WorldActor, key: string): ArrayLike<number>;
@@ -34,17 +37,24 @@ export function createWaterObstacles(options: WaterObstaclesOptions): WaterObsta
   let version = 0;
   const footprintsOf = (actor: WorldActor): number[] => {
     const out: number[] = [];
+    const wakes: RiverObstacle[] = [];
+    const add = (key: string, bounds: ZoneBox, round: boolean) => {
+      const matrix = options.worldMatrix(actor, key);
+      const obstacle = riverObstacle([...bounds.min], [...bounds.max], matrix, round, out);
+      if (obstacle) wakes.push(obstacle);
+    };
     for (const [key, component] of Object.entries(actor.components)) {
       const type = parseComponentTypeTag(component.type)?.name;
       if (type === StaticMesh.name) {
         const { mesh } = component as unknown as StaticMeshData;
         const bounds = mesh ? options.modelBounds(mesh) : null;
-        if (bounds) writeFoliageObstacle(out, [...bounds.min], [...bounds.max], options.worldMatrix(actor, key), false);
+        if (bounds) add(key, bounds, false);
       } else if (type === Shape.name && (component as unknown as ShapeData).primitive !== "plane") {
         const { primitive } = component as unknown as ShapeData;
-        writeFoliageObstacle(out, [-half, -half, -half], [half, half, half], options.worldMatrix(actor, key), primitive !== "cube");
+        add(key, { min: [-half, -half, -half], max: [half, half, half] }, primitive !== "cube");
       }
     }
+    options.wakes?.set(actor.id, wakes);
     return out;
   };
   return {
@@ -58,7 +68,10 @@ export function createWaterObstacles(options: WaterObstaclesOptions): WaterObsta
       }
     },
     remove(actors) {
-      for (const { id } of actors) if (footprints.delete(id)) version += 1;
+      for (const { id } of actors) {
+        options.wakes?.set(id, []);
+        if (footprints.delete(id)) version += 1;
+      }
     },
     update(body, { minX, maxX, minZ, maxZ }) {
       const last = given.get(body);
