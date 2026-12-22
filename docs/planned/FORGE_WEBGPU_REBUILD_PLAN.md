@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.53 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.3'ün görsel kabulü verildi (kullanıcı). Nehir işinin görsel hedefi RDR 2 vadisi olarak belirlendi (Y8-K9), 8.4'e kuru çakıl bankı, kanal içi adacık ve oyulmuş kıyı eklendi. Sırada 8.4a.
+**Güncelleme** v3.54 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4a (`aea24925`) ve 8.4b (`c62d2857`) uygulandı. Yeni nehirlerde kuru çakıl bankı, adacık, oyulmuş kıyı ve bunlara göre boya var. Eski brief'ler aynı baytları veriyor. Sırada 8.4c habitat ve varsayılan ekosistem.
+
+**Önceki güncelleme** v3.53 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.3'ün görsel kabulü verildi (kullanıcı). Nehir işinin görsel hedefi RDR 2 vadisi olarak belirlendi (Y8-K9), 8.4'e kuru çakıl bankı, kanal içi adacık ve oyulmuş kıyı eklendi. Sırada 8.4a.
 
 **Önceki güncelleme** v3.52 · 2026-12-21 — [Yüzey.8](#yuzey-8) 8.3 uygulandı (`3a4771cf`, `b9ca505d`). Nehir gölün su sütununu ve dalgacıklarını kendi akıntısıyla kullanıyor, planar yansıma nehirden kaldırıldı. Görsel kabul kullanıcıda. Sırada 8.4 yatak örtüsü ve habitat.
 
@@ -1689,8 +1691,8 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | 8.1 · Kesitler ve makro yatak | Saf kesit çözücüsü, 2 m tabana asimetrik kazı, spline genişliği, sabit `course.width` okuyan yerleşim / boya / kaya kuralları, brief sürümü, ölçüm raporu | Dört dünyada önce / sonra kesit ve boyuna grafik. Eski brief aynı baytları verir |
 | 8.2 · Bölgesel yatak ve yerel akış | Kayıtlı 0,5 m yükseklik farkı parçası (`.rivers.bin`), çizim, fizik, su şeridi, su sorgusu, bitki ve su birikintisi. Kesit alanından türetilen yerel hız çarpanı (PRE-09c'nin akış verisi) | Çizilen taban, su tabanı ve çarpışma aynı kesitten gelir. Daralmada hız artar, cepte azalır |
 | 8.3 · Su görünümü (PRE-09c) | Gölün su sütunu, dalga ve filtre işlevlerini ortaklaştırma, A0 / A / B karşılaştırması 37687'de, seçilen adayın yeni yatakta ve yerel akıntıyla kontrolü | Sığ geçiş ve derin cep sudan okunur, gölün kabul edilmiş görünümü aynı kalır |
-| 8.4a · Banklar, adacıklar ve oyulmuş kıyı | Su üstüne çıkan çakıl bankları (iç kıvrım ve sığ geçiş), aynı kanal içinde adacık, dış kıvrımda dik ve çentikli kıyı. Kesit çözücüsü, makro kazı ve 0,5 m ayrıntı birlikte | Kuru bank ve adacık doğru su çizgisiyle okunur. Yol, köprü, düşü, göl ağzı ve eski brief korunur |
-| 8.4b · Yatak ve kıyı materyali | Derinlik, eğim, kot ve iç / dış kıyıya göre boya. Kuru kumun yerine taş ve çakıl yatağı, bankta kaba çakıl, kıyıda ıslak kum ve toprak kesiti, çim kenarının kırılması. Gevşek çakıl için `Pebble*` ailesi | Kuru, nemli ve su altı taban ayrı okunur, su çizgisi çakıla oturur |
+| 8.4a · Banklar, adacıklar ve oyulmuş kıyı (`aea24925`) | Su üstüne çıkan çakıl bankları (iç kıvrım ve sığ geçiş), aynı kanal içinde adacık, dış kıvrımda dik ve çentikli kıyı. Kesit çözücüsü, makro kazı ve 0,5 m ayrıntı birlikte | Kuru bank ve adacık doğru su çizgisiyle okunur. Yol, köprü, düşü, göl ağzı ve eski brief korunur |
+| 8.4b · Yatak ve kıyı materyali (`c62d2857`) | Derinlik, eğim, kot ve iç / dış kıyıya göre boya. Kuru kumun yerine taş ve çakıl yatağı, bankta kaba çakıl, kıyıda ıslak kum ve toprak kesiti, çim kenarının kırılması. Gevşek çakıl için `Pebble*` ailesi | Kuru, nemli ve su altı taban ayrı okunur, su çizgisi çakıla oturur |
 | 8.4c · Habitat ve varsayılan ekosistem (PRE-06c / 11e, PRE-12b'nin üretim kısmı) | World Builder nehirlerine gölde olduğu gibi örtüden gelen ekosistem profili ve tohumu (Y8-K7), brief'te kapatma. Sığ geçiş → derin cep → akış → çakıl bankı → sakin cep habitat dizisi | Yeni üretilen dünyada nehir kıyısı boş değil, habitat gerçek kesite uyuyor |
 | 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
 
@@ -1700,9 +1702,9 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 
 | Karede görülen | Bugünkü durum | Yeri |
 |---|---|---|
-| Kuru çakıl bankları, kanal içinde adacıklar, bölünüp birleşen su | Yok. İç kıyı rafı en az 0,12 m su altında, ada üretilmiyor | 8.4a |
-| Dış kıyıda oyulmuş, çentikli, çıplak toprak kenar | Yumuşak şev, en az 4,5 m genişlikte | 8.4a |
-| Kaba çakıl, ıslak kum, toprak ve çimin düzensiz geçişi | `riverbed` rolü bütün örtülerde `M_Sand_Dry` | 8.4b |
+| Kuru çakıl bankları, kanal içinde adacıklar, bölünüp birleşen su | Uygulandı, bank kenarları hedefteki kadar kırık değil | 8.4a |
+| Dış kıyıda oyulmuş, çentikli, çıplak toprak kenar | Uygulandı, dış kıyıda çentikli dik kenar ve toprak boyası | 8.4a, 8.4b |
+| Kaba çakıl, ıslak kum, toprak ve çimin düzensiz geçişi | Uygulandı, çakıl boyası ve üstünde gevşek taş kümeleri | 8.4b |
 | Bankta seyrek ot, kıyıda kaya kümeleri, dış kıyıda çalı ve tek ağaçlar | Profiller var, World Builder nehirlere bağlamıyor | 8.4c |
 | Sığda taban, derinde yeşil su, sığ geçişte beyaz su | 8.3'te kabul edildi. Yeni banklarda beyaz su yeniden denenecek | 8.3, 8.5 |
 | Kanyon duvarları, masa tepeler, sırtta çam ormanı | Jeoloji profilleri ve kaya aileleri | Yüzey.8 dışında, 8.5'te fark listesine yazılır |
@@ -1775,6 +1777,19 @@ Gerçek WebGPU, High, 1080p, DPR 1, ters sıralı iki koşu, sayılar rota boyun
 | River37687 · havadan | 11,40–11,62 | 11,88–11,91 | şelaleli, kapalıydı | 151 / 161 / – |
 
 8.2'de açık kalan PriWild takılmasının (1 sn'yi aşan kare) büyük kısmı planar yakalamadan geliyordu. Kalan 0,3 sn'lik kare Yüzey.7'nin işi. Yeni su materyali aynı yansıma ayarıyla sabit pozda GPU'yu 37687'de 0,26 ms, PriWild'da 0,04 ms artırdı. Görsel kabul verildi (kullanıcı, 2026-12-21). Hareketli kararlılık ve gece görünümü ayrıca ölçülmedi, 8.5'te bakılacak.
+
+**22 Aralık 2026 · 8.4a ve 8.4b sonucu.** Yeni dünyalar brief'e `riverBeds: 2` yazar. [riverShape.ts](../../src/engine/worldbuilder/riverShape.ts) iç kıvrımda ve sığ geçişte kuru bank, kanalı bölen adacık, dış kıvrımda çentikli dik kenar üretir. 2 m'lik kazı ile 0,5 m'lik ayrıntı aynı kesitten okur. [riverPaint.ts](../../src/engine/worldbuilder/riverPaint.ts) çakılı, ıslak kumu ve toprak kesitini su kotuna yükseklik ve kıyıya göre dağıtır. Boya tile'da 2 m, `.rivers.bin` içinde 0,5 m aralıklıdır. Çakıl dokusu mevcut CC0 taramadan `tools/terrain-surfaces` ile paketlendi. Kaya ailesinin üç çakıl modeli (`Pebble*`) çakıl boyasının üstüne kümeler halinde serilir. Modeller yerelde yoksa uyarı yazılır ve yalnız boya kalır.
+
+River37687'nin sürümsüz ve `riverBeds: 1` brief'leri önceki kodla aynı baytları verdi (129 ve 130 dosya). Gerçek WebGPU, High, 1080p, DPR 1, rota boyunca GPU ortalaması (ms):
+
+| Dünya · rota | 8.4a önce / sonra | 8.4a + 8.4b önce / sonra |
+|---|---:|---:|
+| RiverValley · yürüyüş | 11,50 / 11,19 | 11,17 / 11,62 |
+| RiverValley · havadan | 11,64 / 11,44 | 11,49 / 12,02 |
+| River37687 · yürüyüş | 11,08 / 11,10 | azaltmadan sonra ölçülmedi |
+| River37687 · havadan | 11,67 / 11,48 | azaltmadan sonra ölçülmedi |
+
+İlk 8.4b ölçümü RiverValley'de 0,73 / 0,89 ms, River37687'de 0,94 / 0,89 ms fazlaydı. Çakıl katmanının dokusu ve kenar gürültüsü artık yalnız boyandığı yerde okunuyor, RiverValley'deki fark 0,45 / 0,53 ms'ye indi. River37687 bu azaltmadan sonra yeniden ölçülmedi, 8.5'in toplam ölçümünde bakılacak. Hedef kareyle karşılaştırma düzeneği [riverTarget.mjs](../../tests/smoke/yuzey/riverTarget.mjs). Görsel kabul kullanıcıda.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -1941,6 +1956,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+22 Aralık 2026 — v3.54 · [Yüzey.8](#yuzey-8) 8.4a kuru banklar, adacıklar ve oyulmuş kıyı (`aea24925`), 8.4b yatak ve kıyı boyası ile gevşek çakıllar (`c62d2857`). Görsel kabul kullanıcıda, sırada 8.4c.
 
 21 Aralık 2026 — v3.53 · [Yüzey.8](#yuzey-8) 8.3 görsel kabulü, Y8-K9 görsel hedef, 8.4'ün 8.4a–8.4c olarak genişlemesi.
 
