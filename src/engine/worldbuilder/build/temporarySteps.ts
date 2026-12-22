@@ -11,6 +11,7 @@
 import type { WorldTerrainLayerDef, WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
 import type { BriefTerrain, WaterCourse } from "../briefTerrain.ts";
 import { riverBedAt, riverDistances, WATER_BED_MARGIN } from "../riverBed.ts";
+import { riverShapeAt } from "../riverShape.ts";
 import { RIVER_BANK_REACH } from "../../water/riverRibbon.ts";
 import { fbm } from "../noise.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -142,7 +143,7 @@ export function paintWeights(
 
 /** Cover each interval's widest bank, allowing a metre for the terrain grid. */
 function ribbonWidths(course: WaterCourse): number[] {
-  const { anchors, sections, width } = course;
+  const { anchors, sections, shape, width } = course;
   const widths = anchors.map(() => width);
   if (!sections) return widths;
   const arc = riverDistances(course.points);
@@ -153,7 +154,10 @@ function ribbonWidths(course: WaterCourse): number[] {
     const fixedEnd = inlet && i === anchors.length - 3;
     const cover = (d: number) => {
       const s = riverBedAt(sections, d);
-      const extra = Math.max(s.left + s.leftBank, s.right + s.rightBank) + 1 - RIVER_BANK_REACH - width;
+      // Dry gravel stands inside a shaped channel: only the whole width finds the water behind it.
+      const drawn = shape && s.hold < 1 ? riverShapeAt(shape, d) : null;
+      const extra = drawn ? Math.max(-drawn.leftLip, drawn.rightLip) + .5 - width
+        : Math.max(s.left + s.leftBank, s.right + s.rightBank) + 1 - RIVER_BANK_REACH - width;
       if (extra <= 0) return;
       if (fixedEnd) {
         // Linear interpolation to the fixed inlet width.

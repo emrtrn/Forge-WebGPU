@@ -84,10 +84,10 @@ describe("buildWorldFromBrief", () => {
 
   test("2 km river detail recovers the analytic bed, preserving holds and later grading", () => {
     const geology = worldGeologySelection("auto", "granite");
-    const { brief } = normalizeWorldBrief(randomWorldBrief({
+    const { brief } = normalizeWorldBrief({ ...randomWorldBrief({
       id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
       rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology,
-    }).brief);
+    }).brief, riverBeds: 1 });
     const { riverGround, def, ground, tiles, sampleHeight } = buildWorldFromBrief({
       brief: brief!, cover: normalizeGroundCover(packData(brief!.cover!.file)).cover, profile: null,
       geologyProfile: normalizeGeologyProfile(packData(geology.profile)), assetIdForFile: () => null,

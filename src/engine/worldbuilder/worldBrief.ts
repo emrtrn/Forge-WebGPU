@@ -312,8 +312,8 @@ export interface WorldBrief {
   terrainVersion?: 3;
   /** Persist the regional road source produced with this recipe. */
   regionalRoads?: 1;
-  /** Derive local river cross-sections after fitting water levels. */
-  riverBeds?: 1;
+  /** Derive local river cross-sections after fitting water levels. Version 2 adds dry gravel bars, islands and cut banks. */
+  riverBeds?: 1 | 2;
   /**
    * Ready rock models (`rockFamilies.ts`) for the formations and loose rocks, in place of the profile's and the `prop.rock`
    * rows; the build keeps those where the local library lacks the family's models.
@@ -890,8 +890,8 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   if (value.regionalRoads !== undefined && (value.regionalRoads !== 1 || value.terrainVersion !== 3)) {
     issue(ctx, "regionalRoads", "requires regional roads version 1 and terrain version 3");
   }
-  if (value.riverBeds !== undefined && (value.riverBeds !== 1 || value.terrainVersion !== 3)) {
-    issue(ctx, "riverBeds", "requires river beds version 1 and terrain version 3");
+  if (value.riverBeds !== undefined && ((value.riverBeds !== 1 && value.riverBeds !== 2) || value.terrainVersion !== 3)) {
+    issue(ctx, "riverBeds", "requires river beds version 1 or 2 and terrain version 3");
   }
   const rockFamily = ROCK_FAMILY_NAMES.find((family) => family === value.rockFamily);
   if (value.rockFamily !== undefined && !rockFamily) issue(ctx, "rockFamily", `must be one of ${ROCK_FAMILY_NAMES.join(", ")}`);
@@ -921,7 +921,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       ...(geology ? { geology } : {}),
       ...(value.terrainVersion === 3 ? { terrainVersion: 3 } : {}),
       ...(value.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
-      ...(value.riverBeds === 1 ? { riverBeds: 1 } : {}),
+      ...(value.riverBeds === 1 || value.riverBeds === 2 ? { riverBeds: value.riverBeds } : {}),
       ...(rockFamily ? { rockFamily } : {}),
       ...(value.naturalHills === 1 || value.naturalHills === 2 ? { naturalHills: value.naturalHills } : {}),
       ...(value.naturalShore === 1 || value.naturalShore === 2 ? { naturalShore: value.naturalShore } : {}),

@@ -5,6 +5,7 @@ import { tileKey, type TerrainTileData, type WorldTerrainDef } from "../../terra
 import type { BriefTerrain } from "../briefTerrain.ts";
 import { BRIDGE_BANK_REACH } from "../bridges.ts";
 import { gradientNoise } from "../noise.ts";
+import { RIVER_LIP_MARGIN } from "../riverShape.ts";
 
 type Tiles = ReadonlyMap<string, TerrainTileData>;
 
@@ -14,14 +15,20 @@ function gravel(along: number, across: number, depth: number, seed: number): num
   return Math.max(-0.055, Math.min(0.055, bar * 0.09)) * scale;
 }
 
+/** Gravel lies in low tongues along the stream, dry and wet alike, so the waterline breaks up on them. */
+function sheets(along: number, across: number, depth: number, seed: number): number {
+  const tongue = gradientNoise(along / 5.5, across / 1.7, seed) + .55 * gradientNoise(along / 2.1, across / 1.1, seed + 1);
+  return .085 * tongue * (1 + smoothstep(.5, 1.4, depth));
+}
+
 export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, initial: Tiles, final: Tiles, seed: number): RiverGround | undefined {
   const sample = terrain.riverSample;
   if (!sample) return;
   const [ox, , oz] = def.origin;
   const { columns, rows, cells, spacing, span } = riverGrid(def);
   const candidates = new Map<number, number[]>();
-  for (const { points, width } of terrain.courses) {
-    const reach = width / 2 + BRIDGE_BANK_REACH;
+  for (const { points, width, shape } of terrain.courses) {
+    const reach = width / 2 + BRIDGE_BANK_REACH + (shape ? RIVER_LIP_MARGIN : 0);
     for (let i = 1; i < points.length; i++) {
       const [x, z] = points[i - 1]!, [u, v] = points[i]!;
       const left = Math.max(0, Math.floor((Math.min(x, u) - reach - ox) / span));
@@ -79,14 +86,16 @@ export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, ini
       const weight = heightInCell(held.get(n) ?? 1, held.get(n + 1) ?? 1, held.get(n + stride) ?? 1, held.get(n + stride + 1) ?? 1, u, v);
       if (!weight) continue;
       const point = sample(ox + i * spacing, oz + j * spacing, segments);
-      if (!point?.carved || point.hold === 1) continue;
+      if (!point || point.hold === 1 || !(point.carved || point.hit.course.shape)) continue;
       const { hit, along, across, height: carved, hold } = point;
-      const outer = hit.halfBed + hit.bank - hit.distance;
+      const { shape } = hit.course;
+      const outer = hit.halfBed + hit.bank + (shape ? RIVER_LIP_MARGIN : 0) - hit.distance;
       if (outer <= 0) continue;
       const base = heightInCell(nodes.get(n)!, nodes.get(n + 1)!, nodes.get(n + stride)!, nodes.get(n + stride + 1)!, u, v);
       const depth = hit.surface - carved;
-      const relief = depth > 0 ? gravel(along, across, depth, seed) : 0;
-      const fade = weight * (1 - hold) * smoothstep(0, Math.min(2, hit.bank), outer);
+      const relief = !shape ? depth > 0 ? gravel(along, across, depth, seed) : 0
+        : hit.distance < hit.halfBed ? sheets(along, across, depth, seed) : 0;
+      const fade = weight * (1 - hold) * smoothstep(0, shape ? RIVER_LIP_MARGIN - .5 : Math.min(2, hit.bank), outer);
       const delta = Math.round(1000 * fade * (carved - base + relief));
       if (!delta) continue;
       block[(j - z) * (cells + 1) + i - x] = Math.max(-RIVER_LIMIT_MM, Math.min(RIVER_LIMIT_MM, delta));

@@ -12,7 +12,7 @@ assert.ok(directory);
 const run = resolve(directory), output = join(run, label);
 await mkdir(output, { recursive: true });
 const scenes = JSON.parse(await readFile(join(run, "generation.json"), "utf8"));
-const variants = process.env.FORGE_RIVER_VARIANTS?.split(",") ?? ["before", "macro", "fine"];
+const variants = process.env.FORGE_RIVER_VARIANTS?.split(",") ?? ["before", "after"];
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
   const worlds = only.length ? only : Object.keys(scenes);

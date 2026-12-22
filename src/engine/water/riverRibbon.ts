@@ -75,6 +75,7 @@ const RUNOUT_PROBES = [0.6, -0.6] as const;
 /** Water that is still over its bed at the authored width runs on to a bank this far out, metres. */
 export const RIVER_BANK_REACH = 6;
 const BANK_STEP = 0.25;
+const DRY_RISE = 0.25;
 const DEFAULT_SAMPLE_SPACING = 1.25;
 const DEFAULT_NORMAL_TILE_LENGTH = 3;
 const MAX_RIVER_VERTICES = 1_048_576;
@@ -268,28 +269,15 @@ function applyFalls(
 }
 
 function wettedArea(depths: number[], offsets: number[], valid: boolean[], start: number, width: number): number {
-  const end = start + width;
-  let deepest = start, maxDepth = 0;
-  for (let i = start; i < end; i++) {
-    if (valid[i] && depths[i]! > maxDepth) {
-      deepest = i;
-      maxDepth = depths[i]!;
-    }
-  }
-  if (maxDepth === 0) return 0;
-
+  // Every arm between dry bars and islands carries its share.
   let area = 0;
-  for (const step of [-1, 1]) {
-    for (let i = deepest, j = i + step; j >= start && j < end && valid[j]; i = j, j += step) {
-      const wet = depths[i]!, next = depths[j]!;
-      const span = Math.abs(offsets[j]! - offsets[i]!);
-      if (next <= 0) {
-        // Integrate only up to the interpolated shore. Holes have no shore sample.
-        area += span * (wet / (wet - next)) * wet / 2;
-        break;
-      }
-      area += span * (wet + next) / 2;
-    }
+  for (let i = start; i + 1 < start + width; i++) {
+    if (!valid[i] || !valid[i + 1]) continue;
+    const a = depths[i]!, b = depths[i + 1]!, wet = Math.max(a, b), other = Math.min(a, b);
+    if (wet <= 0) continue;
+    const span = Math.abs(offsets[i + 1]! - offsets[i]!);
+    // Integrate only up to the interpolated shore. Holes have no shore sample.
+    area += other <= 0 ? span * (wet / (wet - other)) * wet / 2 : span * (wet + other) / 2;
   }
   return area;
 }
@@ -422,12 +410,14 @@ export function buildRiverWaterRibbon(
     for (const value of riverFoamTrail(distance, chainRapidness)) {
       for (let lateral = 0; lateral < width; lateral += 1) foamMasks.push(value);
     }
+    // No wave reaches ground this far over the level: bars and banks take no triangles.
+    const reached = (a: number, b: number, c: number) => valid[a] && valid[b] && valid[c] && Math.max(bedDepths[a]!, bedDepths[b]!, bedDepths[c]!) > -DRY_RISE;
     for (let row = 0; row < chain.length - 1; row += 1) {
       for (let lateral = 0; lateral < width - 1; lateral += 1) {
         const a = vertexBase + row * width + lateral;
         const b = a + width;
-        if (valid[a] && valid[b] && valid[a + 1]) indices.push(a, b, a + 1);
-        if (valid[b] && valid[b + 1] && valid[a + 1]) indices.push(b, b + 1, a + 1);
+        if (reached(a, b, a + 1)) indices.push(a, b, a + 1);
+        if (reached(b, b + 1, a + 1)) indices.push(b, b + 1, a + 1);
       }
     }
     vertexBase += chain.length * width;

@@ -895,7 +895,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const valley of brief.valleys) if (valley.ridgeElevation) deferred.push(`valleys.${valley.id}.ridgeElevation: not used by the terrain step yet`);
 
   const savedDef = normalizeWorldTerrain(structuredClone(def));
-  const riverGround = brief.riverBeds === 1 ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed) : undefined;
+  const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed) : undefined;
   if (riverGround) savedDef.regionalRivers = 1;
   const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
   if (roadGround?.order.length) {

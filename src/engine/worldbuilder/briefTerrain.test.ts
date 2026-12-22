@@ -173,10 +173,10 @@ function terrainGrid(terrain: BriefTerrain) {
 }
 
 test("2 km valley: organic beds preserve the fitted river and meet both ribbon edges on the terrain grid", () => {
-  const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
+  const { brief, issues } = normalizeWorldBrief({ ...randomWorldBrief({
     id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
     rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology: worldGeologySelection("auto", "granite"),
-  }).brief);
+  }).brief, riverBeds: 1 });
   assert.ok(brief, issues.join(", "));
   assert.equal(brief.riverBeds, 1);
   const terrain = createBriefTerrain(brief);

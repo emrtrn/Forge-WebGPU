@@ -27,7 +27,7 @@ export interface RiverBedSections {
 
 type Section = { [K in keyof RiverBedSections]: number };
 
-interface BedInput {
+export interface BedInput {
   points: readonly WorldPoint[];
   arc: readonly number[];
   surface: readonly number[];
@@ -42,9 +42,9 @@ interface BedInput {
   mouth: number;
 }
 
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
-function ease(value: number): number {
+export function ease(value: number): number {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
 }
@@ -79,7 +79,7 @@ export function riverDepthShare(s: Section, offset: number): number {
   return t >= 1 ? share : mix(s.deep, share, ease((t - .23) / .77));
 }
 
-interface Station {
+export interface Station {
   x: number;
   z: number;
   nx: number;
@@ -97,7 +97,7 @@ function turn(rows: Station[], i: number, span: number): number {
 }
 
 /** Distance transform: ease back from each constraint over the given reach. */
-function spread(values: number[], step: number, reach: number): void {
+export function spread(values: number[], step: number, reach: number): void {
   const change = step / reach;
   for (let i = 1; i < values.length; i++) values[i] = Math.min(values[i]!, values[i - 1]! + change);
   for (let i = values.length - 2; i >= 0; i--) values[i] = Math.min(values[i]!, values[i + 1]! + change);
@@ -130,7 +130,7 @@ function freedom(input: BedInput, rows: Station[], distance: number[], step: num
   return { free: free.map((v, i) => ease(Math.min(v, falls[i]!))), variation: grade.map(v => .45 + .55 * ease(v)) };
 }
 
-interface Form { at: number; depth: number; width: number; riffle?: boolean }
+export interface Form { at: number; depth: number; width: number; riffle?: boolean }
 
 /** Pick a crossing or a bend near a seeded target. */
 function bedforms(bends: number[], step: number, wet: number, seed: number): Form[] {
@@ -226,7 +226,23 @@ function fitBank(input: BedInput, rows: Station[], sign: number, half: number[],
   });
 }
 
+/** The sections with what they were drawn from; riverShape.ts goes on from here. */
+export interface BedPlan {
+  sections: RiverBedSections;
+  /** Per station, `step` metres apart. */
+  rows: Station[];
+  /** Turn of the course, -1..1: positive keeps the shelf on the right. */
+  bends: number[];
+  step: number;
+  /** Riffles, runs and pools downstream. */
+  forms: Form[];
+}
+
 export function riverBedSections(input: BedInput): RiverBedSections {
+  return riverBedPlan(input).sections;
+}
+
+export function riverBedPlan(input: BedInput): BedPlan {
   const { points, arc, width, seed } = input;
   const length = arc.at(-1)!;
   const count = Math.max(1, Math.ceil(length / 2)), step = length / count || 2;
@@ -318,5 +334,5 @@ export function riverBedSections(input: BedInput): RiverBedSections {
   }
   spread(travel, step, 3);
   result.axis = travel.map((v, i) => Math.sign(result.axis[i]!) * v);
-  return result;
+  return { sections: result, rows, bends, step, forms };
 }

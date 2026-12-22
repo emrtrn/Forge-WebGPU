@@ -20,7 +20,7 @@ import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
 import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
 import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
-import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
+import { RIVER_SURFACE_TRIANGLES, RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { riverShapes, type RiverShape } from "../../engine/water/ecosystem/riverShapes.ts";
@@ -375,15 +375,22 @@ export default defineRenderBinding({
           if (!first) return null;
           const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
           const inlet = !worldSpline.smooth && a && b && a.width === b.width;
-          const ribbon = buildRiverWaterRibbon(spline, {
+          const buildRibbon = (sampleSpacing: number) => buildRiverWaterRibbon(spline, {
             inlet: !!inlet && isOceanMouth(worldSpline.id),
-            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, localFlow: authored.data.localFlow, sampleSpacing: Math.min(def.spacing, 1.25),
+            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, localFlow: authored.data.localFlow, sampleSpacing,
             ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
             heightAt: (x, z) => {
               const height = heightAt(x + anchor[0], z + anchor[2]);
               return height === null ? null : height - anchor[1];
             },
           });
+          const finest = Math.min(def.spacing, 1.25);
+          let ribbon = buildRibbon(finest);
+          // A long wide river keeps its water on a coarser ribbon.
+          for (let spacing = finest; ribbon.indices.length / 3 > RIVER_SURFACE_TRIANGLES && spacing < 4;) {
+            spacing *= 1.05 * Math.sqrt(ribbon.indices.length / 3 / RIVER_SURFACE_TRIANGLES);
+            ribbon = buildRibbon(spacing);
+          }
           if (!ribbon.indices.length || !ribbon.bedDepths.some((depth) => depth > 0)) return null;
           const query = new RiverSurfaceQuery(ribbon.surface, anchor);
           const sample = (x: number, z: number) => query.sampleAt(x, z);

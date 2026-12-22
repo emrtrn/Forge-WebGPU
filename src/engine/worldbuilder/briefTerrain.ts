@@ -46,7 +46,8 @@ import { lakeBedDistance, lakeBedTarget, type LakeShelf } from "../terrain/lakeB
 import { islandHeight, islandOcean, type OceanContext } from "./island.ts";
 import { islandMountainWeight } from "./islandRelief.ts";
 import { RIFFLE, RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
-import { riverBedAt, riverBedSections, riverDepthShare, riverDistances, WATER_BANK, WATER_BED_MARGIN, type RiverBedSections } from "./riverBed.ts";
+import { riverBedAt, riverBedPlan, riverDepthShare, riverDistances, WATER_BANK, WATER_BED_MARGIN, type RiverBedSections } from "./riverBed.ts";
+import { COARSE_BANK, RIVER_LIP_MARGIN, riverRise, riverShape, riverShapeAt, type RiverShape } from "./riverShape.ts";
 import { createCoastTerrain } from "./geologyCoast.ts";
 import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
@@ -129,6 +130,8 @@ export interface WaterCourse {
   /** Steps in the level, downstream: where a waterfall belongs. */
   falls: RiverFall[];
   sections?: RiverBedSections;
+  /** River beds version 2: the drawn cross-sections, over `sections`' lengths and depths. */
+  shape?: RiverShape;
 }
 
 export interface WaterHit {
@@ -175,7 +178,7 @@ export interface BriefTerrain {
   coastRockMask?(x: number, z: number): number;
   /** Valley ground, before the water beds. */
   ground(x: number, z: number): number;
-  /** River-only carve and local coordinates for the detail bake, before lakes. */
+  /** River-only carve and local coordinates for the detail bake, before lakes. With `segments`, the banks at their full steepness. */
   riverSample?(x: number, z: number, segments?: readonly number[]): { height: number; hit: WaterHit; along: number; across: number; hold: number; carved: boolean } | null;
   /** Ground with water beds carved in, plus any geological shaping. */
   height(x: number, z: number): number;
@@ -460,7 +463,7 @@ export function createBriefTerrain(
         const sill = SILL + halfBed + 2;
         const shore = -lakeBedDistance(lake.polygon, x, z) - sill;
         const t = smoothstep(Math.min(upstream / reach, shore / Math.max(1, reach - sill)));
-        if (brief.riverBeds === 1 && t < 1) sills.set(water, i);
+        if (brief.riverBeds && t < 1) sills.set(water, i);
         bed[i] = surface[i]! - (MOUTH_DEPTH + (depth - MOUTH_DEPTH) * t);
       }
     }
@@ -505,8 +508,8 @@ export function createBriefTerrain(
     return best;
   };
 
-  const arcs = brief.riverBeds === 1 ? courses.map(c => riverDistances(c.points)) : [];
-  if (brief.riverBeds === 1) {
+  const arcs = brief.riverBeds ? courses.map(c => riverDistances(c.points)) : [];
+  if (brief.riverBeds) {
     const joints = courses.map((): number[] => []);
     courses.forEach((course, i) => {
       if (inlets.has(course.water)) return;
@@ -520,11 +523,14 @@ export function createBriefTerrain(
       const arc = arcs[i]!, sill = sills.get(course.water);
       const mouth = course.water.outlet === "ocean" ? arc.at(-2)! :
         sill === undefined ? Infinity : Math.min(arc[sill]!, arc.at(-1)! - RIFFLE - SILL);
-      course.sections = riverBedSections({ ...course, arc, ground, seed: seed + i, joints: joints[i]!, mouth });
+      const input = { ...course, arc, ground, seed: seed + i, joints: joints[i]!, mouth };
+      const plan = riverBedPlan(input);
+      course.sections = plan.sections;
+      if (brief.riverBeds === 2) course.shape = riverShape(input, plan);
     });
   }
 
-  const sectionAt = (x: number, z: number, courseIndex: number, distance: number, index: number, t: number) => {
+  const sectionAt = (x: number, z: number, courseIndex: number, distance: number, index: number, t: number, crisp = false) => {
     const course = courses[courseIndex]!;
     const lerp = (values: number[]): number => values[index]! + (values[index + 1]! - values[index]!) * t;
     const surface = lerp(course.surface), bed = lerp(course.bed), level = lerp(course.level), side = lerp(course.side);
@@ -537,13 +543,23 @@ export function createBriefTerrain(
     const right = (b[0] - a[0]) * (z - a[1]) >= (b[1] - a[1]) * (x - a[0]);
     const halfBed = right ? section.right : section.left;
     const bank = right ? section.rightBank : section.leftBank;
-    const share = riverDepthShare(section, right ? distance : -distance);
+    const across = right ? distance : -distance;
+    if (course.shape) {
+      const s = riverShapeAt(course.shape, section.distance);
+      const lip = Math.abs(right ? s.rightLip : s.leftLip);
+      const run = Math.max(crisp ? 0 : COARSE_BANK, lip - Math.abs(right ? s.rightToe : s.leftToe));
+      const toe = lip - run;
+      const rise = riverRise(s, Math.max(-toe, Math.min(toe, across)), surface - bed);
+      return { course, distance, surface, bed: surface + rise, level, side, along: section.distance, across, hold: section.hold,
+        halfWidth: toe, halfBed: toe, bank: run };
+    }
+    const share = riverDepthShare(section, across);
     return { course, distance, surface, bed: surface - (surface - bed) * share, level, side,
-      along: section.distance, across: right ? distance : -distance, hold: section.hold,
+      along: section.distance, across, hold: section.hold,
       halfWidth: halfBed - WATER_BED_MARGIN, halfBed, bank };
   };
-  const nearby = (x: number, z: number) =>
-    [...projections(x, z)].map(([i, { distance, index, t }]) => sectionAt(x, z, i, distance, index, t));
+  const nearby = (x: number, z: number, crisp = false) =>
+    [...projections(x, z)].map(([i, { distance, index, t }]) => sectionAt(x, z, i, distance, index, t, crisp));
 
   const carve = (result: number, hits: WaterHit[]): number => {
     for (const hit of hits) {
@@ -572,13 +588,13 @@ export function createBriefTerrain(
       const d = (u - t * dx) ** 2 + (v - t * dz) ** 2;
       if (d < best) { best = d; at = t; index = i; }
     }
-    return [sectionAt(x, z, 0, Math.sqrt(best), index, at)];
+    return [sectionAt(x, z, 0, Math.sqrt(best), index, at, true)];
   }
   const riverSample: BriefTerrain["riverSample"] = (x, z, segments) => {
-    const hits = segments && courses.length === 1 ? localHits(x, z, segments) : nearby(x, z);
+    const hits = segments && courses.length === 1 ? localHits(x, z, segments) : nearby(x, z, !!segments);
     if (!hits.length) return null;
     const hit = hits.reduce((a, b) => a.distance <= b.distance ? a : b);
-    if (segments && (hit.hold === undefined || hit.distance >= hit.halfBed + hit.bank)) return null;
+    if (segments && (hit.hold === undefined || hit.distance >= hit.halfBed + hit.bank + (hit.course.shape ? RIVER_LIP_MARGIN : 0))) return null;
     const natural = ground(x, z), height = carve(natural, hits);
     return { height, hit, carved: height < natural, along: hit.along ?? 0, across: hit.across ?? 0, hold: hit.hold ?? 1 };
   };

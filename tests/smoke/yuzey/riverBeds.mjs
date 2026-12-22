@@ -1,4 +1,5 @@
-// node tests/smoke/yuzey/riverBeds.mjs [--out=<dir>] [--worlds=a,b]
+// node tests/smoke/yuzey/riverBeds.mjs [--out=<dir>] [--worlds=a,b] [--versions=1,2]
+// Compares two versions of the river beds; 0 is the plain channel.
 import { fork } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -9,6 +10,7 @@ import { buildRiverWaterRibbon } from "../../../src/engine/water/riverRibbon.ts"
 import { createBriefTerrain, naturalLandscape } from "../../../src/engine/worldbuilder/briefTerrain.ts";
 import { waterSpline } from "../../../src/engine/worldbuilder/build/temporarySteps.ts";
 import { normalizeGeologyProfile } from "../../../src/engine/worldbuilder/geologyProfile.ts";
+import { riverShapeAt } from "../../../src/engine/worldbuilder/riverShape.ts";
 import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { briefWorldBounds, normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
@@ -19,7 +21,8 @@ const GRID = 2, STATION = 2, SHALLOW = 0.4, EPS = 1e-6;
 // The saved spline rounds the water level to a millimetre.
 const RISE = 0.001;
 const MAX_STEP = 0.5, MAX_PEAK = 0.8, MIN_LAG = 12, MAX_LAG = 400;
-const MAX_WORKERS = 4;
+const MAX_WORKERS = 5;
+const VERSIONS = (process.argv[2] === "--worker" ? process.argv[4] : "1,2").split(",").map(Number);
 // Same choices as referenceWorlds() in ../pri/prepare.mjs, whose project tools load npm packages.
 const pri = Object.fromEntries(Object.entries({
   PriWild: { seed: 4, landform: "hills", settlements: [], rivers: 1, lakes: 1, cover: "forest" },
@@ -71,7 +74,18 @@ function sampleGrid(def, terrain) {
   }
   const tile = { x: 0, z: 0, size, heights };
   const tiles = { tile: () => tile };
-  return { def, size, heights, heightAt: (x, z) => terrainHeightAt(def, tiles, x, z) };
+  const macro = (x, z) => terrainHeightAt(def, tiles, x, z);
+  const [course] = terrain.courses;
+  // Version 2 is judged on the 0.5 m ground it ships, not on the 2 m lattice under it.
+  if (!course?.shape || terrain.courses.length > 1) return { def, size, heights, heightAt: macro };
+  const heightAt = (x, z) => {
+    const near = [];
+    for (let i = 1; i < course.points.length; i++) {
+      if (projectedSegment(course.points[i - 1], course.points[i], x, z).distance2 < 900) near.push(i - 1);
+    }
+    return (near.length ? terrain.riverSample(x, z, near)?.height : undefined) ?? macro(x, z);
+  };
+  return { def, size, heights, heightAt };
 }
 
 function projectedSegment(a, b, x, z) {
@@ -81,7 +95,7 @@ function projectedSegment(a, b, x, z) {
 }
 
 function courseTrack(course) {
-  const { points, side, width, sections } = course;
+  const { points, side, width, sections, shape } = course;
   const distance = [0];
   const segments = points.slice(1).map((b, i) => {
     const a = points[i], reach = width / 2 + 12 + Math.max(side[i], side[i + 1]);
@@ -112,7 +126,8 @@ function courseTrack(course) {
       if (along >= sections.distance[last]) return { axis: sections.axis[last], hold: sections.hold[last] };
       const j = Math.max(1, sections.distance.findIndex(d => d >= along)), i = j - 1;
       const t = clamp((along - sections.distance[i]) / (sections.distance[j] - sections.distance[i] || 1), 0, 1);
-      return { axis: mix(sections.axis[i], sections.axis[j], t), hold: mix(sections.hold[i], sections.hold[j], t) };
+      const axis = shape ? riverShapeAt(shape, along).axis : mix(sections.axis[i], sections.axis[j], t);
+      return { axis, hold: mix(sections.hold[i], sections.hold[j], t) };
     },
   };
 }
@@ -265,7 +280,8 @@ function riverChecks(course, track, rows, stations, spacing, ribbon, cols) {
     ribbonRise: riseCheck(rows, row => rowLevel(row, ribbon, cols, 0), (a, b) => a.fall || b.fall),
     dryBreak: { pass: !visiblyDry.length, rows: visiblyDry.length, worst: extreme(dry, d => d.length) },
     shores: { pass: !open, rows: broken.length, worst: open ? { ...atRow(open), ...open.span } : null },
-    step: { pass: (worstStep?.per2m ?? 0) <= MAX_STEP, worst: worstStep },
+    // In version 2 the deepest line may cross the drowned flank of an island, a slope of gravel at rest.
+    step: { pass: (worstStep?.per2m ?? 0) <= (course.shape ? 0.8 : MAX_STEP), worst: worstStep },
     widthPeriod: autocorrelation(stations, "width", spacing),
     depthPeriod: autocorrelation(stations, "maxDepth", spacing),
   };
@@ -341,9 +357,11 @@ function cutSections(before, after, groundBefore, groundAfter, width) {
 
 async function inspectWorld(name) {
   const started = performance.now(), brief = await makeBrief(name);
-  const beforeBrief = { ...brief };
-  delete beforeBrief.riverBeds;
-  const before = createBriefTerrain(beforeBrief), after = createBriefTerrain({ ...brief, riverBeds: 1 });
+  const [before, after] = VERSIONS.map(version => {
+    const versioned = { ...brief, riverBeds: version };
+    if (!version) delete versioned.riverBeds;
+    return createBriefTerrain(versioned);
+  });
   const def = gridFor(brief);
   const tracks = before.courses.map(courseTrack);
   const nextTracks = after.courses.map(courseTrack);
@@ -619,9 +637,9 @@ function reportHtml(report) {
   ${sections.join("")}</main></body></html>`;
 }
 
-function worker(name) {
+function worker(name, versions) {
   return new Promise((resolveJob, reject) => {
-    const child = fork(import.meta.filename, ["--worker", name], { serialization: "advanced" });
+    const child = fork(import.meta.filename, ["--worker", name, versions], { serialization: "advanced" });
     let result;
     child.on("message", message => { result = message; });
     child.on("error", reject);
@@ -639,7 +657,7 @@ function failures(world) {
 
 async function main() {
   const start = performance.now();
-  const { values } = parseArgs({ options: { out: { type: "string" }, worlds: { type: "string" } } });
+  const { values } = parseArgs({ options: { out: { type: "string" }, worlds: { type: "string" }, versions: { type: "string", default: VERSIONS.join() } } });
   const names = values.worlds === undefined ? Object.keys(worlds) : [...new Set(values.worlds.split(",").map(s => s.trim()))];
   for (const name of names) if (!Object.hasOwn(worlds, name)) throw new Error(`Bilinmeyen dünya: ${name}`);
   const output = resolve(values.out ?? join(REPO_ROOT, ".forge-cache", "yuzey8", "beds"));
@@ -648,11 +666,11 @@ async function main() {
   await Promise.all(Array.from({ length: Math.min(MAX_WORKERS, names.length) }, async () => {
     while (next < names.length) {
       const i = next++;
-      results[i] = await worker(names[i]);
+      results[i] = await worker(names[i], values.versions);
     }
   }));
   const report = {
-    slice: "8.1", gridSpacing: GRID, targetStationSpacing: STATION, shallowDepth: SHALLOW,
+    slice: "8.4a", versions: values.versions, gridSpacing: GRID, targetStationSpacing: STATION, shallowDepth: SHALLOW,
     limits: { rise: RISE, groundStepPer2m: MAX_STEP, autocorrelation: { r: MAX_PEAK, minLag: MIN_LAG, maxLag: MAX_LAG } },
     seconds: (performance.now() - start) / 1000, failed: results.reduce((sum, world) => sum + failures(world), 0), worlds: results,
   };

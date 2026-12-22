@@ -6,6 +6,8 @@ export interface RiverSurfaceData {
   positions: ArrayLike<number>; indices: ArrayLike<number>; bedDepths: ArrayLike<number>;
   flowDirections: ArrayLike<number>; flowSpeedMultipliers: ArrayLike<number>;
 }
+/** The terrain's water effects read the whole surface from one texture. */
+export const RIVER_SURFACE_TRIANGLES = 131072;
 /** Triangles a cell should hold at most: the terrain shader walks them per pixel. */
 const CELL_TRIANGLES = 64;
 /** The grid starts this coarse and doubles until 99% of the river's cells fit, up to 16 MB in the water data texture. */
@@ -26,7 +28,7 @@ export class RiverSurfaceQuery {
     this.data = data;
     this.origin = origin;
     const p = data.positions;
-    if (data.indices.length / 3 > 131072) throw new Error("over-budget: River effects exceed 131072 surface triangles");
+    if (data.indices.length / 3 > RIVER_SURFACE_TRIANGLES) throw new Error(`over-budget: River effects exceed ${RIVER_SURFACE_TRIANGLES} surface triangles`);
     for (let i = 0; i < p.length; i += 3) {
       this.min[0] = Math.min(this.min[0], p[i]!); this.min[1] = Math.min(this.min[1], p[i + 2]!);
       this.max[0] = Math.max(this.max[0], p[i]!); this.max[1] = Math.max(this.max[1], p[i + 2]!);

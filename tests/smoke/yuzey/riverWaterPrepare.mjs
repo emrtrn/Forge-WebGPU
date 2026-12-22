@@ -1,57 +1,76 @@
-// node tests/smoke/yuzey/riverWaterPrepare.mjs <run directory under .forge-cache> [River37687 PriWild]
-// Three levels per world for roadBudget.mjs and riverShots.mjs: `before` (plain channel),
-// `macro` (Yuzey.8.1 sections, no saved detail) and `fine` (with the .rivers.bin part).
+// node tests/smoke/yuzey/riverWaterPrepare.mjs <run directory under .forge-cache> [RiverValley River37687 PriWild]
+// Two levels per world for roadBudget.mjs, riverShots.mjs and riverTarget.mjs: `before` (river beds version 1)
+// and `after` (the version new worlds get). FORGE_RIVER_VARIANTS=after rebuilds one. Each world builds in its
+// own process and project copy; the cameras come from the version 1 course, so they stay put between runs.
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { fork } from "node:child_process";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createId } from "../../../src/core/index.ts";
+import { createBriefTerrain, naturalLandscape } from "../../../src/engine/worldbuilder/briefTerrain.ts";
 import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { riverBedAt, riverDistances } from "../../../src/engine/worldbuilder/riverBed.ts";
+import { normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
 import { openWorldProject } from "../../../tools/world/worldProject.ts";
 import { readGeologyProfile, runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
 import { loadTerrain, prepareStarter, referenceWorlds } from "../pri/prepare.mjs";
 import { REPO_ROOT } from "../renderPaths.ts";
 
+const valley = { ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "valley", cover: "meadow", mountainHeight: "high", rivers: 1, lakes: 0,
+  settlements: [], rocks: "high" };
+const worlds = {
+  // The frame compared with the visual target (Y8-K9): a winding river between rocky slopes.
+  RiverValley: randomWorldRequest({ ...valley, seed: 10, size: "2km" }),
+  River37687: randomWorldRequest({ ...valley, seed: 37687, size: "1km" }),
+  PriWild: referenceWorlds().PriWild,
+};
+const VARIANTS = { before: brief => ({ ...brief, riverBeds: 1 }), after: brief => brief };
+
 const [directory, ...only] = process.argv.slice(2);
 assert.ok(directory, "Supply a run directory under .forge-cache");
 const run = resolve(directory), projectRoot = join(run, "starter"), reportPath = join(run, "generation.json");
-const worlds = {
-  River37687: randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed: 37687, landform: "valley", cover: "meadow", size: "1km",
-    mountainHeight: "high", rivers: 1, lakes: 0, settlements: [], rocks: "high" }),
-  PriWild: referenceWorlds().PriWild,
-};
-await mkdir(run, { recursive: true });
-const report = JSON.parse(await readFile(reportPath, "utf8").catch(() => "{}"));
-if (!Object.keys(report).length) await prepareStarter(run);
-const project = await openWorldProject(REPO_ROOT, projectRoot);
+if (process.send) await buildWorld(only[0], only[1].split(","));
+else await prepare(only.length ? only : Object.keys(worlds));
 
-for (const name of only.length ? only : Object.keys(worlds)) {
-  const { brief } = randomWorldBrief({ ...worlds[name], id: name, name }, readGeologyProfile(project, worlds[name].geology));
-  const result = report[name] = { levels: {} };
-  let course;
-  for (const variant of ["before", "macro", "fine"]) {
-    const level = `content/levels/${name}-${variant}`;
-    const data = { ...brief };
-    if (variant === "before") delete data.riverBeds;
-    await rm(join(projectRoot, level), { recursive: true, force: true });
-    const { build } = await runWorldBrief({ engineRoot: REPO_ROOT, projectRoot, brief: `${level}/${name}-${variant}.worldbrief.json`,
-      sourceBrief: { data, id: createId("asset"), base: null } });
-    if (variant === "macro") {
-      const folder = join(projectRoot, level, "terrain");
-      const file = (await readdir(folder)).find(f => f.endsWith(".terrain.json"));
-      const document = JSON.parse(await readFile(join(folder, file), "utf8"));
-      delete document.data.regionalRivers;
-      await writeFile(join(folder, file), JSON.stringify(document));
-      await rm(join(folder, file.replace(".terrain.json", ".rivers.bin")));
-    }
-    course = build.ground.courses[0];
-    result.levels[variant] = level;
-    console.log(name, variant);
-  }
-  const { sampleHeight } = await loadTerrain(projectRoot, result.levels.fine);
-  Object.assign(result, cameras(course, sampleHeight));
+async function prepare(names) {
+  await mkdir(run, { recursive: true });
+  const variants = process.env.FORGE_RIVER_VARIANTS ?? Object.keys(VARIANTS).join(",");
+  const report = JSON.parse(await readFile(reportPath, "utf8").catch(() => "{}"));
+  if (!Object.keys(report).length) await prepareStarter(run);
+  await Promise.all(names.map(name => new Promise((done, fail) => {
+    const child = fork(import.meta.filename, [run, name, variants]);
+    child.on("message", ({ levels, ...cameras }) => {
+      // Rebuilding `after` alone keeps the frames the `before` shots were taken from.
+      report[name] = { ...(levels.before ? cameras : { ...cameras, ...report[name] }), levels: { ...report[name]?.levels, ...levels } };
+    });
+    child.on("exit", code => code ? fail(new Error(`${name} failed`)) : done());
+  })));
   await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n");
+}
+
+async function buildWorld(name, variants) {
+  const own = join(run, "build", name);
+  await rm(own, { recursive: true, force: true });
+  await mkdir(own, { recursive: true });
+  const ownProject = await prepareStarter(own);
+  const project = await openWorldProject(REPO_ROOT, ownProject);
+  const { brief } = randomWorldBrief({ ...worlds[name], id: name, name }, readGeologyProfile(project, worlds[name].geology));
+  const levels = {};
+  for (const variant of variants) {
+    const started = performance.now(), level = `content/levels/${name}-${variant}`, target = join(projectRoot, level);
+    await runWorldBrief({ engineRoot: REPO_ROOT, projectRoot: ownProject, brief: `${level}/${name}-${variant}.worldbrief.json`,
+      sourceBrief: { data: VARIANTS[variant](brief), id: createId("asset"), base: null } });
+    await rm(target, { recursive: true, force: true });
+    await cp(join(ownProject, level), target, { recursive: true });
+    levels[variant] = level;
+    console.log(name, variant, Math.round((performance.now() - started) / 1000) + " s");
+  }
+  const { sampleHeight } = await loadTerrain(ownProject, Object.values(levels)[0]);
+  const { brief: plain } = normalizeWorldBrief({ ...brief, riverBeds: 1 });
+  const [course] = createBriefTerrain(naturalLandscape(plain)).courses;
+  await new Promise(sent => process.send({ levels, ...cameras(course, sampleHeight) }, sent));
+  process.disconnect();
 }
 
 function cameras({ points, surface, sections }, sampleHeight) {
