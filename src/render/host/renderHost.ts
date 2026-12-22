@@ -35,6 +35,7 @@ import { createFramePipeline } from "../pipeline/renderPipeline.ts";
 import { createShadowWarmup } from "./shadowWarmup.ts";
 import { compileCameraView, type WarmupWork } from "./cameraViewWarmup.ts";
 import { primeIndirectDraws } from "../gpu/indirectPrimer.ts";
+import { stageLargeUploads, type UploadDevice } from "../gpu/stagedUploads.ts";
 import type { AssetUrls } from "../resources/assetUrls.ts";
 import { createGltfModelSource, type GltfModelSource } from "../resources/gltfModels.ts";
 import { createResourceCache, type ResourceCache } from "../resources/resourceCache.ts";
@@ -228,6 +229,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   canvas.dataset.forgeBackend = proof.backend;
   canvas.dataset.forgeBackendProof = JSON.stringify(proof);
   const device = (renderer.backend as unknown as { device?: ProbeDevice }).device;
+  if (proof.isWebGPUBackend && device) stageLargeUploads(device as unknown as UploadDevice);
   const mrtProbe = proof.isWebGPUBackend && device ? await probeMrtBudget(device) : null;
   if (mrtProbe) {
     canvas.dataset.forgeMrtProbe = JSON.stringify(mrtProbe);
