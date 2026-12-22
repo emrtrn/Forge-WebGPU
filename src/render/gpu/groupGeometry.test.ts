@@ -31,6 +31,17 @@ test.each([false, true])("combined draws fetch each piece's original vertices (u
   expect([a, b].map((geometry) => geometry.toJSON())).toEqual(snapshot);
 });
 
+test("every wrapper of a pool shares one sphere, centred where three would compute it", () => {
+  const pool = buildGeometryPool([describeGroupPiece(piece(2), identity), describeGroupPiece(piece(17), new Matrix4().makeScale(2, 2, 2).setPosition(0, 3, 0))]);
+  const wrapper = geometryForPool(pool), sphere = wrapper.boundingSphere!;
+  expect(geometryForPool(pool).boundingSphere).toBe(sphere);
+  const radius = sphere.radius, center = sphere.center.toArray();
+  wrapper.boundingSphere = null;
+  wrapper.computeBoundingSphere();
+  expect(center).toEqual(wrapper.boundingSphere!.center.toArray());
+  expect(radius).toBeGreaterThanOrEqual(wrapper.boundingSphere!.radius);
+});
+
 test("a single piece shares its buffers and disposing a wrapper leaves them with the source", () => {
   const source = piece(1);
   const part = describeGroupPiece(source, identity);

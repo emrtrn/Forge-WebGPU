@@ -5,8 +5,8 @@
 // their original GPU layout, including which interleaved views share a buffer.
 
 import {
-  BufferAttribute, BufferGeometry, DataUtils, Float16BufferAttribute, FloatType, InterleavedBuffer,
-  InterleavedBufferAttribute, MathUtils, Matrix4, Uint32BufferAttribute, type WebGPURenderer,
+  Box3, BufferAttribute, BufferGeometry, DataUtils, Float16BufferAttribute, FloatType, InterleavedBuffer,
+  InterleavedBufferAttribute, MathUtils, Matrix4, Sphere, Uint32BufferAttribute, type WebGPURenderer,
 } from "three/webgpu";
 
 type Attribute = BufferGeometry["attributes"][string];
@@ -92,6 +92,8 @@ export interface GroupGeometryPool {
   readonly attributes: BufferGeometry["attributes"];
   readonly index: BufferAttribute;
   readonly pieces: ReadonlyMap<string, PieceOffsets>;
+  /** Around every piece. three sorts by it and would otherwise scan the pool's vertices again for each view's wrapper (Yuzey.7: 6-12 ms each). */
+  readonly sphere: Sphere;
   /** Only buffers created by the group, once per interleaved binding. */
   readonly owned: readonly PoolBuffer[];
 }
@@ -123,11 +125,23 @@ function arrayLike(array: AttributeArray, length: number): AttributeArray {
   return new ArrayType(length);
 }
 
+/** The pieces' own boxes (a loaded model has them), so no vertex is read again. */
+function poolSphere(pieces: readonly GroupGeometryPiece[]): Sphere {
+  const bounds = new Box3(), box = new Box3();
+  for (const { geometry, bake } of pieces) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    box.copy(geometry.boundingBox!);
+    bounds.union(bake ? box.applyMatrix4(bake) : box);
+  }
+  return bounds.getBoundingSphere(new Sphere());
+}
+
 export function buildGeometryPool(sources: readonly GroupGeometryPiece[]): GroupGeometryPool {
   const unique = [...new Map(sources.map((piece) => [piece.key, piece])).values()];
   const [first] = unique;
   const pieces = new Map<string, PieceOffsets>();
   const owned: PoolBuffer[] = [];
+  const sphere = poolSphere(unique);
   if (unique.length === 1) {
     const source = first!.geometry;
     const attributes = { ...source.attributes };
@@ -141,7 +155,7 @@ export function buildGeometryPool(sources: readonly GroupGeometryPiece[]): Group
     const index = source.index ?? new Uint32BufferAttribute(Uint32Array.from({ length: source.attributes.position!.count }, (_, i) => i), 1);
     pieces.set(first!.key, { firstIndex: 0, baseVertex: 0 });
     if (!source.index) owned.push(index);
-    return { attributes, index, pieces, owned };
+    return { attributes, index, pieces, sphere, owned };
   }
 
   let vertexCount = 0, indexCount = 0;
@@ -196,7 +210,7 @@ export function buildGeometryPool(sources: readonly GroupGeometryPiece[]): Group
   }
   const index = new BufferAttribute(indices, 1);
   owned.push(index);
-  return { attributes, index, pieces, owned };
+  return { attributes, index, pieces, sphere, owned };
 }
 
 export function disposeGeometryPool(renderer: WebGPURenderer, pool: GroupGeometryPool): void {
@@ -211,6 +225,7 @@ export function disposeGeometryPool(renderer: WebGPURenderer, pool: GroupGeometr
 export function geometryForPool(pool: GroupGeometryPool): BufferGeometry {
   const geometry = new BufferGeometry();
   for (const [name, attribute] of Object.entries(pool.attributes)) geometry.setAttribute(name, attribute);
+  geometry.boundingSphere = pool.sphere;
   return geometry.setIndex(pool.index);
 }
 

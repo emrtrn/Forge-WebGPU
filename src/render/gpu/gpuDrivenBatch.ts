@@ -420,6 +420,9 @@ function indirectGeometry(source: BufferGeometry): BufferGeometry {
     index = new Uint32BufferAttribute(Uint32Array.from({ length: count }, (_, i) => i), 1);
   }
   geometry.setIndex(index);
+  // three sorts by it: computed once on the source, not in a frame for each view's draw.
+  if (!source.boundingSphere) source.computeBoundingSphere();
+  geometry.boundingSphere = source.boundingSphere;
   return geometry;
 }
 
