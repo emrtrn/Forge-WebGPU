@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.57 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4e ve 8.4f uygulandı (`7c08213d`, `75c2b17b`). Çim havadan yamalı ve kümeli okunuyor, bank kenarı kesik, nehirde kıyı, engel ve sığ geçiş köpüğü var. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
+**Güncelleme** v3.58 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5'in ölçümleri bitti: şelale yanı kaya (`17fc1c14`), gece, köprü altı, hareketli kamera ve yürüyüş temiz. Ekosistemin GPU payı yürüyüşte sınırın altında, havadan Forest Creek ve Temperate River'da yaklaşık 0,05–0,08 ms üstünde, kare aralığı sıçramaları açık. 8.5'in görsel kabulü kullanıcıda.
+
+**Önceki güncelleme** v3.57 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4e ve 8.4f uygulandı (`7c08213d`, `75c2b17b`). Çim havadan yamalı ve kümeli okunuyor, bank kenarı kesik, nehirde kıyı, engel ve sığ geçiş köpüğü var. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
 **Önceki güncelleme** v3.56 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4d uygulandı (`ec223829`). Yeni nehirlerin kıyısında alçak çalı ve ot, banklarında iri çakıl kümeleri var. Üç profil de GPU sınırının altında. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
@@ -1703,7 +1705,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | 8.4d · Kıyı bitkisi ve iri çakıl (`ec223829`) | Bankın geriye ittiği çimde alçak çalı ve ot, bankta iri çakıl kümeleri, daha iri ve kontrastlı çakıl boyası | Kıyı havadan ve yakından çıplak okunmaz, üç profil GPU sınırının altında |
 | 8.4e · Çim ve bank kenarı (`7c08213d`) | Çimde kuru ve gür yamalar, kümeler (`turf`), yama yama açılan toprak, çakılın üstünde kesik çim kenarı | Çim havadan düz okunmaz, bank kenarı kesik durur |
 | 8.4f · Nehir köpüğü ve hareketi (`75c2b17b`) | Kıyı, engel, çarpma ve sürüklenen köpük, dalgacık ve kabarma, dört nehir ayarı | Su durgun okunmaz, havadan desen tekrarı görünmez |
-| 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
+| 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) (`17fc1c14`, `035a508c`, `29aab489`; ölçüldü, görsel kabul açık) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
 
 <a id="yuzey-8-hedef"></a>
 
@@ -1853,6 +1855,47 @@ Gerçek WebGPU maliyeti, River37687, High, 1080p, DPR 1, GPU p95 farkı (ms). Ko
 River37687'nin sürümsüz ve `riverBeds: 1` brief'lerinde arazi, yerleşim ve bütün dosyalar aynı baytları verdi. Tek fark, nehir bileşenine varsayılan değeriyle yazılan dört yeni ayar.
 
 Hedefe kalan üç büyük fark: kıyıdaki yuvarlak yapraklı ağaçlar ve çalılar (hedefte çam ve seyrek ot), bankların ve kıyı kesiğinin alçak ve düzgün kalması, suyun koyu petrol rengi ve çakılın mavimsi tonu. Kapsam dışında kalanlar: kanyon duvarları, masa tepeler, sırttaki çam ormanı, ışık ve pus. 8.5 için ayrıca: şelalenin iki yanındaki dik yamaçta kum boyası dikey şerit olarak iniyor. Görsel kabul kullanıcıda.
+
+**22 Aralık 2026 · 8.5 sonucu.** Kullanıcı 8.4'ün görselini şimdilik kabul etti ve şelalenin yanındaki kum şeritlerini 8.5'e bıraktı.
+
+*Şelale (`17fc1c14`).* Yeni yataklarda düşünün yüzü ve iki yanındaki dik duvar artık çıplak kaya. Kum ve çakıl boyası dik yüzeye taşınmıyor. Sürümsüz ve `riverBeds: 1` brief'leri aynı baytları veriyor.
+
+*Kontroller (`035a508c`, `tests/smoke/yuzey/riverReview.mjs`).*
+
+- **Hareketli kamera:** kameranın hareketi suyun parlaklık oynamasına köpüklü ve köpüksüz yakın payı ekliyor (yürüyüşte 4–15 m'de +0,22 ve +0,21, uçuşta 35–80 m'de +0,13 ve +0,11, 15–35 m'de +0,30 ve +0,23). Köpük dünyada sabit duruyor.
+- **Gece:** köpük kendi ışığını yaymıyor. Çakıla göre parlaklık oranı gündüz 3,2, 22:00'de 8,7. Fark ton eğrisinin karanlık ucundan geliyor, köpüğe dokunulmadı.
+- **Köprü altı:** iki köprüde gündüz ve gece hata görülmedi, köpük ayaklarda ve sığ geçişte toplanıyor.
+- **Yürüyüş:** 37687 Forest Creek ve 11 Mountain River'da 13/13 durağa varıldı. Çarpışma ölçümünde delik ve görünmez duvar yok.
+
+*Toplam maliyet.* Gerçek WebGPU, High, 1080p, GPU p95 (ms), yürüyüş / havadan. "Önce" 8.4 öncesi yatak ve köpüksüz su, ekosistemsiz:
+
+| Dünya | Önce | Yeni yatak, çim ve köpük | Ekosistemle |
+|---|---:|---:|---:|
+| RiverValley | 11,63 / 12,05 | 12,60 / 13,01 | 13,59 / 14,25 |
+| River37687 | 11,46 / 12,00 | 12,29 / 12,91 | 13,09 / 13,90 |
+| PriWild | 16,04 / 16,04 | 17,58 / 17,66 | 17,81 / 18,10 |
+
+*Ekosistemin payı.* Sınır +1,0 ms. Bir koşunun ilk varyantı yaklaşık 0,2 ms düşük çıkıyor, bu yüzden ısınma varyantı atıldı ve sıra dönüşümlü kuruldu:
+
+| Dünya ve profil | Yürüyüş | Havadan |
+|---|---:|---:|
+| RiverValley, Temperate River | +0,92 | **+1,07** |
+| River37687, Temperate River | +0,76 ile +0,87 | **+0,93 ile +1,08** |
+| River37687, Mountain River | +0,88 | +0,98 |
+| River37687, Forest Creek | +0,84 ile +0,92 | **+1,05 ile +1,08** |
+| PriWild, Forest Creek | +0,23 | +0,44 |
+
+Yürüyüşte bütün profiller sınırın altında. Havadan Forest Creek ve Temperate River sınırın yaklaşık 0,05–0,08 ms üstünde ya da çevresinde, koşuların standart hatası 0,06–0,10 ms. 37687'de Forest Creek üç tekrarlı üç koşunun üçünde de sınırı geçti. Fark 8.4d'den sonra büyüdü, çünkü ekosistem taşlarının köpük izi (0,23 / 0,27 ms) bu paya giriyor. Forest Creek'in kendi örtüsündeki PriWild sınırın çok altında. Görünmeyen iş için üç azaltma denendi:
+
+- Gölge kaskadında bütün örnekleri küçük kalan batch'ler çizilmiyor (`73cf2a72`). Karede 3–4 çizim azalıyor, GPU'da ölçülebilir bir fark yok.
+- Köpük izi haritası, dünyanın herhangi bir yerinde bitki hücresi yüklendiğinde baştan kuruluyordu. Artık yalnız haritaya düşen engeller değişince ve en sık 0,75 sn'de bir kuruluyor (`29aab489`). GPU farkı değişmedi, kare aralığındaki kazanç da koşular arası oynamadan ayrılamadı.
+- Çalıları daha yakında söndürmek kazanç vermedi ve geri alındı.
+
+Kalan pay görünen işte: havadan köpük izi 0,27, çalılar 0,27, ağaçlar 0,12, ot 0,12, küçük taşlar 0,09 ms.
+
+*Kare aralığı (açık).* Ekosistemsiz eski dünyadan son hale p95, yürüyüş / havadan: RiverValley 34,9 / 41,7 → 41,7 / 48 ms, River37687 18,5 / 47,5 → 43,1 / 66,8 ms, PriWild yürüyüşte 40,9 → 47,6 ms. Sıçramalar GPU'da değil, gönderimde. Hücre yüklenmesi ana aday, ama kare kare atfedilmedi. Yüzey.7'nin takılma işine eklendi.
+
+Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçları ve çalılar, alçak ve düzgün banklar, koyu petrol rengi su ve mavimsi çakıl. 8.5'in görsel kabulü kullanıcıda. Tam `gate` çalıştırılmadı, push öncesine kaldı.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -2019,6 +2062,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+22 Aralık 2026 — v3.58 · [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5 ölçüldü (`17fc1c14`, `035a508c`, `73cf2a72`, `29aab489`). Açık: 8.5 görsel kabulü, ekosistemin havadan küçük GPU aşımı, kare aralığı sıçramaları (Yüzey.7).
 
 22 Aralık 2026 — v3.57 · [Yüzey.8](#yuzey-8) 8.4e çim deseni ve bank kenarı (`7c08213d`), 8.4f nehir köpüğü ve hareketi (`75c2b17b`). 8.4'ün görsel kabulü kullanıcıda, sırada 8.5.
 
