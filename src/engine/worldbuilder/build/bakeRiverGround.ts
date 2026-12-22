@@ -22,7 +22,8 @@ function sheets(along: number, across: number, depth: number, seed: number): num
   return .085 * tongue * (1 + smoothstep(.5, 1.4, depth));
 }
 
-export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, initial: Tiles, final: Tiles, seed: number, layers?: RiverPaintLayers): RiverGround | undefined {
+export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, initial: Tiles, final: Tiles, seed: number, layers?: RiverPaintLayers,
+  face: (x: number, z: number) => number = () => 0): RiverGround | undefined {
   const sample = terrain.riverSample;
   if (!sample) return;
   const [ox, , oz] = def.origin;
@@ -100,8 +101,9 @@ export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, ini
       const delta = Math.round(1000 * fade * (carved - base + relief));
       const at = (j - z) * (cells + 1) + i - x;
       if (layers && shape && weight > .5) {
-        const { gravel, sand, earth } = riverPaintAt(riverShapeAt(shape, along), ox + i * spacing, oz + j * spacing, across, carved + relief - hit.surface, seed);
-        paint[at] = packRiverPaint(gravel, sand, earth);
+        const px = ox + i * spacing, pz = oz + j * spacing, bed = 1 - face(px, pz);
+        const { gravel, sand, earth } = riverPaintAt(riverShapeAt(shape, along), px, pz, across, carved + relief - hit.surface, seed);
+        paint[at] = packRiverPaint(gravel * bed, sand * bed, earth * bed);
       }
       if (!delta) continue;
       block[at] = Math.max(-RIVER_LIMIT_MM, Math.min(RIVER_LIMIT_MM, delta));

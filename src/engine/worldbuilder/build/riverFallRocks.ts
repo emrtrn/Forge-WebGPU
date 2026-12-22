@@ -4,7 +4,9 @@ import type { WaterCourse } from "../briefTerrain.ts";
 import { stablePick } from "../generatedModels.ts";
 import { smoothstep, unit } from "../geologyLandformMath.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { riverDistances } from "../riverBed.ts";
 import type { RiverFall } from "../riverCourse.ts";
+import { riverShapeAt } from "../riverShape.ts";
 import { PILOT_TUNING, waterSpline } from "./temporarySteps.ts";
 
 type SampleHeight = (x: number, z: number) => number | null;
@@ -67,6 +69,47 @@ function fallFrame({ lip, foot, course, fall }: RiverFallSite) {
       return [dx * fx + dz * fz, -dx * fz + dz * fx];
     },
   };
+}
+
+/** One on a fall's face and the walls beside it, out to the lips of a version 2 bed, and zero past a short fade. */
+export function riverFallFace(sites: readonly RiverFallSite[]): (x: number, z: number) => number {
+  const faces = sites.flatMap((site) => {
+    const { course: { shape, points }, fall, lip } = site;
+    if (!shape) return [];
+    const bed = riverShapeAt(shape, riverDistances(points)[fall.top]!), side = Math.max(-bed.leftLip, bed.rightLip);
+    return [{ ...fallFrame(site), lip, side }];
+  });
+  return (x, z) => {
+    let share = 0;
+    for (const { run, project, side, lip } of faces) {
+      if (Math.hypot(x - lip[0], z - lip[1]) > run + side + 6) continue;
+      const [u, v] = project(x, z);
+      share = Math.max(share, (1 - smoothstep(Math.max(-0.5 - u, u - run - 1) / 1.5)) * (1 - smoothstep((Math.abs(v) - side - 1) / 2)));
+    }
+    return share;
+  };
+}
+
+/** On a face planar paint runs down in stripes, and nothing loose would lie there: it is bare rock. */
+export function paintRiverFaces(
+  def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, face: ReturnType<typeof riverFallFace>, rockLayerId: string, roadLayerId: string,
+): void {
+  const rock = def.layers.findIndex(({ id }) => id === rockLayerId);
+  if (rock < 0) return;
+  for (const tile of tiles.values()) {
+    const at = (vertex: number, layer: number) => Math.floor(layer / 4) * tile.size * tile.size * 4 + vertex * 4 + layer % 4;
+    for (let j = 0; j < tile.size; j++) for (let i = 0; i < tile.size; i++) {
+      const w = face(def.origin[0] + (tile.x * def.tileQuads + i) * def.spacing, def.origin[2] + (tile.z * def.tileQuads + j) * def.spacing);
+      if (!w) continue;
+      const vertex = j * tile.size + i;
+      for (const [layer, { id }] of def.layers.entries()) {
+        if (layer === rock || id === roadLayerId) continue;
+        const moved = Math.round(tile.weights[at(vertex, layer)]! * w);
+        tile.weights[at(vertex, layer)] = tile.weights[at(vertex, layer)]! - moved;
+        tile.weights[at(vertex, rock)] = tile.weights[at(vertex, rock)]! + moved;
+      }
+    }
+  }
 }
 
 export function paintRiverFalls(

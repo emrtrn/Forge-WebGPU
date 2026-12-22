@@ -123,7 +123,7 @@ import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
-import { paintRiverFalls, planRiverFallRocks, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
+import { paintRiverFaces, paintRiverFalls, planRiverFallRocks, riverFallFace, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
 import { planTrackRocks } from "./trackRocks.ts";
 import {
@@ -713,8 +713,10 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     clearLayer(def, world.tiles, inland, cover.roles.rock, cover.roles.open);
   }
   const riverLayers: RiverPaintLayers = [RIVER_GRAVEL_LAYER.id, cover?.roles.bed ?? "riverbed", cover?.roles.pad ?? PILOT_TUNING.padPaint.layerId, roadLayer];
-  if (riverPaint) paintRiverBed(def, world.tiles, ground, brief.seed, riverLayers);
+  const fallFace = riverPaint ? riverFallFace(falls) : undefined;
+  if (riverPaint) paintRiverBed(def, world.tiles, ground, brief.seed, riverLayers, fallFace);
   paintRiverFalls(def, world.tiles, falls, riverPaint ? RIVER_GRAVEL_LAYER.id : cover?.roles.bed ?? "riverbed", cover?.roles.rock ?? "rock");
+  if (fallFace) paintRiverFaces(def, world.tiles, fallFace, cover?.roles.rock ?? "rock", roadLayer);
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -913,7 +915,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const valley of brief.valleys) if (valley.ridgeElevation) deferred.push(`valleys.${valley.id}.ridgeElevation: not used by the terrain step yet`);
 
   const savedDef = normalizeWorldTerrain(structuredClone(def));
-  const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed, riverPaint ? riverLayers : undefined) : undefined;
+  const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed, riverPaint ? riverLayers : undefined, fallFace) : undefined;
   if (riverGround) savedDef.regionalRivers = 1;
   const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
   if (roadGround?.order.length) {

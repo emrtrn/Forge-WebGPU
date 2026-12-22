@@ -5,9 +5,10 @@ import { createFlatWorldTerrain, WORLD_TERRAIN_CREATE_DEFAULTS } from "../../ter
 import { createBriefTerrain, type WaterCourse } from "../briefTerrain.ts";
 import { worldGeologySelection } from "../geologyProfile.ts";
 import type { WorldPoint } from "../normalize.ts";
+import type { RiverShape } from "../riverShape.ts";
 import { randomWorldBrief } from "../randomWorld.ts";
 import { normalizeWorldBrief } from "../worldBrief.ts";
-import { paintRiverFalls, planRiverFallRocks, riverFallSites } from "./riverFallRocks.ts";
+import { paintRiverFaces, paintRiverFalls, planRiverFallRocks, riverFallFace, riverFallSites } from "./riverFallRocks.ts";
 
 function straightRiver(drop: number) {
   const points: WorldPoint[] = [[-20, 0], [0, 0], [4, 0], [24, 0]];
@@ -91,4 +92,19 @@ test("fall paint transfers only bed bytes, fades on both axes and matches across
   assert.deepEqual(read(east, 2, 7), before);
   assert.deepEqual(read(east, 2, -6), before);
   for (let z = -32; z <= 32; z++) assert.deepEqual(read(west, 64, z), read(east, 0, z));
+});
+
+test("a version 2 fall's face is rock from lip to lip, only there, and a road keeps its paint", () => {
+  const { sites } = straightRiver(15);
+  assert.equal(riverFallFace(sites)(2, 0), 0, "older beds have no shape");
+  const row = { distance: [0, 44], leftLip: [-12, -12], rightLip: [10, 10] } as Partial<RiverShape> as RiverShape;
+  const face = riverFallFace(sites.map((site) => ({ ...site, course: { ...site.course, shape: row } })));
+  assert.deepEqual([[2, 0], [2, 11], [2, -11], [-4, 0], [12, 0], [2, 20]].map(([x, z]) => face(x!, z!)), [1, 1, 1, 0, 0, 0]);
+  const { def } = createFlatWorldTerrain({ ...WORLD_TERRAIN_CREATE_DEFAULTS, tileQuads: 64, tilesX: 1 });
+  def.layers = ["sand", "road", "rock"].map(id => ({ id, name: id, color: "#ffffff" }));
+  const tile = createFlatTerrainTile(def, 0, 0);
+  for (let i = 0; i < tile.size ** 2; i++) tile.weights.set([155, 100, 0], i * 4);
+  paintRiverFaces(def, new Map([["0_0", tile]]), face, "rock", "road");
+  const read = (x: number, z: number) => [...tile.weights.subarray(4 * ((z - def.origin[2]) / def.spacing * tile.size + (x - def.origin[0]) / def.spacing)).subarray(0, 3)];
+  assert.deepEqual([read(2, 10), read(2, 20)], [[0, 100, 155], [155, 100, 0]]);
 });
