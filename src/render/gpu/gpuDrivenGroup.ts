@@ -499,7 +499,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         const { lodStarts, shadowLodStarts = lodStarts, cullEnd } = member.distances;
         const starts = viewLodStarts(shadow ? shadowLodStarts : lodStarts, input);
         const end = Math.min(cullEnd, NO_CULL_DISTANCE);
-        let occupied = occupiedLods(member.instances.tiles(), input.planes, input.origin, bounds, distanceMode === "scaled", starts, end, member.batch.lodCount);
+        let occupied = occupiedLods(member.instances.tiles(), input.planes, input.origin, bounds, distanceMode === "scaled", starts, end, member.batch.lodCount, shadow ? input.minCasterRadius : 0);
         for (let lod = 0; lod < member.batch.lodCount; lod += 1) if (!lodHasRange(starts, lod, end)) occupied &= ~(1 << lod);
         view.occupied[member.id] = occupied;
       }

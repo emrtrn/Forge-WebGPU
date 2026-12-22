@@ -813,7 +813,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         const shown = zoneMode !== "shadow" || depthOnlyView(view.role);
         const starts = viewLodStarts(depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts, source);
         // The LODs this view can draw at all (instanceTiles.ts): the others' draws are empty, three skips them.
-        const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount) : 0;
+        const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount, source.minCasterRadius) : 0;
         view.empty = true;
         view.meshes.forEach((mesh, at) => {
           const { lod, material, part } = draws[at]!;

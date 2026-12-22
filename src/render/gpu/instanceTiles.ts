@@ -67,12 +67,13 @@ const SLACK = 0.05;
 /**
  * Bit k set: LOD k may have instances in the view (planes: six normalized `n·p + w ≥ 0` planes, 24 floats;
  * `origin`: where the view measures distances from). The batch's `bounds` (model-space sphere), its distance
- * mode, the view's LOD starts (ascending, `lodCount - 1`) and its cull end are the cull pass's own.
+ * mode, the view's LOD starts (ascending, `lodCount - 1`) and its cull end are the cull pass's own; so is
+ * `minRadius`, the smallest bounding sphere a shadow cascade draws.
  */
 export function occupiedLods(
   tiles: Iterable<InstanceTile>, planes: ArrayLike<number>, origin: readonly [number, number, number],
   bounds: { readonly center: readonly [number, number, number]; readonly radius: number }, scaled: boolean,
-  starts: readonly number[], end: number, lodCount: number,
+  starts: readonly number[], end: number, lodCount: number, minRadius = 0,
 ): number {
   // The LODs a band can give at all (not empty, not past the end): once these are all found, the rest is moot.
   let full = 0;
@@ -85,6 +86,8 @@ export function occupiedLods(
   const [ox, oy, oz] = origin;
   let mask = 0;
   for (const tile of tiles) {
+    // Too small for this cascade at the tile's largest scale (float32 slack): the GPU drops every one of them.
+    if (bounds.radius * tile.maxScale * 1.0001 < minRadius) continue;
     // The box holds every instance's bounding sphere: its origin box grown by the sphere's reach at the largest scale.
     const grow = reach * tile.maxScale + SLACK;
     let inside = true;

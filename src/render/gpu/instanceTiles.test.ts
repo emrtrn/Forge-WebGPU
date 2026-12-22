@@ -41,6 +41,8 @@ describe("instance tiles", () => {
       view([0, 300, 0], [0, 0, 1]),
     ];
     views.push(mirrorCullView(views[1]!, [0, 1, 0, -5]));
+    // A shadow cascade's smallest caster: some of the instances, and all of the small batch's.
+    views.push({ ...views[0]!, minCasterRadius: 2.2 }, { ...views[3]!, minCasterRadius: 4 });
     let skipped = 0;
     for (const distanceMode of ["origin", "scaled"] as const) {
       for (const batch of [
@@ -49,7 +51,8 @@ describe("instance tiles", () => {
       ]) {
         for (const v of views) {
           const reference = cullInstanceCounts(set.matrices(), set.count, batch, v);
-          const mask = occupiedLods(set.tiles(), v.planes, v.origin as [number, number, number], batch, distanceMode === "scaled", batch.lodStarts, batch.cullEnd, batch.lodStarts.length + 1);
+          const mask = occupiedLods(set.tiles(), v.planes, v.origin as [number, number, number], batch, distanceMode === "scaled", batch.lodStarts, batch.cullEnd, batch.lodStarts.length + 1, v.minCasterRadius);
+          if (batch.radius * 2.4 < (v.minCasterRadius ?? 0)) expect(mask, "all too small for the cascade").toBe(0);
           reference.possible.forEach((count, lod) => {
             if (count > 0) expect((mask >> lod) & 1, `${distanceMode} LOD ${lod}: ${count} instances`).toBe(1);
             else if ((mask >> lod) & 1) return;
