@@ -167,7 +167,7 @@ export function riverShape(input: BedInput, plan: BedPlan): RiverShape {
       const channel = 20 + 10 * k;
       // Slumps leave cusps pointing at the water: ridged noise, stronger where the stream cuts.
       const cusp = (wavelength: number, c: number): number => 1 - Math.min(1, 2.2 * Math.abs(noise(d, wavelength, channel + c)));
-      const bays = 1.6 * (.5 + noise(d, 31, channel)) + mix(.6, 1, cut[k]!) * (2.3 * cusp(19, 1) ** 2 + 1.1 * cusp(7.5, 2) ** 2);
+      const bays = 1.6 * (.5 + noise(d, 31, channel)) + mix(.6, 1, cut[k]!) * (2.9 * cusp(19, 1) ** 2 + 2 * cusp(7.5, 2) ** 2);
       const top = Math.max(nominal + 1.5, read(room[k]!, d) - Math.max(0, bays));
       // Turf holds a nearly upright edge over the water; a slumped bank lies back.
       const slump = clamp(.35 + noise(d, 23, channel + 3));

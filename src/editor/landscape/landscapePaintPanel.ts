@@ -35,7 +35,7 @@ import type { TerrainLayerWeather, WorldTerrainLayerDef } from "../../engine/ter
 import { createFormView, type FormUiState, type FormView } from "../ui/formView.ts";
 import { landscapeAutoPaintSettings } from "./landscapeAutoPaint.ts";
 import type { LandscapeLayers } from "./landscapeLayers.ts";
-import { createSurfaceOrder, edgeForm } from "./landscapePaintSurface.ts";
+import { createSurfaceOrder, edgeForm, turfForm } from "./landscapePaintSurface.ts";
 
 type Status = (message: string, tone?: "info" | "warning" | "error") => void;
 
@@ -154,7 +154,7 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     const activeLayer = defLayers.find((layer) => layer.id === active);
     const materials = layers?.materials() ?? [];
     surfaceOrder.draw(terrain);
-    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null, layer.transition ?? null]), active, fill, layers?.busy ?? false, materials.length]);
+    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null, layer.transition ?? null, layer.turf ?? null]), active, fill, layers?.busy ?? false, materials.length]);
     if (key === shown) return;
     shown = key;
     const busy = !layers || layers.busy;
@@ -227,12 +227,16 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     const edge = edgeForm(doc, activeLayer, defLayers.filter(({ id }) => id !== active).map((layer) => ({ id: layer.id, label: layerLabel(layers, layer) })),
       busy || !activeLayer, (message) => status(message, "warning"),
       (transition) => { if (activeLayer) layers?.setTransition(actor, activeLayer.id, transition); });
+    const turfHeading = el(doc, "div", "detail-hint", "Turf");
+    turfHeading.title = "Etkin katmanın çim deseni. Yalnız dokusu olan katmanda görünür.";
+    const turf = turfForm(doc, activeLayer, busy || !activeLayer, (message) => status(message, "warning"),
+      (value) => { if (activeLayer) layers?.setTurf(actor, activeLayer.id, value); });
     const surfaceHeading = el(doc, "div", "detail-hint", "Surface");
     surfaceHeading.title = "Katmanın fizik materyali: araç tutuşu, direnç ve yumuşak zemin izleri (Play'de).";
     const surface = physicsForm(doc, activeLayer, busy || !activeLayer, physicsUi, status,
       (physicalMaterial, overrides) => { if (activeLayer) layers?.setPhysics(actor, activeLayer.id, physicalMaterial, overrides); });
     const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element,
-      edgeHeading, edge.element, surfaceHeading, surface.element];
+      edgeHeading, edge.element, turfHeading, turf.element, surfaceHeading, surface.element];
     if (fill) {
       const fillButton = wideButton(doc, "Fill Layer", "landscape-fill-layer", "Bütün terrain'i etkin katmanla doldurur (tek Undo).", () => void layers?.fill(actor, active));
       fillButton.disabled = busy || !activeLayer;

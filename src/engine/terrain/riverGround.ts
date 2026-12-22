@@ -54,7 +54,7 @@ function savedPaintAt({ signature, spacing, paint }: RiverGround) {
 export function mixRiverPaint(base: readonly number[], shares: readonly [number, number, number], [gravel, sand, earth, road]: readonly number[]): number[] {
   const kept = base[road!] ?? 0;
   const land = base.map((w, i) => i === gravel || i === sand || i === road ? 0 : w);
-  const sum = land.reduce((a, b) => a + b, 0), river = sum > 0 ? shares[0] + shares[1] + shares[2] : 1;
+  const sum = land.reduce((a, b) => a + b, 0), river = sum > 0 ? Math.min(1, shares[0] + shares[1] + shares[2]) : 1;
   const own = shares[0] + shares[1] + shares[2] || 1;
   const out = land.map(w => sum > 0 ? w / sum * (1 - river) * (1 - kept) : 0);
   const scale = (1 - kept) * river / own;

@@ -169,6 +169,7 @@ function sameLayers(a: WorldTerrainLayers, b: WorldTerrainLayers): boolean {
     && (layer.physicalMaterial ?? null) === (b[i]!.physicalMaterial ?? null) && JSON.stringify(layer.weather ?? {}) === JSON.stringify(b[i]!.weather ?? {})
     && JSON.stringify(layer.physicalMaterialOverrides ?? {}) === JSON.stringify(b[i]!.physicalMaterialOverrides ?? {})
     && layer.forestFloorPatchSeed === b[i]!.forestFloorPatchSeed
+    && JSON.stringify(layer.turf ?? null) === JSON.stringify(b[i]!.turf ?? null)
     && JSON.stringify(layer.transition ?? null) === JSON.stringify(b[i]!.transition ?? null));
 }
 type WorldTerrainLayers = LoadedTerrain["def"]["layers"];
@@ -377,7 +378,7 @@ export default defineRenderBinding({
       });
       const editing = ctx.world.services.get(TerrainEditingKey);
       if (session && editing) {
-        const detailLayers = layers.filter((layer) => layer.detail || (layer.texture && layer.forestFloorPatchSeed !== undefined)).length;
+        const detailLayers = layers.filter((layer) => layer.detail || (layer.texture && (layer.forestFloorPatchSeed !== undefined || layer.turf))).length;
         const trackLayers = layers.filter((layer) => layer.tracks || layer.wetTracks).length;
         const acceptsWetness = layers.length === 0 || layers.some((layer) => (layer.weather?.wetting ?? 1) > 0);
         const acceptsSnow = layers.length === 0 || layers.some((layer) => (layer.weather?.snowAccept ?? 1) > 0);

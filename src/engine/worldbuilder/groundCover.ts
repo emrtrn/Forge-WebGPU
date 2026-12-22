@@ -74,6 +74,8 @@ export interface CoverLayer {
   physicalMaterial?: string;
   /** Draw humus, leaf litter and exposed soil using the world brief's seed. */
   forestFloorPatches?: boolean;
+  /** Dry patches and clumps over a grass tile, from the brief's seed; worlds with `riverBeds: 2`. */
+  turf?: { dry: number; contrast: number };
 }
 
 export interface CoverRoles {
@@ -246,7 +248,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const readLayer = (c: Ctx, p: string, entry: unknown): CoverLayer | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "name", "color", "material", "physicalMaterial", "forestFloorPatches"]);
+    known(c, raw, p, ["id", "name", "color", "material", "physicalMaterial", "forestFloorPatches", "turf"]);
     const layerId = requireId(c, `${p}.id`, raw.id);
     const layerName = text(c, `${p}.name`, raw.name);
     const color = typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color.toLowerCase() : reject(c, `${p}.color`, "must be #rrggbb");
@@ -255,10 +257,20 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     if (raw.forestFloorPatches !== undefined && typeof raw.forestFloorPatches !== "boolean") {
       issue(c, `${p}.forestFloorPatches`, "must be a boolean");
     }
+    const turf = raw.turf === undefined ? null : record(c, `${p}.turf`, raw.turf);
+    if (turf) known(c, turf, `${p}.turf`, ["dry", "contrast"]);
+    const share = (key: string): number => {
+      const v = turf?.[key];
+      if (typeof v === "number" && v >= 0 && v <= 1) return v;
+      if (turf) issue(c, `${p}.turf.${key}`, "must be within 0..1");
+      return 0;
+    };
+    const pattern = turf ? { dry: share("dry"), contrast: share("contrast") } : null;
     if (layerId === null || layerName === null || color === null) return null;
     return {
       id: layerId, name: layerName, color, ...(material ? { material } : {}), ...(physicalMaterial ? { physicalMaterial } : {}),
       ...(raw.forestFloorPatches === true ? { forestFloorPatches: true } : {}),
+      ...(pattern ? { turf: pattern } : {}),
     };
   };
   const layers = arrayOf(ctx, "layers", value.layers, readLayer);

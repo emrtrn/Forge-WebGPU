@@ -35,7 +35,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlo
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import { decodeTerrainTileForStreaming, type StreamingTerrainTile } from "../../engine/terrain/terrainTileStreaming.ts";
 import type { TerrainHeightFormat } from "../../engine/terrain/terrainTileCodec.ts";
-import { parseTileKey, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, type TerrainLayerTransition, type TerrainLayerTurf, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { isMultiTileTerrain, worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
 import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
 import type { Texture } from "three/webgpu";
@@ -80,6 +80,7 @@ export interface TerrainLayerInput {
   /** How the layer takes wetness and snow (plan phase W5): its `weather`, else its physical material's default; absent: the defaults. */
   readonly weather?: LayerWeather;
   readonly forestFloorPatchSeed?: number;
+  readonly turf?: TerrainLayerTurf;
   /** Painted on little of the ground: its textures and edge noise run only where it has weight. */
   readonly sparse?: boolean;
   /** Visual edge with its optional band layer resolved to a paint channel. */
@@ -365,6 +366,7 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
               ...transition,
               ...(layer.id === RIVER_GRAVEL ? { sparse: true } : {}),
               ...(layer.forestFloorPatchSeed === undefined ? {} : { forestFloorPatchSeed: layer.forestFloorPatchSeed }),
+              ...(layer.turf ? { turf: layer.turf } : {}),
             };
           } catch (error) {
             warn(`forge render: terrain ${guid} layer ${layer.id} paints with its colour (material ${layer.material})`, error);

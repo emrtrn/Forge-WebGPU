@@ -20,6 +20,10 @@
         "name": "Meadow",
         "color": "#6f9a4a",
         "material": "ast_d79dccb613fc5396b91cc7bf0d7041b7",
+        "turf": {
+          "dry": 0.6,
+          "contrast": 0.75
+        },
         "physicalMaterial": "default"
       },
       {
@@ -62,6 +66,10 @@
         "name": "Meadow Islands",
         "color": "#6f9a4a",
         "material": "ast_d79dccb613fc5396b91cc7bf0d7041b7",
+        "turf": {
+          "dry": 0.6,
+          "contrast": 0.75
+        },
         "physicalMaterial": "default"
       }
     ],

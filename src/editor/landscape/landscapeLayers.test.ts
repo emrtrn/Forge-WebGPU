@@ -126,6 +126,19 @@ describe("Landscape paint layers (plan 5d step 3)", () => {
     expect(rock!.transition).toEqual(edge);
   });
 
+  test("a grass pattern is one definition edit, survives a save and reload, and comes off", () => {
+    const { session, layers, steps } = setup();
+    const layer = session.world.def.layers[0]!, turf = { seed: 7, dry: 0.4, contrast: 0.6 };
+    expect(layers.setTurf(ACTOR, layer.id, turf)).toBe(true);
+    expect(layers.setTurf(ACTOR, layer.id, { ...turf })).toBe(false);
+    const snapshot = captureWorldTerrainSave(session.world, session.dirtyKeys(), new Map());
+    expect(normalizeWorldTerrain(JSON.parse(JSON.stringify(snapshot.def))).layers[0]?.turf).toEqual(turf);
+    expect(layers.setTurf(ACTOR, layer.id, undefined)).toBe(true);
+    expect(layer.turf).toBeUndefined();
+    steps[1]!.undo();
+    expect(layer.turf).toEqual(turf);
+  });
+
   test("removing a referenced layer clears the band and undo restores it", async () => {
     const { session, layers, steps } = setup();
     const [rock, soil] = session.world.def.layers;

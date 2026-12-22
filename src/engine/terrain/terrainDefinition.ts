@@ -5,7 +5,7 @@ import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { normalizeTerrainGeology } from "./terrainGeology.ts";
 import {
   isValidTileQuads, parseTileKey, tileKey, TERRAIN_MAX_LAYERS, TERRAIN_MAX_TILES_PER_AXIS,
-  type TerrainLayerTransition, type TerrainLayerWeather, type WorldTerrainDef,
+  type TerrainLayerTransition, type TerrainLayerTurf, type TerrainLayerWeather, type WorldTerrainDef,
 } from "./terrainTypes.ts";
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -43,6 +43,18 @@ export function normalizeTerrainLayerWeather(value: unknown): TerrainLayerWeathe
     out.wetPhysicalMaterial = wet;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function normalizeTerrainLayerTurf(value: unknown): TerrainLayerTurf {
+  const input = record(value, "terrain layer turf");
+  const seed = finite(input.seed, "terrain layer turf.seed");
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("invalid terrain layer turf.seed");
+  const share = (key: "dry" | "contrast"): number => {
+    const n = finite(input[key], `terrain layer turf.${key}`);
+    if (n < 0 || n > 1) throw new Error(`terrain layer turf.${key} must be within 0..1`);
+    return n;
+  };
+  return { seed, dry: share("dry"), contrast: share("contrast") };
 }
 
 /** Validates the written edge; the terrain resolves the optional layer reference once all ids are known. */
@@ -115,6 +127,7 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
       ...(physicalMaterial === undefined ? {} : { physicalMaterial }),
       ...(weather ? { weather } : {}),
       ...(patchSeed === undefined ? {} : { forestFloorPatchSeed: patchSeed }),
+      ...(layer.turf === undefined ? {} : { turf: normalizeTerrainLayerTurf(layer.turf) }),
       ...(transition === undefined ? {} : { transition }) };
   });
   for (const { transition } of layers) {

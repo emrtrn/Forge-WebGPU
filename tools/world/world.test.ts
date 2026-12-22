@@ -105,12 +105,16 @@ test("a river part belongs to its terrain bake and disappears on a legacy rebuil
   expect(first.build.def.regionalRivers).toBe(1);
   expect(file.globalRevision).toBe(await projectFileRevision(project, stem + ".global.bin"));
   expect(file.tileRevisions["0_0"]).toBe(await projectFileRevision(project, stem + ".tiles/0_0.tile.bin"));
+  // The grass pattern and the soil's broken edge come with the new beds and stay off an older brief.
+  const patterned = (run: Pick<WorldBriefRunResult, "build">) => run.build.def.layers.filter(({ id, turf, transition }) => turf || (id === "dirt" && transition)).map(({ id }) => id);
+  expect(patterned(first)).toEqual(["meadow", "dirt", "meadow-islands"]);
   const doc = JSON.parse(await text(first.brief));
   delete doc.data.riverBeds;
   await writeFile(join(project, first.brief), JSON.stringify(doc));
   const legacy = await runWorldBrief({ engineRoot, projectRoot: project, brief: first.brief, force: true });
   expect(legacy.build.riverGround).toBeUndefined();
   expect(legacy.build.def.regionalRivers).toBeUndefined();
+  expect(patterned(legacy)).toEqual([]);
   expect(await exists(part)).toBe(false);
 }, 120_000);
 

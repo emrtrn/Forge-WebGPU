@@ -61,8 +61,18 @@ export interface WorldTerrainLayerDef {
   weather?: TerrainLayerWeather;
   /** World seed for visual forest-floor patches. Absent leaves the original layer shading. */
   forestFloorPatchSeed?: number;
+  /** Dry and lush patches and clumps over this layer's grass tile. Layers with equal settings share one pattern. */
+  turf?: TerrainLayerTurf;
   /** Visual edge treatment for this layer's paint. */
   transition?: TerrainLayerTransition;
+}
+
+export interface TerrainLayerTurf {
+  seed: number;
+  /** 0..1: how pale the dry patches are. */
+  dry: number;
+  /** 0..1: how far clumps stand out from the ground between them. */
+  contrast: number;
 }
 
 export interface TerrainLayerTransition {

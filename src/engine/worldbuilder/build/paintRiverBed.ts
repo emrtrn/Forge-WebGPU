@@ -6,6 +6,9 @@ import { oceanBeachWeight } from "../island.ts";
 import { riverPaintAt } from "../riverPaint.ts";
 import { RIVER_LIP_MARGIN, riverShapeAt } from "../riverShape.ts";
 
+/** A bank's soil is narrower than the grid: one reading a vertex would string it into beads. */
+const TAPS = [-1 / 3, 0, 1 / 3];
+
 /** Lays the version 2 river beds over the finished land paint, once the roads and pads are down. */
 export function paintRiverBed(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, ground: BriefTerrain, seed: number, names: RiverPaintLayers): void {
   const layers = names.map(name => def.layers.findIndex(({ id }) => id === name));
@@ -20,7 +23,16 @@ export function paintRiverBed(def: WorldTerrainDef, tiles: ReadonlyMap<string, T
       // A mouth keeps the shore it opens into.
       const lake = ground.lake(x, z);
       if (lake && lake.inside > 0 || ground.ocean && oceanBeachWeight(ground.ocean, x, z) > 0) continue;
-      const { gravel, sand, earth } = riverPaintAt(riverShapeAt(shape, point.along), x, z, point.across, point.height - point.hit.surface, seed);
+      let gravel = 0, sand = 0, earth = 0;
+      for (const dz of TAPS) for (const dx of TAPS) {
+        const u = x + dx * def.spacing, v = z + dz * def.spacing;
+        const near = dx || dz ? ground.riverSample(u, v) : point, bed = near?.hit.course.shape;
+        if (!near || !bed) continue;
+        const share = riverPaintAt(riverShapeAt(bed, near.along), u, v, near.across, near.height - near.hit.surface, seed);
+        gravel += share.gravel / 9;
+        sand += share.sand / 9;
+        earth += share.earth / 9;
+      }
       if (!(gravel + sand + earth)) continue;
       const vertex = j * tile.size + i;
       for (let layer = 0; layer < base.length; layer++) base[layer] = tile.weights[at(vertex, layer)]! / 255;

@@ -4,9 +4,11 @@
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
+import type { TerrainLayerTurf } from "../../engine/terrain/terrainTypes.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { detailNoise, terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
 import { terrainForestFloor } from "./terrainForestFloor.ts";
+import { terrainTurf } from "./terrainTurf.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -199,10 +201,26 @@ export function terrainComposite(
   // Wetting and porosity follow the visual layers. Snow keeps the raw paint.
   let responseSum: AnyNode = vec3(0, 0, 0);
   const normalMapped = textures.normals !== null;
+  // Turf ends over a river's gravel in a cut edge, which the coarse grid and paint only slope and blur from afar.
+  // The bare ground just past the broken edge stands in its shade.
+  let turfRaw: AnyNode = float(0), turfDrawn: AnyNode = float(0);
+  const strand = layers.findIndex((layer) => layer.sparse);
   let snowSum: AnyNode = float(0);
+  const turfs = new Map<string, ReturnType<typeof terrainTurf>>();
+  const turfOf = (turf: TerrainLayerTurf): ReturnType<typeof terrainTurf> => {
+    const key = JSON.stringify(turf), found = turfs.get(key);
+    if (found) return found;
+    const made = terrainTurf(worldXZ, sqrt(length(dPx).mul(length(dPy))), turf);
+    turfs.set(key, made);
+    return made;
+  };
   layers.forEach((layer, i) => {
     const shaped = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
     const w = adjusted && edgesEnabled ? select(edgesEnabled, shaped, weightsOf(i)) : shaped;
+    if (layer.turf) {
+      turfRaw = turfRaw.add(weightsOf(i));
+      turfDrawn = turfDrawn.add(w);
+    }
     const scale = vec2(layer.scale[0], layer.scale[1]);
     const albedoSlice = textures.albedoIndex[i] ?? -1;
     let forestFloorRelief: AnyNode;
@@ -217,6 +235,7 @@ export function terrainComposite(
         color = forestFloor.color;
         forestFloorRelief = forestFloor.relief;
       }
+      if (layer.turf) color = turfOf(layer.turf)(color);
       if (textures.roughnessInAlpha[i]) r = r.mul(sample.a);
     } else {
       color = vec3(uniform(new THREE.Color(layer.color)));
@@ -258,6 +277,10 @@ export function terrainComposite(
     else total = total.add(w);
     rough = rough.add(r.mul(w));
   });
+  if (adjusted && strand >= 0 && layers.some((layer) => layer.turf)) {
+    const under = smoothstep(0.03, 0.26, turfRaw).mul(smoothstep(0.3, 0.8, turfDrawn).oneMinus()).mul(smoothstep(0, 0.12, weightsOf(strand)));
+    sum = sum.mul(mix(vec3(1), vec3(0.34, 0.23, 0.17), under));
+  }
   const painted = total.greaterThan(0.0001);
   const fallback = vec3(uniform(new THREE.Color(layers[0]?.color ?? "#808080")));
   const response = adjusted ? vec3(responseSum.xy, snowSum) : responseSum;

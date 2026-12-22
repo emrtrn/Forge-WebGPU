@@ -1,7 +1,7 @@
 // Landscape Paint's edge controls and the drawn terrain's surface order (plan TGE.2).
 import { enumOf, formFields, num } from "../../core/index.ts";
 import type { EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
-import type { TerrainLayerTransition, WorldTerrainLayerDef } from "../../engine/terrain/terrainTypes.ts";
+import type { TerrainLayerTransition, TerrainLayerTurf, WorldTerrainLayerDef } from "../../engine/terrain/terrainTypes.ts";
 import { createFormView } from "../ui/formView.ts";
 
 const EDGE_DEFAULTS = { scale: 6, edgeWidth: 0.6 };
@@ -39,6 +39,27 @@ export function edgeForm(
   });
 }
 
+/** Patches and clumps over a grass layer; both at zero take the pattern off. */
+export function turfForm(
+  document: Document, layer: WorldTerrainLayerDef | undefined, disabled: boolean, warn: (message: string) => void,
+  commit: (turf: TerrainLayerTurf | undefined) => void,
+) {
+  const turf = layer?.turf;
+  return createFormView({
+    document, disabled, warn, testIdPrefix: "landscape-layer-turf",
+    fields: formFields({
+      dry: num({ default: 0, min: 0, max: 1, step: 0.01, slider: [0, 1], label: "Dry Patches", hint: "Çimin içindeki soluk, kuru yamaların gücü." }),
+      contrast: num({ default: 0, min: 0, max: 1, step: 0.01, slider: [0, 1], label: "Clump Contrast", hint: "Çim öbeklerinin aralarındaki koyu zeminden ne kadar ayrıldığı." }),
+    }),
+    value: { dry: turf?.dry ?? 0, contrast: turf?.contrast ?? 0 },
+    onChange: ({ phase, next }) => {
+      if (phase !== "commit") return;
+      const dry = Number(next.dry), contrast = Number(next.contrast);
+      commit(dry || contrast ? { seed: turf?.seed ?? 0, dry, contrast } : undefined);
+    },
+  });
+}
+
 /** The main track shading precedes weather; rut water finishes the surface afterward. */
 export function createSurfaceOrder(doc: Document) {
   const element = doc.createElement("div");
@@ -53,7 +74,7 @@ export function createSurfaceOrder(doc: Document) {
   const rows = [
     ["layer-paint", "Layer Paint", "Auto Paint, Splines ve fırça bu ağırlıklara yazar. Son uygulanan boya geçerlidir."],
     ["edges", "Edges", "Boya katmanlarının görsel kenar geçişleri."],
-    ["ground-detail", "Ground Detail", "Detay normali veya orman tabanı yamaları olan katmanlar."],
+    ["ground-detail", "Ground Detail", "Detay normali, orman tabanı yamaları veya çim öbekleri olan katmanlar."],
     ["far-tint", "Far Tint", "Uzakta bitki örtüsünün zemine verdiği ton."],
     ["tracks", "Tracks", "İzler ıslaklık ve kar örtüsünden önce gölgelenir. Oluk suyu en son çizilir."],
     ["wetness-snow", "Wetness & Snow", "Dünya ortamının canlı ıslaklık ve kar örtüsü."],

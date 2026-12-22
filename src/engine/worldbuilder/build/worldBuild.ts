@@ -443,7 +443,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const naturalSoil = edgeCover ? openGroundSoilTransfer(edgeCover, brief) : null;
   const soil = edgeCover && ((naturalSoil && edgeCover.layers[naturalSoil.soil]?.id)
     || edgeCover.layers.find((layer) => layer.id === edgeCover.roles.pad)?.id);
-  def.layers = cover?.layers.map(({ forestFloorPatches, ...layer }) => {
+  // A new world's grass has a pattern, and its bare soil breaks through it instead of tinting it.
+  const patterned = brief.riverBeds === 2 && !!cover?.layers.some(({ turf }) => turf);
+  def.layers = cover?.layers.map(({ forestFloorPatches, turf, ...layer }) => {
     // Current covers supply their own surfaces. Keep the hills rock until its replacement is ready.
     const hillsMaterial = brief.naturalHills || (brief.terrainVersion === 3 && layer.id === "rock")
       ? HILLS_MATERIALS.get(layer.id) : undefined;
@@ -451,6 +453,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       ...layer,
       ...(hillsMaterial ? { material: hillsMaterial } : {}),
       ...(forestFloorPatches ? { forestFloorPatchSeed: brief.seed } : {}),
+      ...(patterned && turf ? { turf: { seed: brief.seed, ...turf } } : {}),
+      ...(patterned && layer.id === cover.roles.pad ? { transition: { amount: 0.8, scale: 1.4, edgeWidth: 0 } } : {}),
       ...(layer.id === edgeCover?.roles.rock ? { transition: {
         amount: 0.75, scale: 6, ...(soil && soil !== layer.id ? { edgeLayer: soil } : {}), edgeWidth: 0.6,
       } } : {}),

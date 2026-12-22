@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createRegionalLod } from "./regionalLod.ts";
-import { packRiverPaint, riverGroundAt, riverGroundSignature, riverRegions, RIVER_BLOCK_CELLS, RIVER_BLOCK_SAMPLES, type RiverPaintLayers } from "./riverGround.ts";
+import { mixRiverPaint, packRiverPaint, riverGroundAt, riverGroundSignature, riverRegions, RIVER_BLOCK_CELLS, RIVER_BLOCK_SAMPLES, type RiverPaintLayers } from "./riverGround.ts";
 import { decodeRiverSurfaceFile, encodeRiverSurfaceFile } from "./riverSurfaceFile.ts";
 import { terrainHeightAt } from "./terrainHeightQuery.ts";
 import { createFlatWorldTerrain } from "./worldTerrainCreate.ts";
@@ -68,4 +68,11 @@ test("the bed's own paint round-trips and mixes over the land, under the road", 
   expect(at(4, 4, [1, 0, 0, 0, 0])).toBeUndefined();
   // A palette without the gravel keeps the terrain's own paint.
   expect(riverRegions({ ...def, layers: def.layers.slice(0, 4) }, loaded)[0]!.paintSpacing).toBeUndefined();
+});
+
+test("shares that round to just over one leave nothing of the land", () => {
+  const third = 1 / 3 + Number.EPSILON;
+  const mixed = mixRiverPaint([.7, 0, 0, .3, 0], [third, third, third], [1, 2, 3, 4]);
+  expect(Math.min(...mixed)).toBeGreaterThanOrEqual(0);
+  expect(mixed[0]).toBe(0);
 });
