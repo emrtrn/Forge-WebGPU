@@ -4,6 +4,8 @@
 // FORGE_ROAD_DIAG=1 adds a Chrome CPU profile; FORGE_ROAD_SUBMIT=1 splits submission (diagnostics only).
 // FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
 // FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only).
+// FORGE_ROAD_FRAMES=1 attributes each frame to the calls that spent it (diagnostics only).
+// A variant named `after~raw` runs `after` with large uploads written straight to the queue (render/gpu/stagedUploads.ts).
 // FORGE_ROAD_COMPILE=1 records shader reuse and warmup costs separately from the frame probes.
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
@@ -25,8 +27,9 @@ const tuning = process.env.FORGE_ROAD_TUNING;
 const diagnose = process.env.FORGE_ROAD_DIAG === "1";
 const trace = process.env.FORGE_ROAD_TRACE === "1";
 const compile = process.env.FORGE_ROAD_COMPILE === "1";
+const frames = process.env.FORGE_ROAD_FRAMES === "1";
 const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, compile, viewport: SMOKE_VIEWPORT, cases: [] };
+const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, compile, frames, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -34,10 +37,11 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
   for (const name of only.length ? only : Object.keys(scenes)) {
     const { levels, start, route } = scenes[name];
     for (const variant of variants ?? Object.keys(levels)) {
-      assert.ok(levels[variant], `${name} has no ${variant} scene`);
+      const [scene, mode] = variant.split("~");
+      assert.ok(levels[scene], `${name} has no ${scene} scene`);
       const page = await browser.newPage({ baseURL, viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1 });
       const errors = watchPageErrors(page);
-      const row = { name, variant, level: levels[variant], errors, segments: [] };
+      const row = { name, variant, level: levels[scene], errors, segments: [] };
       report.cases.push(row);
       const warnings = [];
       page.on("console", message => {
@@ -56,12 +60,18 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         await setCaptureEnvironment(page);
         await installRouteProbe(page, tuning, trace || splitSubmit === true);
         if (splitSubmit === true) await installSubmitProbe(page, false);
+        // The staged writes are the queue's own properties, the browser's its prototype's.
+        if (mode === "raw") await page.evaluate(() => {
+          const { queue } = window.__roadBudget.host.renderer.backend.device;
+          if (!delete queue.writeBuffer || !delete queue.writeTexture) throw new Error("Uploads stay staged");
+        });
         row.size = await canvas.evaluate(node => [node.width, node.height, devicePixelRatio]);
         if (profile === "high") assert.deepEqual(row.size, [1920, 1080, 1]);
         await page.waitForTimeout(webgl ? 3000 : 10000);
         await settle(page, false);
         row.boot = await page.evaluate(() => window.__roadBudget.snapshot());
         if (compile) await (await import("./roadCompile.mjs")).installCompileProbe(page);
+        if (frames) await (await import("./roadFrames.mjs")).installFrameProbe(page);
         if (webgl && variant === "regional") {
           assert.equal(row.boot.regionalSource, 1);
           assert.equal(row.boot.paintConfig, null);
