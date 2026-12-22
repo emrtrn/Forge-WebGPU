@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Yüzey.8.5’in görsel kabulü, ardından PRE-12b’nin editör kısmı. World Builder üretimi 22.12.2026’da bağlandı (`cd5e2835`). Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · PRE-12b’nin editör kısmı (Yüzey.8 22.12.2026’da kapandı). World Builder üretimi 22.12.2026’da bağlandı (`cd5e2835`). Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -692,7 +692,7 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 
 - [ ] **PRE-11d · Mediterranean.** Açık taş, kuru üst yaka, dar nemli alt bölge ve noktasal çiçekli çalı. 15’teki ayrımı ortam ışığını veya su rengini değiştirerek üretme.
 - [ ] **PRE-14a · Braided ve mevcut adalar.** 13 ve 24 için mevcut su kolları ile gerçek kuru adayı doğrula. İki kıyıya tek sahiplik ver. Uygun örnek yoksa profili gerekçesiyle devre dışı göster. Tek bant çakıl görüntüsü çok kollu nehir kabulü sağlamaz.
-- [ ] **PRE-06d / Yüzey.8 · Organik yatak.** [§06.1’deki](#dogal-nehir-yatagi) boyuna ve enine geometrik değişkenliği gerçek bölgesel terrain tabanında üret. İlk örnekte aynı nehir boyunca daralma, genişleme, sığ geçiş, derin cep ve asimetrik kıvrım oluştur. Kesitlerden yerel genişlik ve derinliği, ortak su–taban–fizik sınırını ve köprü/ağız/düşü geçişlerini doğrula. İkinci seed/profil ve kamera hareketiyle karşılaştır.
+- [x] **PRE-06d / Yüzey.8 · Organik yatak.** (Kabul: kullanıcı, 22.12.2026.) [§06.1’deki](#dogal-nehir-yatagi) boyuna ve enine geometrik değişkenliği gerçek bölgesel terrain tabanında üret. İlk örnekte aynı nehir boyunca daralma, genişleme, sığ geçiş, derin cep ve asimetrik kıvrım oluştur. Kesitlerden yerel genişlik ve derinliği, ortak su–taban–fizik sınırını ve köprü/ağız/düşü geçişlerini doğrula. İkinci seed/profil ve kamera hareketiyle karşılaştır.
 - [ ] **PRE-06c / PRE-11e · Boyuna geçiş.** (Tek profilin katmanları gerçek kesiti ve çakıl boyasını izliyor, Yüzey.8.4c. İki profil arasındaki geçiş açık.) PRE-06d’nin gerçek yatağında taşlık sığ geçiş → derin cep → açık akış → çakıl bankı → korunaklı cep dizisini uygun kesimlerde kur. Profil sınırından iki yönde geç. Aynı türler çizgi halinde kesilmez, uygun olmayan habitat karışımla açılmaz.
 - [ ] **PRE-15 · Mevsim.** Mevcut mevsim girdisiyle ilkbahar sürgünü, yaz çiçeklenmesi, sonbahar kuruması ve kış siluetini karşılaştır. Tür bazında görünürlük ve renk değişir. Sabit kaya, odun, kullanıcı kilidi ve kök konumları değişmez. Nehirde buz üretme.
 
@@ -701,7 +701,7 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 ### Faz G — Uzun nehir, performans ve son kabul
 
 - [ ] **PRE-13d · Ölçek.** Uzun koridor, yoğun kıyı, iki nehir, göl ve okyanus birleşimi ile §13 deneylerini tamamla. Hücre kuyruğu, etkin alan, ilk üretim ve silme sonrası kaynakları karşılaştır. Tepe maliyetini doğuran katmanı belirle.
-- [ ] **PRE-13e · Kalite ayarı.** (37687’de köpük dahil p95 farkı, yürüyüş / havadan: Forest Creek +0,84–0,92 / +1,05–1,08, Mountain River +0,88 / +0,98, Temperate River +0,76–0,87 / +0,93–1,08 ms. RiverValley’de Temperate River +0,92 / +1,07. Havadan sınır az aşılıyor, Yüzey.8.5.) Aşım varsa önce görünmeyen veya yinelenen işi azalt. Sadece etkilenen ölçümü ve görsel rotayı yeniden değerlendir. Uzak temsil ve yansıma için kazanç ile kaybı aynı tabloda göster.
+- [ ] **PRE-13e · Kalite ayarı.** (37687’de köpük dahil p95 farkı, yürüyüş / havadan: Forest Creek +0,84–0,92 / +1,05–1,08, Mountain River +0,88 / +0,98, Temperate River +0,76–0,87 / +0,93–1,08 ms. RiverValley’de Temperate River +0,92 / +1,07. Havadan küçük aşımı kullanıcı kabul etti, 22.12.2026.) Aşım varsa önce görünmeyen veya yinelenen işi azalt. Sadece etkilenen ölçümü ve görsel rotayı yeniden değerlendir. Uzak temsil ve yansıma için kazanç ile kaybı aynı tabloda göster.
 - [ ] **Kapanış.** §15’i gerçek kanıtlarla doldur. G0–G3, yedi profil, morfoloji, dört mevsim ve hareket kayıtlarında açık kalan kusurları ayrı listele. Aynı sonuç ikinci seed’de de aranır. Görsel kapanış kullanıcı değerlendirmesiyle kaydedilir.
 
 ### Faz H — Ayrı kapsam, PRE-14b
@@ -794,6 +794,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 22.12.2026 | PRE-06c / 11e / 13e · Yüzey.8.4d kıyı bitkisi ve iri çakıl | `ec223829`. Üç profilde bankın yanındaki çimde alçak çalı ve ot, bankta iri çakıl kümeleri (`onPaintWeight`). Eski yataklara yeni katman gelmiyor. Mountain River ilk yoğunlukta sınırı aştı (+1,29 / +1,56 ms) ve seyreltildi. Temperate River’ın kıyı ağaçları 21 m aralığa çıktı. | Görsel kabul kullanıcıda. | Yüzey.8.5 · kabul |
 | 22.12.2026 | PRE-06d / 09c · Yüzey.8.4e / 8.4f çim, bank kenarı, köpük | `7c08213d`, `75c2b17b`. Çimde kuru ve gür yamalar, çakılın üstünde kesik kenar. Nehirde kıyı, engel, çarpma ve sürüklenen köpük, dört ayar (Bank, Obstacle, Drift Foam, Current Motion). Ekosistemin taşları ve kütükleri de iz bırakır. | Görsel kabul kullanıcıda, hareketli kamera Yüzey.8.5’te. | Yüzey.8.5 · kabul |
 | 22.12.2026 | PRE-09c / 13e · Yüzey.8.5 ölçüm | `17fc1c14`, `035a508c`, `73cf2a72`, `29aab489`. Yüzey.8.4’ün görseli şimdilik kabul edildi (kullanıcı). Şelale yanı kaya, gece, köprü altı ve hareketli kamera temiz, iki nehirde yürüyüş 13/13. 37687’de havadan p95 farkı Forest Creek +1,05–1,08, Temperate River +0,93–1,08, Mountain River +0,98 ms, RiverValley’de Temperate River +1,07 ms. PriWild’da Forest Creek +0,44 ms. | Forest Creek ve Temperate River’ın havadan 0,05–0,08 ms’lik aşımı, kare aralığı sıçramaları (Yüzey.7), 8.5 görsel kabulü. | Kullanıcı kabulü, ardından PRE-12b editör kısmı |
+| 22.12.2026 | PRE-06d / 13e · Yüzey.8 kapanışı | Kullanıcı 8.5’in görselini ve havadan yaklaşık 0,05–0,08 ms’lik GPU aşımını kabul etti. | Suyun rengi nehre daha çok benzetilebilir (kullanıcı sonra bakacak). Kare aralığı sıçramaları Yüzey.7’de. | Yüzey.7 takılmaları, PRE-12b editör kısmı |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 

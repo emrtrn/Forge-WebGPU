@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.58 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5'in ölçümleri bitti: şelale yanı kaya (`17fc1c14`), gece, köprü altı, hareketli kamera ve yürüyüş temiz. Ekosistemin GPU payı yürüyüşte sınırın altında, havadan Forest Creek ve Temperate River'da yaklaşık 0,05–0,08 ms üstünde, kare aralığı sıçramaları açık. 8.5'in görsel kabulü kullanıcıda.
+**Güncelleme** v3.59 · 2026-12-22 — [Yüzey.8](#yuzey-8) kapandı (kullanıcı). 8.5'in görseli ve ekosistemin havadan küçük GPU aşımı kabul edildi. Suyun rengine sonra bakılacak, kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
+
+**Önceki güncelleme** v3.58 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5'in ölçümleri bitti: şelale yanı kaya (`17fc1c14`), gece, köprü altı, hareketli kamera ve yürüyüş temiz. Ekosistemin GPU payı yürüyüşte sınırın altında, havadan Forest Creek ve Temperate River'da yaklaşık 0,05–0,08 ms üstünde, kare aralığı sıçramaları açık. 8.5'in görsel kabulü kullanıcıda.
 
 **Önceki güncelleme** v3.57 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4e ve 8.4f uygulandı (`7c08213d`, `75c2b17b`). Çim havadan yamalı ve kümeli okunuyor, bank kenarı kesik, nehirde kıyı, engel ve sığ geçiş köpüğü var. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
@@ -1677,6 +1679,16 @@ Uçuşta ısıtma dışındaki binding güncellemesi kare başına 191,77 → 18
 
 **Sıradaki Yüzey.7 işi** 4 km uçuşta işleyici boşluğu kısa kaldığı halde bütçeyi aşan karelerde ve 1 km bölgesel sürüşte gönderim sıçramalarını ayırmak. İlk odak senkron grafik kurulumu, çizim başına binding güncellemesi ve kuyruk çağrılarının aynı karedeki payları. Isıl sınırlamayı eşlenik koşularda ayrıca izle. Performans kabulü açık.
 
+**22 Aralık 2026 · Yüzey.8'den gelen takılma.** Nehir ekosistemi yürüyüşte kare sıçramalarını artırıyor. River37687, yürüyüş kesiti, iki tekrar, ms:
+
+| Dünya | Kare p95 | Kare p99 | Gönderim p95 |
+|---|---:|---:|---:|
+| 8.4 öncesi (`old`) | 19,2 / 17,8 | 44,3 / 41,0 | 14,7 / 14,6 |
+| Yeni yatak, çim, köpük (`bare`) | 23,0 / 31,5 | 41,7 / 43,2 | 15,6 / 18,6 |
+| Ekosistemle (`after`) | 42,4 / 43,8 | 85,4 / 80,4 | 33,2 / 32,5 |
+
+Havadan kare p95'i 47 → 47 → 63–71 ms. Artışın çoğu ekosistemin gönderiminde. Karede ne yapıldığı henüz atfedilmedi. Köpük izi haritasını seyrek kurmak (`29aab489`) bunu gidermedi.
+
 <a id="yuzey-c"></a>
 
 #### Grup C · Su, tarım, yerleşim ve elle düzenleme
@@ -1687,10 +1699,18 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 
 ##### Yüzey.8 · Nehir yatakları
 
-- [ ] [Nehir profilinden](../../src/engine/worldbuilder/riverCourse.ts) akış yönü, boyuna su kotu, genişlik, kıyıya uzaklık ve düşü noktalarını al. Viraj, yan kol birleşimi, köprü açıklığı ve nehir ağzı için enkesit çıkar.
-- [ ] [PRE-06d · Organik yatak](ForgeWebGPU_Procedural_River_Ecosystem.md#dogal-nehir-yatagi) kapsamında [mevcut oyulmuş tabanı](../../src/engine/worldbuilder/briefTerrain.ts) yerel genişlik, derinlik ve asimetrik enkesitlerle geliştir. Seed, topoğrafya, kıvrım ve jeolojiyle uyumlu daralma, genişleme, sığ taşlık geçiş, derin cep, iç kıyıda çakıl rafı ve dış kıyıda derin kenar oluştur. Makro kazıyı ve bölgesel ince ayrıntıyı ortak kesitlerle bağla. Düşü basamaklarını, geçitleri, kol birleşimi ve ağızları koru.
-- [ ] Yatak geometrisi, su şeridi, gerçek yerel derinlik, ıslak sınır, fizik, kıyı boyası ve habitat aynı tabanı kullansın. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet. Sabit genişliğe dayanan yakın yerleşim ve yol kararlarını yerel koridorla karşılaştır. Kamera ayrıntı seviyesi su sınırını veya fizik tabanını değiştirmesin.
-- [ ] Temperate River 37687 kıvrımı, PriWild, PriVillage'da köprü altı ve düşü içeren ek örneği incele. İkinci seed/profilde tekrarla. Akış boyunca su kotunu, gerçek ıslak genişliği ve derinlik değişimini, kıyıya dik kesitlerde derin eksenin konumunu, ıslak sınırı ve çarpışmayı ölç. [PRE-09c](ForgeWebGPU_Procedural_River_Ecosystem.md#su-gorunumu) su adayını yeni yatakla birlikte yeniden incele.
+**22 Aralık 2026 · Kapandı (kullanıcı).** 8.5'in görseli kabul edildi. Ekosistemin havadan yaklaşık 0,05–0,08 ms'lik GPU aşımı da kabul edildi. Açık bırakılanlar:
+
+- Suyun rengi nehre daha çok benzetilebilir. Kullanıcı buna sonra bakacak.
+- Kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
+- Kıyıda yuvarlak yapraklı ağaç ve çalılar, alçak ve düzgün banklar, mavimsi çakıl.
+- Şelalenin yanındaki dik duvarda kaya dokusu dikey uzuyor.
+- Köprü altı RiverValley'de denetlendi, PriVillage'da ayrı çekim alınmadı.
+
+- [x] [Nehir profilinden](../../src/engine/worldbuilder/riverCourse.ts) akış yönü, boyuna su kotu, genişlik, kıyıya uzaklık ve düşü noktalarını al. Viraj, yan kol birleşimi, köprü açıklığı ve nehir ağzı için enkesit çıkar.
+- [x] [PRE-06d · Organik yatak](ForgeWebGPU_Procedural_River_Ecosystem.md#dogal-nehir-yatagi) kapsamında [mevcut oyulmuş tabanı](../../src/engine/worldbuilder/briefTerrain.ts) yerel genişlik, derinlik ve asimetrik enkesitlerle geliştir. Seed, topoğrafya, kıvrım ve jeolojiyle uyumlu daralma, genişleme, sığ taşlık geçiş, derin cep, iç kıyıda çakıl rafı ve dış kıyıda derin kenar oluştur. Makro kazıyı ve bölgesel ince ayrıntıyı ortak kesitlerle bağla. Düşü basamaklarını, geçitleri, kol birleşimi ve ağızları koru.
+- [x] Yatak geometrisi, su şeridi, gerçek yerel derinlik, ıslak sınır, fizik, kıyı boyası ve habitat aynı tabanı kullansın. 4c taş ve çakılını derinliğe ve eğime göre dağıt. Islaklığı su seviyesinden türet. Sabit genişliğe dayanan yakın yerleşim ve yol kararlarını yerel koridorla karşılaştır. Kamera ayrıntı seviyesi su sınırını veya fizik tabanını değiştirmesin.
+- [x] Temperate River 37687 kıvrımı, PriWild, PriVillage'da köprü altı ve düşü içeren ek örneği incele. İkinci seed/profilde tekrarla. Akış boyunca su kotunu, gerçek ıslak genişliği ve derinlik değişimini, kıyıya dik kesitlerde derin eksenin konumunu, ıslak sınırı ve çarpışmayı ölç. [PRE-09c](ForgeWebGPU_Procedural_River_Ecosystem.md#su-gorunumu) su adayını yeni yatakla birlikte yeniden incele.
 
 **21 Aralık 2026 · Uygulama planı.** Kesitler, bugünkü nehir çözümünün (hat, su kotu, düşüler) üstüne eklenir. İş beş dilimde ilerler. Her dilim kendi başına çalışır, ölçülür ve commit'lenir.
 
@@ -1705,7 +1725,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | 8.4d · Kıyı bitkisi ve iri çakıl (`ec223829`) | Bankın geriye ittiği çimde alçak çalı ve ot, bankta iri çakıl kümeleri, daha iri ve kontrastlı çakıl boyası | Kıyı havadan ve yakından çıplak okunmaz, üç profil GPU sınırının altında |
 | 8.4e · Çim ve bank kenarı (`7c08213d`) | Çimde kuru ve gür yamalar, kümeler (`turf`), yama yama açılan toprak, çakılın üstünde kesik çim kenarı | Çim havadan düz okunmaz, bank kenarı kesik durur |
 | 8.4f · Nehir köpüğü ve hareketi (`75c2b17b`) | Kıyı, engel, çarpma ve sürüklenen köpük, dalgacık ve kabarma, dört nehir ayarı | Su durgun okunmaz, havadan desen tekrarı görünmez |
-| 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) (`17fc1c14`, `035a508c`, `29aab489`; ölçüldü, görsel kabul açık) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
+| 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) (`17fc1c14`, `035a508c`, `29aab489`) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul verildi, havadan küçük aşım kabul edildi (kullanıcı, 22.12.2026) |
 
 <a id="yuzey-8-hedef"></a>
 
@@ -1895,7 +1915,7 @@ Kalan pay görünen işte: havadan köpük izi 0,27, çalılar 0,27, ağaçlar 0
 
 *Kare aralığı (açık).* Ekosistemsiz eski dünyadan son hale p95, yürüyüş / havadan: RiverValley 34,9 / 41,7 → 41,7 / 48 ms, River37687 18,5 / 47,5 → 43,1 / 66,8 ms, PriWild yürüyüşte 40,9 → 47,6 ms. Sıçramalar GPU'da değil, gönderimde. Hücre yüklenmesi ana aday, ama kare kare atfedilmedi. Yüzey.7'nin takılma işine eklendi.
 
-Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçları ve çalılar, alçak ve düzgün banklar, koyu petrol rengi su ve mavimsi çakıl. 8.5'in görsel kabulü kullanıcıda. Tam `gate` çalıştırılmadı, push öncesine kaldı.
+Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçları ve çalılar, alçak ve düzgün banklar, koyu petrol rengi su ve mavimsi çakıl. Tam `gate` çalıştırılmadı, push öncesine kaldı.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -2062,6 +2082,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+22 Aralık 2026 — v3.59 · [Yüzey.8](#yuzey-8) kapandı (kullanıcı). Görsel ve havadan GPU aşımı kabul edildi. Açık bırakılanlar bölümün başında.
 
 22 Aralık 2026 — v3.58 · [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5 ölçüldü (`17fc1c14`, `035a508c`, `73cf2a72`, `29aab489`). Açık: 8.5 görsel kabulü, ekosistemin havadan küçük GPU aşımı, kare aralığı sıçramaları (Yüzey.7).
 
