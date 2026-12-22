@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.56 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4d uygulandı (`ec223829`). Yeni nehirlerin kıyısında alçak çalı ve ot, banklarında iri çakıl kümeleri var. Üç profil de GPU sınırının altında. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
+**Güncelleme** v3.57 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4e ve 8.4f uygulandı (`7c08213d`, `75c2b17b`). Çim havadan yamalı ve kümeli okunuyor, bank kenarı kesik, nehirde kıyı, engel ve sığ geçiş köpüğü var. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
+
+**Önceki güncelleme** v3.56 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4d uygulandı (`ec223829`). Yeni nehirlerin kıyısında alçak çalı ve ot, banklarında iri çakıl kümeleri var. Üç profil de GPU sınırının altında. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
 **Önceki güncelleme** v3.55 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4c uygulandı (`cd5e2835`). Yeni dünyalarda nehirler örtünün ekosistemini alıyor, çakıl banklarında kaya kümeleri ve seyrek ot var. Forest Creek GPU sınırının altına indi. 8.4'ün görsel kabulü kullanıcıda, ardından 8.5.
 
@@ -1699,6 +1701,8 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | 8.4b · Yatak ve kıyı materyali (`c62d2857`) | Derinlik, eğim, kot ve iç / dış kıyıya göre boya. Kuru kumun yerine taş ve çakıl yatağı, bankta kaba çakıl, kıyıda ıslak kum ve toprak kesiti, çim kenarının kırılması. Gevşek çakıl için `Pebble*` ailesi | Kuru, nemli ve su altı taban ayrı okunur, su çizgisi çakıla oturur |
 | 8.4c · Habitat ve varsayılan ekosistem (`cd5e2835`, PRE-06c / 11e, PRE-12b'nin üretim kısmı) | World Builder nehirlerine gölde olduğu gibi örtüden gelen ekosistem profili ve tohumu (Y8-K7), brief'te kapatma. Sığ geçiş → derin cep → akış → çakıl bankı → sakin cep habitat dizisi | Yeni üretilen dünyada nehir kıyısı boş değil, habitat gerçek kesite uyuyor |
 | 8.4d · Kıyı bitkisi ve iri çakıl (`ec223829`) | Bankın geriye ittiği çimde alçak çalı ve ot, bankta iri çakıl kümeleri, daha iri ve kontrastlı çakıl boyası | Kıyı havadan ve yakından çıplak okunmaz, üç profil GPU sınırının altında |
+| 8.4e · Çim ve bank kenarı (`7c08213d`) | Çimde kuru ve gür yamalar, kümeler (`turf`), yama yama açılan toprak, çakılın üstünde kesik çim kenarı | Çim havadan düz okunmaz, bank kenarı kesik durur |
+| 8.4f · Nehir köpüğü ve hareketi (`75c2b17b`) | Kıyı, engel, çarpma ve sürüklenen köpük, dalgacık ve kabarma, dört nehir ayarı | Su durgun okunmaz, havadan desen tekrarı görünmez |
 | 8.5 · Ölçüm ve kabul (PRE-13e'nin Forest ölçümü) | [Görsel hedefle](#yuzey-8-hedef) yan yana karşılaştırma, hareketli kamerada su kararlılığı ve gece. Yürüyüş, köprü altı, düşü, ikinci tohum / profil, toplam maliyet. Forest Creek'in GPU aşımını (+1,44 ms, sınır +1,0) yeni yatakta yeniden ölçme ve gerekirse azaltma | Görsel kabul kullanıcıda |
 
 <a id="yuzey-8-hedef"></a>
@@ -1708,10 +1712,10 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 | Karede görülen | Bugünkü durum | Yeri |
 |---|---|---|
 | Kuru çakıl bankları, kanal içinde adacıklar, bölünüp birleşen su | Uygulandı, bank kenarları hedefteki kadar kırık değil | 8.4a |
-| Dış kıyıda oyulmuş, çentikli, çıplak toprak kenar | Uygulandı, dış kıyıda çentikli dik kenar ve toprak boyası | 8.4a, 8.4b |
+| Dış kıyıda oyulmuş, çentikli, çıplak toprak kenar | Uygulandı, dış kıyıda çentikli dik kenar, toprak boyası ve çimin altında koyu kesik | 8.4a, 8.4b, 8.4e |
 | Kaba çakıl, ıslak kum, toprak ve çimin düzensiz geçişi | Uygulandı, iri çakıl boyası, kum yamaları ve taş kümeleri. Tonu hedeften mavimsi | 8.4b, 8.4d |
-| Bankta seyrek ot, kıyıda kaya kümeleri, dış kıyıda çalı ve tek ağaçlar | Uygulandı, çim havadan hedefteki kadar canlı ve dokulu değil | 8.4c, 8.4d |
-| Sığda taban, derinde yeşil su, sığ geçişte beyaz su | 8.3'te kabul edildi. Yeni banklarda beyaz su yeniden denenecek | 8.3, 8.5 |
+| Bankta seyrek ot, kıyıda kaya kümeleri, dış kıyıda çalı ve tek ağaçlar | Uygulandı, çim yamalı ve kümeli. Ağaç ve çalılar hedeften yuvarlak | 8.4c, 8.4d, 8.4e |
+| Sığda taban, derinde yeşil su, sığ geçişte beyaz su | 8.3'te kabul edildi, köpük ve hareket eklendi. Renk hedeften koyu | 8.3, 8.4f, 8.5 |
 | Kanyon duvarları, masa tepeler, sırtta çam ormanı | Jeoloji profilleri ve kaya aileleri | Yüzey.8 dışında, 8.5'te fark listesine yazılır |
 | Işık, uzak pus | World Environment ayarı | Kullanıcı ayarlar |
 
@@ -1830,6 +1834,25 @@ Son profillerle ekosistemin gerçek WebGPU maliyeti, High, 1080p, DPR 1, GPU p95
 Mountain River'da çalı 0,6, ot 0,4–0,6, iri çakıl 0,2–0,35 ms tutuyordu, üçü de seyreltildi. Temperate River'ın River37687'deki havadan payı sınırın hemen altında.
 
 Hedefe kalan üç büyük fark: çimin havadan düz ve koyu okunması, bank kenarlarının düzgünlüğü ile suyun koyuluğu ve beyaz su eksikliği, hedefteki çam yerine kıyıdaki yuvarlak yapraklı ağaçlar ve çakılın mavimsi tonu. Görsel kabul kullanıcıda.
+
+**22 Aralık 2026 · 8.4e ve 8.4f sonucu.** Kullanıcı çimin ve bank kenarının farkını, ardından suyun durgunluğunu kapattırdı.
+
+*Çim ve bank kenarı (`7c08213d`).* Örtü katmanına `turf` alanı geldi (`dry`, `contrast`). Çim boyası gölgelendiricide kuru ve gür yamalar, kümeler ve tek tek açık yapraklar alır. Desen dünya tohumundan gelir, uzaklaştıkça ortalamasına söner. Editörde Landscape > Paint'te Dry Patches ve Clump Contrast ile ayarlanır. Çıplak toprak çime karışıp onu zeytine boyamak yerine yama yama açılır (toprak katmanının `transition`'ı). Çakılın yanında çimin kesildiği çizginin altı koyu durur. 2 m'lik nehir boyası artık nokta yerine hücre ortalamasıdır, kıyıdaki düzenli toprak dişleri kalktı. Alan yalnız `riverBeds: 2` dünyalarına yazılır, bu dünyalar yeniden üretilirse zemini değişir.
+
+*Nehir köpüğü ve hareketi (`75c2b17b`, ilk sürüm Codex).* Kıyıda kırık köpük çizgisi, taş, kütük ve köprü ayağının önünde yaka ve arkasında açılan iz, dış kıvrımda, daralmada, sığ geçişte ve adacık burnunda çarpma köpüğü, akıntıyla taşınan şeritler, sığda dalgacık ve derinde kabarma. `forge.river` dört ayar aldı: Bank Foam, Obstacle Foam, Drift Foam, Current Motion (0–2, varsayılan 1). Dördü de 0 iken 8.3'teki görünüm çizilir. Alanı olmayan kayıtlı nehirler de varsayılanı alır, yani onlarda da köpük görünür. Engel izi haritası kare başına en çok 1,5 ms'lik parçalarla kurulur ve kameradan 48–66 m arasında söner.
+
+Gerçek WebGPU maliyeti, River37687, High, 1080p, DPR 1, GPU p95 farkı (ms). Koşular arası oynama yaklaşık ±0,2:
+
+| İş | Yürüyüş | Havadan |
+|---|---:|---:|
+| Çim deseni ve toprak sınırı | +0,43 | +0,46 |
+| Köpük ve su hareketi | +0,28 | +0,41 |
+
+Çim deseni ilk halinde +0,6–0,9, köpük +0,75 / +1,03 ms tutuyordu. İkisinde de hesaplanan gürültünün yerini küçük bir dokudan okuma aldı.
+
+River37687'nin sürümsüz ve `riverBeds: 1` brief'lerinde arazi, yerleşim ve bütün dosyalar aynı baytları verdi. Tek fark, nehir bileşenine varsayılan değeriyle yazılan dört yeni ayar.
+
+Hedefe kalan üç büyük fark: kıyıdaki yuvarlak yapraklı ağaçlar ve çalılar (hedefte çam ve seyrek ot), bankların ve kıyı kesiğinin alçak ve düzgün kalması, suyun koyu petrol rengi ve çakılın mavimsi tonu. Kapsam dışında kalanlar: kanyon duvarları, masa tepeler, sırttaki çam ormanı, ışık ve pus. 8.5 için ayrıca: şelalenin iki yanındaki dik yamaçta kum boyası dikey şerit olarak iniyor. Görsel kabul kullanıcıda.
 
 **Kabul.** Kanal boyunca genişlik ve derinlik doğal geçişlerle değişir. Sığlık, derin cep ve kıvrımın iki kıyısı gerçek geometride okunur. Su kotu akış yönünde yükselmez. Amaçlanan düşüler dışında yeni basamak, kuru kesinti veya havada su yoktur. Köprü açıklığında yol dolgusu ve yol boyası yatağa girmez. Tile dikişleri, kayıt, yeniden üretim ve çizim–fizik uyumu ölçülür. Eski kayıtlar mevcut verileriyle açılır.
 
@@ -1996,6 +2019,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+22 Aralık 2026 — v3.57 · [Yüzey.8](#yuzey-8) 8.4e çim deseni ve bank kenarı (`7c08213d`), 8.4f nehir köpüğü ve hareketi (`75c2b17b`). 8.4'ün görsel kabulü kullanıcıda, sırada 8.5.
 
 22 Aralık 2026 — v3.56 · [Yüzey.8](#yuzey-8) 8.4d kıyı çalısı, ot ve iri çakıl, `onPaintWeight` (`ec223829`). 8.4'ün görsel kabulü kullanıcıda, sırada 8.5.
 
