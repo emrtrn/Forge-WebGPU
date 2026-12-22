@@ -11,6 +11,7 @@
 // - How: the world's scene from an orthographic camera looking straight down,
 //   with a shadow-pass override material (three keeps each material's
 //   instance position, as for a shadow map), both faces, into a depth texture.
+//   An opaque material brings its mask alone, never its colour (`coverColor`).
 // - When: only while something falls or the surface is wet or snowy, and
 //   then only when a square must follow the camera or what it shows changed
 //   (an edit, a streamed cell, a batch that finished preparing; at most four
@@ -24,7 +25,7 @@
 
 import {
   DepthTexture, DoubleSide, FloatType, MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, UnsignedIntType, Vector2,
-  type Camera, type Node, type Scene, type WebGPURenderer,
+  type Camera, type Material, type Node, type Scene, type WebGPURenderer,
 } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import {
@@ -39,7 +40,7 @@ import { COVER_LAYER } from "../gpu/gpuDrivenBatch.ts";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { abs, clamp, float, floor, ivec2, max, select, smoothstep, textureLoad, uniform } = TSL;
+const { abs, clamp, float, floor, Fn, ivec2, max, select, smoothstep, textureLoad, uniform, vec4 } = TSL;
 
 /** Least seconds between two redraws for changed content (camera moves redraw at once). */
 const CONTENT_REDRAW_SECONDS = 0.25;
@@ -95,6 +96,27 @@ function bothFaces(material: MeshBasicNodeMaterial): void {
   Object.defineProperty(material, "side", { get: () => DoubleSide, set: () => {}, configurable: true });
 }
 
+const maskedColors = new WeakMap<Material, { readonly mask: AnyNode; readonly color: AnyNode }>();
+
+/**
+ * What `material` puts in the cover's colour node: undefined where its alpha cuts holes (three's own
+ * shadow colour), else nothing but its mask. three multiplies the alpha of the whole colour graph in,
+ * for an opaque material too: a road's lines, slabs, wear and wetness compiled for 60-100 ms in the
+ * GPU process to write a depth (Yuzey.7).
+ */
+function coverColor(material: Material): AnyNode | null | undefined {
+  if (material.alphaTest > 0) return undefined;
+  const { maskShadowNode, maskNode } = material as Material & { maskShadowNode?: AnyNode; maskNode?: AnyNode };
+  const mask = maskShadowNode ?? maskNode;
+  if (!mask) return null;
+  let known = maskedColors.get(material);
+  if (known?.mask !== mask) {
+    known = { mask, color: Fn(() => { mask.not().discard(); return vec4(0, 0, 0, 1); })() };
+    maskedColors.set(material, known);
+  }
+  return known!.color;
+}
+
 export function createPrecipitationCover(options: PrecipitationCoverOptions): PrecipitationCover {
   const depthMaterial = new MeshBasicNodeMaterial();
   depthMaterial.name = "precipitation-cover";
@@ -102,6 +124,12 @@ export function createPrecipitationCover(options: PrecipitationCoverOptions): Pr
   depthMaterial.colorWrite = false;
   (depthMaterial as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   bothFaces(depthMaterial);
+  // three sets the colour node per object and puts it back; the object being drawn may have its own (`coverColor`).
+  let own: AnyNode | null | undefined;
+  let given: AnyNode | null = null;
+  Object.defineProperty(depthMaterial, "colorNode", {
+    get: () => (own === undefined ? given : own), set: (node: AnyNode | null) => { if (own === undefined) given = node; }, configurable: true, enumerable: true,
+  });
 
   const cascades: Cascade[] = COVER_CASCADES.map((spec, index) => {
     const half = spec.size / 2;
@@ -225,10 +253,16 @@ export function createPrecipitationCover(options: PrecipitationCoverOptions): Pr
       const mrt = renderer.getMRT();
       const override = scene.overrideMaterial;
       const autoClear = renderer.autoClear;
+      const renderObject = renderer.getRenderObjectFunction();
       try {
         scene.overrideMaterial = depthMaterial;
         renderer.setMRT(null);
         renderer.autoClear = true;
+        renderer.setRenderObjectFunction((...args) => {
+          own = coverColor(args[4]);
+          renderer.renderObject(...args);
+          own = undefined;
+        });
         for (const cascade of drawing) {
           renderer.setRenderTarget(cascade.target);
           renderer.render(scene, cascade.camera);
@@ -250,6 +284,8 @@ export function createPrecipitationCover(options: PrecipitationCoverOptions): Pr
           lastFrameRedraws += 1;
         }
       } finally {
+        own = undefined;
+        renderer.setRenderObjectFunction(renderObject);
         scene.overrideMaterial = override;
         renderer.autoClear = autoClear;
         renderer.setRenderTarget(target);
