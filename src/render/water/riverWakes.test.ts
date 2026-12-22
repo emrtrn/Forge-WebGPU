@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createServices } from "../../core/index.ts";
 import { riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
@@ -19,8 +19,34 @@ test("a wake map built over several frames is shown whole and matches one built 
   expect(sliced.map.image.data!.some(Boolean)).toBe(false);
   for (let i = 0; i < 40; i++) sliced.update(0, 0, -1);
   expect(sliced.map.image.data).toEqual(whole.map.image.data);
-  // What was taken away leaves the map.
-  sources.set("rocks", []);
-  whole.update(0, 0, Infinity);
-  expect(whole.map.image.data!.some(Boolean)).toBe(false);
+});
+
+test("a wake map is made again for what changes on it, not at once and not for the rest of the world", () => {
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    const sources = riverObstacles(createServices()), rock = (x: number) => ({ x, z: 0, bottom: -1, top: 0.4, c: 1, s: 0, a: 0.6, b: 0.4, round: true });
+    const wakes = createRiverWakes(query, sources);
+    sources.set("rock", [rock(0)]);
+    wakes.update(0, 0, Infinity);
+    const first = wakes.map.version;
+    now = 5000;
+    sources.set("far", [rock(400)]);
+    wakes.update(0, 0, Infinity);
+    expect(wakes.map.version).toBe(first);
+    sources.set("near", [rock(20)]);
+    wakes.update(0, 0, Infinity);
+    expect(wakes.map.version).toBe(first + 1);
+    // Taken away: it leaves the map with the next one, a moment later.
+    sources.set("rock", []);
+    sources.set("near", []);
+    wakes.update(0, 0, Infinity);
+    expect(wakes.map.version).toBe(first + 1);
+    now += 1000;
+    wakes.update(0, 0, Infinity);
+    expect(wakes.map.version).toBe(first + 2);
+    expect(wakes.map.image.data!.some(Boolean)).toBe(false);
+  } finally {
+    clock.mockRestore();
+  }
 });
