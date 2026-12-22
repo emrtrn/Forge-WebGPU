@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · Faz D, PRE-12b. Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · Yüzey.8.4’ün görsel kabulü ve Yüzey.8.5, ardından PRE-12b’nin editör kısmı. World Builder üretimi 22.12.2026’da bağlandı (`cd5e2835`). Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -524,7 +524,7 @@ K1, K2 ve K6 18.12.2026’da onaylandı.
 
 **Kalan sınırlar** · Ekosistem bileşeni olan nehrin suyunda arazinin otu, çalısı
 ve ağacı büyümez, taş ile döküntü kalır. Bileşensiz nehirde eski görünüm aynıdır.
-Profil World Builder’dan seçilmez (PRE-12b), bileşen Details’ten eklenir.
+Yeni World Builder dünyalarında profil örtüden gelir (22.12.2026, `cd5e2835`), eski dünyalarda bileşen Details’ten eklenir.
 Gönderim süresi G6 sınırının üstündedir ve PRE’den bağımsızdır.
 
 ### Faz C — İlk oynanabilir kesit, kayalık orman deresi
@@ -663,7 +663,7 @@ kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
 ### Faz D — Kesintisiz koridor, üç profil ve World Builder
 
 - [x] **PRE-04b / PRE-11b · Profil paketi.** Mountain, Forest ve Temperate için tekrar kullanılan ve eksik türleri tamamla. G0’da yamaç ağaçlarıyla kıyı ağaçlarının birleşimini, 14’te gölgeli sık örtüyü, 17’de açık çakıl bankını göster. Üç profili ortak geometride ve kendi uygun sahnesinde karşılaştır.
-- [ ] **PRE-12b · Üretim ve kayıt.** World Builder’da profil veya kapalı seçimi, aktörde kategori ve katman yoğunluğu, kıyı genişliği, eğrilik ve korunak etkisi. Seed ve ayarlar brief’ten Play’e korunur. Eski brief, eksik paket, kopyalama, silme, geri alma ve yeniden açmayı dene.
+- [ ] **PRE-12b · Üretim ve kayıt.** (World Builder’da profil veya kapalı seçimi ve tohum 22.12.2026’da bitti, Yüzey.8.4c. Yoğunluk ayarları açık.) World Builder’da profil veya kapalı seçimi, aktörde kategori ve katman yoğunluğu, kıyı genişliği, eğrilik ve korunak etkisi. Seed ve ayarlar brief’ten Play’e korunur. Eski brief, eksik paket, kopyalama, silme, geri alma ve yeniden açmayı dene.
 - [ ] **PRE-12c · Yerel düzenleme.** Reach seçimi, sağ/sol, geçiş, boya, silgi, dışlama, kilit, yerel yeniden üretim ve maske önizlemesi. Tek fırça hareketi tek Undo olur. Hat kısaltma, bölme ve profili geri yükleme sonrası kilit ve kullanıcı nesnelerini denetle.
 - [ ] **PRE-03b / PRE-13c · Teşhis.** Editör ve ajan için §11 sayımlarını ekle. Tek kıyı düzenlemesi öncesi/sonrası değişen hücreleri, bağımlı stand’ları ve değişmeyen komşu özetlerini kaydet. G0 uzak LOD ve yakın geçiş ölçümünü tekrarlanabilir rotaya bağla.
 
@@ -693,7 +693,7 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 - [ ] **PRE-11d · Mediterranean.** Açık taş, kuru üst yaka, dar nemli alt bölge ve noktasal çiçekli çalı. 15’teki ayrımı ortam ışığını veya su rengini değiştirerek üretme.
 - [ ] **PRE-14a · Braided ve mevcut adalar.** 13 ve 24 için mevcut su kolları ile gerçek kuru adayı doğrula. İki kıyıya tek sahiplik ver. Uygun örnek yoksa profili gerekçesiyle devre dışı göster. Tek bant çakıl görüntüsü çok kollu nehir kabulü sağlamaz.
 - [ ] **PRE-06d / Yüzey.8 · Organik yatak.** [§06.1’deki](#dogal-nehir-yatagi) boyuna ve enine geometrik değişkenliği gerçek bölgesel terrain tabanında üret. İlk örnekte aynı nehir boyunca daralma, genişleme, sığ geçiş, derin cep ve asimetrik kıvrım oluştur. Kesitlerden yerel genişlik ve derinliği, ortak su–taban–fizik sınırını ve köprü/ağız/düşü geçişlerini doğrula. İkinci seed/profil ve kamera hareketiyle karşılaştır.
-- [ ] **PRE-06c / PRE-11e · Boyuna geçiş.** PRE-06d’nin gerçek yatağında taşlık sığ geçiş → derin cep → açık akış → çakıl bankı → korunaklı cep dizisini uygun kesimlerde kur. Profil sınırından iki yönde geç. Aynı türler çizgi halinde kesilmez, uygun olmayan habitat karışımla açılmaz.
+- [ ] **PRE-06c / PRE-11e · Boyuna geçiş.** (Tek profilin katmanları gerçek kesiti ve çakıl boyasını izliyor, Yüzey.8.4c. İki profil arasındaki geçiş açık.) PRE-06d’nin gerçek yatağında taşlık sığ geçiş → derin cep → açık akış → çakıl bankı → korunaklı cep dizisini uygun kesimlerde kur. Profil sınırından iki yönde geç. Aynı türler çizgi halinde kesilmez, uygun olmayan habitat karışımla açılmaz.
 - [ ] **PRE-15 · Mevsim.** Mevcut mevsim girdisiyle ilkbahar sürgünü, yaz çiçeklenmesi, sonbahar kuruması ve kış siluetini karşılaştır. Tür bazında görünürlük ve renk değişir. Sabit kaya, odun, kullanıcı kilidi ve kök konumları değişmez. Nehirde buz üretme.
 
 **Çıkış** · Yedi profil için ayrı sonuç satırı, uygun sahne ve karşı örnek bulunur. Braided için geometri eksikliği belirtilir. Mevsim geçişinde yerleşim sıçraması ve ilk kullanım takılması kontrol edilir.
@@ -701,7 +701,7 @@ Atkuyruğu, Petasites ve su nanesi ortak bitki üreticisinde ayrı biçimler. He
 ### Faz G — Uzun nehir, performans ve son kabul
 
 - [ ] **PRE-13d · Ölçek.** Uzun koridor, yoğun kıyı, iki nehir, göl ve okyanus birleşimi ile §13 deneylerini tamamla. Hücre kuyruğu, etkin alan, ilk üretim ve silme sonrası kaynakları karşılaştır. Tepe maliyetini doğuran katmanı belirle.
-- [ ] **PRE-13e · Kalite ayarı.** Aşım varsa önce görünmeyen veya yinelenen işi azalt. Sadece etkilenen ölçümü ve görsel rotayı yeniden değerlendir. Uzak temsil ve yansıma için kazanç ile kaybı aynı tabloda göster.
+- [ ] **PRE-13e · Kalite ayarı.** (Forest Creek 37687’de p95 +0,67 / +0,64 ms, sınırın altında, Yüzey.8.4c.) Aşım varsa önce görünmeyen veya yinelenen işi azalt. Sadece etkilenen ölçümü ve görsel rotayı yeniden değerlendir. Uzak temsil ve yansıma için kazanç ile kaybı aynı tabloda göster.
 - [ ] **Kapanış.** §15’i gerçek kanıtlarla doldur. G0–G3, yedi profil, morfoloji, dört mevsim ve hareket kayıtlarında açık kalan kusurları ayrı listele. Aynı sonuç ikinci seed’de de aranır. Görsel kapanış kullanıcı değerlendirmesiyle kaydedilir.
 
 ### Faz H — Ayrı kapsam, PRE-14b
@@ -790,6 +790,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 21.12.2026 | PRE-06d · Yüzey.8.2 bölgesel yatak ve yerel akış | `e2b3bdb6`. 0,5 m yatak ayrıntısı çizim, fizik, su ve bitkide ortak. Su hızı dar kesitte artıyor, geniş ve derin kesitte azalıyor. İki dünya üç sürümle gerçek WebGPU’da çekildi, sabit pozda GPU 0,3–1,1 ms arttı. | Su görünümü, yatak boyası, habitat ve görsel kabul açık. | Yüzey.8.3 · PRE-09c su görünümü |
 | 21.12.2026 | PRE-09c · Yüzey.8.3 su görünümü | `3a4771cf`, `b9ca505d`. Aday B seçildi. Göl ve nehir su sütunu, dalgacık ve filtreyi paylaşıyor. A ayrı çekilmedi, A0 ile B karşılaştırıldı. Kullanıcı kararıyla nehirde Planar kaldırıldı, SSR varsayılan. SSR rota boyunca GPU’ya Environment’a göre 0,2–0,6 ms ekliyor. | Görsel kabul verildi (kullanıcı, 21.12.2026). Hareketli kararlılık ve gece kontrolü Yüzey.8.5’te. | Yüzey.8.4 · yatak örtüsü, PRE-06c / 11e / 12b üretim kısmı |
 | 22.12.2026 | PRE-06d · Yüzey.8.4a / 8.4b banklar ve yatak boyası | `aea24925`, `c62d2857`. İç kıvrım ve sığ geçişte kuru bank, kanal içinde adacık, dış kıyıda dik kenar. Çakıl, ıslak kum ve toprak kesiti aynı kesitten boyanıyor, çakılın üstünde `Pebble*` kümeleri var. Eski brief aynı baytları veriyor. RiverValley rotasında GPU 0,45–0,53 ms arttı. | Görsel kabul kullanıcıda. | Yüzey.8.4c · PRE-06c / 11e habitat, PRE-12b varsayılan ekosistem |
+| 22.12.2026 | PRE-12b üretim / 06c / 11e / 13e · Yüzey.8.4c varsayılan ekosistem | `cd5e2835`. Yeni World Builder dünyalarında her nehir örtünün profilini ve kendi tohumunu alıyor, brief’te kapanıyor. Bankta kaya kümeleri ve seyrek ot, dış kıyıda çalı ve ağaç. Eski brief aynı baytları veriyor, World Builder editör testleri 6/6. GPU p95 farkı üç dünyada +0,15 ile +0,94 ms arasında. Forest Creek’in kıyı ağaçları 13,5 m aralığa çıktı. | Görsel kabul kullanıcıda. İki profil arasındaki geçiş ve editör yoğunluk ayarları açık. | Yüzey.8.5 · kabul |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
