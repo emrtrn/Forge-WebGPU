@@ -30,6 +30,7 @@
 import { Group, PerspectiveCamera, PMREMGenerator, TimestampQuery, WebGPURenderer, type Camera, type Object3D, type Scene, type Texture } from "three/webgpu";
 import type { FeatureDef, JsonAssetTypeDef } from "../../core/index.ts";
 import { effectiveDevicePixelRatio, resolveQualitySettings, type QualityExtensions, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
+import { createFrameCommands, type CommandDevice, type FrameCommandsOptions } from "../gpu/frameCommands.ts";
 import { probeMrtBudget, type MrtProbeResult, type ProbeDevice } from "../pipeline/mrtProbe.ts";
 import { createFramePipeline } from "../pipeline/renderPipeline.ts";
 import { createShadowWarmup } from "./shadowWarmup.ts";
@@ -120,6 +121,8 @@ export interface RenderHostOptions {
   readonly terrainSurfaceShading?: TerrainSurfaceShading;
   /** Static batches split by world cell of this size in metres (plan 5c R9a); default 0, off. */
   readonly staticCellSize?: number;
+  /** How a frame's commands reach the GPU process (`?gpuCommands=` measures); default merged, uniforms in slices. */
+  readonly frameCommands?: FrameCommandsOptions;
   readonly bindings: readonly RenderBindingDef[];
   readonly assetUrls: AssetUrls;
   /** The `forge.material` asset type, to read material assets (render cannot import the feature). */
@@ -229,6 +232,10 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   canvas.dataset.forgeBackend = proof.backend;
   canvas.dataset.forgeBackendProof = JSON.stringify(proof);
   const device = (renderer.backend as unknown as { device?: ProbeDevice }).device;
+  const { merge = true, slices = true } = options.frameCommands ?? {};
+  // Under the staged uploads: their copies are the frame's commands too.
+  const commands = proof.isWebGPUBackend && device && (merge || slices)
+    ? createFrameCommands(device as unknown as CommandDevice, { merge, slices }) : null;
   if (proof.isWebGPUBackend && device) stageLargeUploads(device as unknown as UploadDevice);
   const mrtProbe = proof.isWebGPUBackend && device ? await probeMrtBudget(device) : null;
   if (mrtProbe) {
@@ -503,6 +510,43 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     renderSubmitMs,
   }), () => gpuDriven.lastDraws, () => gpuDriven.uncountedTriangles());
 
+  const drawFrame = (now: number, loading: boolean): void => {
+    if (lost) return;
+    // compileAsync resumes between frames with its captured pass state.
+    // The presented frame always starts at the canvas, outside an MRT pass.
+    renderer.setRenderTarget(null); renderer.setMRT(null);
+    if (previewDraw) { applySize(); previewDraw(renderer, width, height); pumpWarmups(); return; }
+    if (world === null) return;
+    const booting = loading && proof.isWebGPUBackend;
+    if (booting && lastDraw === -Infinity && world.deferFirstDraw?.()) return;
+    if (booting && (compiling || pipeline.preparing || warmups.length > 0) && now - lastDraw < LOADING_DRAW_INTERVAL_MS) {
+      pumpWarmups(true);
+      return;
+    }
+    lastDraw = now;
+    applySize();
+    cache.update();
+    applyShadowSwitch();
+    if (options.dev) canvas.dataset.forgeShadows = String(renderer.shadowMap.enabled);
+    const submitted = performance.now();
+    // Plan 5c R9b: each zoned batch's mode and the GPU-driven zone masks for this camera, before the LOD update and the cull read them.
+    world.zones?.update(camera);
+    gpuDriven.setZoneMasks(world.zones?.masks ?? null);
+    triangles.update(camera, quality.settings.foliageCullDistanceScale, world.zones ?? null);
+    gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels);
+    // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
+    world.cover?.render(renderer, world.scene, camera);
+    world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
+    world.terrainSurface?.render(renderer, camera);
+    pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
+    overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
+    commands?.end();
+    // CPU wall time for render traversal / encoding / submission; never GPU execution time.
+    renderSubmitMs = performance.now() - submitted;
+    perf.frame(now, loading);
+    pumpWarmups(booting);
+  };
+
   return {
     preview(surface, draw) {
       if (previewSurface) throw new Error("Only one asset preview can own the renderer.");
@@ -593,39 +637,8 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
       return quality;
     },
     frame(now, loading = false) {
-      if (lost) return;
-      // compileAsync resumes between frames with its captured pass state.
-      // The presented frame always starts at the canvas, outside an MRT pass.
-      renderer.setRenderTarget(null); renderer.setMRT(null);
-      if (previewDraw) { applySize(); previewDraw(renderer, width, height); pumpWarmups(); return; }
-      if (world === null) return;
-      const booting = loading && proof.isWebGPUBackend;
-      if (booting && lastDraw === -Infinity && world.deferFirstDraw?.()) return;
-      if (booting && (compiling || pipeline.preparing || warmups.length > 0) && now - lastDraw < LOADING_DRAW_INTERVAL_MS) {
-        pumpWarmups(true);
-        return;
-      }
-      lastDraw = now;
-      applySize();
-      cache.update();
-      applyShadowSwitch();
-      if (options.dev) canvas.dataset.forgeShadows = String(renderer.shadowMap.enabled);
-      const submitted = performance.now();
-      // Plan 5c R9b: each zoned batch's mode and the GPU-driven zone masks for this camera, before the LOD update and the cull read them.
-      world.zones?.update(camera);
-      gpuDriven.setZoneMasks(world.zones?.masks ?? null);
-      triangles.update(camera, quality.settings.foliageCullDistanceScale, world.zones ?? null);
-      gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels);
-      // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
-      world.cover?.render(renderer, world.scene, camera);
-      world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
-      world.terrainSurface?.render(renderer, camera);
-      pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
-      overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
-      // CPU wall time for render traversal / encoding / submission; never GPU execution time.
-      renderSubmitMs = performance.now() - submitted;
-      perf.frame(now, loading);
-      pumpWarmups(booting);
+      commands?.begin();
+      try { drawFrame(now, loading); } finally { commands?.end(); }
     },
     perf,
     gpuDriven,

@@ -40,6 +40,7 @@ import type { RenderBindingDef } from "./render/sync/renderBinding.ts";
 import { benchmarkSkyCapture } from "./render/host/captureBench.ts";
 import { createLevelViewer, setDevCameraFov } from "./render/viewer/levelViewer.ts";
 import { widgetProjection } from "./render/viewer/widgetProjection.ts";
+import { parseFrameCommands } from "./render/gpu/frameCommands.ts";
 import { parseStaticPath } from "./render/triangles/staticPath.ts";
 import { parseTerrainSurfaceShading } from "./render/materials/terrainSurfaceShading.ts";
 import { UserSettingsStore } from "./engine/persistence/userSettingsStore.ts";
@@ -184,6 +185,7 @@ async function start(): Promise<void> {
     forceWebGL,
     // Development measurement (plan 5c R9.0): force the static batches' path.
     ...(import.meta.env.DEV && params.has("staticPath") ? { staticPath: parseStaticPath(params.get("staticPath")) } : {}),
+    ...(import.meta.env.DEV && params.has("gpuCommands") ? { frameCommands: parseFrameCommands(params.get("gpuCommands")) } : {}),
     ...(import.meta.env.DEV && params.has("terrainSurface") ? { terrainSurfaceShading: parseTerrainSurfaceShading(params.get("terrainSurface")) } : {}),
     ...(import.meta.env.DEV && params.has("staticCell") ? { staticCellSize: Math.max(0, Number(params.get("staticCell")) || 0) } : {}),
     bindings,
