@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.60 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) nehir ekosisteminin kare takılmaları giderildi: büyük yüklemeler, yağış siperinin senkron derlemeleri ve sınır küreleri. Kare p99'u yürüyüşte 53–73 → 35–46 ms, havadan 58–109 → 36–39 ms, ekosistemsiz dünyaya yakın. 16,6 ms bütçesi tutmuyor, sıradaki iş [taban CPU yükü](#yuzey-7-taban). Yüzey.7 açık.
+**Güncelleme** v3.61 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) sonuçlarına işleyicinin gerçek başlangıç aralığı eklendi. v3.60'taki 33–35 ms'lik kare p95'lerinin çoğu rAF zaman damgasından geliyor, yenileme aralığıyla açıklanması yanlıştı (ölçümde vsync kapalı). Bütçe iki ölçüyle de tutmuyor. [Taban CPU yükü](#yuzey-7-taban) düzeltildi, Yüzey.7 açık (kullanıcı).
+
+**Önceki güncelleme** v3.60 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) nehir ekosisteminin kare takılmaları giderildi: büyük yüklemeler, yağış siperinin senkron derlemeleri ve sınır küreleri. Kare p99'u yürüyüşte 53–73 → 35–46 ms, havadan 58–109 → 36–39 ms, ekosistemsiz dünyaya yakın. 16,6 ms bütçesi tutmuyor, sıradaki iş [taban CPU yükü](#yuzey-7-taban). Yüzey.7 açık.
 
 **Önceki güncelleme** v3.59 · 2026-12-22 — [Yüzey.8](#yuzey-8) kapandı (kullanıcı). 8.5'in görseli ve ekosistemin havadan küçük GPU aşımı kabul edildi. Suyun rengine sonra bakılacak, kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
 
@@ -1550,6 +1552,8 @@ Uçuşun ilk 4,3 sn'sinde en büyük compute yazımı iki kolda da yaklaşık %6
 | 4 km bölgesel / ışınlanma | 480 | 32 | 11 / 4 | 19,40 | 31,50 | 21,80 | 24,29 |
 | 4 km bölgesel / sürüş | 1.620 | 366 | 162 / 110 | 31,10 | 32,70 | 25,40 | 25,43 |
 
+<a id="yuzey-7-zaman"></a>
+
 **Zaman eşleştirme.** Önceki betik rAF aralığı bittiğinde aynı zaman damgasındaki yeni motor işleyicisini okuyordu. [Ölçüm betiği](../../tests/smoke/yuzey/roadBudget.mjs) artık aralığın başındaki işleyicinin gönderim, arazi, boya ve ızgara değerlerini o aralıkla kaydediyor. Başlangıç/bitiş rAF damgaları, gerçek işleyici başlangıç ve bitiş saatleri, sonraki işleyiciye kadar boşluk ve rAF zaman damgasına göre işleyici başlangıç gecikmesi ayrı. Her örnekte motor ile rota rAF damgaları eşitliği denetlendi. Chrome `FireAnimationFrame` olaylarının başlangıç ve süreleriyle 1 km'de 2.590/2.590, 4 km'de 10.571/10.790 ve Coast'ta 3.237/3.237 örnek 0,4 ms başlangıç ve 0,5 ms süre toleransında eşleşti. Eski ham kayıtlarda ayrıntılı gerçek başlangıç ve bitiş saatleri bulunmadığından o kayıtlara kesin eşleştirme uygulanamaz.
 
 30,50 ms rAF aralığına denk gelen bir 1 km eski yol yürüyüş karesinde önceki işleyici 17,20 ms, sonraki işleyiciye boşluk 0,80 ms ve gerçek başlangıçlar arasındaki süre 18,00 ms idi. Başlangıç gecikmesi 13,60 → 1,10 ms değişti. Ardından 0,70 ms rAF aralığı geldi. Serbest kare hızında Chrome'un rAF zaman damgası dağılımı gerçek işleyici başlangıç aralığından farklılaşabiliyor. Compositor izindeki `DrawFrame` aralıkları gerçek işleyici başlangıçlarıyla yakın dağılım verdi. Ölçüm tarayıcı compositor çizim olaylarının zamanlamasını kapsıyor. Bütçe karşılaştırmasında v3.45'in rAF ölçütü korunuyor.
@@ -1723,6 +1727,17 @@ High, 1080p, DPR 1, ms. "Önce" eski yükleme yolu ve eski siper (22 Aralık). "
 | | | kare p99 | 58,4 | 38,5 / 35,7 | 35,4 / 35,3 |
 | | | gönderim p95 | 36,6 | 22,2 / 22,2 | 21,6 / 21,8 |
 
+Kare p95 / p99 rAF zaman damgası aralığıdır (v3.45 ölçütü). Ölçümde vsync kapalı ve damga, düzenli karelerde de 0 / 33 ms'lik çiftler verebiliyor ([zaman eşleştirme](#yuzey-7-zaman)). Yukarıdaki 33–35 ms'lik değerlerin çoğu bundan. Aynı koşularda işleyicinin gerçek başlangıç aralığı, p95 / p99, ms ("önce" River37687'de iki koşunun ortalaması):
+
+| Dünya | Kesit | Önce | Sonra | Ekosistemsiz |
+|---|---|---:|---:|---:|
+| River37687 | Yürüyüş | 35,5 / 72,4 | 21,4 / 27,2 · 29,9 / 43,0 | 20,6 / 26,2 · 20,5 / 26,1 |
+| | Havadan | 60,4 / 109,9 | 25,5 / 34,2 · 26,2 / 34,1 | 22,5 / 31,0 · 23,8 / 30,0 |
+| RiverValley | Yürüyüş | 35,8 / 53,4 | 22,4 / 26,2 · 22,7 / 30,9 | 19,4 / 23,7 · 19,1 / 22,9 |
+| | Havadan | 43,0 / 75,0 | 26,0 / 31,9 · 24,9 / 33,2 | 20,5 / 26,9 · 20,6 / 24,6 |
+| PriWild | Yürüyüş | 45,3 / 69,7 | 29,9 / 38,2 · 28,1 / 34,5 | 28,2 / 33,4 · 27,1 / 32,5 |
+| | Havadan | 45,5 / 64,3 | 29,0 / 35,0 · 29,4 / 34,9 | 27,2 / 34,0 · 27,0 / 31,6 |
+
 GPU p95'i değişmedi: River37687 13,2–14,0, RiverValley 13,1–13,6, PriWild 17,4 ms.
 
 *1 km Valley (bölgesel yol).* Yalnız yükleme yolunun etkisi, dönüşümlü dörder koşunun ortalaması. Sürüşte kare p95 20,9 → 16,7, p99 33,8 → 31,8, gönderim p99 25,1 → 13,4 ms. Yürüyüş aynı. *Yolsuz TGE Coast ve Valley:* kare p95 5–8 ms, 14 / 16,6 ms bütçesinde, eski ve yeni yol arasında ayırt edilir fark yok.
@@ -1733,16 +1748,24 @@ GPU p95'i değişmedi: River37687 13,2–14,0, RiverValley 13,1–13,6, PriWild 
 
 *Denetim.* `src/render` birim testleri, tip ve katman denetimleri geçti. Gerçek WebGPU'da yağış siperi, GPU elemesi, yağış, su birikintisi ve yüzey havası smoke'ları geçti. Tam `smoke:render` ve `gate` push öncesine kaldı.
 
-**Sonuç.** Yürüyüşte kare p95 ve p99 ekosistemsiz dünyaya 1–2 ms yaklaştı (River37687 ve PriWild'ın birer koşusunda p99 8–11 ms üstte). Asıl bütçe (kare p95 ≤ 16,6 ms) nehir dünyalarında tutmuyor, ekosistem kapalıyken de tutmuyor. PriWild'da GPU tek başına 17,4 ms.
+**Sonuç.** Büyük takılmalar gitti. rAF ölçütünde ekosistemli ve ekosistemsiz dünya neredeyse aynı görünüyor, gerçek başlangıç aralığında ise ekosistem p95'e yürüyüşte 1–4 ms (River37687'nin bir koşusunda 9 ms), havadan 2–6 ms ekliyor. Asıl bütçe (kare p95 ≤ 16,6 ms) iki ölçüyle de tutmuyor, ekosistem kapalıyken de tutmuyor. PriWild'da GPU tek başına 17,4 ms.
 
 <a id="yuzey-7-taban"></a>
 
-**Sıradaki Yüzey.7 işi · Taban CPU yükü.** Takılmalar giderildikten sonra da kare p95'i yaklaşık 35 ms, ekosistemsiz `bare` dünyada da 34–35 ms. Asıl bütçe 16,6 ms. River37687 yürüyüşünde karenin ana iş parçacığı işi ortanca yaklaşık 15,4 ms, 16,7 ms'lik yenileme aralığına dayalı, küçük bir artış kareyi sonraki yenilemeye atıyor. GPU nehir dünyalarında yaklaşık 13, PriWild'da 17,4 ms. PriWild için GPU'nun da inmesi gerekiyor.
+**Sıradaki Yüzey.7 işi · Taban CPU yükü.** Takılmalar giderildikten sonra da 16,6 ms bütçesi tutmuyor, ekosistemsiz `bare` dünyada da tutmuyor. Neden, karenin sıradan ana iş parçacığı işi. İşleyici süresi ortanca / p95, ms (High, 1080p, iki temiz koşu):
+
+| Dünya | Yürüyüş, ekosistemli | Yürüyüş, ekosistemsiz | Havadan, ekosistemli | Havadan, ekosistemsiz |
+|---|---:|---:|---:|---:|
+| River37687 | 16,5 / 18,9 · 16,4 / 27,4 | 15,0 / 18,1 · 15,1 / 17,4 | 18,5 / 23,1 · 18,4 / 23,7 | 16,0 / 20,1 · 16,2 / 20,4 |
+| RiverValley | 16,2 / 20,5 · 16,0 / 20,6 | 14,5 / 17,2 · 14,5 / 17,0 | 18,8 / 23,6 · 18,4 / 23,1 | 16,0 / 18,7 · 16,0 / 18,8 |
+| PriWild | 22,1 / 28,1 · 22,3 / 26,5 | 21,0 / 25,3 · 21,1 / 25,3 | 21,8 / 27,2 · 21,8 / 27,3 | 20,3 / 25,1 · 20,8 / 24,6 |
+
+İşleyiciler arasında yaklaşık 1,2 ms daha geçiyor. Karşılaştırma için 1 km Valley yürüyüşünde işleyici ortancası 12,6 ms ve rAF p95'i 16 ms. GPU p95'i River37687 ve RiverValley'de 13–14, PriWild'da 17,4 ms. PriWild için GPU'nun da inmesi gerekiyor.
 
 Bilinenler (RiverValley, `after`, yürüyüş, High, 1080p; sonda ve profil kendi maliyetini ekler):
 
 - Karede yaklaşık 240 çizim, 800–900 `writeBuffer`, 27 sahne geçişi, 40 `submit`.
-- CPU profilinde 12 saniyelik yürüyüşün en büyük iki kalemi `submit` (yaklaşık 1.700 ms) ve three'nin binding güncellemesi (yaklaşık 690 ms). Kalan payın tam dökümü yapılmadı.
+- CPU profilinde 12 saniyelik yürüyüşün en büyük iki kalemi `submit` (yaklaşık 1.700 ms) ve three'nin binding güncellemesi (yaklaşık 690 ms). Nehir dünyalarında kalan payın tam dökümü yapılmadı. Valley için nesne, binding ve kuyruk payları [zaman eşleştirmenin](#yuzey-7-zaman) altındaki gönderim tablosunda.
 - `writeBuffer` çağrılarının neredeyse tamamı küçük. Büyük yazımlar `stagedUploads.ts` ile zaten ayrı gidiyor.
 
 Denenmemiş adaylar: `submit` sayısını birleştirmek, çizim başına küçük uniform yazımlarını tek tampona toplamak, değişmeyen geçişlerin ve nesnelerin güncellemesini atlamak. Araçlar: `roadBudget.mjs`, `FORGE_ROAD_FRAMES=1`, `FORGE_ROAD_DIAG=1`, `FORGE_ROAD_TRACE=gpu`.
@@ -2140,6 +2163,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+23 Aralık 2026 — v3.61 · [Yüzey.7](#yuzey-7-taban) Kare aralığı iki ölçüyle yazıldı (rAF damgası, gerçek işleyici başlangıcı), taban CPU yükünün açıklaması düzeltildi. Yüzey.7 açık kalıyor (kullanıcı), taban yük ayrı oturumda.
 
 23 Aralık 2026 — v3.60 · [Yüzey.7](#yuzey-7-takilma) Nehir takılmaları kare kare atfedildi ve giderildi (`cf57a9bc`, `b7877bde`, `757f0623`, `9a4f44ac`; araçlar `11ee1a2e`, `c7d57f33`). 1 km Valley sürüşünde kare p95 20,9 → 16,7 ms, TGE bütçede. Açık: 16,6 ms bütçesi, taban CPU yükü.
 
