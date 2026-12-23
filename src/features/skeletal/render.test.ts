@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { AnimationClip, Bone, Group, Vector3, VectorKeyframeTrack } from "three/webgpu";
+import { AnimationClip, Bone, BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, Vector3, VectorKeyframeTrack } from "three/webgpu";
 import { createSchemaRegistry, createServices, installFeatures, type WorldActor } from "../../core/index.ts";
 import { actorId } from "../../core/level/testKit.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
@@ -54,6 +54,23 @@ test("an attachment follows an animated bone, preserving metres and the actor sc
   instance.actorsRemoved!([actor]);
   expect(root.getObjectByName("Test Prop")).toBeUndefined();
   expect(released).toEqual(["model:rig", "model:prop"]);
+});
+
+test("a model's glass casts no shadow, its body does", async () => {
+  const scene = new Group(), root = new Group();
+  const add = (name: string, material: MeshStandardNodeMaterial) => { const mesh = new Mesh(new BoxGeometry(), material); mesh.name = name; scene.add(mesh); };
+  add("Body", new MeshStandardNodeMaterial());
+  add("Visor", new MeshStandardNodeMaterial({ transparent: true, opacity: 0.3 }));
+  const actor: WorldActor = {
+    id: actorId("a"), name: "Actor", parent: null, origin: "level", transform: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] },
+    components: { body: { type: "forge.skeletalMesh@1", model: "rig", castShadow: true } },
+  };
+  const resources = { model: async () => ({ scene, slots: [], slotMaterials: [] }), release: () => {} } as unknown as WorldResources;
+  const instance = binding.create({ root, resources, world: { actor: () => actor, services: createServices() } } as unknown as RenderBindingContext);
+  instance.actorsAdded!([actor]);
+  await new Promise<void>((done) => setTimeout(done, 0));
+  expect(root.getObjectByName("Body")!.castShadow).toBe(true);
+  expect(root.getObjectByName("Visor")!.castShadow).toBe(false);
 });
 
 test("animation events match the playing clip, including startup, wraps, speed and blend transitions", async () => {

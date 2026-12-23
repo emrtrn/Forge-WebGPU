@@ -39,6 +39,7 @@ import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { tagInstanceActors, tagPartSlots } from "./pickTags.ts";
 import { detailBatchCulled, detailCullDistance } from "../../engine/world/detailCulling.ts";
 import { createCasterFade, createDetailFade } from "../materials/detailFade.ts";
+import { canCastShadow } from "../materials/shadowCasting.ts";
 import type { LodPiece, TriangleBinding, TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { lodParts, s12Candidate, type StaticPath } from "../triangles/staticPath.ts";
 import type { InstancedShadowCasters } from "./shadowCasterLayers.ts";
@@ -321,7 +322,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           fade?.bind(mesh);
           casterFade?.bind(mesh);
           mesh.name = `${options.name}/${part.name}`;
-          mesh.castShadow = options.castShadow;
+          mesh.castShadow = options.castShadow && canCastShadow(part.material);
           mesh.receiveShadow = true;
           mesh.matrixAutoUpdate = false;
           if (options.source !== undefined) mesh.userData[SCENE_SOURCE_KEY] = options.source;

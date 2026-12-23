@@ -1,10 +1,11 @@
-import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type Object3D, type Skeleton } from "three/webgpu";
+import { AnimationMixer, Group, LoopOnce, LoopRepeat, Mesh, SkinnedMesh, type AnimationAction, type AnimationClip, type Material, type Object3D, type Skeleton } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import type { ModelAnimationEvent } from "../../core/assets/modelAnimationEvents.ts";
 import { clipAnimationEvents, forEachCrossedAnimationEvent, SkeletalAnimationEventQueueKey } from "../../engine/animation/animationEvents.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { VehicleDriverKey } from "../../engine/physics/vehicle/worldVehicle.ts";
+import { canCastShadow } from "../../render/materials/shadowCasting.ts";
 import { assignSlotMaterials, slotMaterialIds } from "../../render/resources/modelSlots.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { createSocketPose, modelBones } from "../../render/resources/skeletalSockets.ts";
@@ -32,7 +33,7 @@ interface SkeletalView {
 
 function setupMeshes(root: Object3D, skeletons: Set<Skeleton>, castShadow: boolean): void {
   root.traverse((object) => {
-    if (object instanceof Mesh) { object.castShadow = castShadow; object.receiveShadow = true; }
+    if (object instanceof Mesh) { object.castShadow = castShadow && canCastShadow(object.material as Material | Material[]); object.receiveShadow = true; }
     if (object instanceof SkinnedMesh) { object.frustumCulled = false; skeletons.add(object.skeleton); }
   });
 }

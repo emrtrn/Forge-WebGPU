@@ -28,6 +28,7 @@ import { DamageDebrisKey, DamageDentsKey, type DamageBake, type DamageDebris, ty
 import { attachDents, dentSourceOf, type DentedModel } from "../../render/damage/dentedModel.ts";
 import { fractureChunkGeometry } from "../../render/damage/fractureGeometry.ts";
 import { createDentWear } from "../../render/materials/dentWear.ts";
+import { canCastShadow } from "../../render/materials/shadowCasting.ts";
 import { damageMeshObjects } from "../../render/resources/damageGeometry.ts";
 import { assignSlotMaterials, slotMaterialIds } from "../../render/resources/modelSlots.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
@@ -111,7 +112,7 @@ export default defineRenderBinding({
       entry.dents = attachDents(clone, dentSourceOf(view), wear);
       clone.traverse((child) => {
         if (!(child instanceof Mesh)) return;
-        child.castShadow = data.castShadow !== false;
+        child.castShadow = data.castShadow !== false && canCastShadow(child.material as Material | Material[]);
         child.receiveShadow = true;
         child.material = weathered(child.material as Material | Material[]);
       });
@@ -167,7 +168,7 @@ export default defineRenderBinding({
     const instanced = (set: ChunkSet, index: number, capacity: number): InstancedMesh => {
       const mesh = new InstancedMesh(set.geometries[index]!, set.materials!, capacity);
       mesh.name = `damage/chunk/${set.bake.fracture}/${index}`;
-      mesh.castShadow = true;
+      mesh.castShadow = canCastShadow(set.materials!);
       mesh.receiveShadow = true;
       // Few, and moving: culling them one by one is not worth a bounds pass.
       mesh.frustumCulled = false;
@@ -233,7 +234,7 @@ export default defineRenderBinding({
       object.matrixAutoUpdate = false;
       object.add(clone);
       clone.traverse((child) => {
-        if (child instanceof Mesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child instanceof Mesh) { child.castShadow = canCastShadow(child.material as Material | Material[]); child.receiveShadow = true; }
       });
       // Body at the part's centre (dent space, scaled), the model under it.
       const offset = new Matrix4().makeTranslation(-piece.centre[0], -piece.centre[1], -piece.centre[2]).multiply(new Matrix4().makeScale(sx, sy, sz));

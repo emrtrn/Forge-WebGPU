@@ -65,6 +65,22 @@ describe("instance batches", () => {
     let disposed = false; faded.addEventListener("dispose", () => { disposed = true; });
     instances.dispose(); expect(disposed).toBe(true);
   });
+  test("glass lets the sun through; its wall and leaf cards cast, and the switch still turns all off", () => {
+    const wall = new MeshStandardNodeMaterial(), glass = new MeshStandardNodeMaterial({ transparent: true, opacity: 0.14 });
+    const leaves = new MeshStandardNodeMaterial({ transparent: true, opacity: 1 });
+    const casting = (castShadow: boolean) => {
+      // The caster fade draws clones of the materials; the rule reads the part's own.
+      const instances = createInstanceBatch({ name: "window", parent: new Group(), castShadow, shadowCasters: createInstancedShadowCasters() });
+      instances.setParts([wall, glass, leaves].map((material, i) => ({ geometry: new BoxGeometry(), material, local: new Matrix4(), name: `${i}` })), 1);
+      instances.set("a", at(0), null, "act_1"); instances.flush();
+      const out = instances.meshes.map((mesh) => mesh.castShadow);
+      instances.dispose();
+      return out;
+    };
+    expect(casting(true)).toEqual([true, false, true]);
+    expect(casting(false)).toEqual([false, false, false]);
+  });
+
   test("nothing is drawn before parts arrive; placements set before them draw once they do", () => {
     const parent = new Group();
     const instances = createInstanceBatch({ name: "late", parent, castShadow: false });
