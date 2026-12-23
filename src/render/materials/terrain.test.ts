@@ -4,7 +4,8 @@
 // were counted, here the textures the fragment nodes read.
 import { describe, expect, test } from "vitest";
 import assert from "node:assert/strict";
-import { DataArrayTexture, DataTexture, Texture, Vector3, type Node } from "three/webgpu";
+import { DataArrayTexture, DataTexture, Mesh, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, type MeshStandardNodeMaterial, type Node } from "three/webgpu";
+import { vec3, vec4 } from "three/tsl";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { TerrainLayerDetail } from "../resources/surfaceMaterials.ts";
 import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures, type TerrainMaterialInput } from "./terrain.ts";
@@ -28,23 +29,31 @@ const detail = (normalTexture: Texture, atlasSize: 1 | 2): TerrainLayerDetail =>
   normalTexture, atlasSize, uvTiling: [1, 1], strength: 0.65, coverage: 0.55, baseNormalStrength: 1, patchSize: 6, direction: 0, directionVariation: 12, seed: 1, roughness: 0.4,
 });
 
-/** Every texture the material's fragment nodes read (each node once). */
-function fragmentTextures(nodes: readonly (Node | null)[]): Set<Texture> {
-  const seen = new Set<Node>();
-  const textures = new Set<Texture>();
-  const visit = (node: Node): void => {
-    if (seen.has(node)) return;
-    seen.add(node);
-    const value = (node as Node & { isTextureNode?: boolean; value?: Texture }).isTextureNode ? (node as unknown as { value: Texture }).value : null;
-    if (value) textures.add(value);
-    for (const child of node.getChildren()) visit(child as Node);
+/** The fragment WGSL, its `main` flow only, and every texture bound to it. No driver compiles it here. */
+function fragment(material: MeshStandardNodeMaterial): { main: string; textures: Set<Texture> } {
+  // No light reads the normal here.
+  material.outputNode = vec4(vec3(material.normalNode as Node<"vec3">).add(vec3(material.colorNode as Node<"vec3">)).mul(material.roughnessNode as Node<"float">), 1);
+  const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+  renderer.hasFeature = () => false;
+  Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
+  const backend = renderer.backend as unknown as {
+    capabilities: { getUniformBufferLimit(): number };
+    createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): {
+      camera: PerspectiveCamera; scene: Scene; fragmentShader: string; build(): void;
+      bindings: { fragment: Record<string, { isSampledTexture?: boolean; texture: Texture }[]> };
+    };
   };
-  for (const node of nodes) if (node) visit(node);
-  return textures;
+  backend.capabilities.getUniformBufferLimit = () => 65536;
+  const builder = backend.createNodeBuilder(new Mesh(new PlaneGeometry(), material), renderer);
+  builder.camera = new PerspectiveCamera();
+  builder.scene = new Scene();
+  builder.build();
+  const textures = new Set(Object.values(builder.bindings.fragment).flat().filter((one) => one.isSampledTexture).map((one) => one.texture));
+  return { main: builder.fragmentShader.slice(builder.fragmentShader.indexOf("fn main(")), textures };
 }
 
 function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false,
-  surfaceShading?: TerrainMaterialInput["surfaceShading"]) {
+  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -56,10 +65,9 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
     layers, layerTextures, farTiling, trackSnow, ...(tracks ? { tracks } : {}),
-    ...(surfaceShading ? { surfaceShading } : {}),
+    ...(surfaceShading ? { surfaceShading } : {}), ...(roadLayer === undefined ? {} : { roadLayer }),
   });
-  const m = made.material;
-  return { material: m, textures: fragmentTextures([m.colorNode, m.roughnessNode, m.normalNode, m.maskNode]) };
+  return { material: made.material };
 }
 
 describe("terrain material", () => {
@@ -108,7 +116,7 @@ describe("terrain material", () => {
           layer(textured ? { texture: rgba(4, 4, [i * 30, 0, 0, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]) } : { color: `#${(i + 1).toString(16).repeat(6)}` }),
         );
         const layerTextures = createTerrainLayerTextures(layers);
-        const { textures } = material(layers, layerTextures);
+        const { textures } = fragment(material(layers, layerTextures).material);
         const own = [...textures].filter((texture) => texture === layerTextures.albedo || texture === layerTextures.normals);
         expect(own.length).toBe(textured ? 2 : 0);
         for (const one of layers) expect(textures.has(one.texture as Texture)).toBe(false);
@@ -125,20 +133,35 @@ describe("terrain material", () => {
     const reads = (farTiling: boolean): number => {
       const { material: m } = material(layers, layerTextures, farTiling);
       expect(m.maskNode).not.toBeNull();
-      let count = 0;
-      const seen = new Set<Node>();
-      const visit = (node: Node): void => {
-        if (seen.has(node)) return;
-        seen.add(node);
-        if ((node as Node & { isTextureNode?: boolean; value?: Texture }).isTextureNode && (node as unknown as { value: Texture }).value === layerTextures.albedo) count += 1;
-        for (const child of node.getChildren()) visit(child as Node);
-      };
-      visit(m.colorNode!);
-      return count;
+      return fragment(m).main.match(/textureSampleGrad\(/g)?.length ?? 0;
     };
     // The far copy is a second read of the layer's slice.
     expect(reads(false)).toBeGreaterThan(0);
     expect(reads(true)).toBe(2 * reads(false));
+    layerTextures.dispose();
+  });
+
+  test("a layer is read only under its weight, with derivatives taken before the branch", () => {
+    const transition = { amount: 0.75, scale: 2, edgeIndex: 1, edgeWidth: 0.6 };
+    const maps = { texture: rgba(4, 4, [90, 90, 90, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]), heightTexture: rgba(4, 4, [73, 0, 0, 255]) };
+    const layers = [layer({ ...maps, transition }), layer(maps), layer(maps)];
+    const layerTextures = createTerrainLayerTextures(layers);
+    const { main } = fragment(material(layers, layerTextures, true, undefined, false, undefined, 2).material);
+    const open: boolean[] = [], reads: boolean[] = [], derivatives: boolean[] = [];
+    for (const line of main.split("\n").map((one) => one.trim())) {
+      const varying = open.pop();
+      if (varying !== undefined && !line.startsWith("}")) open.push(varying);
+      if (line.includes("textureSampleGrad(")) reads.push(open.at(-1) === true);
+      if (line.includes("dpdx(")) derivatives.push(open.includes(true));
+      // Only a branch on a uniform takes every pixel the same way.
+      if (line.endsWith("{")) open.push(line.startsWith("} else") ? varying === true : line.startsWith("if") && !line.includes("object."));
+    }
+    expect(reads.length).toBeGreaterThanOrEqual(9);
+    expect(reads).not.toContain(false);
+    expect(derivatives.length).toBeGreaterThan(0);
+    expect(derivatives).not.toContain(true);
+    // The road's normal is normalized before its weight cancels it: a zero one would be NaN there.
+    expect(main).toContain("vec4<f32>( 0.5, 0.5, 1.0, 0.5 )");
     layerTextures.dispose();
   });
 
@@ -147,7 +170,7 @@ describe("terrain material", () => {
     const tracks = new TerrainTracks();
     const reads = (layers: readonly TerrainLayerInput[], withTracks: boolean, trackSnow = false): boolean => {
       const layerTextures = createTerrainLayerTextures(layers);
-      const { textures } = material(layers, layerTextures, true, withTracks ? tracks : undefined, trackSnow);
+      const { textures } = fragment(material(layers, layerTextures, true, withTracks ? tracks : undefined, trackSnow).material);
       layerTextures.dispose();
       return [...textures].some((texture) => texture.name === "terrain-tracks");
     };

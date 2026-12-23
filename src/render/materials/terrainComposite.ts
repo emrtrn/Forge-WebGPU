@@ -1,5 +1,6 @@
 // Shared terrain and surface-cache shading (plan TGE.2): slot height, paint, edges and normals.
-// The classic path reads unconditionally. The cached terrain's fallback supplies explicit gradients.
+// A layer is read, and its noise computed, only where it has weight (Yuzey.7): most pixels carry one to three of
+// eight layers. The derivatives are taken before the branches. The cached terrain's fallback supplies its own.
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
@@ -73,12 +74,15 @@ export function terrainLayerAlbedo(P: AnyNode, farT?: AnyNode, gradients?: { rea
   return (albedo: THREE.DataArrayTexture, slice: number, scale: AnyNode): AnyNode => {
     let sample = texture(albedo, P.mul(scale)).depth(int(slice));
     if (gradients) sample = sample.grad(gradients.dPx.mul(scale), gradients.dPy.mul(scale));
-    if (farT !== undefined) {
-      let far = texture(albedo, farP.mul(scale)).depth(int(slice));
-      if (gradients) far = far.grad(farDx.mul(scale), farDy.mul(scale));
-      sample = mix(sample, sample.add(far).mul(0.5), farT);
-    }
-    return sample;
+    if (farT === undefined) return sample;
+    const blend = (near: AnyNode, far: AnyNode): AnyNode => mix(near, near.add(far).mul(0.5), farT);
+    const far = texture(albedo, farP.mul(scale)).depth(int(slice));
+    if (!gradients) return blend(sample, far);
+    return Fn(() => {
+      const value = sample.toVar();
+      If(farT.greaterThan(0), () => { value.assign(blend(value, far.grad(farDx.mul(scale), farDy.mul(scale)))); });
+      return value;
+    })();
   };
 }
 
@@ -94,29 +98,39 @@ export function terrainSnowMaterial(textures: TerrainLayerTextures, xz: AnyNode,
   };
 }
 
+/**
+ * Reads `node` here, before a branch: TSL writes a node where it is first read, and skips a var only the branch reads.
+ * A derivative taken inside a branch is undefined at its edge, and a value shared with the code after it stays unset.
+ */
+function readBefore(node: AnyNode): AnyNode {
+  const value = node.toVar();
+  value.assign(node);
+  return value;
+}
+
 /** TSL twin of engine/terrain/terrainLayerTransition.ts. */
 function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode, suppliedFootprint?: AnyNode): AnyNode[] {
   const denominator = select(total.greaterThan(0), total, float(1)).toVar();
   const weights = raw.map((w) => w.div(denominator).toVar());
   const footprint = suppliedFootprint ?? max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
-  layers.forEach(({ transition, sparse }, i) => {
+  layers.forEach(({ transition }, i) => {
     if (!transition || transition.amount === 0) return;
     const { amount, scale, edgeIndex, edgeWidth } = transition;
     const w = weights[i];
     const offset = vec2(19.19 + i * 37.7, 47.53 + i * 23.3);
     const fineScale = scale * 0.31;
-    const edgeNoise = (): AnyNode => {
+    const edgeNoise = (footprint: AnyNode): AnyNode => {
       const fine = detailNoise(worldXZ.div(fineScale).add(offset));
       const fineFade = smoothstep(fineScale * 0.25, fineScale * 0.5, footprint);
       return detailNoise(worldXZ.div(scale).add(offset)).mul(0.65).add(mix(fine, float(0.5), fineFade).mul(0.35));
     };
     // The noise moves only a mixed weight: 0 and 1 stay as they are.
-    const noise = sparse ? Fn(() => {
+    const noise = Fn(() => {
       const value = float(0.5).toVar();
-      footprint.toVar();
-      If(w.greaterThan(0).and(w.lessThan(1)), () => { value.assign(edgeNoise()); });
+      const width = readBefore(footprint);
+      If(w.greaterThan(0).and(w.lessThan(1)), () => { value.assign(edgeNoise(width)); });
       return value;
-    })() : edgeNoise();
+    })();
     const v = clamp(w.add(noise.sub(0.5).mul(amount * 4).mul(w).mul(float(1).sub(w))), 0, 1).toVar();
     const f = 0.5 - 0.4 * amount;
     const core = mix(w, smoothstep(0.5 - f, 0.5 + f, v), amount).toVar();
@@ -153,46 +167,56 @@ export function terrainComposite(
   const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint) : null;
   const dPx = gradients?.dPx ?? dFdx(P);
   const dPy = gradients?.dPy ?? dFdy(P);
-  const sampleAlbedo = terrainLayerAlbedo(P, farT, gradients);
-  /** A sparse layer's texture, read under its paint only. The derivatives are taken before the branch. */
-  const underPaint = (i: number, read: (slopes: { readonly dPx: AnyNode; readonly dPy: AnyNode }) => AnyNode): AnyNode => Fn(() => {
-    const slopes = { dPx: dPx.toVar(), dPy: dPy.toVar() };
-    const value = vec4(0.5).toVar();
-    If(weightsOf(i).greaterThan(0), () => { value.assign(read(slopes)); });
+  const pixel = gradients?.footprint ?? max(length(dPx), length(dPy));
+  // An edge can give a layer weight where it has no paint. The road's own edge, below, only reshapes weights above 0.
+  const drawn = layers.map((layer, i) => (adjusted && !layer.sparse ? weightsOf(i).add(adjusted[i]) : weightsOf(i)).greaterThan(0));
+  /**
+   * What layer `i` adds, computed only where it has weight; `none` elsewhere, for a weight of 0 to cancel.
+   * `shared` are the nodes the branch reads that the code after it reads too.
+   */
+  const underPaint = (i: number, read: (at: { readonly dPx: AnyNode; readonly dPy: AnyNode; readonly footprint: AnyNode }) => AnyNode, none: AnyNode = vec4(0.5), shared: readonly AnyNode[] = []): AnyNode => Fn(() => {
+    const at = { dPx: readBefore(dPx), dPy: readBefore(dPy), footprint: readBefore(pixel) };
+    shared.forEach(readBefore);
+    const value = none.toVar();
+    If(drawn[i], () => { value.assign(read(at)); });
     return value;
   })().toVar();
+  // A flat normal, not a zero one: the road's and the details' are normalized before their weight of 0 cancels them.
+  const FLAT = vec4(0.5, 0.5, 1, 0.5);
   const normalSamples = layers.map((layer, i) => {
     const slice = textures.normalIndex[i] ?? -1;
     if (!textures.normals || slice < 0) return undefined;
     const scale = vec2(...layer.scale);
-    if (layer.sparse) return underPaint(i, (slopes) => texture(textures.normals, P.mul(scale)).depth(int(slice)).grad(slopes.dPx.mul(scale), slopes.dPy.mul(scale)));
-    let sample = texture(textures.normals, P.mul(scale)).depth(int(slice));
-    if (gradients) sample = sample.grad(dPx.mul(scale), dPy.mul(scale));
-    return sample;
+    return underPaint(i, (at) => texture(textures.normals, P.mul(scale)).depth(int(slice)).grad(at.dPx.mul(scale), at.dPy.mul(scale)), FLAT);
   });
   // Compare the scan heights at identical UVs to the normal maps. Keep the
   // painted core and the untouched ground, and filter narrow relief by footprint.
   let compact: AnyNode, gravel: AnyNode;
   if (adjusted && roadLayer !== undefined && layers[roadLayer]) {
     const w = adjusted[roadLayer];
-    const footprint = gradients?.footprint ?? max(length(dPx), length(dPy)).toVar();
-    const near = smoothstep(0.025, 0.12, footprint).oneMinus().toVar();
     const heights = normalSamples.map((sample, i) => sample && textures.heightInAlpha[i] ? sample.a : float(0.5));
     const roadHeight = heights[roadLayer];
     const otherHeight = heights.reduce((sum, h, i) => i === roadLayer ? sum : sum.add(h.mul(adjusted[i])), float(0))
       .div(max(w.oneMinus(), 0.00001));
-    const relief = roadHeight.sub(otherHeight).mul(near).mul(1.25)
-      .add(detailNoise(worldXZ.div(0.85)).sub(0.5).mul(0.4))
-      .add(detailNoise(worldXZ.div(0.22)).sub(0.5).mul(0.22).mul(near));
-    const grain = detailNoise(worldXZ.div(0.065));
-    gravel = smoothstep(0.58, 0.8, roadHeight).mul(smoothstep(0.67, 0.9, grain))
-      .mul(smoothstep(0.008, 0.045, footprint).oneMinus()).toVar();
+    // x the edge's relief, y the loose gravel, z the wheel tracks' packing.
+    const surface = underPaint(roadLayer, ({ footprint }) => {
+      const near = smoothstep(0.025, 0.12, footprint).oneMinus().toVar();
+      const relief = roadHeight.sub(otherHeight).mul(near).mul(1.25)
+        .add(detailNoise(worldXZ.div(0.85)).sub(0.5).mul(0.4))
+        .add(detailNoise(worldXZ.div(0.22)).sub(0.5).mul(0.22).mul(near));
+      const grain = detailNoise(worldXZ.div(0.065));
+      const loose = smoothstep(0.58, 0.8, roadHeight).mul(smoothstep(0.67, 0.9, grain))
+        .mul(smoothstep(0.008, 0.045, footprint).oneMinus());
+      return vec4(relief, loose, detailNoise(worldXZ.div(1.6)).mul(0.25).add(0.75), 0);
+    }, vec4(0), [roadHeight, otherHeight]);
+    const relief = surface.x;
+    gravel = surface.y;
     const edge = clamp(w.add(relief.mul(w).mul(w.oneMinus()).mul(2.4)), 0, 1).toVar();
     const shaped = mix(w, edge, float(0.88)).toVar();
     const rest = shaped.oneMinus().div(max(w.oneMinus(), 0.00001)).toVar();
     adjusted.forEach((weight, j) => { adjusted[j] = j === roadLayer ? shaped : weight.mul(rest); });
     compact = smoothstep(0.48, 0.96, shaped)
-      .mul(detailNoise(worldXZ.div(1.6)).mul(0.25).add(0.75)).toVar();
+      .mul(surface.z).toVar();
   }
   let sum: AnyNode = vec3(0, 0, 0);
   let total: AnyNode = rawTotal;
@@ -216,7 +240,8 @@ export function terrainComposite(
   };
   layers.forEach((layer, i) => {
     const shaped = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
-    const w = adjusted && edgesEnabled ? select(edgesEnabled, shaped, weightsOf(i)) : shaped;
+    // Mixed, not selected: a branch would hold the edges' whole graph, and the code after it would build it again.
+    const w = adjusted && edgesEnabled ? mix(weightsOf(i), shaped, float(edgesEnabled)) : shaped;
     if (layer.turf) {
       turfRaw = turfRaw.add(weightsOf(i));
       turfDrawn = turfDrawn.add(w);
@@ -227,13 +252,16 @@ export function terrainComposite(
     let color: AnyNode;
     let r: AnyNode = float(layer.roughness);
     if (textures.albedo && albedoSlice >= 0) {
-      const sample = layer.sparse ? underPaint(i, (slopes) => terrainLayerAlbedo(P, farT, slopes)(textures.albedo!, albedoSlice, scale))
-        : sampleAlbedo(textures.albedo, albedoSlice, scale);
+      const sample = underPaint(i, (at) => terrainLayerAlbedo(P, farT, at)(textures.albedo!, albedoSlice, scale));
       color = sample.rgb;
       if (layer.forestFloorPatchSeed !== undefined) {
-        const forestFloor = terrainForestFloor(worldXZ, color, layer.forestFloorPatchSeed, gradients?.footprint);
-        color = forestFloor.color;
-        forestFloorRelief = forestFloor.relief;
+        const litter = color, seed = layer.forestFloorPatchSeed;
+        const forestFloor = underPaint(i, ({ footprint }) => {
+          const floor = terrainForestFloor(worldXZ, litter, seed, footprint);
+          return vec4(floor.color, floor.relief);
+        }, vec4(0.5), [litter]);
+        color = forestFloor.rgb;
+        forestFloorRelief = forestFloor.a;
       }
       if (layer.turf) color = turfOf(layer.turf)(color);
       if (textures.roughnessInAlpha[i]) r = r.mul(sample.a);
@@ -263,7 +291,7 @@ export function terrainComposite(
           directionVariation: (d.directionVariation * Math.PI) / 180,
         };
         n = normalize(vec3(n.xy.mul(d.baseNormalStrength), n.z));
-        const stamp = terrainStaticDetail(textures.normals!, P, dPx, dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params);
+        const stamp = underPaint(i, (at) => terrainStaticDetail(textures.normals!, P, at.dPx, at.dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params), vec4(0, 0, 1, 0));
         n = normalize(vec3(n.xy.add(stamp.xy), n.z.mul(stamp.z)));
         r = mix(r, float(d.roughness), stamp.w);
       }
