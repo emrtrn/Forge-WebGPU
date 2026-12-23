@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.61 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) sonuçlarına işleyicinin gerçek başlangıç aralığı eklendi. v3.60'taki 33–35 ms'lik kare p95'lerinin çoğu rAF zaman damgasından geliyor, yenileme aralığıyla açıklanması yanlıştı (ölçümde vsync kapalı). Bütçe iki ölçüyle de tutmuyor. [Taban CPU yükü](#yuzey-7-taban) düzeltildi, Yüzey.7 açık (kullanıcı).
+**Güncelleme** v3.62 · 2026-12-23 — [Yüzey.7](#yuzey-7-taban) taban yükünün nedeni ölçüldü: `submit` süresinin büyük bölümü CPU işi değil, dolu GPU'yu beklemek. Kare tek `submit` oldu, arazi katmanları yalnız ağırlıkları varken okunuyor (sahne geçişi sabit pozlarda 0,2–1,9 ms kısaldı). Bütçenin son ölçümü yapılmadı, Yüzey.7 açık.
+
+**Önceki güncelleme** v3.61 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) sonuçlarına işleyicinin gerçek başlangıç aralığı eklendi. v3.60'taki 33–35 ms'lik kare p95'lerinin çoğu rAF zaman damgasından geliyor, yenileme aralığıyla açıklanması yanlıştı (ölçümde vsync kapalı). Bütçe iki ölçüyle de tutmuyor. [Taban CPU yükü](#yuzey-7-taban) düzeltildi, Yüzey.7 açık (kullanıcı).
 
 **Önceki güncelleme** v3.60 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) nehir ekosisteminin kare takılmaları giderildi: büyük yüklemeler, yağış siperinin senkron derlemeleri ve sınır küreleri. Kare p99'u yürüyüşte 53–73 → 35–46 ms, havadan 58–109 → 36–39 ms, ekosistemsiz dünyaya yakın. 16,6 ms bütçesi tutmuyor, sıradaki iş [taban CPU yükü](#yuzey-7-taban). Yüzey.7 açık.
 
@@ -1768,7 +1770,26 @@ Bilinenler (RiverValley, `after`, yürüyüş, High, 1080p; sonda ve profil kend
 - CPU profilinde 12 saniyelik yürüyüşün en büyük iki kalemi `submit` (yaklaşık 1.700 ms) ve three'nin binding güncellemesi (yaklaşık 690 ms). Nehir dünyalarında kalan payın tam dökümü yapılmadı. Valley için nesne, binding ve kuyruk payları [zaman eşleştirmenin](#yuzey-7-zaman) altındaki gönderim tablosunda.
 - `writeBuffer` çağrılarının neredeyse tamamı küçük. Büyük yazımlar `stagedUploads.ts` ile zaten ayrı gidiyor.
 
-Denenmemiş adaylar: `submit` sayısını birleştirmek, çizim başına küçük uniform yazımlarını tek tampona toplamak, değişmeyen geçişlerin ve nesnelerin güncellemesini atlamak. Araçlar: `roadBudget.mjs`, `FORGE_ROAD_FRAMES=1`, `FORGE_ROAD_DIAG=1`, `FORGE_ROAD_TRACE=gpu`.
+**23 Aralık 2026 · Neden ve ilk iki düzeltme.** Yukarıdaki işleyici süresi saf CPU işi değil. RiverValley'de GPU rota boyunca %100 dolu ve `submit` onu bekliyor. Çözünürlük ölçeği 0,4'e inince (GPU yaklaşık 4,9 ms) işleyici ortancası yürüyüşte 16,8'den 11–12 ms'ye, havadan 19'dan 13 ms'ye iniyor. Zaman damgası toplamı (yaklaşık 13 ms) da GPU'yu eksik gösteriyor: geçişler ve aralarındaki boşluklarla yürüyüş karesi 17,6 ms, havadan 21,3 ms. Ölçümde RTX 3060 sıcaklık sınırına takılıyor (87–89 °C, saat 1.882'den yaklaşık 1.600 MHz'e), bu da koşuları yaklaşık %10 oynatıyor.
+
+- `b40ced58` · Karenin komutları tek `submit`, küçük uniform'lar ortak tamponda ([`frameCommands.ts`](../../src/render/gpu/frameCommands.ts), dev'de `?gpuCommands=direct` eski yol). Vsync açıkken RiverValley yürüyüşte 51,3'ten 54,5'e, havadan 46,5'ten 49,7 fps'e çıktı; gerçek aralık p99'u 30'dan 22'ye ve 29'dan 24 ms'ye indi. Kare sınırı kapalı ölçümde ortalama iyileşti ama gerçek aralık p95'i kötüleşti (22–27'den 33–42 ms'ye): işleyici GPU'nun önüne geçip sonra toplu bekliyor.
+- `adb01223` · Arazi katmanı ve gürültüsü yalnız ağırlığı varken hesaplanıyor. Görüntü iki eski koşu arasındaki fark kadar aynı. Sahne geçişi, sabit poz, ms:
+
+| Dünya | Önce | Sonra |
+|---|---:|---:|
+| RiverValley, yürüyüş / havadan | 8,45 / 9,63 | 7,34 / 8,39 |
+| River37687, yürüyüş / havadan | 8,65 / 9,31 | 7,41 / 8,13 |
+| PriWild, yürüyüş / havadan | 11,80 / 11,08 | 10,16 / 9,18 |
+| Valley1, yürüyüş / sürüş | 6,49 / 5,96 | 5,64 / 5,05 |
+| TGE-Coast / TGE-Valley | 2,10 / 1,90 | 1,90 / 1,31 |
+
+Kalanlar:
+
+1. SSR (yaklaşık 2,5 ms) ağırlığı 0 olan piksellerde de ışın yürütüyor: pürüzlü arazi, çim, yaprak. [`renderPipeline.ts`](../../src/render/pipeline/renderPipeline.ts) içinde `reflectNonMetals: false` onları baştan eler. Denenmedi. Kenarlarda yansımanın ağırlığını biraz değiştirebilir, görüntü karşılaştırılmalı.
+2. İki düzeltmeyle birlikte bütçe ölçümü: River37687, RiverValley, PriWild, Valley1, TGE.
+3. Işınlanma ve hızlı dönüşte bitkilerin, hareketli nesnenin ve hava geçişinin rotada denetimi. Editör için `smoke:editor:webgpu`.
+4. PriWild'da GPU düzeltmeden sonra da sabit pozda 16–17 ms (geçiş toplamı), bütçeyi tek başına dolduruyor.
+5. TGE-Coast açılışında bir kez yağmur gölgelendiricisi hatası görüldü (`texture_depth_multisampled_2d`). Sonraki 12 açılışta (dördü eski kodla) tekrarlanmadı, nedeni bilinmiyor.
 
 <a id="yuzey-c"></a>
 
@@ -2163,6 +2184,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+23 Aralık 2026 — v3.62 · [Yüzey.7](#yuzey-7-taban) Taban yükün çoğu GPU beklemesi çıktı. Tek `submit` (`b40ced58`) ve ağırlıklı arazi katmanları (`adb01223`) girdi. SSR düzeltmesi ve son bütçe ölçümü açık.
 
 23 Aralık 2026 — v3.61 · [Yüzey.7](#yuzey-7-taban) Kare aralığı iki ölçüyle yazıldı (rAF damgası, gerçek işleyici başlangıcı), taban CPU yükünün açıklaması düzeltildi. Yüzey.7 açık kalıyor (kullanıcı), taban yük ayrı oturumda.
 
