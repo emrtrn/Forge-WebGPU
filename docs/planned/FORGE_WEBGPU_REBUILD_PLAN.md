@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.59 · 2026-12-22 — [Yüzey.8](#yuzey-8) kapandı (kullanıcı). 8.5'in görseli ve ekosistemin havadan küçük GPU aşımı kabul edildi. Suyun rengine sonra bakılacak, kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
+**Güncelleme** v3.60 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) nehir ekosisteminin kare takılmaları giderildi: büyük yüklemeler, yağış siperinin senkron derlemeleri ve sınır küreleri. Kare p99'u yürüyüşte 53–73 → 35–46 ms, havadan 58–109 → 36–39 ms, ekosistemsiz dünyaya yakın. 16,6 ms bütçesi tutmuyor, sıradaki iş [taban CPU yükü](#yuzey-7-taban). Yüzey.7 açık.
+
+**Önceki güncelleme** v3.59 · 2026-12-22 — [Yüzey.8](#yuzey-8) kapandı (kullanıcı). 8.5'in görseli ve ekosistemin havadan küçük GPU aşımı kabul edildi. Suyun rengine sonra bakılacak, kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
 
 **Önceki güncelleme** v3.58 · 2026-12-22 — [Yüzey.8](#yuzey-8) 8.4'ün görseli şimdilik kabul edildi (kullanıcı). 8.5'in ölçümleri bitti: şelale yanı kaya (`17fc1c14`), gece, köprü altı, hareketli kamera ve yürüyüş temiz. Ekosistemin GPU payı yürüyüşte sınırın altında, havadan Forest Creek ve Temperate River'da yaklaşık 0,05–0,08 ms üstünde, kare aralığı sıçramaları açık. 8.5'in görsel kabulü kullanıcıda.
 
@@ -1687,7 +1689,63 @@ Uçuşta ısıtma dışındaki binding güncellemesi kare başına 191,77 → 18
 | Yeni yatak, çim, köpük (`bare`) | 23,0 / 31,5 | 41,7 / 43,2 | 15,6 / 18,6 |
 | Ekosistemle (`after`) | 42,4 / 43,8 | 85,4 / 80,4 | 33,2 / 32,5 |
 
-Havadan kare p95'i 47 → 47 → 63–71 ms. Artışın çoğu ekosistemin gönderiminde. Karede ne yapıldığı henüz atfedilmedi. Köpük izi haritasını seyrek kurmak (`29aab489`) bunu gidermedi.
+Havadan kare p95'i 47 → 47 → 63–71 ms. Artışın çoğu ekosistemin gönderiminde. Köpük izi haritasını seyrek kurmak (`29aab489`) bunu gidermedi. Nedenleri ve sonucu aşağıda.
+
+<a id="yuzey-7-takilma"></a>
+
+**23 Aralık 2026 · v3.60 · Nehir takılmaları giderildi.** En yavaş kareler tek tek ayrıldı (`FORGE_ROAD_FRAMES=1`, `FORGE_ROAD_TRACE=gpu`). Dört neden bulundu, dördü de düzeltildi:
+
+- **Büyük yüklemeler** (`cf57a9bc`). Bitki hücresi yüklenince 0,2–1,5 MB'lık `writeBuffer` / `writeTexture`, Chrome'un komut akışını dolduruyor ve ana iş parçacığı GPU sürecini 25–90 ms bekliyordu. 16 KB ve üstü yazımlar artık [eşlenmiş ara tampondan](../../src/render/gpu/stagedUploads.ts) gidiyor. En büyük pay buydu.
+- **Yağış siperinde materyal kopyaları** (`b7877bde`). Her yol parçası ve LOD kendi materyal kopyasıyla ayrı shader grafiği kuruyordu, karede 6–8 grafik, 20–50 ms. Kopya kalktı. Havadan gönderim p99'u 41 / 43 → 24,5 / 26 ms.
+- **Yağış siperinin shader'ı** (`9a4f44ac`). three, gölge türü geçişte renk grafiğinin alfasını opak materyalde de istiyor. Yalnız derinlik yazmak için yolun bütün yüzey shader'ı senkron derleniyordu. Uçuşun hep aynı noktalarında 87–119 ms'lik kareler buydu, ekosistemsiz dünyada da vardı. Opak materyal artık yalnız maskesini getiriyor.
+- **Sınır küreleri** (`757f0623`). Birleştirilmiş bitki geometrisinin küresi, three'nin sıralaması için kare içinde 80 bin köşeden yeniden hesaplanıyordu. Havuz küreyi bir kez kuruyor. Yürüyüşün 4,25–4,65 sn aralığında en uzun kare 40–48 → 30–32 ms. Bütün rotada kazanç küçük.
+
+High, 1080p, DPR 1, ms. "Önce" eski yükleme yolu ve eski siper (22 Aralık). "Sonra" ve "Ekosistemsiz" ikişer koşu:
+
+| Dünya | Kesit | | Önce | Sonra | Ekosistemsiz |
+|---|---|---|---:|---:|---:|
+| River37687 | Yürüyüş | kare p95 | 36,4 | 35,2 / 35,4 | 34,1 / 34,3 |
+| | | kare p99 | 73,3 | 36,1 / 46,4 | 35,0 / 35,3 |
+| | | gönderim p95 | 30,9 | 16,5 / 21,9 | 15,8 / 15,6 |
+| | Havadan | kare p95 | 58,6 | 34,1 / 32,9 | 34,9 / 34,9 |
+| | | kare p99 | 108,8 | 36,3 / 35,8 | 36,1 / 35,7 |
+| | | gönderim p95 | 53,9 | 19,8 / 20,1 | 17,3 / 17,2 |
+| RiverValley | Yürüyüş | kare p95 | 36,1 | 34,7 / 34,7 | 33,1 / 33,1 |
+| | | kare p99 | 53,2 | 35,6 / 35,7 | 34,3 / 34,7 |
+| | | gönderim p95 | 31,9 | 16,9 / 16,8 | 14,8 / 14,9 |
+| | Havadan | kare p95 | 48,1 | 34,0 / 33,6 | 34,6 / 34,7 |
+| | | kare p99 | 73,9 | 36,5 / 35,8 | 35,5 / 35,8 |
+| | | gönderim p95 | 39,1 | 18,4 / 19,3 | 15,7 / 16,1 |
+| PriWild | Yürüyüş | kare p95 | 48,0 | 33,8 / 30,9 | 32,1 / 32,2 |
+| | | kare p99 | 69,0 | 43,9 / 35,4 | 35,6 / 35,6 |
+| | | gönderim p95 | 39,4 | 23,7 / 23,6 | 22,9 / 23,1 |
+| | Havadan | kare p95 | 45,1 | 32,6 / 34,0 | 33,6 / 32,5 |
+| | | kare p99 | 58,4 | 38,5 / 35,7 | 35,4 / 35,3 |
+| | | gönderim p95 | 36,6 | 22,2 / 22,2 | 21,6 / 21,8 |
+
+GPU p95'i değişmedi: River37687 13,2–14,0, RiverValley 13,1–13,6, PriWild 17,4 ms.
+
+*1 km Valley (bölgesel yol).* Yalnız yükleme yolunun etkisi, dönüşümlü dörder koşunun ortalaması. Sürüşte kare p95 20,9 → 16,7, p99 33,8 → 31,8, gönderim p99 25,1 → 13,4 ms. Yürüyüş aynı. *Yolsuz TGE Coast ve Valley:* kare p95 5–8 ms, 14 / 16,6 ms bütçesinde, eski ve yeni yol arasında ayırt edilir fark yok.
+
+*Bitkiler.* Işınlanmada eski ve yeni yükleme yolu aynı bitki sayısını ve aynı yerleşim özetini veriyor. Bütün halkanın yerleşmesi ikisinde de 7–10 sn. 180° dönüşten hemen sonra 105 grubun GPU sayısı CPU referansıyla aynı, eksik bitki yok.
+
+*Ölçüm notu.* Aynı makinede çalışan başka oturumlar birkaç koşuyu bozdu, hepsi elendi ve makine boşken tekrarlandı. River37687'nin son koşusu makine yükü izlenmeden alındı, 46,4 ms'lik p99 atfedilmedi.
+
+*Denetim.* `src/render` birim testleri, tip ve katman denetimleri geçti. Gerçek WebGPU'da yağış siperi, GPU elemesi, yağış, su birikintisi ve yüzey havası smoke'ları geçti. Tam `smoke:render` ve `gate` push öncesine kaldı.
+
+**Sonuç.** Yürüyüşte kare p95 ve p99 ekosistemsiz dünyaya 1–2 ms yaklaştı (River37687 ve PriWild'ın birer koşusunda p99 8–11 ms üstte). Asıl bütçe (kare p95 ≤ 16,6 ms) nehir dünyalarında tutmuyor, ekosistem kapalıyken de tutmuyor. PriWild'da GPU tek başına 17,4 ms.
+
+<a id="yuzey-7-taban"></a>
+
+**Sıradaki Yüzey.7 işi · Taban CPU yükü.** Takılmalar giderildikten sonra da kare p95'i yaklaşık 35 ms, ekosistemsiz `bare` dünyada da 34–35 ms. Asıl bütçe 16,6 ms. River37687 yürüyüşünde karenin ana iş parçacığı işi ortanca yaklaşık 15,4 ms, 16,7 ms'lik yenileme aralığına dayalı, küçük bir artış kareyi sonraki yenilemeye atıyor. GPU nehir dünyalarında yaklaşık 13, PriWild'da 17,4 ms. PriWild için GPU'nun da inmesi gerekiyor.
+
+Bilinenler (RiverValley, `after`, yürüyüş, High, 1080p; sonda ve profil kendi maliyetini ekler):
+
+- Karede yaklaşık 240 çizim, 800–900 `writeBuffer`, 27 sahne geçişi, 40 `submit`.
+- CPU profilinde 12 saniyelik yürüyüşün en büyük iki kalemi `submit` (yaklaşık 1.700 ms) ve three'nin binding güncellemesi (yaklaşık 690 ms). Kalan payın tam dökümü yapılmadı.
+- `writeBuffer` çağrılarının neredeyse tamamı küçük. Büyük yazımlar `stagedUploads.ts` ile zaten ayrı gidiyor.
+
+Denenmemiş adaylar: `submit` sayısını birleştirmek, çizim başına küçük uniform yazımlarını tek tampona toplamak, değişmeyen geçişlerin ve nesnelerin güncellemesini atlamak. Araçlar: `roadBudget.mjs`, `FORGE_ROAD_FRAMES=1`, `FORGE_ROAD_DIAG=1`, `FORGE_ROAD_TRACE=gpu`.
 
 <a id="yuzey-c"></a>
 
@@ -2082,6 +2140,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+23 Aralık 2026 — v3.60 · [Yüzey.7](#yuzey-7-takilma) Nehir takılmaları kare kare atfedildi ve giderildi (`cf57a9bc`, `b7877bde`, `757f0623`, `9a4f44ac`; araçlar `11ee1a2e`, `c7d57f33`). 1 km Valley sürüşünde kare p95 20,9 → 16,7 ms, TGE bütçede. Açık: 16,6 ms bütçesi, taban CPU yükü.
 
 22 Aralık 2026 — v3.59 · [Yüzey.8](#yuzey-8) kapandı (kullanıcı). Görsel ve havadan GPU aşımı kabul edildi. Açık bırakılanlar bölümün başında.
 
