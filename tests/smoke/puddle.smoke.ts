@@ -146,6 +146,8 @@ test("puddle: a basin ahead of the camera fills, draws and reflects the scene", 
   expect(result!.status).toBe("ready");
   expect(result!.area).toBeGreaterThan(1);
 
+  // The water is drawn without its reflection until the capture's pipelines are ready (1.4 to 3 s here).
+  await expect.poll(async () => (await drawCalls(page)) - callsBefore, { timeout: 20_000, message: "the planar reflection draws the scene again" }).toBeGreaterThan(10);
   // The readout is rebuilt every 0.5 s.
   await page.waitForTimeout(1200);
   const drawn = await shot();

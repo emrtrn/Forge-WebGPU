@@ -5,7 +5,10 @@
 // FORGE_ROAD_SUBMIT=flight defers instrumentation until flight and tracks compute uploads without per-draw probes.
 // FORGE_ROAD_TRACE=1 records browser frame scheduling and main-thread events (diagnostics only); `gpu` the GPU process's work instead.
 // FORGE_ROAD_FRAMES=1 attributes each frame to the calls that spent it (diagnostics only).
-// A variant named `after~raw` runs `after` with large uploads written straight to the queue (render/gpu/stagedUploads.ts).
+// A variant named `after~direct` runs `after` with `?gpuCommands=direct` (render/gpu/frameCommands.ts; also `merge`, `slices`).
+// FORGE_ROAD_SCALE=0.5 draws at that render scale: what is left of a frame when the GPU's own work shrinks (diagnostics only).
+// FORGE_ROAD_GPU=1 records each frame's GPU timeline by pass, with the time between passes (diagnostics only).
+// FORGE_ROAD_VSYNC=1 keeps the display's frame limit: the intervals a player sees, not the budget's measure.
 // FORGE_ROAD_COMPILE=1 records shader reuse and warmup costs separately from the frame probes.
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
@@ -30,7 +33,10 @@ const trace = gpuTrace || process.env.FORGE_ROAD_TRACE === "1";
 const compile = process.env.FORGE_ROAD_COMPILE === "1";
 const frames = process.env.FORGE_ROAD_FRAMES === "1";
 const splitSubmit = process.env.FORGE_ROAD_SUBMIT === "flight" ? "flight" : process.env.FORGE_ROAD_SUBMIT === "1";
-const report = { commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, compile, frames, viewport: SMOKE_VIEWPORT, cases: [] };
+const gpuPasses = process.env.FORGE_ROAD_GPU === "1";
+const vsync = process.env.FORGE_ROAD_VSYNC === "1";
+const scale = Number(process.env.FORGE_ROAD_SCALE ?? 1);
+const report = { scale, vsync, commit: git(["rev-parse", "HEAD"]), profile, tuning, diagnose, splitSubmit, trace, compile, frames, viewport: SMOKE_VIEWPORT, cases: [] };
 const save = () => writeFile(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
 
 await withCaptureBrowser(run, async (browser, baseURL) => {
@@ -54,25 +60,26 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send("Performance.enable");
         const canvas = page.locator("canvas[data-forge-ready='1']");
-        await openSmokeLevel(page, row.level, start, webgl ? "&forceWebGL" : "", profile);
+        await openSmokeLevel(page, row.level, start, `${webgl ? "&forceWebGL" : ""}${mode ? `&gpuCommands=${mode}` : ""}`, profile);
         row.proof = webgl ? JSON.parse(await canvas.getAttribute("data-forge-backend-proof")) : await requireWebGpu(canvas);
         if (webgl) assert.equal(row.proof.backend, "webgl2");
         else assert.ok(row.proof.timestampQuery);
         await setCaptureEnvironment(page);
         await installRouteProbe(page, tuning, trace || splitSubmit === true);
         if (splitSubmit === true) await installSubmitProbe(page, false);
-        // The staged writes are the queue's own properties, the browser's its prototype's.
-        if (mode === "raw") await page.evaluate(() => {
-          const { queue } = window.__roadBudget.host.renderer.backend.device;
-          if (!delete queue.writeBuffer || !delete queue.writeTexture) throw new Error("Uploads stay staged");
-        });
+        if (scale !== 1) await page.evaluate(scale => {
+          const { host } = window.__roadBudget, setQuality = host.setQuality;
+          host.setQuality = next => setQuality.call(host, { ...next, settings: { ...next.settings, renderScale: scale } });
+          host.setQuality(host.quality);
+        }, scale);
         row.size = await canvas.evaluate(node => [node.width, node.height, devicePixelRatio]);
-        if (profile === "high") assert.deepEqual(row.size, [1920, 1080, 1]);
+        if (profile === "high" && scale === 1) assert.deepEqual(row.size, [1920, 1080, 1]);
         await page.waitForTimeout(webgl ? 3000 : 10000);
         await settle(page, false);
         row.boot = await page.evaluate(() => window.__roadBudget.snapshot());
         if (compile) await (await import("./roadCompile.mjs")).installCompileProbe(page);
         if (frames) await (await import("./roadFrames.mjs")).installFrameProbe(page);
+        if (gpuPasses) await (await import("./roadGpuPasses.mjs")).installGpuPassProbe(page);
         if (webgl && variant === "regional") {
           assert.equal(row.boot.regionalSource, 1);
           assert.equal(row.boot.paintConfig, null);
@@ -99,7 +106,9 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
           }
           if (splitSubmit === "flight" && segment.id === "flight") await installSubmitProbe(page, true);
           const before = await cdp.send("Performance.getMetrics");
+          if (gpuPasses) await page.evaluate(() => window.__roadGpu.reset());
           const result = await measure(page, segment, trace);
+          if (gpuPasses) result.gpuFrames = await page.evaluate(() => window.__roadGpu.take());
           if (compile) result.compile = await page.evaluate(() => window.__roadCompile.take());
           const after = await cdp.send("Performance.getMetrics");
           if (diagnose) {
@@ -145,7 +154,7 @@ await withCaptureBrowser(run, async (browser, baseURL) => {
       }
     }
   }
-}, { cache: "vite-budget" });
+}, { cache: "vite-budget", vsync });
 
 async function saveTrace(cdp, path) {
   const complete = new Promise(resolve => cdp.once("Tracing.tracingComplete", resolve));

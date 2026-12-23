@@ -70,7 +70,7 @@ export async function withCaptureBrowser(run, capture, serverOptions) {
   const { chromium } = await import("playwright");
   return withCaptureServer(run, async baseURL => {
     const browser = await chromium.launch({ channel: "chrome", headless: false, args: [
-      "--disable-gpu-vsync", "--disable-frame-rate-limit", "--disable-backgrounding-occluded-windows",
+      ...(serverOptions?.vsync ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]), "--disable-backgrounding-occluded-windows",
       "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
     ] });
     try {
