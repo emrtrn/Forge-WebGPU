@@ -2697,6 +2697,12 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     yeniden kurulmaz. Boşken pass çizilmez; içindeki çizimler görünmeden derlenir.
     `features/precipitation` WES'in canlı yağışını ve `precipitation` ayarlarını
     okur; hareketin saf yarısı `engine/environment/precipitationMotion.ts`.
+  - **Zemin işareti ve model önizlemesi (2026-12-24):** `forge.groundMarker` (halka,
+    dikdörtgen) geç katmanda tek örneklenmiş çizimdir; fragment sahne derinliğinden
+    yüzeyin yerini bulur (`late.surfacePosition()`), işaret zemine örtülür, dik yüzler
+    boyanmaz. Pass'sız karede derinlik okunamaz: işaret düz çizilir ve göze doğru
+    çekilir. `forge.modelGhost` modelin yarı saydam, renkli kopyasıdır ve sahne pass'ında
+    çizilir. İkisinin alanları her karede canlı bileşenden okunur; ayrı servis yok.
   - **W2 uygulaması (2026-11-26):** canlı hava *ön ayar paylarının karışımıdır*
     (`engine/environment/weatherTransition.ts`, `WeatherMix`: `cloudy` / `rain` / `snow` / `fog`,
     toplam ≤ 1, kalan açık). Canlı durumda `weather` hedeftir; geçişte `weatherFrom` (kalkış
