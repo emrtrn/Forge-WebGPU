@@ -748,6 +748,8 @@ gerekmedi (çıkarıldı). Kostik, köpük ve kıyı dalgasının hareketi PLE-1
 - [x] Details > Lake Ecosystem: Enable, Profile, Seed, Shore Width; kategori ve tekil katman yoğunluğu.
       Kaydırıcı ve sayı kutusu 0–2 arası çarpan alır. Aynı katmanda kategori ve katman çarpanları
       birlikte uygulanır. 0 katmanı kapatır. Paylaşılan bir standın üyeleri yoğunluk paylarını birlikte günceller.
+      One per Cluster katmanlarında (büyük kaya, iri çakıl, kıyı ağacı) çarpan 2026-12-24'ten beri örnek sayısını
+      değiştirir, önce yalnız 0 etkiliydi (`8b53743e`).
 - [x] Değişen katmanlar ve onlara bağlı yerleşimler yakın hücrelerde ve uzak billboard bloklarında yeniden üretilir.
       Ortak kurallar profil değişiminde de mevcut örneklerini ve iş kuyruğunu korur.
 - [x] Lake Ecosystem fırçası. **Paint Layer** uygun ekolojik bandın seyrek kısmını doldurur.
@@ -1068,3 +1070,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-10 | Kullanıcı PLE-10'u görsel olarak kabul etti; PLE-10 kapandı. Kar yükselince gölün donmasını ve kaliteli bir buz shader'ı istedi; PLE-12 planlandı. |
 | 2026-12-10 | PLE-12: göl kar derinliğiyle kıyıdan ortaya donuyor; saydam buz, çatlak perdeleri, kabarcık, kırağı ve yansıma. Su altındaki arazi kar tutmuyor, kıyı karı buzda inceliyor. Teknik kapı geçti (`measure:lake-ice`): kıyıda +0,92 ms. Görsel kabul kullanıcıda. |
 | 2026-12-10 | Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı. |
+| 2026-12-24 | Rocks ve Shore Trees çarpanı büyük kaya ve ağaçlarda da çalışıyor (`8b53743e`, PRE-12b ile ortak kural). Varsayılan ayarda beş profilin kuralları aynı. L02'nin göllerinde 0,5 büyük kayaları ve ağaçları yaklaşık yarıya indirdi. |

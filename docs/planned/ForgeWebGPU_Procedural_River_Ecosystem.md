@@ -4,7 +4,7 @@
 
 Faz A’nın teknik işi bitti, görsel kabulü kullanıcıda. Faz B’nin saf geometrisi yazıldı. [İlerleme kaydı](#ilerleme-kaydı) teknik sonuçları ve açık görsel kontrolleri ayırır.
 
-**Sıradaki iş** · PRE-12b’nin editör kısmı (Yüzey.8 22.12.2026’da kapandı). World Builder üretimi 22.12.2026’da bağlandı (`cd5e2835`). Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
+**Sıradaki iş** · PRE-12c yerel düzenleme. Önce K4 kararı ve PRE-03a’nın nehri kesimlere ayıran kısmı gerekiyor. PRE-12b 24.12.2026’da bitti (`010cb564`), World Builder üretimi 22.12.2026’da bağlanmıştı (`cd5e2835`). Profil paketinin görsel kabulü verildi (19.12.2026). 20.12.2026’da doğal yatak geometrisi (Yüzey.8 / PRE-06d) ve mevcut göl materyalinden geliştirilecek su görünümü (PRE-09c) kapsama eklendi. İlerleme [faz çizelgesinden](#fazlar), kapanış [kabul listesinden](#kabul), görseller [referans dizininden](#referanslar) izlenir.
 
 ## 01 — Hedef ve kapsam
 
@@ -663,9 +663,18 @@ kayalarının altı yer yer açıkta, K3 gereği dokunulmadı.
 ### Faz D — Kesintisiz koridor, üç profil ve World Builder
 
 - [x] **PRE-04b / PRE-11b · Profil paketi.** Mountain, Forest ve Temperate için tekrar kullanılan ve eksik türleri tamamla. G0’da yamaç ağaçlarıyla kıyı ağaçlarının birleşimini, 14’te gölgeli sık örtüyü, 17’de açık çakıl bankını göster. Üç profili ortak geometride ve kendi uygun sahnesinde karşılaştır.
-- [ ] **PRE-12b · Üretim ve kayıt.** (World Builder’da profil veya kapalı seçimi ve tohum 22.12.2026’da bitti, Yüzey.8.4c. Yoğunluk ayarları açık.) World Builder’da profil veya kapalı seçimi, aktörde kategori ve katman yoğunluğu, kıyı genişliği, eğrilik ve korunak etkisi. Seed ve ayarlar brief’ten Play’e korunur. Eski brief, eksik paket, kopyalama, silme, geri alma ve yeniden açmayı dene.
+- [x] **PRE-12b · Üretim ve kayıt.** (World Builder’da profil veya kapalı seçimi ve tohum 22.12.2026’da bitti, Yüzey.8.4c. Aktör ayarları 24.12.2026’da bitti, `010cb564`.) World Builder’da profil veya kapalı seçimi, aktörde kategori ve katman yoğunluğu, kıyı genişliği, eğrilik ve korunak etkisi. Seed ve ayarlar brief’ten Play’e korunur. Eski brief, eksik paket, kopyalama, silme, geri alma ve yeniden açmayı dene.
 - [ ] **PRE-12c · Yerel düzenleme.** Reach seçimi, sağ/sol, geçiş, boya, silgi, dışlama, kilit, yerel yeniden üretim ve maske önizlemesi. Tek fırça hareketi tek Undo olur. Hat kısaltma, bölme ve profili geri yükleme sonrası kilit ve kullanıcı nesnelerini denetle.
 - [ ] **PRE-03b / PRE-13c · Teşhis.** Editör ve ajan için §11 sayımlarını ekle. Tek kıyı düzenlemesi öncesi/sonrası değişen hücreleri, bağımlı stand’ları ve değişmeyen komşu özetlerini kaydet. G0 uzak LOD ve yakın geçiş ölçümünü tekrarlanabilir rotaya bağla.
+
+**Aktör ayarları (PRE-12b, 24.12.2026)** · Details’te altı kategori yoğunluğu (Bank Plants, Reeds, Bank Trees, Rocks, Gravel, Deadwood), profilin listesinden seçilen katman yoğunluğu, Curvature Influence ve Shelter Influence var. `forge edit set` aynı alanları yazar. Su altı, yüzen ve yosun kategorileri kendi katmanlarıyla Faz E’de eklenir.
+
+- Varsayılan değerlerde dört profilin kuralları öncekiyle aynı.
+- One per Cluster katmanları (ağaç, büyük kaya, iri çakıl, kütük) yoğunluğu okumaz, çarpan kümelere uygulanır. 1’in altında aynı örneklerin bir kısmı kalır ve diğerleri yerinden oynamaz. 1’in üstünde ortak ızgara sıklaşır ve yerler değişir.
+- Yalnız kendi kategorisindeki kayanın çevresinde büyüyen taşlar kategori çarpanını kaya sayısından alır, ikinci kez çarpılmaz (`8b53743e`). Sıkışık çakıl kümelerinin çevresindeki ince çakıl bu yüzden 0,5’te neredeyse aynı kalır.
+- Etki ayarları bandı tam aralığa doğru genişletir, 0’da bant kalkar.
+- 1’in üstündeki yoğunluklar §13’ün GPU sınırına göre ölçülmedi. Üç profil varsayılanda da sınıra yakın.
+- Brief’ten yeniden kurulan dünya nehir aktörünü yeniden yazar, elle verilen bu ayarlar brief’te tutulmaz.
 
 **Profil paketi (PRE-04b / PRE-11b, 19.12.2026)** · Mountain River’ın üst kıyısında seyrek genç çam ve su kenarında atkuyruğu var. Forest Creek’te kızılağaçlar yamaç örtüsüne bağlanıyor. Eğreltilerin arasına yer yer geniş yapraklı Petasites ve bataklık çiçeği giriyor. Temperate River’da söğüt, kızılağaç, kavak ve çalılar ağırlıkla dış kıyıda. İç kıvrımın alçak rafına çakıl ve yuvarlak taş, üst kenarına su nanesi ve korunaklı ceplere seyrek kamış ile hasır otu geliyor. İlgili profil River aktörünün Details alanında seçilebilir. [MountainRiver](../../content/packs/starter/ecosystems/MountainRiver.riverecosystem.json) · [ForestCreek](../../content/packs/starter/ecosystems/ForestCreek.riverecosystem.json) · [TemperateRiver](../../content/packs/starter/ecosystems/TemperateRiver.riverecosystem.json)
 
@@ -795,6 +804,7 @@ Uygulamada değişen davranışa karşılık gelen kontroller seçilir. Aşağı
 | 22.12.2026 | PRE-06d / 09c · Yüzey.8.4e / 8.4f çim, bank kenarı, köpük | `7c08213d`, `75c2b17b`. Çimde kuru ve gür yamalar, çakılın üstünde kesik kenar. Nehirde kıyı, engel, çarpma ve sürüklenen köpük, dört ayar (Bank, Obstacle, Drift Foam, Current Motion). Ekosistemin taşları ve kütükleri de iz bırakır. | Görsel kabul kullanıcıda, hareketli kamera Yüzey.8.5’te. | Yüzey.8.5 · kabul |
 | 22.12.2026 | PRE-09c / 13e · Yüzey.8.5 ölçüm | `17fc1c14`, `035a508c`, `73cf2a72`, `29aab489`. Yüzey.8.4’ün görseli şimdilik kabul edildi (kullanıcı). Şelale yanı kaya, gece, köprü altı ve hareketli kamera temiz, iki nehirde yürüyüş 13/13. 37687’de havadan p95 farkı Forest Creek +1,05–1,08, Temperate River +0,93–1,08, Mountain River +0,98 ms, RiverValley’de Temperate River +1,07 ms. PriWild’da Forest Creek +0,44 ms. | Forest Creek ve Temperate River’ın havadan 0,05–0,08 ms’lik aşımı, kare aralığı sıçramaları (Yüzey.7), 8.5 görsel kabulü. | Kullanıcı kabulü, ardından PRE-12b editör kısmı |
 | 22.12.2026 | PRE-06d / 13e · Yüzey.8 kapanışı | Kullanıcı 8.5’in görselini ve havadan yaklaşık 0,05–0,08 ms’lik GPU aşımını kabul etti. | Suyun rengi nehre daha çok benzetilebilir (kullanıcı sonra bakacak). Kare aralığı sıçramaları Yüzey.7’de. | Yüzey.7 takılmaları, PRE-12b editör kısmı |
+| 24.12.2026 | PRE-12b · Editör kısmı | `010cb564`, `8b53743e`. Kategori ve katman yoğunluğu, kıvrım ve korunak etkisi. Su testleri 162/162. [Editör testi](../../tests/editor/riverEcosystem.spec.ts) gerçek WebGPU’da 3/3: Undo, kayıt, yeniden açma ve Play’de aynı yerleşim, kopyalama, silme, eksik profil. Aynı yoğunluk kuralı göle de açıldı. | 1’in üstündeki yoğunlukların GPU maliyeti ölçülmedi. Tam `gate` çalışmadı. | K4 kararı ve PRE-03a, ardından PRE-12c |
 
 Her adımın sonunda bu tabloya kapsamı, kanıt yolunu, açık kusuru ve sıradaki tek işi ekle. Git işlemleri için [depo kuralları](../../CLAUDE.md) geçerlidir. Ocean geliştirmesi, gölü yeniden kurma, yeni su altı renderer’ı, hayvan davranışı ve dinamik tortu simülasyonu bu planın dışındadır.
 
