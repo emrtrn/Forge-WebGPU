@@ -116,11 +116,12 @@ Smoke portu **5283**. Forge WebGL 5173 / 5273, Ridgebound 5175 kullanır; başka
 projenin sunucusunu yeniden kullanma.
 
 VS Code **Terminal → Run Build Task** varsayılan `Open Editor` görevini çalıştırır:
-5183'te `?editor&level=content/levels/Derekavak`, referans projenin
-`%TEMP%/forge-webgpu-reference-editor/webgpu-scenes` altındaki düzenlenebilir
-kopyası. Kopya ilk açılışta oluşturulur; yeniden başlatmak kaydedilen
-düzenlemelerin üzerine yazmaz. `Open Editor (Reference)` aynı projede L03'ü
-açar. `npm run dev`'in proje seçimi ve `/` oyun görünümü sözleşmesi değişmez.
+5183'te `?editor&level=content/levels/Main`, motor geliştirirken kullanılan
+kalıcı deneme projesi `../Games/ForgeEditor` (referans projeden kopyalandı;
+`starter`, `worldbuilder` ve `vehicles` paketleri seçili). Klasör yoksa ilk
+açılışta referans projeden oluşturulur; yeniden başlatmak kaydedilen
+düzenlemelerin üzerine yazmaz. `Open Editor (Reference)` aynı projeyi açar.
+`npm run dev`'in proje seçimi ve `/` oyun görünümü sözleşmesi değişmez.
 
 World Settings → **Shadows**: Scene Shadows genel sahne anahtarıdır
 (`forge.shadowSettings@1`, yoksa açık); nesne tercihlerini değiştirmez.

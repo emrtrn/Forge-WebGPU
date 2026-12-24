@@ -3,7 +3,7 @@
   "tasks": [
     {
       "label": "Open Editor",
-      "detail": "Derekavak terrain in the editor on 5183; editable reference copy, original reference content is preserved",
+      "detail": "Derekavak terrain in the editor on 5183; permanent editor test project in Games/ForgeEditor",
       "type": "process",
       "command": "powershell",
       "args": [
@@ -15,7 +15,7 @@
         "-Path",
         "/?editor&level=content/levels/Main",
         "-Project",
-        "${env:TEMP}/forge-webgpu-reference-editor/webgpu-scenes",
+        "${workspaceFolder}/../Games/ForgeEditor",
         "-MirrorFrom",
         "${workspaceFolder}/../Games/ForgeReference/webgpu-scenes"
       ],
@@ -32,7 +32,7 @@
     },
     {
       "label": "Open Editor (Reference)",
-      "detail": "The same editable reference copy, Main in the editor on 5183; existing edits are preserved",
+      "detail": "The same editor test project, Main in the editor on 5183; existing edits are preserved",
       "type": "process",
       "command": "powershell",
       "args": [
@@ -44,7 +44,7 @@
         "-Path",
         "/?editor&level=content/levels/Main",
         "-Project",
-        "${env:TEMP}/forge-webgpu-reference-editor/webgpu-scenes",
+        "${workspaceFolder}/../Games/ForgeEditor",
         "-MirrorFrom",
         "${workspaceFolder}/../Games/ForgeReference/webgpu-scenes"
       ],
