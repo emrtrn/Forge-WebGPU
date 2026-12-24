@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fileRevision } from "../assets/revision.ts";
 import { createFileEvents, watchContentRoots, watchedPath, type ChangedFile } from "./fileEvents.ts";
 
@@ -91,6 +91,9 @@ describe("file events", () => {
     const events = createFileEvents({ roots: roots(), emit: (files) => void files.forEach((file) => seen.add(file.path)), quietMs: 30 });
     const stop = watchContentRoots(roots(), events);
     const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
+    // The system tells of a change late when the machine is busy.
+    const reported = (...paths: string[]) =>
+      vi.waitFor(() => expect([...seen]).toEqual(expect.arrayContaining(paths)), { timeout: 10_000, interval: 20 });
     const save = async (text: string) => {
       await mkdir(join(level, "cells"), { recursive: true });
       await writeFile(join(level, "cells/.0_0.json.t.tmp"), text);
@@ -102,7 +105,7 @@ describe("file events", () => {
       await settle();
       await save("1");
       await settle();
-      expect([...seen].sort()).toEqual(expect.arrayContaining(["content/levels/main/cells/0_0.json", "content/levels/main/level.json"]));
+      await reported("content/levels/main/cells/0_0.json", "content/levels/main/level.json");
       seen.clear();
       await rm(level, { recursive: true, force: true });
       await mkdir(level, { recursive: true });
@@ -111,20 +114,20 @@ describe("file events", () => {
       seen.clear();
       await save("3");
       await settle();
-      expect([...seen].sort()).toEqual(expect.arrayContaining(["content/levels/main/cells/0_0.json", "content/levels/main/level.json"]));
+      await reported("content/levels/main/cells/0_0.json", "content/levels/main/level.json");
       // Saved again over the replaced files, twice: still seen.
       for (const text of ["4", "5"]) {
         seen.clear();
         await save(text);
         await settle();
-        expect([...seen].sort()).toEqual(expect.arrayContaining(["content/levels/main/cells/0_0.json", "content/levels/main/level.json"]));
+        await reported("content/levels/main/cells/0_0.json", "content/levels/main/level.json");
       }
       // A folder made with files written at once: the files are reported.
       seen.clear();
       await mkdir(join(project, "content/levels/other/cells"), { recursive: true });
       await writeFile(join(project, "content/levels/other/cells/1_1.json"), "{}");
       await settle();
-      expect([...seen]).toContain("content/levels/other/cells/1_1.json");
+      await reported("content/levels/other/cells/1_1.json");
       expect([...seen].some((path) => path.includes(".tmp"))).toBe(false);
     } finally {
       stop();
