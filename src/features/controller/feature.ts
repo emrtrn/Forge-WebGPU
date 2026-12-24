@@ -7,7 +7,7 @@ import { WorldJsonAssetsKey } from "../../engine/world/worldAssets.ts";
 import { createControllerRunner } from "../../gameplay/controllers/controllerRunner.ts";
 import { PlayerViewKey, type ControllerComponent } from "../../gameplay/controllers/controllerTypes.ts";
 import { createGameModeRunner } from "../../gameplay/controllers/gameMode.ts";
-import { createLocomotionAnimation } from "../../gameplay/controllers/locomotionAnimation.ts";
+import { LocomotionAnimationKey, createLocomotionAnimation } from "../../gameplay/controllers/locomotionAnimation.ts";
 import {
   FirstPersonController, GameModeAsset, LocomotionAnimation, ThirdPersonController, TopDownCamera, VehicleController,
 } from "./schema.ts";
@@ -53,6 +53,7 @@ export default defineFeature({
         return null;
       }, (actor) => findController(actor) !== undefined);
       world.services.provide(PlayerViewKey, controllers.view);
+      world.services.provide(LocomotionAnimationKey, { setClips: locomotion.setClips });
       return {
         actorsAdded: (actors) => locomotion.added(actors),
         actorsRemoved: (actors) => locomotion.removed(actors),

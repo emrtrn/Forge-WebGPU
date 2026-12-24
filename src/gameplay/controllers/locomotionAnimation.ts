@@ -4,7 +4,7 @@
 // controller, a path follower, a script) drives it the same way. The Starter
 // TPS and samples/rts pilots did this in their own code.
 
-import type { ActorId, SubsystemContext, WorldActor } from "../../core/index.ts";
+import { createServiceKey, type ActorId, type SubsystemContext, type WorldActor } from "../../core/index.ts";
 import { resolveBlendSpaceWeights, type AssetSkeletonBlendSpaceDef } from "../../engine/animation/blendSpace.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { CharacterMovementKey } from "../character/characterMovement.ts";
@@ -19,6 +19,20 @@ export interface LocomotionSettings {
   readonly airborneClip: string;
   readonly smoothing: number;
 }
+
+/** Clips an actor walks with instead of its component's. "" as the sprint clip leaves it without one. */
+export type LocomotionClips = Partial<Pick<LocomotionSettings, "idleClip" | "walkClip" | "sprintClip">>;
+
+export interface LocomotionAnimationService {
+  /**
+   * Changes the clips of an actor's Locomotion Animation for this run (an actor
+   * that carries something); what is left out stays the component's, and null
+   * goes back to all of them.
+   */
+  setClips(actor: ActorId, clips: LocomotionClips | null): void;
+}
+
+export const LocomotionAnimationKey = createServiceKey<LocomotionAnimationService>("forge.locomotionAnimation");
 
 /** The 1D blend space of these settings: idle at rest, walk, then sprint when it has a clip. */
 export function locomotionBlendSpace(settings: LocomotionSettings): AssetSkeletonBlendSpaceDef {
@@ -39,8 +53,10 @@ interface Tracked {
 
 export function createLocomotionAnimation(world: SubsystemContext, find: (actor: WorldActor) => LocomotionSettings | undefined) {
   const tracked = new Map<ActorId, Tracked>();
+  const changedClips = new Map<ActorId, LocomotionClips>();
   const track = (actor: WorldActor) => {
-    const settings = find(actor);
+    const own = find(actor);
+    const settings = own && { ...own, ...changedClips.get(actor.id) };
     const previous = tracked.get(actor.id);
     if (!settings) {
       if (previous) stop(actor.id, previous);
@@ -57,9 +73,20 @@ export function createLocomotionAnimation(world: SubsystemContext, find: (actor:
     if (world.actor(id)) world.services.get(SkeletalClipsKey)?.play(id, entry.settings.mesh, null);
   };
   return {
+    setClips(id: ActorId, clips: LocomotionClips | null) {
+      if (clips) changedClips.set(id, clips);
+      else changedClips.delete(id);
+      const actor = world.actor(id);
+      if (actor) track(actor);
+    },
     added(actors: readonly WorldActor[]) { for (const actor of actors) track(actor); },
     changed(actors: readonly WorldActor[]) { for (const actor of actors) track(actor); },
-    removed(actors: readonly { readonly id: ActorId }[]) { for (const { id } of actors) tracked.delete(id); },
+    removed(actors: readonly { readonly id: ActorId }[]) {
+      for (const { id } of actors) {
+        tracked.delete(id);
+        changedClips.delete(id);
+      }
+    },
     tick(dt: number) {
       if (!(dt > 0)) return;
       const clips = world.services.get(SkeletalClipsKey);

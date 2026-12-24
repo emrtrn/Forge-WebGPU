@@ -8,6 +8,14 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.42
+
+API: c1aec7e5a347b2b2
+
+`LocomotionAnimationKey`: `setClips(actor, clips)` changes the idle, walk and
+sprint clips of an actor's Locomotion Animation for this run, as when it carries
+something; null goes back to the component's own.
+
 ## 0.1.41
 
 API: 8a6072598a2bb31a

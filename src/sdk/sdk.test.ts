@@ -14,6 +14,7 @@ describe("@forge/sdk", () => {
       "DataAssetsKey",
       "InputServiceKey",
       "InteractionKey",
+      "LocomotionAnimationKey",
       "NavigationServiceKey",
       "PerceptionServiceKey",
       "PhysicsServiceKey",

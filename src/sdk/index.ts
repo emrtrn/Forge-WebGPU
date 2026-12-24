@@ -74,6 +74,8 @@ export type { InputService } from "../engine/input/inputService.ts";
 // Player controllers (plan S11): the running controller's view; the controllers themselves are components
 export { PlayerViewKey } from "../gameplay/controllers/controllerTypes.ts";
 export type { PlayerView } from "../gameplay/controllers/controllerTypes.ts";
+export { LocomotionAnimationKey } from "../gameplay/controllers/locomotionAnimation.ts";
+export type { LocomotionAnimationService, LocomotionClips } from "../gameplay/controllers/locomotionAnimation.ts";
 // Interaction (plan S1): the interactable the character would use and its use; the prompt and the result are the game's
 export { InteractionKey } from "../gameplay/interaction/interaction.ts";
 export type { InteractionEvent, InteractionFocus, InteractionService } from "../gameplay/interaction/interaction.ts";

@@ -297,6 +297,13 @@ interface JsonAssetTypeDef<M>
 
 type LevelId = `lvl_${string}`
 
+const LocomotionAnimationKey: import("src/core/index").ServiceKey<LocomotionAnimationService>
+
+interface LocomotionAnimationService
+  setClips: (actor: ActorId, clips: LocomotionClips | null) => void
+
+type LocomotionClips = { readonly idleClip?: string; readonly walkClip?: string; readonly sprintClip?: string; }
+
 interface LookAngles
   readonly pitch: number
   readonly yaw: number
@@ -397,7 +404,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.41"
+const SDK_VERSION: "0.1.42"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -855,7 +862,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.41"
+const SDK_VERSION: "0.1.42"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 
@@ -1103,6 +1110,16 @@ interface JsonAssetTypeOptions  // src/core/assets/jsonAsset.ts
   readonly migrations?: MigrationMap | undefined
 
 type JsonObject = { [x: string]: unknown; }  // src/core/json.ts
+
+interface LocomotionSettings  // src/gameplay/controllers/locomotionAnimation.ts
+  readonly airborneClip: string
+  readonly idleClip: string
+  readonly mesh: string
+  readonly smoothing: number
+  readonly sprintClip: string
+  readonly sprintSpeed: number
+  readonly walkClip: string
+  readonly walkSpeed: number
 
 type Migration = (data: JsonObject) => JsonObject  // src/core/schema/migrate.ts
 
