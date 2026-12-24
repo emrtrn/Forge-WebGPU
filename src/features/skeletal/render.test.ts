@@ -44,11 +44,11 @@ test("an attachment follows an animated bone, preserving metres and the actor sc
   expect(instance.isActorReady!(actor.id)).toBe(true);
   expect(acquired).toEqual(["rig", "prop"]);
 
-  instance.sync!({ dt: 0, camera: null });
+  instance.sync!({ dt: 0, camera: null, cullCamera: null });
   const attached = root.getObjectByName("Test Prop")!;
   expect(attached.getWorldPosition(new Vector3()).toArray()).toEqual([5, 0, 0]);
   expect(attached.getWorldScale(new Vector3()).toArray()).toEqual([2, 2, 2]);
-  instance.sync!({ dt: 0.5, camera: null });
+  instance.sync!({ dt: 0.5, camera: null, cullCamera: null });
   expect(attached.getWorldPosition(new Vector3()).toArray()).toEqual([5, 1, 0]);
   expect(bone.position.toArray()).toEqual([0, 0, 0]);
   instance.actorsRemoved!([actor]);
@@ -98,7 +98,7 @@ test("animation events match the playing clip, including startup, wraps, speed a
   const instance = binding.create({ root: new Group(), world: world.context, resources: {
     model: async () => model, release() {},
   } } as unknown as RenderBindingContext);
-  const sync = (dt: number) => instance.sync!({ dt, camera: null });
+  const sync = (dt: number) => instance.sync!({ dt, camera: null, cullCamera: null });
   try {
     instance.actorsAdded!([actor!]);
     await new Promise<void>((done) => setTimeout(done, 0));

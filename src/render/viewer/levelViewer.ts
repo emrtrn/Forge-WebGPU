@@ -22,7 +22,7 @@ import { Box3, PerspectiveCamera, Quaternion, Sphere, Vector3, type Object3D } f
 import type { FeatureDef } from "../../core/index.ts";
 import type { FrameMetrics } from "../../engine/perf/frameMetrics.ts";
 import { effectiveViewDistance } from "../../engine/world/viewDistance.ts";
-import { createRenderHost, type RenderHost, type RenderHostOptions, type RenderQuality } from "../host/renderHost.ts";
+import { createRenderHost, type RenderHost, type RenderHostOptions, type RenderOverlay, type RenderQuality } from "../host/renderHost.ts";
 import { consumeCameraPose, type CameraPose } from "./cameraPose.ts";
 import { attachFlyCamera, createFlyCamera } from "./flyCamera.ts";
 import type { RuntimeCameraPose, RuntimeViewModel } from "../../engine/camera/worldCamera.ts";
@@ -49,6 +49,13 @@ export interface LevelViewerOptions extends RenderHostOptions {
   readonly cameraPose?: CameraPose | null;
 }
 
+/** Moves the viewer's camera in place of the game while culling is frozen (debug/cullingView.ts). */
+export interface Spectator {
+  update(dt: number): void;
+  /** Drawn over the frame in place of the view model. */
+  readonly overlay: RenderOverlay;
+}
+
 export interface LevelViewer {
   init(): Promise<void>;
   feature(features: readonly FeatureDef[]): FeatureDef;
@@ -57,6 +64,8 @@ export interface LevelViewer {
   dispose(): void;
   readonly host: RenderHost | null;
   readonly camera: PerspectiveCamera;
+  /** Freezes culling at the camera as it is now and hands the camera to a spectator, made for the frozen one; null gives both back to the game. */
+  spectate(create: ((frozen: PerspectiveCamera) => Spectator) | null): void;
   /** The effective quality; kept until the host exists. */
   setQuality(quality: RenderQuality): void;
   /** What the quality driver reads each tick; null before init. */
@@ -109,6 +118,7 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
   const pendingListeners: ((message: string) => void)[] = [];
   let host: RenderHost | null = null;
   let viewModelLayer: ReturnType<typeof createViewModelLayer> | null = null;
+  let spectator: Spectator | null = null;
   let framed = false;
   let settledFrames = 0;
   let ready = false;
@@ -143,15 +153,16 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
       if (!host || host.world === null) return;
       if (viewModel && !viewModelLayer) {
         viewModelLayer = createViewModelLayer(host.resources("view model"));
-        host.setOverlay(viewModelLayer);
+        if (!spectator) host.setOverlay(viewModelLayer);
       }
       const dt = lastFrame === null ? 0 : Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
       lastFrame = now;
-      if (controlled) {
+      if (spectator) spectator.update(dt);
+      else if (controlled) {
         applyCameraPose(camera, controlled);
         framed = true;
       } else if (fly.update(dt)) framed = true;
-      const fov = fovOverride ?? controlled?.fov ?? CAMERA_FOV;
+      const fov = spectator ? camera.fov : fovOverride ?? controlled?.fov ?? CAMERA_FOV;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
@@ -176,6 +187,17 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
         host.canvas.dataset.forgeResourceErrors = String(failed);
         host.canvas.dataset.forgeReady = "1";
       }
+    },
+    spectate(create) {
+      if (!host) return;
+      const frozen = host.frozenCamera;
+      if (frozen) applyCameraPose(camera, { position: frozen.position.toArray(), quaternion: frozen.quaternion.toArray() });
+      host.freezeCulling(false);
+      // What was pressed or dragged meanwhile was the spectator's.
+      fly.release();
+      if (create) host.freezeCulling(true);
+      spectator = create?.(host.frozenCamera as PerspectiveCamera) ?? null;
+      host.setOverlay(spectator?.overlay ?? viewModelLayer);
     },
     setQuality(next) {
       quality = next;

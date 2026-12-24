@@ -122,6 +122,8 @@ export interface RenderFeatureOptions {
   readonly name: string;
   /** The camera frames are drawn with (follow shadows, cascades). */
   readonly camera: () => Camera | null;
+  /** The camera they are culled with, when it can differ (`RenderFrame.cullCamera`); default `camera`. */
+  readonly cullCamera?: () => Camera | null;
   /** The effective quality settings now. */
   readonly quality: () => QualitySettings;
   /** The quality profile's view distance multiplier now (HLOD layer switch, plan 5c R8.3); 1 when absent. */
@@ -276,9 +278,9 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           }
         },
         tick(_group, dt) {
-          const frame = { dt, camera: options.camera() };
-          if (zones.residency && frame.camera) {
-            frame.camera.getWorldPosition(cameraPosition);
+          const frame = { dt, camera: options.camera(), cullCamera: (options.cullCamera ?? options.camera)() };
+          if (zones.residency && frame.cullCamera) {
+            frame.cullCamera.getWorldPosition(cameraPosition);
             zones.residency.update([cameraPosition.x, cameraPosition.y, cameraPosition.z]);
           }
           environment.update();
@@ -301,7 +303,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
             if (source) hlod = createHlodProxies(source, hlodRoot, (work) => resources.track(work), surfaceWeather);
             hlodRevision = source?.revision;
           }
-          hlod?.sync(frame.camera, ctx.services.get(LevelSettingsKey)?.current, options.viewDistanceMultiplier?.() ?? 1);
+          hlod?.sync(frame.cullCamera, ctx.services.get(LevelSettingsKey)?.current, options.viewDistanceMultiplier?.() ?? 1);
         },
         dispose() {
           hlod?.dispose();

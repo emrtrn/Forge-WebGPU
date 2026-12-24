@@ -265,6 +265,8 @@ export class TerrainView {
   private readonly lastCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
   /** Side planes in selector space: the view camera's, then each shadow caster's; null until the first update. */
   private cullPlanes: THREE.Plane[][] | null = null;
+  /** The frozen camera `cullPlanes` are held at (`update`'s `hold`). */
+  private heldCamera: THREE.Camera | null = null;
   private readonly cullFrustum = new THREE.Frustum();
   private readonly cullMatrix = new THREE.Matrix4();
   private readonly cameraScratch = new THREE.Vector3();
@@ -666,9 +668,11 @@ export class TerrainView {
    * Streams tile slots and re-selects for `camera` (Forge's updateLod): call
    * once a frame before rendering. While the terrain casts shadows, nodes
    * inside the casters' shadow frusta stay selected too. `cull: false` keeps
-   * every node in range.
+   * every node in range. `hold` (frozen culling): the planes stay as `camera`'s
+   * first held update made them, since the casters go on following the camera
+   * that draws.
    */
-  update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true): void {
+  update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true, hold = false): void {
     this.mesh.updateWorldMatrix(true, false);
     if (this.regional?.place(this.mesh.matrixWorld, this.origin)) this.selectionDirty = true;
     const world = camera.getWorldPosition(this.cameraScratch);
@@ -682,7 +686,11 @@ export class TerrainView {
     }
     const threshold = this.selector.settings.leafSize * 0.01;
     let viewChanged: boolean;
-    if (cull) {
+    const held = hold && this.heldCamera === camera;
+    this.heldCamera = hold ? camera : null;
+    if (held) {
+      viewChanged = false;
+    } else if (cull) {
       viewChanged = this.updateCullPlanes(camera, this.mesh.castShadow ? casters : [], threshold);
     } else {
       viewChanged = this.cullPlanes !== null;

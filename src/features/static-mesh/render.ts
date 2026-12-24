@@ -278,7 +278,7 @@ export default defineRenderBinding({
         }
         for (const batch of batches.values()) {
           batch.instances.flush();
-          batch.instances.updateCulling(frame.camera, ctx.quality().foliageCullDistanceScale);
+          batch.instances.updateCulling(frame.cullCamera, ctx.quality().foliageCullDistanceScale);
         }
       },
       dispose() {

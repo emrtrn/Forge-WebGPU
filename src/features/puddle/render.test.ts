@@ -126,7 +126,7 @@ function harness(options: { streams?: boolean; puddle?: Partial<PuddleData>; at?
   camera.position.set(0, 12, 14);
   camera.lookAt(0, 4, 0);
   camera.updateMatrixWorld();
-  const frame = (dt = 1 / 60) => instance.sync?.({ dt, camera });
+  const frame = (dt = 1 / 60) => instance.sync?.({ dt, camera, cullCamera: camera });
   /** Frames until every fill settled (or 200 frames). */
   const settle = async () => {
     for (let i = 0; i < 200; i += 1) {

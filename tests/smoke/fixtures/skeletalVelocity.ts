@@ -66,7 +66,7 @@ async function probeSkeletalVelocity() {
 
   async function frame(dt: number) {
     await new Promise(requestAnimationFrame);
-    view.sync!({ dt, camera });
+    view.sync!({ dt, camera, cullCamera: camera });
     pipeline.render();
     const data = await renderer.readRenderTargetPixelsAsync(scenePass.renderTarget, SIZE / 2, SIZE / 2, 1, 1, 1);
     return { x: root.getObjectByName("Mover")!.position.x, velocity: Array.from(data as Uint16Array, DataUtils.fromHalfFloat) };

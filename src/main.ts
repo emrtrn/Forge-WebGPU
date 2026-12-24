@@ -234,7 +234,10 @@ async function start(): Promise<void> {
     },
     onLost: (listener) => viewer.onLost(listener),
     dispose: () => viewer.dispose(),
-    streamingSources: () => [{ position: [viewer.camera.position.x, viewer.camera.position.z] }],
+    streamingSources: () => {
+      const { position } = viewer.host?.frozenCamera ?? viewer.camera;
+      return [{ position: [position.x, position.z] }];
+    },
     busy: () => viewer.host?.cache.busy() ?? (() => {}),
   };
   const scheduler = createSteppableScheduler(
@@ -290,10 +293,13 @@ async function start(): Promise<void> {
     ...(debug ? { frameProfileClock: () => performance.now() } : {}),
     warn: (issues) => console.warn("Level data report", issues),
   });
+  // Development and `?debug`: F8 freezes culling and flies the camera free (render/viewer/debug/cullingView.ts).
+  const cullingView = booted && (import.meta.env.DEV || debug)
+    ? (await import("./render/viewer/debug/cullingView.ts")).attachCullingView(document, viewer, booted.world.services.get(TimeControlKey) ?? undefined) : null;
   if (booted && debug) {
     const { attachDebugPanel } = await import("./render/viewer/debug/debugPanel.ts");
     const timeControl = booted.world.services.get(TimeControlKey);
-    attachDebugPanel(document, {
+    const panel = attachDebugPanel(document, {
       host: () => viewer.host,
       environment: () => booted.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null,
       deformation: () => booted.world.services.get(TerrainDeformationKey)?.snapshot() ?? null,
@@ -303,6 +309,13 @@ async function start(): Promise<void> {
       },
       ...(booted.armFrameCapture ? { armFrameCapture: booted.armFrameCapture } : {}),
       ...(timeControl ? { timeControl } : {}),
+    });
+    panel.addAction({
+      id: "freeze-culling",
+      label: "Freeze culling",
+      hint: "Culling stays with the camera as it is now and the view flies free, to see what the frame leaves out (F8).",
+      section: "rendering",
+      run: () => cullingView?.toggle(),
     });
   }
   if (import.meta.env.DEV && booted) {
@@ -314,6 +327,8 @@ async function start(): Promise<void> {
     (window as unknown as { __forgeDev?: unknown }).__forgeDev = {
       /** Read-only dev access for selectable render-path probes (R7). */
       host: () => viewer.host,
+      /** F8: culling frozen, the camera free (`moveCamera` moves it). */
+      cullingView,
       pause: () => scheduler.pause(),
       resume: () => scheduler.resume(),
       /** Phase 5b: cell streaming, HLOD proxies, the resource cache and the GPU's live objects in one snapshot (measure:streaming). */

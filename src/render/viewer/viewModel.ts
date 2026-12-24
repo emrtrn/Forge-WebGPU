@@ -1,10 +1,7 @@
-import {
-  AmbientLight, Color, ColorManagement, DirectionalLight, Group, HalfFloatType, NodeMaterial,
-  NoToneMapping, PerspectiveCamera, QuadMesh, RenderTarget, Scene, SkinnedMesh, Vector2, type Node,
-} from "three/webgpu";
+import { AmbientLight, DirectionalLight, Group, PerspectiveCamera, Scene, SkinnedMesh } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { Fn, max, screenUV, sRGBTransferOETF, texture, vec4 } from "three/tsl";
 import type { RuntimeViewModel } from "../../engine/camera/worldCamera.ts";
+import { createCanvasLayer } from "../host/canvasLayer.ts";
 import type { RenderOverlay } from "../host/renderHost.ts";
 import { assignSlotMaterials, slotMaterialIds } from "../resources/modelSlots.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
@@ -19,22 +16,7 @@ export function createViewModelLayer(resources: WorldResources): RenderOverlay &
   key.position.set(-1, 2, 2);
   scene.add(holder, key, new AmbientLight(0xffffff, 1));
   const camera = new PerspectiveCamera(60, 1, 0.01, 100);
-  const size = new Vector2();
-  const clearColor = new Color();
-  const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
-  const material = new NodeMaterial();
-  material.transparent = true;
-  material.depthTest = false;
-  material.depthWrite = false;
-  const layer = texture(target.texture);
-  material.fragmentNode = Fn(() => {
-    const sampled = layer.sample(screenUV) as unknown as Node<"vec4">;
-    const alpha = sampled.a as Node<"float">;
-    // Drawing over transparent black stores premultiplied RGB.
-    const rgb = sampled.rgb.div(max(alpha, 1e-4)) as Node<"vec3">;
-    return vec4(sRGBTransferOETF(rgb) as Node<"vec3">, alpha);
-  })();
-  const composite = new QuadMesh(material);
+  const layer = createCanvasLayer();
   let selection: { readonly model: string } | null = null;
 
   function clear() {
@@ -76,37 +58,14 @@ export function createViewModelLayer(resources: WorldResources): RenderOverlay &
     },
     render({ renderer }) {
       if (!holder.visible || holder.children.length === 0) return;
-      renderer.getDrawingBufferSize(size);
-      if (size.x === 0 || size.y === 0) return;
-      camera.aspect = size.x / size.y;
-      camera.updateProjectionMatrix();
-      target.setSize(size.x, size.y);
-      const previousTarget = renderer.getRenderTarget();
-      const { autoClear, toneMapping, outputColorSpace } = renderer;
-      const clearAlpha = renderer.getClearAlpha();
-      renderer.getClearColor(clearColor);
-      try {
-        renderer.autoClear = false;
-        renderer.setRenderTarget(target);
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
-        renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
-        renderer.toneMapping = NoToneMapping;
-        renderer.outputColorSpace = ColorManagement.workingColorSpace;
-        composite.render(renderer);
-      } finally {
-        renderer.autoClear = autoClear;
-        renderer.toneMapping = toneMapping;
-        renderer.outputColorSpace = outputColorSpace;
-        renderer.setClearColor(clearColor, clearAlpha);
-        renderer.setRenderTarget(previousTarget);
-      }
+      layer.render(renderer, scene, camera, (width, height) => {
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      });
     },
     dispose() {
       clear();
-      material.dispose();
-      target.dispose();
+      layer.dispose();
     },
   };
 }

@@ -38,7 +38,7 @@ function harness(shapes: Record<string, unknown>[], cellSize = 0, zones?: ZoneDr
   } as unknown as RenderBindingContext;
   const instance = binding.create(ctx);
   instance.actorsAdded?.(actors);
-  return { instance, actors, root, asked, released, frame: () => instance.sync?.({ dt: 0, camera: null }) };
+  return { instance, actors, root, asked, released, frame: () => instance.sync?.({ dt: 0, camera: null, cullCamera: null }) };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

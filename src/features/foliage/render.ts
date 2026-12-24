@@ -705,17 +705,17 @@ export default defineRenderBinding({
         }
       },
       sync(frame) {
-        if (frame.camera) frame.camera.getWorldPosition(cameraPosition);
-        plants.sync(frame, frame.dt, frame.camera ? cameraPosition : null);
+        if (frame.cullCamera) frame.cullCamera.getWorldPosition(cameraPosition);
+        plants.sync(frame, frame.dt, frame.cullCamera ? cameraPosition : null);
         const waterSeconds = shapes.seconds(frame, frame.dt);
-        floatingWaves.update(waterSeconds, frame.camera ? cameraPosition : null);
-        submergedFoliage.update(waterSeconds, frame.camera ? cameraPosition : null);
-        if (!frame.camera || !active) return;
+        floatingWaves.update(waterSeconds, frame.cullCamera ? cameraPosition : null);
+        submergedFoliage.update(waterSeconds, frame.cullCamera ? cameraPosition : null);
+        if (!frame.cullCamera || !active) return;
         if (placed.size === 0 && !painted && !paintable(ctx.world.services.get(LevelFoliageSourceKey))) return;
-        const target = ensureBatches(frame.camera);
+        const target = ensureBatches(frame.cullCamera);
         if (!target) return;
         const quality = ctx.quality();
-        const fov = fovOf(frame.camera);
+        const fov = fovOf(frame.cullCamera);
         const signature = `${quality.foliageCullDistanceScale}|${fov}`;
         if (signature !== lastQuality) {
           lastQuality = signature;

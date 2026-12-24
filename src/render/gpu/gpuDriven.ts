@@ -164,8 +164,11 @@ export interface GpuDrivenDrawing extends CameraViews {
   setZoneMasks(masks: { readonly main: Uint32Array; readonly shadow: Uint32Array } | null): void;
   /** Disposes the batch and stops culling it. */
   removeBatch(batch: GpuDrivenBatch): void;
-  /** Culls the batches drawn in `scene` for `camera` and the shadow views; before the frame's render. */
-  cull(scene: Object3D, camera: Camera, minCasterTexels?: number): void;
+  /**
+   * Culls the batches drawn in `scene` for `camera` and the shadow views; before the frame's render.
+   * `viewpoint`: the camera the main view is culled and its LODs picked with, when it is not the one that draws (frozenCull.ts).
+   */
+  cull(scene: Object3D, camera: Camera, minCasterTexels?: number, viewpoint?: Camera): void;
   shadowCasterStats(): {
     readonly instanced: readonly ShadowCasterCount[];
     readonly driven: readonly ShadowCasterCount[];
@@ -437,7 +440,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       coverSources.add(source);
       return () => { coverSources.delete(source); };
     },
-    cull(scene, camera, minCasterTexels = 0) {
+    cull(scene, camera, minCasterTexels = 0, viewpoint = camera) {
       lastBatches = [];
       lastViews = [];
       lastDraws = 0;
@@ -467,9 +470,13 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       const covers = [...coverSources].slice(0, MAX_COVER_VIEWS).map((source, index) => ({ entry: source.view(camera), layer: coverViewLayer(index) }));
       for (const { entry, layer } of covers) if (entry) entry.camera.layers.mask = (1 << layer) | (1 << COVER_LAYER);
       if (batches.size === 0 && groups.size === 0) return;
-      const planes = planesOf(camera);
-      if (!planes) return;
+      const planes = planesOf(viewpoint);
+      const drawnPlanes = viewpoint === camera ? planes : planesOf(camera);
+      if (!planes || !drawnPlanes) return;
       camera.getWorldPosition(position);
+      // Mirrors reflect what draws, even while the main view's cull is frozen elsewhere.
+      const drawn: InstanceCullView = { planes: drawnPlanes, origin: [position.x, position.y, position.z] };
+      viewpoint.getWorldPosition(position);
       const origin: [number, number, number] = [position.x, position.y, position.z];
       const main: GpuCullView = { planes, origin, role: "main", layer: MAIN_VIEW_LAYER };
       const views: GpuCullView[] = [main];
@@ -491,7 +498,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       const warmed: WarmedCamera[] = [];
       for (const [at, entry] of sources.entries()) {
         if (!entry?.active || cameras >= MAX_CAMERA_VIEWS) continue;
-        const own = entry.mirror ? mirrorCullView(main, entry.mirror) : (() => {
+        const own = entry.mirror ? mirrorCullView(drawn, entry.mirror) : (() => {
           const cameraPlanes = planesOf(entry.camera);
           if (!cameraPlanes) return null;
           entry.camera.getWorldPosition(position);

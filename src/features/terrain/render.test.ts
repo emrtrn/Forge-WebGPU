@@ -88,7 +88,7 @@ function harness(options: { tilesX: number; tilesZ: number; streams: boolean; ri
   const instance = binding.create(ctx);
   instance.actorsAdded?.([actor]);
   const camera = new PerspectiveCamera(44, 1, 0.1, 4000);
-  return { instance, actor, terrain, scene: ctx.scene, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera }) };
+  return { instance, actor, terrain, scene: ctx.scene, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera, cullCamera: camera }) };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

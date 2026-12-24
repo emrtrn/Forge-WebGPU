@@ -108,11 +108,11 @@ export default defineRenderBinding({
         }
       },
       sync(frame) {
-        if (frame.camera) frame.camera.getWorldPosition(cameraPosition);
-        plants.sync(frame, frame.dt, frame.camera ? cameraPosition : null);
-        if (!batches || !frame.camera) return;
+        if (frame.cullCamera) frame.cullCamera.getWorldPosition(cameraPosition);
+        plants.sync(frame, frame.dt, frame.cullCamera ? cameraPosition : null);
+        if (!batches || !frame.cullCamera) return;
         const quality = ctx.quality();
-        const fov = fovOf(frame.camera);
+        const fov = fovOf(frame.cullCamera);
         const signature = `${quality.foliageCullDistanceScale}|${fov}`;
         if (signature !== lastQuality) {
           lastQuality = signature;

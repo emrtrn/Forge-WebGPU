@@ -126,7 +126,7 @@ function harness(placements: Record<string, unknown>[], zones?: ZoneDrawing, mod
   } as unknown as RenderBindingContext;
   const instance = binding.create(ctx);
   instance.actorsAdded?.(actors);
-  const frame = () => instance.sync?.({ dt: 0, camera: null });
+  const frame = () => instance.sync?.({ dt: 0, camera: null, cullCamera: null });
   return { instance, actors, root, loaded, released, body, trim, materials, frame };
 }
 

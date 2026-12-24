@@ -33,6 +33,7 @@ import { effectiveDevicePixelRatio, resolveQualitySettings, type QualityExtensio
 import { createFrameCommands, type CommandDevice, type FrameCommandsOptions } from "../gpu/frameCommands.ts";
 import { probeMrtBudget, type MrtProbeResult, type ProbeDevice } from "../pipeline/mrtProbe.ts";
 import { createFramePipeline } from "../pipeline/renderPipeline.ts";
+import { FrozenCullPipeline, snapshotCamera } from "./frozenCull.ts";
 import { createShadowWarmup } from "./shadowWarmup.ts";
 import { compileCameraView, type WarmupWork } from "./cameraViewWarmup.ts";
 import { primeIndirectDraws } from "../gpu/indirectPrimer.ts";
@@ -157,6 +158,10 @@ export interface RenderHost {
   warmupProgress(): { completed: number; total: number; partial: number };
   setCamera(camera: Camera): void;
   readonly camera: Camera;
+  /** Debug (frozenCull.ts): from now on frames are culled, and LODs and streaming picked, with the camera as it is now, whatever draws; false: with the camera again. */
+  freezeCulling(frozen: boolean): void;
+  /** The camera culling is frozen at; null: it follows `camera`. */
+  readonly frozenCamera: Camera | null;
   /** Draws after every frame; null removes it. */
   setOverlay(overlay: RenderOverlay | null): void;
   /** The effective quality (profile, adaptive reductions); applies the pixel ratio next frame. */
@@ -310,6 +315,8 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     });
   };
   let camera: Camera = new PerspectiveCamera();
+  let frozenCamera: Camera | null = null;
+  const standardDrawing = renderer.drawingPipeline;
   let world: RenderWorld | null = null;
   let overlay: RenderOverlay | null = null;
   let previewSurface: HTMLElement | null = null;
@@ -530,10 +537,11 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     if (options.dev) canvas.dataset.forgeShadows = String(renderer.shadowMap.enabled);
     const submitted = performance.now();
     // Plan 5c R9b: each zoned batch's mode and the GPU-driven zone masks for this camera, before the LOD update and the cull read them.
-    world.zones?.update(camera);
+    const viewpoint = frozenCamera ?? camera;
+    world.zones?.update(viewpoint);
     gpuDriven.setZoneMasks(world.zones?.masks ?? null);
-    triangles.update(camera, quality.settings.foliageCullDistanceScale, world.zones ?? null);
-    gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels);
+    triangles.update(viewpoint, quality.settings.foliageCullDistanceScale, world.zones ?? null);
+    gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels, viewpoint);
     // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
     world.cover?.render(renderer, world.scene, camera);
     world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
@@ -603,6 +611,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
         features,
         name,
         camera: () => camera,
+        cullCamera: () => frozenCamera ?? camera,
         // The LOD path's readiness waits on compileAsync: only worlds that prepare take it.
         ...(featureOptions?.prepare === false ? {} : { prepare, warm: (work: WarmupWork) => enqueue(work), triangles, staticPath: () => staticPath }),
         ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
@@ -624,6 +633,14 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     },
     get camera() {
       return camera;
+    },
+    freezeCulling(frozen) {
+      if (frozen === (frozenCamera !== null)) return;
+      frozenCamera = frozen ? snapshotCamera(camera) : null;
+      renderer.drawingPipeline = frozenCamera ? new FrozenCullPipeline(() => camera, frozenCamera) : standardDrawing;
+    },
+    get frozenCamera() {
+      return frozenCamera;
     },
     resources: (name) => createWorldResources(cache, name, models, materials, terrains, textures, jsonAssets),
     setOverlay(next) {

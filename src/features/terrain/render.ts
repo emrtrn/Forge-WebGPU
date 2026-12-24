@@ -549,9 +549,10 @@ export default defineRenderBinding({
         }
       },
       sync(frame) {
-        if (!frame.camera) return;
-        frame.camera.getWorldPosition(camera);
-        frame.camera.updateMatrixWorld();
+        const viewpoint = frame.cullCamera;
+        if (!viewpoint) return;
+        viewpoint.getWorldPosition(camera);
+        viewpoint.updateMatrixWorld();
         let casters: ReturnType<typeof terrainShadowCasters> | null = null;
         const quality = ctx.quality();
         const shading = terrainShading(quality.terrainSurfaceResolution);
@@ -596,8 +597,8 @@ export default defineRenderBinding({
           }
           settleDemands(entry);
           casters ??= terrainShadowCasters(ctx.scene);
-          view.update(frame.camera, casters);
-          entry.roads?.sync(frame.camera);
+          view.update(viewpoint, casters, true, viewpoint !== frame.camera);
+          entry.roads?.sync(viewpoint);
           const stats = stream?.world.stats();
           const settled = (!stats || stats.queued + stats.inFlight === 0) && view.pendingUploads === 0;
           entry.settled = settled;

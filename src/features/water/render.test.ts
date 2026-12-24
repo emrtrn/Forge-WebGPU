@@ -36,7 +36,7 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
     expect(instance.deferFirstDraw?.()).toBe(false);
     const [mesh, surface] = register.mock.calls[0]!;
     const shape = lakeShapes(services).get(original.id)!;
-    const frame = () => instance.sync!({ dt: 0, camera: null });
+    const frame = () => instance.sync!({ dt: 0, camera: null, cullCamera: null });
     frame();
     expect(shape.iceAmount).toBe(0);
     weather.state.snowCoverage = 1;

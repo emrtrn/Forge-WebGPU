@@ -144,6 +144,8 @@ export interface RenderFrame {
   readonly dt: number;
   /** The camera the frame is drawn with; null before one is set. */
   readonly camera: Camera | null;
+  /** The camera to cull, stream and pick LODs with: `camera`, unless culling is frozen at an earlier one (host/frozenCull.ts). */
+  readonly cullCamera: Camera | null;
 }
 
 export interface RenderBindingInstance {

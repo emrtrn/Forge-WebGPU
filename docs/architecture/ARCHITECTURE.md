@@ -262,6 +262,9 @@ spike S2'nin TSL CDLOD'uyla salt çizilir; çok tile'lı terrain kamera çevresi
 akar (Forge'un akış çekirdeği, worker'da çözme, global haritadan uzak alan, görüş
 ve gölge frustum'u kesimi; görsel yükseklik collider'la G8 testleriyle eşleşir; su birikintisi `forge.puddle`, `reflector()` yansımasıyla; rapor §4.9 Faz 5a); görüntüleyicinin varsayılan kamerası
 ve `?debug` paneli (dinamik import; akan terrain'in tile haritası) var (rapor §4.9).
+Play'de F8 (dev ve `?debug`) culling'i, LOD'ları ve akışı o anki kamerada dondurur, simülasyonu
+durdurur, kamerayı serbest bırakır ve frustum'u çizer (`render/viewer/debug/cullingView.ts`,
+`render/host/frozenCull.ts`); ayıklayan render binding'i `frame.camera` değil `frame.cullCamera` okur.
 
 Statik detayın `detailFade` TSL maskesi yerleşim ölçeğini ve kaliteyi izler,
 gölgeyi de aynı pencerede çözer. Hücre başına batch bölmesi ölçümde draw call'u
