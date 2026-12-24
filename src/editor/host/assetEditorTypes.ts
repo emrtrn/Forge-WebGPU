@@ -16,6 +16,8 @@ export interface AssetEditorExtensionContext {
   edit(label: string, path: readonly (string | number)[], value: unknown, phase?: "input" | "commit"): void;
   preview(): AssetPreviewController | null;
   pickAsset(type: string | null): Promise<string | null>;
+  /** An address the page can show a texture asset's file from; null when there is no such picture. */
+  imageUrl(asset: string): Promise<string | null>;
   status(message: string): void;
 }
 export interface AssetEditorExtension {

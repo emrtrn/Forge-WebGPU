@@ -8,6 +8,27 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.44
+
+API: eea3df0a5ce4328a
+
+A widget can be a whole HUD panel. `ui.show(asset, { interactive: "hud" })`
+takes the mouse only where the widget stands (its buttons, and its top nodes
+with a background or a picture); a press there does not reach the game, one
+beside it does.
+
+New in a `forge.uiWidget` asset: the Image node, and a picture behind a Panel,
+Stack or Button (`image`, `fit`; with `slice` and `edge` it is a frame that
+stretches). A Button holds other nodes. `showWhen` and `enableWhen` follow a
+ViewModel field, `repeat` shows a node once for each entry of a list
+(`cards.#.name`). `overlay` stands a node over its parent, and there are
+`align`, `justify`, `grow`, `radius`, `bold` and the anchors `topCenter` and
+`bottomCenter`. Existing widgets look as before; their buttons now brighten
+under the cursor.
+
+`AssetEditorExtensionContext.imageUrl(asset)` is an address the page can show a
+texture asset from.
+
 ## 0.1.43
 
 API: bb6613060c11982e

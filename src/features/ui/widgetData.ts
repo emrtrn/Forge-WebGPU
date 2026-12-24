@@ -22,12 +22,23 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
     for (const node of data.nodes) {
       if (!node.id || node.parent !== parent || seen.has(node.id)) continue;
       seen.add(node.id);
-      const text: UiNode["props"][string] = node.bind && node.kind !== "ProgressBar" ? { bind: node.bind } :
+      const text: UiNode["props"][string] = node.bind && node.kind !== "ProgressBar" && node.kind !== "Image" ? { bind: node.bind } :
         node.localeKey ? { key: node.localeKey } : node.text;
       const props: UiNode["props"] = {
         text, fontSize: node.fontSize, gap: node.gap,
         ...(node.kind === "Stack" ? { direction: node.direction } : {}),
         ...(node.padding ? { padding: node.padding } : {}),
+        ...(node.align !== "stretch" ? { align: node.align } : {}),
+        ...(node.justify !== "start" ? { justify: node.justify } : {}),
+        ...(node.grow ? { grow: node.grow } : {}),
+        ...(node.radius ? { radius: node.radius } : {}),
+        ...(node.bold ? { fontWeight: "700" } : {}),
+        ...(node.kind === "Image" && node.bind ? { image: { bind: node.bind } } : node.image ? { image: node.image } : {}),
+        ...(node.kind === "Image" || node.image ? { fit: node.fit, slice: node.slice, edge: node.edge } : {}),
+        ...(node.showWhen ? { shown: { bind: node.showWhen } } : {}),
+        ...(node.enableWhen && node.kind === "Button" ? { enabled: { bind: node.enableWhen } } : {}),
+        ...(node.repeat && node.parent ? { repeat: node.repeat } : {}),
+        ...(node.overlay && node.parent ? { place: hudPlacement(node) } : {}),
         ...(node.opacity < 1 ? { opacity: node.opacity } : {}),
         ...(node.size[0] ? { width: node.size[0] } : {}),
         ...(node.size[1] ? { height: node.size[1] } : {}),
@@ -41,7 +52,7 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
       }
       nodes.push({
         id: node.id, widget: node.kind, props,
-        children: isUiContainerKind(node.kind) ? build(node.id, seen) : [],
+        children: isUiContainerKind(node.kind) || node.kind === "Button" ? build(node.id, seen) : [],
       });
     }
     return nodes;
@@ -50,13 +61,18 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
   return widget;
 }
 
-export function hudPlacement(node: Pick<WidgetNode, "anchor" | "offset">): Record<string, string> {
+export function hudPlacement(node: Pick<WidgetNode, "anchor" | "offset" | "size">): Record<string, string> {
   const [x, y] = node.offset;
   if (node.anchor === "stretch") return { position: "absolute", inset: `${y}px ${x}px` };
   if (node.anchor === "center") return {
     position: "absolute", left: `calc(50% + ${x}px)`, top: `calc(50% + ${y}px)`, transform: "translate(-50%, -50%)",
   };
-  const horizontal = node.anchor.endsWith("Right") ? "right" : "left";
   const vertical = node.anchor.startsWith("bottom") ? "bottom" : "top";
+  // From the middle there is only half the width left to fit into; it may take all of it.
+  if (node.anchor.endsWith("Center")) return {
+    width: node.size[0] ? `${node.size[0]}px` : "max-content", "max-width": "100%",
+    position: "absolute", left: `calc(50% + ${x}px)`, [vertical]: `${y}px`, transform: "translateX(-50%)",
+  };
+  const horizontal = node.anchor.endsWith("Right") ? "right" : "left";
   return { position: "absolute", [horizontal]: `${x}px`, [vertical]: `${y}px` };
 }

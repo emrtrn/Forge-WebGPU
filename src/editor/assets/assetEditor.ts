@@ -37,6 +37,7 @@ export interface AssetEditorOptions {
   readonly lookup: (guid: string) => EditableAsset | null;
   readonly createSiblingAsset: (source: EditableAsset, type: string, values: Readonly<Record<string, unknown>>) => Promise<string | null>;
   readonly status: (message: string) => void;
+  readonly imageUrl: AssetEditorExtensionContext["imageUrl"];
   readonly preview: (key: string, asset: EditableAsset, container: HTMLElement, edit: AssetEditorExtensionContext["edit"], status: (message: string) => void) => AssetPreviewController | null;
   readonly beforeSave?: (session: AssetSession) => string | null;
   readonly saved: (session: AssetSession) => Promise<void>;
@@ -139,7 +140,7 @@ export function createAssetEditor(options: AssetEditorOptions) {
       });
       if (species) fields.prepend(species.element);
       const ctx: AssetEditorExtensionContext = { document: doc, registry: options.registry, catalog: options.catalog, fields: adapter.fields, readOnly: !asset.writable,
-        value: opened.value, edit, preview: () => preview, pickAsset, status,
+        value: opened.value, edit, preview: () => preview, pickAsset, imageUrl: options.imageUrl, status,
       };
       extension = adapter.kind === "class" ? createClassTools(ctx, options.modelClipNames) : presentation?.tools?.(ctx) ?? null;
       if (extension) toolHost.append(extension.element);

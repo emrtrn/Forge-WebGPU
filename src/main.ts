@@ -60,6 +60,7 @@ import { createLocalStorageAdapter } from "./runtime/persistence/localStorageAda
 import { loadProjectLevel } from "./runtime/projectLevel.ts";
 import { createRuntimeQuality } from "./runtime/quality/runtimeQuality.ts";
 import { createSteppableScheduler } from "./runtime/steppableScheduler.ts";
+import { createImageUrls } from "./runtime/ui/imageUrls.ts";
 import { BrowserUiFrameKey } from "./runtime/ui/uiHost.ts";
 import gameModule from "virtual:forge/game-module";
 import type { GameModeDef } from "./runtime/gameModule.ts";
@@ -261,7 +262,7 @@ async function start(): Promise<void> {
     render,
     input: createBrowserInput(viewport, window),
     view: { aspect: () => viewport.clientWidth / viewport.clientHeight },
-    ui: { overlay, load: loadJsonAsset },
+    ui: { overlay, load: loadJsonAsset, image: createImageUrls(urls) },
     loadJsonAsset,
     dataAssetDirectory: urls,
     audio: {

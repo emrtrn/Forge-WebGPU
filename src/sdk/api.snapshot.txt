@@ -412,7 +412,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.43"
+const SDK_VERSION: "0.1.44"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -656,7 +656,7 @@ interface WidgetHandle
 interface WidgetOptions
   readonly anchor?: WidgetAnchor | undefined
   readonly area?: readonly [number, number, number, number] | null | undefined
-  readonly interactive?: boolean | undefined
+  readonly interactive?: boolean | "hud" | undefined
   readonly onMessage?: ((message: string, node: string) => void) | undefined
   readonly theme?: UiThemeDef | undefined
 
@@ -785,6 +785,7 @@ interface AssetEditorExtension
 
 interface AssetEditorExtensionContext
   edit: (label: string, path: readonly (string | number)[], value: unknown, phase?: "input" | "commit") => void
+  imageUrl: (asset: string) => Promise<string | null>
   pickAsset: (type: string | null) => Promise<string | null>
   preview: () => AssetPreviewController | null
   readonly catalog: AssetCatalog
@@ -876,7 +877,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.43"
+const SDK_VERSION: "0.1.44"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

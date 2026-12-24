@@ -14,7 +14,13 @@ export interface WidgetHandle {
 }
 
 export interface WidgetOptions {
-  readonly interactive?: boolean;
+  /**
+   * True: the widget takes the mouse everywhere on the view (a menu). "hud": only
+   * where it stands, its buttons and its top nodes with a background or a
+   * picture; a press there does not reach the game, one beside them does.
+   * Without it the widget never takes the mouse.
+   */
+  readonly interactive?: boolean | "hud";
   readonly onMessage?: (message: string, node: string) => void;
   readonly theme?: UiThemeDef;
   readonly anchor?: WidgetAnchor;

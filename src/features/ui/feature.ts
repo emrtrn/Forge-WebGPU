@@ -7,7 +7,7 @@ import { LocaleRegistry } from "../../engine/ui/uiLocale.ts";
 import { resolveWorldWidgetVisibility } from "../../engine/ui/uiWorldWidget.ts";
 import { UiServiceKey, type WidgetAnchor, type WidgetHandle } from "../../engine/ui/worldUi.ts";
 import { actorMatrix } from "../../engine/world/worldMatrices.ts";
-import { applyUiTheme, bindUiLocale, bindUiWidget, renderUiWidget } from "../../runtime/ui/uiDom.ts";
+import { applyUiTheme, bindUiLocale, bindUiWidget, renderUiWidget, UI_WIDGET_CSS, type RenderUiWidgetOptions } from "../../runtime/ui/uiDom.ts";
 import { BrowserUiFrameKey, BrowserUiHostKey } from "../../runtime/ui/uiHost.ts";
 import { UiWidget } from "./schema.ts";
 import { areaPlacement, hudPlacement, widgetFromData } from "./widgetData.ts";
@@ -25,6 +25,11 @@ export default defineFeature({
       const widgets = new Set<WidgetHandle>();
       const anchors = new Map<HTMLElement, WidgetAnchor>();
       let disposed = false;
+      const style = host?.overlay.ownerDocument.createElement("style");
+      if (style) {
+        style.textContent = UI_WIDGET_CSS;
+        host!.overlay.append(style);
+      }
       world.services.provide(BrowserUiFrameKey, {
         draw(project) {
           for (const [element, anchor] of anchors) {
@@ -59,7 +64,9 @@ export default defineFeature({
           if (!doc || disposed) return null;
           const widget = widgetFromData(doc);
           refreshSlots();
-          const view = renderUiWidget(widget, {
+          const hud = options?.interactive === "hud";
+          const rendering: RenderUiWidgetOptions = {
+            image: host.image, clickable: Boolean(options?.interactive),
             resolveLoc: (key, params) => locale.resolve(key, params),
             onAction(action, node) {
               if (action.type !== "message") return;
@@ -73,16 +80,24 @@ export default defineFeature({
               }
               options?.onMessage?.(action.message, node);
             },
-          });
+          };
+          const view = renderUiWidget(widget, rendering);
           Object.assign(view.element.style, { position: "absolute", inset: "0", color: "#fff", font: "16px system-ui, sans-serif",
-            pointerEvents: options?.interactive ? "auto" : "none" });
+            pointerEvents: options?.interactive && !hud ? "auto" : "none" });
+          if (hud) {
+            // The game hears the presses on the view around it: one on the widget is not also an
+            // order, and a button does not keep the keyboard.
+            view.element.addEventListener("pointerdown", (event) => event.stopPropagation());
+            view.element.addEventListener("mousedown", (event) => event.preventDefault());
+          }
           for (const node of doc.nodes) {
             const element = view.byId.get(node.id);
             if (!element) continue;
-            if (node.parent === "" && !options?.anchor) Object.assign(element.style, hudPlacement(node));
-            if (!options?.interactive) element.style.pointerEvents = "none";
+            if (node.parent !== "") continue;
+            if (!options?.anchor) Object.assign(element.style, hudPlacement(node));
+            if (hud && (node.image || node.background || node.backgroundToken)) element.style.pointerEvents = "auto";
           }
-          const unbind = bindUiWidget(view, widget, fields);
+          const unbind = bindUiWidget(view, widget, fields, { ...rendering, locale });
           const unbindLocale = bindUiLocale(view, widget, locale);
           if (options?.theme) applyUiTheme(view.element, options.theme);
           if (options?.anchor) {
@@ -110,6 +125,7 @@ export default defineFeature({
         dispose() {
           disposed = true;
           for (const widget of widgets) widget.dispose();
+          style?.remove();
           fields.clear();
         },
       };

@@ -12,11 +12,13 @@
  *      node).
  *
  * v1 widget set: Canvas, Panel, Stack, Text, Image, Button, ProgressBar.
- * v2 adds: Include (embeds another .ui.json asset inline).
+ * v2 adds: Include (embeds another .ui.json asset inline), a picture on any
+ * node, buttons with content and repeated nodes (`uiRepeat.ts`).
  */
 import {
   isUiContainerKind,
   readUiAction,
+  readUiBindingPath,
   readUiStaticNumber,
   readUiStaticString,
   readUiTextKey,
@@ -27,6 +29,7 @@ import {
 } from "./uiWidget.ts";
 import { tokenToCssVar } from "./uiTheme.ts";
 import { resolveUiA11yAttrs } from "./uiA11y.ts";
+import { uiRepeatPath } from "./uiRepeat.ts";
 
 /** Stable CSS suffix per widget kind (`Forge-ui-<suffix>`), decoupled from the enum casing. */
 const WIDGET_CSS_NAME: Record<UiWidgetKind, string> = {
@@ -54,16 +57,28 @@ export interface UiBuildOptions {
    * preview without a loaded locale table still shows something meaningful).
    */
   resolveLoc?: (key: string, params?: Record<string, string>) => string;
+  /** Shows the widget as it is authored: a repeated node once, a bound text as its path. */
+  preview?: boolean;
   _depth?: number;
 }
 
 const MAX_INCLUDE_DEPTH = 5;
 
+/** A texture asset on a node. */
+export interface UiPicture {
+  /** Absent while it comes from a binding. */
+  readonly asset?: string;
+  readonly fit: "contain" | "cover";
+  /** Set for a frame: this many pixels of the picture's edges are drawn `edge` pixels wide and the middle stretches. */
+  readonly slice?: number;
+  readonly edge: number;
+}
+
 /** Plain, DOM-free description of one rendered element (the renderer's IR). */
 export interface UiRenderNode {
   /** Authored {@link UiNode.id}; absent (empty) for synthetic nodes (e.g. progress fill). */
   nodeId: string;
-  widget: UiWidgetKind | "ProgressFill";
+  widget: UiWidgetKind | "ProgressFill" | "Repeat";
   tag: "div" | "button";
   className: string;
   /** CSS-named inline style props (e.g. `align-items`, `border-radius`). */
@@ -72,6 +87,7 @@ export interface UiRenderNode {
   attrs?: Record<string, string>;
   /** Text content for leaf nodes (Text/Button); undefined for containers. */
   text?: string;
+  picture?: UiPicture;
   /** Click action for interactive nodes (Button). */
   action?: UiAction;
   /** Synthetic nodes are not authored: skipped from the id→element map + data id. */
@@ -164,7 +180,21 @@ export function resolveInlineStyle(node: UiNode): Record<string, string> {
     const value = readUiStaticString(node, key);
     if (value !== undefined) style[css] = value;
   }
+  const place = node.props.place;
+  if (typeof place === "object" && place !== null && !Array.isArray(place)) {
+    for (const [css, value] of Object.entries(place)) if (typeof value === "string") style[css] = value;
+  }
   return style;
+}
+
+/** The node's picture; undefined without one. */
+export function readUiPicture(node: UiNode): UiPicture | undefined {
+  if (node.props.image === undefined) return undefined;
+  const asset = readUiStaticString(node, "image"), slice = readUiStaticNumber(node, "slice");
+  return {
+    ...(asset ? { asset } : {}), ...(slice ? { slice } : {}), edge: readUiStaticNumber(node, "edge") ?? 0,
+    fit: readUiStaticString(node, "fit") === "cover" ? "cover" : "contain",
+  };
 }
 
 /**
@@ -176,7 +206,8 @@ export function resolveInlineStyle(node: UiNode): Record<string, string> {
 function resolveNodeText(node: UiNode, opts: UiBuildOptions): string | undefined {
   const textKey = readUiTextKey(node, "text");
   if (textKey) return opts.resolveLoc ? opts.resolveLoc(textKey.key, textKey.params) : textKey.key;
-  return readUiStaticString(node, "text");
+  // In a preview there is no game to fill it in.
+  return readUiStaticString(node, "text") ?? (opts.preview ? readUiBindingPath(node, "text") : undefined);
 }
 
 function progressFillNode(node: UiNode): UiRenderNode {
@@ -240,15 +271,20 @@ export function buildUiRenderNode(node: UiNode, opts: UiBuildOptions = {}): UiRe
     };
   }
 
+  if (uiRepeatPath(node) && !opts.preview) {
+    return { nodeId: node.id, widget: "Repeat", tag: "div", className: "forge-ui-repeat", style: { display: "contents" }, children: [] };
+  }
+
   const style = resolveInlineStyle(node);
   const className = classNameFor(node);
+  const found = readUiPicture(node), picture = found ? { picture: found } : {};
   const resolvedAttrs = resolveUiA11yAttrs(node);
   const a11y = Object.keys(resolvedAttrs).length > 0 ? { attrs: resolvedAttrs } : {};
 
   if (node.widget === "Image") {
     const src = readUiStaticString(node, "src");
     if (src) style["background-image"] = `url(${JSON.stringify(src)})`;
-    return { nodeId: node.id, widget: "Image", tag: "div", className, style, ...a11y, children: [] };
+    return { nodeId: node.id, widget: "Image", tag: "div", className, style, ...picture, ...a11y, children: [] };
   }
 
   if (node.widget === "Text") {
@@ -272,10 +308,11 @@ export function buildUiRenderNode(node: UiNode, opts: UiBuildOptions = {}): UiRe
       tag: "button",
       className,
       style,
+      ...picture,
       ...a11y,
-      text: resolveNodeText(node, opts) ?? "Button",
+      ...(node.children.length > 0 ? {} : { text: resolveNodeText(node, opts) ?? "Button" }),
       ...(action ? { action } : {}),
-      children: [],
+      children: node.children.map((child) => buildUiRenderNode(child, opts)),
     };
   }
 
@@ -295,7 +332,7 @@ export function buildUiRenderNode(node: UiNode, opts: UiBuildOptions = {}): UiRe
   const children = isUiContainerKind(node.widget)
     ? node.children.map((child) => buildUiRenderNode(child, opts))
     : [];
-  return { nodeId: node.id, widget: node.widget, tag: "div", className, style, ...a11y, children };
+  return { nodeId: node.id, widget: node.widget, tag: "div", className, style, ...picture, ...a11y, children };
 }
 
 /** Pure: builds the full render tree for an asset (its root node). */

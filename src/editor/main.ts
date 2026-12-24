@@ -73,6 +73,7 @@ import { assetDocumentAdapter, type EditableAsset } from "./assets/assetDocument
 import type { AssetFile } from "../render/resources/assetUrls.ts";
 import { assembleLevel } from "../runtime/assembler.ts";
 import { createWorld, type World } from "../runtime/world.ts";
+import { createImageUrls } from "../runtime/ui/imageUrls.ts";
 import { createAssetDrop, type AssetDrop } from "./content/assetDrop.ts";
 import { createContentPanel } from "./content/contentPanel.ts";
 import { installContentStyle } from "./content/contentStyle.ts";
@@ -724,6 +725,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       document: doc, registry, client: options.client, catalog: assets, editors, modelClipNames,
       ...(options.validateData ? { validateData: options.validateData } : {}),
       status: (message) => shell.status(message),
+      imageUrl: createImageUrls(options.assetUrls),
       lookup: (id) => editableAsset(content.index().byId(id)),
       createSiblingAsset: async (source, type, values) => {
         const folder = source.file.slice(0, source.file.lastIndexOf("/"));

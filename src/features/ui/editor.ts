@@ -35,7 +35,7 @@ export default defineFeatureEditor({
       const update = () => {
         view?.dispose();
         const draft = data();
-        view = renderUiWidget(widgetFromData(draft));
+        view = renderUiWidget(widgetFromData(draft), { preview: true, image: (asset) => context.imageUrl(asset) });
         for (const node of draft.nodes) {
           const element = node.parent === "" ? view.byId.get(node.id) : null;
           if (!element) continue;
@@ -48,9 +48,13 @@ export default defineFeatureEditor({
       };
       viewport.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || context.readOnly) return;
-        const target = (event.target as HTMLElement).closest<HTMLElement>("[data-ui-id]");
         const draft = data();
-        const index = draft.nodes.findIndex((node) => node.id === target?.dataset.uiId && node.parent === "");
+        // What is inside a panel moves with it.
+        let target = (event.target as HTMLElement).closest<HTMLElement>("[data-ui-id]"), index = -1;
+        while (target && index < 0) {
+          index = draft.nodes.findIndex((node) => node.id === target!.dataset.uiId && node.parent === "");
+          if (index < 0) target = target.parentElement?.closest<HTMLElement>("[data-ui-id]") ?? null;
+        }
         if (index < 0 || !target) return;
         const node = draft.nodes[index]!;
         active = { id: event.pointerId, index, x: event.clientX, y: event.clientY, element: target, node, offset: [...node.offset] };
@@ -63,7 +67,7 @@ export default defineFeatureEditor({
           Math.round(active.node.offset[0] + (event.clientX - active.x) / scale * (active.node.anchor.endsWith("Right") ? -1 : 1)),
           Math.round(active.node.offset[1] + (event.clientY - active.y) / scale * (active.node.anchor.startsWith("bottom") ? -1 : 1)),
         ];
-        Object.assign(active.element.style, hudPlacement({ anchor: active.node.anchor, offset: active.offset }));
+        Object.assign(active.element.style, hudPlacement({ ...active.node, offset: active.offset }));
       });
       viewport.addEventListener("pointerup", (event) => {
         if (!active || active.id !== event.pointerId) return;
