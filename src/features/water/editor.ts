@@ -2,7 +2,8 @@ import { componentTypeTag } from "../../core/index.ts";
 import { defineFeatureEditor, type DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, RiverEcosystem, WaterStatusKey } from "./schema.ts";
-import { createLakeBrushDetails } from "./editorBrush.ts";
+import { createWaterBrushDetails } from "./editorBrush.ts";
+import { createReachDetails } from "./editorReaches.ts";
 import { createRiverLayerDetails } from "./editorRiver.ts";
 
 const types = [[Ocean, "Ocean"], [Lake, "Lake"], [River, "River"], [MirrorPlane, "Mirror Plane"], [ReflectiveSurface, "Reflective Surface"]] as const;
@@ -26,7 +27,13 @@ export default defineFeatureEditor({
     ...(type === Lake || type === Ocean || type === River ? { terrainLink: "water" } : {}),
     ...(type === Lake ? { lift: 0.05 } : {}),
   })),
-  details: { [LakeEcosystem.name]: createLakeBrushDetails, [RiverEcosystem.name]: createRiverLayerDetails,
+  details: { [LakeEcosystem.name]: (ctx) => createWaterBrushDetails(ctx, "lake"),
+    [RiverEcosystem.name]: (ctx) => {
+      const element = ctx.document.createElement("div");
+      const layers = createRiverLayerDetails(ctx), brush = createWaterBrushDetails(ctx, "river");
+      element.append(layers.element, createReachDetails(ctx), brush.element);
+      return { element, dispose() { layers.dispose?.(); brush.dispose?.(); } };
+    },
     ...Object.fromEntries([Ocean, Lake, River].map((type) => [type.name, (ctx: DetailsExtensionContext) => {
     const line = ctx.document.createElement("div");
     line.className = "detail-hint";

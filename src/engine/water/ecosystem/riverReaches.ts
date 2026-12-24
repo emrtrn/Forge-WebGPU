@@ -68,6 +68,18 @@ function endpoint(set: RiverHabitatSet, { x, z }: Point) {
   return ambiguous ? null : nearest;
 }
 
+export function riverReachEnd(set: RiverHabitatSet, point: Point) {
+  const hit = endpoint(set, point);
+  return hit && hit.chain !== 0xffff && Number.isFinite(hit.arc) ? hit : null;
+}
+
+export function riverReachProblem(a: ReturnType<typeof riverReachEnd>, b: ReturnType<typeof riverReachEnd>) {
+  if (!a || !b) return "no unambiguous river chain within 16 m";
+  if (a.chain !== b.chain) return "ends on different chains";
+  if (Math.abs(a.arc - b.arc) < 1) return "shorter than 1 m";
+  return null;
+}
+
 // Index by arc so that many short reaches still cost one pass over the habitat.
 // Interpolation spans at most 2 m of arc and one grid square in XZ.
 function boundSpans(set: RiverHabitatSet, spans: RiverSpan[], blend: number) {
@@ -109,14 +121,10 @@ export function resolveRiverReaches(set: RiverHabitatSet, reaches: readonly Rive
       continue;
     }
     seen.add(id);
-    const a = endpoint(set, from), b = endpoint(set, to);
-    if (!a || !b || a.chain === 0xffff || b.chain === 0xffff || !Number.isFinite(a.arc) || !Number.isFinite(b.arc)) {
-      problems.push({ id, reason: "no unambiguous river chain within 16 m" });
-    } else if (a.chain !== b.chain) {
-      problems.push({ id, reason: "ends on different chains" });
-    } else if (Math.abs(a.arc - b.arc) < 1) {
-      problems.push({ id, reason: "shorter than 1 m" });
-    } else {
+    const a = riverReachEnd(set, from), b = riverReachEnd(set, to);
+    const reason = riverReachProblem(a, b);
+    if (reason) problems.push({ id, reason });
+    else if (a && b) {
       spans.push({
         id, chain: a.chain, from: Math.min(a.arc, b.arc), to: Math.max(a.arc, b.arc),
         side: side === "both" ? 0 : (side === "right") === (a.arc < b.arc) ? 1 : -1,

@@ -2,14 +2,18 @@ import type { ActorId, Vec3 } from "../../core/index.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { editLakeBrushMask, lakeBrushDab, LAKE_BRUSH_CELL, type LakeBrushLayer } from "../../engine/water/ecosystem/lakeBrushMask.ts";
+import { RiverHabitatFlag } from "../../engine/water/ecosystem/riverHabitat.ts";
+import { sampleRiverSet, type RiverHabitatSet } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import type { LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
-import type { LakeBrushRequest, LakeBrushTarget } from "../../features/water/editorBrush.ts";
+import type { WaterBrushRequest, WaterBrushTarget } from "../../features/water/editorBrush.ts";
 import { terrainRayHit, type LandscapeToolPointer, type LandscapeToolViewport } from "./landscapeTool.ts";
 
 interface BrushOptions {
   readonly viewport: Pick<LandscapeToolViewport, "pointerRay" | "setBrushCursor">;
   readonly terrain: (id: ActorId) => EditableTerrain | undefined;
   readonly shape: (id: ActorId) => LakeShape | null;
+  readonly river: (id: ActorId, notify: boolean) => RiverHabitatSet | null;
+  readonly stopReach: () => void;
   readonly selected: () => readonly ActorId[];
   readonly layers: (profile: string) => Promise<readonly string[]>;
   readonly status: (message: string, tone?: "info" | "warning") => void;
@@ -22,8 +26,8 @@ interface Stroke {
   previous: Vec3 | null;
 }
 
-export function createLakeEcosystemBrush(options: BrushOptions) {
-  let request: LakeBrushRequest | null = null;
+export function createWaterEcosystemBrush(options: BrushOptions) {
+  let request: WaterBrushRequest | null = null;
   let stroke: Stroke | null = null;
   const profiles = new Map<string, Promise<readonly string[]>>();
   const cancel = () => { stroke = null; options.viewport.setBrushCursor(null); };
@@ -38,14 +42,23 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
     if (!selected(request.actor) || value.enabled !== true || value.profile !== request.profile) { stop(); return null; }
     return request;
   };
-  const locate = (actor: ActorId, event: LandscapeToolPointer) => {
-    const shape = options.shape(actor);
-    const terrain = shape && options.terrain(shape.terrain);
+  const surface = ({ actor, kind }: WaterBrushRequest, notify = false) =>
+    kind === "lake" ? options.shape(actor) : options.river(actor, notify);
+  const level = (shape: LakeShape | RiverHabitatSet, x: number, z: number) => {
+    if ("input" in shape) {
+      const { min, nx, nz, spacing, level } = shape.input;
+      return x < min[0] || x > min[0] + nx * spacing || z < min[1] || z > min[1] + nz * spacing ? null : level;
+    }
+    const hit = sampleRiverSet(shape, x, z);
+    return hit && !(hit.flags & RiverHabitatFlag.unknown) && Number.isFinite(hit.level) ? hit.level : null;
+  };
+  const locate = (active: WaterBrushRequest, event: LandscapeToolPointer, notify = false) => {
+    const shape = surface(active, notify);
+    const terrain = shape && options.terrain(shape.terrain as ActorId);
     const ray = options.viewport.pointerRay(event.clientX, event.clientY);
     const point = terrain && ray ? terrainRayHit(terrain, ray) : null;
     if (!shape || !terrain || !point) return null;
-    const { min, nx, nz, spacing } = shape.input;
-    if (point[0] < min[0] || point[0] > min[0] + nx * spacing || point[2] < min[1] || point[2] > min[1] + nz * spacing) return null;
+    if (level(shape, point[0], point[2]) === null) return null;
     return { shape, terrain, point };
   };
   const preview = (hit: ReturnType<typeof locate>, radius: number): void => {
@@ -54,7 +67,7 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
     options.viewport.setBrushCursor(Array.from({ length: 48 }, (_, i): Vec3 => {
       const angle = i * Math.PI / 24;
       const x = point[0] + Math.cos(angle) * radius, z = point[2] + Math.sin(angle) * radius;
-      const y = Math.max(shape.input.level, terrainHeightAt(world.def, world, x, z) ?? point[1]);
+      const y = Math.max("input" in shape ? shape.input.level : level(shape, x, z) ?? -Infinity, terrainHeightAt(world.def, world, x, z) ?? point[1]);
       return [x, y + 0.08, z];
     }));
   };
@@ -69,7 +82,8 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
   };
   return {
     get active() { return valid() !== null; },
-    get(target: LakeBrushTarget) {
+    changed() { valid(); },
+    get(target: WaterBrushTarget) {
       const active = valid();
       return active?.actor === target.actor && active.key === target.key ? active : null;
     },
@@ -82,9 +96,11 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
       return pending;
     },
     invalidateProfile(profile: string) { profiles.delete(profile); },
-    start(next: LakeBrushRequest) {
-      if (!selected(next.actor)) { options.status("Fırça için tek bir göl seçin.", "warning"); return false; }
-      if (!options.shape(next.actor)) { options.status("Gölün su yüzeyi hazır olduğunda fırçayı başlatın.", "warning"); return false; }
+    start(next: WaterBrushRequest) {
+      if (!selected(next.actor)) { options.status("Fırça için tek bir su kütlesi seçin.", "warning"); return false; }
+      if (next.kind === "lake" && !options.shape(next.actor)) { options.status("Gölün su yüzeyi hazır olduğunda fırçayı başlatın.", "warning"); return false; }
+      options.stopReach();
+      if (next.kind === "river") surface(next, true);
       request = next;
       return true;
     },
@@ -93,7 +109,7 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
     pointerDown(event: LandscapeToolPointer) {
       const active = valid();
       if (!active || event.button !== 0 || event.altKey) return false;
-      const hit = locate(active.actor, event);
+      const hit = locate(active, event, true);
       if (hit && !stroke) {
         stroke = { pointer: event.pointerId, shapeVersion: hit.shape.version, cells: new Set(), previous: null };
         sample(stroke, hit.point, active.radius);
@@ -104,7 +120,7 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
     pointerMove(event: LandscapeToolPointer) {
       const active = valid();
       if (!active) return false;
-      const hit = locate(active.actor, event);
+      const hit = locate(active, event);
       if (stroke?.pointer === event.pointerId) {
         if (hit?.shape.version === stroke.shapeVersion) sample(stroke, hit.point, active.radius);
         else stroke.previous = null;
@@ -116,7 +132,15 @@ export function createLakeEcosystemBrush(options: BrushOptions) {
       const active = valid(), drag = stroke;
       if (!active || !drag || drag.pointer !== event.pointerId) return false;
       stroke = null;
-      if (options.shape(active.actor)?.version !== drag.shapeVersion) return true;
+      const shape = surface(active);
+      if (!shape || shape.version !== drag.shapeVersion) return true;
+      if ("patches" in shape) {
+        // Clip the whole dab, including interpolated cells at the edge of a patch.
+        for (const key of drag.cells) {
+          const [x, z] = key.split(",").map(n => (Number(n) + 0.5) * LAKE_BRUSH_CELL);
+          if (level(shape, x!, z!) === null) drag.cells.delete(key);
+        }
+      }
       const prior = active.value().brushMask as readonly LakeBrushLayer[] | undefined ?? [];
       const next = editLakeBrushMask(prior, active.layer, active.mode, drag.cells);
       if (next !== prior) active.commit(next);

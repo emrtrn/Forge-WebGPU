@@ -332,6 +332,12 @@ const withoutLakeBed = (data: JsonObject): JsonObject => {
   return rest;
 };
 
+const brushMask = array(object({
+  layer: text({ label: "Layer ID", hint: "Boş değer bütün katmanların yasak alanıdır." }),
+  paint: text({ multiline: true, label: "Painted Cells" }),
+  erase: text({ multiline: true, label: "Erased Cells" }),
+}, { label: "Mask" }), { label: "Brush Mask Data", hint: "Fırçanın arazide kaydettiği 2 m hücreler. Hücre koordinatları x,z biçiminde boşlukla ayrılır." });
+
 export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
   enabled: bool({ default: true, label: "Enable", hint: "Gölün çevresinde prosedürel ekosistem üretilir." }),
   profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
@@ -339,11 +345,7 @@ export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
   density: categoryDensity(LAKE_ECOSYSTEM_CATEGORIES, categoryLabels),
   layerDensity: layerDensity("Bu göldeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
-  brushMask: array(object({
-    layer: text({ label: "Layer ID", hint: "Boş değer bütün katmanların yasak alanıdır." }),
-    paint: text({ multiline: true, label: "Painted Cells" }),
-    erase: text({ multiline: true, label: "Erased Cells" }),
-  }, { label: "Mask" }), { label: "Brush Mask Data", hint: "Fırçanın arazide kaydettiği 2 m hücreler. Hücre koordinatları x,z biçiminde boşlukla ayrılır." }),
+  brushMask,
 }, { label: "Lake Ecosystem", hint: "Gölün kıyısı, sığ suyu, yüzeyi ve dibi için prosedürel bitki ve nesne.", migrations: { 1: singleLakeBedMaterial, 2: withoutLakeBed } });
 
 export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
@@ -415,6 +417,7 @@ export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
   layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
   reaches: array(riverReach, { label: "Reaches", hint: "Yerel ayarlar. Çakışan kesimlerde listedeki son etkin kesim önceliklidir." }),
+  brushMask,
   reachBlend: num({ min: 0, max: 60, default: 12, label: "Reach Blend (m)", hint: "Kesim uçlarında iki desenin karıştığı aralığın uzunluğu. 0 keskin geçiş yapar." }),
   bendInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Curvature Influence", hint: "Nehir kıvrımının yerleşime etkisi. 0 kıvrımı yok sayar, 1 profilin kıvrım bandını kullanır." }),
   shelterInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Shelter Influence", hint: "Akıştan korunmanın yerleşime etkisi. 0 korunağı yok sayar, 1 profilin korunak bandını kullanır." }),

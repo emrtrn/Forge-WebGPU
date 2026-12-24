@@ -12,8 +12,8 @@ type Instances = Record<string, { count: number; digest: number }>;
 
 test.beforeAll(() => writeRiverEcosystemLevel(smokeProject()));
 
-const savedEcosystem = (): Record<string, unknown> | undefined => {
-  const { actors } = JSON.parse(readFileSync(projectPath(`${LEVEL}/level.json`), "utf8")) as { actors: { id: string; components: Record<string, Record<string, unknown>> }[] };
+const savedEcosystem = (level = LEVEL): Record<string, unknown> | undefined => {
+  const { actors } = JSON.parse(readFileSync(projectPath(`${level}/level.json`), "utf8")) as { actors: { id: string; components: Record<string, Record<string, unknown>> }[] };
   return actors.find(({ id }) => id === RIVER)?.components.riverEcosystem;
 };
 
@@ -23,7 +23,10 @@ async function play(page: Page): Promise<Instances> {
   await page.getByTestId("editor-play").click();
   const game = await popup;
   const errors = watchErrors(game, [/^404 GET \/__forge\/read\?path=[^&]*%2Fcells\.json&play=/]);
-  await expect(game.locator(`canvas[data-forge-backend="${BACKEND}"]`)).toBeVisible({ timeout: READY });
+  const canvas = game.locator(`canvas[data-forge-backend="${BACKEND}"]`);
+  await expect(canvas).toBeVisible({ timeout: READY });
+  // Pending counts only existing rings. The terrain can settle before the river has a ring.
+  await expect(canvas).toHaveAttribute("data-forge-ready", "1", { timeout: READY });
   const look = () => game.evaluate(async (river) => {
     const dev = (window as unknown as { __forgeDev?: {
       waterResult(id: string): Promise<string | undefined>;
@@ -38,7 +41,7 @@ async function play(page: Page): Promise<Instances> {
     const previous = JSON.stringify(last);
     last = await look();
     return last !== null && JSON.stringify(last) === previous;
-  }, { timeout: READY, intervals: [1500] }).toBe(true);
+  }, { timeout: READY, intervals: [500] }).toBe(true);
   expect(errors).toEqual([]);
   await game.close();
   return last!;
@@ -164,6 +167,75 @@ test("a river ecosystem survives Undo, Save, reload and Play with the same plant
   errors.push(...await openEditor(page, { level: LEVEL, drawn: true }));
   expect(errors).toEqual([]);
   expect(reloadErrors).toEqual([]);
+});
+
+test("river reach and brush edits survive Undo, Save, reload and Play", async ({ page }) => {
+  testBudget(600_000);
+  const level = `${LEVEL}-reach`;
+  writeRiverEcosystemLevel(smokeProject(), level, PROFILE);
+  await page.addInitScript(level => {
+    const half = Math.atan2(40, 4) / 2;
+    localStorage.setItem(`forge.editor.cameraPose.${encodeURIComponent(`Starter/${level}`)}`, JSON.stringify({
+      position: [22, 55, 44], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)], up: [0, 1, 0],
+    }));
+  }, level);
+  const errors = await openEditor(page, { level, drawn: true });
+  const id = (key: string) => page.getByTestId(key);
+  await named(page, "Test River").click();
+  await expect(id("water-status")).toHaveText("Hazır.", { timeout: READY });
+  const box = (await id("forge-canvas").boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2, dx = box.height * 0.3;
+  await id("river-reach-add").click();
+  await page.mouse.click(x - dx, y);
+  await page.mouse.click(x + dx, y);
+  const density = id("detail-riverEcosystem-reaches[0].density.reeds");
+  await expect(density).toHaveValue("1");
+  const reach = await id("river-reach-picker").inputValue();
+  await id("editor-undo").click();
+  await expect(density).toHaveCount(0);
+  await id("editor-redo").click();
+  await expect(id("river-reach-picker")).toHaveValue(reach);
+  const save = async (expected: Record<string, unknown>) => {
+    await id("editor-save").click();
+    await expect.poll(() => savedEcosystem(level)).toMatchObject(expected);
+  };
+  await save({ reaches: [{ id: reach }] });
+  const full = WEBGPU ? await play(page) : null;
+  await density.fill("0");
+  await density.press("Tab");
+  await save({ reaches: [{ density: { reeds: 0 } }] });
+  if (full) {
+    const thin = await play(page);
+    const changed = Object.keys(full).filter(key => thin[key]?.count !== full[key]!.count);
+    expect(changed).toHaveLength(1);
+    expect(thin[changed[0]!]!.count).toBeGreaterThan(0);
+    expect(thin[changed[0]!]!.count).toBeLessThan(full[changed[0]!]!.count);
+  }
+  // The fixture has only one category. Restore it so the new variation is visible.
+  await density.fill("1");
+  await density.press("Tab");
+  await id("river-reach-regenerate").click();
+  await save({ reaches: [{ id: reach, variation: 1, density: { reeds: 1 } }] });
+  const varied = WEBGPU ? await play(page) : null;
+  if (varied) expect(varied).not.toEqual(full);
+  await id("river-brush-mode").selectOption("erase");
+  await id("river-brush-layer").selectOption("sedge");
+  await id("river-brush-radius").fill("12");
+  await id("river-brush-toggle").click();
+  await page.mouse.move(x - dx / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(id("detail-riverEcosystem-brushMask[0].erase")).toHaveValue(/-?\d+,-?\d+/);
+  await id("river-brush-toggle").click();
+  await save({ brushMask: [{ layer: "sedge", erase: expect.stringMatching(/\d/) }] });
+  const erased = WEBGPU ? await play(page) : null;
+  if (varied && erased) expect(total(erased)).toBeLessThan(total(varied));
+  errors.push(...await openEditor(page, { level, drawn: true }));
+  await named(page, "Test River").click();
+  await expect(id("river-reach-picker")).toHaveValue(reach);
+  if (erased) expect(await play(page)).toEqual(erased);
+  expect(errors).toEqual([]);
 });
 
 test("a missing river profile leaves settings from forge edit intact", async ({ page }) => {

@@ -113,9 +113,12 @@ import { createLandscapeEditing } from "./landscape/landscapeViewSettings.ts";
 import { createLandscapeLayers, LandscapeLayersKey } from "./landscape/landscapeLayers.ts";
 import { createLandscapeTerrain, LandscapeTerrainKey } from "./landscape/landscapeTerrain.ts";
 import { createLakeBedAuthoring } from "./landscape/lakeBedAuthoring.ts";
-import { createLakeEcosystemBrush } from "./landscape/lakeEcosystemBrush.ts";
+import { createWaterEcosystemBrush } from "./landscape/lakeEcosystemBrush.ts";
+import { createRiverReachTool } from "./landscape/riverReachTool.ts";
+import { riverShapes } from "../engine/water/ecosystem/riverShapes.ts";
+import { RiverReachToolKey } from "../features/water/editorReaches.ts";
 import { LakeBedAuthoringKey, LakeEcosystemProfileAssetType, RiverEcosystemProfileAssetType, type LakeEcosystemProfileData } from "../features/water/schema.ts";
-import { LakeEcosystemBrushKey } from "../features/water/editorBrush.ts";
+import { WaterEcosystemBrushKey } from "../features/water/editorBrush.ts";
 import { createRiverEcosystemLayers, RiverEcosystemLayersKey } from "../features/water/editorRiver.ts";
 import { LakeShapesKey } from "../engine/water/ecosystem/lakeShapes.ts";
 import { resourceKey } from "../render/resources/resourceCache.ts";
@@ -240,7 +243,8 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     let editor: EditorSession | null = null;
     let tools: TransformTools | null = null;
     let landscape: LandscapeTool | null = null;
-    let lakeBrush: ReturnType<typeof createLakeEcosystemBrush> | null = null;
+    let waterBrush: ReturnType<typeof createWaterEcosystemBrush> | null = null;
+    let reaches: ReturnType<typeof createRiverReachTool> | null = null;
     let splineTool: LandscapeSplineTool | null = null;
     let gameplaySpline: ReturnType<typeof createGameplaySplineTool> | null = null;
     let foliageTools: FoliageTools | null = null;
@@ -272,10 +276,11 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
         } else editor.selection.set(actor ? [actor] : []);
       },
       // A spline point's gizmo stands in for the terrain's (5d step 5); a Foliage tool owns the left button, no gizmo then (5d step 6).
-      gizmo: () => (lakeBrush?.active || foliageTools?.active ? null : (gameplaySpline?.gizmo() ?? splineTool?.gizmo() ?? tools?.gizmo() ?? null)),
+      gizmo: () => (waterBrush?.active || reaches?.mode || foliageTools?.active ? null : (gameplaySpline?.gizmo() ?? splineTool?.gizmo() ?? tools?.gizmo() ?? null)),
       // A gizmo handle first, then the Landscape spline tool or brush on the selected terrain (5d), then the selection click.
       onPointerDown: (event) => {
-        if (lakeBrush?.active) return lakeBrush.pointerDown(event);
+        if (waterBrush?.active) return waterBrush.pointerDown(event);
+        if (reaches?.mode) return reaches.pointerDown(event);
         if (foliageTools?.active) return foliageTools.pointerDown(event);
         const pointTool = gameplaySpline?.gizmo() ? gameplaySpline : splineTool?.gizmo() ? splineTool : null;
         return (pointTool ? pointTool.grab(event) : tools?.pointerDown(event) ?? false) || (gameplaySpline?.pointerDown(event) ?? false)
@@ -283,16 +288,18 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       },
       // A gizmo drag keeps its moves (the brush ring would take them over the selected terrain).
       onPointerMove: (event) => {
-        if (lakeBrush?.pointerMove(event) || foliageTools?.pointerMove(event)) return null;
+        if (waterBrush?.pointerMove(event) || reaches?.pointerMove(event) || foliageTools?.pointerMove(event)) return null;
         if (gameplaySpline?.dragging || gameplaySpline?.gizmo()) return gameplaySpline.pointerMove(event);
         if (splineTool && !tools?.dragging && (splineTool.dragging || splineTool.gizmo())) return splineTool.pointerMove(event);
         return tools?.dragging ? tools.pointerMove(event) : landscape?.pointerMove(event) ? null : (tools?.pointerMove(event) ?? null);
       },
       onPointerUp: (event) => {
-        if (!lakeBrush?.pointerUp(event) && !foliageTools?.pointerUp(event) && !gameplaySpline?.pointerUp(event) && !splineTool?.pointerUp(event) && !landscape?.pointerUp(event)) tools?.pointerUp(event);
+        if (waterBrush?.pointerUp(event) || reaches?.pointerUp(event)) return;
+        if (!foliageTools?.pointerUp(event) && !gameplaySpline?.pointerUp(event) && !splineTool?.pointerUp(event) && !landscape?.pointerUp(event)) tools?.pointerUp(event);
       },
       onPointerCancel: () => {
-        lakeBrush?.cancel();
+        waterBrush?.cancel();
+        reaches?.stop();
         foliageTools?.cancel();
         gameplaySpline?.cancel();
         splineTool?.cancel();
@@ -561,13 +568,22 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       return asset ? (await options.client.read(asset.file))?.text : undefined;
     });
     world.services.provide(RiverEcosystemLayersKey, riverLayers);
+    let terrainOverlay: SplineOverlayView | null = null, routeOverlay: SplineOverlayView | null = null, reachOverlay: SplineOverlayView | null = null;
+    const drawSplines = () => viewport.setSplineOverlay(reachOverlay ?? routeOverlay ?? terrainOverlay);
     if (levelFolder?.writable ?? !options.readOnly) {
-      lakeBrush = createLakeEcosystemBrush({
-        viewport,
-        terrain: (id) => terrainEditing.find(id),
-        shape: (id) => world?.services.get(LakeShapesKey)?.get(id) ?? null,
+      const waterTools = {
+        terrain: (id: ActorId) => terrainEditing.find(id),
         selected: () => session.selection.ids(),
-        status: (message, tone) => shell.status(message, tone),
+        status: (message: string, tone?: "warning" | "info") => shell.status(message, tone),
+      };
+      reaches = createRiverReachTool({
+        ...waterTools, rivers: riverShapes(world.services), stopBrush: () => waterBrush?.stop(),
+        viewport: { ...viewport, setSplineOverlay(view) { reachOverlay = view; drawSplines(); } },
+      });
+      world.services.provide(RiverReachToolKey, reaches);
+      waterBrush = createWaterEcosystemBrush({
+        ...waterTools, viewport, river: reaches.habitat, stopReach: reaches.stop,
+        shape: (id) => world?.services.get(LakeShapesKey)?.get(id) ?? null,
         layers: async (profile) => {
           const asset = content.index().byId(profile);
           const file = asset && await options.client.read(asset.file);
@@ -577,7 +593,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
           return [...new Set((value as unknown as LakeEcosystemProfileData).layers.map(({ id }) => id).filter(Boolean))];
         },
       });
-      world.services.provide(LakeEcosystemBrushKey, lakeBrush);
+      world.services.provide(WaterEcosystemBrushKey, waterBrush);
     }
     tools = createTransformTools({ editor: session, viewport, storage: pageStorage(doc), status: (message, tone) => shell.status(message, tone), duplicate: (coalesce) => editCommands.duplicateForDrag(coalesce) });
     // Landscape splines (plan 5d step 5): the Details' actions and the viewport tool.
@@ -587,8 +603,6 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     });
     world.services.provide(LandscapeSplinesKey, landscapeSplines);
     const transformTools = tools;
-    let terrainOverlay: SplineOverlayView | null = null, routeOverlay: SplineOverlayView | null = null;
-    const drawSplines = () => viewport.setSplineOverlay(routeOverlay ?? terrainOverlay);
     splineTool = createLandscapeSplineTool({
       editor: session, editing: terrainEditing, splines: landscapeSplines,
       viewport: { ...viewport, setSplineOverlay(view) { terrainOverlay = view; drawSplines(); } },
@@ -599,11 +613,16 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       viewport: { ...viewport, setSplineOverlay(view) { routeOverlay = view; drawSplines(); } },
       snap: () => transformTools.snap, gizmoShown: () => transformTools.tool !== "select",
     });
-    frameListeners.add(() => { splineTool?.update(); gameplaySpline?.update(); });
+    frameListeners.add(() => { splineTool?.update(); gameplaySpline?.update(); reaches?.update(); });
     // An undo, another edit or Escape under a point drag: the drag's start is stale.
-    session.onChange(() => { splineTool?.cancel(); gameplaySpline?.cancel(); });
+    session.onChange(() => {
+      splineTool?.cancel();
+      gameplaySpline?.cancel();
+      reaches?.changed();
+      waterBrush?.changed();
+    });
     doc.addEventListener("keydown", (event) => {
-      if (event.code === "Escape" && (gameplaySpline?.cancel() || splineTool?.cancel())) event.preventDefault();
+      if (event.code === "Escape" && (reaches?.stop() || gameplaySpline?.cancel() || splineTool?.cancel())) event.preventDefault();
     });
     shell.attachTools(tools, () => viewport.camera.navigating);
     const play = createEditorPlay({
@@ -802,7 +821,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       else if (type === "forge.material") viewport.host?.cache.evictMaterial(guid);
       // JSON assets a binding reads as documents (`forge.foliageType`): `json:<guid>`.
       viewport.host?.cache.evict(`json:${guid}`);
-      if (type === LakeEcosystemProfileAssetType.name) lakeBrush?.invalidateProfile(guid);
+      if (type === LakeEcosystemProfileAssetType.name) waterBrush?.invalidateProfile(guid);
       if (type === RiverEcosystemProfileAssetType.name) riverLayers.invalidateProfile(guid);
       if (type === FOLIAGE_TYPE) { foliageTypes.forget(guid); foliageEdits.restream(); }
       const references = new Set([guid]);

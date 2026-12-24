@@ -24,6 +24,7 @@ export interface RiverEcosystemInput {
   readonly bendInfluence?: number;
   readonly shelterInfluence?: number;
   readonly reaches?: readonly RiverReach[];
+  readonly brushMask?: NonNullable<LakeEcosystemInput["brushMask"]>;
   readonly reachBlend?: number;
 }
 

@@ -6,6 +6,7 @@ import { foliageWaterMask, generateFoliageCell, worldTerrainFoliageSurface } fro
 import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
 import { finishWork } from "../../work/cooperativeWork.ts";
 import { buildRiverWaterRibbon } from "../riverRibbon.ts";
+import { editLakeBrushMask, lakeBrushDab, type LakeBrushLayer } from "./lakeBrushMask.ts";
 import { resolveLakeEcosystemAround } from "./lakeEcosystemRules.ts";
 import { riverEcosystemRules, type RiverEcosystemLayerInput } from "./riverEcosystemRules.ts";
 import { riverHabitatSetSteps, sampleRiverSet } from "./riverHabitatSet.ts";
@@ -49,18 +50,18 @@ const layers = [
 ];
 const type = { ...normalizeFoliageTypeParams({ randomYaw: true }), footprint: Array(16).fill(0.4) };
 
-function compile(reaches: RiverReach[], profile = layers) {
+function compile(reaches: RiverReach[], profile = layers, brushMask: readonly LakeBrushLayer[] = []) {
   const { spans, problems } = resolveRiverReaches(set, reaches);
   assert.deepEqual(problems, []);
-  const result = riverEcosystemRules("brook", { ...ecosystem, reaches }, profile, spans);
+  const result = riverEcosystemRules("brook", { ...ecosystem, reaches, brushMask }, profile, spans);
   return resolveLakeEcosystemAround(structuredClone(result.rules), () => type).rules;
 }
 
-function grow(rules: ReturnType<typeof compile>, maxInstances = 4096) {
+function grow(rules: ReturnType<typeof compile>, maxInstances = 4096, land = surface) {
   return rules.flatMap(({ rule, layer }) => {
     const rows: { layer: string; owner: number; x: number; z: number; matrix: string }[] = [];
     for (let cellX = 0; cellX < 6; cellX++) for (let cellZ = 0; cellZ < 2; cellZ++) {
-      const { matrices, count } = generateFoliageCell(rule, type, surface, { cellX, cellZ, cellSize: 16, keepFraction: 1, maxInstances });
+      const { matrices, count } = generateFoliageCell(rule, type, land, { cellX, cellZ, cellSize: 16, keepFraction: 1, maxInstances });
       for (let i = 0; i < count; i++) {
         const m = matrices.subarray(i * 16, i * 16 + 16);
         rows.push({ layer, owner: rule.water!.reach?.own ?? -1, x: m[12]!, z: m[14]!, matrix: layer + "/" + m.join(",") });
@@ -104,6 +105,38 @@ test("density and variation change the reach locally, keeping distant transforms
     else if (variation) assert.notDeepEqual(local, original);
     else assert.ok(gain < 1 ? local.length < original.length : local.length > original.length);
   }
+});
+
+test("a brush crossing a reach boundary only changes eligible cells of its layer and feeds dependent anchors", () => {
+  const cells = new Set<string>();
+  lakeBrushDab(cells, 32, line(32), 14);
+  const inside = ({ layer, x, z }: { layer: string; x: number; z: number }) =>
+    layer === "grass" && cells.has(`${Math.floor(x / 2)},${Math.floor(z / 2)}`);
+  const base = grow(compile([reach]));
+  const erased = grow(compile([reach], layers, editLakeBrushMask([], "grass", "erase", cells)));
+  const paint = editLakeBrushMask([], "grass", "paint", cells);
+  const painted = grow(compile([reach], layers, paint));
+  assert.deepEqual(matrices(erased), matrices(base.filter(row => !inside(row))));
+  assert.deepEqual(matrices(painted.filter(row => !inside(row))), matrices(erased));
+  for (const owner of [-1, 0]) {
+    const count = (rows: typeof base) => rows.filter(row => inside(row) && row.owner === owner).length;
+    assert.ok(count(painted) > count(base) && count(base) > 0);
+  }
+  // Matrix translations are Float32. Rehashing them can cross a millimetre rounding boundary.
+  assert.deepEqual(matrices(painted), matrices(grow(compile([], layers, paint))));
+  const owners = new Map(painted.filter(inside).map(row => [[row.x, row.z].join(), row.owner]));
+  for (const row of base.filter(inside)) assert.equal(owners.get([row.x, row.z].join()), row.owner);
+  for (const row of painted.filter(inside)) {
+    const sample = sampleRiverSet(set, row.x, row.z)!;
+    assert.ok(sample.distance > -6.25 && sample.distance < 1.25);
+  }
+  const anchors = compile([reach], layers, editLakeBrushMask([], "tree", "erase", cells));
+  for (const { rule } of anchors.filter(r => r.layer === "roots")) {
+    assert.ok(rule.attached?.some(a => a.rule.lakeMask?.erase));
+  }
+  const blocked = grow(compile([reach], [grass], editLakeBrushMask([], "grass", "paint", cells)), 4096,
+    { ...surface, blockedAt: () => true });
+  assert.equal(blocked.length, 0);
 });
 
 test("a stand still supplies cross-border anchors when its named species is absent locally", () => {
