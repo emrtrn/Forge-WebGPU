@@ -74,7 +74,8 @@ async function grow(page: Page, patch: Record<string, unknown>, cullScale: numbe
     host.setQuality({ ...host.quality, settings: { ...host.quality.settings, foliageCullDistanceScale: arg } });
   }`, cullScale);
   for (const [index, guid] of CONIFERS.entries()) await forge(page, "(d, arg) => d.foliageType(arg[0], arg[1])", [guid, typePatch(kind, patch, index)]);
-  await expect.poll(() => forge<Ring | null>(page, "(d) => d.gpuDriven.level()"), { timeout: 60_000, message: "the ring settles" })
+  // The 1,500 m ring is some 26,000 cells, eight a frame: near a minute at 60 Hz.
+  await expect.poll(() => forge<Ring | null>(page, "(d) => d.gpuDriven.level()"), { timeout: 150_000, message: "the ring settles" })
     .toMatchObject({ rings: 1, pending: 0 });
   if (far) {
     await expect.poll(async () => (await forge<{ blocks: number } | null>(page, "(d) => d.gpuDriven.levelFar()"))?.blocks ?? 0,
