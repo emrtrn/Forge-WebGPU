@@ -2007,6 +2007,11 @@ düşen alan uyarı değil, **hatadır**.
     ve sahnedeki bağlı model aynı matris hesabını kullanır. Hesap kemiğin
     pozunu alır, GLB'nin birim ölçeğini ayırır ve metre cinsinden soket ofsetini
     uygular. Aktörün dünya transformu üstte korunur.
+  - *Görünüm (2026-12-24, SDK 0.1.41):* `forge.skeletalMesh` slot başına
+    materyal (`materials`) ve soketteki model için konum, dönüş, ölçek
+    (`attachments[].local`) taşır. `SkeletalMeshServiceKey` ikisini o oynanış
+    için değiştirir; yeni görünüm yüklenene kadar eskisi kalır. Servis editör
+    World'ünde de vardır.
   - *Fizik için kemik pozu gereksinimi:* Kemiğe bağlı isabet kutusu fizik
     adımına o tick'in pozuyla girer. İlerideki üretici, World'ün tuttuğu klip
     zamanı ve karışım ağırlıklarıyla gerekli kemikleri ve üst zincirlerini
