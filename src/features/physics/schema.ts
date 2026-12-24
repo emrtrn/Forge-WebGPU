@@ -9,7 +9,10 @@ export const Collider = defineComponent("forge.collider", 1, {
   enabled: bool({ default: true, hint: "Çarpışma ve sorgulara katılır." }),
   sensor: bool({ default: false, hint: "Örtüşme olayı verir, hareketi engellemez." }),
   profile: CollisionProfileField,
-  motion: enumOf(["static", "dynamic"], { default: "static", hint: "Dynamic, aktörün konumunu fizik simülasyonundan alır." }),
+  motion: enumOf(["static", "kinematic", "dynamic"], {
+    default: "static",
+    hint: "Static yerinde durur. Kinematic'i oyun yürütür (karakter, asansör): dinamik gövdeleri iter, gezinme ağına girmez. Dynamic konumunu fizik simülasyonundan alır.",
+  }),
   mass: num({ default: 1, min: 0.001, hint: "Dinamik gövde kütlesi, kilogram." }),
   gravity: bool({ default: true, hint: "Dinamik gövdeye yer çekimi uygular." }),
   friction: num({ min: 0, default: 0.8, hint: "Temas yüzeyinin sürtünmesi." }),

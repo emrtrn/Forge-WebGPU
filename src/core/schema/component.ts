@@ -132,13 +132,23 @@ export function componentTypeTag(def: ComponentDef): ComponentTypeTag {
   return `${def.name}@${def.version}`;
 }
 
+interface ParsedTypeTag { readonly name: string; readonly version: number }
+/** A world uses a few dozen tags and asks for them on every change of an actor. */
+const parsedTags = new Map<string, ParsedTypeTag | null>();
+
 /** Splits `forge.heightFog@1`. Returns null when the tag is malformed. */
-export function parseComponentTypeTag(tag: unknown): { name: string; version: number } | null {
+export function parseComponentTypeTag(tag: unknown): ParsedTypeTag | null {
   if (typeof tag !== "string") return null;
+  let parsed = parsedTags.get(tag);
+  if (parsed === undefined) parsedTags.set(tag, parsed = splitTypeTag(tag));
+  return parsed;
+}
+
+function splitTypeTag(tag: string): ParsedTypeTag | null {
   const at = tag.lastIndexOf("@");
   if (at <= 0) return null;
   const name = tag.slice(0, at);
   const versionText = tag.slice(at + 1);
   if (!COMPONENT_NAME_PATTERN.test(name) || !/^[1-9][0-9]*$/.test(versionText)) return null;
-  return { name, version: Number(versionText) };
+  return Object.freeze({ name, version: Number(versionText) });
 }

@@ -425,6 +425,12 @@ export class RecastNavMesh {
     };
   }
 
+  /** A Detour crowd on this mesh; its owner destroys it, before the mesh is disposed or right after. */
+  createCrowd(maxAgents: number, maxAgentRadius: number): RecastCore.Crowd {
+    this.assertLive();
+    return new this.modules.core.Crowd(this.navMesh, { maxAgents, maxAgentRadius });
+  }
+
   /** Triangles of the loaded nav mesh (debug drawing): flat XYZ positions + indices. */
   debugGeometry(): { positions: number[]; indices: number[] } {
     this.assertLive();

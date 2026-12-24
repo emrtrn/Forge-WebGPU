@@ -3,7 +3,8 @@ import type { NavAgent } from "./navigationTypes.ts";
 import type { RecastPlanResult } from "./recastPlanner.ts";
 
 export interface NavigationService {
-  path(start: Vec3, goal: Vec3, agent: NavAgent): RecastPlanResult;
+  /** Without an agent, the Navigation Volume's: the one the crowd walks as. */
+  path(start: Vec3, goal: Vec3, agent?: NavAgent): RecastPlanResult;
   ready(): Promise<boolean>;
 }
 

@@ -163,6 +163,27 @@ interface ComponentEntry
   readonly component: ComponentRecord
   readonly key: string
 
+interface CrowdAgentSettings
+  readonly acceleration: number
+  readonly height: number
+  readonly radius: number
+  readonly speed: number
+  readonly turnInPlace: boolean
+  readonly turnRate: number
+
+interface CrowdMotion
+  readonly goal: readonly [number, number, number] | null
+  readonly state: "idle" | "moving" | "blocked"
+  readonly velocity: readonly [number, number, number]
+
+interface CrowdService
+  configure: (actor: ActorId, settings: Partial<CrowdAgentSettings>) => boolean
+  motion: (actor: ActorId) => CrowdMotion | null
+  moveTo: (actor: ActorId, goal: Readonly<Vec3>) => boolean
+  stop: (actor: ActorId) => void
+
+const CrowdServiceKey: import("src/core/index").ServiceKey<CrowdService>
+
 interface DamageService
   applyDamage: (actor: ActorId, amount: number, instigator?: ActorId) => boolean
   breakActor: (actor: ActorId, instigator?: ActorId) => boolean
@@ -289,7 +310,7 @@ interface NavAgent
   readonly stepHeight?: number | undefined
 
 interface NavigationService
-  path: (start: Vec3, goal: Vec3, agent: NavAgent) => RecastPlanResult
+  path: (start: Vec3, goal: Vec3, agent?: NavAgent) => RecastPlanResult
   ready: () => Promise<boolean>
 
 const NavigationServiceKey: import("src/core/index").ServiceKey<NavigationService>
@@ -313,6 +334,7 @@ const PerceptionServiceKey: import("src/core/index").ServiceKey<{ evaluate(input
 
 interface PhysicsCastFilter
   readonly channel?: CollisionTraceChannel | undefined
+  readonly fixedOnly?: boolean | undefined
   readonly groups?: number | undefined
   readonly ignore?: ReadonlyArray<`act_${string}`> | undefined
   readonly includeSensors?: boolean | undefined

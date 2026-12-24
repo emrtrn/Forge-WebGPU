@@ -221,9 +221,25 @@ export class RecastPlanner {
     return result.status === "pending" ? "pending" : result.status === "success" ? "reachable" : "unreachable";
   }
 
+  /** An agent profile's mesh. A crowd walks on it; a new mesh takes its place when the bounds change. */
+  mesh(agent: NavAgent, bounds: readonly NavAabb[]): RecastNavMesh {
+    return this.meshFor(agent, bounds);
+  }
+
+  /** Keeps the tiles of a way that is being walked, and queues those that went stale. */
+  keepWay(request: RecastPlanRequest): void {
+    this.corridorBuilt(this.meshFor(request.agent, request.bounds), request);
+  }
+
   /** The corridor's tiles (built or queued), then a Detour search over them. */
   private searchPath(request: RecastPlanRequest): RecastPlanResult {
     const mesh = this.meshFor(request.agent, request.bounds);
+    if (!this.corridorBuilt(mesh, request)) return { status: "pending", points: [], visited: 0 };
+    return mesh.findPath(request.start, request.goal);
+  }
+
+  /** Whether every tile of the corridor is there; the missing ones are built or queued. */
+  private corridorBuilt(mesh: RecastNavMesh, request: RecastPlanRequest): boolean {
     const corridor = this.corridorTiles(mesh, request.start, request.goal);
     for (const tile of corridor) mesh.touchTile(tile.x, tile.z, this.now);
     let missing = corridor.filter((tile) => mesh.needsBuild(tile.x, tile.z));
@@ -234,9 +250,8 @@ export class RecastPlanner {
       const waiting = this.requested.get(mesh) ?? new Set<string>();
       for (const tile of missing) waiting.add(recastTileKey(tile.x, tile.z));
       this.requested.set(mesh, waiting);
-      return { status: "pending", points: [], visited: 0 };
     }
-    return mesh.findPath(request.start, request.goal);
+    return missing.length === 0;
   }
 
   /**

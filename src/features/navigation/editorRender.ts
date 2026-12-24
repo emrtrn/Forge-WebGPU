@@ -10,6 +10,7 @@ import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { createBrowserTileBuilder } from "../../runtime/navigation/browserTileBuilder.ts";
 import { colliderTypes, previewBodies } from "./editorNavigationSource.ts";
 import { NavigationVolume } from "./schema.ts";
+import { volumeAgent } from "./volumeAgent.ts";
 
 export default defineEditorRenderBinding({
   feature: "forge.navigation",
@@ -106,7 +107,7 @@ export default defineEditorRenderBinding({
         }
         planner.update({ now: clock / 1000, bounds, invokers: bounds.map(({ min, max }) => ({
           position: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
-          agent: { radius: 0.32, height: 1.8 },
+          agent: volumeAgent(ctx.world),
         })) });
         const next = planner.debugRevision();
         if (revision === next) return;

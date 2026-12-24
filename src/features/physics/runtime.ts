@@ -25,6 +25,7 @@ interface Owner {
   readonly component: string;
   readonly profile: CollisionProfile;
   readonly sensor: boolean;
+  readonly fixed: boolean;
 }
 
 type ResolvedCollider = ColliderComponent & { readonly profile: CollisionProfile };
@@ -126,7 +127,7 @@ export function resolveCollider(
   if (type === "forge.collider") {
     const data = component as unknown as ColliderData;
     if (!data.enabled) return null;
-    const isStatic = data.motion !== "dynamic";
+    const isStatic = data.motion === "static";
     const profile = profileFor(data.profile, isStatic);
     if (profile.collisionEnabled === "none") return null;
     return {
@@ -179,6 +180,8 @@ export const WorldPhysicsSubsystem = defineSubsystem({
     const byActor = new Map<ActorId, Set<string>>();
     const dynamic = new Map<ActorId, { id: string; scale: Vec3 }>();
     const moved = new Map<ActorId, Mat4>();
+    /** Actors whose every body is kinematic, with the scale their shapes were made at. */
+    const kinematic = new Map<ActorId, Vec3>();
     const geometry = new Map<string, readonly CollisionTriangleMesh[]>();
     const pending = new Map<string, Promise<void>>();
     let disposed = false;
@@ -191,7 +194,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       moved.set(owner.actor, composeMat4(pose.position, [x, y, z, w], entry.scale));
     });
     const register = (id: string, actor: ActorId, component: string, collider: ResolvedCollider) => {
-      owners.set(id, { actor, component, profile: collider.profile, sensor: collider.isSensor });
+      owners.set(id, { actor, component, profile: collider.profile, sensor: collider.isSensor, fixed: collider.isStatic });
       let ids = byActor.get(actor);
       if (!ids) byActor.set(actor, ids = new Set());
       ids.add(id);
@@ -214,6 +217,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
         const siblings = byActor.get(owner.actor);
         siblings?.delete(id);
         if (siblings?.size === 0) byActor.delete(owner.actor);
+        kinematic.delete(owner.actor);
       }
     };
     const requestGeometry = (asset: string): void => {
@@ -275,6 +279,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
           dynamic.set(actor.id, { id, scale: s });
           continue;
         }
+        let carried = true;
         for (const { key, component, type } of components) {
           const placement = componentMatrix(actor, key, matrix);
           const { s } = decomposeMat4(placement);
@@ -285,9 +290,21 @@ export const WorldPhysicsSubsystem = defineSubsystem({
           const id = `${actor.id}/${key}`;
           bodies.push({ id, transform: worldPose(placement), collider });
           register(id, actor.id, key, collider);
+          carried &&= !collider.isStatic;
         }
+        if (carried && byActor.has(actor.id)) kinematic.set(actor.id, decomposeMat4(matrix).s);
       }
       addBodies(bodies);
+    };
+    /** Moves the bodies of a kinematic actor; false when they have to be made again. */
+    const carry = (actor: WorldActor): boolean => {
+      const matrix = actorMatrix(actor, world.actor);
+      const made = kinematic.get(actor.id), { s } = decomposeMat4(matrix);
+      if (!made?.every((value, axis) => Math.abs(value - s[axis]!) < 1e-6)) return false;
+      for (const id of byActor.get(actor.id) ?? []) {
+        physics.setEntityTransform(id, worldPose(componentMatrix(actor, owners.get(id)!.component, matrix)));
+      }
+      return true;
     };
     const removeActors = (actors: readonly WorldActor[]) => {
       remove(actors.flatMap((actor) => Array.from(byActor.get(actor.id) ?? [])));
@@ -308,7 +325,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
     }
     const accepts = (filter: PhysicsCastFilter) => (body: string) => {
       const owner = owners.get(body);
-      if (!owner || filter.ignore?.includes(owner.actor)) return false;
+      if (!owner || filter.ignore?.includes(owner.actor) || (filter.fixedOnly && !owner.fixed)) return false;
       if (filter.physicalChannel) return !owner.sensor && owner.profile.responses[filter.physicalChannel] === "block";
       if (!filter.channel) return !owner.sensor || filter.includeSensors === true;
       if (owner.profile.collisionEnabled === "physics") return false;
@@ -389,7 +406,8 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       actorsAdded: addActors,
       actorsRemoved: removeActors,
       actorsChanged(changes) {
-        const actors = changes.filter(({ actor, source }) => source !== WORLD_PHYSICS_ID || !dynamic.has(actor.id))
+        const actors = changes.filter(({ actor, source, transformOnly }) =>
+          (source !== WORLD_PHYSICS_ID || !dynamic.has(actor.id)) && !(transformOnly && carry(actor)))
           .map(({ actor }) => actor);
         remove(actors.flatMap(({ id }) => [...(byActor.get(id) ?? [])].filter((body) => body.startsWith(`${id}/`))));
         addActors(actors);

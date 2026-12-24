@@ -20,7 +20,7 @@ export function previewBodies(
   for (const actor of actors) {
     const matrix = actorMatrix(actor, lookup);
     if (Object.values(actor.components).some((component) => String(component.type).startsWith("forge.collider@") &&
-        component.enabled === true && component.motion === "dynamic")) continue;
+        component.enabled === true && component.motion !== "static")) continue;
     for (const [key, component] of Object.entries(actor.components)) {
       const type = parseComponentTypeTag(component.type)?.name;
       if (!type || !colliderTypes.includes(type)) continue;

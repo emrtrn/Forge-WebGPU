@@ -6,14 +6,16 @@ import { loadRecastModules } from "../../engine/navigation/recastNavMesh.ts";
 import { RecastPlanner } from "../../engine/navigation/recastPlanner.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { createBrowserTileBuilder } from "../../runtime/navigation/browserTileBuilder.ts";
-import { NavigationVolume } from "./schema.ts";
+import { createWorldCrowd } from "./crowd.ts";
+import { CrowdAgent, NavigationVolume } from "./schema.ts";
+import { volumeAgent } from "./volumeAgent.ts";
 
 export default defineFeature({
   id: "forge.navigation",
-  components: [NavigationVolume],
+  components: [NavigationVolume, CrowdAgent],
   subsystems: [defineSubsystem({
     id: "forge.navigation",
-    tickGroups: ["postPhysics"],
+    tickGroups: ["prePhysics", "postPhysics"],
     create(world) {
       let planner: RecastPlanner | null = null;
       let worker: ReturnType<typeof createBrowserTileBuilder> = null;
@@ -21,6 +23,7 @@ export default defineFeature({
       let disposed = false;
       let failed = false;
       let now = 0;
+      const crowd = createWorldCrowd(world);
       const bounds = () => world.componentsOf(NavigationVolume.name).map(({ actor, key, component }) => {
         const size = component.size as Vec3;
         const matrix = componentMatrix(actor, key, actorMatrix(actor, world.actor));
@@ -62,7 +65,7 @@ export default defineFeature({
       };
       world.services.provide(NavigationServiceKey, {
         ready,
-        path(start, goal, agent) {
+        path(start, goal, agent = volumeAgent(world)) {
           if (!planner) {
             if (failed || !world.services.get(PhysicsRuntimeKey)) return { status: "failure", points: [], visited: 0 };
             void ready();
@@ -73,12 +76,21 @@ export default defineFeature({
         },
       });
       return {
-        tick(_group, dt) {
+        actorsAdded: crowd.actorsAdded,
+        actorsRemoved: crowd.actorsRemoved,
+        actorsChanged: crowd.actorsChanged,
+        tick(group, dt) {
+          if (group === "prePhysics") {
+            if (crowd.size === 0) return;
+            if (planner) crowd.step(dt, planner, volumeAgent(world), bounds());
+            else if (!failed) void ready();
+            return;
+          }
           now += dt;
           invalidate();
-          planner?.update({ invokers: [], bounds: bounds(), now });
+          planner?.update({ invokers: crowd.invokers(volumeAgent(world)), bounds: bounds(), now });
         },
-        dispose() { disposed = true; planner?.dispose(); worker?.dispose(); },
+        dispose() { disposed = true; crowd.dispose(); planner?.dispose(); worker?.dispose(); },
       };
     },
   })],

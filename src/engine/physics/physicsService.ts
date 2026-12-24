@@ -18,6 +18,8 @@ export interface PhysicsCastFilter extends CastFilter {
   readonly channel?: CollisionTraceChannel;
   /** Only solid bodies that block this object channel, including physics-only bodies. */
   readonly physicalChannel?: CollisionObjectChannel;
+  /** Only bodies that stay in place: the ground under a unit, not the unit. */
+  readonly fixedOnly?: boolean;
 }
 
 export interface PhysicsService {

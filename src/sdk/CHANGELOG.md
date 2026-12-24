@@ -8,6 +8,20 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.40
+
+API: 58beca98f2fd8365
+
+The engine walks a game's units. An actor with a Crowd Agent component
+(`forge.crowdAgent`) goes where `CrowdService.moveTo(actor, goal)` sends it:
+over the navigation mesh, around obstacles and the other agents, facing its
+way. `stop` halts it, `configure` changes its speed and size for this run,
+`motion` tells whether it moves, rests or found no way. The mesh is the
+Navigation Volume's (Agent Radius, Agent Height); `NavigationService.path`
+without an agent plans on the same one. A Collider can be `kinematic`: the game
+moves its actor, rays hit it, it pushes dynamic bodies and stays out of the
+navigation mesh. `PhysicsCastFilter.fixedOnly` looks past everything that moves.
+
 ## 0.1.39
 
 API: f6d80f6acb2f132d

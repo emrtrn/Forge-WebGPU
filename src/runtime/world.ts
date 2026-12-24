@@ -243,7 +243,8 @@ export function createWorld(options: WorldOptions): World {
         if (current.p.every((value, index) => Math.abs(value - transform.p[index]!) < 1e-9) &&
             current.r.every((value, index) => Math.abs(value - transform.r[index]!) < 1e-9) &&
             current.s.every((value, index) => Math.abs(value - transform.s[index]!) < 1e-9)) continue;
-        actor.transform = structuredClone(transform);
+        // Every moving actor, every frame: plain copies cost a fraction of structuredClone.
+        actor.transform = { p: [...transform.p], r: [...transform.r], s: [...transform.s] };
         changed.set(id, { actor, previous: actor, transformOnly: true, ...(source ? { source } : {}) });
       }
       notifyChanges([...changed.values()]);
