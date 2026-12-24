@@ -39,6 +39,11 @@ export function installAssetEditorStyle(doc: Document): void {
 .asset-table-cell[data-changed=true]{background:#5a4a1e;box-shadow:inset 3px 0 #d0a93a}
 .asset-table-row .detail-row{padding:3px;grid-template-columns:minmax(0,1fr)}
 .asset-table-row .detail-row>span:first-child:not(.ref-control){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.forge-kit .asset-table-row .detail-vector{padding:3px;grid-template-columns:minmax(0,1fr)}
+.asset-table-row .detail-vector-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.forge-kit .asset-table-row .vector-fields{gap:3px}.forge-kit .asset-table-row .axis-field .axis-tag{flex-basis:11px;font-size:9px}
+.forge-kit .asset-table-row .axis-field input{padding:0 2px 0 4px;font-size:12px;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
+.asset-table-row .axis-field input::-webkit-inner-spin-button,.asset-table-row .axis-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .asset-table-actions{display:flex;align-items:center}.asset-table-details{border-top:1px solid var(--forge-border);margin-top:12px}
 `;
   doc.head.append(style);
