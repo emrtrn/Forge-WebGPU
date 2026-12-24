@@ -167,7 +167,8 @@ describe("buildWorldFromBrief", () => {
       }
     }
     throw new Error("Expected gravel relief at a terrain node");
-  }, 180_000);
+    // A minute alone, over three among the whole suite.
+  }, 420_000);
 
   test("geology v2 and v3 author a visual rock edge with the cover's soil", () => {
     const brief = smallBrief();
