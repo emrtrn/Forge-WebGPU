@@ -8,6 +8,18 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.45
+
+API: 33cfd943144437a1
+
+The widget editor shows a widget as a tree beside its preview, with the fields
+of the selected node. In the preview a bound node shows its own `text` or
+`image` as a sample; the game never shows it.
+
+For editor extensions: an `AssetEditorExtension` may fill the wide area beside
+the fields (`pane`), and `AssetEditorExtensionContext.form` draws the rows of
+one part of the asset.
+
 ## 0.1.44
 
 API: eea3df0a5ce4328a

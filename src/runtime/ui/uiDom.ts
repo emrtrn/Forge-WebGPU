@@ -121,7 +121,7 @@ export interface RenderUiWidgetOptions {
   resolveLoc?: (key: string, params?: Record<string, string>) => string;
   image?: UiImageUrl;
   clickable?: boolean;
-  /** The widget as it is authored, with no game to fill it in. */
+  /** An authoring preview: a repeated node shows once. */
   preview?: boolean;
 }
 

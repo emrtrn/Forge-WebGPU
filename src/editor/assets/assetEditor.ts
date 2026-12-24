@@ -141,9 +141,19 @@ export function createAssetEditor(options: AssetEditorOptions) {
       if (species) fields.prepend(species.element);
       const ctx: AssetEditorExtensionContext = { document: doc, registry: options.registry, catalog: options.catalog, fields: adapter.fields, readOnly: !asset.writable,
         value: opened.value, edit, preview: () => preview, pickAsset, imageUrl: options.imageUrl, status,
+        form: ({ fields: part, path, edit: hear }) => {
+          const value = () => getAtPath(opened.value(), path) as Record<string, unknown>;
+          const view = createFormView({ document: doc, fields: part, value: value(), disabled: !asset.writable, testIdPrefix: "asset-part", ...formOptions,
+            onChange: (change) => {
+              if (!hear?.(change.path, change.value)) edit(`Edit ${pathKey(change.path)}`, [...path, ...change.path], change.value, change.phase);
+            },
+          });
+          return { element: view.element, update: () => view.update(value()) };
+        },
       };
       extension = adapter.kind === "class" ? createClassTools(ctx, options.modelClipNames) : presentation?.tools?.(ctx) ?? null;
       if (extension) toolHost.append(extension.element);
+      if (extension?.pane) { pane.append(extension.pane); window.classList.remove("is-data"); }
       if (asset.type === "forge.model") {
         const pickRelated = async (type: string) => {
           const candidates = await Promise.all(options.catalog.ofType(type).map(async item => {

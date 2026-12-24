@@ -412,7 +412,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.44"
+const SDK_VERSION: "0.1.45"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -781,10 +781,12 @@ interface AssetDropRule
 interface AssetEditorExtension
   dispose?: (() => void) | undefined
   readonly element: HTMLElement
+  readonly pane?: HTMLElement | undefined
   update?: (() => void) | undefined
 
 interface AssetEditorExtensionContext
   edit: (label: string, path: readonly (string | number)[], value: unknown, phase?: "input" | "commit") => void
+  form: (options: AssetEditorFormOptions) => AssetEditorForm
   imageUrl: (asset: string) => Promise<string | null>
   pickAsset: (type: string | null) => Promise<string | null>
   preview: () => AssetPreviewController | null
@@ -795,6 +797,15 @@ interface AssetEditorExtensionContext
   readonly registry: SchemaRegistry
   status: (message: string) => void
   value: () => Readonly<Record<string, unknown>>
+
+interface AssetEditorForm
+  readonly element: HTMLElement
+  update: () => void
+
+interface AssetEditorFormOptions
+  readonly edit?: ((path: readonly (string | number)[], value: unknown) => boolean) | undefined
+  readonly fields: ReadonlyArray<FormField>
+  readonly path: ReadonlyArray<string | number>
 
 interface AssetEditorPresentation
   readonly assetType: string
@@ -877,7 +888,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.44"
+const SDK_VERSION: "0.1.45"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

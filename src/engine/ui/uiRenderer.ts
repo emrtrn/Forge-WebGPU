@@ -18,7 +18,6 @@
 import {
   isUiContainerKind,
   readUiAction,
-  readUiBindingPath,
   readUiStaticNumber,
   readUiStaticString,
   readUiTextKey,
@@ -57,7 +56,7 @@ export interface UiBuildOptions {
    * preview without a loaded locale table still shows something meaningful).
    */
   resolveLoc?: (key: string, params?: Record<string, string>) => string;
-  /** Shows the widget as it is authored: a repeated node once, a bound text as its path. */
+  /** Shows a repeated node once, as it is authored; otherwise its place is left for the copies. */
   preview?: boolean;
   _depth?: number;
 }
@@ -206,8 +205,7 @@ export function readUiPicture(node: UiNode): UiPicture | undefined {
 function resolveNodeText(node: UiNode, opts: UiBuildOptions): string | undefined {
   const textKey = readUiTextKey(node, "text");
   if (textKey) return opts.resolveLoc ? opts.resolveLoc(textKey.key, textKey.params) : textKey.key;
-  // In a preview there is no game to fill it in.
-  return readUiStaticString(node, "text") ?? (opts.preview ? readUiBindingPath(node, "text") : undefined);
+  return readUiStaticString(node, "text");
 }
 
 function progressFillNode(node: UiNode): UiRenderNode {

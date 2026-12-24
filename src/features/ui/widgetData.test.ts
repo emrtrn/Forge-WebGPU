@@ -7,11 +7,12 @@ import { uiRepeatItem } from "../../engine/ui/uiRepeat.ts";
 import { UiWidget } from "./schema.ts";
 import { hudPlacement, widgetFromData } from "./widgetData.ts";
 
-const widget = (nodes: readonly object[]) => {
+const data = (nodes: readonly object[]) => {
   const { value, issues } = normalizeJsonAsset(UiWidget, { schema: "forge.uiWidget/1", id: assetId("1"), nodes }, { strict: true });
   expect(issues).toEqual([]);
-  return widgetFromData(value!);
+  return value!;
 };
+const widget = (nodes: readonly object[]) => widgetFromData(data(nodes));
 const all = (node: UiRenderNode): UiRenderNode[] => [node, ...node.children.flatMap(all)];
 
 const CARDS = [
@@ -37,9 +38,10 @@ test("a repeated node leaves its place to copies, each bound to its own entry", 
 });
 
 test("the authoring preview shows a repeated node once, with its content", () => {
-  const nodes = all(buildUiRenderTree(widget(CARDS), { preview: true }));
+  const nodes = all(buildUiRenderTree(widgetFromData(data(CARDS), true), { preview: true }));
   expect(nodes.map(({ nodeId }) => nodeId)).toEqual(["root", "row", "card", "face", "order"]);
   expect(nodes.at(-1)!.text).toBe("cards.#.orders.#.name");
+  expect(collectUiBindings(widgetFromData(data([{ id: "name", bind: "chosen.name", text: "Guard", showWhen: "chosen.any" }]), true))).toEqual([]);
 });
 
 test("a node with a picture carries it, a frame with its slices, and an overlay its place in the parent", () => {

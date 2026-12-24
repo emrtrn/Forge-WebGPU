@@ -1024,3 +1024,37 @@ test("HUD preview moves a widget relative to its anchor and saves the offset", a
   expect(await json(`${FOLDER}/layout.ui.json`)).toMatchObject({ nodes: [{ id: "speed", anchor: "topRight", offset: [72, 56] }] });
   expect(errors).toEqual([]);
 });
+
+test("a widget's nodes are built, moved, named and undone in its tree", async ({ page }) => {
+  const errors = await open(page);
+  await asset(page, "layout.ui.json");
+  const tree = page.getByRole("tree", { name: "Widget Nodes" }), rows = tree.getByRole("treeitem");
+  const row = (name: string) => rows.filter({ has: page.getByText(name, { exact: true }) });
+  const part = (field: string) => page.getByTestId(`asset-part-${field}`);
+  // The place a node has for itself goes when something else lays it out.
+  await row("speed").click();
+  await expect(part("offset[0]")).toBeVisible();
+  await expect(part("message")).toHaveCount(0);
+  await page.getByLabel("Add Node").selectOption("Panel");
+  await expect(row("panel")).toHaveAttribute("aria-selected", "true");
+  await row("speed").dragTo(row("panel"));
+  await expect(row("speed")).toHaveAttribute("aria-level", "2");
+  await expect(part("offset[0]")).toHaveCount(0);
+  await expect(page.getByLabel("HUD layout preview").locator('[data-ui-id="panel"] [data-ui-id="speed"]')).toBeVisible();
+  // A new name goes to what stands in the node.
+  await row("panel").click();
+  await part("id").fill("frame");
+  await part("id").press("Tab");
+  await expect(row("speed")).toHaveAttribute("aria-level", "2");
+  await expect(rows).toHaveCount(2);
+  // A press in the preview selects the innermost node there.
+  await page.getByLabel("HUD layout preview").locator('[data-ui-id="speed"]').click();
+  await expect(row("speed")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Delete");
+  await expect(rows).toHaveCount(1);
+  await page.getByTestId("asset-editor-undo").click();
+  await expect(rows).toHaveCount(2);
+  await save(page);
+  expect((await json(`${FOLDER}/layout.ui.json`)).nodes.map(({ id, parent }: { id: string; parent: string }) => [id, parent])).toEqual([["frame", ""], ["speed", "frame"]]);
+  expect(errors).toEqual([]);
+});

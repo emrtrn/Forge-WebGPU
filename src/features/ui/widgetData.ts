@@ -13,7 +13,11 @@ export function areaPlacement([x0, y0, x1, y1]: Readonly<Vec4>): Record<"left" |
   };
 }
 
-export function widgetFromData(data: WidgetData): UiWidgetDef {
+/** Whether other nodes stand in one of this kind. */
+export const holdsNodes = (kind: WidgetNode["kind"]): boolean => isUiContainerKind(kind) || kind === "Button";
+
+/** `preview`: as it is authored, with no game to fill it in: a bound node shows its own text or picture, or its path. */
+export function widgetFromData(data: WidgetData, preview = false): UiWidgetDef {
   const widget = defaultUiWidgetDef(data.name);
   widget.preview = { width: data.preview[0], height: data.preview[1] };
   const build = (parent: string, visited: ReadonlySet<string>): UiNode[] => {
@@ -22,7 +26,7 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
     for (const node of data.nodes) {
       if (!node.id || node.parent !== parent || seen.has(node.id)) continue;
       seen.add(node.id);
-      const text: UiNode["props"][string] = node.bind && node.kind !== "ProgressBar" && node.kind !== "Image" ? { bind: node.bind } :
+      const text: UiNode["props"][string] = preview && node.bind ? node.text || node.bind : node.bind && node.kind !== "ProgressBar" && node.kind !== "Image" ? { bind: node.bind } :
         node.localeKey ? { key: node.localeKey } : node.text;
       const props: UiNode["props"] = {
         text, fontSize: node.fontSize, gap: node.gap,
@@ -33,10 +37,10 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
         ...(node.grow ? { grow: node.grow } : {}),
         ...(node.radius ? { radius: node.radius } : {}),
         ...(node.bold ? { fontWeight: "700" } : {}),
-        ...(node.kind === "Image" && node.bind ? { image: { bind: node.bind } } : node.image ? { image: node.image } : {}),
+        ...(node.kind === "Image" && node.bind && !preview ? { image: { bind: node.bind } } : node.image ? { image: node.image } : {}),
         ...(node.kind === "Image" || node.image ? { fit: node.fit, slice: node.slice, edge: node.edge } : {}),
-        ...(node.showWhen ? { shown: { bind: node.showWhen } } : {}),
-        ...(node.enableWhen && node.kind === "Button" ? { enabled: { bind: node.enableWhen } } : {}),
+        ...(node.showWhen && !preview ? { shown: { bind: node.showWhen } } : {}),
+        ...(node.enableWhen && !preview && node.kind === "Button" ? { enabled: { bind: node.enableWhen } } : {}),
         ...(node.repeat && node.parent ? { repeat: node.repeat } : {}),
         ...(node.overlay && node.parent ? { place: hudPlacement(node) } : {}),
         ...(node.opacity < 1 ? { opacity: node.opacity } : {}),
@@ -47,12 +51,12 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
         ...(node.message && node.kind === "Button" ? { onClick: { type: "message", message: node.message } } : {}),
       };
       if (node.kind === "ProgressBar") {
-        props.value = node.bind ? { bind: node.bind } : 0;
+        props.value = preview ? node.max : node.bind ? { bind: node.bind } : 0;
         props.max = node.max;
       }
       nodes.push({
         id: node.id, widget: node.kind, props,
-        children: isUiContainerKind(node.kind) || node.kind === "Button" ? build(node.id, seen) : [],
+        children: holdsNodes(node.kind) ? build(node.id, seen) : [],
       });
     }
     return nodes;
