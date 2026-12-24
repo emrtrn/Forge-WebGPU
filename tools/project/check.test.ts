@@ -24,14 +24,14 @@ afterEach(async () => {
 const lines = (result: Awaited<ReturnType<typeof checkProject>>) => result.problems.map(formatProblem);
 
 describe("forge check", () => {
-  test("a project within the contract passes; the generated tsconfig knows the two SDKs only", async () => {
+  test("a project within the contract passes; the generated tsconfig knows the two SDKs and the test runner only", async () => {
     const project = await copy("good");
     const result = await checkProject(project, engineRoot);
     expect(lines(result)).toEqual([]);
     expect(result.ok).toBe(true);
     const generatedPath = join(project, GENERATED_TSCONFIG);
     const generated = JSON.parse(await readFile(generatedPath, "utf8"));
-    expect(Object.keys(generated.compilerOptions.paths)).toEqual(["@forge/sdk", "@forge/editor-sdk"]);
+    expect(Object.keys(generated.compilerOptions.paths)).toEqual(["@forge/sdk", "@forge/editor-sdk", "vitest"]);
     expect(generated.compilerOptions.paths["@forge/sdk"][0]).toBe(`${engineRoot.split("\\").join("/")}/src/sdk/index.ts`);
     expect(generated.compilerOptions.strict).toBe(true);
     const oldDate = new Date("2020-01-01T00:00:00Z");

@@ -8,7 +8,9 @@
 // 1. `forge check`: manifest, SDK version, compile, import boundary;
 // 2. the asset gate with the project's own registry (engine schemas plus the
 //    components and asset types of the game's features);
-// 3. a headless start: the engine's features and the game module are loaded
+// 3. the game's own data rules (`defineGameModule.validateData`, what the
+//    editor's Validate Data runs) over the saved data assets;
+// 4. a headless start: the engine's features and the game module are loaded
 //    through Vite (so `@forge/sdk` resolves), the start level is read from
 //    disk, and `bootGame` runs a few frames with a manual scheduler. Anything
 //    the boot screen would show as an error fails the project.
@@ -40,7 +42,7 @@ import type { ModelCollisionGeometry, ModelCollisionSource } from "../../src/eng
 import { createDiskCollisionGeometry } from "../assets/collisionGeometry.ts";
 import { loadWorldTerrain } from "../../src/engine/terrain/terrainLoader.ts";
 import type { HeadlessTerrainSource } from "../../src/engine/terrain/terrainResidency.ts";
-import type { DataAssetDirectory, WorldJsonLoader } from "../../src/engine/world/worldAssets.ts";
+import { createDataAssets, type DataAssetDirectory, type DataAssets, type WorldJsonLoader } from "../../src/engine/world/worldAssets.ts";
 import { projectIndexRoots } from "../assets/engineContent.ts";
 import { scanRoots } from "../assets/scan.ts";
 import { terrainOrphanLines } from "../terrainOrphans.ts";
@@ -54,6 +56,7 @@ import { checkProject, formatProblem } from "./check.ts";
 interface GameModuleShape {
   readonly kind: "gameModule";
   readonly features?: readonly FeatureDef[];
+  readonly validateData?: (assets: DataAssets) => readonly string[] | Promise<readonly string[]>;
 }
 interface BootErrorViewShape {
   readonly title: string;
@@ -161,14 +164,29 @@ async function checkOne(vite: ViteDevServer, engineRoot: string, root: string): 
   problems.push(...index.issues.map((issue) => `${issue.file}${issue.path === "" ? "" : ` ${issue.path}`} ${issue.code}: ${issue.message}`));
   if (problems.length > 0) return { root, name, ok: false, problems, start: "not started" };
 
-  // Headless start.
-  const { bootGame } = (await vite.ssrLoadModule(join(engineRoot, "src/runtime/boot.ts"))) as { bootGame: BootGame };
-  const features = await engineFeatures(vite, engineRoot);
   const resolveAssetFile = (file: string): string => {
     const root = roots.find(({ label }) => file.startsWith(`${label}/`));
     if (!root) throw new Error(`Unknown asset content root: ${file}`);
     return join(root.dir, file.slice(root.label.length + 1));
   };
+  const loadJsonAsset: WorldJsonLoader = async (id) => {
+    const entry = index.entries.get(id);
+    if (entry?.storage !== "document") throw new Error(`Unknown data asset: ${id}`);
+    return await readJson(resolveAssetFile(`${entry.root}/${entry.path}`));
+  };
+  const dataAssetDirectory: DataAssetDirectory = {
+    type: (id) => index.entries.get(id)?.type ?? null,
+    idsOfType: (type) => [...index.entries.values()].flatMap((entry) => entry.type === type && isId(entry.id, "asset") ? [entry.id] : []),
+  };
+  if (gameModule?.validateData) {
+    const issues = await gameModule.validateData(createDataAssets(registry, dataAssetDirectory, loadJsonAsset));
+    problems.push(...issues.map((issue) => `data: ${issue}`));
+    if (problems.length > 0) return { root, name, ok: false, problems, start: "not started" };
+  }
+
+  // Headless start.
+  const { bootGame } = (await vite.ssrLoadModule(join(engineRoot, "src/runtime/boot.ts"))) as { bootGame: BootGame };
+  const features = await engineFeatures(vite, engineRoot);
   const bounds = await createModelBoundsIndex(resolveAssetFile)(index, scan.stamps);
   let shown: { kind: "info" | "error"; text: string } | null = null;
   const frames: ((time: number) => void)[] = [];
@@ -185,15 +203,8 @@ async function checkOne(vite: ViteDevServer, engineRoot: string, root: string): 
       if (entry?.type !== "forge.model") throw new Error(`Unknown model: ${id}`);
       return resolveAssetFile(`${entry.root}/${entry.path}`);
     }),
-    loadJsonAsset: async (id) => {
-      const entry = index.entries.get(id);
-      if (entry?.storage !== "document") throw new Error(`Unknown data asset: ${id}`);
-      return await readJson(resolveAssetFile(`${entry.root}/${entry.path}`));
-    },
-    dataAssetDirectory: {
-      type: (id) => index.entries.get(id)?.type ?? null,
-      idsOfType: (type) => [...index.entries.values()].flatMap((entry) => entry.type === type && isId(entry.id, "asset") ? [entry.id] : []),
-    },
+    loadJsonAsset,
+    dataAssetDirectory,
     headlessTerrain: async (id) => {
       const entry = index.entries.get(id);
       if (entry?.type !== "forge.terrain") throw new Error(`Unknown terrain: ${id}`);

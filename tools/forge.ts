@@ -1,6 +1,7 @@
 // The launcher for game projects (architecture §4.8, A8):
 //
 //   npm run forge -- check --project <path>
+//   npm run forge -- test --project <path> [<part of a test file's path> …]
 //   npm run forge -- dev --project <path> [--port <port>]
 //   npm run forge -- build --project <path> [--out <folder>] [--base </path/>]
 //   npm run forge -- edit --project <path> --level <folder> [--json] <command …> | -
@@ -14,6 +15,8 @@
 // `dev`: the engine's dev server on the project, on the project's own port
 // (`devPort`, D14). A project for another SDK version is not opened; the
 // changelog entries in between are shown.
+// `test`: the project's own tests (`src/**/*.test.ts`) with the engine's Vitest
+// (tools/project/testProject.ts).
 // `edit`: the agent's edit commands on a level (A12, tools/edit/): no dev
 // server needed; an editor that has the level open refreshes by itself.
 // `stats`: the level's scene cost report (plan 5c R5, tools/stats/).
@@ -89,13 +92,21 @@ async function main(): Promise<void> {
     process.exitCode = await generateMain(args, engineRoot);
     return;
   }
+  if (command === "test") {
+    const project = option(args, "project");
+    if (project === undefined) throw new Error("Usage: forge test --project <path> [<part of a test file's path> …]");
+    const { testProject } = await import("./project/testProject.ts");
+    const filters = args.filter((_, index) => args[index] !== "--project" && args[index - 1] !== "--project");
+    if (!await testProject(resolve(project), engineRoot, filters)) process.exitCode = 1;
+    return;
+  }
   if (command === "edit") {
     process.exitCode = await editMain(args, engineRoot);
     return;
   }
   const project = option(args, "project");
   if ((command !== "check" && command !== "dev" && command !== "build") || project === undefined) {
-    console.error("Usage: npm run forge -- <check|dev|build|edit|fracture|generate|hlod|stats|zones> --project <path> or treegen check [--stage]");
+    console.error("Usage: npm run forge -- <check|dev|build|test|edit|fracture|generate|hlod|stats|zones> --project <path> or treegen check [--stage]");
     process.exitCode = 1;
     return;
   }

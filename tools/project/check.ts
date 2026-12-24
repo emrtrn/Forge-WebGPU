@@ -4,12 +4,13 @@
 // 1. its manifest normalises, its `sdkVersion` fits the engine's SDK and the
 //    content packs it names exist in the engine (A9);
 // 2. `.forge/tsconfig.json` is kept current: the engine's own compiler options,
-//    and paths for `@forge/sdk` and `@forge/editor-sdk` only, resolved from
+//    and paths for `@forge/sdk`, `@forge/editor-sdk` and `vitest` only, resolved from
 //    the engine root (no fixed `../../Forge`);
 // 3. the project compiles;
 // 4. its imports stay inside the contract, read from the AST: relative
 //    imports that stay in the project, `@forge/sdk`, and `@forge/editor-sdk`
-//    from editor files only (`editor.ts`, `src/editor/`). `three`, engine
+//    from editor files only (`editor.ts`, `src/editor/`), `vitest` from
+//    `*.test.ts` only (`forge test`). `three`, engine
 //    paths, Node modules, other packages are refused. Resolution alone cannot
 //    enforce this: a project inside the engine repository (samples/) would
 //    find the engine's node_modules.
@@ -29,6 +30,8 @@ import { contentPackProblems } from "../assets/engineContent.ts";
 
 export const SDK_SPECIFIER = "@forge/sdk";
 export const EDITOR_SDK_SPECIFIER = "@forge/editor-sdk";
+/** For a project's tests only; `forge test` runs them with the engine's own Vitest. */
+export const TEST_SPECIFIER = "vitest";
 export const GENERATED_TSCONFIG = ".forge/tsconfig.json";
 
 export interface ProjectProblem {
@@ -81,7 +84,7 @@ export async function loadProject(root: string, options: LoadProjectOptions = {}
   return { root, manifest, problems };
 }
 
-/** The tsconfig a project extends: the engine's compiler options and the two SDK paths. */
+/** The tsconfig a project extends: the engine's compiler options, the two SDK paths and the test runner's. */
 export async function writeProjectTsconfig(projectRoot: string, engineRoot: string): Promise<string> {
   const base = ts.readConfigFile(join(engineRoot, "tsconfig.base.json"), ts.sys.readFile);
   if (base.error) throw new Error(ts.flattenDiagnosticMessageText(base.error.messageText, "\n"));
@@ -92,6 +95,7 @@ export async function writeProjectTsconfig(projectRoot: string, engineRoot: stri
     paths: {
       [SDK_SPECIFIER]: [slashes(join(engineRoot, "src/sdk/index.ts"))],
       [EDITOR_SDK_SPECIFIER]: [slashes(join(engineRoot, "src/editor-sdk/index.ts"))],
+      [TEST_SPECIFIER]: [slashes(join(engineRoot, "node_modules/vitest"))],
     },
   };
   const text = `${JSON.stringify(
@@ -150,6 +154,7 @@ export function boundaryProblems(source: ts.SourceFile, projectRoot: string): Pr
       }
       continue;
     }
+    if (specifier === TEST_SPECIFIER && file.endsWith(".test.ts")) continue;
     if (specifier.startsWith("./") || specifier.startsWith("../")) {
       const target = slashes(relative(projectRoot, resolve(dirname(source.fileName), specifier)));
       if (target === ".." || target.startsWith("../") || /^[A-Za-z]:/.test(target)) {
