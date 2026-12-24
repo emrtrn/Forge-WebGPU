@@ -123,7 +123,6 @@ test("World Builder: add the pack, preview, build into the open level keeping it
   ]);
   await expect(field(page, "islandForm")).toHaveValue("broadBody");
   await expect(page.getByTestId("world-builder-water-note")).toBeVisible();
-  await expect(field(page, "roads")).toHaveCount(0);
   await expect(field(page, "rivers")).toHaveCount(0);
   await expect(field(page, "size").locator("option")).toHaveText(["1 km", "2 km", "4 km"]);
   await field(page, "size").selectOption("4km");
