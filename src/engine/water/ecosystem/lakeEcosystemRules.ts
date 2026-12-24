@@ -140,7 +140,9 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
 }
 
 export function waterEcosystemRules<Zone extends string>(
-  { prefix, id, zones }: { prefix: "lake" | "river"; id: string; zones: Readonly<Record<Zone, LakeZoneBands>> },
+  { prefix, id, zones, scaleCentres }: {
+    prefix: "lake" | "river"; id: string; zones: Readonly<Record<Zone, LakeZoneBands>>; scaleCentres?: boolean;
+  },
   ecosystem: Omit<LakeEcosystemInput, "shoreWidth">, layers: readonly LakeEcosystemLayerInput<Zone>[],
 ): LakeEcosystemCompiled {
   const rules: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
@@ -148,42 +150,68 @@ export function waterEcosystemRules<Zone extends string>(
   const layerDensity = new Map(ecosystem.layerDensity?.map(({ layer, multiplier }) => [layer.trim(), multiplier]));
   const placementMask = compileLakePlacementMasks(ecosystem.brushMask ?? []);
   const seen = new Set<string>();
-  const placing: { layer: LakeEcosystemLayerInput<Zone>; foliageType: string; density: number }[] = [];
+  type Stand = { total: number; cluster: FoliageClusterParams | undefined; centres: boolean; gain: number; anchor?: string };
+  const stands = new Map<string, Stand>();
+  const omittedAnchors = new Map<string, Stand>();
+  const placing: {
+    layer: LakeEcosystemLayerInput<Zone>; foliageType: string; density: number; multiplier: number;
+    stand: Stand | undefined; start: number; end: number;
+  }[] = [];
   for (const layer of layers) {
     if (seen.has(layer.id)) { skipped.push({ layer: layer.id, reason: "duplicate layer id" }); continue; }
     seen.add(layer.id);
     if (!layer.foliageType) { skipped.push({ layer: layer.id, reason: "no foliage type" }); continue; }
-    const density = layer.density * (ecosystem.density[layer.category] ?? 1) * (layerDensity.get(layer.id) ?? 1);
-    if (!(density > 0)) { skipped.push({ layer: layer.id, reason: "zero density" }); continue; }
-    placing.push({ layer, foliageType: layer.foliageType, density });
-  }
-  // A stand's total density, the share each member has taken so far, and its first member's clusters.
-  const stands = new Map<string, { total: number; taken: number; cluster: FoliageClusterParams | undefined }>();
-  for (const { layer, density } of placing) {
+    const category = ecosystem.density[layer.category] ?? 1, factor = layerDensity.get(layer.id) ?? 1;
+    const density = layer.density * category * factor, multiplier = category * factor;
     const name = layer.attachToStand?.trim() ? undefined : layer.stand?.trim();
-    if (!name) continue;
-    const stand = stands.get(name) ?? { total: 0, taken: 0, cluster: layerCluster(layer) };
-    stand.total += density;
-    stands.set(name, stand);
+    let stand = name ? stands.get(name) : undefined;
+    if (name && !stand && (density > 0 || (scaleCentres && layer.density > 0))) {
+      const cluster = layerCluster(layer);
+      stand = { total: 0, cluster, centres: !!(scaleCentres && cluster?.centre), gain: 1 };
+      stands.set(name, stand);
+    }
+    const start = stand?.total ?? 0;
+    if (stand?.centres && layer.density > 0) {
+      // A missing species leaves a hole in the original grid, even when it defined the grid.
+      stand.total += layer.density;
+      stand.gain = Math.max(stand.gain, multiplier);
+      if (density > 0) stand.anchor ??= layer.id;
+      else omittedAnchors.set(layer.id, stand);
+    } else if (stand && density > 0) {
+      if (!stand.total) stand.cluster = layerCluster(layer);
+      stand.total += density;
+    }
+    if (!(density > 0)) { skipped.push({ layer: layer.id, reason: "zero density" }); continue; }
+    placing.push({ layer, foliageType: layer.foliageType, density, multiplier, stand, start, end: stand?.total ?? 0 });
   }
-  for (const { layer, foliageType, density } of placing) {
+  const scaled = (cluster: FoliageClusterParams, gain: number) => {
+    if (gain === 1) return cluster;
+    const spacing = cluster.spacing / Math.sqrt(gain);
+    return { ...cluster, spacing, radius: Math.min(cluster.radius, spacing / 2) };
+  };
+  for (const { layer, foliageType, density, multiplier, stand, start, end } of placing) {
     const attachToStand = layer.attachToStand?.trim();
     const name = attachToStand ? undefined : layer.stand?.trim();
-    const stand = name ? stands.get(name)! : undefined;
     const { slope, noise } = layer;
     let grid: Pick<FoliageRuleParams, "density" | "seed" | "stand" | "cluster">;
     if (stand) {
-      const from = stand.taken / stand.total;
-      stand.taken += density;
+      const from = start / stand.total, limit = Math.min(1, end / stand.total);
+      // Keep the exact original boundary for a full share.
+      const to = stand.centres && multiplier < stand.gain
+        ? Math.min(limit, from + layer.density / stand.total * multiplier / stand.gain) : limit;
       grid = {
         density: stand.total,
         seed: lakeEcosystemLayerSeed(ecosystem.seed, id, `stand:${name}`),
-        stand: { from, to: Math.min(1, stand.taken / stand.total), patch: 0 },
-        ...(stand.cluster ? { cluster: { ...stand.cluster, oneSpecies: true } } : {}),
+        stand: { from, to, patch: 0 },
+        ...(stand.cluster ? { cluster: { ...scaled(stand.cluster, stand.gain), oneSpecies: true } } : {}),
       };
     } else {
       const cluster = attachToStand ? undefined : layerCluster(layer);
       grid = { density, seed: lakeEcosystemLayerSeed(ecosystem.seed, id, layer.id), ...(cluster ? { cluster } : {}) };
+      if (scaleCentres && cluster?.centre && multiplier !== 1) {
+        const gain = Math.max(1, multiplier);
+        grid = { ...grid, cluster: scaled(cluster, gain), stand: { from: 0, to: multiplier / gain, patch: 0 } };
+      }
     }
     const avoidPaint = layer.avoidPaint?.map((id) => id.trim()).filter(Boolean);
     const onPaint = layer.onPaint?.trim() ?? "";
@@ -202,9 +230,11 @@ export function waterEcosystemRules<Zone extends string>(
       ...(avoidPaint?.length ? { avoidPaint } : {}),
       ...(layer.restOnEnds ? { restOnEnds: true } : {}),
     };
-    const around = layer.around?.layer.trim();
+    const requested = layer.around?.layer.trim();
+    // Around names one representative, but resolves against the entire surviving stand.
+    const around = requested && (omittedAnchors.get(requested)?.anchor ?? requested);
     rules.push({
-      id: `${prefix}:${id}/${layer.id}`, layer: layer.id, category: layer.category, zone: layer.zone, foliageType, rule,
+      id: `${prefix}:${id}/${layer.id}`, layer: layer.id, category: prefix === "river" ? "" : layer.category, zone: layer.zone, foliageType, rule,
       ...(name ? { stand: name } : {}),
       ...(attachToStand ? { attachToStand } : {}),
       ...(around && !attachToStand ? { around: { layer: around, inner: Math.max(0, layer.around!.inner), outer: Math.max(0, layer.around!.outer),

@@ -4,6 +4,7 @@
   "layers": [
     {
       "id": "boulder-a",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_0b20f2e1a4618cf210cc2def60975c0b",
       "density": 0.4,
@@ -33,6 +34,7 @@
     },
     {
       "id": "boulder-b",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_f6c553e38782b9039deb7f51fd45a168",
       "density": 0.35,
@@ -62,6 +64,7 @@
     },
     {
       "id": "boulder-c",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_6846970e341a5854229bbc4a21a04020",
       "density": 0.25,
@@ -91,6 +94,7 @@
     },
     {
       "id": "bar-boulder-a",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_6bf53d6c8db866d937f5f1d0f925a401",
       "density": 0.4,
@@ -123,6 +127,7 @@
     },
     {
       "id": "bar-boulder-b",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_fde4f71d9b7ed11830bed2c40b10dd83",
       "density": 0.35,
@@ -155,6 +160,7 @@
     },
     {
       "id": "bar-boulder-c",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_7fb829f0a21afd7afa32ff968a585338",
       "density": 0.25,
@@ -187,6 +193,7 @@
     },
     {
       "id": "bar-stone-a",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_be19e66095795eae9adbdcfbe0f940d8",
       "density": 0.84,
@@ -218,6 +225,7 @@
     },
     {
       "id": "bar-stone-b",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_03d07483dd23550481290f3f2f72bd57",
       "density": 0.5599999999999999,
@@ -249,6 +257,7 @@
     },
     {
       "id": "log-a",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_fbb8b9b0e7b20e6bbe31daaa55d7ed22",
       "density": 0.006,
@@ -288,6 +297,7 @@
     },
     {
       "id": "log-b",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_7a3d2ad6c179a3be9dad79e347043d2a",
       "density": 0.006,
@@ -327,6 +337,7 @@
     },
     {
       "id": "stones-a",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_68cbe689352e616bbf56816f081ce6c4",
       "density": 0.76,
@@ -357,6 +368,7 @@
     },
     {
       "id": "stones-b",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_0727752d061da64d20942261a2b47d11",
       "density": 0.68,
@@ -387,6 +399,7 @@
     },
     {
       "id": "pebbles-a",
+      "category": "gravel",
       "zone": "margin",
       "foliageType": "ast_39c1532e248e274323d9a932c60b93e8",
       "density": 0.84,
@@ -417,6 +430,7 @@
     },
     {
       "id": "bar-cobble-a",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_57e482e07439b7a094dc25eded5b5c4e",
       "density": 0.5,
@@ -462,6 +476,7 @@
     },
     {
       "id": "bar-cobble-b",
+      "category": "rocks",
       "zone": "margin",
       "foliageType": "ast_1238250e7d70e3635626713870220528",
       "density": 0.5,
@@ -507,6 +522,7 @@
     },
     {
       "id": "bar-gravel-a",
+      "category": "gravel",
       "zone": "margin",
       "foliageType": "ast_ad8af36798cb2bf477132aea435fef0e",
       "density": 2.125,
@@ -552,6 +568,7 @@
     },
     {
       "id": "bank-tree-a",
+      "category": "bankTrees",
       "zone": "bank",
       "foliageType": "ast_bdc4cd37f47b83566106ff60468f5860",
       "density": 0.02,
@@ -591,6 +608,7 @@
     },
     {
       "id": "bank-tree-b",
+      "category": "bankTrees",
       "zone": "bank",
       "foliageType": "ast_6b42816fc4780764dec407371e1ab26f",
       "density": 0.02,
@@ -630,6 +648,7 @@
     },
     {
       "id": "bank-tree-upland-1",
+      "category": "bankTrees",
       "foliageType": "ast_bdc4cd37f47b83566106ff60468f5860",
       "density": 0.021,
       "zone": "bank",
@@ -675,6 +694,7 @@
     },
     {
       "id": "bank-tree-upland-2",
+      "category": "bankTrees",
       "foliageType": "ast_6b42816fc4780764dec407371e1ab26f",
       "density": 0.021,
       "zone": "bank",
@@ -720,6 +740,7 @@
     },
     {
       "id": "bank-roots",
+      "category": "bankTrees",
       "zone": "bank",
       "foliageType": "ast_9640762561a6b231a00fca00af8906ce",
       "density": 0.1,
@@ -753,6 +774,7 @@
     },
     {
       "id": "cut-roots",
+      "category": "bankTrees",
       "zone": "bank",
       "foliageType": "ast_0facb9f63661dcb14eb81f9f939377c0",
       "density": 0.1,
@@ -789,6 +811,7 @@
     },
     {
       "id": "branch-a",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_1288213bf0dcfded129ab14342f0315f",
       "density": 0.05,
@@ -829,6 +852,7 @@
     },
     {
       "id": "drift-a",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_1288213bf0dcfded129ab14342f0315f",
       "density": 0.5,
@@ -864,6 +888,7 @@
     },
     {
       "id": "hazel-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_b27dca8d7c3239e2bf18fde0cbfb89cc",
       "density": 0.024,
@@ -902,6 +927,7 @@
     },
     {
       "id": "hazel-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_d4dbf4693e1b7a243bc7c823ccf0ffbf",
       "density": 0.02,
@@ -940,6 +966,7 @@
     },
     {
       "id": "fern-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_1a3a64b26d334074d1a305fbe44ae774",
       "density": 0.17,
@@ -977,6 +1004,7 @@
     },
     {
       "id": "fern-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_7b1e1c0bf096cc32c5ff0d12e55ab115",
       "density": 0.17,
@@ -1014,6 +1042,7 @@
     },
     {
       "id": "wet-grass-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_83df33cba32ac205f4d7f3f02c8c35ac",
       "density": 0.32,
@@ -1049,6 +1078,7 @@
     },
     {
       "id": "wet-grass-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_f4f03632de423fb606996d9b1d0d3072",
       "density": 0.28,
@@ -1084,6 +1114,7 @@
     },
     {
       "id": "sedge-a",
+      "category": "reeds",
       "zone": "bank",
       "foliageType": "ast_3474b26c9af28b508686adb41773eb7a",
       "density": 0.17,
@@ -1123,6 +1154,7 @@
     },
     {
       "id": "sedge-b",
+      "category": "reeds",
       "zone": "bank",
       "foliageType": "ast_2485d80b8fc9a7073bc2c13aab8a0a69",
       "density": 0.06,
@@ -1162,6 +1194,7 @@
     },
     {
       "id": "litter-a",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_7600625f60056e96ba4c3c3c61550e37",
       "density": 0.18,
@@ -1200,6 +1233,7 @@
     },
     {
       "id": "litter-bank",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_7600625f60056e96ba4c3c3c61550e37",
       "density": 0.75,
@@ -1244,6 +1278,7 @@
     },
     {
       "id": "litter-b",
+      "category": "deadwood",
       "zone": "bank",
       "foliageType": "ast_5a77ffc8ae1106d5dbd791d9f928a3a6",
       "density": 2.6,
@@ -1279,6 +1314,7 @@
     },
     {
       "id": "butterbur-a",
+      "category": "bankPlants",
       "foliageType": "ast_3dc7b6bb676c0f7d8fa9ebcf3798f372",
       "density": 0.08,
       "zone": "bank",
@@ -1322,6 +1358,7 @@
     },
     {
       "id": "butterbur-b",
+      "category": "bankPlants",
       "foliageType": "ast_8ecd9167488dbf60dd65664f74421f6e",
       "density": 0.08,
       "zone": "bank",
@@ -1365,6 +1402,7 @@
     },
     {
       "id": "marigold",
+      "category": "bankPlants",
       "foliageType": "ast_10a0d405d32b6266fcb01cb0cc8e7746",
       "density": 0.125,
       "zone": "bank",
@@ -1407,6 +1445,7 @@
     },
     {
       "id": "turf-shrub-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_b27dca8d7c3239e2bf18fde0cbfb89cc",
       "density": 0.12,
@@ -1444,6 +1483,7 @@
     },
     {
       "id": "turf-shrub-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_d4dbf4693e1b7a243bc7c823ccf0ffbf",
       "density": 0.12,
@@ -1481,6 +1521,7 @@
     },
     {
       "id": "turf-grass-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_83df33cba32ac205f4d7f3f02c8c35ac",
       "density": 0.4,
@@ -1517,6 +1558,7 @@
     },
     {
       "id": "turf-grass-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_f4f03632de423fb606996d9b1d0d3072",
       "density": 0.4,
@@ -1553,6 +1595,7 @@
     },
     {
       "id": "bar-grass-a",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_83df33cba32ac205f4d7f3f02c8c35ac",
       "density": 0.12,
@@ -1589,6 +1632,7 @@
     },
     {
       "id": "bar-grass-b",
+      "category": "bankPlants",
       "zone": "bank",
       "foliageType": "ast_f4f03632de423fb606996d9b1d0d3072",
       "density": 0.12,

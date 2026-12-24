@@ -1,7 +1,8 @@
 // PRE-11a / PRE-12a / PRE-13a: a river ecosystem added in Details grows a plant along the river, clears the
 // land's own plants out of the water, and is the same after save, reload and in Play.
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { RIVER_ECO_LEVEL as LEVEL, RIVER_ECO_RIVER as RIVER, RIVER_ECO_WALL, writeRiverEcosystemLevel } from "../fixtures/riverEcosystemLevel.ts";
 import { BACKEND, named, openEditor, patient, projectPath, smokeProject, testBudget, watchErrors, WEBGPU } from "./support.ts";
 
@@ -72,20 +73,55 @@ test("a river ecosystem survives Undo, Save, reload and Play with the same plant
   await expect(seed).toHaveValue("1");
   await page.getByTestId("editor-redo").click();
   await expect(seed).toHaveValue("42");
+  const select = page.getByTestId("river-layer-select"), add = page.getByTestId("river-layer-add");
+  const reeds = page.getByTestId("detail-riverEcosystem-density.reeds");
+  const multiplier = page.getByTestId("detail-riverEcosystem-layerDensity[0].multiplier");
+  const sedge = select.locator('optgroup[label="Reeds"] option[value="sedge"]');
+  await expect(sedge).toHaveText("sedge");
+  await select.selectOption("sedge");
+  await add.click();
+  await expect(multiplier).toHaveValue("1");
+  await expect(sedge).toBeDisabled();
+  await expect(add).toBeDisabled();
+  await page.getByTestId("editor-undo").click();
+  await expect(multiplier).toHaveCount(0);
+  await expect(sedge).toBeEnabled();
+  await page.getByTestId("editor-redo").click();
+  await multiplier.fill("0.8");
+  await multiplier.press("Tab");
+  const settings = { type: "forge.riverEcosystem@1", profile: PROFILE, seed: 42, layerDensity: [{ layer: "sedge", multiplier: 0.8 }] };
   await page.getByTestId("editor-save").click();
-  await expect.poll(savedEcosystem).toMatchObject({ type: "forge.riverEcosystem@1", profile: PROFILE, seed: 42 });
+  await expect.poll(savedEcosystem).toMatchObject(settings);
   const grown = WEBGPU ? await play(page) : null;
 
+  await reeds.fill("0.5");
+  await reeds.press("Tab");
+  await page.getByTestId("editor-undo").click();
+  await expect(reeds).toHaveValue("1");
+  await page.getByTestId("editor-redo").click();
+  await expect(reeds).toHaveValue("0.5");
+  await page.getByTestId("editor-save").click();
+  await expect.poll(savedEcosystem).toMatchObject({ ...settings, density: { reeds: 0.5 } });
+  const thinned = WEBGPU ? await play(page) : null;
+  const checkSettings = async () => {
+    await expect(seed).toHaveValue("42");
+    await expect(profile).toHaveAttribute("title", PROFILE);
+    await expect(reeds).toHaveValue("0.5");
+    await expect(page.getByTestId("detail-riverEcosystem-layerDensity[0].layer")).toHaveValue("sedge");
+    await expect(multiplier).toHaveValue("0.8");
+    await expect(sedge).toBeDisabled();
+  };
   const reloadErrors = await openEditor(page, { level: LEVEL, drawn: true });
   await named(page, "Test River").click();
-  await expect(seed).toHaveValue("42");
-  await expect(profile).toHaveAttribute("title", PROFILE);
+  await checkSettings();
   await expect(page.getByTestId("water-status")).toHaveText("Hazır.", { timeout: READY });
-  if (before && grown) {
-    expect(await play(page)).toEqual(grown);
+  if (before && grown && thinned) {
+    expect(await play(page)).toEqual(thinned);
     const added = Object.keys(grown).filter((name) => !(name in before));
     expect(added).toHaveLength(1);
     expect(grown[added[0]!]!.count).toBeGreaterThan(10);
+    expect(thinned[added[0]!]!.count).toBeGreaterThan(0);
+    expect(thinned[added[0]!]!.count).toBeLessThan(grown[added[0]!]!.count);
     // The grass that stood in the water is gone, the rest of it is still there.
     const [grass] = Object.keys(before);
     expect(grown[grass!]!.count).toBeLessThan(before[grass!]!.count);
@@ -93,12 +129,24 @@ test("a river ecosystem survives Undo, Save, reload and Play with the same plant
     await page.screenshot({ path: test.info().outputPath("river-ecosystem.png") });
   }
 
+  await page.locator("body").press("Control+KeyD");
+  await expect(named(page, "Test River 2")).toHaveClass(/active/);
+  await checkSettings();
+  await page.getByTestId("editor-undo").click();
+  await expect(named(page, "Test River 2")).toHaveCount(0);
+  await named(page, "Test River").click();
+  await page.locator("body").press("Delete");
+  await expect(named(page, "Test River")).toHaveCount(0);
+  await page.getByTestId("editor-undo").click();
+  await named(page, "Test River").click();
+  await checkSettings();
+
   // Another seed is another planting; switched off, the land is as it was.
   await seed.fill("7");
   await seed.press("Tab");
   await page.getByTestId("editor-save").click();
   await expect.poll(savedEcosystem).toMatchObject({ seed: 7 });
-  if (grown) expect(await play(page)).not.toEqual(grown);
+  if (thinned) expect(await play(page)).not.toEqual(thinned);
   await page.getByTestId("detail-riverEcosystem-enabled").uncheck();
   await page.getByTestId("editor-save").click();
   await expect.poll(savedEcosystem).toMatchObject({ enabled: false });
@@ -116,6 +164,36 @@ test("a river ecosystem survives Undo, Save, reload and Play with the same plant
   errors.push(...await openEditor(page, { level: LEVEL, drawn: true }));
   expect(errors).toEqual([]);
   expect(reloadErrors).toEqual([]);
+});
+
+test("a missing river profile leaves settings from forge edit intact", async ({ page }) => {
+  const level = `${LEVEL}-missing`, missing = "ast_00000000000000000000000000007b99";
+  writeRiverEcosystemLevel(smokeProject(), level, missing);
+  execFileSync(process.execPath, ["tools/forge.ts", "edit", "--project", smokeProject(), "--level", level, "set", RIVER,
+    "riverEcosystem.density.reeds=0.5", 'riverEcosystem.layerDensity=[{"layer":"sedge","multiplier":0.8}]',
+    "riverEcosystem.bendInfluence=0.25", "riverEcosystem.shelterInfluence=0"]);
+  const errors = await openEditor(page, { level, drawn: true });
+  await named(page, "Test River").click();
+  await expect(page.getByTestId("river-profile-problem")).toBeVisible();
+  await expect(page.getByTestId("detail-riverEcosystem-density.reeds")).toHaveValue("0.5");
+  await expect(page.getByTestId("detail-riverEcosystem-layerDensity[0].layer")).toHaveValue("sedge");
+  await expect(page.getByTestId("detail-riverEcosystem-layerDensity[0].multiplier")).toHaveValue("0.8");
+  await expect(page.getByTestId("detail-riverEcosystem-bendInfluence")).toHaveValue("0.25");
+  await expect(page.getByTestId("detail-riverEcosystem-shelterInfluence")).toHaveValue("0");
+  // Replace the file under the open inspector, including a change of identity.
+  const file = projectPath("content/river-recovery.riverecosystem.json");
+  const replace = (id: string, layer: string) => writeFileSync(file, JSON.stringify({
+    schema: "forge.riverEcosystemProfile/1", id, layers: [{ id: layer, category: "bankPlants" }],
+  }));
+  const choices = page.getByTestId("river-layer-select").locator("option");
+  replace(missing, "fern");
+  await expect(choices).toHaveText(["fern"], { timeout: READY });
+  replace(missing, "mint");
+  await expect(choices).toHaveText(["mint"], { timeout: READY });
+  replace("ast_00000000000000000000000000007b98", "mint");
+  await expect(page.getByTestId("river-profile-problem")).toBeVisible({ timeout: READY });
+  await expect(page.getByTestId("detail-riverEcosystem-layerDensity[0].multiplier")).toHaveValue("0.8");
+  expect(errors).toEqual([]);
 });
 
 test("the plants leave room for what stands by the river, and take it back when it moves away (PRE K3)", async ({ page }) => {

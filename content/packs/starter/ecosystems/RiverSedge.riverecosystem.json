@@ -4,6 +4,7 @@
   "layers": [
     {
       "id": "sedge",
+      "category": "reeds",
       "zone": "bank",
       "foliageType": "ast_3474b26c9af28b508686adb41773eb7a",
       "density": 0.5,

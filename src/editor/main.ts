@@ -113,8 +113,9 @@ import { createLandscapeLayers, LandscapeLayersKey } from "./landscape/landscape
 import { createLandscapeTerrain, LandscapeTerrainKey } from "./landscape/landscapeTerrain.ts";
 import { createLakeBedAuthoring } from "./landscape/lakeBedAuthoring.ts";
 import { createLakeEcosystemBrush } from "./landscape/lakeEcosystemBrush.ts";
-import { LakeBedAuthoringKey, LakeEcosystemProfileAssetType, type LakeEcosystemProfileData } from "../features/water/schema.ts";
+import { LakeBedAuthoringKey, LakeEcosystemProfileAssetType, RiverEcosystemProfileAssetType, type LakeEcosystemProfileData } from "../features/water/schema.ts";
 import { LakeEcosystemBrushKey } from "../features/water/editorBrush.ts";
+import { createRiverEcosystemLayers, RiverEcosystemLayersKey } from "../features/water/editorRiver.ts";
 import { LakeShapesKey } from "../engine/water/ecosystem/lakeShapes.ts";
 import { resourceKey } from "../render/resources/resourceCache.ts";
 import { slotMaterialIds } from "../render/resources/modelSlots.ts";
@@ -554,6 +555,11 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
     const lakeBeds = createLakeBedAuthoring(session, terrainEditing);
     world.services.provide(LakeBedAuthoringKey, lakeBeds);
     doc.defaultView?.addEventListener("pagehide", () => lakeBeds.dispose(), { once: true });
+    const riverLayers = createRiverEcosystemLayers(levelFolder?.writable ?? !options.readOnly, async (profile) => {
+      const asset = content.index().byId(profile);
+      return asset ? (await options.client.read(asset.file))?.text : undefined;
+    });
+    world.services.provide(RiverEcosystemLayersKey, riverLayers);
     if (levelFolder?.writable ?? !options.readOnly) {
       lakeBrush = createLakeEcosystemBrush({
         viewport,
@@ -795,6 +801,7 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       // JSON assets a binding reads as documents (`forge.foliageType`): `json:<guid>`.
       viewport.host?.cache.evict(`json:${guid}`);
       if (type === LakeEcosystemProfileAssetType.name) lakeBrush?.invalidateProfile(guid);
+      if (type === RiverEcosystemProfileAssetType.name) riverLayers.invalidateProfile(guid);
       if (type === FOLIAGE_TYPE) { foliageTypes.forget(guid); foliageEdits.restream(); }
       const references = new Set([guid]);
       for (const item of content.index().assets) if (item.id && item.type === "forge.model" && JSON.stringify(options.assetUrls.importSettings(item.id)).includes(guid)) references.add(item.id);
@@ -818,10 +825,14 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       if (others.length === 0) return;
       // Terrains changed by someone else (5d): clean edit sessions go, the drawn terrain reads the disk again.
       const staleTerrains = new Set(await landscapeSave.diskChanged(others));
+      const previous = content.index();
       await content.refresh(true); await refreshAssetUrls(); await refreshClasses();
       updateHlodStatus();
       const changed = new Map<string, string>();
       for (const file of others) {
+        // A removed or unreadable profile may have lost its GUID in the new index.
+        const old = previous.byFile(file.path);
+        if (old?.id && old.type === RiverEcosystemProfileAssetType.name) changed.set(old.id, old.type);
         const item = content.index().byFile(file.path) ?? content.index().byFile(file.path.replace(/\.meta\.json$/, ""));
         if (item?.id && item.type) changed.set(item.id, item.type);
       }

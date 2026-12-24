@@ -299,9 +299,16 @@ export type LakeEcosystemProfileData = FieldValues<typeof LakeEcosystemProfileFi
 export type LakeEcosystemProfileDoc = JsonAssetDoc<typeof LakeEcosystemProfileFields>;
 export type LakeEcosystemLayerData = LakeEcosystemProfileData["layers"][number];
 
-const categoryDensity = Object.fromEntries(LAKE_ECOSYSTEM_CATEGORIES.map((category) => [category,
-  num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: categoryLabels[category], hint: "Yoğunluk çarpanı. 0 kapatır, 1 profilin yoğunluğunu kullanır, 2 iki katına çıkarır." })])) as
-  Record<(typeof LAKE_ECOSYSTEM_CATEGORIES)[number], ReturnType<typeof num>>;
+function categoryDensity<C extends string>(categories: readonly C[], labels: Record<C, string>) {
+  const fields = Object.fromEntries(categories.map((category) => [category,
+    num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: labels[category], hint: "Yoğunluk çarpanı. 0 kapatır, 1 profilin yoğunluğunu kullanır, 2 iki katına çıkarır." })])) as Record<C, ReturnType<typeof num>>;
+  return object(fields, { label: "Category Density", hint: "Kategori başına yoğunluk çarpanı." });
+}
+
+const layerDensity = (hint: string) => array(object({
+  layer: text({ label: "Layer ID", hint: "Profildeki katmanın kimliği. Profil değişirse eşleşen kimlikler uygulanır." }),
+  multiplier: num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: "Density Multiplier", hint: "Kategori yoğunluğuyla birlikte uygulanır. 0 katmanı kapatır, 1 profilin değerini kullanır." }),
+}, { label: "Layer" }), { label: "Layer Density", hint });
 
 /**
  * Version 1 carried four bed materials (`bedMaterials`) and the old edge defaults; version 2 one `bedMaterial`.
@@ -328,11 +335,8 @@ export const LakeEcosystem = defineComponent("forge.lakeEcosystem", 3, {
   profile: assetRef({ assetType: "forge.lakeEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   shoreWidth: num({ min: 0, max: 60, default: 8, slider: [0, 30], label: "Shore Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
-  density: object(categoryDensity, { label: "Category Density", hint: "Kategori başına yoğunluk çarpanı." }),
-  layerDensity: array(object({
-    layer: text({ label: "Layer ID", hint: "Profildeki katmanın kimliği. Profil değişirse eşleşen kimlikler uygulanır." }),
-    multiplier: num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: "Density Multiplier", hint: "Kategori yoğunluğuyla birlikte uygulanır. 0 katmanı kapatır, 1 profilin değerini kullanır." }),
-  }, { label: "Layer" }), { label: "Layer Density", hint: "Bu göldeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır." }),
+  density: categoryDensity(LAKE_ECOSYSTEM_CATEGORIES, categoryLabels),
+  layerDensity: layerDensity("Bu göldeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
   brushMask: array(object({
     layer: text({ label: "Layer ID", hint: "Boş değer bütün katmanların yasak alanıdır." }),
     paint: text({ multiline: true, label: "Painted Cells" }),
@@ -349,11 +353,16 @@ export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
 
 /** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
 export const RIVER_ECOSYSTEM_ZONES = ["bank", "margin", "channel"] as const;
+export const RIVER_ECOSYSTEM_CATEGORIES = ["bankPlants", "reeds", "bankTrees", "rocks", "gravel", "deadwood"] as const;
+export const riverCategoryLabels = {
+  bankPlants: "Bank Plants", reeds: "Reeds", bankTrees: "Bank Trees", rocks: "Rocks", gravel: "Gravel", deadwood: "Deadwood",
+} satisfies Record<(typeof RIVER_ECOSYSTEM_CATEGORIES)[number], string>;
 
 const { id: riverLayerId, category: _category, zone: _zone, anchor: _anchor, shelter: _shelter, around: lakeAround, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
 
 const RiverEcosystemLayer = object({
   id: riverLayerId,
+  category: enumOf(RIVER_ECOSYSTEM_CATEGORIES, { default: "bankPlants", labels: riverCategoryLabels, hint: "Nehrin Details panelinde katmanın bağlı olduğu yoğunluk kaydırıcısı." }),
   zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
   ...riverLayerPlacement,
   bend: band("-1..1", [-1, 1], { min: 0.2, max: 1, falloff: 0.2 }, "Kıvrım bandı: -1 dış kıyı (aşınma), 0 düz kesim, 1 iç kıyı (birikim)."),
@@ -384,6 +393,10 @@ export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   profile: assetRef({ assetType: "forge.riverEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   bankWidth: num({ min: 0, max: 12, default: 5, slider: [0, 12], label: "Bank Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
+  density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
+  layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır. Bir standa bağlı katman (ör. ağaç kökleri) ağaçlarını izler. Bu katmanda yalnızca 0 etkilidir ve katmanı kapatır."),
+  bendInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Curvature Influence", hint: "Nehir kıvrımının yerleşime etkisi. 0 kıvrımı yok sayar, 1 profilin kıvrım bandını kullanır." }),
+  shelterInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Shelter Influence", hint: "Akıştan korunmanın yerleşime etkisi. 0 korunağı yok sayar, 1 profilin korunak bandını kullanır." }),
 }, { label: "River Ecosystem", hint: "Nehrin kıyısı, sığ kenarı ve yatağı için prosedürel bitki ve nesne." });
 
 export type RiverEcosystemData = ComponentData<typeof RiverEcosystem>;

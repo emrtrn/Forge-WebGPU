@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { foliageWaterMask } from "../../foliage/proceduralFoliage.ts";
-import { lakeEcosystemLayerSeed } from "./lakeEcosystemRules.ts";
+import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
+import { foliageWaterMask, generateFoliageCell, type FoliageRuleParams, type FoliageSurface } from "../../foliage/proceduralFoliage.ts";
+import { lakeEcosystemLayerSeed, resolveLakeEcosystemAround } from "./lakeEcosystemRules.ts";
 import { defaultRiverZones, riverEcosystemRules, RIVER_ZONE_IDS, type RiverEcosystemLayerInput } from "./riverEcosystemRules.ts";
 
 const ecosystem = { enabled: true, seed: 72, bankWidth: 90 };
@@ -61,4 +62,64 @@ test("even a reversed distance override with a long fade excludes unknown land",
   const weight = (distance: number) => foliageWaterMask(band, { level: 0, distance, shelter: 0 }, 1);
   assert.equal(weight(-15.5), 1);
   assert.equal(weight(-16), 0);
+});
+
+test("influence widens reversed bands and at zero never samples shelter", () => {
+  const bend = { enabled: true, min: 0.5, max: -0.25, falloff: 0.1 };
+  const shelter = { enabled: true, min: 0.75, max: 0.5, falloff: 0.2 };
+  const band = (k: number) => riverEcosystemRules("brook", { ...ecosystem, bendInfluence: k, shelterInfluence: k },
+    [{ ...layer, bend, shelter }]).rules[0]!.rule.water!;
+  assert.deepEqual(band(1).bend, { min: 0.5, max: -0.25, falloff: 0.1 });
+  assert.deepEqual(band(1).shelter, { min: 0.5, max: 0.75, falloff: 0.2 });
+  assert.deepEqual(band(0.5).bend, { min: -0.625, max: 0.75, falloff: 0.1 });
+  assert.deepEqual(band(0.5).shelter, { min: 0.25, max: 0.875, falloff: 0.2 });
+  const free = band(0);
+  assert.ok(!("bend" in free || "shelter" in free));
+  assert.equal(foliageWaterMask(free, { level: 0, distance: 1, get shelter(): number { throw Error("unexpected walk"); } }, -0.2), 1);
+});
+
+const flat: FoliageSurface = {
+  bounds: { minX: 0, minZ: 0, maxX: 256, maxZ: 256 },
+  heightAt: () => 0, normalAt: () => [0, 1, 0], layerWeightAt: () => 1,
+  water: () => ({ level: 0.2, distance: 1, shelter: 0 }),
+};
+const type = normalizeFoliageTypeParams({ randomYaw: true });
+const tree = { ...layer, id: "alder", category: "bankTrees", stand: "trees", keepClear: true,
+  cluster: { enabled: true, centre: true, spacing: 4, radius: 2 } };
+const willow = { ...tree, id: "willow", cluster: layer.cluster };
+
+function instances(rule: FoliageRuleParams) {
+  const { count, matrices } = generateFoliageCell(rule, type, flat, { cellX: 0, cellZ: 0, cellSize: 256, keepFraction: 1, maxInstances: 10000 });
+  return new Set(Array.from({ length: count }, (_, i) => matrices.subarray(i * 16, i * 16 + 16).join(",")));
+}
+
+test("centre multipliers thin the original transforms or densify one shared grid", () => {
+  const compile = (category: number, multiplier: number, layers = [tree, willow]) =>
+    riverEcosystemRules("brook", { ...ecosystem, density: { bankTrees: category },
+      layerDensity: [{ layer: "alder", multiplier: 0 }, { layer: " alder ", multiplier }] }, layers).rules;
+  const base = compile(1, 1), half = compile(1, 0.5), twice = compile(2, 1);
+  const full = instances(base[0]!.rule), thin = instances(half[0]!.rule);
+  assert.ok(full.size > 1000 && Math.abs(thin.size / full.size - 0.5) < 0.05);
+  for (const matrix of thin) assert.ok(full.has(matrix));
+  assert.deepEqual(instances(half[1]!.rule), instances(base[1]!.rule));
+  assert.deepEqual(instances(compile(1, 0)[0]!.rule), instances(base[1]!.rule));
+  assert.ok(Math.abs(instances(twice[0]!.rule).size / full.size - 2) < 0.1);
+  assert.deepEqual(twice[0]!.rule.cluster, twice[1]!.rule.cluster);
+  assert.equal(twice[0]!.rule.cluster!.radius, twice[0]!.rule.cluster!.spacing / 2);
+  assert.deepEqual(compile(0.5, 2)[0], base[0]);
+  const lone = [{ ...tree, stand: "" }];
+  assert.equal(compile(1, 1, lone)[0]!.rule.stand, undefined);
+  assert.deepEqual(compile(0.5, 0.5, lone)[0]!.rule.stand, { from: 0, to: 0.25, patch: 0 });
+});
+
+test("removing the first tree keeps its grid and redirects dependent rules to the remaining trees", () => {
+  const result = riverEcosystemRules("brook", { ...ecosystem, layerDensity: [{ layer: tree.id, multiplier: 0 }] },
+    [tree, willow, { ...layer, id: "roots", attachToStand: "trees" }, { ...layer, around: { layer: tree.id, inner: 1, outer: 3 } }]);
+  assert.deepEqual(result.skipped, [{ layer: "alder", reason: "zero density" }]);
+  const { rules } = resolveLakeEcosystemAround(result.rules, () => type);
+  const survivor = rules[0]!.rule;
+  assert.deepEqual(survivor.stand, { from: 0.5, to: 1, patch: 0 });
+  assert.equal(rules[1]!.rule.attached?.[0]?.rule, survivor);
+  assert.equal(rules[2]!.rule.around?.anchors[0]?.rule, survivor);
+  assert.equal(rules[2]!.rule.clear?.[0]?.rule, survivor);
 });

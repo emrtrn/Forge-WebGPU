@@ -1,8 +1,9 @@
 import { componentTypeTag } from "../../core/index.ts";
 import { defineFeatureEditor, type DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
-import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, WaterStatusKey } from "./schema.ts";
+import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, RiverEcosystem, WaterStatusKey } from "./schema.ts";
 import { createLakeBrushDetails } from "./editorBrush.ts";
+import { createRiverLayerDetails } from "./editorRiver.ts";
 
 const types = [[Ocean, "Ocean"], [Lake, "Lake"], [River, "River"], [MirrorPlane, "Mirror Plane"], [ReflectiveSurface, "Reflective Surface"]] as const;
 
@@ -25,7 +26,8 @@ export default defineFeatureEditor({
     ...(type === Lake || type === Ocean || type === River ? { terrainLink: "water" } : {}),
     ...(type === Lake ? { lift: 0.05 } : {}),
   })),
-  details: { [LakeEcosystem.name]: createLakeBrushDetails, ...Object.fromEntries([Ocean, Lake, River].map((type) => [type.name, (ctx: DetailsExtensionContext) => {
+  details: { [LakeEcosystem.name]: createLakeBrushDetails, [RiverEcosystem.name]: createRiverLayerDetails,
+    ...Object.fromEntries([Ocean, Lake, River].map((type) => [type.name, (ctx: DetailsExtensionContext) => {
     const line = ctx.document.createElement("div");
     line.className = "detail-hint";
     line.dataset.testid = "water-status";
