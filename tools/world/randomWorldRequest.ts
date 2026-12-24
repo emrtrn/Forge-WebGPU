@@ -24,6 +24,7 @@ import {
   WORLD_SIZES,
   oceanWorldSizeSupported,
   OCEAN_SIZE_ERROR,
+  ROADLESS_SETTLEMENTS_ERROR,
 } from "../../src/engine/worldbuilder/randomWorld.ts";
 import { MAX_RANDOM_SETTLEMENTS, plainFolderName, type RandomWorldRequestChoices } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { normalizeTerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
@@ -39,7 +40,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "riverEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "roads", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "riverEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -102,6 +103,8 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ...(layout ? { layout } : {}),
     };
   });
+  if (world.roads !== undefined && typeof world.roads !== "boolean") throw new Error("world.roads must be true or false");
+  if (world.roads === false && settlements.length) throw new Error(ROADLESS_SETTLEMENTS_ERROR);
   const densities = world.densities === undefined ? {} : record(world.densities, "world.densities");
   onlyKeys(densities, COVER_DENSITY_KEYS, "world.densities");
   const factors: Partial<Record<(typeof FACTOR_KEYS)[number], number>> = {};
@@ -150,6 +153,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       ...(world.islandForm !== undefined ? { islandForm: oneOf(world.islandForm, ISLAND_FORMS, "world.islandForm") } : {}),
       ...(world.seaSide !== undefined ? { seaSide: oneOf(world.seaSide, SEA_SIDES, "world.seaSide") } : {}),
       mountainHeight: oneOf(world.mountainHeight, MOUNTAIN_HEIGHTS, "world.mountainHeight"),
+      ...(world.roads === false ? { roads: false } : {}),
       settlements,
       rivers: count(world.rivers ?? 0, mostWater, "world.rivers"),
       lakes: count(world.lakes ?? 0, mostWater, "world.lakes"),

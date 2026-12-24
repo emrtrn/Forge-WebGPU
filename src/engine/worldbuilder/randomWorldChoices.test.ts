@@ -50,6 +50,22 @@ describe("random world choices", () => {
     });
   });
 
+  test("a world without roads keeps the ground and water, and leaves out what hangs on roads", () => {
+    const choices = { ...DEFAULT_RANDOM_WORLD_CHOICES, size: "1km", landform: "hills", rivers: 1, lakes: 1 } as const;
+    const off = readRandomWorldChoices({ ...choices, roads: false });
+    // The chosen settlements wait for the roads to come back.
+    expect(off.settlements).toEqual(choices.settlements);
+    expect(randomWorldRequest(off)).toMatchObject({ roads: false, settlements: [] });
+    expect(randomWorldRequest(choices)).not.toHaveProperty("roads");
+    const build = (roads: boolean) => randomWorldBrief({ id: "nature", name: "Nature", ...randomWorldRequest({ ...choices, roads, settlements: [] }) }).brief;
+    const [bare, roaded] = [build(false), build(true)];
+    expect(normalizeWorldBrief(structuredClone(bare)).issues).toEqual([]);
+    expect(bare).toMatchObject({ roads: { nodes: [], edges: [] }, landmarks: [], settlements: [] });
+    expect((roaded.roads as { edges: unknown[] }).edges.length).toBeGreaterThan(0);
+    expect({ ...bare, roads: null, landmarks: null }).toEqual({ ...roaded, roads: null, landmarks: null });
+    expect(() => randomWorldBrief({ id: "n", name: "N", ...randomWorldRequest(choices), roads: false })).toThrow(/need roads/);
+  });
+
   test("settlement layout choices keep their positions and omit Auto from requests", () => {
     const choices = readRandomWorldChoices({
       landform: "mountains",

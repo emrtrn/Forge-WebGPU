@@ -63,6 +63,7 @@ export const WORLD_BUILDER_CSS = `
 .random-world[data-preview-state="pending"] .random-world-preview canvas { opacity: 0.75; }
 .random-world-summary { color: var(--forge-text); font-size: 12px; }
 .random-world-hint { color: var(--forge-text-dim); font-size: 11px; line-height: 1.4; }
+.random-world .random-world-options > .detail-row[hidden] { display: none; }
 .random-world-water { color: var(--forge-warning-text); font-size: 11px; line-height: 1.4; }
 .random-world-error { color: var(--forge-error-text); font-size: 12px; }
 .random-world-notes { margin: 0; padding-left: 16px; color: var(--forge-warning-text); font-size: 11px; }

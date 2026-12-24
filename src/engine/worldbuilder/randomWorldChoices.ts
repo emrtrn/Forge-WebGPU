@@ -41,6 +41,8 @@ interface WorldLayoutChoices {
   readonly islandForm: IslandForm;
   readonly seaSide: SeaSide;
   readonly mountainHeight: MountainHeight;
+  /** Off: only nature; the chosen settlements are kept but not asked for. */
+  readonly roads: boolean;
   readonly settlements: readonly SettlementType[];
   readonly settlementLayouts?: readonly SettlementLayout[];
   readonly rivers: number;
@@ -71,7 +73,7 @@ export interface RandomWorldChoices extends WorldLayoutChoices {
 
 /** Forge's default selection starts with no river. */
 const DEFAULT_WORLD_LAYOUT: WorldLayoutChoices = {
-  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", settlements: ["village", "hamlet"],
+  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", roads: true, settlements: ["village", "hamlet"],
   rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover", riverEcosystem: "cover",
 };
 
@@ -138,6 +140,7 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
     islandForm: pick("islandForm", ISLAND_FORMS, fallback.islandForm),
     seaSide: pick("seaSide", SEA_SIDES, fallback.seaSide),
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
+    roads: typeof given.roads === "boolean" ? given.roads : fallback.roads,
     settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
     ...(settlementLayouts?.some(layout => layout !== "auto") ? { settlementLayouts } : {}),
     rivers: whole("rivers", MOST_WATER, fallback.rivers),
@@ -185,7 +188,8 @@ function worldLayoutRequest(choices: WorldLayoutChoices) {
   return {
     seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
-    settlements: choices.settlements.map((type, index) => {
+    ...(choices.roads ? {} : { roads: false }),
+    settlements: (choices.roads ? choices.settlements : []).map((type, index) => {
       const layout = choices.settlementLayouts?.[index];
       return { type, ...(layout && layout !== "auto" ? { layout } : {}) };
     }), rivers: choices.rivers, lakes: choices.lakes,

@@ -16,7 +16,7 @@
 // The choices are a per-viewer convenience kept in the page's storage, never
 // in the project; the built level keeps its own brief beside it.
 
-import { enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
+import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
@@ -80,6 +80,7 @@ function shapeFields(choices: WorldBuilderChoices): FieldMap {
     }) } : {}),
     ...(choices.landform === "coast" ? { seaSide: enumOf(SEA_SIDES, { default: "west", labels: { west: "West", east: "East", north: "North", south: "South" }, label: "Sea Side", hint: "Denizin haritanın hangi tarafında olacağı." }) } : {}),
     mountainHeight: enumOf(MOUNTAIN_HEIGHTS, { default: "medium", labels: DENSITY_LABELS, label: "Mountains", hint: "Dağların ve tepelerin yüksekliği; küçük dünyada kendiliğinden alçalır." }),
+    roads: bool({ default: true, label: "Roads", hint: "Yol ağı, patikalar ve yerleşimler. Kapalıyken dünya yalnız doğadır: arazi, su, kaya ve bitki örtüsü." }),
   };
 }
 
@@ -419,6 +420,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
         chip.append(field, remove);
         return chip;
       }));
+      settlements.hidden = !choices.roads;
       layoutLabel.hidden = choices.settlements.length === 0;
       for (const add of addButtons) add.disabled = choices.settlements.length >= MAX_RANDOM_SETTLEMENTS;
       waterNote.hidden = !asksForWater(choices);

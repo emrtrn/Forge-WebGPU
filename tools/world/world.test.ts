@@ -737,7 +737,10 @@ describe("random world request", () => {
   test("only known choices", () => {
     refuses((body) => { body.extra = 1; }, /unknown field/);
     refuses((body) => { body.world.player = true; }, /unknown field/);
-    refuses((body) => { body.world.roads = "exits"; }, /world: unknown field\(s\) roads/);
+    refuses((body) => { body.world.roads = "exits"; }, /world\.roads/);
+    refuses((body) => { body.world.roads = false; }, /need roads/);
+    const { world } = validateRandomWorldRequest({ ...VALID, world: { ...VALID.world, settlements: [], roads: false } });
+    expect(world.roads).toBe(false);
     refuses((body) => { body.world.size = "huge"; }, /world\.size/);
     refuses((body) => { body.world.rivers = 4; }, /world\.rivers/);
     refuses((body) => { body.world.seed = -1; }, /world\.seed/);

@@ -506,6 +506,11 @@ test("World Builder creates an island beach without preset or mode buttons", asy
   await field(page, "seed").fill("1203");
   await field(page, "seed").press("Tab");
   await field(page, "cover").selectOption("meadow");
+  // Without roads the settlements are out of reach; the choice comes back with them.
+  await field(page, "roads").uncheck();
+  await expect(page.getByTestId("random-world-settlement").first()).toBeHidden();
+  await field(page, "roads").check();
+  await expect(page.getByTestId("random-world-settlement").first()).toBeVisible();
   await page.getByTestId("random-world-remove").first().click();
   await page.getByTestId("random-world-remove").first().click();
   await expect(panel(page)).toHaveAttribute("data-preview-state", "ready", { timeout: patient(60_000) });

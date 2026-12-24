@@ -168,6 +168,8 @@ export interface RandomWorldOptions {
   naturalShore?: 1 | 2;
   /** Closes the map's edge with a wooded ridge (PRI-K14). Follows `terrainVersion`: older worlds keep their ground. */
   rim?: boolean;
+  /** False leaves out the road network, and the footpaths and landmarks that hang on it; settlements need roads. */
+  roads?: boolean;
   /** Natural landmarks and the footpaths to them (PRI.4). Follows `terrainVersion`, like the rim. */
   paths?: boolean;
   /** Density presets of the cover; medium by default. */
@@ -224,12 +226,14 @@ export function oceanWorldSizeSupported(size: unknown, form: "island" | "coast")
   return worldOceanGridFits(axis, axis, form);
 }
 
+export const ROADLESS_SETTLEMENTS_ERROR = "Settlements need roads; choose no settlements or turn roads on";
 export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km, Coast supports 1 and 2 km (Ocean terrain budget)";
 
 /** `geologyProfile` is the one `options.geology` names: without it a coast's roads and sites are planned on its plain shoreline. */
 export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: GeologyProfile): RandomWorld {
   if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size, options.landform)) throw new Error(OCEAN_SIZE_ERROR);
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
+  if (options.roads === false && options.settlements.length) throw new Error(ROADLESS_SETTLEMENTS_ERROR);
   const notes: string[] = [];
   const next = random(options.seed);
   const extent = worldExtent(options.size);
@@ -401,6 +405,7 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   };
   // Settle around existing water. Never reroute a river to accommodate a town.
   brief.water = randomWater(brief, waterOptions, notes);
+  if (options.roads === false) return { brief, notes };
   // The frozen ground studies replay the reviewed scenery, which has no roads.
   if ((options.naturalHills || options.naturalShore) && !options.settlements.length) return { brief, notes };
   const normalized = normalizeWorldBrief(brief);
