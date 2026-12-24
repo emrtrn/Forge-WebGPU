@@ -2012,6 +2012,10 @@ düşen alan uyarı değil, **hatadır**.
     (`attachments[].local`) taşır. `SkeletalMeshServiceKey` ikisini o oynanış
     için değiştirir; yeni görünüm yüklenene kadar eskisi kalır. Servis editör
     World'ünde de vardır.
+  - *Yürüme klipleri (2026-12-24, SDK 0.1.42):* `LocomotionAnimationKey.setClips`
+    bir aktörün Locomotion Animation bileşenindeki bekleme, yürüme ve koşu
+    kliplerini o oynanış için değiştirir (yük taşıyan karakter); null bileşenin
+    kendi kliplerine döner.
   - *Fizik için kemik pozu gereksinimi:* Kemiğe bağlı isabet kutusu fizik
     adımına o tick'in pozuyla girer. İlerideki üretici, World'ün tuttuğu klip
     zamanı ve karışım ağırlıklarıyla gerekli kemikleri ve üst zincirlerini
