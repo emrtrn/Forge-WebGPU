@@ -1,5 +1,5 @@
 import { defineFeature, defineSubsystem, parseComponentTypeTag, type ActorId, type Transform } from "../../core/index.ts";
-import { CameraServiceKey, type RuntimeCameraPose, type ViewModelOptions } from "../../engine/camera/worldCamera.ts";
+import { CameraServiceKey, GameViewKey, type CameraService, type RuntimeCameraPose, type ViewModelOptions } from "../../engine/camera/worldCamera.ts";
 import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
 import { CharacterMovementKey, createCharacterMovement } from "../../gameplay/character/characterMovement.ts";
 import { createInteraction, InteractionKey } from "../../gameplay/interaction/interaction.ts";
@@ -7,6 +7,7 @@ import { createPlayerService, PlayerServiceKey } from "../../gameplay/player/pla
 import { CellStreamingKey } from "../../runtime/streaming/cellStreaming.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { decomposeMat4, rotate } from "../../engine/math/affine.ts";
+import { screenPoint, screenRay } from "../../engine/camera/screenRay.ts";
 import { springArmPosition } from "../../engine/camera/springArm.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import { Camera, CharacterMovement, GameplaySpline, Interaction, PlayerStart, SpringArm, TargetPoint, ViewModel, type CharacterMovementData } from "./schema.ts";
@@ -37,18 +38,22 @@ export default defineFeature({
       let pose: RuntimeCameraPose | null = null;
       let follow: { actor: ActorId; camera: string; arm: string | undefined } | null = null;
       let viewModel: { actor: ActorId; key: string; local: Transform | undefined; visible: boolean | undefined } | null = null;
-      world.services.provide(CameraServiceKey, {
+      const seen = <T>(read: (pose: RuntimeCameraPose, aspect: number) => T): T | null => {
+        const current = camera.current(), aspect = world.services.get(GameViewKey)?.aspect() ?? 0;
+        return current && Number.isFinite(aspect) && aspect > 0 ? read(current, aspect) : null;
+      };
+      const camera: CameraService = {
         set(next) {
           if (next && (!next.position.every(Number.isFinite) || !next.quaternion.every(Number.isFinite) ||
               !Number.isFinite(next.fov) || next.fov <= 0 || next.fov >= 180)) return;
           follow = null;
           pose = next ? structuredClone(next) : null;
         },
-        follow(id, camera, arm) {
+        follow(id, key, arm) {
           const actor = world.actor(id);
-          if (parseComponentTypeTag(actor?.components[camera]?.type)?.name !== Camera.name ||
+          if (parseComponentTypeTag(actor?.components[key]?.type)?.name !== Camera.name ||
               (arm !== undefined && parseComponentTypeTag(actor?.components[arm]?.type)?.name !== SpringArm.name)) return false;
-          follow = { actor: id, camera, arm };
+          follow = { actor: id, camera: key, arm };
           pose = null;
           return true;
         },
@@ -66,6 +71,8 @@ export default defineFeature({
             arm.length, arm.probeRadius, [actor.id]);
           return { position, quaternion: r, fov: camera.fov as number };
         },
+        screenRay: (point) => seen((from, aspect) => screenRay(from, aspect, point)),
+        screenPoint: (position) => seen((from, aspect) => screenPoint(from, aspect, position)),
         setViewModel(actor: ActorId | null, key?: string, options?: ViewModelOptions) {
           if (actor === null) { viewModel = null; return true; }
           const component = key === undefined ? undefined : world.actor(actor)?.components[key];
@@ -87,7 +94,8 @@ export default defineFeature({
             ...(viewModel.visible === undefined ? {} : { visible: viewModel.visible }),
           };
         },
-      });
+      };
+      world.services.provide(CameraServiceKey, camera);
       return {
         tick: () => player.restoreBelowKillZ(),
         actorsRemoved(actors) {

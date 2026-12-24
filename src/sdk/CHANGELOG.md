@@ -8,6 +8,20 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.39
+
+API: f6d80f6acb2f132d
+
+The way between the view and the world, for a game played with the cursor:
+`CameraService.screenRay(point)` is the ray under a point of the view (0..1
+from its top left, as `InputService.pointerPosition()` gives it) and
+`screenPoint(position)` is where the view shows a world position, null behind
+the camera. Both use the camera of the last frame, the one the player clicked
+in. `WidgetHandle.setArea(area)` and `WidgetOptions.area` place a widget in a
+rectangle of the view (null hides it), such as a selection box; a widget node
+can `stretch` over its widget and has an `opacity`. The right button is the
+game's: Play no longer opens the browser's menu.
+
 ## 0.1.38
 
 API: 37a02d35b5a33362

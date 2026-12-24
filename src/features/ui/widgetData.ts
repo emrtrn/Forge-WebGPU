@@ -1,7 +1,17 @@
 import { defaultUiWidgetDef, isUiContainerKind, type UiNode, type UiWidgetDef } from "../../engine/ui/uiWidget.ts";
+import type { Vec4 } from "../../core/index.ts";
 import type { WidgetData } from "./schema.ts";
 
 type WidgetNode = WidgetData["nodes"][number];
+
+/** CSS of a widget fitted to left, top, right, bottom (0..1) of the view, in either corner order. */
+export function areaPlacement([x0, y0, x1, y1]: Readonly<Vec4>): Record<"left" | "top" | "width" | "height", string> {
+  const percent = (value: number) => `${value * 100}%`;
+  return {
+    left: percent(Math.min(x0, x1)), top: percent(Math.min(y0, y1)),
+    width: percent(Math.abs(x1 - x0)), height: percent(Math.abs(y1 - y0)),
+  };
+}
 
 export function widgetFromData(data: WidgetData): UiWidgetDef {
   const widget = defaultUiWidgetDef(data.name);
@@ -18,6 +28,7 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
         text, fontSize: node.fontSize, gap: node.gap,
         ...(node.kind === "Stack" ? { direction: node.direction } : {}),
         ...(node.padding ? { padding: node.padding } : {}),
+        ...(node.opacity < 1 ? { opacity: node.opacity } : {}),
         ...(node.size[0] ? { width: node.size[0] } : {}),
         ...(node.size[1] ? { height: node.size[1] } : {}),
         ...(node.backgroundToken || node.background ? { background: node.backgroundToken ? `$${node.backgroundToken}` : node.background } : {}),
@@ -41,6 +52,7 @@ export function widgetFromData(data: WidgetData): UiWidgetDef {
 
 export function hudPlacement(node: Pick<WidgetNode, "anchor" | "offset">): Record<string, string> {
   const [x, y] = node.offset;
+  if (node.anchor === "stretch") return { position: "absolute", inset: `${y}px ${x}px` };
   if (node.anchor === "center") return {
     position: "absolute", left: `calc(50% + ${x}px)`, top: `calc(50% + ${y}px)`, transform: "translate(-50%, -50%)",
   };

@@ -10,7 +10,7 @@ import { actorMatrix } from "../../engine/world/worldMatrices.ts";
 import { applyUiTheme, bindUiLocale, bindUiWidget, renderUiWidget } from "../../runtime/ui/uiDom.ts";
 import { BrowserUiFrameKey, BrowserUiHostKey } from "../../runtime/ui/uiHost.ts";
 import { UiWidget } from "./schema.ts";
-import { hudPlacement, widgetFromData } from "./widgetData.ts";
+import { areaPlacement, hudPlacement, widgetFromData } from "./widgetData.ts";
 
 export default defineFeature({
   id: "forge.ui",
@@ -90,8 +90,15 @@ export default defineFeature({
             view.element.hidden = true;
             Object.assign(view.element.style, { inset: "0 auto auto 0", width: "max-content", height: "auto", transformOrigin: "top left" });
           }
+          const setArea: WidgetHandle["setArea"] = (area) => {
+            if (options?.anchor) return;
+            view.element.hidden = area === null;
+            if (area) Object.assign(view.element.style, { inset: "auto", ...areaPlacement(area) });
+          };
+          if (options?.area !== undefined) setArea(options.area);
           host.overlay.append(view.element);
-          const handle = {
+          const handle: WidgetHandle = {
+            setArea,
             dispose() { unbind(); unbindLocale(); anchors.delete(view.element); view.dispose(); widgets.delete(handle); },
           };
           widgets.add(handle);

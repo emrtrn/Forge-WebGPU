@@ -104,6 +104,8 @@ interface CameraService
   current: () => RuntimeCameraPose | null
   currentViewModel: () => RuntimeViewModel | null
   follow: (actor: ActorId, camera: string, springArm?: string) => boolean
+  screenPoint: (position: Readonly<Vec3>) => Vec2 | null
+  screenRay: (point: Readonly<Vec2>) => ScreenRay | null
   set: (pose: RuntimeCameraPose | null) => void
   setViewModel: { (actor: ActorId, component: string, options?: ViewModelOptions): boolean; (actor: null): boolean; }
 
@@ -386,6 +388,10 @@ interface SaveStateDef<M>
   readonly name: string
   readonly version: number
 
+interface ScreenRay
+  readonly direction: Vec3
+  readonly origin: Vec3
+
 type Season = "spring" | "summer" | "autumn" | "winter"
 
 interface ServiceKey<T>
@@ -589,9 +595,11 @@ interface WidgetAnchor
 
 interface WidgetHandle
   dispose: () => void
+  setArea: (area: Readonly<Vec4> | null) => void
 
 interface WidgetOptions
   readonly anchor?: WidgetAnchor | undefined
+  readonly area?: readonly [number, number, number, number] | null | undefined
   readonly interactive?: boolean | undefined
   readonly onMessage?: ((message: string, node: string) => void) | undefined
   readonly theme?: UiThemeDef | undefined

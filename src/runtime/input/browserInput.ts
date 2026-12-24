@@ -79,9 +79,8 @@ export function createBrowserInput(host: HTMLElement, target: Window): InputHost
     host.addEventListener("wheel", (event) => {
       wheel += wheelNotches(event.deltaY, event.deltaMode);
     }, { signal, passive: true });
-    host.addEventListener("contextmenu", (event) => {
-      if (pointerLock) event.preventDefault();
-    }, { signal });
+    // The right button is the game's, with or without pointer lock.
+    host.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
 
     return {
       poll() {

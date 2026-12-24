@@ -1,9 +1,15 @@
-import { createServiceKey, type ActorId, type AssetId, type Vec2, type Vec3 } from "../../core/index.ts";
+import { createServiceKey, type ActorId, type AssetId, type Vec2, type Vec3, type Vec4 } from "../../core/index.ts";
 import type { UiLocaleTable } from "./uiLocale.ts";
 import type { UiThemeDef } from "./uiTheme.ts";
 import type { UiFieldValue } from "./uiViewModel.ts";
 
 export interface WidgetHandle {
+  /**
+   * Fits the widget to a rectangle of the game view: left, top, right, bottom,
+   * 0..1 from its top-left (`InputService.pointerPosition`'s space). Null hides it.
+   * An anchored widget follows its anchor instead.
+   */
+  setArea(area: Readonly<Vec4> | null): void;
   dispose(): void;
 }
 
@@ -12,6 +18,8 @@ export interface WidgetOptions {
   readonly onMessage?: (message: string, node: string) => void;
   readonly theme?: UiThemeDef;
   readonly anchor?: WidgetAnchor;
+  /** The first `setArea`; without it the widget covers the whole view. */
+  readonly area?: Readonly<Vec4> | null;
 }
 
 export interface WidgetAnchor {

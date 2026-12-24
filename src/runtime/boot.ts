@@ -35,6 +35,7 @@ import { LevelFoliageSourceKey } from "../engine/foliage/levelFoliageSource.ts";
 import { DamageGeometryKey, FractureBakeBytesKey, type DamageGeometrySource } from "../engine/physics/damageGeometry.ts";
 import { PhysicsRuntimeKey, PreparedPhysicsKey, WORLD_PHYSICS_ID, type ModelCollisionGeometry, type ModelCollisionSource } from "../engine/physics/physicsService.ts";
 import { loadRapier } from "../engine/physics/physicsSubsystem.ts";
+import { GameViewKey, type GameView } from "../engine/camera/worldCamera.ts";
 import { InputHostKey, type InputHost } from "../engine/input/inputService.ts";
 import { BehaviorDefinitionsKey } from "../engine/behavior/worldBehavior.ts";
 import { WorldAudioHostKey, type WorldAudioHost } from "../engine/audio/worldAudio.ts";
@@ -123,6 +124,8 @@ export interface BootOptions {
   /** The renderer; none in a headless boot. */
   readonly render?: BootRender;
   readonly input?: InputHost;
+  /** The page area the game is drawn in; none in a headless boot. */
+  readonly view?: GameView;
   readonly audio?: WorldAudioHost;
   readonly ui?: BrowserUiHost;
   readonly loadJsonAsset?: WorldJsonLoader;
@@ -278,6 +281,7 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     const worldFeatures = render ? [...features, render.feature(features)] : features;
     world = createWorld({ strict: options.strict, registry, resolveClass, features: worldFeatures });
     if (options.input) world.services.provide(InputHostKey, options.input);
+    if (options.view) world.services.provide(GameViewKey, options.view);
     if (options.audio) world.services.provide(WorldAudioHostKey, options.audio);
     if (options.ui) world.services.provide(BrowserUiHostKey, options.ui);
     if (options.loadJsonAsset) {

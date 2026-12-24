@@ -260,6 +260,7 @@ async function start(): Promise<void> {
     ...(gameModule ? { gameModule } : {}),
     render,
     input: createBrowserInput(viewport, window),
+    view: { aspect: () => viewport.clientWidth / viewport.clientHeight },
     ui: { overlay, load: loadJsonAsset },
     loadJsonAsset,
     dataAssetDirectory: urls,
