@@ -1,14 +1,47 @@
-import { defineFeature, defineSubsystem, type ActorId, type WorldActor } from "../../core/index.ts";
+import { defineFeature, defineSubsystem, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import type { BlendSampleWeight } from "../../engine/animation/blendSpace.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { SkeletalAnimationEventQueueKey, type SkeletalAnimationEvent } from "../../engine/animation/animationEvents.ts";
+import { SkeletalMeshServiceKey, type SkeletalMeshService } from "../../engine/animation/skeletalMeshes.ts";
 import { TimeControlKey } from "../../engine/time/timeControl.ts";
 import { SkeletalMesh } from "./schema.ts";
+
+/** The looks set in this run; the render binding reads them every frame. In the editor too: a game's subsystem may dress its actors there. */
+const SkeletalMeshesSubsystem = defineSubsystem({
+  id: "forge.skeletalMeshes",
+  inEditor: true,
+  create(world) {
+    const looks = { materials: new Map<string, unknown>(), attachments: new Map<string, unknown>() };
+    const id = (actor: ActorId, component: string) => `${actor}/${component}`;
+    const set = (look: Map<string, unknown>, actor: ActorId, component: string, value: readonly unknown[] | null): boolean => {
+      const type = world.actor(actor)?.components[component]?.type;
+      if (type === undefined || parseComponentTypeTag(type)?.name !== SkeletalMesh.name) return false;
+      const key = id(actor, component);
+      if (value === null) look.delete(key);
+      // The same look again keeps its list: a new list makes the renderer load it.
+      else if (JSON.stringify(look.get(key)) !== JSON.stringify(value)) look.set(key, structuredClone(value));
+      return true;
+    };
+    const forget = ({ id: actor, components }: WorldActor) => {
+      for (const component of Object.keys(components)) for (const look of Object.values(looks)) look.delete(id(actor, component));
+    };
+    world.services.provide(SkeletalMeshServiceKey, {
+      setMaterials: (actor, component, materials) => set(looks.materials, actor, component, materials),
+      setAttachments: (actor, component, attachments) => set(looks.attachments, actor, component, attachments),
+      materials: (actor, component) => looks.materials.get(id(actor, component)) as ReturnType<SkeletalMeshService["materials"]>,
+      attachments: (actor, component) => looks.attachments.get(id(actor, component)) as ReturnType<SkeletalMeshService["attachments"]>,
+    });
+    return {
+      actorsRemoved(actors) { actors.forEach(forget); },
+      actorsChanged(changes) { for (const { previous, transformOnly } of changes) if (!transformOnly) forget(previous); },
+    };
+  },
+});
 
 export default defineFeature({
   id: "forge.skeletal",
   components: [SkeletalMesh],
-  subsystems: [defineSubsystem({
+  subsystems: [SkeletalMeshesSubsystem, defineSubsystem({
     id: "forge.skeletalClips",
     tickGroups: ["postPhysics"],
     create(world) {

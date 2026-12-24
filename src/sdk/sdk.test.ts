@@ -21,6 +21,7 @@ describe("@forge/sdk", () => {
       "PlayerViewKey",
       "SDK_VERSION",
       "SkeletalClipsKey",
+      "SkeletalMeshServiceKey",
       "TICK_GROUPS",
       "TimeControlKey",
       "UiServiceKey",

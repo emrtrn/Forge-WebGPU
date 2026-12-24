@@ -397,7 +397,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.38"
+const SDK_VERSION: "0.1.41"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -448,6 +448,19 @@ interface SkeletalClips
   play: (actor: ActorId, component: string, clip: string | null) => void
 
 const SkeletalClipsKey: import("src/core/index").ServiceKey<SkeletalClips>
+
+interface SkeletalMeshService
+  attachments: (actor: ActorId, component: string) => readonly SocketModel[] | undefined
+  materials: (actor: ActorId, component: string) => readonly (AssetId | null)[] | undefined
+  setAttachments: (actor: ActorId, component: string, attachments: readonly SocketModel[] | null) => boolean
+  setMaterials: (actor: ActorId, component: string, materials: readonly (AssetId | null)[] | null) => boolean
+
+const SkeletalMeshServiceKey: import("src/core/index").ServiceKey<SkeletalMeshService>
+
+interface SocketModel
+  readonly local: Readonly<Transform>
+  readonly model: `ast_${string}` | null
+  readonly socket: string
 
 interface SubsystemContext
   actor: (id: ActorId) => WorldActor | undefined
@@ -842,7 +855,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.38"
+const SDK_VERSION: "0.1.41"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

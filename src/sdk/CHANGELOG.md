@@ -8,6 +8,20 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.41
+
+API: 8a6072598a2bb31a
+
+A Skeletal Mesh takes a material for each slot of its model (`materials`), as a
+Static Mesh does, and a model in a socket has an offset, a turn and a scale
+(`attachments[].local`). `SkeletalMeshServiceKey` changes both for this run:
+`setMaterials(actor, component, materials)` and `setAttachments(actor,
+component, attachments)`, over the component's own; null goes back to them. The
+old look stays until the new one has loaded. The service is in the editor's
+world too, so a subsystem with `inEditor` can dress its actors there. A skeletal
+mesh now draws with its model's default materials (the model's `materials`),
+which it left out before.
+
 ## 0.1.40
 
 API: 58beca98f2fd8365
