@@ -251,6 +251,14 @@ interface GameModuleDef
   readonly onEndPlay?: ((ctx: SubsystemContext, reason: EndPlayReason) => void) | undefined
   readonly validateData?: ((assets: DataAssets) => readonly string[] | Promise<readonly string[]>) | undefined
 
+interface GroundPatch
+  readonly clear?: number | undefined
+  readonly falloff?: number | undefined
+  readonly height?: number | undefined
+  readonly layer?: string | undefined
+  readonly outline: ReadonlyArray<readonly [number, number]>
+  readonly strength?: number | undefined
+
 type IdKind = "actor" | "asset" | "level"
 
 interface InputService
@@ -404,7 +412,7 @@ interface RuntimeViewModel
   readonly model: string
   readonly visible?: boolean | undefined
 
-const SDK_VERSION: "0.1.42"
+const SDK_VERSION: "0.1.43"
 
 type SaveStateData<S extends SaveStateDef> = S extends SaveStateDef<infer M extends FieldMap> ? FieldValues<M> : never
 
@@ -506,6 +514,12 @@ interface SurfaceCondition
   wetness: number
 
 const TICK_GROUPS: readonly ["prePhysics", "physics", "postPhysics", "renderSync"]
+
+interface TerrainGround
+  change: (actor: ActorId, patches: readonly GroundPatch[]) => void
+  heightAt: (x: number, z: number) => number | null
+
+const TerrainGroundKey: import("src/core/index").ServiceKey<TerrainGround>
 
 type TickGroup = "prePhysics" | "physics" | "postPhysics" | "renderSync"
 
@@ -862,7 +876,7 @@ const OUTLINER_TYPES: readonly [{ readonly type: "mesh"; readonly label: "Meshes
 
 type OutlinerType = "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 
-const SDK_VERSION: "0.1.42"
+const SDK_VERSION: "0.1.43"
 
 function defineFeatureEditor(options: FeatureEditorOptions): FeatureEditorDef
 

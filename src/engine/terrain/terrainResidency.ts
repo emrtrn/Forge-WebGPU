@@ -10,7 +10,10 @@ import { createRoadSurfaceSampler, roadSurfaceResponds, type RoadSurface } from 
 import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
-import type { TerrainTileData } from "./terrainTypes.ts";
+import { mergeTerrainDirtyRects, type TerrainDirtyRect } from "./terrainEdit.ts";
+import { GroundPatches, groundPatchBounds, groundTile, groundTileRect, type GroundPatch } from "./terrainGround.ts";
+import { terrainHeightAt } from "./terrainHeightQuery.ts";
+import { parseTileKey, tileKey as terrainTileKey, type TerrainTileData } from "./terrainTypes.ts";
 import { terrainTileHeightfield, worldTerrainColliderEntityId } from "./worldTerrainActor.ts";
 import { TerrainSurfaceSampler, worldTerrainSurfaceSource, type TerrainContactWeather } from "./terrainSurface.ts";
 
@@ -27,6 +30,8 @@ interface TerrainPlacement {
   readonly document: WorldTerrainDocument;
   readonly fetch?: (tile: string, signal: AbortSignal) => Promise<TerrainTileData>;
   readonly changed?: (tile: string) => void;
+  /** The game changed the ground of these tiles inside these vertices; their tile objects are new ones. */
+  readonly groundChanged?: (dirty: ReadonlyMap<string, TerrainDirtyRect>) => void;
   readonly disposeReader?: () => void;
   readonly clock?: () => number;
   readonly warn?: (message: string) => void;
@@ -51,6 +56,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
   const roads = new Map<string, TerrainSurfaceSampler>();
   const roadSamplers = new Map<string, TerrainSurfaceSampler>();
   const documents = new Map<string, WorldTerrainDocument>();
+  const ground = new GroundPatches();
   let generation = 0;
   const name = (actor: ActorId, component: string) => `${actor}/${component}`;
   const submerged = ([x, y, z]: Readonly<Vec3>) => {
@@ -68,6 +74,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       wind: current.surface.wetness > 0 ? readWind() : null, submerged, sheltered } : null;
   };
   return {
+    ground,
     place(input: TerrainPlacement): TerrainResidencyHandle {
       const key = name(input.actor, input.component);
       placements.get(key)?.dispose();
@@ -120,13 +127,43 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       const addColliders = (bodies: readonly TerrainColliderTile[]) => {
         for (const body of bodies) add(body.id, body);
       };
+      // The authored tile of each one that shows changed ground, and every vertex rectangle that was ever
+      // changed on a tile: the far map still shows it when the tile comes back.
+      const authored = new Map<string, TerrainTileData>();
+      const touched = new Map<string, TerrainDirtyRect>();
+      const touch = (tileKey: string, rect: TerrainDirtyRect) => {
+        const before = touched.get(tileKey);
+        touched.set(tileKey, before ? mergeTerrainDirtyRects(before, rect) : rect);
+      };
+      const known = new Set(document.def.layers.map(({ id }) => id));
+      const layerKnown = (patches: readonly GroundPatch[]) => {
+        for (const { layer } of patches) {
+          if (layer === undefined || known.has(layer)) continue;
+          known.add(layer);
+          (input.warn ?? console.warn)(`ground of a game: the terrain "${document.def.name}" has no layer "${layer}"`);
+        }
+      };
+      const worked = (tileKey: string, tile: TerrainTileData): TerrainTileData => {
+        const made = groundTile(document.def, tile, ground.all());
+        if (!made) {
+          authored.delete(tileKey);
+          return tile;
+        }
+        authored.set(tileKey, tile);
+        touch(tileKey, made.rect);
+        return made.tile;
+      };
       const stream = input.fetch ? new TerrainRuntimeStreaming(document, {
         id: key, name: document.def.name, collision,
       }, {
         fetch: input.fetch,
+        arrived: worked,
         changed(tile) {
           generation += 1;
           input.changed?.(tile);
+          const rect = touched.get(tile);
+          if (!document.tiles.has(tile)) authored.delete(tile);
+          else if (rect) input.groundChanged?.(new Map([[tile, rect]]));
         },
         colliders,
         addColliders,
@@ -134,6 +171,50 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
         clock: input.clock ?? (() => performance.now()),
         warn: input.warn ?? ((message) => console.warn(message)),
       }) : null;
+      const refreshColliders = (affected: (tile: TerrainTileData) => boolean) => {
+        if (stream) stream.refreshColliders(affected);
+        else for (const [tileKey, tile] of document.tiles) {
+          if (!affected(tile)) continue;
+          const base = worldTerrainColliderEntityId(key, tileKey);
+          const next = roadGround?.affects(tile) ? identify(base, roadGround.patches(tile)) : saved(base, tile);
+          remove([...ids].filter(id => id === base || id.startsWith(base + "@")));
+          addColliders(next);
+        }
+      };
+      const changeGround = (patches: readonly GroundPatch[]) => {
+        layerKnown(patches);
+        const { def, tiles } = document;
+        const bounds = patches.map((patch) => groundPatchBounds(patch, def.spacing));
+        const dirty = new Map<string, TerrainDirtyRect>();
+        for (const { key: tileKey } of def.tiles) {
+          const { x, z } = parseTileKey(tileKey)!;
+          const rects = bounds.flatMap((box) => groundTileRect(def, x, z, box) ?? []);
+          if (rects.length === 0) continue;
+          const rect = rects.reduce(mergeTerrainDirtyRects);
+          touch(tileKey, rect);
+          const shown = tiles.get(tileKey);
+          if (!shown || stream?.hasRead(tileKey) === false) continue;
+          tiles.set(tileKey, worked(tileKey, authored.get(tileKey) ?? shown));
+          dirty.set(tileKey, rect);
+        }
+        if (dirty.size === 0) return;
+        generation += 1;
+        if (collision && patches.some(({ height }) => height !== undefined)) {
+          const refresh = () => refreshColliders((tile) => dirty.has(terrainTileKey(tile.x, tile.z)));
+          // The triangles round the outermost changed vertices reach one vertex further.
+          const s = def.spacing;
+          const areas = bounds.map((box) => ({ minX: box.minX - s, minZ: box.minZ - s, maxX: box.maxX + s, maxZ: box.maxZ + s }));
+          if (physics?.within) physics.within(areas, refresh);
+          else refresh();
+        }
+        input.groundChanged?.(dirty);
+      };
+      if (!stream) {
+        layerKnown(ground.all());
+        for (const [tileKey, tile] of document.tiles) document.tiles.set(tileKey, worked(tileKey, tile));
+        if (touched.size > 0) input.groundChanged?.(touched);
+      }
+      const stopGround = ground.onChange(changeGround);
       if (!stream && collision) {
         for (const [tileKey, tile] of document.tiles) {
           add(worldTerrainColliderEntityId(key, tileKey), terrainTileHeightfield(document.def, tile));
@@ -151,14 +232,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
           roadGround = regions.length ? createRoadTerrainCollision(document.def, regions) : undefined;
           prepareRoadGround = prepare;
           const affected = (tile: TerrainTileData) => Boolean(previous?.affects(tile) || roadGround?.affects(tile));
-          if (stream) stream.refreshColliders(affected);
-          else for (const [tileKey, tile] of document.tiles) {
-            if (!affected(tile)) continue;
-            const base = worldTerrainColliderEntityId(key, tileKey);
-            const next = roadGround?.affects(tile) ? identify(base, roadGround.patches(tile)) : saved(base, tile);
-            remove([...ids].filter(id => id === base || id.startsWith(base + "@")));
-            addColliders(next);
-          }
+          refreshColliders(affected);
           generation += 1;
         },
         update(viewSources, kept) {
@@ -169,9 +243,12 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
         dispose() {
           if (disposed) return;
           disposed = true;
+          stopGround();
           stream?.dispose();
           input.disposeReader?.();
           remove([...ids]);
+          // The document may be shown again, by another World too.
+          for (const [tileKey, tile] of authored) if (document.tiles.has(tileKey)) document.tiles.set(tileKey, tile);
           placements.delete(key);
           colliderIds.delete(key);
           documents.delete(key);
@@ -198,6 +275,15 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       if (!ids?.size) return null;
       const physics = services.get(StaticCollisionSourceKey);
       return physics?.ray({ origin: [x, 20000, z], direction: [0, -1, 0], distance: 40000 }, (id) => ids.has(id))?.point[1] ?? null;
+    },
+    /** The highest placed terrain at a point, from its tiles as shown; null off them all or while the tile is not loaded. */
+    terrainHeightAt(x: number, z: number): number | null {
+      let height: number | null = null;
+      for (const { def, tiles } of documents.values()) {
+        const at = terrainHeightAt(def, { tile: (tx, tz) => tiles.get(terrainTileKey(tx, tz)) }, x, z);
+        if (at !== null && (height === null || at > height)) height = at;
+      }
+      return height;
     },
     removeActor(actor: ActorId): void {
       for (const [id, handle] of placements) if (id.startsWith(`${actor}/`)) handle.dispose();

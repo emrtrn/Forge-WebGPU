@@ -352,6 +352,27 @@ check("regional painted paths clear the core in resident and distant foliage, an
   assert.deepEqual(block, { ...cell, exact: false });
 });
 
+check("nothing grows on cleared ground, near or far, and the rest stands as it did", () => {
+  const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number],
+    layers: [{ id: "grass", name: "Grass", color: "#00ff00" }] };
+  const store = new FoliageTerrainStore();
+  store.setTerrain("ground", def);
+  store.setTile("ground", createFlatTerrainTile(def, 0, 0));
+  const grow = () => translations(store.generate("ground", RULE, TYPE, REQUEST));
+  const before = grow();
+  store.setClearings([{ outline: [[4, 4], [8, 4], [8, 8], [4, 8]], clear: 1 }]);
+  const outside = before.filter((at) => {
+    const [x, , z] = at.split(",").map(Number) as [number, number, number];
+    return Math.hypot(Math.max(4 - x, 0, x - 8), Math.max(4 - z, 0, z - 8)) >= 1;
+  });
+  assert.ok(outside.length < before.length);
+  assert.deepEqual(grow(), outside);
+  store.setGlobal("ground", { map: { width: 2, height: 2, stride: 16, heights: new Float32Array(4) }, normals: new Float32Array(12), weights: new Uint8Array(16).fill(255) });
+  assert.deepEqual(translations(store.generateBlock("ground", RULE, TYPE, { blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: 16, keepFraction: 1 })), outside);
+  store.setClearings([]);
+  assert.deepEqual(grow(), before);
+});
+
 check("wheel tracks remove only their own matrices from cells, cluster centres, attachments and distant blocks", () => {
   const def = { tileQuads: 16, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 0, 0] as [number, number, number],
     layers: [{ id: "grass", name: "Grass", color: "#00ff00" }] };

@@ -4,6 +4,8 @@ export const NavigationVolume = defineComponent("forge.navigationVolume", 1, {
   size: vec3({ default: [20, 8, 20], min: 0.1, hint: "Recast gezinme hacminin yerel boyutu, metre." }),
   agentRadius: num({ default: 0.5, min: 0.05, max: 5, step: 0.05, hint: "Gezinme ağı duvarlardan bu kadar uzak durur, metre. Kalabalık bu ağda yürür." }),
   agentHeight: num({ default: 1.8, min: 0.1, max: 20, step: 0.1, hint: "Bir yerden geçmek için gereken yükseklik, metre." }),
+  agentStepHeight: num({ default: 0.45, min: 0.2, max: 2, step: 0.05, hint: "Bir adımda çıkılan en yüksek basamak, metre." }),
+  agentMaxSlope: num({ default: 45, min: 0, max: 85, step: 1, label: "Agent Max Slope (°)", hint: "Yürünebilir en dik eğim, derece." }),
 }, { label: "Navigation Volume", spatial: true });
 
 export const CrowdAgent = defineComponent("forge.crowdAgent", 1, {

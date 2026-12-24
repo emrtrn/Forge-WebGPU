@@ -19,6 +19,7 @@ import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
 import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { foliageCellSeed } from "./foliageHash.ts";
+import { foliageClearingQuery, type FoliageClearing } from "./foliageClearing.ts";
 import { foliageObstacleQuery } from "./foliageObstacles.ts";
 import { forEachBridgeSpan, hasBridgeSpan, riverCrossings } from "./riverCrossings.ts";
 import { makeFoliageRng, passesFoliageFilters, surfaceSlopeDegrees } from "./foliageRoll.ts";
@@ -397,6 +398,7 @@ export class FoliageTerrainStore {
   /** Water fields by body; they outlive a terrain's re-registration (a ring restart). */
   private readonly waters = new Map<string, FoliageWaterSource>();
   private readonly obstacles = new Map<string, ReturnType<typeof foliageObstacleQuery>>();
+  private cleared: ReturnType<typeof foliageClearingQuery>;
 
   /** Sets or (null) removes a water body's field. */
   setWater(body: string, field: FoliageWaterSource | null): void {
@@ -407,6 +409,16 @@ export class FoliageTerrainStore {
   setObstacles(body: string, obstacles: Float32Array | null): void {
     if (obstacles?.length) this.obstacles.set(body, foliageObstacleQuery(obstacles));
     else this.obstacles.delete(body);
+  }
+
+  /** The ground no plant stands on, on every terrain. */
+  setClearings(clearings: readonly FoliageClearing[]): void {
+    this.cleared = foliageClearingQuery(clearings);
+  }
+
+  private bindClearings(surface: FoliageSurface): void {
+    const { cleared } = this, before = surface.excludesPlacement;
+    if (cleared) surface.excludesPlacement = (x, z) => cleared(x, z) || !!before?.(x, z);
   }
 
   private bindWater(surface: FoliageSurface, terrainId: string): void {
@@ -470,6 +482,7 @@ export class FoliageTerrainStore {
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
     if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
       !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
+    this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     return generateFoliageCell(rule, type, surface, request);
   }
@@ -486,12 +499,13 @@ export class FoliageTerrainStore {
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
     if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
       !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
+    this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     const generated = generateFoliageBlock(rule, type, surface, request);
     return { ...generated, exact: surface.exact };
   }
 
-  clear(): void { this.terrains.clear(); this.waters.clear(); this.obstacles.clear(); }
+  clear(): void { this.terrains.clear(); this.waters.clear(); this.obstacles.clear(); this.cleared = undefined; }
 }
 
 /** Check before edge thinning, also when regenerating a cluster's anchors.

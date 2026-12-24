@@ -398,6 +398,7 @@ export const WorldPhysicsSubsystem = defineSubsystem({
       },
       remove,
       ray: (query, accept) => physics.casts.ray(query, {}, accept),
+      within: (areas, change) => physics.withinNavigation(areas, change),
     });
     return {
       beginPlay() {

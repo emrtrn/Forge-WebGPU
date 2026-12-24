@@ -76,7 +76,8 @@ function harness(options: { tilesX: number; tilesZ: number; streams: boolean; ri
   const root = new Group();
   const quality = { ...resolveQualitySettings("high") };
   const services = createServices();
-  services.provide(TerrainResidencyKey, createTerrainResidency(services));
+  const residency = createTerrainResidency(services);
+  services.provide(TerrainResidencyKey, residency);
   const ctx = {
     world: { services, actor: () => actor, componentsOf: () => [] as ComponentEntry[] },
     scene: new Scene(),
@@ -88,7 +89,7 @@ function harness(options: { tilesX: number; tilesZ: number; streams: boolean; ri
   const instance = binding.create(ctx);
   instance.actorsAdded?.([actor]);
   const camera = new PerspectiveCamera(44, 1, 0.1, 4000);
-  return { instance, actor, terrain, scene: ctx.scene, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera, cullCamera: camera }) };
+  return { instance, actor, terrain, residency, scene: ctx.scene, root, released, camera, def, quality, tiles: tiles as Map<string, TerrainTileData>, reads, readers, holds, frame: () => instance.sync?.({ dt: 0, camera, cullCamera: camera }) };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -180,6 +181,25 @@ describe("terrain binding", () => {
     }
     expect(surface.generatedGround()).toBeUndefined();
     expect(view.heightRange().min).toBe(0);
+  });
+
+  test("ground a game changes leaves the generated river and the shared terrain as they were", async () => {
+    const { root, scene, actor, terrain, residency, camera, def, frame } = harness({ tilesX: 2, tilesZ: 2, streams: false, river: true });
+    await settle();
+    const surface = terrainSurface(scene, actor.id)!;
+    const view = (root.children[0] as Mesh).userData.forgeDebugTerrainView.view as TerrainView;
+    camera.position.set(def.origin[0] + 128, 30, def.origin[2] + 128);
+    frame();
+    const ground = surface.generatedGround(), tile = terrain.tiles!.get("0_0")!, far = terrain.global.map.heights.slice();
+    const [x, y, z] = [def.origin[0] + 64, def.origin[1] + 5, def.origin[2] + 64];
+    residency.ground.change(actor.id, [{ outline: [[x - 20, z - 20], [x + 20, z - 20], [x + 20, z + 20], [x - 20, z + 20]], height: y }]);
+    frame();
+    expect(surface.generatedGround()).toBe(ground);
+    expect(view.heightRange()).toEqual({ min: expect.closeTo(-0.3), max: 5 });
+    expect(Math.max(...view.global.map.heights)).toBe(5);
+    expect(surface.tiles.tile(0, 0)).not.toBe(tile);
+    expect(terrain.tiles!.get("0_0")).toBe(tile);
+    expect(terrain.global.map.heights).toEqual(far);
   });
 
   test("removing the actor disposes the view and gives the terrain's use back", async () => {

@@ -16,6 +16,7 @@
 
 import { foliageCellFileOf } from "../../core/level/foliage.ts";
 import { decodeFoliageCell, type FoliageInstances } from "../../core/level/foliageCells.ts";
+import type { FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { LevelFoliageSource } from "../../engine/foliage/levelFoliageSource.ts";
 import { PaintedFoliageStreaming, type PaintedFoliageSnapshot } from "../../engine/foliage/paintedFoliageStreaming.ts";
 import { MATRIX_FLOATS } from "../gpu/gpuInstances.ts";
@@ -28,6 +29,18 @@ export interface PaintedFoliageViewOptions {
   loadTypes(guids: readonly string[]): Promise<ReadonlyMap<string, FoliageTypeDraw | null>>;
   /** The level's load range, metres. */
   readonly loadRange: number;
+  /** Whether a point is on ground a game keeps clear of plants (engine/foliage/foliageClearing.ts), as it is now. */
+  readonly cleared?: (x: number, z: number) => boolean;
+}
+
+/** The instances that do not stand on cleared ground. */
+export function withoutCleared(instances: FoliageInstances, cleared: ((x: number, z: number) => boolean) | undefined): FoliageInstances {
+  if (!cleared) return instances;
+  const { positions, rotations, scales, seeds } = instances;
+  const kept = [...scales.keys()].filter((i) => !cleared(positions[i * 3]!, positions[i * 3 + 2]!));
+  if (kept.length === scales.length) return instances;
+  const pick = (from: Float32Array, size: number) => Float32Array.from(kept.flatMap((i) => [...from.subarray(i * size, (i + 1) * size)]));
+  return { positions: pick(positions, 3), rotations: pick(rotations, 4), scales: pick(scales, 1), seeds: Uint32Array.from(kept, (i) => seeds[i]!) };
 }
 
 /** 16 column-major floats per instance: translation, unit quaternion, uniform scale (Matrix4.compose). */
@@ -60,6 +73,8 @@ export class PaintedFoliageView {
   private readonly types = new Map<string, FoliageTypeDraw | null>();
   /** Edited cells drawn: the types each contributes to. */
   private readonly edited = new Map<string, readonly FoliageTypeDraw[]>();
+  /** The stream's drawn cells, as read: drawn again when cleared ground changes. */
+  private readonly drawn = new Map<string, () => void>();
 
   constructor(options: PaintedFoliageViewOptions) {
     this.options = options;
@@ -79,15 +94,19 @@ export class PaintedFoliageView {
           addCell: (key, guids, perType) => {
             let drawn = 0;
             if (edits?.cell(key)) return drawn;
-            perType.forEach((instances, at) => {
-              const draw = types.get(guids[at]!);
-              if (!draw || instances.scales.length === 0) return;
-              options.batches.set(draw, `painted:${key}`, paintedMatrices(instances), instances.seeds);
-              drawn += instances.scales.length;
+            const draw = (): void => perType.forEach((instances, at) => {
+              const type = types.get(guids[at]!);
+              if (!type || instances.scales.length === 0) return;
+              const left = withoutCleared(instances, options.cleared);
+              options.batches.set(type, `painted:${key}`, paintedMatrices(left), left.seeds);
+              drawn += left.scales.length;
             });
+            this.drawn.set(key, draw);
+            draw();
             return drawn;
           },
           removeCell: (key) => {
+            this.drawn.delete(key);
             if (!edits?.cell(key)) options.batches.remove(`painted:${key}`);
           },
         },
@@ -136,6 +155,15 @@ export class PaintedFoliageView {
       return;
     }
     if (this.prepared) streaming.update(position);
+  }
+
+  /** The cleared ground changed: the stream's cells `touches` names are drawn again. */
+  clearedChanged(touches: FoliageTouches): void {
+    const size = this.options.source.index?.cellSize ?? 0;
+    for (const [key, draw] of this.drawn) {
+      const [x, z] = key.split("_").map(Number) as [number, number];
+      if (touches(x * size, z * size, (x + 1) * size, (z + 1) * size)) draw();
+    }
   }
 
   /** Types loading, the first fill or a cell being read: the binding holds readiness. */

@@ -628,16 +628,19 @@ export class TerrainView {
   /**
    * Tile `key`'s data changed inside `rect` (tile-local inclusive vertices; an
    * edit): its slot, the neighbours' normals along the seam, the node bounds and
-   * the far map follow (Forge's TerrainRenderer.updateTile).
+   * the far map follow (Forge's TerrainRenderer.updateTile). A game's own ground
+   * (`replaced`) comes as a new tile object and leaves the generated rivers and
+   * roads standing; an edit of the terrain itself puts them out of date.
    */
-  updateTile(key: string, rect: TerrainVertexRect): void {
+  updateTile(key: string, rect: TerrainVertexRect, replaced = false): void {
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;
-    this.discardGeneratedSurface();
+    if (!replaced) this.discardGeneratedSurface();
     this.regional?.grid?.invalidate();
     invalidateTerrainTileRange(tile);
-    this.bounds.updateTile(key, rect);
+    if (replaced) this.bounds.refreshTile(key);
+    else this.bounds.updateTile(key, rect);
     if (this.uploaded.has(key)) this.uploadTile(key, this.pool.slotOf(key)!, rect);
     else if (this.regionalPaint) this.invalidateSurface(key, rect, false);
     // The dirty vertices and their one-vertex normal reach, in the adjacent tiles (corner copies of a seam vertex too).

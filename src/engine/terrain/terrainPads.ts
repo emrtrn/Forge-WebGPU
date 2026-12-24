@@ -68,13 +68,36 @@ export function createTerrainPadPatches(
   options: { split?: boolean; pieceVertices?: number; hold?: (x: number, z: number) => number } = {},
 ): TerrainUndoPatch[] {
   const spacing = world.def.spacing;
+  if (pads.length === 0) return [];
+  const target = padLevels(pads, spacing, options.hold);
+  const bounds = union(pads.map((pad) => padBounds({ ...pad, falloff: padBakeFalloff(pad, spacing) }, spacing)));
+  const edit: TerrainVertexEdit = {
+    affects: (x, z) => target(x, z, 0) !== null,
+    sample: (x, z, height) => {
+      const origin = world.def.origin[1];
+      const level = target(x, z, height + origin);
+      if (level === null) return {};
+      const next = Number((level - origin).toFixed(4));
+      return next === height ? {} : { height: next };
+    },
+  };
+  return options.split
+    ? splitTerrainRegion(world.def, bounds, options.pieceVertices).flatMap((piece) => createTerrainRegionPatches(world, piece, edit))
+    : createTerrainRegionPatches(world, bounds, edit);
+}
+
+/**
+ * World target height at (x, z) given the current height there, or null where no
+ * pad reaches: the rule {@link createTerrainPadPatches} bakes with.
+ */
+export function padLevels(
+  pads: readonly TerrainPad[], spacing: number, hold?: (x: number, z: number) => number,
+): (x: number, z: number, ground: number) => number | null {
   const indexed = pads.map((pad) => {
     const baked = { ...pad, falloff: padBakeFalloff(pad, spacing) };
     return { pad: baked, box: padBounds(baked, 0) };
   });
-  if (indexed.length === 0) return [];
-  /** World target height at (x, z) given the current height, or null where no pad reaches. */
-  const target = (x: number, z: number, ground: number): number | null => {
+  return (x, z, ground) => {
     const pulls: Array<{ height: number; weight: number }> = [];
     let inside: number | null = null;
     for (const { pad, box } of indexed) {
@@ -84,7 +107,7 @@ export function createTerrainPadPatches(
       if (weight > 0) pulls.push({ height: pad.height, weight });
     }
     if (inside === null && pulls.length === 0) return null;
-    const held = options.hold?.(x, z) ?? 0;
+    const held = hold?.(x, z) ?? 0;
     if (held >= 1) return null;
     if (inside !== null) return inside;
     // Pads touching here at full weight (a shared edge): their mean.
@@ -100,20 +123,6 @@ export function createTerrainPadPatches(
     const kept = free / (1 - held);
     return (level + kept * ground) / (total + kept);
   };
-  const bounds = union(indexed.map((entry) => padBounds(entry.pad, spacing)));
-  const edit: TerrainVertexEdit = {
-    affects: (x, z) => target(x, z, 0) !== null,
-    sample: (x, z, height) => {
-      const origin = world.def.origin[1];
-      const level = target(x, z, height + origin);
-      if (level === null) return {};
-      const next = Number((level - origin).toFixed(4));
-      return next === height ? {} : { height: next };
-    },
-  };
-  return options.split
-    ? splitTerrainRegion(world.def, bounds, options.pieceVertices).flatMap((piece) => createTerrainRegionPatches(world, piece, edit))
-    : createTerrainRegionPatches(world, bounds, edit);
 }
 
 /** 1 inside, easing to 0 at `falloff` outside. */
@@ -141,7 +150,7 @@ function union(boxes: readonly TerrainWorldBounds[]): TerrainWorldBounds {
   };
 }
 
-function insidePolygon(x: number, z: number, polygon: TerrainPad["polygon"]): boolean {
+export function insidePolygon(x: number, z: number, polygon: TerrainPad["polygon"]): boolean {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
     const [xi, zi] = polygon[i]!;
@@ -151,7 +160,7 @@ function insidePolygon(x: number, z: number, polygon: TerrainPad["polygon"]): bo
   return inside;
 }
 
-function edgeDistance(x: number, z: number, polygon: TerrainPad["polygon"]): number {
+export function edgeDistance(x: number, z: number, polygon: TerrainPad["polygon"]): number {
   let best = Infinity;
   for (let index = 0; index < polygon.length; index += 1) {
     const [ax, az] = polygon[index]!;

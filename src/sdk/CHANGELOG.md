@@ -8,6 +8,22 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.43
+
+API: bb6613060c11982e
+
+Ground a game changes while it runs. `TerrainGroundKey`: `change(actor,
+patches)` makes the ground inside each `GroundPatch` level (`height`), paints it
+with a terrain layer (`layer`, `strength`), blends both out over `falloff`
+metres and keeps plants off it (`clear`). The drawing, the collision, the
+navigation, the plants and standing Crowd Agents follow. It goes with the
+actor, and the ground is as authored again; the level's terrain is never
+written. `heightAt(x, z)` is the height of the terrain as it is now.
+
+A Navigation Volume says how high its agents step (`agentStepHeight`, 0.45 m)
+and how steep they walk (`agentMaxSlope`, 45 degrees). Until now they had no
+step, so no slope was walkable at all.
+
 ## 0.1.42
 
 API: c1aec7e5a347b2b2

@@ -118,3 +118,28 @@ test("an edited cell is drawn from the edits at once, with types the index does 
   view.dispose();
   assert.deepEqual([...owners.keys()], []);
 });
+
+test("painted plants on ground a game clears go, and come back with it", async () => {
+  const { index, cells } = buildLevelFoliage({
+    level: LEVEL, cellSize: 64,
+    groups: [{ type: GRASS, instances: [{ position: [10, 0, 10], rotation: [0, 0, 0, 1], scale: 1, seed: 1 }, { position: [20, 1, 5], rotation: [0, 0, 0, 1], scale: 2, seed: 2 }] }],
+  });
+  const files = new Map([...cells].map(([key, bytes]) => [foliageCellFileOf(key), bytes]));
+  const source: LevelFoliageSource = { index, load: async (file) => files.get(file)!.slice().buffer };
+  const { batches, owners } = fakeBatches();
+  let edge = 0;
+  const view = new PaintedFoliageView({ source, batches, loadRange: 128, cleared: (x) => x < edge,
+    loadTypes: async (guids) => new Map(guids.map((guid) => [guid, draw(guid)])) });
+  await settle(view, [0, 0]);
+  const seeds = () => [...owners.get("painted:0_0")!.get(GRASS)!.seeds!];
+  assert.deepEqual(seeds(), [1, 2]);
+  edge = 15;
+  view.clearedChanged((x) => x >= 64);
+  assert.deepEqual(seeds(), [1, 2]);
+  view.clearedChanged(() => true);
+  assert.deepEqual(seeds(), [2]);
+  edge = 0;
+  view.clearedChanged(() => true);
+  assert.deepEqual(seeds(), [1, 2]);
+  view.dispose();
+});

@@ -1,10 +1,11 @@
 // The crowd in the World: `forge.crowdAgent` actors in, their transforms out.
-import { parseComponentTypeTag, type ActorId, type SubsystemContext, type WorldActor, type WorldActorChange } from "../../core/index.ts";
+import { parseComponentTypeTag, type ActorId, type SubsystemContext, type Vec3, type WorldActor, type WorldActorChange } from "../../core/index.ts";
 import { NavCrowd, type CrowdAgentSettings } from "../../engine/navigation/navCrowd.ts";
 import type { NavAabb, NavAgent } from "../../engine/navigation/navigationTypes.ts";
 import type { RecastPlanner } from "../../engine/navigation/recastPlanner.ts";
 import { CrowdServiceKey } from "../../engine/navigation/worldCrowd.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
+import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { CrowdAgent } from "./schema.ts";
 
@@ -30,6 +31,29 @@ export function createWorldCrowd(world: SubsystemContext) {
     }
   };
   add(world.actors());
+  /** The floor between `above` and `below`, for a body like theirs. */
+  const floorAt = (x: number, z: number, above: number, below: number): number | undefined =>
+    world.services.get(PhysicsServiceKey)?.castRay(
+      { origin: [x, above, z], direction: [0, -1, 0], distance: above - below }, { physicalChannel: "pawn", fixedOnly: true })?.point[1];
+  let stopGround: (() => void) | null = null, groundChanged = false;
+  /** Whoever stands still goes up and down with ground the game changes under it. */
+  const settle = (): void => {
+    const terrain = world.services.get(TerrainResidencyKey);
+    if (!terrain) return;
+    if (!stopGround) {
+      stopGround = terrain.ground.onChange(() => { groundChanged = true; });
+      groundChanged = terrain.ground.all().length > 0;
+    }
+    if (!groundChanged) return;
+    groundChanged = false;
+    const settled = [...world.actors()].flatMap(({ id, transform }) => {
+      if (!crowd.motion(id)) return [];
+      const [x, y, z] = transform.p, ground = terrain.terrainHeightAt(x, z) ?? y;
+      const floor = floorAt(x, z, Math.max(y, ground) + FLOOR_ABOVE, Math.min(y, ground) - FLOOR_BELOW);
+      return floor === undefined || Math.abs(floor - y) < 1e-3 ? [] : [{ actor: id, transform: { ...transform, p: [x, floor, z] as Vec3 } }];
+    });
+    if (settled.length > 0) world.services.require(ActorMotionKey).setTransforms(settled);
+  };
   world.services.provide(CrowdServiceKey, {
     moveTo(actor, goal) {
       if (!crowd.motion(actor) || !goal.every(Number.isFinite)) return false;
@@ -48,15 +72,12 @@ export function createWorldCrowd(world: SubsystemContext) {
     get size() { return crowd.size; },
     invokers: (agent: NavAgent) => crowd.invokers(agent),
     step(dt: number, planner: RecastPlanner, agent: NavAgent, bounds: readonly NavAabb[]) {
+      settle();
       const moved = crowd.step(dt, planner, agent, bounds);
       if (moved.length === 0) return;
-      const physics = world.services.get(PhysicsServiceKey);
       world.services.require(ActorMotionKey).setTransforms(moved.map(({ id, position: [x, y, z], yaw }) => {
-        const floor = physics?.castRay(
-          { origin: [x, y + FLOOR_ABOVE, z], direction: [0, -1, 0], distance: FLOOR_ABOVE + FLOOR_BELOW },
-          { physicalChannel: "pawn", fixedOnly: true });
         const half = yaw * Math.PI / 360;
-        return { actor: id, transform: { ...world.actor(id)!.transform, p: [x, floor?.point[1] ?? y, z], r: [0, Math.sin(half), 0, Math.cos(half)] } };
+        return { actor: id, transform: { ...world.actor(id)!.transform, p: [x, floorAt(x, z, y + FLOOR_ABOVE, y - FLOOR_BELOW) ?? y, z], r: [0, Math.sin(half), 0, Math.cos(half)] } };
       }), SOURCE);
     },
     actorsAdded: add,
@@ -71,6 +92,9 @@ export function createWorldCrowd(world: SubsystemContext) {
         }
       }
     },
-    dispose: () => crowd.dispose(),
+    dispose() {
+      stopGround?.();
+      crowd.dispose();
+    },
   };
 }

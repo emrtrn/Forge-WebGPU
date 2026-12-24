@@ -69,6 +69,8 @@ export interface StaticCollisionSource {
   add(id: string, actor: ActorId, component: string, position: Vec3, primitive: ColliderPrimitive, physicalMaterial?: string): void;
   remove(ids: readonly string[]): void;
   ray(query: RayCast, accept: (id: string) => boolean): CastHit | null;
+  /** What `change` removes and adds again differs only inside `areas`: the navigation is made again there alone. */
+  within?(areas: readonly { readonly minX: number; readonly minZ: number; readonly maxX: number; readonly maxZ: number }[], change: () => void): void;
 }
 
 export const StaticCollisionSourceKey = createServiceKey<StaticCollisionSource>("forge.physics.static");

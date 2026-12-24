@@ -229,14 +229,15 @@ export default defineRenderBinding({
       entry.session = session;
       entry.placedAt = [...actor.transform.p] as [number, number, number];
       const def = session?.world.def ?? terrain.def;
-      const global = session?.global ?? terrain.global;
+      // A game may change the ground for its run: the far map and the tile list are then this world's own.
+      const global = session?.global ?? cloneGlobal(terrain.global);
       const document = { def, tiles: session?.world.tiles ?? new Map(terrain.tiles ?? []), globalAttributes: global };
       const quality = ctx.quality();
       const trackSnow = Boolean(ctx.world.services.get(WorldEnvironmentKey)?.environment);
       const view = new TerrainView({
         def,
         global,
-        tiles: session ? session.world.tiles : (terrain.tiles ?? document.tiles),
+        tiles: document.tiles,
         layers,
         ...(terrain.snowLayer ? { snowLayer: terrain.snowLayer } : {}),
         selfShadow: quality.terrainSelfShadow,
@@ -337,6 +338,10 @@ export default defineRenderBinding({
           entry.syncRoadSurface?.();
           view.refreshTile(tile);
         },
+        groundChanged: (dirty) => {
+          for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect, true);
+          entry.roads?.groundChanged(dirty.keys());
+        },
         warn: (message) => console.warn(`forge render: terrain ${actor.name}: ${message}`),
       });
       entry.stream = entry.residency.stream;
@@ -355,7 +360,7 @@ export default defineRenderBinding({
         ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`, tracks,
         input: () => ({
           def: session?.world.def ?? def,
-          tiles: session ? session.world.tiles : (terrain.tiles ?? document.tiles),
+          tiles: document.tiles,
           load: async (tile) => session?.edited.get(tile) ?? validateTerrainTile(session?.world.def ?? def, tile, (await terrain.readTile(tile)).bytes),
         }),
       });

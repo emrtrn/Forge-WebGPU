@@ -16,6 +16,8 @@ export interface TerrainColliderTile {
 
 export interface TerrainStreamingHooks {
   fetch(key: string, signal: AbortSignal): Promise<TerrainTileData>;
+  /** The tile to show for the one that arrived (ground the game changed, terrainGround.ts). */
+  arrived?(key: string, tile: TerrainTileData): TerrainTileData;
   changed(key: string): void;
   colliders?(key: string, tile: TerrainTileData, signal: AbortSignal):
     readonly TerrainColliderTile[] | Promise<readonly TerrainColliderTile[]>;
@@ -99,9 +101,10 @@ export class TerrainRuntimeStreaming {
           if (tile) this.residentTiles.add(tile);
           return tile ? tile.heights.byteLength + tile.weights.byteLength : 0;
         },
-        activate: (key, tile) => {
-          if (!tile) return;
+        activate: (key, read) => {
+          if (!read) return;
           this.activations += 1;
+          const tile = this.fallbackTiles.has(read) ? read : hooks.arrived?.(key, read) ?? read;
           tiles.set(key, tile);
           hooks.changed(key);
           // Collider creation shares the core's atomic activation time slice.
@@ -186,6 +189,12 @@ export class TerrainRuntimeStreaming {
   dispose(): void {
     for (const key of this.pendingColliders.keys()) this.cancelColliders(key);
     this.world.dispose();
+  }
+
+  /** The tile shown for `key` is as read, not a stand-in for one that could not be read. */
+  hasRead(key: string): boolean {
+    const tile = this.document.tiles.get(key);
+    return tile !== undefined && !this.fallbackTiles.has(tile);
   }
 
   refreshColliders(affected: (tile: TerrainTileData) => boolean): void {

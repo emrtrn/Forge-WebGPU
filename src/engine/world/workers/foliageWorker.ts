@@ -2,6 +2,7 @@
 // The job carries the pure generation params (Forge sent its rule / type defs).
 import type { FoliageBlockJob, FoliageCellJob, FoliageGeneratorTerrainDef } from "../../foliage/foliageCellGenerator.ts";
 import { FoliageTerrainStore, type FoliageGlobalMap, type FoliageWaterSource } from "../../foliage/proceduralFoliage.ts";
+import type { FoliageClearing } from "../../foliage/foliageClearing.ts";
 import type { TerrainTileData } from "../../terrain/terrainTypes.ts";
 
 /** Terrain updates are ordered before jobs that read their resident tiles. */
@@ -13,6 +14,7 @@ export type FoliageWorkerRequest =
   | { type: "global"; terrainId: string; global: FoliageGlobalMap | null }
   | { type: "water"; body: string; field: FoliageWaterSource | null }
   | { type: "obstacles"; body: string; obstacles: Float32Array | null }
+  | { type: "clearings"; clearings: readonly FoliageClearing[] }
   | { type: "generate"; id: number; job: FoliageCellJob }
   | { type: "generateBlock"; id: number; job: FoliageBlockJob };
 
@@ -41,6 +43,7 @@ scope.addEventListener?.("message", ({ data }) => {
       case "global": store.setGlobal(data.terrainId, data.global); break;
       case "water": store.setWater(data.body, data.field); break;
       case "obstacles": store.setObstacles(data.body, data.obstacles); break;
+      case "clearings": store.setClearings(data.clearings); break;
       case "generate": {
         id = data.id;
         const { terrainId, rule, type, request } = data.job;

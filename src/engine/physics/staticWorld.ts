@@ -35,6 +35,8 @@ export class StaticWorld {
   readonly staticRecords = new Map<string, StaticBodyRecord>();
   /** Static-geometry changes since the nav consumer last took them (see {@link takeNavigationDirtyRegions}). */
   navigationDirty: NavigationRect[] | "all" = "all";
+  /** While set, changed bodies are left out of the log: {@link withinNavigation} logs its areas instead. */
+  private navigationHeld = false;
   readonly staticBlockerIndex = new StaticSpatialIndex<Aabb>();
   readonly staticSurfaceIndex = new StaticSpatialIndex<PhysicsSurfaceTriangle>();
   /** Static records that carry on-demand heightfields, by entity id (a subset of `staticRecords`). */
@@ -331,13 +333,26 @@ export class StaticWorld {
     return dirty;
   }
 
+  /** Bodies `change` removes and adds again differ only inside `areas`. */
+  withinNavigation(areas: readonly NavigationRect[], change: () => void): void {
+    this.navigationHeld = true;
+    try { change(); }
+    finally { this.navigationHeld = false; }
+    for (const area of areas) this.logNavigationDirty(area);
+  }
+
   markNavigationDirty(body: PhysicsBody): void {
-    if (!body.collider.isStatic || body.collider.isSensor || this.navigationDirty === "all") return;
+    if (!body.collider.isStatic || body.collider.isSensor || this.navigationHeld) return;
+    this.logNavigationDirty(bodyNavigationBounds(body.transform, body.collider));
+  }
+
+  private logNavigationDirty(area: NavigationRect): void {
+    if (this.navigationDirty === "all") return;
     if (this.navigationDirty.length >= MAX_NAVIGATION_DIRTY_REGIONS) {
       this.navigationDirty = "all";
       return;
     }
-    this.navigationDirty.push(bodyNavigationBounds(body.transform, body.collider));
+    this.navigationDirty.push(area);
   }
 
   /** Null-area volumes of enabled `obstacleOnly` static bodies overlapping the X/Z rectangle. */

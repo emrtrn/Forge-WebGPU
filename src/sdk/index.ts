@@ -114,6 +114,8 @@ export { CrowdServiceKey } from "../engine/navigation/worldCrowd.ts";
 export type { CrowdMotion, CrowdService } from "../engine/navigation/worldCrowd.ts";
 export type { CrowdAgentSettings } from "../engine/navigation/navCrowd.ts";
 export type { RecastPlanResult } from "../engine/navigation/recastPlanner.ts";
+export { TerrainGroundKey } from "../engine/terrain/terrainGround.ts";
+export type { GroundPatch, TerrainGround } from "../engine/terrain/terrainGround.ts";
 export { PerceptionServiceKey } from "../engine/perception/worldPerception.ts";
 export type { PerceptionEvaluationInput, PerceivedStimulus } from "../engine/perception/perception.ts";
 export { VehicleEntryKey, VehicleServiceKey } from "../engine/physics/vehicle/worldVehicle.ts";

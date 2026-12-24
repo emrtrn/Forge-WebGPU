@@ -24,6 +24,7 @@ describe("@forge/sdk", () => {
       "SkeletalClipsKey",
       "SkeletalMeshServiceKey",
       "TICK_GROUPS",
+      "TerrainGroundKey",
       "TimeControlKey",
       "UiServiceKey",
       "VehicleEntryKey",

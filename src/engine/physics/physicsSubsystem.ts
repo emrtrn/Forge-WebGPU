@@ -1339,6 +1339,11 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
     return this.staticWorld.takeNavigationDirtyRegions();
   }
 
+  /** See {@link StaticWorld.withinNavigation}. */
+  withinNavigation(areas: readonly NavigationRect[], change: () => void): void {
+    this.staticWorld.withinNavigation(areas, change);
+  }
+
   /** See {@link StaticWorld.forEachNavigationObstacleInRect}. */
   forEachNavigationObstacleInRect(minX: number, minZ: number, maxX: number, maxZ: number, visit: NavigationObstacleVisitor): void {
     return this.staticWorld.forEachNavigationObstacleInRect(minX, minZ, maxX, maxZ, visit);

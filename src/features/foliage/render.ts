@@ -49,9 +49,11 @@ import { LevelSettingsKey, normalizeJsonAsset, type ActorId, type WorldActor } f
 import { foliageRuleParamsOf, foliageStandReach, foliageTypeParamsOf, type FoliageTypeAssetFields } from "../../engine/foliage/foliageAsset.ts";
 import type { FoliageCellGenerator } from "../../engine/foliage/foliageCellGenerator.ts";
 import { foliageClearanceKey, foliageClearSplines, type FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.ts";
+import { clearingBox, foliageClearingQuery, foliageClearings, type FoliageClearing } from "../../engine/foliage/foliageClearing.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
+import { groundPatchBounds, type GroundPatch } from "../../engine/terrain/terrainGround.ts";
 import { FoliageFar, foliageRuleHasFarBillboards, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain } from "../../engine/foliage/foliageFarHost.ts";
-import { FoliageRing } from "../../engine/foliage/foliageRingHost.ts";
+import { FoliageRing, type FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import { LevelFoliageSourceKey, type LevelFoliageSource } from "../../engine/foliage/levelFoliageSource.ts";
 import { plantWorld } from "../../render/plant/plantDrawing.ts";
@@ -73,7 +75,7 @@ import { createWaterObstacles } from "./waterObstacles.ts";
 import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { componentNamed, isRiverWater, waterArea, waterEcosystemKinds, type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile } from "./waterEcosystems.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
-import { TerrainPhysicsFocusKey } from "../../engine/terrain/terrainResidency.ts";
+import { TerrainPhysicsFocusKey, TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
 import { limitLakeEcosystemPlacement } from "../../engine/water/ecosystem/lakeEcosystemPlacement.ts";
@@ -180,6 +182,17 @@ export function setFoliageTypeOverride(guid: string, patch: Record<string, unkno
   for (const listener of overrideListeners) listener();
 }
 
+/** The cells with ground changed by these patches in them, or beside them: a plant reads its slope from two vertices around it. */
+function groundTouches(changed: readonly GroundPatch[], spacing: number): FoliageTouches {
+  const reach = 2 * spacing;
+  const boxes = changed.map((patch) => {
+    const ground = groundPatchBounds(patch, spacing);
+    const [minX, minZ, maxX, maxZ] = clearingBox({ outline: patch.outline, clear: patch.clear ?? 0 });
+    return [Math.min(ground.minX, minX) - reach, Math.min(ground.minZ, minZ) - reach, Math.max(ground.maxX, maxX) + reach, Math.max(ground.maxZ, maxZ) + reach] as const;
+  });
+  return (minX, minZ, maxX, maxZ) => boxes.some(([x0, z0, x1, z1]) => minX <= x1 && maxX >= x0 && minZ <= z1 && maxZ >= z0);
+}
+
 const fovOf = (camera: Camera): number => (camera as PerspectiveCamera).isPerspectiveCamera ? (camera as PerspectiveCamera).fov : 60;
 
 export default defineRenderBinding({
@@ -233,7 +246,25 @@ export default defineRenderBinding({
       entry.far?.invalidate(changed.touches);
       entry.planned = null;
     };
+    // Ground the game changed (terrain/terrainGround.ts): it grows again there, and nothing stands on what is kept clear.
+    const residency = ctx.world.services.get(TerrainResidencyKey);
+    let clearings: readonly FoliageClearing[] = foliageClearings(residency?.ground.all() ?? []);
+    let cleared = foliageClearingQuery(clearings);
+    const stopGround = residency?.ground.onChange((changed) => {
+      clearings = foliageClearings(residency.ground.all());
+      cleared = foliageClearingQuery(clearings);
+      cellGenerator?.setClearings(clearings);
+      farGenerator?.setClearings(clearings);
+      const touches = groundTouches(changed, Math.max(1, ...[...residency.documents()].map(({ def }) => def.spacing)));
+      for (const entry of placed.values()) {
+        entry.ring?.invalidate(touches);
+        entry.far?.invalidate(touches);
+        entry.planned = null;
+      }
+      painted?.view.clearedChanged(touches);
+    });
     const withWaters = (created: FoliageCellGenerator): FoliageCellGenerator => {
+      if (clearings.length > 0) created.setClearings(clearings);
       for (const [body, water] of waters) created.setWater(body, water);
       for (const [body, set] of obstacleSets) created.setObstacles(body, set);
       return created;
@@ -485,7 +516,7 @@ export default defineRenderBinding({
         painted = {
           source, revision: source.revision, keys, busy: ctx.resources.busy(),
           view: new PaintedFoliageView({
-            source, batches: target,
+            source, batches: target, cleared: (x, z) => cleared?.(x, z) ?? false,
             loadRange: ctx.world.services.get(LevelSettingsKey)?.current.loadRange ?? 384,
             loadTypes: async (guids) => new Map([...(await readTypes(guids, keys))].map(([guid, type]) => [guid, type?.draw ?? null])),
           }),
@@ -838,6 +869,7 @@ export default defineRenderBinding({
       },
       dispose() {
         overrideListeners.delete(regrow);
+        stopGround?.();
         for (const stop of stopShapes) stop();
         untrackWaterLines();
         floatingWaves.dispose();

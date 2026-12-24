@@ -4,6 +4,7 @@ import { coastBandNear } from "../terrain/coastSampler.ts";
 import { formationBounds, type GeologyFormation, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import type { GeneratedGround } from "../terrain/generatedGround.ts";
+import type { FoliageClearing } from "./foliageClearing.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import {
   FoliageTerrainStore, foliageAnchorReach, foliageClearSplines, type FoliageBlockRequest, type FoliageCellRequest, type FoliageGlobalMap, type FoliageRuleParams,
@@ -100,6 +101,8 @@ export interface FoliageCellGenerator {
   setWater(body: string, field: FoliageWaterSource | null): void;
   /** Sets or (null) removes what stands beside a water body already (foliageObstacles.ts). */
   setObstacles(body: string, obstacles: Float32Array | null): void;
+  /** Replaces the ground no plant stands on (foliageClearing.ts), on every terrain. */
+  setClearings(clearings: readonly FoliageClearing[]): void;
   /** Rejects when the terrain is unknown or the generator was disposed. */
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell>;
   /** Rejects when the terrain is unknown, has no global map, or the generator was disposed. */
@@ -137,6 +140,10 @@ export class LocalFoliageCellGenerator implements FoliageCellGenerator {
 
   setObstacles(body: string, obstacles: Float32Array | null): void {
     if (!this.disposed) this.store.setObstacles(body, obstacles);
+  }
+
+  setClearings(clearings: readonly FoliageClearing[]): void {
+    if (!this.disposed) this.store.setClearings(clearings);
   }
 
   async generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {

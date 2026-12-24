@@ -15,6 +15,7 @@
 import {
   LocalFoliageCellGenerator, foliageGeneratorTerrain, type FoliageBlockJob, type FoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef,
 } from "../../engine/foliage/foliageCellGenerator.ts";
+import type { FoliageClearing } from "../../engine/foliage/foliageClearing.ts";
 import type { FoliageGlobalMap, FoliageWaterSource, GeneratedFoliageBlock, GeneratedFoliageCell } from "../../engine/foliage/proceduralFoliage.ts";
 import type { TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
 import type { FoliageWorkerRequest, FoliageWorkerResponse } from "../../engine/world/workers/foliageWorker.ts";
@@ -104,6 +105,12 @@ export class WorkerFoliageCellGenerator implements FoliageCellGenerator {
     if (this.disposed) return;
     this.local.setObstacles(body, obstacles);
     this.broadcast(() => ({ type: "obstacles", body, obstacles }));
+  }
+
+  setClearings(clearings: readonly FoliageClearing[]): void {
+    if (this.disposed) return;
+    this.local.setClearings(clearings);
+    this.broadcast(() => ({ type: "clearings", clearings }));
   }
 
   generate(job: FoliageCellJob): Promise<GeneratedFoliageCell> {
