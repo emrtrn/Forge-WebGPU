@@ -21,6 +21,8 @@
 //   (`foliage.ts`), a level's landscape rules a `forge.landscapeFoliage` on
 //   its terrain, its painted groups the level part `foliage.json` +
 //   `foliage/<x>_<z>.bin`.
+// - Actor scripts (`prefab`) that only show meshes become actor classes
+//   (`actorClass.ts`); the others are reported with the reason.
 // - Everything is one atomic save through the save service. A level folder
 //   that exists is replaced only with `force`; the importer's own files in it
 //   that it no longer writes are deleted. Assets are rewritten in place (same
@@ -40,6 +42,7 @@ import {
   fileLabel,
   isJsonAssetType,
   isJsonObject,
+  normalizeActorClass,
   normalizeJsonAsset,
   LEVEL_FILE,
   normalizeLevel,
@@ -57,6 +60,7 @@ import {
   type NormalizeOptions,
 } from "../../src/core/index.ts";
 import { deformableAssetFromForge, fractureAssetFromForge } from "../../src/engine/forgeImport/damageSidecars.ts";
+import { convertForgeActorClass } from "../../src/engine/forgeImport/actorClass.ts";
 import { importForgeLevel, type ForgeLevelReport } from "../../src/engine/forgeImport/forgeLevel.ts";
 import { convertForgeFoliageType } from "../../src/engine/forgeImport/foliage.ts";
 import { convertForgeMaterial } from "../../src/engine/forgeImport/forgeMaterial.ts";
@@ -120,6 +124,10 @@ export interface ImportRunResult {
   readonly reused: readonly string[];
   /** Textures of materials and materials of models that are not in the target. */
   readonly missingReferences: readonly MissingReference[];
+  /** Forge actors left out, and the script variables of the converted ones, by actor id. */
+  readonly actorNotes: { readonly skipped: ReadonlyMap<string, string>; readonly variables: ReadonlyMap<string, readonly string[]> };
+  /** Skeleton sidecar fields without an import setting: how many models use each. */
+  readonly skeletonLeftOut: ReadonlyMap<string, number>;
   readonly damageSidecars: {
     readonly assets: readonly string[];
     readonly notes: readonly string[];
@@ -230,6 +238,8 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
   const reused: string[] = [];
   const missingReferences: MissingReference[] = [];
   const damageSidecars = { assets: [] as string[], notes: [] as string[] };
+  const actorNotes = { skipped: new Map<string, string>(), variables: new Map<string, readonly string[]>() };
+  const skeletonLeftOut = new Map<string, number>();
   const plannedTypes = new Map<string, string>();
   for (const [id, planned] of plan.imported) plannedTypes.set(forgeAssetId(id), planned.type);
   const assetTypeOf = (guid: string) => plannedTypes.get(guid) ?? project.index.entries.get(guid)?.type;
@@ -243,6 +253,7 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
   const meshAsset = assetOfType("forge.model");
   const foliageTypeAsset = assetOfType("forge.foliageType");
   const options = { strict: true, registry: project.registry };
+  const idle = await idleClips(source, plan);
   for (const [id, planned] of plan.imported) {
     const guid = forgeAssetId(id);
     const target = `${assetsFolder}/${planned.asset.path.replace(/^assets\//, "")}`;
@@ -254,6 +265,18 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
       continue;
     }
     labels.set(planned.asset.path, target);
+    if (planned.type === "forge.actorClass") {
+      const converted = convertForgeActorClass(await source.readJson(planned.asset.path), guid, { model: meshAsset, idleClip: (model) => idle.get(model) ?? "" });
+      if ("reason" in converted) {
+        actorNotes.skipped.set(id, converted.reason);
+        continue;
+      }
+      const normalized = normalizeActorClass(converted.document, options);
+      if (!normalized.value || !normalized.ok) throw new Error(`${planned.asset.path}: ${normalized.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
+      if (converted.variables.length > 0) actorNotes.variables.set(id, converted.variables);
+      pending.texts.set(target, stringifyDocument(normalized.value));
+      continue;
+    }
     const type = project.registry.getAssetType(planned.type);
     if (!type) throw new Error(`the engine has no ${planned.type} asset type`);
     if (isJsonAssetType(type)) {
@@ -279,6 +302,7 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
     if (planned.type === "forge.model") {
       const converted = convertModelSidecars(await readModelSidecars(source, planned.asset.path), materialAsset);
       settings = converted.settings;
+      for (const field of converted.skeletonLeftOut) skeletonLeftOut.set(field, (skeletonLeftOut.get(field) ?? 0) + 1);
       for (const slot of converted.missingMaterials) missingReferences.push({ in: id, slot: "materials", id: slot });
       const sidecars = await convertDamageSidecars(source, planned.asset.path, guid, options, assetTypeOf, damageSidecars.notes);
       for (const [suffix, text] of sidecars) {
@@ -327,9 +351,9 @@ export async function runForgeImport(runOptions: ImportRunOptions): Promise<Impo
     summaries.push({ folder, report: imported.report, deferredSidecars: level.deferred, sidecars });
   }
 
-  if (runOptions.dryRun) return { levels: summaries, plan, reused, missingReferences, damageSidecars, written: [], removed: [] };
+  if (runOptions.dryRun) return { levels: summaries, plan, reused, missingReferences, actorNotes, skeletonLeftOut, damageSidecars, written: [], removed: [] };
   const { written, removed } = await commit(project, source, pending, folders, runOptions.force === true);
-  return { levels: summaries, plan, reused, missingReferences, damageSidecars, written, removed };
+  return { levels: summaries, plan, reused, missingReferences, actorNotes, skeletonLeftOut, damageSidecars, written, removed };
 }
 
 async function convertDamageSidecars(
@@ -380,18 +404,32 @@ async function convertDamageSidecars(
   return converted;
 }
 
+/** The idle clip of each planned model whose Forge animation set names one, by Forge id. */
+async function idleClips(source: ForgeSource, plan: AssetPlan): Promise<Map<string, string>> {
+  const clips = new Map<string, string>();
+  for (const [id, { asset, type }] of plan.imported) {
+    const path = `${modelBase(asset.path)}.skeleton.json`;
+    if (type !== "forge.model" || !(await source.exists(path))) continue;
+    const skeleton = await source.readJson(path);
+    const idle = isJsonObject(skeleton) && isJsonObject(skeleton.animationSet) ? skeleton.animationSet.idle : undefined;
+    if (typeof idle === "string") clips.set(id, idle);
+  }
+  return clips;
+}
+
 /** The model sidecars Forge kept next to a model, parsed; absent ones left out. */
 async function readModelSidecars(source: ForgeSource, modelPath: string): Promise<ModelSidecars> {
   const base = stemOf(modelPath);
   const read = async (suffix: string): Promise<unknown> => (await source.exists(`${base}${suffix}`) ? source.readJson(`${base}${suffix}`) : undefined);
-  const [materials, uvw, vertexColors, collision] = await Promise.all([
-    read(".materials.json"), read(".uvw.json"), read(".vertexcolors.json"), read(".collision.json"),
+  const [materials, uvw, vertexColors, collision, skeleton] = await Promise.all([
+    read(".materials.json"), read(".uvw.json"), read(".vertexcolors.json"), read(".collision.json"), read(".skeleton.json"),
   ]);
   return {
     ...(materials === undefined ? {} : { materials }),
     ...(uvw === undefined ? {} : { uvw }),
     ...(vertexColors === undefined ? {} : { vertexColors }),
     ...(collision === undefined ? {} : { collision }),
+    ...(skeleton === undefined ? {} : { skeleton }),
   };
 }
 

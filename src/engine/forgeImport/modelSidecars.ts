@@ -10,6 +10,9 @@
  * - `<model>.vertexcolors.json` -> `vertexColors`: Forge's
  *   `normalizeAssetVertexColors` (`forgeVertexColors.ts`); a file without
  *   meshes gives no entries.
+ * - `<model>.skeleton.json` -> `sockets` and `animationEvents` (Forge's
+ *   notifies). What else it holds (animation set and variants, montages, blend
+ *   spaces, root motion) has no import setting; the fields in use are named.
  *
  * The readers are Forge's (`src/scene/assetMaterialSlotsLoader.ts`,
  * `src/scene/assetUvwLoader.ts`: their three-free normalisers, copied below
@@ -18,6 +21,7 @@
 import { isJsonObject, type AssetId, type JsonObject } from "../../core/index.ts";
 import { COLLISION_CHANNELS, isCollisionComplexity, isCollisionEnabled, isCollisionObjectChannel, isCollisionPresetId, isCollisionPrimitiveShape, isCollisionResponse } from "../physics/collision.ts";
 import { normalizeAssetVertexColors } from "./forgeVertexColors.ts";
+import { eulerXyzQuaternion } from "./placements.ts";
 
 type Vec3 = [number, number, number];
 
@@ -69,6 +73,7 @@ export interface ModelSidecars {
   readonly uvw?: unknown;
   readonly vertexColors?: unknown;
   readonly collision?: unknown;
+  readonly skeleton?: unknown;
 }
 
 export interface ModelImportConversion {
@@ -76,7 +81,15 @@ export interface ModelImportConversion {
   readonly settings: JsonObject;
   /** Slot material ids that have no GUID in the target. */
   readonly missingMaterials: readonly string[];
+  /** Fields of the skeleton sidecar that hold something and have no import setting. */
+  readonly skeletonLeftOut: readonly string[];
 }
+
+/** Editor-only or carried by the converted fields. */
+const SKELETON_FIELDS = new Set(["schema", "sockets", "notifies", "preview"]);
+const holds = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : isJsonObject(value) ? Object.keys(value).length > 0 : Boolean(value));
+const listOf = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isJsonObject) : []);
+const named = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 export function convertModelSidecars(
   sidecars: ModelSidecars,
@@ -139,5 +152,18 @@ export function convertModelSidecars(
     if (convex.length > 0) collision.convex = convex;
     if (Object.keys(collision).length > 0) settings.collision = collision;
   }
-  return { settings, missingMaterials };
+  let skeletonLeftOut: string[] = [];
+  if (isJsonObject(sidecars.skeleton)) {
+    const { skeleton } = sidecars;
+    const sockets = listOf(skeleton.sockets).filter(({ name, bone }) => named(name) && named(bone)).map(({ name, bone, position, rotation, scale }) => ({
+      name: name!, bone: bone!,
+      local: { p: normalizeVec3(position, [0, 0, 0]), r: eulerXyzQuaternion(...normalizeVec3(rotation, [0, 0, 0])), s: normalizeVec3(scale, [1, 1, 1]) },
+    }));
+    if (sockets.length > 0) settings.sockets = sockets;
+    const events = listOf(skeleton.notifies).filter(({ name, clip, time }) => named(name) && named(clip) && Number.isFinite(time) && Number(time) >= 0)
+      .map(({ name, clip, time }) => ({ clip: clip!, name: name!, time: time! }));
+    if (events.length > 0) settings.animationEvents = events;
+    skeletonLeftOut = Object.keys(skeleton).filter((key) => !SKELETON_FIELDS.has(key) && holds(skeleton[key]));
+  }
+  return { settings, missingMaterials, skeletonLeftOut };
 }

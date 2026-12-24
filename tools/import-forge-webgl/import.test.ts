@@ -52,6 +52,9 @@ beforeAll(async () => {
   await createProject({ engineRoot, target: project, id: "importgame" });
   const asset = (id: string, assetType: string, path: string, license: string, source?: Record<string, unknown>) =>
     ({ id, assetType, path, license, ...(source ? { source } : {}) });
+  const actor = (components: unknown[]) => json({ schema: 1, type: "actor", name: "BP", variables: [], components });
+  await put("assets/actors/Hut.actor.json", actor([{ id: "body", component: "StaticMeshComponent", props: { assetId: "fern" }, parent: "root" }]));
+  await put("assets/actors/Marker.actor.json", actor([{ id: "root", component: "Transform", props: {} }]));
   await put("assets/manifest.json", json({
     version: 1,
     assets: [
@@ -68,6 +71,8 @@ beforeAll(async () => {
       asset("fern", "staticMesh", "assets/meshes/Fern.glb", "CC0", { origin: "forge" }),
       asset("crate", "staticMesh", "assets/meshes/Crate.test.glb", "CC0", { origin: "forge" }),
       asset("panel", "staticMesh", "assets/meshes/Panel.glb", "CC0", { origin: "forge" }),
+      asset("hut", "prefab", "assets/actors/Hut.actor.json", "CC0", { origin: "forge" }),
+      asset("marker", "prefab", "assets/actors/Marker.actor.json", "CC0", { origin: "forge" }),
     ],
   }));
   for (const path of ["assets/world-builder/structures/wp-cabin.glb", "assets/meshes/Road.glb",
@@ -310,6 +315,14 @@ describe("import:forge", () => {
     expect([...dry.plan.imported.keys()].sort()).toEqual(["beep", "m-rock", "t-rock", "t-sand"]);
     expect(dry.plan.deferred.get("bt")?.phase).toBe("- (K12)");
     expect(formatImportReport(dry)).toContain("behaviorTree → - (K12) 1");
+  });
+
+  test("an actor brings its models and becomes a class; one with nothing to show is reported, not counted", async () => {
+    const dry = await runForgeImport({ engineRoot, forgeRoot: forge, projectRoot: project, levels: [], assets: ["hut", "marker"], dryRun: true });
+    expect([...dry.plan.imported.keys()].sort()).toEqual(["fern", "hut", "marker"]);
+    const report = formatImportReport(dry);
+    expect(report).toContain("- Imported: 2 (forge.actorClass 1, forge.model 1)");
+    expect(report).toContain("- Actors not converted: marker (nothing to show).");
   });
 
   test("the acceptance count matches source and target, every difference with its reason", async () => {

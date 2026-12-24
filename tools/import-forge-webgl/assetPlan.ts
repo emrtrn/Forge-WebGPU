@@ -6,7 +6,8 @@
 // foliage type -> model -> `<model>.materials.json` slots -> material ->
 // textures. Three Forge types become binary assets (`forge.model`,
 // `forge.texture`, `forge.sound`), materials and foliage types JSON assets
-// (`forge.material`, phase 3 step 4; `forge.foliageType`, phase 5c); every other
+// (`forge.material`, phase 3 step 4; `forge.foliageType`, phase 5c), an actor
+// script an actor class; every other
 // type is reported with the phase that brings it, the K12 types are skipped
 // and listed, and the licence decides through the provenance table
 // (`provenance.ts`; a JSON asset carries no licence, its textures do).
@@ -15,7 +16,7 @@ import type { ForgeManifestAsset, ForgeSource } from "./forgeSource.ts";
 import { provenanceOf, type Provenance } from "./provenance.ts";
 
 export type BinaryTarget = "forge.model" | "forge.texture" | "forge.sound";
-export type ImportTarget = BinaryTarget | "forge.material" | "forge.foliageType";
+export type ImportTarget = BinaryTarget | "forge.material" | "forge.foliageType" | "forge.actorClass";
 
 /** Forge manifest types: the asset type they become now, or the phase that brings them. */
 export const FORGE_ASSET_TYPES: Readonly<Record<string, { readonly type: ImportTarget } | { readonly phase: string }>> = {
@@ -25,10 +26,10 @@ export const FORGE_ASSET_TYPES: Readonly<Record<string, { readonly type: ImportT
   material: { type: "forge.material" },
   foliageType: { type: "forge.foliageType" },
   effect: { phase: "6" },
-  skeletalMesh: { phase: "6" },
+  skeletalMesh: { type: "forge.model" },
   animation: { phase: "6" },
   vehicle: { phase: "6" },
-  prefab: { phase: "6" },
+  prefab: { type: "forge.actorClass" },
   ui: { phase: "6" },
   level: { phase: "level (--level)" },
   aiQuery: { phase: "- (K12)" },
@@ -53,6 +54,7 @@ export const MODEL_SIDECAR_PHASES: Readonly<Record<string, string>> = {
   ".uvw.json": "converted",
   ".vertexcolors.json": "converted",
   ".collision.json": "converted",
+  ".skeleton.json": "converted",
   ".fracture.json": "converted",
   ".deformable.json": "converted",
 };
@@ -131,6 +133,13 @@ export async function planAssets(source: ForgeSource, seeds: Iterable<string>): 
     if (target.type === "forge.foliageType" && await source.exists(asset.path)) {
       const type = (await source.readJson(asset.path)) as { meshAssetId?: unknown };
       if (typeof type.meshAssetId === "string" && type.meshAssetId !== "") queue.push(type.meshAssetId);
+    }
+    // An actor brings the models its components show.
+    if (target.type === "forge.actorClass" && await source.exists(asset.path)) {
+      const { components } = (await source.readJson(asset.path)) as { components?: unknown };
+      for (const component of (Array.isArray(components) ? components : []) as { props?: { assetId?: unknown } }[]) {
+        if (typeof component?.props?.assetId === "string" && component.props.assetId !== "") queue.push(component.props.assetId);
+      }
     }
     if (target.type !== "forge.model") continue;
     for (const suffix of Object.keys(MODEL_SIDECAR_PHASES)) {

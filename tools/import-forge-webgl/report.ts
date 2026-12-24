@@ -49,7 +49,8 @@ export function formatImportReport(result: ImportRunResult): string {
     lines.push("");
   }
   const { plan } = result;
-  const imported = [...plan.imported.values()];
+  const { skipped, variables } = result.actorNotes;
+  const imported = [...plan.imported].filter(([id]) => !skipped.has(id)).map(([, entry]) => entry);
   lines.push("## Assets", "");
   lines.push(`- Imported: ${imported.length} (${list(count(imported, (entry) => entry.type))}); reused from the project: ${result.reused.length}.`);
   lines.push(`- Licence rules: ${list(count(imported, (entry) => `${entry.rule} (${entry.provenance.license})`))}.`);
@@ -58,6 +59,9 @@ export function formatImportReport(result: ImportRunResult): string {
   const converted = new Map(modelSidecars.filter(([suffix]) => CONVERTED_MODEL_SIDECARS.includes(suffix) && !Object.hasOwn(DAMAGE_MODEL_SIDECARS, suffix)));
   const waiting = new Map(modelSidecars.filter(([suffix]) => !CONVERTED_MODEL_SIDECARS.includes(suffix)).map(([suffix, n]) => [`${suffix} → ${MODEL_SIDECAR_PHASES[suffix]}`, n]));
   lines.push(`- Model sidecars converted into the model's import settings: ${list(converted)}; not converted: ${list(waiting)}.`);
+  if (result.skeletonLeftOut.size) lines.push(`- Skeleton sidecar fields without an import setting (models using them): ${list(result.skeletonLeftOut)}.`);
+  if (skipped.size) lines.push(`- Actors not converted: ${[...skipped].map(([id, reason]) => `${id} (${reason})`).join(", ")}.`);
+  if (variables.size) lines.push(`- Script variables dropped from converted actors: ${[...variables].map(([id, keys]) => `${id} (${keys.join(", ")})`).join(", ")}.`);
   if (result.damageSidecars.assets.length) {
     lines.push(`- Model sidecars converted to JSON assets: ${result.damageSidecars.assets.join(", ")}.`);
   }
