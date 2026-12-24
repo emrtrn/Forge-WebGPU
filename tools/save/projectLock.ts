@@ -71,6 +71,12 @@ function parseOwner(text: string): LockOwner | null {
   return null;
 }
 
+/** Tries in a row the system may refuse the lock file before the refusal counts as real. */
+const MAX_REFUSALS = 20;
+
+/** Windows refuses, instead of "exists", while the last holder's lock file is being deleted. */
+const isRefusal = (error: unknown): boolean => ["EPERM", "EACCES", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "");
+
 async function tryCreate(path: string, owner: LockOwner): Promise<boolean> {
   let handle;
   try {
@@ -121,9 +127,17 @@ export async function withProjectLock<T>(root: string, work: () => Promise<T>, o
   const deadline = Date.now() + (options.waitMs ?? LOCK_WAIT_MS);
   await mkdir(join(root, JOURNAL_DIR), { recursive: true });
   const owner: LockOwner = { pid: process.pid, host: hostname(), since: new Date().toISOString() };
+  let refusals = 0;
   for (let attempt = 0; ; attempt += 1) {
-    if (await tryCreate(path, owner)) break;
-    const stale = await staleText(path, isAlive);
+    let stale: string | null = null;
+    try {
+      if (await tryCreate(path, owner)) break;
+      stale = await staleText(path, isAlive);
+      refusals = 0;
+    } catch (error) {
+      refusals += 1;
+      if (!isRefusal(error) || refusals >= MAX_REFUSALS) throw error;
+    }
     if (stale !== null) {
       // Removed only while it still holds what was judged stale.
       const now = await readFile(path, "utf8").catch(() => null);
