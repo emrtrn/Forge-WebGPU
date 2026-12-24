@@ -596,6 +596,10 @@ export function createFoliageTools(options: FoliageToolOptions): FoliageTools {
 /** Distance along a ray to an instance's box; null for a miss. */
 export function rayBox(ray: Ray, instance: PaintedFoliageInstance, box: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> }): number | null {
   const matrix = composeMat4(instance.position, instance.rotation, [instance.scale, instance.scale, instance.scale]);
+  return rayMatrixBox(ray, matrix, box);
+}
+
+export function rayMatrixBox(ray: Ray, matrix: readonly number[], box: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> }): number | null {
   const inverse = invertMat4(matrix);
   if (!inverse) return null;
   const origin = transformPoint(inverse, [...ray.origin] as Vec3);

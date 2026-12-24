@@ -4,6 +4,7 @@
 import { normalizeJsonAsset, parseComponentTypeTag, type ActorId, type Services, type WorldActor } from "../../core/index.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import type { FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.ts";
+import type { RiverLockSources } from "../../engine/water/ecosystem/riverLocks.ts";
 import { lakeEcosystemRules, type LakeEcosystemCompiled } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { SUBMERGED_VISIBILITY } from "../../engine/water/ecosystem/lakeSubmerged.ts";
@@ -27,7 +28,8 @@ export interface WaterEcosystemProfile {
   /** Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
   readonly submergedVisibility: number;
   readonly riverLayers?: readonly RiverEcosystemLayerInput[];
-  rules(body: ActorId, data: WaterEcosystemData, water?: FoliageWaterSource): LakeEcosystemCompiled & { problems?: RiverReachProblem[] };
+  rules(body: ActorId, data: WaterEcosystemData, water?: FoliageWaterSource, typeOf?: RiverLockSources["typeOf"]):
+    LakeEcosystemCompiled & { problems?: RiverReachProblem[]; lockProblems?: RiverReachProblem[] };
 }
 
 function ecosystemProfiles(data: WaterEcosystemData): string[] {
@@ -43,11 +45,15 @@ export function profilesChanged(a: WaterEcosystemData, b: WaterEcosystemData): b
   return a.profile !== b.profile || JSON.stringify(ecosystemProfiles(a)) !== JSON.stringify(ecosystemProfiles(b));
 }
 
-export function reachProblems(services: Services) {
-  const existing = services.get(RiverReachProblemsKey);
+export function lockTypes(data: WaterEcosystemData) {
+  return "locks" in data ? data.locks.flatMap(lock => lock.foliageType || []) : [];
+}
+
+export function riverProblems(services: Services, key = RiverReachProblemsKey) {
+  const existing = services.get(key);
   if (existing) return existing;
   const problems = new Map<ActorId, readonly RiverReachProblem[]>();
-  services.provide(RiverReachProblemsKey, problems);
+  services.provide(key, problems);
   return problems;
 }
 
@@ -72,8 +78,11 @@ export async function loadWaterProfile(
   return {
     ...main,
     foliageTypes: ids.flatMap(id => profiles.get(id)?.foliageTypes ?? []),
-    rules(body, current, water) {
-      if (!water || !isRiverWater(water) || !("reaches" in current) || !current.reaches.length) return main.rules(body, current);
+    rules(body, current, water, typeOf) {
+      if (!("reaches" in current)) return main.rules(body, current);
+      const habitat = water && isRiverWater(water) ? water : undefined;
+      const sources = typeOf && { water: habitat, typeOf };
+      if (!habitat || !current.reaches.length) return riverEcosystemRules(body, current, layers, [], byProfile, sources);
       const problems: RiverReachProblem[] = [];
       const active = current.reaches.filter(reach => {
         if (!reach.enabled) return false;
@@ -81,8 +90,8 @@ export async function loadWaterProfile(
         problems.push({ id: reach.id, reason: `missing profile ${reach.profile}` });
         return false;
       });
-      const result = resolveRiverReaches(water, active, current.reachBlend);
-      return { ...riverEcosystemRules(body, current, layers, result.spans, byProfile), problems: [...problems, ...result.problems] };
+      const result = resolveRiverReaches(habitat, active, current.reachBlend);
+      return { ...riverEcosystemRules(body, current, layers, result.spans, byProfile, sources), problems: [...problems, ...result.problems] };
     },
   };
 }

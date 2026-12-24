@@ -347,7 +347,7 @@ function anchorMembers(rule: LakeEcosystemRule, requested: string, rules: readon
   if (!anchor?.rule.cluster?.centre) return [];
   return anchor.rule.stand
     ? rules.filter(other => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
-    : [anchor];
+    : rule.rule.riverLocks ? rules.filter(other => other.layer === requested && other.rule.cluster?.centre) : [anchor];
 }
 
 /** Grows only round a One per Cluster layer of the same category. */

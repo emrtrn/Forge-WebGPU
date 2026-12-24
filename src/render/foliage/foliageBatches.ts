@@ -80,6 +80,8 @@ export interface FoliageQuality {
 }
 
 export interface FoliageBatches {
+  /** Read the resident CPU matrices without mirroring them in the editor. */
+  visitOwners?(prefix: string, visit: (owner: string, type: FoliageTypeDraw, matrices: Float32Array) => void): void;
   /** Replaces the instances `owner` contributes to `type` (16 column-major floats each); an empty list removes them. */
   set(type: FoliageTypeDraw, owner: string, matrices: ArrayLike<number>, seeds?: ArrayLike<number>): void;
   /** Removes everything `owner` contributes, every type. */
@@ -360,6 +362,14 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
   liveBatches.add(reapply);
 
   return {
+    visitOwners(prefix, visit) {
+      for (const entry of types.values()) {
+        if (!entry.batch) continue;
+        for (const [owner, owned] of entry.owners) {
+          if (owner.startsWith(prefix)) visit(owner, entry.type, owned.matrices);
+        }
+      }
+    },
     set(type, owner, matrices, seeds) {
       const entry = entryFor(type);
       drop(entry, owner);

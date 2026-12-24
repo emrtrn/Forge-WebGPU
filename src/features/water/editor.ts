@@ -4,6 +4,7 @@ import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, RiverEcosystem, WaterStatusKey } from "./schema.ts";
 import { createWaterBrushDetails } from "./editorBrush.ts";
 import { createReachDetails } from "./editorReaches.ts";
+import { createLockDetails } from "./editorLocks.ts";
 import { createRiverLayerDetails } from "./editorRiver.ts";
 
 const types = [[Ocean, "Ocean"], [Lake, "Lake"], [River, "River"], [MirrorPlane, "Mirror Plane"], [ReflectiveSurface, "Reflective Surface"]] as const;
@@ -31,7 +32,7 @@ export default defineFeatureEditor({
     [RiverEcosystem.name]: (ctx) => {
       const element = ctx.document.createElement("div");
       const layers = createRiverLayerDetails(ctx), brush = createWaterBrushDetails(ctx, "river");
-      element.append(layers.element, createReachDetails(ctx), brush.element);
+      element.append(layers.element, createReachDetails(ctx), brush.element, createLockDetails(ctx));
       return { element, dispose() { layers.dispose?.(); brush.dispose?.(); } };
     },
     ...Object.fromEntries([Ocean, Lake, River].map((type) => [type.name, (ctx: DetailsExtensionContext) => {

@@ -72,9 +72,11 @@ import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSu
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
 import { createFoliageCollisionHost } from "./collisionHost.ts";
 import { createWaterObstacles } from "./waterObstacles.ts";
+import { riverInstances, visitRiverInstances } from "./riverInstances.ts";
+import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
 import {
-  componentNamed, isRiverWater, loadWaterProfile, profilesChanged, reachProblems, waterArea, waterEcosystemKinds,
+  componentNamed, isRiverWater, loadWaterProfile, lockTypes, profilesChanged, riverProblems, waterArea, waterEcosystemKinds,
   type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile,
 } from "./waterEcosystems.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
@@ -89,6 +91,8 @@ import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
 import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { prepareRiverBank } from "../../render/water/riverBank.ts";
+import { RiverLockProblemsKey } from "../water/schema.ts";
+import { riverEcosystemRules } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
 const CELLS_PER_FRAME = 2;
@@ -226,7 +230,18 @@ export default defineRenderBinding({
     let cellGenerator: FoliageCellGenerator | null = null;
     // Water data by body (PLE-01, PRE-13a): every generator gets it, also one created after it was built.
     const waters = new Map<ActorId, FoliageWaterSource>();
-    const problems = reachProblems(ctx.world.services);
+    const problems = riverProblems(ctx.world.services), lockProblems = riverProblems(ctx.world.services, RiverLockProblemsKey);
+    const instances = riverInstances(ctx.world.services);
+    const near: NonNullable<typeof instances.near> = query => {
+      const entry = placed.get(query.actor), eco = entry?.eco, surface = entry?.surface;
+      if (!batches?.visitOwners || !entry?.ring || !surface || !eco?.rules || eco.loading || eco.rulesChanged || entry.ring.pending
+        || eco.kind.shape(query.actor)?.version !== eco.waterVersion || !("locks" in eco.data)) return;
+      // The inspector can already show the next edit while the renderer is still drawing the last one.
+      if (Object.entries(eco.data).some(([k, v]) => JSON.stringify(query.value[k]) !== JSON.stringify(v))) return;
+      visitRiverInstances(query, eco.rules, model => ctx.modelBounds?.(model) ?? null,
+        (x, z) => terrainHeightAt(surface.def, surface.tiles, x, z), batches.visitOwners, ctx.quality().foliageCullDistanceScale);
+    };
+    instances.near = near;
     // What already stands on a river's banks (PRE K3), by river: its ecosystem grows only round it.
     const wakes = riverObstacles(ctx.world.services);
     const obstacles = createWaterObstacles({
@@ -375,7 +390,7 @@ export default defineRenderBinding({
         eco.terrain = shape.terrain;
         eco.waterVersion = shape.version;
         setWater(entry.actor, water);
-        if ("reaches" in eco.data && eco.data.reaches.length && entry.types && !eco.loading) compileRules(entry, eco, entry.types);
+        if ("reaches" in eco.data && (eco.data.reaches.length || eco.data.locks.length) && entry.types && !eco.loading) compileRules(entry, eco, entry.types);
       }).catch((error: unknown) => {
         // A replaced shape cancels its build: the next frame asks for the new one.
         const replaced = (error instanceof Error && error.name === "AbortError") || eco.kind.shape(entry.actor)?.version !== shape.version;
@@ -451,13 +466,19 @@ export default defineRenderBinding({
     };
 
     const compileRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): void => {
-      const compiled = eco.profile?.rules(entry.actor, eco.data, waters.get(entry.actor)) ?? { rules: [], skipped: [] };
-      if (compiled.problems?.length) problems.set(entry.actor, compiled.problems);
-      else problems.delete(entry.actor);
-      const resolved = resolveLakeEcosystemAround(compiled.rules, (guid) => {
+      const typeOf = (guid: string) => {
         const type = types.get(guid);
         return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
-      });
+      };
+      const water = waters.get(entry.actor);
+      const compiled: ReturnType<WaterEcosystemProfile["rules"]> = eco.profile?.rules(entry.actor, eco.data, water, typeOf)
+        ?? ("locks" in eco.data ? riverEcosystemRules(entry.actor, eco.data, [], [], undefined,
+          { water: water && isRiverWater(water) ? water : undefined, typeOf }) : { rules: [], skipped: [] });
+      if (compiled.problems?.length) problems.set(entry.actor, compiled.problems);
+      else problems.delete(entry.actor);
+      if (compiled.lockProblems?.length) lockProblems.set(entry.actor, compiled.lockProblems);
+      else lockProblems.delete(entry.actor);
+      const resolved = resolveLakeEcosystemAround(compiled.rules, typeOf);
       for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) {
         if (reason !== "zero density") console.warn(`forge render: ${eco.kind.label} ${entry.actor} layer ${layer}: ${reason}`);
       }
@@ -482,7 +503,7 @@ export default defineRenderBinding({
           return ctx.resources.json(guid);
         }, message => { if (current()) console.warn(message); });
         if (!current()) { releaseKeys(keys); return; }
-        const types = await readTypes(profile?.foliageTypes ?? [], keys);
+        const types = await readTypes([...(profile?.foliageTypes ?? []), ...lockTypes(eco.data)], keys);
         if (!current()) { releaseKeys(keys); return; }
         releaseKeys(entry.keys);
         entry.keys.splice(0, entry.keys.length, ...keys);
@@ -539,13 +560,15 @@ export default defineRenderBinding({
 
     const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, bodyArea?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
       const reach = rule.rule.water?.reach;
-      const area = reach?.spans[reach.own]?.bounds ?? bodyArea;
+      const point = rule.rule.fixed?.position;
+      const area = point ? { minX: point[0], minZ: point[2], maxX: point[0] + 0.001, maxZ: point[2] + 0.001 }
+        : reach?.spans[reach.own]?.bounds ?? bodyArea;
       const type = types.get(rule.foliageType);
       if (!type) return [];
       const { data } = type, params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
       // A colliding layer is not thinned with distance or quality: its collision does not change with them
       // (a One per Cluster layer never thins).
-      const full = data.collision && !rule.rule.cluster?.centre;
+      const full = !!point || (data.collision && !rule.rule.cluster?.centre);
       // A floating layer keeps its mesh LODs and wave seeds in one batch (PLE-04 / PLE-09).
       const floating = rule.rule.water?.anchor === "surface";
       const draw: FoliageTypeDraw = floating ? { ...type.draw, id: `${type.draw.id}#floating`, floating: true } : type.draw;
@@ -667,7 +690,7 @@ export default defineRenderBinding({
 
     const add = (actor: WorldActor): void => {
       const ecosystem = ecosystemOf(actor);
-      if (ecosystem?.data.enabled && typeof ecosystem.data.profile === "string" && ecosystem.data.profile) {
+      if (ecosystem?.data.enabled && (ecosystem.data.profile || ("locks" in ecosystem.data && ecosystem.data.locks.length))) {
         actors.set(actor.id, actor);
         const entry: Placed = {
           actor: actor.id, rules: [], eco: { ...ecosystem, profile: null, loading: null, rules: null, rulesChanged: false, terrain: null, waterVersion: 0, building: 0, failed: 0, abort: null },
@@ -700,6 +723,7 @@ export default defineRenderBinding({
         entry.eco.bank?.dispose();
         setWater(id, null);
         problems.delete(id);
+        lockProblems.delete(id);
       }
       requireTiles(entry, null);
       entry.ring?.dispose();
@@ -729,8 +753,8 @@ export default defineRenderBinding({
           if (JSON.stringify(foliageOf(previous)) === JSON.stringify(foliageOf(actor))
             && JSON.stringify(ecosystemOf(previous)?.data ?? null) === JSON.stringify(ecosystem)) continue;
           const entry = placed.get(actor.id), eco = entry?.eco;
-          if (entry && eco && ecosystem?.enabled && ecosystem.profile && eco.kind.component(actor)) {
-            const profileChanged = profilesChanged(ecosystem, eco.data);
+          if (entry && eco && ecosystem?.enabled && (ecosystem.profile || ("locks" in ecosystem && ecosystem.locks.length)) && eco.kind.component(actor)) {
+            const profileChanged = profilesChanged(ecosystem, eco.data) || lockTypes(ecosystem).some(id => !entry.types?.has(id));
             eco.data = ecosystem;
             actors.set(actor.id, actor);
             if (profileChanged) void loadTypes(entry);
@@ -770,6 +794,7 @@ export default defineRenderBinding({
             // The body went dry, off or away: its plants go with its water.
             setWater(entry.actor, null);
             problems.delete(entry.actor);
+            if (entry.types && "locks" in eco.data && eco.data.locks.length) compileRules(entry, eco, entry.types);
             eco.waterVersion = 0;
             eco.terrain = null;
             requireTiles(entry, null);
@@ -875,6 +900,7 @@ export default defineRenderBinding({
         }
       },
       dispose() {
+        if (instances.near === near) delete instances.near;
         overrideListeners.delete(regrow);
         stopGround?.();
         for (const stop of stopShapes) stop();

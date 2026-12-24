@@ -1,4 +1,4 @@
-import { actorRef, array, assetRef, bool, color, createServiceKey, defineComponent, defineJsonAssetType, enumOf, isJsonObject, num, object, text, type ActorId, type ComponentData, type FieldValues, type JsonAssetDoc, type JsonObject } from "../../core/index.ts";
+import { actorRef, array, assetRef, bool, color, createServiceKey, defineComponent, defineJsonAssetType, enumOf, isJsonObject, num, object, text, vec3, vec4, type ActorId, type ComponentData, type FieldValues, type JsonAssetDoc, type JsonObject } from "../../core/index.ts";
 
 const appearance = {
   enabled: bool({ default: true }),
@@ -200,6 +200,7 @@ export const WaterStatusKey = createServiceKey<{
 }>("forge.water.status");
 
 export const RiverReachProblemsKey = createServiceKey<Map<ActorId, readonly { id: string; reason: string }[]>>("forge.water.riverReachProblems");
+export const RiverLockProblemsKey = createServiceKey<Map<ActorId, readonly { id: string; reason: string }[]>>("forge.water.riverLockProblems");
 
 export const LakeBedAuthoringKey = createServiceKey<{
   bake(actor: ActorId, component: string): Promise<string>;
@@ -352,7 +353,7 @@ export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
 
 // Procedural river ecosystem (docs/planned/ForgeWebGPU_Procedural_River_Ecosystem.md, PRE-11a; K2, user
 // 2026-12-18). The same split as the lake's: a profile (`*.riverecosystem.json`) lists the layers, the component
-// on the river's actor picks one with a seed and the bank band, nothing generated is saved. A river without the
+// on the river's actor picks one with a seed and the bank band. Only locks are saved. A river without the
 // component has no ecosystem.
 
 /** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
@@ -409,6 +410,16 @@ const riverReach = object({
   density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
 }, { label: "Reach", hint: "Yoğunluklar nehrin kategori ve katman çarpanları üzerine uygulanır." });
 
+const riverLock = object({
+  id: text({ label: "Lock ID", hint: "Kilidin bu nehirde benzersiz kalıcı kimliği." }),
+  layer: text({ label: "Layer ID", hint: "Örneğin üretildiği katman." }),
+  foliageType: assetRef({ assetType: "forge.foliageType", label: "Foliage Type", hint: "Kilitlenen bitki veya nesne türü." }),
+  position: vec3({ default: [0, 0, 0], label: "Position", hint: "Kilit anındaki dünya konumu." }),
+  rotation: vec4({ default: [0, 0, 0, 1], label: "Rotation", hint: "Dünya dönüşü (X, Y, Z, W)." }),
+  scale: vec3({ default: [1, 1, 1], label: "Scale", hint: "Örneğin üç eksendeki ölçeği." }),
+  ground: num({ default: 0, label: "Ground (m)", hint: "Kilit anındaki arazi yüksekliği. Arazi değişirse örnek de aynı miktarda taşınır." }),
+}, { label: "Lock" });
+
 export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   enabled: bool({ default: true, label: "Enable", hint: "Nehir boyunca prosedürel ekosistem üretilir. Açıkken arazinin kendi bitkileri bu nehrin suyunda büyümez." }),
   profile: assetRef({ assetType: "forge.riverEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
@@ -417,6 +428,7 @@ export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
   layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
   reaches: array(riverReach, { label: "Reaches", hint: "Yerel ayarlar. Çakışan kesimlerde listedeki son etkin kesim önceliklidir." }),
+  locks: array(riverLock, { label: "Lock Data", hint: "Yeniden üretimde yerini koruyacak örnekler." }),
   brushMask,
   reachBlend: num({ min: 0, max: 60, default: 12, label: "Reach Blend (m)", hint: "Kesim uçlarında iki desenin karıştığı aralığın uzunluğu. 0 keskin geçiş yapar." }),
   bendInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Curvature Influence", hint: "Nehir kıvrımının yerleşime etkisi. 0 kıvrımı yok sayar, 1 profilin kıvrım bandını kullanır." }),

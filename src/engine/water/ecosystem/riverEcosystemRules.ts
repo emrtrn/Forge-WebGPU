@@ -1,5 +1,6 @@
 import { lakeEcosystemLayerSeed, waterEcosystemRules, type LakeEcosystemBandInput, type LakeEcosystemInput, type LakeEcosystemLayerInput } from "./lakeEcosystemRules.ts";
 import type { RiverReach, RiverSpan } from "./riverReaches.ts";
+import { resolveRiverLocks, type RiverLock, type RiverLockSources } from "./riverLocks.ts";
 import type { LakeZoneBands } from "./lakeZones.ts";
 import { RIVER_HABITAT_REACH as REACH } from "./riverHabitat.ts";
 
@@ -24,6 +25,7 @@ export interface RiverEcosystemInput {
   readonly bendInfluence?: number;
   readonly shelterInfluence?: number;
   readonly reaches?: readonly RiverReach[];
+  readonly locks?: readonly RiverLock[];
   readonly brushMask?: NonNullable<LakeEcosystemInput["brushMask"]>;
   readonly reachBlend?: number;
 }
@@ -66,15 +68,20 @@ function compileProfile(river: string, ecosystem: RiverEcosystemInput, layers: r
 export function riverEcosystemRules(
   river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[],
   resolved: readonly RiverSpan[] = [], profiles?: ReadonlyMap<string, readonly RiverEcosystemLayerInput[]>,
+  sources?: RiverLockSources,
 ) {
   const compiled = compileProfile(river, ecosystem, layers);
-  if (!resolved.length || !ecosystem.enabled) return compiled;
+  const finish = (rules: typeof compiled.rules, spans: readonly RiverSpan[]) => {
+    if (!ecosystem.enabled || !ecosystem.locks?.length || !sources) return { rules, skipped: compiled.skipped };
+    return { ...resolveRiverLocks(river, ecosystem, rules, layers, spans, profiles, sources), skipped: compiled.skipped };
+  };
+  if (!resolved.length || !ecosystem.enabled) return finish(compiled.rules, []);
   const variants = resolved.flatMap(span => {
     const reach = ecosystem.reaches?.find(r => r.enabled && r.id === span.id);
     const profile = reach?.profile ? profiles?.get(reach.profile) : layers;
     return reach && profile ? [{ reach, span, profile }] : [];
   });
-  if (!variants.length) return compiled;
+  if (!variants.length) return finish(compiled.rules, []);
   const spans = variants.map(v => v.span), blend = ecosystem.reachBlend ?? 12;
   const bind = (source: typeof compiled, profile: readonly RiverEcosystemLayerInput[], own: number) => {
     const order = profile.map(layer => layer.id);
@@ -106,5 +113,5 @@ export function riverEcosystemRules(
     rules.push(...bind(variant, profile, own));
     compiled.skipped.push(...variant.skipped);
   });
-  return { rules, skipped: compiled.skipped };
+  return finish(rules, spans);
 }

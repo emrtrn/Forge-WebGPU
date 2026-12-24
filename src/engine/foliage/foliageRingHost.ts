@@ -1,5 +1,6 @@
 // Ported from Forge WebGL src/scene/proceduralFoliageRing.ts @ forge-webgl-final (04b5fb23); the model ring only — far billboards and far tint are phase 5c F3; drawing goes through a sink instead of Forge's FoliageRenderBinding.
 import type { TerrainTileLookup } from "../terrain/terrainHeightQuery.ts";
+import { changedLockArea } from "../water/ecosystem/riverLocks.ts";
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
 import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
 import { foliageFormationRegion, foliageGeneratorTerrain, type FoliageCellGenerator, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
@@ -99,11 +100,15 @@ export function invalidateFoliageCells(
   return before - pending.size;
 }
 
-export function sameFoliageRingRule(a: FoliageRingRule, b: FoliageRingRule): boolean {
-  return a.typeId === b.typeId && a.terrain.id === b.terrain.id
+export function sameFoliageRingRule(a: FoliageRingRule, b: FoliageRingRule, invalidate?: (touches: FoliageTouches) => void): boolean {
+  const local = invalidate && (a.rule.riverLocks || b.rule.riverLocks);
+  const omit = local ? (key: string, value: unknown) => key === "riverLocks" ? undefined : value : undefined;
+  const same = a.typeId === b.typeId && a.terrain.id === b.terrain.id
     && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd && a.full === b.full
-    && JSON.stringify(a.rule) === JSON.stringify(b.rule) && JSON.stringify(a.type) === JSON.stringify(b.type)
+    && JSON.stringify(a.rule, omit) === JSON.stringify(b.rule, omit) && JSON.stringify(a.type) === JSON.stringify(b.type)
     && JSON.stringify(a.area) === JSON.stringify(b.area);
+  if (same && local) invalidate(changedLockArea(a.rule, b.rule, b.type));
+  return same;
 }
 
 export class FoliageRing {
@@ -140,7 +145,9 @@ export class FoliageRing {
     }
     this.rules = rules.map((source) => {
       const state = previous.get(source.id);
-      if (state && sameFoliageRingRule(state.source, source)) {
+      if (state && sameFoliageRingRule(state.source, source, touches =>
+        invalidateFoliageCells(state.built, state.pending, state.cellSize, touches))) {
+        state.source = source;
         previous.delete(source.id);
         return state;
       }
@@ -272,7 +279,7 @@ export class FoliageRing {
       for (const [key, { keep }] of state.built) known.set(key, keep);
       for (const [key, { keep }] of state.pending) known.set(key, keep);
       const plan = planFoliageRing({
-        center, radius, density: state.source.full && density > 0 ? 1 : density, bounds: within(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
+        center, radius, density: state.source.rule.fixed || (state.source.full && density > 0) ? 1 : density, bounds: within(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
         ...(state.source.full ? { bands: FOLIAGE_FULL_BANDS } : {}),
       });
       for (const key of plan.unload) {

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { Vec3 } from "../../../core/index.ts";
+import { decomposeMat4 } from "../../math/affine.ts";
+import { LocalFoliageCellGenerator } from "../../foliage/foliageCellGenerator.ts";
+import { FoliageRing } from "../../foliage/foliageRingHost.ts";
+import { createFlatTerrainTile } from "../../terrain/terrainTypes.ts";
+import type { RiverLock } from "./riverLocks.ts";
 import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
 import { foliageWaterMask, generateFoliageCell, worldTerrainFoliageSurface } from "../../foliage/proceduralFoliage.ts";
 import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
@@ -70,7 +75,117 @@ function grow(rules: ReturnType<typeof compile>, maxInstances = 4096, land = sur
     return rows;
   });
 }
+
 const matrices = (rows: ReturnType<typeof grow>) => rows.map(row => row.matrix).sort();
+
+function withLocks(locks: RiverLock[], reaches: RiverReach[], options: {
+  brushMask?: readonly LakeBrushLayer[]; seed?: number; density?: { bankPlants: number };
+  layerDensity?: { layer: string; multiplier: number }[];
+} = {}, water = set, missing = false, profile = layers) {
+  const { spans } = resolveRiverReaches(water, reaches);
+  const typeOf = (id: string) => missing && id === "lost" ? null : type;
+  const result = riverEcosystemRules("brook", { ...ecosystem, ...options, reaches, locks }, profile, spans, undefined, { water, typeOf });
+  const rules = resolveLakeEcosystemAround(structuredClone(result.rules), typeOf).rules;
+  return { rules, problems: "lockProblems" in result ? result.lockProblems : [] };
+}
+
+const values = (row: ReturnType<typeof grow>[number]) => row.matrix.split("/")[1]!.split(",").map(Number);
+function lockOf(row: ReturnType<typeof grow>[number]): RiverLock {
+  const { p, r, s } = decomposeMat4(values(row));
+  return { id: "one", layer: row.layer, foliageType: "grass", position: p, rotation: r, scale: s, ground: bed(row.x, row.z) };
+}
+
+test("locking a scatter, stand centre or attachment preserves the planting and survives a new pattern", () => {
+  for (const reaches of [[], [reach]]) {
+    const base = grow(compile(reaches));
+    for (const layer of ["grass", "tree", "roots", "rocks"]) {
+      const chosen = base.find(row => row.layer === layer && row.owner === reaches.length - 1 && row.x > 32 && row.x < 64)!;
+      const { x, z } = chosen, lock = lockOf(chosen), original = values(chosen);
+      const check = (rows: typeof base) => {
+        const here = rows.filter(r => r.x === x && r.z === z && r.layer === layer);
+        assert.equal(here.length, 1, layer);
+        values(here[0]!).forEach((v, i) => assert.ok(Math.abs(v - original[i]!) < 1e-5));
+      };
+      const next = grow(withLocks([lock], reaches).rules);
+      check(next);
+      const keep = (r: typeof chosen) => r.x === x && r.z === z ? r.layer !== layer : Math.hypot(x - r.x, z - r.z) > 0.4 * lock.scale[0];
+      assert.deepEqual(matrices(next.filter(r => !(r.x === x && r.z === z && r.layer === layer))), matrices(base.filter(keep)));
+      const cells = new Set<string>();
+      lakeBrushDab(cells, x, z, 4);
+      check(grow(withLocks([lock], reaches, { brushMask: editLakeBrushMask([], layer, "erase", cells) }).rules));
+      check(grow(withLocks([lock], reaches.map(r => ({ ...r, variation: 8 })), { seed: 45 }).rules));
+      const only = grow(withLocks([lock], reaches, { density: { bankPlants: 0 } }).rules);
+      assert.equal(only.length, 1);
+      check(only);
+      check(grow(withLocks([lock], reaches, {}, set, false, []).rules));
+      if (layer === "tree") {
+        const roots = grow(withLocks([lock], reaches, { layerDensity: [{ layer, multiplier: 0 }] }).rules);
+        assert.equal(roots.filter(r => r.x === x && r.z === z && r.layer === "roots").length, 1);
+      }
+    }
+  }
+});
+
+test("inactive locks neither draw nor block, recover without rewriting data, and follow ground changes", () => {
+  const row = grow(compile([])).find(r => r.layer === "tree")!;
+  const lock = { ...lockOf(row), foliageType: "lost" }, saved = structuredClone(lock);
+  const cells = new Set<string>();
+  lakeBrushDab(cells, row.x, row.z, 3);
+  const brushMask = editLakeBrushMask([], "", "exclude", cells);
+  for (const [result, reason] of [
+    [withLocks([lock], [], { brushMask }), "excluded"],
+    [withLocks([lock], [], {}, { ...set, patches: new Map() }), "outside habitat"],
+    [withLocks([lock], [], {}, set, true), "missing foliage type"],
+    [withLocks([lock, lock], []), "missing or duplicate lock id"],
+  ] as const) {
+    assert.deepEqual(result.problems[0], { id: lock.id, reason });
+    assert.deepEqual(result.rules, compile([], layers, reason === "excluded" ? brushMask : []));
+  }
+  const back = withLocks([lock], [], { density: { bankPlants: 0 } });
+  assert.deepEqual(back.problems, []);
+  const rows = grow(back.rules, 4096, { ...surface, heightAt: (x, z) => bed(x, z) + 3, blockedAt: () => true });
+  assert.equal(rows.length, 1);
+  assert.equal(values(rows[0]!)[13], Math.fround(lock.position[1] + 3));
+  assert.deepEqual(lock, saved);
+});
+
+test("a grass lock replaces only its own slot and regrows just its ring cell on lock and unlock", async () => {
+  const generator = new LocalFoliageCellGenerator(), tiles = new TerrainTileMap();
+  const def = { origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] };
+  tiles.set(createFlatTerrainTile(def, 0, 0));
+  generator.setWater("brook", set);
+  const terrain = { id: "land", def, tiles, existingTiles: null };
+  const stem = normalizeFoliageTypeParams({});
+  const source = (locks: RiverLock[]) => {
+    const compiled = riverEcosystemRules("brook", { ...ecosystem, locks }, [grass], [], undefined, { water: set, typeOf: () => stem });
+    return compiled.rules.map(({ id, rule }) => ({
+      id, rule, type: stem, typeId: "grass", terrain, cullStart: 90, cullEnd: 120,
+      ...(rule.fixed ? { area: { minX: 32, maxX: 64, minZ: 0, maxZ: 32 } } : {}),
+    }));
+  };
+  const cells = new Map<string, Float32Array>(), changed: string[] = [];
+  const ring = new FoliageRing({ generator, rules: source([]), sink: {
+    set(owner, _, data, count) { changed.push(owner); cells.set(owner, data); return count; },
+    remove(owner) { cells.delete(owner); },
+  } });
+  const fill = () => ring.prepare([48, 16], 1, 1);
+  await fill();
+  const owner = "ring:river:brook/grass:1_0", before = cells.get(owner)!;
+  assert.ok(before.length > 16 && changed.length > 2);
+  const { p, r, s } = decomposeMat4(Array.from(before.slice(0, 16)));
+  changed.length = 0;
+  ring.setRules(source([{ id: "a", layer: "grass", foliageType: "grass", ground: 0, position: p, rotation: r, scale: s }]));
+  await fill();
+  assert.deepEqual(changed.sort(), ["ring:river-lock:brook/a:1_0", owner]);
+  assert.deepEqual(cells.get(owner), before.slice(16));
+  changed.length = 0;
+  ring.setRules(source([]));
+  await fill();
+  assert.deepEqual(changed, [owner]);
+  assert.deepEqual(cells.get(owner), before);
+  ring.dispose();
+  generator.dispose();
+});
 
 test("a neutral reach partitions every transform, including packed, clear, around and attached layers", () => {
   const base = grow(compile([])), rules = compile([reach]), split = grow(rules);

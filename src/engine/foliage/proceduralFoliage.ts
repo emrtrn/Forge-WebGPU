@@ -29,6 +29,7 @@ import type { Vec3 } from "../../core/schema/fields.ts";
 import { sampleLakeWaterField, type LakeWaterField } from "../water/ecosystem/lakeWaterField.ts";
 import { riverPlacementSample, riverSetBounds, riverSetTouches, riverWetAt, type RiverHabitatSet } from "../water/ecosystem/riverHabitatSet.ts";
 import { ownsRiverPoint, reachTouches, type RiverReachBand, type RiverReachSample } from "../water/ecosystem/riverReaches.ts";
+import { lockedCell, riverAnchorReplay, withoutLockedSlots, type ActiveLock, type RiverLockContext } from "../water/ecosystem/riverLocks.ts";
 import { applyLakePlacementMask, type LakePlacementMask } from "../water/ecosystem/lakeBrushMask.ts";
 import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
 import { foliageSeatDrop, foliageYaw, UP, writeMatrix } from "./foliagePlacement.ts";
@@ -554,6 +555,13 @@ export function generateFoliageCell(
   surface: FoliageSurface,
   request: FoliageCellRequest,
 ): GeneratedFoliageCell {
+  const { cellX, cellZ, cellSize } = request;
+  if (rule.fixed) return lockedCell(rule.fixed, surface, cellX * cellSize, cellZ * cellSize, cellSize);
+  const cell = growCell(rule, type, surface, request);
+  return rule.riverLocks ? withoutLockedSlots(rule.riverLocks, cell) : cell;
+}
+
+function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, request: FoliageCellRequest): GeneratedFoliageCell {
   const { cellX, cellZ, cellSize, keepFraction } = request;
   const minX = cellX * cellSize, minZ = cellZ * cellSize, water = rule.water;
   // Packed and attached centres also check their own water band at a site clipped to this cell.
@@ -697,7 +705,7 @@ function insideTrunk(anchors: readonly FoliageAnchor[], x: number, z: number, ra
 const CENTRE_MIN_MASK = 0.5;
 
 /** Where a `centre` rule's instance stands in a cluster, or null when the spot does not take it. */
-interface FoliageCentre {
+export interface FoliageCentre {
   x: number; y: number; z: number;
   normal: Vec3;
   scale: number;
@@ -777,7 +785,7 @@ function foliageCentreAt(
  */
 function forEachCentre(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number,
-  visit: (at: FoliageCentre) => void, defer = false,
+  visit: (at: FoliageCentre) => void, defer = false, replay = true,
 ): void {
   const cluster = rule.cluster;
   if (!cluster?.centre) return;
@@ -790,11 +798,16 @@ function forEachCentre(
     keepOut: rule.around ? foliageAnchorsNear(rule.around, surface, minX - reach, minZ - reach, maxX + reach, maxZ + reach) : null,
     clear: clearAnchorsNear(rule, type, surface, minX, minZ, maxX, maxZ),
   };
+  const locked = replay && (rule.fixed || rule.riverLocks)
+    ? riverAnchorReplay(rule, type, surface, minX, minZ, maxX, maxZ, visit) : null;
+  if (rule.fixed) return locked?.finish();
+  const accept = locked?.centre ?? visit;
   forEachFoliageClusterCentre(cluster, cluster.maskSeed ?? rule.seed | 0, minX, minZ, maxX, maxZ, (centre) => {
     if (stand && (centre.pick < stand.from || centre.pick >= stand.to)) return;
     const at = foliageCentreAt(rule, type, surface, centre, near, defer);
-    if (at) visit(at);
+    if (at) accept(at);
   });
+  locked?.finish();
 }
 
 // Only postpone ownership until after the cap when the grid could actually fill it.
@@ -813,7 +826,7 @@ function generateCentredCell(
   let accepted = 0;
   forEachCentre(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
     if (accepted++ < maxInstances && (!band || ownsRiverPoint(band, at.water?.reach))) placed.push(at);
-  }, !!band);
+  }, !!band, false);
   const matrices = new Float32Array(placed.length * 16);
   placed.forEach((at, index) => {
     // Seated here, not in foliageCentreAt: the rules growing round the instances need only where they stand.
@@ -1062,6 +1075,8 @@ export function foliageFarTintMap(
 
 /** Only generation inputs; asset and landscape identities belong to the caller. */
 export interface FoliageRuleParams {
+  fixed?: ActiveLock;
+  riverLocks?: RiverLockContext;
   layerId: string;
   density: number;
   minWeight: number;

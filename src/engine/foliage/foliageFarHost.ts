@@ -97,7 +97,7 @@ interface ReadyBlock {
 }
 
 interface RuleState {
-  readonly source: FoliageFarRule;
+  source: FoliageFarRule;
   readonly cellSize: number;
   bounds: FoliageRingBounds;
   readonly blocks: Map<string, FarBlock>;
@@ -150,7 +150,10 @@ export class FoliageFar {
     }
     this.rules = rules.filter(foliageRuleHasFarBillboards).map((source) => {
       const state = previous.get(source.id);
-      if (state && state.source.farDistance === source.farDistance && sameFoliageRingRule(state.source, source)) {
+      if (state && state.source.farDistance === source.farDistance && sameFoliageRingRule(state.source, source, touches => {
+        this.pendingCount -= invalidateFoliageCells(state.blocks, state.pending, FOLIAGE_FAR_BLOCK_SIZE, touches);
+      })) {
+        state.source = source;
         previous.delete(source.id);
         return state;
       }
@@ -267,11 +270,12 @@ export class FoliageFar {
       if (!window) continue;
       const farEnd = farDistance * (cullScale > 0 ? cullScale : 1);
       // The ring's outermost band: a billboard shows exactly the plants the last models showed.
-      const quality = Math.min(1, Math.max(0, density));
+      const quality = rule.fixed ? 1 : Math.min(1, Math.max(0, density));
       const keep = full ? Math.ceil(quality) : FOLIAGE_RING_BANDS[FOLIAGE_RING_BANDS.length - 1]!.keep * quality;
       const known = new Set(state.blocks.keys());
       for (const key of state.pending.keys()) known.add(key);
-      const plan = planFarFoliage({ center, nearRadius: window[0], farRadius: farEnd, bounds: state.bounds, built: known });
+      const bounds = rule.fixed && state.source.area ? state.source.area : state.bounds;
+      const plan = planFarFoliage({ center, nearRadius: window[0], farRadius: farEnd, bounds, built: known });
       for (const key of plan.unload) {
         if (state.pending.delete(key)) this.pendingCount -= 1;
         if (state.blocks.delete(key)) this.options.sink.remove(foliageFarOwner(id, key));
