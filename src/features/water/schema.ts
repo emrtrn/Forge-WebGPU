@@ -308,7 +308,7 @@ function categoryDensity<C extends string>(categories: readonly C[], labels: Rec
 const layerDensity = (hint: string) => array(object({
   layer: text({ label: "Layer ID", hint: "Profildeki katmanın kimliği. Profil değişirse eşleşen kimlikler uygulanır." }),
   multiplier: num({ min: 0, max: 2, default: 1, step: 0.01, slider: [0, 2], label: "Density Multiplier", hint: "Kategori yoğunluğuyla birlikte uygulanır. 0 katmanı kapatır, 1 profilin değerini kullanır." }),
-}, { label: "Layer" }), { label: "Layer Density", hint });
+}, { label: "Layer" }), { label: "Layer Density", hint: `${hint} Bir standa bağlı katman (ör. ağaç kökleri) ağaçlarını izler. Bu katmanda yalnızca 0 etkilidir ve katmanı kapatır.` });
 
 /**
  * Version 1 carried four bed materials (`bedMaterials`) and the old edge defaults; version 2 one `bedMaterial`.
@@ -394,7 +394,7 @@ export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   seed: num({ min: 0, max: 4294967295, default: 1, step: 1, hint: "Kararlı tohum: örnekler kaydedilmez, bundan yeniden kurulur." }),
   bankWidth: num({ min: 0, max: 12, default: 5, slider: [0, 12], label: "Bank Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
   density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
-  layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır. Bir standa bağlı katman (ör. ağaç kökleri) ağaçlarını izler. Bu katmanda yalnızca 0 etkilidir ve katmanı kapatır."),
+  layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
   bendInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Curvature Influence", hint: "Nehir kıvrımının yerleşime etkisi. 0 kıvrımı yok sayar, 1 profilin kıvrım bandını kullanır." }),
   shelterInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Shelter Influence", hint: "Akıştan korunmanın yerleşime etkisi. 0 korunağı yok sayar, 1 profilin korunak bandını kullanır." }),
 }, { label: "River Ecosystem", hint: "Nehrin kıyısı, sığ kenarı ve yatağı için prosedürel bitki ve nesne." });

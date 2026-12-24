@@ -44,7 +44,7 @@ function influenced(band: LakeEcosystemBandInput | undefined, fullMin: number, k
 export function riverEcosystemRules(river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[]) {
   const zones = defaultRiverZones(ecosystem.bankWidth);
   const noShelter = { enabled: false, min: 0, max: 0, falloff: 0 };
-  const compiled = waterEcosystemRules({ prefix: "river", id: river, zones, scaleCentres: true }, { ...ecosystem, density: ecosystem.density ?? {} }, layers.map(layer => {
+  const compiled = waterEcosystemRules({ prefix: "river", id: river, zones }, { ...ecosystem, density: ecosystem.density ?? {} }, layers.map(layer => {
     // Even the fade must reach zero at the habitat's -16 m sentinel.
     const min = Math.max(0.5 - REACH, layer.distance.min), max = Math.max(0.5 - REACH, layer.distance.max);
     const falloff = Math.min(layer.distance.falloff, Math.min(min, max) + REACH);

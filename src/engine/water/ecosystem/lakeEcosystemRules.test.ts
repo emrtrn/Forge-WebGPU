@@ -162,3 +162,37 @@ check("lake ecosystem: layers of one stand share a grid and one-species clusters
   assert.equal(sedge!.density, 0.8);
   assert.notEqual(sedge!.seed, phragmites!.seed);
 });
+
+check("lake ecosystem: a multiplier thins or densifies One per Cluster layers, without moving their neighbours", () => {
+  const sites = { enabled: true, spacing: 8, radius: 4, centre: true };
+  const layers = [
+    layer({ id: "alder", stand: "trees", cluster: sites, category: "shoreTrees" }),
+    layer({ id: "willow", stand: "trees", cluster: sites, category: "shoreTrees" }),
+    layer({ id: "boulder", cluster: sites, category: "rocks" }),
+  ];
+  const compile = (density: Record<string, number>, alder = 1) =>
+    lakeEcosystemRules("act_lake", { ...ECOSYSTEM, density, layerDensity: [{ layer: "alder", multiplier: alder }] }, layers).rules.map(({ rule }) => rule);
+  const [alder, willow, boulder] = compile({});
+  assert.deepEqual([alder!.stand, willow!.stand, boulder!.stand], [{ from: 0, to: 0.5, patch: 0 }, { from: 0.5, to: 1, patch: 0 }, undefined]);
+  const thin = compile({ rocks: 0.5 }, 0.5);
+  assert.deepEqual(thin[0]!.stand, { from: 0, to: 0.25, patch: 0 });
+  assert.deepEqual(thin[1], willow);
+  assert.deepEqual(thin[2], { ...boulder, density: boulder!.density / 2, stand: { from: 0, to: 0.5, patch: 0 } });
+  assert.deepEqual(compile({}, 0), [willow, boulder]);
+  const dense = compile({ shoreTrees: 2 });
+  assert.equal(dense[0]!.cluster!.spacing, 8 / Math.SQRT2);
+  assert.deepEqual(dense[0]!.stand, alder!.stand);
+});
+
+check("lake ecosystem: stones round a boulder take the category's density once, through the boulders", () => {
+  const stones = { category: "rocks", density: 0.8 };
+  const { rules } = lakeEcosystemRules("act_lake", { ...ECOSYSTEM, density: { rocks: 0.5 }, layerDensity: [{ layer: "stones", multiplier: 0.5 }] }, [
+    layer({ id: "boulder", category: "rocks", cluster: { enabled: true, spacing: 8, radius: 4, centre: true } }),
+    layer({ ...stones, id: "near", around: { layer: "boulder", inner: 0.1, outer: 3 } }),
+    layer({ ...stones, id: "stones", around: { layer: "boulder", inner: 0.1, outer: 3 } }),
+    layer({ ...stones, id: "beach", around: { layer: "boulder", inner: 0.1, outer: 0 } }),
+    layer({ ...stones, id: "moss", category: "shorePlants", around: { layer: "boulder", inner: 0.1, outer: 3 } }),
+  ]);
+  assert.deepEqual(rules.map(({ rule }) => rule.density), [0.4, 0.8, 0.4, 0.4, 0.8]);
+  assert.equal(lakeEcosystemRules("act_lake", { ...ECOSYSTEM, density: { rocks: 0 } }, [layer({ ...stones, id: "near" })]).rules.length, 0);
+});

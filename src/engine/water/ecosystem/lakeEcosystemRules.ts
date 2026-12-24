@@ -19,6 +19,11 @@
  * works them out itself ({@link resolveLakeEcosystemAround} hands it the anchors' rules and types), so no rule
  * waits for another.
  *
+ * One per Cluster rules do not read their density, so a multiplier works on the clusters instead: below 1 the layer
+ * keeps that share of its own clusters (the same instances, the others leave gaps), above 1 the grid gets denser.
+ * A stand's shares there come from the profile alone, so no member takes another's place. A layer that grows only round
+ * such instances of its own category gets the category's multiplier through their number, not a second time.
+ *
  * The inputs are the shapes of `forge.lakeEcosystem` and `forge.lakeEcosystemProfile`
  * (features/water/schema.ts); this module does not import the feature. Pure and deterministic.
  */
@@ -140,9 +145,7 @@ export function lakeEcosystemRules(lake: string, ecosystem: LakeEcosystemInput, 
 }
 
 export function waterEcosystemRules<Zone extends string>(
-  { prefix, id, zones, scaleCentres }: {
-    prefix: "lake" | "river"; id: string; zones: Readonly<Record<Zone, LakeZoneBands>>; scaleCentres?: boolean;
-  },
+  { prefix, id, zones }: { prefix: "lake" | "river"; id: string; zones: Readonly<Record<Zone, LakeZoneBands>> },
   ecosystem: Omit<LakeEcosystemInput, "shoreWidth">, layers: readonly LakeEcosystemLayerInput<Zone>[],
 ): LakeEcosystemCompiled {
   const rules: LakeEcosystemRule[] = [], skipped: { layer: string; reason: string }[] = [];
@@ -161,13 +164,15 @@ export function waterEcosystemRules<Zone extends string>(
     if (seen.has(layer.id)) { skipped.push({ layer: layer.id, reason: "duplicate layer id" }); continue; }
     seen.add(layer.id);
     if (!layer.foliageType) { skipped.push({ layer: layer.id, reason: "no foliage type" }); continue; }
-    const category = ecosystem.density[layer.category] ?? 1, factor = layerDensity.get(layer.id) ?? 1;
+    const factor = layerDensity.get(layer.id) ?? 1, own = ecosystem.density[layer.category] ?? 1;
+    // Stones round a boulder of their own category already follow the number of boulders.
+    const category = own > 0 && followsAnchor(layer, layers) ? 1 : own;
     const density = layer.density * category * factor, multiplier = category * factor;
     const name = layer.attachToStand?.trim() ? undefined : layer.stand?.trim();
     let stand = name ? stands.get(name) : undefined;
-    if (name && !stand && (density > 0 || (scaleCentres && layer.density > 0))) {
+    if (name && !stand && layer.density > 0) {
       const cluster = layerCluster(layer);
-      stand = { total: 0, cluster, centres: !!(scaleCentres && cluster?.centre), gain: 1 };
+      stand = { total: 0, cluster, centres: !!cluster?.centre, gain: 1 };
       stands.set(name, stand);
     }
     const start = stand?.total ?? 0;
@@ -208,7 +213,7 @@ export function waterEcosystemRules<Zone extends string>(
     } else {
       const cluster = attachToStand ? undefined : layerCluster(layer);
       grid = { density, seed: lakeEcosystemLayerSeed(ecosystem.seed, id, layer.id), ...(cluster ? { cluster } : {}) };
-      if (scaleCentres && cluster?.centre && multiplier !== 1) {
+      if (cluster?.centre && multiplier !== 1) {
         const gain = Math.max(1, multiplier);
         grid = { ...grid, cluster: scaled(cluster, gain), stand: { from: 0, to: multiplier / gain, patch: 0 } };
       }
@@ -319,6 +324,14 @@ function resolveAround(
     resolved.push({ ...rule, rule: { ...rule.rule, around: { anchors, inner, outer: outer > inner ? outer : 0, ...(side && outer > inner ? { side } : {}) } } });
   }
   return { rules: resolved, skipped };
+}
+
+/** Grows only round a One per Cluster layer of the same category. */
+function followsAnchor(layer: LakeEcosystemLayerInput<string>, layers: readonly LakeEcosystemLayerInput<string>[]): boolean {
+  const { around } = layer, id = around?.layer.trim();
+  if (!id || !(around!.outer > around!.inner) || layerCluster(layer)?.centre) return false;
+  const anchor = layers.find((other) => other.id === id);
+  return !!anchor && anchor !== layer && anchor.category === layer.category && !!layerCluster(anchor)?.centre;
 }
 
 function layerCluster({ cluster }: LakeEcosystemLayerInput<string>): FoliageClusterParams | undefined {
