@@ -26,6 +26,8 @@ import { applyDefaultModelTextureAnisotropy, applyModelVertexColors, applyUvwMap
 import type { ModelSource, ModelTemplate } from "./worldResources.ts";
 import { modelSocketsOf } from "./skeletalSockets.ts";
 import { modelAnimationEventsOf } from "../../core/assets/modelAnimationEvents.ts";
+import { modelRootMotionOf } from "../../core/assets/modelRootMotion.ts";
+import { applyRootMotion } from "./rootMotion.ts";
 import { frameTurn } from "./frameTurn.ts";
 
 export class ModelNotFoundError extends Error {
@@ -99,7 +101,7 @@ export function createGltfModelSource(renderer: WebGPURenderer, urls: AssetUrls)
       if (isJsonObject(settings) && Array.isArray(settings.vertexColors)) applyModelVertexColors(gltf.scene, settings.vertexColors as unknown as ModelVertexColors[]);
       return {
         scene: gltf.scene, slots: modelMaterialSlots(gltf.scene), slotMaterials: slotMaterialsOf(settings),
-        animations: gltf.animations, sockets: modelSocketsOf(settings), animationEvents: modelAnimationEventsOf(settings),
+        animations: applyRootMotion(gltf.animations, modelRootMotionOf(settings), gltf.scene), sockets: modelSocketsOf(settings), animationEvents: modelAnimationEventsOf(settings),
       };
     },
     ktx2,

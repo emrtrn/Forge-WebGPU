@@ -17,15 +17,17 @@ describe("convertModelSidecars", () => {
     expect(convertModelSidecars({ uvw: { schema: 1, mapType: null } }, () => null).settings).toEqual({});
   });
 
-  test("a skeleton gives sockets and animation events; the rest is named", () => {
+  test("a skeleton gives sockets, animation events and root motion locks; the rest is named", () => {
     const converted = convertModelSidecars({ skeleton: {
       schema: 1, animationSet: { idle: "Idle" }, montages: [], preview: { x: 1 },
       sockets: [{ name: "hand", bone: "RightHand", position: [0, 0.1, 0], rotation: [0, 180, 0], scale: [1, 1, 1], previewAssetId: "axe" }, { name: "loose" }],
       notifies: [{ name: "footstep", clip: "Walk", time: 0.36 }, { name: "early", clip: "Walk", time: -1 }],
+      rootMotion: [{ clip: "Walk", mode: "lockXYZ", rootNode: "Hips" }, { clip: "Jump", mode: "driveMotion", rootNode: "Hips" }],
     } }, () => null);
     expect(converted.settings).toEqual({
       sockets: [{ name: "hand", bone: "RightHand", local: { p: [0, 0.1, 0], r: [0, 1, 0, 0], s: [1, 1, 1] } }],
       animationEvents: [{ clip: "Walk", name: "footstep", time: 0.36 }],
+      rootMotion: [{ clip: "Walk", mode: "lockXYZ", rootNode: "Hips" }],
     });
     expect(converted.skeletonLeftOut).toEqual(["animationSet"]);
   });

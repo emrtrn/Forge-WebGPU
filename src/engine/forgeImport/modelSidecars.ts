@@ -10,15 +10,17 @@
  * - `<model>.vertexcolors.json` -> `vertexColors`: Forge's
  *   `normalizeAssetVertexColors` (`forgeVertexColors.ts`); a file without
  *   meshes gives no entries.
- * - `<model>.skeleton.json` -> `sockets` and `animationEvents` (Forge's
- *   notifies). What else it holds (animation set and variants, montages, blend
- *   spaces, root motion) has no import setting; the fields in use are named.
+ * - `<model>.skeleton.json` -> `sockets`, `animationEvents` (Forge's notifies)
+ *   and `rootMotion` (its locks; a clip Forge plays as authored needs none).
+ *   What else it holds (animation set and variants, montages, blend spaces)
+ *   has no import setting; the fields in use are named.
  *
  * The readers are Forge's (`src/scene/assetMaterialSlotsLoader.ts`,
  * `src/scene/assetUvwLoader.ts`: their three-free normalisers, copied below
  * as they were).
  */
 import { isJsonObject, type AssetId, type JsonObject } from "../../core/index.ts";
+import { ROOT_MOTION_LOCKS } from "../../core/assets/modelRootMotion.ts";
 import { COLLISION_CHANNELS, isCollisionComplexity, isCollisionEnabled, isCollisionObjectChannel, isCollisionPresetId, isCollisionPrimitiveShape, isCollisionResponse } from "../physics/collision.ts";
 import { normalizeAssetVertexColors } from "./forgeVertexColors.ts";
 import { eulerXyzQuaternion } from "./placements.ts";
@@ -86,7 +88,7 @@ export interface ModelImportConversion {
 }
 
 /** Editor-only or carried by the converted fields. */
-const SKELETON_FIELDS = new Set(["schema", "sockets", "notifies", "preview"]);
+const SKELETON_FIELDS = new Set(["schema", "sockets", "notifies", "rootMotion", "preview"]);
 const holds = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : isJsonObject(value) ? Object.keys(value).length > 0 : Boolean(value));
 const listOf = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isJsonObject) : []);
 const named = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -163,6 +165,9 @@ export function convertModelSidecars(
     const events = listOf(skeleton.notifies).filter(({ name, clip, time }) => named(name) && named(clip) && Number.isFinite(time) && Number(time) >= 0)
       .map(({ name, clip, time }) => ({ clip: clip!, name: name!, time: time! }));
     if (events.length > 0) settings.animationEvents = events;
+    const locks = listOf(skeleton.rootMotion).filter(({ clip, mode }) => named(clip) && ROOT_MOTION_LOCKS.some((lock) => lock === mode))
+      .map(({ clip, mode, rootNode }) => ({ clip: clip!, mode: mode!, rootNode: named(rootNode) ? rootNode : "" }));
+    if (locks.length > 0) settings.rootMotion = locks;
     skeletonLeftOut = Object.keys(skeleton).filter((key) => !SKELETON_FIELDS.has(key) && holds(skeleton[key]));
   }
   return { settings, missingMaterials, skeletonLeftOut };
