@@ -2707,6 +2707,16 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     boyanmaz. Pass'sız karede derinlik okunamaz: işaret düz çizilir ve göze doğru
     çekilir. `forge.modelGhost` modelin yarı saydam, renkli kopyasıdır ve sahne pass'ında
     çizilir. İkisinin alanları her karede canlı bileşenden okunur; ayrı servis yok.
+  - **Oyunun değiştirdiği zemin (2026-12-24, SDK 0.1.43):** `TerrainGroundKey.change(aktör,
+    yamalar)` bir çokgenin içini düzler (`height`), terrain katmanıyla boyar (`layer`) ve
+    bitkiden arındırır (`clear`). Yamalar terrain residency'dedir; gösterilen tile her
+    seferinde el değmemiş tile'dan bütün yamalarla hesaplanır ve yeni nesneyle
+    değiştirilir. Böylece aktör gidince zemin birebir geri döner, akıp gelen tile aynı
+    görünür, terrain belgesi yazılmaz. Çizim, collider, gezinme (yalnız değişen alan),
+    bitki ve duran Crowd Agent'lar izler. Yalnız oynayan World'de vardır. Yükseklik
+    geçişi en az iki ızgara aralığıdır; üretilmiş yol / nehir yüzeyi yerinde kalır.
+    Navigation Volume artık ajanın basamağını ve en dik eğimini de taşır
+    (`agentStepHeight`, `agentMaxSlope`); basamaksız voxel ağda hiçbir eğim yürünmüyordu.
   - **W2 uygulaması (2026-11-26):** canlı hava *ön ayar paylarının karışımıdır*
     (`engine/environment/weatherTransition.ts`, `WeatherMix`: `cloudy` / `rain` / `snow` / `fog`,
     toplam ≤ 1, kalan açık). Canlı durumda `weather` hedeftir; geçişte `weatherFrom` (kalkış
