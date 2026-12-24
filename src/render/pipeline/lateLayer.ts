@@ -19,7 +19,7 @@
 // opacity by `visibility()`. The switch between the two is one uniform: no
 // material is rebuilt.
 
-import { DepthTexture, FloatType, Group, Scene, UnsignedIntType, type Node, type Object3D, type Texture } from "three/webgpu";
+import { DepthTexture, FloatType, Group, RenderTarget, Scene, UnsignedIntType, type Node, type Object3D, type Texture } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,6 +57,10 @@ export function createLateLayer(reversedDepth = false): LateLayer {
   const placeholder = new DepthTexture(1, 1);
   // A reversed depth buffer stores float depth (three's PassNode does the same).
   placeholder.type = reversedDepth ? FloatType : UnsignedIntType;
+  // In a target it is single sample like the scene's depth. On its own three r187
+  // guesses that from the target bound while a material compiles, and an async
+  // compile that spans two targets writes a shader that does not parse.
+  const placeholderTarget = new RenderTarget(1, 1, { samples: 0, depthTexture: placeholder });
   const sceneDepth = texture(placeholder);
   const sampled = uniform(0);
   /** View z of the scene's surface under the fragment. */
@@ -99,6 +103,7 @@ export function createLateLayer(reversedDepth = false): LateLayer {
       root.removeFromParent();
       root.clear();
       scene.clear();
+      placeholderTarget.dispose();
       placeholder.dispose();
     },
   };
