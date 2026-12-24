@@ -73,7 +73,10 @@ import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type Land
 import { createFoliageCollisionHost } from "./collisionHost.ts";
 import { createWaterObstacles } from "./waterObstacles.ts";
 import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
-import { componentNamed, isRiverWater, waterArea, waterEcosystemKinds, type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile } from "./waterEcosystems.ts";
+import {
+  componentNamed, isRiverWater, loadWaterProfile, profilesChanged, reachProblems, waterArea, waterEcosystemKinds,
+  type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile,
+} from "./waterEcosystems.ts";
 import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { TerrainPhysicsFocusKey, TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
@@ -223,6 +226,7 @@ export default defineRenderBinding({
     let cellGenerator: FoliageCellGenerator | null = null;
     // Water data by body (PLE-01, PRE-13a): every generator gets it, also one created after it was built.
     const waters = new Map<ActorId, FoliageWaterSource>();
+    const problems = reachProblems(ctx.world.services);
     // What already stands on a river's banks (PRE K3), by river: its ecosystem grows only round it.
     const wakes = riverObstacles(ctx.world.services);
     const obstacles = createWaterObstacles({
@@ -371,6 +375,7 @@ export default defineRenderBinding({
         eco.terrain = shape.terrain;
         eco.waterVersion = shape.version;
         setWater(entry.actor, water);
+        if ("reaches" in eco.data && eco.data.reaches.length && entry.types && !eco.loading) compileRules(entry, eco, entry.types);
       }).catch((error: unknown) => {
         // A replaced shape cancels its build: the next frame asks for the new one.
         const replaced = (error instanceof Error && error.name === "AbortError") || eco.kind.shape(entry.actor)?.version !== shape.version;
@@ -446,7 +451,9 @@ export default defineRenderBinding({
     };
 
     const compileRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): void => {
-      const compiled = eco.profile?.rules(entry.actor, eco.data) ?? { rules: [], skipped: [] };
+      const compiled = eco.profile?.rules(entry.actor, eco.data, waters.get(entry.actor)) ?? { rules: [], skipped: [] };
+      if (compiled.problems?.length) problems.set(entry.actor, compiled.problems);
+      else problems.delete(entry.actor);
       const resolved = resolveLakeEcosystemAround(compiled.rules, (guid) => {
         const type = types.get(guid);
         return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
@@ -466,18 +473,14 @@ export default defineRenderBinding({
       const eco = entry.eco;
       const keys: string[] = [];
       if (eco) {
-        const guid = eco.data.profile as string;
         const request = Symbol();
         eco.loading = request;
         entry.busy ??= ctx.resources.busy();
         const current = () => !entry.removed && eco.loading === request;
-        let profile: WaterEcosystemProfile | null = null;
-        try {
+        const profile = await loadWaterProfile(eco.kind, eco.data, guid => {
           keys.push(resourceKey.json(guid));
-          profile = eco.kind.profile(await ctx.resources.json(guid));
-        } catch (error) {
-          if (current()) console.warn(`forge render: ${eco.kind.label} profile ${guid} not read: ${String(error)}`);
-        }
+          return ctx.resources.json(guid);
+        }, message => { if (current()) console.warn(message); });
         if (!current()) { releaseKeys(keys); return; }
         const types = await readTypes(profile?.foliageTypes ?? [], keys);
         if (!current()) { releaseKeys(keys); return; }
@@ -534,7 +537,9 @@ export default defineRenderBinding({
       }
     };
 
-    const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, area?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
+    const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, bodyArea?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
+      const reach = rule.rule.water?.reach;
+      const area = reach?.spans[reach.own]?.bounds ?? bodyArea;
       const type = types.get(rule.foliageType);
       if (!type) return [];
       const { data } = type, params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
@@ -694,6 +699,7 @@ export default defineRenderBinding({
         entry.eco.abort?.abort();
         entry.eco.bank?.dispose();
         setWater(id, null);
+        problems.delete(id);
       }
       requireTiles(entry, null);
       entry.ring?.dispose();
@@ -724,7 +730,7 @@ export default defineRenderBinding({
             && JSON.stringify(ecosystemOf(previous)?.data ?? null) === JSON.stringify(ecosystem)) continue;
           const entry = placed.get(actor.id), eco = entry?.eco;
           if (entry && eco && ecosystem?.enabled && ecosystem.profile && eco.kind.component(actor)) {
-            const profileChanged = ecosystem.profile !== eco.data.profile;
+            const profileChanged = profilesChanged(ecosystem, eco.data);
             eco.data = ecosystem;
             actors.set(actor.id, actor);
             if (profileChanged) void loadTypes(entry);
@@ -763,6 +769,7 @@ export default defineRenderBinding({
           if (eco && eco.waterVersion && !eco.kind.shape(entry.actor)) {
             // The body went dry, off or away: its plants go with its water.
             setWater(entry.actor, null);
+            problems.delete(entry.actor);
             eco.waterVersion = 0;
             eco.terrain = null;
             requireTiles(entry, null);

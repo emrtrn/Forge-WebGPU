@@ -82,6 +82,10 @@ export interface LakeEcosystemInput {
 }
 
 export interface LakeEcosystemRule {
+  /** With variants, Keep Clear follows this profile's order even for locally disabled layers. */
+  readonly order?: readonly string[];
+  /** Each stand member also answers for members absent on its side of a reach border. */
+  readonly standLayers?: readonly string[];
   /** Stable ring rule id: `<prefix>:<actor>/<layer>`. */
   readonly id: string;
   readonly layer: string;
@@ -266,23 +270,32 @@ export function resolveLakeEcosystemAround(
   rules: readonly LakeEcosystemRule[], typeOf: (foliageType: string) => FoliageTypeParams | null,
 ): LakeEcosystemCompiled {
   const centres = resolveAround(rules.filter((rule) => rule.rule.cluster?.centre), rules, typeOf);
-  const byLayer = new Map<string, LakeEcosystemRule>();
+  const byId = new Map<string, LakeEcosystemRule>();
+  const solids = centres.rules.filter(rule => rule.keepClear);
+  const defaultOrder = rules.map(rule => rule.layer);
+  const resolving = new Set<string>();
   const clearOf = (rule: LakeEcosystemRule): LakeEcosystemRule => {
-    const clear = rules.slice(0, rules.findIndex(({ layer }) => layer === rule.layer)).flatMap(({ layer, stand }) => {
-      const solid = byLayer.get(layer);
-      const type = solid?.keepClear && !(stand && stand === rule.stand) ? typeOf(solid.foliageType) : null;
-      return type ? [{ rule: solid!.rule, type }] : [];
+    const done = byId.get(rule.id);
+    if (done) return done;
+    const order = rule.order ?? defaultOrder, index = order.indexOf(rule.layer);
+    resolving.add(rule.id);
+    const clear = solids.flatMap(solid => {
+      const before = order.indexOf(solid.layer);
+      // Profiles can disagree about order. Never build a recursive anchor graph.
+      if (before < 0 || before >= index || resolving.has(solid.id) || (solid.stand && solid.stand === rule.stand)) return [];
+      const type = typeOf(solid.foliageType);
+      return type ? [{ rule: clearOf(solid).rule, type }] : [];
     });
-    return clear.length ? { ...rule, rule: { ...rule.rule, clear } } : rule;
+    resolving.delete(rule.id);
+    const result = clear.length ? { ...rule, rule: { ...rule.rule, clear } } : rule;
+    byId.set(rule.id, result);
+    return result;
   };
-  for (const rule of centres.rules) byLayer.set(rule.layer, clearOf(rule));
-  const kept = rules.flatMap((rule) => !rule.rule.cluster?.centre ? [rule] : byLayer.has(rule.layer) ? [byLayer.get(rule.layer)!] : []);
+  for (const rule of centres.rules) clearOf(rule);
+  const kept = rules.flatMap((rule) => !rule.rule.cluster?.centre ? [rule] : byId.get(rule.id) ?? []);
   const others = resolveAround(rules.filter((rule) => !rule.rule.cluster?.centre), kept, typeOf);
-  const resolved = rules.flatMap((rule) => {
-    if (rule.rule.cluster?.centre) return byLayer.get(rule.layer) ?? [];
-    const one = others.rules.find((other) => other.layer === rule.layer);
-    return one ? [clearOf(one)] : [];
-  });
+  for (const rule of others.rules) clearOf(rule);
+  const resolved = rules.flatMap(rule => byId.get(rule.id) ?? []);
   return { rules: resolved, skipped: [...centres.skipped, ...others.skipped] };
 }
 
@@ -293,6 +306,7 @@ function resolveAround(
   for (const rule of rules) {
     if (rule.attachToStand) {
       const anchors = anchorsFrom.flatMap((member) => {
+        if (member.rule.water?.reach?.own !== rule.rule.water?.reach?.own) return [];
         if (member.stand !== rule.attachToStand || !member.rule.cluster?.centre || member.rule.water?.anchor === "surface") return [];
         const type = typeOf(member.foliageType);
         return type ? [{ rule: member.rule, type }] : [];
@@ -302,11 +316,7 @@ function resolveAround(
       continue;
     }
     if (!rule.around) { resolved.push(rule); continue; }
-    const anchor = anchorsFrom.find((other) => other.layer === rule.around!.layer && other !== rule);
-    // A stand's One per Cluster members share its clusters: the layer grows round all of them.
-    const members = !anchor?.rule.cluster?.centre ? [] : anchor.rule.stand
-      ? anchorsFrom.filter((other) => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
-      : [anchor];
+    const members = anchorMembers(rule, rule.around.layer, anchorsFrom);
     const anchors = members.flatMap((member) => {
       const type = typeOf(member.foliageType);
       return type ? [{ rule: member.rule, type }] : [];
@@ -324,6 +334,20 @@ function resolveAround(
     resolved.push({ ...rule, rule: { ...rule.rule, around: { anchors, inner, outer: outer > inner ? outer : 0, ...(side && outer > inner ? { side } : {}) } } });
   }
   return { rules: resolved, skipped };
+}
+
+function anchorMembers(rule: LakeEcosystemRule, requested: string, rules: readonly LakeEcosystemRule[]) {
+  if (rule.rule.water?.reach) {
+    // Each variant can have a different stand and seed for the same anchor layer.
+    if (requested === rule.layer) return [];
+    return rules.filter(other => other.rule.cluster?.centre &&
+      (other.layer === requested || other.standLayers?.includes(requested)));
+  }
+  const anchor = rules.find(other => other.layer === requested && other !== rule);
+  if (!anchor?.rule.cluster?.centre) return [];
+  return anchor.rule.stand
+    ? rules.filter(other => other.rule.cluster?.centre && other.rule.stand && other.rule.seed === anchor.rule.seed)
+    : [anchor];
 }
 
 /** Grows only round a One per Cluster layer of the same category. */

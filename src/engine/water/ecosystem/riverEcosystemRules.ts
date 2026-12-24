@@ -1,4 +1,5 @@
-import { waterEcosystemRules, type LakeEcosystemBandInput, type LakeEcosystemInput, type LakeEcosystemLayerInput } from "./lakeEcosystemRules.ts";
+import { lakeEcosystemLayerSeed, waterEcosystemRules, type LakeEcosystemBandInput, type LakeEcosystemInput, type LakeEcosystemLayerInput } from "./lakeEcosystemRules.ts";
+import type { RiverReach, RiverSpan } from "./riverReaches.ts";
 import type { LakeZoneBands } from "./lakeZones.ts";
 import { RIVER_HABITAT_REACH as REACH } from "./riverHabitat.ts";
 
@@ -22,6 +23,8 @@ export interface RiverEcosystemInput {
   readonly layerDensity?: NonNullable<LakeEcosystemInput["layerDensity"]>;
   readonly bendInfluence?: number;
   readonly shelterInfluence?: number;
+  readonly reaches?: readonly RiverReach[];
+  readonly reachBlend?: number;
 }
 
 export type RiverEcosystemLayerInput = Omit<LakeEcosystemLayerInput<RiverZoneId>, "category" | "anchor" | "shelter"> & {
@@ -41,7 +44,7 @@ function influenced(band: LakeEcosystemBandInput | undefined, fullMin: number, k
   };
 }
 
-export function riverEcosystemRules(river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[]) {
+function compileProfile(river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[]) {
   const zones = defaultRiverZones(ecosystem.bankWidth);
   const noShelter = { enabled: false, min: 0, max: 0, falloff: 0 };
   const compiled = waterEcosystemRules({ prefix: "river", id: river, zones }, { ...ecosystem, density: ecosystem.density ?? {} }, layers.map(layer => {
@@ -57,4 +60,50 @@ export function riverEcosystemRules(river: string, ecosystem: RiverEcosystemInpu
     if (bend) rule.water!.bend = { min: bend.min, max: bend.max, falloff: bend.falloff };
   }
   return compiled;
+}
+
+export function riverEcosystemRules(
+  river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[],
+  resolved: readonly RiverSpan[] = [], profiles?: ReadonlyMap<string, readonly RiverEcosystemLayerInput[]>,
+) {
+  const compiled = compileProfile(river, ecosystem, layers);
+  if (!resolved.length || !ecosystem.enabled) return compiled;
+  const variants = resolved.flatMap(span => {
+    const reach = ecosystem.reaches?.find(r => r.enabled && r.id === span.id);
+    const profile = reach?.profile ? profiles?.get(reach.profile) : layers;
+    return reach && profile ? [{ reach, span, profile }] : [];
+  });
+  if (!variants.length) return compiled;
+  const spans = variants.map(v => v.span), blend = ecosystem.reachBlend ?? 12;
+  const bind = (source: typeof compiled, profile: readonly RiverEcosystemLayerInput[], own: number) => {
+    const order = profile.map(layer => layer.id);
+    const stands = new Map<string, string[]>();
+    for (const layer of profile) {
+      const name = layer.stand?.trim();
+      if (!name || layer.attachToStand?.trim()) continue;
+      let members = stands.get(name);
+      if (!members) stands.set(name, members = []);
+      members.push(layer.id);
+    }
+    const band = { spans, blend, own };
+    return source.rules.map(rule => {
+      rule.rule.water!.reach = band;
+      const id = own < 0 ? rule.id : `river-reach:${river}/${encodeURIComponent(spans[own]!.id)}/${rule.layer}`;
+      // A local replacement for an omitted anchor may not exist in the other profile.
+      const requested = rule.around && profile[order.indexOf(rule.layer)]?.around?.layer.trim();
+      return { ...rule, id, order, ...(rule.stand ? { standLayers: stands.get(rule.stand)! } : {}),
+        ...(rule.around && requested ? { around: { ...rule.around, layer: requested } } : {}) };
+    });
+  };
+  const rules = bind(compiled, layers, -1);
+  variants.forEach(({ reach, profile }, own) => {
+    const variation = Math.max(0, Math.min(9999, Math.trunc(reach.variation ?? 0)));
+    const seed = variation ? lakeEcosystemLayerSeed(ecosystem.seed, reach.id, String(variation)) : ecosystem.seed;
+    const density = { ...ecosystem.density };
+    for (const [category, gain] of Object.entries(reach.density ?? {})) density[category] = (density[category] ?? 1) * gain;
+    const variant = compileProfile(river, { ...ecosystem, seed, density }, profile);
+    rules.push(...bind(variant, profile, own));
+    compiled.skipped.push(...variant.skipped);
+  });
+  return { rules, skipped: compiled.skipped };
 }

@@ -199,6 +199,8 @@ export const WaterStatusKey = createServiceKey<{
   preview?(enabled: boolean): void;
 }>("forge.water.status");
 
+export const RiverReachProblemsKey = createServiceKey<Map<ActorId, readonly { id: string; reason: string }[]>>("forge.water.riverReachProblems");
+
 export const LakeBedAuthoringKey = createServiceKey<{
   bake(actor: ActorId, component: string): Promise<string>;
 }>("forge.water.bakeLakeBed");
@@ -388,6 +390,23 @@ export const RiverEcosystemProfileAssetType = defineJsonAssetType(
 
 export type RiverEcosystemProfileData = FieldValues<typeof RiverEcosystemProfileFields>;
 
+const reachEnd = (label: string) => object({
+  x: num({ default: 0, label: "World X (m)", hint: "Dünya koordinatında X konumu." }),
+  z: num({ default: 0, label: "World Z (m)", hint: "Dünya koordinatında Z konumu." }),
+}, { label, hint: "Kesimin nehri izleyen ucu. Hat değiştiğinde en yakın geçerli noktaya bağlanır." });
+
+const riverReach = object({
+  id: text({ label: "Reach ID", hint: "Kesimin kalıcı ve nehir içinde benzersiz kimliği." }),
+  name: text({ label: "Name", hint: "Kesimin görünen adı." }),
+  enabled: bool({ default: true, label: "Enable", hint: "Kapalıyken kesimin ayarları saklanır." }),
+  from: reachEnd("From"),
+  to: reachEnd("To"),
+  side: enumOf(["both", "left", "right"], { default: "both", label: "Side", labels: { both: "Both", left: "Left", right: "Right" }, hint: "Akış yönüne bakarken sol, sağ veya iki kıyı." }),
+  profile: assetRef({ assetType: "forge.riverEcosystemProfile", label: "Profile", hint: "Boşsa nehrin profili kullanılır." }),
+  variation: num({ min: 0, max: 9999, step: 1, default: 0, label: "Variation", hint: "0 nehrin desenini korur. Başka bir tam sayı yalnız bu kesimin desenini değiştirir." }),
+  density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
+}, { label: "Reach", hint: "Yoğunluklar nehrin kategori ve katman çarpanları üzerine uygulanır." });
+
 export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   enabled: bool({ default: true, label: "Enable", hint: "Nehir boyunca prosedürel ekosistem üretilir. Açıkken arazinin kendi bitkileri bu nehrin suyunda büyümez." }),
   profile: assetRef({ assetType: "forge.riverEcosystemProfile", hint: "Ekosistem profili: katmanlar ve bölgeleri." }),
@@ -395,6 +414,8 @@ export const RiverEcosystem = defineComponent("forge.riverEcosystem", 1, {
   bankWidth: num({ min: 0, max: 12, default: 5, slider: [0, 12], label: "Bank Width (m)", hint: "Nemli kıyı bandının sudan uzaklığı, metre." }),
   density: categoryDensity(RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels),
   layerDensity: layerDensity("Bu nehirdeki tekil katmanların yoğunluğu. Aynı kimlik tekrar ederse son değer uygulanır."),
+  reaches: array(riverReach, { label: "Reaches", hint: "Yerel ayarlar. Çakışan kesimlerde listedeki son etkin kesim önceliklidir." }),
+  reachBlend: num({ min: 0, max: 60, default: 12, label: "Reach Blend (m)", hint: "Kesim uçlarında iki desenin karıştığı aralığın uzunluğu. 0 keskin geçiş yapar." }),
   bendInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Curvature Influence", hint: "Nehir kıvrımının yerleşime etkisi. 0 kıvrımı yok sayar, 1 profilin kıvrım bandını kullanır." }),
   shelterInfluence: num({ min: 0, max: 1, default: 1, step: 0.01, slider: [0, 1], label: "Shelter Influence", hint: "Akıştan korunmanın yerleşime etkisi. 0 korunağı yok sayar, 1 profilin korunak bandını kullanır." }),
 }, { label: "River Ecosystem", hint: "Nehrin kıyısı, sığ kenarı ve yatağı için prosedürel bitki ve nesne." });

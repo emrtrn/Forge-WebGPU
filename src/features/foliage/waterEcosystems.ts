@@ -7,11 +7,12 @@ import type { FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.
 import { lakeEcosystemRules, type LakeEcosystemCompiled } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { SUBMERGED_VISIBILITY } from "../../engine/water/ecosystem/lakeSubmerged.ts";
-import { riverEcosystemRules } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
+import { riverEcosystemRules, type RiverEcosystemLayerInput } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
+import { resolveRiverReaches, type RiverReachProblem } from "../../engine/water/ecosystem/riverReaches.ts";
 import { riverSetBounds, type RiverHabitatSet } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
 import {
-  LakeEcosystem, LakeEcosystemProfileAssetType, RiverEcosystem, RiverEcosystemProfileAssetType,
+  LakeEcosystem, LakeEcosystemProfileAssetType, RiverEcosystem, RiverEcosystemProfileAssetType, RiverReachProblemsKey,
   type LakeEcosystemData, type LakeEcosystemProfileData, type RiverEcosystemData, type RiverEcosystemProfileData,
 } from "../water/schema.ts";
 
@@ -25,7 +26,65 @@ export interface WaterEcosystemProfile {
   readonly openWater: number;
   /** Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
   readonly submergedVisibility: number;
-  rules(body: ActorId, data: WaterEcosystemData): LakeEcosystemCompiled;
+  readonly riverLayers?: readonly RiverEcosystemLayerInput[];
+  rules(body: ActorId, data: WaterEcosystemData, water?: FoliageWaterSource): LakeEcosystemCompiled & { problems?: RiverReachProblem[] };
+}
+
+function ecosystemProfiles(data: WaterEcosystemData): string[] {
+  const ids = new Set<string>();
+  if (data.profile) ids.add(data.profile);
+  if ("reaches" in data) {
+    for (const reach of data.reaches) if (reach.enabled && reach.profile) ids.add(reach.profile);
+  }
+  return [...ids].sort();
+}
+
+export function profilesChanged(a: WaterEcosystemData, b: WaterEcosystemData): boolean {
+  return a.profile !== b.profile || JSON.stringify(ecosystemProfiles(a)) !== JSON.stringify(ecosystemProfiles(b));
+}
+
+export function reachProblems(services: Services) {
+  const existing = services.get(RiverReachProblemsKey);
+  if (existing) return existing;
+  const problems = new Map<ActorId, readonly RiverReachProblem[]>();
+  services.provide(RiverReachProblemsKey, problems);
+  return problems;
+}
+
+export async function loadWaterProfile(
+  kind: WaterEcosystemKind, data: WaterEcosystemData, read: (id: string) => Promise<unknown>, warn: (message: string) => void,
+): Promise<WaterEcosystemProfile | null> {
+  const ids = ecosystemProfiles(data), profiles = new Map<string, WaterEcosystemProfile>();
+  await Promise.all(ids.map(async id => {
+    try {
+      const profile = kind.profile(await read(id));
+      if (!profile) throw new Error("invalid profile");
+      profiles.set(id, profile);
+    } catch (error) {
+      warn(`forge render: ${kind.label} profile ${id} not read: ${String(error)}`);
+    }
+  }));
+  const main = data.profile && profiles.get(data.profile);
+  if (!main?.riverLayers) return main ?? null;
+  const layers = main.riverLayers;
+  const byProfile = new Map<string, readonly RiverEcosystemLayerInput[]>();
+  for (const [id, profile] of profiles) if (profile.riverLayers) byProfile.set(id, profile.riverLayers);
+  return {
+    ...main,
+    foliageTypes: ids.flatMap(id => profiles.get(id)?.foliageTypes ?? []),
+    rules(body, current, water) {
+      if (!water || !isRiverWater(water) || !("reaches" in current) || !current.reaches.length) return main.rules(body, current);
+      const problems: RiverReachProblem[] = [];
+      const active = current.reaches.filter(reach => {
+        if (!reach.enabled) return false;
+        if (!reach.profile || byProfile.has(reach.profile)) return true;
+        problems.push({ id: reach.id, reason: `missing profile ${reach.profile}` });
+        return false;
+      });
+      const result = resolveRiverReaches(water, active, current.reachBlend);
+      return { ...riverEcosystemRules(body, current, layers, result.spans, byProfile), problems: [...problems, ...result.problems] };
+    },
+  };
 }
 
 export interface WaterEcosystemKind {
@@ -80,7 +139,7 @@ export function waterEcosystemKinds(services: Services): readonly WaterEcosystem
       const layers = read.layers.map(withType);
       return {
         foliageTypes: layers.flatMap(({ foliageType }) => foliageType ?? []),
-        openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY,
+        openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY, riverLayers: layers,
         rules: (body, data) => riverEcosystemRules(body, data as RiverEcosystemData, layers),
       };
     },
