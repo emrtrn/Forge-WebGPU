@@ -1993,7 +1993,11 @@ düşen alan uyarı değil, **hatadır**.
     Player Start kalıcı katmandadır (hücre akışına girmez, doğuş hücreler
     yüklenmeden çözülür). Oyun UI'ı `engine/ui` widget'ları; widget şemalı
     JSON, genel veri editöründe önizleme + HUD yerleşimi (anchor / konum
-    sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı). Karakter
+    sürükleme), tam görsel tasarımcı yok (K12'nin açık maddesi kapandı).
+    2026-12-24'te kullanıcı kararıyla parça ağacı eklendi (SDK 0.1.45): solda
+    düğüm ağacı (ekle, kopyala, sil, sürükle), ortada önizleme, sağda seçili
+    düğümün yalnız işe yarayan alanları; bağlı düğüm önizlemede kendi örnek
+    metnini gösterir (`features/ui/{editor,widgetTree}.ts`). Karakter
     pilotu FPS Sandbox. Araç kabulünde Starter Vehicle Pilot kullanıldı.
   - *Faz 6 kapsam kararları (kullanıcı, 2026-11-29; S1–S10, tablo planda):*
     etkileşimde motor yakındaki etkileşilebilir aktörü bulur ve oyuna bildirir;
