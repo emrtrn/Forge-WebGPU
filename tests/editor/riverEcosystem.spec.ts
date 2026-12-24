@@ -277,6 +277,81 @@ test("a clicked river lock survives Undo, zero density, Save, reload and Play", 
   expect(errors).toEqual([]);
 });
 
+test("river masks are view only and a profile round trip preserves local edits", async ({ page }) => {
+  testBudget(360_000);
+  const level = LEVEL + "-masks", forest = "ast_c7f0e2b8593d4a1c8d6b41f7905a2e33";
+  writeRiverEcosystemLevel(smokeProject(), level, PROFILE);
+  const path = projectPath(level + "/level.json"), file = () => readFileSync(path, "utf8");
+  const fixture = JSON.parse(file());
+  fixture.id = "lvl_00000000000000000000000000007b05";
+  // ForestCreek's sedge-a uses the same type. Leave only the lock to draw it there.
+  fixture.actors.find((a: { id: string }) => a.id === RIVER).components.riverEcosystem.layerDensity = [{ layer: "sedge-a", multiplier: 0 }];
+  writeFileSync(path, JSON.stringify(fixture));
+  await page.addInitScript(level => {
+    const half = Math.atan2(10, 1) / 2;
+    localStorage.setItem(`forge.editor.cameraPose.${encodeURIComponent(`Starter/${level}`)}`, JSON.stringify({
+      position: [19.54, 45.8, 48.37], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)], up: [0, 1, 0],
+    }));
+  }, level);
+  const errors = await openEditor(page, { level, drawn: true });
+  const id = (key: string) => page.getByTestId(key);
+  await named(page, "Test River").click();
+  const canvas = id("forge-canvas"), box = (await canvas.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2, dx = box.height * 0.35;
+  await id("river-lock-toggle").click();
+  await canvas.click();
+  await expect(id("river-lock-picker")).toContainText("sedge");
+  await id("river-lock-toggle").click();
+  await id("river-reach-add").click();
+  await page.mouse.click(x - dx, y);
+  await page.mouse.click(x + dx, y);
+  await expect(id("river-reach-picker")).toBeVisible();
+  await id("river-brush-mode").selectOption("erase");
+  await id("river-brush-radius").fill("2");
+  await id("river-brush-toggle").click();
+  await page.mouse.click(x + dx, y);
+  await id("river-brush-toggle").click();
+  const stroke = id("detail-riverEcosystem-brushMask[0].erase");
+  await expect(stroke).toHaveValue(/\d/);
+  const save = async (profile: string) => {
+    await id("editor-save").click();
+    await expect.poll(() => savedEcosystem(level)).toMatchObject({
+      profile, locks: [{ layer: "sedge" }], reaches: [{ enabled: true }], brushMask: [{ layer: "sedge" }],
+    });
+  };
+  await save(PROFILE);
+  const saved = file(), before = WEBGPU ? await play(page) : null;
+  const preview = id("river-mask-preview");
+  for (const mode of ["depth", "flow", "curvature", "shelter", "reaches", "brush", "off"]) {
+    await preview.selectOption(mode);
+    await expect(preview).toHaveAttribute("aria-busy", "false", { timeout: READY });
+    await page.screenshot({ path: test.info().outputPath(`river-mask-${mode}.png`) });
+    expect(file()).toBe(saved);
+  }
+  if (before) expect(await play(page)).toEqual(before);
+  for (const control of [stroke, id("river-reach-picker"), id("river-lock-picker")]) {
+    await id("editor-undo").click();
+    await expect(control).toHaveCount(0);
+  }
+  for (let i = 0; i < 3; i++) await id("editor-redo").click();
+  const profile = id("detail-riverEcosystem-profile");
+  for (const next of [forest, PROFILE]) {
+    await profile.locator("xpath=..").getByRole("button", { name: "Select asset" }).click();
+    await page.locator(`[data-testid="asset-picker-item"][data-id="${next}"]`).click();
+    await id("editor-undo").click();
+    await expect(profile).toHaveAttribute("title", next === forest ? PROFILE : forest);
+    await id("editor-redo").click();
+    await save(next);
+    if (before && next === forest) {
+      const [lock] = savedEcosystem(level)!.locks as { foliageType: string }[];
+      expect((await play(page))["foliage/" + lock!.foliageType]?.count).toBe(1);
+    }
+  }
+  expect(file()).toBe(saved);
+  if (before) expect(await play(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
 test("a missing river profile leaves settings from forge edit intact", async ({ page }) => {
   const level = `${LEVEL}-missing`, missing = "ast_00000000000000000000000000007b99";
   writeRiverEcosystemLevel(smokeProject(), level, missing);

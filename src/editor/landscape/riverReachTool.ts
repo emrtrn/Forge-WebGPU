@@ -76,7 +76,7 @@ export function createRiverReachTool({ rivers, selected, viewport, terrain, stat
     const set = shape && ready.get(shape);
     if (!set && notify) {
       waiting = id;
-      status("Nehir verisi henüz hazır değil. Biraz bekleyin.", "warning");
+      status("Nehir verisi hazırlanıyor. Biraz bekleyin.");
     }
     if (set === "failed") return null;
     return set ?? null;

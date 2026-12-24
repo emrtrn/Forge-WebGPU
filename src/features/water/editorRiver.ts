@@ -1,8 +1,59 @@
 import { createServiceKey, normalizeJsonAsset } from "../../core/index.ts";
 import type { DetailsExtensionContext } from "../../editor-sdk/index.ts";
+import type { RiverMask } from "../../engine/water/ecosystem/riverMaskGrid.ts";
 import { RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels, RiverEcosystemProfileAssetType, type RiverEcosystemData, type RiverEcosystemProfileData } from "./schema.ts";
 
 type Layer = Pick<RiverEcosystemProfileData["layers"][number], "id" | "category">;
+
+type Mode = RiverMask["mode"] | "off";
+export interface RiverPreview {
+  mode: Mode;
+  layer: string;
+  drawn: Mode;
+}
+export const RiverPreviewKey = createServiceKey<RiverPreview>("forge.editor.riverPreview");
+
+const modes: Record<Mode, [string, string]> = {
+  off: ["Off", "Renkli maske kapalı."],
+  depth: ["Water Depth", "Sarı kıyı, turkuaz sığ su, mavi 2 m ve üzeri."],
+  flow: ["Flow", "Maviden turuncuya akış hızı artar (0–3 m/sn)."],
+  curvature: ["Curvature", "Turuncu dış kıyı, beyaz düz hat, yeşil iç kıyı."],
+  shelter: ["Shelter", "Mavi açık (0), sarı korunaklı (1)."],
+  reaches: ["Reaches", "Her kesim ayrı renkte, seçili kesim daha belirgin."],
+  brush: ["Brush", "Yeşil boya, sarı silgi, kırmızı dışlama. Kilit açık mavi, pasifse mor."],
+};
+
+export function createRiverPreviewDetails(ctx: DetailsExtensionContext) {
+  const doc = ctx.document, row = doc.createElement("label"), caption = doc.createElement("span");
+  const select = doc.createElement("select"), hint = doc.createElement("div");
+  const preview = ctx.service(RiverPreviewKey);
+  row.className = "detail-row";
+  caption.textContent = "Mask Preview";
+  select.dataset.testid = "river-mask-preview";
+  hint.className = "detail-hint";
+  for (const [value, [label]] of Object.entries(modes)) {
+    const option = doc.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  }
+  row.append(caption, select);
+  select.disabled = !preview;
+  if (preview) {
+    select.value = preview.mode;
+    hint.textContent = modes[preview.mode][1];
+    select.addEventListener("change", () => {
+      preview.mode = select.value as Mode;
+      select.ariaBusy = String(preview.drawn !== preview.mode);
+      hint.textContent = modes[preview.mode][1];
+    });
+    ctx.onFrame(() => {
+      const busy = String(preview.drawn !== preview.mode);
+      if (select.ariaBusy !== busy) select.ariaBusy = busy;
+    });
+  }
+  return [row, hint];
+}
 
 export const RiverEcosystemLayersKey = createServiceKey<{
   readonly writable: boolean;

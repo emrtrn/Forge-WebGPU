@@ -1,7 +1,7 @@
 import { createServiceKey, type ActorId } from "../../core/index.ts";
 import type { DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import type { LakeBrushLayer, LakeBrushMode } from "../../engine/water/ecosystem/lakeBrushMask.ts";
-import { RiverEcosystemLayersKey } from "./editorRiver.ts";
+import { RiverEcosystemLayersKey, RiverPreviewKey } from "./editorRiver.ts";
 import type { RiverEcosystemData } from "./schema.ts";
 
 export interface WaterBrushTarget { readonly actor: ActorId; readonly key: string }
@@ -37,6 +37,7 @@ export function createWaterBrushDetails(ctx: DetailsExtensionContext, kind: Wate
   if (!target || !service || typeof profile !== "string" || !profile || ctx.value().enabled !== true) return { element };
 
   const active = service.get(target);
+  const preview = kind === "river" ? ctx.service(RiverPreviewKey) : null;
   const mode = doc.createElement("select"), layer = doc.createElement("select"), radius = doc.createElement("input");
   mode.dataset.testid = `${kind}-brush-mode`;
   layer.dataset.testid = `${kind}-brush-layer`;
@@ -78,7 +79,10 @@ export function createWaterBrushDetails(ctx: DetailsExtensionContext, kind: Wate
     return label;
   };
   mode.addEventListener("change", refresh);
-  layer.addEventListener("change", refresh);
+  layer.addEventListener("change", () => {
+    if (preview) preview.layer = layer.value;
+    refresh();
+  });
   button.addEventListener("click", () => {
     if (service.get(target)) { service.stop(); refresh(); return; }
     const tool = tools.find(([id]) => id === mode.value);
@@ -112,6 +116,8 @@ export function createWaterBrushDetails(ctx: DetailsExtensionContext, kind: Wate
       layer.append(option);
     }
     if (active?.layer) layer.value = active.layer;
+    else if (preview?.layer && Array.from(layer.options).some(option => option.value === preview.layer)) layer.value = preview.layer;
+    if (preview) preview.layer = layer.value;
     refresh();
   }).catch((error: unknown) => {
     if (!disposed) ctx.status(`Profil okunamadı. ${String(error)}`, "warning");

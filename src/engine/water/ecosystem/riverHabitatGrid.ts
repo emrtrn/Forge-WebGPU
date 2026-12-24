@@ -4,6 +4,7 @@
  * reaches where two levels meet orange, ground or water nobody can vouch for red. Arrows lie on the water along
  * the flow, longer where it is faster.
  */
+import { finishWork } from "../../work/cooperativeWork.ts";
 import { RIVER_PATCH_SIZE, RiverHabitatFlag, type RiverHabitatPatch } from "./riverHabitat.ts";
 import type { RiverHabitatSet } from "./riverHabitatSet.ts";
 
@@ -14,7 +15,7 @@ export interface RiverHabitatGrid {
   readonly indices: Uint32Array;
 }
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 const RIGHT: Rgb = [0.85, 0.62, 0.18], LEFT: Rgb = [0.35, 0.75, 0.25];
 const SHALLOW: Rgb = [0.25, 0.9, 0.9], DEEP: Rgb = [0.12, 0.25, 0.9];
 const FALL: Rgb = [0.95, 0.95, 1], CONTESTED: Rgb = [1, 0.5, 0.05], UNKNOWN: Rgb = [0.95, 0.1, 0.1], ARROW: Rgb = [1, 1, 1];
@@ -59,21 +60,32 @@ export function riverHabitatColor(patch: RiverHabitatPatch, x: number, z: number
   return { color: [side[0] * shade, side[1] * shade, side[2] * shade], alpha: -patch.distance[i]! <= bankWidth ? 0.55 : 0.15 };
 }
 
-export function riverHabitatGrid(set: RiverHabitatSet, bankWidth: number): RiverHabitatGrid {
+export function riverGridBuilder() {
   const positions: number[] = [], colors: number[] = [], alphas: number[] = [], indices: number[] = [];
   const vertex = (x: number, y: number, z: number, color: Rgb, alpha: number): number => {
     positions.push(x, y, z);
     colors.push(...color);
     return alphas.push(alpha) - 1;
   };
+  return {
+    vertex, indices, alphas,
+    finish(): RiverHabitatGrid {
+      return { positions: new Float32Array(positions), colors: new Float32Array(colors), alphas: new Float32Array(alphas), indices: new Uint32Array(indices) };
+    },
+  };
+}
+
+export function* riverGridSteps(set: RiverHabitatSet, bankWidth: number, shade: typeof riverHabitatColor, arrows: boolean) {
+  const grid = riverGridBuilder(), { vertex, indices, alphas } = grid;
   for (const patch of set.patches.values()) {
     const base = alphas.length, drawn = new Uint8Array(STRIDE * STRIDE);
     for (let z = 0; z < STRIDE; z += 1) for (let x = 0; x < STRIDE; x += 1) {
       const i = z * STRIDE + x, ground = patch.ground[i]!, level = patch.level[i]!;
       const y = patch.flags[i]! & wet || !Number.isFinite(ground) ? level : ground;
-      const known = Number.isFinite(y), { color, alpha } = riverHabitatColor(patch, x, z, bankWidth);
+      const known = Number.isFinite(y), { color, alpha } = shade(patch, x, z, bankWidth);
       vertex(patch.minX + x, known ? y + LIFT : 0, patch.minZ + z, color, known ? alpha : 0);
       drawn[i] = !known ? 2 : alpha > 0 ? 1 : 0;
+      if (x === RIVER_PATCH_SIZE) yield;
     }
     for (let z = 0; z < RIVER_PATCH_SIZE; z += 1) for (let x = 0; x < RIVER_PATCH_SIZE; x += 1) {
       const a = z * STRIDE + x, b = a + 1, c = a + STRIDE, d = c + 1;
@@ -82,6 +94,7 @@ export function riverHabitatGrid(set: RiverHabitatSet, bankWidth: number): River
       if (corners.includes(2) || !corners.includes(1)) continue;
       indices.push(base + a, base + c, base + b, base + b, base + c, base + d);
     }
+    if (!arrows) continue;
     for (let z = ARROW_STEP / 2; z < RIVER_PATCH_SIZE; z += ARROW_STEP) for (let x = ARROW_STEP / 2; x < RIVER_PATCH_SIZE; x += ARROW_STEP) {
       const i = z * STRIDE + x, fx = patch.flowX[i]!, fz = patch.flowZ[i]!;
       if (!(patch.flags[i]! & wet) || patch.flags[i]! & unknown || Math.hypot(fx, fz) < 0.5) continue;
@@ -93,5 +106,9 @@ export function riverHabitatGrid(set: RiverHabitatSet, bankWidth: number): River
       indices.push(tip, left, right);
     }
   }
-  return { positions: new Float32Array(positions), colors: new Float32Array(colors), alphas: new Float32Array(alphas), indices: new Uint32Array(indices) };
+  return grid.finish();
+}
+
+export function riverHabitatGrid(set: RiverHabitatSet, bankWidth: number): RiverHabitatGrid {
+  return finishWork(riverGridSteps(set, bankWidth, riverHabitatColor, true));
 }

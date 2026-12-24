@@ -19,9 +19,13 @@ import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeSha
 import type { LakeWaterField } from "../../engine/water/ecosystem/lakeWaterField.ts";
 import { defaultLakeZones, LAKE_ZONE_IDS, lakeZoneWeights, type LakeZoneId } from "../../engine/water/ecosystem/lakeZones.ts";
 import { riverHabitatGrid } from "../../engine/water/ecosystem/riverHabitatGrid.ts";
+import { riverMaskGridSteps, type RiverMask } from "../../engine/water/ecosystem/riverMaskGrid.ts";
 import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
+import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { defineEditorRenderBinding, type EditorHelperContext, type EditorHelperFlag } from "../../render/editor/editorBinding.ts";
-import { LakeEcosystem, RiverEcosystem, type LakeEcosystemData, type RiverEcosystemData } from "./schema.ts";
+import { RiverReachToolKey } from "./editorReaches.ts";
+import { RiverPreviewKey, type RiverPreview } from "./editorRiver.ts";
+import { LakeEcosystem, River, RiverEcosystem, RiverLockProblemsKey, RiverReachProblemsKey, type LakeEcosystemData, type RiverData, type RiverEcosystemData } from "./schema.ts";
 
 const ZONE_COLORS: Readonly<Record<LakeZoneId, readonly [number, number, number]>> = {
   shore: [0.85, 0.62, 0.18],
@@ -38,7 +42,7 @@ const LIFT = 0.08;
 const DEFAULT_SHORE_WIDTH = LakeEcosystem.fields.shoreWidth.default as number;
 const DEFAULT_BANK_WIDTH = RiverEcosystem.fields.bankWidth.default as number;
 
-interface View { readonly version: number; readonly width: number; mesh: Mesh | null }
+interface View { readonly version: number; readonly width: number; readonly mask: string; readonly work?: AbortController; mesh: Mesh | null }
 
 /** One body kind's grids: a flag shows them, the shapes say when they are stale. */
 interface BodyViews<S extends BodyShape> {
@@ -48,7 +52,8 @@ interface BodyViews<S extends BodyShape> {
   bodyOf(shape: S): ActorId;
   /** The ecosystem's shore band, metres. */
   width(body: ActorId): number;
-  grid(shape: S, width: number): Promise<BufferGeometry>;
+  readonly preview?: RiverPreview;
+  grid(shape: S, width: number, mask?: RiverMask, signal?: AbortSignal): Promise<BufferGeometry>;
 }
 
 function ecosystemValue<T>(ctx: EditorHelperContext, body: ActorId, name: string): T | null {
@@ -103,18 +108,44 @@ function coloredGrid(positions: Float32Array, colors: Float32Array, alphas: Floa
   return geometry;
 }
 
+function riverMask(ctx: EditorHelperContext, body: ActorId, { mode, layer }: RiverPreview): RiverMask | undefined {
+  const data = ecosystemValue<RiverEcosystemData>(ctx, body, RiverEcosystem.name);
+  if (!data || mode === "off") return;
+  const services = ctx.world.services;
+  if (mode === "flow") return { mode, speed: ecosystemValue<RiverData>(ctx, body, River.name)?.flowSpeed ?? 0 };
+  if (mode === "reaches") {
+    const problems = services.get(RiverReachProblemsKey)?.get(body);
+    const picked = data.reaches[services.get(RiverReachToolKey)?.index ?? -1]?.id;
+    const reaches = data.enabled && data.profile ? data.reaches
+      .filter(r => r.enabled && !problems?.some(p => p.id === r.id && p.reason === "missing profile " + r.profile))
+      .map(({ id, enabled, from, to, side }) => ({ id, enabled, from, to, side })) : [];
+    return { mode, reaches, picked, blend: data.reachBlend };
+  }
+  if (mode === "brush") {
+    const problems = services.get(RiverLockProblemsKey)?.get(body);
+    const locks = data.locks.map(({ id, position }) => ({ position, active: data.enabled && !problems?.some(p => p.id === id) }));
+    return { mode, layer, layers: data.brushMask.filter(entry => !entry.layer || entry.layer === layer), locks };
+  }
+  return { mode };
+}
+
 function bodyViews<S extends BodyShape>(ctx: EditorHelperContext, material: MeshBasicNodeMaterial, kind: BodyViews<S>) {
   const root = new Group();
   root.name = kind.name;
   root.visible = false;
   ctx.root.add(root);
   const views = new Map<ActorId, View>();
+  const preview = kind.preview;
+  let selected: ActorId | undefined, mode: RiverPreview["mode"] = "off", layer = "", picked = -1;
+  let issues: unknown, shown = false;
   let dirty = true;
   const unsubscribe = kind.shapes.subscribe(() => { dirty = true; });
 
   const drop = (body: ActorId): void => {
     const view = views.get(body);
     if (!view) return;
+    view.work?.abort();
+    if (preview && view.mask) preview.drawn = "off";
     view.mesh?.removeFromParent();
     view.mesh?.geometry.dispose();
     views.delete(body);
@@ -124,12 +155,15 @@ function bodyViews<S extends BodyShape>(ctx: EditorHelperContext, material: Mesh
     const current = new Map(kind.shapes.all().map((shape) => [kind.bodyOf(shape), shape]));
     for (const body of [...views.keys()]) if (!current.has(body)) drop(body);
     for (const [body, shape] of current) {
-      const width = kind.width(body), view = views.get(body);
-      if (view && view.version === shape.version && view.width === width) continue;
+      const mask = preview && body === selected ? riverMask(ctx, body, preview) : undefined;
+      if (!shown && !mask) { drop(body); continue; }
+      const width = mask?.mode === "brush" || mask?.mode === "reaches" ? 0 : kind.width(body);
+      const key = mask ? JSON.stringify(mask) : "", view = views.get(body);
+      if (view && view.version === shape.version && view.width === width && view.mask === key) continue;
       drop(body);
-      const next: View = { version: shape.version, width, mesh: null };
+      const next: View = { version: shape.version, width, mask: key, mesh: null, ...(mask && { work: new AbortController() }) };
       views.set(body, next);
-      void kind.grid(shape, width).then((geometry) => {
+      void kind.grid(shape, width, mask, next.work?.signal).then((geometry) => {
         if (views.get(body) !== next) { geometry.dispose(); return; }
         const mesh = new Mesh(geometry, material);
         mesh.name = `${kind.name}/${body}`;
@@ -138,6 +172,7 @@ function bodyViews<S extends BodyShape>(ctx: EditorHelperContext, material: Mesh
         mesh.renderOrder = 1;
         root.add(mesh);
         next.mesh = mesh;
+        if (preview && mask) preview.drawn = mask.mode;
       }).catch((error: unknown) => {
         // A replaced shape: the subscription marks the view dirty again.
         if (views.get(body) === next && kind.shapes.all().includes(shape)) console.warn(`forge editor: ${kind.name} ${body}: ${String(error)}`);
@@ -148,7 +183,22 @@ function bodyViews<S extends BodyShape>(ctx: EditorHelperContext, material: Mesh
   return {
     markDirty() { dirty = true; },
     sync() {
-      root.visible = ctx.show?.(kind.flag) === true;
+      const show = ctx.show?.(kind.flag) === true;
+      if (preview && (preview.mode !== "off" || mode !== "off")) {
+        const ids = ctx.selected(), body = preview.mode !== "off" && ids.size === 1 ? ids.values().next().value : undefined;
+        const { services } = ctx.world;
+        const index = preview.mode === "reaches" ? services.get(RiverReachToolKey)?.index ?? -1 : -1;
+        const brush = preview.mode === "brush" ? preview.layer : "";
+        const problems = body && (preview.mode === "reaches" ? services.get(RiverReachProblemsKey)?.get(body)
+          : preview.mode === "brush" ? services.get(RiverLockProblemsKey)?.get(body) : undefined);
+        if (selected !== body || mode !== preview.mode || picked !== index || layer !== brush || issues !== problems || show !== shown) {
+          if (!show && selected && selected !== body) drop(selected);
+          dirty = true;
+          selected = body; mode = preview.mode; picked = index; layer = brush; issues = problems;
+        }
+      }
+      shown = show;
+      root.visible = shown || !!selected;
       if (!root.visible || !dirty) return;
       dirty = false;
       reconcile();
@@ -168,6 +218,8 @@ export default defineEditorRenderBinding({
     material.colorNode = attribute("zoneColor", "vec3");
     material.opacityNode = attribute("zoneAlpha", "float").mul(ctx.sceneVisibility);
     const lakes = lakeShapes(ctx.world.services), rivers = riverShapes(ctx.world.services);
+    const preview: RiverPreview = { mode: "off", drawn: "off", layer: "" };
+    ctx.world.services.provide(RiverPreviewKey, preview);
     const views = [
       bodyViews(ctx, material, {
         flag: "lakeEcosystem", name: "lake ecosystem zones", shapes: lakes, bodyOf: ({ lake }) => lake,
@@ -175,10 +227,13 @@ export default defineEditorRenderBinding({
         grid: async (shape, width) => zoneGrid(shape, await lakes.field(shape), width),
       }),
       bodyViews(ctx, material, {
-        flag: "riverHabitat", name: "river habitat", shapes: rivers, bodyOf: ({ river }) => river,
+        flag: "riverHabitat", name: "river habitat", shapes: rivers, bodyOf: ({ river }) => river, preview,
         width: (river) => ecosystemValue<RiverEcosystemData>(ctx, river, RiverEcosystem.name)?.bankWidth ?? DEFAULT_BANK_WIDTH,
-        async grid(shape, width) {
-          const { positions, colors, alphas, indices } = riverHabitatGrid(await rivers.derived(shape), width);
+        async grid(shape, width, mask, signal) {
+          const set = await rivers.derived(shape);
+          const { positions, colors, alphas, indices } = mask
+            ? await new CooperativeWork({ signal }).run("river-mask", riverMaskGridSteps(set, width, mask))
+            : riverHabitatGrid(set, width);
           return coloredGrid(positions, colors, alphas, indices);
         },
       }),

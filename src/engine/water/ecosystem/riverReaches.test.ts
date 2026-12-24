@@ -3,6 +3,7 @@ import { test } from "vitest";
 import type { Vec3 } from "../../../core/index.ts";
 import { decomposeMat4 } from "../../math/affine.ts";
 import { LocalFoliageCellGenerator } from "../../foliage/foliageCellGenerator.ts";
+import { foliageObstacleQuery } from "../../foliage/foliageObstacles.ts";
 import { FoliageRing } from "../../foliage/foliageRingHost.ts";
 import { createFlatTerrainTile } from "../../terrain/terrainTypes.ts";
 import type { RiverLock } from "./riverLocks.ts";
@@ -31,10 +32,14 @@ function habitat(xs: number[], path: (x: number) => number, groundAt: typeof bed
 }
 
 const set = habitat(Array.from({ length: 33 }, (_, i) => i * 4 - 16), line, bed);
-const surface = worldTerrainFoliageSurface({ origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] },
-  new TerrainTileMap(), new Map([["brook", set]]));
-surface.heightAt = bed;
-surface.normalAt = () => [0, 1, 0];
+function landOf(water: typeof set) {
+  const land = worldTerrainFoliageSurface({ origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] },
+    new TerrainTileMap(), new Map([["brook", water]]));
+  land.heightAt = bed;
+  land.normalAt = () => [0, 1, 0];
+  return land;
+}
+const surface = landOf(set);
 const point = (x: number) => ({ x, z: line(x) });
 const reach: RiverReach = { id: "middle", enabled: true, from: point(32), to: point(64), side: "both" };
 const ecosystem = { enabled: true, seed: 17, bankWidth: 5, reachBlend: 12, density: { bankPlants: 0.8 },
@@ -294,6 +299,44 @@ test("adjacent reaches partition a shared blend, later overlaps win and the uppe
   const end = sampleRiverSet(set, 48, 16)!;
   assert.equal(riverReachOwner({ spans, blend: 0 }, { ...end, lateral: -1 }), 1);
   assert.equal(riverReachOwner({ spans, blend: 0 }, { ...end, lateral: 0 }), 2);
+});
+
+test("spline edits keep a reach, brush, lock and user footprint together and restore the planting", () => {
+  const xs = Array.from({ length: 33 }, (_, i) => i * 4 - 16);
+  const split = [...xs.slice(0, 15), 42, ...xs.slice(15)];
+  const path = (x: number) => x === 42 ? (line(40) + line(44)) / 2 : line(x);
+  const reaches: RiverReach[] = [{ ...reach, side: "right", variation: 2 }];
+  const initial = grow(compile(reaches, [grass]));
+  const chosen = initial.find(r => r.owner === 0 && r.x > 53 && r.x < 59)!;
+  const locks = [lockOf(chosen)];
+  const wall = foliageObstacleQuery(new Float32Array([8, 23, 1, 0, 3, 2, 0]));
+  const cells = new Set<string>();
+  lakeBrushDab(cells, 21, 26, 4);
+  const brushMask = editLakeBrushMask([], "grass", "erase", cells);
+  const erased = ({ x, z }: typeof chosen) => cells.has(`${Math.floor(x / 2)},${Math.floor(z / 2)}`);
+  const saved = structuredClone({ reaches, locks, brushMask });
+  const plant = (points: number[], short = false) => {
+    const water = habitat(points, path, bed);
+    const land = landOf(water);
+    const bare = grow(compile([], [grass]), 4096, land);
+    assert.ok(bare.some(erased) && bare.some(r => wall(r.x, r.z, 0)));
+    const result = withLocks(locks, reaches, { brushMask }, water, false, [grass]);
+    const rows = grow(result.rules, 4096, { ...land, blockedAt: (_, x, z, radius) => wall(x, z, radius) });
+    assert.ok(rows.length && !rows.some(r => erased(r) || wall(r.x, r.z, 0)));
+    const local = rows.filter(r => r.owner === 0);
+    assert.equal(local.length > 0, !short);
+    assert.ok(local.every(r => r.z > line(r.x) && r.x > 22 && r.x < 74));
+    assert.equal(rows.filter(r => r.x === chosen.x && r.z === chosen.z).length, short ? 0 : 1);
+    assert.deepEqual(result.problems, short ? [{ id: "one", reason: "outside habitat" }] : []);
+    assert.deepEqual(resolveRiverReaches(water, reaches).problems.map(p => p.id), short ? ["middle"] : []);
+    assert.deepEqual({ reaches, locks, brushMask }, saved);
+    return matrices(rows);
+  };
+  const before = plant(xs);
+  plant(split);
+  plant([...split].reverse());
+  plant(split.filter(x => x <= 32).reverse(), true);
+  assert.deepEqual(plant(xs), before);
 });
 
 test("world ends survive splits, shortening within 16 m and reversal, never a lost or unrelated chain", () => {
