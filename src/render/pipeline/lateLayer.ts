@@ -1,6 +1,6 @@
 // The late layer (plan phase W1): what is drawn over the scene after its
 // anti-aliasing and before depth of field, bloom and the output transform.
-// Rain and snow live here.
+// Rain, snow, a fall's spray and ground markers live here.
 //
 // Why not in the scene pass: fast thin transparent streaks have no place in a
 // temporal history (TRAA keeps a few percent of a one-frame streak and its
@@ -26,7 +26,7 @@ import * as TSLTyped from "three/tsl";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { cameraFar, cameraNear, float, Fn, mix, orthographicDepthToViewZ, perspectiveDepthToViewZ, positionView, screenUV, smoothstep, texture, uniform } = TSL;
+const { cameraFar, cameraNear, cameraWorldMatrix, float, Fn, mix, orthographicDepthToViewZ, perspectiveDepthToViewZ, positionView, screenUV, smoothstep, texture, uniform, vec3, vec4 } = TSL;
 
 export interface LateLayer {
   /** What the layer draws; a binding adds here. */
@@ -39,6 +39,10 @@ export interface LateLayer {
   readonly active: boolean;
   /** 1 in front of the scene's surface, 0 behind it, over `softness` metres. */
   visibility(softness: number): Node<"float">;
+  /** 1 while the scene's depth can be read, 0 while the hardware tests it; for the vertex and the fragment stage. */
+  readonly depthReadable: Node<"float">;
+  /** World position of the scene's surface under the fragment; the fragment's own while depth cannot be read. */
+  surfacePosition(): Node<"vec3">;
   /** The frame's scene depth (single sample); null when the hardware tests it. */
   setSceneDepth(depth: Texture | null): void;
   dispose(): void;
@@ -55,6 +59,13 @@ export function createLateLayer(reversedDepth = false): LateLayer {
   placeholder.type = reversedDepth ? FloatType : UnsignedIntType;
   const sceneDepth = texture(placeholder);
   const sampled = uniform(0);
+  /** View z of the scene's surface under the fragment. */
+  const surfaceZ = (camera: { isOrthographicCamera?: boolean } | null): AnyNode => {
+    const depth: AnyNode = sceneDepth.sample(screenUV).x;
+    return camera?.isOrthographicCamera === true
+      ? orthographicDepthToViewZ(depth, cameraNear, cameraFar)
+      : perspectiveDepthToViewZ(depth, cameraNear, cameraFar);
+  };
   return {
     root,
     scene,
@@ -64,14 +75,21 @@ export function createLateLayer(reversedDepth = false): LateLayer {
     },
     visibility(softness) {
       return Fn((_args: unknown[], builder: { camera: { isOrthographicCamera?: boolean } | null }) => {
-        const depth: AnyNode = sceneDepth.sample(screenUV).x;
-        const surface = builder.camera?.isOrthographicCamera === true
-          ? orthographicDepthToViewZ(depth, cameraNear, cameraFar)
-          : perspectiveDepthToViewZ(depth, cameraNear, cameraFar);
+        const surface = surfaceZ(builder.camera);
         // View z is negative ahead of the camera: in front of the surface is larger.
         const ahead = smoothstep(0, Math.max(softness, 1e-3), positionView.z.sub(surface));
         return mix(float(1), ahead, sampled);
       })() as Node<"float">;
+    },
+    depthReadable: sampled as Node<"float">,
+    surfacePosition() {
+      return Fn((_args: unknown[], builder: { camera: { isOrthographicCamera?: boolean } | null }) => {
+        const z = surfaceZ(builder.camera);
+        const along = builder.camera?.isOrthographicCamera === true
+          ? vec3(positionView.xy, z)
+          : positionView.mul(z.div(positionView.z));
+        return cameraWorldMatrix.mul(vec4(mix(positionView, along, sampled), 1)).xyz;
+      })() as Node<"vec3">;
     },
     setSceneDepth(depth) {
       sceneDepth.value = depth ?? placeholder;
