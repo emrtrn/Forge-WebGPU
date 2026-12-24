@@ -1796,6 +1796,12 @@ düşen alan uyarı değil, **hatadır**.
   verdiği yerelleştirme tablosunu ve temayı kullanabilir. Dünya widget'larının
   aktör veya dünya konumu güncel render kamerasıyla ekrana yansıtılır. Açılış
   ilerlemesi renderer ilk kaynaklarını hazır sayana dek görünür.
+- **HUD paneli olarak widget (2026-12-24, SDK 0.1.44):** düğümde doku asset'i
+  (`image`; `slice` + `edge` ile esneyen çerçeve), alan değerine bağlı gösterme
+  ve pasifleştirme (`showWhen`, `enableWhen`), liste (`repeat`; kopyalarda `#`
+  sıra numarası olur) ve içi dolu düğme vardır. `interactive: "hud"` fareyi
+  yalnız widget'ın durduğu yerde alır, yanına basış oyuna geçer. Resimleri
+  sayfa bir kez okur (`runtime/ui/imageUrls`), KTX2 ve HDR widget'ta gösterilmez.
 - **Çarpışma profili (6a):** `forge.collider`, `forge.blockingVolume` ve
   `forge.model` aynı preset ve özel kanal şemasını kullanır. Rapier temas
   maskesine Block ve Overlap, çözücü maskesine Block girer. İki uçtan Ignore
