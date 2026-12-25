@@ -25,6 +25,8 @@ that does not, and the editor's World Builder window adds them.
   `riverEcosystem.profile` does the same for every river with bars and cut banks
   (a brief with `riverBeds: 2`, which new worlds write): Forest Creek, Mountain
   River or Temperate River, unless `cover.riverEcosystem` says otherwise.
+  A brief with `lakeShores: 1` (new worlds write it) gives its lakes small bays
+  along the shore; without it a rebuild keeps the outline as it was.
 - `profiles/neutral.regionprofile.json`: a culture-neutral region profile,
   the random world's default. Region profiles of a game live in the game's
   repository.

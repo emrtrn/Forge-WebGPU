@@ -10,7 +10,8 @@
 // Vitest; 7 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
+import { worldGeologySelection } from "./geologyProfile.ts";
+import { createBriefTerrain, LAKE_SHORE_BAYS, naturalLandscape } from "./briefTerrain.ts";
 import { lakeBedDistance } from "../terrain/lakeBed.ts";
 import { insidePolygon, sourceDistance } from "./field.ts";
 import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeight, oceanBedDepth, oceanLandDistance } from "./island.ts";
@@ -334,6 +335,32 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.ok(checked >= 4, `shelf points checked: ${checked}`);
     assert.equal(normalizeWorldBrief({ ...raw, water: [{ id: "r", kind: "river", line: [[0, 0], [10, 10]], width: 4, bedDepth: 2, surfaceDepth: 1, shelf: { width: 4, depth: 1 } }] }).brief, null,
       "only a lake has a shelf");
+  });
+
+  check("random world water: a lake's shore stands out from its outline in bays, never inside it; an older brief keeps the outline", () => {
+    const { brief: raw } = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "2km", seed: 1042, rivers: 1, lakes: 2, cover: "meadow", terrainVersion: 3,
+      geology: worldGeologySelection("auto", "granite") });
+    const { brief: now, issues } = normalizeWorldBrief(raw);
+    assert.ok(now, issues.join("; "));
+    assert.equal(now.lakeShores, 1);
+    const { lakeShores: _shores, ...older } = now;
+    const terrain = createBriefTerrain(now), before = createBriefTerrain(older);
+    assert.ok(terrain.lakes.length > 0);
+    let least = Infinity, most = 0;
+    for (const [index, lake] of terrain.lakes.entries()) {
+      assert.equal(lake.surface, before.lakes[index]!.surface, "the same water level");
+      for (const [x, z] of lake.polygon) {
+        const out = terrain.lake(x, z)!.inside - before.lake(x, z)!.inside;
+        assert.ok(out >= 0 && out <= LAKE_SHORE_BAYS);
+        assert.ok(Math.abs(before.lake(x, z)!.inside) < 1e-6, "the older shore is the outline");
+        assert.ok(terrain.height(x, z) <= before.height(x, z) + 1e-9);
+        least = Math.min(least, out);
+        most = Math.max(most, out);
+      }
+      const [cx, cz] = [(lake.min[0] + lake.max[0]) / 2, (lake.min[1] + lake.max[1]) / 2];
+      assert.equal(terrain.height(cx, cz), before.height(cx, cz), "the middle of the bed is untouched");
+    }
+    assert.ok(most - least > 1.2, `bays of ${(most - least).toFixed(2)} m`);
   });
 
   check("random world water: rivers run downhill to the edge, a lake or another river; water keeps off the settlements", () => {

@@ -367,7 +367,7 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
     regionProfile: options.regionProfile ?? DEFAULT_REGION_PROFILE,
     ...(options.geology ? { geology: { ...options.geology } } : {}),
     ...(options.terrainVersion ? { terrainVersion: options.terrainVersion } : {}),
-    ...(options.terrainVersion === 3 ? { regionalRoads: 1 as const, riverBeds: 2 as const } : {}),
+    ...(options.terrainVersion === 3 ? { regionalRoads: 1 as const, riverBeds: 2 as const, lakeShores: 1 as const } : {}),
     ...(options.rockFamily ? { rockFamily: options.rockFamily } : {}),
     ...(options.naturalHills ? { naturalHills: options.naturalHills } : {}),
     ...(options.naturalShore ? { naturalShore: options.naturalShore } : {}),

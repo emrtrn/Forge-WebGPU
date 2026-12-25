@@ -210,6 +210,9 @@ const LAKE_OUTLINE_STEPS = 6;
 /** Spacing a lake outline aims for between its points, metres. */
 const LAKE_OUTLINE_SAMPLE = 10;
 
+/** Metres the shore of a brief with `lakeShores` stands out from its outline at most, in bays of about 19 m and 9 m. */
+export const LAKE_SHORE_BAYS = 1.8;
+
 /** A lake polygon rounded into a closed Catmull-Rom curve through its points. */
 export function lakeOutline(polygon: readonly WorldPoint[]): WorldPoint[] {
   const count = polygon.length;
@@ -606,10 +609,21 @@ export function createBriefTerrain(
     }
     lake.transition = Math.max(LAKE_TRANSITION, Math.min(48, 3 * (highest - lake.surface)));
   }
+  // The outline runs in chords of about ten metres. Bays push the shore out from it, never in: whatever was planned
+  // against the outline (a river's mouth, the seed of the water) stays in the lake.
+  const shoreDistance = (lake: WaterLake, x: number, z: number): number => {
+    const inside = lakeBedDistance(lake.polygon, x, z);
+    const near = brief.lakeShores ? smoothstep((LAKE_TRANSITION - 2 - Math.abs(inside)) / 10) : 0;
+    if (!near) return inside;
+    // A river's own mouth and sill keep their shape.
+    const open = nearby(x, z).reduce((least, hit) => Math.min(least, smoothstep((hit.distance - hit.halfBed - 3) / 6)), 1);
+    const bays = 0.7 * fbm(x / 19, z / 19, 1, brief.seed + 41) + 0.3 * fbm(x / 9, z / 9, 1, brief.seed + 43);
+    return inside + LAKE_SHORE_BAYS * near * open * smoothstep(0.5 + 2 * bays);
+  };
   const lakeHits = (x: number, z: number): LakeHit[] => lakes
     .filter((lake) => x > lake.min[0] - lake.transition && x < lake.max[0] + lake.transition
       && z > lake.min[1] - lake.transition && z < lake.max[1] + lake.transition)
-    .map((lake) => ({ lake, inside: lakeBedDistance(lake.polygon, x, z) }))
+    .map((lake) => ({ lake, inside: shoreDistance(lake, x, z) }))
     .filter((hit) => hit.inside > -hit.lake.transition);
   const height = !lakes.length ? riverCarved : (x: number, z: number): number => {
     let result = riverCarved(x, z);
