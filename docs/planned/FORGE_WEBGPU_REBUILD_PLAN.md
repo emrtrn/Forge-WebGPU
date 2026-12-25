@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.63 · 2026-12-24 — [Faz 9](#faz9) için ileri aydınlatma deneyleri, ölçüm düzeni ve kabul koşulları planlandı. İlk iş [9.0](#faz9-0) referans ölçümü. Uygulama başlamadı.
+**Güncelleme** v3.64 · 2026-12-25 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) Faz D kapandı: editör ayarları (PRE-12b), kesim, fırça ve kilit (PRE-12c), teşhis sayımları ve G0 rotası (PRE-03b / 13c). Sırada Faz E, PRE-07a. Post Process'e SSGI ayarları, editöre Cinematic kalitesi eklendi (`39446ba2`), 9.2'nin ölçümü açık.
+
+**Önceki güncelleme** v3.63 · 2026-12-24 — [Faz 9](#faz9) için ileri aydınlatma deneyleri, ölçüm düzeni ve kabul koşulları planlandı. İlk iş [9.0](#faz9-0) referans ölçümü. Uygulama başlamadı.
 
 **Önceki güncelleme** v3.62 · 2026-12-23 — [Yüzey.7](#yuzey-7-taban) taban yükünün nedeni ölçüldü: `submit` süresinin büyük bölümü CPU işi değil, dolu GPU'yu beklemek. Kare tek `submit` oldu, arazi katmanları yalnız ağırlıkları varken okunuyor (sahne geçişi sabit pozlarda 0,2–1,9 ms kısaldı). Bütçenin son ölçümü yapılmadı, Yüzey.7 açık.
 
@@ -2173,7 +2175,7 @@ npm.cmd run measure:city
 <a id="faz9-2"></a>
 #### 9.2 · SSGI profil ayarı
 
-**Başlangıç.** Cinematic'te level'ın AO'su açıksa perspektif kamerada SSGI, GTAO'nun yerini alır. Bugünkü ayar `sliceCount=2`, `stepCount=8`. [Faz 1](../archive/PHASE_1.md) parlaklık gözlemi yeni pozlarda yeniden sınanacak.
+**Başlangıç.** Cinematic'te level'ın AO'su açıksa perspektif kamerada SSGI, GTAO'nun yerini alır. Bugünkü ayar `sliceCount=2`, `stepCount=8`; ikisi, GI şiddeti, yarıçap ve kalınlık Post Process'te ayarlanabiliyor (`39446ba2`). [Faz 1](../archive/PHASE_1.md) parlaklık gözlemi yeni pozlarda yeniden sınanacak.
 
 - [ ] Aynı profilde ve sabit SSR, AA, çözünürlük, ton eşleme ve pozlamayla AO kapalı, GTAO ve mevcut SSGI'yi ayır. High ile Cinematic'in toplam farkını SSGI maliyeti olarak yazma. MRT'ye eklenen diffuse çıktısını ve birleştirme maliyetini dahil et.
 - [ ] Önce tam/yarım çözünürlük, sonra tek tek dilim, adım, yarıçap, GI şiddeti ve zamansal filtreyi değerlendir. Aynı anda yalnız bir değer değişsin. En iyi iki adayı şehir, oda ve ormanda karşılaştır.
@@ -2357,6 +2359,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+25 Aralık 2026 — v3.64 · [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#ilerleme-kaydı) PRE-12b (`010cb564`), PRE-12c (`1210260d`, `8f0d157a`, `eb988048`, `d949fd59`) ve PRE-03b / 13c (`2370f50f`, `3605435a`, `97200774`, `137971a6`, `b7526b6c`) kapandı, kullanıcı onayladı. K5 kararlaştırıldı. Açık: Forest Creek 11'in G0 rotasında havadan +1,25 ms (sınır +1,0), PRE-13e'de. SSGI ayarları ve Cinematic seçeneği `39446ba2`.
 
 24 Aralık 2026 — v3.63 · [Faz 9](#faz9) planı 9.0–9.9 olarak ayrıntılandırıldı. Ölçüm tabanı, beş aydınlatma deneyi, üretim seçimi, editör ve veri akışı, birleşik kabul ve koşullu meshlet incelemesi tanımlandı. Hiçbir teknik seçilmedi, ölçüm yapılmadı. Sıradaki iş [9.0a](#faz9-0) envanteri.
 
