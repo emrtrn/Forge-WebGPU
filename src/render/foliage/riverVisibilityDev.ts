@@ -28,6 +28,8 @@ import { createSubmergedFoliage, type UnderwaterSway } from "./submergedFoliage.
 interface Piece {
   id: string; kind: "leaf" | "stem" | "stone"; type: string;
   x: number; z: number; yaw: number; scale: number;
+  /** Shown and hidden with this piece (a clump's other plants). */
+  group?: string;
 }
 export interface RiverPiecesInput { river: ActorId; pieces: readonly Piece[] }
 interface Request { id: string; size: number; pixels: number; bed?: boolean; root?: boolean }
@@ -106,9 +108,12 @@ export function createDevRiverPieces(
       return result;
     };
     const show = (id: string, visible: boolean) => {
-      const { draw, matrix, seed } = get(id);
-      if (visible) batches.set(draw, id, matrix.elements, seed === undefined ? undefined : [seed]);
-      else batches.remove(id);
+      get(id);
+      for (const [key, { draw, matrix, seed, group: owner }] of placed) {
+        if (key !== id && owner !== id) continue;
+        if (visible) batches.set(draw, key, matrix.elements, seed === undefined ? undefined : [seed]);
+        else batches.remove(key);
+      }
     };
     const sync = () => submerged.update(seconds(), camera());
     try {

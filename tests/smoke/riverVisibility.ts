@@ -28,6 +28,22 @@ export function piecesAt(id: "G2" | "G3") {
   return kinds.map(kind => ({ id: kind, kind, type: assets[kind].type, x: points[kind][0], z: points[kind][1], scale: assets[kind].scale, yaw: 0 }));
 }
 
+// The single stem reads as loose specks: the same place with a dense bed of the four milfoil variants around it.
+export const clump = {
+  count: 40, radius: 0.5,
+  types: ["ast_4597d7a114430b691215cc596aee9f2c", "ast_77ffccc60039aa8667c4f7c1d895811f",
+    "ast_eafb265472012c6137bacda161b1d9ff", "ast_374e1f811d14e896a9d4ef8c25e4e312"],
+} as const;
+export function clumpAt(id: "G2" | "G3") {
+  const stem = piecesAt(id).find(p => p.id === "stem")!;
+  // Sunflower spacing: even cover, no grid, the same plants on every run. Scale inside the type's 0.8-1.22.
+  return Array.from({ length: clump.count - 1 }, (_, i) => {
+    const n = i + 1, angle = n * 2.39996, r = clump.radius * Math.sqrt(n / (clump.count - 1));
+    return { ...stem, id: "stem-" + n, group: "stem", type: clump.types[n % clump.types.length]!, yaw: n * 1.7,
+      x: stem.x + r * Math.cos(angle), z: stem.z + r * Math.sin(angle), scale: 0.8 + 0.42 * ((n * 0.618) % 1) };
+  });
+}
+
 export interface Installed {
   id: Kind; x: number; y: number; z: number; level: number; terrainHeight: number; terrainDepth: number;
   ribbonDepth: number; radius: number; travel: number; lateral: number; speed: number;

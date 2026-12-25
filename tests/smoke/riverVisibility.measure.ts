@@ -12,7 +12,7 @@ import { RIVER_CAMERA, RIVER_POSES, RIVER_WORLDS } from "./riverReference.ts";
 import { riverSurface } from "./riverSurvey.ts";
 import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 import {
-  assets, closeViews, contact, difference, distanceViews, kinds, piecesAt, rayPoints, thresholds, verdicts, views, visibility, visibilityRun, waveAccumulator,
+  assets, closeViews, clump, clumpAt, contact, difference, distanceViews, kinds, piecesAt, rayPoints, thresholds, verdicts, views, visibility, visibilityRun, waveAccumulator,
   type Contact, type Installed, type Kind, type Mode, type Probe, type Surface, type XZ,
 } from "./riverVisibility.ts";
 
@@ -20,6 +20,8 @@ const seed = 37687, level = riverLevel(seed, "ForestCreek", "off");
 const stepMs = 100, waveFrames = 120, traa = 12, phases = 9, sequenceFrames = 80;
 const grids = {
   leaf: { size: 2, pixels: 128 }, stem: { size: 1, pixels: 512 }, stone: { size: 1, pixels: 256 },
+  // The tallest plants, pressed under the surface, lean out half a metre.
+  clump: { size: 1.6, pixels: 400 },
 };
 interface Hooks {
   host(): RenderHost;
@@ -27,8 +29,8 @@ interface Hooks {
   waterResult(id: string): Promise<string>;
   terrainHeights(points: XZ[]): Promise<(number | null)[]>;
   riverPieces: {
-    install(input: { river: string; pieces: ReturnType<typeof piecesAt> }): Promise<Installed[]>;
-    probe(input: { id: Kind; size: number; pixels: number; bed?: boolean; root?: boolean }): Promise<Probe>;
+    install(input: { river: string; pieces: (ReturnType<typeof piecesAt>[number] | ReturnType<typeof clumpAt>[number])[] }): Promise<Installed[]>;
+    probe(input: { id: string; size: number; pixels: number; bed?: boolean; root?: boolean }): Promise<Probe>;
     mode(mode: "ride" | "crest"): void;
     show(id: string, visible: boolean): void;
     remove(): void;
@@ -129,7 +131,7 @@ function waves(page: Page, level: number) {
   }, { grids, source: waveAccumulator.toString(), stepMs, waveFrames, level, thresholds });
 }
 
-async function photographs(page: Page, shot: Pose, folder: string, cameras: Record<Kind, ReturnType<typeof closeViews>>) {
+async function photographs(page: Page, shot: Pose, folder: string, cameras: Partial<Record<Kind, ReturnType<typeof closeViews>>>) {
   const paths: string[] = [];
   const capture = async (name: string, change: Change) => {
     await held(page, change);
@@ -143,19 +145,22 @@ async function photographs(page: Page, shot: Pose, folder: string, cameras: Reco
   for (let phase = 0; phase < phases; phase++) {
     if (phase) await advance(page, 1000 / stepMs);
     for (const id of kinds) {
+      const close = cameras[id];
+      if (!close) continue;
       for (const view of views) {
         const modes: Mode[] = id === "leaf" ? ["ride", "crest"] : ["still"];
         for (const mode of modes) {
-          await capture([shot.id, id, view, mode, phase].join("-"), { only: id, camera: cameras[id][view], mode });
+          await capture([shot.id, id, view, mode, phase].join("-"), { only: id, camera: close[view], mode });
         }
       }
     }
   }
-  for (let frame = 0; frame < sequenceFrames; frame++) {
+  const leaf = cameras.leaf;
+  for (let frame = 0; leaf && frame < sequenceFrames; frame++) {
     if (frame) await advance(page, 1);
     for (const mode of ["ride", "crest"] as const) {
       await capture(["seq", shot.id, "leaf", "waterline", mode, String(frame).padStart(3, "0")].join("-"),
-        { only: "leaf", camera: cameras.leaf.waterline, mode });
+        { only: "leaf", camera: leaf.waterline, mode });
     }
   }
   return paths;
@@ -284,6 +289,70 @@ for (const id of ["G2", "G3"] as const) test("river visibility " + id, async ({ 
         crestSeatMedianMm: +(series.crest.seat.median * 1000).toFixed(2), crestSeatMaxMm: +(series.crest.seat.max * 1000).toFixed(2),
       }),
       ...Object.fromEntries(r.distances.map(s => [s.kind, s.seenTo])), cullEnd: r.cullEnd })));
+    console.log(file);
+  } finally {
+    await evaluate(page, dev => (dev as unknown as Hooks).riverPieces.remove(), null);
+  }
+  expect(errors).toEqual([]);
+});
+
+for (const id of ["G2", "G3"] as const) test("river clump " + id, async ({ page }) => {
+  test.setTimeout(3_600_000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if ((message.type() === "error" && !isOptionalHlodMiss(message)) || /device lost|not drawn|warmup failed/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  const date = new Date().toISOString(), stamp = date.replace(/[:.]/g, "-");
+  const folder = join(REPO_ROOT, ".forge-cache", "river-visibility", stamp + "-clump"), runs = join(RENDER_REFS, "runs");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(runs, { recursive: true });
+  const shot = RIVER_POSES.find(p => p.id === id)!;
+  const { river, water, bed } = sceneData();
+  const device = await open(page, shot, river);
+  try {
+    const pieces = [...piecesAt(id), ...clumpAt(id)];
+    const installed = await evaluate(page, (dev, input) => (dev as unknown as Hooks).riverPieces.install(input), { river, pieces });
+    await held(page, { camera: shot, only: "stem" });
+    const plants = await evaluate(page, async (dev, { stems, source, seconds, steps, stepMs, grids }) => {
+      const measure = new Function("return (" + source + ")")() as typeof contact;
+      const trial = (dev as unknown as Hooks).riverPieces, result = [];
+      for (const p of stems) result.push({ ...measure(p, await trial.probe({ id: p.id, ...grids.clump, root: true })), topClearance: Infinity, slip: 0 });
+      for (let s = 0; s < seconds; s++) {
+        for (let i = 0; i < steps; i++) if (!(await dev.step(stepMs, false)).ran) throw new Error("Skipped time step");
+        for (const plant of result) {
+          const { piece, water, root } = await trial.probe({ id: plant.id, ...grids.clump, bed: false, root: true });
+          if (!root) throw new Error(plant.id + ": missing root");
+          plant.slip = Math.max(plant.slip, root.slip);
+          piece.forEach((y, i) => { const w = water[i]; if (y !== null && w != null) plant.topClearance = Math.min(plant.topClearance, w - y); });
+        }
+      }
+      return result;
+    }, { stems: installed.filter(p => p.id.startsWith("stem")), source: contact.toString(), seconds: 12, steps: 1000 / stepMs, stepMs, grids });
+    const lowest = plants[0]!, bounds = (pick: "min" | "max", axis: 0 | 1 | 2) => Math[pick](...plants.map(p => p.box[pick][axis]));
+    const whole: Contact = { ...lowest, box: {
+      min: [bounds("min", 0), bounds("min", 1), bounds("min", 2)], max: [bounds("max", 0), bounds("max", 1), bounds("max", 2)] } };
+    const cameras = closeViews(whole, shot, bed, water);
+    const heights = await evaluate(page, (dev, points) => (dev as unknown as Hooks).terrainHeights(points), rayPoints(whole).flat());
+    const paths = await photographs(page, shot, folder, { stem: cameras });
+    await held(page, { camera: shot, only: "stem" });
+    const { cullStart, cullEnd } = cull("stem"), cullScale = device.quality.settings.foliageCullDistanceScale;
+    const swept = await sweep(page, whole, shot, water, heights);
+    const pose = [{ cullEnd, distances: swept }];
+    const distances = swept.map(view => ({ ...view, ...visibilityRun(view.samples, cullEnd, cullScale, pose) }));
+    const t = thresholds.stem, gaps = plants.map(p => p.gap);
+    const worst = { gapMax: Math.max(...gaps), gapMin: Math.min(...gaps), slip: Math.max(...plants.map(p => p.slip)),
+      topClearance: Math.min(...plants.map(p => p.topClearance)) };
+    const checks = { maxGap: worst.gapMax <= t.maxGap, maxBurial: -worst.gapMin <= t.maxBurial, slip: worst.slip <= t.slip,
+      topClearanceExclusive: worst.topClearance > t.topClearanceExclusive };
+    const file = join(runs, stamp + "-river-visibility-clump-" + id + ".json");
+    writeFileSync(file, JSON.stringify({ schema: 1, date, commit: git(["rev-parse", "HEAD"]), level, seed, device, viewport: SMOKE_VIEWPORT,
+      camera: { ...shot, fov: RIVER_CAMERA.fov, hour: RIVER_CAMERA.hour }, clump, thresholds, checks, worst, cullStart, cullEnd, plants, cameras, distances, paths, errors }, null, 2) + "\n");
+    console.table([{ pose: id, plants: plants.length, pass: Object.values(checks).every(Boolean),
+      ...Object.fromEntries(Object.entries(worst).map(([k, v]) => [k + "Mm", +(v * 1000).toFixed(2)])),
+      ...Object.fromEntries(distances.map(s => [s.kind, s.seenTo + " / " + s.farthestSeen])) }]);
     console.log(file);
   } finally {
     await evaluate(page, dev => (dev as unknown as Hooks).riverPieces.remove(), null);
