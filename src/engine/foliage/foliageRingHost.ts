@@ -2,10 +2,11 @@
 import type { TerrainTileLookup } from "../terrain/terrainHeightQuery.ts";
 import { changedLockArea } from "../water/ecosystem/riverLocks.ts";
 import { tileKey, type TerrainTileData } from "../terrain/terrainTypes.ts";
-import { FOLIAGE_FULL_BANDS, foliageFullCellSize, foliageRingCellSize, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
+import { FOLIAGE_FULL_BANDS, foliageRingRadius, planFoliageRing, type FoliageRingBounds, type FoliageRingCell } from "../world/foliageRing.ts";
 import { foliageFormationRegion, foliageGeneratorTerrain, type FoliageCellGenerator, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
-import { foliageRuleDensity, type FoliageRuleParams } from "./proceduralFoliage.ts";
+import { foliageRuleBounds, foliageRuleCellSize } from "./foliageRuleCells.ts";
+import type { FoliageRuleParams } from "./proceduralFoliage.ts";
 
 export interface FoliageRingTerrain {
   readonly id: string;
@@ -153,7 +154,7 @@ export class FoliageRing {
       }
       return {
         source,
-        cellSize: source.full ? foliageFullCellSize(source.cullEnd) : foliageRingCellSize(source.cullEnd, foliageRuleDensity(source.rule)),
+        cellSize: foliageRuleCellSize(source.rule, source.cullEnd, source.full),
         bounds: terrainBounds(this.terrains.get(source.terrain.id)!.def),
         built: new Map(), pending: new Map(), warnedCap: false,
       };
@@ -279,7 +280,7 @@ export class FoliageRing {
       for (const [key, { keep }] of state.built) known.set(key, keep);
       for (const [key, { keep }] of state.pending) known.set(key, keep);
       const plan = planFoliageRing({
-        center, radius, density: state.source.rule.fixed || (state.source.full && density > 0) ? 1 : density, bounds: within(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
+        center, radius, density: state.source.rule.fixed || (state.source.full && density > 0) ? 1 : density, bounds: foliageRuleBounds(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
         ...(state.source.full ? { bands: FOLIAGE_FULL_BANDS } : {}),
       });
       for (const key of plan.unload) {
@@ -396,16 +397,5 @@ function terrainBounds(def: FoliageGeneratorTerrainDef): FoliageRingBounds {
     maxX: def.origin[0] + def.tilesX * def.tileQuads * def.spacing,
     minZ: def.origin[2],
     maxZ: def.origin[2] + def.tilesZ * def.tileQuads * def.spacing,
-  };
-}
-
-/** The part of `bounds` inside `area`; empty (min past max) when they do not meet. */
-function within(bounds: FoliageRingBounds, area: FoliageRingBounds | undefined): FoliageRingBounds {
-  if (!area) return bounds;
-  return {
-    minX: Math.max(bounds.minX, area.minX),
-    maxX: Math.min(bounds.maxX, area.maxX),
-    minZ: Math.max(bounds.minZ, area.minZ),
-    maxZ: Math.min(bounds.maxZ, area.maxZ),
   };
 }

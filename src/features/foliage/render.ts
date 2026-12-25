@@ -53,6 +53,7 @@ import { clearingBox, foliageClearingQuery, foliageClearings, type FoliageCleari
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { groundPatchBounds, type GroundPatch } from "../../engine/terrain/terrainGround.ts";
 import { FoliageFar, foliageRuleHasFarBillboards, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain } from "../../engine/foliage/foliageFarHost.ts";
+import { waterRuleArea, waterRuleIsFull } from "../../engine/foliage/foliageRuleCells.ts";
 import { FoliageRing, type FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import { LevelFoliageSourceKey, type LevelFoliageSource } from "../../engine/foliage/levelFoliageSource.ts";
@@ -559,16 +560,11 @@ export default defineRenderBinding({
     };
 
     const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, bodyArea?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
-      const reach = rule.rule.water?.reach;
-      const point = rule.rule.fixed?.position;
-      const area = point ? { minX: point[0], minZ: point[2], maxX: point[0] + 0.001, maxZ: point[2] + 0.001 }
-        : reach?.spans[reach.own]?.bounds ?? bodyArea;
+      const area = waterRuleArea(rule.rule, bodyArea);
       const type = types.get(rule.foliageType);
       if (!type) return [];
       const { data } = type, params = foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields);
-      // A colliding layer is not thinned with distance or quality: its collision does not change with them
-      // (a One per Cluster layer never thins).
-      const full = !!point || (data.collision && !rule.rule.cluster?.centre);
+      const full = waterRuleIsFull(rule.rule, data.collision);
       // A floating layer keeps its mesh LODs and wave seeds in one batch (PLE-04 / PLE-09).
       const floating = rule.rule.water?.anchor === "surface";
       const draw: FoliageTypeDraw = floating ? { ...type.draw, id: `${type.draw.id}#floating`, floating: true } : type.draw;

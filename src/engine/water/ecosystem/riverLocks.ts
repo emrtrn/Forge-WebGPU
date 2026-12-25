@@ -1,6 +1,7 @@
 import type { Vec3, Vec4 } from "../../../core/index.ts";
 import { composeMat4, normalizeQuat, transformPoint } from "../../math/affine.ts";
 import { foliageContactReach, nearestOnTrunk, type FoliageTrunk } from "../../foliage/foliageRest.ts";
+import type { FoliageTrace } from "../../foliage/foliageTrace.ts";
 import type { FoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
 import type { FoliageCentre, FoliageRuleParams, FoliageSurface, FoliageWaterSample, GeneratedFoliageCell } from "../../foliage/proceduralFoliage.ts";
 import type { FoliageTouches } from "../../foliage/foliageRingHost.ts";
@@ -114,7 +115,7 @@ export function resolveRiverLocks(
   return { rules: [...generated, ...fixed], lockProblems };
 }
 
-export function lockedCell(lock: ActiveLock, surface: FoliageSurface, minX: number, minZ: number, size: number): GeneratedFoliageCell {
+export function lockedCell(lock: ActiveLock, surface: FoliageSurface, minX: number, minZ: number, size: number, trace?: FoliageTrace): GeneratedFoliageCell {
   const [x, y, z] = lock.position;
   if (x >= minX && x < minX + size && z >= minZ && z < minZ + size) {
     const ground = surface.heightAt(x, z);
@@ -122,6 +123,7 @@ export function lockedCell(lock: ActiveLock, surface: FoliageSurface, minX: numb
       const matrix = composeMat4([x, y + (ground - lock.ground), z], normalizeQuat(lock.rotation), lock.scale);
       return { matrices: Float32Array.from(matrix), count: 1 };
     }
+    trace?.("noGround", x, z);
   }
   return { matrices: new Float32Array(0), count: 0 };
 }
@@ -173,11 +175,12 @@ export function riverAnchorReplay(
 }
 
 // Filter after the cap so a replaced slot cannot buy another candidate.
-export function withoutLockedSlots(context: RiverLockContext, cell: GeneratedFoliageCell): GeneratedFoliageCell {
+export function withoutLockedSlots(context: RiverLockContext, cell: GeneratedFoliageCell, trace?: FoliageTrace): GeneratedFoliageCell {
   const { matrices } = cell;
   let count = 0;
   for (let i = 0; i < cell.count; i++) {
-    if (lockBlocks(context, matrices[i * 16 + 12]!, matrices[i * 16 + 14]!)) continue;
+    const x = matrices[i * 16 + 12]!, z = matrices[i * 16 + 14]!;
+    if (lockBlocks(context, x, z)) { trace?.("lock", x, z); continue; }
     if (count !== i) matrices.copyWithin(count * 16, i * 16, i * 16 + 16);
     count++;
   }

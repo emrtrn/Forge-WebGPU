@@ -15,6 +15,7 @@ import { roundedRoadChain } from "../terrain/roadCentreline.ts";
 import { createFormationSampler, type TerrainGeology } from "../terrain/terrainGeology.ts";
 import { createCoastSampler } from "../terrain/coastSampler.ts";
 import { terrainMaskAt, terrainMaskBand } from "../terrain/terrainMask.ts";
+import type { FoliageReject, FoliageTrace } from "./foliageTrace.ts";
 import type { FoliageTypeParams } from "./foliageTypeParams.ts";
 import type { TerrainMaskBands } from "../terrain/terrainMask.ts";
 import type { TerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
@@ -476,7 +477,7 @@ export class FoliageTerrainStore {
   removeTerrain(terrainId: string): void { this.terrains.delete(terrainId); }
 
   generate(terrainId: string, rule: FoliageRuleParams, type: FoliageTypeParams,
-    request: FoliageCellRequest): GeneratedFoliageCell {
+    request: FoliageCellRequest, trace?: FoliageTrace): GeneratedFoliageCell {
     const terrain = this.terrains.get(terrainId);
     if (!terrain) throw new Error(`Unknown foliage terrain: ${terrainId}`);
     const surface = worldTerrainFoliageSurface(terrain.def, terrain.tiles, this.waters);
@@ -487,7 +488,7 @@ export class FoliageTerrainStore {
       !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
     this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
-    return generateFoliageCell(rule, type, surface, request);
+    return generateFoliageCell(rule, type, surface, request, trace);
   }
 
   /** A far block over the global map, exact tiles where mirrored; `exact`: every query was answered from tiles. */
@@ -514,31 +515,36 @@ export class FoliageTerrainStore {
 /** Check before edge thinning, also when regenerating a cluster's anchors.
  * A river rock's widest rim must fit regardless of its yaw. */
 function waterBlocked(surface: FoliageSurface, rule: FoliageRuleParams, { footprint }: FoliageTypeParams,
-  sample: FoliageWaterSample, x: number, z: number, scale: number, trunk?: FoliageTrunk): boolean {
+  sample: FoliageWaterSample, x: number, z: number, scale: number, trunk?: FoliageTrunk): FoliageReject | null {
   const { channelMargin } = sample;
-  if (channelMargin === undefined && !surface.blockedAt) return false;
-  if (trunk) return someAlongTrunk(trunk, (tx, tz, radius) => {
-    const at = surface.water?.(rule.water!.body, tx, tz);
-    return !at || waterBlocked(surface, rule, { footprint: [radius] } as FoliageTypeParams, at, tx, tz, 1);
-  });
+  if (channelMargin === undefined && !surface.blockedAt) return null;
+  if (trunk) {
+    let blocked: FoliageReject | null = null;
+    someAlongTrunk(trunk, (tx, tz, radius) => {
+      const at = surface.water?.(rule.water!.body, tx, tz);
+      blocked = at ? waterBlocked(surface, rule, { footprint: [radius] } as FoliageTypeParams, at, tx, tz, 1) : "noWater";
+      return !!blocked;
+    });
+    return blocked;
+  }
   let extent = 0;
   if (footprint?.length) extent = channelMargin !== undefined
     ? Math.max(...footprint) : footprint.reduce((a, b) => a + b, 0) / footprint.length;
   const radius = Math.max(extent * scale, rule.around?.inner ?? 0);
   if (channelMargin !== undefined) {
-    if (extent > 0 && radius > channelMargin) return true;
-    if (surface.riverCrossing?.(x, z, radius)) return true;
+    if (extent > 0 && radius > channelMargin) return "channel";
+    if (surface.riverCrossing?.(x, z, radius)) return "crossing";
     // A painted ford or path can have neither a deck nor a mesh strip.
     const paint = surface.layerWeightAt("road", x, z);
     if (paint !== null) {
-      if (paint >= 0.15) return true;
+      if (paint >= 0.15) return "crossing";
       if (extent > 0) for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4;
-        if ((surface.layerWeightAt("road", x + radius * Math.cos(a), z + radius * Math.sin(a)) ?? 0) >= 0.15) return true;
+        if ((surface.layerWeightAt("road", x + radius * Math.cos(a), z + radius * Math.sin(a)) ?? 0) >= 0.15) return "crossing";
       }
     }
   }
-  return surface.blockedAt?.(rule.water!.body, x, z, radius) ?? false;
+  return surface.blockedAt?.(rule.water!.body, x, z, radius) ? "obstacle" : null;
 }
 
 /**
@@ -554,14 +560,16 @@ export function generateFoliageCell(
   type: FoliageTypeParams,
   surface: FoliageSurface,
   request: FoliageCellRequest,
+  trace?: FoliageTrace,
 ): GeneratedFoliageCell {
   const { cellX, cellZ, cellSize } = request;
-  if (rule.fixed) return lockedCell(rule.fixed, surface, cellX * cellSize, cellZ * cellSize, cellSize);
-  const cell = growCell(rule, type, surface, request);
-  return rule.riverLocks ? withoutLockedSlots(rule.riverLocks, cell) : cell;
+  if (rule.fixed) return lockedCell(rule.fixed, surface, cellX * cellSize, cellZ * cellSize, cellSize, trace);
+  const cell = growCell(rule, type, surface, request, trace);
+  return rule.riverLocks ? withoutLockedSlots(rule.riverLocks, cell, trace) : cell;
 }
 
-function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, request: FoliageCellRequest): GeneratedFoliageCell {
+function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface,
+  request: FoliageCellRequest, trace?: FoliageTrace): GeneratedFoliageCell {
   const { cellX, cellZ, cellSize, keepFraction } = request;
   const minX = cellX * cellSize, minZ = cellZ * cellSize, water = rule.water;
   // Packed and attached centres also check their own water band at a site clipped to this cell.
@@ -577,8 +585,8 @@ function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: Fol
   const edgeScale = rule.edgeScale ?? LANDSCAPE_FOLIAGE_RULE_BAND_DEFAULTS.edgeScale;
   const groundRadius = type.alignToNormal ? 0 : rule.groundRadius ?? 0;
   const noiseSeed = rule.seed | 0;
-  if (rule.attached) return generateAttachedCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
-  if (rule.cluster?.centre) return generateCentredCell(rule, type, surface, minX, minZ, cellSize, maxInstances);
+  if (rule.attached) return generateAttachedCell(rule, type, surface, minX, minZ, cellSize, maxInstances, trace);
+  if (rule.cluster?.centre) return generateCentredCell(rule, type, surface, minX, minZ, cellSize, maxInstances, trace);
   const anchors = rule.around ? foliageAnchorsNear(rule.around, surface, minX, minZ, minX + cellSize, minZ + cellSize) : null;
   // Looked up when a candidate has passed everything cheaper: many cells never need them.
   let clear: FoliageAnchor[] | null | undefined;
@@ -594,46 +602,60 @@ function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: Fol
   // Partition the original capped sequence. A border must not buy a second cell budget.
   const defer = water?.reach && (rule.stand || limit < candidates) ? water.reach : undefined;
   const matrices = new Float32Array(limit * 16);
-  let count = 0, skipped = 0;
+  let count = 0, remaining = limit;
   const place = (x: number, z: number, r: number, scaleT: number, yawT: number, offsetT: number): void => {
-    if (r >= keepFraction || surface.excludesPlacement?.(x, z)) return;
-    if (rule.avoidWater && surface.wetAt?.(x, z)) return;
-    if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return;
+    if (r >= keepFraction) return trace?.("density", x, z);
+    if (surface.excludesPlacement?.(x, z)) return trace?.("excluded", x, z);
+    if (rule.avoidWater && surface.wetAt?.(x, z)) return trace?.("water", x, z);
+    if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return trace?.("paint", x, z);
     // A lake ecosystem rule may have no paint gate.
     const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
-    if (weight === null || weight + 1e-6 < rule.minWeight) return;
+    if (weight === null || weight + 1e-6 < rule.minWeight) return trace?.("paint", x, z);
     let mask = ramped ? foliageRuleWeightMask(rule, weight) : 1;
-    if (clusterField && r < keepFraction * mask) mask *= clusterField.weight(x, z);
-    if (anchors && r < keepFraction * mask) mask *= foliageAroundWeight(anchors, rule.around!.outer > 0, x, z, rule.around!.side);
-    if (r >= keepFraction * mask) return;
+    if (r >= keepFraction * mask) return trace?.("paint", x, z);
+    if (clusterField) {
+      mask *= clusterField.weight(x, z);
+      if (r >= keepFraction * mask) return trace?.("cluster", x, z);
+    }
+    if (anchors) {
+      mask *= foliageAroundWeight(anchors, rule.around!.outer > 0, x, z, rule.around!.side);
+      if (r >= keepFraction * mask) return trace?.("around", x, z);
+    }
     const ground = surface.heightAt(x, z);
     const groundNormal = surface.normalAt(x, z);
-    if (ground === null || groundNormal === null) return;
+    if (ground === null || groundNormal === null) return trace?.("noGround", x, z);
     let y = ground, n = groundNormal, waterSample: FoliageWaterSample | null = null;
     if (water) {
       waterSample = surface.water?.(water.body, x, z, !!water.reach) ?? null;
-      if (!waterSample) return;
-      mask *= applyLakePlacementMask(rule.lakeMask, x, z, defer ? habitatMask(water, waterSample, ground) : foliageWaterMask(water, waterSample, ground));
-      if (r >= keepFraction * mask) return;
+      if (!waterSample) return trace?.("noWater", x, z);
+      if (!defer && water.reach && !ownsRiverPoint(water.reach, waterSample.reach)) return trace?.("reach", x, z);
+      const habitat = habitatMask(water, waterSample, ground);
+      const open = mask;
+      mask *= applyLakePlacementMask(rule.lakeMask, x, z, habitat);
+      // The brush answers only for what the habitat would have let grow.
+      if (r >= keepFraction * mask) return trace?.(r < keepFraction * open * habitat ? "brush" : "habitat", x, z);
       // Floating plants sit on the level, upright; the type's filters and the bands read that.
       if (water.anchor === "surface") { y = waterSample.level; n = UP; }
     }
-    if (!passesFoliageFilters(type, { position: [x, y, z], normal: n })) return;
+    if (!passesFoliageFilters(type, { position: [x, y, z], normal: n })) return trace?.("filter", x, z);
     if (bands) {
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
-      if (r >= keepFraction * mask) return;
+      if (r >= keepFraction * mask) return trace?.("bands", x, z);
     }
     const baseScale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT;
     clear ??= clearAnchorsNear(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize) ?? [];
-    if (clear.length && insideTrunk(clear, x, z, typeRadius(type) * baseScale)) return;
-    if (waterSample && waterBlocked(surface, rule, type, waterSample, x, z, baseScale)) return;
+    if (clear.length && insideTrunk(clear, x, z, typeRadius(type) * baseScale)) return trace?.("clear", x, z);
+    const blocked = waterSample && waterBlocked(surface, rule, type, waterSample, x, z, baseScale);
+    if (blocked) return trace?.(blocked, x, z);
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
     const scale = baseScale * edge;
     const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
     const rest = contacts && restAt(rule, type, surface, x, z, yaw, scale, waterSample, anchors, clear);
-    if (rest === null) return;
-    if (defer && !ownsRiverPoint(defer, waterSample?.reach)) { skipped++; return; }
+    if (typeof rest === "string") return trace?.(rest, x, z);
+    remaining--; // Even a deferred slot owned by another reach consumes this cell's budget.
+    if (defer && !ownsRiverPoint(defer, waterSample?.reach)) return trace?.("reach", x, z);
+    if (remaining < 0) return trace?.("budget", x, z);
     // Seat the open trunk base at the downhill rim of its footprint. The
     // normal estimates the local slope without a second, possibly unloaded tile.
     const groundDrop = groundRadius > 0
@@ -650,14 +672,14 @@ function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: Fol
   if (rule.stand) {
     forEachStandSlot(rule.seed, rule.density * boost, rule.stand, minX, minZ, minX + cellSize, minZ + cellSize, (slot) => {
       place(slot.x, slot.z, slot.r, slot.scaleT, slot.yawT, slot.offsetT);
-      return count + skipped < limit;
+      return remaining > 0 || !!trace;
     }, clusterField && rule.cluster?.oneSpecies && !rule.cluster.invert ? { cluster: rule.cluster, seed: clusterSeed, field: clusterField } : undefined);
     return { count, matrices: matrices.slice(0, count * 16) };
   }
   const rng = makeFoliageRng(foliageCellSeed(rule.seed, cellX, cellZ));
   const step = cellSize / perSide;
-  for (let row = 0; row < perSide && count + skipped < limit; row += 1) {
-    for (let col = 0; col < perSide && count + skipped < limit; col += 1) {
+  for (let row = 0; row < perSide && (remaining > 0 || trace); row += 1) {
+    for (let col = 0; col < perSide && (remaining > 0 || trace); col += 1) {
       const jx = rng(), jz = rng(), r = rng(), scaleT = rng(), yawT = rng(), offsetT = rng();
       place(minX + (col + jx) * step, minZ + (row + jz) * step, r, scaleT, yawT, offsetT);
     }
@@ -669,16 +691,16 @@ function restContacts(rule: FoliageRuleParams, type: FoliageTypeParams): number[
   return rule.restOnEnds && type.contacts?.length === 7 ? type.contacts : undefined;
 }
 
-/** The type laid on its two ends, or null where it does not fit: in the water's open part, on a road or through an anchor. */
+/** The type laid on its two ends, or why it does not fit: in the water's open part, on a road or through an anchor. */
 function restAt(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number, yaw: number, scale: number,
   sample: FoliageWaterSample | null, keepOut: readonly FoliageAnchor[] | null, clear: readonly FoliageAnchor[] | null,
-): FoliageRest | null {
+): FoliageRest | FoliageReject {
   const rest = restOnEnds(type.contacts!, surface, x, z, yaw, scale);
-  if (!rest) return null;
-  if (keepOut?.length && someAlongTrunk(rest.trunk, (tx, tz) => foliageAroundWeight(keepOut, false, tx, tz) === 0)) return null;
-  if (clear?.length && someAlongTrunk(rest.trunk, (tx, tz, radius) => insideTrunk(clear, tx, tz, radius))) return null;
-  return sample && waterBlocked(surface, rule, type, sample, x, z, scale, rest.trunk) ? null : rest;
+  if (!rest) return "rest";
+  if (keepOut?.length && someAlongTrunk(rest.trunk, (tx, tz) => foliageAroundWeight(keepOut, false, tx, tz) === 0)) return "around";
+  if (clear?.length && someAlongTrunk(rest.trunk, (tx, tz, radius) => insideTrunk(clear, tx, tz, radius))) return "clear";
+  return (sample && waterBlocked(surface, rule, type, sample, x, z, scale, rest.trunk)) ?? rest;
 }
 
 /** The base radius that has to stay out of a trunk: a stem is a point, a stone its outline's mean. */
@@ -730,44 +752,61 @@ function avoidsPaint(layers: readonly string[], surface: FoliageSurface, x: numb
  * thinned with distance nor by the quality's density, so its collision does not change with them, and a rule
  * growing round it can repeat the decision.
  */
-function centreSite(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number, scale: number, defer: boolean) {
-  if (surface.excludesPlacement?.(x, z)) return null;
-  if (rule.avoidWater && surface.wetAt?.(x, z)) return null;
-  if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) return null;
+function centreSite(
+  rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, x: number, z: number, scale: number,
+  defer: boolean, trace?: FoliageTrace,
+) {
+  if (surface.excludesPlacement?.(x, z)) { trace?.("excluded", x, z); return null; }
+  if (rule.avoidWater && surface.wetAt?.(x, z)) { trace?.("water", x, z); return null; }
+  if (rule.avoidPaint && avoidsPaint(rule.avoidPaint, surface, x, z)) { trace?.("paint", x, z); return null; }
   const weight = rule.layerId ? surface.layerWeightAt(rule.layerId, x, z) : 1;
-  if (weight === null || weight + 1e-6 < rule.minWeight) return null;
-  let mask = foliageRuleHasWeightRamps(rule) ? foliageRuleWeightMask(rule, weight) : 1;
+  if (weight === null || weight + 1e-6 < rule.minWeight) { trace?.("paint", x, z); return null; }
+  const paint = foliageRuleHasWeightRamps(rule) ? foliageRuleWeightMask(rule, weight) : 1;
   const ground = surface.heightAt(x, z), groundNormal = surface.normalAt(x, z);
-  if (ground === null || groundNormal === null) return null;
+  if (ground === null || groundNormal === null) { trace?.("noGround", x, z); return null; }
   let y = ground, normal = groundNormal, waterSample: FoliageWaterSample | null = null;
+  let habitat = 1, masked = 1, owned = true;
   if (rule.water) {
     waterSample = surface.water?.(rule.water.body, x, z, !!rule.water.reach) ?? null;
-    if (!waterSample) return null;
-    mask *= applyLakePlacementMask(rule.lakeMask, x, z, defer ? habitatMask(rule.water, waterSample, ground) : foliageWaterMask(rule.water, waterSample, ground));
+    if (!waterSample) { trace?.("noWater", x, z); return null; }
+    owned = defer || !rule.water.reach || ownsRiverPoint(rule.water.reach, waterSample.reach);
+    habitat = owned ? habitatMask(rule.water, waterSample, ground) : 0;
+    masked = applyLakePlacementMask(rule.lakeMask, x, z, habitat);
     if (rule.water.anchor === "surface") { y = waterSample.level; normal = UP; }
   }
-  if (!passesFoliageFilters(type, { position: [x, y, z], normal })) return null;
+  if (!passesFoliageFilters(type, { position: [x, y, z], normal })) { trace?.("filter", x, z); return null; }
+  let mask = paint * masked;
   if (!landscapeFoliageRuleIsUnbanded(rule)) mask *= terrainMaskAt(landscapeFoliageRuleBands(rule), y, surfaceSlopeDegrees(normal), x, z, rule.seed | 0);
-  if (!(mask >= CENTRE_MIN_MASK)) return null;
-  if (waterSample && waterBlocked(surface, rule, type, waterSample, x, z, scale)) return null;
+  if (!(mask >= CENTRE_MIN_MASK)) {
+    // If each factor passes on its own, attribute the low product to the rule's bands.
+    if (trace) {
+      if (paint < CENTRE_MIN_MASK) trace("paint", x, z);
+      else if (!owned) trace("reach", x, z);
+      else if (habitat < CENTRE_MIN_MASK && masked <= habitat) trace("habitat", x, z);
+      else trace(masked < habitat ? "brush" : "bands", x, z);
+    }
+    return null;
+  }
+  const blocked = waterSample && waterBlocked(surface, rule, type, waterSample, x, z, scale);
+  if (blocked) { trace?.(blocked, x, z); return null; }
   return { y, normal, waterSample };
 }
 
 function foliageCentreAt(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, centre: FoliageClusterCentre,
   near: () => { keepOut: readonly FoliageAnchor[] | null; clear: readonly FoliageAnchor[] | null },
-  defer: boolean,
+  defer: boolean, trace?: FoliageTrace,
 ): FoliageCentre | null {
   const { x, z } = centre;
   const scale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * centre.size;
-  const site = centreSite(rule, type, surface, x, z, scale, defer);
+  const site = centreSite(rule, type, surface, x, z, scale, defer, trace);
   if (!site) return null;
   const { keepOut, clear } = near();
-  if (keepOut?.length && foliageAroundWeight(keepOut, false, x, z) === 0) return null;
-  if (clear?.length && insideTrunk(clear, x, z, typeRadius(type) * scale)) return null;
+  if (keepOut?.length && foliageAroundWeight(keepOut, false, x, z) === 0) { trace?.("around", x, z); return null; }
+  if (clear?.length && insideTrunk(clear, x, z, typeRadius(type) * scale)) { trace?.("clear", x, z); return null; }
   const yaw = foliageYaw(type, centre.turn, surface, x, z, rule.water, site.waterSample);
   const rest = restContacts(rule, type) && restAt(rule, type, surface, x, z, yaw, scale, site.waterSample, keepOut, clear);
-  if (rest === null) return null;
+  if (typeof rest === "string") { trace?.(rest, x, z); return null; }
   return {
     x, y: rest?.y ?? site.y, z, normal: rest?.normal ?? site.normal, scale, yaw, water: site.waterSample,
     ...(rest ? { trunk: rest.trunk } : {}),
@@ -785,7 +824,7 @@ function foliageCentreAt(
  */
 function forEachCentre(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, maxX: number, maxZ: number,
-  visit: (at: FoliageCentre) => void, defer = false, replay = true,
+  visit: (at: FoliageCentre) => void, defer = false, replay = true, trace?: FoliageTrace,
 ): void {
   const cluster = rule.cluster;
   if (!cluster?.centre) return;
@@ -804,7 +843,7 @@ function forEachCentre(
   const accept = locked?.centre ?? visit;
   forEachFoliageClusterCentre(cluster, cluster.maskSeed ?? rule.seed | 0, minX, minZ, maxX, maxZ, (centre) => {
     if (stand && (centre.pick < stand.from || centre.pick >= stand.to)) return;
-    const at = foliageCentreAt(rule, type, surface, centre, near, defer);
+    const at = foliageCentreAt(rule, type, surface, centre, near, defer, trace);
     if (at) accept(at);
   });
   locked?.finish();
@@ -821,12 +860,17 @@ function cappedCentreReach(rule: FoliageRuleParams, cellSize: number, limit: num
 /** A `centre` rule's cell: one instance at each centre in the cell that takes it. */
 function generateCentredCell(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, cellSize: number, maxInstances: number,
+  trace?: FoliageTrace,
 ): GeneratedFoliageCell {
   const placed: FoliageCentre[] = [], band = cappedCentreReach(rule, cellSize, maxInstances);
   let accepted = 0;
   forEachCentre(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
-    if (accepted++ < maxInstances && (!band || ownsRiverPoint(band, at.water?.reach))) placed.push(at);
-  }, !!band, false);
+    if (accepted++ >= maxInstances) {
+      return trace?.(band && !ownsRiverPoint(band, at.water?.reach) ? "reach" : "budget", at.x, at.z);
+    }
+    if (band && !ownsRiverPoint(band, at.water?.reach)) return trace?.("reach", at.x, at.z);
+    placed.push(at);
+  }, !!band, false, trace);
   const matrices = new Float32Array(placed.length * 16);
   placed.forEach((at, index) => {
     // Seated here, not in foliageCentreAt: the rules growing round the instances need only where they stand.
@@ -840,6 +884,7 @@ function generateCentredCell(
  * on its own two ends: bank roots run from the tree down to the water. */
 function generateAttachedCell(
   rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface, minX: number, minZ: number, cellSize: number, maxInstances: number,
+  trace?: FoliageTrace,
 ): GeneratedFoliageCell {
   const placed: FoliageCentre[] = [], band = cappedCentreReach(rule, cellSize, maxInstances);
   let accepted = 0;
@@ -847,16 +892,18 @@ function generateAttachedCell(
   let clear: FoliageAnchor[] | null | undefined;
   for (const anchor of rule.attached!) {
     forEachCentre(anchor.rule, anchor.type, surface, minX, minZ, minX + cellSize, minZ + cellSize, (at) => {
-      if (accepted >= maxInstances) return;
-      const site = centreSite(rule, type, surface, at.x, at.z, at.scale, !!band);
+      const full = accepted >= maxInstances;
+      if (full && !trace) return;
+      const site = centreSite(rule, type, surface, at.x, at.z, at.scale, !!band, trace);
       if (!site) return;
       const { trunk: _trunk, ...tree } = at;
       const yaw = rule.water?.orientation ? foliageYaw({ ...type, randomYaw: false }, 0, surface, at.x, at.z, rule.water, site.waterSample) : at.yaw;
       if (contacts) clear ??= clearAnchorsNear(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize) ?? [];
       const rest = contacts && restAt(rule, type, surface, at.x, at.z, yaw, at.scale, site.waterSample, null, clear ?? null);
-      if (rest === null) return;
+      if (typeof rest === "string") return trace?.(rest, at.x, at.z);
       accepted++;
-      if (band && !ownsRiverPoint(band, site.waterSample?.reach)) return;
+      if (band && !ownsRiverPoint(band, site.waterSample?.reach)) return trace?.("reach", at.x, at.z);
+      if (full) return trace?.("budget", at.x, at.z);
       placed.push({ ...tree, yaw, y: rest?.y ?? site.y, normal: rest?.normal ?? site.normal, ...(rest ? { trunk: rest.trunk } : {}) });
     }, !!band);
   }

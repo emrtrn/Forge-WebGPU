@@ -65,6 +65,9 @@ function compileProfile(river: string, ecosystem: RiverEcosystemInput, layers: r
   return compiled;
 }
 
+// Raise when the same input places differently. Reported only, never hashed into seeds.
+export const RIVER_ECOSYSTEM_GENERATOR = 1;
+
 export function riverEcosystemRules(
   river: string, ecosystem: RiverEcosystemInput, layers: readonly RiverEcosystemLayerInput[],
   resolved: readonly RiverSpan[] = [], profiles?: ReadonlyMap<string, readonly RiverEcosystemLayerInput[]>,

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { Vec3 } from "../../../core/index.ts";
 import { decomposeMat4 } from "../../math/affine.ts";
 import { LocalFoliageCellGenerator } from "../../foliage/foliageCellGenerator.ts";
 import { foliageObstacleQuery } from "../../foliage/foliageObstacles.ts";
@@ -8,57 +7,14 @@ import { FoliageRing } from "../../foliage/foliageRingHost.ts";
 import { createFlatTerrainTile } from "../../terrain/terrainTypes.ts";
 import type { RiverLock } from "./riverLocks.ts";
 import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
-import { foliageWaterMask, generateFoliageCell, worldTerrainFoliageSurface } from "../../foliage/proceduralFoliage.ts";
+import { foliageWaterMask, generateFoliageCell } from "../../foliage/proceduralFoliage.ts";
 import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
-import { finishWork } from "../../work/cooperativeWork.ts";
-import { buildRiverWaterRibbon } from "../riverRibbon.ts";
 import { editLakeBrushMask, lakeBrushDab, type LakeBrushLayer } from "./lakeBrushMask.ts";
 import { resolveLakeEcosystemAround } from "./lakeEcosystemRules.ts";
-import { riverEcosystemRules, type RiverEcosystemLayerInput } from "./riverEcosystemRules.ts";
-import { riverHabitatSetSteps, sampleRiverSet } from "./riverHabitatSet.ts";
+import { riverEcosystemRules } from "./riverEcosystemRules.ts";
+import { sampleRiverSet } from "./riverHabitatSet.ts";
 import { resolveRiverReaches, riverReachOwner, type RiverReach } from "./riverReaches.ts";
-
-const origin: Vec3 = [0, 0, 0];
-const line = (x: number) => 16 + 5 * Math.sin(x * Math.PI / 48);
-const bed = (x: number, z: number) => (Math.abs(z - line(x)) - 3) / 5;
-
-function habitat(xs: number[], path: (x: number) => number, groundAt: typeof bed) {
-  const points = xs.map((x, i) => ({ id: String(i), position: [x, 0, path(x)] as Vec3, width: 5, falloff: 0 }));
-  const ribbon = buildRiverWaterRibbon({
-    id: "brook", smooth: false, points,
-    segments: points.slice(1).map(({ id }, i) => ({ id: "s" + id, startPointId: String(i), endPointId: id })),
-  }, { surfaceLevel: 0, widthScale: 1, sampleSpacing: 1, heightAt: groundAt });
-  return finishWork(riverHabitatSetSteps({ ribbon, origin, groundAt, body: "brook", terrain: "land", version: 1 }));
-}
-
-const set = habitat(Array.from({ length: 33 }, (_, i) => i * 4 - 16), line, bed);
-function landOf(water: typeof set) {
-  const land = worldTerrainFoliageSurface({ origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] },
-    new TerrainTileMap(), new Map([["brook", water]]));
-  land.heightAt = bed;
-  land.normalAt = () => [0, 1, 0];
-  return land;
-}
-const surface = landOf(set);
-const point = (x: number) => ({ x, z: line(x) });
-const reach: RiverReach = { id: "middle", enabled: true, from: point(32), to: point(64), side: "both" };
-const ecosystem = { enabled: true, seed: 17, bankWidth: 5, reachBlend: 12, density: { bankPlants: 0.8 },
-  layerDensity: [{ layer: "grass", multiplier: 1.25 }] };
-const off = { enabled: false, min: 0, max: 0, falloff: 0 };
-const grass: RiverEcosystemLayerInput = {
-  id: "grass", zone: "bank", foliageType: "grass", density: 1, distance: off, depth: off,
-  cluster: { enabled: false, spacing: 1, radius: 1 }, slope: { min: 0, max: 90, falloff: 0 },
-  noise: { amount: 0, scale: 1 }, edgeScale: 0.7,
-};
-const tree = { ...grass, id: "tree", stand: "grove", keepClear: true,
-  cluster: { enabled: true, spacing: 3, radius: 1.5, centre: true } };
-const layers = [
-  tree, { ...tree, id: "willow" }, { ...grass, id: "roots", attachToStand: "grove" },
-  { ...grass, id: "rocks", cluster: { ...tree.cluster, spacing: 6, radius: 3, packing: 0.75 },
-    around: { layer: "tree", inner: 0.5, outer: 0 } },
-  { ...grass, id: "moss", around: { layer: "rocks", inner: 0.2, outer: 2 } }, grass,
-];
-const type = { ...normalizeFoliageTypeParams({ randomYaw: true }), footprint: Array(16).fill(0.4) };
+import { bed, ecosystem, grass, habitat, landOf, layers, line, origin, point, reach, set, surface, tree, type } from "./riverTestFixture.ts";
 
 function compile(reaches: RiverReach[], profile = layers, brushMask: readonly LakeBrushLayer[] = []) {
   const { spans, problems } = resolveRiverReaches(set, reaches);

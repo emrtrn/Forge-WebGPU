@@ -1,7 +1,8 @@
 import { effectiveComponents, isId, isJsonObject, parseComponentTypeTag, type LevelDoc } from "../../src/core/index.ts";
 import { worldMatrixOf } from "../../src/engine/edit/hierarchy.ts";
 import { foliageTypeParamsOf } from "../../src/engine/foliage/foliageAsset.ts";
-import { foliageRuleDensity, generateFoliageCell, worldTerrainFoliageSurface, type GeneratedFoliageCell } from "../../src/engine/foliage/proceduralFoliage.ts";
+import { foliageRuleCellSize, waterRuleIsFull } from "../../src/engine/foliage/foliageRuleCells.ts";
+import { generateFoliageCell, worldTerrainFoliageSurface, type GeneratedFoliageCell } from "../../src/engine/foliage/proceduralFoliage.ts";
 import { terrainContainsSeed } from "../../src/engine/terrain/puddleBed.ts";
 import { normalizeWorldTerrain } from "../../src/engine/terrain/terrainDefinition.ts";
 import { TerrainTileMap } from "../../src/engine/terrain/terrainHeightQuery.ts";
@@ -12,7 +13,6 @@ import { lakeEcosystemRules, resolveLakeEcosystemAround } from "../../src/engine
 import { buildLakeWaterField } from "../../src/engine/water/ecosystem/lakeWaterField.ts";
 import { lakePlacement } from "../../src/engine/water/lakePlacement.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../src/engine/water/terrainLakeWater.ts";
-import { foliageFullCellSize, foliageRingCellSize } from "../../src/engine/world/foliageRing.ts";
 import type { FoliageTypeData } from "../../src/features/foliage/schema.ts";
 import type { LakeData, LakeEcosystemData, LakeEcosystemProfileData } from "../../src/features/water/schema.ts";
 import { contentPath, type HlodInput } from "../world/hlodInput.ts";
@@ -101,7 +101,7 @@ export async function lakeStats(level: LevelDoc, input: HlodInput,
       for (const { layer, foliageType, rule } of limited.rules) {
         const type = types.get(foliageType);
         if (!type) continue;
-        const size = type.collision && !rule.cluster?.centre ? foliageFullCellSize(type.cullEnd) : foliageRingCellSize(type.cullEnd, foliageRuleDensity(rule));
+        const size = foliageRuleCellSize(rule, type.cullEnd, waterRuleIsFull(rule, type.collision));
         let count = 0;
         for (let cellZ = Math.floor(min[1] / size); cellZ * size <= max[1]; cellZ++) {
           for (let cellX = Math.floor(min[0] / size); cellX * size <= max[0]; cellX++) {
