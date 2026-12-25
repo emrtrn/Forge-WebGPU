@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { lakeWaveParameters } from "./lakeWaves.ts";
-import { causticSway, lakeSwayComponents, oceanSwayComponents, swashAge, swashReach, swashUncoverCycle, SWASH_UPRUSH } from "./shoreSwash.ts";
+import { causticSway, lakeSwayComponents, oceanSwayComponents, SHORE_LINE_SHIFT, shoreLineBand, swashAge, swashReach, swashUncoverCycle, SWASH_UPRUSH } from "./shoreSwash.ts";
 
 test("the swash front slows to a stop at full retreat and at the run-up top", () => {
   for (const top of [0, 0.4, 1]) {
@@ -63,4 +63,26 @@ test("caustics swing back and forth with the surface waves instead of drifting o
   }
   const now = causticSway(1, 1, 3, lakeSwayComponents(waves), 0.2), later = causticSway(1, 1, 53, lakeSwayComponents(waves), 0.2);
   now.forEach((value, i) => expect(later[i]).toBeCloseTo(value, 6));
+});
+
+test("a lake's bays move the film and the water's edge together", () => {
+  const retreat = 0.06;
+  for (const bay of [0, 0.3, 0.7, 1]) {
+    // The water ends where its depth equals the backwash plus the bay (swashWater); the film's front is at s = reach.
+    for (const reach of [-1, -0.6, -0.1]) {
+      const depth = -reach * retreat + bay * SHORE_LINE_SHIFT;
+      expect(shoreLineBand(-depth, bay, retreat)).toBeCloseTo(reach, 9);
+    }
+    // Once the front is past the still line, the ground the bay leaves without water is under the film.
+    expect(shoreLineBand(-bay * SHORE_LINE_SHIFT - 1e-9, bay, retreat)).toBeLessThanOrEqual(0);
+    let last = -Infinity;
+    for (let below = -0.2; below <= 1; below += 0.001) {
+      const s = shoreLineBand(below, bay, retreat);
+      expect(s).toBeGreaterThan(last);
+      last = s;
+    }
+    expect(shoreLineBand(0, bay, retreat)).toBeCloseTo(shoreLineBand(-1e-12, bay, retreat), 6);
+  }
+  // Half the bays climb further than before, half less: the run-up keeps its mean.
+  expect(shoreLineBand(0.8, 0.5, retreat)).toBeCloseTo(0.8, 9);
 });

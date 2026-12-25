@@ -2,6 +2,8 @@ import { Color, DoubleSide, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, 
 import * as TSL from "three/tsl";
 import { createWaterRipples, hash12Node, type WaterRippleInput } from "../materials/waterRipples.ts";
 import type { PuddleReflection } from "../materials/puddle.ts";
+import { WET_GROUND_ROUGHNESS } from "../materials/waterLighting.ts";
+import { setGroundFilm } from "../pipeline/groundFilm.ts";
 import { planarReflectionUv } from "../materials/planarUv.ts";
 import type { OceanCascadeTexture } from "./oceanSimulation.ts";
 import type { createOceanDepth } from "./oceanDepth.ts";
@@ -400,7 +402,9 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   // Foam has a relief of its own; what the water reflects does not bend by it.
   const relief = riverFoam?.get("slope").mul(foamStrength);
   material.normalNode = relief ? normalize(finalNormal.add(cameraViewMatrix.mul(vec4(relief.x.negate(), 0, relief.y.negate(), 0)).xyz)) : finalNormal;
-  material.maskNode = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
+  // Where the wave has drawn back the lake leaves the ground's own normal and reflection alone.
+  const covered = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
+  material.maskNode = lake ? covered.and(shoreEdge.greaterThan(0)) : covered;
   const finalRoughness = mix(ice?.roughness ?? filteredRoughness, 0.68, foam);
   material.roughnessNode = finalRoughness;
   const bodyLight = column?.body(current ? waterSlope.sub(current.slope).add(current.bend)
@@ -427,7 +431,16 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     material.colorNode = ice!.whiteColor.mul(ice!.white).add(bodyLight!.get("scatter").mul(ICE_SCATTER).mul(ice!.open.oneMinus()).mul(ice!.white.oneMinus()));
     material.emissiveNode = lakeFoam(lakeBody);
     const waterOpacity = smoothstep(0, 0.065, shoreEdge);
-    material.opacityNode = lakeCrest ? max(waterOpacity, foam.mul(smoothstep(0, 0.016, shoreEdge)).mul(0.9)) : waterOpacity;
+    const lakeOpacity = (lakeCrest ? max(waterOpacity, foam.mul(smoothstep(0, 0.016, shoreEdge)).mul(0.9)) : waterOpacity).toVar();
+    material.opacityNode = lakeOpacity;
+    // Under a clear edge lies sand the shore wave keeps wet (waterLighting.ts): it reflects the scene, and must go on
+    // doing so into the water, or the surface's edge shows as a line.
+    if (swash && lakeDepthSlope) setGroundFilm(material, {
+      // A log or a stone that comes near the surface is no sand: there the bed is deeper than what is seen.
+      share: lakeOpacity.oneMinus().mul(smoothstep(0.01, 0.03, depth.sub(edgeDepth)).oneMinus()),
+      roughness: mix(0.5, WET_GROUND_ROUGHNESS, ice!.open) as Node<"float">,
+      normal: normalize(cameraViewMatrix.mul(vec4(lakeDepthSlope.x, 1, lakeDepthSlope.y, 0)).xyz) as Node<"vec3">,
+    });
   } else {
     const foamColor = foamLight ? vec3(0.28, 0.34, 0.35) : vec3(0.86, 0.94, 0.93);
     material.colorNode = mix(mix(deep, shallow, transmittance), foamColor, foam);

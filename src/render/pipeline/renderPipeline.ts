@@ -42,6 +42,7 @@ import {
   type ToneMapping,
   type UniformNode,
   type WebGPURenderer,
+  type Material,
 } from "three/webgpu";
 import {
   EnvironmentBRDF,
@@ -85,6 +86,7 @@ import { ssgi, type default as SSGINode } from "three/examples/jsm/tsl/display/S
 import type SSRNode from "three/examples/jsm/tsl/display/SSRNode.js";
 import { traa } from "three/examples/jsm/tsl/display/TRAANode.js";
 import { coverageSsr } from "./coverageSsr.ts";
+import { groundFilmOf } from "./groundFilm.ts";
 import type { LateLayer } from "./lateLayer.ts";
 import type { FrameOutput, OutputToneMapping, PostProcessSettings } from "./output.ts";
 import { planPipeline, type PipelinePlan } from "./pipelinePlan.ts";
@@ -122,16 +124,29 @@ const SSR_MIN_GRAZING = 0.05;
  * user decision 2026-11-26), which keep their environment reflection.
  */
 function ssrWeight(maxRoughness: Node<"float">): F {
-  return Fn((_args: unknown[], builder: { material?: { userData?: Record<string, unknown> } }) => {
-    if (builder.material?.userData?.forgePlanarReflection) return float(0);
-    const nDotV = dot(normalView, positionViewDirection).clamp(1e-4, 1);
-    const reflectance = luminance(EnvironmentBRDF({ dotNV: nDotV, specularColor: specularColorBlended, specularF90, roughness }));
+  return Fn((_args: unknown[], builder: { material?: Material }) => {
+    const ground = groundFilmOf(builder.material);
+    if (builder.material?.userData?.forgePlanarReflection && !ground) return float(0);
+    const rough = ground?.roughness ?? roughness;
+    const nDotV = dot(ground?.normal ?? normalView, positionViewDirection).clamp(1e-4, 1);
+    const reflectance = luminance(EnvironmentBRDF({ dotNV: nDotV, roughness: rough,
+      specularColor: ground ? vec3(0.04) : specularColorBlended, specularF90: ground ? float(1) : specularF90 }));
     const grazing = max(float(1).sub(nDotV.mul(nDotV)), SSR_MIN_GRAZING);
-    const fade = float(1).sub(smoothstep(maxRoughness.mul(SSR_ROUGHNESS_FADE), maxRoughness, roughness));
+    const fade = float(1).sub(smoothstep(maxRoughness.mul(SSR_ROUGHNESS_FADE), maxRoughness, rough));
+    if (ground) return reflectance.div(grazing).min(1).mul(fade).mul(ground.share);
     const solid = float(1).sub(materialAlphaTest.greaterThan(0).select(float(1), float(0)));
     return reflectance.div(grazing).min(1).mul(fade).mul(solid);
   })() as F;
 }
+/** What the scene pass writes beside the colour: the surface's own, or the ground's where a clear film lies on it. */
+const targetNormal = (): V3 => Fn((_args: unknown[], builder: { material?: Material }) => {
+  const ground = groundFilmOf(builder.material);
+  return ground ? mix(normalView, ground.normal, ground.share).normalize() : normalView;
+})() as V3;
+const targetRoughness = (): F => Fn((_args: unknown[], builder: { material?: Material }) => {
+  const ground = groundFilmOf(builder.material);
+  return ground ? mix(roughness, ground.roughness, ground.share) : roughness;
+})() as F;
 /** Match the previous SSGI setup for levels without the group (phase 1 S3 medium). */
 const SSGI_DEFAULTS = { giIntensity: 10, radius: 0, thickness: 1, sliceCount: 2, stepCount: 8 } as const;
 
@@ -241,7 +256,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
   disposables.push(scenePass);
   const targets = new Set(plan.mrt.map((target) => target.name));
   const outputs: Record<string, Node> = { output };
-  if (targets.has("normal")) outputs.normal = packNormalToRGB(normalView);
+  if (targets.has("normal")) outputs.normal = packNormalToRGB(targetNormal());
   if (targets.has("velocity")) outputs.velocity = velocity;
   let reflectionNode: SSRNode | null = null;
   const ssrMaxRoughness = uniform(SSR_DEFAULTS.maxRoughness);
@@ -249,7 +264,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
   /** The Sky Light's PMREM SSR replaces; a change of it rebuilds the pipeline (`render`). */
   const environment = has("ssr") ? scene.environment : null;
   const ssrCamera = { projectionInverse: uniform(new Matrix4()), world: uniform(new Matrix4()), environmentIntensity: uniform(1) };
-  if (targets.has("specular")) outputs.specular = vec2(ssrWeight(ssrMaxRoughness), roughness);
+  if (targets.has("specular")) outputs.specular = vec2(ssrWeight(ssrMaxRoughness), targetRoughness());
   if (targets.has("diffuse")) outputs.diffuse = diffuseColor;
   scenePass.setMRT(mrt(outputs));
   if (targets.has("normal")) scenePass.getTexture("normal").type = UnsignedByteType;

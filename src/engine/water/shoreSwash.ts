@@ -20,6 +20,14 @@ export const OCEAN_SHORE_OMEGA = 2;
 export const OCEAN_SHORE_CYCLES = 1000;
 /** Depth across which the thin shore sheet takes over from the wet terrain. */
 export const OCEAN_FILM_BLEND_DEPTH = 0.048;
+/** Depth (metres) by which a lake's water line stands off its still line at most: the fixed bays along the shore (PLE-13e). */
+export const SHORE_LINE_SHIFT = 0.045;
+/** The same shift in band units on the bank: 4.5 cm of depth on a 1:12 shore. */
+export const SHORE_LINE_BANK_SHIFT = 0.54;
+/** Band units over which the wet film thins out at the lake's moving front on the bank … */
+export const SWASH_FILM_WIDTH = 0.3;
+/** … and with the front fully drawn back, where a unit is only the retreat depth. */
+export const SWASH_FILM_WIDTH_BACK = 1;
 /** A band coordinate that no swash reaches. */
 export const SWASH_OUTSIDE = 1000;
 
@@ -54,6 +62,22 @@ function ease(t: number): number {
 export function swashReach(cycle: number, top: number): number {
   if (cycle < SWASH_UPRUSH) return -1 + (top + 1) * ease(cycle / SWASH_UPRUSH);
   return top - (top + 1) * ease((cycle - SWASH_UPRUSH) / (1 - SWASH_UPRUSH));
+}
+
+/**
+ * A lake's band coordinate with the shore's fixed bays in it: `below` is metres below the still line (negative) or
+ * band units above it, `bay` the local shift in [0, 1]. The water's own edge moves by `bay` × SHORE_LINE_SHIFT of
+ * depth (render/water/shoreSwash.ts `swashWater`), so film and water keep one front. At the still line the shift
+ * only holds the water back, because its surface ends there; up the bank it turns into a run-up that varies about
+ * its old height.
+ */
+export function shoreLineBand(below: number, bay: number, retreat: number): number {
+  if (below < 0) {
+    const shifted = below + bay * SHORE_LINE_SHIFT;
+    return shifted < 0 ? shifted / Math.max(retreat, 1e-4) : shifted / SHORE_LINE_SHIFT * SHORE_LINE_BANK_SHIFT;
+  }
+  const t = Math.min(1, below / 0.6);
+  return below + (bay - 0.5 * t * t * (3 - 2 * t)) * SHORE_LINE_BANK_SHIFT;
 }
 
 /** The cycle fraction at which the backwash uncovers `s`, or null when this wave never reaches it. */

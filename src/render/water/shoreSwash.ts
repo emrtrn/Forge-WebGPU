@@ -7,7 +7,8 @@ import * as TSL from "three/tsl";
 import { lakeWaveTime, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import type { OceanWaves } from "../../engine/water/oceanSpectrum.ts";
 import { lakeSwashPhase, lakeSwayComponents, OCEAN_FILM_BLEND_DEPTH, OCEAN_SHORE_CYCLES, OCEAN_SHORE_OMEGA,
-  oceanSwayComponents, SWASH_UPRUSH, SWASH_VARIATION,
+  oceanSwayComponents, SHORE_LINE_BANK_SHIFT, SHORE_LINE_SHIFT, SWASH_FILM_WIDTH, SWASH_FILM_WIDTH_BACK,
+  SWASH_UPRUSH, SWASH_VARIATION,
   type ShoreWaveSettings, type SwayComponent } from "../../engine/water/shoreSwash.ts";
 import { hash12Node } from "../materials/waterRipples.ts";
 import { oceanWaveGroups } from "./oceanSurf.ts";
@@ -36,6 +37,8 @@ export interface ShoreMotion {
   update(seconds: number): void;
   /** Swash phase (radians, rising with time) and local run-up gain at world XZ. */
   timing(xz: ShaderNode): ShaderNode;
+  /** The lake's fixed bays along the water line, in [0, 1] at world XZ (engine: shoreLineBand). */
+  bay?(xz: ShaderNode): ShaderNode;
   /** Caustic offset (world XZ, metres), the surface height and its quarter-period twin (both in [−1, 1]) at world XZ. */
   sway(xz: ShaderNode): ShaderNode;
 }
@@ -70,6 +73,10 @@ export function createLakeShoreMotion(waves: LakeWaveParameters, origin: readonl
       // Fixed patches stagger arrivals on the bank without sending a front around the lake.
       const patch = noise(local(xz).mul(0.16)).toVar();
       return vec2(phase.add(patch.sub(0.5).mul(TAU * 0.28)), mix(0.65, 1, patch));
+    },
+    bay: (xz) => {
+      const at = local(xz);
+      return smoothstep(0.2, 0.8, mix(noise(at.mul(0.27).add(31.7)), noise(at.mul(1.05).add(vec2(3.1, 11.9))), 0.45));
     },
     sway: (xz) => swayNode(local(xz), time, components, causticSway),
   };
@@ -126,7 +133,16 @@ export function swashWater(motion: ShoreMotion, xz: ShaderNode, coast?: OceanBan
   const front = swashFront(motion, xz, coast);
   const offshore = max(front.reach.negate(), 0).toVar();
   const crestStrength = mix(0.13, 1, front.uprush).mul(front.onBank.oneMinus());
-  return { retreat: offshore.mul(front.retreatDepth).mul(front.fade), uprush: front.uprush, offshore, crestStrength };
+  const washed = offshore.mul(front.retreatDepth).mul(front.fade);
+  return { retreat: motion.bay ? washed.add(motion.bay(xz).mul(SHORE_LINE_SHIFT)) : washed, uprush: front.uprush, offshore, crestStrength };
+}
+
+/** TSL twin of the engine's shoreLineBand. */
+function shoreLineBandNode(below: ShaderNode, bay: ShaderNode, retreat: ShaderNode): ShaderNode {
+  const shifted = below.add(bay.mul(SHORE_LINE_SHIFT)).toVar();
+  return select(below.lessThan(0),
+    select(shifted.lessThan(0), shifted.div(max(retreat, 1e-4)), shifted.mul(SHORE_LINE_BANK_SHIFT / SHORE_LINE_SHIFT)),
+    below.add(bay.sub(smoothstep(0, 0.6, below).mul(0.5)).mul(SHORE_LINE_BANK_SHIFT)));
 }
 
 const noise = TSL.Fn(([p]: ShaderNode[]) => {
@@ -146,7 +162,8 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
   const { foam, foamFade } = motion.settings;
   const front = swashFront(motion, xz, coast);
   const retreat = front.retreatDepth.mul(front.fade);
-  const bandPosition = select(band.lessThan(0), band.div(max(retreat, 1e-4)), band).toVar();
+  const bandPosition = (motion.bay ? shoreLineBandNode(band, motion.bay(xz).toVar(), retreat)
+    : select(band.lessThan(0), band.div(max(retreat, 1e-4)), band)).toVar();
   const pockets = noise(xz.mul(2.1)).toVar();
   // Meter-scale patches vary the reach of the thin film on dry sand, fading to zero at the join with the ocean mesh.
   const s = coast ? bandPosition.add(
@@ -204,8 +221,18 @@ export function swashGround(motion: ShoreMotion, xz: ShaderNode, band: ShaderNod
   const deposit = smoothstep(0, 0.22, select(covered.or(passed), front.top, front.previousTop).sub(s));
   const left = exp(fadeAge.negate()).mul(float(1).sub(film)).mul(deposit)
     .mul(smoothstep(0.4, 0.73, grain.sub(clamp(fadeAge, 0, 2).mul(0.1))));
-  const wet = max(film, exp(fadeAge.div(-3)).mul(deposit));
-  const shoreFade = float(1).sub(smoothstep(0, 1, s));
+  // The film thins out at the moving front instead of ending on it, and what the last wave left stays under it. It
+  // is whole wherever the water's surface stands (the front, or the still line once the front is past it).
+  const dry = Math.max(foamFade, 0.01) * 3;
+  const trace = (seconds: ShaderNode, top: ShaderNode) => exp(max(seconds, 0).div(-dry)).mul(smoothstep(0, SWASH_FILM_WIDTH, top.sub(s)));
+  const width = mix(SWASH_FILM_WIDTH, SWASH_FILM_WIDTH_BACK, clamp(front.reach.negate(), 0, 1)).toVar();
+  const lead = clamp(front.reach.sub(width), width.negate(), 0).toVar();
+  const sheet = select(front.cycle.lessThan(SWASH_UPRUSH), smoothstep(lead, lead.add(width), under.sub(pockets.mul(lead).mul(0.5))),
+    trace(front.cycle.sub(current).mul(motion.period), front.top));
+  const wet = lake ? max(sheet, trace(front.cycle.add(1).sub(previous).mul(motion.period), front.previousTop))
+    : max(film, exp(fadeAge.div(-3)).mul(deposit));
+  // By the bank itself: the field ends at the band's top, whatever the bays do to the front.
+  const shoreFade = float(1).sub(smoothstep(0, 1, lake ? band : s));
   const residue = lake ? left.mul(smoothstep(0, 0.19, s)).mul(0.42) : left.mul(0.75);
   return vec2(wet.mul(shoreFade), clamp(residue.add(edge).mul(foam), 0, 1).mul(shoreFade));
 }
