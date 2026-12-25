@@ -177,6 +177,14 @@ export function roadCoreExclusion(def: WorldTerrainDef, ground: RoadGround): (x:
   };
 }
 
+/** Whether a box can meet any road of the ground, for callers that keep edits out of it. */
+export function roadReach(def: WorldTerrainDef, ground: RoadGround): (box: TerrainWorldBounds) => boolean {
+  const ids = new Set(ground.order);
+  const roads = (def.splines ?? []).filter((s): s is WorldTerrainSpline => s.coordinateSpace === "world" && ids.has(s.id));
+  const network = roadIndex(roads.map(road => roadCorridor(road, Math.SQRT2 * def.spacing)));
+  return box => network.intersects(box);
+}
+
 /** Opt-in only. Unknown history, an edited world or a missing source keeps the saved tiles. */
 export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceRegion[] {
   if (!ground?.order.length || ground.signature !== roadGroundSignature(def)) return [];

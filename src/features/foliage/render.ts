@@ -839,7 +839,9 @@ export default defineRenderBinding({
           // An ecosystem's ring restarts with new water too (the shape's version: moved, re-levelled, terrain edited).
           const version = eco ? surface.version * 1_000_003 + eco.waterVersion : surface.version;
           const generatedGround = surface.generatedGround();
-          const rebuild = !entry.ring || entry.surfaceVersion !== version || entry.generatedGround !== generatedGround;
+          const rebuild = !entry.ring || entry.surfaceVersion !== version;
+          // An edit changed the generated ground: what stands stays until its cell has grown again.
+          const groundChanged = !rebuild && entry.generatedGround !== generatedGround;
           // Drag previews swap the spline array. The edit revision advances on drop, undo and redo.
           const revision = editing?.find(terrainId!)?.session.waterRevision;
           let stripsChanged = false;
@@ -852,7 +854,7 @@ export default defineRenderBinding({
               entry.clearance = { revision, source, key };
             }
           }
-          if (rebuild || eco?.rulesChanged || stripsChanged) {
+          if (rebuild || groundChanged || eco?.rulesChanged || stripsChanged) {
             entry.planned = null;
             // The far map's heights are relative to the datum; the far surface reads world heights.
             // An ecosystem's ring holds its own copy of the terrain in the generators: re-registering the terrain's
@@ -863,7 +865,7 @@ export default defineRenderBinding({
               tiles: surface.tiles, existingTiles: surface.existingTiles,
               global: worldGlobalMap(surface.global, surface.def.origin[1]),
             };
-            if (stripsChanged) {
+            if (stripsChanged || groundChanged) {
               entry.ring?.replaceTerrain(terrain);
               entry.far?.replaceTerrain(terrain);
             }

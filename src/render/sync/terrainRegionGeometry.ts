@@ -24,13 +24,17 @@ export function terrainRegionGeometry(
   def: WorldTerrainDef, source: TerrainRenderSource, regions: readonly SurfaceRegion[], options: TerrainRegionOptions,
   roadDetail?: RoadRenderDetail,
 ) {
-  const baked = options.bakedSources ?? new Set(def.splines?.map(s => s.id));
-  const profiles = regions.filter(r => !baked.has(r.source) && r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing);
+  const select = (from: readonly SurfaceRegion[], bakedSources = options.bakedSources) => {
+    const baked = bakedSources ?? new Set(def.splines?.map(s => s.id));
+    return from.filter(r => !baked.has(r.source) && r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing);
+  };
+  const depth = (from: readonly SurfaceRegion[]) => from.reduce((max, r) => Math.max(max, regionalLodLevels(def.spacing, r.geometrySpacing!)), 0);
+  let profiles = select(regions);
   if (!profiles.length && !options.fixed?.length) return null;
 
-  const query = createSurfaceQuery(profiles);
+  let query = createSurfaceQuery(profiles);
   const local = terrainSourceQueryDef(source);
-  const levels = profiles.reduce((max, r) => Math.max(max, regionalLodLevels(def.spacing, r.geometrySpacing!)), 0);
+  const levels = depth(profiles);
   const spacing = def.spacing / 2 ** levels;
   const range = Math.min(roadDetail?.geometryRange ?? 24 * def.spacing, 24 * def.spacing);
   const placed = new Vector3();
@@ -69,6 +73,16 @@ export function terrainRegionGeometry(
   return {
     grid,
     get lod() { return lod; },
+    /** The same sources after an edit: the grid, and the material reading it, stay. False when they need another grid. */
+    replace(next: readonly SurfaceRegion[], { bakedSources }: TerrainRegionOptions): boolean {
+      const selected = select(next, bakedSources);
+      if (!selected.length || depth(selected) !== levels) return false;
+      profiles = selected;
+      query = createSurfaceQuery(profiles);
+      lod = compile();
+      grid?.invalidate();
+      return true;
+    },
     place(matrix: Matrix4, origin: Vector3) {
       position.setFromMatrixPosition(matrix).add(origin);
       if (position.equals(placed)) return false;

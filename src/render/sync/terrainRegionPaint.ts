@@ -68,7 +68,8 @@ export class TerrainRegionPaint {
     this.input = { deltas, readiness, windows: spans.map(() => new THREE.Vector2()), camera: new THREE.Vector2(), spans, quads };
   }
 
-  setRegions(profiles: readonly SurfaceRegion[]): void {
+  /** `area`: the new sources differ from the old ones only there. */
+  setRegions(profiles: readonly SurfaceRegion[], area?: readonly SurfaceBounds[]): void {
     const next = new Map(profiles.map(region => [region.id, region]));
     for (const id of this.regions.keys()) {
       if (next.has(id)) continue;
@@ -77,7 +78,8 @@ export class TerrainRegionPaint {
     }
     for (const region of next.values()) {
       if (region === this.regions.get(region.id)) continue;
-      for (const bounds of this.index.upsert(region).bounds) this.invalidate(bounds);
+      const { bounds: all } = this.index.upsert(region);
+      for (const bounds of area && this.regions.has(region.id) ? area : all) this.invalidate(bounds);
       this.regions.set(region.id, region);
     }
   }

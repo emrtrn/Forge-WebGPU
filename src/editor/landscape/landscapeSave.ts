@@ -12,6 +12,9 @@
 // A tile made here (Expand, 5d step 4) is written as a new file; a tile file
 // the definition no longer lists (an undone Expand) is deleted.
 //
+// The generated river bed and road surface name the revisions of the tiles and
+// the far map they lie on: what the edits leave of them is written with those.
+//
 // A terrain in engine content or a pack is read only (A9): Save refuses it.
 //
 // `diskChanged`: when the dev server reports a terrain's files changed by
@@ -28,6 +31,8 @@
 
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId, type ChangedFileBody, type SaveClient, type SaveRequestBody } from "../../core/index.ts";
 import type { TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
+import { encodeRiverSurfaceFile } from "../../engine/terrain/riverSurfaceFile.ts";
+import { encodeRoadSurfaceFile } from "../../engine/terrain/roadSurfaceFile.ts";
 import type { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX } from "../../engine/terrain/terrainTypes.ts";
 import { reencodeTerrainTileRange } from "../../engine/terrain/worldTerrainSave.ts";
@@ -80,21 +85,33 @@ export function createLandscapeSave(options: LandscapeSaveOptions): LandscapeSav
     const { snapshot } = capture;
     const parts = terrainPartPaths(path);
     const writes: { path: string; base: string | null; text?: string; staged?: string }[] = [];
+    const tileRevisions: Record<string, string> = {};
+    const stageTile = async (key: string, base: string | null, bytes: Uint8Array): Promise<void> => {
+      const staged = await client.stageBinary(bytes);
+      session.acceptTile(key, staged.revision);
+      tileRevisions[key] = staged.revision;
+      writes.push({ path: parts.tile(key), base, staged: staged.id });
+    };
     for (const tile of snapshot.tiles) {
       const file = session.files.get(tile.key);
       if (!file || (file.revision === null && !file.created)) return { ok: false, message: `Terrain tile ${tile.key}: its revision is unknown; reload the page before saving`, files: 0 };
-      writes.push({ path: parts.tile(tile.key), base: file.created ? null : file.revision, staged: (await client.stageBinary(tile.bytes)).id });
+      await stageTile(tile.key, file.created ? null : file.revision, tile.bytes);
     }
     // Tiles never loaded here, rewritten for the wider range: the disk copy is current.
     for (const key of snapshot.reencode) {
       const read = await options.readFile(parts.tile(key));
       if (!read) return { ok: false, message: `Terrain tile ${key} is missing on disk; cannot widen its range`, files: 0 };
-      const bytes = reencodeTerrainTileRange(key, read.bytes, snapshot.def.heightMin, snapshot.def.heightMax);
-      writes.push({ path: parts.tile(key), base: read.revision, staged: (await client.stageBinary(bytes)).id });
+      await stageTile(key, read.revision, reencodeTerrainTileRange(key, read.bytes, snapshot.def.heightMin, snapshot.def.heightMax));
     }
     // A terrain loaded at once never read its far map (a single tile): the map is derived from the tiles, so the one on disk is replaced as it is now.
     const globalBase = session.globalRevision ?? (await options.readFile(parts.global))?.revision ?? null;
-    writes.push({ path: parts.global, base: globalBase, staged: (await client.stageBinary(snapshot.global)).id });
+    const global = await client.stageBinary(snapshot.global);
+    writes.push({ path: parts.global, base: globalBase, staged: global.id });
+    const { roadSurface, riverSurface } = capture.generated;
+    const onto = <T extends NonNullable<typeof roadSurface | typeof riverSurface>>(part: T): T =>
+      ({ ...part, globalRevision: global.revision, tileRevisions: { ...part.tileRevisions, ...tileRevisions } });
+    if (roadSurface) writes.push({ path: parts.roads, base: session.roadSurfaceRevision, staged: (await client.stageBinary(encodeRoadSurfaceFile(onto(roadSurface)))).id });
+    if (riverSurface) writes.push({ path: parts.rivers, base: session.riverSurfaceRevision, staged: (await client.stageBinary(encodeRiverSurfaceFile(onto(riverSurface)))).id });
     writes.push({ path, base: session.documentRevision, text: stringifyDocument(dataDocument(TerrainAssetType, guid as AssetId, snapshot.def as unknown as Record<string, unknown>)) });
     const deletes = [...capture.deletes].map(([key, base]) => ({ path: parts.tile(key), base }));
     const request: SaveRequestBody = { writes, deletes };
@@ -111,6 +128,8 @@ export function createLandscapeSave(options: LandscapeSaveOptions): LandscapeSav
       session.acknowledge(capture, {
         ...(revision.has(path) ? { document: revision.get(path)! } : {}),
         ...(revision.has(parts.global) ? { global: revision.get(parts.global)! } : {}),
+        ...(revision.has(parts.roads) ? { roads: revision.get(parts.roads)! } : {}),
+        ...(revision.has(parts.rivers) ? { rivers: revision.get(parts.rivers)! } : {}),
         tiles,
       });
       return { ok: true, message: "Saved", files: writes.length + deletes.length };

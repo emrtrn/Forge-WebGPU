@@ -51,7 +51,7 @@ export function pushTerrainPatchStep(
   const restore = (side: "before" | "after"): void => {
     restoreEdited(session);
     const dirty = (side === "after" ? applyTerrainUndoPatches : revertTerrainUndoPatches)(session.world, patches);
-    session.markTiles(dirty.keys());
+    session.markTiles(dirty.keys(), { patches, side });
     // The terrain may have been drawn again since (a rebuilt binding): its current handle re-reads the tiles.
     const drawn = editing.find(actor);
     if (drawn?.session === session) drawn.changed(dirty);

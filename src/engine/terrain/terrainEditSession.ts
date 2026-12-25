@@ -19,8 +19,18 @@
 //   swaps the definition and every tile. A tile with no file yet is `created`
 //   (a save writes it as new); a file the session read whose tile the
 //   definition no longer lists is stale (a save deletes it).
+// - The generated river bed and road surface (Yuzey.8) outlive an edit: where a
+//   vertex differs from the tile as read they give way to the saved ground
+//   (editedGround.ts), so an undo brings them back. They belong to one grid,
+//   layer list and set of splines: another definition leaves them out, and a
+//   tile changed without its patches, or read at another revision, ends them.
 
-import type { TerrainEditWorld } from "./terrainEdit.ts";
+import { editedRiverGround, editedRoadGround, editedTileVertices } from "./editedGround.ts";
+import type { RiverGround } from "./riverGround.ts";
+import type { RiverSurfaceFile } from "./riverSurfaceFile.ts";
+import { roadGroundSignature, type RoadGround } from "./roadGround.ts";
+import type { RoadSurfaceFile } from "./roadSurfaceFile.ts";
+import { captureTerrainTileRect, writeTerrainTileRect, type TerrainEditWorld, type TerrainPatchValues, type TerrainUndoPatch } from "./terrainEdit.ts";
 import type { TerrainGlobalAttributes } from "./terrainRenderSource.ts";
 import type { TerrainHeightFormat } from "./terrainTileCodec.ts";
 import type { TerrainTileData } from "./terrainTypes.ts";
@@ -37,6 +47,14 @@ export interface TerrainTileFile {
   created?: boolean;
 }
 
+/** The generated detail saved beside the tiles. */
+export interface GeneratedSurface {
+  readonly roadSurface?: RoadSurfaceFile | undefined;
+  readonly riverSurface?: RiverSurfaceFile | undefined;
+}
+
+const NO_SURFACE: GeneratedSurface = {};
+
 /** What one save writes, captured before any await. */
 export interface TerrainSaveCapture {
   readonly snapshot: WorldTerrainSaveSnapshot;
@@ -45,6 +63,8 @@ export interface TerrainSaveCapture {
   readonly definition: number;
   /** Files on disk whose tiles the definition no longer lists (an undone Expand): key -> revision read. */
   readonly deletes: ReadonlyMap<string, string>;
+  /** The generated detail left by the edits, with the tile revisions known before this save. */
+  readonly generated: GeneratedSurface;
 }
 
 export class TerrainEditSession {
@@ -67,6 +87,16 @@ export class TerrainEditSession {
   private readonly saved = new Map<string, number>();
   private definitionRevision = 0;
   private savedDefinitionRevision = 0;
+  private generated: GeneratedSurface | null = null;
+  private generatedSignature = 0;
+  /** Revisions the generated detail belongs to, by tile; `accepted` also has those of a save on its way. */
+  private readonly generatedTiles = new Map<string, string>();
+  private readonly accepted = new Set<string>();
+  /** Edited tiles as they were read, while there is generated detail to compare them for. */
+  private readonly originals = new Map<string, TerrainPatchValues>();
+  private readonly masks = new Map<string, { readonly revision: number; readonly mask: Uint8Array | null }>();
+  private shown: { revision: number; surface: GeneratedSurface } | null = null;
+  private fits = { definition: 0, value: true };
 
   constructor(world: TerrainEditWorld, revisions: { readonly document: string | null; readonly global: string | null }) {
     this.world = world;
@@ -77,6 +107,66 @@ export class TerrainEditSession {
   /** A tile read from disk (by the stream or at once). */
   recordTile(key: string, tile: TerrainTileData, format: TerrainHeightFormat, revision: string | null): void {
     this.files.set(key, { format, revision, tile });
+    if (this.generated && revision !== null && !this.accepted.has(`${key}@${revision}`)) this.dropGenerated();
+  }
+
+  /** The generated detail read with the definition; asked for once, before any edit. */
+  setGenerated({ roadSurface, riverSurface }: GeneratedSurface): void {
+    const part = riverSurface ?? roadSurface;
+    if (!part) return;
+    this.generated = { roadSurface, riverSurface };
+    this.generatedSignature = roadGroundSignature(this.world.def);
+    for (const [key, revision] of Object.entries(part.tileRevisions)) {
+      this.acceptTile(key, revision);
+      this.generatedTiles.set(key, revision);
+    }
+  }
+
+  /** A save is about to write tile `key` at `revision`: reading it back does not end the generated detail. */
+  acceptTile(key: string, revision: string): void {
+    this.accepted.add(`${key}@${revision}`);
+  }
+
+  private dropGenerated(): void {
+    this.generated = null;
+    this.originals.clear();
+    this.masks.clear();
+  }
+
+  /** The definition is still the one the generated detail was made for (a stroke never changes that). */
+  get keepsGenerated(): boolean {
+    if (!this.generated) return false;
+    if (this.fits.definition !== this.definitionRevision) {
+      this.fits = { definition: this.definitionRevision, value: roadGroundSignature(this.world.def) === this.generatedSignature };
+    }
+    return this.fits.value;
+  }
+
+  /** The generated detail the live tiles leave. Parts keep their identity until an edit changes them. */
+  generatedSurface(): GeneratedSurface {
+    const { generated } = this;
+    if (!generated) return NO_SURFACE;
+    if (this.shown?.revision === this.geometryRevision) return this.shown.surface;
+    let surface = NO_SURFACE;
+    if (this.keepsGenerated) {
+      const edited = new Map<string, Uint8Array>();
+      for (const [key, original] of this.originals) {
+        const revision = this.revisions.get(key)!, tile = this.edited.get(key)!;
+        let entry = this.masks.get(key);
+        if (entry?.revision !== revision) this.masks.set(key, entry = { revision, mask: editedTileVertices(original, tile) });
+        if (entry.mask) edited.set(key, entry.mask);
+      }
+      const { roadSurface: road, riverSurface: river } = generated, last = this.shown?.surface;
+      const bed = river && editedRiverGround(river.ground, edited);
+      const roads = road && editedRoadGround(this.world.def, road.ground, edited);
+      const parts = {
+        roadSurface: !roads ? undefined : last?.roadSurface && sameRoads(last.roadSurface.ground, roads) ? last.roadSurface : { ...road!, ground: roads },
+        riverSurface: !bed ? undefined : last?.riverSurface && sameBed(last.riverSurface.ground, bed) ? last.riverSurface : { ...river!, ground: bed },
+      };
+      surface = last && parts.roadSurface === last.roadSurface && parts.riverSurface === last.riverSurface ? last : parts;
+    }
+    this.shown = { revision: this.geometryRevision, surface };
+    return surface;
   }
 
   /**
@@ -118,14 +208,30 @@ export class TerrainEditSession {
     return this.revisions.has(key);
   }
 
-  /** Tiles changed (a dab, an undo): they become dirty and pinned. */
-  markTiles(keys: Iterable<string>): void {
+  /**
+   * Tiles changed (a dab, an undo): they become dirty and pinned. `change` is
+   * what was written to them; without it the tile's former ground is unknown
+   * and the generated detail ends.
+   */
+  markTiles(keys: Iterable<string>, change?: { readonly patches: readonly TerrainUndoPatch[]; readonly side: "before" | "after" }): void {
     for (const key of keys) {
+      if (this.generated && !this.originals.has(key)) this.keepOriginal(key, change);
       this.geometryRevision += 1;
       this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
       const tile = this.world.tiles.get(key);
       if (tile) this.edited.set(key, tile);
     }
+  }
+
+  /** The tile as it was before `change`, undone on a copy. */
+  private keepOriginal(key: string, change: Parameters<TerrainEditSession["markTiles"]>[1]): void {
+    const tile = this.world.tiles.get(key);
+    const patches = change?.patches.filter((patch) => patch.key === key) ?? [];
+    if (!tile || patches.length === 0) return this.dropGenerated();
+    const copy = { ...tile, ...captureTerrainTileRect(tile, { x0: 0, z0: 0, x1: tile.size - 1, z1: tile.size - 1 }) };
+    const written = change!.side === "after";
+    for (const patch of written ? patches.reverse() : patches) writeTerrainTileRect(copy, patch.rect, written ? patch.before : patch.after);
+    this.originals.set(key, { heights: copy.heights, weights: copy.weights });
   }
 
   markDefinitionDirty(): void {
@@ -159,23 +265,35 @@ export class TerrainEditSession {
     const deletes = this.staleFiles();
     if (keys.length === 0 && deletes.size === 0 && this.definitionRevision === this.savedDefinitionRevision) return null;
     const snapshot = captureWorldTerrainSave(this.world, keys, this.formats(), this.global ?? undefined);
-    // An authored save replaces the input provenance of a generated overlay.
-    delete snapshot.def.regionalRoads;
-    delete snapshot.def.regionalRivers;
-    return { snapshot, tiles: new Map(keys.map((key) => [key, this.revisions.get(key)!] as const)), definition: this.definitionRevision, deletes };
+    // The definition names only the generated parts this save writes again for its tiles.
+    const { roadSurface, riverSurface } = this.generatedSurface();
+    const tileRevisions = Object.fromEntries(this.generatedTiles);
+    if (!roadSurface) delete snapshot.def.regionalRoads;
+    if (!riverSurface) delete snapshot.def.regionalRivers;
+    const generated = {
+      ...(roadSurface ? { roadSurface: { ...roadSurface, tileRevisions } } : {}),
+      ...(riverSurface ? { riverSurface: { ...riverSurface, tileRevisions } } : {}),
+    };
+    return { generated, snapshot, tiles: new Map(keys.map((key) => [key, this.revisions.get(key)!] as const)), definition: this.definitionRevision, deletes };
   }
 
   /**
    * The capture's files are on disk with these revisions (tile key, `document`,
-   * `global`; a missing one is unchanged). Later tile headers use the saved
+   * `global`, the generated parts; a missing one is unchanged). Later tile headers use the saved
    * height range; tiles edited again since the capture stay dirty.
    */
-  acknowledge(capture: TerrainSaveCapture, revisions: { readonly document?: string | null; readonly global?: string | null; readonly tiles?: ReadonlyMap<string, string | null> }): void {
+  acknowledge(capture: TerrainSaveCapture, revisions: { readonly document?: string | null; readonly global?: string | null; readonly roads?: string; readonly rivers?: string; readonly tiles?: ReadonlyMap<string, string | null> }): void {
     this.world.def.heightMin = capture.snapshot.def.heightMin;
     this.world.def.heightMax = capture.snapshot.def.heightMax;
     if (revisions.document !== undefined) this.documentRevision = revisions.document;
     if (revisions.global !== undefined) this.globalRevision = revisions.global;
+    if (revisions.roads !== undefined) this.roadSurfaceRevision = revisions.roads;
+    if (revisions.rivers !== undefined) this.riverSurfaceRevision = revisions.rivers;
     for (const [key, revision] of revisions.tiles ?? []) {
+      if (revision !== null && this.generated) {
+        this.acceptTile(key, revision);
+        this.generatedTiles.set(key, revision);
+      }
       const file = this.files.get(key);
       if (file) {
         file.revision = revision;
@@ -188,4 +306,19 @@ export class TerrainEditSession {
       if (this.revisions.get(key) === revision) this.saved.set(key, revision);
     }
   }
+}
+
+/** The rows follow from the vertices the edits hold. */
+function sameRoads(a: RoadGround, b: RoadGround): boolean {
+  return a === b || JSON.stringify(a.protectedVertices) === JSON.stringify(b.protectedVertices);
+}
+
+function sameBed(a: RiverGround, b: RiverGround): boolean {
+  if (a === b) return true;
+  const same = <T extends Int16Array | Uint16Array>(x: ReadonlyMap<number, T> | undefined, y: ReadonlyMap<number, T> | undefined) =>
+    x?.size === y?.size && [...x ?? []].every(([key, block]) => {
+      const other = y!.get(key);
+      return other === block || (other !== undefined && block.every((value, i) => value === other[i]));
+    });
+  return same(a.blocks, b.blocks) && same(a.paint?.blocks, b.paint?.blocks);
 }

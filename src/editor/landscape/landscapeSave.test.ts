@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { SaveClient, SaveRequestBody, SaveResponseBody } from "../../core/index.ts";
-import { applyTerrainBrush, createTerrainEditWorld } from "../../engine/terrain/terrainEdit.ts";
+import { riverGroundAt, riverGroundSignature, RIVER_BLOCK_CELLS, RIVER_BLOCK_SAMPLES } from "../../engine/terrain/riverGround.ts";
+import { decodeRiverSurfaceFile } from "../../engine/terrain/riverSurfaceFile.ts";
+import { applyTerrainBrush, createTerrainEditWorld, revertTerrainUndoPatches } from "../../engine/terrain/terrainEdit.ts";
 import { createTerrainEditing } from "../../engine/terrain/terrainEditing.ts";
 import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
 import { decodeTerrainTile } from "../../engine/terrain/terrainTileCodec.ts";
@@ -80,6 +82,68 @@ describe("saving edited terrains (plan 5d step 2)", () => {
     edit.markTiles(["0_0"]);
     await save.save();
     expect(saves[1]!.writes[0]!.base).toBe(`n${"content/terrain/hill.tiles/0_0.tile.bin".length}`.padEnd(16, "0"));
+  });
+
+  test("a stroke gives up the river's detail under itself alone, an undo brings it back", async () => {
+    const edit = session();
+    const { def } = edit.world, revision = (n: number) => String(n).padStart(16, "0");
+    def.regionalRivers = 1;
+    // A trench all along both tiles, zero on the outer block edges.
+    const stride = RIVER_BLOCK_CELLS + 1, columns = 2 * def.tileQuads / 4, blocks = new Map<number, Int16Array>();
+    for (let x = 0; x < columns; x++) {
+      const block = new Int16Array(RIVER_BLOCK_SAMPLES);
+      for (let z = 1; z < RIVER_BLOCK_CELLS; z++) for (let i = 0; i < stride; i++) {
+        if ((x || i) && (x < columns - 1 || i < stride - 1)) block[z * stride + i] = -301;
+      }
+      blocks.set(4 * columns + x, block);
+    }
+    edit.setGenerated({ riverSurface: { version: 1, ground: { signature: riverGroundSignature(def), spacing: def.spacing / 4, blocks },
+      globalRevision: revision(9), tileRevisions: { "0_0": revision(1), "1_0": revision(2) } } });
+    edit.riverSurfaceRevision = "river";
+    const whole = edit.generatedSurface();
+    const editing = createTerrainEditing();
+    editing.session(GUID, () => edit);
+    const saves: SaveRequestBody[] = [], staged: Uint8Array[] = [];
+    const saved = (request: SaveRequestBody): SaveResponseBody => ({ status: "saved", warnings: [], files: request.writes.map((write) => ({ path: write.path, revision: revision(7) })) });
+    const files = client(saved, saves, staged);
+    files.stageBinary = async (bytes) => { staged.push(bytes); return { id: String(staged.length - 1), size: bytes.length, revision: revision(100 + staged.length) }; };
+    const save = createLandscapeSave({ editing, client: files, documentPath: () => DOCUMENT, writable: () => true, readFile: async () => null });
+    const [ox, , oz] = def.origin, z = oz + 18, seam = ox + def.tileQuads;
+    const dab = (x: number) => {
+      const { dirty, patches } = applyTerrainBrush(edit.world, { mode: "raise", x, z, radius: 3, strength: 0.5, falloff: 1 });
+      edit.markTiles(dirty.keys(), { patches, side: "after" });
+      return patches;
+    };
+    // On the seam of the two tiles.
+    const patches = dab(seam);
+    await save.save();
+    const write = (n: number) => saves[n]!.writes.find(({ path }) => path === "content/terrain/hill.rivers.bin")!;
+    expect(write(0).base).toBe("river");
+    const read = (n: number) => decodeRiverSurfaceFile(staged[Number(write(n).staged)]!, def);
+    const file = read(0), at = riverGroundAt(file.ground);
+    const stagedAs = (path: string) => revision(101 + Number(saves[0]!.writes.find((entry) => entry.path.endsWith(path))!.staged));
+    expect(file.tileRevisions).toEqual({ "0_0": stagedAs("0_0.tile.bin"), "1_0": stagedAs("1_0.tile.bin") });
+    expect(file.globalRevision).toBe(stagedAs(".global.bin"));
+    // Untouched ground is as it was, two cells from the dab and at the far ends; the fade between is continuous.
+    for (const x of [ox + 1, seam - 4, seam + 4, ox + 126]) expect(at(x, z)).toBeCloseTo(-0.301, 6);
+    expect([seam - 1, seam, seam + 1].map((x) => Math.abs(at(x, z)))).toEqual([0, 0, 0]);
+    for (let x = seam - 5; x < seam + 5; x += 0.25) expect(Math.abs(at(x + 0.25, z) - at(x, z))).toBeLessThan(0.08);
+    // A stroke off the river leaves the very same ground: nothing is built again for it.
+    const live = edit.generatedSurface();
+    const { dirty, patches: aside } = applyTerrainBrush(edit.world, { mode: "raise", x: ox + 30, z: oz + 45, radius: 3, strength: 0.5, falloff: 1 });
+    edit.markTiles(dirty.keys(), { patches: aside, side: "after" });
+    expect(edit.generatedSurface()).toBe(live);
+    // The undo, after a save, restores the generated bed whole.
+    edit.markTiles(revertTerrainUndoPatches(edit.world, patches).keys(), { patches, side: "before" });
+    expect(edit.generatedSurface().riverSurface!.ground).toEqual(whole.riverSurface!.ground);
+    await save.save();
+    expect(read(1).ground.blocks).toEqual(blocks);
+    expect(write(1).base).toBe(revision(7));
+    // A tile read back as this editor wrote it is no surprise; another writer's is.
+    edit.recordTile("1_0", edit.world.tiles.get("1_0")!, "f32", file.tileRevisions["1_0"]!);
+    expect(edit.generatedSurface().riverSurface).toBeDefined();
+    edit.recordTile("1_0", edit.world.tiles.get("1_0")!, "f32", "f".repeat(16));
+    expect(edit.generatedSurface().riverSurface).toBeUndefined();
   });
 
   test("Expand (5d step 4): new tiles are written as new files; after its undo, Save deletes them", async () => {

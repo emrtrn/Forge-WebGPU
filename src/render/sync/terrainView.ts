@@ -56,6 +56,7 @@ import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } fr
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS } from "../../engine/terrain/regionalPaint.ts";
+import type { TerrainWorldBounds } from "../../engine/terrain/terrainTypes.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
 import { geologyOverlaySize, rasterizeGeologyOverlay, type GeologyView } from "../../engine/terrain/geologyOverlay.ts";
 import { TerrainSlotPool } from "../../engine/terrain/terrainSlotPool.ts";
@@ -406,8 +407,11 @@ export class TerrainView {
     if (this.generatedRegions) this.setSurfaceRegions(this.generatedRegions.regions, this.generatedRegions.options);
   }
 
-  /** Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them. */
-  setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}): void {
+  /**
+   * Replace the opt-in world profiles and fixed beds for the next update. An empty list clears them.
+   * `area`: only the sources' content changed, and only there (an edit); what is drawn elsewhere stays.
+   */
+  setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}, area?: readonly TerrainWorldBounds[]): void {
     const { roadLayer: _discardedRoadLayer, ...otherOptions } = options;
     this.generatedRegions = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit) ? { regions, options } : undefined;
     const detail = this.generatedRegions ? this.roadDetail : undefined;
@@ -415,7 +419,7 @@ export class TerrainView {
       ? () => this.setSurfaceRegions(regions.filter(r => !r.discardOnEdit), otherOptions)
       : undefined;
     const previous = this.regional;
-    const next = terrainRegionGeometry(this.def, this.source, regions, options, detail);
+    const next = area && previous?.replace(regions, options) ? previous : terrainRegionGeometry(this.def, this.source, regions, options, detail);
     const priorPaint = this.regionalPaint;
     const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
     const paint = regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
@@ -424,7 +428,7 @@ export class TerrainView {
       : priorPaint.input.spans === REGIONAL_PAINT_SPANS && priorPaint.input.quads === REGIONAL_PAINT_QUADS);
     this.regionalPaint = paint.length ? (reusePaint ? priorPaint : new TerrainRegionPaint(this.def, this.source,
       bounds => this.surfaceCache?.invalidate(bounds), detail?.paintSpans, detail?.paintQuads)) : null;
-    this.regionalPaint?.setRegions(paint);
+    this.regionalPaint?.setRegions(paint, area);
     this.regional = next;
     if (!!previous !== !!next) {
       const geometry = this.mesh.geometry;
@@ -438,8 +442,9 @@ export class TerrainView {
         ...(options.roadLayer === undefined ? {} : { roadLayer: options.roadLayer }) };
       this.surfaceCache?.invalidate(null);
     }
-    if (previous?.grid || next?.grid || !!previous !== !!next || changed) this.rebuildMaterial();
-    previous?.grid?.dispose();
+    const swapped = previous !== next;
+    if ((swapped && (previous?.grid || next?.grid || !!previous !== !!next)) || changed) this.rebuildMaterial();
+    if (swapped) previous?.grid?.dispose();
     if (priorPaint !== this.regionalPaint) priorPaint?.dispose();
     if (previous || next) this.selectionDirty = true;
   }
@@ -631,16 +636,17 @@ export class TerrainView {
    * edit): its slot, the neighbours' normals along the seam, the node bounds and
    * the far map follow (Forge's TerrainRenderer.updateTile). A game's own ground
    * (`replaced`) comes as a new tile object and leaves the generated rivers and
-   * roads standing; an edit of the terrain itself puts them out of date.
+   * roads standing. So does an edit session (`kept`), which gives the detail its
+   * edits leave through `setSurfaceRegions`. Any other edit puts them out of date.
    */
-  updateTile(key: string, rect: TerrainVertexRect, replaced = false): void {
+  updateTile(key: string, rect: TerrainVertexRect, source: "edited" | "kept" | "replaced" = "edited"): void {
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;
-    if (!replaced) this.discardGeneratedSurface();
+    if (source === "edited") this.discardGeneratedSurface();
     this.regional?.grid?.invalidate();
     invalidateTerrainTileRange(tile);
-    if (replaced) this.bounds.refreshTile(key);
+    if (source === "replaced") this.bounds.refreshTile(key);
     else this.bounds.updateTile(key, rect);
     if (this.uploaded.has(key)) this.uploadTile(key, this.pool.slotOf(key)!, rect);
     else if (this.regionalPaint) this.invalidateSurface(key, rect, false);

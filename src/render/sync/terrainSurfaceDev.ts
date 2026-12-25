@@ -22,11 +22,11 @@ export async function paintSurfaceDab(tagged: TaggedTerrainView, edit: EditableT
       if (!tile) throw new Error(`Paint dab tile ${key} is not resident`);
       tiles.set(key, tile);
     }
-    const { dirty } = applyTerrainBrush(edit?.session.world ?? { def, tiles, tile: (tx, tz) => view.source.tile(tx, tz) },
+    const { dirty, patches } = applyTerrainBrush(edit?.session.world ?? { def, tiles, tile: (tx, tz) => view.source.tile(tx, tz) },
       { x, z, radius, strength: 1, falloff: 1, mode: "paint", layer });
     if (!dirty.size) throw new Error(`Paint dab changed no vertices at ${x}, ${z}`);
     if (edit) {
-      edit.session.markTiles(dirty.keys());
+      edit.session.markTiles(dirty.keys(), { patches, side: "after" });
       edit.changed(dirty);
     } else {
       for (const [key, rect] of dirty) view.updateTile(key, rect);

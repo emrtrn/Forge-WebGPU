@@ -3,10 +3,13 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeWorldTerrain } from "../../src/engine/terrain/terrainDefinition.ts";
+import { decodeRiverSurfaceFile, encodeRiverSurfaceFile } from "../../src/engine/terrain/riverSurfaceFile.ts";
+import { decodeRoadSurfaceFile, encodeRoadSurfaceFile } from "../../src/engine/terrain/roadSurfaceFile.ts";
 import { applyTerrainBrush, createTerrainEditWorld } from "../../src/engine/terrain/terrainEdit.ts";
+import { TerrainEditSession } from "../../src/engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../src/engine/terrain/terrainLoader.ts";
-import { terrainGlobalMapPath, terrainTilePath } from "../../src/engine/terrain/terrainTypes.ts";
-import { captureWorldTerrainSave } from "../../src/engine/terrain/worldTerrainSave.ts";
+import { TERRAIN_DEF_SUFFIX, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, terrainGlobalMapPath, terrainTilePath } from "../../src/engine/terrain/terrainTypes.ts";
+import { fileRevision } from "../../tools/assets/revision.ts";
 import type { Pose } from "./lakeMeasurePage.ts";
 import { REPO_ROOT } from "./renderPaths.ts";
 
@@ -49,21 +52,31 @@ export function loadRiverTerrain(project: string, level: string) {
 // headlands flank the G2 shelf. G3 has a submerged ledge alongside the run.
 function prepareShallows(project: string, level: string) {
   const { path, document, def, tiles } = loadRiverTerrain(project, level);
+  const part = (suffix: string) => path.slice(0, -TERRAIN_DEF_SUFFIX.length) + suffix;
   const world = createTerrainEditWorld(def, tiles.values());
-  const dirty = new Set<string>();
+  // As the editor saves it: the generated bed gives way only under the dabs.
+  const session = new TerrainEditSession(world, { document: null, global: null });
+  session.setGenerated({
+    ...(def.regionalRoads ? { roadSurface: decodeRoadSurfaceFile(readFileSync(part(TERRAIN_ROADS_SUFFIX)), def) } : {}),
+    ...(def.regionalRivers ? { riverSurface: decodeRiverSurfaceFile(readFileSync(part(TERRAIN_RIVERS_SUFFIX)), def) } : {}),
+  });
+  for (const [key, tile] of tiles) session.recordTile(key, world.tiles.get(key)!, tile.heightFormat, null);
   const flatten = (x: number, z: number, radius: number, height: number) => {
-    const changes = applyTerrainBrush(world, { mode: "flatten", x, z, radius, strength: 1, falloff: 0.45,
+    const { dirty, patches } = applyTerrainBrush(world, { mode: "flatten", x, z, radius, strength: 1, falloff: 0.45,
       flattenTargetHeight: height - def.origin[1] });
-    for (const key of changes.dirty.keys()) dirty.add(key);
+    session.markTiles(dirty.keys(), { patches, side: "after" });
   };
   flatten(44, 60, 5, 8.55);
   flatten(44, 54, 4.5, 9.45);
   flatten(44, 66, 4.5, 9.25);
   for (let z = 220; z <= 232; z += 2) flatten(62, z, 3, 5.02 - (z - 220) * 0.014);
-  const saved = captureWorldTerrainSave(world, dirty, new Map([...tiles].map(([key, tile]) => [key, tile.heightFormat])));
-  // As in TerrainEditSession.capture, the generated overlays predate these edits.
-  delete saved.def.regionalRoads;
-  delete saved.def.regionalRivers;
+  const { snapshot: saved, generated: { roadSurface, riverSurface } } = session.capture()!;
+  const revisions = {
+    globalRevision: fileRevision(saved.global),
+    tileRevisions: { ...(riverSurface ?? roadSurface)?.tileRevisions, ...Object.fromEntries(saved.tiles.map(({ key, bytes }) => [key, fileRevision(bytes)])) },
+  };
+  if (roadSurface) writeFileSync(part(TERRAIN_ROADS_SUFFIX), encodeRoadSurfaceFile({ ...roadSurface, ...revisions }));
+  if (riverSurface) writeFileSync(part(TERRAIN_RIVERS_SUFFIX), encodeRiverSurfaceFile({ ...riverSurface, ...revisions }));
   for (const { key, bytes } of saved.tiles) writeFileSync(terrainTilePath(path, key), bytes);
   writeFileSync(terrainGlobalMapPath(path), saved.global);
   writeFileSync(path, JSON.stringify({ ...document, data: saved.def }, null, 2) + "\n");

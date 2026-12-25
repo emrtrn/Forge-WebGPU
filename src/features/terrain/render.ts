@@ -52,6 +52,9 @@
 //   Landscape view mode (lit / height / slope / layer) is the editing
 //   service's setting, passed to the view each frame; only an editor view has
 //   it compiled in. Landscape also reads the view's live paint surface state.
+// - The generated river bed and road surface of an edited terrain are what its
+//   session leaves of them (Yuzey.8): shown to the view, the colliders, the
+//   water and the planting together, once the strokes rest (GROUND_REST_MS).
 // - Spline meshes (5d step 5, INV-G21): the definition's road meshes are made
 //   when the terrain is drawn (render/sync/roadMeshes.ts), in the game and the
 //   editor alike; `splinesChanged` and edits of the ground under an aligned
@@ -74,10 +77,10 @@ import { positionWorld } from "three/tsl";
 import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import { raycastTerrain, terrainFaceNormalAt, terrainSmoothNormalAt } from "../../engine/terrain/terrainHeightQuery.ts";
-import { createTerrainEditWorld } from "../../engine/terrain/terrainEdit.ts";
+import { createTerrainEditWorld, type TerrainDirtyRect } from "../../engine/terrain/terrainEdit.ts";
 import { surfaceViewColors, TerrainEditingKey, type EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { geologyPaintColor } from "../../engine/terrain/geologyOverlay.ts";
-import { TerrainEditSession } from "../../engine/terrain/terrainEditSession.ts";
+import { TerrainEditSession, type GeneratedSurface } from "../../engine/terrain/terrainEditSession.ts";
 import { validateTerrainTile } from "../../engine/terrain/terrainLoader.ts";
 import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { ROAD_RENDER_DETAIL } from "../../engine/terrain/roadRenderQuality.ts";
@@ -89,7 +92,7 @@ import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
-import { parseTileKey, terrainTileWorldSize, type TerrainTileData } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, terrainTileWorldSize, type TerrainTileData, type TerrainWorldBounds } from "../../engine/terrain/terrainTypes.ts";
 import { KeptRegionsKey } from "../../engine/world/keptRegions.ts";
 import type { StreamingSource } from "../../engine/world/streamingPolicy.ts";
 import { worldTerrainExtent } from "../../engine/terrain/worldTerrainActor.ts";
@@ -133,6 +136,9 @@ export function terrainPickSurface(terrain: Pick<LoadedTerrain, "def">, view: Te
     },
   };
 }
+
+/** Generated detail is made again this long after the last dab: roads compile and rivers rebuild on it. */
+const GROUND_REST_MS = 200;
 
 interface Placed {
   readonly actor: ActorId;
@@ -200,14 +206,18 @@ export default defineRenderBinding({
       if (!editing) return null;
       let session: TerrainEditSession;
       try {
-        session = editing.session(guid, () => new TerrainEditSession(createTerrainEditWorld(terrain.def, []), terrain.revisions));
+        session = editing.session(guid, () => {
+          const made = new TerrainEditSession(createTerrainEditWorld(terrain.def, []), terrain.revisions);
+          made.setGenerated(terrain);
+          made.roadSurfaceRevision = terrain.roadSurfaceRevision ?? null;
+          made.riverSurfaceRevision = terrain.riverSurfaceRevision ?? null;
+          return made;
+        });
       } catch (error) {
         console.warn(`forge render: terrain ${guid} cannot be edited`, error);
         return null;
       }
       session.global ??= cloneGlobal(terrain.global);
-      session.roadSurfaceRevision = terrain.roadSurfaceRevision ?? null;
-      session.riverSurfaceRevision = terrain.riverSurfaceRevision ?? null;
       const { tiles } = session.world;
       // What a former binding's stream left is read again; edited tiles stay.
       for (const tileKey of [...tiles.keys()]) if (!session.edited.has(tileKey)) tiles.delete(tileKey);
@@ -256,14 +266,38 @@ export default defineRenderBinding({
       let activeGround: GeneratedGround | undefined;
       // The regional paint needs two fragment samplers beyond the WebGL2 terrain budget.
       // Keep the saved geometry, paint and contact surface together on that backend.
-      if ((terrain.roadSurface || terrain.riverSurface) && ctx.computeRenderer) {
+      const generated = (): GeneratedSurface => session ? session.generatedSurface() : terrain;
+      // World boxes edited since the detail was last given out.
+      let editedAreas: TerrainWorldBounds[] = [];
+      const editedArea = (tileKey: string, { x0, z0, x1, z1 }: TerrainDirtyRect): void => {
+        const { x, z } = parseTileKey(tileKey)!, [ox, , oz] = def.origin, q = def.tileQuads;
+        // An edited vertex reaches one cell further.
+        editedAreas.push({
+          minX: ox + (x * q + x0 - 1) * def.spacing, minZ: oz + (z * q + z0 - 1) * def.spacing,
+          maxX: ox + (x * q + x1 + 1) * def.spacing, maxZ: oz + (z * q + z1 + 1) * def.spacing,
+        });
+      };
+      if ((generated().roadSurface || generated().riverSurface) && ctx.computeRenderer) {
         view.setRoadDetail(ROAD_RENDER_DETAIL[quality.terrainRoadDetail]);
         let applied = false;
         let previousDecks: readonly ActorId[] = [];
         let foliageDecks: readonly ActorId[] = [];
+        let shown: GeneratedSurface = {};
+        let revision = session?.waterRevision;
+        let restsAt = 0;
         entry.syncRoadSurface = () => {
-          const { roadSurface: surface, riverSurface } = terrain;
-          if ((!surface && !riverSurface) || (session && (session.waterRevision !== 0 || view.mesh.position.lengthSq() > 0))) {
+          const moved = session !== null && view.mesh.position.lengthSq() > 0;
+          if (applied && !moved && session) {
+            const now = performance.now();
+            if (session.waterRevision !== revision) {
+              revision = session.waterRevision;
+              restsAt = now + GROUND_REST_MS;
+            }
+            if (now < restsAt && session.keepsGenerated) return;
+          }
+          const surfaces = generated();
+          const { roadSurface: surface, riverSurface } = surfaces;
+          if (moved || (!surface && !riverSurface)) {
             if (applied) {
               view.discardGeneratedSurface();
               entry.residency?.setRoadRegions([]);
@@ -272,6 +306,7 @@ export default defineRenderBinding({
             }
             applied = false;
             activeGround = undefined;
+            editedAreas = [];
             return;
           }
           const bridges = surface?.bridges ?? [];
@@ -287,17 +322,20 @@ export default defineRenderBinding({
             return !actor || roadDeckPlacement(actor)?.revision === bridge.revision;
           });
           const plantedIds = plantedDecks.map(b => b.actor);
-          if (!activeGround || plantedIds.length !== foliageDecks.length || plantedIds.some((id, i) => id !== foliageDecks[i])) {
+          const edited = shown.roadSurface !== surface || shown.riverSurface !== riverSurface;
+          if (!activeGround || edited || plantedIds.length !== foliageDecks.length || plantedIds.some((id, i) => id !== foliageDecks[i])) {
             activeGround = { ...river, ...(surface ? { road: { ...surface.ground, bridgeDecks: plantedDecks.map(b => b.deck) } } : {}) };
             foliageDecks = plantedIds;
           }
           const ids = activeDecks.map(b => b.actor);
-          if (applied && ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i])) return;
+          if (applied && !edited && ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i])) return;
           const roadLayer = surface ? def.layers.findIndex(l => l.id === surface.layer) : -1;
           const ground = { ...river, ...(surface && roadLayer >= 0 ? { road: { ...surface.ground, bridgeDecks: activeDecks.map(b => b.deck) } } : {}) };
           const regions = generatedRegions(def, ground);
           if (regions.length) {
-            view.setSurfaceRegions(regions, ground.road ? { roadLayer } : {});
+            // The strokes alone changed it: only their ground is made again.
+            const sameDecks = ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i]);
+            view.setSurfaceRegions(regions, ground.road ? { roadLayer } : {}, applied && sameDecks && editedAreas.length ? editedAreas : undefined);
             const previous = collisionWorker;
             collisionWorker = null;
             if (entry.stream && def.collision && regions.some(r => r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing)) {
@@ -308,6 +346,8 @@ export default defineRenderBinding({
             previous?.dispose();
           }
           applied = true;
+          shown = surfaces;
+          editedAreas = [];
           previousDecks = ids;
         };
       }
@@ -339,7 +379,7 @@ export default defineRenderBinding({
           view.refreshTile(tile);
         },
         groundChanged: (dirty) => {
-          for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect, true);
+          for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect, "replaced");
           entry.roads?.groundChanged(dirty.keys());
         },
         warn: (message) => console.warn(`forge render: terrain ${actor.name}: ${message}`),
@@ -403,12 +443,14 @@ export default defineRenderBinding({
           },
           changed: (dirty) => {
             entry.syncRoadSurface?.();
-            for (const [tileKey, rect] of dirty) view.updateTile(tileKey, rect);
+            for (const [tileKey, rect] of dirty) {
+              editedArea(tileKey, rect);
+              view.updateTile(tileKey, rect, "kept");
+            }
             entry.roads?.groundChanged(dirty.keys());
           },
           splinesChanged: () => {
             entry.syncRoadSurface?.();
-            view.discardGeneratedSurface();
             entry.roads?.rebuild();
           },
           roads: () => entry.roads?.stats() ?? { chunks: 0, pieces: 0, triangles: 0, problems: [], building: false },

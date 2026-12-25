@@ -217,7 +217,7 @@ export function createTerrainHeightmapPatches(world: TerrainEditWorld, heights: 
   });
 }
 
-function writeRect(tile: TerrainTileData, rect: TerrainDirtyRect, values: TerrainPatchValues): void {
+export function writeTerrainTileRect(tile: TerrainTileData, rect: TerrainDirtyRect, values: TerrainPatchValues): void {
   const width = rect.x1 - rect.x0 + 1;
   const count = width * (rect.z1 - rect.z0 + 1);
   for (let z = rect.z0; z <= rect.z1; z += 1) {
@@ -512,7 +512,7 @@ function restorePatches(world: TerrainEditWorld, patches: readonly TerrainUndoPa
   const ordered = side === "before" ? [...patches].reverse() : patches;
   for (const patch of ordered) {
     const tile = world.tiles.get(patch.key)!;
-    writeRect(tile, patch.rect, patch[side]);
+    writeTerrainTileRect(tile, patch.rect, patch[side]);
     refreshSummary(world, patch.key, tile);
     dirty.set(patch.key, dirty.has(patch.key) ? mergeTerrainDirtyRects(dirty.get(patch.key)!, patch.rect) : patch.rect);
   }

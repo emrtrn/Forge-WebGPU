@@ -30,7 +30,7 @@ import {
   applyTerrainBrush,
   createTerrainPaintAccumulator,
   type TerrainBrush,
-  type TerrainDirtyRect,
+  type TerrainBrushResult,
   type TerrainPaintAccumulator,
   type TerrainUndoPatch,
 } from "../../engine/terrain/terrainEdit.ts";
@@ -201,17 +201,17 @@ export function createLandscapeTool(options: LandscapeToolOptions): LandscapeToo
   /** Writes one dab into the session's world; the view re-reads the changed tiles. */
   const applyBrush = (current: Stroke, brush: TerrainBrush): void => {
     restoreEdited(current.session);
-    let dirty: Map<string, TerrainDirtyRect>;
+    let result: TerrainBrushResult;
     try {
-      const result = applyTerrainBrush(current.session.world, brush, { paint: current.paint });
+      result = applyTerrainBrush(current.session.world, brush, { paint: current.paint });
       current.patches.push(...result.patches);
-      dirty = result.dirty;
     } catch (error) {
       status(`Terrain brush failed: ${error instanceof Error ? error.message : String(error)}`, "error");
       return;
     }
+    const { dirty, patches } = result;
     if (dirty.size === 0) return;
-    current.session.markTiles(dirty.keys());
+    current.session.markTiles(dirty.keys(), { patches, side: "after" });
     current.terrain.changed(dirty);
   };
 

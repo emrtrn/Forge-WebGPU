@@ -49,8 +49,9 @@ export async function findWaterTerrain(ctx: RenderBindingContext, terrainActor: 
       ground() {
         const live = terrainSurface(ctx.scene, actor.id);
         if (live) return live.generatedGround();
-        const road = data.roadSurface?.ground, river = data.riverSurface?.ground;
-        if (!ctx.computeRenderer || session?.waterRevision || (!road && !river)) return undefined;
+        const { roadSurface, riverSurface } = session?.generatedSurface() ?? data;
+        const road = roadSurface?.ground, river = riverSurface?.ground;
+        if (!ctx.computeRenderer || (!road && !river)) return undefined;
         return { ...(river ? { river } : {}), ...(road ? { road } : {}) };
       },
       release() { reader.dispose(); releaseResource(); },
