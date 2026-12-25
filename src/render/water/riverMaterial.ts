@@ -7,17 +7,17 @@
 
 import type { Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
+import { riverWaveTime, WAVE_CYCLE, type RiverWaveSettings } from "../../engine/water/riverWaves.ts";
 import { waterMicroSlope, waterNoise, type InlandWaterLook } from "./inlandWater.ts";
+import { createRiverWaveNodes } from "./riverWaveNodes.ts";
 import type { createRiverWakes } from "./riverWakes.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
-const { attribute, clamp, cos, dFdx, dFdy, dot, exp, float, Fn, length, max, min, mix, sin, smoothstep, texture, vec2, vec3 } = TSL;
+const { attribute, clamp, cos, dFdx, dFdy, exp, float, Fn, length, max, mix, sin, smoothstep, texture, vec2, vec3 } = TSL;
 
-export interface RiverMaterialOptions extends InlandWaterLook {
-  readonly flowSpeed: number;
-  readonly waveHeight: number;
+export interface RiverMaterialOptions extends InlandWaterLook, RiverWaveSettings {
   readonly bankFoam: number;
   readonly obstacleFoam: number;
   readonly driftFoam: number;
@@ -25,12 +25,6 @@ export interface RiverMaterialOptions extends InlandWaterLook {
   readonly wakes: ReturnType<typeof createRiverWakes> | null;
   readonly hasFalls: boolean;
 }
-
-/** Wavelength in metres, degrees from the current, weight, and speed over the water in m/s: some run upstream. */
-const WAVES = [[4.6, 31, 0.36, 0.5], [3.7, -43, 0.28, -0.4], [6.9, -14, 0.24, 0.3], [5.3, 74, 0.12, 0.6]] as const;
-/** The waves' common cycle, seconds: long beside every period, so rounding to it does not show. The clock wraps
- * at ten of them: only the carried noise steps there, once in 100 minutes. */
-const WAVE_CYCLE = 600;
 
 export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Texture, worldXZ: ShaderNode) {
   const { flowSpeed, waveHeight } = options;
@@ -45,9 +39,10 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
   const carried = (rate = 1) => vec2(flow.x.sub(time.mul(flowSpeed * rate)), flow.y);
   /** A smooth field, about five noise cells a tile: the foam texture's small mips, far cheaper than noise. */
   const field = (p: ShaderNode) => texture(foamTexture, p).level(float(4)).r;
-  const wind = Math.min(1.4, Math.max(0.35, Math.sqrt(flowSpeed / 1.2)));
+  const waves = createRiverWaveNodes(options, time);
+  const { wind } = waves;
   // Quick water is rough, a slow pool nearly still; over a shallow bed the quick water breaks up.
-  const quick = smoothstep(0.55, 1.5, state.y);
+  const quick = waves.quick(state.y);
   const riffle = smoothstep(0.95, 1.35, state.y).mul(smoothstep(0.35, 0.8, depth).oneMinus());
   const speed = state.y.mul(flowSpeed);
   const lively = smoothstep(0.35, 1.3, speed);
@@ -64,31 +59,17 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
   const pool = smoothstep(0.65, 1.6, depth).mul(smoothstep(0.65, 1.55, speed).oneMinus());
   const boil = smoothstep(0.55, 0.87, field(at.mul(vec2(0.054, 0.076)).add(orbit.mul(0.03)))).mul(pool);
 
-  const components = WAVES.map(([wavelength, angle, weight, own]) => {
-    const k = 2 * Math.PI / wavelength, a = angle * Math.PI / 180;
-    const kx = Math.cos(a) * k, omega = kx * flowSpeed + k * own;
-    const step = 2 * Math.PI / WAVE_CYCLE;
-    return { k: vec2(kx, Math.sin(a) * k), wavelength, weight, omega: Math.round(omega / step) * step };
-  });
-  const swell = () => min(waveHeight * wind, depth.mul(0.25)).mul(smoothstep(0, 0.5, depth))
-    .mul(mix(0.45, 1.3, quick)).mul(mix(0.5, 1.4, waterNoise(at.mul(0.09).sub(vec2(time.mul(flowSpeed * 0.06), 0)))));
-
-  /** Metres the surface stands over its mean, in the vertex stage. */
-  const height: ShaderNode = waveHeight > 0 ? Fn(() => {
-    const sum = float(0).toVar();
-    for (const [i, c] of components.entries()) sum.addAssign(sin(dot(at, c.k).sub(time.mul(c.omega)).add(i * 1.9)).mul(c.weight));
-    return sum.mul(swell());
-  })() : float(0);
+  const height = waves.height(at, depth, quick);
 
   /** Slope of waves and ripples in world X/Z. */
   const slope: ShaderNode = Fn(() => {
     const local = vec2(0).toVar();
     if (waveHeight > 0) {
-      for (const [i, c] of components.entries()) {
+      for (const c of waves.components) {
         const seen = smoothstep(c.wavelength / 7, c.wavelength / 2.5, footprint).oneMinus();
-        local.addAssign(c.k.mul(cos(dot(at, c.k).sub(time.mul(c.omega)).add(i * 1.9)).mul(seen).mul(c.weight)));
+        local.addAssign(c.k.mul(cos(c.angle(at)).mul(seen).mul(c.weight)));
       }
-      local.mulAssign(swell());
+      local.mulAssign(waves.swell(at, depth, quick));
     }
     const patches = () => smoothstep(0.25, 0.75, waterNoise(carried().mul(vec2(0.045, 0.13))).mul(0.6)
       .add(waterNoise(at.mul(vec2(0.11, 0.23)).sub(vec2(time.mul(flowSpeed * 0.05), 3.7))).mul(0.4)));
@@ -156,5 +137,5 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
     return original.add(bank.mul(lively).add(contact).add(transported).mul(lace).mul(wet).mul(river).mul(resolved));
   })();
   return { position: vec3(0, height, 0), slope, foam,
-    update(seconds: number) { time.value = seconds % (10 * WAVE_CYCLE); } };
+    update(seconds: number) { time.value = riverWaveTime(seconds); } };
 }
