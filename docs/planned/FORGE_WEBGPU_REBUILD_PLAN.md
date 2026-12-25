@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.62 · 2026-12-23 — [Yüzey.7](#yuzey-7-taban) taban yükünün nedeni ölçüldü: `submit` süresinin büyük bölümü CPU işi değil, dolu GPU'yu beklemek. Kare tek `submit` oldu, arazi katmanları yalnız ağırlıkları varken okunuyor (sahne geçişi sabit pozlarda 0,2–1,9 ms kısaldı). Bütçenin son ölçümü yapılmadı, Yüzey.7 açık.
+**Güncelleme** v3.63 · 2026-12-24 — [Faz 9](#faz9) için ileri aydınlatma deneyleri, ölçüm düzeni ve kabul koşulları planlandı. İlk iş [9.0](#faz9-0) referans ölçümü. Uygulama başlamadı.
+
+**Önceki güncelleme** v3.62 · 2026-12-23 — [Yüzey.7](#yuzey-7-taban) taban yükünün nedeni ölçüldü: `submit` süresinin büyük bölümü CPU işi değil, dolu GPU'yu beklemek. Kare tek `submit` oldu, arazi katmanları yalnız ağırlıkları varken okunuyor (sahne geçişi sabit pozlarda 0,2–1,9 ms kısaldı). Bütçenin son ölçümü yapılmadı, Yüzey.7 açık.
 
 **Önceki güncelleme** v3.61 · 2026-12-23 — [Yüzey.7](#yuzey-7-takilma) sonuçlarına işleyicinin gerçek başlangıç aralığı eklendi. v3.60'taki 33–35 ms'lik kare p95'lerinin çoğu rAF zaman damgasından geliyor, yenileme aralığıyla açıklanması yanlıştı (ölçümde vsync kapalı). Bütçe iki ölçüyle de tutmuyor. [Taban CPU yükü](#yuzey-7-taban) düzeltildi, Yüzey.7 açık (kullanıcı).
 
@@ -569,7 +571,7 @@ Büyüklükler görelidir (S < M < L < XL); süre tahmini değildir.
 | 8 | Terrain deformasyonu + araç hasarı | L | 5, 6 (araç) | `samples/offroad` deneme sahnesinde senaryolar (F8-I) |
 | TGE ✓ | World Builder jeolojisi ve ortak arazi yüzeyi | L | 5a/5c/5d, kıyı için 7 | §4 Faz TGE, kayalık kıyıda çıplak arazi, fizik ve yüzey kabulü |
 | [Yüzey](#arazi-yuzeyi) | World Builder ve Landscape için bölgesel geometri, boya ve yeni arazi materyalleri | XL | 5a, 7, 8, TGE, PRI yol kesitleri | Önce yol ve sürüş, sonra su, tarla, yerleşim, elle düzenleme ve birleşik WebGPU ölçümü |
-| 9 | İleri aydınlatma (her teknik ölçümle) | M–L | 5 | Teknik başına ölçüm + kullanıcı kararı |
+| [9](#faz9) | İleri aydınlatma, gece ışıkları ve dolaylı ışık | M–L | 5 | Teknik başına ölçüm ve kullanıcı kararı, seçilen birleşimin kabulü |
 | 10 | Ridgebound göçü + sürüm | M | 8 | Ridgebound Forge WebGPU'da tam akışla çalışıyor |
 
 Sıranın mantığı: en büyük bilinmeyen (WebGPU açık dünyada istenen kaliteyi kabul
@@ -2079,18 +2081,189 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 
 **Kapanış.** Yüzey.7 bütçesi ve alanlara özgü kabul ölçütleri birlikte değerlendirilir. Görsel ve sürüş kabulü sonrasında varsayılanları ve geçiş kararını kaydet. Uygulanan kararları mimari rapora, ilerlemeyi §11'e işle.
 
+<a id="faz9"></a>
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
 
-Her teknik için: hipotez, küçük deneme, §2.10 ölçümü, geri alma yolu, kullanıcı
-kararı.
+**Durum · 24 Aralık 2026.** Plan hazır, uygulama [9.0](#faz9-0) ile başlayacak. Henüz Faz 9 ölçümü veya teknik seçimi yok. Bağımlılık olan [Faz 5](../archive/PHASE_5.md) kapandı. [Faz 1 S5](../archive/PHASE_1.md) kapsamında ertelenen iki deney burada 9.1 ve 9.3'e aittir. Yüzey.7'nin son bütçe ölçümü açık. Aynı rotadaki değişiklikler için yeni taban al, o çalışmanın sonuçlarını Faz 9 kazancı olarak sayma.
 
-- [ ] `LightProbeGrid` — açık dünya GI. Gün saati olay bazlı değiştiği için
-      (sürekli hareketli güneş yok), geçişten sonra yeniden bake ya da iki durum
-      arasında karışım mümkün; bu, bake'li GI için önemli bir avantaj.
-- [ ] `ClusteredLighting` — gece sahneleri, farlar, sokak lambaları.
-- [ ] SSGI profil ayarı; VXGI denemesi.
-- [ ] `LightMapper` — yalnız statik yapılar için.
-- [ ] `MeshletDrawingPipeline` — yalnız ölçümde yoğun mesh darboğaz çıkarsa.
+**Hedef.** Gece çok sayıda yerel ışığı taşıyabilmek, gölgede ve iç mekânda çevreden yansıyan ışığı inandırıcı kılmak, oyuncu hareket ederken ve dünya değişirken bu görünümü korumak. Başarı ölçütü sahneye ve profile göre doğrulanmış görsel kazanç ve maliyettir. Bir adayın elenmesi de gerekçesi ve kullanıcı kararı kaydedildiğinde geçerli sonuçtur.
+
+| Sıra | Yanıtlanacak soru | Çıktı |
+|---|---|---|
+| [9.0](#faz9-0) | Bugünkü görüntü ve maliyet nedir? | Tekrarlanabilir sahneler, karşılaştırma seti ve bütçe önerisi |
+| [9.1](#faz9-1) | Gece hangi ışık sayısından sonra kümelendirme kazandırıyor? | ClusteredLighting geçiş eşiği ve kapasite sınırı |
+| [9.2](#faz9-2) | Mevcut SSGI hangi ayarda kullanılmalı? | GTAO karşılaştırması ve profil adayı |
+| [9.3](#faz9-3) | Önceden hesaplanmış ışık açık dünyada taşınabilir mi? | LightProbeGrid hücre ve zaman geçişi deneyi |
+| [9.4](#faz9-4) | Hareketli ışıklarda yerel VXGI ek maliyetine değer mi? | Hacim, güncelleme ve bellek sınırları |
+| [9.5](#faz9-5) | Statik yapılarda ışığı dokuya kaydetmek kazandırıyor mu? | LightMapper üretim ve yenileme deneyi |
+| [9.6](#faz9-6) | Hangi teknikler birlikte, nerede ve hangi profilde çalışacak? | Kullanıcı kararıyla üretim kapsamı |
+| [9.7](#faz9-7) | Seçilen özellikler nasıl düzenlenecek ve dağıtılacak? | Motor, editör, kayıt, akış ve paketleme |
+| [9.8](#faz9-8) | Birleşik çözüm gerçek oyunda kabul edilebilir mi? | Performans, görsel kabul ve kapanış |
+| [9.9](#faz9-9) | Geometri darboğazı için yeniden inceleme gerekiyor mu? | Koşullu meshlet kararı |
+
+9.0 ortak başlangıçtır. 9.1 doğrudan ışıkları, 9.2–9.5 dolaylı aydınlatmayı (GI) inceler. 9.4 için 9.3'ün kabulü gerekmez. 9.5 için kullanılabilir bir ışık kaynağı gerekir. 9.6'da yalnız kanıtı olan adaylar birleşir. 9.9'un koşulu 9.8'de değerlendirilir.
+
+#### Çalışma sınırları ve karar yöntemi
+
+- Her aday için önce küçük, kapatılabilir bir deneme yap. Hipotezi, değişen tek etkeni, karşılaştırma yolunu ve durma ölçütünü koşudan önce yaz. İlk uygulanabilirlik kontrolü geçmeden geniş sahne taramasına girme. Deneme sırasında mevcut level, profil, SDK ve kayıt biçimleri korunur.
+- [Mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) §4.9 geçerli. Tek render hattı, ters derinlik ve sabit three r187 korunur. Eklentileri izin verilen render katmanında sarmala. Şema ve CPU kararları three'den bağımsız kalsın. Yeni bağımlılık, three yükseltmesi, yeni kalıcı veri biçimi veya SDK genişlemesi bu planla onaylanmış sayılmaz.
+- Her teknik için sonuç kaydı tut. Durumlar **denenmedi / ölçüldü / kabul / ret / erteleme**. Ölçümden sonra kullanıcı kararını, geçerli profilleri, seçilen değerleri, gerekçeyi ve geri dönüşü ekle. Ertelemede yeniden açma koşulunu belirt. Başarısız ölçümü açık bırak. 9.2 ve 9.4 ayrı kararlardır.
+- Varsayılan kapalı bir deneyin kapatılması eski görüntüyü ve kaynak kullanımını geri getirmeli. Kullanıcı görsel kabulünden önce referans görüntüler değişmez. WebGL2 kontrolü ayrı raporlanır. WebGPU desteklenmediğinde ürünün mevcut açılış politikası korunur.
+- Bu faz yeni bir hava sistemi, su yansıması, genel gölge motoru veya geometri hattı tasarlamaz. Bu sistemlerle etkileşimde bulunan sorunlar ilgili deneye ve sahibine kaydedilir.
+
+<a id="faz9-0"></a>
+#### 9.0 · Mevcut görüntü, ölçüm düzeni ve bütçe
+
+**İlk iş paketi.** Aydınlatma algoritmalarını ve görünüm ayarlarını değiştirmeden aynı sahneyi tekrar açıp aynı sonucu karşılaştırabilecek bir başlangıç kaydı oluştur. Aşağıdaki sırayla ilerle.
+
+- [ ] **9.0a · Envanter.** Git HEAD ve sonucu etkileyen yerel değişiklikleri, three sürümünü, test projesi ve içerik sürümlerini kaydet. [Işık bağları](../../src/features/light/render.ts), [kalite izinleri](../../src/engine/perf/qualityProfiles.ts), [pass seçimi](../../src/render/pipeline/pipelinePlan.ts) ve [birleştirme](../../src/render/pipeline/renderPipeline.ts) üzerinden gerçek etkin ayarları çıkar. Her sahnede güneş, Sky Light, ortam ışığı, nokta ve spot sayısı, gölge, AO, SSR, AA, pozlama ve saat kaynaklarını doğrula.
+- [ ] **9.0b · İlk tekrar.** Önce geçici şehir projesinde High, 1080p, DPR 1, tek kapı eşiği pozu. Aynı ayarla ikinci bağımsız açılışta kadraj, ışık listesi, görüntü ve süre dağılımını karşılaştır. Poz kimliğini üretilen şehir kaydından al. Yanlış backend, siyah çıktı, eksik içerik veya açıklanamayan fark varsa burada durup düzelt.
+- [ ] **9.0c · Sahne seti.** Aşağıdaki rotaları sabitle. Mevcut ölçüm araçlarını kullan, eksik gece dizilimi, kamera veya rapor alanları için yalnız test düzeneğini tamamla. Geçici proje veya geliştirme kancaları kullan. Referans projeye, kayıtlı editör dünyasına ve örnek level'lara yazma.
+- [ ] **9.0d · Taban ölçümü.** Önce High 1080p'de çekirdek seti al. SSGI karşılaştırması için aynı pozlarda Cinematic ve gerçekten etkin AO ile ölç. 1440p'yi en pahalı dış ve iç pozda kontrol et. Her tekniğin ayrıntılı taraması kendi adımında yapılır.
+- [ ] **9.0e · Teslim.** Tekrar komutları, sahne ve kamera listesi, ham kayıt yolları, karşılaştırmalı görüntüler, eksik ölçümler ve profil başına kalan süre ile bellek payını tabloya yaz. 9.1 için ilk ışık dizilimini ve sınır önerisini sun. 9.0'ın sonunda yeni bir ışık tekniği açılmaz.
+
+| Referans | Sabit poz ve hareket | Ne ölçülecek? |
+|---|---|---|
+| Şehir · [şehir ölçümü](../../tests/smoke/city.measure.ts) | Gündüz sokak, eşik, oda, pencereden dışarı ve aynı yürüyüşün dönüşü. Gece aynı kadrajda sabit lamba dizilimi | Duvar sızıntısı, köşe kararması, ışık örtüşmesi, sokak–oda geçişi |
+| Derekavak P2 · [orman](../../tests/smoke/forest.measure.ts) | Ağaç altı, açık alan, hızlı dönüş ve hücre dışına çıkıp geri gelme | Yaprak geçirgenliği, gölge rengi, uzak temsil ve yükleme sıçraması |
+| L03 · [gökyüzü yakalama](../../tests/smoke/skyCapture.measure.ts) | Sabit gündüz/gece, 10→22 ve 22→10 geçişleri, ardından yarıda yön değiştirme | Sky Light yakalama maliyeti, pozlama, eski ışık verisinin kalması |
+| [Offroad](../../samples/offroad) · offroad-test | Gece Doruk K-180 sabit ve virajda, farlar kapalı/açık, kuru ve ıslak yol | Hareketli spot konisi, yansıma, gölge ve ışık açma takılması |
+| Küçük kontrollü oda · geçici test içeriği | Renkli duvar, nötr yüzey, pencere, ince bölme, kapalı komşu oda ve hareketli nesne. Işık kaynağını kadraj dışına çıkar | Renk aktarımı, sızıntı, çift aydınlatma ve ekran kenarı kaybı |
+
+**9.0b için ilk koşu.** [Şehir sahnesinde](../../tools/scenes/cityScene.ts) eşik pozunun kimliği `threshold`. Referans proje erişilebilir ve smoke portu boşken, özel `FORGE_CITY_*` ayarı olmayan yeni bir PowerShell oturumunda aşağıdaki komutlar tek poz ölçer. Port 5283 doluysa `FORGE_SMOKE_PORT` ile boş port seç. İlk kaydı kontrol ettikten sonra bağımsız tekrar için aynı komutu kullan.
+
+```powershell
+$env:FORGE_CITY_PROFILES = 'high'
+$env:FORGE_CITY_POSES = 'threshold'
+npm.cmd run measure:city
+```
+
+**Araçların sınırları.** Standart `measure:city` High/Ultra ve `buildingStreaming=off` kullanır. Poz filtresi yürüyüşü atlar. `render-refs/runs/*-city.json` süre ve çizim kaydıdır. Görüntü ve etkin ışık listesini ayrıca al. Akış için [mevcut ayrı ölçümü](../../tests/smoke/buildingStreaming.measure.ts) incele. Cinematic ölçümünü ayrıca hazırla. `measure:sky-capture` içindeki bağımsız yakalama ölçümünü koru. Kare zaman damgası yakalamayı kapsamıyorsa eksik süreyi sıfır sayma. `measure:forest` için üretilen bitki düzenini ve tohumu aynı tut. Bu komutlar tek başına Faz 9 kabulü sağlamaz.
+
+##### Ölçüm sözleşmesi · 9.0–9.8
+
+1. **Kimlik.** §2.10 alanlarını kaydet. Commit, yerel fark, three, tarayıcı, GPU/sürücü, gerçek backend kanıtı, sahne ve tohum, kamera konumu/hedefi/FOV, çözünürlük, DPR, profil, etkin pass'ler, ışıklar ve hava durumu. Başlıklı Chrome'da gerçek WebGPU'yu doğrula. Uyarlamalı kaliteyi karşılaştırmada sabitle, geçişini 9.8'de ayrıca dene.
+2. **Eşlenik koşu.** A mevcut yol, B tek değişiklik. Aynı simülasyon zamanı, pozlama, kamera ve içerikle çalış. Sabit pozda başlangıç önerisi 60 ısınma + 300 ölçüm karesi. Kaynaklar hâlâ yükleniyorsa kararlı duruma kadar bekle ve bu süreyi ayrı yaz. 9.0'daki A/A tekrarından doğal oynaklığı bul. Fark bu aralıktaysa kazanç ilan etme. Sınırda veya kararsız sonuçta sıra etkisini B/A ile kontrol et.
+3. **Zaman.** Tanılama için 60 Hz adımlı koşu ve gerçek zamanlı rota ayrı raporlanır. Ortalama, medyan, p95, p99, en uzun kare, CPU hazırlık/gönderim, GPU toplamı ve ölçülebilen pass süreleri, draw/dispatch, üçgen ve yeni pipeline sayısı. rAF damgası ile işleyicinin gerçek başlangıç aralığını ayır. GPU beklemesini CPU işi olarak toplama.
+4. **Kaynaklar.** Soğuk/sıcak açılış, ilk etkinleştirme, shader derleme, hesaplama (bake), tekrar hesaplama, yükleme, disk boyutu ve tepe/kalıcı bellek. Ölçülen değer ile doku boyutundan hesaplanan tahmini ayır. Eksik veri için “ölçülmedi” yaz. Görüntü alma ve GPU geri okuma işlemlerini zamanlanan döngüden çıkar.
+5. **Görüntü.** Aynı kadrajda A/B ve fark görüntüsü, hareket için aynı zaman noktalarında kare dizisi al. Oda, eşik, ağaç altı ve açık alanda sabit örnek bölgelerinin parlaklık/renk değişimini izle. Doğrudan ışık eşdeğerliğinde farkı, GI deneyinde beklenen renk aktarımını ve karanlıkta kalması gereken bölgeleri ayrı değerlendir. Pozlamayla hatayı örtme.
+6. **Kayıt.** Her koşunun yerel kimliğiyle ham veriyi `render-refs/runs/`, aday görüntüleri `render-refs/candidates/` altında ilişkilendir. Karar tablosuna sahne, A/B ayarı, mutlak değerler, fark, görsel bulgu, kayıt yolu ve yeniden üretim komutunu ekle. Farklı sürüm veya cihazları aynı A/B çiftinde kullanma.
+
+| Profil | Tarihsel referans | Faz 9'da kullanım |
+|---|---|---|
+| Balanced 1080p | [Faz 1 G2](../archive/PHASE_1.md) ortalama ≤ 14 ms, p95 ≤ 16,6 ms | High ve Ultra sonuçlarını ayrı göster. Yeni rota için bütçeyi 9.0'da öner |
+| Balanced 1440p | G3 ortalama ≤ 16,6 ms, p95 ≤ 20 ms | En ağır pozları doğrula, profil kararı öncesi hedef rotayı ölç |
+| Cinematic | G4 yalnız rapor | Görsel kazanç, kare süresi ve bellek birlikte sunulur |
+| Medium, Low ve açıkça seçilen WebGL2 | Mevcut izinler | Kapalı özelliğin ek kaynak ve derleme yükünü, geri dönüşü denetle |
+
+**9.0 kabulü.** Her çekirdek sahnenin tekrar tarifi, geçerli tabanı ve kullanılabilir görüntüsü bulunur. Önerilen bütçeden taban değeri çıkarılarak ortalama ve p95 payları ayrı gösterilir. Pay negatifse açığı yaz. Tarihsel hedefler yeni kabul kararı yerine geçmez. Bütçesi aşılmış rotada yalnız göreli iyileşmeyle varsayılan açılmaz. Eksik bir sahne hangi kararı engelliyorsa açıkça belirt.
+
+<a id="faz9-1"></a>
+#### 9.1 · ClusteredLighting ve gece ışıkları
+
+**Hipotez.** Çok sayıda sınırlı menzilli ışıkta, ekranı ve derinliği bölgelere ayırmak piksel başına ışık hesabını azaltır. Az ışıkta küme oluşturmanın sabit maliyeti baskın olabilir.
+
+- [ ] Aynı gece sokağında önce 0, 2, 16, 64 ışıkla mevcut yolu ve kümelendirmeyi karşılaştır. İlk ikisi boş sahne yükünü ve iki farı temsil eder. Kararlıysa 128/256'ya çık. Sınırda arayı daralt. Derleme veya cihaz sınırına ulaşan yolu kaydet ve o yönde yükü artırmayı bırak.
+- [ ] Nokta, spot, karışık, dağınık ve aynı bölgede yoğun dizilimleri ayır. r187'de gölgeli, özel renk düğümlü veya yansıtılan haritalı spot gibi uygun olmayan ışıkların klasik yolda bir kez çizildiğini doğrula. Kümelenen ve klasik ışık sayılarını, en dolu kümeyi, taşmayı ve tampon boyutlarını kaydet.
+- [ ] Kapasite aşımını küçük bir test sınırıyla üret. Sessiz ışık kaybı ve kamera hareketiyle yanıp sönme kabul edilmez. Kapasiteyi aşınca hangi güvenli yola dönüleceğini dene. Sınırsız menzil, yakın düzlem, ekran kenarı, yeniden boyutlandırma ve ters derinliği denetle.
+- [ ] Doruk'un iki gölgesiz farını hareket ettir. Işığı aç/kapat, aktörü yükle/boşalt. Ana kamera ile su yansıması ve Sky Light yakalamasının ışık listelerini birbirine karıştırmadığını denetle.
+
+**Karar.** Görüntü eşdeğerliği, az ışık maliyeti, kazancın başladığı aralık, en kötü örtüşme ve güvenli kapasiteyi birlikte sun. Eşik tek başına otomatik yol değişimi kararı oluşturmaz. Kararsız veya kazançsız durumda mevcut ışık sistemi korunur.
+
+<a id="faz9-2"></a>
+#### 9.2 · SSGI profil ayarı
+
+**Başlangıç.** Cinematic'te level'ın AO'su açıksa perspektif kamerada SSGI, GTAO'nun yerini alır. Bugünkü ayar `sliceCount=2`, `stepCount=8`. [Faz 1](../archive/PHASE_1.md) parlaklık gözlemi yeni pozlarda yeniden sınanacak.
+
+- [ ] Aynı profilde ve sabit SSR, AA, çözünürlük, ton eşleme ve pozlamayla AO kapalı, GTAO ve mevcut SSGI'yi ayır. High ile Cinematic'in toplam farkını SSGI maliyeti olarak yazma. MRT'ye eklenen diffuse çıktısını ve birleştirme maliyetini dahil et.
+- [ ] Önce tam/yarım çözünürlük, sonra tek tek dilim, adım, yarıçap, GI şiddeti ve zamansal filtreyi değerlendir. Aynı anda yalnız bir değer değişsin. En iyi iki adayı şehir, oda ve ormanda karşılaştır.
+- [ ] Hızlı dönüş, görünür hale gelen yüzey, ekran dışına çıkan renkli duvar, kamera kesmesi, hareketli nesne ve profili değiştirip geri dönme. İz bırakma, titreşim, ışık halesi, aşırı parlama ve ince ayrıntı kaybını işaretle. Ortografik görünümde GTAO geri dönüşünü ve AO kapalıyken pass'in yokluğunu koru.
+
+**Karar.** Profil başına mevcut ayarı koru, ayarla veya kullanımını sınırla. SSGI'nin ekran dışında kaybettiği katkıyı 9.3 ve 9.4 için karşılaştırma örneği olarak sakla. Geri dönüş bugünkü Cinematic ayarıdır.
+
+<a id="faz9-3"></a>
+#### 9.3 · LightProbeGrid ve dünya hücreleri
+
+**Hipotez.** Sabit ışık koşullarında uzamsal örneklerden alınan dolaylı ışık, kamera yönünden bağımsız bir katkıyı makul yükleme ve bellek maliyetiyle verebilir.
+
+- [ ] **Tek hacim.** Kontrollü odada renkli yüzey, ince duvar, pencere ve hareketli alıcıyla başla. Sabit hacimde önce kaba, sonra iki kat sık örnek aralığı dene. Boyutlar, örnek sayısı, yüz çözünürlüğü, atlas biçimi/boyutu, hesaplama süresi, ilk görünür kare ve sürekli örnekleme maliyetini kaydet. Duvar içinde kalan örnekleri ve sızıntıyı göster.
+- [ ] **İki komşu hücre.** Aynı sınırı iki yönde geç. Örtüşme, öncelik, kenarda karışım, eksik komşu, farklı yükleme sırası, LOD/HLOD değişimi ve uzaklaşıp geri dönmeyi sına. Yüklenen hücre sayısı ile atlas belleğini birlikte izle. Tüm dünyayı belleğe alma gerektiren çözümü açık dünya adayı olarak kabul etme.
+- [ ] **Zaman ve hava.** Olay bazlı saat değişiminden sonra yeniden hesaplamayı iki hazır durumun karışımıyla karşılaştır. Gündüz/gece, alacakaranlık, bulutlanma ve yarıda kesilmiş geçişte eski işin geç tamamlanmasını dene. Tam ve parçalara bölünmüş hesaplamayı, çift atlasın tepe belleğini ve en uzun kareyi ayrı yaz. Güneş, gölge ve Sky Light durumunun işlem sonunda geri geldiğini doğrula.
+- [ ] **Kalıcılık deneyi.** r187'de GPU üzerinde oluşan atlasın okuma, saklama ve yeniden yükleme maliyetini küçük örnekte kanıtla. Otomatik serileştirme varsayma. Kaynağı değişen hücre ve komşuları, bake'e giren statik geometri, ışık ve ortam sürümleri için yenileme kuralı öner. Karar verilmeden hücre şemasına alan ekleme.
+
+**Karar.** Açık dünya, yalnız yerel hacim veya erteleme seçeneklerini görüntü, hücre başına maliyet ve geçiş davranışıyla karşılaştır. Veri yokken veya geçersizken mevcut Sky Light ve ortam ışığına dön. Güneş ya da gökyüzü katkısını ikinci kez ekleme.
+
+<a id="faz9-4"></a>
+#### 9.4 · VXGI ve değişen ışık
+
+**Hipotez.** Geometrisi çoğunlukla sabit küçük bir bölgede hareketli ışıkların dolaylı katkısı, kamera dışı bilgiyi koruyarak güncellenebilir.
+
+- [ ] WebGPU'da önce kontrollü oda ve tek ışıkla başla. Aynı hacimde 64³ ve bütçe izin verirse 128³ örneğini karşılaştır. Ardından oda–sokak sınırı ve hareketli far deneyi. Aynı kadrajda mevcut yol, SSGI, varsa probe sonucu ile karşılaştır.
+- [ ] Geometriyi voksellere dönüştürme, yalnız ışığı güncelleme ve ekrandaki örnekleme sürelerini ayır. Çözünürlük, koni sayısı, sekme, kapsama alanı ve bellek ilişkisini kaydet. Işık kapasitesini ayrıca ölç. 9.1'in doğrudan ışık kapasitesi VXGI kapasitesi değildir.
+- [ ] Hangi yüzeylerin hacme girdiğini tanılama görüntüsünde denetle. Statik mesh, instancing, BatchedMesh, GPU güdümlü bitki, terrain, saydam ve hareketli nesneleri ayrı sınıflandır. Taşınan nesne, açılan kapı, hücre değişimi ve hacim dışında kalan nesne için güncelleme ihtiyacını belirle.
+
+**Karar.** Dışarıdaki ışığın içeri katkısı, sızıntı, ayrıntı kaybı ve yeniden kurulum takılmasını göster. Kapsam doğru temsil edilemiyorsa yerel kullanımla sınırla veya ele. Geri dönüşte hacim ve geçmiş tamponları serbest bırakılır, seçili mevcut AO/GI yolu çalışır.
+
+<a id="faz9-5"></a>
+#### 9.5 · LightMapper ve statik yapılar
+
+**Hipotez.** Sabit yapılarda dolaylı ışığı dokuya aktarmak, seçilen kaynağı her karede örneklemekten daha düşük maliyetli olabilir.
+
+- [ ] 9.3 veya 9.4'te doğrulanan ışınım kaynağını aynı sabit oda ve bina cephesinde kullan. Kaynak hazır değilse bağımlılığı ve erteleme koşulunu kaydet. Dinamik nesnelerin aydınlatmasını ayrı tut.
+- [ ] Mevcut modellerde ve prosedürel yapılarda ikinci UV kanalını (`uv1`) denetle. Eksik veya çakışan UV, atlas kenar boşluğu, çözünürlük, dikiş, mip geçişleri ve tekrar kullanılan modelin farklı konumlardaki ışığını sınayacak iki örnek yerleştir.
+- [ ] Atlas başına hesaplama süresi, disk ve GPU belleği, yükleme, ek çizim, batch bölünmesi ve LOD/HLOD değişimlerini ölç. Aynı katkıyı canlı GI kaynağından kaldırarak karşılaştır. Yapı taşındığında, silindiğinde, materyal veya saat değiştiğinde eski atlasın kullanımını önle.
+
+**Karar.** Görsel sonucu, çalışma zamanı kazancını ve içerik üretim maliyetini birlikte değerlendir. Geçersiz atlas, eksik UV ve hareketli yapı mevcut aydınlatmayla çizilir. Otomatik UV üretimi gerekiyorsa kapsamı ve bağımlılıkları ayrıca kararlaştır.
+
+<a id="faz9-6"></a>
+#### 9.6 · Birleşik aydınlatma ve profil kararı
+
+- [ ] Her adayın tek başına sonucunu aşağıdaki tabloya bağla. Bir arada kullanılacak en küçük kümeyi seç. Önce mevcut yol, sonra tek aday, son olarak seçilen birleşimi aynı sahnede ölç. Tekil maliyetleri toplayarak birleşik süre tahmin etme.
+- [ ] Doğrudan ışık, gölge, Sky Light/PMREM, düz ortam, dolaylı yayınık ışık, AO ve yansımanın hangi aşamada uygulandığını yaz. Statik yüzey, hareketli nesne, bitki ve arazi için katkıların sahibini göster. Lightmap + probe, SSGI + VXGI ve iki AO katkısının üst üste binmesini kapat/aç karşılaştırmasıyla denetle.
+- [ ] Low, Medium, High, Ultra, Cinematic ve açıkça seçilen WebGL2 için izin, varsayılan, kalite parametreleri, bellek sınırı ve geri dönüş tablosunu doldur. Level tercihini, profil iznini ve cihaz yeteneğini ayrı göster. Uyarlamalı kalite Cinematic'e kendiliğinden geçmez. Profil değişimi kayıtlı sahne değerlerini değiştirmez.
+- [ ] Kullanıcıya aynı kadrajları, maliyet farkını ve bilinen kusurları sun. Hangi sahnede hangi yöntemin kullanılacağını, editöre açılacak alanları ve kalıcı veri ihtiyacını karara bağla. Seçilmeyen deneyleri üretim yolundan çıkar.
+
+| Teknik | Durum | Kanıt ve karar için gereken bilgi | Karar / tarih / kayıt |
+|---|---|---|---|
+| ClusteredLighting | Denenmedi | Işık sayısı, görüntü eşdeğerliği, taşma, maliyet | Açık |
+| SSGI ayarı | Faz 9'da ölçülmedi | Mevcut Cinematic ve aday ayar, hareket, maliyet | Açık |
+| LightProbeGrid | Denenmedi | Hücre sınırı, zaman geçişi, hesaplama ve bellek | Açık |
+| VXGI | Denenmedi | Hacim, ışık güncellemesi, geometri kapsamı | Açık |
+| LightMapper | Denenmedi | UV uygunluğu, atlas maliyeti ve tazelik | Açık |
+| Meshlet | Önceki karar geçerli | 9.9 koşulunun gerçekleşip gerçekleşmediği | Üretim dışında |
+
+**Kabul.** Her adayın sonucu ve geri dönüşü belli. Seçilen birleşim için ölçüm ve kullanıcı kararı var. Mevcut yolun korunması seçilmişse yeni ayar veya veri üretme.
+
+<a id="faz9-7"></a>
+#### 9.7 · Üretim, editör ve veri yaşam döngüsü
+
+Yalnız 9.6'da seçilen kapsam uygulanır. İhtiyaç duyulmayan satırları gerekçesiyle kapsam dışı kaydet.
+
+- [ ] **Render.** Seçilen yolları ortak host ve pipeline'a bağla. Yeni kaynakları gerektikçe ayır. Kamera kesmesi, yeniden boyutlandırma, kalite değişimi, seviye kapatma ve Play dönüşünde geçmişi geçersiz kıl ve kaynakları bırak. Kapalı yolda yeni pass, atlas yükü veya gereksiz shader derlemesi kalmasın.
+- [ ] **Editör.** Onaylanan ayarlar için birim, aralık, varsayılan ve etkin olmama nedenini göster. Varsa hacim sınırı, geçersiz veri, hesaplama ilerlemesi, iptal ve yeniden üretim araçları sun. Inspector değişikliği, Undo/Redo, kaydet–yeniden aç, Edit → Play ve geri dönüşü doğrula.
+- [ ] **Veri.** Kalıcı veri seçildiyse önce mimari kararını kaydet. Yazılmış ayar ile yeniden üretilebilir çıktıyı ayır. Sahiplik, kaynak kimlikleri, sürüm, bağımlılık ve tazelik kurallarını belirt. Eski level yeni alan olmadan açılır. Eşzamanlı düzenlemede geç tamamlanan iş yeni ayarı veya kaydı ezmez. Yarım kalan üretim son geçerli çıktıyı bozmaz.
+- [ ] **Akış ve dağıtım.** Hücre isteğini iptal et, farklı sırayla geri yükle, eksik/bozuk veri ve bellek sınırı durumlarını dene. Gerekli verinin proje ve içerik paketiyle dağıtıldığını, üretim build'inin editör veya dev server istemediğini doğrula. SDK ancak onaylı oyun ihtiyacında genişletilir.
+- [ ] **Odaklı doğrulama.** Değişen davranışa göre profil/geri dönüş, geçersiz kılma, akış veya kayıt regresyonlarını ilgili testlerle kapsa. Gerçek görüntü, shader derlemesi ve GPU kaynağı ömrünü ilgili WebGPU sahnesinde kontrol et. Otomatik kontroller ile görsel kabulü ayrı kaydet.
+
+**Kabul.** Aynı ayarla editör, Play ve paketlenmiş oyunda seçili yol açıklanabilir ve yeniden üretilebilir. Özelliği kapatma ve önceki içerikle açılış doğrulanmıştır.
+
+<a id="faz9-8"></a>
+#### 9.8 · Birleşik ölçüm ve faz kapanışı
+
+- [ ] 9.0 pozlarını aynı cihaz ve ayarlarla tekrarla. Kod veya içerik değişmişse güncel sürümde özellik kapalı tabanı da al. Şehirde akış açık yürüyüş, ormanda hızlı dönüş, gece farlı sürüş ve saat geçişini kesintisiz çalıştır. En kötü karelerin nedenini ayır.
+- [ ] Seçilen birleşimin kuru/ıslak zemin, su yansıması, gölgeler, sis, bitki, iç/dış mekân ve uzak geometriyle etkileşimini kontrol et. En pahalı sahnede profil değiştir, uzaklaş–geri gel ve level aç–kapat döngülerinde kaynakların sürekli büyümediğini doğrula.
+- [ ] Kabul edilen her profil için genel ve ek maliyetleri 9.0 bütçesiyle karşılaştır. Taban aşımı, yeni aşım, ölçülemeyen değer ve görsel açıkları ayrı yaz. WebGPU kanıtı, WebGL2 kontrolü, karşılaştırma görüntüleri ve kullanıcı kararlarını aynı sonuç kaydında ilişkilendir.
+- [ ] 9.9'un koşulunu değerlendir. Kabul edilen tekniklerin üretim ve geri dönüş kanıtı ile reddedilen/ertelenenlerin gerekçesi tamamlanınca kullanıcıdan toplu görsel kabul al. Açık zorunlu kabul varken fazı kapatma.
+
+**Kapanış kaydı.** Uygulanan kararları mimari rapora, gerekiyorsa mimari haritaya, ilerlemeyi §11'e işle. Faz kapandığında proje arşiv kuralını uygula. Faz 9 için ayrı bir yaşayan plan tutulmaz.
+
+<a id="faz9-9"></a>
+#### 9.9 · MeshletDrawingPipeline için koşullu inceleme
+
+[Mevcut mimari karar](FORGE_WEBGPU_ARCHITECTURE.md) §4.4 R7 geçerli. r187'nin yerleşik meshlet yolu motorun ters derinlik ayarında devreye girmiyor.
+
+- [ ] Optimize otomatik LOD sonrasında gerçek içerikte kalan darboğazın yoğun statik geometriye ait olup olmadığını 9.8 verisinden kontrol et. GPU beklemesi, piksel maliyeti, gölge geçişleri veya CPU gönderimini üçgen darboğazı sayma. Kanıt yoksa “koşul oluşmadı” kaydıyla üretim dışında tut.
+- [ ] Yalnız kanıt, uyumlu teknik yol ve yeni kullanıcı kararı varsa aynı LOD verisi ve eşit görsel hata ile sınırlı karşılaştırma planla. Ters derinliği kapatma veya three sürümünü değiştirme. Koşul oluşmazsa bu deney faz kapanışını bekletmez.
 
 ### Faz 10 — Ridgebound göçü ve sürüm
 
@@ -2184,6 +2357,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+24 Aralık 2026 — v3.63 · [Faz 9](#faz9) planı 9.0–9.9 olarak ayrıntılandırıldı. Ölçüm tabanı, beş aydınlatma deneyi, üretim seçimi, editör ve veri akışı, birleşik kabul ve koşullu meshlet incelemesi tanımlandı. Hiçbir teknik seçilmedi, ölçüm yapılmadı. Sıradaki iş [9.0a](#faz9-0) envanteri.
 
 23 Aralık 2026 — v3.62 · [Yüzey.7](#yuzey-7-taban) Taban yükün çoğu GPU beklemesi çıktı. Tek `submit` (`b40ced58`) ve ağırlıklı arazi katmanları (`adb01223`) girdi. SSR düzeltmesi ve son bütçe ölçümü açık.
 
