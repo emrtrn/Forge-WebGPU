@@ -5,7 +5,7 @@
 //   npm run forge -- dev --project <path> [--port <port>]
 //   npm run forge -- build --project <path> [--out <folder>] [--base </path/>]
 //   npm run forge -- edit --project <path> --level <folder> [--json] <command …> | -
-//   npm run forge -- stats --project <path> --level <folder> [--json] [--top <n>]
+//   npm run forge -- stats --project <path> --level <folder> [--json] [--top <n>] [--compare-rivers <file>] [--save-rivers <file>]
 //   npm run forge -- zones --project <path> --level <folder> [--json] [--floor <y>] [--dry-run]
 //   npm run forge -- generate (--project <path> | --pack <id>) --recipe <file> [--force] [--dry-run] [--json]
 //   npm run forge -- fracture bake --project <path> --asset <content/file.fracture.json>
@@ -19,7 +19,7 @@
 // (tools/project/testProject.ts).
 // `edit`: the agent's edit commands on a level (A12, tools/edit/): no dev
 // server needed; an editor that has the level open refreshes by itself.
-// `stats`: the level's scene cost report (plan 5c R5, tools/stats/).
+// `stats`: the level's scene cost report (plan 5c R5, tools/stats/). Only --save-rivers writes the specified report.
 // `zones`: generates the level's zones and portals (plan 5c R9b Z4, tools/zones/).
 // `generate`: runs a procedural recipe and writes its assets (vegetation plan PG1, tools/procgen/).
 

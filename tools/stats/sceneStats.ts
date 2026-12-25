@@ -38,7 +38,7 @@ import { shapeBoundingRadius, shapeMesh, type ShapePrimitiveName } from "../../s
 import type { HlodInput } from "../world/hlodInput.ts";
 import { contentPath, resourcePath } from "../world/hlodInput.ts";
 import type { LakeStats } from "./lakeStats.ts";
-import type { RiverStats } from "./riverStats.ts";
+import type { RiverStats, RiverStatsChange } from "./riverStats.ts";
 
 export interface MaterialFlags { readonly transparent: boolean; readonly doubleSided: boolean }
 
@@ -76,6 +76,7 @@ export interface SceneStats {
     readonly landscapeRules: number; readonly paintedInstances: number; readonly paintedTypes: number;
     readonly lakeEcosystems?: readonly LakeStats[];
     readonly riverEcosystems?: readonly RiverStats[];
+    readonly riverChanges?: readonly RiverStatsChange[];
   };
   readonly hlod: { readonly cells: number; readonly triangles: number; readonly clusters: number; readonly clusterTriangles: number; readonly landmarkTriangles: number } | null;
   readonly models: readonly ModelStats[];
@@ -341,6 +342,28 @@ function formatRiver(river: RiverStats): string[] {
   ];
 }
 
+function formatRiverChange(diff: RiverStatsChange): string[] {
+  const heading = `river changes ${diff.name} (${diff.river})`;
+  if (!diff.comparable) return [`${heading}: ${diff.reason}`];
+  const { placed, seed, area, unchanged, problems } = diff;
+  const pair = ({ before, after }: typeof placed) => `${n(before)} -> ${n(after)}`;
+  const box = (a: NonNullable<typeof area>["before"]) => a ? `X ${n(a.minX)}..${n(a.maxX)}, Z ${n(a.minZ)}..${n(a.maxZ)} m` : "empty";
+  const cells = diff.cells?.length ?? diff.omittedCells ?? 0;
+  const count = (value: number, noun: string) => `${n(value)} ${noun}${value === 1 ? "" : "s"}`;
+  return [
+    `${heading}: ${pair(placed)} placed, ${count(cells, "changed cell")} in ${count(diff.changed.length, "layer")}`,
+    ...(seed ? [`  seed ${pair(seed)}`] : []),
+    ...(area ? [`  area ${box(area.before)} -> ${box(area.after)}`] : []),
+    ...diff.banks.map(b => `  ${b.reach ?? "base"} / ${b.bank}: ${pair(b)} placed, ${b.status ?? (b.changed ? "changed" : "unchanged")}`),
+    ...diff.changed.map(c => `  ${c.layer}: ${count(c.cells, "changed cell")}, ${pair(c)} placed`),
+    ...diff.dependents.map(d => `  ${d.layer} depends on ${d.on} (${d.link})`),
+    ...(["appeared", "resolved"] as const).flatMap(state => problems[state].map(p =>
+      `  ${state}: ${p.kind} ${"id" in p ? p.id : p.layer}: ${p.reason}`)),
+    `  unchanged: ${count(unchanged.cells, "cell")}, ${count(unchanged.instances, "instance")}, ` +
+      `${count(unchanged.layers.length, "layer")}, ${count(unchanged.banks.length, "bank")}`,
+  ];
+}
+
 export function formatSceneStats(stats: SceneStats, top = 10): string {
   const lines = [
     `forge stats ${stats.level} (${stats.id})`,
@@ -357,7 +380,7 @@ export function formatSceneStats(stats: SceneStats, top = 10): string {
       ? [`lake ecosystem ${lake.name} (${lake.actor}): ${lake.issue}`]
       : [`lake ecosystem ${lake.name} (${lake.actor}): ${n(lake.instances)} instances at full density`,
         ...lake.layers.map((layer) => `  ${layer.id} (${layer.category}): ${n(layer.instances)}`)]),
-    ...(stats.foliage.riverEcosystems ?? []).flatMap(formatRiver),
+    ...(stats.foliage.riverChanges?.flatMap(formatRiverChange) ?? (stats.foliage.riverEcosystems ?? []).flatMap(formatRiver)),
     `hlod ${stats.hlod ? `${stats.hlod.cells} cells, ${n(stats.hlod.triangles)} triangles; ${stats.hlod.clusters} clusters, ${n(stats.hlod.clusterTriangles)} triangles; landmarks ${n(stats.hlod.landmarkTriangles)} triangles` : "none"}`,
     `top models by placed triangles:`,
     ...stats.models.slice(0, top).map((model) => `  ${model.path ?? model.id}: ${n(model.placements)} × ${n(model.triangles)} = ${n(model.placedTriangles)} tris, ${model.primitives} primitives, ${model.slots} slots (${model.transparentSlots} transparent, ${model.doubleSidedSlots} double-sided), r ${model.radius} m`),

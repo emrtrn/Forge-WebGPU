@@ -43,6 +43,16 @@ export interface RiverReportRow extends RiverReportCounts {
   reach: string | null;
   bank: "left" | "right";
   layer: string;
+  digest: number;
+}
+
+export type RiverBank = Pick<RiverReportRow, "reach" | "bank">;
+export interface RiverReportLayer {
+  layer: string;
+  stand?: string;
+  around?: string;
+  /** All resolved members, including those from reach variants. */
+  links: { on: string; link: "stand" | "around" | "keepClear" | "attached" }[];
 }
 
 export interface RiverReport extends RiverReportProblems {
@@ -51,6 +61,9 @@ export interface RiverReport extends RiverReportProblems {
   generator: number;
   kind: "estimate";
   area: FoliageRingBounds | null;
+  layers: RiverReportLayer[];
+  /** A reach may have no rows at all when its density is zero. */
+  reachBanks: RiverBank[];
   rows: RiverReportRow[];
   totals: RiverReportCounts;
   outside: number;
@@ -70,13 +83,48 @@ function record(row: RiverReportCounts, reason: FoliageReject | null) {
   else row.rejected[reason] = (row.rejected[reason] ?? 0) + 1;
 }
 
-function digest(matrices: Float32Array): number {
+// Hash a single Mat4. Unsigned sums can be regrouped across rules, reaches and banks.
+function instanceHash(bytes: Uint8Array, offset: number): number {
   let hash = 0x811c9dc5;
-  // A lock may leave a subarray backed by more matrices than the cell returned.
-  for (const byte of new Uint8Array(matrices.buffer, matrices.byteOffset, matrices.byteLength)) {
-    hash = Math.imul(hash ^ byte, 0x01000193);
-  }
+  for (let i = offset; i < offset + 64; i++) hash = Math.imul(hash ^ bytes[i]!, 0x01000193);
   return hash >>> 0;
+}
+
+function reportLayers(rules: readonly LakeEcosystemRule[]): RiverReportLayer[] {
+  const layers = new Map<string, RiverReportLayer>();
+  const stands = new Map<string, Set<string>>();
+  // Centre resolution can shallow-copy a rule to add exclusions. Its water band stays unique and shared.
+  const owners = new Map(rules.map(({ layer, rule }) => [rule.water, layer]));
+  const standKey = ({ stand, rule }: LakeEcosystemRule) => JSON.stringify([rule.water?.reach?.own ?? -1, stand]);
+  for (const entry of rules) {
+    const { layer, stand, around } = entry;
+    let info = layers.get(layer);
+    if (!info) layers.set(layer, info = { layer, links: [] });
+    if (around) info.around ??= around.layer;
+    if (stand) {
+      info.stand ??= stand;
+      const key = standKey(entry);
+      let members = stands.get(key);
+      if (!members) stands.set(key, members = new Set());
+      members.add(layer);
+    }
+  }
+  const seen = new Set<string>();
+  for (const entry of rules) {
+    const { layer, rule } = entry;
+    const add = (link: RiverReportLayer["links"][number]["link"], on: string | undefined) => {
+      if (on === undefined || on === layer) return;
+      const key = JSON.stringify([layer, link, on]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      layers.get(layer)!.links.push({ on, link });
+    };
+    if (entry.stand) for (const member of stands.get(standKey(entry))!) add("stand", member);
+    for (const anchor of rule.around?.anchors ?? []) add("around", owners.get(anchor.rule.water));
+    for (const anchor of rule.clear ?? []) add("keepClear", owners.get(anchor.rule.water));
+    for (const anchor of rule.attached ?? []) add("attached", owners.get(anchor.rule.water));
+  }
+  return [...layers.values()];
 }
 
 /** All ring cells at full density, in rule and grid order. One cooperative step per cell. */
@@ -86,8 +134,12 @@ export function* riverReportSteps(input: RiverReportInput): Generator<void, Rive
   const area = body && foliageRuleBounds(bounds, body);
   const report: RiverReport = {
     river, seed, generator: RIVER_ECOSYSTEM_GENERATOR, kind: "estimate", area, skipped, reachProblems, lockProblems,
-    rows: [], totals: counts(), outside: 0, locks: 0, cells: [],
+    layers: reportLayers(input.rules), reachBanks: [], rows: [], totals: counts(), outside: 0, locks: 0, cells: [],
   };
+  for (const { id: reach, side } of spans) {
+    if (side <= 0) report.reachBanks.push({ reach, bank: "left" });
+    if (side >= 0) report.reachBanks.push({ reach, bank: "right" });
+  }
   if (!area || area.minX >= area.maxX || area.minZ >= area.maxZ) {
     report.area = null;
     return report;
@@ -103,16 +155,18 @@ export function* riverReportSteps(input: RiverReportInput): Generator<void, Rive
     const own = rule.water?.reach?.own ?? -1;
     const group = groups[own + 1]!;
     for (const bank of ["left", "right"] as const) {
-      if (!group[bank].has(layer)) group[bank].set(layer, { reach: group.reach, bank, layer, ...counts() });
+      if (!group[bank].has(layer)) group[bank].set(layer, { reach: group.reach, bank, layer, digest: 0, ...counts() });
     }
     const left = group.left.get(layer)!, right = group.right.get(layer)!;
-    const tally = (reason: FoliageReject | null, x: number, z: number) => {
+    const tally = (reason: FoliageReject | null, x: number, z: number, hash = 0) => {
       if (reason === "reach") return;
       const sample: FoliageWaterSample | null = riverPlacementSample(water, x, z, true);
       // Only the base grid counts missing samples. Never rehash a placed Float32 translation.
       if (reason !== null && spans.length && (sample?.reach ? riverReachOwner(input, sample.reach) : -1) !== own) return;
       if (!sample?.reach || sample.distance <= -RIVER_HABITAT_REACH) { report.outside++; return; }
-      record(sample.reach.lateral >= 0 ? right : left, reason);
+      const row = sample.reach.lateral >= 0 ? right : left;
+      if (reason === null) row.digest = (row.digest + hash) >>> 0;
+      record(row, reason);
       record(report.totals, reason);
     };
 
@@ -126,9 +180,15 @@ export function* riverReportSteps(input: RiverReportInput): Generator<void, Rive
           ...foliageFormationRegion(input.geology, rule, x * size, z * size, size),
         }, tally);
         if (count) {
-          report.cells.push({ rule: id, layer, x, z, size, count, digest: digest(matrices) });
+          const bytes = new Uint8Array(matrices.buffer, matrices.byteOffset, matrices.byteLength);
+          let digest = 0;
+          for (let i = 0; i < count; i++) {
+            const hash = instanceHash(bytes, i * 64);
+            digest = (digest + hash) >>> 0;
+            tally(null, matrices[i * 16 + 12]!, matrices[i * 16 + 14]!, hash);
+          }
+          report.cells.push({ rule: id, layer, x, z, size, count, digest });
           if (rule.fixed) report.locks += count;
-          for (let i = 0; i < count; i++) tally(null, matrices[i * 16 + 12]!, matrices[i * 16 + 14]!);
         }
         yield;
       }

@@ -1,12 +1,15 @@
 import type { Vec3 } from "../../../core/index.ts";
 import { normalizeFoliageTypeParams } from "../../foliage/foliageTypeParams.ts";
-import { worldTerrainFoliageSurface } from "../../foliage/proceduralFoliage.ts";
+import { FoliageTerrainStore, worldTerrainFoliageSurface } from "../../foliage/proceduralFoliage.ts";
+import { createFlatTerrainTile } from "../../terrain/terrainTypes.ts";
 import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
 import { finishWork } from "../../work/cooperativeWork.ts";
 import { buildRiverWaterRibbon } from "../riverRibbon.ts";
-import type { RiverEcosystemLayerInput } from "./riverEcosystemRules.ts";
+import { resolveLakeEcosystemAround } from "./lakeEcosystemRules.ts";
+import { riverEcosystemRules, type RiverEcosystemInput, type RiverEcosystemLayerInput } from "./riverEcosystemRules.ts";
 import { riverHabitatSetSteps } from "./riverHabitatSet.ts";
-import type { RiverReach } from "./riverReaches.ts";
+import { resolveRiverReaches, type RiverReach } from "./riverReaches.ts";
+import { riverReportSteps } from "./riverReport.ts";
 
 export const origin: Vec3 = [0, 0, 0];
 export const line = (x: number) => 16 + 5 * Math.sin(x * Math.PI / 48);
@@ -49,3 +52,24 @@ export const layers = [
   { ...grass, id: "moss", around: { layer: "rocks", inner: 0.2, outer: 2 } }, grass,
 ];
 export const type = { ...normalizeFoliageTypeParams({ randomYaw: true }), footprint: Array(16).fill(0.4) };
+
+export function fixtureReport(options: Partial<RiverEcosystemInput> = {}, profile = [grass],
+  store = new FoliageTerrainStore(), collision = false, wall = false) {
+  const def = { origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] };
+  const tile = createFlatTerrainTile(def, 0, 0);
+  for (let i = 0; i < tile.heights.length; i++) tile.heights[i] = bed(i % tile.size, Math.floor(i / tile.size));
+  store.setTerrain("land", def);
+  store.setTile("land", tile);
+  store.setWater("brook", set);
+  if (wall) store.setObstacles("brook", new Float32Array([8, 23, 1, 0, 3, 2, 0]));
+  const typeOf = () => ({ ...type, footprint: [], cullEnd: 120, collision });
+  const { spans, problems } = resolveRiverReaches(set, options.reaches ?? [], options.reachBlend);
+  const result = riverEcosystemRules("brook", { ...ecosystem, ...options }, profile, spans, undefined, { water: set, typeOf });
+  const resolved = resolveLakeEcosystemAround(result.rules, typeOf);
+  return finishWork(riverReportSteps({
+    river: "brook", seed: options.seed ?? ecosystem.seed, spans, blend: options.reachBlend ?? ecosystem.reachBlend, rules: resolved.rules, water: set,
+    store, terrainId: "land", bounds: { minX: 0, minZ: 0, maxX: 128, maxZ: 128 }, typeOf,
+    skipped: [...result.skipped, ...resolved.skipped], reachProblems: problems,
+    lockProblems: "lockProblems" in result ? result.lockProblems : [],
+  }));
+}

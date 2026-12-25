@@ -2,14 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { FoliageTerrainStore } from "../../foliage/proceduralFoliage.ts";
 import { decomposeMat4 } from "../../math/affine.ts";
-import { createFlatTerrainTile } from "../../terrain/terrainTypes.ts";
-import { finishWork } from "../../work/cooperativeWork.ts";
 import { editLakeBrushMask, lakeBrushDab } from "./lakeBrushMask.ts";
-import { resolveLakeEcosystemAround } from "./lakeEcosystemRules.ts";
-import { riverEcosystemRules, type RiverEcosystemInput } from "./riverEcosystemRules.ts";
-import { resolveRiverReaches } from "./riverReaches.ts";
-import { riverReportSteps } from "./riverReport.ts";
-import { bed, ecosystem, grass, layers, line, origin, reach, set, type } from "./riverTestFixture.ts";
+import type { RiverEcosystemInput } from "./riverEcosystemRules.ts";
+import { fixtureReport, grass, layers, line, reach } from "./riverTestFixture.ts";
 
 class RecordingStore extends FoliageTerrainStore {
   matrices: number[][] = [];
@@ -22,23 +17,7 @@ class RecordingStore extends FoliageTerrainStore {
 
 function run(options: Partial<RiverEcosystemInput> = {}, profile = [grass], collision = false, wall = false) {
   const store = new RecordingStore();
-  const def = { origin, spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] };
-  const tile = createFlatTerrainTile(def, 0, 0);
-  for (let i = 0; i < tile.heights.length; i++) tile.heights[i] = bed(i % tile.size, Math.floor(i / tile.size));
-  store.setTerrain("land", def);
-  store.setTile("land", tile);
-  store.setWater("brook", set);
-  if (wall) store.setObstacles("brook", new Float32Array([8, 23, 1, 0, 3, 2, 0]));
-  const typeOf = () => ({ ...type, footprint: [], cullEnd: 120, collision });
-  const { spans, problems } = resolveRiverReaches(set, options.reaches ?? []);
-  const result = riverEcosystemRules("brook", { ...ecosystem, ...options }, profile, spans, undefined, { water: set, typeOf });
-  const resolved = resolveLakeEcosystemAround(result.rules, typeOf);
-  const report = finishWork(riverReportSteps({
-    river: "brook", seed: ecosystem.seed, spans, blend: ecosystem.reachBlend, rules: resolved.rules, water: set,
-    store, terrainId: "land", bounds: { minX: 0, minZ: 0, maxX: 128, maxZ: 128 }, typeOf,
-    skipped: [...result.skipped, ...resolved.skipped], reachProblems: problems,
-    lockProblems: "lockProblems" in result ? result.lockProblems : [],
-  }));
+  const report = fixtureReport(options, profile, store, collision, wall);
   for (const row of [...report.rows, report.totals]) {
     assert.equal(row.candidates, row.placed + row.budget + Object.values(row.rejected).reduce((a, b) => a + b, 0));
     assert.equal(row.eligible, row.placed + row.budget + (row.rejected.lock ?? 0));
@@ -48,6 +27,34 @@ function run(options: Partial<RiverEcosystemInput> = {}, profile = [grass], coll
   assert.equal(report.totals.placed, report.cells.reduce((n, cell) => n + cell.count, 0));
   return { report, matrices: store.matrices };
 }
+
+test("row and cell digests ignore instance order but catch one move at constant counts", () => {
+  class EditedStore extends FoliageTerrainStore {
+    move = false;
+    override generate(...args: Parameters<FoliageTerrainStore["generate"]>) {
+      const cell = super.generate(...args);
+      const { matrices, count } = cell;
+      if (count > 1) {
+        const first = matrices.slice(0, 16);
+        matrices.copyWithin(0, 16);
+        matrices.set(first, (count - 1) * 16);
+        if (this.move) {
+          matrices[13] = matrices[13]! + 0.25;
+          this.move = false;
+        }
+      }
+      return cell;
+    }
+  }
+  const base = fixtureReport(), store = new EditedStore();
+  assert.deepEqual(fixtureReport({}, [grass], store), base);
+  store.move = true;
+  const moved = fixtureReport({}, [grass], store);
+  assert.deepEqual(moved.totals, base.totals);
+  assert.deepEqual(moved.rows.map(r => r.placed), base.rows.map(r => r.placed));
+  assert.equal(moved.rows.filter((r, i) => r.digest !== base.rows[i]!.digest).length, 1);
+  assert.equal(moved.cells.filter((c, i) => c.digest !== base.cells[i]!.digest).length, 1);
+});
 
 test("a silent reach partitions the report without changing totals or matrices", () => {
   const base = run({}, layers);

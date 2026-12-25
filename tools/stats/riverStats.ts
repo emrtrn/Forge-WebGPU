@@ -17,6 +17,7 @@ import {
 import { RIVER_HABITAT_REACH } from "../../src/engine/water/ecosystem/riverHabitat.ts";
 import { riverHabitatSetSteps, riverSetBounds } from "../../src/engine/water/ecosystem/riverHabitatSet.ts";
 import { riverReportSteps, type RiverReport, type RiverReportInput } from "../../src/engine/water/ecosystem/riverReport.ts";
+import { compareRiverReports, type RiverChanges } from "../../src/engine/water/ecosystem/riverReportDiff.ts";
 import { prepareRiverShape, riverTiles, sourceSplines } from "../../src/engine/water/riverShapeBuild.ts";
 import { finishWork } from "../../src/engine/work/cooperativeWork.ts";
 import { actorMatrix, componentMatrix } from "../../src/engine/world/worldMatrices.ts";
@@ -40,7 +41,37 @@ interface RiverInfo {
 }
 
 type RiverIssue = RiverInfo & { issue: string };
-export type RiverStats = RiverIssue | (RiverInfo & Omit<RiverReport, "cells">);
+export type FullRiverStats = RiverIssue | (RiverInfo & RiverReport);
+export type RiverStats = RiverIssue | (RiverInfo & Omit<RiverReport, "cells" | "layers" | "reachBanks" | "rows"> & {
+  rows: Omit<RiverReport["rows"][number], "digest">[];
+});
+export type RiverStatsChange = { name: string; river: string } & (
+  | { comparable: false; reason: string }
+  | (Omit<RiverChanges, "cells"> & { cells?: RiverChanges["cells"]; omittedCells?: number })
+);
+
+export function summarizeRiver(row: FullRiverStats): RiverStats {
+  if ("issue" in row) return row;
+  const { cells: _cells, layers: _layers, reachBanks: _banks, rows, ...summary } = row;
+  return { ...summary, rows: rows.map(({ digest: _digest, ...counts }) => counts) };
+}
+
+export function riverChanges(before: FullRiverStats[], after: FullRiverStats[]): RiverStatsChange[] {
+  const old = new Map(before.map(report => [report.actor, report]));
+  const current = new Map(after.map(report => [report.actor, report]));
+  return [...new Set([...old.keys(), ...current.keys()])].map(river => {
+    const a = old.get(river), b = current.get(river);
+    const name = (b ?? a)!.name;
+    if (!a || !b) return { name, river, comparable: false, reason: a ? "removed" : "added" };
+    if ("issue" in a) return { name, river, comparable: false, reason: `before: ${a.issue}` };
+    if ("issue" in b) return { name, river, comparable: false, reason: `after: ${b.issue}` };
+    const diff = compareRiverReports(a, b);
+    if (!diff.comparable || diff.cells.length <= 200) return { name, ...diff };
+    const { cells, ...summary } = diff;
+    return { name, ...summary, omittedCells: cells.length };
+  });
+}
+
 type Actors = ReadonlyMap<ActorId, WorldActor>;
 
 async function levelObstacles(actors: Actors, input: HlodInput) {
@@ -237,7 +268,7 @@ function foliageType(input: HlodInput, id: string) {
 }
 
 /** Keep the cell digests for comparisons. Only the scene report drops them. */
-export async function riverStats(level: LevelDoc, input: HlodInput): Promise<(RiverIssue | (RiverInfo & RiverReport))[]> {
+export async function riverStats(level: LevelDoc, input: HlodInput): Promise<FullRiverStats[]> {
   const actors = new Map<ActorId, WorldActor>();
   for (const actor of level.actors) {
     const components = effectiveComponents(actor, actor.class ? input.index.resolveClass(actor.class) : undefined);
@@ -259,7 +290,7 @@ export async function riverStats(level: LevelDoc, input: HlodInput): Promise<(Ri
   }
   const obstacles = await levelObstacles(actors, input);
   const kind = waterEcosystemKinds(createServices()).find(kind => kind.label === "river ecosystem")!;
-  const results: (RiverIssue | (RiverInfo & RiverReport))[] = [];
+  const results: FullRiverStats[] = [];
   for (const { actor: { id, name }, river, eco } of rivers) {
     const notes: string[] = [];
     const info = { actor: id, name, profile: eco.profile, notes, reaches: eco.reaches.map(({ id, name }) => ({ id, name })) };

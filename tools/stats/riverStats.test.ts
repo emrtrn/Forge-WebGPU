@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { beforeAll, expect, test } from "vitest";
 import { RIVER_BLOCK_SAMPLES, riverGrid, riverGroundSignature } from "../../src/engine/terrain/riverGround.ts";
 import { encodeRiverSurfaceFile } from "../../src/engine/terrain/riverSurfaceFile.ts";
@@ -10,7 +10,9 @@ import {
 import { fileRevision } from "../assets/revision.ts";
 import { loadHlodLevel } from "../world/hlodInput.ts";
 import { actorId, encode, fixture as cubeFixture, GREY, inputOf, MODEL } from "../world/hlodTestKit.ts";
-import { riverStats } from "./riverStats.ts";
+import { riverChanges, riverStats } from "./riverStats.ts";
+import { formatSceneStats } from "./sceneStats.ts";
+import { parseStatsArgs, runStats } from "./statsCli.ts";
 
 const profile = "ast_c11df84fcf5c4e99a40a8c8f5f90209a";
 const missing = "ast_00000000000000000000000000000001";
@@ -66,6 +68,63 @@ test("the starter river is deterministic, respects the wall's local transform an
   eco.enabled = true;
   river.components.water!.enabled = false;
   expect(await run()).toEqual([]);
+});
+
+test("stats saves full reports, compares a bank edit before replacing the file and protects unrelated files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "forge-river-compare-"));
+  try {
+    const manifest = JSON.parse(await readFile("samples/starter/forge.project.json", "utf8"));
+    await writeFile(join(root, "forge.project.json"), JSON.stringify({ ...manifest, game: { module: "" }, startLevel: RIVER_ECO_LEVEL }));
+    writeRiverEcosystemLevel(root, RIVER_ECO_LEVEL, profile);
+    const level = join(root, RIVER_ECO_LEVEL, "level.json"), path = join(root, "rivers.json");
+    const doc = JSON.parse(await readFile(level, "utf8"));
+    const file = relative(process.env.INIT_CWD ?? process.cwd(), path);
+    const run = (...args: string[]) => runStats(parseStatsArgs(["--project", root, "--level", RIVER_ECO_LEVEL, ...args]), process.cwd());
+    const stats = await run("--save-rivers", file);
+    const saved = await readFile(path, "utf8"), snapshot = JSON.parse(saved);
+    expect(JSON.stringify(snapshot)).toBe(saved);
+    expect(snapshot).toMatchObject({ schema: "forge.riverReports/1", level: doc.id });
+    expect(snapshot.rivers[0].cells[0].digest).toBeTypeOf("number");
+    expect(snapshot.rivers[0].rows[0].digest).toBeTypeOf("number");
+    expect(snapshot.rivers[0].layers[0].layer).toBe("sedge");
+    expect(JSON.stringify(stats.foliage.riverEcosystems)).not.toMatch(/"(digest|cells|layers|reachBanks)"/);
+    expect(stats.foliage.riverChanges).toBeUndefined();
+
+    const river = doc.actors.find((a: { id: string }) => a.id === RIVER_ECO_RIVER);
+    river.components.riverEcosystem.reaches = [{ id: "thin", enabled: true, side: "right",
+      from: { x: 5, z: 40 }, to: { x: 40, z: 40 }, density: { reeds: 0 } }];
+    await writeFile(level, JSON.stringify(doc));
+    const compared = await run("--save-rivers", file, "--compare-rivers", file);
+    const result = compared.foliage.riverChanges![0]!;
+    if (!result.comparable) throw new Error(result.reason);
+    expect(result.placed.after).toBeLessThan(result.placed.before);
+    expect(result.cells!.length).toBeGreaterThan(0);
+    expect(result.banks).toContainEqual(expect.objectContaining({ reach: "thin", bank: "right", status: "added", after: 0 }));
+    expect(formatSceneStats(compared)).toMatch(/base \/ left: .*unchanged/);
+    expect(JSON.parse(await readFile(path, "utf8")).rivers[0].totals.placed).toBe(result.placed.after);
+
+    const other = JSON.stringify({ ...snapshot, level: "lvl_00000000000000000000000000000099" });
+    await writeFile(path, other);
+    await expect(run("--compare-rivers", file, "--save-rivers", file)).rejects.toThrow(/another level/);
+    expect(await readFile(path, "utf8")).toBe(other);
+    await writeFile(path, "unrelated data");
+    await expect(run("--save-rivers", file)).rejects.toThrow(/Not a forge.riverReports/);
+    expect(await readFile(path, "utf8")).toBe("unrelated data");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("comparison names added and removed rivers and omits the cell list only above 200 changes", async () => {
+  const report = await (await fixture()).report();
+  expect(riverChanges([], [report])).toMatchObject([{ name: report.name, reason: "added" }]);
+  expect(riverChanges([report], [])).toMatchObject([{ name: report.name, reason: "removed" }]);
+  const changed = Array.from({ length: 201 }, (_, x) => ({ ...report.cells[0]!, x }));
+  const compare = (count: number) => riverChanges([{ ...report, cells: [] }], [{ ...report, cells: changed.slice(0, count) }])[0];
+  expect(compare(200)).toHaveProperty("cells.length", 200);
+  const large = compare(201);
+  expect(large).not.toHaveProperty("cells");
+  expect(large).toMatchObject({ omittedCells: 201, changed: [{ cells: 201 }] });
 });
 
 test("a type without a model or family is skipped", async () => {
