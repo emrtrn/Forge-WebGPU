@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.64 · 2026-12-25 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) Faz D kapandı: editör ayarları (PRE-12b), kesim, fırça ve kilit (PRE-12c), teşhis sayımları ve G0 rotası (PRE-03b / 13c). Sırada Faz E, PRE-07a. Post Process'e SSGI ayarları, editöre Cinematic kalitesi eklendi (`39446ba2`), 9.2'nin ölçümü açık.
+**Güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Görsel kabul bekliyor.
+
+**Önceki güncelleme** v3.64 · 2026-12-25 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) Faz D kapandı: editör ayarları (PRE-12b), kesim, fırça ve kilit (PRE-12c), teşhis sayımları ve G0 rotası (PRE-03b / 13c). Sırada Faz E, PRE-07a. Post Process'e SSGI ayarları, editöre Cinematic kalitesi eklendi (`39446ba2`), 9.2'nin ölçümü açık.
 
 **Önceki güncelleme** v3.63 · 2026-12-24 — [Faz 9](#faz9) için ileri aydınlatma deneyleri, ölçüm düzeni ve kabul koşulları planlandı. İlk iş [9.0](#faz9-0) referans ölçümü. Uygulama başlamadı.
 
@@ -1267,7 +1269,7 @@ Son galeri `.forge-cache/yuzey5-S21m4h/review-3/index.html`. Başlıklı gerçek
 
 **Kabul.** Kontrollü sürüşte kamera hareketinden kaynaklanan temas sıçraması yok. Görünen zeminle temas farkının p95 ve en yüksek değerleri yol sınıfına göre raporlanır. Elle yapılan düzenlemeler korunur ve eski dünyalar kendiliğinden yeniden üretilmez.
 
-**20 Aralık 2026 · Kalıcı yol kaynağı.** Yeni v3 World Builder brief'leri `regionalRoads: 1` taşır. Üretim, yol işlemlerini uygulama sırasıyla işler ve sonradan değişen kot ile boya kanallarını korur. `.roads.bin` arazi parçası seyrek yol düzeltmesini, tabliye aktörü bilgilerini, tile ve global harita revizyonlarını aynı kayıt işleminde yazar. Editör ve Play bu parçayı aynı terrain bağlayıcısında okur. Köprü düzeltmesi, kayıtlı konum ve boyutuyla eşleşen tabliye sahnede bulunduğunda uygulanır. Eski brief'ler işaret taşımadan yeniden üretilebilir. Eksik kaynak ve revizyon uyuşmazlığında kayıtlı tile'lar kullanılır. Elle yapılan arazi düzenlemesi çizimde yol düzeltmesini kaldırır ve kayıtta arazi tanımındaki işareti temizler. Çarpışma, oyuncu ve tekerlek teması, bitki dağılımı ile kayıt–geri alma kabulü açık.
+**20 Aralık 2026 · Kalıcı yol kaynağı.** Yeni v3 World Builder brief'leri `regionalRoads: 1` taşır. Üretim, yol işlemlerini uygulama sırasıyla işler ve sonradan değişen kot ile boya kanallarını korur. `.roads.bin` arazi parçası seyrek yol düzeltmesini, tabliye aktörü bilgilerini, tile ve global harita revizyonlarını aynı kayıt işleminde yazar. Editör ve Play bu parçayı aynı terrain bağlayıcısında okur. Köprü düzeltmesi, kayıtlı konum ve boyutuyla eşleşen tabliye sahnede bulunduğunda uygulanır. Eski brief'ler işaret taşımadan yeniden üretilebilir. Eksik kaynak ve revizyon uyuşmazlığında kayıtlı tile'lar kullanılır. Elle yapılan arazi düzenlemesi çizimde yol düzeltmesini kaldırır ve kayıtta arazi tanımındaki işareti temizler (25 Aralık'ta [değişti](#yuzey-8-duzenleme): yalnız dokunulan yerde). Çarpışma, oyuncu ve tekerlek teması, bitki dağılımı ile kayıt–geri alma kabulü açık.
 
 PriVillage kopyasında 46 yol ve 33.672 kot veya boya düzeltmesi kaydedildi. Sonraki işlemlerden etkilenen 6.095 köşede ilgili kanal korunuyor. Başlıklı WebGPU editörü ve editörden açılan Play aynı yol katmanını okudu. Play'de boya sayfalarının bekleyen işi sıfıra indi. Köprü başından 0,5 m içeride çizilen zemin tabliye üstünden 4,5 cm aşağıda ölçüldü. Yerel kayıt `.forge-cache/yuzey6-nghqHE/report.json`. Üretim ve brief'ten yeniden üretim testi aynı baytları verdi. Tile revizyonu ve elle kayıt için odaklı kontroller geçti.
 
@@ -1884,6 +1886,10 @@ En büyük su derinliği serbest kesimde yaklaşık 0,5–1,9 m. Dağ nehirlerin
 
 **21 Aralık 2026 · 8.2 sonucu.** World Builder nehir çevresindeki 0,5 m'lik yükseklik farklarını `.rivers.bin` parçasına yazar. [generatedGround.ts](../../src/engine/terrain/generatedGround.ts) nehir ve yol verisini tek kaynakta toplar. Arazi düzenlenince veya bir tile'ın sürümü tutmayınca ikisi birlikte kalkar ve bütün okuyucular kayıtlı tile'a döner. Yol, köprü yaklaşımı ve tabliye kendi kotunu korur. Göl ve okyanus kayıtlı tile'ı okumaya devam eder. `forge.river` bileşenine `localFlow` eklendi. World Builder yeni nehirlerde açar, eski kayıtlarda kapalıdır.
 
+<a id="yuzey-8-duzenleme"></a>
+
+**25 Aralık 2026 · Düzenleme ayrıntıyı korur (`f5dd0fec`, kullanıcı kararı).** Yukarıdaki "arazi düzenlenince ikisi birlikte kalkar" kuralının yerine geçer. Fırçanın değiştirdiği noktalar kayıtlı 2 m'lik zemine döner, ince ayrıntı çevredeki bir hücrede (2 m) yumuşayarak geri gelir, arazinin kalanı aynı kalır. Kot ve boya ayrı tutulur. Kural kaydetmeden önce de geçerlidir, Undo ayrıntıyı geri getirir. Kayıt, `.rivers.bin` ve `.roads.bin` parçalarını yeni tile ve global harita revizyonlarıyla aynı işlemde yazar ([editedGround.ts](../../src/engine/terrain/editedGround.ts)). Spline değişikliği, Expand, arazi taşıma, katman ekleme / silme ve tutmayan revizyon ayrıntıyı yine bütün arazide kaldırır. Bu değişiklikten önce düzenlenip kaydedilmiş dünyalarda ayrıntı geri gelmez, dünyayı yeniden üretmek gerekir. Gerçek WebGPU editöründe River37687'nin kıyısına ve yoluna birer darbe vurulup kaydedildi ve level yeniden açıldı: nehir ayrıntısının 57.763 örneğinden 561'i değişti, hepsi darbenin çevresindeki 13 × 13 m'de. Görsel kabul kullanıcıda.
+
 | Tohum, 2 km dünya | Fark aralığı (cm) | Kesite göre RMS hata önce / sonra (cm) | Dosya (KB) |
 |---|---:|---:|---:|
 | 4 | −42,3 / +33,5 | 3,64 / 1,63 | 584 |
@@ -2359,6 +2365,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+25 Aralık 2026 — v3.65 · [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`). Kullanıcı kararı: yalnız fırçanın değiştirdiği noktalar 2 m'lik zemine döner. Kayıt nehir ve yol parçalarını yeni revizyonlarla yazar.
 
 25 Aralık 2026 — v3.64 · [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#ilerleme-kaydı) PRE-12b (`010cb564`), PRE-12c (`1210260d`, `8f0d157a`, `eb988048`, `d949fd59`) ve PRE-03b / 13c (`2370f50f`, `3605435a`, `97200774`, `137971a6`, `b7526b6c`) kapandı, kullanıcı onayladı. K5 kararlaştırıldı. Açık: Forest Creek 11'in G0 rotasında havadan +1,25 ms (sınır +1,0), PRE-13e'de. SSGI ayarları ve Cinematic seçeneği `39446ba2`.
 
