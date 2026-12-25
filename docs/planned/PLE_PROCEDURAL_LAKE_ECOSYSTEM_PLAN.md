@@ -1018,11 +1018,11 @@ Her adım ayrı gösterilir ve ayrı kabul edilir; kabul edilmeyen adım geri al
 
 - [ ] **13e · Su çizgisi (kullanıcı, 2026-12-25).** Suyun kumla buluştuğu yer cetvelle çizilmiş gibi düz ve keskin. Kıyı dalgasının hareketi beğenildi, o değişmez. Araştırma sonucu:
   - **Düzlük:** World Builder göl hattını 10 m'de bir noktayla örnekliyor (`briefTerrain.ts`, `LAKE_OUTLINE_SAMPLE`), yatak bu düz parçalara göre oyuluyor. 2 m'lik arazi ızgarasının payı küçük (en çok 21 cm).
-  - **Keskinlik (doğrulanmadı):** su, saydam olduğu kenar pikselinde de ekran yansıması (SSR) verisini yazıyor; suyun dışındaki ıslak kum yansıtıp koyulaşıyor. Önce Post Process Reflection kapalı tek çekimle sınanır.
+  - **Keskinlik (doğrulandı, 2026-12-26):** su, saydam olduğu kenar pikselinde de ekran yansıması (SSR) verisini yazıyor; suyun dışındaki ıslak kum yansıtıp koyulaşıyor. Post Process Reflection kapalıyken duran çizgi kayboluyor, yalnız hareketli cephenin düz çizgisi kalıyor.
   - **Hareketli kenar:** dalga çıkarken ön kenarda ıslaklık 1'den 0,65'e atlıyor (`shoreSwash.ts`). Dalga hattı 10 m'de yalnız 18 cm değişiyor.
-  - [ ] 1. Kenardaki ton basamağı ve ıslaklık atlaması yumuşar. Bütün göllerde.
-  - [ ] 2. Su ve ıslak kum kenarı aynı sabit gürültüyle 0–40 cm girinti çıkıntı yapar. Derinlik, bitki yerleşimi ve dalga ritmi değişmez. Bütün göllerde.
-  - [ ] 3. Yeni dünyalarda hat 2 m'de bir örneklenir, koy ve burun alır. Sürümlü brief alanıyla; eski dünyalar aynı baytları verir.
+  - [x] 1. Kenardaki ton basamağı ve ıslaklık atlaması yumuşar. Bütün göllerde. Su, saydam olduğu oranda altındaki ıslak kumun normalini, pürüzünü ve SSR ağırlığını yazar (`render/pipeline/groundFilm.ts`); altında kütük ya da taş varsa yazmaz. Dalganın çekildiği yerde su pikseli hiç yazmaz.
+  - [x] 2. Su ve ıslak kum kenarı aynı sabit gürültüyle girinti çıkıntı yapar (`shoreLineBand`: en çok 4,5 cm derinlik, 1:12 kıyıda yaklaşık yarım metre). Derinlik, bitki yerleşimi ve dalga ritmi değişmez. Bütün göllerde.
+  - [x] 3. Yeni dünyalarda kıyı, göl hattından dışarı 0–1,8 m'lik koylarla taşar (`lakeShores: 1`, `briefTerrain.ts`). Hat sık örneklenmez, uzaklığa gürültü eklenir: göl yalnız büyür, nehir ağızlarında kıvrım yoktur. Alanı olmayan eski brief aynı baytları verir.
 
 #### Kabul
 
@@ -1115,3 +1115,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-25 | Göl su yüzeyi incelendi, beş kusur bulundu, PLE-13 planlandı. Kullanıcı aynı gün onayladı. |
 | 2026-12-25 | PLE-13a–c yazıldı (`a45fbeda`, `ea0bb9ba`). Gerçek WebGPU'da dört bakışta GPU farkı ortanca 0–0,2 ms; öğle, sabah, gece, yağmur, yarı ve tam buz, SSR ve Environment çekimleri hatasız, tam buzun görünümü aynı. Görsel kabul kullanıcıda. Su çizgisi işi (13e) araştırıldı ve eklendi. |
 | 2026-12-25 | Kullanıcı PLE-13a–c'yi görsel olarak kabul etti ve yansıma gücünü 1 seçti: yeni göllerin varsayılanı 1, kayıtlı göllerin değeri değişmedi. Sırada 13e. |
+| 2026-12-26 | PLE-13e yazıldı: adım 1–2 (`32f36166`) bütün göllerde, adım 3 (`c5855d0c`) yalnız yeni dünyalarda. Sınama: SSR kapalıyken duran çizgi kayboldu. GPU farkı kıyıda +0,13 ms, kıyıya eğilmiş bakışta +0,20 ms. Öğle, sabah, gece, yağmur, yarı ve tam buz, SSR'lı göl ve WebGL2 çekimleri hatasız. Okyanus ve nehir için ayrı çekim alınmadı. Görsel kabul kullanıcıda. |
