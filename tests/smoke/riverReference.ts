@@ -61,13 +61,15 @@ function prepareShallows(project: string, level: string) {
   flatten(44, 66, 4.5, 9.25);
   for (let z = 220; z <= 232; z += 2) flatten(62, z, 3, 5.02 - (z - 220) * 0.014);
   const saved = captureWorldTerrainSave(world, dirty, new Map([...tiles].map(([key, tile]) => [key, tile.heightFormat])));
+  // As in TerrainEditSession.capture, the generated overlays predate these edits.
+  delete saved.def.regionalRoads;
+  delete saved.def.regionalRivers;
   for (const { key, bytes } of saved.tiles) writeFileSync(terrainTilePath(path, key), bytes);
   writeFileSync(terrainGlobalMapPath(path), saved.global);
   writeFileSync(path, JSON.stringify({ ...document, data: saved.def }, null, 2) + "\n");
 }
 
-export function prepareRiverProject() {
-  const root = join(REPO_ROOT, ".forge-cache", "river-reference");
+export function prepareRiverProject(root = join(REPO_ROOT, ".forge-cache", "river-reference")) {
   mkdirSync(root, { recursive: true });
   const project = join(mkdtempSync(join(root, "run-")), "starter");
   cpSync(join(REPO_ROOT, "samples", "starter"), project, { recursive: true,

@@ -2,6 +2,9 @@
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { stringifyDocument } from "../../src/core/level/levelParts.ts";
+import type { LevelCellDoc, LevelCellIndexDoc } from "../../src/core/level/model.ts";
+import { fileRevision } from "../../tools/assets/revision.ts";
 import { REPO_ROOT } from "./renderPaths.ts";
 import { prepareRiverProject, RIVER_WORLDS } from "./riverReference.ts";
 
@@ -39,10 +42,15 @@ interface Level { id: string; settings: Record<string, unknown>; actors: { id: s
 
 /** Builds the levels from `FORGE_PRE_PROJECT`, or from a new reference project. */
 export function prepareRiverEcosystemProject(): void {
-  const base = process.env.FORGE_PRE_PROJECT ?? prepareRiverProject();
+  const base = process.env.FORGE_PRE_PROJECT ?? prepareRiverProject(join(REPO_ROOT, ".forge-cache", "measure-river-ecosystem"));
   rmSync(RIVER_PROJECT, { recursive: true, force: true });
   cpSync(base, RIVER_PROJECT, { recursive: true, filter: (path) => !/[\\/](\.forge|node_modules)([\\/]|$)/.test(path) });
-  const profiles = join(RIVER_PROJECT, "content", "ecosystems");
+  addRiverLevels(RIVER_PROJECT);
+}
+
+/** Populate a disposable PRE project, keeping each copied cell index in sync with the bytes on disk. */
+export function addRiverLevels(project: string): void {
+  const profiles = join(project, "content", "ecosystems");
   mkdirSync(profiles, { recursive: true });
   const profileIds = new Map<string, string>();
   for (const profile of RIVER_PROFILES) {
@@ -55,9 +63,9 @@ export function prepareRiverEcosystemProject(): void {
     }
   }
   for (const seed of RIVER_SEEDS) {
-    const from = join(RIVER_PROJECT, RIVER_WORLDS.find((world) => world.seed === seed)!.level);
+    const from = join(project, RIVER_WORLDS.find((world) => world.seed === seed)!.level);
     const write = (target: string, change: (level: Level) => void): void => {
-      const folder = join(RIVER_PROJECT, target);
+      const folder = join(project, target);
       // The terrain is read by its id, from the world it came with.
       cpSync(from, folder, { recursive: true, filter: (path) => !/[\\/]terrain$|\.world(brief|recipe)\.json$/.test(path) });
       const level = readJson<Level>(join(folder, "level.json"));
@@ -66,7 +74,20 @@ export function prepareRiverEcosystemProject(): void {
         if (components[key]!.type.startsWith("forge.riverEcosystem@")) delete components[key];
       }
       change(level);
-      writeJson(join(folder, "level.json"), level);
+      const save = (file: string, doc: unknown) => {
+        const text = stringifyDocument(doc);
+        writeFileSync(join(folder, file), text);
+        return fileRevision(text);
+      };
+      const index = readJson<LevelCellIndexDoc>(join(folder, "cells.json"));
+      index.level = level.id as LevelCellIndexDoc["level"];
+      index.persistent = save("level.json", level);
+      for (const key of Object.keys(index.cells)) {
+        const file = `cells/${key}.json`;
+        const cell = readJson<LevelCellDoc>(join(folder, file));
+        index.cells[key] = save(file, { ...cell, level: level.id });
+      }
+      save("cells.json", index);
     };
     const grow = (profile: RiverProfile, stage: string) => (level: Level): void => {
       const river = level.actors.find(({ components }) => Object.values(components).some(({ spline }) => spline === "river-1"));
