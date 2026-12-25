@@ -1,6 +1,7 @@
 # PLE · Prosedürel göl ekosistemi çalışma planı
 
-**Sürüm:** v0.34 · 2026-12-10 · Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı.
+**Sürüm:** v0.35 · 2026-12-25 · PLE-13 (göl su yüzeyi) planlandı, kullanıcı onayladı.
+Önceki: v0.34 · 2026-12-10 · Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı.
 Önceki: v0.33 · 2026-12-10 · PLE-12 (göl buzu) uygulandı, teknik kapı geçti; görsel kabul kullanıcıda.
 Önceki: v0.32 · 2026-12-10 · Kullanıcı PLE-10'u görsel olarak kabul etti; PLE-10 kapandı. PLE-12 (göl buzu) başladı.
 Önceki: v0.31 · 2026-12-10 · PLE-10 (göl bitkilerinde mevsim) uygulandı, teknik kapı geçti; görsel kabul kullanıcıda.
@@ -151,6 +152,7 @@ kapılar işlevsel ve ölçülebilirdir. Rapordaki numaralar korunur. Editörün
 | F · Sonraki | PLE-10 (kapandı 2026-12-10); nehir / dere (göl bitince, ayrı plan) | Sonraki |
 | G · Su hareketi | PLE-11 (kostik, köpük, kıyı dalgası; okyanusla ortak) | Kapandı (2026-12-02) |
 | H · Buz | PLE-12 (göl buzu) | Kapandı |
+| I · Su yüzeyi | PLE-13 (dalgacık, yansıma, kıyı köpüğü) | Sürüyor (onay 2026-12-25) |
 
 ### PLE-00 · Doğrulama ve referans sahneler
 
@@ -990,6 +992,37 @@ Scale`. Hepsi uniform: kaydırıcı gölü yeniden kurmaz. Eski level'lar varsay
   göl, buzdan önceki mevsim çekimleriyle göze aynı (fark dalga ve rüzgâr zamanı). Çatlak perdeleri ve alt
   kabarcıklar piksel 10 cm'yi aşınca okunmaz.
 
+### PLE-13 · Göl su yüzeyi
+
+Kullanıcı 2026-12-25'te nehrin yeni yüzeyini beğendi ve gölün de incelenmesini istedi. İnceleme:
+`measure:lake-ecosystem` dünyası, Lake lake-2, dört bakış, öğlen, 1080p `high`, gerçek WebGPU.
+
+#### Kusurlar
+
+| # | Görünen | Neden |
+|---|---|---|
+| 1 | Yansıma ekranın kenarlarında kararıyor, suyun çevresinde koyu bir çerçeve var | Planar yakalama ekranla aynı alanı görüyor. Dalgayla kayan okuma dışarı taşmasın diye son %2,5'te yansıma suyun rengine eritiliyor (`waterPlanarColor`, `coverage`) |
+| 2 | 5 m'den yakında yüzey tek renk ve cam gibi, dalgacık yok | `waterMicroSlope` çok zayıf (nehirde ölçülen aynı kusur: 25 cm'den kısa dalgacık yok denecek kadar az) |
+| 3 | Uzakta yansıma düzenli yatay bantlara bölünüyor | Büyük hareket yalnız üç sinüsten geliyor |
+| 4 | Yansıma fazla koyu, 45°'den dik bakışta gökyüzü hiç görünmüyor | `reflectionStrength` 0,34 Fresnel'i çarpıyor; gerçek su 1 |
+| 5 | Yansımanın kırılması yakında az, uzakta çok | Kayma ekranda sabit 0,04; mesafeye ve eğime göre değişmiyor |
+
+#### Adımlar
+
+Her adım ayrı gösterilir ve ayrı kabul edilir; kabul edilmeyen adım geri alınır.
+
+- [ ] **13a · Çerçeve.** Yakalama ekrandan biraz geniş bir alanı görür, kenarda eritme kalkar. Kusur düzeltmesi, görünümün geri kalanı değişmez.
+- [ ] **13b · Dalgacıklar.** Nehrin dalgacık dokusu (`riverRippleNodes.ts`) ortak hâle gelir. Gölde akıntı yerine rüzgârla yürüyen üç ya da dört ölçek, rüzgâr öbekleri ve aralarında düz su. Pikselin ortaladığı eğim pürüzlülüğe eklenir. Üç sinüs yalnız yüzeyin yüksekliğinde kalır: nilüferler onu izliyor, yerleri değişmez.
+- [ ] **13c · Yansıma.** Kırılma, dalga eğimi ve mesafeyle ölçeklenir. `reflectionStrength` 0,34 / 0,6 / 1 yan yana gösterilir, varsayılanı kullanıcı seçer. Kayıtlı göllerin değeri kendiliğinden değişmez.
+- [ ] **13d · Kıyı köpüğü.** Nehrin kabarcık dokusu (`river-foam.png`) kıyı dalgasının köpüğünde denenir. PLE-11'in hareketi aynı kalır, yalnız doku değişir.
+
+#### Kabul
+
+- Yakın, göz hizası, yukarıdan ve kıyı bakışında önce / sonra çekimi ve en az 6 sn'lik video.
+- Buz (PLE-12), yağmur halkaları, tekerlek izleri, kıyı dalgası (PLE-11) ve yüzen bitkiler (PLE-04) bozulmaz; okyanus değişmez.
+- GPU farkı aynı koşuda dönüşümlü ölçülür, gölde en çok +0,2 ms. Eski gürültü hesabı kalktığı için 13b'nin suyu ucuzlatması beklenir.
+- 07:00, öğle ve gecede tek kontrol çekimi.
+
 ### Sonraki · Nehir ve dere
 
 PLE'nin maske ve kural sözleşmesi nehir şeridine (spline'a imzalı mesafe, akış yönü) uygulanır.
@@ -1071,3 +1104,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-10 | PLE-12: göl kar derinliğiyle kıyıdan ortaya donuyor; saydam buz, çatlak perdeleri, kabarcık, kırağı ve yansıma. Su altındaki arazi kar tutmuyor, kıyı karı buzda inceliyor. Teknik kapı geçti (`measure:lake-ice`): kıyıda +0,92 ms. Görsel kabul kullanıcıda. |
 | 2026-12-10 | Kullanıcı PLE-12'yi görsel olarak kabul etti; PLE-12 kapandı. |
 | 2026-12-24 | Rocks ve Shore Trees çarpanı büyük kaya ve ağaçlarda da çalışıyor (`8b53743e`, PRE-12b ile ortak kural). Varsayılan ayarda beş profilin kuralları aynı. L02'nin göllerinde 0,5 büyük kayaları ve ağaçları yaklaşık yarıya indirdi. |
+| 2026-12-25 | Göl su yüzeyi incelendi, beş kusur bulundu, PLE-13 planlandı. Kullanıcı aynı gün onayladı. |
