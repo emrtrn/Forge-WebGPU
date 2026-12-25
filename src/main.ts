@@ -31,12 +31,13 @@ import { TerrainDeformationKey } from "./engine/terrain/terrainDeformation.ts";
 import { DamageDebrisKey, DamageInspectKey, DamageServiceKey, formatDamage } from "./engine/physics/damageService.ts";
 import type { CameraPose } from "./render/viewer/cameraPose.ts";
 import type { DevGpuDriven } from "./render/gpu/gpuDrivenDev.ts";
+import type { DevRiverPieces, RiverPiecesInput } from "./render/foliage/riverVisibilityDev.ts";
 import type { FeatureDef } from "./core/index.ts";
-import { createSaveClient, createStaticContentClient, isJsonAssetType, LevelSettingsKey, STATIC_CONTENT_DIR, staticContentFile, type ContentClient, type LevelSettings } from "./core/index.ts";
+import { createSaveClient, createStaticContentClient, isJsonAssetType, LevelSettingsKey, normalizeJsonAsset, STATIC_CONTENT_DIR, staticContentFile, type ContentClient, type LevelSettings } from "./core/index.ts";
 import { loadDevAssetUrls, assetUrlsFromIndex, type AssetUrls } from "./render/resources/assetUrls.ts";
 import { renderCollisionGeometry } from "./render/resources/collisionGeometry.ts";
 import { renderDamageGeometry } from "./render/resources/damageGeometry.ts";
-import type { RenderBindingDef } from "./render/sync/renderBinding.ts";
+import type { RenderBindingContext, RenderBindingDef } from "./render/sync/renderBinding.ts";
 import { benchmarkSkyCapture } from "./render/host/captureBench.ts";
 import { createLevelViewer, setDevCameraFov } from "./render/viewer/levelViewer.ts";
 import { widgetProjection } from "./render/viewer/widgetProjection.ts";
@@ -178,6 +179,8 @@ async function start(): Promise<void> {
       window.location.assign(url);
     },
   } : null;
+  let riverContext: RenderBindingContext | undefined;
+  let riverPieces: DevRiverPieces | undefined;
   const viewer = createLevelViewer({
     document,
     container: viewport,
@@ -189,7 +192,17 @@ async function start(): Promise<void> {
     ...(import.meta.env.DEV && params.has("gpuCommands") ? { frameCommands: parseFrameCommands(params.get("gpuCommands")) } : {}),
     ...(import.meta.env.DEV && params.has("terrainSurface") ? { terrainSurfaceShading: parseTerrainSurfaceShading(params.get("terrainSurface")) } : {}),
     ...(import.meta.env.DEV && params.has("staticCell") ? { staticCellSize: Math.max(0, Number(params.get("staticCell")) || 0) } : {}),
-    bindings,
+    // Keep the exact view used by plantWorld, and sync the trial after the water binding ticks.
+    bindings: import.meta.env.DEV ? [...bindings, {
+      kind: "renderBinding", feature: "forge.water",
+      create(ctx) {
+        riverContext = ctx;
+        return {
+          sync: () => riverPieces?.sync(),
+          dispose() { riverPieces?.remove(); riverPieces = undefined; riverContext = undefined; },
+        };
+      },
+    }] : bindings,
     assetUrls: urls,
     materialType: materialType && isJsonAssetType(materialType) ? materialType : null,
     storage: pageStorage,
@@ -325,6 +338,10 @@ async function start(): Promise<void> {
     let devGpu: Promise<DevGpuDriven> | null = null;
     let devHeavy: import("./render/gpu/heavyPropsDev.ts").DevHeavyProps | null = null;
     const devGpuDriven = () => (devGpu ??= import("./render/gpu/gpuDrivenDev.ts").then(({ createDevGpuDriven }) => createDevGpuDriven(() => viewer.host)));
+    const trial = () => {
+      if (!riverPieces) throw new Error("No river pieces installed");
+      return riverPieces;
+    };
     const transitions: { reached: boolean | null }[] = [];
     (window as unknown as { __forgeDev?: unknown }).__forgeDev = {
       /** Read-only dev access for selectable render-path probes (R7). */
@@ -560,6 +577,26 @@ async function start(): Promise<void> {
         if (!host) return null;
         const { measureTerrainTracks } = await import("./render/viewer/debug/terrainColliderMatch.ts");
         return measureTerrainTracks(host, options);
+      },
+      /** PRE-07a / PRE-09b: hand-set trial pieces and contact measurements. */
+      riverPieces: {
+        async install(input: RiverPiecesInput) {
+          const [{ createDevRiverPieces }, { River }, { FoliageTypeAssetType }, { PlantFamilyAssetType }] =
+            await Promise.all([import("./render/foliage/riverVisibilityDev.ts"), import("./features/water/schema.ts"),
+              import("./features/foliage/schema.ts"), import("./features/plant/schema.ts")]);
+          if (!riverContext || !viewer.host) throw new Error("No water world is drawn");
+          const component = booted.world.context.componentsOf(River.name).find(e => e.actor.id === input.river)?.component;
+          if (!component) throw new Error(`No river component on ${input.river}`);
+          const { flowSpeed, waveHeight } = component as unknown as import("./features/water/schema.ts").RiverData;
+          riverPieces ??= createDevRiverPieces(riverContext, viewer.host,
+            raw => normalizeJsonAsset(FoliageTypeAssetType, raw, { strict: false }).value,
+            raw => normalizeJsonAsset(PlantFamilyAssetType, raw, { strict: false }).value);
+          return riverPieces.install(input, { flowSpeed, waveHeight });
+        },
+        mode: (mode: "ride" | "crest") => trial().mode(mode),
+        show: (id: string, visible: boolean) => trial().show(id, visible),
+        probe: (request: Parameters<DevRiverPieces["probe"]>[0]) => trial().probe(request),
+        remove: () => riverPieces?.remove(),
       },
       /** Phase 5c step 5.1: GPU-driven foliage batches from given instances, their GPU counts against the CPU reference. */
       gpuDriven: {
