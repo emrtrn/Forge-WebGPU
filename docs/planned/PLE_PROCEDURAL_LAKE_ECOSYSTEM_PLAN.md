@@ -1012,8 +1012,8 @@ Kullanıcı 2026-12-25'te nehrin yeni yüzeyini beğendi ve gölün de incelenme
 Her adım ayrı gösterilir ve ayrı kabul edilir; kabul edilmeyen adım geri alınır.
 
 - [x] **13a · Çerçeve** (`a45fbeda`). Yakalama ekrandan biraz geniş bir alanı görür, kenarda eritme kalkar. Kusur düzeltmesi, görünümün geri kalanı değişmez.
-- [x] **13b · Dalgacıklar** (`ea0bb9ba`, görsel kabul bekliyor). Nehrin dalgacık dokusu (`riverRippleNodes.ts`) ortak hâle gelir. Gölde akıntı yerine rüzgârla yürüyen üç ya da dört ölçek, rüzgâr öbekleri ve aralarında düz su. Pikselin ortaladığı eğim pürüzlülüğe eklenir. Üç sinüs yalnız yüzeyin yüksekliğinde kalır: nilüferler onu izliyor, yerleri değişmez.
-- [ ] **13c · Yansıma** (`ea0bb9ba`; varsayılan güç ve görsel kabul bekliyor). Kırılma, dalga eğimi ve mesafeyle ölçeklenir. `reflectionStrength` 0,34 / 0,6 / 1 yan yana gösterilir, varsayılanı kullanıcı seçer. Kayıtlı göllerin değeri kendiliğinden değişmez.
+- [x] **13b · Dalgacıklar** (`ea0bb9ba`, kullanıcı kabul etti). Nehrin dalgacık dokusu (`riverRippleNodes.ts`) ortak hâle gelir. Gölde akıntı yerine rüzgârla yürüyen üç ya da dört ölçek, rüzgâr öbekleri ve aralarında düz su. Pikselin ortaladığı eğim pürüzlülüğe eklenir. Üç sinüs yalnız yüzeyin yüksekliğinde kalır: nilüferler onu izliyor, yerleri değişmez.
+- [x] **13c · Yansıma** (`ea0bb9ba`, kullanıcı kabul etti; yeni göllerde varsayılan güç 1). Kırılma, dalga eğimi ve mesafeyle ölçeklenir. `reflectionStrength` 0,34 / 0,6 / 1 yan yana gösterilir, varsayılanı kullanıcı seçer. Kayıtlı göllerin değeri kendiliğinden değişmez.
 - [ ] **13d · Kıyı köpüğü.** Nehrin kabarcık dokusu (`river-foam.png`) kıyı dalgasının köpüğünde denenir. PLE-11'in hareketi aynı kalır, yalnız doku değişir.
 
 - [ ] **13e · Su çizgisi (kullanıcı, 2026-12-25).** Suyun kumla buluştuğu yer cetvelle çizilmiş gibi düz ve keskin. Kıyı dalgasının hareketi beğenildi, o değişmez. Araştırma sonucu:
@@ -1114,3 +1114,4 @@ editör paneli, World Builder bağlantısı, inceleme ve kapılar Claude'da.
 | 2026-12-24 | Rocks ve Shore Trees çarpanı büyük kaya ve ağaçlarda da çalışıyor (`8b53743e`, PRE-12b ile ortak kural). Varsayılan ayarda beş profilin kuralları aynı. L02'nin göllerinde 0,5 büyük kayaları ve ağaçları yaklaşık yarıya indirdi. |
 | 2026-12-25 | Göl su yüzeyi incelendi, beş kusur bulundu, PLE-13 planlandı. Kullanıcı aynı gün onayladı. |
 | 2026-12-25 | PLE-13a–c yazıldı (`a45fbeda`, `ea0bb9ba`). Gerçek WebGPU'da dört bakışta GPU farkı ortanca 0–0,2 ms; öğle, sabah, gece, yağmur, yarı ve tam buz, SSR ve Environment çekimleri hatasız, tam buzun görünümü aynı. Görsel kabul kullanıcıda. Su çizgisi işi (13e) araştırıldı ve eklendi. |
+| 2026-12-25 | Kullanıcı PLE-13a–c'yi görsel olarak kabul etti ve yansıma gücünü 1 seçti: yeni göllerin varsayılanı 1, kayıtlı göllerin değeri değişmedi. Sırada 13e. |
