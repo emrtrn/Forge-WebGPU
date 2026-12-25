@@ -94,6 +94,11 @@ interface Source {
 /** Forge's capture limit for puddles, and its selection interval. */
 export const PUDDLE_REFLECTION_SOURCES = 2;
 const SELECT_INTERVAL_MS = 100;
+/**
+ * A lake's capture sees this much more than the screen each way. Its waves look past the screen's edge, and between two
+ * redraws the camera turns: without the rest the image ended in a dark frame. Its water reads it by `projection`.
+ */
+const LAKE_OVERSCAN = 1.15;
 const SCALE: Record<PuddleReflectionQuality, number> = { medium: 0.25, high: 0.5 };
 const TEXEL: Record<PuddleReflectionQuality, number> = { medium: 1 / 256, high: 1 / 512 };
 
@@ -208,6 +213,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
           const e = projection.elements;
           e[8] = -e[8]!;
           e[12] = -e[12]!;
+          if (lake) for (const row of [0, 1]) for (const column of [0, 4, 8, 12]) e[column + row] = e[column + row]! / LAKE_OVERSCAN;
           waterPlane.setFromNormalAndCoplanarPoint(direction, target.position).applyMatrix4(view.matrixWorldInverse);
           clipPlane.set(waterPlane.normal.x, waterPlane.normal.y, waterPlane.normal.z, waterPlane.constant);
           farCorner.set(Math.sign(clipPlane.x), Math.sign(clipPlane.y), 0, 1).applyMatrix4(inverseProjection.copy(projection).invert());
@@ -243,7 +249,7 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
       // A held image belongs to one camera (editor and Play views have their own targets).
       if (main !== heldFor) { heldFor = main; throttle.refresh(); }
       planned = throttle.due(performance.now());
-      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned, lodScale: SCALE[quality] };
+      return { camera, mirror: [normal.x, normal.y, normal.z, -normal.dot(point)], active: facing && planned, lodScale: SCALE[quality], ...(lake ? { widen: LAKE_OVERSCAN } : {}) };
     },
     warmup,
   });

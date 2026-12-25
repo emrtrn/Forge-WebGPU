@@ -127,9 +127,6 @@ export function waterPlanarColor(body: ShaderNode, planar: PuddleReflection, slo
   const water = body.toVar();
   const distortion = cameraViewMatrix.mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xy.mul(vec2(-1, -1)).mul(0.04);
   const uv = planarReflectionUv(planar).add(distortion).toVar();
-  const border = min(uv, vec2(1).sub(uv));
-  // Ice barely bends the image, so its clamped edge shows less than a band without any.
-  const coverage = mix(smoothstep(0, 0.025, min(border.x, border.y)), 1, frozen);
   const texel = roughness.mul(4).add(frozen.mul(1.2)).mul(planar.texel);
   const skyShare = mix(0.22, 0.6, frozen);
   const sample = (at: ShaderNode) => {
@@ -146,5 +143,5 @@ export function waterPlanarColor(body: ShaderNode, planar: PuddleReflection, slo
     .add(sample(uv.add(vec2(0, texel))).mul(0.15)).add(sample(uv.sub(vec2(0, texel))).mul(0.15));
   const cosine = clamp(abs(dot(finalNormal, positionViewDirection)), 0, 1);
   const fresnel = float(0.02).add(pow(float(1).sub(cosine), 5).mul(float(0.98).sub(roughness.mul(0.65))));
-  return mix(water, image, clamp(fresnel.mul(strength).mul(coverage).mul(smoothstep(0, 0.08, edge)), 0, 1));
+  return mix(water, image, clamp(fresnel.mul(strength).mul(smoothstep(0, 0.08, edge)), 0, 1));
 }

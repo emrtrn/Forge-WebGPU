@@ -80,11 +80,12 @@ import { MAX_GROUP_ROWS } from "./groupMembers.ts";
  * render, after the cull); without it the camera's own matrices are culled.
  * `lodScale`: its target's share of the screen's resolution, so a model's
  * LOD there has the pixels it would have on screen.
+ * `widen`: a mirrored view that sees this much more than the main one each way.
  * `active` false: it will not draw this frame (no view; it still loses the
  * main view's layer).
  */
 export interface CameraViewSource {
-  view(main: Camera): { readonly camera: Camera; readonly mirror?: readonly [number, number, number, number]; readonly active: boolean; readonly lodScale?: number } | null;
+  view(main: Camera): { readonly camera: Camera; readonly mirror?: readonly [number, number, number, number]; readonly active: boolean; readonly lodScale?: number; readonly widen?: number } | null;
   /** What its camera draws into, for compiling a batch's view before it draws there; absent: the view draws at once. */
   readonly warmup?: CameraViewWarmup;
 }
@@ -323,6 +324,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
   const cameraSources = new Set<CameraViewSource>();
   const coverSources = new Set<CoverViewSource>();
   const viewProjection = new Matrix4();
+  const widening = new Matrix4();
   const position = new Vector3();
   let lastViews: GpuCullView[] = [];
   let lastBatches: GpuDrivenBatch[] = [];
@@ -371,12 +373,13 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
     }
   };
 
-  const planesOf = (camera: Camera): Float32Array | null => {
+  const planesOf = (camera: Camera, widen = 1): Float32Array | null => {
     // Before its first WebGPU render a camera may still hold a WebGL-style projection.
     const webgpuClip = (camera as { coordinateSystem?: number }).coordinateSystem === WebGPUCoordinateSystem;
     if (supported && !webgpuClip) return null;
     camera.updateMatrixWorld();
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (widen !== 1) viewProjection.premultiply(widening.makeScale(1 / widen, 1 / widen, 1));
     return frustumPlanesOf(viewProjection.elements, webgpuClip ? "zeroToOne" : "minusOneToOne");
   };
 
@@ -507,7 +510,7 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       const warmed: WarmedCamera[] = [];
       for (const [at, entry] of sources.entries()) {
         if (!entry?.active || cameras >= MAX_CAMERA_VIEWS) continue;
-        const own = entry.mirror ? mirrorCullView(drawn, entry.mirror) : (() => {
+        const own = entry.mirror ? mirrorCullView(entry.widen ? { ...drawn, planes: planesOf(camera, entry.widen) ?? drawn.planes } : drawn, entry.mirror) : (() => {
           const cameraPlanes = planesOf(entry.camera);
           if (!cameraPlanes) return null;
           entry.camera.getWorldPosition(position);
