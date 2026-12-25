@@ -1,6 +1,6 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Görsel kabul bekliyor.
+**Güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Kullanıcı görsel olarak kabul etti.
 
 **Önceki güncelleme** v3.64 · 2026-12-25 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) Faz D kapandı: editör ayarları (PRE-12b), kesim, fırça ve kilit (PRE-12c), teşhis sayımları ve G0 rotası (PRE-03b / 13c). Sırada Faz E, PRE-07a. Post Process'e SSGI ayarları, editöre Cinematic kalitesi eklendi (`39446ba2`), 9.2'nin ölçümü açık.
 
@@ -1888,7 +1888,7 @@ En büyük su derinliği serbest kesimde yaklaşık 0,5–1,9 m. Dağ nehirlerin
 
 <a id="yuzey-8-duzenleme"></a>
 
-**25 Aralık 2026 · Düzenleme ayrıntıyı korur (`f5dd0fec`, kullanıcı kararı).** Yukarıdaki "arazi düzenlenince ikisi birlikte kalkar" kuralının yerine geçer. Fırçanın değiştirdiği noktalar kayıtlı 2 m'lik zemine döner, ince ayrıntı çevredeki bir hücrede (2 m) yumuşayarak geri gelir, arazinin kalanı aynı kalır. Kot ve boya ayrı tutulur. Kural kaydetmeden önce de geçerlidir, Undo ayrıntıyı geri getirir. Kayıt, `.rivers.bin` ve `.roads.bin` parçalarını yeni tile ve global harita revizyonlarıyla aynı işlemde yazar ([editedGround.ts](../../src/engine/terrain/editedGround.ts)). Spline değişikliği, Expand, arazi taşıma, katman ekleme / silme ve tutmayan revizyon ayrıntıyı yine bütün arazide kaldırır. Bu değişiklikten önce düzenlenip kaydedilmiş dünyalarda ayrıntı geri gelmez, dünyayı yeniden üretmek gerekir. Gerçek WebGPU editöründe River37687'nin kıyısına ve yoluna birer darbe vurulup kaydedildi ve level yeniden açıldı: nehir ayrıntısının 57.763 örneğinden 561'i değişti, hepsi darbenin çevresindeki 13 × 13 m'de. Görsel kabul kullanıcıda.
+**25 Aralık 2026 · Düzenleme ayrıntıyı korur (`f5dd0fec`, kullanıcı kararı).** Yukarıdaki "arazi düzenlenince ikisi birlikte kalkar" kuralının yerine geçer. Fırçanın değiştirdiği noktalar kayıtlı 2 m'lik zemine döner, ince ayrıntı çevredeki bir hücrede (2 m) yumuşayarak geri gelir, arazinin kalanı aynı kalır. Kot ve boya ayrı tutulur. Kural kaydetmeden önce de geçerlidir, Undo ayrıntıyı geri getirir. Kayıt, `.rivers.bin` ve `.roads.bin` parçalarını yeni tile ve global harita revizyonlarıyla aynı işlemde yazar ([editedGround.ts](../../src/engine/terrain/editedGround.ts)). Spline değişikliği, Expand, arazi taşıma, katman ekleme / silme ve tutmayan revizyon ayrıntıyı yine bütün arazide kaldırır. Bu değişiklikten önce düzenlenip kaydedilmiş dünyalarda ayrıntı geri gelmez, dünyayı yeniden üretmek gerekir. Gerçek WebGPU editöründe River37687'nin kıyısına ve yoluna birer darbe vurulup kaydedildi ve level yeniden açıldı: nehir ayrıntısının 57.763 örneğinden 561'i değişti, hepsi darbenin çevresindeki 13 × 13 m'de. Kullanıcı görsel olarak kabul etti.
 
 | Tohum, 2 km dünya | Fark aralığı (cm) | Kesite göre RMS hata önce / sonra (cm) | Dosya (KB) |
 |---|---:|---:|---:|
