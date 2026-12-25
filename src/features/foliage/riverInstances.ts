@@ -2,6 +2,7 @@ import { createServiceKey, type ActorId, type Services } from "../../core/index.
 import type { Ray } from "../../engine/gizmo/transformDrag.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
 import type { LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import type { RiverCount } from "./riverCount.ts";
 
 export interface RiverInstance extends ZoneBox {
   readonly layer: string;
@@ -24,6 +25,20 @@ export interface RiverInstances {
 }
 
 export const RiverInstancesKey = createServiceKey<RiverInstances>("forge.foliage.riverInstances");
+
+export interface RiverCounts {
+  count?: (actor: ActorId, signal: AbortSignal, value?: Readonly<Record<string, unknown>>) => Promise<RiverCount>;
+}
+
+export const RiverCountsKey = createServiceKey<RiverCounts>("forge.foliage.riverCounts");
+
+export function riverCounts(services: Services) {
+  const existing = services.get(RiverCountsKey);
+  if (existing) return existing;
+  const result: RiverCounts = {};
+  services.provide(RiverCountsKey, result);
+  return result;
+}
 
 export function riverInstances(services: Services) {
   const existing = services.get(RiverInstancesKey);

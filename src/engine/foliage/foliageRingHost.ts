@@ -179,6 +179,11 @@ export class FoliageRing {
     this.apply(budget, more);
   }
 
+  /** Cells left to request, including any waiting for terrain, even between groups of worker jobs. */
+  get queued(): number {
+    return this.queue.length;
+  }
+
   /** Cells asked for and not built yet. */
   get pending(): number {
     let pending = 0;

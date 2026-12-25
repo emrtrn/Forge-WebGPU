@@ -18,7 +18,7 @@ export const RiverLockToolKey = createServiceKey<{
   unlock(): void;
 }>("forge.editor.riverLockTool");
 
-function message(reason: string) {
+export function lockMessage(reason: string) {
   switch (reason) {
     case "excluded": return "Bu alan tüm katmanlara kapalı. Dışlamayı kaldırınca örnek geri gelir.";
     case "outside habitat": return "Kilit artık bu nehrin yaşam alanında değil. Konumu korunuyor.";
@@ -80,7 +80,7 @@ export function createLockDetails(ctx: DetailsExtensionContext) {
     shown = issues;
     index = picker.selectedIndex = tool.index;
     const issue = issues?.find(p => p.id === entries[index]?.id);
-    problem.textContent = issue ? message(issue.reason) : "";
+    problem.textContent = issue ? lockMessage(issue.reason) : "";
     problem.hidden = !issue;
   };
   refresh();

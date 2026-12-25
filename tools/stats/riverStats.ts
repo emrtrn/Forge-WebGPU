@@ -1,7 +1,6 @@
 import { createServices, effectiveComponents, isId, isJsonObject, parseComponentTypeTag, type ActorId, type LevelDoc, type WorldActor } from "../../src/core/index.ts";
 import { foliageTypeParamsOf } from "../../src/engine/foliage/foliageAsset.ts";
 import { foliageGeneratorTerrain } from "../../src/engine/foliage/foliageCellGenerator.ts";
-import { foliageRuleBounds, foliageRuleCellSize, waterRuleArea, waterRuleIsFull } from "../../src/engine/foliage/foliageRuleCells.ts";
 import { FoliageTerrainStore } from "../../src/engine/foliage/proceduralFoliage.ts";
 import { generatedRegions, type GeneratedGround } from "../../src/engine/terrain/generatedGround.ts";
 import { puddleBedHeight } from "../../src/engine/terrain/puddleBed.ts";
@@ -12,8 +11,9 @@ import { validateTerrainGlobalMap } from "../../src/engine/terrain/terrainGlobal
 import { validateTerrainTile } from "../../src/engine/terrain/terrainLoader.ts";
 import {
   TERRAIN_DEF_SUFFIX, TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX, terrainGlobalMapPath,
-  terrainTilePath, terrainTileWorldSize, terrainWorldBounds, tileKey, type TerrainTileData, type WorldTerrainDef,
+  terrainTilePath, terrainWorldBounds, type TerrainTileData, type WorldTerrainDef,
 } from "../../src/engine/terrain/terrainTypes.ts";
+import { plantingTiles } from "../../src/engine/water/ecosystem/plantingTiles.ts";
 import { RIVER_HABITAT_REACH } from "../../src/engine/water/ecosystem/riverHabitat.ts";
 import { riverHabitatSetSteps, riverSetBounds } from "../../src/engine/water/ecosystem/riverHabitatSet.ts";
 import { riverReportSteps, type RiverReport, type RiverReportInput } from "../../src/engine/water/ecosystem/riverReport.ts";
@@ -175,32 +175,6 @@ async function generatedSurface(input: HlodInput, actors: Actors, path: string, 
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** The ring mirrors whole cells and two extra vertices for normals. Don't check revisions of unrelated tiles. */
-function plantingTiles(def: WorldTerrainDef, { water, rules, typeOf }: Pick<RiverReportInput, "water" | "rules" | "typeOf">) {
-  const keys = new Set<string>(), body = riverSetBounds(water);
-  if (!body) return keys;
-  const bounds = terrainWorldBounds(def), halo = 2 * def.spacing, span = terrainTileWorldSize(def);
-  const saved = new Set(def.tiles.map(tile => tile.key));
-  for (const { rule, foliageType } of rules) {
-    const type = typeOf(foliageType);
-    if (!type) continue;
-    const box = foliageRuleBounds(bounds, waterRuleArea(rule, body));
-    if (box.minX >= box.maxX || box.minZ >= box.maxZ) continue;
-    const size = foliageRuleCellSize(rule, type.cullEnd, waterRuleIsFull(rule, type.collision));
-    const from = (min: number, origin: number) => Math.max(0, Math.floor((Math.floor(min / size) * size - halo - origin) / span));
-    const to = (max: number, origin: number, count: number) =>
-      Math.min(count - 1, Math.floor((Math.ceil(max / size) * size + halo - origin) / span));
-    const x1 = to(box.maxX, def.origin[0], def.tilesX), z1 = to(box.maxZ, def.origin[2], def.tilesZ);
-    for (let z = from(box.minZ, def.origin[2]); z <= z1; z++) {
-      for (let x = from(box.minX, def.origin[0]); x <= x1; x++) {
-        const key = tileKey(x, z);
-        if (saved.has(key)) keys.add(key);
-      }
-    }
-  }
-  return keys;
 }
 
 interface RiverSource {

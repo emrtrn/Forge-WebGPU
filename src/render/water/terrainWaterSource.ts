@@ -2,12 +2,12 @@ import type { ActorId } from "../../core/index.ts";
 import { puddleBedHeight, terrainContainsSeed } from "../../engine/terrain/puddleBed.ts";
 import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
-import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { readLakeTile } from "../../engine/water/lakeTileReads.ts";
 import type { TerrainData } from "../resources/terrains.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { RenderBindingContext } from "../sync/renderBinding.ts";
-import { terrainSurface } from "../sync/terrainSurfaces.ts";
+import { terrainSurface, type TerrainSurface } from "../sync/terrainSurfaces.ts";
 
 export interface WaterTerrain {
   readonly actor: ActorId;
@@ -59,13 +59,33 @@ export async function findWaterTerrain(ctx: RenderBindingContext, terrainActor: 
   throw new Error("Suya bağlı bir terrain veya spline bulunamadı.");
 }
 
-/** With `detail` the bed is the drawn and collided one, else the saved tiles. */
-export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[], signal: AbortSignal, detail = false) {
+/** Prefer the ring's live terrain. Only open a reader if a cell extends beyond the resident tiles. */
+export async function readPlantingTiles(ctx: RenderBindingContext, actor: ActorId, surface: Pick<TerrainSurface, "tiles">,
+  keys: Iterable<string>, signal: AbortSignal, check: () => void) {
+  const tiles = new Map<string, TerrainTileData>(), missing: string[] = [];
+  const session = ctx.world.services.get(TerrainEditingKey)?.find(actor)?.session;
+  for (const key of keys) {
+    const { x, z } = parseTileKey(key)!;
+    const tile = surface.tiles.tile(x, z) ?? session?.edited.get(key);
+    if (tile) tiles.set(key, tile);
+    else missing.push(key);
+  }
+  if (missing.length) {
+    const terrain = await findWaterTerrain(ctx, actor, [0, 0], null, signal);
+    try {
+      for (const [key, tile] of await readWaterTiles(terrain, missing, signal, check)) tiles.set(key, tile);
+    } finally { terrain.release(); }
+  }
+  return tiles;
+}
+
+async function readWaterTiles(terrain: WaterTerrain, keys: readonly string[], signal: AbortSignal, check?: () => void) {
   const tiles = new Map<string, TerrainTileData>();
   let next = 0;
   const results = await Promise.allSettled(Array.from({ length: Math.min(4, keys.length) }, async () => {
     while (next < keys.length) {
       signal.throwIfAborted();
+      check?.();
       const key = keys[next++]!;
       const tile = terrain.resident.get(key) ?? await readLakeTile(() => terrain.read(key, signal), signal);
       tiles.set(key, tile);
@@ -74,5 +94,11 @@ export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[
   signal.throwIfAborted();
   const failure = results.find((result) => result.status === "rejected");
   if (failure?.status === "rejected") throw failure.reason;
+  return tiles;
+}
+
+/** With `detail` the bed is the drawn and collided one, else the saved tiles. */
+export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[], signal: AbortSignal, detail = false) {
+  const tiles = await readWaterTiles(terrain, keys, signal);
   return puddleBedHeight(terrain.def, tiles, detail ? generatedRegions(terrain.def, terrain.ground()) : []);
 }

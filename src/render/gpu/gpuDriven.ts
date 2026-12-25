@@ -131,6 +131,7 @@ export interface CameraViews {
 /** What a render binding may do with the GPU-driven drawing: own batches (`RenderBindingContext.gpuDriven`). */
 export type GpuDrivenBatches = Pick<GpuDrivenDrawing, "createBatch" | "removeBatch"> & {
   readonly instancedCasters?: InstancedShadowCasters;
+  readonly readMainCount?: GpuDrivenDrawing["readMainCount"];
 };
 
 export interface GpuDrivenStats {
@@ -155,6 +156,8 @@ export interface GpuDrivenDrawing extends CameraViews {
   readonly supported: boolean;
   readonly instancedCasters: InstancedShadowCasters;
   createBatch(options: GpuDrivenBatchOptions): GpuDrivenBatch;
+  /** Instances across LODs of the last main view, on demand only (both backends). */
+  readMainCount(batch: GpuDrivenBatch): Promise<number>;
   /**
    * This frame's zone masks (plan 5c R9b; `ZONE_MASK_WORDS` u32 each): the
    * main and camera views draw the instances whose zone slot is set in
@@ -379,6 +382,12 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
 
   return {
     supported, instancedCasters,
+    async readMainCount(batch) {
+      const view = batch.viewLayers.indexOf(MAIN_VIEW_LAYER);
+      if (view < 0 || batch.zoneMode !== "visible" || !lastBatches.includes(batch)) return 0;
+      const counts = await batch.readCounts(renderer, view);
+      return counts.reduce((sum, count) => sum + count, 0);
+    },
     shadowCasterStats() {
       if (lastBatches.length > 0) refreshCounts();
       const hasCascades = lastBatches.length > 0 && lastViews.some(view => view.cascade !== undefined);

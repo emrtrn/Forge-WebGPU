@@ -73,7 +73,9 @@ import { terrainSurface, type TerrainSurface } from "../../render/sync/terrainSu
 import { FoliageTypeAssetType, LandscapeFoliage, type FoliageTypeData, type LandscapeFoliageData } from "./schema.ts";
 import { createFoliageCollisionHost } from "./collisionHost.ts";
 import { createWaterObstacles } from "./waterObstacles.ts";
-import { riverInstances, visitRiverInstances } from "./riverInstances.ts";
+import { riverCounts, riverInstances, visitRiverInstances } from "./riverInstances.ts";
+import { countRiver } from "./riverCount.ts";
+import { readPlantingTiles } from "../../render/water/terrainWaterSource.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
 import {
@@ -158,8 +160,8 @@ interface EcosystemPlacement {
   profile: WaterEcosystemProfile | null;
   loading: symbol | null;
   rulesChanged: boolean;
-  /** Compiled from the profile; null until read (or unreadable: nothing grows). */
-  rules: LakeEcosystemRule[] | null;
+  /** Keep the compiler's skipped layers and problems with the rules they describe. */
+  compiled: ReturnType<typeof compileWaterRules> | null;
   /** The terrain the body lies on and the shape version whose water the generator holds; null until built. */
   terrain: ActorId | null;
   waterVersion: number;
@@ -234,11 +236,11 @@ export default defineRenderBinding({
     const instances = riverInstances(ctx.world.services);
     const near: NonNullable<typeof instances.near> = query => {
       const entry = placed.get(query.actor), eco = entry?.eco, surface = entry?.surface;
-      if (!batches?.visitOwners || !entry?.ring || !surface || !eco?.rules || eco.loading || eco.rulesChanged || entry.ring.pending
+      if (!batches?.visitOwners || !entry?.ring || !surface || !eco?.compiled || eco.loading || eco.rulesChanged || entry.ring.pending
         || eco.kind.shape(query.actor)?.version !== eco.waterVersion || !("locks" in eco.data)) return;
       // The inspector can already show the next edit while the renderer is still drawing the last one.
       if (Object.entries(eco.data).some(([k, v]) => JSON.stringify(query.value[k]) !== JSON.stringify(v))) return;
-      visitRiverInstances(query, eco.rules, model => ctx.modelBounds?.(model) ?? null,
+      visitRiverInstances(query, eco.compiled.rules, model => ctx.modelBounds?.(model) ?? null,
         (x, z) => terrainHeightAt(surface.def, surface.tiles, x, z), batches.visitOwners, ctx.quality().foliageCullDistanceScale);
     };
     instances.near = near;
@@ -268,6 +270,15 @@ export default defineRenderBinding({
     // Ground the game changed (terrain/terrainGround.ts): it grows again there, and nothing stands on what is kept clear.
     const residency = ctx.world.services.get(TerrainResidencyKey);
     let clearings: readonly FoliageClearing[] = foliageClearings(residency?.ground.all() ?? []);
+    const counts = riverCounts(ctx.world.services);
+    const count: NonNullable<typeof counts.count> = (actor, signal, value) => countRiver({
+      placed, waters, obstacleSets, clearings: () => clearings, batches,
+      get farBatches() { return farBillboards?.batches; },
+      readMainCount: ctx.gpuDriven?.readMainCount,
+      revision: id => ctx.world.services.get(TerrainEditingKey)?.find(id)?.session.waterRevision,
+      readTiles: (id, surface, keys, abort, check) => readPlantingTiles(ctx, id, surface, keys, abort, check),
+    }, actor, signal, value);
+    counts.count = count;
     let cleared = foliageClearingQuery(clearings);
     const stopGround = residency?.ground.onChange((changed) => {
       clearings = foliageClearings(residency.ground.all());
@@ -478,7 +489,7 @@ export default defineRenderBinding({
       for (const { layer, reason } of compiled.skipped) {
         if (reason !== "zero density") console.warn(`forge render: ${eco.kind.label} ${entry.actor} layer ${layer}: ${reason}`);
       }
-      eco.rules = compiled.rules;
+      eco.compiled = compiled;
       eco.rulesChanged = true;
     };
 
@@ -571,8 +582,8 @@ export default defineRenderBinding({
     /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field; a river's as compiled. */
     const openWaterRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): LakeEcosystemRule[] => {
       const water = waters.get(entry.actor), shape = shapes.get(entry.actor);
-      if (water && isRiverWater(water)) return eco.rules ?? [];
-      const { rules, dropped } = limitLakeEcosystemPlacement(eco.rules ?? [], water, shape?.input.heights, (id) => {
+      if (water && isRiverWater(water)) return eco.compiled?.rules ?? [];
+      const { rules, dropped } = limitLakeEcosystemPlacement(eco.compiled?.rules ?? [], water, shape?.input.heights, (id) => {
         const data = types.get(id)?.data;
         return data ? { ...foliageTypeParamsOf(data as unknown as FoliageTypeAssetFields), radius: data.radius } : null;
       }, eco.profile?.openWater ?? 1, eco.profile?.submergedVisibility ?? SUBMERGED_VISIBILITY, shape?.clarity);
@@ -684,7 +695,7 @@ export default defineRenderBinding({
       if (ecosystem?.data.enabled && (ecosystem.data.profile || ("locks" in ecosystem.data && ecosystem.data.locks.length))) {
         actors.set(actor.id, actor);
         const entry: Placed = {
-          actor: actor.id, rules: [], eco: { ...ecosystem, profile: null, loading: null, rules: null, rulesChanged: false, terrain: null, waterVersion: 0, building: 0, failed: 0, abort: null },
+          actor: actor.id, rules: [], eco: { ...ecosystem, profile: null, loading: null, compiled: null, rulesChanged: false, terrain: null, waterVersion: 0, building: 0, failed: 0, abort: null },
           types: null, keys: [], ring: null, far: null, surface: null, surfaceVersion: 0, planned: null, filling: true,
           busy: ctx.resources.busy(), removed: false,
         };
@@ -892,6 +903,7 @@ export default defineRenderBinding({
       },
       dispose() {
         if (instances.near === near) delete instances.near;
+        if (counts.count === count) delete counts.count;
         overrideListeners.delete(regrow);
         stopGround?.();
         for (const stop of stopShapes) stop();

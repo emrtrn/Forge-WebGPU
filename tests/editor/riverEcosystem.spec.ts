@@ -238,6 +238,61 @@ test("river reach and brush edits survive Undo, Save, reload and Play", async ({
   expect(errors).toEqual([]);
 });
 
+test("Placement Counts separates the full river, its ring and the main view and compares edits and Undo", async ({ page }) => {
+  testBudget(180_000);
+  const level = LEVEL + "-counts";
+  writeRiverEcosystemLevel(smokeProject(), level, PROFILE);
+  await page.addInitScript(level => {
+    // Above the middle of the channel: every sedge cell is in the full-density third of the 104 m ring.
+    const half = Math.atan2(10, 1) / 2;
+    localStorage.setItem(`forge.editor.cameraPose.${encodeURIComponent(`Starter/${level}`)}`, JSON.stringify({
+      position: [22, 75, 46], quaternion: [-Math.sin(half), 0, 0, Math.cos(half)], up: [0, 1, 0],
+    }));
+  }, level);
+  const errors = await openEditor(page, { level, drawn: true });
+  const id = (name: string) => page.getByTestId(name);
+  await id("quality-button").hover();
+  await page.locator('[data-quality-choice="ultra"]').click();
+  await named(page, "Test River").click();
+  const estimate = id("river-count-estimated"), generated = id("river-count-generated"), drawn = id("river-count-drawn");
+  const count = async () => {
+    await expect(id("forge-canvas")).toHaveAttribute("data-forge-pending", "0", { timeout: READY });
+    await id("river-count").click();
+    await expect(id("river-count")).toHaveText("Count", { timeout: READY });
+    await expect(id("river-count-stale")).toHaveCount(0);
+    for (const [number, label] of [[estimate, "Estimated total"], [generated, "Generated now"], [drawn, "Drawn this frame"]] as const) {
+      await expect(number).toBeVisible();
+      await expect(number.locator("..")).toContainText(label);
+      await expect(number).toHaveText(/^\d+$/);
+    }
+    const total = Number(await estimate.textContent());
+    expect(Number(await generated.textContent())).toBe(total);
+    return total;
+  };
+  await expect(estimate).toHaveCount(0);
+  const first = await count();
+  expect(first).toBeGreaterThan(0);
+  expect(Number(await drawn.textContent())).toBeGreaterThan(0);
+  await named(page, "Wall").click();
+  await named(page, "Test River").click();
+  await expect(estimate).toHaveText(String(first));
+  const reeds = id("detail-riverEcosystem-density.reeds");
+  await reeds.fill("0");
+  await reeds.press("Tab");
+  await expect(id("river-count-stale")).toHaveText("Düzenlemeden önceki sayım");
+  await expect(estimate).toHaveText(String(first));
+  const second = await count();
+  expect(second).toBeLessThan(first);
+  await expect(id("river-count-since")).toHaveText("Since last count");
+  await expect(id("river-count-change")).toContainText(`Placed ${first} → ${second}`);
+  await expect(id("river-count-layers")).toContainText("sedge");
+  await id("editor-undo").click();
+  await expect(id("river-count-stale")).toBeVisible();
+  expect(await count()).toBe(first);
+  await expect(id("river-count-change")).toContainText(`Placed ${second} → ${first}`);
+  expect(errors).toEqual([]);
+});
+
 test("a clicked river lock survives Undo, zero density, Save, reload and Play", async ({ page }) => {
   testBudget(300_000);
   const level = LEVEL + "-lock";
