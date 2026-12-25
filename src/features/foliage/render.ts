@@ -92,10 +92,10 @@ import { createRiverFloatingWaves } from "../../render/foliage/riverFloatingFoli
 import { riverFloatSeeds, type RiverFloatGrid } from "../../engine/water/ecosystem/riverFloating.ts";
 import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
 import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts";
-import { SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
+import { riverSubmergedSeeds, SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
 import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
-import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
+import { riverSetTouches, sampleRiverSet } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { prepareRiverBank } from "../../render/water/riverBank.ts";
 import { RiverLockProblemsKey } from "../water/schema.ts";
 
@@ -668,12 +668,13 @@ export default defineRenderBinding({
             // A floating instance carries the water's depth under it in its seed (the waves fade in the shallows);
             // a submerged one the water over it (PLE-05: a plant taller than that is pressed under the surface).
             const shape = draw.floating || draw.underwater ? shapes.get(entry.actor) : null;
+            const body = entry.eco && waters.get(entry.actor), river = body && isRiverWater(body) ? body : null;
             const seeds = typeof draw.floating === "function" ? riverFloatSeeds(entry.riverWaves!.grid, matrices, count)
+              : draw.underwater && river ? riverSubmergedSeeds((x, z) => sampleRiverSet(river, x, z)?.level ?? null, matrices, count)
               : !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
             target.set(draw, prefix + owner, matrices.subarray(0, count * 16), seeds);
             // Keep the LOD0 footprint, independent of the GPU's choice of mesh or billboard.
-            const water = entry.eco && waters.get(entry.actor);
-            if (water && isRiverWater(water) && !draw.floating && !draw.plant && !draw.sway && !draw.underwater) {
+            if (river && !draw.floating && !draw.plant && !draw.sway && !draw.underwater) {
               const bounds = ctx.modelBounds?.(draw.mesh);
               const items = [];
               if (bounds) for (let i = 0; i < count; i++) {

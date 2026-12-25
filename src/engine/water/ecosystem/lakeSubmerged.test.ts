@@ -4,7 +4,7 @@ import { terrainMaskBand } from "../../terrain/terrainMask.ts";
 import type { LakeEcosystemRule } from "./lakeEcosystemRules.ts";
 import { defaultLakeZones, lakeZoneWeight } from "./lakeZones.ts";
 import {
-  capDepthBand, capSubmergedRules, encodeSubmergedSeed, lakeVisibleDepth, submergedPress, submergedSeedDepth, submergedSeeds,
+  capDepthBand, capSubmergedRules, encodeSubmergedSeed, lakeVisibleDepth, riverSubmergedSeeds, submergedPress, submergedSeedDepth, submergedSeeds,
   SUBMERGED_PRESS_MIN, SUBMERGED_TOP_MARGIN,
 } from "./lakeSubmerged.ts";
 
@@ -70,4 +70,13 @@ test("a submerged seed carries the water's depth; an instance without one keeps 
   assert.equal(submergedPress(2, 1), 1, "deep enough");
   assert.ok(Math.abs(submergedPress(0.55, 1) - (0.55 - SUBMERGED_TOP_MARGIN)) < 1e-9, "the top stays under the surface");
   assert.equal(submergedPress(0.05, 1), SUBMERGED_PRESS_MIN);
+});
+
+test("on a river a submerged seed follows the level along the way", () => {
+  const matrices = new Float32Array(48);
+  for (const [index, x, y] of [[0, 0, 9], [1, 10, 9], [2, 99, 9]] as const) { matrices[index * 16 + 12] = x; matrices[index * 16 + 13] = y; }
+  const seeds = riverSubmergedSeeds((x) => x > 50 ? null : 10 - x * 0.05, matrices, 3);
+  assert.ok(Math.abs(submergedSeedDepth(seeds[0]!)! - 1) < 0.006);
+  assert.ok(Math.abs(submergedSeedDepth(seeds[1]!)! - 0.5) < 0.006, "half a metre lower downstream");
+  assert.equal(seeds[2], 0, "off the river");
 });

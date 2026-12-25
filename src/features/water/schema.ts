@@ -359,9 +359,9 @@ export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
 
 /** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
 export const RIVER_ECOSYSTEM_ZONES = ["bank", "margin", "channel"] as const;
-export const RIVER_ECOSYSTEM_CATEGORIES = ["bankPlants", "reeds", "bankTrees", "rocks", "gravel", "deadwood", "floating"] as const;
+export const RIVER_ECOSYSTEM_CATEGORIES = ["bankPlants", "reeds", "bankTrees", "rocks", "gravel", "deadwood", "floating", "submerged"] as const;
 export const riverCategoryLabels = {
-  bankPlants: "Bank Plants", reeds: "Reeds", bankTrees: "Bank Trees", rocks: "Rocks", gravel: "Gravel", deadwood: "Deadwood", floating: "Floating Plants",
+  bankPlants: "Bank Plants", reeds: "Reeds", bankTrees: "Bank Trees", rocks: "Rocks", gravel: "Gravel", deadwood: "Deadwood", floating: "Floating Plants", submerged: "Submerged Plants",
 } satisfies Record<(typeof RIVER_ECOSYSTEM_CATEGORIES)[number], string>;
 
 const { id: riverLayerId, category: _category, zone: _zone, shelter: _shelter, around: lakeAround, ...riverLayerPlacement } = LakeEcosystemLayer.fields;

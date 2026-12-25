@@ -90,6 +90,16 @@ export function submergedSeeds(input: Pick<LakeWaterFieldInput, "min" | "nx" | "
   return seeds;
 }
 
+/** The same on a river, whose level changes along the way: `levelAt` reads the water's height, null off it. */
+export function riverSubmergedSeeds(levelAt: (x: number, z: number) => number | null, matrices: ArrayLike<number>, count: number): Uint32Array {
+  const seeds = new Uint32Array(count);
+  for (let index = 0; index < count; index++) {
+    const at = index * 16, level = levelAt(matrices[at + 12]!, matrices[at + 14]!);
+    if (level !== null) seeds[index] = encodeSubmergedSeed(Math.max(0, level - matrices[at + 13]!));
+  }
+  return seeds;
+}
+
 /** CPU twin of the render's press: the share of its height a plant `height` tall keeps under `depth` of water. */
 export function submergedPress(depth: number | null, height: number): number {
   if (depth === null || !(height > 0)) return 1;
