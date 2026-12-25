@@ -9,28 +9,35 @@ import type { Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { riverWaveTime, WAVE_CYCLE, type RiverWaveSettings } from "../../engine/water/riverWaves.ts";
 import { riverCalmSpeed } from "../../engine/water/riverCalm.ts";
-import { waterGradient, waterMicroSlope, waterNoise, type InlandWaterLook } from "./inlandWater.ts";
+import { RIVER_CALM_LAYER, RIVER_RIPPLE_LAYERS } from "../../engine/water/riverRipples.ts";
+import type { InlandWaterLook } from "./inlandWater.ts";
+import { createRiverRipples } from "./riverRippleNodes.ts";
 import { createRiverWaveNodes } from "./riverWaveNodes.ts";
-import type { createRiverWakes } from "./riverWakes.ts";
+import type { createRiverCurrentMap } from "./riverCurrentMap.ts";
+import { foamAmount, riverFoam } from "./riverFoamNodes.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
-const { attribute, clamp, cos, dFdx, dFdy, exp, float, Fn, length, max, mix, sin, smoothstep, texture, vec2, vec3 } = TSL;
+const { attribute, clamp, cos, dFdx, dFdy, float, Fn, length, max, mix, sin, smoothstep, texture, vec2, vec3, vec4 } = TSL;
+
+const Surface = TSL.struct({ slope: "vec2", variance: "float", bend: "vec2" });
 
 export interface RiverMaterialOptions extends InlandWaterLook, RiverWaveSettings {
+  /** createRiverRippleTile, shared by every river. */
+  readonly ripples: Texture;
   readonly bankFoam: number;
   readonly obstacleFoam: number;
   readonly driftFoam: number;
   readonly currentMotion: number;
-  readonly wakes: ReturnType<typeof createRiverWakes> | null;
+  readonly foamPattern: Texture;
+  readonly current: ReturnType<typeof createRiverCurrentMap> | null;
   readonly hasFalls: boolean;
   readonly hasCalm?: boolean;
 }
 
 export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Texture, worldXZ: ShaderNode) {
   const { flowSpeed, waveHeight } = options;
-  const legacy = !options.bankFoam && !options.obstacleFoam && !options.driftFoam && !options.currentMotion;
   const time = TSL.uniform(0);
   const flow: ShaderNode = attribute("waterFlow", "vec4");
   const depth: ShaderNode = attribute("waterDepth", "float");
@@ -44,6 +51,7 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
   const field = (p: ShaderNode) => texture(foamTexture, p).level(float(4)).r;
   const waves = createRiverWaveNodes(options, time);
   const { wind } = waves;
+  const ripples = createRiverRipples(options.ripples, flowSpeed, options.normalScale, at);
   // Quick water is rough, a slow pool nearly still; over a shallow bed the quick water breaks up.
   const quick = waves.quick(state.y);
   const riffle = smoothstep(0.95, 1.35, state.y).mul(smoothstep(0.35, 0.8, depth).oneMinus());
@@ -51,9 +59,12 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
   const lively = smoothstep(0.35, 1.3, speed);
   const river = options.hasFalls ? smoothstep(0, 0.04, max(attribute("waterFall", "vec4").x,
     attribute("waterPlunge", "float"))).oneMinus() : float(1);
-  const wake: ShaderNode = options.wakes ? options.wakes.sample(worldXZ).mul(lively).mul(river) : vec2(0);
+  // Current in world X/Z, fresh foam, thin foam: from the map round the camera, further off from the vertices alone.
+  const away = vec4(flow.zw.mul(speed), max(state.x.mul(0.8), max(riffle.mul(0.45), state.w.mul(0.45))).mul(lively),
+    max(state.x, state.w).mul(lively).mul(0.45));
+  const near = options.current?.sample(worldXZ);
+  const water: ShaderNode = (near ? mix(away, near.field, near.seen) : away).toVar();
   const footprint = max(length(dFdx(at)), length(dFdy(at)));
-  const resolved = smoothstep(0.12, 0.55, footprint).oneMinus();
   const broken = max(state.z, smoothstep(0.95, 1.9, speed).mul(smoothstep(0.28, 0.95, depth).oneMinus()));
   // A slowly orbiting patch of upwelling water. The core flattens capillary waves;
   // the expanding rim catches bubbles and bends the surrounding reflections.
@@ -64,8 +75,8 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
 
   const height = waves.height(at, depth, quick);
 
-  /** Slope of waves and ripples in world X/Z. */
-  const slope: ShaderNode = Fn(() => {
+  /** Slope of waves and ripples in world X/Z, and the slope variance finer than a pixel. */
+  const surface: ShaderNode = (Fn as ShaderNode)(() => {
     const local = vec2(0).toVar();
     if (waveHeight > 0) {
       for (const c of waves.components) {
@@ -74,83 +85,56 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
       }
       local.mulAssign(waves.swell(at, depth, quick));
     }
-    const patches = () => smoothstep(0.25, 0.75, waterNoise(carried().mul(vec2(0.045, 0.13))).mul(0.6)
-      .add(waterNoise(at.mul(vec2(0.11, 0.23)).sub(vec2(time.mul(flowSpeed * 0.05), 3.7))).mul(0.4)));
-    const fine = waterMicroSlope(carried(), time, options, () => mix(0.35, 1.2, patches()).mul(mix(0.4, 1.15, quick)).add(riffle.mul(0.9)).mul(wind)).toVar();
-    if (options.currentMotion > 0) {
-      const motion = river.mul(options.currentMotion).mul(smoothstep(0, 0.14, depth)).mul(options.surfaceStrength * 0.5);
-      const turbulence = max(broken.mul(lively), wake.x.add(wake.y));
-      const capillary = smoothstep(0.035, 0.19, footprint).oneMinus();
-      const cross = sin(flow.y.mul(3.2).add(phase)).mul(1.7);
-      const crest = sin(flow.x.mul(7.2).add(cross).add(orbit.x.mul(0.55)));
-      const chop = sin(carried().x.mul(15.4).add(cross).add(flow.y.mul(4.1)));
-      const tilt = vec2(crest, cross.mul(0.24)).mul(turbulence).mul(0.085).mul(resolved)
-        .add(vec2(chop, chop.mul(orbit.y).mul(0.48)).mul(capillary).mul(lively.mul(0.018).add(0.008)))
-        .add(orbit.mul(boil).mul(boil.oneMinus()).mul(0.09));
-      fine.mulAssign(max(0.15, motion.mul(turbulence.mul(0.85).sub(boil.mul(0.82))).add(1)));
-      local.addAssign(tilt.mul(calm ? motion.mul(calm.oneMinus()) : motion));
-    }
-    if (calm) {
-      // Cross-fade two fixed rates. A varying rate would stretch the pattern without bound.
-      const visible = resolved.toVar();
-      TSL.If(calm.greaterThan(0), () => {
-        const p = carried(riverCalmSpeed(1, 1)).mul(options.normalScale * 0.7).toVar();
-        const slow = waterGradient(p).add(waterGradient(p.mul(2.1).add(vec2(8.3, 2.7))).mul(0.5))
-          .mul(-0.006 * options.surfaceStrength * wind).mul(visible);
-        fine.assign(mix(fine, slow, calm));
-      });
-    }
-    const total = local.add(fine.mul(smoothstep(0, Math.max(options.shoreBlendDepth, 0.001), depth))).toVar();
-    return flow.zw.mul(total.x).add(vec2(flow.w.negate(), flow.z).mul(total.y));
-  })();
+    // Broad lazy patches: one drifts with the water, one belongs to the bed. They bend the tiles out of line and
+    // leave slick water between ruffled water.
+    const drifting = field(carried(0.5).mul(vec2(0.0063, 0.012))).toVar();
+    const resting = field(at.mul(vec2(0.0086, 0.0142)).add(vec2(0.37, 0.19))).toVar();
+    const p = at.add(vec2(drifting, resting).sub(0.5).mul(1.6)).toVar();
+    const pixel = ripples.footprint().toVar();
+    const gust = smoothstep(0.3, 0.7, drifting.mul(0.65).add(resting.mul(0.35))).mul(1.1).add(0.45);
+    // Fast and shallow water is rough; upwelling water is slick inside and ruffled round its rim.
+    const motion = river.mul(options.currentMotion);
+    const turbulence = max(broken.mul(lively), water.z.mul(river));
+    const rough = mix(0.55, 1.15, quick).add(riffle.mul(0.7)).add(motion.mul(turbulence).mul(0.6))
+      .mul(max(0.2, motion.mul(boil).mul(boil.oneMinus().mul(2.4).sub(0.7)).add(1)));
+    const strength = rough.mul(gust).mul(0.5 * options.surfaceStrength * wind)
+      .mul(smoothstep(0, Math.max(options.shoreBlendDepth, 0.001), depth)).toVar();
+    const open = calm ? calm.oneMinus() : float(1);
+    // The bed holds its waves only under running water, most where it is shallow.
+    const held = smoothstep(0.2, 0.6, speed).mul(mix(1.4, 0.7, smoothstep(0.3, 1.2, depth)));
+    const fine = vec2(0).toVar(), broad = vec2(0).toVar(), lost = float(0).toVar();
+    const lay = (layer: typeof RIVER_CALM_LAYER, share: ShaderNode) => {
+      const ripple = ripples.sample(layer, p, pixel), gain = strength.mul(share).toVar();
+      fine.addAssign(ripple.slope.mul(gain));
+      lost.addAssign(ripple.lost.mul(gain.mul(gain)));
+    };
+    RIVER_RIPPLE_LAYERS.forEach((layer, i) => {
+      lay(layer, i ? open : open.mul(held));
+      if (i === 1) broad.assign(fine);
+    });
+    if (calm) lay(RIVER_CALM_LAYER, calm.mul(0.9));
+    // Travel runs slower than the bank where the water is fast: a wave drawn out along it is flatter there.
+    const stretch = clamp(state.y.div(calm ? calm.mul(1 - riverCalmSpeed(1, 1)).oneMinus() : 1), 0.5, 1.8);
+    const turned = (total: ShaderNode) => flow.zw.mul(total.x.div(stretch)).add(vec2(flow.w.negate(), flow.z).mul(total.y));
+    return Surface(turned(local.add(fine).toVar()), lost, turned(local.add(broad).toVar()));
+  })().toVar();
 
   /** The white on the water; `edge` is the depth to what is seen below it: the bed or a rock. */
-  const foam = (edge: ShaderNode): ShaderNode => Fn(() => {
-    // Two layers of streaks at slightly different speeds, so the foam opens and closes as it goes.
-    // The streaks bend round slow eddies, and the layers cross at an angle: seen from a hill, straight rows of one
-    // small tile would show across the whole river.
-    const bend: ShaderNode = legacy ? float(0) : field(at.mul(vec2(0.017, 0.042))).sub(0.5).mul(3.4).toVar();
-    const lane = (p: ShaderNode, along: number, across: number, slant: number) => {
-      const q = p.add(vec2(bend.mul(0.7), bend));
-      return vec2(q.x.mul(along).add(q.y.mul(slant)), q.y.mul(across).sub(q.x.mul(slant * 0.5)));
-    };
-    const flecks = legacy ? vec3(texture(foamTexture, carried().mul(vec2(0.23, 0.83))).r,
-      texture(foamTexture, carried(0.82).mul(vec2(0.71, 2.3)).add(vec2(0.37, 0.61))).r,
-      waterNoise(carried(0.82).mul(vec2(0.16, 0.34)).add(vec2(9.1, 2.3))))
-      : vec3(texture(foamTexture, lane(carried(), 0.097, 0.23, 0.031)).r,
-        texture(foamTexture, lane(carried(0.82), 0.31, 0.67, -0.083).add(vec2(0.37, 0.61))).r,
-        field(carried(0.82).add(vec2(0, bend)).mul(vec2(0.026, 0.058)).add(vec2(0.1, 0.3))));
-    const grain = mix(flecks.x, flecks.y, 0.5).toVar();
-    // Foam gathers in drifts with clear water between them.
-    const drift = smoothstep(0.4, 0.72, flecks.z).toVar();
-    // A rock under the surface or through it: far shallower than the bed around it.
-    const rock = smoothstep(0.03, 0.26, edge).oneMinus().mul(smoothstep(0.12, 0.4, depth.sub(edge))).mul(lively);
-    const white = clamp(state.x.mul(mix(0.45, 1, drift)).add(riffle.mul(drift).mul(0.42)).add(rock.mul(0.75)), 0, 1).toVar();
-    const streaks = smoothstep(mix(0.98, 0.3, white), mix(1.15, 0.62, white), grain).mul(smoothstep(0.02, 0.1, edge.add(rock.mul(0.1))));
-    const lip = exp(edge.sub(0.035).div(0.022).pow2().negate()).mul(smoothstep(0.45, 0.85, grain)).mul(lively).mul(0.35);
-    const original = streaks.mul(mix(0.4, 1, white)).add(lip);
-    if (legacy) return calm ? original.mul(calm.oneMinus()) : original;
-    const wet = smoothstep(0.008, 0.065, edge);
-    const bubbles = smoothstep(0.36, 0.72, grain.add(drift.mul(0.14)).sub(0.07));
-    const wash = edge.sub(orbit.y.mul(0.022)).sub(grain.mul(0.045));
-    const line = smoothstep(0.04, state.z.mul(0.13).add(0.145), wash).oneMinus();
-    const bank = line.mul(smoothstep(0.39, 0.69, flecks.x.mul(0.68).add(flecks.z.mul(0.32))))
-      .mul(state.z.mul(0.85).add(0.72)).mul(options.bankFoam);
-    const contact = max(wake.x.mul(1.85), rock.mul(1.1)).add(wake.y.mul(1.32))
-      .mul(mix(0.25, 1.15, bubbles)).mul(options.obstacleFoam);
-    // Narrow, intermittent ropes in open water, strongest in the accelerating thread.
-    const thread = smoothstep(0.73, 0.93, flecks.z).mul(smoothstep(0.88, 1.8, speed)).mul(0.47);
-    const source = max(broken.mul(0.95), state.w.mul(0.75)).mul(mix(0.08, 1, drift)).add(thread);
-    // Where little foam is made only the thickest of it stays together.
-    const strands = smoothstep(mix(0.62, 0.42, source), mix(0.86, 0.74, source), flecks.x.mul(0.55).add(flecks.y.mul(0.45)));
-    const trapped = smoothstep(0.52, 0.82, grain).mul(boil).mul(boil.oneMinus()).mul(0.9);
-    const transported = source.mul(strands).mul(lively).add(trapped).mul(options.driftFoam);
-    // Close up the white is a net of bubbles with the water showing through, not a sheet.
-    const lace = mix(0.5, 1.12, smoothstep(0.3, 0.66, texture(foamTexture, lane(carried(0.94), 0.83, 1.31, 0.27)).r));
-    const foam = original.add(bank.mul(lively).add(contact).add(transported).mul(lace).mul(wet).mul(river).mul(resolved));
-    // Streaks and trapped bubbles survive at zero speed. Even a fast authored river must lose them.
-    return calm ? foam.mul(calm.oneMinus()) : foam;
-  })();
-  return { position: vec3(0, height, 0), slope, foam,
-    update(seconds: number) { time.value = riverWaveTime(seconds); } };
+  const foam = (edge: ShaderNode): ShaderNode => {
+    // The map knows the water round what stands in it to a step of its grid; the pixel knows where that thing is.
+    const rock = smoothstep(0.03, 0.2, edge).oneMinus().mul(smoothstep(0.12, 0.4, depth.sub(edge))).mul(0.6 * options.obstacleFoam);
+    const bank = smoothstep(0.02, 0.09, edge.sub(orbit.y.mul(0.02))).oneMinus().mul(0.35 * options.bankFoam);
+    // Foam comes in drifts with clearer water between them.
+    const drift = mix(0.45, 1.15, smoothstep(0.32, 0.66, field(carried(0.85).mul(vec2(0.043, 0.071)).add(vec2(0.1, 0.3)))));
+    const fresh = max(water.z, max(rock, bank).mul(lively)).mul(drift);
+    const amount = foamAmount(fresh, water.w.mul(0.62 * options.driftFoam).mul(drift)).mul(smoothstep(0.004, 0.03, edge)).mul(river);
+    // Even a fast authored river must lose its foam in a calm pocket.
+    return riverFoam(options.foamPattern, worldXZ, water.xy, calm ? amount.mul(calm.oneMinus()) : amount,
+      field(worldXZ.mul(vec2(0.031, 0.027))), time);
+  };
+  return { position: vec3(0, height, 0), foam,
+    slope: surface.get("slope"), variance: surface.get("variance"),
+    /** What bends the view of the bed: the fine ripples would scratch it. */
+    bend: surface.get("bend"),
+    update(seconds: number) { time.value = riverWaveTime(seconds); ripples.update(seconds); } };
 }

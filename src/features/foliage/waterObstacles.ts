@@ -9,7 +9,7 @@ import type { FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import type { ZoneBox } from "../../engine/world/zones.ts";
 import { riverObstacle, type riverObstacles } from "../../engine/water/riverObstacles.ts";
-import type { RiverObstacle } from "../../engine/water/riverFoam.ts";
+import type { RiverObstacle } from "../../engine/water/riverObstacles.ts";
 import { Shape, SHAPE_BASE_SIZE, type ShapeData } from "../shape/schema.ts";
 import { StaticMesh, type StaticMeshData } from "../static-mesh/schema.ts";
 

@@ -1,5 +1,6 @@
-/** Wavelength in metres, degrees from the current, weight, and speed over the water in m/s: some run upstream. */
-const WAVES = [[4.6, 31, 0.36, 0.5], [3.7, -43, 0.28, -0.4], [6.9, -14, 0.24, 0.3], [5.3, 74, 0.12, 0.6]] as const;
+/** Wavelength in metres, degrees from the current, weight, and speed over the water in m/s: some run upstream. No two
+ * come round after the same distance along the river, where they would stand in one even row. */
+const WAVES = [[5.9, 12, 0.34, 0.9], [4.3, -58, 0.26, -0.7], [4.1, 38, 0.26, 0.6], [7.7, -81, 0.14, 1]] as const;
 /** The waves' common cycle, seconds: long beside every period, so rounding to it does not show. The clock wraps
  * at ten of them: only the carried noise steps there, once in 100 minutes. */
 export const WAVE_CYCLE = 600;

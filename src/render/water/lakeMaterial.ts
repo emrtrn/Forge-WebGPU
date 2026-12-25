@@ -1,4 +1,4 @@
-import { DataTexture, RedFormat, UnsignedByteType } from "three/webgpu";
+import { DataTexture, RedFormat, UnsignedByteType, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { LAKE_WAVE_COMPONENTS, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
 import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
@@ -12,6 +12,7 @@ const { attribute, clamp, cos, dot, float, floor, Fn, fract, min, mix, positionG
   select, sin, smoothstep, texture, varying, vec2, vec3 } = TSL;
 
 export interface LakeMaterialOptions extends InlandWaterLook {
+  readonly normal: Texture | null;
   readonly iceState: LakeIce;
   readonly iceTextures: LakeIceTextures | null;
   readonly waves: LakeWaveParameters;

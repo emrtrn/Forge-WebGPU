@@ -1,6 +1,12 @@
 import { createServiceKey, type Services, type Vec3 } from "../../core/index.ts";
 import { writeFoliageObstacle } from "../foliage/foliageObstacles.ts";
-import type { RiverObstacle } from "./riverFoam.ts";
+
+export interface RiverObstacle {
+  x: number; z: number;
+  bottom: number; top: number;
+  /** Oriented footprint, axis and half extents. */
+  c: number; s: number; a: number; b: number; round: boolean;
+}
 
 /** The same projected box as foliage exclusion, plus its vertical interval to reject decks and sunken stones. */
 export function riverObstacle(min: Vec3, max: Vec3, matrix: ArrayLike<number>, round: boolean, footprint: number[] = []): RiverObstacle | null {

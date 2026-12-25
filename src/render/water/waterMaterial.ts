@@ -126,6 +126,9 @@ interface WaterMaterialOptions {
 const ICE_SCATTER = 0.2;
 /** A river's: a pool in the shade of trees keeps its colour. */
 const RIVER_SCATTER = 0.45;
+const FOAM_WHITE = vec3(0.86, 0.94, 0.93);
+/** Water full of bubbles. */
+const FOAM_CLOUD = vec3(0.33, 0.52, 0.5);
 
 /** What a variant needs of a water material: typed apart, so the factory can build its own (`variant`). */
 interface WaterVariantSource { readonly material: Material; setReflection(next: PuddleReflection | null): void; dispose(): void }
@@ -230,11 +233,13 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const depth: ShaderNode = sample.x.toVar();
   const shoreTiming: ShaderNode = surf ? ocean!.shoreTiming(meanPosition.xz).toVar() : null;
   const mouth: ShaderNode = ocean ? ocean.mouthFade(meanPosition.xz).toVar() : null;
+  // Not `normalView`: here that is the lit normal, with the ripples' and the foam's slopes in it.
+  const plane: ShaderNode = river ? TSL.normalViewGeometry.mul(TSL.faceDirection).toVar() : null;
   const column = lake ? waterColumn(lake, depth, options.sceneColor,
     { below: scene => meanPosition.y.sub(scene.world.y), covers: lake.coverage.contains })
     // A river's surface leans with its course: what lies below it is measured from its own plane.
-    : river ? waterColumn(river, depth, options.sceneColor, { below: scene => dot(positionView.sub(scene.point), normalView)
-      .div(max(dot(normalView, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz), 0.2)) }) : null;
+    : river ? waterColumn(river, depth, options.sceneColor, { below: scene => dot(positionView.sub(scene.point), plane)
+      .div(max(dot(plane, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz), 0.2)) }) : null;
   // Behind a falling sheet the rock is beside the water, not under it.
   const edgeDepth: ShaderNode = fall ? mix(column!.edge, depth, fall.share) : column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
@@ -282,8 +287,11 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
     return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
   })();
+  // A river's ripples know what a pixel averaged away (riverMaterial.ts). The rain's rings and the wheels' tracks do not.
+  const added = current ? waterSlope.sub(current.slope) : waterSlope;
+  const base = current ? pow(pow(roughness, 4).add(current.variance.mul(2)), 0.25) : roughness;
   const filteredRoughness = column
-    ? clamp(roughness.add(max(length(TSL.dFdx(waterSlope)), length(TSL.dFdy(waterSlope))).mul(1.25)), 0.04, 1)
+    ? clamp(base.add(max(length(TSL.dFdx(added)), length(TSL.dFdy(added))).mul(1.25)), 0.04, 1)
     : surfSlope ? mix(roughness, max(roughness, 0.26), smoothstep(0.04, 0.28, length(surfSlope))) : roughness;
   const ice = lake ? lakeIceLook(lake.iceState, lake.iceTextures, meanPosition.xz, depth, motion?.openDirection ?? [1, 0], {
     slope: waterSlope, shallow, deep, absorption, roughness: filteredRoughness, reflection: reflectionStrength,
@@ -374,7 +382,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   // A blade can shorten the visible water column without making a rock's foam.
   const foamDepth = river ? TSL.select(river.sceneDepth.available.and(isWaterPlant(options.sceneColor.sample(screenUV).a)),
     depth, edgeDepth).toVar() : edgeDepth;
-  const surfaceFoam = current ? current.foam(foamDepth) : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
+  const riverFoam = current?.foam(foamDepth) ?? null;
+  const surfaceFoam = riverFoam ? riverFoam.get("white") : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
   const waterFoam = clamp(surfaceFoam.mul(foamStrength).add(surfFoam).add(wheelEffect.z), 0, 1);
   const foam = ice ? waterFoam.mul(ice.open) : fall ? fall.foam(waterFoam) : waterFoam;
   // Diffuse scattering in a layer of bubbles supplies the fill that a
@@ -386,11 +395,13 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const transmittance = exp(opticalPath.div(absorption).negate());
   const slope = vec3(normalSlope.x.negate(), 0, normalSlope.y.negate());
   const finalNormal = normalize(normalView.add(cameraViewMatrix.mul(vec4(slope, 0)).xyz));
-  material.normalNode = finalNormal;
+  // Foam has a relief of its own; what the water reflects does not bend by it.
+  const relief = riverFoam?.get("slope").mul(foamStrength);
+  material.normalNode = relief ? normalize(finalNormal.add(cameraViewMatrix.mul(vec4(relief.x.negate(), 0, relief.y.negate(), 0)).xyz)) : finalNormal;
   material.maskNode = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
   const finalRoughness = mix(ice?.roughness ?? filteredRoughness, 0.68, foam);
   material.roughnessNode = finalRoughness;
-  const bodyLight = column?.body(normalSlope, ice?.shallow ?? shallow, ice?.deep ?? deep, ice?.absorption ?? absorption) ?? null;
+  const bodyLight = column?.body(current ? waterSlope.sub(current.slope).add(current.bend) : normalSlope, ice?.shallow ?? shallow, ice?.deep ?? deep, ice?.absorption ?? absorption) ?? null;
   // Open water scatters a light of its own; what the ice scatters, and the white in it (which hides the column), is
   // lit as a surface (colorNode), so a frozen lake takes the shadows and darkens with the day.
   const lakeBody = bodyLight && ice ? bodyLight.get("through").add(bodyLight.get("scatter").mul(ice.open)).mul(ice.white.oneMinus()) : null;
@@ -400,8 +411,11 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   const body = lakeBody ?? riverBody;
   const lit = riverBody ? (light: ShaderNode) => light.mul(foam.oneMinus()) : lakeFoam;
   if (riverBody) {
-    material.colorNode = mix(bodyLight.get("scatter").mul(RIVER_SCATTER), vec3(0.86, 0.94, 0.93), foam);
-    material.emissiveNode = lit(riverBody);
+    // Under the foam the water is full of bubbles: it scatters more light and shows less of the bed.
+    const cloud = riverFoam.get("cloud").mul(foamStrength);
+    material.colorNode = mix(mix(bodyLight.get("scatter").mul(RIVER_SCATTER), FOAM_CLOUD, cloud.mul(0.42)),
+      FOAM_WHITE.mul(mix(0.5, 1, riverFoam.get("shade"))), foam);
+    material.emissiveNode = lit(riverBody).mul(cloud.mul(0.55).oneMinus());
     const opacity = smoothstep(0, 0.065, edgeDepth);
     material.opacityNode = fall ? opacity.mul(fall.cover) : opacity;
   } else if (lakeBody) {
@@ -430,8 +444,9 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   }
   const screenReflection = uniform(true);
   const { ssr } = options;
-  // Half the ripples bend the ray: the full slope scatters far banks into noise. Foam and falls reflect little (roughness).
-  const seen = ssr ? waterScreenReflection(ssr.sceneDepth, options.sceneColor, normalize(normalView.add(finalNormal)), ssr.quality, screenReflection) : null;
+  // Half a lake's ripples bend the ray: the full slope scatters far banks into noise. A river's are already averaged over
+  // the pixel, and bend it whole as they bend the sky. Foam and falls reflect little (roughness).
+  const seen = ssr ? waterScreenReflection(ssr.sceneDepth, options.sceneColor, river ? finalNormal : normalize(normalView.add(finalNormal)), ssr.quality, screenReflection) : null;
   // Three uses scene.environmentIntensity for the scene-owned PMREM.
   // Apply the body's own reflection control to that radiance as well.
   if (body || ocean || seen) {

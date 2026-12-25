@@ -12,9 +12,8 @@ type ShaderNode = any;
 const { abs, cameraViewMatrix, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, length, max, min, mix,
   positionView, positionViewDirection, pow, screenUV, select, smoothstep, texture, vec2, vec3, vec4 } = TSL;
 
-/** What a lake and a river share: the light in the water column and the fine ripples on it. */
+/** What a lake and a river share: the light in the water column and how strong the ripples on it are. */
 export interface InlandWaterLook {
-  readonly normal: Texture | null;
   readonly normalScale: number;
   readonly surfaceStrength: number;
   readonly shoreBlendDepth: number;
@@ -49,7 +48,7 @@ export const waterGradient = Fn(([p]: ShaderNode[]) => {
 
 /** Rotated bands, warped coordinates and a derivative fade keep the fine ripples stable at distance.
  * `at` is where the pattern lies, in metres; `gust` its strength there. */
-export function waterMicroSlope(at: ShaderNode, time: ShaderNode, options: InlandWaterLook, gust: () => ShaderNode): ShaderNode {
+export function waterMicroSlope(at: ShaderNode, time: ShaderNode, options: InlandWaterLook & { readonly normal: Texture | null }, gust: () => ShaderNode): ShaderNode {
   return Fn(() => {
     const p = at.mul(options.normalScale * 0.12).toVar();
     const t = time;
