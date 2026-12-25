@@ -23,6 +23,7 @@ describe("post process schema", () => {
       vignette: { enabled: false, intensity: 0.35, offset: 1 },
       dof: { enabled: false, focusDistance: 10, aperture: 1, maxBlur: 1 },
       ao: { enabled: false, radius: 1, intensity: 1 },
+      ssgi: { giIntensity: 10, radius: 0, thickness: 1, sliceCount: 2, stepCount: 8 },
       chromaticAberration: { enabled: false, amount: 0.5 },
       grain: { enabled: false, intensity: 0.5 },
     });
@@ -45,6 +46,7 @@ describe("post process schema", () => {
       "Vignette.Enabled", "Vignette.Intensity 0..2", "Vignette.Offset 0..2",
       "Depth of Field.Enabled", "Depth of Field.Focus Distance 0..100", "Depth of Field.Aperture 0..2", "Depth of Field.Max Blur 0..2",
       "Ambient Occlusion.Enabled", "Ambient Occlusion.Radius 0..4", "Ambient Occlusion.Intensity 0..2",
+      "SSGI.GI Intensity 0..100", "SSGI.Radius 0..16", "SSGI.Thickness 0.01..10", "SSGI.Slice Count 1..4", "SSGI.Step Count 1..32",
       "Chromatic Aberration.Enabled", "Chromatic Aberration.Amount 0..2",
       "Film Grain.Enabled", "Film Grain.Intensity 0..1",
     ]);

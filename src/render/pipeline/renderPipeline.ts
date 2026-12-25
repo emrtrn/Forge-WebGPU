@@ -132,8 +132,8 @@ function ssrWeight(maxRoughness: Node<"float">): F {
     return reflectance.div(grazing).min(1).mul(fade).mul(solid);
   })() as F;
 }
-/** SSGI's medium preset of the phase 1 measurement (spike S3). */
-const SSGI_SETTINGS = { sliceCount: 2, stepCount: 8 } as const;
+/** Match the previous SSGI setup for levels without the group (phase 1 S3 medium). */
+const SSGI_DEFAULTS = { giIntensity: 10, radius: 0, thickness: 1, sliceCount: 2, stepCount: 8 } as const;
 
 const TONE_MAPPINGS: Record<OutputToneMapping, ToneMapping> = {
   none: NoToneMapping,
@@ -275,23 +275,22 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
   let gtao: GTAONode | null = null;
   let gi: SSGINode | null = null;
   const traaOn = has("traa");
-  const ssgiOn = has("ssgi") && camera instanceof PerspectiveCamera;
 
-  if ((has("gtao") || (has("ssgi") && !ssgiOn)) && normal) {
+  if (has("gtao") && normal) {
     gtao = ao(depth, normal, camera);
     gtao.resolutionScale = plan.aoResolutionScale;
     gtao.useTemporalFiltering = traaOn;
     disposables.push(gtao);
     rgb = rgb.mul(mix(float(1), gtao.getTextureNode().r, u.aoIntensity)) as V3;
-  } else if (ssgiOn && normal) {
+  } else if (has("ssgi") && normal) {
     gi = ssgi(color, depth, normal, camera as PerspectiveCamera);
-    gi.sliceCount.value = SSGI_SETTINGS.sliceCount;
-    gi.stepCount.value = SSGI_SETTINGS.stepCount;
     gi.useTemporalFiltering = traaOn;
     gi.resolutionScale = plan.aoResolutionScale;
     disposables.push(gi);
     const albedo = scenePass.getTextureNode("diffuse");
-    rgb = rgb.mul(mix(float(1), gi.a, u.aoIntensity)).add(albedo.rgb.mul(gi.rgb)) as V3;
+    // Three r187 writes scalar occlusion and indirect diffuse light to separate targets.
+    const visibility = mix(float(1), gi.getAONode(), u.aoIntensity);
+    rgb = rgb.mul(visibility).add(albedo.rgb.mul(gi.getGINode())) as V3;
   }
 
   if (has("ssr") && normal) {
@@ -399,7 +398,14 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
       ssrCamera.world.value.copy(camera.matrixWorld);
       ssrCamera.environmentIntensity.value = scene.environmentIntensity;
       if (gtao) gtao.radius.value = post.ao.radius * AO_RADIUS_SCALE;
-      if (gi) gi.radius.value = post.ao.radius;
+      if (gi) {
+        const settings = post.ssgi ?? SSGI_DEFAULTS;
+        gi.giIntensity.value = settings.giIntensity;
+        gi.radius.value = settings.radius > 0 ? settings.radius : post.ao.radius;
+        gi.thickness.value = settings.thickness;
+        gi.sliceCount.value = Math.round(settings.sliceCount);
+        gi.stepCount.value = Math.round(settings.stepCount);
+      }
       u.focus.value = post.dof.focusDistance;
       u.focalLength.value = dofFocalLength(post.dof.aperture, post.dof.maxBlur);
       u.bokehScale.value = Math.max(0, post.dof.maxBlur);
@@ -505,7 +511,9 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
       } finally { renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt); }
     },
     render(scene, camera, frame, quality, late = null, underwater = null) {
-      plan = planPipeline(frame.postProcess, quality);
+      // Decide before allocating the diffuse target so Rendering stats report the actual AO pass.
+      const ssgiSupported = quality.ssgiAllowed && camera instanceof PerspectiveCamera && renderer.hasFeature("rg11b10ufloat-renderable");
+      plan = planPipeline(frame.postProcess, quality, ssgiSupported);
       const toneMapping = TONE_MAPPINGS[frame.toneMapping];
       if (renderer.toneMapping !== toneMapping) renderer.toneMapping = toneMapping;
       renderer.toneMappingExposure = frame.exposure;

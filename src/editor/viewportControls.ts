@@ -14,7 +14,7 @@
 //   the person editing, never part of the level.
 
 import { isStatsViewVisible, STATS_SECTION_LABELS, STATS_SECTIONS, type StatsSection, type StatsView } from "../engine/perf/statsView.ts";
-import { QUALITY_LEVELS, resolveQualitySettings, type QualityLevel } from "../engine/perf/qualityProfiles.ts";
+import { QUALITY_LEVELS, resolveQualitySettings, type ProfileQualityLevel } from "../engine/perf/qualityProfiles.ts";
 import { UserSettingsStore } from "../engine/persistence/userSettingsStore.ts";
 import { CAMERA_VIEWS, type CameraView } from "../render/editor/editorCamera.ts";
 import type { EditorHelperFlag } from "../render/editor/editorBinding.ts";
@@ -25,9 +25,12 @@ import type { MenuChoice, ViewportMenus } from "./shell/shell.ts";
 
 const VIEW_LABELS: Readonly<Record<CameraView, string>> = { perspective: "Perspective", top: "Top", left: "Left", front: "Front" };
 const MODE_LABELS: Readonly<Record<ViewMode, string>> = { lit: "Lit", wireframe: "Wireframe" };
-const QUALITY_LABELS: Readonly<Record<string, string>> = { auto: "Auto", ultra: "Ultra", high: "High", medium: "Medium", low: "Low" };
+// Cinematic is a manual preset, outside the ladder used by Play's calibration.
+type QualityChoice = "auto" | ProfileQualityLevel;
+const QUALITY_CHOICES: readonly QualityChoice[] = ["auto", "cinematic", ...QUALITY_LEVELS];
+const QUALITY_LABELS: Record<QualityChoice, string> = { auto: "Auto", cinematic: "Cinematic", ultra: "Ultra", high: "High", medium: "Medium", low: "Low" };
 /** The profile the viewport draws with under Auto (Forge). */
-const AUTO_LEVEL: QualityLevel = "ultra";
+const AUTO_LEVEL = "ultra";
 /** The Show choices made so far, by flag id; a flag never switched keeps its default. */
 const SHOW_STORAGE_KEY = "forge.editor.showFlags";
 const SECTION_FLAG_PREFIX = "stats-";
@@ -77,12 +80,12 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
   } catch {
     store = null;
   }
-  let choice: string = (() => {
+  let choice: QualityChoice = (() => {
     const graphics = store?.read().graphics;
-    return graphics?.manuallySelected && (QUALITY_LEVELS as readonly string[]).includes(graphics.selectedQualityLevel) ? graphics.selectedQualityLevel : "auto";
+    return graphics?.manuallySelected && graphics.selectedQualityLevel !== "custom" ? graphics.selectedQualityLevel : "auto";
   })();
   const applyQuality = (): void => {
-    const level = choice === "auto" ? AUTO_LEVEL : (choice as QualityLevel);
+    const level = choice === "auto" ? AUTO_LEVEL : choice;
     viewport.setQuality({ settings: resolveQualitySettings(level), level, adaptive: false, reductionDepth: 0 });
   };
   applyQuality();
@@ -152,13 +155,22 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
     viewMode: () => viewport.viewMode,
     setViewMode: (mode) => viewport.setViewMode(mode as ViewMode),
     onViewModeChange: (listener) => viewport.onViewModeChange(listener),
-    qualities: ["auto", ...QUALITY_LEVELS].map((level) => [level, QUALITY_LABELS[level] ?? level] as const),
+    qualities: QUALITY_CHOICES.map((level) => [level, QUALITY_LABELS[level]] as const),
     quality: () => choice,
     setQuality(next) {
-      choice = next;
+      const selected = QUALITY_CHOICES.find((level) => level === next);
+      if (!selected) return;
+      choice = selected;
       if (store) {
         const graphics = store.read().graphics;
-        store.setGraphics(next === "auto" ? { ...graphics, manuallySelected: false } : { ...graphics, selectedQualityLevel: next as QualityLevel, manuallySelected: true });
+        if (choice !== "auto") {
+          store.setGraphics({ ...graphics, selectedQualityLevel: choice, manuallySelected: true });
+        } else if (graphics.selectedQualityLevel === "cinematic") {
+          // A previously calibrated Play would otherwise keep Cinematic under Auto.
+          store.setGraphics({ ...graphics, selectedQualityLevel: AUTO_LEVEL, manuallySelected: false, startupCalibrated: false });
+        } else {
+          store.setGraphics({ ...graphics, manuallySelected: false });
+        }
       }
       applyQuality();
       options.status(`Graphics quality: ${next === "auto" ? "Auto (Play calibrates)" : next}.`);

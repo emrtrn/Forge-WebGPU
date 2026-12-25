@@ -109,6 +109,10 @@ describe("pipeline plan", () => {
       .toEqual(["scene", "gtao", "smaa", "bloom", "output"]);
     // Cinematic: SSGI in GTAO's place (user decision 2026-11-13).
     expect(planPipeline(EVERYTHING, CINEMATIC_PROFILE).passes.slice(0, 4)).toEqual(["scene", "ssgi", "ssr", "traa"]);
+    const fallback = planPipeline(EVERYTHING, CINEMATIC_PROFILE, false);
+    expect(fallback.passes.slice(0, 4)).toEqual(["scene", "gtao", "ssr", "traa"]);
+    expect(fallback.mrt.some((target) => target.name === "diffuse")).toBe(false);
+    expect(fallback.ssrResolutionScale).toBe(1);
   });
 
   // Rewritten from "createPostProcessAntialiasPass creates SMAA only when enabled" (25564).

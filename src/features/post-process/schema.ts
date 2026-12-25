@@ -99,11 +99,21 @@ export const PostProcess = defineComponent(
     ),
     ao: object(
       {
-        enabled: enabled("Ortam kapatmasını (AO) açar: köşe ve temas noktaları kararır."),
-        radius: amount(0, 4, 1, "Kapatma örnekleme yarıçapı (1 yakın temas gölgesi ölçeği)."),
-        intensity: amount(0, 2, 1, "Kapatmanın gücü: 1 tam."),
+        enabled: enabled("Köşe ve temas noktalarında kararmayı açar. Cinematic profilinde SSGI için de açık olmalıdır."),
+        radius: amount(0, 4, 1, "GTAO örnekleme yarıçapı. SSGI grubundaki Radius sıfırsa SSGI da bu değeri kullanır."),
+        intensity: amount(0, 2, 1, "Köşe ve temas kararmasının gücü. Dolaylı ışığın gücünü SSGI grubundaki GI Intensity belirler."),
       },
-      { label: "Ambient Occlusion", hint: "Ortam kapatması: GTAO; kalite profili izin verirse (Cinematic) yerini SSGI alır." },
+      { label: "Ambient Occlusion", hint: "Cinematic profilinde desteklenen perspektif görünümlerde GTAO yerini SSGI'ye bırakır." },
+    ),
+    ssgi: object(
+      {
+        giIntensity: num({ min: 0, max: 100, default: 10, step: 0.5, slider: [0, 30], label: "GI Intensity", hint: "Görünür yüzeylerden yansıyan dolaylı ışığın gücü. Sıfırda renk aktarımı durur, ortam kapatması devam eder." }),
+        radius: num({ min: 0, max: 16, default: 0, step: 0.05, slider: [0, 4], hint: "Ekranda ışık ve kapatma örneklerinin aranacağı yarıçap. Sıfırda Ambient Occlusion grubunun Radius değeri kullanılır. Daha büyük değerler daha uzak yüzeylere ulaşır." }),
+        thickness: num({ min: 0.01, max: 10, default: 1, step: 0.01, slider: [0.01, 2], hint: "Örneklenen yüzeyin varsayılan kalınlığı, metre. Çok düşük değerler ışık sızıntısına, yüksek değerler fazla kararmaya yol açabilir." }),
+        sliceCount: num({ min: 1, max: 4, default: 2, step: 1, hint: "Piksel başına taranan yön sayısı. Artırmak titreşimi azaltabilir ve GPU maliyetini yükseltir." }),
+        stepCount: num({ min: 1, max: 32, default: 8, step: 1, hint: "Her yönde iki tarafa atılan adım sayısı. Piksel başına en çok 2 × Slice Count × Step Count örnek alınır." }),
+      },
+      { label: "SSGI", hint: "Ekranda görünen yüzeyler arasında dolaylı ışık ve renk aktarımı. Cinematic, Perspective ve açık Ambient Occlusion gerekir. Gürültüyü azaltmak için TRAA önerilir." },
     ),
     chromaticAberration: object(
       {

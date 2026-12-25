@@ -7,7 +7,46 @@
 // with WebGL forced (CI has no GPU).
 
 import { expect, test } from "@playwright/test";
-import { openEditor } from "./support.ts";
+import { BACKEND, openEditor, shape, watchErrors, WEBGPU, writeLevel } from "./support.ts";
+
+test("Cinematic replaces GTAO with SSGI in Perspective, survives reload and exits to Auto in Play", async ({ page, context }) => {
+  const level = "content/levels/cinematic-smoke";
+  writeLevel(level, "lvl_3c7ac83c95cc4dcf8a9a97f763b01f98", [
+    { id: "act_ff02af4c08874c1290baa5aa0a863032", name: "Cube", spatiallyLoaded: false, components: { shape: shape() } },
+    { id: "act_ea207bb75e2c4f1a95a423d2852f53f8", name: "Post Process", spatiallyLoaded: false,
+      components: { post: { type: "forge.postProcess@1", ao: { enabled: true }, antialias: "traa", reflection: "ssr" } } },
+  ]);
+  const errors = await openEditor(page, { level, drawn: true });
+  const quality = page.getByTestId("quality-button");
+  const select = async (choice: string) => {
+    await quality.hover();
+    await page.locator(`[data-quality-choice="${choice}"]`).click();
+  };
+  const pipeline = async (tab: typeof page, ao: string) => {
+    await expect(tab.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", new RegExp(`scene,${ao},ssr,traa`), { timeout: 15_000 });
+  };
+  await pipeline(page, "gtao");
+  await select("cinematic");
+  const effect = WEBGPU ? "ssgi" : "gtao";
+  await pipeline(page, effect);
+  await page.reload();
+  await expect(quality).toHaveText("Quality: Cinematic", { timeout: 30_000 });
+  await pipeline(page, effect);
+  const opened = context.waitForEvent("page");
+  await page.getByTestId("editor-play").click();
+  const game = await opened;
+  const gameErrors = watchErrors(game, [/^404 GET \/__forge\/read\?path=[^&]*%2Fcells\.json&play=/]);
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-ready", "1", { timeout: 60_000 });
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-backend", BACKEND);
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", /"quality":"cinematic"/);
+  await pipeline(game, effect);
+  await select("auto");
+  await expect(quality).toHaveText("Quality: Auto");
+  await pipeline(page, "gtao");
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", /"quality":"ultra"/);
+  await pipeline(game, "gtao");
+  expect([...errors, ...gameErrors]).toEqual([]);
+});
 
 test("the viewport draws the level; Camera (and keys 1-4), View Mode, Show and Quality menus", async ({ page }) => {
   const errors = await openEditor(page, { drawn: true });

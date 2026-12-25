@@ -346,6 +346,13 @@
         "toneMapping": "aces",
         "antialias": "traa",
         "reflection": "ssr",
+        "ssgi": {
+          "giIntensity": 10,
+          "radius": 0,
+          "thickness": 1,
+          "sliceCount": 2,
+          "stepCount": 8
+        },
         "ssr": {
           "quality": 0.5,
           "intensity": 1,

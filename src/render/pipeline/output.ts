@@ -37,6 +37,14 @@ export interface PostProcessSettings extends PostProcessGates {
   readonly vignette: { readonly enabled: boolean; readonly intensity: number; readonly offset: number };
   readonly dof: { readonly enabled: boolean; readonly focusDistance: number; readonly aperture: number; readonly maxBlur: number };
   readonly ao: { readonly enabled: boolean; readonly radius: number; readonly intensity: number };
+  /** Radius zero inherits the authored AO radius, as in levels without this group. */
+  readonly ssgi?: {
+    readonly giIntensity: number;
+    readonly radius: number;
+    readonly thickness: number;
+    readonly sliceCount: number;
+    readonly stepCount: number;
+  };
   readonly chromaticAberration: { readonly enabled: boolean; readonly amount: number };
   readonly grain: { readonly enabled: boolean; readonly intensity: number };
 }

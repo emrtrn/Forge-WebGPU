@@ -100,10 +100,10 @@ const DIRECT: PipelinePlan = {
  * null (no Post Process) draws direct. Ambient occlusion is SSGI where the
  * profile allows it, else GTAO (user decision 2026-11-13).
  */
-export function planPipeline(post: PostProcessSettings | null, quality: QualitySettings): PipelinePlan {
+export function planPipeline(post: PostProcessSettings | null, quality: QualitySettings, ssgiSupported = true): PipelinePlan {
   if (!post) return DIRECT;
   const passes: PipelinePass[] = ["scene"];
-  const ao = post.ao.enabled ? (quality.ssgiAllowed ? "ssgi" : "gtao") : null;
+  const ao = post.ao.enabled ? (quality.ssgiAllowed && ssgiSupported ? "ssgi" : "gtao") : null;
   if (ao) passes.push(ao);
   const ssr = post.reflection === "ssr";
   if (ssr) passes.push("ssr");

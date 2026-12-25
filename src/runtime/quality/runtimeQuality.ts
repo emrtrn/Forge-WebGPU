@@ -191,8 +191,9 @@ export function createRuntimeQuality(options: RuntimeQualityOptions): RuntimeQua
         return;
       }
       user = { ...user, graphics: next };
-      if (next.manuallySelected) {
-        calibrationElapsed = null;
+      if (next.manuallySelected || next.selectedQualityLevel !== previous.selectedQualityLevel) {
+        // Returning from Cinematic to Auto also replaces the manual-only base in an open Play tab.
+        calibrationElapsed = !next.manuallySelected && !next.startupCalibrated ? 0 : null;
         applyProfile(resolveQualitySettings(next.selectedQualityLevel, next.customSettings));
       }
     },
