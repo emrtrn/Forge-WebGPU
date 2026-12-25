@@ -35,6 +35,7 @@ import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
 import type { SampleTerrainSurface } from "../materials/terrainSurfaceSample.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
 import { prewarmGpuBatch } from "../gpu/prewarmBatch.ts";
+import { markWaterPlant } from "../water/waterPlant.ts";
 import type { SubmergedFoliage, UnderwaterSway } from "./submergedFoliage.ts";
 
 /** Near LODs first, all before the ground (the sky is -1): what a near crown covers is not shaded again. */
@@ -229,10 +230,12 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
     const own = ownShadingOf(type, points);
     const water = type.floating ? options.floating
       : type.underwater && options.submerged ? options.submerged.shading(type.underwater) : undefined;
-    if (!water) return own;
+    const herb = type.plant?.wood === null || !!type.underwater;
+    if (!water && !herb) return own;
     // Both hooks shade the material; their offsets add up.
     return (material, instance, role) => {
-      const sway = own?.(material, instance, role)?.worldOffset, wave = water(material, instance, role)?.worldOffset;
+      const sway = own?.(material, instance, role)?.worldOffset, wave = water?.(material, instance, role)?.worldOffset;
+      if (herb && role === "main" && !isImpostor(material)) markWaterPlant(material);
       return { ...(sway && wave ? { worldOffset: sway.add(wave) } : sway || wave ? { worldOffset: (sway ?? wave)! } : {}) };
     };
   };

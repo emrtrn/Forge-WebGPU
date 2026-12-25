@@ -5,6 +5,7 @@ import { riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { createServices } from "../../core/index.ts";
 import { createRiverWakes } from "./riverWakes.ts";
 import { createWaterMaterial } from "./waterMaterial.ts";
+import { WATER_PLANT_ALPHA } from "./waterPlant.ts";
 import { createWaterSceneColor } from "./waterSceneColor.ts";
 import { createWaterSceneDepth } from "./waterSceneDepth.ts";
 
@@ -46,6 +47,7 @@ test.each([false, true])("river with wakes and a fall builds its shader graph (f
     builder.build();
     const shader = builder.fragmentShader;
     expect(shader).not.toMatch(/NaN|undefined/);
+    expect(shader.split(String(WATER_PLANT_ALPHA))).toHaveLength(2);
     const samplers = shader.match(forceWebGL ? /uniform (?:\w+ )?sampler\w+/g : /: texture_\w+/g);
     expect(samplers?.length).toBeGreaterThanOrEqual(5);
     expect(samplers?.length).toBeLessThanOrEqual(16);

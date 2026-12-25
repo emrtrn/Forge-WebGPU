@@ -16,6 +16,7 @@ import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
 import { ScreenReflectionEnvironmentNode, waterScreenReflection, type WaterSsrQuality } from "./waterSsr.ts";
 import type { createWaterSceneColor } from "./waterSceneColor.ts";
+import { isWaterPlant } from "./waterPlant.ts";
 import { createRiverFallNodes, type RiverFallLook } from "./riverFall.ts";
 import { createRiverNodes, type RiverMaterialOptions } from "./riverMaterial.ts";
 import { oceanRefraction, type createWaterSceneDepth } from "./waterSceneDepth.ts";
@@ -370,7 +371,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     return broken.add(wash).add(residue).mul(foamStrength.mul(3.5)).mul(mouth)
       .mul(smoothstep(0, OCEAN_FILM_BLEND_DEPTH, shoreDepth));
   })() : float(0);
-  const surfaceFoam = current ? current.foam(edgeDepth) : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
+  // A blade can shorten the visible water column without making a rock's foam.
+  const foamDepth = river ? TSL.select(river.sceneDepth.available.and(isWaterPlant(options.sceneColor.sample(screenUV).a)),
+    depth, edgeDepth).toVar() : edgeDepth;
+  const surfaceFoam = current ? current.foam(foamDepth) : crest.add(shore.mul(shorePhase)).add(ambient).mul(grain);
   const waterFoam = clamp(surfaceFoam.mul(foamStrength).add(surfFoam).add(wheelEffect.z), 0, 1);
   const foam = ice ? waterFoam.mul(ice.open) : fall ? fall.foam(waterFoam) : waterFoam;
   // Diffuse scattering in a layer of bubbles supplies the fill that a

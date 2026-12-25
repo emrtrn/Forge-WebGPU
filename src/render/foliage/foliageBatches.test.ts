@@ -87,13 +87,31 @@ test("plant points distinguish families and only plain types split by impostor p
   expect(foliageGroupKey({ ...roots, groundTint: 0, groundTintHeight: 0.2 }, false)).toBe(foliageGroupKey(family, false));
 });
 
+const tint = { foliage: 1, tint: "#ffffff" };
+const family: NonNullable<FoliageTypeDraw["plant"]> = {
+  id: "grass", wood: null, leaf: null, twigTint: [1, 1, 1], crown: false,
+  response: { habit: "evergreen", spring: tint, summer: tint, autumn: tint, winter: tint, windFlex: 1, snow: { wood: 1, leaf: 1 }, wetness: 1 },
+};
+
+test.each([
+  { kind: "herb", type: { plant: family }, marked: true },
+  { kind: "woody plant", type: { plant: { ...family, wood: "bark" } }, marked: false },
+  { kind: "rock", type: {}, marked: false },
+  { kind: "underwater", type: { underwater: { amplitude: 1, height: 2, period: 3 } }, marked: true },
+])("river foam mark for $kind is confined to the main view", async ({ type, marked }) => {
+  const { foliage, finish } = harness();
+  foliage.set({ ...GRASS, ...type }, "cell", at(1));
+  await finish(GRASS.mesh);
+  const batch = foliage.batches[0]!;
+  const planes = new Float32Array(24);
+  batch.prepare([{ planes, origin: [0, 0, 0], role: "main", layer: MAIN_VIEW_LAYER },
+    { planes, origin: [0, 0, 0], role: "shadow", layer: 1 }]);
+  expect(batch.allMeshes.map(mesh => (mesh.material as MeshBasicNodeMaterial).outputNode !== null)).toEqual([marked, false]);
+  foliage.dispose();
+});
+
 test("grass draws sample the terrain only in the vertex stage, without adding a shadow or zero-tint shader", () => {
   const world = plantWorld({ services: createServices(), componentsOf: () => [] });
-  const tint = { foliage: 1, tint: "#ffffff" };
-  const family: NonNullable<FoliageTypeDraw["plant"]> = {
-    id: "grass", wood: null, leaf: null, twigTint: [1, 1, 1], crown: false,
-    response: { habit: "evergreen", spring: tint, summer: tint, autumn: tint, winter: tint, windFlex: 1, snow: { wood: 1, leaf: 1 }, wetness: 1 },
-  };
   const sampler = createTerrainSurfaceSampler();
   const instanceAttribute = (...values: number[]) => new InstancedBufferAttribute(new Float32Array(values), values.length);
   const instance = {
