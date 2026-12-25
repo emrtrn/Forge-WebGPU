@@ -464,7 +464,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       const map = input.geologyOverlay;
       const size = ivec2(map.image.width, map.image.height);
       const geologyView = uView.equal(TERRAIN_VIEW_MODE_INDEX.geology);
-      // Filtered by hand: with four cascades the lit shader already uses all 16 samplers a stage may have.
+      // Filtered by hand, without a sampler: a stage may have 16, and the lit shader needs nearly all.
       const overlay = Fn(() => {
         const color = vec4(0).toVar();
         If(geologyView, () => {

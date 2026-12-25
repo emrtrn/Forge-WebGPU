@@ -51,6 +51,7 @@ import type { EnvironmentCapture, RenderBindingDef } from "../sync/renderBinding
 import { createRenderFeature, type RenderWorld } from "../sync/renderWorld.ts";
 import { mountBadge } from "./badge.ts";
 import { readBackendProof, type BackendProof } from "./backendProof.ts";
+import { shareShadowSamplers } from "./sharedShadowSampler.ts";
 import { createPerfSampler, type PerfQuality, type PerfSampler } from "./perfSampler.ts";
 import { createGpuDriven, type GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
 import { createTriangleDrawing, type TriangleDrawing } from "../triangles/triangleDrawing.ts";
@@ -225,6 +226,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   // Three r187 installs its own fallback callback in the constructor.
   // K4 allows WebGL2 only when selected explicitly at construction.
   (renderer as WebGPURenderer & { _getFallback: unknown })._getFallback = null;
+  shareShadowSamplers(renderer);
   try {
     await renderer.init();
   } catch (error) {

@@ -30,7 +30,7 @@
 //
 // Not carried over: Forge's staggered cascade refresh (`shadowCascadeStagger`;
 // CSMShadowNode draws every cascade each frame) and its texture unit budget
-// check (a WebGL sampler limit).
+// check: on WebGPU all cascades share one sampler (host/sharedShadowSampler.ts).
 
 import { CSMShadowNode } from "three/examples/jsm/csm/CSMShadowNode.js";
 import { Matrix4, Vector3, type DirectionalLight, type DirectionalLightShadow, type Light, type NodeFrame, type Object3D, type PointLight, type SpotLight } from "three/webgpu";
