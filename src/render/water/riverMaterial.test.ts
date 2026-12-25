@@ -10,7 +10,8 @@ import { createWaterSceneColor } from "./waterSceneColor.ts";
 import { createWaterSceneDepth } from "./waterSceneDepth.ts";
 
 // Exercise both TSL builders without claiming driver compilation or a rendered frame.
-test.each([false, true])("river with wakes and a fall builds its shader graph (forceWebGL=%s)", forceWebGL => {
+test.each([[false, false], [false, true], [true, false], [true, true]] as const)(
+  "river with wakes and a fall builds its shader graph (forceWebGL=%s, calm=%s)", (forceWebGL, hasCalm) => {
   const renderer = new WebGPURenderer({ forceWebGL, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
   Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
@@ -23,6 +24,7 @@ test.each([false, true])("river with wakes and a fall builds its shader graph (f
   Object.assign(backend, { renderer });
   if (backend.capabilities) backend.capabilities.getUniformBufferLimit = () => 65536;
   const geometry = new PlaneGeometry();
+  if (hasCalm) geometry.setAttribute("waterCalm", new BufferAttribute(new Float32Array(4), 1));
   for (const [name, count] of Object.entries({ waterFlow: 4, waterFoam: 4, waterFall: 4, waterPlunge: 1, waterDepth: 1 })) {
     geometry.setAttribute(name, new BufferAttribute(new Float32Array(4 * count), count));
   }
@@ -38,7 +40,7 @@ test.each([false, true])("river with wakes and a fall builds its shader graph (f
     falls: { foam: 0.75, breakup: 0.45, strands: 1, plunge: 1 },
     river: { sceneDepth, normal: new Texture(), normalScale: 1, surfaceStrength: 2, shoreBlendDepth: 0.25,
       opacity: 0.35, bedVisibility: 0.9, refractionStrength: 0.65, flowSpeed: 1.2, waveHeight: 0.015,
-      wakes, hasFalls: true, bankFoam: 1, driftFoam: 1, obstacleFoam: 1, currentMotion: 1 },
+      wakes, hasFalls: true, hasCalm, bankFoam: 1, driftFoam: 1, obstacleFoam: 1, currentMotion: 1 },
   });
   try {
     const builder = backend.createNodeBuilder(new Mesh(geometry, water.material), renderer);

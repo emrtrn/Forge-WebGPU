@@ -35,7 +35,7 @@ export const waterNoise = Fn(([p]: ShaderNode[]) => {
     mix(hash12Node(cell.add(vec2(0, 1))), hash12Node(cell.add(1)), u.x), u.y));
 });
 
-const gradient = Fn(([p]: ShaderNode[]) => {
+export const waterGradient = Fn(([p]: ShaderNode[]) => {
   const cell = floor(p).toVar();
   const f: ShaderNode = fract(p).toVar();
   const u = f.mul(f).mul(f.mul(-2).add(3));
@@ -60,9 +60,9 @@ export function waterMicroSlope(at: ShaderNode, time: ShaderNode, options: Inlan
       waterNoise(p.mul(1.91).add(vec2(7.3, 11.7)).sub(vec2(0.013, 0.019).mul(t)))).sub(0.5);
     const q = p.add(warp.mul(0.18)).toVar();
     const b = turn(q).toVar();
-    const waves = gradient(q.mul(6.3).add(vec2(0.11, -0.08).mul(t))).mul(0.24)
-      .add(unturn(gradient(b.mul(12.7).sub(vec2(0.13, 0.17).mul(t)).add(vec2(8.3, 2.7)))).mul(0.13))
-      .add(gradient(q.mul(43.7).add(vec2(-0.19, 0.23).mul(t)).add(vec2(3.1, 9.7))).mul(fine).mul(0.075));
+    const waves = waterGradient(q.mul(6.3).add(vec2(0.11, -0.08).mul(t))).mul(0.24)
+      .add(unturn(waterGradient(b.mul(12.7).sub(vec2(0.13, 0.17).mul(t)).add(vec2(8.3, 2.7)))).mul(0.13))
+      .add(waterGradient(q.mul(43.7).add(vec2(-0.19, 0.23).mul(t)).add(vec2(3.1, 9.7))).mul(fine).mul(0.075));
     let slopes = waves;
     if (options.normal) {
       const sample = (uv: ShaderNode) => texture(options.normal!, vec2(uv.x, uv.y.oneMinus())).xy.mul(2).sub(1);

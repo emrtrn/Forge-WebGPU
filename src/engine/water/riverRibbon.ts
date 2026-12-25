@@ -32,6 +32,8 @@ export interface RiverWaterRibbonData {
   /** Weight, lateral metres, age in seconds and normalized distance from the centre. */
   fall: number[];
   plunge: number[];
+  /** Half-open row range of the ocean inlet, including its shared upstream row. */
+  inletRows?: readonly [number, number];
   surface: RiverSurfaceData;
 }
 
@@ -317,8 +319,17 @@ export function buildRiverWaterRibbon(
   const surfaceDepths = hasFalls ? [] : bedDepths;
   const localPosition = ({ position: [x, y, z] }: RiverSample): Vec3 => [x, options.surfaceLevel + (y - referenceHeight), z];
   const lastSegment = spline.segments.at(-1)?.id;
+  let inletRows: readonly [number, number] | undefined;
   let vertexBase = 0;
   for (const { samples: chain, falls: shapes } of chains) {
+    if (options.inlet) {
+      const first = chain.findIndex(sample => sample.segmentId === lastSegment);
+      if (first >= 0) {
+        let end = first + 1;
+        while (end < chain.length && chain[end]!.segmentId === lastSegment) end++;
+        inletRows = [vertexBase / width + Math.max(0, first - 1), vertexBase / width + end];
+      }
+    }
     if (positions.length / 3 + chain.length * width > MAX_RIVER_VERTICES) throw new Error("River Water exceeds the ribbon vertex budget");
     const banks = chain.map((sample, index) => {
       if (options.inlet && sample.segmentId === lastSegment) {
@@ -425,6 +436,6 @@ export function buildRiverWaterRibbon(
   const surface = { positions: surfacePositions, bedDepths: surfaceDepths, indices, flowDirections, flowSpeedMultipliers };
   return {
     bedDepths, positions, uvs, flowDirections, shoreDistances, waterDepths, rapidness, foamMasks, lateralOffsets,
-    flowSpeedMultipliers, travel, indices, falls, fall, plunge, surface,
+    flowSpeedMultipliers, travel, indices, falls, fall, plunge, surface, ...(inletRows ? { inletRows } : {}),
   };
 }

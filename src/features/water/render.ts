@@ -19,6 +19,7 @@ import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type Oce
 import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
 import { prepareRiverShape, riverTiles, sourceSplines } from "../../engine/water/riverShapeBuild.ts";
 import { riverFoamState } from "../../engine/water/riverFoam.ts";
+import { riverCalm } from "../../engine/water/riverCalm.ts";
 import { riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { createRiverWakes } from "../../render/water/riverWakes.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
@@ -384,7 +385,14 @@ export default defineRenderBinding({
             flow.set([travel, ribbon.lateralOffsets[i]!, ribbon.flowDirections[i * 2]!, ribbon.flowDirections[i * 2 + 1]!], i * 4);
           }
           geometry.setAttribute("waterFlow", new BufferAttribute(flow, 4));
-          geometry.setAttribute("waterFoam", new BufferAttribute(riverFoamState(ribbon), 4));
+          const strength = authored.data.calmPockets;
+          const pockets = strength > 0 ? riverCalm(ribbon) : undefined;
+          const calm = pockets?.some(value => value > 0) ? pockets : undefined;
+          if (calm) {
+            if (strength < 1) for (let i = 0; i < calm.length; i++) calm[i] = calm[i]! * strength;
+            geometry.setAttribute("waterCalm", new BufferAttribute(calm, 1));
+          }
+          geometry.setAttribute("waterFoam", new BufferAttribute(riverFoamState(ribbon, calm), 4));
           if (ribbon.falls.length) {
             geometry.setAttribute("waterFall", new Float32BufferAttribute(ribbon.fall, 4));
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
@@ -403,6 +411,7 @@ export default defineRenderBinding({
           const data = authored.data;
           const riverShape: Omit<RiverShape, "version"> = {
             river: entry.actor.id, terrain: terrain.actor, ribbon, origin: anchor,
+            ...(calm ? { calm } : {}),
             async ground(reading) {
               const source = await findWaterTerrain(ctx, terrain.actor, [at.x, at.z], data.spline, reading);
               try { return await readWaterBed(source, riverTiles(source.def, worldSpline, data.widthScale, RIVER_HABITAT_REACH), reading, true); }
@@ -419,7 +428,7 @@ export default defineRenderBinding({
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
               { ...extra, effect, riverShape, ...(wakes ? { wakes } : {}), releaseTextures: ripples.release, falls: ribbon.falls.length },
-              { river: { ...data, wakes, hasFalls: !!ribbon.falls.length, normal: ripples.normal, sceneDepth: opaqueDepth() } });
+              { river: { ...data, wakes, hasFalls: !!ribbon.falls.length, hasCalm: !!calm, normal: ripples.normal, sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
               building.delete(signal); // The warmup needs the host's first draw.

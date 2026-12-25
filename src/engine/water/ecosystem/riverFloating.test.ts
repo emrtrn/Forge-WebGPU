@@ -33,6 +33,12 @@ test("river anchor reads the rendered vertex in a translated ribbon", () => {
   close(a.lateral, ribbon.lateralOffsets[i]!);
   close(a.depth, ribbon.bedDepths[i]!);
   close(Math.fround(a.speed), riverFoamState(ribbon)[4 * i + 1]!);
+  const calm = new Float32Array(ribbon.travel.length);
+  calm[i] = 0.75;
+  const slowed = riverSurfaceAnchor(ribbon, query, x, z, calm)!;
+  close(slowed.calm!, 0.75);
+  close(slowed.speed, riverFoamState(ribbon, calm)[4 * i + 1]!);
+  assert.ok(slowed.speed < a.speed);
 });
 
 test("anchor planes predict independent offsets within the triangle", () => {
@@ -40,11 +46,13 @@ test("anchor planes predict independent offsets within the triangle", () => {
   assert.ok(i >= 0);
   const ids = ribbon.indices.slice(i, i + 3);
   const centre = (axis: number) => ids.reduce((sum, k) => sum + p[3 * k + axis]! / 3, 0);
-  const a = riverSurfaceAnchor(ribbon, query, ox + centre(0), oz + centre(2));
+  const calm = new Float32Array(ribbon.travel.length);
+  calm[ids[0]!] = 1;
+  const a = riverSurfaceAnchor(ribbon, query, ox + centre(0), oz + centre(2), calm);
   assert.ok(a);
   for (const k of ids) {
     const dx = (p[3 * k]! - centre(0)) / 2, dz = (p[3 * k + 2]! - centre(2)) / 2;
-    const b = riverSurfaceAnchor(ribbon, query, a.x + dx, a.z + dz);
+    const b = riverSurfaceAnchor(ribbon, query, a.x + dx, a.z + dz, calm);
     assert.ok(b);
     for (const key of ["level", "travel", "lateral", "depth", "speed"] as const) {
       const [gx, gz] = a.grad[key] ?? [0, 0];

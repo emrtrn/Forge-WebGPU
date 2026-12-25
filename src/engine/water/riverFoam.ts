@@ -1,18 +1,19 @@
 import type { RiverWaterRibbonData } from "./riverRibbon.ts";
 import type { RiverSurfaceQuery } from "./riverSurface.ts";
+import { riverCalmSpeed } from "./riverCalm.ts";
 
 const saturate = (x: number) => Math.max(0, Math.min(1, x));
 
 /** Per vertex: original rapids and speed, impact and its remnant. Keep a separate trail per lane
  * so a bar does not turn the entire width white. A dry lane stops transport. */
-export function riverFoamState(ribbon: RiverWaterRibbonData): Float32Array {
+export function riverFoamState(ribbon: RiverWaterRibbonData, calm?: Float32Array): Float32Array {
   const { travel, foamMasks, flowSpeedMultipliers: speed, bedDepths: bed, flowDirections: dir, uvs } = ribbon;
   const state = new Float32Array(travel.length * 4);
   let width = 1;
   while (width < travel.length && uvs[2 * width + 1] !== 0) width++;
   for (let i = 0; i < travel.length; i++) {
     state[i * 4] = foamMasks[i]!;
-    state[i * 4 + 1] = speed[i]!;
+    state[i * 4 + 1] = calm ? riverCalmSpeed(speed[i]!, calm[i]!) : speed[i]!;
     const prev = i - width;
     if (prev < 0 || travel[prev]! >= travel[i]! || ribbon.fall[4 * i] || ribbon.plunge[i]) continue;
     const next = i + width < travel.length && travel[i + width]! > travel[i]! ? i + width : i;
@@ -27,6 +28,13 @@ export function riverFoamState(ribbon: RiverWaterRibbonData): Float32Array {
     if (bed[i]! <= 0) continue;
     const decay = Math.exp((travel[prev]! - travel[i]!) / 6);
     state[i * 4 + 3] = Math.max(impact, state[prev * 4 + 3]! * decay);
+  }
+  // Attenuate the drawn trail after transport so the pocket cannot alter a downstream reach.
+  if (calm) for (let i = 0; i < travel.length; i++) {
+    const j = i * 4, fast = 1 - calm[i]!;
+    state[j] = state[j]! * fast;
+    state[j + 2] = state[j + 2]! * fast;
+    state[j + 3] = state[j + 3]! * fast;
   }
   return state;
 }

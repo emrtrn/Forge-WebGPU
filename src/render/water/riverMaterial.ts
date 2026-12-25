@@ -8,7 +8,8 @@
 import type { Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { riverWaveTime, WAVE_CYCLE, type RiverWaveSettings } from "../../engine/water/riverWaves.ts";
-import { waterMicroSlope, waterNoise, type InlandWaterLook } from "./inlandWater.ts";
+import { riverCalmSpeed } from "../../engine/water/riverCalm.ts";
+import { waterGradient, waterMicroSlope, waterNoise, type InlandWaterLook } from "./inlandWater.ts";
 import { createRiverWaveNodes } from "./riverWaveNodes.ts";
 import type { createRiverWakes } from "./riverWakes.ts";
 
@@ -24,6 +25,7 @@ export interface RiverMaterialOptions extends InlandWaterLook, RiverWaveSettings
   readonly currentMotion: number;
   readonly wakes: ReturnType<typeof createRiverWakes> | null;
   readonly hasFalls: boolean;
+  readonly hasCalm?: boolean;
 }
 
 export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Texture, worldXZ: ShaderNode) {
@@ -34,6 +36,7 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
   const depth: ShaderNode = attribute("waterDepth", "float");
   // Rapids, speed, local impact, advected impact (riverFoamState).
   const state: ShaderNode = attribute("waterFoam", "vec4");
+  const calm: ShaderNode = options.hasCalm ? attribute("waterCalm", "float") : null;
   const at = vec2(flow.x, flow.y);
   /** The same place on the moving water. */
   const carried = (rate = 1) => vec2(flow.x.sub(time.mul(flowSpeed * rate)), flow.y);
@@ -85,7 +88,17 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
         .add(vec2(chop, chop.mul(orbit.y).mul(0.48)).mul(capillary).mul(lively.mul(0.018).add(0.008)))
         .add(orbit.mul(boil).mul(boil.oneMinus()).mul(0.09));
       fine.mulAssign(max(0.15, motion.mul(turbulence.mul(0.85).sub(boil.mul(0.82))).add(1)));
-      local.addAssign(tilt.mul(motion));
+      local.addAssign(tilt.mul(calm ? motion.mul(calm.oneMinus()) : motion));
+    }
+    if (calm) {
+      // Cross-fade two fixed rates. A varying rate would stretch the pattern without bound.
+      const visible = resolved.toVar();
+      TSL.If(calm.greaterThan(0), () => {
+        const p = carried(riverCalmSpeed(1, 1)).mul(options.normalScale * 0.7).toVar();
+        const slow = waterGradient(p).add(waterGradient(p.mul(2.1).add(vec2(8.3, 2.7))).mul(0.5))
+          .mul(-0.006 * options.surfaceStrength * wind).mul(visible);
+        fine.assign(mix(fine, slow, calm));
+      });
     }
     const total = local.add(fine.mul(smoothstep(0, Math.max(options.shoreBlendDepth, 0.001), depth))).toVar();
     return flow.zw.mul(total.x).add(vec2(flow.w.negate(), flow.z).mul(total.y));
@@ -116,7 +129,7 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
     const streaks = smoothstep(mix(0.98, 0.3, white), mix(1.15, 0.62, white), grain).mul(smoothstep(0.02, 0.1, edge.add(rock.mul(0.1))));
     const lip = exp(edge.sub(0.035).div(0.022).pow2().negate()).mul(smoothstep(0.45, 0.85, grain)).mul(lively).mul(0.35);
     const original = streaks.mul(mix(0.4, 1, white)).add(lip);
-    if (legacy) return original;
+    if (legacy) return calm ? original.mul(calm.oneMinus()) : original;
     const wet = smoothstep(0.008, 0.065, edge);
     const bubbles = smoothstep(0.36, 0.72, grain.add(drift.mul(0.14)).sub(0.07));
     const wash = edge.sub(orbit.y.mul(0.022)).sub(grain.mul(0.045));
@@ -134,7 +147,9 @@ export function createRiverNodes(options: RiverMaterialOptions, foamTexture: Tex
     const transported = source.mul(strands).mul(lively).add(trapped).mul(options.driftFoam);
     // Close up the white is a net of bubbles with the water showing through, not a sheet.
     const lace = mix(0.5, 1.12, smoothstep(0.3, 0.66, texture(foamTexture, lane(carried(0.94), 0.83, 1.31, 0.27)).r));
-    return original.add(bank.mul(lively).add(contact).add(transported).mul(lace).mul(wet).mul(river).mul(resolved));
+    const foam = original.add(bank.mul(lively).add(contact).add(transported).mul(lace).mul(wet).mul(river).mul(resolved));
+    // Streaks and trapped bubbles survive at zero speed. Even a fast authored river must lose them.
+    return calm ? foam.mul(calm.oneMinus()) : foam;
   })();
   return { position: vec3(0, height, 0), slope, foam,
     update(seconds: number) { time.value = riverWaveTime(seconds); } };

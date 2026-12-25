@@ -14,6 +14,7 @@ export interface RiverShape extends BodyShape {
   /** The terrain actor the river runs on. */
   readonly terrain: ActorId;
   readonly ribbon: RiverWaterRibbonData;
+  readonly calm?: Float32Array;
   /** World position of the ribbon's local frame. */
   readonly origin: Vec3;
   /** Reads the bed under and beside the river; world X/Z in, world height out. */

@@ -122,7 +122,7 @@ export function createDevRiverPieces(
         const { id, kind, type, x, z, yaw, scale } = piece;
         if (placed.has(id)) throw new Error(`${id}: duplicate river piece`);
         if (![x, z, yaw, scale].every(Number.isFinite) || scale <= 0) throw new Error(`${id}: invalid transform`);
-        const anchor = riverSurfaceAnchor(shape.ribbon, query, x, z);
+        const anchor = riverSurfaceAnchor(shape.ribbon, query, x, z, shape.calm);
         if (!anchor) throw new Error(`${id}: dry or off ribbon`);
         const terrainHeight = terrainHeightAt(terrain.def, terrain.view.source, x, z);
         if (terrainHeight === null) throw new Error(`${id}: missing terrain height`);
