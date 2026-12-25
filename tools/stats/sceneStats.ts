@@ -19,8 +19,9 @@
 //   one view's draws (one per model slot after slot merging, ×2 for transparent
 //   double-sided), how many batches cast shadows (each draws again per
 //   shadow cascade).
-// - Foliage: landscape rules, painted instances; HLOD: cells, 4 × 4 clusters and
-//   landmarks with their triangles (plan 5c R8.5).
+// - Foliage: landscape rules, painted instances, full-density lake and river ecosystems
+//   (river candidates, placements, caps and rejections by reach, bank and layer).
+// - HLOD: cells, 4 × 4 clusters and landmarks with their triangles (plan 5c R8.5).
 
 import { getBounds, type Document, type Material as GltfMaterial } from "@gltf-transform/core";
 import { isId, type AssetId } from "../../src/core/id.ts";
@@ -37,6 +38,7 @@ import { shapeBoundingRadius, shapeMesh, type ShapePrimitiveName } from "../../s
 import type { HlodInput } from "../world/hlodInput.ts";
 import { contentPath, resourcePath } from "../world/hlodInput.ts";
 import type { LakeStats } from "./lakeStats.ts";
+import type { RiverStats } from "./riverStats.ts";
 
 export interface MaterialFlags { readonly transparent: boolean; readonly doubleSided: boolean }
 
@@ -70,7 +72,11 @@ export interface SceneStats {
   readonly materials: { readonly unique: number; readonly transparent: number; readonly doubleSided: number; readonly transparentDoubleSided: number };
   readonly draws: { readonly staticBatches: number; readonly shapeBatches: number; readonly drawsPerView: number; readonly shadowCastingBatches: number; readonly shadowDrawsPerCascade: number; readonly shadowDrawsByCascade: Readonly<Record<"high" | "ultra", readonly number[]>> };
   readonly triangles: { readonly source: number };
-  readonly foliage: { readonly landscapeRules: number; readonly paintedInstances: number; readonly paintedTypes: number; readonly lakeEcosystems?: readonly LakeStats[] };
+  readonly foliage: {
+    readonly landscapeRules: number; readonly paintedInstances: number; readonly paintedTypes: number;
+    readonly lakeEcosystems?: readonly LakeStats[];
+    readonly riverEcosystems?: readonly RiverStats[];
+  };
   readonly hlod: { readonly cells: number; readonly triangles: number; readonly clusters: number; readonly clusterTriangles: number; readonly landmarkTriangles: number } | null;
   readonly models: readonly ModelStats[];
   readonly warnings: readonly string[];
@@ -309,8 +315,33 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
   };
 }
 
+const n = (value: number): string => value.toLocaleString("en-US");
+
+function formatRiver(river: RiverStats): string[] {
+  const heading = `river ecosystem ${river.name} (${river.actor}), profile ${river.profile ?? "none"}`;
+  const notes = river.notes.map(note => `  note: ${note}`);
+  if ("issue" in river) return [`${heading}: ${river.issue}`, ...notes];
+  const { area, totals } = river;
+  const box = area ? `X ${n(area.minX)}..${n(area.maxX)} m, Z ${n(area.minZ)}..${n(area.maxZ)} m` : "empty";
+  const reaches = new Map(river.reaches.map(({ id, name }) => [id, name ? `${name} (${id})` : id]));
+  return [
+    `${heading}, seed ${river.seed}, generator v${river.generator}, area ${box}`,
+    `  ${n(totals.placed)} placed (${n(river.locks)} locked), estimated at full density over the whole river (not what one frame draws)`,
+    ...river.rows.map(row => {
+      const reach = row.reach === null ? "base" : reaches.get(row.reach) ?? row.reach;
+      const reasons = Object.entries(row.rejected).sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([reason, count]) => `${reason} ${n(count)}`).join(", ");
+      return `  ${reach} / ${row.bank} / ${row.layer}: ${n(row.candidates)} candidates, ${n(row.eligible)} eligible, ` +
+        `${n(row.placed)} placed, ${n(row.budget)} capped` + (reasons ? `, rejected: ${reasons}` : "");
+    }),
+    ...river.skipped.map(({ layer, reason }) => `  skipped ${layer}: ${reason}`),
+    ...river.reachProblems.map(({ id, reason }) => `  reach ${reaches.get(id) ?? id}: ${reason}`),
+    ...river.lockProblems.map(({ id, reason }) => `  lock ${id}: ${reason}`),
+    ...notes,
+  ];
+}
+
 export function formatSceneStats(stats: SceneStats, top = 10): string {
-  const n = (value: number): string => value.toLocaleString("en-US");
   const lines = [
     `forge stats ${stats.level} (${stats.id})`,
     `actors ${n(stats.actors.total)} (${n(stats.actors.spatial)} spatial, ${n(stats.actors.persistent)} persistent), ${n(stats.actors.cells)} cells`,
@@ -326,6 +357,7 @@ export function formatSceneStats(stats: SceneStats, top = 10): string {
       ? [`lake ecosystem ${lake.name} (${lake.actor}): ${lake.issue}`]
       : [`lake ecosystem ${lake.name} (${lake.actor}): ${n(lake.instances)} instances at full density`,
         ...lake.layers.map((layer) => `  ${layer.id} (${layer.category}): ${n(layer.instances)}`)]),
+    ...(stats.foliage.riverEcosystems ?? []).flatMap(formatRiver),
     `hlod ${stats.hlod ? `${stats.hlod.cells} cells, ${n(stats.hlod.triangles)} triangles; ${stats.hlod.clusters} clusters, ${n(stats.hlod.clusterTriangles)} triangles; landmarks ${n(stats.hlod.landmarkTriangles)} triangles` : "none"}`,
     `top models by placed triangles:`,
     ...stats.models.slice(0, top).map((model) => `  ${model.path ?? model.id}: ${n(model.placements)} × ${n(model.triangles)} = ${n(model.placedTriangles)} tris, ${model.primitives} primitives, ${model.slots} slots (${model.transparentSlots} transparent, ${model.doubleSidedSlots} double-sided), r ${model.radius} m`),

@@ -5,7 +5,7 @@ import { normalizeJsonAsset, parseComponentTypeTag, type ActorId, type Services,
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import type { FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.ts";
 import type { RiverLockSources } from "../../engine/water/ecosystem/riverLocks.ts";
-import { lakeEcosystemRules, type LakeEcosystemCompiled } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemCompiled } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { SUBMERGED_VISIBILITY } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { riverEcosystemRules, type RiverEcosystemLayerInput } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
@@ -94,6 +94,16 @@ export async function loadWaterProfile(
       return { ...riverEcosystemRules(body, current, layers, result.spans, byProfile, sources), problems: [...problems, ...result.problems] };
     },
   };
+}
+
+/** Even without a readable profile a river can still grow its locks. */
+export function compileWaterRules(body: ActorId, data: WaterEcosystemData, profile: WaterEcosystemProfile | null,
+  water: FoliageWaterSource | undefined, typeOf: RiverLockSources["typeOf"]) {
+  const compiled: ReturnType<WaterEcosystemProfile["rules"]> = profile?.rules(body, data, water, typeOf)
+    ?? ("locks" in data ? riverEcosystemRules(body, data, [], [], undefined,
+      { water: water && isRiverWater(water) ? water : undefined, typeOf }) : { rules: [], skipped: [] });
+  const resolved = resolveLakeEcosystemAround(compiled.rules, typeOf);
+  return { ...compiled, rules: resolved.rules, skipped: [...compiled.skipped, ...resolved.skipped] };
 }
 
 export interface WaterEcosystemKind {

@@ -6,8 +6,6 @@ import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
-import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
-import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { LAKE_ICE_STILL, lakeIceAmount } from "../../engine/water/lakeIce.ts";
 import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts";
@@ -19,11 +17,11 @@ import { WaterSurfaceLevelKey } from "../../engine/water/waterSurfaceQueries.ts"
 import { OCEAN_LIMITS } from "../../engine/water/oceanBudget.ts";
 import { prepareOceanCoverage, sampleOceanCoverage, type OceanCoverage, type OceanInlet } from "../../engine/water/oceanCoverage.ts";
 import { oceanShoreSteps } from "../../engine/water/oceanShore.ts";
-import { buildRiverWaterRibbon } from "../../engine/water/riverRibbon.ts";
+import { prepareRiverShape, riverTiles, sourceSplines } from "../../engine/water/riverShapeBuild.ts";
 import { riverFoamState } from "../../engine/water/riverFoam.ts";
 import { riverObstacles } from "../../engine/water/riverObstacles.ts";
 import { createRiverWakes } from "../../render/water/riverWakes.ts";
-import { RIVER_SURFACE_TRIANGLES, RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
+import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { buildLakeGeometry, prepareLakeSnapshot } from "../../engine/water/terrainLakeWater.ts";
 import { lakeShapes, type LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { riverShapes, type RiverShape } from "../../engine/water/ecosystem/riverShapes.ts";
@@ -46,7 +44,7 @@ import { createReflectiveSurfaces } from "../../render/water/reflectiveSurfaces.
 import { prepareLakeShoreWetness, prepareRiverShoreWetness } from "../../render/water/shoreWetness.ts";
 import type { RiverGround } from "../../engine/terrain/riverGround.ts";
 import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
-import { findWaterTerrain, readWaterBed, riverTiles, sourceSplines } from "../../render/water/terrainWaterSource.ts";
+import { findWaterTerrain, readWaterBed } from "../../render/water/terrainWaterSource.ts";
 import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
 import { airColor } from "../../render/materials/airColor.ts";
@@ -372,31 +370,12 @@ export default defineRenderBinding({
 
         if (authored.kind === "river") {
           const worldSpline = sourceSplines(def).find((spline) => spline.id === authored.data.spline)!;
-          const spline = terrainSplineInLocalFrame(def, worldSpline);
-          const anchor = worldTerrainActorPosition(def);
+          const buildShape = prepareRiverShape(def, worldSpline, authored.data);
           const heightAt = await readWaterBed(terrain, riverTiles(def, worldSpline, authored.data.widthScale), signal, true);
           entry.bed = terrain.ground()?.river;
-          const first = spline.points[0];
-          if (!first) return null;
-          const a = worldSpline.points.at(-2), b = worldSpline.points.at(-1);
-          const inlet = !worldSpline.smooth && a && b && a.width === b.width;
-          const buildRibbon = (sampleSpacing: number) => buildRiverWaterRibbon(spline, {
-            inlet: !!inlet && isOceanMouth(worldSpline.id),
-            surfaceLevel: first.position[1] + authored.data.surfaceOffset, widthScale: authored.data.widthScale, localFlow: authored.data.localFlow, sampleSpacing,
-            ...(authored.data.waterfalls.enabled ? { falls: { width: authored.data.waterfalls.width } } : {}),
-            heightAt: (x, z) => {
-              const height = heightAt(x + anchor[0], z + anchor[2]);
-              return height === null ? null : height - anchor[1];
-            },
-          });
-          const finest = Math.min(def.spacing, 1.25);
-          let ribbon = buildRibbon(finest);
-          // A long wide river keeps its water on a coarser ribbon.
-          for (let spacing = finest; ribbon.indices.length / 3 > RIVER_SURFACE_TRIANGLES && spacing < 4;) {
-            spacing *= 1.05 * Math.sqrt(ribbon.indices.length / 3 / RIVER_SURFACE_TRIANGLES);
-            ribbon = buildRibbon(spacing);
-          }
-          if (!ribbon.indices.length || !ribbon.bedDepths.some((depth) => depth > 0)) return null;
+          const shape = buildShape(isOceanMouth(worldSpline.id), heightAt);
+          if (!shape) return null;
+          const { ribbon, origin: anchor, inlet } = shape;
           const query = new RiverSurfaceQuery(ribbon.surface, anchor);
           const sample = (x: number, z: number) => query.sampleAt(x, z);
           const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
@@ -411,8 +390,8 @@ export default defineRenderBinding({
             geometry.setAttribute("waterPlunge", new Float32BufferAttribute(ribbon.plunge, 1));
           }
           const extra = inlet ? { inlet: {
-            spline: worldSpline.id, endY: b.position[1] + authored.data.surfaceOffset, reach: {
-              start: [a.position[0], a.position[2]], end: [b.position[0], b.position[2]], width: b.width * authored.data.widthScale,
+            spline: worldSpline.id, endY: inlet.b.position[1] + authored.data.surfaceOffset, reach: {
+              start: [inlet.a.position[0], inlet.a.position[2]], end: [inlet.b.position[0], inlet.b.position[2]], width: inlet.b.width * authored.data.widthScale,
             } satisfies OceanInlet,
           } } : {};
           const sampleWithFlow: Surface["sample"] = (x, z) => {

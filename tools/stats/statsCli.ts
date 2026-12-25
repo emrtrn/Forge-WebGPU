@@ -1,5 +1,6 @@
 // `npm run forge -- stats --project <path> --level <level folder> [--json] [--top <n>]`
-// (plan 5c R5): the level's scene cost report (sceneStats.ts). Reads only:
+// (plan 5c R5): the level's scene cost report (sceneStats.ts), including full-density
+// lake and river ecosystems (river placement and rejections by reach, bank and layer). Reads only:
 // a read-only project, engine and pack levels work too.
 
 import { relative } from "node:path";
@@ -13,6 +14,7 @@ import { resolveDevProject } from "../server/devProject.ts";
 import { createHlodAssets } from "../world/hlodAssets.ts";
 import { contentPath, diskHlodInput, loadHlodLevel } from "../world/hlodInput.ts";
 import { lakeStats } from "./lakeStats.ts";
+import { riverStats } from "./riverStats.ts";
 import { formatSceneStats, readModelInfo, sceneStats, type SceneStats } from "./sceneStats.ts";
 
 interface Args { project: string; level: string; json: boolean; top: number }
@@ -62,13 +64,22 @@ export async function runStats(args: Args, engineRoot: string): Promise<SceneSta
   const json = (name: string): unknown => files.get(`${folder}/${name}`)?.json ?? null;
   const cellIndex = json(CELL_INDEX_FILE) as { cells?: Record<string, unknown> } | null;
   const { nodeIO } = await createHlodAssets(input, () => undefined);
-  const [stats, lakes] = await Promise.all([sceneStats({
+  const [stats, lakes, rivers] = await Promise.all([sceneStats({
     folder: args.level, level: doc, cells: Object.keys(cellIndex?.cells ?? {}).length, input,
     model: (id) => readModelInfo((path) => nodeIO.read(path), input, id),
     foliageIndex: json("foliage.json") as Parameters<typeof sceneStats>[0]["foliageIndex"],
     hlodIndex: json(HLOD_INDEX_FILE) as Parameters<typeof sceneStats>[0]["hlodIndex"],
-  }), lakeStats(doc, input)]);
-  return lakes.length ? { ...stats, foliage: { ...stats.foliage, lakeEcosystems: lakes } } : stats;
+  }), lakeStats(doc, input), riverStats(doc, input)]);
+  const riverEcosystems = rivers.map(row => {
+    if ("issue" in row) return row;
+    const { cells: _cells, ...summary } = row;
+    return summary;
+  });
+  return { ...stats, foliage: {
+    ...stats.foliage,
+    ...(lakes.length ? { lakeEcosystems: lakes } : {}),
+    ...(rivers.length ? { riverEcosystems } : {}),
+  } };
 }
 
 export async function statsMain(argv: readonly string[], engineRoot: string): Promise<number> {

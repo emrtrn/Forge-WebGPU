@@ -1,20 +1,13 @@
 import type { ActorId } from "../../core/index.ts";
-import { splineToPolyline, type ForgeLandscapeSpline } from "../../engine/terrain/landscape.ts";
 import { puddleBedHeight, terrainContainsSeed } from "../../engine/terrain/puddleBed.ts";
 import { generatedRegions, type GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
-import { terrainSplineToWorld } from "../../engine/terrain/terrainSplineData.ts";
-import { terrainTileWorldBounds, parseTileKey, type TerrainTileData, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { readLakeTile } from "../../engine/water/lakeTileReads.ts";
-import { RIVER_BANK_REACH } from "../../engine/water/riverRibbon.ts";
 import type { TerrainData } from "../resources/terrains.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { RenderBindingContext } from "../sync/renderBinding.ts";
 import { terrainSurface } from "../sync/terrainSurfaces.ts";
-
-export function sourceSplines(def: WorldTerrainDef) {
-  return (def.splines ?? []).map((spline) => spline.coordinateSpace === "world" ? spline : terrainSplineToWorld(def, spline));
-}
 
 export interface WaterTerrain {
   readonly actor: ActorId;
@@ -82,23 +75,4 @@ export async function readWaterBed(terrain: WaterTerrain, keys: readonly string[
   const failure = results.find((result) => result.status === "rejected");
   if (failure?.status === "rejected") throw failure.reason;
   return puddleBedHeight(terrain.def, tiles, detail ? generatedRegions(terrain.def, terrain.ground()) : []);
-}
-
-/** Tiles under the river's strip and `margin` metres past its widest bank. */
-export function riverTiles(def: WorldTerrainDef, spline: ForgeLandscapeSpline, widthScale: number, margin = 0) {
-  const reaches = splineToPolyline(spline, 24).map(({ start, end }) => {
-    const radius = Math.max(start.width, end.width) * widthScale + RIVER_BANK_REACH + def.spacing + margin;
-    return {
-      minX: Math.min(start.position[0], end.position[0]) - radius,
-      maxX: Math.max(start.position[0], end.position[0]) + radius,
-      minZ: Math.min(start.position[2], end.position[2]) - radius,
-      maxZ: Math.max(start.position[2], end.position[2]) + radius,
-    };
-  });
-  return def.tiles.filter(({ key }) => {
-    const coordinates = parseTileKey(key);
-    if (!coordinates) return false;
-    const tile = terrainTileWorldBounds(def, coordinates.x, coordinates.z);
-    return reaches.some((reach) => reach.maxX >= tile.minX && reach.minX <= tile.maxX && reach.maxZ >= tile.minZ && reach.minZ <= tile.maxZ);
-  }).map(({ key }) => key);
 }

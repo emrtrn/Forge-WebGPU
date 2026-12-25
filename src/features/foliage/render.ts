@@ -77,10 +77,10 @@ import { riverInstances, visitRiverInstances } from "./riverInstances.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { riverObstacle, riverObstacles } from "../../engine/water/riverObstacles.ts";
 import {
-  componentNamed, isRiverWater, loadWaterProfile, lockTypes, profilesChanged, riverProblems, waterArea, waterEcosystemKinds,
+  compileWaterRules, componentNamed, isRiverWater, loadWaterProfile, lockTypes, profilesChanged, riverProblems, waterArea, waterEcosystemKinds,
   type WaterEcosystemData, type WaterEcosystemKind, type WaterEcosystemProfile,
 } from "./waterEcosystems.ts";
-import { resolveLakeEcosystemAround, type LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
+import type { LakeEcosystemRule } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { TerrainPhysicsFocusKey, TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
@@ -93,7 +93,6 @@ import { RIVER_GRAVEL } from "../../engine/terrain/riverGround.ts";
 import { riverSetTouches } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { prepareRiverBank } from "../../render/water/riverBank.ts";
 import { RiverLockProblemsKey } from "../water/schema.ts";
-import { riverEcosystemRules } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
 
 /** Ring cells built per frame once a placement is ready (Forge: one, with a worker); more within CELLS_FRAME_MS. */
 const CELLS_PER_FRAME = 2;
@@ -471,19 +470,15 @@ export default defineRenderBinding({
         const type = types.get(guid);
         return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
       };
-      const water = waters.get(entry.actor);
-      const compiled: ReturnType<WaterEcosystemProfile["rules"]> = eco.profile?.rules(entry.actor, eco.data, water, typeOf)
-        ?? ("locks" in eco.data ? riverEcosystemRules(entry.actor, eco.data, [], [], undefined,
-          { water: water && isRiverWater(water) ? water : undefined, typeOf }) : { rules: [], skipped: [] });
+      const compiled = compileWaterRules(entry.actor, eco.data, eco.profile, waters.get(entry.actor), typeOf);
       if (compiled.problems?.length) problems.set(entry.actor, compiled.problems);
       else problems.delete(entry.actor);
       if (compiled.lockProblems?.length) lockProblems.set(entry.actor, compiled.lockProblems);
       else lockProblems.delete(entry.actor);
-      const resolved = resolveLakeEcosystemAround(compiled.rules, typeOf);
-      for (const { layer, reason } of [...compiled.skipped, ...resolved.skipped]) {
+      for (const { layer, reason } of compiled.skipped) {
         if (reason !== "zero density") console.warn(`forge render: ${eco.kind.label} ${entry.actor} layer ${layer}: ${reason}`);
       }
-      eco.rules = resolved.rules;
+      eco.rules = compiled.rules;
       eco.rulesChanged = true;
     };
 
