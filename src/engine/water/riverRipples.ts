@@ -1,4 +1,4 @@
-// The ripples on a river: a small tile of random waves, made once and laid over the water four times.
+// The ripples on a river or a lake: a small tile of random waves, made once and laid over the water four times.
 //
 // Real water is a sum of very many waves. A handful of sines bends a reflection into a row of equal teeth; a tile
 // with a whole spectrum in it breaks the same reflection up. The four layers ride at different speeds, so the pattern
@@ -37,6 +37,14 @@ export const RIVER_RIPPLE_LAYERS: readonly RiverRippleLayer[] = [
 ];
 /** The one layer of a calm pocket, drifting at the pocket's own pace. */
 export const RIVER_CALM_LAYER: RiverRippleLayer = { field: "b", size: 2.9, turn: 0.9, carried: 0.2, own: 0.05, across: 0.02, slope: 0.02 };
+
+/** A lake's, in wind-blown water: `carried` in m/s down the wind, about as fast as waves that long run. */
+export const LAKE_RIPPLE_LAYERS: readonly RiverRippleLayer[] = [
+  { field: "a", size: 8.7, turn: 0.17, carried: 1.15, own: 0, across: 0.05, slope: 0.016 },
+  { field: "a", size: 4.9, turn: -0.52, carried: 0.85, own: 0, across: -0.12, slope: 0.018 },
+  { field: "b", size: 2.3, turn: 0.95, carried: 0.55, own: 0, across: 0.1, slope: 0.02 },
+  { field: "b", size: 1.27, turn: -1.4, carried: 0.38, own: 0, across: -0.06, slope: 0.018 },
+];
 
 /** How far the bed's waves sway about their place, in metres. */
 const SWAY = 0.035;

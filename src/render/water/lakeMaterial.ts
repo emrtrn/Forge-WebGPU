@@ -1,18 +1,21 @@
 import { DataTexture, RedFormat, UnsignedByteType, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { LAKE_WAVE_COMPONENTS, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
+import { LAKE_RIPPLE_LAYERS } from "../../engine/water/riverRipples.ts";
 import type { LakeGeometry } from "../../engine/water/terrainLakeWater.ts";
-import { waterMicroSlope, waterNoise, type InlandWaterLook } from "./inlandWater.ts";
+import type { InlandWaterLook } from "./inlandWater.ts";
 import { iceVertexGain, type LakeIce, type LakeIceTextures } from "./lakeIce.ts";
+import { createRiverRipples } from "./riverRippleNodes.ts";
 
 // Mixed TSL expressions do not retain the exact scalar/vector overloads.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
-const { attribute, clamp, cos, dot, float, floor, Fn, fract, min, mix, positionGeometry,
+const { attribute, clamp, cos, dot, float, floor, Fn, fract, min, positionGeometry,
   select, sin, smoothstep, texture, varying, vec2, vec3 } = TSL;
 
 export interface LakeMaterialOptions extends InlandWaterLook {
-  readonly normal: Texture | null;
+  /** createRiverRippleTile. */
+  readonly ripples: Texture;
   readonly iceState: LakeIce;
   readonly iceTextures: LakeIceTextures | null;
   readonly waves: LakeWaveParameters;
@@ -68,13 +71,33 @@ export function createLakeWaveNodes(params: LakeWaveParameters, time: ShaderNode
     : { position: positionGeometry, slope: vec2(0) };
 }
 
-/** The shared fine ripples under gusts that cross the lake with its waves. */
-export function lakeMicroSlope(xz: ShaderNode, time: ShaderNode, options: LakeMaterialOptions): ShaderNode {
-  return waterMicroSlope(xz, time.mul(options.rippleSpeed), options, () => {
-    const [kx, kz] = options.waves.components[0]!;
-    const wind = vec2(kx, kz).mul(0.35 / Math.hypot(kx, kz)).mul(time);
-    const gust = smoothstep(0.3, 0.75, waterNoise(xz.sub(wind).mul(0.035)).mul(0.65)
-      .add(waterNoise(xz.sub(wind.mul(1.7)).mul(0.09).add(vec2(5.3, 1.7))).mul(0.35)));
-    return mix(0.4, 1.3, gust);
-  });
+/** Slope of the ripples in world X/Z and what a pixel averaged away of it; `broad` is what bends the view of the bed. */
+const Ripples = TSL.struct({ slope: "vec2", broad: "vec2", variance: "float" });
+
+/** The ripples the wind raises: gusts cross the lake and leave slick water between them. */
+export function createLakeRipples(options: LakeMaterialOptions, foamTexture: Texture, xz: ShaderNode, edge: ShaderNode) {
+  const [kx, kz] = options.waves.components[0]!, size = Math.hypot(kx, kz), wind = [kx / size, kz / size] as const;
+  const at = vec2(dot(xz, vec2(...wind)), dot(xz, vec2(-wind[1], wind[0]))).toVar();
+  const ripples = createRiverRipples(options.ripples, options.rippleSpeed / 2, options.normalScale, at);
+  const drift = TSL.uniform(0);
+  /** A smooth field, about five noise cells a tile: the foam texture's small mips, far cheaper than noise. */
+  const field = (p: ShaderNode) => texture(foamTexture, p).level(float(4)).r;
+  const look: ShaderNode = (Fn as ShaderNode)(() => {
+    const moved = vec2(at.x.sub(drift), at.y);
+    const gusts = field(moved.mul(vec2(0.0047, 0.0083))).toVar(), lanes = field(moved.mul(vec2(0.0121, 0.0173)).add(vec2(0.37, 0.19))).toVar();
+    // They bend the tiles out of line, too.
+    const p = at.add(vec2(gusts, lanes).sub(0.5).mul(1.6)).toVar(), pixel = ripples.footprint().toVar();
+    const strength = smoothstep(0.36, 0.64, gusts.mul(0.62).add(lanes.mul(0.38))).mul(1.05).add(0.35).mul(0.5 * options.surfaceStrength).mul(edge).toVar();
+    const total = vec2(0).toVar(), broad = vec2(0).toVar(), lost = float(0).toVar();
+    LAKE_RIPPLE_LAYERS.forEach((layer, i) => {
+      const ripple = ripples.sample(layer, p, pixel);
+      total.addAssign(ripple.slope);
+      lost.addAssign(ripple.lost);
+      if (i === 1) broad.assign(total);
+    });
+    const turned = (slope: ShaderNode) => vec2(...wind).mul(slope.x).add(vec2(-wind[1], wind[0]).mul(slope.y)).mul(strength);
+    return Ripples(turned(total), turned(broad), lost.mul(strength).mul(strength));
+  })().toVar();
+  return { slope: look.get("slope"), broad: look.get("broad"), variance: look.get("variance"),
+    update(seconds: number) { drift.value = seconds * 1.6 % 1e5; ripples.update(seconds); } };
 }

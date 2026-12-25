@@ -1,4 +1,4 @@
-// The river's ripples in the shader: engine/water/riverRipples.ts laid over the water in the current's coordinates.
+// The ripples of a river and a lake in the shader: engine/water/riverRipples.ts laid over the water along its current or wind.
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector2, type Texture } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { riverRippleFilter, riverRippleLevels, riverRippleOffset, type RiverRippleLayer } from "../../engine/water/riverRipples.ts";
@@ -9,11 +9,11 @@ type ShaderNode = any;
 const { clamp, dFdx, dFdy, float, length, max, min, texture, uniform, vec2 } = TSL;
 const ANISOTROPY = 8;
 
-/** One tile serves every river; its smaller levels are made here, so WebGL2 and WebGPU read the same water. */
+/** One tile serves every river and lake; its smaller levels are made here, so WebGL2 and WebGPU read the same water. */
 export function createRiverRippleTile(): DataTexture {
   const levels = riverRippleLevels().map(({ size, data }) => ({ width: size, height: size, data: Uint16Array.from(data, DataUtils.toHalfFloat) }));
   const tile = new DataTexture(levels[0]!.data, levels[0]!.width, levels[0]!.height, RGBAFormat, HalfFloatType);
-  tile.name = "River ripples";
+  tile.name = "Water ripples";
   tile.mipmaps = levels;
   tile.wrapS = tile.wrapT = RepeatWrapping;
   tile.minFilter = LinearMipmapLinearFilter;
@@ -24,7 +24,7 @@ export function createRiverRippleTile(): DataTexture {
   return tile;
 }
 
-/** `scale` packs the pattern closer together, `at` is (travel, lateral metres). */
+/** `scale` packs the pattern closer together, `at` is metres (along, across) the current or the wind. */
 export function createRiverRipples(tile: Texture, flowSpeed: number, scale: number, at: ShaderNode) {
   const moving: { layer: RiverRippleLayer; offset: Vector2 }[] = [];
   // The texture unit averages what a pixel covers, up to its anisotropy in the long direction.

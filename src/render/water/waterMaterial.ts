@@ -11,7 +11,7 @@ import { createOceanSurf } from "./oceanSurf.ts";
 import { LAKE_MAX_RIPPLES, type LakeRipple } from "../../engine/water/lakeInteraction.ts";
 import { lakeWaveTime } from "../../engine/water/lakeWaves.ts";
 import { waterColumn, waterPlanarColor } from "./inlandWater.ts";
-import { createLakeWaveNodes, lakeMicroSlope, type LakeMaterialOptions } from "./lakeMaterial.ts";
+import { createLakeRipples, createLakeWaveNodes, type LakeMaterialOptions } from "./lakeMaterial.ts";
 import { DiffuseEnvironmentNode, lakeIceLook } from "./lakeIce.ts";
 import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
 import { ScreenReflectionEnvironmentNode, waterScreenReflection, type WaterSsrQuality } from "./waterSsr.ts";
@@ -243,6 +243,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   // Behind a falling sheet the rock is beside the water, not under it.
   const edgeDepth: ShaderNode = fall ? mix(column!.edge, depth, fall.share) : column?.edge ?? depth;
   const lakeEdge = lake ? smoothstep(0, Math.max(lake.shoreBlendDepth, 0.001), edgeDepth) : float(1);
+  const lakeRipples = lake ? createLakeRipples(lake, options.foamTexture, meanPosition.xz, lakeEdge) : null;
   const swash = motion?.settings.enabled ? swashWater(motion, meanPosition.xz,
     surf ? { grade: length(sample.zw), fade: mouth } : undefined) : null;
   const lakeDepthSlope = lake ? attribute("waterDepthSlope", "vec2") : null;
@@ -272,7 +273,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
       }
       slope = slope.mul(smoothstep(0, 4, depth)).mul(mouth);
     } else if (lake && lakeWaves) {
-      slope = lakeWaves.slope.add(lakeMicroSlope(meanPosition.xz, time, lake).mul(lakeEdge))
+      slope = lakeWaves.slope.add(lakeRipples!.slope)
         .add(wheelRipples!.slope(meanPosition.xz).mul(smoothstep(0, .08, depth)));
       if (lakeCrest && lakeDepthSlope) {
         slope = slope.add(lakeDepthSlope.mul(lakeCrest.y.div(max(length(lakeDepthSlope), 0.12))));
@@ -287,9 +288,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     const open = sheltered ? float(1).sub(sheltered(positionWorld.add(vec3(0, 0.04, 0)))) : float(1);
     return slope.add(ripple.slope(positionWorld, smoothstep(0, 0.12, depth).mul(open), null) as Node<"vec2">).add(wheelEffect.xy);
   })();
-  // A river's ripples know what a pixel averaged away (riverMaterial.ts). The rain's rings and the wheels' tracks do not.
-  const added = current ? waterSlope.sub(current.slope) : waterSlope;
-  const base = current ? pow(pow(roughness, 4).add(current.variance.mul(2)), 0.25) : roughness;
+  // The ripples know what a pixel averaged away (riverRippleNodes.ts). The rain's rings and the wheels' tracks do not.
+  const rippled = current ?? lakeRipples;
+  const added = rippled ? waterSlope.sub(rippled.slope) : waterSlope;
+  const base = rippled ? pow(pow(roughness, 4).add(rippled.variance.mul(2)), 0.25) : roughness;
   const filteredRoughness = column
     ? clamp(base.add(max(length(TSL.dFdx(added)), length(TSL.dFdy(added))).mul(1.25)), 0.04, 1)
     : surfSlope ? mix(roughness, max(roughness, 0.26), smoothstep(0.04, 0.28, length(surfSlope))) : roughness;
@@ -401,7 +403,8 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   material.maskNode = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
   const finalRoughness = mix(ice?.roughness ?? filteredRoughness, 0.68, foam);
   material.roughnessNode = finalRoughness;
-  const bodyLight = column?.body(current ? waterSlope.sub(current.slope).add(current.bend) : normalSlope, ice?.shallow ?? shallow, ice?.deep ?? deep, ice?.absorption ?? absorption) ?? null;
+  const bodyLight = column?.body(current ? waterSlope.sub(current.slope).add(current.bend)
+    : lakeRipples && ice ? normalSlope.sub(lakeRipples.slope.sub(lakeRipples.broad).mul(ice.open)) : normalSlope, ice?.shallow ?? shallow, ice?.deep ?? deep, ice?.absorption ?? absorption) ?? null;
   // Open water scatters a light of its own; what the ice scatters, and the white in it (which hides the column), is
   // lit as a surface (colorNode), so a frozen lake takes the shadows and darkens with the day.
   const lakeBody = bodyLight && ice ? bodyLight.get("through").add(bodyLight.get("scatter").mul(ice.open)).mul(ice.white.oneMinus()) : null;
@@ -494,7 +497,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     },
     update(seconds: number, input: WaterRippleInput | null) {
       time.value = seconds % (2 * Math.PI * 1000);
-      current?.update(seconds);
+      rippled?.update(seconds);
       if (motion) motion.update(seconds);
       else if (lake && waveTime) waveTime.value = lakeWaveTime(seconds, lake.waves);
       ripple.update(input);

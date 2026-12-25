@@ -33,7 +33,7 @@ import { lakeFieldInput } from "../../engine/water/ecosystem/lakeEcosystemPlacem
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { tagActorObject } from "../../render/sync/pickTags.ts";
 import { resourceKey } from "../../render/resources/resourceCache.ts";
-import { STARTER_ICE_DETAIL, STARTER_ICE_SURFACE, STARTER_WATER_NORMAL, TextureNotFoundError } from "../../render/resources/textures.ts";
+import { STARTER_ICE_DETAIL, STARTER_ICE_SURFACE, TextureNotFoundError } from "../../render/resources/textures.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { componentWorldMatrix } from "../../render/sync/transforms.ts";
 import { createOceanDepth } from "../../render/water/oceanDepth.ts";
@@ -150,7 +150,7 @@ export default defineRenderBinding({
     let seconds = 0;
     let preview = true;
     let foamTexture: Texture | null = null;
-    let riverRipples: Texture | null = null;
+    let rippleTile: Texture | null = null;
     let riverFoamPattern: Texture | null = null;
     let sceneColor: ReturnType<typeof createWaterSceneColor> | null = null;
     let sceneDepth: ReturnType<typeof createWaterSceneDepth> | null = null;
@@ -195,16 +195,6 @@ export default defineRenderBinding({
         return null;
       })));
       return { textures: guids.length === 2 && detail && surface ? { detail, surface } : null, release };
-    }
-
-    /** The starter pack's ripples, held once per body; without the pack the procedural bands carry the water alone. */
-    async function acquireRipples(): Promise<{ normal: Texture | null; release(): void }> {
-      if (ctx.resources.hasTexture?.(STARTER_WATER_NORMAL) === false) return { normal: null, release: () => {} };
-      const normal = await ctx.resources.texture(STARTER_WATER_NORMAL, "linear").catch((error: unknown) => {
-        if (!(error instanceof TextureNotFoundError)) console.warn("forge render: lake normal", error);
-        return null;
-      });
-      return { normal, release: () => ctx.resources.release(resourceKey.texture(STARTER_WATER_NORMAL, "linear")) };
     }
 
     function makeMaterial(authored: AuthoredWater, ocean?: OceanView, inland: { lake?: LakeMaterialOptions; river?: RiverMaterialOptions } = {}, shore?: ShoreMotion, falls = 0) {
@@ -326,11 +316,10 @@ export default defineRenderBinding({
             return depth === null ? null : { depth, level: at.y, normal: [0, 1, 0] };
           };
           const data = authored.data;
-          const ripples = await acquireRipples();
           const ice = await acquireIceTextures();
           const connected = shape.coverage;
           const coverage = createLakeCoverage(connected);
-          const releaseTextures = () => { coverage.dispose(); ripples.release(); ice.release(); };
+          const releaseTextures = () => { coverage.dispose(); ice.release(); };
           let effect: Awaited<ReturnType<typeof prepareLocalWaterEffect>> | undefined;
           try {
             signal.throwIfAborted();
@@ -365,7 +354,7 @@ export default defineRenderBinding({
             };
             return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
               { effect, releaseTextures, lakeShape, lakeRipples: { query, waves }, shore: motion },
-              { lake: { ...data, iceState, iceTextures: ice.textures, waves, normal: ripples.normal, coverage, sceneDepth: opaqueDepth() } });
+              { lake: { ...data, iceState, iceTextures: ice.textures, waves, ripples: rippleTile ??= createRiverRippleTile(), coverage, sceneDepth: opaqueDepth() } });
           } catch (error) {
             effect?.dispose();
             releaseTextures();
@@ -434,7 +423,7 @@ export default defineRenderBinding({
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
               { ...extra, effect, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length },
-              { river: { ...data, current, foamPattern: riverFoamPattern ??= loadRiverFoamPattern(), hasFalls: !!ribbon.falls.length, hasCalm: !!calm, ripples: riverRipples ??= createRiverRippleTile(), sceneDepth: opaqueDepth() } });
+              { river: { ...data, current, foamPattern: riverFoamPattern ??= loadRiverFoamPattern(), hasFalls: !!ribbon.falls.length, hasCalm: !!calm, ripples: rippleTile ??= createRiverRippleTile(), sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
               building.delete(signal); // The warmup needs the host's first draw.
@@ -762,7 +751,7 @@ export default defineRenderBinding({
         mirrors.dispose();
         for (const id of [...entries.keys()]) remove(id, false);
         foamTexture?.dispose();
-        riverRipples?.dispose();
+        rippleTile?.dispose();
         riverFoamPattern?.dispose();
         sceneColor?.dispose();
         sceneDepth?.dispose();

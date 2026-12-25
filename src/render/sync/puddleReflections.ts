@@ -257,8 +257,12 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     const reflected = node.reflector.getVirtualCamera(camera) as THREE.Camera;
     return projection.value.multiplyMatrices(reflected.projectionMatrix, reflected.matrixWorldInverse);
   });
+  const unprojection = TSL.uniform(new THREE.Matrix4()).onRenderUpdate(({ camera }: { camera: THREE.Camera }) => {
+    const reflected = node.reflector.getVirtualCamera(camera) as THREE.Camera;
+    return unprojection.value.multiplyMatrices(reflected.matrixWorld, reflected.projectionMatrixInverse);
+  });
   return {
-    reflection: { node, texel: TEXEL[quality], projection, ...(lake ? { depth: node.getDepthNode() } : {}) },
+    reflection: { node, texel: TEXEL[quality], projection, unprojection, ...(lake ? { depth: node.getDepthNode() } : {}) },
     target,
     clip,
     warmup,

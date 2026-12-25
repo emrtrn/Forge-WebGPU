@@ -58,6 +58,8 @@ export interface PuddleReflection {
   readonly depth?: AnyNode;
   /** Reflection camera world -> clip, updated for the current render camera. */
   readonly projection?: AnyNode;
+  /** Its inverse: clip -> world. */
+  readonly unprojection?: AnyNode;
 }
 
 export interface PuddleMaterial {
