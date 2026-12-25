@@ -12,6 +12,7 @@ import { riverEcosystemRules, type RiverEcosystemLayerInput } from "../../engine
 import { resolveRiverReaches, type RiverReachProblem } from "../../engine/water/ecosystem/riverReaches.ts";
 import { riverSetBounds, type RiverHabitatSet } from "../../engine/water/ecosystem/riverHabitatSet.ts";
 import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
+import { limitRiverFloating } from "../../engine/water/ecosystem/riverSurfaceCover.ts";
 import {
   LakeEcosystem, LakeEcosystemProfileAssetType, RiverEcosystem, RiverEcosystemProfileAssetType, RiverReachProblemsKey,
   type LakeEcosystemData, type LakeEcosystemProfileData, type RiverEcosystemData, type RiverEcosystemProfileData,
@@ -28,6 +29,7 @@ export interface WaterEcosystemProfile {
   /** Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
   readonly submergedVisibility: number;
   readonly riverLayers?: readonly RiverEcosystemLayerInput[];
+  readonly openWaterByProfile?: ReadonlyMap<string, number>;
   rules(body: ActorId, data: WaterEcosystemData, water?: FoliageWaterSource, typeOf?: RiverLockSources["typeOf"]):
     LakeEcosystemCompiled & { problems?: RiverReachProblem[]; lockProblems?: RiverReachProblem[] };
 }
@@ -77,6 +79,7 @@ export async function loadWaterProfile(
   for (const [id, profile] of profiles) if (profile.riverLayers) byProfile.set(id, profile.riverLayers);
   return {
     ...main,
+    openWaterByProfile: new Map([...profiles].map(([id, profile]) => [id, profile.openWater])),
     foliageTypes: ids.flatMap(id => profiles.get(id)?.foliageTypes ?? []),
     rules(body, current, water, typeOf) {
       if (!("reaches" in current)) return main.rules(body, current);
@@ -103,7 +106,16 @@ export function compileWaterRules(body: ActorId, data: WaterEcosystemData, profi
     ?? ("locks" in data ? riverEcosystemRules(body, data, [], [], undefined,
       { water: water && isRiverWater(water) ? water : undefined, typeOf }) : { rules: [], skipped: [] });
   const resolved = resolveLakeEcosystemAround(compiled.rules, typeOf);
-  return { ...compiled, rules: resolved.rules, skipped: [...compiled.skipped, ...resolved.skipped] };
+  let rules = resolved.rules;
+  if (water && isRiverWater(water) && "reaches" in data && rules.some(e => e.rule.water?.anchor === "surface")) {
+    const open = profile?.openWater ?? 0.65;
+    const byReach = rules[0]?.rule.water?.reach?.spans.map(span => {
+      const id = data.reaches.find(r => r.id === span.id)?.profile;
+      return id ? profile?.openWaterByProfile?.get(id) ?? open : open;
+    });
+    rules = limitRiverFloating(rules, water, typeOf, open, byReach);
+  }
+  return { ...compiled, rules, skipped: [...compiled.skipped, ...resolved.skipped] };
 }
 
 export interface WaterEcosystemKind {
@@ -158,7 +170,7 @@ export function waterEcosystemKinds(services: Services): readonly WaterEcosystem
       const layers = read.layers.map(withType);
       return {
         foliageTypes: layers.flatMap(({ foliageType }) => foliageType ?? []),
-        openWater: 1, submergedVisibility: SUBMERGED_VISIBILITY, riverLayers: layers,
+        openWater: read.openWater, submergedVisibility: SUBMERGED_VISIBILITY, riverLayers: layers,
         rules: (body, data) => riverEcosystemRules(body, data as RiverEcosystemData, layers),
       };
     },

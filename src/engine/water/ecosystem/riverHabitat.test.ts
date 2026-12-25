@@ -208,7 +208,8 @@ test("patch transfer detaches only its own buffer and cooperative steps produce 
   assert.equal(copy.body, "brook");
   assert.equal(copy.version, 7);
   assert.equal(copy.key, "0_0");
-  assert.equal(patch.flags.buffer.byteLength, 46827);
+  assert.equal(patch.flags.buffer.byteLength, 47 * 33 * 33);
+  assert.equal(patch.calm.buffer, patch.flags.buffer);
   const moved = structuredClone(patch, { transfer: [patch.flags.buffer as ArrayBuffer] });
   assert.equal(patch.level.byteLength, 0);
   assert.deepEqual(moved, copy);

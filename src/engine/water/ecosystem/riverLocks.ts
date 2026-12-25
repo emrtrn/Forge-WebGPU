@@ -80,6 +80,11 @@ export function resolveRiverLocks(
       const profile = ecosystem.reaches?.find(r => r.id === spans[own]?.id)?.profile;
       const local = (profile && profiles?.get(profile)) || layers;
       const input = local.find(l => l.id === layer) ?? layers.find(l => l.id === layer);
+      const floating = input?.anchor === "surface";
+      if (floating && (sample.calm ?? 0) < 0.35) {
+        lockProblems.push({ id, reason: "outside calm water" });
+        continue;
+      }
       const stand = input?.stand?.trim(), attach = input?.attachToStand?.trim();
       const cluster = (stand && local.find(l => l.stand?.trim() === stand && !l.attachToStand?.trim() && l.density > 0)?.cluster) || input?.cluster;
       const centre = !attach && cluster?.enabled && cluster.centre;
@@ -99,7 +104,8 @@ export function resolveRiverLocks(
         ...(fallback && input?.keepClear ? { keepClear: true } : {}),
         rule: {
           layerId: "", minWeight: 0, density: 1, seed: member ? member.rule.seed : lakeEcosystemLayerSeed(ecosystem.seed, river, "stand:" + stand),
-          water: { body: river, ...(spans.length ? { reach: { spans, blend, own } } : {}) },
+          water: { body: river, ...(floating ? { anchor: "surface", calm: { min: 0.5, max: 1, falloff: 0.15 } } : {}),
+            ...(spans.length ? { reach: { spans, blend, own } } : {}) },
           ...(fallback ? { cluster: { centre: true, spacing: 1, radius: 0 } } : {}),
           fixed: item,
         },

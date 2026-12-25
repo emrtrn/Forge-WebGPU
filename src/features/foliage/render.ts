@@ -88,6 +88,9 @@ import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { floatingSeeds } from "../../engine/water/ecosystem/lakeFloating.ts";
 import { limitLakeEcosystemPlacement } from "../../engine/water/ecosystem/lakeEcosystemPlacement.ts";
 import { createFloatingWaves } from "../../render/foliage/floatingFoliage.ts";
+import { createRiverFloatingWaves } from "../../render/foliage/riverFloatingFoliage.ts";
+import { riverFloatSeeds, type RiverFloatGrid } from "../../engine/water/ecosystem/riverFloating.ts";
+import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
 import { createSubmergedFoliage } from "../../render/foliage/submergedFoliage.ts";
 import { SUBMERGED_VISIBILITY, submergedSeeds } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { trackWaterLines } from "../../render/materials/waterLine.ts";
@@ -136,6 +139,7 @@ interface Placed {
   readonly keys: string[];
   ring: FoliageRing | null;
   ringDraws?: Map<string, FoliageTypeDraw>;
+  riverWaves?: ReturnType<typeof createRiverFloatingWaves> & { grid: RiverFloatGrid };
   farDraws?: Map<string, FarBillboardType | null>;
   /** Far billboards and tint over the same terrain; null when no rule has any. */
   far: FoliageFar | null;
@@ -354,6 +358,8 @@ export default defineRenderBinding({
       return null;
     };
     const shapes = lakeShapes(ctx.world.services);
+    const rivers = riverShapes(ctx.world.services);
+    let waterSeconds = 0;
     // Floating plants (PLE-04) ride the lakes' waves: one table for every floating batch.
     const floatingWaves = createFloatingWaves(shapes);
     // Submerged plants (PLE-05) sway in the water on the same clock.
@@ -401,7 +407,7 @@ export default defineRenderBinding({
         eco.terrain = shape.terrain;
         eco.waterVersion = shape.version;
         setWater(entry.actor, water);
-        if ("reaches" in eco.data && (eco.data.reaches.length || eco.data.locks.length) && entry.types && !eco.loading) compileRules(entry, eco, entry.types);
+        if ("reaches" in eco.data && entry.types && !eco.loading) compileRules(entry, eco, entry.types);
       }).catch((error: unknown) => {
         // A replaced shape cancels its build: the next frame asks for the new one.
         const replaced = (error instanceof Error && error.name === "AbortError") || eco.kind.shape(entry.actor)?.version !== shape.version;
@@ -479,7 +485,8 @@ export default defineRenderBinding({
     const compileRules = (entry: Placed, eco: EcosystemPlacement, types: Map<string, LoadedType | null>): void => {
       const typeOf = (guid: string) => {
         const type = types.get(guid);
-        return type ? foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields) : null;
+        return type ? { ...foliageTypeParamsOf(type.data as unknown as FoliageTypeAssetFields),
+          radius: type.data.radius, cullEnd: type.data.cullEnd, collision: type.data.collision } : null;
       };
       const compiled = compileWaterRules(entry.actor, eco.data, eco.profile, waters.get(entry.actor), typeOf);
       if (compiled.problems?.length) problems.set(entry.actor, compiled.problems);
@@ -565,7 +572,7 @@ export default defineRenderBinding({
       }
     };
 
-    const ecosystemRuleDraws = (rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, bodyArea?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
+    const ecosystemRuleDraws = (entry: Placed, rules: readonly LakeEcosystemRule[], terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>, bodyArea?: FoliageRingBounds): RuleDraw[] => rules.flatMap((rule): RuleDraw[] => {
       const area = waterRuleArea(rule.rule, bodyArea);
       const type = types.get(rule.foliageType);
       if (!type) return [];
@@ -573,7 +580,12 @@ export default defineRenderBinding({
       const full = waterRuleIsFull(rule.rule, data.collision);
       // A floating layer keeps its mesh LODs and wave seeds in one batch (PLE-04 / PLE-09).
       const floating = rule.rule.water?.anchor === "surface";
-      const draw: FoliageTypeDraw = floating ? { ...type.draw, id: `${type.draw.id}#floating`, floating: true } : type.draw;
+      const water = floating && waters.get(entry.actor);
+      const river = water && isRiverWater(water);
+      if (river && !entry.riverWaves) return [];
+      const draw: FoliageTypeDraw = floating ? { ...type.draw,
+        id: type.draw.id + "#floating" + (river ? "@" + entry.actor : ""),
+        floating: river ? entry.riverWaves!.shading : true } : type.draw;
       // A submerged type (PLE-05) has no far billboards: the water hides it long before.
       const far = floating || type.draw.underwater ? null : type.far;
       return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}), ...(area ? { area } : {}) }, draw, far }];
@@ -591,7 +603,7 @@ export default defineRenderBinding({
       return rules;
     };
 
-    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.eco ? ecosystemRuleDraws(openWaterRules(entry, entry.eco, types), terrain, types, waterArea(waters.get(entry.actor))) : entry.rules.flatMap((rule): RuleDraw[] => {
+    const ruleDraws = (entry: Placed, terrain: FoliageFarTerrain, types: Map<string, LoadedType | null>): RuleDraw[] => entry.eco ? ecosystemRuleDraws(entry, openWaterRules(entry, entry.eco, types), terrain, types, waterArea(waters.get(entry.actor))) : entry.rules.flatMap((rule): RuleDraw[] => {
       const type = typeof rule.foliageType === "string" ? types.get(rule.foliageType) : undefined;
       if (!type) return [];
       const { data } = type, reach = foliageStandReach(rule.stand);
@@ -656,11 +668,12 @@ export default defineRenderBinding({
             // A floating instance carries the water's depth under it in its seed (the waves fade in the shallows);
             // a submerged one the water over it (PLE-05: a plant taller than that is pressed under the surface).
             const shape = draw.floating || draw.underwater ? shapes.get(entry.actor) : null;
-            const seeds = !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
+            const seeds = typeof draw.floating === "function" ? riverFloatSeeds(entry.riverWaves!.grid, matrices, count)
+              : !shape ? undefined : draw.floating ? floatingSeeds(shape.input, matrices, count) : submergedSeeds(shape.input, matrices, count);
             target.set(draw, prefix + owner, matrices.subarray(0, count * 16), seeds);
             // Keep the LOD0 footprint, independent of the GPU's choice of mesh or billboard.
             const water = entry.eco && waters.get(entry.actor);
-            if (water && isRiverWater(water) && !draw.plant && !draw.sway && !draw.underwater) {
+            if (water && isRiverWater(water) && !draw.floating && !draw.plant && !draw.sway && !draw.underwater) {
               const bounds = ctx.modelBounds?.(draw.mesh);
               const items = [];
               if (bounds) for (let i = 0; i < count; i++) {
@@ -729,6 +742,7 @@ export default defineRenderBinding({
       }
       requireTiles(entry, null);
       entry.ring?.dispose();
+      entry.riverWaves?.dispose();
       entry.ring = null;
       entry.far?.dispose();
       entry.far = null;
@@ -770,7 +784,7 @@ export default defineRenderBinding({
       sync(frame) {
         if (frame.cullCamera) frame.cullCamera.getWorldPosition(cameraPosition);
         plants.sync(frame, frame.dt, frame.cullCamera ? cameraPosition : null);
-        const waterSeconds = shapes.seconds(frame, frame.dt);
+        waterSeconds = shapes.seconds(frame, frame.dt);
         floatingWaves.update(waterSeconds, frame.cullCamera ? cameraPosition : null);
         submergedFoliage.update(waterSeconds, frame.cullCamera ? cameraPosition : null);
         if (!frame.cullCamera || !active) return;
@@ -801,6 +815,8 @@ export default defineRenderBinding({
             eco.terrain = null;
             requireTiles(entry, null);
             entry.ring?.dispose();
+            entry.riverWaves?.dispose();
+            delete entry.riverWaves;
             entry.ring = null;
             entry.far?.dispose();
             entry.far = null;
@@ -849,6 +865,23 @@ export default defineRenderBinding({
             if (stripsChanged) {
               entry.ring?.replaceTerrain(terrain);
               entry.far?.replaceTerrain(terrain);
+            }
+            const water = waters.get(entry.actor);
+            const grid = water && isRiverWater(water) ? water.floating : undefined;
+            if (entry.riverWaves && entry.riverWaves.grid !== grid) {
+              // Retire the old owners before changing the meaning of their seeds.
+              entry.ring?.dispose();
+              entry.ring = null;
+              entry.riverWaves.dispose();
+              delete entry.riverWaves;
+            }
+            if (grid && !entry.riverWaves && eco?.compiled?.rules.some(e => e.rule.water?.anchor === "surface")) {
+              const shape = rivers.get(entry.actor);
+              if (shape?.waves && shape.version === eco.waterVersion) {
+                const waves = createRiverFloatingWaves(shape.waves, { seconds: () => waterSeconds, camera: () => cameraPosition });
+                waves.setAnchors(grid.anchors);
+                entry.riverWaves = { ...waves, grid };
+              }
             }
             const draws = ruleDraws(entry, terrain, entry.types);
             entry.ringDraws = new Map(draws.map(({ draw }) => [draw.id, draw]));

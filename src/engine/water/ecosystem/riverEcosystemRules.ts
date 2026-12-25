@@ -32,6 +32,8 @@ export interface RiverEcosystemInput {
 
 export type RiverEcosystemLayerInput = Omit<LakeEcosystemLayerInput<RiverZoneId>, "category" | "anchor" | "shelter"> & {
   readonly category?: string;
+  readonly anchor?: "ground" | "surface";
+  readonly calm?: LakeEcosystemBandInput;
   readonly bend?: LakeEcosystemBandInput;
   readonly shelter?: LakeEcosystemBandInput;
 };
@@ -56,11 +58,18 @@ function compileProfile(river: string, ecosystem: RiverEcosystemInput, layers: r
     const falloff = Math.min(layer.distance.falloff, Math.min(min, max) + REACH);
     const distance = { ...layer.distance, min, max, falloff };
     const shelter = influenced(layer.shelter, 0, ecosystem.shelterInfluence) ?? noShelter;
-    return { ...layer, distance, category: layer.category ?? "bankPlants", anchor: "ground" as const, shelter };
+    return { ...layer, distance, category: layer.category ?? "bankPlants", anchor: layer.anchor ?? "ground", shelter };
   }));
   for (const { layer, rule } of compiled.rules) {
-    const bend = influenced(layers.find(input => input.id === layer)?.bend, -1, ecosystem.bendInfluence);
+    const input = layers.find(input => input.id === layer);
+    const bend = influenced(input?.bend, -1, ecosystem.bendInfluence);
     if (bend) rule.water!.bend = { min: bend.min, max: bend.max, falloff: bend.falloff };
+    const calm = input?.calm;
+    if (input?.anchor === "surface") {
+      const min = calm?.enabled ? Math.max(0.5, Math.min(calm.min, calm.max)) : 0.5;
+      const max = calm?.enabled ? Math.max(min, calm.min, calm.max) : 1;
+      rule.water!.calm = { min, max, falloff: calm?.enabled ? Math.min(calm.falloff, min - 0.35) : 0.15 };
+    } else if (calm?.enabled) rule.water!.calm = { min: calm.min, max: calm.max, falloff: calm.falloff };
   }
   return compiled;
 }

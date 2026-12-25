@@ -95,6 +95,7 @@ export function createDevRiverPieces(
       probes.clear();
       group.removeFromParent();
       batches.dispose();
+      floating.dispose();
       for (const key of keys) resources.release(key);
     };
     const get = (id: string) => {

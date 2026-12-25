@@ -106,7 +106,9 @@ export async function countRiver(source: RiverCountSource, actor: ActorId, signa
   const params = new Map<string, NonNullable<ReturnType<RiverReportInput["typeOf"]>>>();
   const layers = new Map<string, number>(), prefix = actor + "/ring:";
   const owners = new Map<string, string>();
-  for (const { id, layer, foliageType } of rules) {
+  const drawIds = new Set<string>();
+  for (const { id, layer, foliageType, rule } of rules) {
+    drawIds.add(rule.water?.anchor === "surface" ? foliageType + "#floating@" + actor : foliageType);
     layers.set(layer, 0);
     owners.set(prefix + id, layer);
     const type = types.get(foliageType)?.data;
@@ -137,12 +139,12 @@ export async function countRiver(source: RiverCountSource, actor: ActorId, signa
   // Snapshot owners and issue every readback together so all counts refer to one frame.
   const shared = new Set<string>();
   for (const [other, placement] of source.placed) {
-    if (other !== actor) for (const id of placement.ringDraws?.keys() ?? []) if (params.has(id)) shared.add(id);
+    if (other !== actor) for (const id of placement.ringDraws?.keys() ?? []) if (drawIds.has(id)) shared.add(id);
   }
   let cells = 0, instances = 0;
   batches.visitOwners("", (owner, type, matrices) => {
     if (!owner.startsWith(prefix)) {
-      if (params.has(type.id)) shared.add(type.id); // Includes painted foliage.
+      if (drawIds.has(type.id)) shared.add(type.id); // Includes painted foliage.
       return;
     }
     const layer = owners.get(owner.slice(0, owner.lastIndexOf(":")));
@@ -155,7 +157,7 @@ export async function countRiver(source: RiverCountSource, actor: ActorId, signa
   const distant = far?.snapshot();
   const generated = { instances, cells, layers, far: distant ? { blocks: distant.blocks, instances: distant.instances } : null };
   const reads = [...batches.batches, ...(source.farBatches ?? [])]
-    .filter(batch => params.has(batch.name.slice(batch.name.indexOf("/") + 1)))
+    .filter(batch => drawIds.has(batch.name.slice(batch.name.indexOf("/") + 1)))
     .map(batch => readMainCount(batch));
   const drawn = (await Promise.all(reads)).reduce((sum, count) => sum + count, 0);
   check();

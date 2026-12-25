@@ -33,6 +33,8 @@ import { ownsRiverPoint, reachTouches, type RiverReachBand, type RiverReachSampl
 import { lockedCell, riverAnchorReplay, withoutLockedSlots, type ActiveLock, type RiverLockContext } from "../water/ecosystem/riverLocks.ts";
 import { applyLakePlacementMask, type LakePlacementMask } from "../water/ecosystem/lakeBrushMask.ts";
 import type { LakeBand } from "../water/ecosystem/lakeZones.ts";
+import type { RiverCover } from "../water/ecosystem/riverSurfaceCover.ts";
+import { applyRiverCover, riverFloatAnchor, type RiverSurfaceAnchor } from "../water/ecosystem/riverFloating.ts";
 import { foliageSeatDrop, foliageYaw, UP, writeMatrix } from "./foliagePlacement.ts";
 import { foliageContactReach, nearestOnTrunk, restOnEnds, someAlongTrunk, type FoliageRest, type FoliageTrunk } from "./foliageRest.ts";
 export { foliageSeatDrop } from "./foliagePlacement.ts";
@@ -49,6 +51,7 @@ export interface FoliageSurface {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** A water body at world X/Z (`FoliageRuleParams.water`); null off its data or unknown. */
   water?(body: string, x: number, z: number, withReach?: boolean): FoliageWaterSample | null;
+  floatingAt?(body: string, x: number, z: number): RiverSurfaceAnchor | undefined;
   /** A circle there touches something placed beside the body (PRE K3). */
   blockedAt?(body: string, x: number, z: number, radius: number): boolean;
   riverCrossing?(x: number, z: number, radius: number): boolean;
@@ -69,6 +72,7 @@ export interface FoliageWaterSample {
   shelter: number;
   /** -1 outer bank .. 0 straight .. 1 inner bank. */
   bend?: number;
+  calm?: number;
   /** Room from this point to the open part of a river channel, in metres. */
   channelMargin?: number;
   /** Unit direction a river flows here, world X/Z. */
@@ -80,9 +84,13 @@ export interface FoliageWaterSample {
 export type FoliageWaterSource = LakeWaterField | RiverHabitatSet;
 export type FoliageWaterFields = ReadonlyMap<string, FoliageWaterSource>;
 
-function waterLookup(waters?: FoliageWaterFields): Pick<FoliageSurface, "water" | "waterTouches"> {
+function waterLookup(waters?: FoliageWaterFields): Pick<FoliageSurface, "water" | "waterTouches" | "floatingAt"> {
   if (!waters) return {};
   return {
+    floatingAt(body, x, z) {
+      const field = waters.get(body);
+      return field && "kind" in field ? riverFloatAnchor(field.floating, x, z) : undefined;
+    },
     water(body, x, z, withReach) {
       const field = waters.get(body);
       if (!field) return null;
@@ -563,9 +571,10 @@ export function generateFoliageCell(
   trace?: FoliageTrace,
 ): GeneratedFoliageCell {
   const { cellX, cellZ, cellSize } = request;
-  if (rule.fixed) return lockedCell(rule.fixed, surface, cellX * cellSize, cellZ * cellSize, cellSize, trace);
-  const cell = growCell(rule, type, surface, request, trace);
-  return rule.riverLocks ? withoutLockedSlots(rule.riverLocks, cell, trace) : cell;
+  const cell = rule.fixed ? lockedCell(rule.fixed, surface, cellX * cellSize, cellZ * cellSize, cellSize, trace)
+    : growCell(rule, type, surface, request, trace);
+  const placed = rule.riverLocks ? withoutLockedSlots(rule.riverLocks, cell, trace) : cell;
+  return rule.riverCover ? applyRiverCover(rule.riverCover, placed, surface, request, trace) : placed;
 }
 
 function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: FoliageSurface,
@@ -1123,6 +1132,7 @@ export function foliageFarTintMap(
 /** Only generation inputs; asset and landscape identities belong to the caller. */
 export interface FoliageRuleParams {
   fixed?: ActiveLock;
+  riverCover?: RiverCover;
   riverLocks?: RiverLockContext;
   layerId: string;
   density: number;
@@ -1201,6 +1211,7 @@ export interface FoliageWaterBand {
   shelter?: LakeBand;
   /** -1 outer bank .. 1 inner bank of a river. */
   bend?: LakeBand;
+  calm?: LakeBand;
   /** "surface": the plant floats on the level, upright (floating leaves). Default "ground". */
   anchor?: "ground" | "surface";
   /** Turn the model's +X toward the water or tangent to the shoreline. */
@@ -1217,7 +1228,8 @@ export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSam
 
 function habitatMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {
   const at = (value: number, b: LakeBand | undefined): number => b ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1;
-  const open = at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.bend ?? 0, band.bend);
+  let open = at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.bend ?? 0, band.bend);
+  if (band.calm) open *= at(sample.calm ?? 0, band.calm);
   // A river works its shelter out when asked.
   return open > 0 && band.shelter ? open * at(sample.shelter, band.shelter) : open;
 }

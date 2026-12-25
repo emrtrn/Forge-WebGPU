@@ -12,6 +12,8 @@ import { TerrainTileMap } from "../../terrain/terrainHeightQuery.ts";
 import { finishWork } from "../../work/cooperativeWork.ts";
 import { buildRiverWaterRibbon } from "../riverRibbon.ts";
 import { riverEcosystemRules } from "./riverEcosystemRules.ts";
+import { limitRiverFloating } from "./riverSurfaceCover.ts";
+import { riverFloatSeeds } from "./riverFloating.ts";
 import { RiverHabitatFlag } from "./riverHabitat.ts";
 import { riverBankSteps } from "./riverBank.ts";
 import {
@@ -55,6 +57,32 @@ function storeFor(...ids: string[]) {
 function instances({ count, matrices }: GeneratedFoliageCell) {
   return Array.from({ length: count }, (_, i) => matrices.slice(i * 16, (i + 1) * 16));
 }
+
+test("floating layers share one pocket across cells, with seeds local to its version", () => {
+  const calm = Float32Array.from(ribbon.travel, (_, i) => ribbon.lateralOffsets[i]! >= 2 ? 1 : 0);
+  const water = structuredClone(finishWork(riverHabitatSetSteps({ ...input, calm })));
+  const grid = water.floating!;
+  const store = storeFor("land");
+  const layer = { ...reeds, density: 4, water: { ...reeds.water!, anchor: "surface" as const,
+    calm: { min: 0.5, max: 1, falloff: 0.15 } } };
+  const rules = ["a", "b"].map((id, seed) => ({ id, layer: id, category: "floating", zone: "margin", foliageType: id, rule: { ...layer, seed } }));
+  const typeOf = () => ({ ...type, radius: 0.5, cullEnd: 80 });
+  assert.equal(limitRiverFloating(rules, river, typeOf, 0.65).length, 0);
+  store.setWater("brook", water);
+  let area = 0;
+  for (const { rule } of limitRiverFloating(rules, water, typeOf, 0.65)) for (const cellX of [1, 0]) {
+    const { count, matrices } = store.generate("land", rule, type, { ...request, cellX, cellSize: 32 });
+    const seeds = riverFloatSeeds(grid, matrices, count);
+    for (const [i, seed] of seeds.entries()) {
+      const j = i * 16, x = matrices[j + 12]!, z = matrices[j + 14]!;
+      assert.ok(riverPlacementSample(water, x, z)!.calm >= 0.35);
+      assert.equal(Math.fround(grid.anchors[seed]!.level), matrices[j + 13]);
+      assert.ok(Math.abs(grid.anchors[seed]!.x - x) <= 0.25);
+      area += Math.PI * (matrices[j + 5]! * 0.5) ** 2;
+    }
+  }
+  assert.ok(area > 0 && area <= grid.areas[1]! * 0.35);
+});
 
 test("structured clone preserves signed patch ownership and excludes only unsafe sites", () => {
   const copy = structuredClone(river);

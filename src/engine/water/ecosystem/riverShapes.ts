@@ -6,6 +6,7 @@
 import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../../core/index.ts";
 import { CooperativeWork } from "../../work/cooperativeWork.ts";
 import type { RiverWaterRibbonData } from "../riverRibbon.ts";
+import type { RiverWaveSettings } from "../riverWaves.ts";
 import { createBodyShapeStore, type BodyShape, type BodyShapeStore } from "./bodyShapes.ts";
 import { riverHabitatSetSteps, type RiverHabitatSet } from "./riverHabitatSet.ts";
 
@@ -15,6 +16,7 @@ export interface RiverShape extends BodyShape {
   readonly terrain: ActorId;
   readonly ribbon: RiverWaterRibbonData;
   readonly calm?: Float32Array;
+  readonly waves?: RiverWaveSettings;
   /** World position of the ribbon's local frame. */
   readonly origin: Vec3;
   /** Reads the bed under and beside the river; world X/Z in, world height out. */
@@ -30,7 +32,7 @@ export function createRiverShapeRegistry(): RiverShapeRegistry {
     const groundAt = await shape.ground(signal);
     const { ribbon, origin, river, terrain, version } = shape;
     return new CooperativeWork({ signal }).run("river-habitat", riverHabitatSetSteps(
-      { ribbon, origin, body: river, terrain, version, groundAt }, (message) => console.warn(`forge water: river ${river}: ${message}`)));
+      { ribbon, origin, body: river, terrain, version, groundAt, calm: shape.calm }, (message) => console.warn(`forge water: river ${river}: ${message}`)));
   });
 }
 

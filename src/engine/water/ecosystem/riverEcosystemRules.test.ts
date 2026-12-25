@@ -37,6 +37,19 @@ test("river zones separate bank, shallow margin and channel without floating or 
   assert.equal(defaultRiverZones(-1).bank.distance!.falloff, 0);
 });
 
+test("surface calm is mandatory even with shelter disabled and a wide or disabled band", () => {
+  const base = riverEcosystemRules("brook", ecosystem, [layer]);
+  assert.deepEqual(riverEcosystemRules("brook", ecosystem, [{ ...layer, anchor: "ground", calm: off }]), base);
+  for (const calm of [off, { enabled: true, min: 0, max: 1, falloff: 1 }]) {
+    const lily = { ...layer, anchor: "surface" as const, calm };
+    const result = riverEcosystemRules("brook", ecosystem, [lily]);
+    assert.deepEqual(riverEcosystemRules("brook", { ...ecosystem, shelterInfluence: 0 }, [lily]), result);
+    const mask = (value: number) => foliageWaterMask(result.rules[0]!.rule.water!, { level: 0, distance: 1, shelter: 1, calm: value }, -0.3);
+    assert.equal(mask(0.349), 0);
+    assert.equal(mask(0.5), 1);
+  }
+});
+
 test("a layer with a paint grows only on that paint", () => {
   const { rules } = riverEcosystemRules("brook", ecosystem, [layer, { ...layer, id: "bar", onPaint: " rivergravel " }, { ...layer, id: "turf", onPaint: "rivergravel", onPaintWeight: 0 }]);
   assert.deepEqual(rules.map(({ rule }) => [rule.layerId, rule.minWeight]), [["", 0], ["rivergravel", 0.5], ["rivergravel", 0]]);

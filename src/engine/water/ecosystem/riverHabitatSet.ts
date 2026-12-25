@@ -6,6 +6,7 @@ import {
 } from "./riverHabitat.ts";
 
 import { riverFlowShelter } from "./riverShelter.ts";
+import { riverFloatGridSteps, type RiverFloatGrid } from "./riverFloating.ts";
 
 export interface RiverHabitatSet {
   readonly kind: "river";
@@ -13,10 +14,12 @@ export interface RiverHabitatSet {
   readonly terrain: string;
   readonly version: number;
   readonly patches: ReadonlyMap<string, RiverHabitatPatch>;
+  readonly floating?: RiverFloatGrid;
 }
 
 export interface RiverHabitatSetInput {
   readonly ribbon: RiverWaterRibbonData;
+  readonly calm?: Float32Array | undefined;
   readonly origin: Vec3;
   readonly body: string;
   readonly terrain: string;
@@ -26,7 +29,7 @@ export interface RiverHabitatSetInput {
 
 export function* riverHabitatSetSteps(input: RiverHabitatSetInput, warn?: (message: string) => void): Generator<void, RiverHabitatSet> {
   const { ribbon, origin, body, terrain, version, groundAt } = input;
-  const analysis = yield* riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt);
+  const analysis = yield* riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt, input.calm);
   const patches = new Map<string, RiverHabitatPatch>();
   for (const key of riverPatchKeys(analysis)) {
     yield;
@@ -36,7 +39,8 @@ export function* riverHabitatSetSteps(input: RiverHabitatSetInput, warn?: (messa
       warn?.(`River ${body} patch ${key} skipped: ${String(error)}`);
     }
   }
-  return { kind: "river", body, terrain, version, patches };
+  const floating = input.calm?.some(v => v >= 0.35) ? yield* riverFloatGridSteps(ribbon, origin, input.calm, patches.values()) : null;
+  return { kind: "river", body, terrain, version, patches, ...(floating?.anchors.length ? { floating } : {}) };
 }
 
 export function sampleRiverSet(set: RiverHabitatSet, x: number, z: number) {
@@ -91,7 +95,7 @@ export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number,
   const channelMargin = (Number.isFinite(width) ? Math.max(0, width) / 3 : 0) - distance;
   const bend = riverBend(width, curvature, lateral);
   const placement = {
-    level, distance, bend, channelMargin, flowX, flowZ,
+    level, distance, bend, channelMargin, flowX, flowZ, calm: sample.calm,
     // Slow water: the inside of a bend, or behind a headland. The walk up the current
     // costs a few samples, so only a rule with a shelter band asks.
     get shelter() { return bend >= 1 ? 1 : Math.max(0, bend, riverFlowShelter((px, pz) => sampleRiverSet(set, px, pz), x, z)); },

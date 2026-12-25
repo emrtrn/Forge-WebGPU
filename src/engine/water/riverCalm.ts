@@ -8,7 +8,7 @@ function ease(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
-/** Visual shelter only. Keep the ribbon's travel, gameplay flow and habitat inputs intact. */
+/** Shared by surface shading and floating plants. Ribbon travel and gameplay flow stay intact. */
 export function riverCalm(ribbon: RiverWaterRibbonData): Float32Array {
   const { lateralOffsets: offsets, bedDepths: bed, inletRows } = ribbon;
   const field = new Float32Array(bed.length);
@@ -89,7 +89,15 @@ export function riverCalm(ribbon: RiverWaterRibbonData): Float32Array {
     field[i] = value * ease(0.01, 0.05, value);
   }
 
-  // Measure connected cores on the ribbon lattice, then keep only their downhill skirts.
+  const { labels } = riverCalmPockets(ribbon, field, rows);
+  for (let i = 0; i < field.length; i++) if (!labels[i]) field[i] = 0;
+  return field;
+}
+
+/** Connected cores and their downhill skirts. Zero means outside a pocket. */
+export function riverCalmPockets(ribbon: RiverWaterRibbonData, field: Float32Array, rows = riverSections(ribbon)) {
+  const offsets = ribbon.lateralOffsets, width = field.length / rows.length;
+  const labels = new Uint32Array(field.length), areas = [0];
   const seen = new Uint8Array(field.length), kept: number[] = [];
   const visit = (i: number, add: (j: number) => void) => {
     const r = Math.floor(i / width);
@@ -107,19 +115,23 @@ export function riverCalm(ribbon: RiverWaterRibbonData): Float32Array {
     for (let k = first; k < kept.length; k++) {
       const u = kept[k]!, r = Math.floor(u / width);
       const lane = u % width === width - 1 ? u - 1 : u;
-      area += (offsets[lane + 1]! - offsets[lane]!) * (rows[r]!.row ? step(r) : 0);
+      area += (offsets[lane + 1]! - offsets[lane]!) * (rows[r]!.row ? rows[r]!.distance - rows[r - 1]!.distance : 0);
       visit(u, v => {
         if (!seen[v] && field[v]! > 0.5) { seen[v] = 1; kept.push(v); }
       });
     }
     if (area < 8) kept.length = first;
+    else {
+      for (let k = first; k < kept.length; k++) labels[kept[k]!] = areas.length;
+      areas.push(area);
+    }
   }
   for (const u of kept) {
     visit(u, v => {
-      if (!seen[v] && field[v]! > 0 && field[v]! <= field[u]!) { seen[v] = 1; kept.push(v); }
+      if (!seen[v] && field[v]! > 0 && field[v]! <= field[u]!) {
+        seen[v] = 1; labels[v] = labels[u]!; kept.push(v);
+      }
     });
   }
-  const result = new Float32Array(field.length);
-  for (const i of kept) result[i] = field[i]!;
-  return result;
+  return { labels, areas };
 }

@@ -18,6 +18,7 @@ import { RIVER_HABITAT_REACH } from "../../src/engine/water/ecosystem/riverHabit
 import { riverHabitatSetSteps, riverSetBounds } from "../../src/engine/water/ecosystem/riverHabitatSet.ts";
 import { riverReportSteps, type RiverReport, type RiverReportInput } from "../../src/engine/water/ecosystem/riverReport.ts";
 import { compareRiverReports, type RiverChanges } from "../../src/engine/water/ecosystem/riverReportDiff.ts";
+import { riverCalm } from "../../src/engine/water/riverCalm.ts";
 import { prepareRiverShape, riverTiles, sourceSplines } from "../../src/engine/water/riverShapeBuild.ts";
 import { finishWork } from "../../src/engine/work/cooperativeWork.ts";
 import { actorMatrix, componentMatrix } from "../../src/engine/world/worldMatrices.ts";
@@ -216,6 +217,7 @@ async function riverWater({ actor: body, notes }: RiverInfo, terrain: ReturnType
     const warnings: string[] = [];
     const water = finishWork(riverHabitatSetSteps({
       body, terrain: id, version: 1, ribbon: shape.ribbon, origin: shape.origin, groundAt: bed(habitatKeys),
+      calm: river.calmPockets > 0 ? riverCalm(shape.ribbon).map(value => value * river.calmPockets) : undefined,
     }, warning => warnings.push(warning)));
     const compiled = compileWaterRules(body, eco, profile, water, typeOf);
     const keys = plantingTiles(def, { water, rules: compiled.rules, typeOf });
@@ -238,7 +240,7 @@ function foliageType(input: HlodInput, id: string) {
     const family = data.family && input.index.jsonAssets.get(data.family) as PlantFamilyData | undefined;
     if (!family?.prototypes?.[Math.max(0, Math.floor(data.prototype))]?.lods.some(lod => lod.mesh)) return null;
   }
-  return { ...foliageTypeParamsOf(data), cullEnd: data.cullEnd, collision: data.collision };
+  return { ...foliageTypeParamsOf(data), radius: data.radius, cullEnd: data.cullEnd, collision: data.collision };
 }
 
 /** Keep the cell digests for comparisons. Only the scene report drops them. */

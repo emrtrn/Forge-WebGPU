@@ -359,18 +359,19 @@ export type LakeEcosystemData = ComponentData<typeof LakeEcosystem>;
 
 /** Ecological zones of a river: damp ground beside it, its shallow edge, its bed. */
 export const RIVER_ECOSYSTEM_ZONES = ["bank", "margin", "channel"] as const;
-export const RIVER_ECOSYSTEM_CATEGORIES = ["bankPlants", "reeds", "bankTrees", "rocks", "gravel", "deadwood"] as const;
+export const RIVER_ECOSYSTEM_CATEGORIES = ["bankPlants", "reeds", "bankTrees", "rocks", "gravel", "deadwood", "floating"] as const;
 export const riverCategoryLabels = {
-  bankPlants: "Bank Plants", reeds: "Reeds", bankTrees: "Bank Trees", rocks: "Rocks", gravel: "Gravel", deadwood: "Deadwood",
+  bankPlants: "Bank Plants", reeds: "Reeds", bankTrees: "Bank Trees", rocks: "Rocks", gravel: "Gravel", deadwood: "Deadwood", floating: "Floating Plants",
 } satisfies Record<(typeof RIVER_ECOSYSTEM_CATEGORIES)[number], string>;
 
-const { id: riverLayerId, category: _category, zone: _zone, anchor: _anchor, shelter: _shelter, around: lakeAround, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
+const { id: riverLayerId, category: _category, zone: _zone, shelter: _shelter, around: lakeAround, ...riverLayerPlacement } = LakeEcosystemLayer.fields;
 
 const RiverEcosystemLayer = object({
   id: riverLayerId,
   category: enumOf(RIVER_ECOSYSTEM_CATEGORIES, { default: "bankPlants", labels: riverCategoryLabels, hint: "Nehrin Details panelinde katmanın bağlı olduğu yoğunluk kaydırıcısı." }),
   zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
   ...riverLayerPlacement,
+  calm: band("0..1", [0, 1], { min: 0.5, max: 1, falloff: 0.15 }, "Durgunluk bandı (0 akıntı, 1 durgun cep). Yüzen bitkiler yalnız durgun ceplerde yetişir."),
   bend: band("-1..1", [-1, 1], { min: 0.2, max: 1, falloff: 0.2 }, "Kıvrım bandı: -1 dış kıyı (aşınma), 0 düz kesim, 1 iç kıyı (birikim)."),
   shelter: band("0..1", [0, 1], { min: 0.5, max: 1, falloff: 0.2 }, "Akıştan korunma bandı: 0 akıntının önü, 1 kıvrımın iç yakası ya da bir burnun hemen arkasındaki kuytu (dal ve yaprak burada birikir)."),
   around: object({
@@ -382,6 +383,7 @@ const RiverEcosystemLayer = object({
 }, { label: "Layer" });
 
 export const RiverEcosystemProfileFields = {
+  openWater: num({ min: 0, max: 1, default: 0.65, slider: [0, 1], label: "Open Water", hint: "Her durgun cepte yüzen bitkilerden arınmış kalacak su yüzeyinin oranı." }),
   layers: array(RiverEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
 };
 

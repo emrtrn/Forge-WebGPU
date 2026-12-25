@@ -67,8 +67,8 @@ export interface FoliageTypeDraw {
   readonly stand?: { readonly lodScale: number };
   /** The editor's comparisons: this LOD at any distance (the last when it has fewer; the impostor is the last). */
   readonly forcedLod?: number;
-  /** Floats on a lake (PLE-04): its vertices ride the lake's waves (`FoliageBatchesOptions.floating`). */
-  readonly floating?: boolean;
+  /** Lakes share the batch hook. A river owns its shape's wave table. */
+  readonly floating?: boolean | InstanceShading;
   /** Grows under water (PLE-05): sways in the water, pressed under the surface (`FoliageBatchesOptions.submerged`). */
   readonly underwater?: UnderwaterSway | null;
 }
@@ -152,7 +152,7 @@ const groundTintOf = (type: FoliageTypeDraw) => (type.plant && (type.groundTint 
 
 const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   sameSway(a.sway, b.sway) && JSON.stringify(a.plant ?? null) === JSON.stringify(b.plant ?? null) && JSON.stringify(a.impostor ?? null) === JSON.stringify(b.impostor ?? null) && a.mesh === b.mesh && a.castShadow === b.castShadow && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd
-  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && !a.floating === !b.floating
+  && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && a.floating === b.floating
   && (a.groundTint ?? 0) === (b.groundTint ?? 0) && (!a.groundTint || (a.groundTintHeight ?? 0.12) === (b.groundTintHeight ?? 0.12))
   && JSON.stringify(a.underwater ?? null) === JSON.stringify(b.underwater ?? null) && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
@@ -228,7 +228,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
 
   const shadingOf = (type: FoliageTypeDraw, points: Texture | null): InstanceShading | null => {
     const own = ownShadingOf(type, points);
-    const water = type.floating ? options.floating
+    const water = typeof type.floating === "function" ? type.floating : type.floating ? options.floating
       : type.underwater && options.submerged ? options.submerged.shading(type.underwater) : undefined;
     const herb = type.plant?.wood === null || !!type.underwater;
     if (!water && !herb) return own;
@@ -345,7 +345,9 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
     // A changed type (another model, LODs, shadow or band) is a new batch; its owners move along.
     const owners = new Map<string, Owned>();
     if (existing) {
-      for (const [owner, owned] of existing.owners) owners.set(owner, { matrices: owned.matrices, seeds: owned.seeds, handles: null });
+      if (existing.type.floating === type.floating) {
+        for (const [owner, owned] of existing.owners) owners.set(owner, { matrices: owned.matrices, seeds: owned.seeds, handles: null });
+      }
       disposeEntry(existing);
     }
     const entry: TypeEntry = { type, keys: [], batch: null, radius: 0, disposed: false, impostor: null, owners, loading: Promise.resolve(), warming: null };
@@ -382,7 +384,10 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       if (entry.batch) addTo(entry.batch, owned);
     },
     remove(owner) {
-      for (const entry of types.values()) drop(entry, owner);
+      for (const entry of types.values()) {
+        drop(entry, owner);
+        if (typeof entry.type.floating === "function" && !entry.owners.size) disposeEntry(entry);
+      }
     },
     setQuality(next) {
       quality = next;

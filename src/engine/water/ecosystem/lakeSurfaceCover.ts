@@ -29,11 +29,15 @@ function meanSquare(min: number, max: number): number {
 
 export const isFloatingRule = (rule: Pick<FoliageRuleParams, "water">): boolean => rule.water?.anchor === "surface";
 
+export function floatingArea(radius: number, min: number, max: number): number {
+  return Math.PI * radius * radius * meanSquare(min, max);
+}
+
 /** The share (0..) of the lake's water the floating rules would cover; 0 for a lake without water vertices. */
 export function lakeFloatingCover(field: LakeWaterField, heights: ArrayLike<number>, rules: readonly FloatingCoverRule[]): number {
   let water = 0, cover = 0;
   const stride = field.nx + 1;
-  const areas = rules.map(({ radius, scaleMin, scaleMax }) => Math.PI * radius * radius * meanSquare(scaleMin, scaleMax));
+  const areas = rules.map(({ radius, scaleMin, scaleMax }) => floatingArea(radius, scaleMin, scaleMax));
   for (let v = 0; v < field.distance.length; v++) {
     const distance = field.distance[v]!;
     if (!(distance > 0)) continue;

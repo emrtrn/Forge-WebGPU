@@ -22,6 +22,8 @@ test("reach profiles load once, resolve against current water and fail independe
   assert.deepEqual(component.issues, []);
   const data = component.value!;
   assert.equal(data.reachBlend, 12);
+  assert.equal(data.density.floating, 1);
+  assert.equal(data.reaches[0]!.density.floating, 1);
   assert.equal(data.reaches[0]!.variation, 0);
   const reads: string[] = [], warnings: string[] = [];
   const profile = await loadWaterProfile(kind, data, async id => {

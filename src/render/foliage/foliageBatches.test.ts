@@ -150,6 +150,18 @@ test("grass draws sample the terrain only in the vertex stage, without adding a 
 });
 
 describe("foliage on the GPU-driven path (5c R4)", () => {
+  test("replacing a river wave table never migrates its old owners' indices", async () => {
+    const { foliage, finish, removed } = harness();
+    const type = { ...GRASS, id: "leaf#floating@brook", floating: () => ({}) };
+    foliage.set(type, "old", at(1), new Uint32Array([1025]));
+    await finish(type.mesh);
+    foliage.set({ ...type, floating: () => ({}) }, "new", at(2), new Uint32Array([1]));
+    await finish(type.mesh);
+    expect(removed).toHaveLength(1);
+    expect(foliage.batches[0]!.instances.count).toBe(1);
+    foliage.dispose();
+  });
+
   test("owners set, replace and remove their instances; instances set while the model loads arrive with the batch", async () => {
     const { foliage, finish, created } = harness();
     foliage.set(GRASS, "cell:0_0", [...at(1), ...at(2)]);

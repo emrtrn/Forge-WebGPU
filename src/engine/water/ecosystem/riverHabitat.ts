@@ -8,12 +8,12 @@ export const RIVER_PATCH_SIZE = 32;
 export const RIVER_HABITAT_REACH = 16;
 const SIZE = RIVER_PATCH_SIZE, STRIDE = SIZE + 1, COUNT = STRIDE * STRIDE;
 const REACH = RIVER_HABITAT_REACH, BIN = 4;
-const CHAIN_OFFSET = 10 * Float32Array.BYTES_PER_ELEMENT * COUNT;
+const CHAIN_OFFSET = 11 * Float32Array.BYTES_PER_ELEMENT * COUNT;
 const FLAG_OFFSET = CHAIN_OFFSET + Uint16Array.BYTES_PER_ELEMENT * COUNT;
 export const RiverHabitatFlag = { wet: 1, unknown: 2, fall: 4, contested: 8 } as const;
 const { wet, unknown, fall, contested } = RiverHabitatFlag;
 
-/** Row-major, +X first. All views share one transferable buffer (43 bytes per vertex).
+/** Row-major, +X first. All views share one transferable buffer (47 bytes per vertex).
  * Distance is positive in water. Missing heights are NaN, missing chain is 0xffff. */
 export interface RiverHabitatPatch {
   readonly body: string;
@@ -31,6 +31,7 @@ export interface RiverHabitatPatch {
   readonly flowX: Float32Array;
   readonly flowZ: Float32Array;
   readonly multiplier: Float32Array;
+  readonly calm: Float32Array;
   readonly chain: Uint16Array;
   readonly flags: Uint8Array;
 }
@@ -48,7 +49,7 @@ interface Face {
   det: number;
   next: number;
 }
-interface Location { strip: Strip; t: number; level: number }
+interface Location { strip: Strip; t: number; level: number; calm?: number }
 interface Edge {
   x: number; z: number; dx: number; dz: number; length2: number;
   y: number; dy: number; kind: RiverShoreKind;
@@ -60,6 +61,7 @@ export interface RiverHabitatAnalysis {
   readonly version: number;
   readonly groundAt: (x: number, z: number) => number | null;
   readonly ribbon: RiverWaterRibbonData;
+  readonly calm?: Float32Array | undefined;
   readonly origin: Vec3;
   readonly bins: Map<string, Bin>;
   readonly keys: Set<string>;
@@ -93,7 +95,9 @@ function project(analysis: RiverHabitatAnalysis, f: Face, x: number, z: number, 
   if (!boundary && depth <= 1e-5) return null;
   const level = analysis.origin[1] + p[3 * i + 1]! * w + p[3 * j + 1]! * u + p[3 * k + 1]! * v;
   const t = clamp((i >= next ? w : 0) + (j >= next ? u : 0) + (k >= next ? v : 0));
-  return { strip, t, level, depth, outside };
+  const field = analysis.calm;
+  const calm = field ? clamp(field[i]! * w + field[j]! * u + field[k]! * v) : 0;
+  return { strip, t, level, depth, outside, calm };
 }
 
 function before(a: Strip, t: number, b: Strip, u: number) {
@@ -138,13 +142,13 @@ function inReach(e: Edge, x: number, z: number) {
 }
 
 export function analyzeRiverHabitat(ribbon: RiverWaterRibbonData, origin: Vec3, body: string, version: number,
-  groundAt: RiverHabitatAnalysis["groundAt"]): RiverHabitatAnalysis {
-  return finishWork(riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt));
+  groundAt: RiverHabitatAnalysis["groundAt"], calm?: Float32Array): RiverHabitatAnalysis {
+  return finishWork(riverHabitatAnalysisSteps(ribbon, origin, body, version, groundAt, calm));
 }
 
 export function* riverHabitatAnalysisSteps(ribbon: RiverWaterRibbonData, origin: Vec3, body: string, version: number,
-  groundAt: RiverHabitatAnalysis["groundAt"]): Generator<void, RiverHabitatAnalysis> {
-  const analysis: RiverHabitatAnalysis = { ribbon, origin, body, version, groundAt, bins: new Map(), keys: new Set() };
+  groundAt: RiverHabitatAnalysis["groundAt"], calm?: Float32Array): Generator<void, RiverHabitatAnalysis> {
+  const analysis: RiverHabitatAnalysis = { ribbon, origin, body, version, groundAt, calm, bins: new Map(), keys: new Set() };
   const rows = riverSections(ribbon);
   if (!rows.length) return analysis;
   yield;
@@ -293,6 +297,7 @@ function writeVertex(analysis: RiverHabitatAnalysis, patch: RiverHabitatPatch, i
   patch.flowX[i] = fx / length;
   patch.flowZ[i] = fz / length;
   patch.multiplier[i] = mix(a.multiplier, b.multiplier, t);
+  patch.calm[i] = owner.calm ?? 0;
   patch.flags[i] = flags;
 }
 
@@ -304,7 +309,7 @@ export function* riverPatchSteps(analysis: RiverHabitatAnalysis, key: string): G
   const patch: RiverHabitatPatch = {
     body: analysis.body, version: analysis.version, key, minX, minZ,
     distance: floats(0).fill(-REACH), level: floats(1), ground: floats(2), arc: floats(3),
-    lateral: floats(4), width: floats(5), curvature: floats(6), flowX: floats(7), flowZ: floats(8), multiplier: floats(9),
+    lateral: floats(4), width: floats(5), curvature: floats(6), flowX: floats(7), flowZ: floats(8), multiplier: floats(9), calm: floats(10).fill(0),
     chain: new Uint16Array(buffer, CHAIN_OFFSET, COUNT).fill(0xffff),
     flags: new Uint8Array(buffer, FLAG_OFFSET, COUNT).fill(unknown),
   };
@@ -363,6 +368,6 @@ export function sampleRiverHabitat(patch: RiverHabitatPatch, x: number, z: numbe
     body: patch.body, version: patch.version, x, z, distance, level, ground, depth, flags,
     chain: patch.chain[nearest]!, arc: local(patch.arc), lateral: local(patch.lateral),
     width: local(patch.width), curvature: local(patch.curvature), flowX: fx / length, flowZ: fz / length,
-    multiplier: local(patch.multiplier),
+    multiplier: local(patch.multiplier), calm: local(patch.calm),
   };
 }

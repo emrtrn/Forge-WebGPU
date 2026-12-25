@@ -1,6 +1,6 @@
-// PRE-07a trial: the seed addresses one of 16 hand-set anchors. PRE-07b decides final storage.
-import { dot, Fn, int, max, mix, smoothstep, uniform, uniformArray, vec2, vec3 } from "three/tsl";
-import { Vector3, Vector4, type Node } from "three/webgpu";
+// Four neighbouring RGBA32F texels per anchor. Integer loads work on both backends.
+import { dot, Fn, int, ivec2, max, mix, smoothstep, textureLoad, uniform, vec2, vec3 } from "three/tsl";
+import { DataTexture, FloatType, RGBAFormat, Vector3, type Node } from "three/webgpu";
 import { FLOATING_LIFT, FLOATING_LIFT_PER_HEIGHT } from "../../engine/water/ecosystem/lakeFloating.ts";
 import type { RiverSurfaceAnchor } from "../../engine/water/ecosystem/riverFloating.ts";
 import { riverWaveTime, type RiverWaveSettings } from "../../engine/water/riverWaves.ts";
@@ -8,12 +8,11 @@ import type { InstanceShading } from "../gpu/instanceShading.ts";
 import { createRiverWaveNodes } from "../water/riverWaveNodes.ts";
 import { FLOATING_RIDE_FAR, FLOATING_RIDE_NEAR } from "./floatingFoliage.ts";
 
-const MAX_ANCHORS = 16, SLOTS = 4;
+const PER_ROW = 1024, SLOTS = 4;
 type View = { seconds(): number; camera(): Pick<Vector3, "x" | "y" | "z"> };
 
 export function createRiverFloatingWaves(settings: RiverWaveSettings, options: View) {
-  const table = Array.from({ length: MAX_ANCHORS * SLOTS }, () => new Vector4());
-  const nodes = uniformArray(table, "vec4") as unknown as { element(index: Node<"int">): Node<"vec4"> };
+  const table = new DataTexture(null, PER_ROW * SLOTS, 1, RGBAFormat, FloatType);
   const time = uniform(0).onRenderUpdate(() => riverWaveTime(options.seconds()));
   const eye = new Vector3();
   const camera = uniform(eye).onRenderUpdate(() => eye.copy(options.camera()));
@@ -23,9 +22,10 @@ export function createRiverFloatingWaves(settings: RiverWaveSettings, options: V
 
   const shading: InstanceShading = (_material, instance) => {
     const offset = Fn(() => {
-      const base = int(instance.seed).mul(SLOTS);
-      const anchor = nodes.element(base), flow = nodes.element(base.add(1));
-      const slopes = nodes.element(base.add(2)), across = nodes.element(base.add(3));
+      const index = int(instance.seed);
+      const x = index.mod(int(PER_ROW)).mul(int(SLOTS)), y = index.div(int(PER_ROW));
+      const read = (slot: number) => textureLoad(table, ivec2(x.add(int(slot)), y));
+      const anchor = read(0), flow = read(1), slopes = read(2), across = read(3);
       const world = instance.origin.add(instance.basis.mul(instance.template));
       const d = world.xz.sub(anchor.xy).toVar();
       const at = flow.xy.add(vec2(dot(across.xy, d), dot(across.zw, d)));
@@ -40,16 +40,18 @@ export function createRiverFloatingWaves(settings: RiverWaveSettings, options: V
 
   return {
     setAnchors(anchors: readonly RiverSurfaceAnchor[]) {
-      if (anchors.length > MAX_ANCHORS) throw new Error(`River trial supports at most ${MAX_ANCHORS} floating anchors`);
+      const height = Math.max(1, Math.ceil(anchors.length / PER_ROW));
+      const data = new Float32Array(PER_ROW * height * 16);
       anchors.forEach((a, index) => {
-        const base = index * SLOTS;
-        table[base]!.set(a.x, a.z, a.grad.speed?.[0] ?? 0, a.grad.speed?.[1] ?? 0);
-        table[base + 1]!.set(a.travel, a.lateral, a.depth, a.speed);
-        table[base + 2]!.set(...a.grad.level, ...a.grad.depth);
-        table[base + 3]!.set(...a.grad.travel, ...a.grad.lateral);
+        data.set([a.x, a.z, a.grad.speed?.[0] ?? 0, a.grad.speed?.[1] ?? 0,
+          a.travel, a.lateral, a.depth, a.speed, ...a.grad.level, ...a.grad.depth,
+          ...a.grad.travel, ...a.grad.lateral], index * 16);
       });
+      table.image = { data, width: PER_ROW * SLOTS, height };
+      table.needsUpdate = true;
     },
     setMode(mode: "ride" | "crest") { crestOnly.value = mode === "crest" ? 1 : 0; },
     shading,
+    dispose: () => table.dispose(),
   };
 }
