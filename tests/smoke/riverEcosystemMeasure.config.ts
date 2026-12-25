@@ -18,7 +18,7 @@ if (process.env.FORGE_RIVER_ECOSYSTEM_PREPARED !== "1") {
 
 export default defineConfig({
   ...smoke,
-  testMatch: /river(Ecosystem|Walk|Route)\.measure\.ts/,
+  testMatch: /river(Ecosystem|Walk|Route|Visibility)\.measure\.ts/,
   timeout: 900_000,
   outputDir: `${REPO_ROOT}/test-results/measure-river-ecosystem`,
   use: { ...smoke.use, viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1 },
