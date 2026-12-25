@@ -119,6 +119,7 @@ export const Lake = defineComponent("forge.lake", 1, {
     shorePaint: num({ min: 0, max: 1, default: 0.7, label: "Shore Paint Strength" }),
   }, { label: "Lake Bed" }),
   ...inlandLook,
+  reflectionStrength: num({ min: 0, max: 2, default: 1, hint: "1 gerçek suyun yansımasıdır." }),
   ...planarReflection,
   // The screen's reflection too (render/water/waterSsr.ts).
   reflectionMode: enumOf(["off", "environment", "planar", "ssr"], {
