@@ -323,7 +323,8 @@ export class TerrainView {
       this.overlayPixels = new Uint8Array(width * height * 4);
       geologyOverlay = new THREE.DataTexture(this.overlayPixels, width, height);
       geologyOverlay.name = "terrain-geology";
-      geologyOverlay.minFilter = geologyOverlay.magFilter = THREE.LinearFilter;
+      // Nearest: three then binds no sampler for it (the material filters it).
+      geologyOverlay.minFilter = geologyOverlay.magFilter = THREE.NearestFilter;
       geologyOverlay.needsUpdate = true;
     }
     this.materialInput = {

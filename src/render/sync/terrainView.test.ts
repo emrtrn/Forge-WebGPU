@@ -38,7 +38,7 @@ interface ShaderBuilder {
   vertexShader: string;
   fragmentShader: string;
   build(): void;
-  getBindings(): { bindings: { isSampledTexture?: boolean; texture: Texture & { image: { width: number } }; update(): boolean }[] }[];
+  getBindings(): { bindings: { isSampledTexture?: boolean; isSampler?: boolean; texture: Texture & { image: { width: number } }; update(): boolean }[] }[];
 }
 
 function buildSurfaceShader(renderer: WebGPURenderer, mesh: Mesh, camera: PerspectiveCamera, scene: Scene): ShaderBuilder {
@@ -67,10 +67,11 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
-  test("only the editor binds a geology texture, reused across frames and sub-modes", () => {
+  test("only the editor binds a geology texture, without a sampler, reused across frames and sub-modes", () => {
     const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
     Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
     const source = terrain(1, 1);
+    const samplers: number[] = [];
     for (const editorViews of [false, true]) {
       const view = new TerrainView({ ...source, layers, editorViews });
       view.setEditorView("geology", 0, [], "protection");
@@ -78,6 +79,7 @@ describe("terrain view", () => {
       const textures = builder.getBindings().flatMap((group) => group.bindings)
         .filter((binding) => binding.isSampledTexture && binding.texture.name === "terrain-geology");
       expect(textures.length).toBe(editorViews ? 1 : 0);
+      samplers.push(builder.getBindings().flatMap((group) => group.bindings).filter((binding) => binding.isSampler && !binding.isSampledTexture).length);
       if (editorViews) {
         const texture = textures[0]!.texture;
         const version = texture.version;
@@ -88,6 +90,9 @@ describe("terrain view", () => {
       }
       view.dispose();
     }
+    // A game's terrain may use all 16 samplers of the stage: one more and the editor draws no ground.
+    expect(samplers[0]).toBeGreaterThan(0);
+    expect(samplers[1]).toBe(samplers[0]);
   });
   test("surface quads clip at a shared tile border and keep terrain-local and atlas coordinates aligned", () => {
     const page = { level: 0, x: -1, z: 0 };

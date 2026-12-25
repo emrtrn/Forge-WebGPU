@@ -461,10 +461,24 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     shown = select(uView.lessThan(0.5), albedo, select(uView.lessThan(1.5), heightColor, select(uView.lessThan(2.5), slopeColor,
       select(uView.lessThan(3.5), layerShown, surfaceShown))));
     if (input.geologyOverlay) {
-      const overlay = texture(input.geologyOverlay, vLocal.div(uExtent));
+      const map = input.geologyOverlay;
+      const size = ivec2(map.image.width, map.image.height);
+      const geologyView = uView.equal(TERRAIN_VIEW_MODE_INDEX.geology);
+      // Filtered by hand: with four cascades the lit shader already uses all 16 samplers a stage may have.
+      const overlay = Fn(() => {
+        const color = vec4(0).toVar();
+        If(geologyView, () => {
+          const at = vLocal.div(uExtent).mul(vec2(size)).sub(0.5).toVar();
+          const cell = ivec2(floor(at)).toVar();
+          const f = fract(at).toVar();
+          const load = (x: number, z: number): AnyNode => textureLoad(map, clamp(cell.add(ivec2(x, z)), ivec2(0), size.sub(1)));
+          color.assign(mix(mix(load(0, 0), load(1, 0), f.x), mix(load(0, 1), load(1, 1), f.x), f.y));
+        });
+        return color;
+      })();
       // Paint shares Surface's live weight blend, with a different per-layer palette.
       const tint = select(uGeologyPaint.greaterThan(0.5), vec4(surfaceShown, 1), overlay);
-      shown = select(uView.equal(TERRAIN_VIEW_MODE_INDEX.geology), mix(albedo, tint.rgb, tint.a.mul(0.6)), shown);
+      shown = select(geologyView, mix(albedo, tint.rgb, tint.a.mul(0.6)), shown);
     }
   }
 
