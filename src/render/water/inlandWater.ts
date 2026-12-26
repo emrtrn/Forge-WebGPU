@@ -75,7 +75,7 @@ export function waterColumn(options: InlandWaterLook, depth: ShaderNode, sceneCo
     const scattered = mix(deep, shallow, clamp(shallowWeight, 0, 1));
     return Column(sceneColor.sample(uv).rgb.mul(transmitted), scattered.mul(vec3(1).sub(transmitted)));
   })().toVar() as ShaderNode;
-  return { edge, body };
+  return { edge, seen: visibleDepth, body };
 }
 
 /** Metres to what the sky's image stands for. */

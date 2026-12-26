@@ -19,6 +19,7 @@ import { swashWater, type ShoreMotion } from "./shoreSwash.ts";
 import { ScreenReflectionEnvironmentNode, waterScreenReflection, type WaterSsrQuality } from "./waterSsr.ts";
 import type { createWaterSceneColor } from "./waterSceneColor.ts";
 import { isWaterPlant } from "./waterPlant.ts";
+import { riverBankEdge } from "./riverBankEdge.ts";
 import { createRiverFallNodes, type RiverFallLook } from "./riverFall.ts";
 import { createRiverNodes, type RiverMaterialOptions } from "./riverMaterial.ts";
 import { oceanRefraction, type createWaterSceneDepth } from "./waterSceneDepth.ts";
@@ -404,7 +405,10 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
   material.normalNode = relief ? normalize(finalNormal.add(cameraViewMatrix.mul(vec4(relief.x.negate(), 0, relief.y.negate(), 0)).xyz)) : finalNormal;
   // Where the wave has drawn back the lake leaves the ground's own normal and reflection alone.
   const covered = sample.y.greaterThan(0.5).and(depth.greaterThan(0));
-  material.maskNode = lake ? covered.and(shoreEdge.greaterThan(0)) : covered;
+  const bank: ShaderNode = river ? riverBankEdge(meanPosition.xz, depth, edgeDepth, column!.seen) : null;
+  // A fall ends at its own sides.
+  const bankEdge = fall ? mix(bank.x, edgeDepth, fall.share) : bank?.x;
+  material.maskNode = lake ? covered.and(shoreEdge.greaterThan(0)) : river ? covered.and(bankEdge.greaterThan(0)) : covered;
   const finalRoughness = mix(ice?.roughness ?? filteredRoughness, 0.68, foam);
   material.roughnessNode = finalRoughness;
   const bodyLight = column?.body(current ? waterSlope.sub(current.slope).add(current.bend)
@@ -423,7 +427,7 @@ export function createWaterMaterial(options: WaterMaterialOptions) {
     material.colorNode = mix(mix(bodyLight.get("scatter").mul(RIVER_SCATTER), FOAM_CLOUD, cloud.mul(0.42)),
       FOAM_WHITE.mul(mix(0.5, 1, riverFoam.get("shade"))), foam);
     material.emissiveNode = lit(riverBody).mul(cloud.mul(0.55).oneMinus());
-    const opacity = smoothstep(0, 0.065, edgeDepth);
+    const opacity = smoothstep(0, bank.y, bankEdge);
     material.opacityNode = fall ? opacity.mul(fall.cover) : opacity;
   } else if (lakeBody) {
     // The lake already includes the scene below it. Keep PBR's direct glint,
