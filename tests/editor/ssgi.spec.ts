@@ -69,6 +69,7 @@ test("Cinematic SSGI transfers each wall's colour to the adjacent floor", async 
   await edit("stepCount", "12");
   await page.getByTestId("editor-save").click();
   await expect(page.getByTestId("editor-save")).toBeDisabled();
+  await expect(page.getByTestId("editor-save")).toHaveAttribute("aria-busy", "false"); // disabled already while the save runs
   await page.reload();
   await expect(canvas).toHaveAttribute("data-forge-ready", "1", { timeout: 60_000 });
   await named(page, "Post Process").click();
