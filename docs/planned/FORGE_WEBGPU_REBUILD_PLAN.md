@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.66 · 2026-12-26 — [Yüzey.7](#yuzey-7-taban) SSR yansıtmayan piksellerde çalışmıyor (`ace3de67`), GPU her dünyada bütçenin altında. Kare p95 hedefi nehir dünyalarında tutmadı, Yüzey.7 açık.
+**Güncelleme** v3.67 · 2026-12-26 — [Yüzey.7](#yuzey-7) kapandı (kullanıcı). Kare p95 hedefi, araçla donma ve üç küçük iş [açık performans işlerine](#yuzey-7-acik) taşındı.
+
+**Önceki güncelleme** v3.66 · 2026-12-26 — [Yüzey.7](#yuzey-7-taban) SSR yansıtmayan piksellerde çalışmıyor (`ace3de67`), GPU her dünyada bütçenin altında. Kare p95 hedefi nehir dünyalarında tutmadı, Yüzey.7 açık.
 
 **Önceki güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Kullanıcı görsel olarak kabul etti.
 
@@ -1343,6 +1345,8 @@ Yüzey.5'ten kalma PriWild kopyası gerçek WebGPU Play'de açıldı. 64 tile'l�
 
 ##### Yüzey.7 · Yol performansı ve kalite profilleri
 
+**26 Aralık 2026 · Kapandı (kullanıcı).** GPU her dünyada bütçenin altında, takılmalar giderildi. Kare p95 hedefi (≤ 16,6 ms) nehir dünyalarında ve PriWild'da tutmadan, açık işlerle kapandı. Son ölçüm [aşağıda](#yuzey-7-taban), kalanlar [açık performans işlerinde](#yuzey-7-acik).
+
 - [x] Başlıklı gerçek WebGPU'da aynı cihaz, 1080p High, DPR 1 ve sabit rota ile önce/sonra ölç. 1 km TGE karşılaştırmasını, 2 km PRI sahnelerini ve mevcut CPU aşımı olan 4 km Valley'yi ayrı raporla. Yürüyüş, hızlı sürüş ve ani kamera geçişi dahil olsun.
 - [x] CPU/GPU süresi, kare p95/p99, üçgen, çizim çağrısı, güncellenen sayfa, yüklenen bayt, doku ve çarpışma belleği, dünya üretim süresi ve paket büyüklüğündeki farkı yaz. TGE'nin 1 km rotasında ortalama ≤ 14 ms ve p95 ≤ 16,6 ms bütçesini koru.
 - [x] Kalite profillerinde önce ayrıntı mesafesini, sonra örnekleme aralığını karşılaştır. WebGL2 geri dönüşünü ayrıca doğrula. Seçilen ayarları, kalan kusurları ve eski içerik davranışını kaydet.
@@ -1822,16 +1826,21 @@ Ortalama iş azaldı, en yavaş %5 azalmadı. Kare sınırı kapalıyken işleyi
 
 Yani 1 km Valley yürüyüşünün kare sınırsız p95'i kötüleşti ve bütçenin üstünde. Vsync açıkken fark yok: Valley1 yürüyüşü iki yolda da 16,7 ms ortalama ve yaklaşık 17,3 ms p95. RiverValley'de ise vsync'li ortalama tek `submit` ile daha iyi (en temiz tur, yürüyüş 16,9 · 18,3'e karşı 17,4 · 19,9, havadan 17,2 · 19,2'ye karşı 19,7 · 20,4 ms), bu yüzden tek `submit` kaldı. Vsync'li River37687 60 fps'e yakın (16,8–16,9 ms), PriWild 50–53 fps (18,9 / 19,8 ms). TGE-Coast 8,9 ve TGE-Valley 7,8 ms rAF p95 ile bütçede.
 
-Donma denetimi (RiverValley, `tps-pilot`): rüzgâr, güneş ve gölge, yağmura geçiş ve dönüş, yürüyen karakter ve gölgesi güncelleniyor. Editörün gerçek GPU smoke'unda 140 testin 139'u geçti (kalan: madde 4). Hava, kar ve su birikintisi smoke'ları geçti (8).
-
-Kalanlar:
-
-1. Kare p95 hedefi. PriWild vsync'li de 60 fps'in altında.
-2. Işınlanınca bitki halkasının tamamı 12–13 sn'de doluyor, uzaktaki çalılar geç beliriyor. Işınlanma karesi 0,3–0,5 sn. Eski gönderim yolunda da aynı ya da daha yavaş, bu işten gelmiyor.
-3. Kullanıcı arazide araç sürerken 1–2 sn'lik donma yaşıyor. Rotalar yalnız kamerayı taşıyor, araçla hiç ölçülmedi. Ayrı oturumda bakılacak.
-4. PLE-08 editör testi (`worldBuilder.spec.ts:240`, gerçek GPU) altı koşunun ikisinde düştü: birinde önizleme 30 sn'de hazır olmadı, birinde sayfada konsol hatası vardı (metni saklanmadı). Son dört koşu geçti, nedeni bilinmiyor.
+Donma denetimi (RiverValley, `tps-pilot`): rüzgâr, güneş ve gölge, yağmura geçiş ve dönüş, yürüyen karakter ve gölgesi güncelleniyor. Editörün gerçek GPU smoke'unda 140 testin 139'u geçti ([açık iş](#yuzey-7-acik): PLE-08). Hava, kar ve su birikintisi smoke'ları geçti (8).
 
 v3.62'de görülen `texture_depth_multisampled_2d` hatasının belirtisini `e9926f60` gideriyor: geç katmanın yer tutucu derinliği artık hep tek örnekli.
+
+<a id="yuzey-7-acik"></a>
+
+##### Açık performans işleri (Yüzey.7'den)
+
+Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
+
+- [ ] **Araç sürerken 1–2 sn donma.** Kullanıcı arazide araçla yaşıyor, nedeni ölçülmedi. Ölçüm rotaları yalnız kamerayı taşıyor. Gerçek araçla sür, donan kareyi kaydet ve işini ayır (shader derlemesi, bölge yüklemesi, fizik, bellek). Ayrı oturumda, en öncelikli.
+- [ ] **Kare p95 ≤ 16,6 ms.** Kare sınırı kapalıyken RiverValley, River37687 ve PriWild'da 28–35 ms. PriWild vsync'li de 50–53 fps. İşleyici GPU'nun önüne geçip birkaç karede bir toplu bekliyor. `onSubmittedWorkDone` ile kare sınırlamak denendi, işe yaramadı.
+- [ ] **1 km Valley yürüyüşü.** Tek `submit` (`b40ced58`) kare sınırı kapalıyken rAF p95'i 13'ten 26 ms'ye çıkardı. Vsync'li fark yok.
+- [ ] **Işınlanmada geç bitkiler.** Bitki halkasının tamamı 12–13 sn'de doluyor, uzaktaki çalılar geç beliriyor. Işınlanma karesi 0,3–0,5 sn. Eski gönderim yolunda da aynı ya da daha yavaş.
+- [ ] **PLE-08 editör testi** (`tests/editor/worldBuilder.spec.ts:240`, gerçek GPU) altı koşunun ikisinde düştü: birinde önizleme 30 sn'de hazır olmadı, birinde sayfada konsol hatası vardı (metni saklanmadı). Son dört koşu geçti, nedeni bilinmiyor.
 
 <a id="yuzey-c"></a>
 
@@ -1846,7 +1855,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 **22 Aralık 2026 · Kapandı (kullanıcı).** 8.5'in görseli kabul edildi. Ekosistemin havadan yaklaşık 0,05–0,08 ms'lik GPU aşımı da kabul edildi. Açık bırakılanlar:
 
 - Suyun rengi nehre daha çok benzetilebilir. Kullanıcı buna sonra bakacak.
-- Kare aralığı sıçramaları [Yüzey.7](#yuzey-7)'de.
+- Kare aralığı: kalanlar [açık performans işlerinde](#yuzey-7-acik).
 - Kıyıda yuvarlak yapraklı ağaç ve çalılar, alçak ve düzgün banklar, mavimsi çakıl.
 - Şelalenin yanındaki dik duvarda kaya dokusu dikey uzuyor.
 - Köprü altı RiverValley'de denetlendi, PriVillage'da ayrı çekim alınmadı.
@@ -2123,12 +2132,12 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 - [ ] Profil başına sınırları ölçüme göre belirle. Bütçe dolduğunda görsel ayrıntının hangi mesafede azalacağını dene. Kalite geçişi fizik, su kotu ve kaydedilmiş düzenlemeleri değiştirmesin. Gerçek WebGPU ve WebGL2 sonuçlarını ayır.
 - [ ] Her alan için önce/sonra görüntüleri, kesit hatası, temas, düzenleme ve maliyet sonuçlarını tek tabloda topla. Başarısız sahneyi ve eksik kabulü açık bırak. Eski dünyanın özelliği kapalı ve açık halini, yeni üretimi ve geri dönüşü belgele.
 
-**Kapanış.** Yüzey.7 bütçesi ve alanlara özgü kabul ölçütleri birlikte değerlendirilir. Görsel ve sürüş kabulü sonrasında varsayılanları ve geçiş kararını kaydet. Uygulanan kararları mimari rapora, ilerlemeyi §11'e işle.
+**Kapanış.** Yüzey.7 bütçesi ([açık işleriyle](#yuzey-7-acik)) ve alanlara özgü kabul ölçütleri birlikte değerlendirilir. Görsel ve sürüş kabulü sonrasında varsayılanları ve geçiş kararını kaydet. Uygulanan kararları mimari rapora, ilerlemeyi §11'e işle.
 
 <a id="faz9"></a>
 ### Faz 9 — İleri aydınlatma (her teknik ayrı karar)
 
-**Durum · 24 Aralık 2026.** Plan hazır, uygulama [9.0](#faz9-0) ile başlayacak. Henüz Faz 9 ölçümü veya teknik seçimi yok. Bağımlılık olan [Faz 5](../archive/PHASE_5.md) kapandı. [Faz 1 S5](../archive/PHASE_1.md) kapsamında ertelenen iki deney burada 9.1 ve 9.3'e aittir. Yüzey.7'nin son bütçe ölçümü açık. Aynı rotadaki değişiklikler için yeni taban al, o çalışmanın sonuçlarını Faz 9 kazancı olarak sayma.
+**Durum · 24 Aralık 2026.** Plan hazır, uygulama [9.0](#faz9-0) ile başlayacak. Henüz Faz 9 ölçümü veya teknik seçimi yok. Bağımlılık olan [Faz 5](../archive/PHASE_5.md) kapandı. [Faz 1 S5](../archive/PHASE_1.md) kapsamında ertelenen iki deney burada 9.1 ve 9.3'e aittir. Yüzey.7'nin son bütçe ölçümü [v3.66'da](#yuzey-7-taban), kalanlar [açık performans işlerinde](#yuzey-7-acik). Aynı rotadaki değişiklikler için yeni taban al, o çalışmanın sonuçlarını Faz 9 kazancı olarak sayma.
 
 **Hedef.** Gece çok sayıda yerel ışığı taşıyabilmek, gölgede ve iç mekânda çevreden yansıyan ışığı inandırıcı kılmak, oyuncu hareket ederken ve dünya değişirken bu görünümü korumak. Başarı ölçütü sahneye ve profile göre doğrulanmış görsel kazanç ve maliyettir. Bir adayın elenmesi de gerekçesi ve kullanıcı kararı kaydedildiğinde geçerli sonuçtur.
 
@@ -2401,6 +2410,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+26 Aralık 2026 — v3.67 · [Yüzey.7](#yuzey-7) kapandı (kullanıcı kararı), kare p95 hedefi tutmadan. Kalan beş iş [açık performans işlerinde](#yuzey-7-acik).
 
 26 Aralık 2026 — v3.66 · [Yüzey.7](#yuzey-7-taban) SSR düzeltmesi (`ace3de67`) ve son bütçe ölçümü. GPU p95 nehir dünyalarında 13–14 → yaklaşık 10, PriWild'da 17,4 → 12,6–13,6 ms. İşleyici ortancası 3,5–6 ms indi, rAF p95 hedefi tutmadı. Kare sınırlama denendi ve geri alındı.
 
