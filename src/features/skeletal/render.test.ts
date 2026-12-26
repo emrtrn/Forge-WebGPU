@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
-import { AnimationClip, Bone, BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, Vector3, VectorKeyframeTrack } from "three/webgpu";
+import { AnimationClip, Bone, BoxGeometry, DirectionalLight, Group, InstancedMesh, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Scene, Vector3, VectorKeyframeTrack, type Camera } from "three/webgpu";
 import { createSchemaRegistry, createServices, installFeatures, type AssetId, type WorldActor } from "../../core/index.ts";
 import { actorId } from "../../core/level/testKit.ts";
 import { SkeletalClipsKey } from "../../engine/animation/skeletalClips.ts";
 import { SkeletalMeshServiceKey } from "../../engine/animation/skeletalMeshes.ts";
+import { ZONE_SHADOW_LAYER } from "../../render/gpu/gpuDrivenBatch.ts";
 import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import type { ModelTemplate, WorldResources } from "../../render/resources/worldResources.ts";
 import { createWorld } from "../../runtime/world.ts";
@@ -213,5 +214,140 @@ test("animation events match the playing clip, including startup, wraps, speed a
     stop();
     instance.dispose!();
     world.dispose();
+  }
+});
+
+/** One figure whose hand rises a metre a second for ten seconds, seen by a camera that looks along -Z from the origin. */
+async function crowdFigure(component: Record<string, unknown> = {}) {
+  const registry = createSchemaRegistry();
+  installFeatures([feature], registry);
+  const world = createWorld({ features: [feature], registry, strict: true, resolveClass: () => undefined });
+  world.init();
+  const rig = new Group(), bone = new Bone(), body = new Mesh(new BoxGeometry(0.5, 1.8, 0.5).translate(0, 0.9, 0), new MeshStandardNodeMaterial());
+  bone.name = "hand";
+  body.name = "Body";
+  rig.add(bone, body);
+  const prop = new Group();
+  prop.name = "Axe";
+  const model: ModelTemplate = {
+    scene: rig, slots: [], slotMaterials: [], animationEvents: [{ clip: "Lift", name: "step", time: 0.5 }],
+    animations: [new AnimationClip("Lift", 10, [new VectorKeyframeTrack("hand.position", [0, 10], [0, 0, 0, 0, 10, 0])])],
+    sockets: [{ name: "Grip", bone: "hand", local: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] } }],
+  };
+  const assets: Record<string, ModelTemplate> = { [`ast_${"a".repeat(32)}`]: model, [`ast_${"b".repeat(32)}`]: { scene: prop, slots: [], slotMaterials: [] } };
+  const scene = new Scene(), root = new Group();
+  scene.add(root);
+  const instance = binding.create({ scene, root, world: world.context, resources: { model: async (id: string) => assets[id], release() {} } } as unknown as RenderBindingContext);
+  const [actor] = world.context.spawnActors([{
+    id: actorId("a"), name: "Guard", class: null, parent: null, spatiallyLoaded: false, transform: { p: [0, 0, -10], r: [0, 0, 0, 1], s: [1, 1, 1] },
+    components: { body: { type: "forge.skeletalMesh@1", model: `ast_${"a".repeat(32)}`, attachments: [{ socket: "Grip", model: `ast_${"b".repeat(32)}` }], ...component } },
+  }]);
+  world.beginPlay();
+  instance.actorsAdded!([actor!]);
+  await new Promise<void>((done) => setTimeout(done, 0));
+  const camera = new PerspectiveCamera(45, 1, 0.1, 100);
+  const mesh = () => root.getObjectByName("Body") as Mesh;
+  /** What three calls before it draws a mesh, in any pass. */
+  const draw = () => mesh().onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never);
+  return {
+    scene, root, world, mesh, draw,
+    sync: (dt: number, seenBy: Camera | null = camera) => instance.sync!({ dt, camera: seenBy, cullCamera: seenBy }),
+    move: (p: [number, number, number]) => { actor!.transform.p = p; },
+    hand: () => root.getObjectByName("Axe")!.parent!.matrix.elements[13]!,
+    end: () => { instance.dispose!(); world.dispose(); },
+  };
+}
+
+test("a figure out of view keeps its clip time and events, and is posed the moment it comes back or something draws it", async () => {
+  const figure = await crowdFigure({ castShadow: false });
+  const heard: string[] = [];
+  figure.world.services.require(SkeletalClipsKey).onAnimationEvent(({ name }) => heard.push(name));
+  try {
+    figure.sync(0.1);
+    figure.draw();
+    expect(figure.hand()).toBeCloseTo(0.1);
+
+    figure.move([0, 0, 50]);
+    figure.sync(0.1);
+    figure.sync(0.4);
+    figure.world.tick(0.01);
+    expect(heard).toEqual(["step"]);
+    expect(figure.hand()).toBeCloseTo(0.1);
+
+    figure.draw(); // A reflection's camera, say.
+    expect(figure.hand()).toBeCloseTo(0.6);
+
+    figure.sync(1);
+    figure.move([0, 0, -10]);
+    figure.sync(0.1);
+    expect(figure.hand()).toBeCloseTo(1.7);
+  } finally {
+    figure.end();
+  }
+});
+
+test("a small figure is posed on some frames, never far behind its clip", async () => {
+  const figure = await crowdFigure({ castShadow: false });
+  try {
+    figure.sync(0.1);
+    figure.draw();
+    const lag = (z: number) => {
+      figure.move([0, 0, z]);
+      let time = figure.hand(), poses = 0;
+      figure.sync(0.1);
+      time = figure.hand();
+      for (let i = 0; i < 12; i += 1) {
+        const before = figure.hand();
+        figure.sync(0.1);
+        time += 0.1;
+        if (figure.hand() !== before) poses += 1;
+        expect(time - figure.hand()).toBeLessThan(0.35);
+      }
+      return poses;
+    };
+    expect(lag(-5)).toBe(12);
+    expect(lag(-40)).toBeLessThan(12);
+  } finally {
+    figure.end();
+  }
+});
+
+test("out of view, a figure casts only while its shadow can fall into the view", async () => {
+  const figure = await crowdFigure();
+  const sun = new DirectionalLight();
+  sun.castShadow = true;
+  figure.scene.add(sun, sun.target);
+  const shineTowards = (x: number, y: number, z: number) => { sun.position.set(-x, -y, -z); figure.scene.updateMatrixWorld(true); };
+  try {
+    shineTowards(0, -0.2, -1);
+    figure.sync(0);
+    figure.draw();
+    figure.move([0, 0, 15]);
+    figure.sync(0);
+    expect(figure.mesh().castShadow).toBe(true);
+    shineTowards(0, -0.2, 1);
+    figure.sync(0);
+    expect(figure.mesh().castShadow).toBe(false);
+    figure.move([0, 0, -10]);
+    figure.sync(0);
+    expect(figure.mesh().castShadow).toBe(true);
+  } finally {
+    figure.end();
+  }
+});
+
+test("a capsule shadow stands in for the model's own, only where shadow maps are drawn", async () => {
+  const figure = await crowdFigure({ shadowShape: "capsule", capsuleRadius: 0.3 });
+  try {
+    figure.sync(0);
+    expect(figure.mesh().castShadow).toBe(false);
+    const capsules = figure.root.getObjectByName("capsule shadows") as InstancedMesh;
+    expect([capsules.castShadow, capsules.count, capsules.layers.mask]).toEqual([true, 1, 1 << ZONE_SHADOW_LAYER]);
+    capsules.geometry.computeBoundingBox();
+    const box = capsules.geometry.boundingBox!.clone().applyMatrix4(capsules.matrix.fromArray(capsules.instanceMatrix.array));
+    expect([box.min.y, box.max.y, box.max.x].map((value) => +value.toFixed(3))).toEqual([0, 1.8, 0.3]);
+    expect(box.getCenter(new Vector3()).z).toBeCloseTo(-10);
+  } finally {
+    figure.end();
   }
 });

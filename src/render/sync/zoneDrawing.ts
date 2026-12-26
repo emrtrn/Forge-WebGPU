@@ -82,8 +82,15 @@ const rotation = new Quaternion();
 const scale = new Vector3();
 const viewProjection = new Matrix4();
 
-const hasZoneParts = (actor: WorldActor): boolean =>
-  Object.values(actor.components).some((component) => component.type.startsWith(`${ZONE_COMPONENT}@`) || component.type.startsWith(`${PORTAL_COMPONENT}@`));
+const ZONE_TAG = `${ZONE_COMPONENT}@`, PORTAL_TAG = `${PORTAL_COMPONENT}@`;
+/** Asked of every actor that moves, each frame. */
+const hasZoneParts = ({ components }: WorldActor): boolean => {
+  for (const key in components) {
+    const { type } = components[key]!;
+    if (type.startsWith(ZONE_TAG) || type.startsWith(PORTAL_TAG)) return true;
+  }
+  return false;
+};
 
 const tuple = (vector: Vector3): ZoneVec3 => [vector.x, vector.y, vector.z];
 const quat = (q: Quaternion): readonly [number, number, number, number] => [q.x, q.y, q.z, q.w];

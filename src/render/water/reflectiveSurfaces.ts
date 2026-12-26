@@ -98,9 +98,12 @@ export function createReflectiveSurfaces(ctx: RenderBindingContext, mirrorType: 
 
   return {
     set(actor: WorldActor, previous?: WorldActor) {
-      for (const key of new Set([...Object.keys(previous?.components ?? {}), ...Object.keys(actor.components)])) {
+      // A moved actor is its own previous: every one that walks comes here each frame.
+      const keys = !previous || previous === actor ? Object.keys(actor.components)
+        : new Set([...Object.keys(previous.components), ...Object.keys(actor.components)]);
+      for (const key of keys) {
         const type = parseComponentTypeTag(actor.components[key]?.type)?.name;
-        if (type === mirrorType || type === reflectiveType || entries.has(keyOf(actor.id, key))) replace(actor, key);
+        if (type === mirrorType || type === reflectiveType || (entries.size > 0 && entries.has(keyOf(actor.id, key)))) replace(actor, key);
       }
     },
     remove(actor: WorldActor) {
