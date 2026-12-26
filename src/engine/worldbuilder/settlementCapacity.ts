@@ -52,14 +52,15 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   let area = initialArea;
   let grownArea = 0;
   let candidate = site;
-  // With the City primary core held fixed, subsequent grid/ring passes
-  // would repeat the same pitch and the same corridors.
-  const passes = settlement.type === "city" && (settlement.layout === "grid" || settlement.layout === "radial") ? 2 : MAX_PASSES;
-  for (let pass = 1; pass < passes; pass++) {
+  const fixedPitch = settlement.type === "city" && (settlement.layout === "grid" || settlement.layout === "radial");
+  for (let pass = 1; pass < MAX_PASSES; pass++) {
     const shortfall = missing(best);
+    // With nothing missing the core stays as it is, and further grid or ring
+    // passes would repeat the same pitch and the same corridors.
+    if (fixedPitch && pass > 1 && shortfall === 0) break;
     // First try the existing core with access beyond the centre. Increase
     // area only when the resulting usable lots still fall short.
-    if (pass > 1 && shortfall > 0 && canExtend && settlement.type !== "city") {
+    if (pass > 1 && shortfall > 0 && canExtend) {
       area = Math.min(initialArea * MAX_AREA_FACTOR, area * (1.2 + Math.min(0.65, shortfall / needs)));
       const core = growCore(input, site.center, area, { maxReach });
       coreLimits = core.stopped;

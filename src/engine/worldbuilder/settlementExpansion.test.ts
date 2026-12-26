@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createWorldRecipe, normalizeWorldRecipe, type GeneratedSite } from "./recipe.ts";
-import { districtSites } from "./settlementCapacity.ts";
+import { districtSites, fitSettlement } from "./settlementCapacity.ts";
+import { estimateCoreRadius } from "./siteSelection.ts";
 import { availableSettlementLayouts, chooseSettlementLayout } from "./settlementLayout.ts";
 import { randomWorldBrief } from "./randomWorld.ts";
 import { randomWorldRequest, readRandomWorldChoices } from "./randomWorldChoices.ts";
@@ -66,4 +67,31 @@ test("PSL.7 City passes through the shared choices and brief, but mountains reje
   expect(town.brief!.settlements[0]).toMatchObject({ population: 1800, radius: 550 });
   const mountains = randomWorldBrief({ ...base, landform: "mountains" }).brief;
   expect(normalizeWorldBrief({ ...mountains, settlements: [data] }).issues.join()).toContain("City");
+});
+
+test.each(["auto", "grid", "radial"] as const)("PSL.7 a short %s City grows its core inside the search radius", layout => {
+  const recipe = createWorldRecipe("city-growth", 1);
+  const coreRadius = estimateCoreRadius({ dwellings: 150, lines: [] }, null);
+  const half = coreRadius / Math.SQRT2;
+  const site: GeneratedSite = {
+    settlement: "c", center: [0, 0], coreRadius, dwellings: 150, program: [],
+    core: [[-half, -half], [half, -half], [half, half], [-half, half]],
+  };
+  recipe.plan.settlements.push({ id: "c", type: "city", center: [0, 0], radius: 550, population: 1800, layout, source: "manual" });
+  recipe.generated.sites.push(site);
+  const input: StageInput = { recipe, profile: null, sampleHeight: () => 0, terrains: [], layout: { instances: [] } };
+  // Stands for sloping ground: the first core holds too few homes, a wider one holds them all.
+  const fitted = fitSettlement(input, recipe.plan.settlements[0]!, site, candidate => {
+    const missing = candidate.coreRadius > coreRadius * 1.2 ? 0 : 85;
+    return {
+      site: candidate,
+      capacity: {
+        parcels: 150 - missing, steep: 0, usableFrontage: 0, rejectedBuildings: 0, geometryIssues: 0,
+        unmet: missing ? [{ role: "building.residential.detached", count: 150, missing, reason: "tooSmall" as const }] : [],
+      },
+    };
+  });
+  expect(fitted.capacity.unmet).toEqual([]);
+  expect(fitted.site.coreRadius).toBeGreaterThan(coreRadius * 1.2);
+  expect(fitted.site.coreRadius).toBeLessThanOrEqual(550);
 });
