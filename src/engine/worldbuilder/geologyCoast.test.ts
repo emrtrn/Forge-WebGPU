@@ -439,7 +439,7 @@ test("Control keeps the river mouth and protected points clear of coastal rock",
     assert.equal(ground.ground(...point), base.ground(...point));
   }
   for (const { at } of brief.roads.nodes) assert.ok(oceanLandDistance(ground.ocean!, ...briefToWorld(brief, at)) >= 90);
-}, 120_000);
+}, 240_000); // About 35 s alone, four times that under the gate's load.
 
 test("v5 hills keep v4's plan with turf under uneven pieces, and zero density leaves the legacy Coast shore", () => {
   const land = { ...BASELINE, landform: "hills" as const, seed: 283 };
