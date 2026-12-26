@@ -33,6 +33,10 @@ async function trackScout(page: Page): Promise<void> {
     interface SceneObject {
       readonly quaternion: { toArray(): number[] };
       getObjectByName(name: string): SceneObject | undefined;
+      getObjectByProperty(name: string, value: unknown): SkinnedObject | undefined;
+    }
+    interface SkinnedObject extends SceneObject {
+      readonly skeleton: { getBoneByName(name: string): SceneObject | undefined };
     }
     const dev = (window as unknown as {
       __forgeDev: {
@@ -45,7 +49,8 @@ async function trackScout(page: Page): Promise<void> {
     const frame = () => {
       const actor = dev.actor(id);
       const body = dev.host()?.world.scene.getObjectByName("Scout/body");
-      const bone = body?.getObjectByName("thigh_l");
+      // Bones live outside the scene; the drawn mesh's skeleton holds them.
+      const bone = body?.getObjectByProperty("isSkinnedMesh", true)?.skeleton.getBoneByName("thigh_l");
       if (actor && bone) frames.push({ ...actor.transform, thigh: bone.quaternion.toArray() });
       requestAnimationFrame(frame);
     };
