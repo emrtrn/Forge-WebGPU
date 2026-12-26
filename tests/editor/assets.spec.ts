@@ -301,6 +301,28 @@ test("tree recipe edits the live variant, publishes a family and reopens the sav
   await expect(preview.getByLabel("Seed")).toHaveValue("7"); expect(errors).toEqual([]);
 });
 
+test("a recipe preview whose worker script does not load says so, and recovers from one failed load by itself", async ({ page }) => {
+  const errors = await open(page);
+  let failing = Infinity, failed = 0;
+  await page.route("**/recipePreview.worker.ts*", (route) => {
+    if (failing <= 0) return route.continue();
+    failing -= 1; failed += 1;
+    return route.abort();
+  });
+  await asset(page, "grove.treerecipe.json");
+  const preview = page.getByTestId("asset-editor-preview"), stats = page.getByTestId("tree-preview-stats");
+  await expect(stats).toContainText("The preview worker could not be loaded", { timeout: patient(10000) });
+  await expect(preview).toHaveAttribute("data-preview-ready", "0");
+  expect(failed).toBe(3);
+  failing = 1;
+  const height = page.getByTestId("asset-field-height");
+  await height.fill("10"); await height.press("Tab");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+  await expect(stats).toContainText("triangles");
+  expect(failed).toBe(4);
+  expect(errors).toEqual([]);
+});
+
 test("tree recipe compares Source, LODs and impostor, shows every seed, the family's memory and the preview's weather", async ({ page }, info) => {
   testBudget(120000);
   const errors = await open(page);

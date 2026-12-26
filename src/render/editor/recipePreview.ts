@@ -63,6 +63,9 @@ interface Look {
   dispose(): void;
 }
 
+/** Waits before a worker whose script did not load is started again; after the last one the bar says so. */
+const WORKER_RETRY_DELAYS = [250, 1000] as const;
+
 interface Shown { readonly meshes: RecipeMeshes; readonly look: Look; readonly draft: boolean }
 
 export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePreviewKind): StudioAssetPreview {
@@ -118,7 +121,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   ctx.host.setCamera(camera);
 
   let recipe: JsonObject, linkedDoc: JsonObject | null = null, linkedId: string | null = null, ticket = 0, disposed = false;
-  let worker: Worker | null = null, working = false, startTimer = 0, fullTimer = 0;
+  let worker: Worker | null = null, working = false, startTimer = 0, fullTimer = 0, retryTimer = 0;
   let shown: Shown | null = null;
   let impostor: { readonly key: string; readonly look: Look; readonly baked: TreeImpostor; readonly textures: readonly Texture[] } | null = null;
 
@@ -401,7 +404,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     if (reply.kind === "impostor") acceptImpostor(reply); else void acceptMeshes(reply, draft);
   };
 
-  const post = (request: RecipePreviewRequest, draft = false) => {
+  const post = (request: RecipePreviewRequest, draft = false, attempt = 0) => {
     const active = worker ??= new Worker(new URL("./recipePreview.worker.ts", import.meta.url), { type: "module" });
     working = true;
     active.onmessage = (event: MessageEvent<RecipePreviewReply>) => {
@@ -412,12 +415,23 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
     active.onerror = (event) => {
       active.terminate();
       if (worker === active) { worker = null; working = false; }
-      if (request.ticket === ticket) stats.value = event.message;
+      if (disposed || request.ticket !== ticket) return;
+      // A plain event without a message: the script or one of its modules did not load, so nothing ran and
+      // the request can be sent again. A throw has a message and would throw again.
+      const message = event.message as string | undefined, delay = WORKER_RETRY_DELAYS[attempt];
+      if (message) { stats.value = message; return; }
+      console.warn(`forge editor: recipe preview worker did not load (attempt ${attempt + 1} of ${WORKER_RETRY_DELAYS.length + 1})`);
+      if (delay === undefined) {
+        stats.value = "The preview worker could not be loaded. Check that the dev server is running, then change a value or reopen the asset.";
+        return;
+      }
+      stats.value = "The preview worker did not load, trying again…";
+      retryTimer = window.setTimeout(() => post(request, draft, attempt + 1), delay);
     };
     active.postMessage(request);
   };
   const stop = (close = false) => {
-    window.clearTimeout(startTimer); window.clearTimeout(fullTimer);
+    window.clearTimeout(startTimer); window.clearTimeout(fullTimer); window.clearTimeout(retryTimer);
     if (working || close) { worker?.terminate(); worker = null; working = false; }
   };
   const seedsOf = (): PreviewSeed[] => {
